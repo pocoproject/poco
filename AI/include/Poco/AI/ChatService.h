@@ -26,17 +26,20 @@
 #include "Poco/AI/SessionFactory.h"
 #include "Poco/AI/ToolRegistry.h"
 #include "Poco/AI/MCP/RequestContext.h"
+#include "Poco/AI/MCP/Tool.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
-#include "Poco/Timespan.h"
-#include "Poco/Timestamp.h"
+#include "Poco/Condition.h"
+#include "Poco/Clock.h"
+#include <chrono>
 #include <functional>
+#include <list>
 #include <map>
 #include <memory>
 #include <optional>
-#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 
@@ -56,16 +59,20 @@ class AI_API ChatService
 	/// before it takes effect.
 	///
 	/// A provider without a list of models offers what it lists itself; the
-	/// list is asked for when it is needed and kept for a while. A provider
-	/// whose base URL has a placeholder for its server, e.g.
+	/// list is asked for when it is needed and kept for a while. One that has
+	/// no listing either needs a model from selectModel(). A provider whose
+	/// base URL has a placeholder for its server, e.g.
 	/// http://[server]:11434/v1, is reached at the first of its servers that
-	/// answers, which the service keeps until a call fails to connect.
+	/// lists its models, or at the first that answers when none has a listing.
+	/// The service keeps this server until it cannot be reached, or does not
+	/// list its models while another one does.
 	///
-	/// A key belongs to the address of its provider, the base URL and the
-	/// servers: configure() keeps the key of a provider only while its address
-	/// stays the same, and the key of the environment variable of a kind
-	/// (ANTHROPIC_API_KEY, OPENAI_API_KEY) goes only to the address the
-	/// provider has in the settings the service is created with.
+	/// A key goes only to the address it belongs to. configure() keeps the key
+	/// of a provider only while its base URL and servers stay the same. A
+	/// provider without a key gets the one of the environment variable of its
+	/// kind (ANTHROPIC_API_KEY, OPENAI_API_KEY) only at the default base URL
+	/// of the kind, or at the one the host names in Params::keyUrls: whoever
+	/// changes the settings cannot send it to another server.
 	///
 	/// The events of a turn:
 	///
@@ -74,30 +81,42 @@ class AI_API ChatService
 	///     the input as JSON text;
 	///   - {"type": "tool_result", "name", "content", "error"}: its result;
 	///     error only when it is true;
-	///   - {"type": "error", "content", "code", "retryAfter"}: a failure, with
-	///     the name of its FailureCode (see failureName()) and the seconds to
-	///     wait before a retry, when they are known;
+	///   - {"type": "error", "content", "detail", "code", "retryAfter",
+	///     "requestId"}: a failure. content tells what failed, in a sentence of
+	///     the service; detail is what the provider, its server or a hook of
+	///     the host said, which may name hosts and addresses and is not meant
+	///     for every user; code is the name of its ContentEvent::FailureCode
+	///     (see failureName()); retryAfter the seconds to wait before a retry;
+	///     and requestId the id the provider gave the request, for its support.
+	///     Only type and content are always there;
 	///   - {"type": "done", "stopReason"}: the end of the turn, which every
 	///     turn has, with the name of the stop reason (see stopReasonName()).
+	///
+	/// In a build with POCO_ENABLE_TRACE, Poco::Exception appends a stack trace
+	/// to its text. The events of a turn and the status of a provider go
+	/// without it; the service logs it, but for that of a tool that throws
+	/// (see Poco::AI::MCP::ToolResult::error()).
 	///
 	/// All members are thread-safe.
 {
 public:
 	using EventSink = std::function<void (const Poco::JSON::Object::Ptr& event)>;
 		/// Gets the events of a turn. Throwing stops the turn: the exception
-		/// leaves chat().
+		/// leaves chat() after the done event.
 
 	using Store = std::function<void (const ChatSettings& settings)>;
 		/// Stores the settings a change makes, keys included. Throwing refuses
 		/// the change.
 
-	using ProviderFactory = std::function<std::shared_ptr<LLMProvider> (const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, const Poco::Timespan& timeout)>;
+	using ProviderFactory = std::function<std::shared_ptr<LLMProvider> (const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, std::chrono::milliseconds timeout)>;
 		/// Creates a provider for a turn, or for the question for its models:
-		/// of the kind and with the key and limits of settings, at baseUrl,
-		/// with the model (empty for the question for models), and timeout as
-		/// the limit of a call. The key of settings is the one the provider
-		/// gets: its own, or the key of the environment where that goes, else
-		/// none.
+		/// of the kind and with the key, limits and request members of
+		/// settings, at baseUrl, with the model (empty for the question for
+		/// models), and timeout as the limit of a call, which bounds the
+		/// question for models as a whole. The key of settings is the one the
+		/// provider gets: its own, or the key of the environment where that
+		/// goes, else none. Throwing ends the turn with an error event; the
+		/// question for models goes to the next server.
 
 	using Approver = std::function<bool (const Poco::AI::MCP::Identity& user, const ToolCall& call, const Poco::AI::MCP::Tool& tool)>;
 		/// Decides whether a tool call the model makes in a turn of the user
@@ -114,21 +133,28 @@ public:
 			/// The rounds of tool calls of a turn; see AgentLoop.
 		int maxTokens = 0;
 			/// The limit of an answer, for a provider without its own; 0 for
-			/// the default of the provider class (see AnthropicProvider and
-			/// OpenAIProvider).
-		Poco::Timespan timeout = Poco::Timespan(60, 0);
+			/// the default of the provider class (see AnthropicProvider,
+			/// OpenAIProvider and OpenAIResponsesProvider).
+		std::chrono::milliseconds timeout = std::chrono::seconds(60);
 			/// The limit of a call, for a provider without its own.
-		Poco::Timespan probeTimeout = Poco::Timespan(5, 0);
+		std::chrono::milliseconds probeTimeout = std::chrono::seconds(5);
 			/// How long a server has to list its models, for a provider without
-			/// its own limit.
-		Poco::Timespan modelsLifetime = Poco::Timespan(60, 0);
+			/// its own limit. The lookup of its host name is not bounded.
+		std::chrono::milliseconds modelsLifetime = std::chrono::seconds(60);
 			/// How long the models a provider listed are kept.
-		SessionFactory sessionFactory;
+		std::map<std::string, std::string> keyUrls;
+			/// The base URLs the keys of the environment variables belong to,
+			/// by kind, for a host that reaches an API through a gateway of its
+			/// own. An entry takes the place of the default base URL of its
+			/// kind, and of a kind with the same variable, as the key is then
+			/// the one of the gateway. A provider gets the key only if its base
+			/// URL is the same text.
+		LLMProvider::SessionFactory sessionFactory;
 			/// The sessions of the default provider factory; empty for
 			/// createClientSession().
 		ProviderFactory providerFactory;
-			/// Creates the providers; empty for Anthropic and OpenAI providers
-			/// as the kind says.
+			/// Creates the providers; empty for those of this library, as the
+			/// kind says.
 		Store store;
 			/// Stores the settings; empty to keep them in memory only.
 		Approver approver;
@@ -140,12 +166,21 @@ public:
 			/// The logger of the service.
 	};
 
+	ChatService() = delete;
+
 	ChatService(std::shared_ptr<ToolRegistry> pTools, const ChatSettings& settings, const Params& params);
 		/// Creates the service with the tools of the application and the
 		/// settings the host stored.
 		///
 		/// Throws Poco::InvalidArgumentException if pTools is null, maxRounds
-		/// is below 1, or the settings are not valid (see configure()).
+		/// is below 1, the settings are not valid (see configure()), or keyUrls
+		/// has a kind without a key variable or a base URL with a placeholder,
+		/// as the host does not choose the servers behind one.
+
+	ChatService(const ChatService&) = delete;
+	ChatService(ChatService&&) = delete;
+	ChatService& operator = (const ChatService&) = delete;
+	ChatService& operator = (ChatService&&) = delete;
 
 	~ChatService();
 		/// Destroys the service. No turn may run any more: a host cancels the
@@ -159,9 +194,21 @@ public:
 		/// identity of the user in their request context, and decide with it
 		/// what the user may do. The turn can be cancelled by the principal of
 		/// the user and the id of the chat, and through pCancellation, which
-		/// stops this turn alone; without one the service makes its own. Every
-		/// turn ends with a done event, also one that could not start, e.g.
-		/// without a provider.
+		/// stops this turn alone; without one the service makes its own. A
+		/// cancel also ends the search for a server and a model, with the
+		/// exceptions LLMProvider::chat() names. Every turn ends with a done
+		/// event, also one that could not start, e.g. without a provider.
+		///
+		/// A turn that has no model yet, or no server for a base URL with a
+		/// placeholder, first asks the provider for its models. When another
+		/// caller is asking it already with the same settings, the turn waits
+		/// for the answer instead, and asks only if that caller is cancelled.
+		/// A question takes at most the probe timeout for each server (see
+		/// Params::probeTimeout).
+		///
+		/// Only a provider of the same API takes an appended turn back: a host
+		/// that keeps a conversation while the provider may change keeps the
+		/// text of the answers instead, as messages of the assistant.
 
 	int cancel(const std::string& principal, const std::string& chatId = std::string());
 		/// Cancels the turns of the principal, the one of the identity they
@@ -190,9 +237,12 @@ public:
 		/// Returns the models of the provider in use: its list, else what it
 		/// listed itself, which is asked for when the service has none or the
 		/// one it has is older than modelsLifetime. A provider that did not
-		/// answer is asked again after ten seconds at the earliest. One caller
-		/// at a time asks a provider: the others get what is known meanwhile,
-		/// maybe nothing, without waiting.
+		/// answer, or answered that it has no listing, is asked again after
+		/// ten seconds at the earliest, and offers what it listed before
+		/// meanwhile, unless another of its servers answers instead. One
+		/// caller at a time asks a provider: the others get what is known
+		/// meanwhile, maybe nothing, without waiting. Only turns wait for the
+		/// answer (see chat()).
 
 	[[nodiscard]] std::vector<std::string> models(const std::string& provider);
 		/// Returns the models of a provider, as models() does for the one in
@@ -208,13 +258,15 @@ public:
 		/// Throws Poco::NotFoundException if the provider is not enabled.
 
 	void selectModel(const std::string& model);
-		/// Puts the model in use and stores the settings.
+		/// Puts the model in use and stores the settings. While no provider is
+		/// enabled, the model is kept for the first one that will be, unless
+		/// that has a list of models that does not name it.
 		///
 		/// Throws Poco::InvalidArgumentException if model is empty, and
 		/// Poco::NotFoundException if the provider in use has a list of
 		/// models (ProviderSettings::models) that does not name it.
 
-	ProviderStatus retry(const std::string& name);
+	[[nodiscard]] ProviderStatus retry(const std::string& name);
 		/// Asks the provider for its models now, with failover among its
 		/// servers, and returns what came of it; while another caller asks
 		/// the provider, the status known so far.
@@ -227,46 +279,55 @@ public:
 		/// disabled.
 
 	void configure(const std::vector<ProviderSettings>& providers);
-		/// Replaces the providers and stores the settings. An entry without a
-		/// key keeps the key the provider had, as does a kind with defaults
-		/// left out, which comes back disabled, unless its base URL or servers
-		/// differ: a key does not go to another address. setKey() clears one.
+		/// Replaces the providers and stores the settings. A provider left out
+		/// is removed, and its key with it; a kind with defaults comes back
+		/// disabled. That kind and an entry without a key keep the key the
+		/// provider had, unless its base URL or servers differ: a key does not
+		/// go to another address. setKey() clears one.
 		/// When the provider in use is no longer enabled, the first enabled one
 		/// is used; when its model is no longer in its list, the first of the
 		/// list.
 		///
 		/// Throws Poco::InvalidArgumentException if a name is empty or used
 		/// twice, a provider of another kind than those with defaults has no
-		/// base URL, a limit is negative, or no provider is enabled.
+		/// base URL, a limit is negative, a provider has a request member that
+		/// its class builds itself, or no provider is enabled.
 
 	void setKey(const std::string& provider, const std::string& key);
 		/// Sets or, with an empty key, clears the key of a provider, and stores
 		/// the settings.
 		///
+		/// The key goes to the base URL and the servers the provider has. Where
+		/// others than the host change the settings, they may have removed a
+		/// provider and added another one under its name, which drops the key:
+		/// check its address in settings() before setting a key by name.
+		///
 		/// Throws Poco::NotFoundException if the provider is not configured.
 
 	[[nodiscard]] bool hasKey(const std::string& provider) const;
 		/// Returns true if the provider has a key: its own, or the key of the
-		/// environment at the address the service started with.
+		/// environment at the base URL that key belongs to.
 
 	[[nodiscard]] static bool sameAddress(const ProviderSettings& first, const ProviderSettings& second);
 		/// Returns true if both settings reach their provider at the same
 		/// base URL, the default of the kind for none, with the same servers.
 
-	[[nodiscard]] static std::string failureName(FailureCode code);
+	[[nodiscard]] static std::string failureName(ContentEvent::FailureCode code);
 		/// The name of a failure in an error event: unauthenticated,
 		/// rate_limited, quota_exceeded, overloaded, server_error,
 		/// request_rejected, malformed_tool_input, stream_interrupted,
 		/// stream_error, provider_unreachable, no_answer or round_limit;
 		/// empty for NONE.
 
-	[[nodiscard]] static std::string stopReasonName(StopReason reason);
+	[[nodiscard]] static std::string stopReasonName(ChatResult::StopReason reason);
 		/// The name of a stop reason in a done event: unknown, end_turn,
 		/// tool_use, max_tokens, stop_sequence, refusal, content_filter,
 		/// paused, cancelled or failure.
 
 	[[nodiscard]] static Poco::JSON::Object::Ptr toJSON(const AgentEvent& event);
-		/// Returns the event as the service reports it.
+		/// Returns the event as the service reports it. The content of a
+		/// failure, without the stack trace of an exception, becomes the
+		/// detail, but for the round limit, whose text is the agent loop's own.
 
 private:
 	struct Runtime
@@ -277,9 +338,25 @@ private:
 			/// The base URL of the server that answered last, for a base URL
 			/// with a placeholder.
 		std::vector<std::string> models;
-			/// What the provider listed.
-		Poco::Timestamp listed;
-		bool hasModels = false;
+			/// What the provider listed last.
+		std::string lister;
+			/// The base URL of the server that listed them.
+		bool answered = false;
+			/// Whether it answered the question for them, if only to say that
+			/// it has no listing.
+		std::optional<std::string> failure;
+			/// Why it did not list them when it was last asked, if so.
+		Poco::Clock asked;
+			/// When it was last asked for them.
+	};
+
+	struct Listing
+		/// The models a provider offers, maybe those of an earlier listing.
+	{
+		std::vector<std::string> models;
+		std::optional<std::string> failure;
+			/// Why the provider did not list them when it was last asked,
+			/// if so.
 	};
 
 	struct Turn
@@ -289,40 +366,48 @@ private:
 		std::shared_ptr<Cancellation> pCancellation;
 	};
 
-	static ChatSettings complete(ChatSettings settings);
+	class TurnGuard;
+	struct Answer;
+	struct Question;
+	class QuestionGuard;
+
+	using QuestionKey = std::pair<std::string, Poco::UInt64>;
+		/// The name of a provider, with the generation of the settings it is
+		/// asked with.
+
+	[[nodiscard]] static ChatSettings complete(ChatSettings settings);
 	static void validate(const ChatSettings& settings, bool needsProvider);
 	static void normalize(ChatSettings& settings);
-	static std::optional<ProviderSettings> find(const ChatSettings& settings, const std::string& name);
-	static bool sameConnection(const ProviderSettings& first, const ProviderSettings& second);
-	ChatSettings current() const;
+	[[nodiscard]] static std::optional<ProviderSettings> find(const ChatSettings& settings, const std::string& name);
+	[[nodiscard]] static bool sameConnection(const ProviderSettings& first, const ProviderSettings& second);
+	[[nodiscard]] ChatSettings current() const;
 	void change(const ChatSettings& settings);
-	ProviderStatus probe(const ProviderSettings& settings, std::string& server, std::vector<std::string>& models) const;
-	void record(const std::string& name, Poco::UInt64 generation, const ProviderStatus& status, const std::string& server, const std::vector<std::string>& models);
-	std::string keyOf(const ProviderSettings& settings) const;
-	std::shared_ptr<LLMProvider> createProvider(const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, const Poco::Timespan& timeout) const;
-	std::vector<std::string> modelsOf(const std::string& name, bool refresh);
-	std::optional<ProviderStatus> probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, std::string& server, std::vector<std::string>& models);
-	void connectionFailed(const std::string& name, Poco::UInt64 generation, const std::string& detail);
-	Poco::Timespan probeTimeoutOf(const ProviderSettings& settings) const;
-
-	ChatService(const ChatService&) = delete;
-	ChatService& operator = (const ChatService&) = delete;
+	[[nodiscard]] ProviderStatus probe(const ProviderSettings& settings, std::string& server, Listing& listing, Cancellation& cancellation) const;
+	void record(const std::string& name, Poco::UInt64 generation, const std::string& server, ProviderStatus& status, Listing& listing);
+	[[nodiscard]] std::string keyOf(const ProviderSettings& settings) const;
+	[[nodiscard]] std::shared_ptr<LLMProvider> createProvider(const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, std::chrono::milliseconds timeout) const;
+	[[nodiscard]] Listing modelsOf(const ProviderSettings& settings, Poco::UInt64 generation, Cancellation& cancellation, bool isTurn);
+	[[nodiscard]] std::optional<Answer> probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, Cancellation& cancellation, bool waits);
+	void connectionFailed(const std::string& name, Poco::UInt64 generation, const std::string& server, const std::string& detail);
+	void providerAnswered(const std::string& name, Poco::UInt64 generation);
+	[[nodiscard]] std::chrono::milliseconds probeTimeoutOf(const ProviderSettings& settings) const;
 
 	std::shared_ptr<ToolRegistry> _pTools;
 	const Params _params;
 	Poco::FastMutex _changeMutex;
 	mutable Poco::FastMutex _mutex;
 	ChatSettings _settings;
-	std::map<std::string, ProviderSettings> _startAddresses;
-		/// Of every provider of the settings the service was created with, the
-		/// name, base URL and servers: where the key of its environment goes.
-	Poco::UInt64 _generation = 0;
+	std::map<std::string, Poco::UInt64> _generations;
+		/// How often the connection of each provider changed: an answer counts
+		/// only for the settings the provider had when it was asked.
 	std::map<std::string, Runtime> _runtime;
-	std::set<std::string> _probing;
-		/// The providers a caller asks for their models now: no other caller
-		/// asks them meanwhile.
+	std::map<QuestionKey, std::shared_ptr<Question>> _questions;
+		/// The questions for the models of a provider that have no answer yet:
+		/// no other caller asks the provider with the same settings meanwhile.
+	Poco::Condition _answerCondition;
+		/// Wakes the turns that wait for the answer to one of them.
 	Poco::FastMutex _turnsMutex;
-	std::vector<Turn> _turns;
+	std::list<Turn> _turns;
 };
 
 

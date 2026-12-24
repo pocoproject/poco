@@ -13,8 +13,10 @@
 
 
 #include "Poco/AI/ToolRegistry.h"
+#include "Poco/AI/MCP/Message.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Stringifier.h"
+#include "Poco/Dynamic/Var.h"
 #include "Poco/Exception.h"
 #include <exception>
 #include <sstream>
@@ -27,7 +29,7 @@ namespace Poco::AI {
 
 namespace
 {
-	std::string json(const Poco::Dynamic::Var& value)
+	[[nodiscard]] std::string json(const Poco::Dynamic::Var& value)
 	{
 		std::ostringstream os;
 		Poco::JSON::Stringifier::stringify(value, os);
@@ -58,16 +60,20 @@ std::string toolResultText(const Poco::AI::MCP::ToolResult& result)
 		if (!text.empty()) text += '\n';
 		text += part;
 	};
-	const Poco::JSON::Array::Ptr pContent = result.content();
-	for (std::size_t i = 0; pContent != nullptr && i < pContent->size(); ++i)
+	const auto textLine = [&line, &hasText](const std::string& part)
 	{
-		const Poco::JSON::Object::Ptr pBlock = pContent->getObject(static_cast<unsigned>(i));
+		line(part);
+		hasText = hasText || !part.empty();
+	};
+	const Poco::JSON::Array& content = result.content();
+	for (std::size_t i = 0; i < content.size(); ++i)
+	{
+		const Poco::JSON::Object::Ptr pBlock = content.getObject(static_cast<unsigned>(i));
 		if (pBlock == nullptr) continue;
 		const std::string type = pBlock->optValue<std::string>("type", "");
 		if (type == "text")
 		{
-			line(pBlock->optValue<std::string>("text", ""));
-			hasText = true;
+			textLine(pBlock->optValue<std::string>("text", ""));
 		}
 		else if (type == "image" || type == "audio")
 		{
@@ -77,13 +83,11 @@ std::string toolResultText(const Poco::AI::MCP::ToolResult& result)
 		{
 			line("[resource " + pBlock->optValue<std::string>("uri", "") + "]");
 		}
-		else if (type == "resource" && pBlock->isObject("resource"))
+		else if (const Poco::JSON::Object::Ptr pResource = Poco::AI::MCP::Impl::objectMember(pBlock, "resource"); type == "resource" && pResource != nullptr)
 		{
-			const Poco::JSON::Object::Ptr pResource = pBlock->getObject("resource");
 			if (pResource->has("text"))
 			{
-				line(pResource->optValue<std::string>("text", ""));
-				hasText = true;
+				textLine(pResource->optValue<std::string>("text", ""));
 			}
 			else
 			{
@@ -95,26 +99,25 @@ std::string toolResultText(const Poco::AI::MCP::ToolResult& result)
 			line(json(pBlock));
 		}
 	}
-	if (!hasText && result.hasStructuredContent()) return json(result.structuredContent());
+	if (!hasText && result.hasStructuredContent()) line(json(result.structuredContent()));
 	return text;
 }
 
 
-ToolRegistry::ToolRegistry()
-{
-}
+ToolRegistry::ToolRegistry() = default;
 
 
-ToolRegistry::~ToolRegistry()
-{
-}
+ToolRegistry::~ToolRegistry() = default;
 
 
 void ToolRegistry::registerTool(const Poco::AI::MCP::Tool& tool)
 {
 	check(tool);
+	// A tool that is replaced ends after the lock: its handler may hold what
+	// takes its time to end, such as the client of an MCP server.
+	Poco::AI::MCP::Tool entry(tool);
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	_tools[tool.name] = tool;
+	std::swap(_tools[tool.name], entry);
 }
 
 
@@ -148,8 +151,10 @@ void ToolRegistry::registerTool(const std::string& name, const std::string& desc
 
 void ToolRegistry::unregisterTool(const std::string& name)
 {
+	// The tool ends after the lock; see registerTool().
+	decltype(_tools)::node_type entry;
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	_tools.erase(name);
+	entry = _tools.extract(name);
 }
 
 
@@ -199,6 +204,10 @@ Poco::AI::MCP::ToolResult ToolRegistry::execute(const Poco::AI::MCP::Tool& tool,
 	catch (const std::exception& exc)
 	{
 		return Poco::AI::MCP::ToolResult::error(std::string("Tool execution failed: ") + exc.what());
+	}
+	catch (...)
+	{
+		return Poco::AI::MCP::ToolResult::error("Tool execution failed: unknown exception");
 	}
 }
 

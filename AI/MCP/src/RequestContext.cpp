@@ -38,8 +38,7 @@ void RequestContext::requireCapability(const std::string& name) const
 
 Poco::JSON::Object::Ptr RequestContext::inputResponse(const std::string& key) const
 {
-	if (inputResponses == nullptr || !inputResponses->isObject(key)) return Poco::JSON::Object::Ptr();
-	return inputResponses->getObject(key);
+	return Impl::objectMember(inputResponses, key);
 }
 
 

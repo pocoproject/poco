@@ -45,18 +45,21 @@ namespace
 		/// so that the fuzzer reports it.
 	{
 	public:
-		void log(const Poco::Message& msg) override
-		{
-			std::cerr << msg.getText() << '\n';
-			std::abort();
-		}
+		void log(const Poco::Message& msg) override;
 	};
 
 
-	Server& server()
+	void AbortingChannel::log(const Poco::Message& msg)
+	{
+		std::cerr << msg.getText() << '\n';
+		std::abort();
+	}
+
+
+	[[nodiscard]] Server& server()
 	{
 		static Server instance;
-		static const bool ready = []()
+		[[maybe_unused]] static const bool ready = []()
 		{
 			const std::string loggerName("MCP.ServerFuzz");
 			instance.setLoggerName(loggerName);
@@ -104,7 +107,7 @@ namespace
 				static const RequestStateSigner signer(std::string(RequestStateSigner::KEY_SIZE, 'k'));
 				context.progress(1, 2);
 				const Poco::JSON::Object::Ptr pState = signer.verify(context.requestState, "ask", context);
-				if (context.hasCapability("roots") && context.inputResponse("roots").isNull())
+				if (context.hasCapability("roots") && context.inputResponse("roots") == nullptr)
 				{
 					throw InputRequiredException(InputRequests().listRoots("roots"), signer.sign(new Poco::JSON::Object, "ask", context));
 				}
@@ -129,15 +132,14 @@ namespace
 				return contents;
 			});
 
-			const Completer completer = [](const std::string& argument, const std::string& value, const std::map<std::string, std::string>& resolved, const RequestContext&)
+			const Server::Completer completer = [](const std::string& argumentName, const std::string& value, const std::map<std::string, std::string>& resolved, const RequestContext&)
 			{
-				return std::vector<std::string>(resolved.size() + 1, argument + value);
+				return std::vector<std::string>(resolved.size() + 1, argumentName + value);
 			};
 			instance.registerPromptCompleter(prompt.name, completer);
 			instance.registerResourceCompleter(resourceTemplate.uriTemplate, completer);
 			return true;
 		}();
-		(void) ready;
 		return instance;
 	}
 }

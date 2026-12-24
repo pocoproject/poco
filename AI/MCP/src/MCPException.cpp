@@ -22,11 +22,12 @@ namespace Poco::AI::MCP {
 
 POCO_IMPLEMENT_EXCEPTION(MCPException, Poco::RuntimeException, "MCP error")
 POCO_IMPLEMENT_EXCEPTION(MessageTooLargeException, MCPException, "MCP message too large")
+POCO_IMPLEMENT_EXCEPTION(UnreadableMessageException, MCPException, "MCP message unreadable")
 POCO_IMPLEMENT_EXCEPTION(RequestRefusedException, MCPException, "MCP request refused")
 
 
 MissingCapabilityException::MissingCapabilityException(const std::string& capability):
-	MCPException("Missing required client capability: " + capability, static_cast<int>(ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY)),
+	MCPException("Missing required client capability: " + capability, static_cast<int>(Response::ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY)),
 	_capability(capability)
 {
 }

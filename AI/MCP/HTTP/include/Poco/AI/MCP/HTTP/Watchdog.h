@@ -5,8 +5,7 @@
 // Package: HTTP
 // Module:  Watchdog
 //
-// The watchdog that holds a request of a client to its deadline, which the
-// MCP client and the OAuth client share. Not installed.
+// The watchdog that holds an HTTP request of the AI libraries to its deadline.
 //
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
@@ -21,7 +20,7 @@
 
 #include "Poco/AI/MCP/HTTP/HTTP.h"
 #include "Poco/Net/StreamSocket.h"
-#include "Poco/Timestamp.h"
+#include "Poco/Clock.h"
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -30,16 +29,21 @@
 namespace Poco::AI::MCP::HTTP {
 
 
-class Watchdog
-	/// Shuts a connection down once the deadline passes, until it is
-	/// destroyed. The session bounds each read and write by itself only:
-	/// a server that sends the head of its answer a byte at a time, or one
-	/// 100 Continue after another, would hold a request past its deadline.
-	/// It aborts the connection of the socket it shares with the session
-	/// (SocketImpl::abortConnection()).
+namespace Impl {
+	// Internal to the AI libraries, which share this class: it is no part
+	// of the public interface and may change.
+
+
+class AIMCPHTTP_API Watchdog
+	/// Shuts a connection down once the deadline passes, also one that is
+	/// opened later, until it is destroyed. The session bounds each read
+	/// and write by itself only: a server that sends the head of its answer
+	/// a byte at a time, or one 100 Continue after another, would hold a
+	/// request past its deadline. It aborts the connection of the socket it
+	/// shares with the session (SocketImpl::abortConnection()).
 {
 public:
-	Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Timestamp& deadline);
+	POCO_NODISCARD_CTOR Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Clock& deadline);
 		/// Starts to watch the connection of the socket.
 		///
 		/// Throws Poco::SystemException if its thread cannot be started.
@@ -51,8 +55,11 @@ public:
 		/// Returns true if the deadline passed, and the connection was
 		/// aborted.
 
+	Watchdog() = delete;
 	Watchdog(const Watchdog&) = delete;
+	Watchdog(Watchdog&&) = delete;
 	Watchdog& operator = (const Watchdog&) = delete;
+	Watchdog& operator = (Watchdog&&) = delete;
 
 private:
 	Poco::Net::StreamSocket _socket;
@@ -62,6 +69,9 @@ private:
 	bool _fired = false;
 	std::thread _thread;
 };
+
+
+} // namespace Impl
 
 
 } // namespace Poco::AI::MCP::HTTP

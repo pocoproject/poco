@@ -18,26 +18,32 @@
 #define AI_ProviderCall_INCLUDED
 
 
-#include "Poco/AI/AI.h"
 #include "Poco/AI/Cancellation.h"
-#include "Poco/AI/SessionFactory.h"
 #include "Poco/AI/LLMProvider.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
+#include "Poco/AI/MCP/HTTP/Watchdog.h"
+#include "Poco/AI/MCP/Message.h"
+#include "Poco/AI/MCP/Timeout.h"
+#include "Poco/AI/MCP/Tool.h"
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/NameValueCollection.h"
 #include "Poco/Net/SocketImpl.h"
 #include "Poco/AutoPtr.h"
+#include "Poco/Clock.h"
 #include "Poco/Dynamic/Var.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
-#include "Poco/Timespan.h"
 #include "Poco/URI.h"
+#include <chrono>
+#include <cstddef>
 #include <initializer_list>
 #include <istream>
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 
 namespace Poco::AI {
@@ -48,6 +54,8 @@ using Poco::AI::MCP::HTTP::Impl::readAtMost;
 using Poco::AI::MCP::HTTP::Impl::cutAtCharacter;
 using Poco::AI::MCP::HTTP::Impl::excerpt;
 using Poco::AI::MCP::HTTP::Impl::parseObject;
+using Poco::AI::MCP::Impl::timespanOf;
+using Poco::AI::MCP::Impl::wellFormed;
 
 
 class ProviderCall
@@ -56,34 +64,76 @@ class ProviderCall
 	/// and read, and the response.
 {
 public:
-	ProviderCall(const SessionFactory& sessionFactory, const Poco::URI& uri, const std::string& method, const Poco::Timespan& timeout, const Poco::Net::NameValueCollection& headers = Poco::Net::NameValueCollection());
+	static constexpr std::size_t MAX_ERROR_SIZE = 65536;
+		/// How much of the body of an HTTP error is read.
+
+	ProviderCall() = delete;
+
+	ProviderCall(const LLMProvider::SessionFactory& sessionFactory, const Poco::URI& uri, const std::string& method, std::chrono::milliseconds timeout, const Poco::Net::NameValueCollection& headers = Poco::Net::NameValueCollection());
 		/// Opens a session for uri. A zero timeout leaves the session's own;
 		/// another bounds the connection, the send and each read. The given
 		/// headers are added to the request.
 		///
 		/// Throws Poco::NullPointerException if the factory returns no session.
 
+	ProviderCall(const ProviderCall&) = delete;
+	ProviderCall(ProviderCall&&) = delete;
+	ProviderCall& operator = (const ProviderCall&) = delete;
+	ProviderCall& operator = (ProviderCall&&) = delete;
+
 	~ProviderCall();
 		/// Unregisters the abort, then closes what it used.
 
-	Poco::Net::HTTPRequest& request();
+	[[nodiscard]] const Poco::Net::HTTPRequest& request() const;
 		/// The request, with its method, path, host and HTTP version set.
+
+	void setHeader(const std::string& name, const std::string& value);
+		/// Sets a header of the request, in place of one it has with the name.
+		/// To be called before send().
+
+	void setDeadline(const Poco::Clock& deadline);
+		/// Bounds the call as a whole, from the connect to the last byte of
+		/// the response, while the timeout bounds each step by itself. Once
+		/// the deadline has passed the connection is aborted: a step that
+		/// waits throws, or reads a body that broke off, and expired() tells
+		/// why. A tunnel for https behind a proxy is not aborted while it is
+		/// opened: the call ends once it stands or fails. To be called before
+		/// send().
+
+	[[nodiscard]] bool expired() const;
+		/// Returns true once the deadline has passed.
 
 	void send(const std::string& body, Cancellation& cancellation);
 		/// Registers the abort with cancellation, and sends the request, with
 		/// body unless it is empty. The abort is registered first, so that a
 		/// cancel ends the connect and the upload too, and over TLS the
-		/// handshake. Over TLS a cancel during the connect itself takes
-		/// effect when the connect ends, at the latest when the timeout
-		/// ends: a secure socket has no connection to shut down before.
+		/// handshake.
 		///
 		/// Throws Poco::IOException when the call is cancelled before it is
 		/// sent, a Poco::Net::NetException when the request does not go out
 		/// (connecting, the TLS handshake or sending the head fails), and the
-		/// exceptions of the session.
+		/// exceptions of the session. That the body did not go out, receive()
+		/// tells.
 
-	std::istream& receive();
-		/// Receives the response head and returns the body stream.
+	[[nodiscard]] std::istream& receive();
+		/// Receives the response head and returns the body stream, also of an
+		/// answer the server sent before it had the whole request: it counts,
+		/// not the write that failed as the server closed the connection.
+		///
+		/// Throws a Poco::Net::NetException when the body of the request did
+		/// not go out and there is no answer, as the server took no more of it
+		/// until the timeout or the connection broke, and the exceptions of
+		/// the session.
+
+	[[nodiscard]] std::string readError(std::istream& stream);
+		/// Reads the text of an HTTP error, at most MAX_ERROR_SIZE bytes, from
+		/// the stream that receive() returned. Returns what has arrived when
+		/// the rest does not come, as the server is silent or the connection
+		/// breaks: the status alone tells what failed.
+
+	void boundRead();
+		/// Before a read of the body: lets it wait no longer than until the
+		/// deadline, if there is one.
 
 	[[nodiscard]] const Poco::Net::HTTPResponse& response() const;
 		/// The response, once received.
@@ -108,8 +158,14 @@ private:
 	void shutdown();
 		/// Aborts the connection of the socket, if it has one; see abort().
 
-	ProviderCall(const ProviderCall&) = delete;
-	ProviderCall& operator = (const ProviderCall&) = delete;
+	[[nodiscard]] std::istream* receiveEarly();
+		/// After a write that failed: receives the answer the server sent
+		/// before it had the whole request (RFC 9112, section 9.5), and
+		/// returns its body stream, or null if none has arrived.
+
+	void watch();
+		/// Has the watchdog hold the present socket of the session to the
+		/// deadline, if there is one.
 
 	std::unique_ptr<Poco::Net::HTTPClientSession> _pSession;
 	Poco::Net::HTTPRequest _request;
@@ -118,6 +174,8 @@ private:
 	Poco::AutoPtr<Poco::Net::SocketImpl> _pSocket;
 	bool _aborted;
 	std::unique_ptr<Cancellation::Request> _pAbort;
+	std::optional<Poco::Clock> _deadline;
+	std::unique_ptr<Poco::AI::MCP::HTTP::Impl::Watchdog> _pWatchdog;
 };
 
 
@@ -126,27 +184,59 @@ private:
 	/// query stays.
 
 
-[[nodiscard]] FailureCode failureCodeOf(int status, const std::string& body);
+[[nodiscard]] std::vector<std::string> requestModelIds(ProviderCall& call, const std::string& api, std::chrono::milliseconds timeout, std::size_t maxSize, Cancellation& cancellation);
+	/// Makes the call, the question of a provider for its models, and returns
+	/// the ids in the answer, of maxSize bytes at most, in its order. The
+	/// timeout bounds the call as a whole, unless it is zero. api names the
+	/// API in the exceptions.
+	///
+	/// Throws Poco::NotImplementedException for a status that says that the
+	/// server has no listing (404, 405 or 501), Poco::Net::HTTPException for
+	/// another HTTP error status, also when its text does not arrive in full,
+	/// Poco::DataFormatException for an answer that is no listing,
+	/// Poco::TimeoutException when the timeout has passed before the end of
+	/// any other answer, a Poco::Net::NetException when it has passed before
+	/// the request went out, and the exceptions of the call.
+
+
+[[nodiscard]] ContentEvent::FailureCode failureCodeOf(int status, const std::string& body);
 	/// The kind of failure an HTTP status that is not 200 reports. A 429
-	/// whose error says that the quota is used up (OpenAI's
-	/// insufficient_quota) or that the spend cap is reached (Anthropic's
-	/// enforced_spend_limit_reached in error.details.error_code) is
-	/// QUOTA_EXCEEDED, not RATE_LIMITED: waiting does not help.
+	/// with a quota error (see isQuotaError()) is QUOTA_EXCEEDED, not
+	/// RATE_LIMITED: waiting does not help.
 
 
-void reportFailure(const ContentEventCallback& onEvent, FailureCode code, const std::string& text, const Poco::Net::HTTPResponse* pResponse = nullptr);
+[[nodiscard]] bool isQuotaError(const Poco::JSON::Object::Ptr& pError);
+	/// Returns true if an error object of an API, which may be null, says
+	/// that a quota or a balance is used up or a spend limit reached: OpenAI
+	/// does so with the type insufficient_quota or a code, Anthropic with
+	/// enforced_spend_limit_reached in details.error_code.
+
+
+[[nodiscard]] ChatResult failed();
+	/// The result of a call that failed.
+
+
+[[nodiscard]] ChatResult cancelled();
+	/// The result of a call that was cancelled.
+
+
+void reportFailure(const LLMProvider::ContentEventCallback& onEvent, ContentEvent::FailureCode code, const std::string& text, const Poco::Net::HTTPResponse* pResponse = nullptr);
 	/// Delivers a FAILURE event; with the response, also how long to wait
 	/// before a retry (retry-after-ms or retry-after) and the request id the
 	/// API gave the request (request-id or x-request-id).
 
 
 [[nodiscard]] std::string serializeJSON(const Poco::Dynamic::Var& value);
-	/// Compact JSON text of a value.
+	/// Compact JSON text of a value, with U+FFFD in place of text that is not
+	/// well-formed UTF-8.
 
 
 [[nodiscard]] Poco::JSON::Object::Ptr parseOrderedObject(const std::string& text);
-	/// The JSON object in text with its members in the order of the text, or
-	/// null: for what is sent back as it came.
+	/// The JSON object in the data of a stream event, with its members in the
+	/// order of the text, for what is sent back as it came; null for other
+	/// data. Throws a Poco::Exception for an object that cannot be read or has
+	/// more than DEFAULT_MAX_MESSAGE_VALUES values: without the event the
+	/// answer would only seem complete.
 
 
 [[nodiscard]] Poco::Dynamic::Var memberOf(const Poco::JSON::Object::Ptr& pObject, const std::string& key);
@@ -166,11 +256,22 @@ void reportFailure(const ContentEventCallback& onEvent, FailureCode code, const 
 void refuseRequestMembers(const Poco::JSON::Object::Ptr& pMembers, std::initializer_list<const char*> names);
 	/// Throws a Poco::InvalidArgumentException naming the first of names
 	/// that pMembers has: the members of the request body a provider builds
-	/// itself.
+	/// itself, or cannot work with.
 
 
 void mergeMembers(Poco::JSON::Object& body, const Poco::JSON::Object::Ptr& pMembers);
 	/// Sets the members of pMembers in body, replacing those of the same name.
+
+
+[[nodiscard]] Poco::JSON::Object::Ptr toolDefinition(const Poco::AI::MCP::Tool& tool, const std::string& schemaName, std::initializer_list<const char*> refused);
+	/// The name and description of a tool, and a copy of its input schema as
+	/// the member schemaName. The root of the schema is what every model API
+	/// takes: its type is object, and it has properties, empty ones if the
+	/// tool names none. A schema that names none and has no rule for others
+	/// then also says that it allows them, as some servers take empty
+	/// properties alone for a tool without input. The refused keywords, which
+	/// the API does not take at the root, go into the description instead, as
+	/// JSON, and with them unevaluatedProperties, which depends on them.
 
 
 } // namespace Poco::AI

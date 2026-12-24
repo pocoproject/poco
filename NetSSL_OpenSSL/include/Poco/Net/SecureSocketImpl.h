@@ -26,6 +26,7 @@
 #include "Poco/Mutex.h"
 #include <openssl/bio.h>
 #include <openssl/ssl.h>
+#include <atomic>
 #include <exception>
 
 
@@ -188,7 +189,8 @@ public:
 	void abortConnection();
 		/// Calls SocketImpl::abortConnection() of the underlying
 		/// socket: sends no close_notify alert and leaves the TLS
-		/// state as it is.
+		/// state as it is. Nor do shutdown() and close() send an
+		/// alert afterwards.
 
 	int sendBytes(const void* buffer, int length, int flags = 0);
 		/// Sends the contents of the given buffer through
@@ -383,6 +385,8 @@ private:
 	bool _fatalError;
 		/// A fatal TLS or I/O error has occurred on the connection.
 		/// A send or receive that timed out is not one.
+	std::atomic<bool> _aborted;
+		/// abortConnection() has ended the connection.
 	bool _bioEOF;
 		/// A receive of the underlying secure socket has reached the end
 		/// of its data.

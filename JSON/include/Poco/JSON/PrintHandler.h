@@ -90,7 +90,14 @@ public:
 		/// A string value is read; it will be formatted and written to the output.
 
 	void value(double d) override;
-		/// A double value is read; it will be written to the output.
+		/// A double value is read; it will be written to the output as Stringifier writes it:
+		/// with the fewest digits that give the same double when they are read again, NaN and
+		/// infinity as null. The precision of the output stream has no effect.
+
+	void value(float f);
+		/// Writes a float value as Stringifier writes it, with the fewest digits that give the
+		/// same float when they are read again. The parser does not call this function; it reads
+		/// such numbers as double.
 
 	void value(bool b) override;
 		/// A boolean value is read; it will be written to the output.

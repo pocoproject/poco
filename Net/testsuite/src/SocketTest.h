@@ -83,6 +83,17 @@ public:
 	void testShutdownDuringClose();
 	void testShutdownCloseStress();
 	void testAbortConnectionDuringReceive();
+	void testAbortConnectionDuringSend();
+#if defined(POCO_OS_FAMILY_WINDOWS) || (POCO_OS == POCO_OS_LINUX)
+	void testAbortConnectionDuringAccept();
+#endif
+	void testAbortConnectionDuringPoll();
+	void testAbortConnectionDuringConnect();
+#if defined(POCO_OS_FAMILY_WINDOWS) || (POCO_OS == POCO_OS_LINUX)
+	void testAbortConnectionDuringConnectNoTimeout();
+#endif
+	void testAbortConnectionBeforeConnect();
+	void testAbortConnectionConnectStress();
 	void testAbortConnectionClosed();
 #if defined(POCO_OS_FAMILY_UNIX)
 	void testSendRaisesNoSignal();

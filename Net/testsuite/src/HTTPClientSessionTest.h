@@ -57,6 +57,7 @@ public:
 	void testProxyRequestPrefix();
 	void testProxyNonTunnel();
 	void testGlobalProxyConfig();
+	void testGlobalProxyTunnel();
 	void testBypassProxyExtended();
 	void testResolvedAddress();
 	void testSetResolvedAddressWhenConnectedThrows();
@@ -95,6 +96,11 @@ public:
 	void testUnreadResponseBodyClosesAdoptedSocket();
 	void testDataAfterResponseClosesAdoptedSocket();
 	void testPeekResponseAfterFailedSendCloses();
+	void testInterimResponsesSkipped();
+	void testPeekResponseSkipsInterimResponses();
+	void testPeekResponseRefusalAfterInterimResponse();
+	void testSwitchingProtocolsResponseNotSkipped();
+	void testInterimResponseWithoutFinalResponse();
 	void testFailedBodySendNotRepeated();
 	void testIncompleteRequestBodyReconnects();
 	void testIncompleteRequestBodyWithoutResponseReconnects();

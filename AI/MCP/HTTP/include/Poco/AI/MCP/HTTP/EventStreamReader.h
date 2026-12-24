@@ -19,7 +19,7 @@
 
 
 #include "Poco/AI/MCP/HTTP/HTTP.h"
-#include "Poco/AI/MCP/HTTP/Body.h"
+#include <functional>
 #include <istream>
 #include <string>
 
@@ -50,6 +50,13 @@ class AIMCPHTTP_API EventStreamReader
 	/// used.
 {
 public:
+	using ReadGuard = std::function<void ()>;
+		/// Called before every read of a stream that may block, because nothing
+		/// is buffered. It throws to stop the reading, e.g.
+		/// Poco::TimeoutException once a deadline has passed, and may bound the
+		/// read that follows, e.g. by setting the receive timeout of the socket
+		/// to the time that is left.
+
 	static constexpr std::size_t DEFAULT_MAX_EVENT_SIZE = DEFAULT_MAX_MESSAGE_SIZE;
 		/// The default limit, in bytes, of the data of one event.
 
@@ -63,6 +70,8 @@ public:
 		std::string id;
 			/// The value of the id field, if the event had one.
 	};
+
+	EventStreamReader() = delete;
 
 	explicit EventStreamReader(std::istream& in, std::size_t maxEventSize = DEFAULT_MAX_EVENT_SIZE);
 		/// Creates a reader of the given stream, which must outlive it.
@@ -92,15 +101,18 @@ private:
 		// What a line may have beyond the limit of the data: its field name,
 		// the colon and the space, so that data of exactly the limit fits.
 
+	static constexpr std::size_t BUFFER_SIZE = 8192;
+		// The most the reader takes from the stream at once.
+
 	enum class LineResult
 	{
 		LINE,
 		END
 	};
 
-	LineResult readLine(std::string& line);
-	bool fill();
-	void beforeRead();
+	[[nodiscard]] LineResult readLine(std::string& line);
+	[[nodiscard]] bool fill();
+	void beforeRead() const;
 	void append(std::string& line, const char* pText, std::size_t size) const;
 
 	std::istream& _in;
@@ -111,7 +123,7 @@ private:
 	bool _ended;
 	bool _cut;
 	int _bomBytes;
-	char _buffer[8192];
+	char _buffer[BUFFER_SIZE];
 	std::size_t _begin;
 	std::size_t _end;
 		/// What the reader took from the stream and has not used yet:

@@ -211,8 +211,8 @@ void HTTPServerConnection::onServerStopped(const bool& abortCurrent)
 	{
 		try
 		{
-			// On Windows, a shutdown of the socket, abortConnection() included, does not
-			// end a poll() that waits on it; a close does.
+			// On Windows, a shutdown of the socket does not end a poll() that waits on it,
+			// and abortConnection() does not end one that begins later; a close ends both.
 			// On other platforms, we do the more graceful thing.
 #if defined(_WIN32)
 			socket().close();

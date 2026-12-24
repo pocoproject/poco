@@ -10,8 +10,6 @@
 
 #include "Fixtures.h"
 #include "Poco/AI/MCP/InputRequests.h"
-#include "Poco/AI/MCP/MCPException.h"
-#include "Poco/AI/MCP/Message.h"
 #include "Poco/AI/MCP/RequestContext.h"
 #include "Poco/AI/MCP/Resource.h"
 #include "Poco/AI/MCP/Tool.h"
@@ -38,7 +36,7 @@ const std::string AUDIO_BASE64("UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAAB9AAACABAA
 constexpr int PROGRESS_STEP_MILLISECONDS = 50;
 
 
-Poco::JSON::Object::Ptr object(const std::string& json)
+[[nodiscard]] Poco::JSON::Object::Ptr object(const std::string& json)
 	/// Parses a JSON object, which is how the fixtures write their schemas.
 {
 	Poco::JSON::Parser parser;
@@ -46,7 +44,7 @@ Poco::JSON::Object::Ptr object(const std::string& json)
 }
 
 
-std::string text(const Poco::JSON::Object::Ptr& pObject)
+[[nodiscard]] std::string text(const Poco::JSON::Object::Ptr& pObject)
 {
 	std::ostringstream stream;
 	pObject->stringify(stream);
@@ -54,7 +52,7 @@ std::string text(const Poco::JSON::Object::Ptr& pObject)
 }
 
 
-Poco::AI::MCP::ToolResult textResult(const std::string& resultText)
+[[nodiscard]] Poco::AI::MCP::ToolResult textResult(const std::string& resultText)
 {
 	Poco::AI::MCP::ToolResult result;
 	result.addText(resultText);
@@ -62,7 +60,7 @@ Poco::AI::MCP::ToolResult textResult(const std::string& resultText)
 }
 
 
-Poco::JSON::Object::Ptr message(const Poco::JSON::Object::Ptr& pContent)
+[[nodiscard]] Poco::JSON::Object::Ptr message(const Poco::JSON::Object::Ptr& pContent)
 	/// A prompt message of the user with one content block.
 {
 	Poco::JSON::Object::Ptr pMessage = new Poco::JSON::Object;
@@ -72,7 +70,7 @@ Poco::JSON::Object::Ptr message(const Poco::JSON::Object::Ptr& pContent)
 }
 
 
-Poco::JSON::Object::Ptr textContent(const std::string& contentText)
+[[nodiscard]] Poco::JSON::Object::Ptr textContent(const std::string& contentText)
 {
 	Poco::JSON::Object::Ptr pContent = new Poco::JSON::Object;
 	pContent->set("type", "text");
@@ -81,14 +79,14 @@ Poco::JSON::Object::Ptr textContent(const std::string& contentText)
 }
 
 
-Poco::JSON::Object::Ptr formSchema(const std::string& field, const std::string& type)
+[[nodiscard]] Poco::JSON::Object::Ptr formSchema(const std::string& field, const std::string& type)
 	/// The schema of an elicitation form with one required field.
 {
 	return object("{\"type\": \"object\", \"properties\": {\"" + field + "\": {\"type\": \"" + type + "\"}}, \"required\": [\"" + field + "\"]}");
 }
 
 
-Poco::JSON::Object::Ptr samplingParams(const std::string& prompt, int maxTokens)
+[[nodiscard]] Poco::JSON::Object::Ptr samplingParams(const std::string& prompt, int maxTokens)
 	/// The params of a sampling request with one message of the user.
 {
 	Poco::JSON::Array::Ptr pMessages = new Poco::JSON::Array;
@@ -100,7 +98,7 @@ Poco::JSON::Object::Ptr samplingParams(const std::string& prompt, int maxTokens)
 }
 
 
-bool accepted(const Poco::JSON::Object::Ptr& pResponse)
+[[nodiscard]] bool accepted(const Poco::JSON::Object::Ptr& pResponse)
 	/// Returns true if the user filled in and sent the form of an
 	/// elicitation request.
 {
@@ -108,7 +106,7 @@ bool accepted(const Poco::JSON::Object::Ptr& pResponse)
 }
 
 
-std::string formField(const Poco::JSON::Object::Ptr& pResponse, const std::string& field)
+[[nodiscard]] std::string formField(const Poco::JSON::Object::Ptr& pResponse, const std::string& field)
 	/// The text the user gave for a field of an elicitation form; empty if
 	/// the user gave none.
 {
@@ -118,7 +116,7 @@ std::string formField(const Poco::JSON::Object::Ptr& pResponse, const std::strin
 }
 
 
-std::string sampledText(const Poco::JSON::Object::Ptr& pResponse)
+[[nodiscard]] std::string sampledText(const Poco::JSON::Object::Ptr& pResponse)
 	/// The text of the completion a sampling request got; empty without one.
 {
 	if (pResponse == nullptr || !pResponse->isObject("content")) return std::string();
@@ -127,13 +125,13 @@ std::string sampledText(const Poco::JSON::Object::Ptr& pResponse)
 }
 
 
-std::size_t rootCount(const Poco::JSON::Object::Ptr& pResponse)
+[[nodiscard]] std::size_t rootCount(const Poco::JSON::Object::Ptr& pResponse)
 {
 	return (pResponse != nullptr && pResponse->isArray("roots")) ? pResponse->getArray("roots")->size() : 0;
 }
 
 
-void registerTool(Poco::AI::MCP::Server& server, const std::string& name, const std::string& description, Poco::AI::MCP::ContextToolHandler handler)
+void registerTool(Poco::AI::MCP::Server& server, const std::string& name, const std::string& description, Poco::AI::MCP::Tool::ContextHandler handler)
 	/// Registers a tool without arguments.
 {
 	Poco::AI::MCP::Tool tool;

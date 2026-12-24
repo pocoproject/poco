@@ -14,9 +14,15 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/MCP/Server.h"
 #include "Poco/AI/MCP/Message.h"
+#include "Poco/AI/MCP/Resource.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/Channel.h"
 #include "Poco/Exception.h"
+#include "Poco/Logger.h"
+#include "Poco/Message.h"
+#include "Poco/StreamChannel.h"
+#include "Poco/Timespan.h"
 #include <sstream>
 #include <streambuf>
 #include <string>
@@ -26,8 +32,8 @@
 using Poco::AI::MCP::Server;
 using Poco::AI::MCP::Request;
 using Poco::AI::MCP::ToolResult;
-using Poco::AI::MCP::ErrorCode;
-using Poco::AI::MCP::Id;
+using ErrorCode = Poco::AI::MCP::Response::ErrorCode;
+using Id = Poco::AI::MCP::Request::Id;
 using Poco::JSON::Object;
 using MCPTest::request;
 using MCPTest::errorCode;
@@ -48,12 +54,12 @@ namespace
 	}
 
 
-	std::vector<Object::Ptr> serve(Server& server, const std::string& input, std::size_t maxMessageSize = Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE)
+	[[nodiscard]] std::vector<Object::Ptr> serve(Server& server, const std::string& input, std::size_t maxMessageSize = Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE, std::size_t maxMessageValues = Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES)
 		/// Serves the input and returns the replies, one per output line.
 	{
 		std::istringstream in(input);
 		std::ostringstream out;
-		server.serve(in, out, maxMessageSize);
+		server.serve(in, out, maxMessageSize, maxMessageValues);
 		std::vector<Object::Ptr> replies;
 		std::istringstream lines(out.str());
 		std::string line;
@@ -66,9 +72,24 @@ namespace
 	}
 
 
-	std::string line(const Object::Ptr& pMessage)
+	[[nodiscard]] std::string line(const Object::Ptr& pMessage)
 	{
 		return Poco::AI::MCP::serialize(pMessage) + "\n";
+	}
+
+
+	[[nodiscard]] std::vector<std::string> entriesOf(const std::string& log)
+		/// The first line of each entry about a failed request. In a build
+		/// with stack traces an entry has more of them.
+	{
+		std::vector<std::string> entries;
+		std::istringstream lines(log);
+		std::string entry;
+		while (std::getline(lines, entry))
+		{
+			if (entry.starts_with("MCP request ")) entries.push_back(entry);
+		}
+		return entries;
 	}
 
 
@@ -76,11 +97,28 @@ namespace
 		/// A stream buffer whose every write fails.
 	{
 	protected:
-		int_type overflow(int_type) override
-		{
-			return traits_type::eof();
-		}
+		[[nodiscard]] int_type overflow(int_type) override;
 	};
+
+
+	FailingBuf::int_type FailingBuf::overflow(int_type)
+	{
+		return traits_type::eof();
+	}
+
+
+	class FailingChannel: public Poco::Channel
+		/// A log channel that cannot write, as one on a full disk.
+	{
+	public:
+		void log(const Poco::Message& msg) override;
+	};
+
+
+	void FailingChannel::log(const Poco::Message&)
+	{
+		throw Poco::WriteFileException("no space left on the device of the log");
+	}
 }
 
 
@@ -90,9 +128,7 @@ StreamIngressTest::StreamIngressTest(const std::string& name):
 }
 
 
-StreamIngressTest::~StreamIngressTest()
-{
-}
+StreamIngressTest::~StreamIngressTest() = default;
 
 
 void StreamIngressTest::testFraming()
@@ -123,12 +159,14 @@ void StreamIngressTest::testParseError()
 {
 	Server server;
 	buildServer(server);
-	std::vector<Object::Ptr> replies = serve(server, "this is not json\n" + line(request(Id(1), "tools/list")));
-	assertEqual(2u, static_cast<unsigned>(replies.size()));
+	std::vector<Object::Ptr> replies = serve(server, "this is not json\n{\"jsonrpc\":\n" + line(request(Id(1), "tools/list")));
+	assertEqual(3u, static_cast<unsigned>(replies.size()));
 	assertEqual(code(ErrorCode::PARSE_ERROR), errorCode(replies[0]));
 	assertTrue(replies[0]->isNull("id"));
+	assertEqual(code(ErrorCode::PARSE_ERROR), errorCode(replies[1]));
+	assertTrue(replies[1]->isNull("id"));
 	// Serving goes on.
-	assertEqual(0, errorCode(replies[1]));
+	assertEqual(0, errorCode(replies[2]));
 }
 
 
@@ -161,11 +199,136 @@ void StreamIngressTest::testOversizedLine()
 }
 
 
+void StreamIngressTest::testTooManyValues()
+{
+	Server server;
+	buildServer(server);
+	std::string many("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"list\":[0");
+	for (int i = 0; i < 100; ++i) many += ",0";
+	many += "]}}\n";
+	const std::vector<Object::Ptr> replies = serve(server, many + line(request(Id(2), "tools/list")), Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE, 100);
+	assertEqual(std::size_t(2), replies.size());
+	assertEqual(code(ErrorCode::PARSE_ERROR), errorCode(replies[0]));
+	assertTrue(replies[0]->getObject("error")->getValue<std::string>("message").find("Maximum number of values exceeded") != std::string::npos);
+	assertTrue(replies[0]->isNull("id"));
+	// Serving goes on.
+	assertEqual(2, replies[1]->getValue<int>("id"));
+	assertEqual(0, errorCode(replies[1]));
+}
+
+
 void StreamIngressTest::testOutputFailureStops()
 {
 	Server server;
 	buildServer(server);
 	std::istringstream in(line(request(Id(1), "tools/list")) + line(request(Id(2), "tools/list")));
+	FailingBuf buf;
+	std::ostream out(&buf);
+	try
+	{
+		server.serve(in, out);
+		fail("serve() must stop when its output fails");
+	}
+	catch (const Poco::WriteFileException&)
+	{
+	}
+}
+
+
+void StreamIngressTest::testLogFailure()
+{
+	Server server;
+	Poco::AI::MCP::Resource resource;
+	resource.uri = "test://broken";
+	resource.name = "broken";
+	server.registerResource(resource, [](const std::string&, const Poco::AI::MCP::RequestContext&) -> Poco::AI::MCP::ResourceContents
+	{
+		throw Poco::IOException("disk on fire");
+	});
+	server.setLoggerName("StreamIngressTest.testLogFailure");
+	Poco::Logger& logger = Poco::Logger::get("StreamIngressTest.testLogFailure");
+	logger.setChannel(new FailingChannel);
+	logger.setLevel(Poco::Message::PRIO_ERROR);
+
+	// The reason of the failure cannot be logged: the request is answered all
+	// the same, and serving goes on.
+	Object::Ptr pParams = new Object;
+	pParams->set("uri", "test://broken");
+	const Object::Ptr pReply = server.handle(request(Id(1), "resources/read", pParams));
+	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(pReply));
+	assertEqual(1, pReply->getValue<int>("id"));
+
+	const std::vector<Object::Ptr> replies = serve(server, line(request(Id(2), "resources/read", pParams)) + line(request(Id(3), "tools/list")));
+	assertEqual(std::size_t(2), replies.size());
+	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(replies[0]));
+	assertEqual(2, replies[0]->getValue<int>("id"));
+	assertEqual(0, errorCode(replies[1]));
+	assertEqual(3, replies[1]->getValue<int>("id"));
+}
+
+
+void StreamIngressTest::testReplyWithoutJSONForm()
+{
+	Server server;
+	buildServer(server);
+	server.registerTool("address", "Looks up the address in a record.", nullptr, [](const Object::Ptr&)
+	{
+		// A record without an address: the pointer is null.
+		const Object::Ptr pRecord = new Object;
+		Object::Ptr pFound = new Object;
+		pFound->set("address", pRecord->getObject("address"));
+		ToolResult toolResult;
+		toolResult.setStructuredContent(pFound);
+		return toolResult;
+	});
+	server.registerTool("duration", "Returns a value that is no JSON value.", nullptr, [](const Object::Ptr&)
+	{
+		ToolResult toolResult;
+		toolResult.setStructuredContent(Poco::Timespan(1, 0));
+		return toolResult;
+	});
+	server.setLoggerName("StreamIngressTest.testReplyWithoutJSONForm");
+	Poco::Logger& logger = Poco::Logger::get("StreamIngressTest.testReplyWithoutJSONForm");
+	std::ostringstream log;
+	logger.setChannel(new Poco::StreamChannel(log));
+	logger.setLevel(Poco::Message::PRIO_ERROR);
+
+	Object::Ptr pAddress = new Object;
+	pAddress->set("name", "address");
+	Object::Ptr pDuration = new Object;
+	pDuration->set("name", "duration");
+	Object::Ptr pEcho = new Object;
+	pEcho->set("name", "echo");
+	const std::string input = line(request(Id(std::string("a")), "tools/call", pAddress))
+		+ line(request(Id(2), "tools/call", pDuration))
+		+ line(request(Id(3), "tools/call", pEcho));
+
+	// Each request is answered once, and serving goes on.
+	std::vector<Object::Ptr> replies = serve(server, input);
+	assertEqual(std::size_t(3), replies.size());
+	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(replies[0]));
+	assertEqual(std::string("a"), replies[0]->getValue<std::string>("id"));
+	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(replies[1]));
+	assertEqual(2, replies[1]->getValue<int>("id"));
+	assertTrue(replies[2]->isObject("result"));
+	assertEqual(3, replies[2]->getValue<int>("id"));
+
+	// The client is not told why, and the log is.
+	assertEqual(std::string("Internal error"), replies[0]->getObject("error")->getValue<std::string>("message"));
+	const std::vector<std::string> entries = entriesOf(log.str());
+	assertEqual(std::size_t(2), entries.size());
+	assertTrue(entries[0].find("tools/call") != std::string::npos && entries[0].find("Null pointer") != std::string::npos);
+	assertTrue(entries[1].find("tools/call") != std::string::npos && entries[1].find("Bad cast") != std::string::npos);
+
+	// A log that fails changes nothing for the client.
+	logger.setChannel(new FailingChannel);
+	replies = serve(server, input);
+	assertEqual(std::size_t(3), replies.size());
+	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(replies[0]));
+	assertEqual(0, errorCode(replies[2]));
+
+	// A client that has gone away ends the server here as well.
+	std::istringstream in(input);
 	FailingBuf buf;
 	std::ostream out(&buf);
 	try
@@ -232,7 +395,10 @@ CppUnit::Test* StreamIngressTest::suite()
 	CppUnit_addTest(pSuite, StreamIngressTest, testParseError);
 	CppUnit_addTest(pSuite, StreamIngressTest, testBatchRejected);
 	CppUnit_addTest(pSuite, StreamIngressTest, testOversizedLine);
+	CppUnit_addTest(pSuite, StreamIngressTest, testTooManyValues);
 	CppUnit_addTest(pSuite, StreamIngressTest, testOutputFailureStops);
+	CppUnit_addTest(pSuite, StreamIngressTest, testLogFailure);
+	CppUnit_addTest(pSuite, StreamIngressTest, testReplyWithoutJSONForm);
 	CppUnit_addTest(pSuite, StreamIngressTest, testNotificationsBeforeReply);
 
 	return pSuite;

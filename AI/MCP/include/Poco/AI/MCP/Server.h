@@ -26,7 +26,7 @@
 #include "Poco/AI/MCP/Implementation.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
-#include "Poco/Timespan.h"
+#include <chrono>
 #include <cstddef>
 #include <functional>
 #include <iosfwd>
@@ -69,8 +69,8 @@ class AIMCP_API Server
 	///
 	/// Every result carries its resultType and, when set, the server info in
 	/// its _meta object. Lists come in one page, in name order.
-	/// Notifications get no reply; notifications/cancelled is accepted, and
-	/// has no effect because requests are served synchronously.
+	/// Notifications get no reply. With serve(), notifications/cancelled ends
+	/// the subscription it names; it has no effect on other requests.
 	///
 	/// A handler of tools/call, resources/read or prompts/get that needs
 	/// input from the client, from its user or its model, throws an
@@ -81,6 +81,12 @@ class AIMCP_API Server
 	/// MISSING_REQUIRED_CLIENT_CAPABILITY, as it does for a handler that
 	/// throws a MissingCapabilityException. A handler tells the client how
 	/// far it is with RequestContext::progress().
+	///
+	/// A handler refuses a request with a RequestRefusedException, whose code
+	/// and message the client gets. An exception that is none of these three
+	/// is a failure: that of a tool becomes a result with isError set and the
+	/// text of the exception; for that of a reader, a renderer or a completer
+	/// the client gets INTERNAL_ERROR without the text, which the server logs.
 	///
 	/// A client learns of changes with subscriptions/listen, a request that
 	/// stays open: the server sends it a notification when a tool, a prompt,
@@ -102,6 +108,16 @@ class AIMCP_API Server
 public:
 	static constexpr std::size_t MAX_COMPLETION_VALUES = 100;
 		/// The most suggestions a completion/complete result carries.
+
+	using Completer = std::function<std::vector<std::string> (const std::string& argument, const std::string& value, const std::map<std::string, std::string>& resolved, const RequestContext& context)>;
+		/// Suggests values for an argument of a prompt, or for a variable of a
+		/// resource template, to a user who is filling it in: argument is its
+		/// name, value what the user has typed so far, and resolved the values
+		/// of the arguments that are filled in already. Returns the
+		/// suggestions, the best first; the server sends the first 100.
+		/// Throwing is allowed, as for a Resource::Reader, but a completer
+		/// cannot ask the client for input: an InputRequiredException is a
+		/// failure like any other.
 
 	using NotificationSink = std::function<void (const Poco::JSON::Object::Ptr& message)>;
 		/// Takes the messages of a subscription to the client: the
@@ -140,6 +156,11 @@ public:
 	Server();
 		/// Creates a server without tools, resources and prompts.
 
+	Server(const Server&) = delete;
+	Server(Server&&) = delete;
+	Server& operator = (const Server&) = delete;
+	Server& operator = (Server&&) = delete;
+
 	~Server();
 		/// Destroys the server.
 
@@ -153,7 +174,7 @@ public:
 		/// "object" or has an x-mcp-header annotation that is not valid (see
 		/// Tool::headerAnnotations()), which clients would leave out.
 
-	void registerTool(const std::string& name, const std::string& description, const Poco::JSON::Object::Ptr& inputSchema, ToolHandler handler);
+	void registerTool(const std::string& name, const std::string& description, const Poco::JSON::Object::Ptr& inputSchema, Tool::Handler handler);
 		/// Registers a tool whose handler does not need the request context.
 		///
 		/// Throws Poco::InvalidArgumentException if the name is empty, the
@@ -165,13 +186,13 @@ public:
 		/// transport checks with it what a call carries besides its message,
 		/// e.g. the headers the input schema asks of a call over HTTP.
 
-	void registerResource(const Resource& resource, ResourceReader reader);
+	void registerResource(const Resource& resource, Resource::Reader reader);
 		/// Registers a resource, replacing one with the same URI.
 		///
 		/// Throws Poco::InvalidArgumentException if the URI is empty or the
 		/// reader is empty.
 
-	void registerResourceTemplate(const ResourceTemplate& resourceTemplate, ResourceTemplateReader reader);
+	void registerResourceTemplate(const ResourceTemplate& resourceTemplate, ResourceTemplate::Reader reader);
 		/// Registers a resource template, replacing one with the same URI
 		/// template. resources/read serves a URI no resource is registered
 		/// for with the first template it matches, in the order of the URI
@@ -180,7 +201,7 @@ public:
 		/// Throws Poco::InvalidArgumentException if the URI template is empty
 		/// or not valid (see ResourceTemplate), or the reader is empty.
 
-	void registerPrompt(const Prompt& prompt, PromptRenderer renderer);
+	void registerPrompt(const Prompt& prompt, Prompt::Renderer renderer);
 		/// Registers a prompt, replacing one of the same name.
 		///
 		/// Throws Poco::InvalidArgumentException if the name is empty or the
@@ -212,7 +233,7 @@ public:
 	void setInstructions(const std::string& instructions);
 		/// Sets the instructions server/discover returns.
 
-	void setCacheHints(const Poco::Timespan& ttl, CacheScope scope);
+	void setCacheHints(std::chrono::milliseconds ttl, CacheScope scope);
 		/// Sets the caching hints of the results of server/discover, the lists
 		/// and resources/read: how long a client may keep them, and whether
 		/// caches may share them. The default is zero, stale at once, and
@@ -221,19 +242,26 @@ public:
 	void setLoggerName(const std::string& name);
 		/// Sets the logger to which the server writes, at the error level,
 		/// why a request failed, "AI.MCP.Server" by default. The reply to
-		/// such a request says no more than "Internal error".
+		/// such a request says no more than "Internal error", and goes out
+		/// also when the log fails.
 
 	[[nodiscard]] Poco::JSON::Object::Ptr handle(const Poco::JSON::Object::Ptr& message, const RequestContext& context = RequestContext());
 		/// Message-level ingress: handles one parsed JSON-RPC message and
 		/// returns the reply, or null for a notification. The transport sets
 		/// the identity of the context; the server adds what the request's
 		/// _meta object carries. Never throws: an exception of a handler or
-		/// of the server becomes an error reply.
+		/// of the server ends in the reply.
 		///
 		/// A message that is neither a valid request nor a valid notification
 		/// (no jsonrpc 2.0, no method, an id that is neither a string nor an
 		/// integer) gets an INVALID_REQUEST reply, without an id when it has
 		/// none that can be read. Only a valid notification gets no reply.
+		///
+		/// The message holds its objects and arrays as the parser does, by
+		/// Poco::JSON::Object::Ptr and Poco::JSON::Array::Ptr. A request that
+		/// holds one by value where the server reads an object or an array
+		/// gets an INVALID_PARAMS reply. Only what the client capabilities
+		/// hold is taken in both forms.
 
 	[[nodiscard]] ListenResult listen(const Poco::JSON::Object::Ptr& message, const RequestContext& context, const NotificationSink& sink, std::size_t maxSubscriptions = NO_SUBSCRIPTION_LIMIT);
 		/// Ingress of a transport that can keep a request open: for a
@@ -270,12 +298,12 @@ public:
 		/// Note: a subscriptions/listen request that arrives meanwhile may
 		/// start a subscription that lasts; stop taking requests first.
 
-	void notifyResourceUpdated(const std::string& uri);
+	void notifyResourceUpdated(const std::string& uri) const;
 		/// Tells the subscriptions that asked for the updates of the resource
 		/// that it has changed, with notifications/resources/updated. The
 		/// application calls it when the contents of a resource change.
 
-	void serve(std::istream& in, std::ostream& out, std::size_t maxMessageSize = DEFAULT_MAX_MESSAGE_SIZE);
+	void serve(std::istream& in, std::ostream& out, std::size_t maxMessageSize = DEFAULT_MAX_MESSAGE_SIZE, std::size_t maxMessageValues = DEFAULT_MAX_MESSAGE_VALUES);
 		/// Stream-level ingress: reads newline-delimited messages from in,
 		/// writes the replies to out, and returns at the end of in. The
 		/// notifications of a handler go to out ahead of its reply, and
@@ -284,10 +312,19 @@ public:
 		/// them, until the client cancels the request or in ends; a client
 		/// that does not read out holds those threads up, as it holds up
 		/// the replies. A line
-		/// that is not JSON gets a Parse error reply; a line that is JSON but
-		/// not an object (a scalar, or a batch) or is longer than
-		/// maxMessageSize bytes gets an Invalid Request reply. These replies
-		/// carry no id.
+		/// that is not JSON, or has more than maxMessageValues values, gets a
+		/// Parse error reply; a line that is JSON but not an object (a scalar,
+		/// or a batch) or is longer than maxMessageSize bytes gets an Invalid
+		/// Request reply. These replies carry no id.
+		///
+		/// Nothing is read from in while a handler runs: later requests wait
+		/// for it, and a notifications/cancelled for its request comes too
+		/// late, so RequestContext::isCancelled() returns false throughout.
+		///
+		/// A reply that has no JSON form, e.g. a tool result with a null
+		/// Poco::JSON::Object::Ptr in its structured content, is replaced by
+		/// an INTERNAL_ERROR reply with the id of the request, and the reason
+		/// goes to the log (see setLoggerName()).
 		///
 		/// Throws Poco::WriteFileException when out fails, so that a server
 		/// whose client has gone away stops.
@@ -296,20 +333,20 @@ private:
 	struct ResourceEntry
 	{
 		Resource resource;
-		ResourceReader reader;
+		Resource::Reader reader;
 	};
 
 	struct TemplateEntry
 	{
 		ResourceTemplate resourceTemplate;
 		std::shared_ptr<const TemplateMatcher> pMatcher;
-		ResourceTemplateReader reader;
+		ResourceTemplate::Reader reader;
 	};
 
 	struct PromptEntry
 	{
 		Prompt prompt;
-		PromptRenderer renderer;
+		Prompt::Renderer renderer;
 	};
 
 	struct Features
@@ -335,36 +372,33 @@ private:
 	{
 		Implementation serverInfo;
 		std::string instructions;
-		Poco::Timespan ttl;
+		std::chrono::milliseconds ttl{0};
 		CacheScope scope = CacheScope::PRIVATE;
 		std::string loggerName = "AI.MCP.Server";
 	};
 
 	[[nodiscard]] Poco::JSON::Object::Ptr answer(const Poco::JSON::Object::Ptr& message, const RequestContext& context, const NotificationSink* pSink, ListenResult* pResult, std::size_t maxSubscriptions);
-	Poco::JSON::Object::Ptr dispatch(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
-	[[nodiscard]] Poco::JSON::Object::Ptr dispatchWithInput(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, RequestContext& context) const;
-	Poco::JSON::Object::Ptr failed(const Id& id, const std::string& method, const std::string& what) const;
-	[[nodiscard]] Poco::JSON::Object::Ptr exceptionReply(const Id& id, const std::string& method) const;
-	[[nodiscard]] Poco::JSON::Object::Ptr onDiscover(const Id& id, const RequestContext& context) const;
-	[[nodiscard]] Poco::JSON::Object::Ptr onListen(const Id& id, const Poco::JSON::Object::Ptr& params, const NotificationSink& sink, ListenResult& result, std::size_t maxSubscriptions);
+	[[nodiscard]] Poco::JSON::Object::Ptr dispatch(const Request::Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr dispatchWithInput(const Request::Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr failed(const Request::Id& id, const std::string& method, const std::string& what) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr exceptionReply(const Request::Id& id, const std::string& method) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onDiscover(const Request::Id& id, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onListen(const Request::Id& id, const Poco::JSON::Object::Ptr& params, const NotificationSink& sink, ListenResult& result, std::size_t maxSubscriptions);
 	void publish(Change change, const std::string& uri = std::string()) const;
-	Poco::JSON::Object::Ptr onToolsList(const Id& id, const Poco::JSON::Object::Ptr& params) const;
-	Poco::JSON::Object::Ptr onToolsCall(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
-	Poco::JSON::Object::Ptr onResourcesList(const Id& id, const Poco::JSON::Object::Ptr& params) const;
-	Poco::JSON::Object::Ptr onResourceTemplatesList(const Id& id, const Poco::JSON::Object::Ptr& params) const;
-	Poco::JSON::Object::Ptr onResourcesRead(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
-	Poco::JSON::Object::Ptr onPromptsList(const Id& id, const Poco::JSON::Object::Ptr& params) const;
-	Poco::JSON::Object::Ptr onPromptsGet(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
-	[[nodiscard]] Poco::JSON::Object::Ptr onComplete(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
-	[[nodiscard]] Poco::JSON::Object::Ptr findCompleter(const Id& id, const Poco::JSON::Object::Ptr& ref, Completer& completer) const;
-	[[nodiscard]] Poco::JSON::Object::Ptr complete(const Id& id, Poco::JSON::Object::Ptr result, bool cacheable) const;
-	[[nodiscard]] Poco::JSON::Object::Ptr inputRequired(const Id& id, const std::string& method, const InputRequiredException& exc, const RequestContext& context) const;
-	[[nodiscard]] Poco::JSON::Object::Ptr finish(const Id& id, Poco::JSON::Object::Ptr result, const std::string& resultType, const Settings& current) const;
-	Settings settings() const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onToolsList(const Request::Id& id, const Poco::JSON::Object::Ptr& params) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onToolsCall(const Request::Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onResourcesList(const Request::Id& id, const Poco::JSON::Object::Ptr& params) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onResourceTemplatesList(const Request::Id& id, const Poco::JSON::Object::Ptr& params) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onResourcesRead(const Request::Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onPromptsList(const Request::Id& id, const Poco::JSON::Object::Ptr& params) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onPromptsGet(const Request::Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onComplete(const Request::Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr findCompleter(const Request::Id& id, const Poco::JSON::Object::Ptr& ref, Completer& completer) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr complete(const Request::Id& id, Poco::JSON::Object::Ptr result, bool cacheable) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr inputRequired(const Request::Id& id, const std::string& method, const InputRequiredException& exc, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr finish(const Request::Id& id, Poco::JSON::Object::Ptr result, const std::string& resultType, const Settings& current) const;
+	[[nodiscard]] Settings settings() const;
 	[[nodiscard]] Features features() const;
-
-	Server(const Server&) = delete;
-	Server& operator = (const Server&) = delete;
 
 	mutable Poco::FastMutex _mutex;
 	std::map<std::string, Tool> _tools;

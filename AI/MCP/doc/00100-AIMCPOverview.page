@@ -23,7 +23,8 @@ request names the protocol revision, the client's capabilities and the client's 
 <*_meta*> object, and every result says it is complete and carries the server's info. A
 client sends <*server/discover*> first, to learn whether the server implements the revision
 and what it offers. These libraries implement no earlier revision; a server of an earlier
-revision answers <*server/discover*> with an error.
+revision answers <*server/discover*> with an error. Nor do they implement extensions of the
+protocol, such as tasks, or of its authorization, such as client credentials and DPoP.
 
 
 !!!Servers
@@ -41,15 +42,29 @@ resource links, embedded resources), optional structured content, and an error f
 tool that failed. Resources are read by a reader that returns <[ResourceContents]>, prompts
 are rendered by a renderer that returns their messages.
 
+The server does not check the arguments of a tool call against the input schema. They come from
+the client, so the handler checks those it uses and answers wrong ones with
+<[ToolResult::error()]>. An exception of the handler becomes such a result as well, with the text
+of the exception, which the client and its model read. A <[ToolResult]> is a value: a handler can
+keep a prepared one and add to a copy of it in every call.
+
 A <[ResourceTemplate]> describes a family of resources by a URI template, such as
 <*file:///logs/{date}/{+path}*>: the server reads every URI that matches it with the reader of
 the template, which gets the values of the variables. A value ends where the text that follows
 its expression comes first: a <*{+name}*> that another expression follows, as in
-<*file:///logs/{+path}/{date}*>, holds no slash either. A <[Completer]> suggests values for the
-arguments of a prompt or the variables of a resource template while a user fills them in.
+<*file:///logs/{+path}/{date}*>, holds no slash either. A <[Server::Completer]> suggests values
+for the arguments of a prompt or the variables of a resource template while a user fills them in.
+
+A handler of any kind refuses a request with a <[RequestRefusedException]>, whose code and message
+the client gets. A reader, a renderer or a completer fails with any other exception, except those
+that ask the client for input or for a capability: the client gets an internal error without the
+text, which the server logs. The <[MCPException]> of a <[Client]> with which a handler asks another
+server is such a failure as well: the error of that server is not meant for the client.
 
 Registration is thread-safe, and handlers run on the thread that calls <[Server::handle()]>
-or <[Server::serve()]>. One server serves any number of clients at once.
+or <[Server::serve()]>. One server serves any number of clients at once. <[Server::serve()]>
+reads nothing while a handler runs: later requests wait, and a cancellation of that request
+comes too late.
 
 
 !!Asking the Client for Input
@@ -125,8 +140,9 @@ calls <[Server::closeSubscriptions()]>, e.g. before it shuts down, which sends e
 subscription the result of its request.
 
 Over HTTP a subscription holds the thread that serves its request for as long as it lasts:
-<[Poco::AI::MCP::HTTP::ServerTransport::Params]> limits their number, and the HTTP server
-needs threads for them besides those for its other requests.
+<[Poco::AI::MCP::HTTP::ServerTransport::Params]> limits their number, or switches them off with
+a limit of zero, and the HTTP server needs threads for them besides those for its other
+requests.
 
 
 !!Servers over HTTP
@@ -139,10 +155,10 @@ as <[RequestContext::progress()]> does, gets its request answered with an event 
 (<*text/event-stream*>) that carries them and then the reply, if the client asks for event
 streams in its Accept header. The transport checks what the protocol asks of a request: the
 Origin header of a browser against the allowed origins (403), the Content-Type (415), the
-Accept header (406), the size of the body (413), and the headers <*MCP-Protocol-Version*>,
-<*Mcp-Method*>, <*Mcp-Name*> and the <*Mcp-Param*> headers of the arguments a tool's input
-schema marks with <*x-mcp-header*>, which must match the message (400 with the error
-HEADER_MISMATCH).
+Accept header (406), the size of the body (413) and the number of its values (400), and the
+headers <*MCP-Protocol-Version*>, <*Mcp-Method*>, <*Mcp-Name*> and the <*Mcp-Param*> headers of
+the arguments a tool's input schema marks with <*x-mcp-header*>, which must match the message
+(400 with the error HEADER_MISMATCH).
 
 The <[Poco::Net::HTTPServer]> must pass the request headers on as they were sent, with
 <[Poco::Net::HTTPServerParams::setAutoDecodeHeaders()]> false (the default). If automatic
@@ -173,21 +189,29 @@ A server may answer a tool call, a resource read or a prompt with a request for 
 for the user (elicitation), a completion of a model (sampling) or the roots of the client. A
 client answers the requests it has an input handler for, set with
 <[Client::setInputHandler()]>, declares the capability of every handler with its requests,
-and sends the request again with the answers. What a server asks for is untrusted input: a
-handler shows the user what is asked, and does not answer in the user's place.
+and sends the request again with the answers. A request the declaration does not cover, e.g. an
+elicitation with a url at a client that declared forms alone, ends the call with a
+<[Poco::ProtocolException]>. What a server asks for is untrusted input: a handler shows the user
+what is asked, and does not answer in the user's place.
 
 The transports:
 
   - <[StreamClient]> exchanges newline-delimited JSON over a pair of streams.
   - <[ProcessClient]> launches a server program and talks to it over its standard input and
     output: the stdio transport. The server gets the environment of the application, or only
-    the variables it is given. Closing it ends the server: it closes the server's standard
-    input, asks a server that does not end by itself to end, together with its process group,
-    and kills it last. A server that ends by itself leaves the processes it started running.
+    the variables in <[ProcessClient::Params]>. Closing it ends the server: it closes the
+    server's standard input, asks a server that does not end by itself to end, together with its
+    process group, and kills it last. A server that ends by itself leaves the processes it
+    started running.
   - <[Poco::AI::MCP::HTTP::HTTPClient]> speaks the Streamable HTTP transport over one
-    keep-alive connection, with a byte limit on replies and a deadline for every request. A
-    request hook adds headers such as <*Authorization*>. It sends the headers the server
-    transport checks.
+    keep-alive connection, with a deadline for every request. A request hook adds headers such
+    as <*Authorization*>. It sends the headers the server transport checks.
+
+Every transport limits the messages it reads, a server's as well as a client's: their bytes, and
+the number of their JSON values, as a text that is nothing but small values takes up to some
+three hundred times its size in memory once it is parsed. A reply over a limit fails its request.
+A client keeps the pages of a list together, and limits their values together, too (see
+<[Client::setMaxListValues()]>).
 
 Whatever a server returns is untrusted input: tool descriptions, annotations and results may
 have been written by an attacker, and a model that reads them may be led to call tools it
@@ -214,19 +238,82 @@ authorization handler of the application take the user to the authorization serv
 handler, <*openBrowser*> above, gets the authorization URL, opens it in a browser, and returns
 the URL the authorization server sent the browser to in the end: the redirect URI, on which the
 application listens, with the code. The OAuth client checks that answer, trades the code for
-tokens, renews them with a refresh token where it has one, and asks for a token of a wider
-scope when the server asks for one.
+tokens, and asks for a token of a wider scope when the server asks for one. Where it has a
+refresh token, it renews an access token that has expired before the next request, without the
+user. To get a refresh token it asks for the scope <*offline_access*>, with
+<*prompt=consent*>, where the authorization server lists that scope. It asks for a wider scope
+with that prompt too; for a server that refuses the prompt,
+<[OAuthClient::Params::consentPrompt]> is set to false.
+
+The authorization URL begins with what the authorization server says, and an attacker may have
+written that: the handler passes it to the browser as an argument, and never within a command
+line for a shell, which would act on quotes or a <*$(*> in it.
 
 Every URL the OAuth client is sent to by the MCP server or the authorization server must be an
 https URL, or an http URL of the local host; by the address it leads to, a URL of the local
 host is good for an MCP server on the local host only, and one of a private network for an MCP
 server whose host is an address there, or when <[OAuthClient::Params::privateNetwork]> is set.
-For https the application registers a session
-instantiator of NetSSL, as for the HTTP client itself. The tokens are kept in memory, and so
-is the client id of a client that registered itself: an application that keeps them longer
-reads them with <[OAuthClient::tokens()]> and <[OAuthClient::registeredClient()]>, and gives
-them back with <[OAuthClient::setTokens()]> and <[OAuthClient::setRegisteredClient()]>. Both
-belong together: a refresh token is good for the client id it was issued to.
+The client looks the name of a host up once for a request, and connects to an address that it
+has checked. Behind a proxy, or with a session factory of the application, the proxy or the
+factory decides where a name leads. For https the application registers a session instantiator
+of NetSSL, as for the HTTP client itself. The query of the endpoint may be part of the name the
+MCP server has for the authorization server, which then gets it as well: a key belongs in a
+header, which the request hook adds, and not in the URL.
+
+The tokens are kept in memory, and so is the client id of a client that registered itself: an
+application that keeps them longer reads them with <[OAuthClient::tokens()]> and
+<[OAuthClient::registeredClient()]>, and gives them back with <[OAuthClient::setTokens()]> and
+<[OAuthClient::setRegisteredClient()]>. Both belong together: a refresh token is good for the
+client id it was issued to. The application keeps all members of the registration, which may
+have a secret, and of the tokens, also <*resourceMetadataURL*>, the URL that gave the metadata
+of the MCP server: a client that gets the tokens back renews them for the resource they were
+issued for. The client may register itself again during an authorization, e.g. when it needs a
+scope it did not name, or when the application listens on another port than in the run before:
+the application reads both again after it.
+<[OAuthClient::forget()]> signs the user out: it drops the tokens and ends an authorization
+under way.
+
+!!The Steps of an Authorization
+
+When the MCP server answers a request with 401, or with 403 for a token whose scope does not
+suffice, the OAuth client takes these steps. One that fails for good ends the authorization with
+an exception.
+
+  - It reads the protected resource metadata of the server (RFC 9728), from the URL the
+    WWW-Authenticate header of the answer names, or else from the well-known URLs of the
+    endpoint, first the one with its query. If the URL that gave the metadata before
+    (<*OAuthClient::Tokens::resourceMetadataURL*>) is out of order, and the client has a refresh
+    token, the authorization ends and leaves it: the next URL may have the metadata of another
+    resource. After <[OAuthClient::forget()]>, or without a refresh token, the client goes on to
+    that URL. The resource the metadata names must be the endpoint, or one it lies under, with
+    no parameter in its query that the endpoint lacks. Metadata without a resource is taken as
+    that of the endpoint, although RFC 9728, section 3.3, has a client refuse it.
+  - It reads the metadata of the first authorization server the resource names (RFC 8414, or
+    OpenID Connect Discovery), whose issuer must be the one the resource named, and which must
+    support PKCE with S256. The client drops the tokens it has if they are from another
+    authorization server, and a client id it registered itself with another one, whatever comes
+    of the authorization: a refresh token goes to no server but its issuer.
+  - It gets a client id: one the application registered beforehand with that authorization
+    server, or the URL of the application's client id metadata document where the server takes
+    those, or one from dynamic client registration (RFC 7591). The registration names the scopes
+    the client asks for and the others the metadata of the resource lists, as a server may hold
+    the client to them; if the server refuses it, those the client asks for, or none. The client
+    registers with a secret only where the server lists the ways to name oneself to its token
+    endpoint, and all need one. The client registers itself again when it needs a scope it did
+    not name, or another redirect URI than the one it named. It goes on using the old client id,
+    for which alone its refresh token is good, until it has tokens for the new one. The client
+    also registers itself again if the token endpoint does not know the client id from its
+    registration any more. The authorization endpoint only shows the user an error page then:
+    after an authorization the browser did not come back from, the client registers itself again
+    as well, ever more rarely while that goes on, unless it has a refresh token for the client
+    id.
+  - It asks for a refresh of the tokens it has, where it has a refresh token. If it has none, or
+    the authorization server refuses it, it has the authorization handler of the application
+    take the user to the authorization server, checks the state and the issuer (RFC 9207) of the
+    answer, and trades the authorization code for tokens. A refresh that fails without being
+    refused, as with a server that is out of order for a moment, ends the authorization and
+    leaves the refresh token for the next one. An answer with the status 400 or 401 refuses it
+    also without an error code, one with 403 only with one.
 
 
 !!!Building AI/MCP
@@ -250,9 +337,12 @@ and turns on <*ENABLE_AI_MCP_HTTP*> and <*ENABLE_UTIL*> for them. A build with
 !!A Server
 
 The following program serves one tool over the stdio transport. Its log output, if any, must
-go to <*std::cerr*>: <*std::cout*> carries the protocol.
+go to <*std::cerr*>: <*std::cout*> carries the protocol. <[Server::serve()]> returns at the end
+of the standard input, and throws a <[Poco::WriteFileException]> when it cannot write a reply
+because the client has gone.
 
     #include "Poco/AI/MCP/Server.h"
+    #include "Poco/Exception.h"
     #include <iostream>
 
     using namespace Poco::AI::MCP;
@@ -271,19 +361,36 @@ go to <*std::cerr*>: <*std::cout*> carries the protocol.
                 result.addText("Hello, " + pArgs->optValue<std::string>("name", "stranger") + "!");
                 return result;
             });
-        server.serve(std::cin, std::cout);
+        try
+        {
+            server.serve(std::cin, std::cout);
+        }
+        catch (const Poco::WriteFileException& exc)
+        {
+            std::cerr << "The client has gone: " << exc.displayText() << std::endl;
+        }
         return 0;
     }
 
 !!A Server over HTTP
 
 The following program serves the same tool at http://127.0.0.1:8080/mcp until it is stopped.
+The threads of the HTTP server use the MCP server, which therefore must outlive them:
+<*stopAll(true)*> does not wait for them, and the request of a subscriber lasts as long as
+its subscription. The loop at the end waits for every request that runs, for ever if a handler
+never returns. A handler that runs long asks <[RequestContext::isCancelled()]> now and then, and
+returns when it is true. Over http it is, once <*stopAll(true)*> has shut down the connection.
+Over https it is only when a notification of the handler could not be sent on its event stream:
+any other handler learns only from the application itself that it stops. The MCPHTTPServer
+sample also gives the clients time to read the end of their subscriptions, and waits for the
+handlers a few seconds at most.
 
     #include "Poco/AI/MCP/Server.h"
     #include "Poco/AI/MCP/HTTP/ServerRequestHandler.h"
     #include "Poco/Net/HTTPServer.h"
     #include "Poco/Net/HTTPServerParams.h"
     #include "Poco/Net/ServerSocket.h"
+    #include "Poco/Thread.h"
     #include "Poco/Util/ServerApplication.h"
 
     using namespace Poco::AI::MCP;
@@ -308,6 +415,11 @@ The following program serves the same tool at http://127.0.0.1:8080/mcp until it
             http.start();
             waitForTerminationRequest();
             http.stopAll(true);
+            while (http.currentThreads() > 0)
+            {
+                server.closeSubscriptions();
+                Poco::Thread::sleep(10);
+            }
             return EXIT_OK;
         }
     };
@@ -336,6 +448,6 @@ The following program starts the stdio server, lists its tools and calls one.
         Poco::JSON::Object::Ptr pArgs = new Poco::JSON::Object;
         pArgs->set("name", "World");
         const ToolResult result = client.callTool("greet", pArgs);
-        std::cout << result.content()->getObject(0)->getValue<std::string>("text") << std::endl;
+        std::cout << result.content().getObject(0)->getValue<std::string>("text") << std::endl;
         return 0;
     }

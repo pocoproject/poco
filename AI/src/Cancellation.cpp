@@ -13,6 +13,7 @@
 
 
 #include "Poco/AI/Cancellation.h"
+#include "Poco/Bugcheck.h"
 #include <utility>
 
 
@@ -44,19 +45,22 @@ Cancellation::Request::Request(Cancellation& cancellation, std::function<void()>
 
 Cancellation::Request::~Request()
 {
-	Poco::FastMutex::ScopedLock lock(_cancellation._mutex);
-	_cancellation._aborts.erase(_id);
+	try
+	{
+		Poco::FastMutex::ScopedLock lock(_cancellation._mutex);
+		_cancellation._aborts.erase(_id);
+	}
+	catch (...)
+	{
+		poco_unexpected();
+	}
 }
 
 
-Cancellation::Cancellation()
-{
-}
+Cancellation::Cancellation() = default;
 
 
-Cancellation::~Cancellation()
-{
-}
+Cancellation::~Cancellation() = default;
 
 
 void Cancellation::cancel()

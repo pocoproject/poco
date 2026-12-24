@@ -32,6 +32,7 @@
 #include <iostream>
 #if defined(POCO_OS_FAMILY_UNIX)
 #include <signal.h>
+#include <sys/wait.h>
 #endif
 
 
@@ -575,6 +576,58 @@ void ProcessTest::testLaunchClosedHandlesStayTaken()
 }
 
 
+namespace
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	[[nodiscard]] int exitCodeAfterSignal(int signal)
+		/// Launches cat from a Poco::Thread that blocks SIGUSR1 as well, sends
+		/// it the signal, ends its input and returns its exit code.
+	{
+		int rc = -1;
+		Thread thread;
+		thread.startFunc([signal, &rc]()
+		{
+			sigset_t signals;
+			// No :: prefix: macOS defines sigemptyset() and sigaddset() as macros.
+			sigemptyset(&signals);
+			sigaddset(&signals, SIGUSR1);
+			::pthread_sigmask(SIG_BLOCK, &signals, nullptr);
+
+			// cat, and not TestApp: a program that uses Foundation blocks
+			// SIGPIPE itself. SIGQUIT is to leave no core file.
+			Pipe inPipe;
+			Pipe outPipe;
+			const ProcessHandle ph = Process::launch("sh", {"-c", "ulimit -c 0; exec cat"}, &inPipe, &outPipe, nullptr);
+			PipeOutputStream ostr(inPipe);
+			PipeInputStream istr(outPipe);
+			// What it copies shows that cat runs.
+			ostr << 'x' << std::flush;
+			(void) istr.get();
+			::kill(ph.id(), signal);
+			ostr.close();
+			rc = ph.wait();
+		});
+		thread.join();
+		return rc;
+	}
+#endif
+}
+
+
+void ProcessTest::testLaunchFromThreadSignals()
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	// Poco::Thread blocks these signals; a process launched from it takes them.
+	assertEqual (256 + SIGTERM, exitCodeAfterSignal(SIGTERM));
+	assertEqual (256 + SIGQUIT, exitCodeAfterSignal(SIGQUIT));
+	assertEqual (256 + SIGPIPE, exitCodeAfterSignal(SIGPIPE));
+
+	// Another signal stays blocked in the process, as in the calling thread.
+	assertEqual (0, exitCodeAfterSignal(SIGUSR1));
+#endif
+}
+
+
 void ProcessTest::testIsRunningAllowsForTermination()
 {
 	std::string name("TestApp");
@@ -790,6 +843,155 @@ void ProcessTest::testIsRunningAfterWait()
 #if defined(POCO_OS_FAMILY_UNIX)
 	assertTrue (!Process::isRunning(pid));
 #endif
+}
+
+
+void ProcessTest::testConcurrentWait()
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	// Every thread that waits for a process, or asks whether it has ended, is
+	// given its exit code, whichever of them collects the process.
+	constexpr int PROCESSES = 10;
+	constexpr int EXIT_CODE = 7;
+	for (int i = 0; i < PROCESSES; ++i)
+	{
+		Pipe inPipe;
+		const ProcessHandle ph = Process::launch(getFullName("TestApp"), {"-count"}, &inPipe, nullptr, nullptr);
+		std::atomic<int> correct{0};
+		const auto waiting = [&ph, &correct]()
+		{
+			if (ph.wait() == EXIT_CODE) ++correct;
+		};
+		const auto polling = [&ph, &correct]()
+		{
+			int rc = ph.tryWait();
+			while (rc == -1)
+			{
+				Thread::yield();
+				rc = ph.tryWait();
+			}
+			if (rc == EXIT_CODE) ++correct;
+		};
+		Thread waiting1;
+		Thread waiting2;
+		Thread polling1;
+		Thread polling2;
+		waiting1.startFunc(waiting);
+		waiting2.startFunc(waiting);
+		polling1.startFunc(polling);
+		polling2.startFunc(polling);
+		PipeOutputStream ostr(inPipe);
+		ostr << std::string(EXIT_CODE, 'x');
+		ostr.close();
+		waiting1.join();
+		waiting2.join();
+		polling1.join();
+		polling2.join();
+		assertEqual (4, correct.load());
+	}
+#endif // defined(POCO_OS_FAMILY_UNIX)
+}
+
+
+namespace
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	class IgnoredChildSignal
+		/// Ignores SIGCHLD, so that the system keeps no exit code of a child
+		/// of the test runner, until the object is destroyed.
+	{
+	public:
+		POCO_NODISCARD_CTOR IgnoredChildSignal();
+		~IgnoredChildSignal();
+
+		IgnoredChildSignal(const IgnoredChildSignal&) = delete;
+		IgnoredChildSignal(IgnoredChildSignal&&) = delete;
+		IgnoredChildSignal& operator = (const IgnoredChildSignal&) = delete;
+		IgnoredChildSignal& operator = (IgnoredChildSignal&&) = delete;
+
+	private:
+		struct sigaction _previousAction{};
+	};
+
+
+	IgnoredChildSignal::IgnoredChildSignal()
+	{
+		struct sigaction ignoreAction{};
+		ignoreAction.sa_handler = SIG_IGN;
+		// No :: prefix: macOS defines sigemptyset() as a macro.
+		sigemptyset(&ignoreAction.sa_mask);
+		if (::sigaction(SIGCHLD, &ignoreAction, &_previousAction) != 0)
+			throw Poco::SystemException("sigaction(SIGCHLD)");
+	}
+
+
+	IgnoredChildSignal::~IgnoredChildSignal()
+	{
+		(void) ::sigaction(SIGCHLD, &_previousAction, nullptr);
+	}
+
+
+	[[nodiscard]] bool isExitCodeLost(const ProcessHandle& ph)
+		/// Returns true if neither tryWait() nor wait() gives an exit code.
+		/// tryWait() goes first: it does not block if it fails to notice.
+	{
+		try
+		{
+			(void) ph.tryWait();
+			return false;
+		}
+		catch (const Poco::SystemException&)
+		{
+		}
+		try
+		{
+			(void) ph.wait();
+			return false;
+		}
+		catch (const Poco::SystemException&)
+		{
+		}
+		return true;
+	}
+#endif
+}
+
+
+void ProcessTest::testWaitCollectedElsewhere()
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	// An application that collects its children itself takes the exit code
+	// away from the handle.
+	Pipe inPipe;
+	const ProcessHandle ph = Process::launch(getFullName("TestApp"), {"-count"}, &inPipe, nullptr, nullptr);
+	assertEqual (-1, ph.tryWait());
+	inPipe.close();
+	int status = 0;
+	assertEqual (ph.id(), ::waitpid(ph.id(), &status, 0));
+	assertTrue (isExitCodeLost(ph));
+	assertFalse (Process::isRunning(ph));
+#endif // defined(POCO_OS_FAMILY_UNIX)
+}
+
+
+void ProcessTest::testWaitWithIgnoredChildSignal()
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	const IgnoredChildSignal ignored;
+	Pipe inPipe;
+	const ProcessHandle ph = Process::launch(getFullName("TestApp"), {"-count"}, &inPipe, nullptr, nullptr);
+	assertEqual (-1, ph.tryWait());
+	assertTrue (Process::isRunning(ph));
+	inPipe.close();
+	const Poco::Timestamp closed;
+	while (Process::isRunning(ph.id()))
+	{
+		if (closed.isElapsed(30 * Poco::Timestamp::resolution())) fail("Process did not terminate within 30 seconds");
+		Thread::sleep(10);
+	}
+	assertTrue (isExitCodeLost(ph));
+	assertFalse (Process::isRunning(ph));
+#endif // defined(POCO_OS_FAMILY_UNIX)
 }
 
 
@@ -1066,6 +1268,7 @@ CppUnit::Test* ProcessTest::suite()
 	CppUnit_addTest(pSuite, ProcessTest, testIsRunning);
 	CppUnit_addTest(pSuite, ProcessTest, testLaunchCloseHandles);
 	CppUnit_addTest(pSuite, ProcessTest, testLaunchClosedHandlesStayTaken);
+	CppUnit_addTest(pSuite, ProcessTest, testLaunchFromThreadSignals);
 	CppUnit_addTest(pSuite, ProcessTest, testIsRunningAllowsForTermination);
 	CppUnit_addTest(pSuite, ProcessTest, testIsRunningByPidAllowsForTermination);
 	CppUnit_addTest(pSuite, ProcessTest, testWaitAfterIsRunning);
@@ -1073,6 +1276,9 @@ CppUnit::Test* ProcessTest::suite()
 	CppUnit_addTest(pSuite, ProcessTest, testSignalExitCode);
 	CppUnit_addTest(pSuite, ProcessTest, testIsRunningByPidThenWaitOnHandle);
 	CppUnit_addTest(pSuite, ProcessTest, testIsRunningAfterWait);
+	CppUnit_addTest(pSuite, ProcessTest, testConcurrentWait);
+	CppUnit_addTest(pSuite, ProcessTest, testWaitCollectedElsewhere);
+	CppUnit_addTest(pSuite, ProcessTest, testWaitWithIgnoredChildSignal);
 	CppUnit_addTest(pSuite, ProcessTest, testWaitAfterKill);
 	CppUnit_addTest(pSuite, ProcessTest, testKillAfterExit);
 	CppUnit_addTest(pSuite, ProcessTest, testKillAfterExitWithCodeStillActive);

@@ -9,7 +9,6 @@
 
 
 #include "StreamClientTest.h"
-#include "MCPTestHelpers.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/MCP/Server.h"
@@ -23,6 +22,7 @@
 #include "Poco/Thread.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <cstddef>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -34,21 +34,21 @@ using Poco::AI::MCP::MCPException;
 using Poco::AI::MCP::ToolResult;
 using Poco::AI::MCP::Tool;
 using Poco::AI::MCP::Implementation;
-using Poco::AI::MCP::ErrorCode;
+using ErrorCode = Poco::AI::MCP::Response::ErrorCode;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 
 
 namespace
 {
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
 	}
 
 
-	std::vector<Object::Ptr> sent(const std::ostringstream& out)
+	[[nodiscard]] std::vector<Object::Ptr> sent(const std::ostringstream& out)
 		/// The requests the client wrote.
 	{
 		std::vector<Object::Ptr> requests;
@@ -59,7 +59,7 @@ namespace
 	}
 
 
-	std::string reply(int id, const std::string& result)
+	[[nodiscard]] std::string reply(int id, const std::string& result)
 	{
 		return "{\"jsonrpc\":\"2.0\",\"id\":" + std::to_string(id) + ",\"result\":" + result + "}\n";
 	}
@@ -75,9 +75,7 @@ StreamClientTest::StreamClientTest(const std::string& name):
 }
 
 
-StreamClientTest::~StreamClientTest()
-{
-}
+StreamClientTest::~StreamClientTest() = default;
 
 
 void StreamClientTest::testRoundTrip()
@@ -121,7 +119,7 @@ void StreamClientTest::testRoundTrip()
 		Object::Ptr pArgs = new Object;
 		pArgs->set("message", "over a pipe");
 		ToolResult toolResult = client.callTool("echo", pArgs);
-		assertEqual(std::string("over a pipe"), toolResult.content()->getObject(0)->getValue<std::string>("text"));
+		assertEqual(std::string("over a pipe"), toolResult.content().getObject(0)->getValue<std::string>("text"));
 
 		// An error reply becomes an MCPException with the error's code.
 		try
@@ -164,12 +162,13 @@ void StreamClientTest::testRequestCarriesMeta()
 void StreamClientTest::testPassesOverOtherMessages()
 {
 	// Before its reply come a notification, a request, the reply to another
-	// id, a line that is not JSON and a JSON line that is not an object.
+	// id, two lines that are not JSON and a JSON line that is not an object.
 	std::istringstream in(
 		std::string("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/message\",\"params\":{\"level\":\"info\",\"data\":\"x\"}}\n")
 		+ "{\"jsonrpc\":\"2.0\",\"id\":77,\"method\":\"ping\"}\n"
 		+ reply(99, "{\"resultType\":\"complete\",\"tools\":[]}")
 		+ "log output that went to stdout\n"
+		+ "{ level: 'info', count: 1 }\n"
 		+ "[1,2,3]\n"
 		+ reply(1, TOOLS_PAGE));
 	std::ostringstream out;
@@ -217,10 +216,13 @@ void StreamClientTest::testErrorReply()
 
 void StreamClientTest::testMalformedReplies()
 {
-	const char* replies[] = {
+	constexpr const char* REPLIES[] = {
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":\"boom\"}\n",
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":\"x\",\"message\":\"m\"}}\n",
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":9999999999,\"message\":\"m\"}}\n",
+		// The first integer beyond Int64, and the last of UInt64.
+		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":9223372036854775808,\"message\":\"m\"}}\n",
+		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":18446744073709551615,\"message\":\"m\"}}\n",
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602}}\n",
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":5}\n",
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":null}\n",
@@ -228,7 +230,7 @@ void StreamClientTest::testMalformedReplies()
 		// at once, not passed over until the stream ends.
 		"{\"jsonrpc\":\"2.0\",\"id\":1}\n{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[]}}\n"
 	};
-	for (const char* text: replies)
+	for (const char* text: REPLIES)
 	{
 		std::istringstream in(text);
 		std::ostringstream out;
@@ -260,7 +262,7 @@ void StreamClientTest::testMalformedReplies()
 
 void StreamClientTest::testResultTypeRefused()
 {
-	const char* refused[] = {
+	constexpr const char* REFUSED[] = {
 		// A result type the client does not know.
 		"{\"resultType\":\"elsewhere\",\"content\":[]}",
 		// Input the client does not declare it can give.
@@ -268,7 +270,7 @@ void StreamClientTest::testResultTypeRefused()
 		// A request state that is not a string.
 		"{\"resultType\":\"input_required\",\"requestState\":7}"
 	};
-	for (const char* result: refused)
+	for (const char* result: REFUSED)
 	{
 		std::istringstream in(reply(1, result));
 		std::ostringstream out;
@@ -365,6 +367,48 @@ void StreamClientTest::testPageLimit()
 }
 
 
+void StreamClientTest::testListValueLimit()
+{
+	// The pages of a list count together: a server cannot fill the memory of
+	// the client with one page after the other, each within the limits of a
+	// message. A page here has eleven values: the array, the tool and its name,
+	// its schema with two members, and what is in the array x.
+	const std::string tools(R"({"tools":[{"name":"a","inputSchema":{"type":"object","x":[1,[2],{"y":3}]}}])");
+	std::string replies;
+	for (int id = 1; id <= 3; ++id) replies += reply(id, tools + R"(,"nextCursor":"next"})");
+	const std::string last = reply(4, tools + "}");
+	const auto list = [this, &replies, &last](std::size_t maxValues, std::size_t& requests)
+	{
+		std::istringstream in(replies + last);
+		std::ostringstream out;
+		StreamClient client(in, out);
+		assertTrue(client.getMaxListValues() == StreamClient::DEFAULT_MAX_LIST_VALUES);
+		client.setMaxListValues(maxValues);
+		assertTrue(client.getMaxListValues() == maxValues);
+		std::string result;
+		try
+		{
+			result = std::to_string(client.listTools().size()) + " tools";
+		}
+		catch (const Poco::ProtocolException& exc)
+		{
+			result = exc.message();
+		}
+		requests = sent(out).size();
+		return result;
+	};
+	std::size_t requests = 0;
+	assertMessageEqual("tools/list returns pages with more values than the limit of 21", list(21, requests));
+	assertEqual(std::size_t(2), requests);
+	assertMessageEqual("tools/list returns pages with more values than the limit of 32", list(32, requests));
+	assertEqual(std::size_t(3), requests);
+	// The last page is in memory already.
+	assertEqual(std::string("4 tools"), list(33, requests));
+	assertEqual(std::size_t(4), requests);
+	assertEqual(std::string("4 tools"), list(0, requests));
+}
+
+
 void StreamClientTest::testInputRequiredIsSentAgain()
 {
 	// A server under load answers input_required with only a state to echo,
@@ -378,7 +422,7 @@ void StreamClientTest::testInputRequiredIsSentAgain()
 	Object::Ptr pArgs = new Object;
 	pArgs->set("city", "Zagreb");
 	const ToolResult toolResult = client.callTool("weather", pArgs);
-	assertEqual(std::string("done"), toolResult.content()->getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("done"), toolResult.content().getObject(0)->getValue<std::string>("text"));
 
 	std::vector<Object::Ptr> requests = sent(out);
 	assertEqual(3u, static_cast<unsigned>(requests.size()));
@@ -439,7 +483,7 @@ void StreamClientTest::testInputHandlers()
 	});
 	client.setInputHandler("roots", nullptr, [&asked](const std::string& method, const Object::Ptr& pParams)
 	{
-		asked.push_back(method + (pParams.isNull() ? ":no params" : ":params"));
+		asked.push_back(method + (pParams == nullptr ? ":no params" : ":params"));
 		return parse("{\"roots\":[]}");
 	});
 	client.setInputHandler("sampling", nullptr, [&asked](const std::string& method, const Object::Ptr& pParams)
@@ -449,7 +493,7 @@ void StreamClientTest::testInputHandlers()
 	});
 
 	const ToolResult toolResult = client.callTool("greet");
-	assertEqual(std::string("done"), toolResult.content()->getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("done"), toolResult.content().getObject(0)->getValue<std::string>("text"));
 	// The requests of one result are answered in no order that matters; the
 	// rounds follow each other.
 	assertEqual(std::size_t(3), asked.size());
@@ -528,7 +572,7 @@ void StreamClientTest::testInputHandlers()
 
 void StreamClientTest::testInputHandlerMissing()
 {
-	const char* refused[] = {
+	constexpr const char* REFUSED[] = {
 		// A request the client has no handler for, beside one it has.
 		"{\"resultType\":\"input_required\",\"inputRequests\":{\"who\":{\"method\":\"elicitation/create\",\"params\":{}},\"what\":{\"method\":\"sampling/createMessage\",\"params\":{}}}}",
 		// A request that is none a server may send.
@@ -540,7 +584,7 @@ void StreamClientTest::testInputHandlerMissing()
 		// A handler without an answer.
 		"{\"resultType\":\"input_required\",\"inputRequests\":{\"where\":{\"method\":\"roots/list\"}}}"
 	};
-	for (const char* result: refused)
+	for (const char* result: REFUSED)
 	{
 		std::istringstream in(reply(1, result));
 		std::ostringstream out;
@@ -577,11 +621,78 @@ void StreamClientTest::testInputHandlerMissing()
 }
 
 
+void StreamClientTest::testInputBeyondDeclaration()
+{
+	const std::string form = "{\"method\":\"elicitation/create\",\"params\":{\"message\":\"Who are you?\",\"requestedSchema\":{\"type\":\"object\"}}}";
+	const std::string namedForm = "{\"method\":\"elicitation/create\",\"params\":{\"mode\":\"form\",\"message\":\"Who are you?\",\"requestedSchema\":{\"type\":\"object\"}}}";
+	const std::string url = "{\"method\":\"elicitation/create\",\"params\":{\"mode\":\"url\",\"message\":\"Sign in\",\"url\":\"https://example.com/login\"}}";
+	const std::string sampling = "{\"method\":\"sampling/createMessage\",\"params\":{\"messages\":[],\"maxTokens\":5}}";
+	const std::string tools = "{\"method\":\"sampling/createMessage\",\"params\":{\"messages\":[],\"maxTokens\":5,\"tools\":[]}}";
+	const std::string toolChoice = "{\"method\":\"sampling/createMessage\",\"params\":{\"messages\":[],\"maxTokens\":5,\"toolChoice\":{\"mode\":\"auto\"}}}";
+
+	struct Case
+	{
+		std::string capability;
+		std::string declaration;
+		std::string request;
+		bool answered;
+	};
+	const Case cases[] = {
+		// An elicitation needs its mode; a client that declares none takes
+		// forms.
+		{"elicitation", "{}", form, true},
+		{"elicitation", "{}", namedForm, true},
+		{"elicitation", "{}", url, false},
+		{"elicitation", "{\"form\":{}}", form, true},
+		{"elicitation", "{\"form\":{}}", url, false},
+		{"elicitation", "{\"url\":{}}", url, true},
+		{"elicitation", "{\"url\":{}}", form, false},
+		{"elicitation", "{\"form\":{},\"url\":{}}", form, true},
+		{"elicitation", "{\"form\":{},\"url\":{}}", url, true},
+		// Sampling with tools needs the tools.
+		{"sampling", "{}", sampling, true},
+		{"sampling", "{}", tools, false},
+		{"sampling", "{}", toolChoice, false},
+		{"sampling", "{\"tools\":{}}", tools, true}
+	};
+	for (const Case& asked: cases)
+	{
+		// A key is the choice of the server, also an empty one.
+		std::istringstream in(reply(1, "{\"resultType\":\"input_required\",\"inputRequests\":{\"\":" + asked.request + "}}") + reply(2, "{\"content\":[]}"));
+		std::ostringstream out;
+		StreamClient client(in, out);
+		int calls = 0;
+		client.setInputHandler(asked.capability, parse(asked.declaration), [&calls](const std::string&, const Object::Ptr&)
+		{
+			++calls;
+			return Object::Ptr(new Object);
+		});
+		bool completed = true;
+		try
+		{
+			(void) client.callTool("t");
+		}
+		catch (const Poco::ProtocolException&)
+		{
+			completed = false;
+		}
+		if (completed != asked.answered)
+		{
+			fail(asked.declaration + (asked.answered ? " must take " : " must not take ") + asked.request);
+		}
+		// The handler, and with it the user, never sees a request that is
+		// refused, and the server gets no answer.
+		assertEqual(asked.answered ? 1 : 0, calls);
+		assertEqual(static_cast<std::size_t>(1 + calls), sent(out).size());
+	}
+}
+
+
 void StreamClientTest::testCallerMeta()
 {
 	// What the caller puts in _meta is sent along; the protocol members are
 	// the client's.
-	std::istringstream in(reply(1, "{\"content\":[]}"));
+	std::istringstream in(reply(1, "{\"content\":[]}") + reply(2, "{\"content\":[]}"));
 	std::ostringstream out;
 	StreamClient client(in, out);
 	Object::Ptr pMeta = new Object;
@@ -600,14 +711,22 @@ void StreamClientTest::testCallerMeta()
 	assertEqual(std::string("1999-01-01"), pMeta->getValue<std::string>(Poco::AI::MCP::META_PROTOCOL_VERSION));
 	assertTrue(!pMeta->has(Poco::AI::MCP::META_CLIENT_CAPABILITIES));
 
-	pParams->set("_meta", "not an object");
-	try
+	// So is a _meta held by value.
+	pParams->set("_meta", *pMeta);
+	(void) client.call("tools/call", pParams);
+	assertEqual(7, sent(out)[1]->getObject("params")->getObject("_meta")->getValue<int>("progressToken"));
+
+	for (const Poco::Dynamic::Var& invalid: {Poco::Dynamic::Var("not an object"), Poco::Dynamic::Var(Object::Ptr())})
 	{
-		(void) client.call("tools/call", pParams);
-		fail("a _meta that is not an object must throw");
-	}
-	catch (const Poco::InvalidArgumentException&)
-	{
+		pParams->set("_meta", invalid);
+		try
+		{
+			(void) client.call("tools/call", pParams);
+			fail("a _meta that is not an object must throw");
+		}
+		catch (const Poco::InvalidArgumentException&)
+		{
+		}
 	}
 }
 
@@ -672,8 +791,8 @@ void StreamClientTest::testResourcesAndPrompts()
 	assertEqual(std::string("Ana"), requests[3]->getObject("params")->getObject("arguments")->getValue<std::string>("who"));
 
 	// Results without their arrays break the protocol.
-	const char* broken[] = {"{\"resultType\":\"complete\"}", "{\"contents\":{}}", "{\"messages\":7}"};
-	std::istringstream brokenIn(reply(1, broken[0]) + reply(2, broken[1]) + reply(3, broken[2]));
+	constexpr const char* BROKEN[] = {"{\"resultType\":\"complete\"}", "{\"contents\":{}}", "{\"messages\":7}"};
+	std::istringstream brokenIn(reply(1, BROKEN[0]) + reply(2, BROKEN[1]) + reply(3, BROKEN[2]));
 	std::ostringstream brokenOut;
 	StreamClient brokenClient(brokenIn, brokenOut);
 	try
@@ -707,11 +826,11 @@ void StreamClientTest::testErrorReplyWithoutId()
 {
 	// The error reply to a message the server could not read has no id, or
 	// a null one; either is the reply to the request in flight.
-	const char* replies[] = {
+	constexpr const char* REPLIES[] = {
 		"{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}\n",
 		"{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}\n"
 	};
-	for (const char* text: replies)
+	for (const char* text: REPLIES)
 	{
 		std::istringstream in(text);
 		std::ostringstream out;
@@ -748,14 +867,67 @@ void StreamClientTest::testOversizedReply()
 }
 
 
+void StreamClientTest::testUnreadableReply()
+{
+	// A message that cannot be parsed may be the reply: the request fails at
+	// once instead of waiting for the end of the stream, and says why.
+	std::istringstream in(reply(1, "{\"tools\":[],\"total\":25000000000000000000}") + reply(1, TOOLS_PAGE));
+	std::ostringstream out;
+	StreamClient client(in, out);
+	try
+	{
+		(void) client.listTools();
+		fail("a message that cannot be parsed must throw");
+	}
+	catch (const Poco::ProtocolException& exc)
+	{
+		assertTrue(exc.message().find("25000000000000000000") != std::string::npos);
+	}
+
+	// One that the end of the stream cuts off is no reply.
+	std::istringstream cutOff("{\"jsonrpc\":\"2.0\",\"id\":1,\"res");
+	std::ostringstream cutOffOut;
+	StreamClient cutOffClient(cutOff, cutOffOut);
+	try
+	{
+		(void) cutOffClient.listTools();
+		fail("the end of the stream within the reply must throw");
+	}
+	catch (const Poco::IOException& exc)
+	{
+		assertTrue(exc.message().find("ended before the reply") != std::string::npos);
+	}
+}
+
+
+void StreamClientTest::testTooManyValues()
+{
+	// A message with more values than the limit may be the reply: the request
+	// fails at once, and says why. The next one gets its reply.
+	std::istringstream in(reply(1, "{\"tools\":[],\"list\":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]}") + reply(2, "{\"tools\":[]}"));
+	std::ostringstream out;
+	StreamClient client(in, out, Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE, 20);
+	try
+	{
+		(void) client.listTools();
+		fail("a message with too many values must throw");
+	}
+	catch (const Poco::ProtocolException& exc)
+	{
+		assertTrue(exc.message().find("Maximum number of values exceeded") != std::string::npos);
+	}
+	assertTrue(client.listTools().empty());
+}
+
+
 void StreamClientTest::testDiscoverMalformed()
 {
-	const char* results[] = {
+	constexpr const char* RESULTS[] = {
 		"{\"resultType\":\"complete\",\"capabilities\":{}}",
 		"{\"resultType\":\"complete\",\"supportedVersions\":\"2026-07-28\",\"capabilities\":{}}",
 		"{\"resultType\":\"complete\",\"supportedVersions\":[\"2026-07-28\",7],\"capabilities\":{}}"
 	};
-	for (const char* result: results)
+	for (const char* result: RESULTS)
 	{
 		std::istringstream in(reply(1, result));
 		std::ostringstream out;
@@ -831,8 +1003,8 @@ void StreamClientTest::testRefusedRevisionIsSentAgain()
 
 	// A server that does not implement this client's revision is not asked
 	// again.
-	const char* others[] = {"\"2025-11-25\"", "", "7"};
-	for (const char* supported: others)
+	constexpr const char* OTHERS[] = {"\"2025-11-25\"", "", "7"};
+	for (const char* supported: OTHERS)
 	{
 		std::istringstream other(refused(1, supported) + reply(2, TOOLS_PAGE));
 		std::ostringstream otherOut;
@@ -874,15 +1046,19 @@ CppUnit::Test* StreamClientTest::suite()
 	CppUnit_addTest(pSuite, StreamClientTest, testEndOfStream);
 	CppUnit_addTest(pSuite, StreamClientTest, testPagination);
 	CppUnit_addTest(pSuite, StreamClientTest, testPageLimit);
+	CppUnit_addTest(pSuite, StreamClientTest, testListValueLimit);
 	CppUnit_addTest(pSuite, StreamClientTest, testInputRequiredIsSentAgain);
 	CppUnit_addTest(pSuite, StreamClientTest, testInputRequiredLimit);
 	CppUnit_addTest(pSuite, StreamClientTest, testInputHandlers);
 	CppUnit_addTest(pSuite, StreamClientTest, testInputHandlerMissing);
+	CppUnit_addTest(pSuite, StreamClientTest, testInputBeyondDeclaration);
 	CppUnit_addTest(pSuite, StreamClientTest, testCallerMeta);
 	CppUnit_addTest(pSuite, StreamClientTest, testClientInfo);
 	CppUnit_addTest(pSuite, StreamClientTest, testResourcesAndPrompts);
 	CppUnit_addTest(pSuite, StreamClientTest, testErrorReplyWithoutId);
 	CppUnit_addTest(pSuite, StreamClientTest, testOversizedReply);
+	CppUnit_addTest(pSuite, StreamClientTest, testUnreadableReply);
+	CppUnit_addTest(pSuite, StreamClientTest, testTooManyValues);
 	CppUnit_addTest(pSuite, StreamClientTest, testDiscoverMalformed);
 	CppUnit_addTest(pSuite, StreamClientTest, testDiscoverChecksVersion);
 	CppUnit_addTest(pSuite, StreamClientTest, testRefusedRevisionIsSentAgain);

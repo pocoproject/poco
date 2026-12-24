@@ -27,13 +27,18 @@ namespace
 		/// Answers a request to any other path with 404.
 	{
 	public:
-		void handleRequest(Poco::Net::HTTPServerRequest&, Poco::Net::HTTPServerResponse& response) override
-		{
-			response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_NOT_FOUND);
-			response.setContentLength(0);
-			response.send();
-		}
+		NotFoundHandler() = default;
+
+		void handleRequest(Poco::Net::HTTPServerRequest&, Poco::Net::HTTPServerResponse& response) override;
 	};
+
+
+	void NotFoundHandler::handleRequest(Poco::Net::HTTPServerRequest&, Poco::Net::HTTPServerResponse& response)
+	{
+		response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_NOT_FOUND);
+		response.setContentLength(0);
+		response.send();
+	}
 }
 
 
@@ -44,9 +49,7 @@ ServerRequestHandler::ServerRequestHandler(Server& server, const ServerTransport
 }
 
 
-ServerRequestHandler::~ServerRequestHandler()
-{
-}
+ServerRequestHandler::~ServerRequestHandler() = default;
 
 
 void ServerRequestHandler::handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
@@ -63,9 +66,7 @@ ServerRequestHandlerFactory::ServerRequestHandlerFactory(Server& server, const s
 }
 
 
-ServerRequestHandlerFactory::~ServerRequestHandlerFactory()
-{
-}
+ServerRequestHandlerFactory::~ServerRequestHandlerFactory() = default;
 
 
 Poco::Net::HTTPRequestHandler* ServerRequestHandlerFactory::createRequestHandler(const Poco::Net::HTTPServerRequest& request)

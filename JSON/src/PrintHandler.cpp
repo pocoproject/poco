@@ -180,7 +180,15 @@ void PrintHandler::value(const std::string& value)
 void PrintHandler::value(double d)
 {
 	arrayValue();
-	_out << d;
+	Stringifier::stringify(d, _out);
+	_objStart = false;
+}
+
+
+void PrintHandler::value(float f)
+{
+	arrayValue();
+	Stringifier::stringify(f, _out);
 	_objStart = false;
 }
 

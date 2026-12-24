@@ -13,12 +13,15 @@
 
 
 #include "Poco/AI/MCP/Client.h"
+#include "Poco/AI/MCP/InputRequests.h"
 #include "Poco/AI/MCP/MCPException.h"
 #include "InputMethods.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/Exception.h"
 #include "Poco/NumberFormatter.h"
 #include <algorithm>
+#include <chrono>
+#include <cstddef>
 #include <limits>
 #include <map>
 #include <utility>
@@ -29,7 +32,14 @@ namespace Poco::AI::MCP {
 
 namespace
 {
-	MCPException errorOf(const Poco::JSON::Object::Ptr& pResponse, const std::string& method)
+	using Id = Request::Id;
+	using ErrorCode = Response::ErrorCode;
+
+	constexpr std::chrono::milliseconds DEFAULT_TIMEOUT = std::chrono::seconds(60);
+		/// The timeout of a client that sets no other.
+
+
+	[[nodiscard]] MCPException errorOf(const Poco::JSON::Object::Ptr& pResponse, const std::string& method)
 		/// The exception for an error reply; an error member that is not a
 		/// JSON-RPC error object, or whose code is not an int, breaks the
 		/// protocol.
@@ -67,7 +77,7 @@ namespace
 	}
 
 
-	bool implementsRevision(const Poco::JSON::Object::Ptr& pResponse)
+	[[nodiscard]] bool implementsRevision(const Poco::JSON::Object::Ptr& pResponse)
 		/// Returns true if the reply is the error of a server that refuses
 		/// the revision of a request, and lists this client's revision among
 		/// those it implements.
@@ -75,7 +85,7 @@ namespace
 		if (!pResponse->isObject("error")) return false;
 		const Poco::JSON::Object::Ptr pError = pResponse->getObject("error");
 		const Poco::Dynamic::Var code = pError->get("code");
-		if (!code.isInteger() || code.convert<Poco::Int64>() != static_cast<Poco::Int64>(ErrorCode::UNSUPPORTED_PROTOCOL_VERSION)) return false;
+		if (!code.isInteger() || code != static_cast<int>(ErrorCode::UNSUPPORTED_PROTOCOL_VERSION)) return false;
 		if (!pError->isObject("data") || !pError->getObject("data")->isArray("supported")) return false;
 		for (const Poco::Dynamic::Var& revision: *pError->getObject("data")->getArray("supported"))
 		{
@@ -102,22 +112,54 @@ namespace
 		}
 		return pResponse->getObject("result");
 	}
+
+
+	[[nodiscard]] std::size_t valueCount(const Poco::Dynamic::Var& value)
+		/// The number of JSON values in value, with value itself. The parser
+		/// limits how deep they are nested.
+	{
+		std::size_t count = 1;
+		if (value.type() == typeid(Poco::JSON::Object::Ptr))
+		{
+			const auto& pObject = value.extract<Poco::JSON::Object::Ptr>();
+			if (pObject == nullptr) return count;
+			for (const auto& [name, member]: *pObject) count += valueCount(member);
+		}
+		else if (value.type() == typeid(Poco::JSON::Array::Ptr))
+		{
+			const auto& pArray = value.extract<Poco::JSON::Array::Ptr>();
+			if (pArray == nullptr) return count;
+			for (const auto& element: *pArray) count += valueCount(element);
+		}
+		return count;
+	}
+
+
+	[[nodiscard]] bool covers(const std::string& capability, const Poco::JSON::Object::Ptr& pDeclaration, const std::string& method, const Poco::JSON::Object::Ptr& pParams)
+		/// Returns true if the declaration of the capability covers the input
+		/// request, by the rule of InputRequests::missingCapabilities().
+	{
+		Poco::JSON::Object::Ptr pCapabilities = new Poco::JSON::Object;
+		pCapabilities->set(capability, pDeclaration);
+		// The key plays no part here. That of the server may be empty, which
+		// add() refuses.
+		return InputRequests().add(method, method, pParams).missingCapabilities(pCapabilities) == nullptr;
+	}
 }
 
 
 Client::Client():
 	_clientInfo(Implementation::library()),
-	_timeout(60, 0),
+	_timeout(DEFAULT_TIMEOUT),
 	_maxPages(DEFAULT_MAX_PAGES),
+	_maxListValues(DEFAULT_MAX_LIST_VALUES),
 	_maxInputRounds(DEFAULT_MAX_INPUT_ROUNDS),
 	_nextId(1)
 {
 }
 
 
-Client::~Client()
-{
-}
+Client::~Client() = default;
 
 
 void Client::setClientInfo(const Implementation& info)
@@ -134,14 +176,14 @@ Implementation Client::getClientInfo() const
 }
 
 
-void Client::setTimeout(const Poco::Timespan& timeout)
+void Client::setTimeout(std::chrono::milliseconds timeout)
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	_timeout = timeout;
 }
 
 
-Poco::Timespan Client::getTimeout() const
+std::chrono::milliseconds Client::getTimeout() const
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	return _timeout;
@@ -154,13 +196,17 @@ void Client::setInputHandler(const std::string& capability, const Poco::JSON::Ob
 	{
 		throw Poco::InvalidArgumentException("Not a capability a client answers input requests with", capability);
 	}
+	// A handler that is replaced or withdrawn ends after the lock: what it
+	// holds may take its time to end, or ask the client.
+	Input input{declaration != nullptr ? declaration : Poco::JSON::Object::Ptr(new Poco::JSON::Object), std::move(handler)};
+	decltype(_inputs)::node_type withdrawn;
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	if (!handler)
+	if (!input.handler)
 	{
-		_inputs.erase(capability);
+		withdrawn = _inputs.extract(capability);
 		return;
 	}
-	_inputs[capability] = Input{declaration != nullptr ? declaration : Poco::JSON::Object::Ptr(new Poco::JSON::Object), std::move(handler)};
+	std::swap(_inputs[capability], input);
 }
 
 
@@ -175,6 +221,20 @@ int Client::getMaxPages() const
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	return _maxPages;
+}
+
+
+void Client::setMaxListValues(std::size_t maxValues)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	_maxListValues = maxValues;
+}
+
+
+std::size_t Client::getMaxListValues() const
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	return _maxListValues;
 }
 
 
@@ -276,11 +336,12 @@ Poco::JSON::Object::Ptr Client::requestParams(const std::string& method, const P
 	Poco::JSON::Object::Ptr pMeta;
 	if (pParams->has("_meta"))
 	{
-		if (!pParams->isObject("_meta"))
+		const Poco::JSON::Object::Ptr pGiven = Impl::objectMember(pParams, "_meta");
+		if (pGiven == nullptr)
 		{
 			throw Poco::InvalidArgumentException("The _meta member of the params of " + method + " must be an object");
 		}
-		pMeta = new Poco::JSON::Object(*pParams->getObject("_meta"));
+		pMeta = new Poco::JSON::Object(*pGiven);
 	}
 	else pMeta = new Poco::JSON::Object;
 	Poco::JSON::Object::Ptr pCapabilities = new Poco::JSON::Object;
@@ -323,14 +384,15 @@ Poco::JSON::Object::Ptr Client::answer(const std::string& method, const Poco::JS
 		{
 			throw Poco::ProtocolException("The input request " + key + " of the reply to " + method + " has no method");
 		}
+		const Poco::JSON::Object::Ptr pParams = pRequest->isObject("params") ? pRequest->getObject("params") : Poco::JSON::Object::Ptr();
 		const auto it = inputs.find(inputCapability(requested.extract<std::string>()));
-		if (it == inputs.end())
+		if (it == inputs.end() || !covers(it->first, it->second.declaration, requested.extract<std::string>(), pParams))
 		{
 			// The client declared no capability for it, so the server
 			// must not ask.
 			throw Poco::ProtocolException("The server asks for input this client does not declare it can give, to complete " + method, requested.extract<std::string>());
 		}
-		const Poco::JSON::Object::Ptr pAnswer = it->second.handler(requested.extract<std::string>(), pRequest->isObject("params") ? pRequest->getObject("params") : Poco::JSON::Object::Ptr());
+		const Poco::JSON::Object::Ptr pAnswer = it->second.handler(requested.extract<std::string>(), pParams);
 		if (pAnswer == nullptr)
 		{
 			throw Poco::ProtocolException("The input handler has no answer to " + requested.extract<std::string>() + ", to complete " + method);
@@ -344,6 +406,8 @@ Poco::JSON::Object::Ptr Client::answer(const std::string& method, const Poco::JS
 std::vector<Poco::JSON::Object::Ptr> Client::listAll(const std::string& method, const std::string& key)
 {
 	const int maxPages = getMaxPages();
+	const std::size_t maxValues = getMaxListValues();
+	std::size_t values = 0;
 	std::vector<Poco::JSON::Object::Ptr> items;
 	Poco::Dynamic::Var cursor;
 	for (int page = 0;; ++page)
@@ -368,6 +432,11 @@ std::vector<Poco::JSON::Object::Ptr> Client::listAll(const std::string& method, 
 		}
 		cursor = pResult->get("nextCursor");
 		if (!cursor.isString()) break;
+		values += valueCount(pItems);
+		if (maxValues > 0 && values > maxValues)
+		{
+			throw Poco::ProtocolException(method + " returns pages with more values than the limit of " + Poco::NumberFormatter::format(maxValues));
+		}
 	}
 	return items;
 }

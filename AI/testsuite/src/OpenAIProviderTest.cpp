@@ -10,58 +10,85 @@
 
 #include "OpenAIProviderTest.h"
 #include "CannedServer.h"
+#include "WaitingSession.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/OpenAIProvider.h"
+#include "Poco/AI/Cancellation.h"
+#include "Poco/AI/LLMProvider.h"
+#include "Poco/AI/MCP/MCP.h"
+#include "Poco/AI/MCP/Tool.h"
+#include "Poco/AI/MCP/ToolResult.h"
+#include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/Socket.h"
+#include "Poco/Net/SocketAddress.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/Bugcheck.h"
 #include "Poco/Event.h"
 #include "Poco/Thread.h"
+#include "Poco/Timespan.h"
+#include "Poco/Timestamp.h"
 #include "Poco/Exception.h"
-#include <atomic>
+#include <chrono>
+#include <cstddef>
+#include <functional>
+#include <future>
+#include <memory>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 
 using namespace Poco::AI;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
+using namespace std::chrono_literals;
+using StopReason = ChatResult::StopReason;
+using FailureCode = ContentEvent::FailureCode;
+using ContentEventCallback = LLMProvider::ContentEventCallback;
 
 
 namespace
 {
 	const std::string SSE("text/event-stream");
 
+	constexpr long MAX_WAIT_MILLISECONDS = 10000;
+		/// The most a test waits for what comes soon if all is well.
+	constexpr Poco::Timestamp::TimeDiff MAX_END_TIME = 5 * Poco::Timestamp::resolution();
+		/// The most that a call goes on after its cancel, in microseconds.
 
-	std::string data(const std::string& json)
+
+	[[nodiscard]] std::string data(const std::string& json)
 	{
 		return "data: " + json + "\n\n";
 	}
 
 
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
 	}
 
 
-	OpenAIProvider::Params params(const std::string& baseUrl)
+	[[nodiscard]] OpenAIProvider::Params params(const std::string& baseUrl)
 	{
 		OpenAIProvider::Params params;
 		params.baseURI = Poco::URI(baseUrl);
 		params.apiKey = "sk-test";
 		params.model = "test-model";
 		params.maxTokens = 50;
-		params.timeout = Poco::Timespan(30, 0);
+		params.timeout = 30s;
 		return params;
 	}
 
 
-	ChatRequest userRequest(const std::string& text, const std::string& systemPrompt = std::string())
+	[[nodiscard]] ChatRequest userRequest(const std::string& text, const std::string& systemPrompt = std::string())
 	{
 		ChatRequest request;
 		request.systemPrompt = systemPrompt;
@@ -73,7 +100,7 @@ namespace
 	}
 
 
-	Poco::AI::MCP::Tool weatherTool()
+	[[nodiscard]] Poco::AI::MCP::Tool weatherTool()
 	{
 		Poco::AI::MCP::Tool tool;
 		tool.name = "weather";
@@ -89,31 +116,48 @@ namespace
 		Poco::Event textArrived;
 			/// Set once a piece of text has arrived.
 
-		ContentEventCallback callback()
-		{
-			return [this](const ContentEvent& event)
-			{
-				events.push_back(event);
-				if (event.type == ContentEvent::Type::TEXT) textArrived.set();
-			};
-		}
-
-		const ContentEvent* firstError() const
-		{
-			for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::FAILURE) return &event;
-			return nullptr;
-		}
-
-		std::string text() const
-		{
-			std::string all;
-			for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::TEXT) all += event.text;
-			return all;
-		}
+		[[nodiscard]] ContentEventCallback callback();
+		[[nodiscard]] const ContentEvent* firstError() const;
+		[[nodiscard]] const ContentEvent& error() const;
+			/// The first error. Throws if there is none, which fails the test.
+		[[nodiscard]] std::string text() const;
 	};
 
 
-	std::string textStream(bool done = true, bool finish = true)
+	ContentEventCallback Events::callback()
+	{
+		return [this](const ContentEvent& event)
+		{
+			events.push_back(event);
+			if (event.type == ContentEvent::Type::TEXT) textArrived.set();
+		};
+	}
+
+
+	const ContentEvent* Events::firstError() const
+	{
+		for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::FAILURE) return &event;
+		return nullptr;
+	}
+
+
+	const ContentEvent& Events::error() const
+	{
+		const ContentEvent* pError = firstError();
+		poco_check_ptr(pError);
+		return *pError;
+	}
+
+
+	std::string Events::text() const
+	{
+		std::string all;
+		for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::TEXT) all += event.text;
+		return all;
+	}
+
+
+	[[nodiscard]] std::string textStream(bool done = true, bool finish = true)
 	{
 		// OpenAI sends a null refusal with the first piece of an answer.
 		std::string stream = data("{\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hel\",\"refusal\":null},\"finish_reason\":null}]}")
@@ -130,7 +174,7 @@ namespace
 	}
 
 
-	std::string toolStream(const std::string& arguments = "\\\"Paris\\\"}")
+	[[nodiscard]] std::string toolStream(const std::string& arguments = "\\\"Paris\\\"}")
 	{
 		return data("{\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"weather\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}")
 			+ data("{\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":null,\"function\":{\"name\":null,\"arguments\":\"{\\\"city\\\":\"}}]},\"finish_reason\":null}]}")
@@ -140,36 +184,127 @@ namespace
 	}
 
 
+	constexpr int NO_INDEX = -1;
+
+
+	struct Piece
+		/// A piece of a tool call in a stream. It has no index member for
+		/// NO_INDEX, and no name member for an empty name.
+	{
+		int index;
+		std::string id;
+		std::string name;
+		std::string arguments;
+	};
+
+
+	[[nodiscard]] std::string toolCallsChunk(const std::string& toolCalls)
+		/// A chunk with a JSON array of pieces of tool calls.
+	{
+		return data("{\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":" + toolCalls + "},\"finish_reason\":null}]}");
+	}
+
+
+	[[nodiscard]] std::string toolCallsEnd()
+	{
+		return data("{\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}") + data("[DONE]");
+	}
+
+
+	[[nodiscard]] std::string toolCallsChunk(const std::vector<Piece>& pieces)
+	{
+		Array toolCalls;
+		for (const Piece& piece: pieces)
+		{
+			Object::Ptr pFunction = new Object;
+			if (!piece.name.empty()) pFunction->set("name", piece.name);
+			pFunction->set("arguments", piece.arguments);
+			Object::Ptr pToolCall = new Object;
+			if (piece.index != NO_INDEX) pToolCall->set("index", piece.index);
+			pToolCall->set("id", piece.id);
+			pToolCall->set("type", "function");
+			pToolCall->set("function", pFunction);
+			toolCalls.add(pToolCall);
+		}
+		std::ostringstream json;
+		toolCalls.stringify(json);
+		return toolCallsChunk(json.str());
+	}
+
+
+	[[nodiscard]] std::string callsOf(const ChatResult& result)
+		/// The tool calls of a result as text, each its name and its input.
+	{
+		std::ostringstream calls;
+		for (const ToolCall& call: result.toolCalls)
+		{
+			if (&call != &result.toolCalls.front()) calls << ' ';
+			calls << call.name;
+			call.input->stringify(calls);
+		}
+		return calls.str();
+	}
+
+
+	[[nodiscard]] CannedServer::Response refused(const std::string& message)
+	{
+		return CannedServer::makeResponse(400, "application/json", "{\"error\":{\"message\":\"" + message + "\",\"type\":\"invalid_request_error\"}}");
+	}
+
+
+	[[nodiscard]] CannedServer::Response answerToValidTools(const std::string& requestBody)
+		/// Refuses a tool with a schema whose root OpenAI or a compatible
+		/// server does not take.
+	{
+		const Array::Ptr pTools = parse(requestBody)->getArray("tools");
+		for (unsigned i = 0; i < pTools->size(); ++i)
+		{
+			const Object::Ptr pSchema = pTools->getObject(i)->getObject("function")->getObject("parameters");
+			if (pSchema->optValue<std::string>("type", "") != "object") return refused("schema must have type 'object'");
+			if (!pSchema->isObject("properties")) return refused("properties: Required");
+			for (const char* keyword: {"oneOf", "anyOf", "allOf", "enum", "const", "not"})
+			{
+				if (pSchema->has(keyword)) return refused(std::string("schema must not have '") + keyword + "' at the top level");
+			}
+		}
+		return CannedServer::makeResponse(200, SSE, textStream());
+	}
+
+
+	[[nodiscard]] CannedServer::Response answerOfReasoningModel(const std::string& requestBody, const std::string& reasoningName)
+		/// A model that calls a tool and then answers, and streams its
+		/// reasoning under the given name. It refuses a conversation in which
+		/// a turn of the model comes without its reasoning.
+	{
+		const Array::Ptr pMessages = parse(requestBody)->getArray("messages");
+		for (unsigned i = 0; i < pMessages->size(); ++i)
+		{
+			const Object::Ptr pMessage = pMessages->getObject(i);
+			const bool isTurn = pMessage->getValue<std::string>("role") == "assistant";
+			if (isTurn && pMessage->optValue<std::string>(reasoningName, "") != "Let me see.") return refused("The " + reasoningName + " must be passed back");
+		}
+		const bool hasResult = pMessages->getObject(static_cast<unsigned>(pMessages->size() - 1))->getValue<std::string>("role") == "tool";
+		const std::string reasoning = data(R"({"choices":[{"index":0,"delta":{"role":"assistant","content":null,")" + reasoningName + R"(":""},"finish_reason":null}]})")
+			+ data(R"({"choices":[{"index":0,"delta":{"content":null,")" + reasoningName + R"(":"Let me "},"finish_reason":null}]})")
+			+ data(R"({"choices":[{"index":0,"delta":{"content":null,")" + reasoningName + R"(":"see."},"finish_reason":null}]})");
+		if (!hasResult) return CannedServer::makeResponse(200, SSE, reasoning + toolCallsChunk({{0, "call_1", "weather", R"({"city":"Paris"})"}}) + toolCallsEnd());
+		return CannedServer::makeResponse(200, SSE, reasoning + data(R"({"choices":[{"index":0,"delta":{"content":"Sunny.",")" + reasoningName + R"(":null},"finish_reason":"stop"}]})") + data("[DONE]"));
+	}
+
+
 	struct ChatThread
 		/// Runs one chat call on a thread of its own.
 	{
-		ChatThread(OpenAIProvider& provider, ChatRequest request):
-			_provider(provider),
-			_request(std::move(request))
-		{
-			_thread.startFunc([this]()
-			{
-				try
-				{
-					result = _provider.chat(_request, events.callback(), cancellation);
-				}
-				catch (const Poco::Exception& exc)
-				{
-					error = exc.displayText();
-				}
-			});
-		}
+		ChatThread() = delete;
+		ChatThread(OpenAIProvider& provider, ChatRequest request);
+		~ChatThread();
 
-		~ChatThread()
-		{
-			cancellation.cancel();
-			_thread.join();
-		}
+		ChatThread(const ChatThread&) = delete;
+		ChatThread(ChatThread&&) = delete;
+		ChatThread& operator = (const ChatThread&) = delete;
+		ChatThread& operator = (ChatThread&&) = delete;
 
-		void join()
-		{
-			_thread.join();
-		}
+		void join();
 
 		Cancellation cancellation;
 		Events events;
@@ -181,6 +316,37 @@ namespace
 		ChatRequest _request;
 		Poco::Thread _thread;
 	};
+
+
+	ChatThread::ChatThread(OpenAIProvider& provider, ChatRequest request):
+		_provider(provider),
+		_request(std::move(request))
+	{
+		_thread.startFunc([this]()
+		{
+			try
+			{
+				result = _provider.chat(_request, events.callback(), cancellation);
+			}
+			catch (const Poco::Exception& exc)
+			{
+				error = exc.displayText();
+			}
+		});
+	}
+
+
+	ChatThread::~ChatThread()
+	{
+		cancellation.cancel();
+		_thread.join();
+	}
+
+
+	void ChatThread::join()
+	{
+		_thread.join();
+	}
 }
 
 
@@ -190,9 +356,7 @@ OpenAIProviderTest::OpenAIProviderTest(const std::string& name):
 }
 
 
-OpenAIProviderTest::~OpenAIProviderTest()
-{
-}
+OpenAIProviderTest::~OpenAIProviderTest() = default;
 
 
 void OpenAIProviderTest::testRequestBody()
@@ -202,7 +366,7 @@ void OpenAIProviderTest::testRequestBody()
 	OpenAIProvider provider(settings);
 	ChatRequest request = userRequest("Hi", "Be brief.");
 	request.tools.push_back(weatherTool());
-	request.toolChoice = ToolChoice::NONE;
+	request.toolChoice = ChatRequest::ToolChoice::NONE;
 	Cancellation cancellation;
 	(void) provider.chat(request, ContentEventCallback(), cancellation);
 
@@ -265,9 +429,21 @@ void OpenAIProviderTest::testRequestMembersAndHeaders()
 		}
 		catch (const Poco::InvalidArgumentException& exc)
 		{
-			assertMessageEqual("The provider builds this request member itself: " + name, exc.message());
+			assertMessageEqual("The provider builds this request member itself, or cannot work with it: " + name, exc.message());
 		}
 	}
+}
+
+
+void OpenAIProviderTest::testRequestIsWellFormed()
+{
+	CannedServer server(SSE, textStream());
+	OpenAIProvider provider(params(server.baseUrl()));
+	Events events;
+	Cancellation cancellation;
+	(void) provider.chat(userRequest("cannot open /tmp/caf\xE9"), events.callback(), cancellation);
+	const Object::Ptr pMessage = parse(server.request())->getArray("messages")->getObject(0);
+	assertEqual(std::string("cannot open /tmp/caf\xEF\xBF\xBD"), pMessage->getValue<std::string>("content"));
 }
 
 
@@ -289,6 +465,71 @@ void OpenAIProviderTest::testNoTools()
 	assertTrue(!pBody->has("max_tokens"));
 	assertEqual(1u, static_cast<unsigned>(pBody->getArray("messages")->size()));
 	assertTrue(server.header("Authorization").empty());
+}
+
+
+void OpenAIProviderTest::testToolSchemaRoot()
+{
+	// What OpenAI refuses at the root of a schema goes into the description.
+	// A schema that names no properties goes on allowing any.
+	struct Case
+	{
+		std::string schema;
+		std::string description;
+		std::string parameters;
+	};
+	const std::string title = "The weather of a city.";
+	const std::string rule = title + "\nThe input must also match this JSON Schema: ";
+	const std::string any = R"({"additionalProperties":true,"properties":{},"type":"object"})";
+	const Case cases[] = {
+		{R"({"oneOf":[{"required":["city"]},{"required":["zip"]}]})", rule + R"({"oneOf":[{"required":["city"]},{"required":["zip"]}]})", any},
+		{R"({"anyOf":[{"required":["city"]},{"required":["zip"]}]})", rule + R"({"anyOf":[{"required":["city"]},{"required":["zip"]}]})", any},
+		{R"({"allOf":[{"required":["city"]}]})", rule + R"({"allOf":[{"required":["city"]}]})", any},
+		{R"({"enum":[{"city":"Paris"},{"city":"Rome"}]})", rule + R"({"enum":[{"city":"Paris"},{"city":"Rome"}]})", any},
+		{R"({"const":{"city":"Paris"},"not":{"required":["zip"]}})", rule + R"({"const":{"city":"Paris"},"not":{"required":["zip"]}})", any},
+		{R"({"oneOf":[{"properties":{"city":{}}}],"unevaluatedProperties":false})", rule + R"({"oneOf":[{"properties":{"city":{}}}],"unevaluatedProperties":false})", any},
+		{R"({"type":["object","null"]})", title, any},
+		{R"({"type":"object"})", title, any},
+		{R"({"additionalProperties":false,"type":"object"})", title, R"({"additionalProperties":false,"properties":{},"type":"object"})"},
+		{R"({"type":"object","unevaluatedProperties":false})", title, R"({"properties":{},"type":"object","unevaluatedProperties":false})"}
+	};
+	CannedServer server(answerToValidTools);
+	OpenAIProvider provider(params(server.baseUrl()));
+	ChatRequest request = userRequest("Weather?");
+	for (const Case& c: cases)
+	{
+		request.tools.push_back(weatherTool());
+		request.tools.back().inputSchema = parse(c.schema);
+	}
+	Events events;
+	Cancellation cancellation;
+	assertEqual(std::string("Hello"), provider.chat(request, events.callback(), cancellation).text);
+	const Array::Ptr pTools = parse(server.request())->getArray("tools");
+	for (unsigned i = 0; i < pTools->size(); ++i)
+	{
+		const Object::Ptr pFunction = pTools->getObject(i)->getObject("function");
+		assertEqual(cases[i].description, pFunction->getValue<std::string>("description"));
+		std::ostringstream parameters;
+		pFunction->getObject("parameters")->stringify(parameters);
+		assertEqual(cases[i].parameters, parameters.str());
+		// The tool itself stays as it is.
+		std::ostringstream schema;
+		request.tools[i].inputSchema->stringify(schema);
+		assertEqual(cases[i].schema, schema.str());
+	}
+
+	// Below the root all keywords stay. A tool may have no description and no
+	// schema.
+	Poco::AI::MCP::Tool nested = weatherTool();
+	nested.description.clear();
+	nested.inputSchema = parse(R"({"anyOf":[{"required":["city"]}],"properties":{"city":{"oneOf":[{"type":"string"},{"type":"null"}]}}})");
+	Poco::AI::MCP::Tool plain;
+	plain.name = "now";
+	std::ostringstream tools;
+	OpenAIProvider::toOpenAITools({nested, plain})->stringify(tools);
+	assertEqual(std::string(R"([{"type":"function","function":{"name":"weather","description":"The input must also match this JSON Schema: {\"anyOf\":[{\"required\":[\"city\"]}]}",)")
+		+ R"("parameters":{"properties":{"city":{"oneOf":[{"type":"string"},{"type":"null"}]}},"type":"object"}}},)"
+		+ R"({"type":"function","function":{"name":"now","parameters":{"properties":{},"type":"object"}}}])", tools.str());
 }
 
 
@@ -334,6 +575,64 @@ void OpenAIProviderTest::testStreamedToolCalls()
 }
 
 
+void OpenAIProviderTest::testToolCallPieces()
+{
+	// Servers differ in which pieces have an index, an id and a name.
+	struct Case
+	{
+		std::string title;
+		std::vector<Piece> pieces;
+		std::string calls;
+	};
+	const std::string both = R"(hello{"p":1} world{"p":2})";
+	const Case cases[] = {
+		{"an index for each call", {{0, "a", "hello", R"({"p":1})"}, {1, "b", "world", R"({"p":2})"}}, both},
+		{"index 0 for all calls", {{0, "a", "hello", R"({"p":1})"}, {0, "b", "world", R"({"p":2})"}}, both},
+		{"index 0, first call without arguments", {{0, "a", "now", ""}, {0, "b", "world", R"({"p":2})"}}, R"(now{} world{"p":2})"},
+		{"index 0, the same tool twice", {{0, "a", "hello", R"({"p":1})"}, {0, "b", "hello", R"({"p":2})"}}, R"(hello{"p":1} hello{"p":2})"},
+		{"index 0, the same tool twice, white space", {{0, "a", "hello", "{\"p\":1}\n"}, {0, "b", "hello", R"({"p":2})"}}, R"(hello{"p":1} hello{"p":2})"},
+		{"index 0 for all calls, pieces by id", {{0, "a", "hello", ""}, {0, "b", "world", ""}, {0, "a", "", R"({"p":1})"}, {0, "b", "", R"({"p":2})"}}, both},
+		{"no index", {{NO_INDEX, "a", "hello", R"({"p":1})"}, {NO_INDEX, "b", "world", R"({"p":2})"}}, both},
+		{"no index, the same tool twice", {{NO_INDEX, "a", "hello", R"({"p":1})"}, {NO_INDEX, "b", "hello", R"({"p":2})"}}, R"(hello{"p":1} hello{"p":2})"},
+		{"no index, pieces by id", {{NO_INDEX, "a", "hello", ""}, {NO_INDEX, "b", "world", ""}, {NO_INDEX, "a", "", R"({"p":1})"}, {NO_INDEX, "b", "", R"({"p":2})"}}, both},
+		{"no index, next pieces without id", {{NO_INDEX, "a", "hello", ""}, {NO_INDEX, "", "", R"({"p")"}, {NO_INDEX, "", "", ":1}"}}, R"(hello{"p":1})"},
+		{"index with the next pieces only", {{NO_INDEX, "a", "hello", ""}, {0, "", "", R"({"p":1})"}}, R"(hello{"p":1})"},
+		{"the id with every piece", {{0, "a", "hello", ""}, {0, "a", "", R"({"p")"}, {0, "a", "", ":1}"}}, R"(hello{"p":1})"},
+		{"another id with every piece", {{0, "a", "hello", ""}, {0, "b", "", R"({"p")"}, {0, "c", "", ":1}"}}, R"(hello{"p":1})"},
+		{"another id and the name with every piece", {{0, "a", "hello", ""}, {0, "b", "hello", R"({"p":{"q":1})"}, {0, "c", "hello", "}"}}, R"(hello{"p":{"q":1}})"},
+		{"the name with the second piece", {{0, "a", "", ""}, {0, "", "hello", R"({"p":1})"}}, R"(hello{"p":1})"},
+		{"no id, index 0 for all calls", {{0, "", "hello", R"({"p":1})"}, {0, "", "world", R"({"p":2})"}}, both},
+		{"no id, first call without arguments", {{0, "", "now", ""}, {0, "", "world", R"({"p":2})"}}, R"(now{} world{"p":2})"},
+		{"no id and no index, the same tool twice", {{NO_INDEX, "", "hello", R"({"p":1})"}, {NO_INDEX, "", "hello", "\n{\"p\":2}"}}, R"(hello{"p":1} hello{"p":2})"},
+		{"no id, the name with every piece", {{0, "", "hello", ""}, {0, "", "hello", R"({"p":{"q":1})"}, {0, "", "hello", "}"}, {0, "", "hello", ""}}, R"(hello{"p":{"q":1}})"}
+	};
+	std::string answer;
+	CannedServer server([&answer](const std::string&) { return CannedServer::makeResponse(200, SSE, answer); });
+	OpenAIProvider provider(params(server.baseUrl()));
+	for (const Case& c: cases)
+	{
+		std::string stream;
+		for (const Piece& piece: c.pieces) stream += toolCallsChunk({piece});
+		// The same pieces, each in a chunk of its own and all in one.
+		for (const std::string& pieces: {stream, toolCallsChunk(c.pieces)})
+		{
+			answer = pieces + toolCallsEnd();
+			Events events;
+			Cancellation cancellation;
+			const ChatResult result = provider.chat(userRequest("Go"), events.callback(), cancellation);
+			assertEqual(c.title + ": " + c.calls, c.title + ": " + callsOf(result));
+			assertTrue(events.firstError() == nullptr);
+			const Array::Ptr pTurnCalls = result.assistantMessage->getArray("tool_calls");
+			assertEqual(result.toolCalls.size(), pTurnCalls->size());
+			for (std::size_t i = 0; i < result.toolCalls.size(); ++i)
+			{
+				assertEqual(result.toolCalls[i].id, pTurnCalls->getObject(static_cast<unsigned>(i))->getValue<std::string>("id"));
+			}
+		}
+	}
+}
+
+
 void OpenAIProviderTest::testFinishWithoutDone()
 {
 	// A finish reason ends the answer, even without [DONE].
@@ -359,8 +658,8 @@ void OpenAIProviderTest::testCutStream()
 	ChatResult result = provider.chat(userRequest("Weather?"), events.callback(), cancellation);
 	assertTrue(result.stopReason == StopReason::FAILURE);
 	assertTrue(result.toolCalls.empty());
-	assertTrue(result.assistantMessage.isNull());
-	assertTrue(events.firstError()->code == FailureCode::STREAM_INTERRUPTED);
+	assertTrue(result.assistantMessage == nullptr);
+	assertTrue(events.error().code == FailureCode::STREAM_INTERRUPTED);
 	assertEqual(1u, static_cast<unsigned>(events.events.size()));
 
 	// A call cut right after the header of a tool call does not run the tool with no arguments.
@@ -370,6 +669,13 @@ void OpenAIProviderTest::testCutStream()
 	ChatResult cut = cutProvider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
 	assertTrue(cut.toolCalls.empty());
 	assertTrue(cut.stopReason == StopReason::FAILURE);
+
+	// An event that cannot be read would leave a hole in the answer.
+	CannedServer brokenServer(SSE, data("{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Oh, h") + textStream());
+	OpenAIProvider brokenProvider(params(brokenServer.baseUrl()));
+	Events broken;
+	assertTrue(brokenProvider.chat(userRequest("Hi"), broken.callback(), cancellation).stopReason == StopReason::FAILURE);
+	assertTrue(broken.error().code == FailureCode::STREAM_INTERRUPTED);
 }
 
 
@@ -383,8 +689,8 @@ void OpenAIProviderTest::testErrorInStream()
 	Cancellation cancellation;
 	ChatResult result = provider.chat(userRequest("Hi"), events.callback(), cancellation);
 	assertTrue(result.stopReason == StopReason::FAILURE);
-	assertTrue(events.firstError()->code == FailureCode::STREAM_ERROR);
-	assertTrue(events.firstError()->text.find("model is overloaded") != std::string::npos);
+	assertTrue(events.error().code == FailureCode::STREAM_ERROR);
+	assertTrue(events.error().text.find("model is overloaded") != std::string::npos);
 
 	// A null error, which a gateway sends with every chunk, is none.
 	const std::string nullErrors = data("{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi\"},\"finish_reason\":null}],\"error\":null}")
@@ -407,16 +713,17 @@ void OpenAIProviderTest::testHttpErrors()
 		int status;
 		FailureCode code;
 	};
-	const Case cases[] = {
+	constexpr Case CASES[] = {
 		{401, FailureCode::UNAUTHENTICATED},
 		{429, FailureCode::RATE_LIMITED},
 		{503, FailureCode::OVERLOADED},
 		{502, FailureCode::SERVER_ERROR},
 		{404, FailureCode::REQUEST_REJECTED}
 	};
-	for (const Case& c: cases)
+	for (const Case& c: CASES)
 	{
-		// The old retry without tools on one server's wording is gone.
+		// A refusal that names the tools is final too: the provider does not
+		// ask again without them.
 		CannedServer::Response response = CannedServer::makeResponse(c.status, "application/json", "{\"error\":\"Unsupported param: tools\"}");
 		response.headers.emplace_back("retry-after-ms", "1500");
 		response.headers.emplace_back("x-request-id", "req_abc");
@@ -428,10 +735,10 @@ void OpenAIProviderTest::testHttpErrors()
 		Cancellation cancellation;
 		ChatResult result = provider.chat(request, events.callback(), cancellation);
 		assertTrue(result.stopReason == StopReason::FAILURE);
-		assertTrue(events.firstError()->code == c.code);
+		assertTrue(events.error().code == c.code);
 		assertEqual(1, server.requests());
-		assertEqual(Poco::Timespan::TimeDiff(1500), events.firstError()->retryAfter.totalMilliseconds());
-		assertEqual(std::string("req_abc"), events.firstError()->requestId);
+		assertTrue(events.error().retryAfter == 1500ms);
+		assertEqual(std::string("req_abc"), events.error().requestId);
 	}
 
 	// What a server asks to wait in milliseconds is taken up to a day.
@@ -442,7 +749,7 @@ void OpenAIProviderTest::testHttpErrors()
 	Events longWaitEvents;
 	Cancellation longWaitCancellation;
 	(void) longWaitProvider.chat(userRequest("Hi"), longWaitEvents.callback(), longWaitCancellation);
-	assertTrue(longWaitEvents.firstError()->retryAfter == Poco::Timespan(1, 0, 0, 0, 0));
+	assertTrue(longWaitEvents.error().retryAfter == 24h);
 
 	// A 429 for a used-up quota is no rate limit: waiting does not help.
 	CannedServer quota(CannedServer::makeResponse(429, "application/json", "{\"error\":{\"message\":\"quota\",\"type\":\"insufficient_quota\",\"code\":\"insufficient_quota\"}}"));
@@ -450,7 +757,7 @@ void OpenAIProviderTest::testHttpErrors()
 	Events quotaEvents;
 	Cancellation cancellation;
 	(void) quotaProvider.chat(userRequest("Hi"), quotaEvents.callback(), cancellation);
-	assertTrue(quotaEvents.firstError()->code == FailureCode::QUOTA_EXCEEDED);
+	assertTrue(quotaEvents.error().code == FailureCode::QUOTA_EXCEEDED);
 }
 
 
@@ -497,6 +804,138 @@ void OpenAIProviderTest::testArgumentsAsTheyCame()
 }
 
 
+void OpenAIProviderTest::testReasoningGoesBack()
+{
+	const std::vector<std::string> names = {"reasoning_content", "reasoning"};
+	for (const std::string& name: names)
+	{
+		CannedServer server([&name](const std::string& requestBody) { return answerOfReasoningModel(requestBody, name); });
+		OpenAIProvider provider(params(server.baseUrl()));
+		ChatRequest request = userRequest("Weather?");
+		Events events;
+		Cancellation cancellation;
+		const ChatResult call = provider.chat(request, events.callback(), cancellation);
+		assertEqual(std::string(R"(weather{"city":"Paris"})"), callsOf(call));
+		// It is no text of the answer.
+		assertTrue(call.text.empty());
+		assertTrue(events.text().empty());
+		assertTrue(call.assistantMessage->isNull("content"));
+
+		request.messages.add(call.assistantMessage);
+		provider.appendToolResult(request.messages, call.toolCalls[0].id, Poco::AI::MCP::ToolResult().addText("sunny"));
+		const ChatResult answer = provider.chat(request, events.callback(), cancellation);
+		assertEqual(std::string("Sunny."), answer.text);
+		assertEqual(std::string("Sunny."), answer.assistantMessage->getValue<std::string>("content"));
+
+		// A turn without a tool call has it as well.
+		request.messages.add(answer.assistantMessage);
+		request.messages.add(userRequest("And tomorrow?").messages.getObject(0));
+		(void) provider.chat(request, events.callback(), cancellation);
+		assertEqual(3, server.requests());
+		assertTrue(events.firstError() == nullptr);
+
+		// Only the member that came goes back.
+		assertEqual(std::size_t(3), answer.assistantMessage->size());
+	}
+}
+
+
+void OpenAIProviderTest::testReasoningDetailsGoBack()
+{
+	// The blocks of all chunks go back in their order.
+	const std::string first = R"({"index":0,"text":"Let me see.","type":"reasoning.text"})";
+	const std::string second = R"({"data":"c2ln","index":1,"type":"reasoning.encrypted"})";
+	const std::string stream = data(R"({"choices":[{"index":0,"delta":{"reasoning":"Let me see.","reasoning_details":[)" + first + R"(]}}]})")
+		+ data(R"({"choices":[{"index":0,"delta":{"reasoning_details":[)" + second + R"(]}}]})")
+		+ data(R"({"choices":[{"index":0,"delta":{"reasoning_details":null}}]})")
+		+ toolCallsChunk({{0, "call_1", "weather", R"({"city":"Paris"})"}}) + toolCallsEnd();
+	CannedServer server(SSE, stream);
+	OpenAIProvider provider(params(server.baseUrl()));
+	ChatRequest request = userRequest("Weather?");
+	Events events;
+	Cancellation cancellation;
+	const ChatResult call = provider.chat(request, events.callback(), cancellation);
+	request.messages.add(call.assistantMessage);
+	provider.appendToolResult(request.messages, call.toolCalls[0].id, Poco::AI::MCP::ToolResult().addText("sunny"));
+	(void) provider.chat(request, events.callback(), cancellation);
+	const Object::Ptr pTurn = parse(server.request())->getArray("messages")->getObject(1);
+	std::ostringstream details;
+	pTurn->getArray("reasoning_details")->stringify(details);
+	assertEqual("[" + first + "," + second + "]", details.str());
+	assertEqual(std::string("Let me see."), pTurn->getValue<std::string>("reasoning"));
+}
+
+
+void OpenAIProviderTest::testToolCallMembersGoBack()
+{
+	// Gemini signs the first of its parallel calls, and refuses the turn when
+	// the signature is missing.
+	const std::string signature = R"({"google":{"thought_signature":"c2ln"}})";
+	const std::string stream = toolCallsChunk(R"([{"index":0,"id":"a","type":"function","extra_content":)" + signature + R"(,"function":{"name":"weather","arguments":""}}])")
+		+ toolCallsChunk(R"([{"index":0,"extra_content":null,"function":{"arguments":"{\"city\":\"Paris\"}"}}])")
+		+ toolCallsChunk({{1, "b", "weather", R"({"city":"Rome"})"}})
+		+ toolCallsEnd();
+	CannedServer server([&stream, &signature](const std::string& requestBody)
+	{
+		const Array::Ptr pMessages = parse(requestBody)->getArray("messages");
+		if (pMessages->size() == 1) return CannedServer::makeResponse(200, SSE, stream);
+		const Object::Ptr pSigned = pMessages->getObject(1)->getArray("tool_calls")->getObject(0)->getObject("extra_content");
+		std::ostringstream returned;
+		if (pSigned != nullptr) pSigned->stringify(returned);
+		return returned.str() == signature ? CannedServer::makeResponse(200, SSE, textStream()) : refused("Function call is missing a thought_signature");
+	});
+	OpenAIProvider provider(params(server.baseUrl()));
+	ChatRequest request = userRequest("Weather?");
+	Events events;
+	Cancellation cancellation;
+	const ChatResult calls = provider.chat(request, events.callback(), cancellation);
+	assertEqual(std::string(R"(weather{"city":"Paris"} weather{"city":"Rome"})"), callsOf(calls));
+	request.messages.add(calls.assistantMessage);
+	for (const ToolCall& call: calls.toolCalls)
+	{
+		provider.appendToolResult(request.messages, call.id, Poco::AI::MCP::ToolResult().addText("sunny"));
+	}
+	assertEqual(std::string("Hello"), provider.chat(request, events.callback(), cancellation).text);
+	assertTrue(events.firstError() == nullptr);
+
+	// A call has only what came with it.
+	assertEqual(std::size_t(3), calls.assistantMessage->getArray("tool_calls")->getObject(1)->size());
+}
+
+
+void OpenAIProviderTest::testArgumentsAsValues()
+{
+	// Some servers send the arguments as a value, not as its JSON text. An
+	// object is the input, and goes back as text.
+	const std::string start = R"([{"index":0,"id":"call_1","type":"function","function":{"name":"weather","arguments":)";
+	CannedServer server(SSE, toolCallsChunk(start + R"({"city":"Paris","alpha":1}}}])") + toolCallsEnd());
+	OpenAIProvider provider(params(server.baseUrl()));
+	Cancellation cancellation;
+	const ChatResult result = provider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
+	assertEqual(std::string(R"(weather{"city":"Paris","alpha":1})"), callsOf(result));
+	const Object::Ptr pFunction = result.assistantMessage->getArray("tool_calls")->getObject(0)->getObject("function");
+	assertEqual(std::string(R"({"city":"Paris","alpha":1})"), pFunction->getValue<std::string>("arguments"));
+
+	// An empty object with the first piece says nothing about the text that
+	// follows.
+	CannedServer lateServer(SSE, toolCallsChunk(start + "{}}}]") + toolCallsChunk({{0, "", "", R"({"city":"Paris"})"}}) + toolCallsEnd());
+	OpenAIProvider lateProvider(params(lateServer.baseUrl()));
+	assertEqual(std::string(R"(weather{"city":"Paris"})"), callsOf(lateProvider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation)));
+
+	// A tool does not run on a value that is no object.
+	for (const char* value: {R"(["Paris"])", "5", "0.5", "true", "false"})
+	{
+		CannedServer valueServer(SSE, toolCallsChunk(start + value + "}}]") + toolCallsEnd());
+		OpenAIProvider valueProvider(params(valueServer.baseUrl()));
+		Events events;
+		const ChatResult malformed = valueProvider.chat(userRequest("Weather?"), events.callback(), cancellation);
+		assertTrue(malformed.toolCalls.empty());
+		assertTrue(events.firstError() != nullptr);
+		assertTrue(events.error().code == FailureCode::MALFORMED_TOOL_INPUT);
+	}
+}
+
+
 void OpenAIProviderTest::testMalformedArguments()
 {
 	CannedServer server(SSE, toolStream("[1,"));
@@ -505,14 +944,59 @@ void OpenAIProviderTest::testMalformedArguments()
 	Cancellation cancellation;
 	ChatResult result = provider.chat(userRequest("Weather?"), events.callback(), cancellation);
 	assertTrue(result.toolCalls.empty());
-	assertTrue(events.firstError()->code == FailureCode::MALFORMED_TOOL_INPUT);
-	assertTrue(!result.assistantMessage->has("tool_calls"));
+	assertTrue(events.error().code == FailureCode::MALFORMED_TOOL_INPUT);
+	assertTrue(result.assistantMessage == nullptr);
+
+	// The text beside such a call makes the turn.
+	CannedServer textServer(SSE, data("{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"One moment.\"},\"finish_reason\":null}]}") + toolStream("[1,"));
+	OpenAIProvider textProvider(params(textServer.baseUrl()));
+	const ChatResult text = textProvider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
+	assertEqual(std::string("One moment."), text.assistantMessage->getValue<std::string>("content"));
+	assertTrue(!text.assistantMessage->has("tool_calls"));
+
+	// A server that says "stop" beside such a call has no complete answer.
+	const std::string calls = R"("finish_reason":"tool_calls")";
+	std::string stopStream = toolStream("[1,");
+	const std::string::size_type reason = stopStream.find(calls);
+	assertTrue(reason != std::string::npos);
+	stopStream.replace(reason, calls.size(), R"("finish_reason":"stop")");
+	CannedServer stopServer(SSE, stopStream);
+	OpenAIProvider stopProvider(params(stopServer.baseUrl()));
+	assertTrue(stopProvider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation).stopReason == StopReason::TOOL_USE);
+}
+
+
+void OpenAIProviderTest::testNothingToKeep()
+{
+	// An answer with neither text nor a tool call makes no turn.
+	struct Case
+	{
+		const char* delta;
+		const char* finishReason;
+		StopReason stopReason;
+	};
+	constexpr Case CASES[] = {
+		{R"({"role":"assistant","content":""})", "stop", StopReason::END_TURN},
+		{R"({"role":"assistant","content":null,"reasoning":"Let me"})", "length", StopReason::MAX_TOKENS}
+	};
+	for (const Case& c: CASES)
+	{
+		const std::string choice = std::string(R"({"choices":[{"index":0,"delta":)") + c.delta + R"(,"finish_reason":")" + c.finishReason + R"("}]})";
+		CannedServer server(SSE, data(choice) + data("[DONE]"));
+		OpenAIProvider provider(params(server.baseUrl()));
+		Events events;
+		Cancellation cancellation;
+		const ChatResult result = provider.chat(userRequest("Hi"), events.callback(), cancellation);
+		assertTrue(result.assistantMessage == nullptr);
+		assertTrue(result.stopReason == c.stopReason);
+		assertTrue(events.events.empty());
+	}
 }
 
 
 void OpenAIProviderTest::testAppendToolResult()
 {
-	OpenAIProvider provider(params("http://127.0.0.1:1/v1"));
+	const OpenAIProvider provider(params("http://127.0.0.1:1/v1"));
 	Array messages;
 	Poco::AI::MCP::ToolResult result;
 	result.addText("line one").addText("line two");
@@ -523,6 +1007,12 @@ void OpenAIProviderTest::testAppendToolResult()
 	assertEqual(std::string("call_1"), messages.getObject(0)->getValue<std::string>("tool_call_id"));
 	assertEqual(std::string("line one\nline two"), messages.getObject(0)->getValue<std::string>("content"));
 	assertEqual(std::string("failed"), messages.getObject(1)->getValue<std::string>("content"));
+
+	// The model learns of an image it does not get.
+	Poco::AI::MCP::ToolResult structured;
+	structured.addImage("AAAA", "image/png").setStructuredContent(parse(R"({"n":1})"));
+	provider.appendToolResult(messages, "call_3", structured);
+	assertEqual(std::string("[image image/png, 4 bytes of base64]\n{\"n\":1}"), messages.getObject(2)->getValue<std::string>("content"));
 }
 
 
@@ -530,7 +1020,8 @@ void OpenAIProviderTest::testListModels()
 {
 	CannedServer server("application/json", "{\"object\":\"list\",\"data\":[{\"id\":\"zeta\"},{\"id\":\"text-embedding-3\"},{\"id\":\"alpha\"},{\"id\":null}]}");
 	OpenAIProvider provider(params(server.baseUrl()));
-	std::vector<std::string> models = provider.listModels();
+	Cancellation cancellation;
+	std::vector<std::string> models = provider.listModels(cancellation);
 	assertEqual(2u, static_cast<unsigned>(models.size()));
 	assertEqual(std::string("alpha"), models[0]);
 	assertEqual(std::string("zeta"), models[1]);
@@ -540,7 +1031,7 @@ void OpenAIProviderTest::testListModels()
 	OpenAIProvider down(params(failing.baseUrl()));
 	try
 	{
-		(void) down.listModels();
+		(void) down.listModels(cancellation);
 		fail("a failed listing must throw");
 	}
 	catch (const Poco::Net::HTTPException& exc)
@@ -552,11 +1043,27 @@ void OpenAIProviderTest::testListModels()
 	OpenAIProvider broken(params(malformed.baseUrl()));
 	try
 	{
-		(void) broken.listModels();
+		(void) broken.listModels(cancellation);
 		fail("a malformed listing must throw");
 	}
 	catch (const Poco::DataFormatException&)
 	{
+	}
+
+	// The answers of a server that has no listing.
+	for (const int status: {404, 405, 501})
+	{
+		CannedServer without(CannedServer::makeResponse(status, "text/plain", "no such route"));
+		OpenAIProvider unlisted(params(without.baseUrl()));
+		try
+		{
+			(void) unlisted.listModels(cancellation);
+			fail("a server without a listing lists no models");
+		}
+		catch (const Poco::NotImplementedException& exc)
+		{
+			assertEqual(status, exc.code());
+		}
 	}
 }
 
@@ -581,7 +1088,7 @@ void OpenAIProviderTest::testEmbeddings()
 
 void OpenAIProviderTest::testMalformedEmbeddings()
 {
-	const char* bodies[] = {
+	constexpr const char* BODIES[] = {
 		"{\"data\":[{\"index\":0,\"embedding\":[1]}]}",
 		"{\"data\":[{\"index\":0,\"embedding\":[1]},{\"index\":0,\"embedding\":[2]}]}",
 		"{\"data\":[{\"index\":0,\"embedding\":[1e300]},{\"index\":1,\"embedding\":[2]}]}",
@@ -589,7 +1096,7 @@ void OpenAIProviderTest::testMalformedEmbeddings()
 		"{\"data\":[{\"index\":5,\"embedding\":[1]},{\"index\":1,\"embedding\":[2]}]}",
 		"{\"data\":[{\"index\":0,\"embedding\":[]},{\"index\":1,\"embedding\":[2]}]}"
 	};
-	for (const char* body: bodies)
+	for (const char* body: BODIES)
 	{
 		CannedServer server("application/json", body);
 		OpenAIProvider provider(params(server.baseUrl()));
@@ -615,6 +1122,46 @@ void OpenAIProviderTest::testMalformedEmbeddings()
 }
 
 
+void OpenAIProviderTest::testManyValues()
+{
+	// Of an answer with more JSON values than a message may have, only the
+	// vectors of embed() are read. An event of a stream does not go missing.
+	std::string zeros("[0");
+	for (std::size_t i = 0; i < Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES; ++i) zeros += ",0";
+	zeros += "]";
+
+	CannedServer embedding("application/json", "{\"data\":[{\"index\":0,\"embedding\":" + zeros + "}]}");
+	OpenAIProvider embeddingProvider(params(embedding.baseUrl()));
+	const std::vector<std::vector<float>> vectors = embeddingProvider.embed({"text"}, "embed-model");
+	assertEqual(std::size_t(1), vectors.size());
+	assertEqual(Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES + 1, vectors[0].size());
+
+	Cancellation cancellation;
+	CannedServer listing("application/json", "{\"data\":[{\"id\":\"model\",\"list\":" + zeros + "}]}");
+	OpenAIProvider listingProvider(params(listing.baseUrl()));
+	try
+	{
+		(void) listingProvider.listModels(cancellation);
+		fail("a listing with too many values must throw");
+	}
+	catch (const Poco::DataFormatException&)
+	{
+	}
+
+	CannedServer calling(SSE, toolStream(zeros + "}"));
+	OpenAIProvider callingProvider(params(calling.baseUrl()));
+	Events events;
+	assertTrue(callingProvider.chat(userRequest("Weather?"), events.callback(), cancellation).toolCalls.empty());
+	assertTrue(events.error().code == FailureCode::MALFORMED_TOOL_INPUT);
+
+	CannedServer answering(SSE, data("{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Oh, h\"}}],\"list\":" + zeros + "}") + textStream());
+	OpenAIProvider answeringProvider(params(answering.baseUrl()));
+	Events answered;
+	assertTrue(answeringProvider.chat(userRequest("Hi"), answered.callback(), cancellation).stopReason == StopReason::FAILURE);
+	assertTrue(answered.error().code == FailureCode::STREAM_INTERRUPTED);
+}
+
+
 void OpenAIProviderTest::testRefusal()
 {
 	// A refusal streams in delta.refusal with a null content: the answer is
@@ -632,23 +1179,44 @@ void OpenAIProviderTest::testRefusal()
 	assertTrue(result.stopReason == StopReason::REFUSAL);
 	assertEqual(std::string("stop"), result.stopDetail);
 	assertEqual(std::string("I can't help with that."), result.explanation);
-	assertTrue(result.assistantMessage.isNull());
+	assertTrue(result.assistantMessage == nullptr);
 	assertTrue(result.toolCalls.empty());
 	assertTrue(events.text().empty());
 	assertTrue(events.firstError() == nullptr);
 }
 
 
+void OpenAIProviderTest::testContentFilter()
+{
+	for (const char* reason: {"content_filter", "content_filter: RECITATION"})
+	{
+		std::string stream = textStream();
+		stream.replace(stream.find("\"stop\""), 6, "\"" + std::string(reason) + "\"");
+		CannedServer server(SSE, stream);
+		OpenAIProvider provider(params(server.baseUrl()));
+		Cancellation cancellation;
+		const ChatResult result = provider.chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+		assertTrue(result.stopReason == StopReason::CONTENT_FILTER);
+		assertEqual(std::string(reason), result.stopDetail);
+	}
+}
+
+
 void OpenAIProviderTest::testCancelBeforeHeaders()
 {
+	// The server is silent and keeps the connection: nothing but the cancel
+	// ends the call.
 	CannedServer::Response response;
 	response.waitBeforeHeaders = true;
+	response.keepConnection = true;
 	CannedServer server(response);
 	OpenAIProvider provider(params(server.baseUrl()));
 	ChatThread chat(provider, userRequest("Hi"));
-	assertTrue(server.waitForRequest(10000));
+	assertTrue(server.waitForRequest(MAX_WAIT_MILLISECONDS));
+	const Poco::Timestamp cancelled;
 	chat.cancellation.cancel();
 	chat.join();
+	assertTrue(cancelled.elapsed() < MAX_END_TIME);
 	assertTrue(chat.result.stopReason == StopReason::CANCELLED);
 	assertTrue(chat.error.empty());
 	assertTrue(chat.events.firstError() == nullptr);
@@ -657,20 +1225,127 @@ void OpenAIProviderTest::testCancelBeforeHeaders()
 
 void OpenAIProviderTest::testCancelDuringStream()
 {
-	// The stream stops after its first text; the cancel comes while the call
-	// waits for the rest.
+	// The stream stops after its first text and the server keeps the
+	// connection; the cancel comes once the call waits for the rest.
 	CannedServer::Response response = CannedServer::makeResponse(200, SSE, textStream());
 	response.pauseAt = response.body.find("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"lo\"}");
+	response.keepConnection = true;
 	CannedServer server(response);
 	OpenAIProvider provider(params(server.baseUrl()));
 	ChatThread chat(provider, userRequest("Hi"));
-	assertTrue(chat.events.textArrived.tryWait(10000));
+	assertTrue(chat.events.textArrived.tryWait(MAX_WAIT_MILLISECONDS));
+	Poco::Thread::sleep(200);
+	const Poco::Timestamp cancelled;
 	chat.cancellation.cancel();
 	chat.join();
+	assertTrue(cancelled.elapsed() < MAX_END_TIME);
 	assertTrue(chat.result.stopReason == StopReason::CANCELLED);
 	assertTrue(chat.error.empty());
 	assertTrue(chat.events.firstError() == nullptr);
 	assertEqual(std::string("Hel"), chat.events.text());
+}
+
+
+void OpenAIProviderTest::testCancelDuringErrorText()
+{
+	// A part of the text of an error has arrived, and the call waits for the
+	// rest: the cancel ends it, and nothing is reported as a failure.
+	for (const int status: {500, 429})
+	{
+		CannedServer server(CannedServer::makeCutError(status));
+		Poco::Event waiting;
+		OpenAIProvider provider(params(server.baseUrl()), WaitingSession::factory([&waiting](WaitingSession&) { waiting.set(); }));
+		ChatThread chat(provider, userRequest("Hi"));
+		assertTrue(waiting.tryWait(MAX_WAIT_MILLISECONDS));
+		const Poco::Timestamp cancelled;
+		chat.cancellation.cancel();
+		chat.join();
+		assertTrue(cancelled.elapsed() < MAX_END_TIME);
+		assertTrue(chat.result.stopReason == StopReason::CANCELLED);
+		assertTrue(chat.error.empty());
+		assertTrue(chat.events.events.empty());
+
+		// A listing ends as well, and throws.
+		Cancellation cancellation;
+		auto listing = std::async(std::launch::async, [&provider, &cancellation]() { return provider.listModels(cancellation); });
+		assertTrue(waiting.tryWait(MAX_WAIT_MILLISECONDS));
+		const Poco::Timestamp listingCancelled;
+		cancellation.cancel();
+		try
+		{
+			(void) listing.get();
+			fail("a cancelled listing must throw");
+		}
+		catch (const Poco::Exception&)
+		{
+		}
+		assertTrue(listingCancelled.elapsed() < MAX_END_TIME);
+	}
+}
+
+
+void OpenAIProviderTest::testCutErrorText()
+{
+	// The status tells what failed, also when the rest of the text does not
+	// come: the server is silent, or the connection breaks.
+	constexpr std::pair<int, FailureCode> ERRORS[] = {{500, FailureCode::SERVER_ERROR}, {429, FailureCode::RATE_LIMITED}};
+	for (const auto& [status, code]: ERRORS)
+	{
+		CannedServer server(CannedServer::makeCutError(status));
+		for (const auto end: {WaitingSession::timeOut, WaitingSession::breakOff})
+		{
+			OpenAIProvider provider(params(server.baseUrl()), WaitingSession::factory(end));
+			Events events;
+			Cancellation cancellation;
+			assertTrue(provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason == StopReason::FAILURE);
+			assertEqual(std::size_t(1), events.events.size());
+			const ContentEvent& failure = events.events[0];
+			assertTrue(failure.code == code);
+			assertEqual("OpenAI API error " + std::to_string(status) + ": " + CannedServer::CUT_TEXT, failure.text);
+			assertTrue(failure.retryAfter == 7s);
+			assertEqual(std::string("req_123"), failure.requestId);
+
+			const std::pair<std::string, std::function<void ()>> questions[] = {
+				{"OpenAI", [&provider, &cancellation]() { (void) provider.listModels(cancellation); }},
+				{"embeddings", [&provider]() { (void) provider.embed({"text"}, "embed-model"); }}
+			};
+			for (const auto& [name, ask]: questions)
+			{
+				try
+				{
+					ask();
+					fail("an error status must throw");
+				}
+				catch (const Poco::Net::HTTPException& exc)
+				{
+					assertEqual(status, exc.code());
+					assertMessageEqual(name + " API error " + std::to_string(status) + ": " + CannedServer::CUT_TEXT, exc.message());
+				}
+			}
+		}
+	}
+}
+
+
+void OpenAIProviderTest::testLocalHostWithoutProxy()
+{
+	CannedServer server(SSE, textStream());
+	Poco::Net::ServerSocket proxy(Poco::Net::SocketAddress("127.0.0.1", 0));
+	const Poco::UInt16 proxyPort = proxy.address().port();
+	OpenAIProvider::Params settings = params(server.baseUrl());
+	settings.timeout = 2s;
+	OpenAIProvider provider(settings,
+		[proxyPort](const Poco::URI& uri)
+		{
+			auto pSession = std::make_unique<Poco::Net::HTTPClientSession>(uri.getHost(), uri.getPort());
+			pSession->setProxy("127.0.0.1", proxyPort);
+			return pSession;
+		});
+	Events events;
+	Cancellation cancellation;
+	assertEqual(std::string("Hello"), provider.chat(userRequest("Hi"), events.callback(), cancellation).text);
+	// A connection to the proxy would wait in its backlog.
+	assertFalse(proxy.poll(Poco::Timespan(0), Poco::Net::Socket::SELECT_READ));
 }
 
 
@@ -689,24 +1364,37 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("OpenAIProviderTest");
 
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testRequestBody);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testRequestIsWellFormed);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testNoTools);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testToolSchemaRoot);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testStreamedText);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testStreamedToolCalls);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testToolCallPieces);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testFinishWithoutDone);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCutStream);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testErrorInStream);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testHttpErrors);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testMalformedArguments);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testNothingToKeep);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testAppendToolResult);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testListModels);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testEmbeddings);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testMalformedEmbeddings);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testManyValues);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelBeforeHeaders);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelDuringStream);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelDuringErrorText);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testCutErrorText);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testRefusal);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testContentFilter);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testRequestMembersAndHeaders);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCutByLength);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testArgumentsAsTheyCame);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testArgumentsAsValues);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testReasoningGoesBack);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testReasoningDetailsGoBack);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testToolCallMembersGoBack);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testLocalHostWithoutProxy);
 
 	return pSuite;
 }

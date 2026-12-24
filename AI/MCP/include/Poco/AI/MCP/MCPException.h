@@ -27,9 +27,9 @@ namespace Poco::AI::MCP {
 
 
 POCO_DECLARE_EXCEPTION(AIMCP_API, MCPException, Poco::RuntimeException)
-	/// An MCP error. code() is the JSON-RPC error code (see ErrorCode):
-	/// the code of an error reply a peer sent, or the code a reply
-	/// to the message that caused the exception would carry.
+	/// An MCP error. code() is the JSON-RPC error code (see
+	/// Response::ErrorCode): the code of an error reply a peer sent, or the
+	/// code a reply to the message that caused the exception would carry.
 
 
 POCO_DECLARE_EXCEPTION(AIMCP_API, MessageTooLargeException, MCPException)
@@ -37,12 +37,29 @@ POCO_DECLARE_EXCEPTION(AIMCP_API, MessageTooLargeException, MCPException)
 	/// INVALID_REQUEST, what a server replies to it.
 
 
+POCO_DECLARE_EXCEPTION(AIMCP_API, UnreadableMessageException, MCPException)
+	/// A JSON-RPC message that cannot be parsed, e.g. because a number in it
+	/// is out of range, or because it has more values than its reader takes.
+	/// Out of range is an integer below -2^63 or above 2^64-1, and a number
+	/// with a decimal point or an exponent that is beyond the range of a
+	/// double, such as 1e309. code() is PARSE_ERROR, what a server replies to
+	/// it.
+
+
 POCO_DECLARE_EXCEPTION(AIMCP_API, RequestRefusedException, MCPException)
-	/// Thrown by a tool handler that refuses the call itself, e.g. with the
+	/// Thrown by a handler that refuses the request itself, e.g. with the
 	/// code INVALID_PARAMS for a request state that was changed: the server
-	/// replies with an error with its code and message. Any other exception
-	/// of a tool handler, an MCPException of another kind included, is a
-	/// failure of the tool, which the client gets as the result of the tool.
+	/// replies with an error that has its message and its code, or
+	/// INTERNAL_ERROR for a code of 0.
+	///
+	/// An MCPException of another class, e.g. the one a Client throws for the
+	/// error of another server, is a failure like any other exception, unless
+	/// it is a MissingCapabilityException. The failure of a tool goes to the
+	/// client as the result of the tool, with the text of the exception; for
+	/// that of a reader, a renderer or a completer the client gets
+	/// INTERNAL_ERROR without the text, which the server logs. A handler that
+	/// passes the error of another server on throws a RequestRefusedException
+	/// with what its own client may know of it.
 
 
 class AIMCP_API MissingCapabilityException: public MCPException

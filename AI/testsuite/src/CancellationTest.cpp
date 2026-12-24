@@ -14,6 +14,7 @@
 #include "Poco/AI/Cancellation.h"
 #include "Poco/Exception.h"
 #include <memory>
+#include <string>
 
 
 using Poco::AI::Cancellation;
@@ -25,9 +26,7 @@ CancellationTest::CancellationTest(const std::string& name):
 }
 
 
-CancellationTest::~CancellationTest()
-{
-}
+CancellationTest::~CancellationTest() = default;
 
 
 void CancellationTest::testCancelCallsEveryAbort()

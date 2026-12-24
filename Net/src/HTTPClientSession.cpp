@@ -70,6 +70,13 @@ bool sendsConnectionBoundCredentials(const HTTPRequest& request)
 }
 
 
+[[nodiscard]] bool isInterim(HTTPResponse::HTTPStatus status)
+{
+	// The connection carries another protocol after a 101, so no final response follows it.
+	return status >= HTTPResponse::HTTP_CONTINUE && status < HTTPResponse::HTTP_OK && status != HTTPResponse::HTTP_SWITCHING_PROTOCOLS;
+}
+
+
 } // namespace
 
 
@@ -498,6 +505,26 @@ void HTTPClientSession::flushRequest()
 }
 
 
+void HTTPClientSession::receiveHeader(HTTPResponse& response)
+{
+	response.clear();
+	HTTPHeaderInputStream his(*this);
+	try
+	{
+		response.read(his);
+		// The header parser takes the end of the stream for the end of the header,
+		// so a header cut by a failed receive can look complete.
+		if (networkException() != nullptr) networkException()->rethrow();
+	}
+	catch (Exception&)
+	{
+		close();
+		if (networkException() != nullptr) networkException()->rethrow();
+		throw;
+	}
+}
+
+
 std::istream& HTTPClientSession::receiveResponse(HTTPResponse& response)
 {
 	flushRequest();
@@ -506,25 +533,9 @@ std::istream& HTTPClientSession::receiveResponse(HTTPResponse& response)
 	{
 		do
 		{
-			response.clear();
-			HTTPHeaderInputStream his(*this);
-			try
-			{
-				response.read(his);
-				// The header parser takes the end of the stream for the end of the header,
-				// so a header cut by a failed receive can look complete.
-				if (networkException() != nullptr) networkException()->rethrow();
-			}
-			catch (Exception&)
-			{
-				close();
-				if (networkException() != nullptr)
-					networkException()->rethrow();
-				else
-					throw;
-			}
+			receiveHeader(response);
 		}
-		while (response.getStatus() == HTTPResponse::HTTP_CONTINUE);
+		while (isInterim(response.getStatus()));
 		_lastResponse.update();
 	}
 
@@ -590,24 +601,11 @@ bool HTTPClientSession::peekResponse(HTTPResponse& response)
 		networkException()->rethrow();
 	}
 
-	response.clear();
-	HTTPHeaderInputStream his(*this);
-	try
+	do
 	{
-		response.read(his);
-		// The header parser takes the end of the stream for the end of the header,
-		// so a header cut by a failed receive can look complete.
-		if (networkException() != nullptr) networkException()->rethrow();
+		receiveHeader(response);
 	}
-	catch (Exception&)
-	{
-		close();
-		if (networkException() != nullptr)
-			networkException()->rethrow();
-		else
-			throw;
-		throw;
-	}
+	while (isInterim(response.getStatus()) && response.getStatus() != HTTPResponse::HTTP_CONTINUE);
 	_responseReceived = response.getStatus() != HTTPResponse::HTTP_CONTINUE;
 	if (_responseReceived) _lastResponse.update();
 	return !_responseReceived;
@@ -869,6 +867,8 @@ StreamSocket HTTPClientSession::proxyConnect()
 
 	SharedPtr<HTTPClientSession> proxySession (_proxySessionFactory.createClientSession(proxyUri));
 
+	// This session goes to the proxy itself, not through the global one again.
+	proxySession->setProxyConfig(ProxyConfig());
 	proxySession->setTimeout(getTimeout());
 	// RFC 3986 requires IPv6 literal hosts to be bracketed in the authority form
 	// used as the CONNECT request-target and in the Host header.

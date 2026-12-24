@@ -56,6 +56,7 @@ public:
 	void testProxySetters();
 	void testStalledPeerTimeout();
 	void testHttpsProxyTunnel();
+	void testGlobalHttpsProxyTunnel();
 	void testHttpsProxyTunnelVerifiesTargetName();
 	void testHttpsProxyTunnelClosed();
 	void testHttpsProxyTunnelStalled();

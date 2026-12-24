@@ -15,8 +15,8 @@
 #include "Poco/AI/MCP/HTTP/EventStreamReader.h"
 #include "Poco/Exception.h"
 #include <algorithm>
-#include <cstring>
 #include <limits>
+#include <streambuf>
 #include <utility>
 
 
@@ -25,7 +25,7 @@ namespace Poco::AI::MCP::HTTP {
 
 namespace
 {
-	const unsigned char BOM[] = {0xEF, 0xBB, 0xBF};
+	constexpr char BOM[] = {'\xEF', '\xBB', '\xBF'};
 	constexpr int BOM_SIZE = 3;
 }
 
@@ -50,7 +50,7 @@ void EventStreamReader::setReadGuard(ReadGuard guard)
 }
 
 
-void EventStreamReader::beforeRead()
+void EventStreamReader::beforeRead() const
 {
 	if (_guard) _guard();
 }
@@ -105,14 +105,14 @@ EventStreamReader::LineResult EventStreamReader::readLine(std::string& line)
 		if (_bomBytes < BOM_SIZE)
 		{
 			// One byte order mark at the start of the stream is skipped.
-			if (static_cast<unsigned char>(_buffer[_begin]) == BOM[_bomBytes])
+			if (_buffer[_begin] == BOM[_bomBytes])
 			{
 				++_bomBytes;
 				++_begin;
 				continue;
 			}
 			// What looked like the start of one is text.
-			append(line, reinterpret_cast<const char*>(BOM), static_cast<std::size_t>(_bomBytes));
+			append(line, BOM, static_cast<std::size_t>(_bomBytes));
 			_bomBytes = BOM_SIZE;
 		}
 		if (_skipLF)
@@ -127,10 +127,9 @@ EventStreamReader::LineResult EventStreamReader::readLine(std::string& line)
 		// The first line end of what the buffer holds, LF or CR.
 		const char* pText = _buffer + _begin;
 		const std::size_t available = _end - _begin;
-		const char* pLF = static_cast<const char*>(std::memchr(pText, '\n', available));
-		const char* pCR = static_cast<const char*>(std::memchr(pText, '\r', pLF != nullptr ? static_cast<std::size_t>(pLF - pText) : available));
-		const char* pLineEnd = pCR != nullptr ? pCR : pLF;
-		if (pLineEnd == nullptr)
+		const char* pTextEnd = pText + available;
+		const char* pLineEnd = std::find_if(pText, pTextEnd, [](char c) { return c == '\n' || c == '\r'; });
+		if (pLineEnd == pTextEnd)
 		{
 			append(line, pText, available);
 			_begin = _end;

@@ -88,6 +88,7 @@ SecureSocketImpl::SecureSocketImpl(Poco::AutoPtr<SocketImpl> pSocketImpl, Contex
 	_ticketPending(false),
 	_pendingWrite(false),
 	_fatalError(false),
+	_aborted(false),
 	_bioEOF(false),
 	_tunneled(false)
 {
@@ -172,6 +173,7 @@ void SecureSocketImpl::acceptSSL()
 	_needHandshake = true;
 	_pendingWrite = false;
 	_fatalError = false;
+	_aborted = false;
 	_bioEOF = false;
 }
 
@@ -250,6 +252,7 @@ void SecureSocketImpl::connectSSL(bool performHandshake)
 	::SSL_set_bio(_pSSL, pBIO, pBIO);
 	_pendingWrite = false;
 	_fatalError = false;
+	_aborted = false;
 	_bioEOF = false;
 
 	try
@@ -444,18 +447,20 @@ int SecureSocketImpl::shutdown()
 		if (!_mutex.tryLock(static_cast<long>(LOCK_WAIT.totalMilliseconds())))
 		{
 			// Another thread is inside an SSL call on this connection, so no
-			// close_notify alert can be sent. A TCP shutdown, unlike the TLS
-			// shutdown of an underlying secure socket, ends that call, which
-			// could otherwise hold the mutex as long as the peer likes.
-			_pSocket->SocketImpl::shutdown();
+			// close_notify alert can be sent. An abort of the TCP connection,
+			// unlike the TLS shutdown of an underlying secure socket, ends that
+			// call, which could otherwise hold the mutex as long as the peer likes.
+			_pSocket->abortConnection();
 			return 0;
 		}
 		UnLockT l(_mutex, std::adopt_lock);
 		// a failed handshake frees the SSL object under the lock
 		if (_pSSL == nullptr) return 0;
-		if (_fatalError)
+		if (_fatalError || _aborted)
 		{
-			// OpenSSL does not allow SSL_shutdown() after a fatal error.
+			// OpenSSL does not allow SSL_shutdown() after a fatal error, and
+			// after abortConnection() the alert would be a write to a closed
+			// connection, which raises SIGPIPE.
 			l.unlock();
 			try
 			{
@@ -642,8 +647,8 @@ void SecureSocketImpl::close()
 #if !defined(_WIN32)
 	// Close the descriptor only after a thread blocked on this socket has left
 	// the call that shutdown() ended: a descriptor opened in between could get
-	// the same number, and the call would continue on it. On Windows a shutdown
-	// does not end a call that waits in poll(); closing the descriptor does.
+	// the same number, and the call would continue on it. On Windows shutdown()
+	// does not end a poll() that begins after it; closing the descriptor does.
 	LockT l(_mutex);
 #endif
 	_pSocket->close();
@@ -1008,8 +1013,8 @@ bool SecureSocketImpl::mustRetry(int rc, bool& interrupted)
 			break;
 		case SSL_ERROR_SYSCALL:
 			// On POSIX systems, OpenSSL reports EINTR as a retry condition.
-			// On Windows, WSAEINTR means that closesocket() of another thread
-			// has cancelled the call, and a retry would use the closed socket.
+			// On Windows, WSAEINTR means that an abort or a closesocket() of
+			// another thread has cancelled the call: there is nothing to retry.
 			return socketError == POCO_EAGAIN;
 		default:
 			// every other result is final
@@ -1148,6 +1153,7 @@ void SecureSocketImpl::reset()
 		_ticketPending = false;
 		_pendingWrite = false;
 		_fatalError = false;
+		_aborted = false;
 		_bioEOF = false;
 		_bioException = nullptr;
 	}
@@ -1156,13 +1162,19 @@ void SecureSocketImpl::reset()
 
 void SecureSocketImpl::abort()
 {
+#if defined(_WIN32)
+	// a shutdown ends no call of another thread that waits, and fails during a connect
+	_pSocket->abortConnection();
+#else
 	// the TCP connection, also under an underlying secure socket
 	_pSocket->SocketImpl::shutdown();
+#endif
 }
 
 
 void SecureSocketImpl::abortConnection()
 {
+	_aborted = true;
 	_pSocket->abortConnection();
 }
 

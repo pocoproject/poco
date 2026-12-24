@@ -20,13 +20,13 @@
 
 #include "Poco/AI/MCP/HTTP/HTTP.h"
 #include "Poco/AI/MCP/Server.h"
+#include "Poco/AI/MCP/Message.h"
 #include "Poco/AI/MCP/RequestContext.h"
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerResponse.h"
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/NameValueCollection.h"
 #include "Poco/JSON/Object.h"
-#include "Poco/Timespan.h"
 #include <chrono>
 #include <cstddef>
 #include <optional>
@@ -81,26 +81,32 @@ class AIMCPHTTP_API ServerTransport
 	///   - the Origin header, when there is one: an allowed origin, else 403,
 	///     which keeps out the pages of other sites (DNS rebinding);
 	///   - the Content-Type: application/json, else 415;
-	///   - the Accept header, when there is one: a range that takes
-	///     application/json, else 406;
+	///   - the Accept header, when there is one, on one line or on several:
+	///     a range that takes application/json, else 406;
 	///   - the size of the body: at most maxMessageSize bytes, else 413;
-	///   - the body: as long as its Content-Length, and JSON, else 400 with
-	///     PARSE_ERROR; one object, not a batch, else 400 with
-	///     INVALID_REQUEST;
+	///   - the body: as long as its Content-Length, and JSON of at most
+	///     maxMessageValues values, else 400 with PARSE_ERROR; one object,
+	///     not a batch, else 400 with INVALID_REQUEST;
 	///   - the MCP headers: each comes once at most, and an
 	///     MCP-Protocol-Version or Mcp-Method header that is sent matches
 	///     the message. A request whose _meta object names
 	///     this revision carries both, the Mcp-Name header of tools/call,
 	///     prompts/get and resources/read, with the name or the URI, and the
 	///     Mcp-Param headers of the arguments with a value that the input
-	///     schema of the tool marks with x-mcp-header. A value with other
-	///     characters than printable ASCII and tabs is refused, also in the
-	///     Mcp-Param header of an argument without a value; a value in the
-	///     base64 form is decoded first; an integer argument is compared as a
-	///     number.
-	///     A mismatch gets 400 with HEADER_MISMATCH. A header value with a
-	///     control character other than a tab does not reach the transport:
-	///     the HTTP server refuses the request with 400 and no message.
+	///     schema of the tool marks with x-mcp-header. A header for a marked
+	///     argument that is absent or null is a mismatch: a gateway that
+	///     reads the headers would see a value that the tool does not get.
+	///     An Mcp-Param header that the schema does not name is ignored. A
+	///     value with other characters than printable ASCII and tabs is
+	///     refused; a value in the base64 form is decoded first; an integer
+	///     argument is compared as a number. An argument that no header can
+	///     carry, which is a number with a fraction, an integer beyond
+	///     2^53-1, an array or an object, is a mismatch, with a header or
+	///     without one, and so is a text too long for a header, which comes
+	///     without one. A mismatch gets 400 with HEADER_MISMATCH. A header
+	///     value with a control character other than a tab, or with more than
+	///     8192 characters, does not reach the transport: the HTTP server
+	///     refuses the request with 400 and no message.
 	///
 	/// The refusals before the body carry no message, and a request refused
 	/// before its body was read ends its connection.
@@ -108,7 +114,15 @@ class AIMCPHTTP_API ServerTransport
 	/// The RequestContext a handler gets tells with isCancelled() what the
 	/// context of the host tells, and that the client has closed its
 	/// connection, which counts as a cancel; a handler that runs long asks
-	/// it now and then. Over TLS only the context of the host tells.
+	/// it now and then. Over TLS only a write that fails shows that the
+	/// client has gone: a handler whose notifications go out on an event
+	/// stream learns it with the next one or two. Any other learns only what
+	/// the context of the host tells, as nothing is written while it runs:
+	/// one that sends no notifications (progress() sends none to a client
+	/// that asked for none), one whose client takes no event stream, and one
+	/// whose host calls answer() or gives the context a notify function. The
+	/// same is true over http when the client has sent more behind its
+	/// request, e.g. the next one.
 	///
 	/// The server then answers the message. Its reply goes out with 200, but
 	/// for the errors that refuse a request before its method runs:
@@ -117,7 +131,11 @@ class AIMCPHTTP_API ServerTransport
 	/// complete _meta object get 400. A request without a _meta object or of
 	/// another revision, e.g. the initialize request of an earlier one, goes to
 	/// the server without the header checks, so that its reply names what is
-	/// missing, or the revision the server implements.
+	/// missing, or the revision the server implements. A reply that cannot be
+	/// written as JSON, because a handler put a value without a JSON form
+	/// into its result, e.g. a null pointer, is replaced by an INTERNAL_ERROR
+	/// with the id of the request, which gets 500 unless it ends an event
+	/// stream; the reason is logged at the error level.
 	///
 	/// Browsers send a cross-origin request only after a preflight request,
 	/// and read its reply only with CORS headers: a host that serves the pages
@@ -132,6 +150,10 @@ public:
 		/// the limit of a message of the stdio transport, as a server answers
 		/// many requests at once.
 
+	static constexpr std::size_t DEFAULT_MAX_REQUEST_VALUES = 100*1000;
+		/// The default limit of the values of a request. It is smaller than
+		/// the limit of a message of the stdio transport as well.
+
 	static constexpr std::size_t DEFAULT_MAX_SUBSCRIPTIONS = 8;
 		/// The default limit of subscriptions.
 
@@ -144,9 +166,18 @@ public:
 	{
 		std::size_t maxMessageSize = DEFAULT_MAX_REQUEST_SIZE;
 			/// The limit of a request body, in bytes. The transport holds the
-			/// body of a request in memory, and its JSON, which takes several
-			/// times as much, while it answers: each worker thread of the
-			/// HTTPServer may need that much at once.
+			/// body of a request and its JSON in memory while it answers. The
+			/// JSON of a body of text takes a few times the size of the body,
+			/// that of a body of many small values far more, which is what
+			/// maxMessageValues limits. Each worker thread of the HTTPServer
+			/// may need that much at once, so choose the limits with that in
+			/// mind.
+		std::size_t maxMessageValues = DEFAULT_MAX_REQUEST_VALUES;
+			/// The limit of the values of a request: its objects, arrays,
+			/// strings, numbers, booleans and nulls; zero is no limit. A value
+			/// takes up to about 1 KB of memory, so the JSON of a request takes
+			/// up to about 100 MB with the default limits, if it is nothing but
+			/// empty objects.
 		std::vector<std::string> allowedOrigins;
 			/// The origins a browser may send a request from, as it names
 			/// them: scheme://host, and :port unless it is the default one.
@@ -158,14 +189,29 @@ public:
 		std::size_t maxSubscriptions = DEFAULT_MAX_SUBSCRIPTIONS;
 			/// The most subscriptions the server may have for the transport
 			/// to take another subscriptions/listen request; one beyond gets
-			/// 503. Each holds a thread of the HTTP server.
+			/// 503. Each holds a thread of the HTTP server. Zero switches
+			/// subscriptions off: server/discover offers none, and the
+			/// request gets METHOD_NOT_FOUND.
 
-		Poco::Timespan keepAlive = DEFAULT_KEEP_ALIVE;
+		std::chrono::milliseconds keepAlive = DEFAULT_KEEP_ALIVE;
 			/// How long a subscription stream may stay silent before it gets
 			/// a comment line, which keeps intermediaries from closing it and
-			/// shows whether the client has gone. Over TLS only such a line
-			/// shows it, so a gone client holds its thread up to this long.
-			/// Must be above zero.
+			/// shows whether the client has gone. Must be above zero.
+			///
+			/// A client that closes its connection frees its slot and its
+			/// thread at once. Where only a write that fails shows that it has
+			/// gone, as over TLS (see ServerTransport), it frees them with the
+			/// first or second message or comment line that follows, after up
+			/// to two of these intervals. If it subscribes again before that,
+			/// it holds two slots.
+			///
+			/// A client whose network has vanished frees them after one or
+			/// two of these intervals on Linux and Android: there the system
+			/// closes the connection of a subscriber that acknowledges or
+			/// takes no data for half this time, or for a second if that is
+			/// longer, unless the host has set TCP_USER_TIMEOUT on its socket
+			/// itself. Elsewhere it holds them until TCP gives up, which can
+			/// take many minutes.
 	};
 
 	struct Reply
@@ -185,9 +231,6 @@ public:
 		/// Creates a transport. Throws Poco::InvalidArgumentException if the
 		/// keep-alive time is not above zero.
 
-	~ServerTransport() = default;
-		/// Destroys the transport.
-
 	[[nodiscard]] Reply answer(Server& server, Poco::Net::HTTPServerRequest& request, const RequestContext& context = RequestContext()) const;
 		/// Reads the body of the request, checks the request and has the
 		/// server answer its message, with the context the host gives. Never
@@ -198,7 +241,10 @@ public:
 		/// throws.
 
 	void send(const Reply& reply, Poco::Net::HTTPServerResponse& response) const;
-		/// Sends a reply.
+		/// Sends a reply. One whose message cannot be written as JSON goes
+		/// out as 500 with INTERNAL_ERROR and the id of the message, with the
+		/// headers of the reply. Throws what the response throws when it
+		/// cannot be sent.
 
 	void handle(Server& server, Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response, const RequestContext& context = RequestContext()) const;
 		/// Answers the request and sends the reply, as a JSON object, or at
@@ -221,14 +267,18 @@ private:
 	class EventStream;
 	class Listening;
 
-	void serveSubscription(Server& server, const Poco::Net::HTTPServerRequest& request, const RequestContext& context, EventStream& stream, Listening& listening) const;
+	void serveSubscription(const Server& server, const Poco::Net::HTTPServerRequest& request, const RequestContext& context, EventStream& stream, Listening& listening) const;
 	void logEnd(const Listening& listening, const std::optional<std::string>& failure) const;
 	[[nodiscard]] Reply answerRequest(Server& server, Poco::Net::HTTPServerRequest& request, const RequestContext& context, Listening* pListening) const;
 	[[nodiscard]] Reply answerMessage(Server& server, const Poco::Net::HTTPServerRequest& request, const std::string& body, const RequestContext& context, Listening* pListening) const;
 	[[nodiscard]] Reply dispatchMessage(Server& server, const Poco::Net::HTTPServerRequest& request, const Poco::JSON::Object::Ptr& pMessage, const RequestContext& context, Listening* pListening) const;
 	[[nodiscard]] Reply tooLarge() const;
 	[[nodiscard]] Reply decodedHeaders() const;
-	[[nodiscard]] Reply failed(const std::string& what) const;
+	[[nodiscard]] Reply failed(const std::string& what, const Request::Id& id = Request::Id()) const;
+	[[nodiscard]] std::string bodyOf(Reply& reply) const;
+		/// The message of the reply as JSON, or an empty string without one.
+		/// A reply that cannot be written becomes an INTERNAL_ERROR with its
+		/// id, and the reason is logged.
 
 	Params _params;
 };

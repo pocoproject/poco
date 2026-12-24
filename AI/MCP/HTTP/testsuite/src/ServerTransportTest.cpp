@@ -16,6 +16,10 @@
 #include "Poco/AI/MCP/Message.h"
 #include "Poco/AI/MCP/ToolResult.h"
 #include "Poco/AI/MCP/MCPException.h"
+#include "Poco/AI/MCP/Implementation.h"
+#include "Poco/AI/MCP/RequestContext.h"
+#include "Poco/AI/MCP/Resource.h"
+#include "Poco/AI/MCP/Tool.h"
 #include "Poco/AI/MCP/HTTP/ServerTransport.h"
 #include "Poco/AI/MCP/HTTP/ServerRequestHandler.h"
 #include "Poco/AI/MCP/HTTP/HTTPClient.h"
@@ -24,38 +28,55 @@
 #include "Poco/Net/HTTPRequestHandler.h"
 #include "Poco/Net/HTTPRequestHandlerFactory.h"
 #include "Poco/Net/HTTPServerRequest.h"
+#include "Poco/Net/HTTPServerRequestImpl.h"
 #include "Poco/Net/HTTPServerResponse.h"
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
+#include "Poco/Net/MessageHeader.h"
 #include "Poco/Net/NameValueCollection.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/SocketStream.h"
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+#include "TestTLS.h"
+#include "Poco/Net/Context.h"
+#include "Poco/Net/SecureServerSocket.h"
+#include "Poco/Net/SecureStreamSocket.h"
+#endif
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/Dynamic/Var.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/Event.h"
 #include "Poco/Clock.h"
 #include "Poco/Timestamp.h"
+#include "Poco/Timespan.h"
 #include "Poco/Thread.h"
 #include "Poco/ThreadPool.h"
 #include "Poco/Runnable.h"
 #include "Poco/URI.h"
 #include "Poco/Exception.h"
+#include "Poco/Bugcheck.h"
 #include "Poco/AutoPtr.h"
 #include "Poco/Channel.h"
 #include "Poco/Logger.h"
 #include "Poco/Message.h"
 #include "Poco/Mutex.h"
+#include "Poco/NumberFormatter.h"
 #include <atomic>
+#include <chrono>
 #include <functional>
+#include <istream>
+#include <limits>
 #include <memory>
+#include <ostream>
 #include <sstream>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 
@@ -63,8 +84,8 @@ using Poco::AI::MCP::Server;
 using Poco::AI::MCP::Tool;
 using Poco::AI::MCP::ToolResult;
 using Poco::AI::MCP::RequestContext;
-using Poco::AI::MCP::ErrorCode;
-using Poco::AI::MCP::Id;
+using ErrorCode = Poco::AI::MCP::Response::ErrorCode;
+using Id = Poco::AI::MCP::Request::Id;
 using Poco::AI::MCP::HTTP::ServerTransport;
 using Poco::AI::MCP::HTTP::ServerRequestHandlerFactory;
 using Poco::AI::MCP::HTTP::HTTPClient;
@@ -73,25 +94,26 @@ using Poco::Net::HTTPResponse;
 using Poco::Net::NameValueCollection;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
+using namespace std::chrono_literals;
 
 
 namespace
 {
+	constexpr long MAX_WAIT_MILLISECONDS = 10000;
+		/// The most a test waits for what comes soon if all is well.
+	constexpr Poco::Timespan::TimeDiff MAX_WAIT = MAX_WAIT_MILLISECONDS*Poco::Timespan::MILLISECONDS;
+		/// The same in microseconds.
+	constexpr long POLL_MILLISECONDS = 10;
+		/// How often a handler looks whether its request is cancelled.
+
+
 	class MessageCollector: public Poco::Channel
 		/// Keeps the texts of the messages logged to it.
 	{
 	public:
-		void log(const Poco::Message& msg) override
-		{
-			Poco::FastMutex::ScopedLock lock(_mutex);
-			_texts.push_back(msg.getText());
-		}
+		void log(const Poco::Message& msg) override;
 
-		std::vector<std::string> texts() const
-		{
-			Poco::FastMutex::ScopedLock lock(_mutex);
-			return _texts;
-		}
+		[[nodiscard]] std::vector<std::string> texts() const;
 
 	private:
 		mutable Poco::FastMutex _mutex;
@@ -99,15 +121,45 @@ namespace
 	};
 
 
+	void MessageCollector::log(const Poco::Message& msg)
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		_texts.push_back(msg.getText());
+	}
+
+
+	std::vector<std::string> MessageCollector::texts() const
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		return _texts;
+	}
+
+
 	class ThrowingChannel: public Poco::Channel
 		/// A channel that cannot write, as one on a full disk.
 	{
 	public:
-		void log(const Poco::Message&) override
-		{
-			throw Poco::WriteFileException("the log cannot be written");
-		}
+		void log(const Poco::Message&) override;
+
+		[[nodiscard]] int refused() const;
+			/// Returns the number of messages it could not write.
+
+	private:
+		std::atomic<int> _refused{0};
 	};
+
+
+	void ThrowingChannel::log(const Poco::Message&)
+	{
+		++_refused;
+		throw Poco::WriteFileException("the log cannot be written");
+	}
+
+
+	int ThrowingChannel::refused() const
+	{
+		return _refused;
+	}
 
 
 	class Release
@@ -115,29 +167,38 @@ namespace
 		/// when an assertion fails.
 	{
 	public:
-		explicit Release(Poco::Event& event):
-			_event(event)
-		{
-		}
+		Release() = delete;
+		POCO_NODISCARD_CTOR explicit Release(Poco::Event& event);
 
 		Release(const Release&) = delete;
+		Release(Release&&) = delete;
 		Release& operator = (const Release&) = delete;
+		Release& operator = (Release&&) = delete;
 
-		~Release()
-		{
-			try
-			{
-				_event.set();
-			}
-			catch (...)
-			{
-				poco_unexpected();
-			}
-		}
+		~Release();
 
 	private:
 		Poco::Event& _event;
 	};
+
+
+	Release::Release(Poco::Event& event):
+		_event(event)
+	{
+	}
+
+
+	Release::~Release()
+	{
+		try
+		{
+			_event.set();
+		}
+		catch (...)
+		{
+			poco_unexpected();
+		}
+	}
 
 
 	class LogTo
@@ -145,23 +206,15 @@ namespace
 		/// scope exit.
 	{
 	public:
-		LogTo(Poco::Logger& logger, const Poco::Channel::Ptr& pChannel, int level):
-			_logger(logger),
-			_pChannel(logger.getChannel()),
-			_level(logger.getLevel())
-		{
-			_logger.setChannel(pChannel);
-			_logger.setLevel(level);
-		}
+		LogTo() = delete;
+		POCO_NODISCARD_CTOR LogTo(Poco::Logger& logger, const Poco::Channel::Ptr& pChannel, int level);
 
 		LogTo(const LogTo&) = delete;
+		LogTo(LogTo&&) = delete;
 		LogTo& operator = (const LogTo&) = delete;
+		LogTo& operator = (LogTo&&) = delete;
 
-		~LogTo()
-		{
-			_logger.setChannel(_pChannel);
-			_logger.setLevel(_level);
-		}
+		~LogTo();
 
 	private:
 		Poco::Logger& _logger;
@@ -170,57 +223,95 @@ namespace
 	};
 
 
+	LogTo::LogTo(Poco::Logger& logger, const Poco::Channel::Ptr& pChannel, int level):
+		_logger(logger),
+		_pChannel(logger.getChannel()),
+		_level(logger.getLevel())
+	{
+		_logger.setChannel(pChannel);
+		_logger.setLevel(level);
+	}
+
+
+	LogTo::~LogTo()
+	{
+		_logger.setChannel(_pChannel);
+		_logger.setLevel(_level);
+	}
+
+
 	class HostRequest: public Poco::Net::HTTPServerRequest
 		/// A request a host builds for ServerTransport::answer(): a method and
 		/// headers only, which may hold what Poco::Net::MessageHeader refuses.
 	{
 	public:
-		HostRequest()
-		{
-			// The transport refuses a request whose headers were decoded.
-			setAutoDecode(false);
-		}
+		HostRequest();
 
-		std::istream& stream() override
-		{
-			throw Poco::NotImplementedException("stream");
-		}
+		[[nodiscard]] std::istream& stream() override;
 
-		const Poco::Net::SocketAddress& clientAddress() const override
-		{
-			throw Poco::NotImplementedException("clientAddress");
-		}
+		[[nodiscard]] const Poco::Net::SocketAddress& clientAddress() const override;
 
-		const Poco::Net::SocketAddress& serverAddress() const override
-		{
-			throw Poco::NotImplementedException("serverAddress");
-		}
+		[[nodiscard]] const Poco::Net::SocketAddress& serverAddress() const override;
 
-		const Poco::Net::HTTPServerParams& serverParams() const override
-		{
-			throw Poco::NotImplementedException("serverParams");
-		}
+		[[nodiscard]] const Poco::Net::HTTPServerParams& serverParams() const override;
 
-		Poco::Net::HTTPServerResponse& response() const override
-		{
-			throw Poco::NotImplementedException("response");
-		}
+		[[nodiscard]] Poco::Net::HTTPServerResponse& response() const override;
 
-		bool secure() const override
-		{
-			throw Poco::NotImplementedException("secure");
-		}
+		[[nodiscard]] bool secure() const override;
 	};
 
 
-	Object::Ptr parse(const std::string& json)
+	HostRequest::HostRequest()
+	{
+		// The transport refuses a request whose headers were decoded.
+		setAutoDecode(false);
+	}
+
+
+	std::istream& HostRequest::stream()
+	{
+		throw Poco::NotImplementedException("stream");
+	}
+
+
+	const Poco::Net::SocketAddress& HostRequest::clientAddress() const
+	{
+		throw Poco::NotImplementedException("clientAddress");
+	}
+
+
+	const Poco::Net::SocketAddress& HostRequest::serverAddress() const
+	{
+		throw Poco::NotImplementedException("serverAddress");
+	}
+
+
+	const Poco::Net::HTTPServerParams& HostRequest::serverParams() const
+	{
+		throw Poco::NotImplementedException("serverParams");
+	}
+
+
+	Poco::Net::HTTPServerResponse& HostRequest::response() const
+	{
+		throw Poco::NotImplementedException("response");
+	}
+
+
+	bool HostRequest::secure() const
+	{
+		throw Poco::NotImplementedException("secure");
+	}
+
+
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
 	}
 
 
-	ToolResult echo(const Object::Ptr& pArgs)
+	[[nodiscard]] ToolResult echo(const Object::Ptr& pArgs)
 	{
 		ToolResult result;
 		result.addText(pArgs->optValue<std::string>("message", ""));
@@ -238,7 +329,7 @@ namespace
 	}
 
 
-	Object::Ptr meta(const std::string& revision = Poco::AI::MCP::PROTOCOL_VERSION)
+	[[nodiscard]] Object::Ptr meta(const std::string& revision = Poco::AI::MCP::PROTOCOL_VERSION)
 	{
 		Object::Ptr pMeta = new Object;
 		pMeta->set(Poco::AI::MCP::META_PROTOCOL_VERSION, revision);
@@ -247,7 +338,7 @@ namespace
 	}
 
 
-	std::string request(const Id& id, const std::string& method, const std::string& params = "{}")
+	[[nodiscard]] std::string request(const Id& id, const std::string& method, const std::string& params = "{}")
 		/// A request of this revision: the params with the _meta object.
 	{
 		Object::Ptr pParams = parse(params);
@@ -256,7 +347,7 @@ namespace
 	}
 
 
-	NameValueCollection headersOf(const std::string& method, const std::string& name = std::string())
+	[[nodiscard]] NameValueCollection headersOf(const std::string& method, const std::string& name = std::string())
 		/// The headers a client of this revision sends with a request.
 	{
 		NameValueCollection headers;
@@ -269,6 +360,17 @@ namespace
 	}
 
 
+	[[nodiscard]] std::string bytesOf(const std::string& body, const NameValueCollection& headers)
+		/// A POST of the body to the endpoint as it goes over the wire.
+	{
+		std::ostringstream text;
+		text << "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\n";
+		for (const auto& header: headers) text << header.first << ": " << header.second << "\r\n";
+		text << "Content-Length: " << body.size() << "\r\n\r\n" << body;
+		return text.str();
+	}
+
+
 	struct Answer
 		/// The answer to a request, as it came.
 	{
@@ -276,19 +378,25 @@ namespace
 		NameValueCollection headers;
 		std::string body;
 
-		Object::Ptr message() const
-		{
-			return parse(body);
-		}
+		[[nodiscard]] Object::Ptr message() const;
 
-		int code() const
+		[[nodiscard]] int code() const;
 			/// The code of the JSON-RPC error in the body, or 0.
-		{
-			if (body.empty()) return 0;
-			const Object::Ptr pMessage = message();
-			return pMessage->isObject("error") ? pMessage->getObject("error")->getValue<int>("code") : 0;
-		}
 	};
+
+
+	Object::Ptr Answer::message() const
+	{
+		return parse(body);
+	}
+
+
+	int Answer::code() const
+	{
+		if (body.empty()) return 0;
+		const Object::Ptr pMessage = message();
+		return pMessage->isObject("error") ? pMessage->getObject("error")->getValue<int>("code") : 0;
+	}
 
 
 	class FunctionHandler: public Poco::Net::HTTPRequestHandler
@@ -296,38 +404,52 @@ namespace
 	public:
 		using Function = std::function<void (Poco::Net::HTTPServerRequest&, Poco::Net::HTTPServerResponse&)>;
 
-		explicit FunctionHandler(const Function& function):
-			_function(function)
-		{
-		}
+		FunctionHandler() = delete;
+		explicit FunctionHandler(const Function& function);
 
-		void handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override
-		{
-			_function(request, response);
-		}
+		void handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override;
 
 	private:
 		Function _function;
 	};
 
 
+	FunctionHandler::FunctionHandler(const Function& function):
+		_function(function)
+	{
+	}
+
+
+	void FunctionHandler::handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		_function(request, response);
+	}
+
+
 	class FunctionFactory: public Poco::Net::HTTPRequestHandlerFactory
 		/// Serves every request with a function: a host of its own.
 	{
 	public:
-		explicit FunctionFactory(const FunctionHandler::Function& function):
-			_function(function)
-		{
-		}
+		FunctionFactory() = delete;
+		explicit FunctionFactory(const FunctionHandler::Function& function);
 
-		Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override
-		{
-			return new FunctionHandler(_function);
-		}
+		[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override;
 
 	private:
 		FunctionHandler::Function _function;
 	};
+
+
+	FunctionFactory::FunctionFactory(const FunctionHandler::Function& function):
+		_function(function)
+	{
+	}
+
+
+	Poco::Net::HTTPRequestHandler* FunctionFactory::createRequestHandler(const Poco::Net::HTTPServerRequest&)
+	{
+		return new FunctionHandler(_function);
+	}
 
 
 	class Endpoint
@@ -335,92 +457,47 @@ namespace
 		/// request handler factory of the library, serving /mcp.
 	{
 	public:
-		explicit Endpoint(Server& server, const ServerTransport::Params& params = ServerTransport::Params(), bool autoDecodeHeaders = false)
-		{
-			start(new ServerRequestHandlerFactory(server, "/mcp", params), autoDecodeHeaders);
-		}
+		Endpoint() = delete;
 
-		Endpoint(Server& server, const Poco::Timespan& timeout)
+		explicit Endpoint(Server& server, const ServerTransport::Params& params = ServerTransport::Params(), bool autoDecodeHeaders = false);
+
+		Endpoint(Server& server, const Poco::Timespan& timeout);
 			/// An endpoint whose HTTP server waits for a read at most timeout.
-		{
-			start(new ServerRequestHandlerFactory(server, "/mcp", ServerTransport::Params()), false, timeout);
-		}
 
-		explicit Endpoint(const FunctionHandler::Function& function, bool autoDecodeHeaders = false)
-		{
-			start(new FunctionFactory(function), autoDecodeHeaders);
-		}
+		explicit Endpoint(const FunctionHandler::Function& function, bool autoDecodeHeaders = false);
 
-		~Endpoint()
-		{
-			// The handlers use what the test owns: none may outlive it.
-			_pServer->stopAll(true);
-			_pool.joinAll();
-		}
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+		Endpoint(Server& server, const Poco::Net::ServerSocket& socket);
+			/// An endpoint on a listening socket of the caller, e.g. one for TLS.
+#endif
 
-		std::string url() const
-		{
-			return "http://127.0.0.1:" + std::to_string(_port) + "/mcp";
-		}
+		Endpoint(const Endpoint&) = delete;
+		Endpoint(Endpoint&&) = delete;
+		Endpoint& operator = (const Endpoint&) = delete;
+		Endpoint& operator = (Endpoint&&) = delete;
 
-		Answer send(const std::string& method, const NameValueCollection& headers, const std::string& body, const std::string& path = "/mcp", bool chunked = false) const
-		{
-			Poco::Net::HTTPClientSession session("127.0.0.1", _port);
-			session.setTimeout(Poco::Timespan(10, 0));
-			HTTPRequest httpRequest(method, path, Poco::Net::HTTPMessage::HTTP_1_1);
-			for (const auto& header: headers) httpRequest.add(header.first, header.second);
-			if (chunked) httpRequest.setChunkedTransferEncoding(true);
-			else httpRequest.setContentLength(static_cast<std::streamsize>(body.size()));
-			std::ostream& out = session.sendRequest(httpRequest);
-			out << body;
-			out.flush();
-			HTTPResponse response;
-			std::istream& in = session.receiveResponse(response);
-			Answer answer;
-			answer.status = static_cast<int>(response.getStatus());
-			for (const auto& header: response) answer.headers.add(header.first, header.second);
-			Poco::StreamCopier::copyToString(in, answer.body);
-			return answer;
-		}
+		~Endpoint();
 
-		Answer post(const std::string& body, const NameValueCollection& headers) const
-		{
-			return send(HTTPRequest::HTTP_POST, headers, body);
-		}
+		[[nodiscard]] std::string url() const;
 
-		Answer postBytes(const std::string& body, const NameValueCollection& headers) const
+		[[nodiscard]] Answer send(const std::string& method, const NameValueCollection& headers, const std::string& body, const std::string& path = "/mcp", bool chunked = false) const;
+
+		[[nodiscard]] Answer post(const std::string& body, const NameValueCollection& headers) const;
+
+		[[nodiscard]] Answer postBytes(const std::string& body, const NameValueCollection& headers) const;
 			/// Posts the request as it is written here, without the checks of
 			/// Poco::Net::MessageHeader, e.g. with a character it refuses to write.
-		{
-			std::ostringstream text;
-			text << "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n";
-			for (const auto& header: headers) text << header.first << ": " << header.second << "\r\n";
-			text << "Content-Length: " << body.size() << "\r\n\r\n" << body;
-			const std::string bytes = text.str();
-			Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", _port));
-			socket.setReceiveTimeout(Poco::Timespan(10, 0));
-			socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
-			Poco::Net::SocketStream stream(socket);
-			HTTPResponse response;
-			response.read(stream);
-			Answer answer;
-			answer.status = static_cast<int>(response.getStatus());
-			for (const auto& header: response) answer.headers.add(header.first, header.second);
-			Poco::StreamCopier::copyToString(stream, answer.body);
-			return answer;
-		}
+
+		[[nodiscard]] Answer exchange(const std::string& bytes) const;
+			/// Sends the bytes of a request at once, and returns the answer up
+			/// to the end of the connection. For a request that the server does
+			/// not read to its end: what comes after the server has closed the
+			/// connection resets it, and on Windows the client then loses the
+			/// answer.
 
 	private:
-		void start(Poco::Net::HTTPRequestHandlerFactory::Ptr pFactory, bool autoDecodeHeaders = false, const Poco::Timespan& timeout = Poco::Timespan())
-		{
-			Poco::Net::ServerSocket socket(Poco::Net::SocketAddress("127.0.0.1", 0));
-			_port = socket.address().port();
-			Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams;
-			pParams->setAutoDecodeHeaders(autoDecodeHeaders);
-			if (timeout.totalMicroseconds() > 0) pParams->setTimeout(timeout);
-			_pServer = std::make_unique<Poco::Net::HTTPServer>(pFactory, _pool, socket, pParams);
-			_pServer->start();
-		}
+		void start(const Poco::Net::HTTPRequestHandlerFactory::Ptr& pFactory, bool autoDecodeHeaders = false, const Poco::Timespan& timeout = Poco::Timespan(),
+			const Poco::Net::ServerSocket& socket = Poco::Net::ServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0)));
 
 		Poco::UInt16 _port = 0;
 		Poco::ThreadPool _pool;
@@ -428,9 +505,120 @@ namespace
 	};
 
 
-	std::string firstText(const Object::Ptr& pReply)
+	Endpoint::Endpoint(Server& server, const ServerTransport::Params& params, bool autoDecodeHeaders)
+	{
+		start(new ServerRequestHandlerFactory(server, "/mcp", params), autoDecodeHeaders);
+	}
+
+
+	Endpoint::Endpoint(Server& server, const Poco::Timespan& timeout)
+	{
+		start(new ServerRequestHandlerFactory(server, "/mcp", ServerTransport::Params()), false, timeout);
+	}
+
+
+	Endpoint::Endpoint(const FunctionHandler::Function& function, bool autoDecodeHeaders)
+	{
+		start(new FunctionFactory(function), autoDecodeHeaders);
+	}
+
+
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	Endpoint::Endpoint(Server& server, const Poco::Net::ServerSocket& socket)
+	{
+		start(new ServerRequestHandlerFactory(server, "/mcp"), false, Poco::Timespan(), socket);
+	}
+#endif
+
+
+	Endpoint::~Endpoint()
+	{
+		// The handlers use what the test owns: none may outlive it.
+		_pServer->stopAll(true);
+		_pool.joinAll();
+	}
+
+
+	std::string Endpoint::url() const
+	{
+		return "http://127.0.0.1:" + std::to_string(_port) + "/mcp";
+	}
+
+
+	Answer Endpoint::send(const std::string& method, const NameValueCollection& headers, const std::string& body, const std::string& path, bool chunked) const
+	{
+		Poco::Net::HTTPClientSession session("127.0.0.1", _port);
+		session.setTimeout(MAX_WAIT);
+		HTTPRequest httpRequest(method, path, Poco::Net::HTTPMessage::HTTP_1_1);
+		for (const auto& header: headers) httpRequest.add(header.first, header.second);
+		if (chunked) httpRequest.setChunkedTransferEncoding(true);
+		else httpRequest.setContentLength(static_cast<std::streamsize>(body.size()));
+		std::ostream& out = session.sendRequest(httpRequest);
+		out << body;
+		out.flush();
+		HTTPResponse response;
+		std::istream& in = session.receiveResponse(response);
+		Answer answer;
+		answer.status = static_cast<int>(response.getStatus());
+		for (const auto& header: response) answer.headers.add(header.first, header.second);
+		Poco::StreamCopier::copyToString(in, answer.body);
+		return answer;
+	}
+
+
+	Answer Endpoint::post(const std::string& body, const NameValueCollection& headers) const
+	{
+		return send(HTTPRequest::HTTP_POST, headers, body);
+	}
+
+
+	Answer Endpoint::postBytes(const std::string& body, const NameValueCollection& headers) const
+	{
+		std::ostringstream text;
+		text << "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n";
+		for (const auto& header: headers) text << header.first << ": " << header.second << "\r\n";
+		text << "Content-Length: " << body.size() << "\r\n\r\n" << body;
+		return exchange(text.str());
+	}
+
+
+	Answer Endpoint::exchange(const std::string& bytes) const
+	{
+		Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", _port));
+		socket.setReceiveTimeout(MAX_WAIT);
+		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+		Poco::Net::SocketStream stream(socket);
+		HTTPResponse response;
+		response.read(stream);
+		Answer answer;
+		answer.status = static_cast<int>(response.getStatus());
+		for (const auto& header: response) answer.headers.add(header.first, header.second);
+		Poco::StreamCopier::copyToString(stream, answer.body);
+		return answer;
+	}
+
+
+	void Endpoint::start(const Poco::Net::HTTPRequestHandlerFactory::Ptr& pFactory, bool autoDecodeHeaders, const Poco::Timespan& timeout, const Poco::Net::ServerSocket& socket)
+	{
+		_port = socket.address().port();
+		Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams;
+		pParams->setAutoDecodeHeaders(autoDecodeHeaders);
+		if (timeout.totalMicroseconds() > 0) pParams->setTimeout(timeout);
+		_pServer = std::make_unique<Poco::Net::HTTPServer>(pFactory, _pool, socket, pParams);
+		_pServer->start();
+	}
+
+
+	[[nodiscard]] std::string firstText(const Object::Ptr& pReply)
 	{
 		return pReply->getObject("result")->getArray("content")->getObject(0)->getValue<std::string>("text");
+	}
+
+
+	[[nodiscard]] std::string errorText(const Object::Ptr& pReply)
+		/// The text of the error that a reply carries.
+	{
+		return pReply->getObject("error")->getValue<std::string>("message");
 	}
 
 
@@ -456,7 +644,7 @@ namespace
 	}
 
 
-	std::string workRequest(const Id& id, const Poco::Dynamic::Var& progressToken, const std::string& params = "{\"name\":\"work\"}")
+	[[nodiscard]] std::string workRequest(const Id& id, const Poco::Dynamic::Var& progressToken, const std::string& params = "{\"name\":\"work\"}")
 		/// A call of the work tool; with a progress token unless it is empty.
 	{
 		Object::Ptr pParams = parse(params);
@@ -467,57 +655,52 @@ namespace
 	}
 
 
+	[[nodiscard]] Object::Ptr withoutJSONForm()
+		/// An object that cannot be written as JSON: a null pointer stands
+		/// where an object is expected.
+	{
+		Object::Ptr pObject = new Object;
+		pObject->set("parent", Object::Ptr());
+		return pObject;
+	}
+
+
+	void addUnwritable(Server& server)
+		/// Adds a tool that reports its progress once and then returns a
+		/// result that cannot be written as JSON.
+	{
+		Tool unwritable;
+		unwritable.name = "unwritable";
+		unwritable.handler = [](const Object::Ptr&, const RequestContext& context)
+		{
+			context.progress(1);
+			ToolResult result;
+			result.setStructuredContent(withoutJSONForm());
+			return result;
+		};
+		server.registerTool(unwritable);
+	}
+
+
 	class Listener
 		/// A client with a subscriptions/listen request that stays open,
 		/// which reads the stream of the subscription line by line.
 	{
 	public:
-		Listener(const Endpoint& endpoint, const Id& id, const std::string& filter):
-			_session("127.0.0.1", Poco::URI(endpoint.url()).getPort())
-		{
-			_session.setTimeout(Poco::Timespan(10, 0));
-			const std::string body = request(id, "subscriptions/listen", "{\"notifications\":" + filter + "}");
-			HTTPRequest httpRequest(HTTPRequest::HTTP_POST, "/mcp", Poco::Net::HTTPMessage::HTTP_1_1);
-			for (const auto& header: headersOf("subscriptions/listen")) httpRequest.add(header.first, header.second);
-			httpRequest.setContentLength(static_cast<std::streamsize>(body.size()));
-			_session.sendRequest(httpRequest) << body << std::flush;
-			_pIn = &_session.receiveResponse(_response);
-		}
+		Listener() = delete;
+		Listener(const Endpoint& endpoint, const Id& id, const std::string& filter);
 
-		const HTTPResponse& response() const
-		{
-			return _response;
-		}
+		[[nodiscard]] const HTTPResponse& response() const;
 
-		std::string line()
+		[[nodiscard]] std::string line();
 			/// The next line of the stream that is not empty; an empty
 			/// string at the end of the stream.
-		{
-			std::string text;
-			while (std::getline(*_pIn, text))
-			{
-				if (!text.empty()) return text;
-			}
-			return std::string();
-		}
 
-		Object::Ptr message()
+		[[nodiscard]] Object::Ptr message();
 			/// The message of the next event; null at the end of the stream.
-		{
-			for (;;)
-			{
-				const std::string text = line();
-				if (text.empty()) return Object::Ptr();
-				const std::string prefix("data: ");
-				if (text.compare(0, prefix.size(), prefix) == 0) return parse(text.substr(prefix.size()));
-			}
-		}
 
-		void close()
+		void close();
 			/// Closes the connection, which cancels the request.
-		{
-			_session.reset();
-		}
 
 	private:
 		Poco::Net::HTTPClientSession _session;
@@ -526,21 +709,82 @@ namespace
 	};
 
 
-	bool waitForSubscriptions(const Server& server, std::size_t count)
+	Listener::Listener(const Endpoint& endpoint, const Id& id, const std::string& filter):
+		_session("127.0.0.1", Poco::URI(endpoint.url()).getPort())
+	{
+		_session.setTimeout(MAX_WAIT);
+		const std::string body = request(id, "subscriptions/listen", "{\"notifications\":" + filter + "}");
+		HTTPRequest httpRequest(HTTPRequest::HTTP_POST, "/mcp", Poco::Net::HTTPMessage::HTTP_1_1);
+		for (const auto& header: headersOf("subscriptions/listen")) httpRequest.add(header.first, header.second);
+		httpRequest.setContentLength(static_cast<std::streamsize>(body.size()));
+		_session.sendRequest(httpRequest) << body << std::flush;
+		_pIn = &_session.receiveResponse(_response);
+	}
+
+
+	const HTTPResponse& Listener::response() const
+	{
+		return _response;
+	}
+
+
+	std::string Listener::line()
+	{
+		std::string text;
+		while (std::getline(*_pIn, text))
+		{
+			if (!text.empty()) return text;
+		}
+		return std::string();
+	}
+
+
+	Object::Ptr Listener::message()
+	{
+		for (;;)
+		{
+			const std::string text = line();
+			if (text.empty()) return Object::Ptr();
+			const std::string prefix("data: ");
+			if (text.compare(0, prefix.size(), prefix) == 0) return parse(text.substr(prefix.size()));
+		}
+	}
+
+
+	void Listener::close()
+	{
+		_session.reset();
+	}
+
+
+	[[nodiscard]] bool waitForSubscriptions(const Server& server, std::size_t count)
 		/// Returns true once the server has that many subscriptions; false
 		/// after ten seconds without.
 	{
 		const Poco::Timestamp start;
 		while (server.subscriptionCount() != count)
 		{
-			if (start.isElapsed(10 * Poco::Timestamp::resolution())) return false;
+			if (start.isElapsed(MAX_WAIT)) return false;
 			Poco::Thread::yield();
 		}
 		return true;
 	}
 
 
-	std::vector<Object::Ptr> eventsOf(const std::string& body)
+#if POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_ANDROID
+	[[nodiscard]] int userTimeout(Poco::Net::HTTPServerRequest& request)
+		/// Returns how many milliseconds the client of the request may leave
+		/// data unacknowledged before the system closes the connection; zero
+		/// for the default of the system.
+	{
+		int milliseconds = 0;
+		dynamic_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket().getOption(IPPROTO_TCP, TCP_USER_TIMEOUT, milliseconds);
+		return milliseconds;
+	}
+#endif
+
+
+	[[nodiscard]] std::vector<Object::Ptr> eventsOf(const std::string& body)
 		/// The messages of an event stream: of every event, the data of an
 		/// event of the type message.
 	{
@@ -561,6 +805,54 @@ namespace
 		}
 		return messages;
 	}
+
+
+	class Caller: public Poco::Runnable
+		/// Lists the tools of a server, calls one of them several times and
+		/// counts the calls that fail.
+	{
+	public:
+		Caller() = delete;
+		Caller(const std::string& url, int index, std::atomic<int>& failures);
+
+		void run() override;
+
+	private:
+		std::string _url;
+		int _index;
+		std::atomic<int>& _failures;
+	};
+
+
+	Caller::Caller(const std::string& url, int index, std::atomic<int>& failures):
+		_url(url),
+		_index(index),
+		_failures(failures)
+	{
+	}
+
+
+	void Caller::run()
+	{
+		try
+		{
+			HTTPClient client{Poco::URI(_url)};
+			(void) client.listTools();
+			for (int i = 0; i < 20; ++i)
+			{
+				const std::string message = std::to_string(_index) + "-" + std::to_string(i);
+				Object::Ptr pArgs = new Object;
+				pArgs->set("message", message);
+				pArgs->set("region", "r" + std::to_string(_index));
+				const ToolResult result = client.callTool("route", pArgs);
+				if (result.content().getObject(0)->getValue<std::string>("text") != message) ++_failures;
+			}
+		}
+		catch (const Poco::Exception&)
+		{
+			++_failures;
+		}
+	}
 }
 
 
@@ -570,9 +862,7 @@ ServerTransportTest::ServerTransportTest(const std::string& name):
 }
 
 
-ServerTransportTest::~ServerTransportTest()
-{
-}
+ServerTransportTest::~ServerTransportTest() = default;
 
 
 void ServerTransportTest::testMethods()
@@ -685,6 +975,33 @@ void ServerTransportTest::testAccept()
 }
 
 
+void ServerTransportTest::testAcceptOnSeveralLines()
+{
+	// The Accept header is a list: its lines count as one, in any order.
+	Server server;
+	buildServer(server);
+	addWork(server);
+	Endpoint endpoint(server);
+	const std::string body = workRequest(Id(1), std::string("token"));
+	const std::pair<std::string, std::string> accepted[] = {{"application/json", "text/event-stream"}, {"text/event-stream", "application/json"}};
+	for (const auto& lines: accepted)
+	{
+		NameValueCollection headers = headersOf("tools/call", "work");
+		headers.set("Accept", lines.first);
+		headers.add("Accept", lines.second);
+		const Answer answer = endpoint.post(body, headers);
+		assertEqual(200, answer.status);
+		assertEqual(std::string("text/event-stream"), answer.headers.get("Content-Type"));
+		assertEqual(std::size_t(3), eventsOf(answer.body).size());
+	}
+
+	NameValueCollection headers = headersOf("tools/call", "work");
+	headers.set("Accept", "text/html");
+	headers.add("Accept", "text/event-stream");
+	assertEqual(406, endpoint.post(body, headers).status);
+}
+
+
 void ServerTransportTest::testBodyLimit()
 {
 	Server server;
@@ -705,11 +1022,15 @@ void ServerTransportTest::testBodyLimit()
 	assertEqual(200, endpoint.send(HTTPRequest::HTTP_POST, headers, atLimit, "/mcp", true).status);
 
 	const std::string overLimit = request(Id(1), "tools/list", "{\"padding\":\"" + padding + "x\"}");
-	Answer answer = endpoint.post(overLimit, headers);
+	std::ostringstream head;
+	head << "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\n";
+	for (const auto& header: headers) head << header.first << ": " << header.second << "\r\n";
+	Answer answer = endpoint.exchange(head.str() + "Content-Length: " + std::to_string(overLimit.size()) + "\r\n\r\n" + overLimit);
 	assertEqual(413, answer.status);
 	assertTrue(answer.body.empty());
 	assertEqual(std::string("close"), answer.headers.get("Connection"));
-	answer = endpoint.send(HTTPRequest::HTTP_POST, headers, overLimit, "/mcp", true);
+	const std::string size = Poco::NumberFormatter::formatHex(static_cast<Poco::UInt64>(overLimit.size()));
+	answer = endpoint.exchange(head.str() + "Transfer-Encoding: chunked\r\n\r\n" + size + "\r\n" + overLimit + "\r\n0\r\n\r\n");
 	assertEqual(413, answer.status);
 	assertEqual(std::string("close"), answer.headers.get("Connection"));
 
@@ -720,7 +1041,7 @@ void ServerTransportTest::testBodyLimit()
 	assertTrue(ServerTransport::DEFAULT_MAX_REQUEST_SIZE < Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE);
 	Endpoint defaults(server);
 	Poco::Net::HTTPClientSession session("127.0.0.1", Poco::URI(defaults.url()).getPort());
-	session.setTimeout(Poco::Timespan(10, 0));
+	session.setTimeout(MAX_WAIT);
 	HTTPRequest large(HTTPRequest::HTTP_POST, "/mcp", Poco::Net::HTTPMessage::HTTP_1_1);
 	for (const auto& header: headers) large.set(header.first, header.second);
 	large.setContentLength(static_cast<std::streamsize>(ServerTransport::DEFAULT_MAX_REQUEST_SIZE + 1));
@@ -728,6 +1049,60 @@ void ServerTransportTest::testBodyLimit()
 	HTTPResponse response;
 	session.receiveResponse(response);
 	assertEqual(413, static_cast<int>(response.getStatus()));
+}
+
+
+void ServerTransportTest::testLargestBodyLimit()
+{
+	// The largest value the limit can have lets every body pass, whether its
+	// length is announced or it comes in chunks.
+	Server server;
+	buildServer(server);
+	ServerTransport::Params params;
+	params.maxMessageSize = std::numeric_limits<std::size_t>::max();
+	Endpoint endpoint(server, params);
+	const NameValueCollection headers = headersOf("tools/list");
+	const std::string body = request(Id(1), "tools/list");
+	assertEqual(200, endpoint.post(body, headers).status);
+	assertEqual(200, endpoint.send(HTTPRequest::HTTP_POST, headers, body, "/mcp", true).status);
+}
+
+
+void ServerTransportTest::testValueLimit()
+{
+	Server server;
+	buildServer(server);
+	const NameValueCollection headers = headersOf("tools/list");
+	const auto listOf = [](std::size_t zeros)
+	{
+		std::string list("{\"list\":[0");
+		for (std::size_t i = 1; i < zeros; ++i) list += ",0";
+		return request(Id(1), "tools/list", list + "]}");
+	};
+
+	// Such a request has nine values besides the zeros. One with exactly as
+	// many as the limit passes; one with one more does not.
+	ServerTransport::Params params;
+	params.maxMessageValues = 30;
+	Endpoint endpoint(server, params);
+	assertEqual(200, endpoint.post(listOf(21), headers).status);
+	const Answer answer = endpoint.post(listOf(22), headers);
+	assertEqual(400, answer.status);
+	assertEqual(static_cast<int>(ErrorCode::PARSE_ERROR), answer.code());
+	assertTrue(!answer.message()->has("id"));
+	assertTrue(answer.body.find("Maximum number of values exceeded") != std::string::npos);
+
+	// By default a request may have fewer values than a message of the stdio
+	// transport, and fewer than its size allows.
+	assertEqual(ServerTransport::DEFAULT_MAX_REQUEST_VALUES, ServerTransport::Params().maxMessageValues);
+	assertTrue(ServerTransport::DEFAULT_MAX_REQUEST_VALUES < Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES);
+	const std::string many = listOf(ServerTransport::DEFAULT_MAX_REQUEST_VALUES);
+	assertTrue(many.size() < ServerTransport::DEFAULT_MAX_REQUEST_SIZE);
+	Endpoint defaults(server);
+	assertEqual(400, defaults.post(many, headers).status);
+	params.maxMessageValues = 0;
+	Endpoint unlimited(server, params);
+	assertEqual(200, unlimited.post(many, headers).status);
 }
 
 
@@ -883,7 +1258,7 @@ void ServerTransportTest::testBodyBrokeOff()
 	text << "Content-Length: " << body.size() + 50 << "\r\n\r\n" << body;
 	const std::string bytes = text.str();
 	Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()));
-	socket.setReceiveTimeout(Poco::Timespan(10, 0));
+	socket.setReceiveTimeout(MAX_WAIT);
 	socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
 	socket.shutdownSend();
 	Poco::Net::SocketStream stream(socket);
@@ -907,7 +1282,7 @@ void ServerTransportTest::testBodyCannotBeRead()
 	text << "Content-Length: " << body.size() + 50 << "\r\n\r\n" << body;
 	const std::string bytes = text.str();
 	Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()));
-	socket.setReceiveTimeout(Poco::Timespan(10, 0));
+	socket.setReceiveTimeout(MAX_WAIT);
 	socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
 	// The rest of the body does not come, and the connection stays open.
 	Poco::Net::SocketStream stream(socket);
@@ -932,9 +1307,9 @@ void ServerTransportTest::testClientGoneCancels()
 	{
 		started.set();
 		const Poco::Timestamp waitingSince;
-		while (!context.isCancelled() && waitingSince.elapsed() < 10 * Poco::Timestamp::resolution())
+		while (!context.isCancelled() && waitingSince.elapsed() < MAX_WAIT)
 		{
-			Poco::Thread::sleep(10);
+			Poco::Thread::sleep(POLL_MILLISECONDS);
 		}
 		if (context.isCancelled()) cancelled.set();
 		return Poco::AI::MCP::ToolResult();
@@ -950,10 +1325,65 @@ void ServerTransportTest::testClientGoneCancels()
 		const std::string bytes = text.str();
 		Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()));
 		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
-		assertTrue(started.tryWait(10000));
+		assertTrue(started.tryWait(MAX_WAIT_MILLISECONDS));
 		socket.close();
 	}
-	assertTrue(cancelled.tryWait(10000));
+	assertTrue(cancelled.tryWait(MAX_WAIT_MILLISECONDS));
+}
+
+
+void ServerTransportTest::testStopCancels()
+{
+	// A handler that runs long learns from isCancelled() that the HTTP server
+	// was stopped with stopAll(true), while its client still waits, also when
+	// the client has sent another request behind the one that runs.
+	const std::string bytes = bytesOf(request(Id(1), "tools/call", "{\"name\":\"wait\"}"), headersOf("tools/call", "wait"));
+	for (const std::string& behind: {std::string(), bytes})
+	{
+		Server server;
+		buildServer(server);
+		const ServerTransport transport;
+		Poco::Net::StreamSocket accepted;
+		Poco::Event started;
+		Poco::Event looked;
+		std::atomic<bool> cancelledBefore{false};
+		std::atomic<bool> cancelled{false};
+		Tool waiting;
+		waiting.name = "wait";
+		waiting.handler = [&behind, &accepted, &started, &looked, &cancelledBefore, &cancelled](const Object::Ptr&, const RequestContext& context)
+		{
+			started.set();
+			// The server has read the request, and reads no more while it runs:
+			// what the client sends behind it waits in the socket.
+			if (!behind.empty() && !accepted.poll(MAX_WAIT, Poco::Net::Socket::SELECT_READ)) return ToolResult();
+			cancelledBefore = context.isCancelled();
+			looked.set();
+			const Poco::Clock since;
+			while (!context.isCancelled() && !since.isElapsed(MAX_WAIT))
+			{
+				Poco::Thread::sleep(POLL_MILLISECONDS);
+			}
+			cancelled = context.isCancelled();
+			return ToolResult();
+		};
+		server.registerTool(waiting);
+		Poco::Net::StreamSocket socket;
+		{
+			// Its destructor stops the HTTP server and waits for the handler.
+			const Endpoint endpoint([&server, &transport, &accepted](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+				{
+					accepted = dynamic_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket();
+					transport.handle(server, request, response);
+				});
+			socket.connect(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()));
+			socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+			assertTrue(started.tryWait(MAX_WAIT_MILLISECONDS));
+			if (!behind.empty()) socket.sendBytes(behind.data(), static_cast<int>(behind.size()));
+			assertTrue(looked.tryWait(MAX_WAIT_MILLISECONDS));
+		}
+		assertFalse(cancelledBefore);
+		assertTrue(cancelled);
+	}
 }
 
 
@@ -1063,12 +1493,27 @@ void ServerTransportTest::testParamHeaders()
 		assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), answer.code());
 	}
 
-	// A parameter without a value, absent or null, needs no header, and a
-	// header for it is checked for its characters only.
+	// A parameter without a value, absent or null, has no header: a gateway
+	// that reads the headers would see a value that the tool does not get.
 	const std::string sparse = request(Id(2), "tools/call", "{\"name\":\"route\",\"arguments\":{\"message\":\"ok\",\"count\":null}}");
-	assertEqual(200, endpoint.post(sparse, headersOf("tools/call", "route")).status);
+	const std::string bare = request(Id(3), "tools/call", "{\"name\":\"route\"}");
+	const std::pair<std::string, std::string> unmatched[] = {{"Mcp-Param-Region", "eu"}, {"Mcp-Param-Count", "42"}, {"Mcp-Param-Count", "null"}, {"Mcp-Param-Zone", "b"}};
+	for (const std::string& body: {sparse, bare})
+	{
+		assertEqual(200, endpoint.post(body, headersOf("tools/call", "route")).status);
+		for (const auto& header: unmatched)
+		{
+			NameValueCollection headers = headersOf("tools/call", "route");
+			headers.set(header.first, header.second);
+			answer = endpoint.post(body, headers);
+			assertEqual(400, answer.status);
+			assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), answer.code());
+			assertEqual("Header mismatch: the " + header.first + " header has no argument to match", errorText(answer.message()));
+		}
+	}
+	// A header that no parameter of the tool asks for is ignored.
 	NameValueCollection headers = headersOf("tools/call", "route");
-	headers.set("Mcp-Param-Region", "anything");
+	headers.set("Mcp-Param-Tenant", "7");
 	assertEqual(200, endpoint.post(sparse, headers).status);
 	headers.set("Mcp-Param-Region", "e\xC3\xBC");
 	answer = endpoint.post(sparse, headers);
@@ -1101,6 +1546,85 @@ void ServerTransportTest::testParamHeaders()
 	catch (const Poco::InvalidArgumentException&)
 	{
 	}
+}
+
+
+void ServerTransportTest::testParamWithoutHeaderForm()
+{
+	// No header can carry these values: the tool does not run, whether one is
+	// sent or not. An argument without a value needs none.
+	Server server;
+	buildServer(server);
+	std::atomic<int> calls{0};
+	const auto count = [&calls](const Object::Ptr&)
+	{
+		++calls;
+		return ToolResult();
+	};
+	server.registerTool("limit", "", parse("{\"type\":\"object\",\"properties\":{\"rows\":{\"type\":\"integer\",\"x-mcp-header\":\"Rows\"}}}"), count);
+	Endpoint endpoint(server);
+
+	const std::string values[] = {"1.5", "9007199254740992", "-9007199254740992", "18446744073709551615", "1e300", "[1]", "{\"a\":1}"};
+	for (const std::string& value: values)
+	{
+		const std::string call = request(Id(1), "tools/call", "{\"name\":\"limit\",\"arguments\":{\"rows\":" + value + "}}");
+		for (const std::string& sent: {std::string(), value, std::string("1")})
+		{
+			NameValueCollection headers = headersOf("tools/call", "limit");
+			if (!sent.empty()) headers.set("Mcp-Param-Rows", sent);
+			const Answer answer = endpoint.post(call, headers);
+			assertEqual(400, answer.status);
+			assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), answer.code());
+			assertEqual(1, answer.message()->getValue<int>("id"));
+			assertEqual(0, calls.load());
+		}
+	}
+	for (const std::string& arguments: {std::string("{\"rows\":null}"), std::string("{}")})
+	{
+		const std::string call = request(Id(1), "tools/call", "{\"name\":\"limit\",\"arguments\":" + arguments + "}");
+		assertEqual(200, endpoint.post(call, headersOf("tools/call", "limit")).status);
+	}
+	assertEqual(2, calls.load());
+}
+
+
+void ServerTransportTest::testLongParamValues()
+{
+	Server server;
+	buildServer(server);
+	server.registerTool("search", "", parse("{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"x-mcp-header\":\"Query\"}}}"), echo);
+	Endpoint endpoint(server);
+	const auto search = [&endpoint](const std::string& query, const std::string& header)
+	{
+		NameValueCollection headers = headersOf("tools/call", "search");
+		if (!header.empty()) headers.set("Mcp-Param-Query", header);
+		return endpoint.post(request(Id(1), "tools/call", "{\"name\":\"search\",\"arguments\":{\"query\":\"" + query + "\"}}"), headers);
+	};
+
+	// The longest value that the HTTP server reads needs its header.
+	const std::size_t limit = static_cast<std::size_t>(Poco::Net::MessageHeader().getValueLengthLimit());
+	const std::string longest(limit, 'q');
+	assertEqual(200, search(longest, longest).status);
+	Answer answer = search(longest, "");
+	assertEqual(400, answer.status);
+	assertEqual(std::string("Header mismatch: the request has no Mcp-Param-Query header"), errorText(answer.message()));
+
+	// No header can carry a longer one, whole or cut.
+	answer = search(longest + "q", "");
+	assertEqual(400, answer.status);
+	assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), answer.code());
+	assertEqual(std::string("Header mismatch: the Mcp-Param-Query header cannot carry the argument"), errorText(answer.message()));
+	answer = search(longest + "q", longest);
+	assertEqual(400, answer.status);
+	assertEqual(std::string("Header mismatch: the Mcp-Param-Query header does not match the argument"), errorText(answer.message()));
+	answer = endpoint.exchange("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nMcp-Param-Query: " + longest + "q\r\n");
+	assertEqual(400, answer.status);
+	assertEqual(std::string(), answer.body);
+
+	// A header that carries the value as it is counts, though the base64 form
+	// of the value would be too long.
+	const std::string half(limit/2 - 1, 'q');
+	assertEqual(200, search(half + "\\t" + half, half + "\t" + half).status);
 }
 
 
@@ -1307,6 +1831,68 @@ void ServerTransportTest::testReplyStatus()
 }
 
 
+void ServerTransportTest::testErrorTexts()
+{
+	// A client reads what an exception says, and no stack trace: neither the
+	// one that Poco::Exception appends in a build with POCO_ENABLE_TRACE, nor
+	// one that is part of the text.
+	Server server;
+	buildServer(server);
+	addUnwritable(server);
+	Tool failing;
+	failing.name = "failing";
+	failing.handler = [](const Object::Ptr& pArgs, const RequestContext& context) -> ToolResult
+	{
+		context.progress(1);
+		const std::string text = pArgs->getValue<std::string>("text");
+		if (pArgs->optValue<bool>("refuse", false))
+		{
+			throw Poco::AI::MCP::RequestRefusedException(text, static_cast<int>(ErrorCode::INVALID_PARAMS));
+		}
+		throw Poco::IllegalStateException(text);
+	};
+	server.registerTool(failing);
+	Endpoint endpoint(server);
+
+	// A body that is no JSON, or no message.
+	const std::pair<std::string, std::string> bodies[] = {
+		{"{} {}", "Parse error: Excess characters found after JSON end."},
+		{"{\"jsonrpc\":\"2.0\"} {}", "Parse error: Excess characters found after JSON end."},
+		{"42", "Message is not a JSON object"}
+	};
+	for (const auto& [body, expected]: bodies)
+	{
+		const Answer answer = endpoint.post(body, headersOf("tools/list"));
+		assertEqual(400, answer.status);
+		assertEqual(expected, errorText(answer.message()));
+	}
+
+	// What a handler throws: the error of its request, as a JSON object and as
+	// the last event of a stream, and the result of a tool that failed.
+	const std::string texts[] = {
+		"note 7 is locked",
+		"note 7 is locked\\nStack trace (most recent call first):\\n#0 0x00000000004005a0 in handler() at /srv/build/Handler.cpp:42:7\\n"
+	};
+	for (const std::string& text: texts)
+	{
+		const std::string refused = "{\"name\":\"failing\",\"arguments\":{\"refuse\":true,\"text\":\"" + text + "\"}}";
+		Answer answer = endpoint.post(request(Id(1), "tools/call", refused), headersOf("tools/call", "failing"));
+		assertEqual(std::string("note 7 is locked"), errorText(answer.message()));
+		answer = endpoint.post(workRequest(Id(2), std::string("token"), refused), headersOf("tools/call", "failing"));
+		const std::vector<Object::Ptr> messages = eventsOf(answer.body);
+		assertEqual(std::size_t(2), messages.size());
+		assertEqual(std::string("note 7 is locked"), errorText(messages[1]));
+		answer = endpoint.post(request(Id(3), "tools/call", "{\"name\":\"failing\",\"arguments\":{\"text\":\"" + text + "\"}}"), headersOf("tools/call", "failing"));
+		assertEqual(std::string("Illegal state: note 7 is locked"), firstText(answer.message()));
+	}
+
+	// Why the server could not answer is for its log only.
+	const Answer answer = endpoint.post(request(Id(4), "tools/call", "{\"name\":\"unwritable\"}"), headersOf("tools/call", "unwritable"));
+	assertEqual(500, answer.status);
+	assertEqual(std::string("Internal error"), errorText(answer.message()));
+}
+
+
 void ServerTransportTest::testEventStream()
 {
 	Server server;
@@ -1334,7 +1920,7 @@ void ServerTransportTest::testEventStream()
 
 	// A client of HTTP/1.0 gets the stream to the end of its connection.
 	Poco::Net::HTTPClientSession session("127.0.0.1", Poco::URI(endpoint.url()).getPort());
-	session.setTimeout(Poco::Timespan(10, 0));
+	session.setTimeout(MAX_WAIT);
 	const std::string body = workRequest(Id(8), 5);
 	HTTPRequest oldRequest(HTTPRequest::HTTP_POST, "/mcp", Poco::Net::HTTPMessage::HTTP_1_0);
 	for (const auto& header: headersOf("tools/call", "work")) oldRequest.add(header.first, header.second);
@@ -1425,6 +2011,108 @@ void ServerTransportTest::testEventStreamCarriesErrors()
 	answer = endpoint.post(request(Id(6), "initialize"), headersOf("initialize"));
 	assertEqual(404, answer.status);
 	assertEqual(static_cast<int>(ErrorCode::METHOD_NOT_FOUND), answer.code());
+}
+
+
+void ServerTransportTest::testReplyWithoutJSONForm()
+{
+	// The client learns that its request failed, and the log says why.
+	Server server;
+	buildServer(server);
+	addUnwritable(server);
+	ServerTransport::Params params;
+	params.loggerName = "ServerTransportTest.ReplyWithoutJSONForm";
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	const LogTo logTo(Poco::Logger::get(params.loggerName), pCollector, Poco::Message::PRIO_ERROR);
+	const std::string call = "{\"name\":\"unwritable\"}";
+	{
+		Endpoint endpoint(server, params);
+		const Answer answer = endpoint.post(request(Id(std::string("abc")), "tools/call", call), headersOf("tools/call", "unwritable"));
+		assertEqual(500, answer.status);
+		assertEqual(std::string("application/json"), answer.headers.get("Content-Type"));
+		assertEqual(static_cast<int>(ErrorCode::INTERNAL_ERROR), answer.code());
+		assertEqual(std::string("abc"), answer.message()->getValue<std::string>("id"));
+		assertEqual(200, endpoint.post(request(Id(2), "tools/list"), headersOf("tools/list")).status);
+	}
+
+	// Also when the host sends the reply itself, whose headers go out too.
+	const ServerTransport transport(params);
+	Endpoint host([&server, &transport](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+		{
+			ServerTransport::Reply reply = transport.answer(server, request);
+			reply.headers.set("X-Host", "yes");
+			transport.send(reply, response);
+		});
+	const Answer answer = host.post(request(Id(3), "tools/call", call), headersOf("tools/call", "unwritable"));
+	assertEqual(500, answer.status);
+	assertEqual(static_cast<int>(ErrorCode::INTERNAL_ERROR), answer.code());
+	assertEqual(3, answer.message()->getValue<int>("id"));
+	assertEqual(std::string("yes"), answer.headers.get("X-Host", ""));
+
+	const std::vector<std::string> texts = pCollector->texts();
+	assertEqual(std::size_t(2), texts.size());
+	for (const std::string& text: texts) assertTrue(text.find("cannot be written as JSON") != std::string::npos);
+}
+
+
+void ServerTransportTest::testEventStreamReplyWithoutJSONForm()
+{
+	// An event stream that has begun with 200 ends with the error.
+	Server server;
+	buildServer(server);
+	addUnwritable(server);
+	ServerTransport::Params params;
+	params.loggerName = "ServerTransportTest.EventStreamReplyWithoutJSONForm";
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	const LogTo logTo(Poco::Logger::get(params.loggerName), pCollector, Poco::Message::PRIO_ERROR);
+	Endpoint endpoint(server, params);
+	const Answer answer = endpoint.post(workRequest(Id(4), std::string("token"), "{\"name\":\"unwritable\"}"), headersOf("tools/call", "unwritable"));
+	assertEqual(200, answer.status);
+	assertEqual(std::string("text/event-stream"), answer.headers.get("Content-Type"));
+	const std::vector<Object::Ptr> messages = eventsOf(answer.body);
+	assertEqual(std::size_t(2), messages.size());
+	assertEqual(std::string("notifications/progress"), messages[0]->getValue<std::string>("method"));
+	assertEqual(4, messages[1]->getValue<int>("id"));
+	assertEqual(static_cast<int>(ErrorCode::INTERNAL_ERROR), messages[1]->getObject("error")->getValue<int>("code"));
+
+	const std::vector<std::string> texts = pCollector->texts();
+	assertEqual(std::size_t(1), texts.size());
+	assertTrue(texts[0].find("cannot be written as JSON") != std::string::npos);
+}
+
+
+void ServerTransportTest::testNotificationWithoutJSONForm()
+{
+	// A notification that cannot be written is dropped: its handler goes on,
+	// and the messages after it arrive.
+	Server server;
+	buildServer(server);
+	Tool telling;
+	telling.name = "telling";
+	telling.handler = [](const Object::Ptr&, const RequestContext& context)
+	{
+		context.notify(Poco::AI::MCP::Request::makeNotification("notifications/message", withoutJSONForm()));
+		context.progress(1);
+		ToolResult result;
+		result.addText("done");
+		return result;
+	};
+	server.registerTool(telling);
+	ServerTransport::Params params;
+	params.loggerName = "ServerTransportTest.NotificationWithoutJSONForm";
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	const LogTo logTo(Poco::Logger::get(params.loggerName), pCollector, Poco::Message::PRIO_WARNING);
+	Endpoint endpoint(server, params);
+	const Answer answer = endpoint.post(workRequest(Id(5), std::string("token"), "{\"name\":\"telling\"}"), headersOf("tools/call", "telling"));
+	assertEqual(200, answer.status);
+	const std::vector<Object::Ptr> messages = eventsOf(answer.body);
+	assertEqual(std::size_t(2), messages.size());
+	assertEqual(std::string("notifications/progress"), messages[0]->getValue<std::string>("method"));
+	assertEqual(std::string("done"), firstText(messages[1]));
+
+	const std::vector<std::string> texts = pCollector->texts();
+	assertEqual(std::size_t(1), texts.size());
+	assertTrue(texts[0].find("cannot be written as JSON") != std::string::npos);
 }
 
 
@@ -1539,7 +2227,7 @@ void ServerTransportTest::testSubscriptionClosedByServer()
 	assertEqual(5, pMessage->getValue<int>("id"));
 	assertEqual(std::string("complete"), pMessage->getObject("result")->getValue<std::string>("resultType"));
 	assertEqual(5, pMessage->getObject("result")->getObject("_meta")->getValue<int>(Poco::AI::MCP::META_SUBSCRIPTION_ID));
-	assertTrue(listener.message().isNull());
+	assertTrue(listener.message() == nullptr);
 }
 
 
@@ -1548,7 +2236,7 @@ void ServerTransportTest::testSubscriptionKeepAlive()
 	Server server;
 	buildServer(server);
 	ServerTransport::Params params;
-	params.keepAlive = Poco::Timespan(0, 50000);
+	params.keepAlive = 50ms;
 	Endpoint endpoint(server, params);
 	Listener listener(endpoint, Id(1), "{}");
 
@@ -1559,6 +2247,101 @@ void ServerTransportTest::testSubscriptionKeepAlive()
 	assertEqual(std::string(":"), listener.line());
 	listener.close();
 	assertTrue(waitForSubscriptions(server, 0));
+}
+
+
+void ServerTransportTest::testLongestKeepAlive()
+{
+	// A stream gets no comment line before the keep-alive time is over, however
+	// long it is.
+	Server server;
+	buildServer(server);
+	ServerTransport::Params params;
+	params.keepAlive = std::chrono::milliseconds::max();
+	const ServerTransport transport(params);
+	std::atomic<int> looks{0};
+	Poco::Event waited;
+	Endpoint endpoint([&server, &transport, &looks, &waited](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+		{
+			RequestContext context;
+			context.cancelled = [&looks, &waited]()
+			{
+				// The transport asks before each wait for a message.
+				if (++looks == 3) waited.set();
+				return false;
+			};
+			transport.handle(server, request, response, context);
+		});
+	Listener listener(endpoint, Id(1), "{}");
+	assertTrue(waited.tryWait(MAX_WAIT_MILLISECONDS));
+	server.closeSubscriptions();
+	int messages = 0;
+	for (std::string line = listener.line(); !line.empty(); line = listener.line())
+	{
+		assertTrue(line != ":");
+		if (line == "event: message") ++messages;
+	}
+	assertEqual(2, messages);
+}
+
+
+void ServerTransportTest::testSubscriberMustAcknowledge()
+{
+	// The system closes the connection of a subscriber that acknowledges
+	// nothing, so that one whose network has vanished holds no thread. No
+	// peer in this process can stop acknowledging: the test looks at the
+	// option of the socket.
+#if POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_ANDROID
+	struct Case
+	{
+		std::chrono::milliseconds keepAlive;
+		int before;
+			/// The option as the host has set it, which is also its value
+			/// once the subscription has ended.
+		int during;
+	};
+	constexpr Case CASES[] = {
+		{20s, 0, 10000},
+		{50ms, 0, 1000},
+		{std::chrono::milliseconds::max(), 0, std::numeric_limits<int>::max()},
+		{20s, 3000, 3000}
+	};
+	for (const Case& expected: CASES)
+	{
+		Server server;
+		buildServer(server);
+		ServerTransport::Params params;
+		params.keepAlive = expected.keepAlive;
+		const ServerTransport transport(params);
+		std::atomic<int> during{-1};
+		std::atomic<int> after{-1};
+		Poco::Event looked;
+		Poco::Event ended;
+		Endpoint endpoint([&expected, &server, &transport, &during, &after, &looked, &ended](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+			{
+				if (expected.before != 0)
+				{
+					dynamic_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket().setOption(IPPROTO_TCP, TCP_USER_TIMEOUT, expected.before);
+				}
+				RequestContext context;
+				context.cancelled = [&request, &during, &looked]()
+				{
+					during = userTimeout(request);
+					looked.set();
+					return false;
+				};
+				transport.handle(server, request, response, context);
+				after = userTimeout(request);
+				ended.set();
+			});
+		const Listener listener(endpoint, Id(1), "{}");
+		assertTrue(looked.tryWait(MAX_WAIT_MILLISECONDS));
+		server.closeSubscriptions();
+		assertTrue(ended.tryWait(MAX_WAIT_MILLISECONDS));
+		assertEqual(expected.during, during.load());
+		assertEqual(expected.before, after.load());
+	}
+#endif
 }
 
 
@@ -1606,6 +2389,25 @@ void ServerTransportTest::testSubscriptionRefused()
 	assertEqual(std::string("notifications/subscriptions/acknowledged"), next.message()->getValue<std::string>("method"));
 	next.close();
 	assertTrue(waitForSubscriptions(server, 0));
+}
+
+
+void ServerTransportTest::testSubscriptionsSwitchedOff()
+{
+	// A transport with room for no subscription offers none and takes none.
+	Server server;
+	buildServer(server);
+	ServerTransport::Params params;
+	params.maxSubscriptions = 0;
+	Endpoint endpoint(server, params);
+	const Answer answer = endpoint.post(request(Id(1), "server/discover"), headersOf("server/discover"));
+	assertEqual(200, answer.status);
+	assertEqual(std::size_t(0), answer.message()->getObject("result")->getObject("capabilities")->getObject("tools")->size());
+
+	Listener listener(endpoint, Id(2), "{\"toolsListChanged\":true}");
+	assertEqual(404, static_cast<int>(listener.response().getStatus()));
+	assertEqual(static_cast<int>(ErrorCode::METHOD_NOT_FOUND), parse(listener.line())->getObject("error")->getValue<int>("code"));
+	assertEqual(std::size_t(0), server.subscriptionCount());
 }
 
 
@@ -1717,16 +2519,16 @@ void ServerTransportTest::testSubscriptionOfSlowClient()
 	const Release releaseAtExit(release);
 	Listener listener(endpoint, Id(1), "{\"toolsListChanged\":true}");
 	assertEqual(std::string("notifications/subscriptions/acknowledged"), listener.message()->getValue<std::string>("method"));
-	assertTrue(held.tryWait(10000));
+	assertTrue(held.tryWait(MAX_WAIT_MILLISECONDS));
 
 	// More changes than may wait: none of them waits for the subscription.
-	const int changes = 1200;
+	constexpr int CHANGES = 1200;
 	const Poco::Timestamp start;
-	for (int i = 0; i < changes; ++i)
+	for (int i = 0; i < CHANGES; ++i)
 	{
 		server.registerTool("tool-" + std::to_string(i), "", nullptr, echo);
 	}
-	assertTrue(start.elapsed() < 10 * Poco::Timestamp::resolution());
+	assertTrue(start.elapsed() < MAX_WAIT);
 	assertEqual(200, endpoint.post(request(Id(2), "tools/list"), headersOf("tools/list")).status);
 
 	// The subscription ends once its thread goes on: the client gets what
@@ -1735,9 +2537,9 @@ void ServerTransportTest::testSubscriptionOfSlowClient()
 	release.set();
 	assertTrue(waitForSubscriptions(server, 0));
 	int received = 0;
-	while (!listener.message().isNull()) ++received;
+	while (listener.message() != nullptr) ++received;
 	assertTrue(received > 0);
-	assertTrue(received < changes);
+	assertTrue(received < CHANGES);
 
 	// The log names the subscription that ended.
 	const std::vector<std::string> texts = pCollector->texts();
@@ -1759,8 +2561,7 @@ void ServerTransportTest::testKeepAliveRefused()
 {
 	// A stream of a subscription needs time between its comment lines.
 	ServerTransport::Params params;
-	const Poco::Timespan refused[] = {Poco::Timespan(), Poco::Timespan(-1, 0)};
-	for (const Poco::Timespan& keepAlive: refused)
+	for (const std::chrono::milliseconds keepAlive: {0ms, -1ms, std::chrono::milliseconds::min()})
 	{
 		params.keepAlive = keepAlive;
 		try
@@ -1814,14 +2615,14 @@ void ServerTransportTest::testClientLeavesDuringProgress()
 		try
 		{
 			context.progress(1);
-			if (left.tryWait(10000))
+			if (left.tryWait(MAX_WAIT_MILLISECONDS))
 			{
 				const Poco::Clock since;
 				double step = 1;
-				while (!context.isCancelled() && !since.isElapsed(10 * Poco::Clock::resolution()))
+				while (!context.isCancelled() && !since.isElapsed(MAX_WAIT))
 				{
 					context.progress(++step);
-					Poco::Thread::sleep(10);
+					Poco::Thread::sleep(POLL_MILLISECONDS);
 				}
 				cancelled = context.isCancelled();
 			}
@@ -1844,7 +2645,7 @@ void ServerTransportTest::testClientLeavesDuringProgress()
 		text << "Content-Length: " << body.size() << "\r\n\r\n" << body;
 		const std::string bytes = text.str();
 		Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()));
-		socket.setReceiveTimeout(Poco::Timespan(10, 0));
+		socket.setReceiveTimeout(MAX_WAIT);
 		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
 		Poco::Net::SocketStream stream(socket);
 		std::string line;
@@ -1854,10 +2655,137 @@ void ServerTransportTest::testClientLeavesDuringProgress()
 		assertTrue(line.compare(0, 6, "data: ") == 0);
 		socket.close();
 	}
-	assertTrue(ended.tryWait(10000));
+	assertTrue(ended.tryWait(MAX_WAIT_MILLISECONDS));
 	assertTrue(!threw);
 	assertTrue(cancelled);
 	assertEqual(200, endpoint.post(request(Id(2), "tools/list"), headersOf("tools/list")).status);
+}
+
+
+void ServerTransportTest::testFailedWriteCancelsOverTLS()
+{
+	// Over TLS a write that fails tells the handler that its client has gone.
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	Server server;
+	buildServer(server);
+	Poco::Event left;
+	Poco::Event ended;
+	std::atomic<bool> cancelledBefore{false};
+	std::atomic<bool> cancelled{false};
+	Tool steps;
+	steps.name = "steps";
+	steps.handler = [&left, &ended, &cancelledBefore, &cancelled](const Object::Ptr&, const RequestContext& context)
+	{
+		double step = 1;
+		context.progress(step);
+		cancelledBefore = context.isCancelled();
+		if (left.tryWait(MAX_WAIT_MILLISECONDS))
+		{
+			const Poco::Clock since;
+			while (!context.isCancelled() && !since.isElapsed(MAX_WAIT))
+			{
+				context.progress(++step);
+				Poco::Thread::yield();
+			}
+			cancelled = context.isCancelled();
+		}
+		ended.set();
+		return ToolResult();
+	};
+	server.registerTool(steps);
+	Endpoint endpoint(server, Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
+	{
+		const Release leaving(left);
+		const std::string bytes = bytesOf(workRequest(Id(1), std::string("token"), "{\"name\":\"steps\"}"), headersOf("tools/call", "steps"));
+		const Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
+		Poco::Net::SecureStreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()), pContext);
+		socket.setReceiveTimeout(MAX_WAIT);
+		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+		// The head of the event stream comes with the first notification.
+		char head = 0;
+		assertEqual(1, socket.receiveBytes(&head, 1));
+		socket.abort();
+	}
+	assertTrue(ended.tryWait(25000));
+	assertTrue(!cancelledBefore);
+	assertTrue(cancelled);
+#endif
+}
+
+
+void ServerTransportTest::testRepliesWhenLogChannelThrows()
+{
+	// Each of these requests makes the transport log, and gets its reply.
+	Server server;
+	buildServer(server);
+	ServerTransport::Params params;
+	params.maxMessageSize = 300;
+	params.loggerName = "ServerTransportTest.RepliesWhenLogChannelThrows";
+	const Poco::AutoPtr<ThrowingChannel> pChannel = new ThrowingChannel;
+	const LogTo logTo(Poco::Logger::get(params.loggerName), pChannel, Poco::Message::PRIO_DEBUG);
+	Endpoint endpoint(server, params);
+	const std::string list = request(Id(1), "tools/list");
+	assertEqual(405, endpoint.send(HTTPRequest::HTTP_GET, NameValueCollection(), "").status);
+	Answer answer = endpoint.post(list, headersOf("tools/call"));
+	assertEqual(400, answer.status);
+	assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), answer.code());
+	assertEqual(413, endpoint.postBytes(list + std::string(params.maxMessageSize, ' '), headersOf("tools/list")).status);
+
+	Endpoint decoding(server, params, true);
+	answer = decoding.post(list, headersOf("tools/list"));
+	assertEqual(500, answer.status);
+	assertEqual(static_cast<int>(ErrorCode::INTERNAL_ERROR), answer.code());
+	assertEqual(4, pChannel->refused());
+}
+
+
+void ServerTransportTest::testProgressWhenLogChannelThrows()
+{
+	// The transport logs that it cannot write to a client that has gone: the
+	// handler that reports its progress meanwhile goes on.
+	Server server;
+	buildServer(server);
+	ServerTransport::Params params;
+	params.loggerName = "ServerTransportTest.ProgressWhenLogChannelThrows";
+	const Poco::AutoPtr<ThrowingChannel> pChannel = new ThrowingChannel;
+	const LogTo logTo(Poco::Logger::get(params.loggerName), pChannel, Poco::Message::PRIO_DEBUG);
+	Poco::Event started;
+	Poco::Event ended;
+	std::atomic<bool> threw{false};
+	Tool steps;
+	steps.name = "steps";
+	steps.handler = [&pChannel, &started, &ended, &threw](const Object::Ptr&, const RequestContext& context)
+	{
+		started.set();
+		try
+		{
+			const Poco::Clock since;
+			double step = 0;
+			while (pChannel->refused() == 0 && !since.isElapsed(MAX_WAIT))
+			{
+				context.progress(++step);
+				Poco::Thread::yield();
+			}
+		}
+		catch (...)
+		{
+			threw = true;
+		}
+		ended.set();
+		return ToolResult();
+	};
+	server.registerTool(steps);
+	Endpoint endpoint(server, params);
+	{
+		const std::string bytes = bytesOf(workRequest(Id(1), std::string("token"), "{\"name\":\"steps\"}"), headersOf("tools/call", "steps"));
+		Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()));
+		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+		assertTrue(started.tryWait(MAX_WAIT_MILLISECONDS));
+		socket.close();
+	}
+	assertTrue(ended.tryWait(15000));
+	assertTrue(!threw);
+	assertTrue(pChannel->refused() > 0);
 }
 
 
@@ -1970,8 +2898,18 @@ void ServerTransportTest::testClientRoundTrip()
 	assertEqual(std::string("transport-server"), client.discover().serverInfo.name);
 	assertEqual(2u, static_cast<unsigned>(client.listTools().size()));
 	const Object::Ptr pArgs = parse("{\"message\":\"sunny\",\"region\":\" padded \",\"count\":7,\"nested\":{\"zone\":\"z\\u00fcrich\\nnorth\"}}");
-	const ToolResult result = client.callTool("m\xC3\xA9t\xC3\xA9o", pArgs);
-	assertEqual(std::string("sunny"), result.content()->getObject(0)->getValue<std::string>("text"));
+	ToolResult result = client.callTool("m\xC3\xA9t\xC3\xA9o", pArgs);
+	assertEqual(std::string("sunny"), result.content().getObject(0)->getValue<std::string>("text"));
+	// So are those of an object in the arguments that is held by value.
+	Object::Ptr pByValue = new Object(*pArgs);
+	pByValue->set("nested", *pArgs->getObject("nested"));
+	result = client.callTool("m\xC3\xA9t\xC3\xA9o", pByValue);
+	assertEqual(std::string("sunny"), result.content().getObject(0)->getValue<std::string>("text"));
+	Object::Ptr pParams = new Object;
+	pParams->set("name", "m\xC3\xA9t\xC3\xA9o");
+	pParams->set("arguments", *pArgs);
+	result = ToolResult::fromObject(client.call("tools/call", pParams));
+	assertEqual(std::string("sunny"), result.content().getObject(0)->getValue<std::string>("text"));
 	try
 	{
 		(void) client.call("logging/setLevel");
@@ -1991,44 +2929,6 @@ void ServerTransportTest::testConcurrentRequests()
 	server.registerTool("route", "", parse("{\"type\":\"object\",\"properties\":{\"region\":{\"type\":\"string\",\"x-mcp-header\":\"Region\"}}}"), echo);
 	Endpoint endpoint(server);
 	const std::string url = endpoint.url();
-
-	class Caller: public Poco::Runnable
-	{
-	public:
-		Caller(const std::string& url, int index, std::atomic<int>& failures):
-			_url(url),
-			_index(index),
-			_failures(failures)
-		{
-		}
-
-		void run() override
-		{
-			try
-			{
-				HTTPClient client{Poco::URI(_url)};
-				(void) client.listTools();
-				for (int i = 0; i < 20; ++i)
-				{
-					const std::string message = std::to_string(_index) + "-" + std::to_string(i);
-					Object::Ptr pArgs = new Object;
-					pArgs->set("message", message);
-					pArgs->set("region", "r" + std::to_string(_index));
-					const ToolResult result = client.callTool("route", pArgs);
-					if (result.content()->getObject(0)->getValue<std::string>("text") != message) ++_failures;
-				}
-			}
-			catch (const Poco::Exception&)
-			{
-				++_failures;
-			}
-		}
-
-	private:
-		std::string _url;
-		int _index;
-		std::atomic<int>& _failures;
-	};
 
 	// Tools are registered while the calls run, so that the locks of the
 	// server are exercised under TSan too.
@@ -2052,7 +2952,7 @@ void ServerTransportTest::testConcurrentRequests()
 		threads.push_back(std::make_unique<Poco::Thread>());
 		threads.back()->start(*callers.back());
 	}
-	for (auto& pThread: threads) pThread->join();
+	for (const auto& pThread: threads) pThread->join();
 	calling = false;
 	registrar.join();
 	assertEqual(0, failures.load());
@@ -2077,35 +2977,51 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testOrigin);
 	CppUnit_addTest(pSuite, ServerTransportTest, testContentType);
 	CppUnit_addTest(pSuite, ServerTransportTest, testAccept);
+	CppUnit_addTest(pSuite, ServerTransportTest, testAcceptOnSeveralLines);
 	CppUnit_addTest(pSuite, ServerTransportTest, testBodyLimit);
+	CppUnit_addTest(pSuite, ServerTransportTest, testLargestBodyLimit);
+	CppUnit_addTest(pSuite, ServerTransportTest, testValueLimit);
 	CppUnit_addTest(pSuite, ServerTransportTest, testMalformedBodies);
 	CppUnit_addTest(pSuite, ServerTransportTest, testNotifications);
 	CppUnit_addTest(pSuite, ServerTransportTest, testStandardHeaders);
 	CppUnit_addTest(pSuite, ServerTransportTest, testNameHeader);
 	CppUnit_addTest(pSuite, ServerTransportTest, testRepeatedHeaders);
 	CppUnit_addTest(pSuite, ServerTransportTest, testClientGoneCancels);
+	CppUnit_addTest(pSuite, ServerTransportTest, testStopCancels);
 	CppUnit_addTest(pSuite, ServerTransportTest, testBodyBrokeOff);
 	CppUnit_addTest(pSuite, ServerTransportTest, testBodyCannotBeRead);
 	CppUnit_addTest(pSuite, ServerTransportTest, testParamHeaders);
+	CppUnit_addTest(pSuite, ServerTransportTest, testParamWithoutHeaderForm);
+	CppUnit_addTest(pSuite, ServerTransportTest, testLongParamValues);
 	CppUnit_addTest(pSuite, ServerTransportTest, testEncodedWords);
 	CppUnit_addTest(pSuite, ServerTransportTest, testDecodedHeadersRefused);
 	CppUnit_addTest(pSuite, ServerTransportTest, testMismatchLogEscapesHeaderName);
 	CppUnit_addTest(pSuite, ServerTransportTest, testOtherRevisions);
 	CppUnit_addTest(pSuite, ServerTransportTest, testReplyStatus);
+	CppUnit_addTest(pSuite, ServerTransportTest, testErrorTexts);
 	CppUnit_addTest(pSuite, ServerTransportTest, testEventStream);
 	CppUnit_addTest(pSuite, ServerTransportTest, testEventStreamNotOpened);
 	CppUnit_addTest(pSuite, ServerTransportTest, testEventStreamCarriesErrors);
+	CppUnit_addTest(pSuite, ServerTransportTest, testReplyWithoutJSONForm);
+	CppUnit_addTest(pSuite, ServerTransportTest, testEventStreamReplyWithoutJSONForm);
+	CppUnit_addTest(pSuite, ServerTransportTest, testNotificationWithoutJSONForm);
 	CppUnit_addTest(pSuite, ServerTransportTest, testNotificationsOfTheHost);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscription);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionClosedByServer);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionKeepAlive);
+	CppUnit_addTest(pSuite, ServerTransportTest, testLongestKeepAlive);
+	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriberMustAcknowledge);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionRefused);
+	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionsSwitchedOff);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionOfFailingHost);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionOfSlowClient);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionEndsWhenLogChannelThrows);
 	CppUnit_addTest(pSuite, ServerTransportTest, testKeepAliveRefused);
 	CppUnit_addTest(pSuite, ServerTransportTest, testOtherListenErrorIsNot503);
 	CppUnit_addTest(pSuite, ServerTransportTest, testClientLeavesDuringProgress);
+	CppUnit_addTest(pSuite, ServerTransportTest, testFailedWriteCancelsOverTLS);
+	CppUnit_addTest(pSuite, ServerTransportTest, testRepliesWhenLogChannelThrows);
+	CppUnit_addTest(pSuite, ServerTransportTest, testProgressWhenLogChannelThrows);
 	CppUnit_addTest(pSuite, ServerTransportTest, testContext);
 	CppUnit_addTest(pSuite, ServerTransportTest, testBodyReadByHost);
 	CppUnit_addTest(pSuite, ServerTransportTest, testUnavailable);

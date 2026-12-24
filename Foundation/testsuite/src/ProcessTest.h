@@ -37,6 +37,7 @@ public:
 	void testIsRunning();
 	void testLaunchCloseHandles();
 	void testLaunchClosedHandlesStayTaken();
+	void testLaunchFromThreadSignals();
 	void testIsRunningAllowsForTermination();
 	void testIsRunningByPidAllowsForTermination();
 	void testWaitAfterIsRunning();
@@ -44,6 +45,9 @@ public:
 	void testSignalExitCode();
 	void testIsRunningByPidThenWaitOnHandle();
 	void testIsRunningAfterWait();
+	void testConcurrentWait();
+	void testWaitCollectedElsewhere();
+	void testWaitWithIgnoredChildSignal();
 	void testWaitAfterKill();
 	void testKillAfterExit();
 	void testKillAfterExitWithCodeStillActive();

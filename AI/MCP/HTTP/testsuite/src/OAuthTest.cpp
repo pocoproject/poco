@@ -27,20 +27,34 @@
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerRequestImpl.h"
 #include "Poco/Net/HTTPServerResponse.h"
+#include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
+#include "Poco/Net/HTTPSessionFactory.h"
+#include "Poco/Net/HTTPSessionInstantiator.h"
+#include "Poco/Net/IPAddress.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Net/ProxyConfig.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/StreamSocket.h"
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+#include "Poco/Net/Context.h"
+#include "Poco/Net/HTTPSClientSession.h"
+#endif
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/Base64Decoder.h"
 #include "Poco/Base64Encoder.h"
+#include "Poco/Bugcheck.h"
+#include "Poco/Clock.h"
+#include "Poco/DigestEngine.h"
 #include "Poco/Event.h"
 #include "Poco/Exception.h"
 #include "Poco/Mutex.h"
+#include "Poco/NumberFormatter.h"
 #include "Poco/SHA2Engine.h"
 #include "Poco/StreamCopier.h"
+#include "Poco/Thread.h"
 #include "Poco/ThreadPool.h"
 #include "Poco/Timespan.h"
 #include "Poco/Timestamp.h"
@@ -59,6 +73,11 @@
 #include <vector>
 
 
+#if POCO_OS == POCO_OS_LINUX
+#include "TestResolver_LINUX.cpp"
+#endif
+
+
 using Poco::AI::MCP::Server;
 using Poco::AI::MCP::ToolResult;
 using Poco::AI::MCP::HTTP::HTTPClient;
@@ -66,22 +85,33 @@ using Poco::AI::MCP::HTTP::OAuthClient;
 using Poco::AI::MCP::HTTP::OAuthException;
 using Poco::AI::MCP::HTTP::ServerTransport;
 using Poco::JSON::Object;
+using namespace std::chrono_literals;
 
 
 namespace
 {
 	const std::string REDIRECT("http://127.0.0.1:9/callback");
 	const std::string METADATA_URL("https://client.example.com/metadata.json");
+	constexpr long MAX_WAIT_MILLISECONDS = 10000;
+		/// The most a test waits for what comes soon if all is well.
+	constexpr long MAX_HOLD_MILLISECONDS = 30000;
+		/// The most the test host or a user waits for the test, which ends
+		/// that wait.
+	constexpr std::chrono::milliseconds SHORT_TIMEOUT{300};
+		/// The timeout of a request that has to end with it.
+	constexpr std::chrono::milliseconds MIXED_TIMEOUT{500};
+		/// The timeout when some requests have to end with it and others are
+		/// served in that time.
 
 
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
 	}
 
 
-	std::string base64URL(const std::string& bytes)
+	[[nodiscard]] std::string base64URL(const std::string& bytes)
 	{
 		std::ostringstream stream;
 		Poco::Base64Encoder encoder(stream, Poco::BASE64_URL_ENCODING | Poco::BASE64_NO_PADDING);
@@ -91,7 +121,7 @@ namespace
 	}
 
 
-	std::string challengeOf(const std::string& verifier)
+	[[nodiscard]] std::string challengeOf(const std::string& verifier)
 	{
 		Poco::SHA2Engine256 engine;
 		engine.update(verifier);
@@ -101,6 +131,42 @@ namespace
 
 
 	using Fields = std::map<std::string, std::string>;
+
+
+	[[nodiscard]] std::string credentials(const std::string& authorization)
+		/// The client id and the secret of a Basic Authorization header, with
+		/// a colon between them; empty for another header.
+	{
+		const std::string scheme("Basic ");
+		if (!authorization.starts_with(scheme)) return std::string();
+		std::istringstream encoded(authorization.substr(scheme.size()));
+		Poco::Base64Decoder decoder(encoded);
+		std::string decoded;
+		Poco::StreamCopier::copyToString(decoder, decoded);
+		return decoded;
+	}
+
+
+	[[nodiscard]] std::string authMethodOf(const Fields& tokenRequest)
+		/// How a token request names its client, in the words of the metadata
+		/// of an authorization server.
+	{
+		if (!tokenRequest.at("authorization").empty()) return "client_secret_basic";
+		return tokenRequest.contains("client_secret") ? "client_secret_post" : "none";
+	}
+
+
+	[[nodiscard]] bool includes(const std::string& scopes, const std::string& wanted)
+		/// Returns true if a scope string has all the scopes of another.
+	{
+		std::istringstream stream(wanted);
+		std::string scope;
+		while (stream >> scope)
+		{
+			if ((" " + scopes + " ").find(" " + scope + " ") == std::string::npos) return false;
+		}
+		return true;
+	}
 
 
 	struct Settings
@@ -116,6 +182,9 @@ namespace
 		std::vector<std::string> resourceMetadataPaths = {"/.well-known/oauth-protected-resource/mcp"};
 		std::string resource;
 			/// The resource of the resource metadata; the endpoint when empty.
+		std::map<std::string, std::string> resources;
+			/// The resource by the path of the resource metadata, in place of
+			/// that one.
 		std::string issuerOfMetadata;
 			/// The issuer the server metadata names; the issuer when empty.
 		std::string authorizationServer;
@@ -130,10 +199,30 @@ namespace
 		bool registration = true;
 		bool registersClientId = true;
 			/// The answer of the registration has the client id; an empty one otherwise.
+		int registrationStatus = 0;
+			/// The status with which the server refuses every registration;
+			/// zero when it takes them.
+		int scopedRegistrationStatus = 0;
+			/// The same for a registration that names scopes.
+		std::string registrableScopes;
+			/// The scopes a registration may name, separated by spaces; the
+			/// server refuses one with another scope. Any when empty.
+		bool anyPort = false;
+			/// The authorization server also takes the redirect URI of a
+			/// client with another port than the client registered.
+		bool registeredScopesOnly = false;
+			/// The authorization server grants a client only the scopes it
+			/// has registered.
 		std::string registeredSecret;
 		std::string registeredAuthMethod;
 		std::string authMethods;
-			/// token_endpoint_auth_methods_supported, as a JSON array.
+			/// token_endpoint_auth_methods_supported, as a JSON array. The
+			/// token endpoint refuses a client that names itself in another
+			/// way than one of these, or than registeredAuthMethod; it takes
+			/// any when empty.
+		bool needsClientIdField = false;
+			/// The token endpoint refuses a request whose body does not name
+			/// the client, also if the Authorization header does.
 		std::string challengeScope = "read";
 		std::string scopesSupported;
 			/// scopes_supported of the resource, as a JSON array.
@@ -144,6 +233,8 @@ namespace
 			/// server answers 403 otherwise.
 		bool forbidden = false;
 			/// The server answers 403 without naming a scope.
+		bool anonymous = false;
+			/// The MCP endpoint also serves requests without a token.
 		bool advertisesIssuer = false;
 		std::string issuerInResponse = "none";
 			/// none, right or wrong.
@@ -154,6 +245,14 @@ namespace
 		std::string redirectTo;
 		int expiresIn = -1;
 		bool refreshTokens = false;
+		bool offlineAccessOnly = false;
+			/// The user gets a refresh token only for the offline_access
+			/// scope together with prompt=consent, as from an OpenID
+			/// provider.
+		bool remembersConsent = false;
+			/// The authorization server asks the user what they grant a
+			/// client the first time, and with prompt=consent; otherwise it
+			/// grants the client the same again.
 		bool refreshFails = false;
 		std::string grantedScope;
 			/// The scope of every token, whatever was asked for; the scope
@@ -167,15 +266,20 @@ namespace
 		int tokenStatus = 0;
 			/// The status of the answer of the token endpoint when it is
 			/// out of order; zero when it works.
+		std::string tokenAnswer = "{\"error\":\"temporarily_unavailable\"}";
+			/// The body of that answer.
 		bool refusesRefreshed = false;
 			/// The MCP endpoint takes no token that a refresh issued.
 		std::string expiresInText;
 			/// The expires_in of a token answer, as JSON text.
 		bool trickles = false;
 			/// Metadata answers come one byte every 100 ms after their status line.
+		int delay = 0;
+			/// How long every answer takes that is not one of the MCP
+			/// endpoint, in milliseconds.
 		std::map<std::string, int> metadataStatus;
-			/// The status of GET answers by path, with an empty object, in place
-			/// of the metadata or a 404.
+			/// The status of GET answers by path, or by path and query, with an
+			/// empty object, in place of the metadata or a 404.
 		std::string tokenType = "Bearer";
 		bool issuesAccessToken = true;
 			/// The answer of the token endpoint names an access token.
@@ -184,11 +288,16 @@ namespace
 		int refreshStatus = 400;
 		std::string refreshError = "invalid_grant";
 			/// How the token endpoint refuses a refresh token that fails.
+		std::string unknownClientError = "invalid_client";
+			/// How it refuses a client id it does not know.
 		bool namesResource = true;
 			/// The resource metadata names its resource.
 		bool cutsMetadata = false;
 			/// The metadata comes whole, and shorter than its Content-Length
 			/// says.
+		bool keepsConnection = false;
+			/// The host leaves it to the client to end the connection after
+			/// the metadata.
 	};
 
 
@@ -199,105 +308,45 @@ namespace
 		/// the browser, with authorize().
 	{
 	public:
-		AuthorizationHost()
-		{
-			server.registerTool("echo", "Echo.", nullptr, [](const Object::Ptr& pArgs)
-			{
-				ToolResult result;
-				result.addText(pArgs->optValue<std::string>("message", ""));
-				return result;
-			});
-			Poco::Net::ServerSocket socket(Poco::Net::SocketAddress("127.0.0.1", 0));
-			_port = socket.address().port();
-			Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams;
-			pParams->setAutoDecodeHeaders(false);
-			_pServer = std::make_unique<Poco::Net::HTTPServer>(new Factory(*this), _threadPool, socket, pParams);
-			_pServer->start();
-		}
+		AuthorizationHost();
 
-		~AuthorizationHost()
-		{
-			_released.set();
-			_pServer->stopAll(true);
-			// The threads of the server outlive it: no handler may use the
-			// members of the host after they are gone.
-			_threadPool.joinAll();
-		}
+		AuthorizationHost(const AuthorizationHost&) = delete;
+		AuthorizationHost(AuthorizationHost&&) = delete;
+		AuthorizationHost& operator = (const AuthorizationHost&) = delete;
+		AuthorizationHost& operator = (AuthorizationHost&&) = delete;
 
-		std::string base() const
-		{
-			return "http://127.0.0.1:" + std::to_string(_port);
-		}
+		~AuthorizationHost();
 
-		std::string endpoint() const
-		{
-			return base() + "/mcp";
-		}
+		[[nodiscard]] std::string base() const;
 
-		std::string issuer() const
-		{
-			return base() + settings.issuerPath;
-		}
+		[[nodiscard]] std::string endpoint() const;
 
-		std::string authorize(const std::string& authorizationURL)
+		[[nodiscard]] std::string issuer() const;
+
+		[[nodiscard]] std::string authorize(const std::string& authorizationURL);
 			/// What a browser brings back from the authorization server: the
 			/// redirect URI with the code, or what the settings ask for.
-		{
-			Poco::FastMutex::ScopedLock lock(mutex);
-			const Poco::URI uri(authorizationURL);
-			Fields request;
-			for (const auto& parameter: uri.getQueryParameters()) request[parameter.first] = parameter.second;
-			authorizations.push_back(request);
-			const std::string code = "code-" + std::to_string(authorizations.size());
-			_codes[code] = request;
+			/// Throws a TimeoutException, as a handler that waits in vain, if
+			/// the server does not know the client id, or if the client did
+			/// not register the redirect URI: it does not send the browser
+			/// back then (RFC 6749, section 4.1.2.1).
 
-			Poco::URI redirect(settings.redirectTo.empty() ? request["redirect_uri"] : settings.redirectTo);
-			if (settings.redirectError.empty())
-			{
-				if (!settings.noCode) redirect.addQueryParameter("code", code);
-			}
-			else
-			{
-				redirect.addQueryParameter("error", settings.redirectError);
-				redirect.addQueryParameter("error_description", "refused by the test");
-			}
-			if (!settings.noState) redirect.addQueryParameter("state", settings.wrongState ? "another" : request["state"]);
-			if (settings.issuerInResponse == "right") redirect.addQueryParameter("iss", issuer());
-			else if (settings.issuerInResponse == "wrong") redirect.addQueryParameter("iss", issuer() + "/");
-			return redirect.toString();
-		}
-
-		void set(const std::function<void (Settings&)>& change)
+		void set(const std::function<void (Settings&)>& change);
 			/// Changes the settings, which the threads of the server read.
-		{
-			Poco::FastMutex::ScopedLock lock(mutex);
-			change(settings);
-		}
 
-		void revoke(const std::string& token)
+		void revoke(const std::string& token);
 			/// Has the MCP endpoint take a token no more.
-		{
-			Poco::FastMutex::ScopedLock lock(mutex);
-			_revoked.insert(token);
-		}
 
-		void forgetClient(const std::string& clientId)
-			/// Has the token endpoint know a client no more.
-		{
-			Poco::FastMutex::ScopedLock lock(mutex);
-			_forgotten.insert(clientId);
-		}
+		void addClient(const std::string& clientId);
+			/// Has the authorization server know a client that somebody
+			/// registered beforehand.
 
-		OAuthClient::AuthorizationHandler handler()
-		{
-			return [this](const std::string& url) { return authorize(url); };
-		}
+		void forgetClient(const std::string& clientId);
+			/// Has the authorization server know a client no more.
 
-		std::shared_ptr<OAuthClient> oauth(OAuthClient::Params params = OAuthClient::Params())
-		{
-			if (params.redirectURI.empty()) params.redirectURI = REDIRECT;
-			return std::make_shared<OAuthClient>(Poco::URI(endpoint()), params, handler());
-		}
+		[[nodiscard]] OAuthClient::AuthorizationHandler handler();
+
+		[[nodiscard]] std::shared_ptr<OAuthClient> oauth(OAuthClient::Params params = OAuthClient::Params());
 
 		Settings settings;
 		Server server;
@@ -311,15 +360,21 @@ namespace
 			/// The tokens of the requests to the MCP endpoint; empty for a
 			/// request without one.
 		std::vector<std::string> fetched;
-			/// The paths of the GET requests, in their order.
+			/// The paths of the GET requests as they were sent, with their
+			/// queries, in their order.
 		std::vector<std::string> authorizationHeaders;
 			/// The Authorization headers of requests not to the MCP endpoint;
 			/// empty for a request without one.
 		int registrations = 0;
-		std::string registrationRequest;
+		std::vector<std::string> registrationRequests;
+			/// The bodies of the registration requests, in their order; also
+			/// of those the server refused.
 		std::function<void ()> onRegister;
 			/// Called while a client waits for the answer to its
 			/// registration; set before the requests begin.
+		std::function<void ()> onToken;
+			/// Called while a client waits for the answer of the token
+			/// endpoint; set before the requests begin.
 		std::function<void ()> onRefuse;
 			/// Called for every request the MCP endpoint refuses; set before
 			/// the requests begin.
@@ -328,15 +383,10 @@ namespace
 		class Handler: public Poco::Net::HTTPRequestHandler
 		{
 		public:
-			explicit Handler(AuthorizationHost& host):
-				_host(host)
-			{
-			}
+			Handler() = delete;
+			explicit Handler(AuthorizationHost& host);
 
-			void handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override
-			{
-				_host.handle(request, response);
-			}
+			void handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override;
 
 		private:
 			AuthorizationHost& _host;
@@ -345,276 +395,552 @@ namespace
 		class Factory: public Poco::Net::HTTPRequestHandlerFactory
 		{
 		public:
-			explicit Factory(AuthorizationHost& host):
-				_host(host)
-			{
-			}
+			Factory() = delete;
+			explicit Factory(AuthorizationHost& host);
 
-			Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override
-			{
-				return new Handler(_host);
-			}
+			[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override;
 
 		private:
 			AuthorizationHost& _host;
 		};
 
-		static void send(Poco::Net::HTTPServerResponse& response, int status, const std::string& json)
-		{
-			response.setStatus(static_cast<Poco::Net::HTTPResponse::HTTPStatus>(status));
-			response.setContentType("application/json");
-			response.sendBuffer(json.data(), json.size());
-		}
+		static void send(Poco::Net::HTTPServerResponse& response, int status, const std::string& json);
 
-		void trickle(Poco::Net::HTTPServerRequest& request, const std::string& json)
+		void trickle(Poco::Net::HTTPServerRequest& request, const std::string& json);
 			/// Sends the status line, then the rest one byte every 100 ms, less
 			/// than a read of the client waits, until done or the host stops.
-		{
-			Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
-			const std::string statusLine("HTTP/1.1 200 OK\r\n");
-			const std::string rest = "Content-Type: application/json\r\nContent-Length: " + std::to_string(json.size()) + "\r\n\r\n" + json;
-			try
-			{
-				(void) socket.sendBytes(statusLine.data(), static_cast<int>(statusLine.size()));
-				for (const char c: rest)
-				{
-					if (_released.tryWait(100) || socket.sendBytes(&c, 1) != 1) return;
-				}
-			}
-			catch (const Poco::Exception&)
-			{
-				// The client has closed the connection.
-			}
-		}
 
-		std::string resourceMetadata() const
-		{
-			std::string json = "{\"authorization_servers\":[\"" + (settings.authorizationServer.empty() ? issuer() : settings.authorizationServer) + "\"]";
-			if (settings.namesResource) json += ",\"resource\":\"" + (settings.resource.empty() ? endpoint() : settings.resource) + "\"";
-			if (!settings.scopesSupported.empty()) json += ",\"scopes_supported\":" + settings.scopesSupported;
-			return json + "}";
-		}
+		[[nodiscard]] std::string resourceMetadata(const std::string& path) const;
+			/// The resource metadata at a path. Called with mutex locked.
 
-		std::string serverMetadata() const
-		{
-			std::string json = "{\"issuer\":\"" + (settings.issuerOfMetadata.empty() ? issuer() : settings.issuerOfMetadata) + "\"";
-			json += ",\"authorization_endpoint\":\"" + (settings.authorizationEndpoint.empty() ? base() + "/authorize" : settings.authorizationEndpoint) + "\"";
-			json += ",\"token_endpoint\":\"" + (settings.tokenEndpoint.empty() ? base() + "/token" : settings.tokenEndpoint) + "\"";
-			if (settings.registration) json += ",\"registration_endpoint\":\"" + (settings.registrationEndpoint.empty() ? base() + "/register" : settings.registrationEndpoint) + "\"";
-			if (!settings.challengeMethods.empty()) json += ",\"code_challenge_methods_supported\":" + settings.challengeMethods;
-			if (settings.clientMetadataDocuments) json += ",\"client_id_metadata_document_supported\":true";
-			if (settings.advertisesIssuer) json += ",\"authorization_response_iss_parameter_supported\":true";
-			if (!settings.authMethods.empty()) json += ",\"token_endpoint_auth_methods_supported\":" + settings.authMethods;
-			if (!settings.serverScopes.empty()) json += ",\"scopes_supported\":" + settings.serverScopes;
-			return json + "}";
-		}
+		[[nodiscard]] std::string serverMetadata() const;
 
-		void handle(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
-		{
-			const std::string path = Poco::URI(request.getURI()).getPath();
-			if (path != "/mcp")
-			{
-				Poco::FastMutex::ScopedLock lock(mutex);
-				authorizationHeaders.push_back(request.get("Authorization", ""));
-			}
-			if (request.getMethod() == "GET")
-			{
-				std::string json;
-				bool trickles = false;
-				bool cut = false;
-				int status = 0;
-				{
-					Poco::FastMutex::ScopedLock lock(mutex);
-					trickles = settings.trickles;
-					cut = settings.cutsMetadata;
-					if (settings.metadataStatus.contains(path)) status = settings.metadataStatus.at(path);
-					fetched.push_back(path);
-					for (const std::string& served: settings.resourceMetadataPaths)
-					{
-						if (path == served) json = resourceMetadata();
-					}
-					for (const std::string& served: settings.metadataPaths)
-					{
-						if (path == served) json = serverMetadata();
-					}
-				}
-				if (trickles) trickle(request, json);
-				else if (status != 0) send(response, status, "{}");
-				else if (json.empty()) send(response, 404, "{}");
-				else if (cut)
-				{
-					// All of the document, and the connection closed before
-					// the length the answer promised.
-					response.setContentType("application/json");
-					response.setContentLength(static_cast<std::streamsize>(json.size() + 16));
-					std::ostream& out = response.send();
-					out << json;
-					out.flush();
-				}
-				else send(response, 200, json);
-			}
-			else if (path == "/register") registerClient(request, response);
-			else if (path == "/token") issueToken(request, response);
-			else if (path == "/mcp") serve(request, response);
-			else send(response, 404, "{}");
-		}
+		void handle(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response);
 
-		void registerClient(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
-		{
-			std::string body;
-			Poco::StreamCopier::copyToString(request.stream(), body);
-			if (onRegister) onRegister();
-			std::string json;
-			{
-				Poco::FastMutex::ScopedLock lock(mutex);
-				registrationRequest = body;
-				const std::string clientId = "dynamic-" + std::to_string(++registrations);
-				json = "{\"client_id\":\"" + (settings.registersClientId ? clientId : std::string()) + "\"";
-				if (!settings.registeredSecret.empty()) json += ",\"client_secret\":\"" + settings.registeredSecret + "\"";
-				if (!settings.registeredAuthMethod.empty()) json += ",\"token_endpoint_auth_method\":\"" + settings.registeredAuthMethod + "\"";
-				json += "}";
-			}
-			send(response, 201, json);
-		}
+		void registerClient(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response);
 
-		void issueToken(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
-		{
-			Poco::Net::HTMLForm form(request, request.stream());
-			Fields fields;
-			for (const auto& field: form) fields[field.first] = field.second;
-			fields["authorization"] = request.get("Authorization", "");
+		void issueToken(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response);
 
-			Poco::FastMutex::ScopedLock lock(mutex);
-			tokenRequests.push_back(fields);
-			if (settings.tokenStatus != 0)
-			{
-				send(response, settings.tokenStatus, "{\"error\":\"temporarily_unavailable\"}");
-				return;
-			}
-			if (_forgotten.count(fields["client_id"]) > 0)
-			{
-				send(response, 401, "{\"error\":\"invalid_client\"}");
-				return;
-			}
-			std::string scope;
-			if (fields["grant_type"] == "authorization_code")
-			{
-				const auto it = _codes.find(fields["code"]);
-				// The code is traded once, by the one that has the verifier
-				// of its challenge.
-				if (it == _codes.end() || challengeOf(fields["code_verifier"]) != it->second["code_challenge"] || fields["redirect_uri"] != it->second["redirect_uri"])
-				{
-					send(response, 400, "{\"error\":\"invalid_grant\",\"error_description\":\"the code is not good\"}");
-					return;
-				}
-				scope = it->second["scope"];
-				_codes.erase(it);
-			}
-			else if (fields["grant_type"] == "refresh_token")
-			{
-				const auto it = _refreshTokens.find(fields["refresh_token"]);
-				if (settings.refreshFails || it == _refreshTokens.end())
-				{
-					send(response, settings.refreshStatus, "{\"error\":\"" + settings.refreshError + "\"}");
-					return;
-				}
-				scope = it->second;
-			}
-			else
-			{
-				send(response, 400, "{\"error\":\"unsupported_grant_type\"}");
-				return;
-			}
-			if (!settings.grantedScope.empty()) scope = settings.grantedScope;
-			const std::string token = "token-" + std::to_string(++_issued);
-			_tokens[token] = scope;
-			std::string json = "{\"token_type\":\"" + settings.tokenType + "\"";
-			if (settings.issuesAccessToken) json += ",\"access_token\":\"" + token + "\"";
-			if (!scope.empty()) json += ",\"scope\":\"" + scope + "\"";
-			if (settings.expiresIn >= 0) json += ",\"expires_in\":" + std::to_string(settings.expiresIn);
-			if (!settings.expiresInText.empty()) json += ",\"expires_in\":" + settings.expiresInText;
-			if (settings.refusesRefreshed && fields["grant_type"] == "refresh_token") _revoked.insert(token);
-			if (settings.refreshTokens)
-			{
-				const std::string refreshToken = "refresh-" + std::to_string(_issued);
-				_refreshTokens[refreshToken] = scope;
-				json += ",\"refresh_token\":\"" + refreshToken + "\"";
-			}
-			send(response, 200, json + "}");
-		}
+		void serve(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response);
 
-		void serve(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
-		{
-			const std::string authorization = request.get("Authorization", "");
-			const std::string bearer = authorization.compare(0, 7, "Bearer ") == 0 ? authorization.substr(7) : std::string();
-			int status = 0;
-			std::string challenge;
-			std::string firstChallenge;
-			{
-				Poco::FastMutex::ScopedLock lock(mutex);
-				firstChallenge = settings.firstChallenge;
-				bearers.push_back(bearer);
-				const auto it = _tokens.find(bearer);
-				const std::string metadata = settings.namesMetadata ? "resource_metadata=\"" + base() + settings.resourceMetadataPaths.front() + "\"" : std::string();
-				if (it == _tokens.end() || _revoked.contains(bearer) || settings.refusesEveryToken)
-				{
-					status = 401;
-					challenge = "Bearer " + metadata;
-					if (!settings.challengeScope.empty()) challenge += std::string(metadata.empty() ? "" : ", ") + "scope=\"" + settings.challengeScope + "\"";
-					if (!settings.challenge.empty())
-					{
-						challenge = settings.challenge;
-						const std::string::size_type at = challenge.find("%BASE%");
-						if (at != std::string::npos) challenge.replace(at, 6, base());
-					}
-				}
-				else if (settings.forbidden)
-				{
-					status = 403;
-				}
-				else if (!settings.requiredScope.empty() && (" " + it->second + " ").find(" " + settings.requiredScope + " ") == std::string::npos)
-				{
-					status = 403;
-					challenge = "Bearer error=\"insufficient_scope\", error_description=\"the token lacks a scope\", scope=\"" + settings.requiredScope + "\", " + metadata;
-				}
-			}
-			if (status != 0)
-			{
-				// The request is refused before its body is read.
-				std::string body;
-				Poco::StreamCopier::copyToString(request.stream(), body);
-				if (!firstChallenge.empty()) response.add("WWW-Authenticate", firstChallenge);
-				if (!challenge.empty()) response.add("WWW-Authenticate", challenge);
-				send(response, status, "{}");
-				if (onRefuse) onRefuse();
-				return;
-			}
-			_transport.handle(server, request, response);
-		}
+		[[nodiscard]] bool knows(const std::string& clientId) const;
+			/// Returns true if the authorization server knows a client id.
+			/// Called with mutex locked.
+
+		[[nodiscard]] bool sendsBack(const std::string& clientId, const std::string& redirectURI) const;
+			/// Returns true if the authorization server sends the browser to
+			/// the redirect URI for a client. Called with mutex locked.
 
 		Poco::UInt16 _port = 0;
 		Poco::Event _released{Poco::Event::EVENT_MANUALRESET};
 		std::set<std::string> _revoked;
-		std::set<std::string> _forgotten;
 		Poco::ThreadPool _threadPool;
 		std::unique_ptr<Poco::Net::HTTPServer> _pServer;
 		ServerTransport _transport;
+		std::map<std::string, Fields> _clients;
+			/// The scopes, the secret and the redirect URI of each registered
+			/// client, and what the user granted it.
 		std::map<std::string, Fields> _codes;
 		std::map<std::string, std::string> _tokens;
-		std::map<std::string, std::string> _refreshTokens;
+		std::map<std::string, Fields> _refreshTokens;
+			/// The client id, the scope and the resource of each refresh token.
 		int _issued = 0;
 	};
 
 
-	std::string echo(HTTPClient& client, const std::string& message)
+	AuthorizationHost::AuthorizationHost()
 	{
-		Object::Ptr pArgs = new Object;
-		pArgs->set("message", message);
-		return client.callTool("echo", pArgs).content()->getObject(0)->getValue<std::string>("text");
+		server.registerTool("echo", "Echo.", nullptr, [](const Object::Ptr& pArgs)
+		{
+			ToolResult result;
+			result.addText(pArgs->optValue<std::string>("message", ""));
+			return result;
+		});
+		Poco::Net::ServerSocket socket(Poco::Net::SocketAddress("127.0.0.1", 0));
+		_port = socket.address().port();
+		Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams;
+		pParams->setAutoDecodeHeaders(false);
+		_pServer = std::make_unique<Poco::Net::HTTPServer>(new Factory(*this), _threadPool, socket, pParams);
+		_pServer->start();
 	}
 
 
-	bool refused(AuthorizationHost& host, const OAuthClient::Params& params = OAuthClient::Params())
+	AuthorizationHost::~AuthorizationHost()
+	{
+		_released.set();
+		_pServer->stopAll(true);
+		// The threads of the server outlive it: no handler may use the
+		// members of the host after they are gone.
+		_threadPool.joinAll();
+	}
+
+
+	std::string AuthorizationHost::base() const
+	{
+		return "http://127.0.0.1:" + std::to_string(_port);
+	}
+
+
+	std::string AuthorizationHost::endpoint() const
+	{
+		return base() + "/mcp";
+	}
+
+
+	std::string AuthorizationHost::issuer() const
+	{
+		return base() + settings.issuerPath;
+	}
+
+
+	std::string AuthorizationHost::authorize(const std::string& authorizationURL)
+	{
+		Poco::FastMutex::ScopedLock lock(mutex);
+		const Poco::URI uri(authorizationURL);
+		Fields request;
+		for (const auto& parameter: uri.getQueryParameters()) request[parameter.first] = parameter.second;
+		authorizations.push_back(request);
+		if (!sendsBack(request["client_id"], request["redirect_uri"])) throw Poco::TimeoutException("The browser did not come back");
+		if (settings.remembersConsent)
+		{
+			Fields& client = _clients[request["client_id"]];
+			if (!client.contains("granted") || request["prompt"] == "consent") client["granted"] = request["scope"];
+			request["scope"] = client["granted"];
+		}
+		const std::string code = "code-" + std::to_string(authorizations.size());
+		_codes[code] = request;
+
+		Poco::URI redirect(settings.redirectTo.empty() ? request["redirect_uri"] : settings.redirectTo);
+		std::string error = settings.redirectError;
+		if (settings.registeredScopesOnly && !includes(_clients[request["client_id"]]["scope"], request["scope"])) error = "invalid_scope";
+		// Not every OpenID provider goes without a nonce.
+		if (includes(request["scope"], "openid") && request["nonce"].empty()) error = "invalid_request";
+		if (error.empty())
+		{
+			if (!settings.noCode) redirect.addQueryParameter("code", code);
+		}
+		else
+		{
+			redirect.addQueryParameter("error", error);
+			redirect.addQueryParameter("error_description", "refused by the test");
+		}
+		if (!settings.noState) redirect.addQueryParameter("state", settings.wrongState ? "another" : request["state"]);
+		if (settings.issuerInResponse == "right") redirect.addQueryParameter("iss", issuer());
+		else if (settings.issuerInResponse == "wrong") redirect.addQueryParameter("iss", issuer() + "/");
+		return redirect.toString();
+	}
+
+
+	void AuthorizationHost::set(const std::function<void (Settings&)>& change)
+	{
+		Poco::FastMutex::ScopedLock lock(mutex);
+		change(settings);
+	}
+
+
+	void AuthorizationHost::revoke(const std::string& token)
+	{
+		Poco::FastMutex::ScopedLock lock(mutex);
+		_revoked.insert(token);
+	}
+
+
+	void AuthorizationHost::addClient(const std::string& clientId)
+	{
+		Poco::FastMutex::ScopedLock lock(mutex);
+		_clients[clientId] = Fields();
+	}
+
+
+	void AuthorizationHost::forgetClient(const std::string& clientId)
+	{
+		Poco::FastMutex::ScopedLock lock(mutex);
+		_clients.erase(clientId);
+	}
+
+
+	OAuthClient::AuthorizationHandler AuthorizationHost::handler()
+	{
+		return [this](const std::string& url) { return authorize(url); };
+	}
+
+
+	std::shared_ptr<OAuthClient> AuthorizationHost::oauth(OAuthClient::Params params)
+	{
+		if (params.redirectURI.empty()) params.redirectURI = REDIRECT;
+		return std::make_shared<OAuthClient>(Poco::URI(endpoint()), params, handler());
+	}
+
+
+	AuthorizationHost::Handler::Handler(AuthorizationHost& host):
+		_host(host)
+	{
+	}
+
+
+	void AuthorizationHost::Handler::handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		_host.handle(request, response);
+	}
+
+
+	AuthorizationHost::Factory::Factory(AuthorizationHost& host):
+		_host(host)
+	{
+	}
+
+
+	Poco::Net::HTTPRequestHandler* AuthorizationHost::Factory::createRequestHandler(const Poco::Net::HTTPServerRequest&)
+	{
+		return new Handler(_host);
+	}
+
+
+	void AuthorizationHost::send(Poco::Net::HTTPServerResponse& response, int status, const std::string& json)
+	{
+		response.setStatus(static_cast<Poco::Net::HTTPResponse::HTTPStatus>(status));
+		response.setContentType("application/json");
+		response.sendBuffer(json.data(), json.size());
+	}
+
+
+	void AuthorizationHost::trickle(Poco::Net::HTTPServerRequest& request, const std::string& json)
+	{
+		Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
+		const std::string statusLine("HTTP/1.1 200 OK\r\n");
+		const std::string rest = "Content-Type: application/json\r\nContent-Length: " + std::to_string(json.size()) + "\r\n\r\n" + json;
+		try
+		{
+			(void) socket.sendBytes(statusLine.data(), static_cast<int>(statusLine.size()));
+			for (const char c: rest)
+			{
+				if (_released.tryWait(100) || socket.sendBytes(&c, 1) != 1) return;
+			}
+		}
+		catch (const Poco::Exception&)
+		{
+			// The client has closed the connection.
+		}
+	}
+
+
+	std::string AuthorizationHost::resourceMetadata(const std::string& path) const
+	{
+		std::string resource = settings.resource.empty() ? endpoint() : settings.resource;
+		if (settings.resources.contains(path)) resource = settings.resources.at(path);
+		std::string json = "{\"authorization_servers\":[\"" + (settings.authorizationServer.empty() ? issuer() : settings.authorizationServer) + "\"]";
+		if (settings.namesResource) json += ",\"resource\":\"" + resource + "\"";
+		if (!settings.scopesSupported.empty()) json += ",\"scopes_supported\":" + settings.scopesSupported;
+		return json + "}";
+	}
+
+
+	std::string AuthorizationHost::serverMetadata() const
+	{
+		std::string json = "{\"issuer\":\"" + (settings.issuerOfMetadata.empty() ? issuer() : settings.issuerOfMetadata) + "\"";
+		json += ",\"authorization_endpoint\":\"" + (settings.authorizationEndpoint.empty() ? base() + "/authorize" : settings.authorizationEndpoint) + "\"";
+		json += ",\"token_endpoint\":\"" + (settings.tokenEndpoint.empty() ? base() + "/token" : settings.tokenEndpoint) + "\"";
+		if (settings.registration) json += ",\"registration_endpoint\":\"" + (settings.registrationEndpoint.empty() ? base() + "/register" : settings.registrationEndpoint) + "\"";
+		if (!settings.challengeMethods.empty()) json += ",\"code_challenge_methods_supported\":" + settings.challengeMethods;
+		if (settings.clientMetadataDocuments) json += ",\"client_id_metadata_document_supported\":true";
+		if (settings.advertisesIssuer) json += ",\"authorization_response_iss_parameter_supported\":true";
+		if (!settings.authMethods.empty()) json += ",\"token_endpoint_auth_methods_supported\":" + settings.authMethods;
+		if (!settings.serverScopes.empty()) json += ",\"scopes_supported\":" + settings.serverScopes;
+		return json + "}";
+	}
+
+
+	void AuthorizationHost::handle(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		const std::string path = Poco::URI(request.getURI()).getRawPath();
+		if (path != "/mcp")
+		{
+			int delay = 0;
+			{
+				Poco::FastMutex::ScopedLock lock(mutex);
+				authorizationHeaders.push_back(request.get("Authorization", ""));
+				delay = settings.delay;
+			}
+			if (delay > 0) (void) _released.tryWait(delay);
+		}
+		if (request.getMethod() == "GET")
+		{
+			std::string json;
+			bool trickles = false;
+			bool cut = false;
+			int status = 0;
+			bool keeps = false;
+			{
+				Poco::FastMutex::ScopedLock lock(mutex);
+				keeps = settings.keepsConnection;
+				trickles = settings.trickles;
+				cut = settings.cutsMetadata;
+				for (const std::string& served: {path, request.getURI()})
+				{
+					if (settings.metadataStatus.contains(served)) status = settings.metadataStatus.at(served);
+				}
+				fetched.push_back(request.getURI());
+				for (const std::string& served: settings.resourceMetadataPaths)
+				{
+					if (path == served || request.getURI() == served) json = resourceMetadata(served);
+				}
+				for (const std::string& served: settings.metadataPaths)
+				{
+					if (path == served) json = serverMetadata();
+				}
+			}
+			if (trickles) trickle(request, json);
+			else if (status != 0) send(response, status, "{}");
+			else if (json.empty()) send(response, 404, "{}");
+			else if (cut || keeps)
+			{
+				// All of the document, and then the connection closed
+				// before the length the answer promised, or not at all.
+				response.setContentType("application/json");
+				response.setContentLength(static_cast<std::streamsize>(json.size() + (cut ? 16 : 0)));
+				std::ostream& out = response.send();
+				out << json;
+				out.flush();
+				if (keeps) (void) _released.tryWait(MAX_HOLD_MILLISECONDS);
+			}
+			else send(response, 200, json);
+		}
+		else if (path == "/register") registerClient(request, response);
+		else if (path == "/token") issueToken(request, response);
+		else if (path == "/mcp") serve(request, response);
+		else send(response, 404, "{}");
+	}
+
+
+	void AuthorizationHost::registerClient(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		std::string body;
+		Poco::StreamCopier::copyToString(request.stream(), body);
+		if (onRegister) onRegister();
+		const Object::Ptr pClient = parse(body);
+		const std::string scope = pClient->optValue<std::string>("scope", "");
+		int refusal = 0;
+		{
+			Poco::FastMutex::ScopedLock lock(mutex);
+			registrationRequests.push_back(body);
+			refusal = settings.registrationStatus;
+			if (refusal == 0 && !scope.empty()) refusal = settings.scopedRegistrationStatus;
+			if (!settings.registrableScopes.empty() && !includes(settings.registrableScopes, scope)) refusal = 400;
+		}
+		// OpenID Connect Registration, section 2, has a server check this.
+		const std::string redirectURI = pClient->getArray("redirect_uris")->getElement<std::string>(0);
+		const Poco::URI redirect(redirectURI);
+		if ((pClient->getValue<std::string>("application_type") == "native") != (redirect.getScheme() == "http")) refusal = 400;
+		if (refusal != 0)
+		{
+			send(response, refusal, "{\"error\":\"invalid_client_metadata\"}");
+			return;
+		}
+		std::string json;
+		{
+			Poco::FastMutex::ScopedLock lock(mutex);
+			const std::string clientId = "dynamic-" + std::to_string(++registrations);
+			// A client that is to name itself with a secret gets one.
+			std::string secret = settings.registeredSecret;
+			const std::string method = settings.registeredAuthMethod.empty() ? pClient->getValue<std::string>("token_endpoint_auth_method") : settings.registeredAuthMethod;
+			if (secret.empty() && method != "none") secret = "secret-of-" + clientId;
+			_clients[clientId] = Fields{{"scope", scope}, {"client_secret", secret}, {"redirect_uri", redirectURI}};
+			json = "{\"client_id\":\"" + (settings.registersClientId ? clientId : std::string()) + "\"";
+			if (!secret.empty()) json += ",\"client_secret\":\"" + secret + "\"";
+			if (!settings.registeredAuthMethod.empty()) json += ",\"token_endpoint_auth_method\":\"" + settings.registeredAuthMethod + "\"";
+			json += "}";
+		}
+		send(response, 201, json);
+	}
+
+
+	void AuthorizationHost::issueToken(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		Poco::Net::HTMLForm form(request, request.stream());
+		Fields fields;
+		for (const auto& field: form) fields[field.first] = field.second;
+		fields["authorization"] = request.get("Authorization", "");
+		if (onToken) onToken();
+
+		Poco::FastMutex::ScopedLock lock(mutex);
+		tokenRequests.push_back(fields);
+		if (settings.tokenStatus != 0)
+		{
+			send(response, settings.tokenStatus, settings.tokenAnswer);
+			return;
+		}
+		if (settings.needsClientIdField && !fields.contains("client_id"))
+		{
+			send(response, 401, "{\"error\":\"unauthorized_client\"}");
+			return;
+		}
+		const std::string method = authMethodOf(fields);
+		const std::string authenticated = credentials(fields["authorization"]);
+		const std::string client = authenticated.empty() ? fields["client_id"] : authenticated.substr(0, authenticated.find(':'));
+		const std::string secret = authenticated.empty() ? fields["client_secret"] : authenticated.substr(authenticated.find(':') + 1);
+		if (!knows(client) || secret != _clients[client]["client_secret"])
+		{
+			send(response, 401, "{\"error\":\"" + settings.unknownClientError + "\"}");
+			return;
+		}
+		if (!settings.authMethods.empty() && method != settings.registeredAuthMethod && settings.authMethods.find('"' + method + '"') == std::string::npos)
+		{
+			send(response, 403, "{\"error\":\"unauthorized_client\"}");
+			return;
+		}
+		std::string scope;
+		bool offlineAccess = true;
+		if (fields["grant_type"] == "authorization_code")
+		{
+			const auto it = _codes.find(fields["code"]);
+			// The code is traded once, by the one that has the verifier
+			// of its challenge.
+			if (it == _codes.end() || client != it->second["client_id"] || challengeOf(fields["code_verifier"]) != it->second["code_challenge"] || fields["redirect_uri"] != it->second["redirect_uri"])
+			{
+				send(response, 400, "{\"error\":\"invalid_grant\",\"error_description\":\"the code is not good\"}");
+				return;
+			}
+			scope = it->second["scope"];
+			offlineAccess = includes(scope, "offline_access") && it->second["prompt"] == "consent";
+			_codes.erase(it);
+		}
+		else if (fields["grant_type"] == "refresh_token")
+		{
+			const auto it = _refreshTokens.find(fields["refresh_token"]);
+			// It is good for the client it was issued to (RFC 6749,
+			// section 6).
+			if (settings.refreshFails || it == _refreshTokens.end() || client != it->second["client_id"])
+			{
+				send(response, settings.refreshStatus, "{\"error\":\"" + settings.refreshError + "\"}");
+				return;
+			}
+			// And for its resource (RFC 8707, section 2.2).
+			if (fields["resource"] != it->second["resource"])
+			{
+				send(response, 400, "{\"error\":\"invalid_target\"}");
+				return;
+			}
+			scope = it->second["scope"];
+		}
+		else
+		{
+			send(response, 400, "{\"error\":\"unsupported_grant_type\"}");
+			return;
+		}
+		if (!settings.grantedScope.empty()) scope = settings.grantedScope;
+		const std::string token = "token-" + std::to_string(++_issued);
+		_tokens[token] = scope;
+		std::string json = "{\"token_type\":\"" + settings.tokenType + "\"";
+		if (settings.issuesAccessToken) json += ",\"access_token\":\"" + token + "\"";
+		if (!scope.empty()) json += ",\"scope\":\"" + scope + "\"";
+		if (settings.expiresIn >= 0) json += ",\"expires_in\":" + std::to_string(settings.expiresIn);
+		if (!settings.expiresInText.empty()) json += ",\"expires_in\":" + settings.expiresInText;
+		if (settings.refusesRefreshed && fields["grant_type"] == "refresh_token") _revoked.insert(token);
+		if (settings.refreshTokens && (offlineAccess || !settings.offlineAccessOnly))
+		{
+			const std::string refreshToken = "refresh-" + std::to_string(_issued);
+			_refreshTokens[refreshToken] = Fields{{"client_id", client}, {"scope", scope}, {"resource", fields["resource"]}};
+			json += ",\"refresh_token\":\"" + refreshToken + "\"";
+		}
+		send(response, 200, json + "}");
+	}
+
+
+	void AuthorizationHost::serve(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		const std::string authorization = request.get("Authorization", "");
+		const std::string bearer = authorization.compare(0, 7, "Bearer ") == 0 ? authorization.substr(7) : std::string();
+		int status = 0;
+		std::string challenge;
+		std::string firstChallenge;
+		{
+			Poco::FastMutex::ScopedLock lock(mutex);
+			firstChallenge = settings.firstChallenge;
+			bearers.push_back(bearer);
+			const auto it = _tokens.find(bearer);
+			const bool anonymous = settings.anonymous && bearer.empty();
+			const std::string metadata = settings.namesMetadata ? "resource_metadata=\"" + base() + settings.resourceMetadataPaths.front() + "\"" : std::string();
+			if (!anonymous && (it == _tokens.end() || _revoked.contains(bearer) || settings.refusesEveryToken))
+			{
+				status = 401;
+				challenge = "Bearer " + metadata;
+				if (!settings.challengeScope.empty()) challenge += std::string(metadata.empty() ? "" : ", ") + "scope=\"" + settings.challengeScope + "\"";
+				if (!settings.challenge.empty())
+				{
+					challenge = settings.challenge;
+					const std::string::size_type at = challenge.find("%BASE%");
+					if (at != std::string::npos) challenge.replace(at, 6, base());
+				}
+			}
+			else if (settings.forbidden)
+			{
+				status = 403;
+			}
+			else if (!anonymous && !includes(it->second, settings.requiredScope))
+			{
+				status = 403;
+				challenge = "Bearer error=\"insufficient_scope\", error_description=\"the token lacks a scope\", scope=\"" + settings.requiredScope + "\", " + metadata;
+			}
+		}
+		if (status != 0)
+		{
+			// The request is refused before its body is read.
+			std::string body;
+			Poco::StreamCopier::copyToString(request.stream(), body);
+			if (!firstChallenge.empty()) response.add("WWW-Authenticate", firstChallenge);
+			if (!challenge.empty()) response.add("WWW-Authenticate", challenge);
+			send(response, status, "{}");
+			if (onRefuse) onRefuse();
+			return;
+		}
+		_transport.handle(server, request, response);
+	}
+
+
+	bool AuthorizationHost::knows(const std::string& clientId) const
+	{
+		return _clients.contains(clientId) || (settings.clientMetadataDocuments && clientId == METADATA_URL);
+	}
+
+
+	bool AuthorizationHost::sendsBack(const std::string& clientId, const std::string& redirectURI) const
+	{
+		if (!knows(clientId)) return false;
+		const auto it = _clients.find(clientId);
+		// Of a client that somebody registered beforehand it is not known.
+		if (it == _clients.end() || !it->second.contains("redirect_uri")) return true;
+		const std::string registered = it->second.at("redirect_uri");
+		if (!settings.anyPort) return registered == redirectURI;
+		Poco::URI moved(registered);
+		moved.setPort(Poco::URI(redirectURI).getPort());
+		return moved.toString() == redirectURI;
+	}
+
+
+	[[nodiscard]] std::string echo(HTTPClient& client, const std::string& message)
+	{
+		Object::Ptr pArgs = new Object;
+		pArgs->set("message", message);
+		return client.callTool("echo", pArgs).content().getObject(0)->getValue<std::string>("text");
+	}
+
+
+	[[nodiscard]] bool served(HTTPClient& client)
+		/// Returns true if the server serves a request of the client, and
+		/// false if it ends with an exception.
+	{
+		try
+		{
+			return client.listTools().size() == 1;
+		}
+		catch (const Poco::Exception&)
+		{
+			return false;
+		}
+	}
+
+
+	[[nodiscard]] bool refused(AuthorizationHost& host, const OAuthClient::Params& params = OAuthClient::Params())
 		/// Returns true if a request of a client ends with the exception of
 		/// an authorization that failed.
 	{
@@ -632,19 +958,54 @@ namespace
 	}
 
 
+	void expire(OAuthClient& client)
+		/// Has the access token of a client expire.
+	{
+		OAuthClient::Tokens tokens = client.tokens();
+		tokens.expiring = true;
+		tokens.expires = Poco::Timestamp() - Poco::Timespan(1, 0);
+		client.setTokens(tokens);
+	}
+
+
+	[[nodiscard]] std::shared_ptr<OAuthClient> expiredClient(AuthorizationHost& host, const OAuthClient::Params& params = OAuthClient::Params())
+		/// A client that is signed in and has a refresh token, and whose
+		/// access token has expired.
+	{
+		host.set([](Settings& settings) { settings.refreshTokens = true; });
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		expire(*pOAuth);
+		return pOAuth;
+	}
+
+
+	[[nodiscard]] std::shared_ptr<OAuthClient> laterClient(AuthorizationHost& host, const OAuthClient& client, const OAuthClient::Params& params = OAuthClient::Params())
+		/// The client of a later run, with what the application has kept of
+		/// another one.
+	{
+		const std::shared_ptr<OAuthClient> pLater = host.oauth(params);
+		pLater->setTokens(client.tokens());
+		pLater->setRegisteredClient(client.registeredClient());
+		return pLater;
+	}
+
+
 	const std::string REMOTE_ENDPOINT("https://mcp.example.com/mcp");
 
 	const std::vector<std::string> LOCAL_HOSTS = {
 		"localhost.", "LOCALHOST.", "foo.localhost", "127.1", "127.0.1", "2130706433", "0x7f000001", "0177.0.0.1",
 		"127.0.0.2", "0.0.0.0", "0", "00", "0x0", "0.0", "0.0.0", "0.1.2.3", "[0:0:0:0:0:0:0:1]", "[::ffff:127.0.0.1]",
-		"[::ffff:7f00:1]", "[::]", "[::ffff:0.0.0.0]", "[::127.0.0.1]"
+		"[::ffff:7f00:1]", "[::]", "[::ffff:0.0.0.0]", "[::127.0.0.1]", "[::ffff:0:127.0.0.1]", "[::ffff:0:0.0.0.0]",
+		"[64:ff9b::127.0.0.1]", "[64:ff9b::]", "[2002:7f00:1::]", "[2002:7fff:ffff:1::c000:201]", "[2002::1]"
 	};
 		/// Hosts of URLs that lead to the client's own machine.
 
 	const std::vector<std::string> PRIVATE_HOSTS = {
 		"10.0.0.1", "172.16.0.1", "172.31.255.254", "192.168.1.1", "100.64.0.1", "100.127.255.254", "169.254.169.254",
 		"[fd00::1]", "[fc00::1]", "[fe80::1]", "[fec0::1]", "[::ffff:10.0.0.1]", "[::ffff:a9fe:a9fe]", "012.0.0.1",
-		"167772161", "0xa9fea9fe"
+		"167772161", "0xa9fea9fe", "198.18.0.1", "198.19.255.254", "[::ffff:0:10.0.0.1]", "[64:ff9b::192.168.1.1]",
+		"[64:ff9b::a9fe:a9fe]", "[2002:a00:1::1]", "[2002:c612:1:ffff::c000:201]", "[64:ff9b:1::1]", "[64:ff9b:1:ffff::c000:201]"
 	};
 		/// Hosts of URLs that lead to a private network.
 
@@ -690,6 +1051,250 @@ namespace
 		}
 		return !hosts.empty();
 	}
+
+
+	class DefaultSessions
+		/// Makes the sessions for https URLs of the clients without a session
+		/// factory, as long as it exists. The sessions record the address
+		/// they are to connect to, and speak http with the test host.
+	{
+	public:
+		DefaultSessions() = delete;
+		POCO_NODISCARD_CTOR explicit DefaultSessions(const AuthorizationHost& host);
+		~DefaultSessions();
+			/// Leaves the default session factory without a proxy.
+
+		DefaultSessions(const DefaultSessions&) = delete;
+		DefaultSessions(DefaultSessions&&) = delete;
+		DefaultSessions& operator = (const DefaultSessions&) = delete;
+		DefaultSessions& operator = (DefaultSessions&&) = delete;
+
+		[[nodiscard]] std::unique_ptr<Poco::Net::HTTPClientSession> create(const Poco::URI& uri, const Poco::Net::ProxyConfig& proxyConfig);
+
+		std::vector<std::string> targets;
+			/// The addresses, in the order of the connections.
+		std::vector<Poco::Timespan> timeouts;
+			/// The timeouts of the sessions, in the same order.
+		int lookups = 0;
+			/// How many of the sessions looked their host up by themselves.
+		std::function<void (Poco::Net::HTTPClientSession&)> onCreate;
+			/// Called with each session, before the client gets it.
+
+	private:
+		class Session: public Poco::Net::HTTPClientSession
+		{
+		public:
+			Session() = delete;
+			Session(const Poco::URI& uri, DefaultSessions& sessions);
+
+		protected:
+			void connect(const Poco::Net::SocketAddress& address) override;
+
+		private:
+			DefaultSessions& _sessions;
+		};
+
+		class Instantiator: public Poco::Net::HTTPSessionInstantiator
+		{
+		public:
+			Instantiator() = delete;
+			explicit Instantiator(DefaultSessions& sessions);
+
+			[[nodiscard]] Poco::Net::HTTPClientSession* createClientSession(const Poco::URI& uri) override;
+
+		private:
+			DefaultSessions& _sessions;
+		};
+
+		const Poco::Net::SocketAddress _host;
+	};
+
+
+	DefaultSessions::DefaultSessions(const AuthorizationHost& host):
+		_host("127.0.0.1", Poco::URI(host.base()).getPort())
+	{
+		Poco::Net::HTTPSessionFactory::defaultFactory().registerProtocol("https", new Instantiator(*this));
+	}
+
+
+	DefaultSessions::~DefaultSessions()
+	{
+		Poco::Net::HTTPSessionFactory::defaultFactory().setProxyConfig(Poco::Net::ProxyConfig());
+		Poco::Net::HTTPSessionFactory::defaultFactory().unregisterProtocol("https");
+	}
+
+
+	std::unique_ptr<Poco::Net::HTTPClientSession> DefaultSessions::create(const Poco::URI& uri, const Poco::Net::ProxyConfig& proxyConfig)
+	{
+		std::unique_ptr<Poco::Net::HTTPClientSession> pSession = std::make_unique<Session>(uri, *this);
+		pSession->setProxyConfig(proxyConfig);
+		if (onCreate) onCreate(*pSession);
+		return pSession;
+	}
+
+
+	DefaultSessions::Session::Session(const Poco::URI& uri, DefaultSessions& sessions):
+		Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort()),
+		_sessions(sessions)
+	{
+	}
+
+
+	void DefaultSessions::Session::connect(const Poco::Net::SocketAddress& address)
+	{
+		_sessions.targets.push_back(address.toString());
+		_sessions.timeouts.push_back(getTimeout());
+		if (getProxyHost().empty() && !getResolvedAddress().has_value()) ++_sessions.lookups;
+		Poco::Net::HTTPClientSession::connect(_sessions._host);
+	}
+
+
+	DefaultSessions::Instantiator::Instantiator(DefaultSessions& sessions):
+		_sessions(sessions)
+	{
+	}
+
+
+	Poco::Net::HTTPClientSession* DefaultSessions::Instantiator::createClientSession(const Poco::URI& uri)
+	{
+		return _sessions.create(uri, getProxyConfig()).release();
+	}
+
+
+	void nameHosts(AuthorizationHost& host, const std::string& resource, const std::string& authorizationServer)
+		/// Has the test host name itself by other URLs: the MCP server as the
+		/// resource, and the authorization server as that one.
+	{
+		host.set([&resource, &authorizationServer](Settings& settings)
+		{
+			settings.resource = resource;
+			settings.authorizationServer = authorizationServer;
+			settings.issuerOfMetadata = authorizationServer;
+			settings.authorizationEndpoint = authorizationServer + "/authorize";
+			settings.tokenEndpoint = authorizationServer + "/token";
+			settings.registrationEndpoint = authorizationServer + "/register";
+		});
+	}
+
+
+	// The time that a session has for a step of its own; the requests have
+	// less.
+	const Poco::Timespan OWN_TIME(3, 0);
+
+
+	class SlowSession: public Poco::Net::HTTPClientSession
+		/// A session that takes time for more than the exchange with the
+		/// host, or in another way.
+	{
+	public:
+		enum class Step
+		{
+			NONE,   /// It is like any other.
+			LOOKUP, /// It finds the host when the time of the request is over.
+			TUNNEL, /// It has another socket when it is connected, as in a tunnel through a proxy.
+			ANSWER, /// Its socket waits for the answer for less time than the request has.
+			END     /// It waits for the host when it ends, as over TLS.
+		};
+
+		SlowSession() = delete;
+		SlowSession(const Poco::URI& uri, Step step, std::string* pSent = nullptr);
+			/// Creates a session that adds what it sends to a text, if any.
+		~SlowSession() override;
+
+		SlowSession(const SlowSession&) = delete;
+		SlowSession(SlowSession&&) = delete;
+		SlowSession& operator = (const SlowSession&) = delete;
+		SlowSession& operator = (SlowSession&&) = delete;
+
+	protected:
+		void connect(const Poco::Net::SocketAddress& address) override;
+		[[nodiscard]] int get() override;
+		int write(const char* buffer, std::streamsize length) override;
+
+	private:
+		const Step _step;
+		std::string* const _pSent;
+	};
+
+
+	SlowSession::SlowSession(const Poco::URI& uri, Step step, std::string* pSent):
+		Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort()),
+		_step(step),
+		_pSent(pSent)
+	{
+	}
+
+
+	SlowSession::~SlowSession()
+	{
+		try
+		{
+			// For as long as the connection stands, or a time of its own.
+			if (_step == Step::END) (void) socket().poll(OWN_TIME, Poco::Net::Socket::SELECT_READ);
+		}
+		catch (const Poco::IOException&)
+		{
+			// On Windows an abort ends the wait with an exception.
+		}
+		catch (...)
+		{
+			poco_unexpected();
+		}
+	}
+
+
+	void SlowSession::connect(const Poco::Net::SocketAddress& address)
+	{
+		if (_step == Step::LOOKUP) Poco::Thread::sleep(static_cast<long>(2*getTimeout().totalMilliseconds()));
+		Poco::Net::HTTPClientSession::connect(address);
+		if (_step == Step::TUNNEL)
+		{
+			Poco::Net::StreamSocket tunnel(address);
+			tunnel.setReceiveTimeout(getTimeout());
+			attachSocket(tunnel);
+		}
+	}
+
+
+	int SlowSession::get()
+	{
+		if (_step == Step::ANSWER) socket().setReceiveTimeout(getTimeout().totalMicroseconds()/2);
+		return Poco::Net::HTTPClientSession::get();
+	}
+
+
+	int SlowSession::write(const char* buffer, std::streamsize length)
+	{
+		if (_pSent != nullptr) _pSent->append(buffer, static_cast<std::size_t>(length));
+		return Poco::Net::HTTPClientSession::write(buffer, length);
+	}
+
+
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	class PatientSession: public Poco::Net::HTTPSClientSession
+		/// A session that gives the TLS handshake a time of its own.
+	{
+	public:
+		PatientSession() = delete;
+		explicit PatientSession(const Poco::URI& uri);
+
+	protected:
+		void connect(const Poco::Net::SocketAddress& address) override;
+	};
+
+
+	PatientSession::PatientSession(const Poco::URI& uri):
+		Poco::Net::HTTPSClientSession(uri.getHost(), uri.getPort(), new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE))
+	{
+	}
+
+
+	void PatientSession::connect(const Poco::Net::SocketAddress& address)
+	{
+		setTimeout(OWN_TIME);
+		Poco::Net::HTTPSClientSession::connect(address);
+	}
+#endif
 }
 
 
@@ -716,7 +1321,7 @@ void OAuthTest::testAuthorizationCodeFlow()
 
 	Poco::FastMutex::ScopedLock lock(host.mutex);
 	assertEqual(1, host.registrations);
-	const Object::Ptr pRegistration = parse(host.registrationRequest);
+	const Object::Ptr pRegistration = parse(host.registrationRequests.back());
 	assertEqual(REDIRECT, pRegistration->getArray("redirect_uris")->getElement<std::string>(0));
 	assertEqual(std::string("native"), pRegistration->getValue<std::string>("application_type"));
 	assertEqual(std::string("POCO MCP Client"), pRegistration->getValue<std::string>("client_name"));
@@ -848,6 +1453,260 @@ void OAuthTest::testServerMetadataDiscovery()
 }
 
 
+void OAuthTest::testIssuerEndingInSlash()
+{
+	// The slashes at the end of an issuer are left out of the URLs of its
+	// metadata, but not of its name.
+	const std::string endings[] = {"/", "//"};
+	for (const std::string& slashes: endings)
+	{
+		AuthorizationHost host;
+		host.set([&slashes](Settings& settings)
+		{
+			settings.issuerPath = "/tenant" + slashes;
+			settings.metadataPaths = {"/tenant/.well-known/openid-configuration"};
+		});
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		assertEqual(host.base() + "/tenant" + slashes, pOAuth->tokens().issuer);
+		{
+			Poco::FastMutex::ScopedLock lock(host.mutex);
+			assertEqual(std::size_t(4), host.fetched.size());
+			assertEqual(std::string("/.well-known/oauth-authorization-server/tenant"), host.fetched[1]);
+			assertEqual(std::string("/.well-known/openid-configuration/tenant"), host.fetched[2]);
+			assertEqual(std::string("/tenant/.well-known/openid-configuration"), host.fetched[3]);
+		}
+
+		// Metadata of the issuer without the slash is that of another one.
+		host.set([&host](Settings& settings) { settings.issuerOfMetadata = host.base() + "/tenant"; });
+		assertTrue(refused(host));
+	}
+
+	AuthorizationHost root;
+	root.set([](Settings& settings) { settings.issuerPath = "/"; });
+	assertFalse(refused(root));
+}
+
+
+void OAuthTest::testEscapesInMetadataURLs()
+{
+	// The path of the endpoint, and that of the issuer, go into the
+	// well-known URLs as they are written.
+	const std::string paths[] = {"/a%2Fb/mcp", "/a%3Ab", "/a%25b", "/a%2541", "/a%20b"};
+	for (const std::string& path: paths)
+	{
+		AuthorizationHost host;
+		const std::string endpoint = host.base() + path;
+		host.set([&endpoint, &path](Settings& settings)
+		{
+			settings.resource = endpoint;
+			settings.resourceMetadataPaths = {"/.well-known/oauth-protected-resource" + path};
+			settings.issuerPath = path;
+			settings.metadataPaths = {path + "/.well-known/openid-configuration"};
+		});
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		OAuthClient oauth(Poco::URI(endpoint), params, host.handler());
+		oauth.authorize(401, "Bearer scope=\"read\"");
+		assertEqual(std::string("token-1"), oauth.accessToken());
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(4), host.fetched.size());
+		assertEqual("/.well-known/oauth-protected-resource" + path, host.fetched[0]);
+		assertEqual("/.well-known/oauth-authorization-server" + path, host.fetched[1]);
+		assertEqual("/.well-known/openid-configuration" + path, host.fetched[2]);
+		assertEqual(path + "/.well-known/openid-configuration", host.fetched[3]);
+	}
+}
+
+
+void OAuthTest::testQueryInMetadataURLs()
+{
+	// The query of the endpoint goes into its well-known URL (RFC 9728,
+	// section 3.1). A server that has no metadata there is asked without the
+	// query, and then without the path.
+	const std::string wellKnown("/.well-known/oauth-protected-resource");
+	struct Case
+	{
+		std::string endpoint;
+		std::vector<std::string> fetched;
+	};
+	const Case cases[] = {
+		{"/mcp?tenant=a%2Fb", {wellKnown + "/mcp?tenant=a%2Fb"}},
+		{"/mcp?tenant=1", {wellKnown + "/mcp?tenant=1", wellKnown + "/mcp"}},
+		{"/mcp?tenant=1", {wellKnown + "/mcp?tenant=1", wellKnown + "/mcp", wellKnown}},
+		{"/?tenant=1", {wellKnown + "?tenant=1"}},
+		{"?tenant=1", {wellKnown + "?tenant=1", wellKnown}},
+		{"", {wellKnown}}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		const std::string endpoint = host.base() + testCase.endpoint;
+		host.set([&testCase, &endpoint](Settings& settings)
+		{
+			settings.resource = endpoint;
+			settings.resourceMetadataPaths = {testCase.fetched.back()};
+			for (const std::string& path: testCase.fetched) settings.metadataStatus[path] = 404;
+			settings.metadataStatus.erase(testCase.fetched.back());
+		});
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		OAuthClient oauth(Poco::URI(endpoint), params, host.handler());
+		oauth.authorize(401, "Bearer scope=\"read\"");
+		assertEqual(std::string("token-1"), oauth.accessToken());
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(testCase.fetched.size() + 1, host.fetched.size());
+		assertTrue(std::equal(testCase.fetched.begin(), testCase.fetched.end(), host.fetched.begin()));
+		assertEqual(endpoint, host.authorizations[0]["resource"]);
+	}
+}
+
+
+void OAuthTest::testResourceCoversEndpoint()
+{
+	// The resource of the metadata is the endpoint, or one it lies under by
+	// whole segments of its path. "%2F" is part of a segment, other escapes
+	// say what the character says. A query is part of the name: the endpoint
+	// has every parameter of it, and may have more.
+	struct Case
+	{
+		std::string endpoint;
+		std::string resource;
+		bool taken;
+	};
+	const Case cases[] = {
+		{"/a/b", "/a", true},
+		{"/a/b", "/a/", true},
+		{"/a", "/a/", true},
+		{"", "/", true},
+		{"/a%2Fb/c", "/a%2fb", true},
+		{"/~a%3Ab", "/%7Ea:b", true},
+		{"/a?tenant=1", "/a", true},
+		{"/a/b?tenant=1", "/a?tenant=1", true},
+		{"/a?key=secret&tenant=1", "/a?tenant=1", true},
+		{"/a?team=O'Brien", "/a?team=O%27Brien", true},
+		{"/a?team=%zz", "/a?team=%zz", true},
+		{"/a?key=50%off", "/a", true},
+		{"/a?key=50%off", "/a?key=50%25off", true},
+		{"/a?key=50%off&tenant=1", "/a?tenant=1", true},
+		{"/ab", "/a", false},
+		{"/a", "/a/b", false},
+		{"/a%2Fb", "/a", false},
+		{"/a/b/c", "/a%2Fb", false},
+		{"/a", "/a?tenant=1", false},
+		{"/a?tenant=1", "/a?tenant=2", false},
+		{"/a?tenant=1", "/a?tenant=1&team=2", false},
+		{"/a?tenant=1", "/a?tenant=%zz", false}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		host.set([&host, &testCase](Settings& settings) { settings.resource = host.base() + testCase.resource; });
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		OAuthClient oauth(Poco::URI(host.base() + testCase.endpoint), params, host.handler());
+		bool taken = true;
+		try
+		{
+			oauth.authorize(401, "Bearer resource_metadata=\"" + host.base() + "/.well-known/oauth-protected-resource/mcp\"");
+		}
+		catch (const OAuthException&)
+		{
+			taken = false;
+		}
+		if (taken != testCase.taken) fail("the endpoint " + testCase.endpoint + " and the resource " + testCase.resource);
+	}
+}
+
+
+void OAuthTest::testMetadataUnavailable()
+{
+	// The URL that gave the metadata is out of order for a while: the metadata
+	// at the next one may be for another resource, for which the refresh token
+	// is not good.
+	const std::string wellKnown("/.well-known/oauth-protected-resource/mcp");
+	const std::string challenge("Bearer scope=\"read\"");
+	for (const int status: {408, 429, 500, 502, 503, 504})
+	{
+		AuthorizationHost host;
+		host.set([&wellKnown](Settings& settings)
+		{
+			settings.refreshTokens = true;
+			settings.resourceMetadataPaths = {wellKnown};
+		});
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		OAuthClient oauth(Poco::URI(host.endpoint() + "?tenant=1"), params, host.handler());
+		oauth.authorize(401, challenge);
+		host.set([&wellKnown, status](Settings& settings) { settings.metadataStatus[wellKnown + "?tenant=1"] = status; });
+		std::string failure;
+		try
+		{
+			oauth.authorize(401, challenge, "token-1");
+		}
+		catch (const OAuthException& exc)
+		{
+			failure = exc.displayText();
+		}
+		assertTrue(failure.find("HTTP " + std::to_string(status)) != std::string::npos);
+		assertEqual(std::string("refresh-1"), oauth.tokens().refreshToken);
+		{
+			Poco::FastMutex::ScopedLock lock(host.mutex);
+			assertEqual(std::size_t(1), host.tokenRequests.size());
+		}
+		host.set([](Settings& settings) { settings.metadataStatus.clear(); });
+		oauth.authorize(401, challenge, "token-1");
+		assertEqual(std::string("token-2"), oauth.accessToken());
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(1), host.authorizations.size());
+	}
+}
+
+
+void OAuthTest::testMetadataBehindGateway()
+{
+	// A gateway may answer 503 for every URL it does not know: the client goes
+	// on to the URL that has the metadata, for a sign-in and for a refresh.
+	const std::string wellKnown("/.well-known/oauth-protected-resource");
+	const std::string challenge("Bearer scope=\"read\"");
+	AuthorizationHost host;
+	host.set([&wellKnown](Settings& settings)
+	{
+		settings.refreshTokens = true;
+		settings.resourceMetadataPaths = {wellKnown};
+		settings.metadataStatus[wellKnown + "/mcp"] = 503;
+	});
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	OAuthClient oauth(Poco::URI(host.endpoint()), params, host.handler());
+	oauth.authorize(401, challenge);
+	assertEqual(std::string("token-1"), oauth.accessToken());
+	oauth.authorize(401, challenge, "token-1");
+	assertEqual(std::string("token-2"), oauth.accessToken());
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(1), host.authorizations.size());
+	}
+
+	// The gateway comes to know the other URL, and later knows it no more: a
+	// client without a refresh token has none to lose.
+	host.set([&wellKnown](Settings& settings)
+	{
+		settings.refreshTokens = false;
+		settings.resourceMetadataPaths = {wellKnown, wellKnown + "/mcp"};
+		settings.metadataStatus.clear();
+	});
+	oauth.forget();
+	oauth.authorize(401, challenge);
+	assertEqual(std::string("token-3"), oauth.accessToken());
+	host.set([&wellKnown](Settings& settings) { settings.metadataStatus[wellKnown + "/mcp"] = 503; });
+	oauth.authorize(401, challenge, "token-3");
+	assertEqual(std::string("token-4"), oauth.accessToken());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(3), host.authorizations.size());
+}
+
+
 void OAuthTest::testMetadataRefused()
 {
 	// Metadata for another resource would get the client a token that is
@@ -930,6 +1789,8 @@ void OAuthTest::testChallenges()
 		{"Bearer resource_metadata=\"%BASE%/named\", scope=\"a b\"", named, "a b"},
 		{"Bearer scope=a,resource_metadata=\"%BASE%/named\"", named, "a"},
 		{"bearer   SCOPE=\"a\" ,  Resource_Metadata=\"%BASE%/named\"", named, "a"},
+		// A URL without a path is requested with a slash.
+		{"Bearer resource_metadata=\"%BASE%?named\", scope=\"a\"", "/?named", "a"},
 		{"BEARER realm=\"x, y\", scope=\"a\", error=\"invalid_token\"", wellKnown, "a"},
 		// A quoted value with an escaped quote in it.
 		{"Bearer realm=\"say \\\"hi\\\"\", scope=\"a\"", wellKnown, "a"},
@@ -960,7 +1821,7 @@ void OAuthTest::testChallenges()
 		host.set([&testCase, &named, &wellKnown](Settings& settings)
 		{
 			settings.challenge = testCase.challenge;
-			settings.resourceMetadataPaths = {wellKnown, named};
+			settings.resourceMetadataPaths = {wellKnown, named, testCase.metadataPath};
 			settings.scopesSupported = "[\"listed\"]";
 		});
 		HTTPClient client{Poco::URI(host.endpoint())};
@@ -1014,6 +1875,7 @@ void OAuthTest::testRegistration()
 	{
 		AuthorizationHost host;
 		host.set([&](Settings& settings) { settings.clientMetadataDocuments = true; });
+		host.addClient("known");
 		OAuthClient::Params params;
 		params.clientMetadataURL = METADATA_URL;
 		params.registrations.push_back(OAuthClient::Registration{"https://other.example.com", "other", "other-secret", ""});
@@ -1055,7 +1917,7 @@ void OAuthTest::testRegistration()
 		assertEqual(std::size_t(1), client.listTools().size());
 		Poco::FastMutex::ScopedLock lock(host.mutex);
 		assertEqual(1, host.registrations);
-		assertEqual(std::string("Test Client"), parse(host.registrationRequest)->getValue<std::string>("client_name"));
+		assertEqual(std::string("Test Client"), parse(host.registrationRequests.back())->getValue<std::string>("client_name"));
 		assertEqual(std::size_t(2), host.authorizations.size());
 		assertEqual(std::string("dynamic-1"), host.authorizations[1]["client_id"]);
 	}
@@ -1074,6 +1936,432 @@ void OAuthTest::testRegistration()
 }
 
 
+void OAuthTest::testApplicationType()
+{
+	// The redirect URI tells what the client registers as.
+	struct Case
+	{
+		std::string redirectURI;
+		std::string applicationType;
+	};
+	const Case cases[] = {
+		{REDIRECT, "native"},
+		{"http://localhost:9/callback", "native"},
+		{"http://[::1]:9/callback", "native"},
+		{"https://app.example.com/callback", "web"},
+		{"HTTPS://app.example.com/callback", "web"},
+		{"https://localhost:9/callback", "web"}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		OAuthClient::Params params;
+		params.redirectURI = testCase.redirectURI;
+		assertFalse(refused(host, params));
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(testCase.applicationType, parse(host.registrationRequests.back())->getValue<std::string>("application_type"));
+	}
+}
+
+
+void OAuthTest::testRegisteredScopes()
+{
+	// A client registers the scopes it asks for, since a server may hold it
+	// to them.
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.registeredScopesOnly = true;
+		settings.challengeScope = "read list";
+		settings.serverScopes = "[\"offline_access\"]";
+	});
+	assertFalse(refused(host));
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(1), host.registrationRequests.size());
+		assertEqual(std::string("read list offline_access"), parse(host.registrationRequests[0])->getValue<std::string>("scope"));
+		assertEqual(std::string("read list offline_access"), host.authorizations[0]["scope"]);
+	}
+
+	// It may ask for the other scopes the resource lists later on.
+	AuthorizationHost stepping;
+	stepping.set([](Settings& settings)
+	{
+		settings.registeredScopesOnly = true;
+		settings.scopesSupported = "[\"write\",\"read\"]";
+	});
+	const std::shared_ptr<OAuthClient> pOAuth = stepping.oauth();
+	pOAuth->authorize(401, "Bearer scope=\"read\"");
+	pOAuth->authorize(403, "Bearer error=\"insufficient_scope\", scope=\"write\"", pOAuth->accessToken());
+	assertEqual(std::string("read write"), pOAuth->tokens().scope);
+	{
+		Poco::FastMutex::ScopedLock lock(stepping.mutex);
+		assertEqual(std::size_t(1), stepping.registrationRequests.size());
+		assertEqual(std::string("read write"), parse(stepping.registrationRequests[0])->getValue<std::string>("scope"));
+		assertEqual(std::string("read"), stepping.authorizations[0]["scope"]);
+	}
+
+	// A client that asks for no scope registers none.
+	AuthorizationHost without;
+	without.set([](Settings& settings) { settings.challengeScope.clear(); });
+	assertFalse(refused(without));
+	Poco::FastMutex::ScopedLock lock(without.mutex);
+	assertFalse(parse(without.registrationRequests[0])->has("scope"));
+}
+
+
+void OAuthTest::testScopeNotRegistered()
+{
+	// The server grants a client only the scopes it named, and a request
+	// needs one the resource does not list: the client registers itself
+	// again.
+	const std::string wider("Bearer error=\"insufficient_scope\", scope=\"write\"");
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.registeredScopesOnly = true;
+		settings.refreshTokens = true;
+		settings.scopesSupported = "[\"read\"]";
+	});
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	pOAuth->authorize(401, "Bearer");
+	const OAuthClient::Registration first = pOAuth->registeredClient();
+	const OAuthClient::Tokens firstTokens = pOAuth->tokens();
+	assertEqual(std::string("read"), first.scope);
+	pOAuth->authorize(403, wider, pOAuth->accessToken());
+	assertEqual(std::string("read write"), pOAuth->tokens().scope);
+	assertEqual(std::string("dynamic-2"), pOAuth->registeredClient().clientId);
+	assertEqual(std::string("read write"), pOAuth->registeredClient().scope);
+	// The new refresh token is good for the new client id.
+	expire(*pOAuth);
+	pOAuth->renew();
+	assertEqual(std::string("token-3"), pOAuth->accessToken());
+
+	// So does one that was given the client id of an earlier run. Without
+	// the scopes it does not know what the client named.
+	const std::shared_ptr<OAuthClient> pLater = host.oauth();
+	pLater->setRegisteredClient(first);
+	pLater->setTokens(firstTokens);
+	pLater->authorize(403, wider, pLater->accessToken());
+	assertEqual(std::string("dynamic-3"), pLater->registeredClient().clientId);
+	OAuthClient::Registration unnamed = first;
+	unnamed.scope.clear();
+	pLater->setRegisteredClient(unnamed);
+	try
+	{
+		pLater->authorize(403, wider, pLater->accessToken());
+		fail("the server does not grant the scope to that client");
+	}
+	catch (const OAuthException&)
+	{
+	}
+	assertEqual(3, host.registrations);
+
+	// Where the server does not register the client again, it may still grant
+	// the scope to the one it knows.
+	AuthorizationHost lenient;
+	lenient.set([](Settings& settings) { settings.refreshTokens = true; });
+	const std::shared_ptr<OAuthClient> pKnown = lenient.oauth();
+	pKnown->authorize(401, "Bearer scope=\"read\"");
+	lenient.set([](Settings& settings) { settings.registrationStatus = 403; });
+	pKnown->authorize(403, wider, pKnown->accessToken());
+	assertEqual(std::string("read write"), pKnown->tokens().scope);
+	assertEqual(std::string("dynamic-1"), pKnown->registeredClient().clientId);
+}
+
+
+void OAuthTest::testWidenedClientUnknown()
+{
+	// The authorization server forgets the client id it gave the client for
+	// a wider scope, before the user goes there or before it issues the
+	// tokens: the client registers itself once more, although it has a
+	// refresh token for the client id it had before.
+	const std::string wider("Bearer error=\"insufficient_scope\", scope=\"write\"");
+	for (const bool beforeTokens: {false, true})
+	{
+		AuthorizationHost host;
+		host.set([](Settings& settings) { settings.refreshTokens = true; });
+		bool forgets = false;
+		host.onToken = [&host, &forgets]() { if (forgets) host.forgetClient("dynamic-2"); };
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		OAuthClient oauth(Poco::URI(host.endpoint()), params, [&host, &forgets, beforeTokens](const std::string& url)
+		{
+			if (forgets && !beforeTokens) host.forgetClient("dynamic-2");
+			return host.authorize(url);
+		});
+		oauth.authorize(401, "Bearer scope=\"read\"");
+		forgets = true;
+		try
+		{
+			oauth.authorize(403, wider, oauth.accessToken());
+			fail("the server does not know the client id");
+		}
+		catch (const Poco::Exception&)
+		{
+		}
+		assertEqual(std::string("dynamic-1"), oauth.registeredClient().clientId);
+		oauth.authorize(403, wider, oauth.accessToken());
+		assertEqual(std::string("read write"), oauth.tokens().scope);
+		assertEqual(std::string("dynamic-3"), oauth.registeredClient().clientId);
+	}
+}
+
+
+void OAuthTest::testWidenedClientOfNoUse()
+{
+	// The user declines a wider scope. The client id the client got for it is
+	// of no use for a scope it was not registered with either, nor with
+	// another authorization server.
+	const std::string write("Bearer error=\"insufficient_scope\", scope=\"write\"");
+	const std::string admin("Bearer error=\"insufficient_scope\", scope=\"admin\"");
+	for (const bool moves: {false, true})
+	{
+		AuthorizationHost host;
+		host.set([](Settings& settings)
+		{
+			settings.refreshTokens = true;
+			settings.scopesSupported = "[\"read\"]";
+		});
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		host.set([](Settings& settings) { settings.redirectError = "access_denied"; });
+		try
+		{
+			pOAuth->authorize(403, write, pOAuth->accessToken());
+			fail("the user declines");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(2, host.registrations);
+		host.set([moves](Settings& settings)
+		{
+			settings.redirectError.clear();
+			if (!moves) return;
+			settings.issuerPath = "/moved";
+			settings.metadataPaths = {"/.well-known/oauth-authorization-server/moved"};
+		});
+		pOAuth->authorize(403, moves ? write : admin, pOAuth->accessToken());
+		assertEqual(3, host.registrations);
+		assertEqual(std::string("dynamic-3"), pOAuth->registeredClient().clientId);
+	}
+}
+
+
+void OAuthTest::testRedirectURINotRegistered()
+{
+	// The application listens on another port in a later run, and the server
+	// takes only the redirect URI that the client registered.
+	const std::string wider("Bearer error=\"insufficient_scope\", scope=\"write\"");
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.refreshTokens = true;
+		settings.scopesSupported = "[\"read\",\"write\"]";
+	});
+	const std::shared_ptr<OAuthClient> pFirst = host.oauth();
+	pFirst->authorize(401, "Bearer scope=\"read\"");
+	const OAuthClient::Registration first = pFirst->registeredClient();
+	assertEqual(REDIRECT, first.redirectURI);
+	OAuthClient::Params params;
+	params.redirectURI = "http://127.0.0.1:10/callback";
+
+	// A refresh names no redirect URI, whether the server refuses the token
+	// or it has expired.
+	const std::shared_ptr<OAuthClient> pLater = laterClient(host, *pFirst, params);
+	pLater->authorize(401, "Bearer scope=\"read\"", pLater->accessToken());
+	assertEqual(std::string("token-2"), pLater->accessToken());
+	expire(*pLater);
+	pLater->renew();
+	assertEqual(std::string("token-3"), pLater->accessToken());
+	assertEqual(1, host.registrations);
+
+	// For a sign-in the client registers itself again. The refresh token is
+	// good for the old client id only, which stays until the user accepts.
+	host.set([](Settings& settings) { settings.redirectError = "access_denied"; });
+	try
+	{
+		pLater->authorize(403, wider, pLater->accessToken());
+		fail("the user declines");
+	}
+	catch (const OAuthException&)
+	{
+	}
+	assertEqual(first.clientId, pLater->registeredClient().clientId);
+	host.set([](Settings& settings) { settings.redirectError.clear(); });
+	pLater->authorize(403, wider, pLater->accessToken());
+	assertEqual(std::string("dynamic-2"), pLater->registeredClient().clientId);
+	assertEqual(params.redirectURI, pLater->registeredClient().redirectURI);
+}
+
+
+void OAuthTest::testRedirectURINotKept()
+{
+	// The application gives the client id back without the redirect URI, and
+	// listens on another port: the client registers itself again after the
+	// browser did not come back.
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pFirst = host.oauth();
+	pFirst->authorize(401, "Bearer scope=\"read\"");
+	OAuthClient::Registration kept = pFirst->registeredClient();
+	kept.redirectURI.clear();
+	OAuthClient::Params params;
+	params.redirectURI = "http://127.0.0.1:10/callback";
+	const std::shared_ptr<OAuthClient> pLater = host.oauth(params);
+	pLater->setRegisteredClient(kept);
+	try
+	{
+		pLater->authorize(401, "Bearer scope=\"read\"");
+		fail("the server does not take the redirect URI");
+	}
+	catch (const Poco::TimeoutException&)
+	{
+	}
+	assertEqual(1, host.registrations);
+	pLater->authorize(401, "Bearer scope=\"read\"");
+	assertEqual(std::string("dynamic-2"), pLater->registeredClient().clientId);
+}
+
+
+void OAuthTest::testRedirectURIOfAnyPort()
+{
+	// A server that does not register the client for another port may take
+	// its client id with any (RFC 8252, section 7.3).
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.anyPort = true; });
+	const std::shared_ptr<OAuthClient> pFirst = host.oauth();
+	pFirst->authorize(401, "Bearer scope=\"read\"");
+	host.set([](Settings& settings) { settings.registrationStatus = 403; });
+	OAuthClient::Params params;
+	params.redirectURI = "http://127.0.0.1:10/callback";
+	const std::shared_ptr<OAuthClient> pLater = host.oauth(params);
+	pLater->setRegisteredClient(pFirst->registeredClient());
+	pLater->authorize(401, "Bearer scope=\"read\"");
+	assertEqual(std::string("token-2"), pLater->accessToken());
+	assertEqual(std::string("dynamic-1"), pLater->registeredClient().clientId);
+}
+
+
+void OAuthTest::testRefreshOfScopeNotRegistered()
+{
+	// The server refuses an expired token and names a scope the client did
+	// not register: the refresh token is good for the client id it has.
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.refreshTokens = true;
+		settings.scopesSupported = "[\"read\"]";
+	});
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	pOAuth->authorize(401, "Bearer scope=\"read\"");
+	pOAuth->authorize(401, "Bearer error=\"invalid_token\", scope=\"write\"", pOAuth->accessToken());
+	assertEqual(1, host.registrations);
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(1), host.authorizations.size());
+	assertEqual(std::string("dynamic-1"), host.tokenRequests.back()["client_id"]);
+}
+
+
+void OAuthTest::testWidenedClientDropped()
+{
+	// The user declines a wider scope. What the application then does with
+	// the client id also counts for the one the client got for that scope.
+	const std::string wider("Bearer error=\"insufficient_scope\", scope=\"write\"");
+	for (const bool forgets: {true, false})
+	{
+		AuthorizationHost host;
+		host.set([](Settings& settings) { settings.refreshTokens = true; });
+		host.addClient("kept");
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		host.set([](Settings& settings) { settings.redirectError = "access_denied"; });
+		try
+		{
+			pOAuth->authorize(403, wider, pOAuth->accessToken());
+			fail("the user declines");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(2, host.registrations);
+		host.set([](Settings& settings) { settings.redirectError.clear(); });
+		if (forgets) pOAuth->forget();
+		else pOAuth->setRegisteredClient(OAuthClient::Registration{host.issuer(), "kept", "", "", "read"});
+		pOAuth->authorize(403, wider, pOAuth->accessToken());
+		assertEqual(std::string("dynamic-3"), pOAuth->registeredClient().clientId);
+	}
+}
+
+
+void OAuthTest::testRegistrationRefused()
+{
+	// A server that does not know every scope the resource lists gets a
+	// registration with those the client asks for.
+	AuthorizationHost strict;
+	strict.set([](Settings& settings)
+	{
+		settings.registeredScopesOnly = true;
+		settings.scopesSupported = "[\"read\",\"admin\"]";
+		settings.registrableScopes = "read";
+	});
+	assertFalse(refused(strict));
+	{
+		Poco::FastMutex::ScopedLock lock(strict.mutex);
+		assertEqual(std::size_t(2), strict.registrationRequests.size());
+		assertEqual(std::string("read admin"), parse(strict.registrationRequests[0])->getValue<std::string>("scope"));
+		assertEqual(std::string("read"), parse(strict.registrationRequests[1])->getValue<std::string>("scope"));
+	}
+
+	// One that refuses a registration with scopes gets one without.
+	for (const int status: {400, 403})
+	{
+		AuthorizationHost host;
+		host.set([status](Settings& settings) { settings.scopedRegistrationStatus = status; });
+		assertFalse(refused(host));
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(2), host.registrationRequests.size());
+		assertTrue(parse(host.registrationRequests[0])->has("scope"));
+		assertFalse(parse(host.registrationRequests[1])->has("scope"));
+		assertEqual(std::string("read"), host.authorizations[0]["scope"]);
+	}
+
+	// One that is refused every time ends the authorization. It is not sent
+	// again when it names no scopes, nor to a server that asks the client to
+	// wait or is out of order.
+	struct Case
+	{
+		int status;
+		std::string scope;
+		std::string supported;
+		std::size_t requests;
+	};
+	const Case cases[] = {
+		{400, "read", "", 2},
+		{400, "read", "[\"write\"]", 3},
+		{400, "", "[\"write\"]", 2},
+		{400, "", "", 1},
+		{408, "read", "[\"write\"]", 1},
+		{429, "read", "", 1},
+		{503, "read", "", 1}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		host.set([&testCase](Settings& settings)
+		{
+			settings.registrationStatus = testCase.status;
+			settings.challengeScope = testCase.scope;
+			settings.scopesSupported = testCase.supported;
+		});
+		assertTrue(refused(host));
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(testCase.requests, host.registrationRequests.size());
+		assertTrue(host.authorizations.empty());
+	}
+}
+
+
 void OAuthTest::testTokenEndpointAuthentication()
 {
 	struct Case
@@ -1084,17 +2372,21 @@ void OAuthTest::testTokenEndpointAuthentication()
 		std::string expected;
 	};
 	const Case cases[] = {
-		// As the client was registered.
+		// As the client was registered, whatever it asked for.
 		{"s3cret", "client_secret_basic", "", "basic"},
+		{"s3cret", "client_secret_basic", "[\"client_secret_post\",\"client_secret_basic\"]", "basic"},
 		{"s3cret", "client_secret_post", "", "post"},
 		{"", "none", "", "none"},
-		// Without a word of the registration: a secret goes into the header
-		// if the server takes it there, into the body if it takes it only
-		// there, and a client without one names its id.
+		{"", "none", "[\"client_secret_post\",\"client_secret_basic\"]", "none"},
+		// Without a word of the registration: as the client asked for.
+		{"s3cret", "", "[\"client_secret_post\",\"client_secret_basic\"]", "post"},
+		// If it asked for no secret, one goes into the header if the server
+		// takes it there, into the body if it takes it only there, and a
+		// client without one names its id.
 		{"s3cret", "", "", "basic"},
-		{"s3cret", "", "[\"client_secret_post\",\"client_secret_basic\"]", "basic"},
-		{"s3cret", "", "[\"client_secret_post\"]", "post"},
-		{"", "", "[\"client_secret_basic\"]", "none"}
+		{"s3cret", "", "[\"client_secret_post\",\"client_secret_basic\",\"none\"]", "basic"},
+		{"s3cret", "", "[\"client_secret_post\",\"none\"]", "post"},
+		{"", "", "[\"client_secret_basic\",\"none\"]", "none"}
 	};
 	for (const Case& testCase: cases)
 	{
@@ -1111,12 +2403,7 @@ void OAuthTest::testTokenEndpointAuthentication()
 		if (testCase.expected == "basic")
 		{
 			// The id and the secret, form-encoded, in base64.
-			std::istringstream encoded(grant["authorization"].substr(6));
-			Poco::Base64Decoder decoder(encoded);
-			std::string credentials;
-			Poco::StreamCopier::copyToString(decoder, credentials);
-			assertEqual(std::string("Basic "), grant["authorization"].substr(0, 6));
-			assertEqual(std::string("dynamic-1:s3cret"), credentials);
+			assertEqual(std::string("dynamic-1:s3cret"), credentials(grant["authorization"]));
 			assertTrue(grant.count("client_secret") == 0);
 		}
 		else if (testCase.expected == "post")
@@ -1137,6 +2424,59 @@ void OAuthTest::testTokenEndpointAuthentication()
 	AuthorizationHost host;
 	host.set([&](Settings& settings) { settings.registeredAuthMethod = "private_key_jwt"; });
 	assertTrue(refused(host));
+}
+
+
+void OAuthTest::testRegistrationWithSecret()
+{
+	// A client registers without a secret, unless the server lists the ways
+	// it takes at its token endpoint, and that is none of them.
+	struct Case
+	{
+		std::string serverMethods;
+		std::string registeredMethod;
+	};
+	const Case cases[] = {
+		{"", "none"},
+		{"[\"client_secret_basic\",\"none\"]", "none"},
+		{"[\"client_secret_basic\"]", "client_secret_basic"},
+		{"[\"client_secret_post\",\"client_secret_basic\"]", "client_secret_post"},
+		{"[\"private_key_jwt\",\"client_secret_post\"]", "client_secret_post"}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		host.set([&testCase](Settings& settings)
+		{
+			settings.authMethods = testCase.serverMethods;
+			// Some servers that also take the header need the client id in
+			// the body all the same.
+			settings.needsClientIdField = testCase.registeredMethod != "client_secret_basic";
+			settings.refreshTokens = true;
+		});
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		assertEqual(std::string("token-1"), pOAuth->accessToken());
+
+		// The secret belongs to what the application keeps.
+		const std::shared_ptr<OAuthClient> pLater = laterClient(host, *pOAuth);
+		expire(*pLater);
+		pLater->renew();
+		assertEqual(std::string("token-2"), pLater->accessToken());
+
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(1, host.registrations);
+		assertEqual(testCase.registeredMethod, parse(host.registrationRequests[0])->getValue<std::string>("token_endpoint_auth_method"));
+	}
+
+	// The client knows none of the ways: it registers without a secret, and
+	// the token endpoint refuses it.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.authMethods = "[\"private_key_jwt\"]"; });
+	assertTrue(refused(host));
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::string("none"), parse(host.registrationRequests[0])->getValue<std::string>("token_endpoint_auth_method"));
+	assertEqual(std::size_t(1), host.tokenRequests.size());
 }
 
 
@@ -1162,7 +2502,8 @@ void OAuthTest::testScopes()
 		{"read", "", "[\"read\",\"offline_access\"]", true, "read offline_access"},
 		{"read", "", "[\"read\",\"offline_access\"]", false, "read"},
 		{"read", "", "[\"read\"]", true, "read"},
-		{"", "", "[\"offline_access\"]", true, "offline_access"}
+		{"", "", "[\"offline_access\"]", true, "offline_access"},
+		{"", "", "[\"offline_access\"]", false, ""}
 	};
 	for (const Case& testCase: cases)
 	{
@@ -1179,6 +2520,128 @@ void OAuthTest::testScopes()
 		Poco::FastMutex::ScopedLock lock(host.mutex);
 		assertEqual(testCase.expected.empty(), host.authorizations[0].count("scope") == 0);
 		assertEqual(testCase.expected, host.authorizations[0]["scope"]);
+	}
+}
+
+
+void OAuthTest::testManyScopes()
+{
+	// The metadata lists almost as many scopes as an answer may hold: what
+	// the client does with them takes a small part of the timeout.
+	constexpr unsigned SCOPES = 35000;
+	std::string listed;
+	for (unsigned i = 0; i < SCOPES; ++i)
+	{
+		listed += listed.empty() ? "[\"" : ",\"";
+		listed += Poco::NumberFormatter::formatHex(i);
+		listed += '"';
+	}
+	listed += ']';
+	AuthorizationHost host;
+	host.set([&listed](Settings& settings)
+	{
+		settings.challengeScope.clear();
+		settings.scopesSupported = listed;
+		settings.refreshTokens = true;
+	});
+	OAuthClient::Params params;
+	params.timeout = 5s;
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
+	pOAuth->authorize(401, "");
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		const std::string asked = host.authorizations[0]["scope"];
+		assertEqual(static_cast<int>(SCOPES), static_cast<int>(std::count(asked.begin(), asked.end(), ' ')) + 1);
+	}
+	expire(*pOAuth);
+	pOAuth->renew();
+	assertEqual(std::string("token-2"), pOAuth->accessToken());
+}
+
+
+void OAuthTest::testParamsByPosition()
+{
+	// An application may give the settings by position, so a setting is only
+	// added at the end: one in between would turn off the refusal of private
+	// networks and of an answer without the issuer, and nothing would say so.
+	const OAuthClient::Params params{"client", REDIRECT, "", {}, true, true, false, true};
+	assertFalse(params.privateNetwork);
+	assertTrue(params.requireIssuer);
+	assertTrue(params.consentPrompt);
+}
+
+
+void OAuthTest::testConsentPrompt()
+{
+	// The prompt goes with the offline_access scope, unless the application
+	// has switched it off.
+	struct Case
+	{
+		std::string scope;
+		std::string serverScopes;
+		bool consentPrompt;
+		bool prompted;
+	};
+	const Case cases[] = {
+		{"read", "[\"offline_access\"]", true, true},
+		{"read offline_access", "", true, true},
+		{"read", "[\"offline_access\"]", false, false},
+		{"read", "[\"read\"]", true, false},
+		{"read offline_access_logs", "", true, false},
+		{"", "", true, false}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		host.set([&testCase](Settings& settings)
+		{
+			settings.challengeScope = testCase.scope;
+			settings.serverScopes = testCase.serverScopes;
+			settings.refreshTokens = true;
+			settings.offlineAccessOnly = true;
+		});
+		OAuthClient::Params params;
+		params.consentPrompt = testCase.consentPrompt;
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		assertEqual(std::size_t(1), client.listTools().size());
+		assertEqual(testCase.prompted, !pOAuth->tokens().refreshToken.empty());
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::string(testCase.prompted ? "consent" : ""), host.authorizations[0]["prompt"]);
+	}
+}
+
+
+void OAuthTest::testConsentForWiderScope()
+{
+	// The authorization server remembers what the user granted the client:
+	// it grants more only if it is told to ask them, which the application
+	// may have switched off.
+	for (const bool consentPrompt: {true, false})
+	{
+		AuthorizationHost host;
+		host.set([](Settings& settings)
+		{
+			settings.remembersConsent = true;
+			settings.scopesSupported = "[\"read\",\"write\"]";
+		});
+		OAuthClient::Params params;
+		params.consentPrompt = consentPrompt;
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		assertTrue(served(client));
+
+		host.set([](Settings& settings) { settings.requiredScope = "write"; });
+		assertEqual(consentPrompt, served(client));
+		assertEqual(std::string(consentPrompt ? "read write" : "read"), pOAuth->tokens().scope);
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(1, host.registrations);
+		assertEqual(std::size_t(2), host.authorizations.size());
+		assertEqual(std::string(""), host.authorizations[0]["prompt"]);
+		assertEqual(std::string("read write"), host.authorizations[1]["scope"]);
+		assertEqual(std::string(consentPrompt ? "consent" : ""), host.authorizations[1]["prompt"]);
 	}
 }
 
@@ -1206,18 +2669,48 @@ void OAuthTest::testStepUp()
 	assertEqual(std::size_t(4), host.bearers.size());
 	assertEqual(std::string("token-1"), host.bearers[2]);
 	assertEqual(std::string("token-2"), host.bearers[3]);
-	assertEqual(1, host.registrations);
+	// The first registration did not name the scope.
+	assertEqual(2, host.registrations);
 }
 
 
 void OAuthTest::testAuthorizationLimit()
 {
+	// The server asks for another scope each time the user has signed in.
 	AuthorizationHost host;
-	// The server asks for a scope the authorization server grants nobody:
-	// every new token is refused like the one before it.
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, [&host](const std::string& url)
+	{
+		host.set([&host](Settings& settings) { settings.requiredScope = "scope-" + std::to_string(host.authorizations.size()); });
+		return host.authorize(url);
+	}));
+	try
+	{
+		(void) client.listTools();
+		fail("a request the server still refuses must throw");
+	}
+	catch (const OAuthException& exc)
+	{
+		assertMessageEqual("The MCP endpoint still answers HTTP 403 after 3 authorizations: insufficient_scope (the token lacks a scope)", exc.message());
+	}
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	// No more authorizations than the limit, and one request after each.
+	assertEqual(static_cast<std::size_t>(HTTPClient::MAX_AUTHORIZATIONS), host.authorizations.size());
+	assertEqual(static_cast<std::size_t>(HTTPClient::MAX_AUTHORIZATIONS + 1), host.bearers.size());
+	assertEqual(std::string("read scope-0 scope-1"), host.authorizations.back()["scope"]);
+}
+
+
+void OAuthTest::testScopeNotGranted()
+{
+	// The server asks for a scope the authorization server does not grant:
+	// the user is asked for it once, and the exception names it.
+	AuthorizationHost host;
 	host.set([](Settings& settings)
 	{
-		settings.requiredScope = "admin";
+		settings.requiredScope = "read admin";
 		settings.grantedScope = "read";
 	});
 	HTTPClient client{Poco::URI(host.endpoint())};
@@ -1227,14 +2720,232 @@ void OAuthTest::testAuthorizationLimit()
 		(void) client.listTools();
 		fail("a request the server still refuses must throw");
 	}
-	catch (const OAuthException&)
+	catch (const OAuthException& exc)
 	{
+		assertMessageEqual("The authorization server did not grant a scope the MCP server asks for: admin: insufficient_scope (the token lacks a scope)", exc.message());
+	}
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		// The first time for a token, and then for the scope.
+		assertEqual(std::size_t(2), host.authorizations.size());
+		assertEqual(std::size_t(3), host.bearers.size());
+		assertEqual(std::string("read admin"), host.authorizations.back()["scope"]);
+	}
+
+	// The next request has the user asked again, who may grant it then.
+	host.set([](Settings& settings) { settings.grantedScope.clear(); });
+	assertTrue(served(client));
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(3), host.authorizations.size());
+}
+
+
+void OAuthTest::testScopeNotGrantedToOthers()
+{
+	// Two requests at a time need a scope that is not granted: the user signs
+	// in once for each, also after the token of the one has replaced that of
+	// the other.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.grantedScope = "read"; });
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	const std::string challenge("Bearer error=\"insufficient_scope\", scope=\"write\"");
+	pOAuth->authorize(401, "Bearer scope=\"read\"");
+	pOAuth->authorize(403, challenge, "token-1");
+	pOAuth->authorize(403, challenge, "token-1");
+	// The server may take the token of the other: it is sent first.
+	pOAuth->authorize(401, "Bearer scope=\"write\"", "token-2", true);
+	try
+	{
+		pOAuth->authorize(403, challenge, "token-2", true);
+		fail("a scope that is not granted must throw");
+	}
+	catch (const OAuthException& exc)
+	{
+		assertMessageEqual("The authorization server did not grant a scope the MCP server asks for: write: insufficient_scope", exc.message());
+	}
+	try
+	{
+		pOAuth->authorize(401, "Bearer scope=\"write\"", "token-3", true);
+		fail("a scope that is not granted must throw");
+	}
+	catch (const OAuthException& exc)
+	{
+		assertMessageEqual("The authorization server did not grant a scope the MCP server asks for: write", exc.message());
 	}
 	Poco::FastMutex::ScopedLock lock(host.mutex);
-	// No more authorizations than the limit, and one request after each.
-	assertEqual(static_cast<std::size_t>(HTTPClient::MAX_AUTHORIZATIONS), host.authorizations.size());
-	assertEqual(static_cast<std::size_t>(HTTPClient::MAX_AUTHORIZATIONS + 1), host.bearers.size());
-	assertEqual(std::string("read admin"), host.authorizations.back()["scope"]);
+	assertEqual(std::size_t(3), host.authorizations.size());
+}
+
+
+void OAuthTest::testTokenNotTaken()
+{
+	// The server takes no token of the authorization server: the user signs
+	// in once for a request, and a refresh of that token is of no use.
+	for (const bool refreshTokens: {false, true})
+	{
+		AuthorizationHost host;
+		host.set([refreshTokens](Settings& settings)
+		{
+			settings.refusesEveryToken = true;
+			settings.refreshTokens = refreshTokens;
+		});
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(host.oauth());
+		try
+		{
+			(void) client.listTools();
+			fail("a request the server still refuses must throw");
+		}
+		catch (const OAuthException& exc)
+		{
+			assertMessageEqual("The MCP server does not take the token the user has signed in for", exc.message());
+		}
+		{
+			Poco::FastMutex::ScopedLock lock(host.mutex);
+			assertEqual(std::size_t(1), host.authorizations.size());
+			assertEqual(std::size_t(1), host.tokenRequests.size());
+			assertEqual(std::size_t(2), host.bearers.size());
+		}
+
+		// The next request has the user asked again, as the token may have
+		// been good for a while.
+		assertFalse(served(client));
+		{
+			Poco::FastMutex::ScopedLock lock(host.mutex);
+			assertEqual(std::size_t(2), host.authorizations.size());
+		}
+		host.set([](Settings& settings) { settings.refusesEveryToken = false; });
+		assertTrue(served(client));
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(2), host.authorizations.size());
+	}
+}
+
+
+void OAuthTest::testTokenExpiredWhenRefused()
+{
+	// A token the user has just signed in for may expire on the way to the
+	// server: it is renewed like any other.
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+	pOAuth->authorize(401, "Bearer scope=\"read\"", "token-1", true);
+	assertEqual(std::string("token-2"), pOAuth->accessToken());
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(1), host.authorizations.size());
+	}
+
+	// It may have the scope that an older token lacked: the server has not
+	// refused this one, so the request gets another.
+	AuthorizationHost scoped;
+	const std::shared_ptr<OAuthClient> pScoped = expiredClient(scoped);
+	pScoped->authorize(403, "Bearer error=\"insufficient_scope\", scope=\"read\"", "an older token", true);
+	assertEqual(std::string("token-2"), pScoped->accessToken());
+}
+
+
+void OAuthTest::testTokenExpiredWithoutScope()
+{
+	// A token that lacks a scope may expire before the request that needs the
+	// scope has its turn. The user was asked for that scope all the same.
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.grantedScope = "read";
+		settings.refreshTokens = true;
+		settings.expiresIn = 1;
+	});
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	const std::string challenge("Bearer error=\"insufficient_scope\", scope=\"write\"");
+	pOAuth->authorize(403, challenge);
+	for (int i = 0; i < 100 && !pOAuth->accessToken().empty(); ++i) Poco::Thread::sleep(50);
+	assertEqual(std::string(""), pOAuth->accessToken());
+	try
+	{
+		pOAuth->authorize(403, challenge, "token-1", true);
+		fail("a scope that is not granted must throw");
+	}
+	catch (const OAuthException& exc)
+	{
+		assertMessageEqual("The authorization server did not grant a scope the MCP server asks for: write: insufficient_scope", exc.message());
+	}
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(1), host.authorizations.size());
+	}
+
+	// After a 401 the token is renewed, whatever scope the server names: it
+	// may serve the request without that.
+	pOAuth->authorize(401, "Bearer scope=\"write\"", "token-1", true);
+	assertEqual(std::string("token-2"), pOAuth->tokens().accessToken);
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(1), host.authorizations.size());
+}
+
+
+void OAuthTest::testForbidden()
+{
+	// A 403 that does not say that the scope is too small is no matter of
+	// the token: the client looks for no other one.
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	const std::string challenges[] = {"", "Bearer", "Bearer scope=\"write\"", "Bearer error=\"invalid_token\", scope=\"write\""};
+	for (const std::string& challenge: challenges)
+	{
+		try
+		{
+			pOAuth->authorize(403, challenge);
+			fail("a 403 that asks for no wider scope must throw: " + challenge);
+		}
+		catch (const OAuthException&)
+		{
+		}
+	}
+	assertEqual(std::string(""), pOAuth->accessToken());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertTrue(host.fetched.empty());
+	assertTrue(host.authorizations.empty());
+}
+
+
+void OAuthTest::testStateAndVerifier()
+{
+	// Every authorization has a state and a code verifier of its own, be it
+	// of the same client or of another one.
+	const std::string challenge("Bearer scope=\"read\"");
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	pOAuth->authorize(401, challenge);
+	pOAuth->authorize(401, challenge, pOAuth->accessToken());
+	host.oauth()->authorize(401, challenge);
+
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	std::set<std::string> states;
+	for (Fields& request: host.authorizations) states.insert(request["state"]);
+	assertEqual(std::size_t(3), states.size());
+	std::set<std::string> verifiers;
+	for (Fields& request: host.tokenRequests) verifiers.insert(request["code_verifier"]);
+	assertEqual(std::size_t(3), verifiers.size());
+}
+
+
+void OAuthTest::testNonce()
+{
+	// Each request for the openid scope has a nonce of its own, and one for
+	// other scopes has none.
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	pOAuth->authorize(401, "Bearer scope=\"openid read\"");
+	pOAuth->authorize(401, "Bearer scope=\"openid read\"", pOAuth->accessToken());
+	host.oauth()->authorize(401, "Bearer scope=\"read openid_profile\"");
+
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(3), host.authorizations.size());
+	const std::string nonce = host.authorizations[0]["nonce"];
+	assertTrue(nonce.size() >= 16);
+	assertTrue(nonce != host.authorizations[0]["state"]);
+	assertTrue(nonce != host.authorizations[1]["nonce"]);
+	assertFalse(host.authorizations[2].contains("nonce"));
 }
 
 
@@ -1304,6 +3015,103 @@ void OAuthTest::testAuthorizationResponse()
 }
 
 
+void OAuthTest::testRefusedPartOfRequest()
+{
+	// The exception names the scopes or the resource the client asked for, if
+	// the authorization server refuses them, without the query of the endpoint.
+	struct Case
+	{
+		std::string redirectError;
+		std::string tokenError;
+		std::string scope;
+		std::string message;
+	};
+	AuthorizationHost host;
+	const std::string noCode("The authorization server refused the authorization: ");
+	const std::string noToken("The authorization server issued no token: HTTP 400: ");
+	const std::string resource("; the client asked for the resource " + host.endpoint() + "?...");
+	const Case cases[] = {
+		{"invalid_scope", "", "read write", noCode + "invalid_scope (refused by the test); the client asked for the scope read write"},
+		{"invalid_scope", "", "", noCode + "invalid_scope (refused by the test); the client asked for no scope"},
+		{"invalid_target", "", "read", noCode + "invalid_target (refused by the test)" + resource},
+		{"access_denied", "", "read", noCode + "access_denied (refused by the test)"},
+		{"", "invalid_scope", "read", noToken + "invalid_scope; the client asked for the scope read"},
+		{"", "invalid_target", "read", noToken + "invalid_target" + resource},
+		{"", "invalid_grant", "read", noToken + "invalid_grant"}
+	};
+	for (const Case& testCase: cases)
+	{
+		host.set([&host, &testCase](Settings& settings)
+		{
+			settings.resource = host.endpoint() + "?key=secret";
+			settings.redirectError = testCase.redirectError;
+			settings.tokenStatus = 400;
+			settings.tokenAnswer = testCase.tokenError.empty() ? std::string() : "{\"error\":\"" + testCase.tokenError + "\"}";
+		});
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		OAuthClient oauth(Poco::URI(host.endpoint() + "?key=secret"), params, host.handler());
+		try
+		{
+			oauth.authorize(401, "Bearer scope=\"" + testCase.scope + "\"");
+			fail("a refused authorization must throw");
+		}
+		catch (const OAuthException& exc)
+		{
+			assertMessageEqual(testCase.message, exc.message());
+		}
+	}
+
+	// A refresh names no scope, whichever the token had.
+	AuthorizationHost later;
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(later);
+	later.set([](Settings& settings)
+	{
+		settings.tokenStatus = 500;
+		settings.tokenAnswer = "{\"error\":\"invalid_scope\"}";
+	});
+	try
+	{
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		fail("a refresh that fails must throw");
+	}
+	catch (const OAuthException& exc)
+	{
+		assertMessageEqual("The authorization server issued no token: HTTP 500: invalid_scope; the client asked for no scope", exc.message());
+	}
+}
+
+
+void OAuthTest::testRedirectURIWithoutPath()
+{
+	// A browser asks for "/" where the redirect URI has no path.
+	struct Case
+	{
+		std::string redirectURI;
+		std::string redirectTo;
+		bool accepted;
+	};
+	const Case cases[] = {
+		{"http://127.0.0.1:9", "http://127.0.0.1:9/", true},
+		{"http://127.0.0.1:9", "http://127.0.0.1:9", true},
+		{"http://127.0.0.1:9/", "http://127.0.0.1:9", true},
+		{"http://127.0.0.1:9", "http://127.0.0.1:9/other", false},
+		{"http://127.0.0.1:9/callback", "http://127.0.0.1:9/", false}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		host.set([&testCase](Settings& settings) { settings.redirectTo = testCase.redirectTo; });
+		OAuthClient::Params params;
+		params.redirectURI = testCase.redirectURI;
+		assertEqual(testCase.accepted, !refused(host, params));
+		// The authorization server is told the redirect URI as it is.
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(testCase.redirectURI, host.authorizations[0]["redirect_uri"]);
+	}
+}
+
+
 void OAuthTest::testIssuerOfResponse()
 {
 	struct Case
@@ -1346,7 +3154,31 @@ void OAuthTest::testIssuerOfResponse()
 	}
 	catch (const OAuthException& exc)
 	{
-		assertTrue(exc.displayText().find("access_denied") == std::string::npos);
+		assertMessageEqual("The answer of the authorization is not from the authorization server of the request: " + host.issuer() + "/", exc.message());
+	}
+}
+
+
+void OAuthTest::testIssuerMissing()
+{
+	// The exception tells an answer without its issuer from one of another
+	// server, and says who asks for it.
+	for (const bool advertised: {true, false})
+	{
+		AuthorizationHost host;
+		host.set([advertised](Settings& settings) { settings.advertisesIssuer = advertised; });
+		OAuthClient::Params params;
+		params.requireIssuer = !advertised;
+		const std::string reason = advertised ? "the metadata of the authorization server says that it does" : "Params::requireIssuer is set";
+		try
+		{
+			host.oauth(params)->authorize(401, "Bearer scope=\"read\"");
+			fail("an answer without its issuer must throw");
+		}
+		catch (const OAuthException& exc)
+		{
+			assertMessageEqual("The answer of the authorization does not name its issuer: " + reason, exc.message());
+		}
 	}
 }
 
@@ -1398,8 +3230,8 @@ void OAuthTest::testRefresh()
 		assertEqual(std::string("authorization_code"), host.tokenRequests.back()["grant_type"]);
 	}
 
-	// A token that has expired is not sent: the request goes out without
-	// one, and the answer of the server starts the refresh.
+	// A token that has expired is not sent: the client gets a new one before
+	// the request goes out.
 	AuthorizationHost expiring;
 	expiring.set([](Settings& settings)
 	{
@@ -1421,8 +3253,8 @@ void OAuthTest::testRefresh()
 	assertEqual(std::string("token-2"), pExpiring->accessToken());
 	Poco::FastMutex::ScopedLock lock(expiring.mutex);
 	assertEqual(std::size_t(1), expiring.authorizations.size());
-	assertEqual(std::string(""), expiring.bearers[2]);
-	assertEqual(std::string("token-2"), expiring.bearers[3]);
+	assertEqual(std::size_t(3), expiring.bearers.size());
+	assertEqual(std::string("token-2"), expiring.bearers[2]);
 }
 
 
@@ -1486,7 +3318,10 @@ void OAuthTest::testPrivateNetwork()
 	{
 		if (reaches(REMOTE_ENDPOINT, host)) fail("a client for an endpoint elsewhere must not go to a private network: " + host);
 	}
-	const std::string publicHosts[] = {"172.15.255.255", "172.32.0.1", "100.63.255.255", "100.128.0.1", "192.169.0.1", "[fbff::1]", "[fe00::1]"};
+	const std::string publicHosts[] = {
+		"172.15.255.255", "172.32.0.1", "100.63.255.255", "100.128.0.1", "192.169.0.1", "198.17.255.255", "198.20.0.1",
+		"[fbff::1]", "[fe00::1]", "[64:ff9b:0:ffff::1]", "[64:ff9b:2::1]"
+	};
 	for (const std::string& host: publicHosts)
 	{
 		if (!reaches(REMOTE_ENDPOINT, host)) fail("an address next to a private network must be followed: " + host);
@@ -1497,7 +3332,7 @@ void OAuthTest::testPrivateNetwork()
 	}
 
 	// An endpoint on a private network may use it, but not the local host.
-	const std::string privateEndpoints[] = {"https://10.0.0.5/mcp", "https://[fd00::5]/mcp"};
+	const std::string privateEndpoints[] = {"https://10.0.0.5/mcp", "https://[fd00::5]/mcp", "https://[64:ff9b:1::5]/mcp", "https://[2002:a00:5::1]/mcp"};
 	for (const std::string& endpoint: privateEndpoints)
 	{
 		for (const std::string& host: PRIVATE_HOSTS)
@@ -1508,6 +3343,22 @@ void OAuthTest::testPrivateNetwork()
 		{
 			if (reaches(endpoint, host)) fail("a client for " + endpoint + " must not go to the local host: " + host);
 		}
+	}
+}
+
+
+void OAuthTest::testAddressInAddress()
+{
+	// A public IPv4 address stays one in an IPv6 address, and an IPv6 address
+	// next to the forms that carry an IPv4 address carries none.
+	const std::string publicHosts[] = {
+		"[::ffff:192.0.2.1]", "[::192.0.2.1]", "[::ffff:0:192.0.2.1]", "[64:ff9b::192.0.2.1]", "[2002:c000:201::a00:1]",
+		"[::1:ffff:0:10.0.0.1]", "[::fffe:0:10.0.0.1]", "[::ffff:1:10.0.0.1]", "[64:ff9b::1:10.0.0.1]", "[64:ff9a::10.0.0.1]",
+		"[2001:a00:1::a00:1]", "[2003:a00:1::a00:1]"
+	};
+	for (const std::string& host: publicHosts)
+	{
+		if (!reaches(REMOTE_ENDPOINT, host)) fail("a client must go to a public address: " + host);
 	}
 }
 
@@ -1648,13 +3499,355 @@ void OAuthTest::testUnresolvedHostIsNotLocal()
 }
 
 
+void OAuthTest::testNameResolvedOnce()
+{
+	AuthorizationHost host;
+	DefaultSessions sessions(host);
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	{
+		nameHosts(host, "https://localhost/mcp", "https://localhost");
+		OAuthClient client(Poco::URI("https://localhost/mcp"), params, host.handler());
+		client.authorize(401, std::string());
+		assertEqual(std::string("token-1"), client.accessToken());
+		// The metadata of both servers, the registration and the token.
+		assertEqual(std::size_t(4), sessions.targets.size());
+		assertEqual(0, sessions.lookups);
+	}
+#if POCO_OS == POCO_OS_LINUX
+	// Another lookup of a name may give another address than the one that
+	// was checked.
+	TestResolver names;
+	names.set("other.test", {{"192.0.2.7"}, {"127.0.0.1"}});
+	sessions.targets.clear();
+	{
+		OAuthClient client(Poco::URI(REMOTE_ENDPOINT), params, host.handler());
+		try
+		{
+			client.authorize(401, "Bearer resource_metadata=\"https://other.test/metadata\"");
+			fail("the test host has no metadata there");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(std::size_t(1), sessions.targets.size());
+		assertEqual(std::string("192.0.2.7:443"), sessions.targets[0]);
+		assertEqual(1, names.lookups("other.test"));
+	}
+
+	// An address is none to look up.
+	names.set("192.0.2.9", {{"127.0.0.1"}});
+	sessions.targets.clear();
+	{
+		OAuthClient client(Poco::URI("https://192.0.2.9/mcp"), params, host.handler());
+		try
+		{
+			client.authorize(401, "Bearer resource_metadata=\"https://192.0.2.9/metadata\"");
+			fail("the test host has no metadata there");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(std::size_t(1), sessions.targets.size());
+		assertEqual(std::string("192.0.2.9:443"), sessions.targets[0]);
+		assertEqual(0, names.lookups("192.0.2.9"));
+	}
+
+	names.set("mcp.test", {{"192.0.2.1"}});
+	names.set("as.test", {{"192.0.2.2"}});
+	sessions.targets.clear();
+	nameHosts(host, "https://mcp.test/mcp", "https://as.test");
+	OAuthClient client(Poco::URI("https://mcp.test/mcp"), params, host.handler());
+	client.authorize(401, std::string());
+	assertEqual(std::string("token-2"), client.accessToken());
+	assertEqual(std::size_t(4), sessions.targets.size());
+	assertEqual(std::string("192.0.2.1:443"), sessions.targets[0]);
+	for (std::size_t i = 1; i < sessions.targets.size(); ++i) assertEqual(std::string("192.0.2.2:443"), sessions.targets[i]);
+	assertEqual(1, names.lookups("mcp.test"));
+	// One for each of the three requests, one for each of the two endpoints
+	// that the metadata names, and one for the authorization URL.
+	assertEqual(6, names.lookups("as.test"));
+	assertEqual(0, sessions.lookups);
+#endif
+}
+
+
+void OAuthTest::testAddressesOfName()
+{
+#if POCO_OS == POCO_OS_LINUX
+	// Of several addresses, all are checked, and the client goes to the one
+	// that a SocketAddress for the name has.
+	struct Case
+	{
+		std::vector<std::string> addresses;
+		bool allowed;
+	};
+	const Case cases[] = {
+		{{"192.0.2.7", "192.0.2.8"}, true},
+		{{"192.0.2.8", "192.0.2.7"}, true},
+		{{"2001:db8::7", "192.0.2.7"}, true},
+		{{"192.0.2.7", "2001:db8::7"}, true},
+		{{"192.0.2.7", "10.0.0.1"}, false},
+		{{"192.0.2.7", "2001:db8::7", "::1"}, false}
+	};
+	for (const Case& c: cases)
+	{
+		AuthorizationHost host;
+		DefaultSessions sessions(host);
+		TestResolver names;
+		names.set("as.test", {c.addresses});
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		OAuthClient client(Poco::URI(REMOTE_ENDPOINT), params, host.handler());
+		try
+		{
+			client.authorize(401, "Bearer resource_metadata=\"https://as.test/metadata\"");
+			fail("the test host has no metadata there");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(std::size_t(c.allowed ? 1 : 0), sessions.targets.size());
+		if (c.allowed) assertEqual(Poco::Net::SocketAddress("as.test", 443).toString(), sessions.targets[0]);
+	}
+#endif
+}
+
+
+void OAuthTest::testNameNotResolved()
+{
+#if POCO_OS == POCO_OS_LINUX
+	AuthorizationHost host;
+	DefaultSessions sessions(host);
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	const std::string challenge("Bearer resource_metadata=\"https://as.test/metadata\"");
+	const std::string endpoints[] = {REMOTE_ENDPOINT, "https://as.test/mcp"};
+	for (const std::string& endpoint: endpoints)
+	{
+		// A lookup that gave nothing is not made again: it might give an
+		// address that was not checked.
+		TestResolver names;
+		names.set("as.test", {{}, {"127.0.0.1"}});
+		OAuthClient client(Poco::URI(endpoint), params, host.handler());
+		try
+		{
+			client.authorize(401, endpoint == REMOTE_ENDPOINT ? challenge : std::string());
+			fail("without an address there is no request");
+		}
+		catch (const Poco::Net::HostNotFoundException& exc)
+		{
+			assertMessageEqual("as.test", exc.message());
+		}
+		assertTrue(sessions.targets.empty());
+		assertEqual(1, names.lookups("as.test"));
+	}
+
+	// The proxy, or the session of the application, may know the name.
+	TestResolver names;
+	names.set("as.test", {{}});
+	Poco::Net::ProxyConfig proxyConfig;
+	proxyConfig.host = "192.0.2.80";
+	proxyConfig.port = 8080;
+	OAuthClient::Params proxied(params);
+	proxied.sessionFactory = [&sessions, &proxyConfig](const Poco::URI& uri) { return sessions.create(uri, proxyConfig); };
+	Poco::Net::HTTPSessionFactory::defaultFactory().setProxyConfig(proxyConfig);
+	for (const OAuthClient::Params& used: {params, proxied})
+	{
+		OAuthClient client(Poco::URI(REMOTE_ENDPOINT), used, host.handler());
+		try
+		{
+			client.authorize(401, challenge);
+		}
+		catch (const OAuthException&)
+		{
+			// The test host has no metadata there.
+		}
+	}
+	assertEqual(std::size_t(2), sessions.targets.size());
+	for (const std::string& target: sessions.targets) assertEqual(std::string("192.0.2.80:8080"), target);
+	assertEqual(2, names.lookups("as.test"));
+#endif
+}
+
+
+void OAuthTest::testAddressOfFactory()
+{
+#if POCO_OS == POCO_OS_LINUX
+	AuthorizationHost host;
+	DefaultSessions sessions(host);
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	const auto targetsOf = [&host, &sessions](const OAuthClient::Params& used)
+	{
+		sessions.targets.clear();
+		OAuthClient client(Poco::URI(REMOTE_ENDPOINT), used, host.handler());
+		try
+		{
+			client.authorize(401, "Bearer resource_metadata=\"https://as.test/metadata\"");
+		}
+		catch (const OAuthException&)
+		{
+			// The test host has no metadata there.
+		}
+		return sessions.targets;
+	};
+	TestResolver names;
+
+	// The session of an application finds its way by itself.
+	names.set("as.test", {{"192.0.2.7"}, {"192.0.2.8"}});
+	OAuthClient::Params own(params);
+	own.sessionFactory = [&sessions](const Poco::URI& uri) { return sessions.create(uri, Poco::Net::ProxyConfig()); };
+	assertTrue(targetsOf(own) == std::vector<std::string>{"192.0.2.8:443"});
+
+	// So does one that the application has the default factory make for
+	// another host, or that has a connection.
+	names.set("gateway.test", {{"192.0.2.9"}});
+	sessions.onCreate = [](Poco::Net::HTTPClientSession& session) { session.setHost("gateway.test"); };
+	assertTrue(targetsOf(params) == std::vector<std::string>{"192.0.2.9:443"});
+	sessions.onCreate = [](Poco::Net::HTTPClientSession& session)
+	{
+		Poco::Net::HTTPRequest request(Poco::Net::HTTPRequest::HTTP_GET, "/", Poco::Net::HTTPMessage::HTTP_1_1);
+		session.setKeepAlive(true);
+		(void) session.sendRequest(request);
+	};
+	assertTrue(targetsOf(params) == std::vector<std::string>({"192.0.2.8:443", "192.0.2.8:443"}));
+#endif
+}
+
+
+void OAuthTest::testLookupDeadline()
+{
+#if POCO_OS == POCO_OS_LINUX
+	AuthorizationHost host;
+	DefaultSessions sessions(host);
+	TestResolver names;
+	names.set("mcp.test", {{"192.0.2.7"}});
+	nameHosts(host, "https://mcp.test/mcp", "https://192.0.2.8");
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	params.timeout = SHORT_TIMEOUT;
+
+	// The name service does not answer. Each request ends in its time, and
+	// all wait for the same lookup, for the host of the endpoint as for one
+	// that the server names.
+	names.setDuration(std::chrono::minutes(1));
+	const std::string challenges[] = {std::string(), "Bearer resource_metadata=\"https://mcp.test/metadata\""};
+	for (const std::string& challenge: challenges)
+	{
+		OAuthClient hasty(Poco::URI(challenge.empty() ? "https://mcp.test/mcp" : REMOTE_ENDPOINT), params, host.handler());
+		const Poco::Clock start;
+		try
+		{
+			hasty.authorize(401, challenge);
+			fail("a lookup that does not end in time must end the authorization");
+		}
+		catch (const Poco::TimeoutException&)
+		{
+		}
+		assertTrue(std::chrono::microseconds(start.elapsed()) >= params.timeout*9/10);
+		assertTrue(std::chrono::microseconds(start.elapsed()) <= params.timeout*5);
+	}
+	assertEqual(1, names.lookups("mcp.test"));
+	assertTrue(sessions.targets.empty());
+
+	// The clients that asked are gone when the answer comes, and another one
+	// waits for it.
+	names.setDuration(std::chrono::milliseconds(700));
+	params.timeout = 30s;
+	OAuthClient patient(Poco::URI("https://mcp.test/mcp"), params, host.handler());
+	patient.authorize(401, std::string());
+	assertEqual(std::string("token-1"), patient.accessToken());
+#endif
+}
+
+
+void OAuthTest::testLookupInTimeOfRequest()
+{
+	// The lookup and the answer take less than the timeout each, and more
+	// together.
+#if POCO_OS == POCO_OS_LINUX
+	const std::string address("https://192.0.2.7");
+	const std::string name("https://as.test");
+	struct Case
+	{
+		std::string resourceMetadata;
+		std::string authorizationServer;
+		std::string registrationEndpoint;
+		std::string tokenEndpoint;
+	};
+	const Case cases[] = {
+		{name, address, address, address},
+		{address, name, address, address},
+		{address, address, name, address},
+		{address, address, address, name}
+	};
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.delay = 100; });
+	DefaultSessions sessions(host);
+	TestResolver names;
+	names.set("as.test", {{"192.0.2.7"}});
+	names.setDuration(std::chrono::milliseconds(100));
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	params.timeout = 150ms;
+	for (const Case& c: cases)
+	{
+		nameHosts(host, REMOTE_ENDPOINT, c.authorizationServer);
+		host.set([&c, &address](Settings& settings)
+		{
+			settings.authorizationEndpoint = address + "/authorize";
+			settings.registrationEndpoint = c.registrationEndpoint + "/register";
+			settings.tokenEndpoint = c.tokenEndpoint + "/token";
+		});
+		OAuthClient client(Poco::URI(REMOTE_ENDPOINT), params, host.handler());
+		try
+		{
+			client.authorize(401, "Bearer resource_metadata=\"" + c.resourceMetadata + "/.well-known/oauth-protected-resource/mcp\"");
+			fail("a request that does not end in time must end the authorization");
+		}
+		catch (const Poco::TimeoutException&)
+		{
+		}
+	}
+#endif
+}
+
+
+void OAuthTest::testTimeOfEachRequest()
+{
+	// Each request of an authorization has the whole timeout, also after a
+	// URL without metadata or a registration that was refused.
+	constexpr int DELAY = 400;
+	AuthorizationHost host;
+	nameHosts(host, "https://192.0.2.1/mcp", "https://192.0.2.2");
+	host.set([](Settings& settings)
+	{
+		settings.delay = DELAY;
+		settings.resourceMetadataPaths = {"/.well-known/oauth-protected-resource"};
+		settings.metadataPaths = {"/.well-known/openid-configuration"};
+		settings.scopedRegistrationStatus = 400;
+	});
+	DefaultSessions sessions(host);
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	OAuthClient client(Poco::URI("https://192.0.2.1/mcp"), params, host.handler());
+	client.authorize(401, "Bearer scope=\"read\"");
+	// Two for the metadata of each server, two for the registration, and one
+	// for the token.
+	assertEqual(std::size_t(7), sessions.timeouts.size());
+	const Poco::Timespan least = Poco::Timespan(params.timeout) - Poco::Timespan(0, DELAY*1000);
+	for (const Poco::Timespan& timeout: sessions.timeouts) assertTrue(timeout > least);
+}
+
+
 void OAuthTest::testLocalHostWithoutProxy()
 {
 	AuthorizationHost host;
 	Poco::Net::ServerSocket proxy(Poco::Net::SocketAddress("127.0.0.1", 0));
 	const Poco::UInt16 proxyPort = proxy.address().port();
 	OAuthClient::Params params;
-	params.timeout = Poco::Timespan(2, 0);
+	params.timeout = 2s;
 	params.sessionFactory = [proxyPort](const Poco::URI& uri)
 	{
 		auto pSession = std::make_unique<Poco::Net::HTTPClientSession>(uri.getHost(), uri.getPort());
@@ -1796,6 +3989,10 @@ void OAuthTest::testRefreshFailures()
 		{400, "unauthorized_client"},
 		{400, "invalid_target"},
 		{403, "invalid_grant"},
+		{403, "access_denied"},
+		{403, "mfa_required"},
+		{200, "invalid_grant"},
+		{200, "bad_refresh_token"},
 		{401, "invalid_client"}
 	};
 	std::size_t authorizations = 2;
@@ -1815,6 +4012,98 @@ void OAuthTest::testRefreshFailures()
 		const std::size_t count = host.tokenRequests.size();
 		assertEqual(std::string("refresh_token"), host.tokenRequests[count - 2]["grant_type"]);
 		assertEqual(std::string("authorization_code"), host.tokenRequests[count - 1]["grant_type"]);
+	}
+}
+
+
+void OAuthTest::testRefreshTokenKept()
+{
+	// Answers of the token endpoint, or of a gateway before it, that say
+	// nothing about the refresh token: they end the request and ask nobody,
+	// and the next request gets its token with it.
+	struct Case
+	{
+		int status;
+		std::string answer;
+	};
+	const Case cases[] = {
+		{200, "{\"error\":\"temporarily_unavailable\"}"},
+		{200, "{\"error\":\"server_error\"}"},
+		{200, "{\"error\":\"slow_down\"}"},
+		{200, "{\"ok\":false,\"error\":\"internal_error\"}"},
+		{200, "{\"ok\":false,\"error\":\"fatal_error\"}"},
+		{200, "{\"ok\":false,\"error\":\"service_unavailable\"}"},
+		{200, "{\"ok\":false,\"error\":\"request_timeout\"}"},
+		{200, "{\"ok\":false,\"error\":\"ratelimited\"}"},
+		{200, "<html>Maintenance</html>"},
+		{400, "{\"error\":\"temporarily_unavailable\"}"},
+		{400, "{\"error\":\"too_many_requests\"}"},
+		{403, "<html>Request blocked</html>"},
+		{403, "{\"error\":\"Forbidden\"}"},
+		{403, "{\"error\":\"access from this IP has been disallowed\"}"},
+		{403, "{\"error\":\"rate_limit_exceeded\"}"},
+		{403, "{\"error\":\"quota_exceeded\"}"},
+		{404, "<html>Not Found</html>"},
+		{404, "{\"status\":404,\"error\":\"Not Found\"}"},
+		{429, "{\"error\":\"invalid_grant\"}"},
+		{500, "{\"error\":\"invalid_grant\"}"}
+	};
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.refreshTokens = true; });
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(pOAuth);
+	assertEqual(std::size_t(1), client.listTools().size());
+	for (const Case& testCase: cases)
+	{
+		const std::string refreshToken = pOAuth->tokens().refreshToken;
+		host.revoke(pOAuth->accessToken());
+		host.set([&testCase](Settings& settings)
+		{
+			settings.tokenStatus = testCase.status;
+			settings.tokenAnswer = testCase.answer;
+		});
+		try
+		{
+			(void) client.listTools();
+			fail("a refresh without an answer must end the request: " + testCase.answer);
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(refreshToken, pOAuth->tokens().refreshToken);
+		host.set([](Settings& settings) { settings.tokenStatus = 0; });
+		assertEqual(std::size_t(1), client.listTools().size());
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(refreshToken, host.tokenRequests.back()["refresh_token"]);
+		assertEqual(std::size_t(1), host.authorizations.size());
+	}
+}
+
+
+void OAuthTest::testCodeRefused()
+{
+	// The exception says why the authorization server did not take the code.
+	for (const int status: {400, 200})
+	{
+		AuthorizationHost host;
+		host.set([status](Settings& settings)
+		{
+			settings.tokenStatus = status;
+			settings.tokenAnswer = "{\"error\":\"bad_verification_code\",\"error_description\":\"The code has expired.\"}";
+		});
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		try
+		{
+			pOAuth->authorize(401, "Bearer scope=\"read\"");
+			fail("a code the authorization server refuses must end the authorization");
+		}
+		catch (const OAuthException& exc)
+		{
+			assertTrue(exc.displayText().find("bad_verification_code") != std::string::npos);
+			assertTrue(exc.displayText().find("The code has expired.") != std::string::npos);
+		}
+		assertEqual(std::string(""), pOAuth->tokens().accessToken);
 	}
 }
 
@@ -1877,14 +4166,14 @@ void OAuthTest::testExpiry()
 	};
 	const Case cases[] = {
 		{"3600", true},
-		{"0", true},
 		// A lifetime beyond belief is the longest the client believes.
 		{"99999999999999", true},
 		{"9223372036854775807", true},
 		// More than a signed number holds.
 		{"9223372036854775808", true},
 		{"18446744073709551615", true},
-		// What is no number of seconds says nothing.
+		// What is no number of seconds a token could live says nothing.
+		{"0", false},
 		{"-5", false},
 		{"1.5", false},
 		{"1e300", false},
@@ -1906,33 +4195,195 @@ void OAuthTest::testExpiry()
 		{
 			const Poco::Timestamp latest = Poco::Timestamp() + Poco::Timespan(OAuthClient::MAX_EXPIRES + std::chrono::seconds(1));
 			assertTrue(tokens.expires <= latest);
-			if (testCase.expiresIn != "0") assertTrue(tokens.expires > Poco::Timestamp());
+			assertTrue(tokens.expires > Poco::Timestamp());
 		}
 	}
+
+	// A token issued with a lifetime of zero is sent like one without.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.expiresInText = "0"; });
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(host.oauth());
+	assertTrue(served(client));
+	assertTrue(served(client));
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(1), host.authorizations.size());
 }
 
 
 void OAuthTest::testRequestDeadline()
 {
-	AuthorizationHost host;
-	host.set([](Settings& settings) { settings.trickles = true; });
+	// Each byte comes within the read timeout; the request timeout still ends
+	// it, also on a socket that the session has only when it is connected.
 	OAuthClient::Params params;
-	params.timeout = Poco::Timespan(0, 300000);
-	const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
+	params.timeout = SHORT_TIMEOUT;
+	OAuthClient::Params tunnelled(params);
+	tunnelled.sessionFactory = [](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, SlowSession::Step::TUNNEL); };
+	for (const OAuthClient::Params& used: {params, tunnelled})
+	{
+		// The host ends with its client. It would go on writing to the closed
+		// connection, and the ASan of GCC 15 unblocks SIGPIPE in a thread that
+		// ends.
+		AuthorizationHost host;
+		host.set([](Settings& settings) { settings.trickles = true; });
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth(used);
+		const Poco::Clock start;
+		try
+		{
+			pOAuth->authorize(401, "Bearer scope=\"read\"");
+			fail("metadata that does not come in time must end the authorization");
+		}
+		catch (const Poco::TimeoutException& exc)
+		{
+			assertMessageEqual("No answer to a request of the authorization within the timeout: 127.0.0.1", exc.message());
+		}
+		const Poco::Clock::ClockDiff elapsed = start.elapsed();
+		assertTrue(std::chrono::microseconds(elapsed) >= params.timeout*9/10);
+		assertTrue(std::chrono::microseconds(elapsed) <= params.timeout*5);
+	}
+}
 
-	// Each byte comes within the read timeout; the request timeout still ends it.
-	const Poco::Timestamp start;
+
+void OAuthTest::testSilentHost()
+{
+	// The host takes the request and sends nothing. The exception names it,
+	// also if the socket gives up before the time of the request is over, or
+	// if that is over before the host is looked up or the session is there.
+	struct Case
+	{
+		std::string host;
+		OAuthClient::Params params;
+	};
+	const Poco::Net::ServerSocket host(Poco::Net::SocketAddress("127.0.0.1", 0));
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	params.timeout = 300ms;
+	OAuthClient::Params hasty(params);
+	hasty.sessionFactory = [](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, SlowSession::Step::ANSWER); };
+	OAuthClient::Params late(params);
+	late.sessionFactory = [&params](const Poco::URI& uri)
+	{
+		Poco::Thread::sleep(static_cast<long>(2*params.timeout.count()));
+		return std::make_unique<Poco::Net::HTTPClientSession>(uri.getHost(), uri.getPort());
+	};
+	OAuthClient::Params timeless(params);
+	timeless.timeout = 0ms;
+	const Case cases[] = {{"localhost", timeless}, {"127.0.0.1", params}, {"127.0.0.1", hasty}, {"127.0.0.1", late}};
+	for (const Case& testCase: cases)
+	{
+		OAuthClient oauth(Poco::URI("http://" + testCase.host + ":" + std::to_string(host.address().port()) + "/mcp"), testCase.params, [](const std::string&) { return std::string(); });
+		try
+		{
+			oauth.authorize(401, std::string());
+			fail("a host that sends nothing must end the authorization");
+		}
+		catch (const Poco::TimeoutException& exc)
+		{
+			assertMessageEqual("No answer to a request of the authorization within the timeout: " + testCase.host, exc.message());
+		}
+	}
+}
+
+
+void OAuthTest::testHandshakeDeadline()
+{
+	// The host does not answer the TLS handshake, for which the session has
+	// more time than there is for the request.
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	const Poco::Net::ServerSocket host(Poco::Net::SocketAddress("127.0.0.1", 0));
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	params.timeout = SHORT_TIMEOUT;
+	params.sessionFactory = [](const Poco::URI& uri) { return std::make_unique<PatientSession>(uri); };
+	OAuthClient oauth(Poco::URI("https://" + host.address().toString() + "/mcp"), params, [](const std::string&) { return std::string(); });
+	const Poco::Clock start;
 	try
 	{
-		pOAuth->authorize(401, "Bearer scope=\"read\"");
-		fail("metadata that does not come in time must end the authorization");
+		oauth.authorize(401, std::string());
+		fail("a handshake that does not end in time must end the authorization");
 	}
 	catch (const Poco::TimeoutException&)
 	{
 	}
-	const Poco::Timestamp::TimeDiff elapsed = start.elapsed();
-	assertTrue(elapsed >= params.timeout.totalMicroseconds()*9/10);
-	assertTrue(elapsed <= params.timeout.totalMicroseconds()*5);
+	const Poco::Clock::ClockDiff elapsed = start.elapsed();
+	assertTrue(std::chrono::microseconds(elapsed) >= params.timeout*9/10);
+	assertTrue(std::chrono::microseconds(elapsed) <= params.timeout*5);
+#endif
+}
+
+
+void OAuthTest::testLateRequest()
+{
+	// The time is over when the session has found the token endpoint: the
+	// code stays with the client, as nobody waits for the tokens.
+	AuthorizationHost host;
+	std::string sent;
+	OAuthClient::Params params;
+	params.timeout = MIXED_TIMEOUT;
+	params.sessionFactory = [&sent](const Poco::URI& uri)
+	{
+		const SlowSession::Step step = uri.getPath() == "/token" ? SlowSession::Step::LOOKUP : SlowSession::Step::NONE;
+		return std::make_unique<SlowSession>(uri, step, &sent);
+	};
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
+	try
+	{
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		fail("a request that is late must end the authorization");
+	}
+	catch (const Poco::TimeoutException&)
+	{
+	}
+	assertTrue(sent.find("POST /register") != std::string::npos);
+	assertTrue(sent.find("POST /token") == std::string::npos);
+}
+
+
+void OAuthTest::testEndOfConnectionDeadline()
+{
+	// The host leaves the end of the connection to the client, which waits
+	// for the host: the time of the request ends that, too, and the answer
+	// is good.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.keepsConnection = true; });
+	OAuthClient::Params params;
+	params.timeout = MIXED_TIMEOUT;
+	params.sessionFactory = [](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, SlowSession::Step::END); };
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
+	const Poco::Clock start;
+	pOAuth->authorize(401, "Bearer scope=\"read\"");
+	const Poco::Clock::ClockDiff elapsed = start.elapsed();
+	assertEqual(std::string("token-1"), pOAuth->accessToken());
+	// The metadata of both servers.
+	constexpr int REQUESTS = 2;
+	assertTrue(std::chrono::microseconds(elapsed) >= REQUESTS*params.timeout*9/10);
+	assertTrue(std::chrono::microseconds(elapsed) <= REQUESTS*params.timeout*5);
+}
+
+
+void OAuthTest::testLongestTimeout()
+{
+	// It ends neither an authorization nor a renewal.
+	AuthorizationHost host;
+	OAuthClient::Params params;
+	params.timeout = std::chrono::milliseconds::max();
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host, params);
+	pOAuth->renew();
+	assertEqual(std::string("token-2"), pOAuth->accessToken());
+
+	// Nor the lookup of a host.
+#if POCO_OS == POCO_OS_LINUX
+	AuthorizationHost remote;
+	DefaultSessions sessions(remote);
+	TestResolver names;
+	names.set("mcp.test", {{"192.0.2.7"}});
+	names.setDuration(100ms);
+	nameHosts(remote, "https://mcp.test/mcp", "https://192.0.2.8");
+	params.redirectURI = REDIRECT;
+	OAuthClient client(Poco::URI("https://mcp.test/mcp"), params, remote.handler());
+	client.authorize(401, std::string());
+	assertEqual(std::string("token-1"), client.accessToken());
+#endif
 }
 
 
@@ -2111,58 +4562,343 @@ void OAuthTest::testWithoutOAuthClient()
 
 void OAuthTest::testClientForgotten()
 {
+	// The token endpoint knows the client no more, which registered itself.
+	// Some servers say unauthorized_client then.
+	for (const std::string error: {"invalid_client", "unauthorized_client"})
+	{
+		AuthorizationHost host;
+		host.set([&error](Settings& settings)
+		{
+			settings.refreshTokens = true;
+			settings.unknownClientError = error;
+		});
+		std::atomic<bool> forgets{false};
+		host.onToken = [&host, &forgets]()
+		{
+			if (forgets) host.forgetClient("dynamic-2");
+		};
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		assertEqual(std::size_t(1), client.listTools().size());
+		assertEqual(std::string("dynamic-1"), pOAuth->registeredClient().clientId);
+
+		// The refresh fails, the client registers again and the user is
+		// asked, all within the one request.
+		host.forgetClient("dynamic-1");
+		host.revoke("token-1");
+		assertEqual(std::size_t(1), client.listTools().size());
+		assertEqual(std::string("dynamic-2"), pOAuth->registeredClient().clientId);
+		{
+			Poco::FastMutex::ScopedLock lock(host.mutex);
+			assertEqual(2, host.registrations);
+			assertEqual(std::size_t(2), host.authorizations.size());
+			assertEqual(std::string("dynamic-2"), host.authorizations[1]["client_id"]);
+			assertEqual(std::string("refresh_token"), host.tokenRequests[1]["grant_type"]);
+			assertEqual(std::string("authorization_code"), host.tokenRequests[2]["grant_type"]);
+			assertEqual(std::string("dynamic-2"), host.tokenRequests[2]["client_id"]);
+		}
+
+		// Where the client learns of it when it trades the code, that
+		// authorization fails, and the next one registers again.
+		pOAuth->setTokens(OAuthClient::Tokens());
+		forgets = true;
+		try
+		{
+			(void) client.listTools();
+			fail("a client the authorization server knows no more must get no token");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(std::string(""), pOAuth->registeredClient().clientId);
+		assertEqual(std::size_t(1), client.listTools().size());
+		assertEqual(std::string("dynamic-3"), pOAuth->registeredClient().clientId);
+	}
+}
+
+
+void OAuthTest::testClientUnknownInBrowser()
+{
+	// The authorization server shows the user an error page for a client id
+	// it does not know, and does not send the browser back. Whatever the
+	// handler makes of that, the next authorization registers the client
+	// again.
+	const OAuthClient::AuthorizationHandler failures[] = {
+		[](const std::string&) -> std::string { throw Poco::TimeoutException("the browser did not come back"); },
+		[](const std::string& url) { return url; },
+		[](const std::string&) { return std::string(); }
+	};
+	for (const OAuthClient::AuthorizationHandler& failure: failures)
+	{
+		AuthorizationHost host;
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		const OAuthClient::AuthorizationHandler handler = [&host, &failure](const std::string& url)
+		{
+			try
+			{
+				return host.authorize(url);
+			}
+			catch (const Poco::TimeoutException&)
+			{
+				return failure(url);
+			}
+		};
+		const std::shared_ptr<OAuthClient> pOAuth = std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, handler);
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		assertTrue(served(client));
+		host.forgetClient("dynamic-1");
+		host.revoke("token-1");
+		assertFalse(served(client));
+		assertTrue(served(client));
+		assertEqual(std::string("dynamic-2"), pOAuth->registeredClient().clientId);
+
+		// The same for a client id the application gives back in a later run.
+		OAuthClient::Registration kept;
+		kept.issuer = host.issuer();
+		kept.clientId = "dynamic-1";
+		const std::shared_ptr<OAuthClient> pLater = std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, handler);
+		pLater->setRegisteredClient(kept);
+		HTTPClient later{Poco::URI(host.endpoint())};
+		later.setOAuthClient(pLater);
+		assertFalse(served(later));
+		assertTrue(served(later));
+		assertEqual(std::string("dynamic-3"), pLater->registeredClient().clientId);
+	}
+
+	// A client the application registered is not the client's to replace.
+	AuthorizationHost host;
+	OAuthClient::Params params;
+	params.registrations.push_back(OAuthClient::Registration{host.issuer(), "known", "", ""});
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(host.oauth(params));
+	assertFalse(served(client));
+	assertFalse(served(client));
+	host.addClient("known");
+	assertTrue(served(client));
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertTrue(host.registrationRequests.empty());
+}
+
+
+void OAuthTest::testBrowserClosed()
+{
+	// A user who closes the browser costs one more registration. Where the
+	// server refuses that one, the client id is still good.
+	struct Case
+	{
+		int registrationStatus;
+		std::string clientId;
+	};
+	const Case cases[] = {
+		{0, "dynamic-2"},
+		{403, "dynamic-1"},
+		{503, "dynamic-1"}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		bool closed = true;
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		const std::shared_ptr<OAuthClient> pOAuth = std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, [&host, &closed](const std::string& url)
+		{
+			if (closed) throw Poco::TimeoutException("the browser did not come back");
+			return host.authorize(url);
+		});
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		assertFalse(served(client));
+		assertEqual(std::string("dynamic-1"), pOAuth->registeredClient().clientId);
+		closed = false;
+		host.set([&testCase](Settings& settings) { settings.registrationStatus = testCase.registrationStatus; });
+		assertTrue(served(client));
+		assertEqual(testCase.clientId, pOAuth->registeredClient().clientId);
+
+		// The user came back: the client id is good for the next time.
+		host.revoke("token-1");
+		assertTrue(served(client));
+		assertEqual(testCase.clientId, pOAuth->registeredClient().clientId);
+	}
+
+	// A client id the application gives the client is as good as it says.
+	AuthorizationHost known;
+	known.addClient("kept");
+	bool closes = true;
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	OAuthClient oauth(Poco::URI(known.endpoint()), params, [&known, &closes](const std::string& url)
+	{
+		if (closes) throw Poco::TimeoutException("the browser did not come back");
+		return known.authorize(url);
+	});
+	try
+	{
+		oauth.authorize(401, "Bearer scope=\"read\"");
+		fail("the browser did not come back");
+	}
+	catch (const Poco::TimeoutException&)
+	{
+	}
+	closes = false;
+	oauth.setRegisteredClient(OAuthClient::Registration{known.issuer(), "kept", "", "", "read"});
+	oauth.authorize(401, "Bearer scope=\"read\"");
+	assertEqual(std::string("kept"), oauth.registeredClient().clientId);
+
+	// An answer that refuses the authorization is one of a server that knows
+	// the client id.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.redirectError = "access_denied"; });
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(host.oauth());
+	assertFalse(served(client));
+	host.set([](Settings& settings) { settings.redirectError.clear(); });
+	assertTrue(served(client));
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(1, host.registrations);
+}
+
+
+void OAuthTest::testStepUpDeclined()
+{
+	// A user who is signed in closes the browser when a request needs a
+	// wider scope: the client keeps its id, as its refresh token is good for
+	// no other, until the user accepts.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.refreshTokens = true; });
+	bool declines = false;
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	const std::shared_ptr<OAuthClient> pOAuth = std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, [&host, &declines](const std::string& url)
+	{
+		if (declines) throw Poco::TimeoutException("the browser did not come back");
+		return host.authorize(url);
+	});
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(pOAuth);
+	assertTrue(served(client));
+	declines = true;
+	host.set([](Settings& settings) { settings.requiredScope = "write"; });
+	assertFalse(served(client));
+	assertFalse(served(client));
+
+	host.set([](Settings& settings) { settings.requiredScope.clear(); });
+	host.revoke("token-1");
+	assertTrue(served(client));
+	assertEqual(std::string("dynamic-1"), pOAuth->registeredClient().clientId);
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::string("refresh_token"), host.tokenRequests.back()["grant_type"]);
+		assertEqual(std::string("dynamic-1"), host.tokenRequests.back()["client_id"]);
+	}
+
+	declines = false;
+	host.set([](Settings& settings) { settings.requiredScope = "write"; });
+	assertTrue(served(client));
+	host.revoke("token-3");
+	assertTrue(served(client));
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::string("refresh_token"), host.tokenRequests.back()["grant_type"]);
+	assertEqual(pOAuth->registeredClient().clientId, host.tokenRequests.back()["client_id"]);
+	// The one of the beginning, and the one that the user accepted.
+	assertEqual(std::size_t(2), host.authorizations.size());
+}
+
+
+void OAuthTest::testSignOutDuringRequest()
+{
+	// The user signs out while a request is on its way, and the server then
+	// refuses its token: the user is not sent to sign in again.
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	bool signsOut = false;
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(pOAuth);
+	// The hook runs when the request has its token.
+	client.setRequestHook([&host, &pOAuth, &signsOut](Poco::Net::HTTPRequest&)
+	{
+		if (!signsOut) return;
+		signsOut = false;
+		host.revoke(pOAuth->accessToken());
+		// Twice, as when two parts of the application do so.
+		pOAuth->forget();
+		pOAuth->forget();
+	});
+	assertTrue(served(client));
+	signsOut = true;
+	try
+	{
+		(void) client.listTools();
+		fail("the token of the request is gone");
+	}
+	catch (const OAuthException& exc)
+	{
+		assertTrue(exc.displayText().find("has dropped the token") != std::string::npos);
+	}
+	assertEqual(std::size_t(1), host.authorizations.size());
+	assertTrue(pOAuth->accessToken().empty());
+
+	// The next request has the user sign in.
+	assertTrue(served(client));
+	assertEqual(std::size_t(2), host.authorizations.size());
+
+	// A server may issue the token that was dropped again.
+	const OAuthClient::Tokens tokens = pOAuth->tokens();
+	pOAuth->forget();
+	pOAuth->setTokens(tokens);
+	host.revoke(tokens.accessToken);
+	assertTrue(served(client));
+	assertEqual(std::size_t(3), host.authorizations.size());
+}
+
+
+void OAuthTest::testSignOutAfterRenewal()
+{
+	// While a request is on its way, another one renews the token, and then
+	// the user signs out.
 	AuthorizationHost host;
 	host.set([](Settings& settings) { settings.refreshTokens = true; });
 	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
 	HTTPClient client{Poco::URI(host.endpoint())};
 	client.setOAuthClient(pOAuth);
-	assertEqual(std::size_t(1), client.listTools().size());
-	assertEqual(std::string("dynamic-1"), pOAuth->registeredClient().clientId);
-
-	// The authorization server knows the client no more, which registered
-	// itself: the refresh fails, the client registers again and the user is
-	// asked, all within the one request.
-	host.forgetClient("dynamic-1");
-	host.revoke("token-1");
-	assertEqual(std::size_t(1), client.listTools().size());
-	assertEqual(std::string("dynamic-2"), pOAuth->registeredClient().clientId);
+	HTTPClient other{Poco::URI(host.endpoint())};
+	other.setOAuthClient(pOAuth);
+	assertTrue(served(client));
+	bool renewed = false;
+	// The hook runs when the request has its token.
+	client.setRequestHook([&host, &pOAuth, &other, &renewed](Poco::Net::HTTPRequest&)
 	{
-		Poco::FastMutex::ScopedLock lock(host.mutex);
-		assertEqual(2, host.registrations);
-		assertEqual(std::size_t(2), host.authorizations.size());
-		assertEqual(std::string("dynamic-2"), host.authorizations[1]["client_id"]);
-		assertEqual(std::string("refresh_token"), host.tokenRequests[1]["grant_type"]);
-		assertEqual(std::string("authorization_code"), host.tokenRequests[2]["grant_type"]);
-		assertEqual(std::string("dynamic-2"), host.tokenRequests[2]["client_id"]);
-	}
+		const std::string token = pOAuth->accessToken();
+		host.revoke(token);
+		renewed = served(other) && pOAuth->accessToken() != token;
+		host.revoke(pOAuth->accessToken());
+		pOAuth->forget();
+	});
+	assertFalse(served(client));
+	assertTrue(renewed);
+	assertEqual(std::size_t(1), host.authorizations.size());
+	assertTrue(pOAuth->accessToken().empty());
+}
 
-	// Without a refresh token the client learns of it when it trades the
-	// code: that authorization fails, and the next one registers again.
-	pOAuth->setTokens(OAuthClient::Tokens());
-	host.forgetClient("dynamic-2");
-	try
-	{
-		(void) client.listTools();
-		fail("a client the authorization server knows no more must get no token");
-	}
-	catch (const OAuthException&)
-	{
-	}
-	assertEqual(std::string(""), pOAuth->registeredClient().clientId);
-	assertEqual(std::size_t(1), client.listTools().size());
-	assertEqual(std::string("dynamic-3"), pOAuth->registeredClient().clientId);
 
-	// A client the application registered is not the client's to replace.
-	AuthorizationHost registered;
-	OAuthClient::Registration registration;
-	registration.issuer = registered.issuer();
-	registration.clientId = "known";
+void OAuthTest::testNoUserToAsk()
+{
+	// An application that runs without a user has the client register again
+	// after 1, 2, 4, 8 and 16 requests, and not with each of them.
+	constexpr int REQUESTS = 20;
+	AuthorizationHost host;
 	OAuthClient::Params params;
-	params.registrations.push_back(registration);
-	registered.forgetClient("known");
-	assertTrue(refused(registered, params));
-	Poco::FastMutex::ScopedLock lock(registered.mutex);
-	assertEqual(0, registered.registrations);
+	params.redirectURI = REDIRECT;
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, [](const std::string&) -> std::string
+	{
+		throw Poco::IllegalStateException("there is no user to ask");
+	}));
+	for (int i = 0; i < REQUESTS; ++i) assertFalse(served(client));
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(6, host.registrations);
 }
 
 
@@ -2221,7 +4957,8 @@ void OAuthTest::testTokensSetMeanwhile()
 
 	// While an authorization is under way, here at the registration of the
 	// client, the application gives the client the tokens of another
-	// authorization server: their refresh token is not sent to this one.
+	// authorization server: they stay, and their refresh token is not sent to
+	// this one.
 	const std::shared_ptr<OAuthClient> pSecond = host.oauth();
 	pSecond->setTokens(tokens);
 	host.onRegister = [&pSecond]()
@@ -2232,15 +4969,210 @@ void OAuthTest::testTokensSetMeanwhile()
 		foreign.issuer = "https://auth.example.com";
 		pSecond->setTokens(foreign);
 	};
-	pSecond->authorize(401, "Bearer scope=\"read\"", tokens.accessToken);
-	assertEqual(host.issuer(), pSecond->tokens().issuer);
+	try
+	{
+		pSecond->authorize(401, "Bearer scope=\"read\"", tokens.accessToken);
+		fail("tokens the application sets must end an authorization");
+	}
+	catch (const OAuthException&)
+	{
+	}
+	assertEqual(std::string("foreign-access"), pSecond->tokens().accessToken);
+	assertEqual(std::string(""), pSecond->registeredClient().clientId);
 	Poco::FastMutex::ScopedLock lock(host.mutex);
 	assertEqual(2, host.registrations);
-	for (Fields& request: host.tokenRequests)
+	assertEqual(std::size_t(1), host.tokenRequests.size());
+	assertEqual(std::size_t(1), host.authorizations.size());
+}
+
+
+void OAuthTest::testTokensSetDuringRefresh()
+{
+	// Whether the authorization server grants the refresh or refuses it, the
+	// tokens the application sets meanwhile stay.
+	for (const bool refuses: {false, true})
 	{
-		assertTrue(request["refresh_token"] != "foreign-refresh");
+		std::shared_ptr<OAuthClient> pOAuth;
+		std::atomic<bool> refreshing{false};
+		AuthorizationHost host;
+		host.set([refuses](Settings& settings)
+		{
+			settings.refreshTokens = true;
+			settings.refreshFails = refuses;
+		});
+		host.onToken = [&pOAuth, &refreshing]()
+		{
+			if (!refreshing) return;
+			OAuthClient::Tokens tokens;
+			tokens.accessToken = "given";
+			pOAuth->setTokens(tokens);
+		};
+		pOAuth = host.oauth();
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		refreshing = true;
+		try
+		{
+			pOAuth->authorize(401, "Bearer scope=\"read\"", pOAuth->accessToken());
+			fail("tokens the application sets must end a refresh");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(std::string("given"), pOAuth->tokens().accessToken);
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(2), host.tokenRequests.size());
+		assertEqual(std::size_t(1), host.authorizations.size());
 	}
-	assertEqual(std::string("refresh-1"), host.tokenRequests.back()["refresh_token"]);
+}
+
+
+void OAuthTest::testClientSetMeanwhile()
+{
+	// Tokens are good for the client id they were issued to: those of an
+	// authorization under way are not kept with another one.
+	std::shared_ptr<OAuthClient> pOAuth;
+	OAuthClient::Registration given;
+	given.clientId = "given";
+	AuthorizationHost host;
+	given.issuer = host.issuer();
+	host.onToken = [&pOAuth, &given]() { pOAuth->setRegisteredClient(given); };
+	pOAuth = host.oauth();
+	try
+	{
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		fail("a client id the application sets must end an authorization");
+	}
+	catch (const OAuthException&)
+	{
+	}
+	assertEqual(given.clientId, pOAuth->registeredClient().clientId);
+	assertEqual(std::string(""), pOAuth->tokens().accessToken);
+}
+
+
+void OAuthTest::testForgetMeanwhile()
+{
+	// The user signs out while the client signs in: that authorization ends
+	// before its next step, and nothing of it stays.
+	struct Case
+	{
+		std::string moment;
+		std::size_t authorizations;
+		std::size_t tokenRequests;
+	};
+	const Case cases[] = {
+		{"registration", 0, 0},
+		{"consent", 1, 0},
+		{"token", 1, 1}
+	};
+	for (const Case& testCase: cases)
+	{
+		std::shared_ptr<OAuthClient> pOAuth;
+		std::atomic<bool> signsOut{true};
+		const auto reached = [&pOAuth, &signsOut, &testCase](const std::string& moment)
+		{
+			if (signsOut && moment == testCase.moment) pOAuth->forget();
+		};
+		AuthorizationHost host;
+		host.onRegister = [&reached]() { reached("registration"); };
+		host.onToken = [&reached]() { reached("token"); };
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		pOAuth = std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, [&host, &reached](const std::string& url)
+		{
+			reached("consent");
+			return host.authorize(url);
+		});
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		try
+		{
+			(void) client.listTools();
+			fail("a client that forgets its tokens must end an authorization: " + testCase.moment);
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(std::string(""), pOAuth->tokens().accessToken);
+		assertEqual(std::string(""), pOAuth->registeredClient().clientId);
+		{
+			Poco::FastMutex::ScopedLock lock(host.mutex);
+			assertEqual(testCase.authorizations, host.authorizations.size());
+			assertEqual(testCase.tokenRequests, host.tokenRequests.size());
+			assertEqual(std::size_t(1), host.bearers.size());
+		}
+
+		// The next request has the user sign in.
+		signsOut = false;
+		assertEqual(std::size_t(1), client.listTools().size());
+	}
+}
+
+
+void OAuthTest::testForgetEndsWaitingRequest()
+{
+	// One request renews the token, another one, which has none, waits for
+	// it, and the user signs out: neither has the user sign in again. A
+	// second request that begins after that may do so. Nothing tells the test
+	// when it waits, so the test tries once more then, and gives it more time.
+	constexpr int ATTEMPTS = 20;
+	for (int attempt = 0; attempt < ATTEMPTS; ++attempt)
+	{
+		std::atomic<bool> renewing{false};
+		std::atomic<int> ended{0};
+		Poco::Event firstWaits;
+		Poco::Event secondBegins;
+		Poco::Event signedOut(Poco::Event::EVENT_MANUALRESET);
+		AuthorizationHost host;
+		host.set([](Settings& settings) { settings.refreshTokens = true; });
+		host.onToken = [&renewing, &firstWaits, &signedOut]()
+		{
+			if (!renewing) return;
+			firstWaits.set();
+			(void) signedOut.tryWait(MAX_WAIT_MILLISECONDS);
+		};
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		const std::string refusedToken = pOAuth->accessToken();
+		renewing = true;
+		const auto request = [&pOAuth, &ended](const std::string& token)
+		{
+			try
+			{
+				pOAuth->authorize(401, "Bearer scope=\"read\"", token);
+			}
+			catch (const OAuthException&)
+			{
+				++ended;
+			}
+			catch (const Poco::Exception&)
+			{
+				// Not what ends a request here: the test tries once more.
+			}
+		};
+		std::thread first(request, refusedToken);
+		const bool renews = firstWaits.tryWait(MAX_WAIT_MILLISECONDS);
+		std::thread second([&request, &secondBegins]()
+		{
+			secondBegins.set();
+			request(std::string());
+		});
+		(void) secondBegins.tryWait(MAX_WAIT_MILLISECONDS);
+		std::this_thread::sleep_for(std::chrono::milliseconds(attempt));
+		pOAuth->forget();
+		signedOut.set();
+		first.join();
+		second.join();
+		assertTrue(renews);
+		if (ended == 2)
+		{
+			assertEqual(std::string(""), pOAuth->tokens().accessToken);
+			Poco::FastMutex::ScopedLock lock(host.mutex);
+			assertEqual(std::size_t(1), host.authorizations.size());
+			return;
+		}
+	}
+	fail("a request that waits for another must end when the user signs out");
 }
 
 
@@ -2272,8 +5204,8 @@ void OAuthTest::testAnswerCutShort()
 void OAuthTest::testResourceOfEndpoint()
 {
 	// Metadata that names no resource: the token is asked for the endpoint,
-	// without the parts of its URL that name no resource, and that may hold
-	// what the authorization server is not to see.
+	// without the parts of its URL that may hold what the authorization
+	// server is not to see.
 	AuthorizationHost host;
 	host.set([](Settings& settings) { settings.namesResource = false; });
 	Poco::URI endpoint(host.endpoint());
@@ -2288,6 +5220,7 @@ void OAuthTest::testResourceOfEndpoint()
 	Poco::FastMutex::ScopedLock lock(host.mutex);
 	assertEqual(host.endpoint(), host.authorizations[0]["resource"]);
 	assertEqual(host.endpoint(), host.tokenRequests[0]["resource"]);
+	assertEqual(host.base() + "/.well-known/oauth-protected-resource/mcp?key=secret", oauth.tokens().resourceMetadataURL);
 }
 
 
@@ -2328,6 +5261,43 @@ void OAuthTest::testAuthorizationResponseWithoutState()
 	assertTrue(refused(host));
 	Poco::FastMutex::ScopedLock lock(host.mutex);
 	assertEqual(std::size_t(1), host.authorizations.size());
+	assertTrue(host.tokenRequests.empty());
+}
+
+
+void OAuthTest::testCodeNotShown()
+{
+	// Whatever is wrong with the answer of the browser, the exception does
+	// not show the code.
+	const std::string answers[] = {
+		REDIRECT + "?code=secret-code%",
+		REDIRECT + "?code=secret-code%2",
+		REDIRECT + "?code=secret-code%zz",
+		REDIRECT + "?code=secret-code&error_description=100%%20sure",
+		REDIRECT + "?code=secret-code",
+		REDIRECT + "?code=secret-code&state=another",
+		REDIRECT + "%?code=secret-code",
+		"http://127.0.0.1:99999/callback?code=secret-code",
+		"http://127.0.0.1:9/other?code=secret-code",
+		"secret-code"
+	};
+	AuthorizationHost host;
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	for (const std::string& answer: answers)
+	{
+		OAuthClient oauth(Poco::URI(host.endpoint()), params, [&answer](const std::string&) { return answer; });
+		try
+		{
+			oauth.authorize(401, "Bearer scope=\"read\"");
+			fail("an answer that is not good must end the authorization: " + answer);
+		}
+		catch (const OAuthException& exc)
+		{
+			assertTrue(exc.displayText().find("secret-code") == std::string::npos);
+		}
+	}
+	Poco::FastMutex::ScopedLock lock(host.mutex);
 	assertTrue(host.tokenRequests.empty());
 }
 
@@ -2428,6 +5398,53 @@ void OAuthTest::testMetadataFailureText()
 }
 
 
+void OAuthTest::testQueryNotShown()
+{
+	// The query of the endpoint goes into the well-known URL. It may hold a
+	// key, and the server may repeat it in the URLs it names: no exception
+	// shows it.
+	AuthorizationHost host;
+	const auto failureOf = [this, &host](const std::string& challenge)
+	{
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		OAuthClient oauth(Poco::URI(host.endpoint() + "?key=secret"), params, host.handler());
+		try
+		{
+			oauth.authorize(401, challenge);
+		}
+		catch (const OAuthException& exc)
+		{
+			assertTrue(exc.displayText().find("secret") == std::string::npos);
+			return exc.displayText();
+		}
+		return std::string();
+	};
+	struct Case
+	{
+		std::string resource;
+		std::string text;
+	};
+	const Case cases[] = {
+		{"https://mcp.example.com/mcp?key=secret", "for another resource: https://mcp.example.com/mcp?..."},
+		{host.endpoint() + "?key=secret&more=1", "for another resource: " + host.endpoint() + "?..."},
+		{"https://mcp.example.com:99999/mcp?key=secret", "not a URL: https://mcp.example.com:99999/mcp"}
+	};
+	for (const Case& testCase: cases)
+	{
+		host.set([&testCase](Settings& settings) { settings.resource = testCase.resource; });
+		assertTrue(failureOf("Bearer").find(testCase.text) != std::string::npos);
+	}
+	assertTrue(failureOf("Bearer resource_metadata=\"http://192.0.2.1/metadata?key=secret\"").find("http://192.0.2.1/metadata?...") != std::string::npos);
+	assertTrue(failureOf("Bearer resource_metadata=\"http://192.0.2.1:99999/metadata?key=secret\"").find("http://192.0.2.1:99999/metadata") != std::string::npos);
+
+	// The URL with the query, and the same without it.
+	host.set([](Settings& settings) { settings.resourceMetadataPaths = {"/elsewhere"}; });
+	const std::string url = host.base() + "/.well-known/oauth-protected-resource/mcp";
+	assertTrue(failureOf("Bearer").find(url + "?...: no metadata (HTTP 404); " + url + ": no metadata (HTTP 404)") != std::string::npos);
+}
+
+
 void OAuthTest::testEndpointRedacted()
 {
 	OAuthClient::Params params;
@@ -2514,7 +5531,7 @@ void OAuthTest::testTokenNotSentToAuthorizationServer()
 	host.revoke("token-2");
 	assertEqual(std::string("again"), echo(client, "again"));
 	Poco::FastMutex::ScopedLock lock(host.mutex);
-	assertEqual(1, host.registrations);
+	assertEqual(2, host.registrations);
 	assertEqual(std::size_t(3), host.tokenRequests.size());
 	assertEqual(std::string("refresh_token"), host.tokenRequests[2]["grant_type"]);
 	assertFalse(host.authorizationHeaders.empty());
@@ -2591,47 +5608,652 @@ void OAuthTest::testPlainChallengeMethodOnly()
 
 void OAuthTest::testConcurrentRefusals()
 {
-	// Concurrent refusals share one authorization and go out again with its token.
+	// Concurrent refusals share one authorization and go out again with its
+	// token. If the server refuses that one too, they fail together.
 	constexpr int REQUESTS = 4;
-	Poco::Event allRefused(Poco::Event::EVENT_MANUALRESET);
-	std::atomic<int> refusals{0};
-	std::atomic<int> failures{0};
-	AuthorizationHost host;
-	host.onRefuse = [&refusals, &allRefused]()
+	for (const bool taken: {true, false})
 	{
-		if (++refusals == REQUESTS) allRefused.set();
-	};
-	OAuthClient::Params params;
-	params.redirectURI = REDIRECT;
-	const std::shared_ptr<OAuthClient> pOAuth = std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, [&host, &allRefused](const std::string& url)
-	{
-		// The user is asked once every request was refused.
-		(void) allRefused.tryWait(10000);
-		return host.authorize(url);
-	});
-	std::vector<std::thread> threads;
-	for (int i = 0; i < REQUESTS; ++i)
-	{
-		threads.emplace_back([&host, &pOAuth, &failures]()
+		Poco::Event allRefused(Poco::Event::EVENT_MANUALRESET);
+		std::atomic<int> refusals{0};
+		std::atomic<int> failures{0};
+		AuthorizationHost host;
+		host.set([taken](Settings& settings) { settings.refusesEveryToken = !taken; });
+		host.onRefuse = [&refusals, &allRefused]()
 		{
-			try
-			{
-				HTTPClient client{Poco::URI(host.endpoint())};
-				client.setOAuthClient(pOAuth);
-				if (client.listTools().size() != 1) ++failures;
-			}
-			catch (const Poco::Exception&)
-			{
-				++failures;
-			}
+			if (++refusals == REQUESTS) allRefused.set();
+		};
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		const std::shared_ptr<OAuthClient> pOAuth = std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, [&host, &allRefused](const std::string& url)
+		{
+			// The user is asked once every request was refused.
+			(void) allRefused.tryWait(MAX_WAIT_MILLISECONDS);
+			return host.authorize(url);
 		});
+		std::vector<std::thread> threads;
+		for (int i = 0; i < REQUESTS; ++i)
+		{
+			threads.emplace_back([&host, &pOAuth, &failures]()
+			{
+				try
+				{
+					HTTPClient client{Poco::URI(host.endpoint())};
+					client.setOAuthClient(pOAuth);
+					if (client.listTools().size() != 1) ++failures;
+				}
+				catch (const Poco::Exception&)
+				{
+					++failures;
+				}
+			});
+		}
+		for (std::thread& thread: threads) thread.join();
+		assertEqual(taken ? 0 : REQUESTS, failures.load());
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(1), host.authorizations.size());
+		assertEqual(std::size_t(1), host.tokenRequests.size());
+		assertEqual(static_cast<std::size_t>(2*REQUESTS), host.bearers.size());
 	}
-	for (std::thread& thread: threads) thread.join();
-	assertEqual(0, failures.load());
-	assertEqual(REQUESTS, refusals.load());
+}
+
+
+void OAuthTest::testRenewal()
+{
+	// A server that also serves requests without a token does not say that
+	// it misses one: the client renews its token before the request.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.anonymous = true; });
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(pOAuth);
+	assertEqual(std::size_t(1), client.listTools().size());
+	std::size_t fetched = 0;
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::string("token-2"), host.bearers.back());
+		assertEqual(std::size_t(1), host.authorizations.size());
+		assertEqual(1, host.registrations);
+		fetched = host.fetched.size();
+	}
+
+	// The new token is good: there is nothing to renew.
+	assertEqual(std::size_t(1), client.listTools().size());
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::string("token-2"), host.bearers.back());
+		assertEqual(fetched, host.fetched.size());
+	}
+
+	// An application may have kept the refresh token only.
+	OAuthClient::Tokens tokens = pOAuth->tokens();
+	tokens.accessToken.clear();
+	pOAuth->setTokens(tokens);
+	assertEqual(std::size_t(1), client.listTools().size());
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::string("token-3"), host.bearers.back());
+		fetched = host.fetched.size();
+	}
+
+	// Without a refresh token, or with one whose issuer nobody knows, the
+	// request goes out without a token at once.
+	tokens.issuer.clear();
+	pOAuth->setTokens(tokens);
+	assertEqual(std::size_t(1), client.listTools().size());
+	pOAuth->forget();
+	assertEqual(std::size_t(1), client.listTools().size());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::string(""), host.bearers.back());
+	assertEqual(fetched, host.fetched.size());
+	assertEqual(std::size_t(1), host.authorizations.size());
+}
+
+
+void OAuthTest::testRenewalRefused()
+{
+	// The authorization server refuses the refresh token: the request goes
+	// out without a token, and the user is asked only where the server wants
+	// one.
+	for (const bool anonymous: {true, false})
+	{
+		AuthorizationHost host;
+		const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+		host.set([anonymous](Settings& settings)
+		{
+			settings.anonymous = anonymous;
+			settings.refreshFails = true;
+		});
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		assertEqual(std::size_t(1), client.listTools().size());
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::string(""), host.bearers.front());
+		assertEqual(std::string(anonymous ? "" : "token-2"), host.bearers.back());
+		assertEqual(std::size_t(anonymous ? 1 : 2), host.authorizations.size());
+		assertEqual(std::size_t(anonymous ? 2 : 3), host.tokenRequests.size());
+		assertEqual(std::string("refresh_token"), host.tokenRequests[1]["grant_type"]);
+	}
+}
+
+
+void OAuthTest::testRenewalFails()
+{
+	// An authorization server that is out of order does not stop a request,
+	// nor hold up every one; the refresh token stays as good as it was.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.anonymous = true; });
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+	host.set([](Settings& settings) { settings.tokenStatus = 503; });
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(pOAuth);
+	assertEqual(std::size_t(1), client.listTools().size());
+	assertEqual(std::size_t(1), client.listTools().size());
+	assertEqual(std::string("refresh-1"), pOAuth->tokens().refreshToken);
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::string(""), host.bearers.back());
+	assertEqual(std::size_t(2), host.tokenRequests.size());
+	assertEqual(std::size_t(1), host.authorizations.size());
+}
+
+
+void OAuthTest::testRenewalAfterFailure()
+{
+	// A renewal that failed keeps the client from the next one only until it
+	// has other tokens, from the application or from an authorization.
+	const std::function<void (OAuthClient&)> ways[] = {
+		[](OAuthClient& client) { client.setTokens(client.tokens()); },
+		[](OAuthClient& client)
+		{
+			client.authorize(401, "");
+			// Until the token expires that it got.
+			for (int i = 0; i < 100 && !client.accessToken().empty(); ++i) Poco::Thread::sleep(50);
+		}
+	};
+	for (const std::function<void (OAuthClient&)>& way: ways)
+	{
+		AuthorizationHost host;
+		const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+		host.set([](Settings& settings)
+		{
+			settings.tokenStatus = 503;
+			settings.expiresIn = 1;
+		});
+		pOAuth->renew();
+		host.set([](Settings& settings) { settings.tokenStatus = 0; });
+		way(*pOAuth);
+		const std::string expired = pOAuth->tokens().accessToken;
+		pOAuth->renew();
+		assertTrue(pOAuth->tokens().accessToken != expired);
+	}
+}
+
+
+void OAuthTest::testRenewalMetadata()
+{
+	// The metadata of the server is not at a well-known URL: the client
+	// remembers where the server said it is.
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.resourceMetadataPaths = {"/metadata"};
+		settings.refreshTokens = true;
+	});
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(pOAuth);
+	assertEqual(std::size_t(1), client.listTools().size());
+	expire(*pOAuth);
+	assertEqual(std::size_t(1), client.listTools().size());
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(3), host.bearers.size());
+		assertEqual(std::string("token-2"), host.bearers.back());
+	}
+
+	// Tokens that come without that URL do not make it forget.
+	OAuthClient::Tokens tokens = pOAuth->tokens();
+	tokens.resourceMetadataURL.clear();
+	pOAuth->setTokens(tokens);
+	expire(*pOAuth);
+	assertEqual(std::size_t(1), client.listTools().size());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(4), host.bearers.size());
+	assertEqual(std::string("token-3"), host.bearers.back());
+}
+
+
+void OAuthTest::testRenewalMetadataMoved()
+{
+	// The server moves its metadata to another well-known URL.
+	const std::string wellKnown("/.well-known/oauth-protected-resource");
+	AuthorizationHost host;
+	host.set([&wellKnown](Settings& settings) { settings.resourceMetadataPaths = {wellKnown}; });
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+	assertEqual(host.base() + wellKnown, pOAuth->tokens().resourceMetadataURL);
+	host.set([&wellKnown](Settings& settings) { settings.resourceMetadataPaths = {wellKnown + "/mcp"}; });
+	pOAuth->renew();
+	assertEqual(std::string("token-2"), pOAuth->accessToken());
+	assertEqual(host.base() + wellKnown + "/mcp", pOAuth->tokens().resourceMetadataURL);
+
+	// It moves it again, and names the URL when it asks for a token.
+	host.set([](Settings& settings) { settings.resourceMetadataPaths = {"/metadata"}; });
+	expire(*pOAuth);
+	pOAuth->authorize(401, "Bearer resource_metadata=\"" + host.base() + "/metadata\"");
+	assertEqual(std::string("token-3"), pOAuth->accessToken());
+	assertEqual(host.base() + "/metadata", pOAuth->tokens().resourceMetadataURL);
 	Poco::FastMutex::ScopedLock lock(host.mutex);
 	assertEqual(std::size_t(1), host.authorizations.size());
-	assertEqual(std::size_t(1), host.tokenRequests.size());
+}
+
+
+void OAuthTest::testRenewalMetadataGone()
+{
+	// The URL that the server had named has no metadata, and a well-known URL
+	// has that of another resource: the renewal leaves the tokens.
+	const std::string wellKnown("/.well-known/oauth-protected-resource");
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.refreshTokens = true;
+		settings.resourceMetadataPaths = {"/metadata"};
+	});
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	pOAuth->authorize(401, "Bearer resource_metadata=\"" + host.base() + "/metadata\"");
+	expire(*pOAuth);
+	host.set([&host, &wellKnown](Settings& settings)
+	{
+		settings.resourceMetadataPaths = {wellKnown};
+		settings.resources[wellKnown] = host.base();
+	});
+	pOAuth->renew();
+	assertEqual(std::string("refresh-1"), pOAuth->tokens().refreshToken);
+}
+
+
+void OAuthTest::testRenewalInLaterRun()
+{
+	// The server names the URL of its metadata, and has the metadata of
+	// another resource at a well-known URL: the client of a later run renews
+	// the tokens for the resource they are for.
+	const std::string wellKnown("/.well-known/oauth-protected-resource");
+	struct Case
+	{
+		std::string named;
+		std::string other;
+	};
+	const Case cases[] = {
+		{"/metadata", wellKnown},
+		{wellKnown, wellKnown + "/mcp"}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		host.set([&host, &testCase](Settings& settings)
+		{
+			settings.refreshTokens = true;
+			settings.resourceMetadataPaths = {testCase.named, testCase.other};
+			settings.resources[testCase.other] = host.base();
+		});
+		const std::string url = host.base() + testCase.named;
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		pOAuth->authorize(401, "Bearer resource_metadata=\"" + url + "\"");
+		assertEqual(url, pOAuth->tokens().resourceMetadataURL);
+		expire(*pOAuth);
+		const std::shared_ptr<OAuthClient> pLater = laterClient(host, *pOAuth);
+		pLater->renew();
+		assertEqual(std::string("token-2"), pLater->accessToken());
+		assertEqual(url, pLater->tokens().resourceMetadataURL);
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(host.endpoint(), host.tokenRequests.back()["resource"]);
+		assertEqual(std::size_t(1), host.authorizations.size());
+	}
+}
+
+
+void OAuthTest::testMetadataUnavailableInLaterRun()
+{
+	// The first well-known URL gave the metadata, and is out of order in the
+	// later run, while the next one has that of another resource: the client
+	// does not use its refresh token for that one, neither in a renewal nor in
+	// an authorization, and refreshes when the first one is back.
+	const std::string wellKnown("/.well-known/oauth-protected-resource");
+	const std::string challenge("Bearer scope=\"read\"");
+	AuthorizationHost host;
+	host.set([&host, &wellKnown](Settings& settings)
+	{
+		settings.resourceMetadataPaths = {wellKnown + "/mcp", wellKnown};
+		settings.resources[wellKnown] = host.base();
+	});
+	const std::shared_ptr<OAuthClient> pLater = laterClient(host, *expiredClient(host));
+	host.set([&wellKnown](Settings& settings) { settings.metadataStatus[wellKnown + "/mcp"] = 503; });
+	pLater->renew();
+	try
+	{
+		pLater->authorize(401, challenge);
+		fail("the metadata of another resource must not be used");
+	}
+	catch (const OAuthException&)
+	{
+	}
+	assertEqual(std::string("refresh-1"), pLater->tokens().refreshToken);
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(1), host.tokenRequests.size());
+	}
+
+	host.set([](Settings& settings) { settings.metadataStatus.clear(); });
+	pLater->authorize(401, challenge);
+	assertEqual(std::string("token-2"), pLater->accessToken());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(host.endpoint(), host.tokenRequests.back()["resource"]);
+	assertEqual(std::size_t(1), host.authorizations.size());
+}
+
+
+void OAuthTest::testMetadataURLOfTokens()
+{
+	// The client goes to the URL that comes with its tokens where it would go
+	// for the server. With another one the renewal fails, and leaves the
+	// tokens.
+	struct Case
+	{
+		std::string url;
+		std::vector<std::string> hosts;
+	};
+	const Case cases[] = {
+		{"https://192.0.2.1/metadata", {"192.0.2.1"}},
+		{"http://192.0.2.1/metadata", {}},
+		{"https://127.0.0.1/metadata", {}},
+		{"https://10.0.0.1/metadata", {}},
+		{"https://192.0.2.1/%zz", {}},
+		{"metadata", {}}
+	};
+	for (const Case& testCase: cases)
+	{
+		std::vector<std::string> hosts;
+		OAuthClient client(Poco::URI(REMOTE_ENDPOINT), recording(hosts), [](const std::string&) { return std::string(); });
+		OAuthClient::Tokens tokens;
+		tokens.refreshToken = "refresh";
+		tokens.issuer = "https://192.0.2.1";
+		tokens.resourceMetadataURL = testCase.url;
+		client.setTokens(tokens);
+		client.renew();
+		if (hosts != testCase.hosts) fail("the renewal with the metadata URL " + testCase.url);
+		assertEqual(std::string("refresh"), client.tokens().refreshToken);
+	}
+}
+
+
+void OAuthTest::testRenewalOtherServer()
+{
+	// A client that is given tokens without the URL that had the metadata does
+	// not know it. The first one is out of order, and the next one names
+	// another authorization server: the renewal leaves the tokens and the
+	// client id, which are good again when the first one is back.
+	const std::string wellKnown("/.well-known/oauth-protected-resource");
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pFirst = expiredClient(host);
+	const std::shared_ptr<OAuthClient> pLater = host.oauth();
+	OAuthClient::Tokens tokens = pFirst->tokens();
+	tokens.resourceMetadataURL.clear();
+	pLater->setTokens(tokens);
+	pLater->setRegisteredClient(pFirst->registeredClient());
+	host.set([&wellKnown](Settings& settings)
+	{
+		settings.anonymous = true;
+		settings.resourceMetadataPaths = {wellKnown};
+		settings.metadataStatus[wellKnown + "/mcp"] = 503;
+		settings.issuerPath = "/other";
+		settings.metadataPaths = {"/.well-known/oauth-authorization-server/other"};
+	});
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(pLater);
+	assertEqual(std::size_t(1), client.listTools().size());
+	assertEqual(std::string("refresh-1"), pLater->tokens().refreshToken);
+	assertEqual(std::string("dynamic-1"), pLater->registeredClient().clientId);
+
+	host.set([](Settings& settings)
+	{
+		settings = Settings();
+		settings.refreshTokens = true;
+	});
+	assertEqual(std::size_t(1), client.listTools().size());
+	assertEqual(std::string("token-2"), pLater->accessToken());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::string(""), host.bearers.front());
+	assertEqual(std::size_t(1), host.authorizations.size());
+	assertEqual(std::string("refresh_token"), host.tokenRequests.back()["grant_type"]);
+}
+
+
+void OAuthTest::testRenewalDeadline()
+{
+	// A renewal makes three requests. Each takes less than the timeout here,
+	// and together they take more: the timeout is that of the whole.
+	constexpr int DELAY = 400;
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pPatient = expiredClient(host);
+	OAuthClient::Params params;
+	params.timeout = 600ms;
+	const std::shared_ptr<OAuthClient> pHasty = host.oauth(params);
+	pHasty->setTokens(pPatient->tokens());
+	pHasty->setRegisteredClient(pPatient->registeredClient());
+	host.set([](Settings& settings) { settings.delay = DELAY; });
+	const Poco::Clock start;
+	pHasty->renew();
+	assertTrue(std::chrono::microseconds(start.elapsed()) >= params.timeout*9/10);
+	assertEqual(std::string(""), pHasty->accessToken());
+	assertEqual(std::string("refresh-1"), pHasty->tokens().refreshToken);
+
+	// The time a renewal takes is not taken from that of the request.
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setTimeout(1100ms);
+	client.setOAuthClient(pPatient);
+	assertEqual(std::size_t(1), client.listTools().size());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(1), host.bearers.size());
+	assertEqual(std::string("token-2"), host.bearers[0]);
+}
+
+
+void OAuthTest::testRenewalDuringSignIn()
+{
+	// A renewal waits for the user who signs in at that time, but no longer
+	// than its timeout.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.refreshTokens = true; });
+	std::atomic<bool> isHeld{false};
+	Poco::Event asked;
+	Poco::Event answered;
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	params.timeout = 2s;
+	OAuthClient oauth(Poco::URI(host.endpoint()), params, [&host, &isHeld, &asked, &answered](const std::string& url)
+	{
+		if (isHeld)
+		{
+			asked.set();
+			(void) answered.tryWait(MAX_HOLD_MILLISECONDS);
+		}
+		return host.authorize(url);
+	});
+	oauth.authorize(401, "Bearer scope=\"read\"");
+	isHeld = true;
+	std::atomic<bool> hasEnded{false};
+	std::thread user([&oauth, &hasEnded]()
+	{
+		try
+		{
+			oauth.authorize(403, "Bearer error=\"insufficient_scope\", scope=\"write\"", oauth.accessToken());
+		}
+		catch (const OAuthException&)
+		{
+			hasEnded = true;
+		}
+		catch (const Poco::Exception&)
+		{
+			// Not the expected end: the test fails below.
+		}
+	});
+	const bool wasAsked = asked.tryWait(MAX_WAIT_MILLISECONDS);
+	expire(oauth);
+	const Poco::Clock start;
+	oauth.renew();
+	const Poco::Clock::ClockDiff elapsed = start.elapsed();
+	const std::string accessToken = oauth.accessToken();
+	answered.set();
+	user.join();
+	assertTrue(wasAsked);
+	assertTrue(std::chrono::microseconds(elapsed) >= params.timeout*9/10);
+	assertTrue(elapsed < 20*Poco::Clock::resolution());
+	assertEqual(std::string(), accessToken);
+	assertEqual(std::string("refresh-1"), oauth.tokens().refreshToken);
+	// The tokens the application set meanwhile end the authorization.
+	assertTrue(hasEnded);
+}
+
+
+void OAuthTest::testRenewalBetweenSignIns()
+{
+	// Two sign-ins for more scopes follow one another while a renewal waits.
+	// The first brings a token: the renewal does not wait for the second user.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.refreshTokens = true; });
+	std::atomic<int> users{0};
+	Poco::Event asked[2];
+	Poco::Event answered[2];
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	params.timeout = 20s;
+	OAuthClient oauth(Poco::URI(host.endpoint()), params, [&host, &users, &asked, &answered](const std::string& url)
+	{
+		const int user = users++;
+		if (user > 0)
+		{
+			asked[user - 1].set();
+			(void) answered[user - 1].tryWait(MAX_HOLD_MILLISECONDS);
+		}
+		return host.authorize(url);
+	});
+	oauth.authorize(401, "Bearer scope=\"read\"");
+	expire(oauth);
+	std::atomic<int> failures{0};
+	const auto signIn = [&oauth, &failures](const std::string& scope)
+	{
+		try
+		{
+			oauth.authorize(403, "Bearer error=\"insufficient_scope\", scope=\"" + scope + "\"");
+		}
+		catch (const Poco::Exception&)
+		{
+			++failures;
+		}
+	};
+	std::thread first([&signIn]() { signIn("write"); });
+	const bool firstAsked = asked[0].tryWait(MAX_WAIT_MILLISECONDS);
+	Poco::Event renewed;
+	std::thread renewal([&oauth, &renewed]()
+	{
+		oauth.renew();
+		renewed.set();
+	});
+	std::thread second([&signIn]() { signIn("admin"); });
+	Poco::Thread::sleep(200);
+	answered[0].set();
+	const bool secondAsked = asked[1].tryWait(MAX_WAIT_MILLISECONDS);
+	const bool isRenewed = renewed.tryWait(MAX_WAIT_MILLISECONDS);
+	const std::string accessToken = oauth.accessToken();
+	answered[1].set();
+	first.join();
+	second.join();
+	renewal.join();
+	assertTrue(firstAsked && secondAsked);
+	assertTrue(isRenewed);
+	assertEqual(std::string("token-2"), accessToken);
+	assertEqual(0, failures.load());
+}
+
+
+void OAuthTest::testRenewalEnded()
+{
+	// The user signs out, or the application sets other tokens, while a
+	// request waits for its renewal: it ends, and nothing of it stays.
+	OAuthClient::Tokens given;
+	given.accessToken = "given";
+	const std::function<void (OAuthClient&)> changes[] = {
+		[](OAuthClient& client) { client.forget(); },
+		[&given](OAuthClient& client) { client.setTokens(given); }
+	};
+	for (const std::function<void (OAuthClient&)>& change: changes)
+	{
+		std::shared_ptr<OAuthClient> pOAuth;
+		std::atomic<bool> renewing{false};
+		AuthorizationHost host;
+		host.set([](Settings& settings) { settings.anonymous = true; });
+		host.onToken = [&pOAuth, &renewing, &change]()
+		{
+			if (renewing) change(*pOAuth);
+		};
+		pOAuth = expiredClient(host);
+		renewing = true;
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		try
+		{
+			(void) client.listTools();
+			fail("what the application does to the tokens must end a renewal");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertTrue(pOAuth->tokens().accessToken != "token-2");
+		assertEqual(std::string(""), pOAuth->tokens().refreshToken);
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertTrue(host.bearers.empty());
+		assertEqual(std::size_t(1), host.authorizations.size());
+	}
+}
+
+
+void OAuthTest::testConcurrentRenewals()
+{
+	// A request whose token another one is renewing waits for that token.
+	std::atomic<bool> renewing{false};
+	Poco::Event firstRenews;
+	Poco::Event secondBegins(Poco::Event::EVENT_MANUALRESET);
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.anonymous = true; });
+	host.onToken = [&renewing, &firstRenews, &secondBegins]()
+	{
+		if (!renewing) return;
+		firstRenews.set();
+		(void) secondBegins.tryWait(MAX_WAIT_MILLISECONDS);
+	};
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+	renewing = true;
+	std::atomic<int> failures{0};
+	const auto request = [&host, &pOAuth, &failures]()
+	{
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		if (!served(client)) ++failures;
+	};
+	std::thread first(request);
+	const bool renews = firstRenews.tryWait(MAX_WAIT_MILLISECONDS);
+	std::thread second([&request, &secondBegins]()
+	{
+		secondBegins.set();
+		request();
+	});
+	first.join();
+	second.join();
+	assertTrue(renews);
+	assertEqual(0, failures.load());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(2), host.tokenRequests.size());
+	assertEqual(std::size_t(2), host.bearers.size());
+	assertEqual(std::string("token-2"), host.bearers[0]);
+	assertEqual(std::string("token-2"), host.bearers[1]);
 }
 
 
@@ -2652,41 +6274,101 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationCodeFlow);
 	CppUnit_addTest(pSuite, OAuthTest, testResourceMetadataDiscovery);
 	CppUnit_addTest(pSuite, OAuthTest, testServerMetadataDiscovery);
+	CppUnit_addTest(pSuite, OAuthTest, testIssuerEndingInSlash);
+	CppUnit_addTest(pSuite, OAuthTest, testEscapesInMetadataURLs);
+	CppUnit_addTest(pSuite, OAuthTest, testQueryInMetadataURLs);
+	CppUnit_addTest(pSuite, OAuthTest, testResourceCoversEndpoint);
+	CppUnit_addTest(pSuite, OAuthTest, testMetadataUnavailable);
+	CppUnit_addTest(pSuite, OAuthTest, testMetadataBehindGateway);
 	CppUnit_addTest(pSuite, OAuthTest, testMetadataRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testChallenges);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistration);
+	CppUnit_addTest(pSuite, OAuthTest, testApplicationType);
+	CppUnit_addTest(pSuite, OAuthTest, testRegisteredScopes);
+	CppUnit_addTest(pSuite, OAuthTest, testScopeNotRegistered);
+	CppUnit_addTest(pSuite, OAuthTest, testWidenedClientUnknown);
+	CppUnit_addTest(pSuite, OAuthTest, testWidenedClientDropped);
+	CppUnit_addTest(pSuite, OAuthTest, testWidenedClientOfNoUse);
+	CppUnit_addTest(pSuite, OAuthTest, testRedirectURINotRegistered);
+	CppUnit_addTest(pSuite, OAuthTest, testRedirectURINotKept);
+	CppUnit_addTest(pSuite, OAuthTest, testRedirectURIOfAnyPort);
+	CppUnit_addTest(pSuite, OAuthTest, testRefreshOfScopeNotRegistered);
+	CppUnit_addTest(pSuite, OAuthTest, testRegistrationRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testTokenEndpointAuthentication);
+	CppUnit_addTest(pSuite, OAuthTest, testRegistrationWithSecret);
 	CppUnit_addTest(pSuite, OAuthTest, testScopes);
+	CppUnit_addTest(pSuite, OAuthTest, testManyScopes);
+	CppUnit_addTest(pSuite, OAuthTest, testParamsByPosition);
+	CppUnit_addTest(pSuite, OAuthTest, testConsentPrompt);
+	CppUnit_addTest(pSuite, OAuthTest, testConsentForWiderScope);
 	CppUnit_addTest(pSuite, OAuthTest, testStepUp);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationLimit);
+	CppUnit_addTest(pSuite, OAuthTest, testScopeNotGranted);
+	CppUnit_addTest(pSuite, OAuthTest, testScopeNotGrantedToOthers);
+	CppUnit_addTest(pSuite, OAuthTest, testTokenNotTaken);
+	CppUnit_addTest(pSuite, OAuthTest, testTokenExpiredWhenRefused);
+	CppUnit_addTest(pSuite, OAuthTest, testTokenExpiredWithoutScope);
+	CppUnit_addTest(pSuite, OAuthTest, testForbidden);
+	CppUnit_addTest(pSuite, OAuthTest, testStateAndVerifier);
+	CppUnit_addTest(pSuite, OAuthTest, testNonce);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationResponse);
+	CppUnit_addTest(pSuite, OAuthTest, testRefusedPartOfRequest);
+	CppUnit_addTest(pSuite, OAuthTest, testRedirectURIWithoutPath);
 	CppUnit_addTest(pSuite, OAuthTest, testIssuerOfResponse);
+	CppUnit_addTest(pSuite, OAuthTest, testIssuerMissing);
 	CppUnit_addTest(pSuite, OAuthTest, testRefresh);
 	CppUnit_addTest(pSuite, OAuthTest, testLocalHostOnlyForLocalEndpoints);
 	CppUnit_addTest(pSuite, OAuthTest, testLocalHostSpellings);
 	CppUnit_addTest(pSuite, OAuthTest, testPrivateNetwork);
+	CppUnit_addTest(pSuite, OAuthTest, testAddressInAddress);
 	CppUnit_addTest(pSuite, OAuthTest, testAddressRuleAtEveryURL);
 	CppUnit_addTest(pSuite, OAuthTest, testNamesResolved);
 	CppUnit_addTest(pSuite, OAuthTest, testUnresolvedHostIsNotLocal);
+	CppUnit_addTest(pSuite, OAuthTest, testNameResolvedOnce);
+	CppUnit_addTest(pSuite, OAuthTest, testAddressesOfName);
+	CppUnit_addTest(pSuite, OAuthTest, testNameNotResolved);
+	CppUnit_addTest(pSuite, OAuthTest, testAddressOfFactory);
+	CppUnit_addTest(pSuite, OAuthTest, testLookupDeadline);
+	CppUnit_addTest(pSuite, OAuthTest, testLookupInTimeOfRequest);
+	CppUnit_addTest(pSuite, OAuthTest, testTimeOfEachRequest);
 	CppUnit_addTest(pSuite, OAuthTest, testLocalHostWithoutProxy);
 	CppUnit_addTest(pSuite, OAuthTest, testSessionConnectedByFactory);
 	CppUnit_addTest(pSuite, OAuthTest, testRefreshTokenStaysWithItsIssuer);
 	CppUnit_addTest(pSuite, OAuthTest, testRefreshFailures);
+	CppUnit_addTest(pSuite, OAuthTest, testRefreshTokenKept);
+	CppUnit_addTest(pSuite, OAuthTest, testCodeRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testRequestsRefusedAtOnce);
 	CppUnit_addTest(pSuite, OAuthTest, testExpiry);
 	CppUnit_addTest(pSuite, OAuthTest, testRequestDeadline);
+	CppUnit_addTest(pSuite, OAuthTest, testSilentHost);
+	CppUnit_addTest(pSuite, OAuthTest, testHandshakeDeadline);
+	CppUnit_addTest(pSuite, OAuthTest, testLateRequest);
+	CppUnit_addTest(pSuite, OAuthTest, testEndOfConnectionDeadline);
+	CppUnit_addTest(pSuite, OAuthTest, testLongestTimeout);
 	CppUnit_addTest(pSuite, OAuthTest, testServerChange);
 	CppUnit_addTest(pSuite, OAuthTest, testTokensKept);
 	CppUnit_addTest(pSuite, OAuthTest, testClientForgotten);
+	CppUnit_addTest(pSuite, OAuthTest, testClientUnknownInBrowser);
+	CppUnit_addTest(pSuite, OAuthTest, testBrowserClosed);
+	CppUnit_addTest(pSuite, OAuthTest, testStepUpDeclined);
+	CppUnit_addTest(pSuite, OAuthTest, testSignOutDuringRequest);
+	CppUnit_addTest(pSuite, OAuthTest, testSignOutAfterRenewal);
+	CppUnit_addTest(pSuite, OAuthTest, testNoUserToAsk);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistrationKept);
 	CppUnit_addTest(pSuite, OAuthTest, testTokensSetMeanwhile);
+	CppUnit_addTest(pSuite, OAuthTest, testTokensSetDuringRefresh);
+	CppUnit_addTest(pSuite, OAuthTest, testClientSetMeanwhile);
+	CppUnit_addTest(pSuite, OAuthTest, testForgetMeanwhile);
+	CppUnit_addTest(pSuite, OAuthTest, testForgetEndsWaitingRequest);
 	CppUnit_addTest(pSuite, OAuthTest, testAnswerCutShort);
 	CppUnit_addTest(pSuite, OAuthTest, testResourceOfEndpoint);
 	CppUnit_addTest(pSuite, OAuthTest, testParamsRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testWithoutOAuthClient);
 	CppUnit_addTest(pSuite, OAuthTest, testScopesAfterRefusal);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationResponseWithoutState);
+	CppUnit_addTest(pSuite, OAuthTest, testCodeNotShown);
 	CppUnit_addTest(pSuite, OAuthTest, testMetadataFailureText);
+	CppUnit_addTest(pSuite, OAuthTest, testQueryNotShown);
 	CppUnit_addTest(pSuite, OAuthTest, testEndpointRedacted);
 	CppUnit_addTest(pSuite, OAuthTest, testLastChallengeReported);
 	CppUnit_addTest(pSuite, OAuthTest, testRequireIssuer);
@@ -2697,6 +6379,22 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testMetadataSizeLimit);
 	CppUnit_addTest(pSuite, OAuthTest, testPlainChallengeMethodOnly);
 	CppUnit_addTest(pSuite, OAuthTest, testConcurrentRefusals);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewal);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalRefused);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalFails);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalAfterFailure);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalMetadata);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalMetadataMoved);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalMetadataGone);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalInLaterRun);
+	CppUnit_addTest(pSuite, OAuthTest, testMetadataUnavailableInLaterRun);
+	CppUnit_addTest(pSuite, OAuthTest, testMetadataURLOfTokens);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalOtherServer);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalDeadline);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalDuringSignIn);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalBetweenSignIns);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalEnded);
+	CppUnit_addTest(pSuite, OAuthTest, testConcurrentRenewals);
 
 	return pSuite;
 }

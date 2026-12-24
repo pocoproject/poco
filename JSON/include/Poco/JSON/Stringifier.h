@@ -49,6 +49,9 @@ public:
 		/// The default value -1 for step indicates that step will be equal to the
 		/// indent size.
 		///
+		/// NaN and infinity of either sign, which JSON cannot represent, are written as null.
+		/// Dates, times and UUIDs are written as strings.
+		///
 		/// If JSON_ESCAPE_UNICODE is in options, all unicode characters will be escaped, otherwise
 		/// only the compulsory ones.
 

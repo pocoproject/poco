@@ -1,9 +1,10 @@
 //
 // ClientFuzz.cpp
 //
-// Feeds arbitrary bytes as the replies of a server to a stream client, and
-// as JSON to the parsers of tools, tool results, resources and prompts,
-// whose results must convert to JSON and back without a change.
+// Feeds arbitrary bytes as the replies of a server to a stream client that
+// answers requests for input, and as JSON to the parsers of tools, tool
+// results, resources and prompts, whose results must convert to JSON and back
+// without a change, and to the reader of the x-mcp-header annotations.
 //
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
@@ -31,6 +32,7 @@
 #include <sstream>
 #include <string>
 #include <typeinfo>
+#include <vector>
 
 
 using namespace Poco::AI::MCP;
@@ -108,7 +110,53 @@ namespace
 	}
 
 
-	Poco::JSON::Object::Ptr parseObject(const std::string& input)
+	[[nodiscard]] Poco::JSON::Object::Ptr answerInput(const std::string& method, const Poco::JSON::Object::Ptr& pParams)
+		/// The input handler of a client that declares its capabilities with
+		/// empty objects. A request that needs more than they cover, a url
+		/// elicitation or sampling with tools, is a finding.
+	{
+		const bool asksURL = method == "elicitation/create" && pParams != nullptr && pParams->get("mode") == "url";
+		const bool asksTools = method == "sampling/createMessage" && pParams != nullptr && pParams->has("tools");
+		if (asksURL || asksTools)
+		{
+			std::cerr << "The client passes on " << method << " beyond its declaration\n";
+			std::abort();
+		}
+		return new Poco::JSON::Object;
+	}
+
+
+	void checkAnnotations(const Poco::JSON::Object::Ptr& pObject)
+		/// Reads the x-mcp-header annotations of a tool, which is passed over
+		/// when it or its annotations are not valid. More of them than the
+		/// limit, a name beyond its limit, or a path that is empty or beyond
+		/// its limit, is a finding.
+	{
+		std::vector<Tool::HeaderAnnotation> annotations;
+		try
+		{
+			annotations = Tool::fromObject(pObject).headerAnnotations();
+		}
+		catch (const Poco::DataFormatException&)
+		{
+			return;
+		}
+		bool limited = annotations.size() <= Tool::MAX_HEADER_ANNOTATIONS;
+		for (const Tool::HeaderAnnotation& annotation: annotations)
+		{
+			std::size_t length = 0;
+			for (const std::string& name: annotation.path) length += name.size();
+			if (annotation.path.empty() || length > Tool::MAX_ANNOTATION_PATH || annotation.name.size() > Tool::MAX_ANNOTATION_NAME) limited = false;
+		}
+		if (!limited)
+		{
+			std::cerr << "The header annotations are beyond their limits\n";
+			std::abort();
+		}
+	}
+
+
+	[[nodiscard]] Poco::JSON::Object::Ptr parseObject(const std::string& input)
 		/// The JSON object in input, or null. What the JSON parser throws for
 		/// text that is no JSON, or holds a number out of range, is no finding
 		/// of this target.
@@ -140,6 +188,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 		// A limit well below the inputs' length, so that long lines reach it.
 		StreamClient client(in, out, 512);
 		client.setMaxPages(4);
+		for (const char* capability: {"elicitation", "sampling", "roots"})
+		{
+			client.setInputHandler(capability, Poco::JSON::Object::Ptr(), answerInput);
+		}
 		attempt([&client]() { (void) client.discover(); });
 		attempt([&client]() { (void) client.listTools(); });
 		attemptParsing([&client]() { (void) client.callTool("echo"); });
@@ -156,6 +208,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 		checkRoundTrip<ResourceContents>(pObject);
 		checkRoundTrip<Prompt>(pObject);
 		checkRoundTrip<Implementation>(pObject);
+		checkAnnotations(pObject);
 	}
 	return 0;
 }

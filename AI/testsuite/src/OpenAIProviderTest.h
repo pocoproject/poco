@@ -1,6 +1,8 @@
 //
 // OpenAIProviderTest.h
 //
+// Definition of the OpenAIProviderTest class, the tests of OpenAIProvider.
+//
 // Copyright (c) 2025-2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -13,33 +15,48 @@
 
 
 #include "CppUnit/TestCase.h"
+#include <string>
 
 
 class OpenAIProviderTest: public CppUnit::TestCase
 {
 public:
-	OpenAIProviderTest(const std::string& name);
+	OpenAIProviderTest() = delete;
+	explicit OpenAIProviderTest(const std::string& name);
 	~OpenAIProviderTest() override;
 
 	void testRequestBody();
+	void testRequestIsWellFormed();
 	void testNoTools();
+	void testToolSchemaRoot();
 	void testStreamedText();
 	void testStreamedToolCalls();
+	void testToolCallPieces();
 	void testFinishWithoutDone();
 	void testCutStream();
 	void testErrorInStream();
 	void testHttpErrors();
 	void testMalformedArguments();
+	void testNothingToKeep();
 	void testAppendToolResult();
 	void testListModels();
 	void testEmbeddings();
 	void testMalformedEmbeddings();
+	void testManyValues();
 	void testCancelBeforeHeaders();
 	void testCancelDuringStream();
+	void testCancelDuringErrorText();
+	void testCutErrorText();
 	void testRefusal();
+	void testContentFilter();
 	void testRequestMembersAndHeaders();
 	void testCutByLength();
 	void testArgumentsAsTheyCame();
+	void testArgumentsAsValues();
+	void testReasoningGoesBack();
+	void testReasoningDetailsGoBack();
+	void testToolCallMembersGoBack();
+	void testLocalHostWithoutProxy();
 
 	void setUp() override;
 	void tearDown() override;

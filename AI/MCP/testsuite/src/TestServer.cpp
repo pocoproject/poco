@@ -6,13 +6,15 @@
 //
 //   echo    returns its message argument
 //   sleep   waits for ms milliseconds, then returns "slept"
-//   exit    ends the process with the given code, without a reply
-//   noise   writes a line that is not JSON to standard output, then
+//   exit    begins to write a message, and ends the process with the given
+//           code
+//   noise   writes two lines that are not JSON to standard output, then
 //           returns "after noise"
 //   getenv  returns the value of the environment variable name
 //   cwd     returns the current directory
 //   big     returns a text of bytes bytes
-//   flood   writes count notifications before its reply, "flooded"
+//   flood   writes count notifications before its reply, "flooded"; the
+//           first has an array of items objects, if given
 //   spawn   starts this program with --linger, which keeps the standard
 //           output it inherits open, and returns its process id; with the
 //           group argument "own" the process leads a group of its own
@@ -26,7 +28,18 @@
 // request (SIGINT, and SIGBREAK on Windows), so that only a kill ends it.
 // With --interruptible it ignores the end of its input, and ends with exit
 // code 42 on the termination request. With --linger it serves nothing,
-// ignores the termination request and ends after 20 seconds.
+// ignores the termination request and ends after 20 seconds. With --deaf it
+// does the same, once it has read the beginning of its input, at most what
+// its stream buffers, and has made the file the next argument names.
+//
+// With --leave and with --once it starts this program with --linger, which
+// keeps the standard input and output it inherits open, and writes its
+// process id to the file the next argument names. With --leave it then ends
+// with exit code 7 as soon as it has read the beginning of its input, and
+// with --once after it has served one line.
+//
+// With --unreadable it answers each line with a reply that cannot be parsed,
+// because a number in it is out of range.
 //
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
@@ -47,6 +60,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
 #if defined(POCO_OS_FAMILY_UNIX)
@@ -82,10 +96,41 @@ int main(int argc, char** argv)
 	const std::string mode = argc > 1 ? std::string(argv[1]) : std::string();
 	const bool stubborn = mode == "--stubborn";
 	const bool interruptible = mode == "--interruptible";
-	if (mode == "--linger")
+	if (mode == "--linger" || mode == "--deaf")
 	{
 		onTerminationRequest(SIG_IGN);
+		if (mode == "--deaf")
+		{
+			(void) std::cin.get();
+			std::ofstream made(argv[2]);
+		}
 		Poco::Thread::sleep(20000);
+		return 0;
+	}
+	const bool once = mode == "--once";
+	const bool leave = mode == "--leave";
+	if (once || leave)
+	{
+		const Poco::ProcessHandle handle = Poco::Process::launch(Poco::Path::self(), {"--linger"});
+		std::ofstream(argv[2]) << handle.id();
+	}
+	if (leave)
+	{
+		(void) std::cin.get();
+		return 7;
+	}
+	if (mode == "--failing")
+	{
+		(void) std::cin.get();
+		return -1;
+	}
+	if (mode == "--unreadable")
+	{
+		std::string line;
+		while (std::getline(std::cin, line))
+		{
+			std::cout << "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":25000000000000000000}" << std::endl;
+		}
 		return 0;
 	}
 	if (stubborn)
@@ -117,12 +162,12 @@ int main(int argc, char** argv)
 	});
 	server.registerTool("exit", "Ends the process without a reply.", nullptr, [](const Object::Ptr& pArgs) -> ToolResult
 	{
-		std::cout.flush();
+		std::cout << "{\"jsonrpc\":" << std::flush;
 		std::_Exit(pArgs->optValue<int>("code", 3));
 	});
-	server.registerTool("noise", "Writes a line that is not JSON first.", nullptr, [](const Object::Ptr&)
+	server.registerTool("noise", "Writes two lines that are not JSON first.", nullptr, [](const Object::Ptr&)
 	{
-		std::cout << "this line is not JSON" << std::endl;
+		std::cout << "this line is not JSON\n{ neither: 'is this' }" << std::endl;
 		ToolResult result;
 		result.addText("after noise");
 		return result;
@@ -149,11 +194,13 @@ int main(int argc, char** argv)
 	server.registerTool("flood", "Writes notifications before its reply.", nullptr, [](const Object::Ptr& pArgs)
 	{
 		const int count = pArgs->optValue<int>("count", 0);
+		std::string items;
+		for (int i = pArgs->optValue<int>("items", 0); i > 0; --i) items += ",{}";
 		for (int i = 0; i < count; ++i)
 		{
-			std::cout << "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/message\",\"params\":{\"level\":\"info\",\"data\":" << i << "}}\n";
+			std::cout << "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/message\",\"params\":{\"level\":\"info\",\"data\":[" << i << items << "]}}\n";
+			items.clear();
 		}
-		std::cout.flush();
 		ToolResult result;
 		result.addText("flooded");
 		return result;
@@ -182,7 +229,14 @@ int main(int argc, char** argv)
 	try
 	{
 		const std::string inputLog = Poco::Environment::get("MCP_TEST_INPUT_LOG", "");
-		if (inputLog.empty())
+		if (once)
+		{
+			std::string line;
+			std::getline(std::cin, line);
+			std::istringstream input(line);
+			server.serve(input, std::cout);
+		}
+		else if (inputLog.empty())
 		{
 			server.serve(std::cin, std::cout);
 		}

@@ -127,26 +127,44 @@ namespace
 	}
 
 #if defined(POCO_OS_FAMILY_WINDOWS)
-	[[nodiscard]] int waitForConnect(poco_socket_t sockfd, const Poco::Timespan& timeout)
+	[[nodiscard]] int waitForConnect(poco_socket_t sockfd, const Poco::Timespan& timeout, const std::atomic<bool>& aborted)
 		/// Waits until a connect in progress has succeeded or failed.
-		/// Returns the result of select(): 0 if the timeout expires
-		/// first, a negative value if select() fails. A negative timeout
-		/// waits without limit.
+		/// Returns the result of select(): 0 if the timeout expires or
+		/// aborted is set first, a negative value if select() fails. A
+		/// negative timeout waits without limit.
 		///
 		/// WSAPoll() does not report a failed connect before Windows 10
 		/// version 2004; select() reports it in its exception set.
 	{
-		fd_set fdWrite;
-		fd_set fdExcept;
-		FD_ZERO(&fdWrite);
-		FD_ZERO(&fdExcept);
-		FD_SET(sockfd, &fdWrite);
-		FD_SET(sockfd, &fdExcept);
-		timeval tv;
-		tv.tv_sec = static_cast<long>(timeout.totalSeconds());
-		tv.tv_usec = static_cast<long>(timeout.useconds());
-		// Windows ignores the first argument of select().
-		return ::select(0, nullptr, &fdWrite, &fdExcept, timeout < 0 ? nullptr : &tv);
+		// An abort that comes just before select() ends neither the connect nor
+		// the wait: select() waits for a part of the time only, and aborted is
+		// looked at in between.
+		constexpr Poco::Timespan::TimeDiff ABORT_CHECK_INTERVAL = 100*Poco::Timespan::MILLISECONDS;
+		const Poco::Clock start;
+		int ready = 0;
+		bool waiting = true;
+		while (ready == 0 && waiting && !aborted)
+		{
+			Poco::Timespan wait(ABORT_CHECK_INTERVAL);
+			if (timeout >= 0)
+			{
+				const Poco::Timespan remaining = std::max(timeout - start.elapsed(), Poco::Timespan());
+				waiting = remaining > wait;
+				wait = std::min(wait, remaining);
+			}
+			fd_set fdWrite;
+			fd_set fdExcept;
+			FD_ZERO(&fdWrite);
+			FD_ZERO(&fdExcept);
+			FD_SET(sockfd, &fdWrite);
+			FD_SET(sockfd, &fdExcept);
+			timeval tv;
+			tv.tv_sec = 0;
+			tv.tv_usec = static_cast<long>(wait.totalMicroseconds());
+			// Windows ignores the first argument of select().
+			ready = ::select(0, nullptr, &fdWrite, &fdExcept, &tv);
+		}
+		return ready;
 	}
 #endif
 }
@@ -304,6 +322,7 @@ SocketImpl* SocketImpl::acceptConnection(SocketAddress& clientAddr)
 		sd = ::accept(_sockfd, pSA, &saLen);
 #endif
 		interrupted = sd == POCO_INVALID_SOCKET && lastError() == POCO_EINTR;
+		if (interrupted) throwIfCancelled();
 #if POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_ANDROID
 		// Only Linux applies the receive timeout of a listening socket to accept();
 		// elsewhere accept() waits without a limit.
@@ -340,6 +359,7 @@ void SocketImpl::connect(const SocketAddress& address)
 		init(address.af());
 	}
 	int rc;
+	bool interrupted;
 	do
 	{
 #if defined(POCO_VXWORKS)
@@ -347,13 +367,17 @@ void SocketImpl::connect(const SocketAddress& address)
 #else
 		rc = ::connect(_sockfd, address.addr(), address.length());
 #endif
+		interrupted = rc != 0 && lastError() == POCO_EINTR;
+		if (interrupted) throwIfCancelled();
 	}
-	while (rc != 0 && lastError() == POCO_EINTR);
+	while (interrupted);
 	if (rc != 0)
 	{
 		int err = lastError();
 		error(err, address.toString());
 	}
+	// the system does not report a shutdown that came before the connect
+	if (_aborted) error(POCO_ECONNABORTED, address.toString());
 }
 
 
@@ -377,17 +401,20 @@ void SocketImpl::connect(const SocketAddress& address, const Poco::Timespan& tim
 			if (err != POCO_EINPROGRESS && err != POCO_EWOULDBLOCK)
 				error(err, address.toString());
 #if defined(POCO_OS_FAMILY_WINDOWS)
-			const int ready = waitForConnect(_sockfd, timeout);
+			const int ready = waitForConnect(_sockfd, timeout, _aborted);
+			if (_aborted) error(POCO_ECONNABORTED, address.toString());
 			if (ready < 0) error(lastError(), address.toString());
 			const bool completed = ready > 0;
 #else
-			const bool completed = poll(timeout, SELECT_READ | SELECT_WRITE | SELECT_ERROR);
+			// Not every system ends a connect whose socket was shut down before.
+			const bool completed = _aborted || poll(timeout, SELECT_READ | SELECT_WRITE | SELECT_ERROR);
 #endif
 			if (!completed)
 				throw Poco::TimeoutException("connect timed out", address.toString());
 			err = socketError();
 			if (err != 0) error(err, address.toString());
 		}
+		if (_aborted) error(POCO_ECONNABORTED, address.toString());
 	}
 	catch (Poco::Exception&)
 	{
@@ -536,6 +563,7 @@ poco_socket_t SocketImpl::takeSocket()
 		constexpr std::chrono::milliseconds SHUTDOWN_POLL_INTERVAL(1);
 		while (_shutdowns.load() != 0) std::this_thread::sleep_for(SHUTDOWN_POLL_INTERVAL);
 #endif
+		_aborted = false;
 	}
 	return sockfd;
 }
@@ -565,7 +593,7 @@ void SocketImpl::abortConnection()
 {
 	try
 	{
-		shutdownNative(SHUTDOWN_BOTH);
+		shutdownNative(SHUTDOWN_BOTH, true);
 	}
 	catch (const Poco::Exception&)
 	{
@@ -574,7 +602,7 @@ void SocketImpl::abortConnection()
 }
 
 
-void SocketImpl::shutdownNative(int how)
+void SocketImpl::shutdownNative(int how, bool cancelWaiting)
 {
 	// See takeSocket(): the count is raised before the native socket is read.
 	struct Counted
@@ -595,8 +623,17 @@ void SocketImpl::shutdownNative(int how)
 	const poco_socket_t sockfd = _sockfd.load();
 	if (sockfd == POCO_INVALID_SOCKET) throw InvalidSocketException();
 
+	// Before the shutdown, which can fail during a connect: a connect that ends
+	// without a look at it has a connection for the shutdown.
+	if (cancelWaiting) _aborted = true;
 	int rc = ::shutdown(sockfd, how);
-	if (rc != 0) error();
+	const int err = (rc != 0) ? lastError() : POCO_ENOERR;
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	// The cancel comes after the shutdown: a call that begins too late for
+	// it finds the connection shut down, and does not wait.
+	if (cancelWaiting) (void) ::CancelIoEx(reinterpret_cast<HANDLE>(sockfd), nullptr);
+#endif
+	error(err);
 }
 
 
@@ -614,8 +651,18 @@ void SocketImpl::checkBrokenTimeout(SelectMode mode)
 }
 
 
+void SocketImpl::throwIfCancelled() const
+{
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	if (_sockfd == POCO_INVALID_SOCKET) throw InvalidSocketException();
+	error(POCO_EINTR);
+#endif
+}
+
+
 void SocketImpl::waitAfterInterrupt(const Poco::Clock& start, ShortenedTimeout& timeout)
 {
+	throwIfCancelled();
 	const Poco::Timespan original = timeout.original();
 	if (original > 0)
 	{
@@ -805,12 +852,15 @@ int SocketImpl::receiveBytes(Poco::Buffer<char>& buffer, int flags, const Poco::
 		if (avail < 0) error();
 		if (buffer.size() < static_cast<std::size_t>(avail)) buffer.resize(avail);
 
+		bool interrupted;
 		do
 		{
 			if (_sockfd == POCO_INVALID_SOCKET) throw InvalidSocketException();
 			rc = ::recv(_sockfd, buffer.begin(), static_cast<int>(buffer.size()), flags);
+			interrupted = blocking && rc < 0 && lastError() == POCO_EINTR;
+			if (interrupted) throwIfCancelled();
 		}
-		while (blocking && rc < 0 && lastError() == POCO_EINTR);
+		while (interrupted);
 		if (rc < 0)
 		{
 			int err = lastError();
@@ -1115,6 +1165,7 @@ bool SocketImpl::poll(const Poco::Timespan& timeout, int mode)
 		Poco::Timestamp start;
 #ifdef _WIN32
 		rc = WSAPoll(&pollBuf, 1, milliseconds);
+		if (rc < 0 && lastError() == POCO_EINTR) throwIfCancelled();
 #else
 		rc = ::poll(&pollBuf, 1, milliseconds);
 #endif

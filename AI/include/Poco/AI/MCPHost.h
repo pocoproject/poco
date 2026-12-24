@@ -22,6 +22,7 @@
 #include "Poco/AI/AI.h"
 #include "Poco/AI/ToolRegistry.h"
 #include "Poco/AI/MCP/Client.h"
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <string>
@@ -40,9 +41,15 @@ class AI_API MCPHost
 	/// what the server returned: its content, its structured content and its
 	/// error flag.
 	///
-	/// A tool checks the isCancelled() of its request context before it calls
-	/// its server; a call already sent runs to its end, or to the timeout of
-	/// the client.
+	/// A server gets one call at a time. A tool checks the isCancelled() of
+	/// its request context before it calls its server, also while it waits
+	/// for its turn: once its run is cancelled, it returns without the call.
+	/// A call already sent runs to its end, or to the timeout of the client.
+	///
+	/// The result of a call the server does not answer only tells the kind of
+	/// the failure, e.g. "Connection refused": the text of the exception may
+	/// name the address of the server or quote an error page. Its start goes
+	/// to the logger "AI.MCPHost", as a warning.
 	///
 	/// What a server returns is untrusted input: tool descriptions,
 	/// annotations and results. A tool runs with input the model chose; see
@@ -62,6 +69,11 @@ public:
 
 	MCPHost();
 		/// Creates a host without servers.
+
+	MCPHost(const MCPHost&) = delete;
+	MCPHost(MCPHost&&) = delete;
+	MCPHost& operator = (const MCPHost&) = delete;
+	MCPHost& operator = (MCPHost&&) = delete;
 
 	~MCPHost();
 		/// Destroys the host. Tools registered from it keep their clients alive.
@@ -85,10 +97,13 @@ public:
 		/// Registers the tools of every server under the names of the naming
 		/// and returns how many it registered. A tool is skipped when its name
 		/// is not 1 to 64 characters from A-Z, a-z, 0-9, '_' and '-', which the
-		/// model APIs refuse, or when the registry has a tool of that name;
-		/// each skipped tool is added to pSkipped, if given, with its server
-		/// and the reason, naming the owner of the name when it is a server
-		/// of this host.
+		/// model APIs refuse, or when the registry has a tool of that name.
+		/// With prefixed names it is skipped as well when the name begins with
+		/// the longer label of another server, as a tool "b_c" of the server
+		/// "a" does beside a server "a_b": it would pass for a tool of that
+		/// one. Each skipped tool is added to pSkipped, if given, with its
+		/// server and the reason, naming the owner of the name when it is a
+		/// server of this host.
 
 	[[nodiscard]] const std::map<std::string, std::string>& toolOwners() const;
 		/// Returns the label of the server of every tool registerInto() registered.
@@ -98,9 +113,6 @@ public:
 
 private:
 	struct Connection;
-
-	MCPHost(const MCPHost&) = delete;
-	MCPHost& operator = (const MCPHost&) = delete;
 
 	std::vector<std::shared_ptr<Connection>> _connections;
 	std::map<std::string, std::string> _owners;

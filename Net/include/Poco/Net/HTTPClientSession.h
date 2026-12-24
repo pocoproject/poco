@@ -279,6 +279,13 @@ public:
 		/// Receives the header for the response to the previous
 		/// HTTP request.
 		///
+		/// Interim responses (status 1xx), which a server can send before
+		/// the final response, are skipped together with their headers.
+		/// 101 Switching Protocols is not skipped, because no final
+		/// response follows it on the connection. The receive timeout
+		/// applies to each read from the connection, so a server that
+		/// keeps sending interim responses can hold this call for longer.
+		///
 		/// The returned input stream can be used to read
 		/// the response body. The stream is valid until
 		/// sendRequest() or proxyTunnel() is called or the
@@ -334,7 +341,8 @@ public:
 		///
 		/// Returns true if the server has responded with 100 Continue,
 		/// otherwise false. The HTTPResponse object contains the
-		/// response sent by the server.
+		/// response sent by the server. Other interim responses
+		/// are skipped, as by receiveResponse().
 		///
 		/// In any case, receiveResponse() must be called afterwards as well in
 		/// order to complete the request. The same HTTPResponse object
@@ -474,6 +482,10 @@ private:
 
 	void initProxySessionFactory();
 		/// Registers the "http" protocol with _proxySessionFactory.
+
+	void receiveHeader(HTTPResponse& response);
+		/// Reads the header of one response, interim or final. Closes the
+		/// connection and throws if that fails.
 
 	bool requestStreamComplete();
 		/// Sends the buffered data of the request stream and, for a chunked

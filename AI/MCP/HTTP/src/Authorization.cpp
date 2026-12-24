@@ -98,4 +98,11 @@ std::string redacted(const Poco::URI& uri)
 }
 
 
+std::string requestTarget(const Poco::URI& uri)
+{
+	const std::string target = uri.getPathAndQuery();
+	return target.starts_with('/') ? target : '/' + target;
+}
+
+
 } // namespace Poco::AI::MCP::HTTP

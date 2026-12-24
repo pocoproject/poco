@@ -13,10 +13,13 @@
 
 
 #include "Poco/AI/MCP/Tool.h"
+#include "Poco/AI/MCP/Message.h"
 #include "JSONCopy.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/Exception.h"
 #include "Poco/String.h"
+#include <set>
+#include <typeinfo>
 
 
 namespace Poco::AI::MCP {
@@ -24,20 +27,20 @@ namespace Poco::AI::MCP {
 
 namespace
 {
-	std::string optionalString(const Poco::JSON::Object::Ptr& pObject, const std::string& key)
+	[[nodiscard]] std::string optionalString(const Poco::JSON::Object::Ptr& pObject, const std::string& key)
 	{
 		const Poco::Dynamic::Var value = pObject->get(key);
 		return value.isString() ? value.extract<std::string>() : std::string();
 	}
 
 
-	bool hasAnnotation(const Poco::Dynamic::Var& value)
+	[[nodiscard]] bool hasAnnotation(const Poco::Dynamic::Var& value)
 		/// Returns true if an x-mcp-header annotation sits anywhere in value.
 	{
 		if (value.type() == typeid(Poco::JSON::Object::Ptr))
 		{
 			const Poco::JSON::Object::Ptr& pObject = value.extract<Poco::JSON::Object::Ptr>();
-			if (pObject.isNull()) return false;
+			if (pObject == nullptr) return false;
 			for (const std::string& key: pObject->getNames())
 			{
 				if (key == "x-mcp-header" || hasAnnotation(pObject->get(key))) return true;
@@ -46,17 +49,22 @@ namespace
 		else if (value.type() == typeid(Poco::JSON::Array::Ptr))
 		{
 			const Poco::JSON::Array::Ptr& pArray = value.extract<Poco::JSON::Array::Ptr>();
-			if (pArray.isNull()) return false;
+			if (pArray == nullptr) return false;
 			for (const auto& element: *pArray)
 			{
 				if (hasAnnotation(element)) return true;
 			}
 		}
+		else if (value.type() == typeid(Poco::JSON::Object) || value.type() == typeid(Poco::JSON::Array))
+		{
+			// The copy of an object or array held by value holds pointers.
+			return hasAnnotation(copyValue(value));
+		}
 		return false;
 	}
 
 
-	bool isToken(const std::string& name)
+	[[nodiscard]] bool isToken(const std::string& name)
 		/// Returns true if name is a token of HTTP: a header name.
 	{
 		static const std::string SPECIALS("!#$%&'*+-.^_`|~");
@@ -70,13 +78,23 @@ namespace
 	}
 
 
-	void collectAnnotations(const Poco::JSON::Object::Ptr& pSchema, std::vector<std::string>& path, std::vector<Tool::HeaderAnnotation>& annotations)
+	[[nodiscard]] std::size_t lengthOf(const std::vector<std::string>& path)
+		/// The bytes the names of a path have together.
+	{
+		std::size_t length = 0;
+		for (const std::string& name: path) length += name.size();
+		return length;
+	}
+
+
+	void collectAnnotations(const Poco::JSON::Object::Ptr& pSchema, std::vector<std::string>& path, std::set<std::string, Poco::CILess>& names, std::vector<Tool::HeaderAnnotation>& annotations)
 		/// Collects the x-mcp-header annotations of a schema object reached
-		/// from the root through properties keys only.
+		/// from the root through properties keys only, and their names.
 	{
 		for (const std::string& key: pSchema->getNames())
 		{
 			const Poco::Dynamic::Var value = pSchema->get(key);
+			const Poco::JSON::Object::Ptr pProperties = key == "properties" ? Impl::objectMember(pSchema, key) : Poco::JSON::Object::Ptr();
 			if (key == "x-mcp-header")
 			{
 				if (path.empty())
@@ -87,30 +105,43 @@ namespace
 				{
 					throw Poco::DataFormatException("x-mcp-header that is not a header name");
 				}
+				if (value.extract<std::string>().size() > Tool::MAX_ANNOTATION_NAME)
+				{
+					throw Poco::DataFormatException("x-mcp-header whose name is longer than " + std::to_string(Tool::MAX_ANNOTATION_NAME) + " characters");
+				}
 				const Poco::Dynamic::Var type = pSchema->get("type");
 				const std::string typeName = type.isString() ? type.extract<std::string>() : std::string();
 				if (typeName != "string" && typeName != "integer" && typeName != "boolean")
 				{
 					throw Poco::DataFormatException("x-mcp-header on a parameter that is not a string, an integer or a boolean");
 				}
-				const std::string& name = value.extract<std::string>();
-				for (const Tool::HeaderAnnotation& annotation: annotations)
+				// A definition may come from an untrusted server. Every
+				// annotation gets a copy of its path, so without the limits a
+				// small definition with many of them below a long name takes
+				// many times its size.
+				if (annotations.size() >= Tool::MAX_HEADER_ANNOTATIONS)
 				{
-					if (Poco::icompare(annotation.name, name) == 0)
-					{
-						throw Poco::DataFormatException("x-mcp-header name used twice", name);
-					}
+					throw Poco::DataFormatException("more than " + std::to_string(Tool::MAX_HEADER_ANNOTATIONS) + " x-mcp-header annotations");
+				}
+				if (lengthOf(path) > Tool::MAX_ANNOTATION_PATH)
+				{
+					throw Poco::DataFormatException("x-mcp-header on a parameter whose path is longer than " + std::to_string(Tool::MAX_ANNOTATION_PATH) + " bytes");
+				}
+				const std::string& name = value.extract<std::string>();
+				if (!names.insert(name).second)
+				{
+					throw Poco::DataFormatException("x-mcp-header name used twice", name);
 				}
 				annotations.push_back(Tool::HeaderAnnotation{name, path, typeName});
 			}
-			else if (key == "properties" && pSchema->isObject(key))
+			else if (pProperties != nullptr)
 			{
-				const Poco::JSON::Object::Ptr pProperties = pSchema->getObject(key);
 				for (const std::string& property: pProperties->getNames())
 				{
-					if (!pProperties->isObject(property)) continue;
+					const Poco::JSON::Object::Ptr pProperty = Impl::objectMember(pProperties, property);
+					if (pProperty == nullptr) continue;
 					path.push_back(property);
-					collectAnnotations(pProperties->getObject(property), path, annotations);
+					collectAnnotations(pProperty, path, names, annotations);
 					path.pop_back();
 				}
 			}
@@ -149,11 +180,12 @@ Poco::JSON::Object::Ptr Tool::toObject() const
 
 std::vector<Tool::HeaderAnnotation> Tool::headerAnnotations() const
 {
-	std::vector<HeaderAnnotation> annotations;
-	if (inputSchema.isNull()) return annotations;
+	std::vector<HeaderAnnotation> found;
+	if (inputSchema == nullptr) return found;
 	std::vector<std::string> path;
-	collectAnnotations(inputSchema, path, annotations);
-	return annotations;
+	std::set<std::string, Poco::CILess> names;
+	collectAnnotations(inputSchema, path, names, found);
+	return found;
 }
 
 
@@ -168,7 +200,8 @@ Tool Tool::fromObject(const Poco::JSON::Object::Ptr& object)
 	{
 		throw Poco::DataFormatException("Tool without a name");
 	}
-	if (!object->isObject("inputSchema"))
+	const Poco::JSON::Object::Ptr pInputSchema = Impl::objectMember(object, "inputSchema");
+	if (pInputSchema == nullptr)
 	{
 		throw Poco::DataFormatException("Tool without an input schema object", name.extract<std::string>());
 	}
@@ -176,9 +209,9 @@ Tool Tool::fromObject(const Poco::JSON::Object::Ptr& object)
 	tool.name = name.extract<std::string>();
 	tool.title = optionalString(object, "title");
 	tool.description = optionalString(object, "description");
-	tool.inputSchema = object->getObject("inputSchema");
-	if (object->isObject("outputSchema")) tool.outputSchema = object->getObject("outputSchema");
-	if (object->isObject("annotations")) tool.annotations = object->getObject("annotations");
+	tool.inputSchema = pInputSchema;
+	tool.outputSchema = Impl::objectMember(object, "outputSchema");
+	tool.annotations = Impl::objectMember(object, "annotations");
 	return tool;
 }
 

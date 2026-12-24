@@ -62,7 +62,9 @@ using Poco::Net::SocketAddress;
 using Poco::Net::IPAddress;
 using Poco::Net::SocketImpl;
 using Poco::Net::NetException;
+using Poco::Net::ConnectionAbortedException;
 using Poco::Net::ConnectionRefusedException;
+using Poco::Net::ConnectionResetException;
 using Poco::Net::InvalidSocketException;
 using Poco::Net::TCPServerConnection;
 using Poco::Net::TCPServerConnectionFactoryImpl;
@@ -323,6 +325,100 @@ namespace
 		{
 			return false;
 		}
+	}
+
+	struct AbortedCall
+		/// How a call ended whose connection another thread aborted.
+	{
+		bool ended = false;
+			/// The call ended within a second.
+		bool timedOut = false;
+			/// The call threw a TimeoutException.
+		Timespan abortTime;
+			/// The time the abort took.
+	};
+
+	constexpr std::array<long, 4> ABORT_DELAYS{0, 1, 5, 50};
+		/// The time in milliseconds between a call and the abort: an abort
+		/// ends the call also when it meets its beginning.
+
+	[[nodiscard]] AbortedCall abortDuring(StreamSocket& socket, const std::function<void()>& call, long delay)
+		/// Runs a call that waits on the socket on another thread, and
+		/// aborts the connection after that many milliseconds.
+	{
+		AbortedCall result;
+		Poco::Event calling;
+		Poco::Thread caller;
+		caller.startFunc([&call, &calling, &result]()
+		{
+			calling.set();
+			try
+			{
+				call();
+			}
+			catch (TimeoutException&)
+			{
+				result.timedOut = true;
+			}
+			catch (Poco::Exception&)
+			{
+			}
+		});
+		calling.wait();
+		if (delay > 0) Poco::Thread::sleep(delay);
+
+		const Poco::Clock start;
+		socket.impl()->abortConnection();
+		result.abortTime = start.elapsed();
+		result.ended = caller.tryJoin(1000);
+		caller.join();
+		return result;
+	}
+
+	[[nodiscard]] bool abortUntilEnded(Socket& socket, Poco::Thread& caller, const std::function<void()>& release = {})
+		/// Aborts the connection every 10 milliseconds until the call of the
+		/// thread has ended, as an abort before the call ends nothing.
+		/// Returns false if the call did not end within a second; then
+		/// release ends a call that has no timeout.
+	{
+		const Poco::Clock start;
+		bool ended = false;
+		while (!ended && !start.isElapsed(1000000))
+		{
+			socket.impl()->abortConnection();
+			ended = caller.tryJoin(10);
+		}
+		if (!ended && release) release();
+		caller.join();
+		return ended;
+	}
+
+	[[nodiscard]] bool fillBacklog(const ServerSocket& listener, std::vector<StreamSocket>& backlog)
+		/// Connects until the backlog of the listening socket is full: the
+		/// next connect gets no answer. Returns false if every connect gets
+		/// one: a system may reset those that are too many (seen on macOS 27).
+	{
+		constexpr std::size_t MAX_BACKLOG = 64;
+		bool full = false;
+		while (!full && backlog.size() < MAX_BACKLOG)
+		{
+			StreamSocket ss;
+			try
+			{
+				ss.connect(listener.address(), Timespan(0, 200000));
+				backlog.push_back(ss);
+			}
+			catch (TimeoutException&)
+			{
+				full = true;
+			}
+			catch (ConnectionResetException&)
+			{
+				break;
+			}
+		}
+		if (!full) std::cout << "Every connect gets an answer, test skipped." << std::endl;
+		return full;
 	}
 
 	[[nodiscard]] bool raceShutdownAndClose(std::vector<StreamSocket>& published, Poco::FastMutex& mutex, std::size_t index, int connections)
@@ -2364,36 +2460,249 @@ void SocketTest::testShutdownCloseStress()
 
 void SocketTest::testAbortConnectionDuringReceive()
 {
-	EchoServer echoServer;
-	StreamSocket ss;
-	ss.connect(SocketAddress("127.0.0.1", echoServer.port()));
-	ss.setReceiveTimeout(Timespan(5, 0));
-
-	// the echo server sends nothing before it receives, so the receive waits
-	Poco::Event receiving;
-	Poco::Thread reader;
-	reader.startFunc([&ss, &receiving]()
+	// The peer sends nothing and keeps the connection, so that only the abort ends the receive.
+	ServerSocket listener(SocketAddress("127.0.0.1", 0));
+	for (const long delay: ABORT_DELAYS)
 	{
-		receiving.set();
-		try
+		StreamSocket ss;
+		StreamSocket peer;
+		assertTrue (openConnection(listener, ss, peer));
+
+		const AbortedCall receive = abortDuring(ss, [&ss]()
 		{
 			char c = 0;
 			ss.receiveBytes(&c, 1);
+		}, delay);
+
+		assertTrue (receive.abortTime < Timespan(0, 100000));
+		assertTrue (receive.ended);
+		assertFalse (receive.timedOut);
+	}
+}
+
+
+void SocketTest::testAbortConnectionDuringSend()
+{
+	// The peer reads nothing and keeps the connection, so that a send waits once the buffers are full.
+	constexpr int BUFFER_SIZE = 64*1024;
+	const std::string data(BUFFER_SIZE, 'x');
+	ServerSocket listener(SocketAddress("127.0.0.1", 0));
+	listener.setReceiveBufferSize(BUFFER_SIZE);
+	for (const long delay: ABORT_DELAYS)
+	{
+		StreamSocket ss;
+		StreamSocket peer;
+		assertTrue (openConnection(listener, ss, peer));
+		ss.setSendBufferSize(BUFFER_SIZE);
+		ss.setSendTimeout(Timespan(5, 0));
+
+		const AbortedCall send = abortDuring(ss, [&ss, &data]()
+		{
+			while (ss.sendBytes(data.data(), static_cast<int>(data.size())) > 0) {}
+		}, delay);
+
+		assertTrue (send.abortTime < Timespan(0, 100000));
+		assertTrue (send.ended);
+		assertFalse (send.timedOut);
+	}
+}
+
+
+#if defined(POCO_OS_FAMILY_WINDOWS) || (POCO_OS == POCO_OS_LINUX)
+// Not every other system ends an accept when the listening socket is shut down.
+void SocketTest::testAbortConnectionDuringAccept()
+{
+	// No client connects, so that only the abort ends the accept.
+	ServerSocket listener(SocketAddress("127.0.0.1", 0));
+	const SocketAddress address = listener.address();
+	Poco::Thread acceptor;
+	acceptor.startFunc([&listener]()
+	{
+		try
+		{
+			listener.acceptConnection();
 		}
 		catch (Poco::Exception&)
 		{
 		}
 	});
-	receiving.wait();
 
-	const Poco::Clock start;
+	assertTrue (abortUntilEnded(listener, acceptor, [&address]()
+	{
+		StreamSocket client;
+		client.connect(address, Timespan(5, 0));
+	}));
+}
+#endif
+
+
+void SocketTest::testAbortConnectionDuringPoll()
+{
+	// The peer sends nothing and keeps the connection, so that only the abort ends the poll.
+	ServerSocket listener(SocketAddress("127.0.0.1", 0));
+	StreamSocket ss;
+	StreamSocket peer;
+	assertTrue (openConnection(listener, ss, peer));
+
+	Poco::Thread poller;
+	poller.startFunc([&ss]()
+	{
+		try
+		{
+			ss.poll(Timespan(5, 0), Socket::SELECT_READ);
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	});
+
+	assertTrue (abortUntilEnded(ss, poller));
+}
+
+
+void SocketTest::testAbortConnectionDuringConnect()
+{
+	ServerSocket listener(SocketAddress("127.0.0.1", 0), 1);
+	std::vector<StreamSocket> backlog;
+	if (!fillBacklog(listener, backlog)) return;
+
+	StreamSocket ss;
+	bool connected = false;
+	bool timedOut = false;
+	Poco::Thread connector;
+	connector.startFunc([&ss, &listener, &connected, &timedOut]()
+	{
+		try
+		{
+			ss.connect(listener.address(), Timespan(5, 0));
+			connected = true;
+		}
+		catch (TimeoutException&)
+		{
+			timedOut = true;
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	});
+
+	assertTrue (abortUntilEnded(ss, connector));
+	assertFalse (connected);
+	assertFalse (timedOut);
+}
+
+
+#if defined(POCO_OS_FAMILY_WINDOWS) || (POCO_OS == POCO_OS_LINUX)
+// Not every other system ends such a connect when its socket is shut down.
+void SocketTest::testAbortConnectionDuringConnectNoTimeout()
+{
+	ServerSocket listener(SocketAddress("127.0.0.1", 0), 1);
+	const SocketAddress address = listener.address();
+	std::vector<StreamSocket> backlog;
+	if (!fillBacklog(listener, backlog)) return;
+
+	StreamSocket ss;
+	Poco::Thread connector;
+	connector.startFunc([&ss, &address]()
+	{
+		try
+		{
+			ss.connect(address);
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	});
+
+	// without the listening socket the connect is refused
+	assertTrue (abortUntilEnded(ss, connector, [&listener]() { listener.close(); }));
+}
+#endif
+
+
+void SocketTest::testAbortConnectionBeforeConnect()
+{
+	// Like an abort that comes after connect() has created the native socket and
+	// before the system call: neither overload returns as if it had connected.
+	const Timespan timeout(5, 0);
+	ServerSocket listener(SocketAddress("127.0.0.1", 0));
+	for (const bool withTimeout: {false, true})
+	{
+		StreamSocket ss(SocketAddress::IPv4);
+		ss.impl()->abortConnection();
+		bool aborted = false;
+		try
+		{
+			if (withTimeout) ss.connect(listener.address(), timeout);
+			else ss.connect(listener.address());
+		}
+		catch (ConnectionAbortedException&)
+		{
+			aborted = true;
+		}
+		assertTrue (aborted);
+
+		// a socket that was closed connects again
+		ss.close();
+		ss.connect(listener.address(), timeout);
+		assertEqual (1, ss.sendBytes("x", 1));
+	}
+
+	// It does not wait for a server that does not answer, either.
+	ServerSocket silent(SocketAddress("127.0.0.1", 0), 1);
+	std::vector<StreamSocket> backlog;
+	if (!fillBacklog(silent, backlog)) return;
+	StreamSocket ss(SocketAddress::IPv4);
 	ss.impl()->abortConnection();
-	const Timespan elapsed(start.elapsed());
-	const bool readerEnded = reader.tryJoin(1000);
-	reader.join();
+	try
+	{
+		ss.connect(silent.address(), timeout);
+		fail ("a connect after an abort must throw");
+	}
+	catch (ConnectionAbortedException&)
+	{
+	}
+}
 
-	assertTrue (elapsed < Timespan(0, 100000));
-	assertTrue (readerEnded);
+
+void SocketTest::testAbortConnectionConnectStress()
+{
+	// One abort in each round, at another moment of the connect, also between two of
+	// its system calls. No server answers: only the abort ends the connect.
+	constexpr int ROUNDS = 128;
+	constexpr int DELAYS = 64;
+	constexpr Poco::Clock::ClockDiff DELAY_STEP = 4;
+	constexpr long END_TIMEOUT = 1000;
+	ServerSocket listener(SocketAddress("127.0.0.1", 0), 1);
+	std::vector<StreamSocket> backlog;
+	if (!fillBacklog(listener, backlog)) return;
+	for (int round = 0; round < ROUNDS; ++round)
+	{
+		StreamSocket ss;
+		bool connected = false;
+		Poco::Thread connector;
+		connector.startFunc([&ss, &listener, &connected]()
+		{
+			try
+			{
+				ss.connect(listener.address(), Timespan(5, 0));
+				connected = true;
+			}
+			catch (Poco::Exception&)
+			{
+			}
+		});
+
+		// there is nothing to abort before the connect has created the native socket
+		while (connector.isRunning() && !ss.impl()->initialized()) Poco::Thread::yield();
+		const Poco::Clock created;
+		while (!created.isElapsed(DELAY_STEP*(round % DELAYS))) {}
+		ss.impl()->abortConnection();
+		const bool ended = connector.tryJoin(END_TIMEOUT);
+		connector.join();
+		assertTrue (ended);
+		assertFalse (connected);
+	}
 }
 
 
@@ -3067,6 +3376,17 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testShutdownDuringClose);
 	CppUnit_addTest(pSuite, SocketTest, testShutdownCloseStress);
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringReceive);
+	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringSend);
+#if defined(POCO_OS_FAMILY_WINDOWS) || (POCO_OS == POCO_OS_LINUX)
+	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringAccept);
+#endif
+	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringPoll);
+	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringConnect);
+#if defined(POCO_OS_FAMILY_WINDOWS) || (POCO_OS == POCO_OS_LINUX)
+	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringConnectNoTimeout);
+#endif
+	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionBeforeConnect);
+	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionConnectStress);
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionClosed);
 #if defined(POCO_OS_FAMILY_UNIX)
 	CppUnit_addTest(pSuite, SocketTest, testSendRaisesNoSignal);

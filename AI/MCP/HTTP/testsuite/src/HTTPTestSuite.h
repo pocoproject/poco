@@ -1,6 +1,9 @@
 //
 // HTTPTestSuite.h
 //
+// Definition of the HTTPTestSuite class, the test suite of the AIMCPHTTP
+// library.
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //

@@ -66,12 +66,17 @@ public:
 	void testQuery();
 	void testComment();
 	void testPrintHandler();
+	void testPrintHandlerKeepsNumbers();
+	void testPrintHandlerFloatingPoint();
 	void testParserReuseAfterFailure();
 	void testPrintHandlerReuseAfterFailure();
 	void testParserPreservesJSONExceptionWhenResetThrows();
 	void testParserWithoutHandler();
+	void testParserValueLimit();
 	void testStringify();
 	void testStringifyNaN();
+	void testStringifyInfinity();
+	void testStringifyUUID();
 	void testStringifyDoubleBeyondIntegerRange();
 	void testStringifyNegativeZero();
 	void testStringifyPreserveOrder();

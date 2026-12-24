@@ -20,7 +20,6 @@
 
 #include "Poco/AI/MCP/MCP.h"
 #include "Poco/JSON/Object.h"
-#include "Poco/Timespan.h"
 #include <chrono>
 #include <cstddef>
 #include <string>
@@ -50,7 +49,8 @@ class AIMCP_API RequestStateSigner
 	/// share the empty principal.
 	///
 	/// Servers behind a load balancer share one key. A signer does not change
-	/// after construction; one serves all threads.
+	/// after construction: it can be copied, but not assigned, and one serves
+	/// all threads.
 {
 public:
 	static constexpr std::size_t KEY_SIZE = 32;
@@ -64,15 +64,12 @@ public:
 
 	RequestStateSigner() = delete;
 
-	explicit RequestStateSigner(const std::string& key, const Poco::Timespan& lifetime = Poco::Timespan(DEFAULT_LIFETIME));
+	explicit RequestStateSigner(const std::string& key, std::chrono::milliseconds lifetime = DEFAULT_LIFETIME);
 		/// Creates a signer with a secret key and the lifetime of a state,
-		/// counted from its signing.
+		/// counted from its signing, a hundred years at most.
 		///
 		/// Throws Poco::InvalidArgumentException if the key is shorter than
 		/// MIN_KEY_SIZE.
-
-	~RequestStateSigner();
-		/// Destroys the signer.
 
 	[[nodiscard]] std::string sign(const Poco::JSON::Object::Ptr& state, const std::string& purpose, const RequestContext& context) const;
 		/// Returns the request state for a JSON object, signed for the
@@ -101,8 +98,8 @@ public:
 private:
 	[[nodiscard]] std::string signature(const std::string& payload, const std::string& purpose, const RequestContext& context) const;
 
-	std::string _key;
-	Poco::Timespan _lifetime;
+	const std::string _key;
+	const std::chrono::milliseconds _lifetime;
 };
 
 

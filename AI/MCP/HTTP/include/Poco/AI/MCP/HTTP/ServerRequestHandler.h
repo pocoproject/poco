@@ -41,6 +41,8 @@ class AIMCPHTTP_API ServerRequestHandler: public Poco::Net::HTTPRequestHandler
 	/// which calls ServerTransport::handle() with the context of the caller.
 {
 public:
+	ServerRequestHandler() = delete;
+
 	ServerRequestHandler(Server& server, const ServerTransport& transport);
 		/// Creates the handler. The server and the transport must outlive it.
 
@@ -64,16 +66,37 @@ class AIMCPHTTP_API ServerRequestHandlerFactory: public Poco::Net::HTTPRequestHa
 	/// The HTTPServer must leave the request headers as they were sent, with
 	/// Poco::Net::HTTPServerParams::setAutoDecodeHeaders(false); see
 	/// ServerTransport.
+	///
+	/// The request threads of the HTTPServer use the server, which must
+	/// outlive them all. HTTPServer::stopAll(true) does not wait for them, and
+	/// stopAll(false) waits also for the request of a subscriber, which lasts
+	/// until its subscription ends. To stop, call HTTPServer::stop(),
+	/// Server::closeSubscriptions() and HTTPServer::stopAll(true). Then call
+	/// closeSubscriptions() again until HTTPServer::currentThreads() returns
+	/// zero, and destroy the server only then: a client may have subscribed
+	/// since on a connection that was open, and over TLS its request ends by
+	/// itself only at the next write, at the latest after
+	/// ServerTransport::Params::keepAlive.
+	///
+	/// This waits for every request that runs, for ever if a handler never
+	/// returns: nothing ends a handler from outside. A handler that runs long
+	/// asks RequestContext::isCancelled() now and then, and returns when it is
+	/// true. Over http it is, once stopAll(true) has shut down the connection.
+	/// Over https it is only when a notification of the handler could not be
+	/// sent on its event stream (see ServerTransport): any other handler
+	/// learns only from the application itself that it stops.
 {
 public:
+	ServerRequestHandlerFactory() = delete;
+
 	ServerRequestHandlerFactory(Server& server, const std::string& path, const ServerTransport::Params& params = ServerTransport::Params());
 		/// Creates the factory of the endpoint at path, e.g. "/mcp". The
-		/// server must outlive the HTTPServer, which owns the factory.
+		/// server must outlive every request thread of the HTTPServer.
 
 	~ServerRequestHandlerFactory() override;
 		/// Destroys the factory.
 
-	Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest& request) override;
+	[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest& request) override;
 		/// Returns the handler of the request.
 
 	[[nodiscard]] const ServerTransport& transport() const;

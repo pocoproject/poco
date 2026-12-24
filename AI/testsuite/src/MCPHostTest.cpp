@@ -14,18 +14,44 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/MCPHost.h"
 #include "Poco/AI/ToolRegistry.h"
+#include "Poco/AI/MCP/Implementation.h"
+#include "Poco/AI/MCP/InputRequests.h"
+#include "Poco/AI/MCP/MCP.h"
+#include "Poco/AI/MCP/RequestContext.h"
 #include "Poco/AI/MCP/Server.h"
 #include "Poco/AI/MCP/StreamClient.h"
 #include "Poco/AI/MCP/Client.h"
+#include "Poco/AI/MCP/Tool.h"
+#include "Poco/AI/MCP/ToolResult.h"
 #include "Poco/AI/MCP/HTTP/HTTPClient.h"
+#include "Poco/Net/HTTPRequest.h"
+#include "Poco/Net/HTTPResponse.h"
+#include "Poco/Net/HTTPServerRequest.h"
+#include "Poco/Net/HTTPServerResponse.h"
 #include "Poco/JSON/Object.h"
+#include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/Dynamic/Var.h"
+#include "Poco/Channel.h"
+#include "Poco/Logger.h"
+#include "Poco/Message.h"
 #include "Poco/Pipe.h"
 #include "Poco/PipeStream.h"
+#include "Poco/StreamChannel.h"
+#include "Poco/StreamCopier.h"
 #include "Poco/Thread.h"
+#include "Poco/Event.h"
+#include "Poco/Clock.h"
+#include "Poco/URI.h"
 #include "Poco/Exception.h"
+#include <atomic>
+#include <cstddef>
+#include <functional>
 #include <memory>
+#include <sstream>
+#include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 
@@ -40,7 +66,11 @@ using Poco::JSON::Object;
 
 namespace
 {
-	ToolResult echo(const Object::Ptr& pArgs)
+	constexpr long MAX_WAIT_MILLISECONDS = 10000;
+		/// The most a test waits for what comes soon if all is well.
+
+
+	[[nodiscard]] ToolResult echo(const Object::Ptr& pArgs)
 	{
 		ToolResult result;
 		result.addText(pArgs->optValue<std::string>("message", ""));
@@ -58,6 +88,12 @@ namespace
 	}
 
 
+	[[nodiscard]] std::string firstText(const ToolResult& result)
+	{
+		return result.content().getObject(0)->getValue<std::string>("text");
+	}
+
+
 	class ToollessClient: public Poco::AI::MCP::Client
 		/// Talks to a server whose discover result names no tools capability,
 		/// and keeps the methods it is asked to send.
@@ -66,69 +102,52 @@ namespace
 		std::vector<std::string> methods;
 
 	protected:
-		Object::Ptr exchange(const Object::Ptr& request) override
+		[[nodiscard]] Object::Ptr exchange(const Object::Ptr& request) override;
+	};
+
+
+	Object::Ptr ToollessClient::exchange(const Object::Ptr& request)
+	{
+		const std::string method = request->getValue<std::string>("method");
+		methods.push_back(method);
+		Object::Ptr pReply = new Object;
+		pReply->set("jsonrpc", "2.0");
+		pReply->set("id", request->get("id"));
+		if (method != "server/discover")
 		{
-			const std::string method = request->getValue<std::string>("method");
-			methods.push_back(method);
-			Object::Ptr pReply = new Object;
-			pReply->set("jsonrpc", "2.0");
-			pReply->set("id", request->get("id"));
-			if (method != "server/discover")
-			{
-				Object::Ptr pError = new Object;
-				pError->set("code", -32601);
-				pError->set("message", "Method not found: " + method);
-				pReply->set("error", pError);
-				return pReply;
-			}
-			Poco::JSON::Array::Ptr pVersions = new Poco::JSON::Array;
-			pVersions->add(std::string(Poco::AI::MCP::PROTOCOL_VERSION));
-			Object::Ptr pCapabilities = new Object;
-			pCapabilities->set("resources", Object::Ptr(new Object));
-			Object::Ptr pResult = new Object;
-			pResult->set("supportedVersions", pVersions);
-			pResult->set("capabilities", pCapabilities);
-			pResult->set("resultType", "complete");
-			pReply->set("result", pResult);
+			Object::Ptr pError = new Object;
+			pError->set("code", -32601);
+			pError->set("message", "Method not found: " + method);
+			pReply->set("error", pError);
 			return pReply;
 		}
-	};
+		Poco::JSON::Array::Ptr pVersions = new Poco::JSON::Array;
+		pVersions->add(std::string(Poco::AI::MCP::PROTOCOL_VERSION));
+		Object::Ptr pCapabilities = new Object;
+		pCapabilities->set("resources", Object::Ptr(new Object));
+		Object::Ptr pResult = new Object;
+		pResult->set("supportedVersions", pVersions);
+		pResult->set("capabilities", pCapabilities);
+		pResult->set("resultType", "complete");
+		pReply->set("result", pResult);
+		return pReply;
+	}
 
 
 	class StreamServer
 		/// Serves a Server over a pair of pipes on a thread of its own, for a StreamClient.
 	{
 	public:
-		explicit StreamServer(Server& server):
-			_server(server)
-		{
-			_thread.startFunc([this]()
-			{
-				Poco::PipeInputStream in(_toServer);
-				Poco::PipeOutputStream out(_toClient);
-				try
-				{
-					_server.serve(in, out);
-				}
-				catch (const Poco::Exception&)
-				{
-				}
-			});
-			_pOut = std::make_unique<Poco::PipeOutputStream>(_toServer);
-			_pIn = std::make_unique<Poco::PipeInputStream>(_toClient);
-		}
+		StreamServer() = delete;
+		explicit StreamServer(Server& server);
+		~StreamServer();
 
-		~StreamServer()
-		{
-			_pOut.reset();
-			_toServer.close(Poco::Pipe::CLOSE_WRITE);
-			_thread.join();
-		}
+		StreamServer(const StreamServer&) = delete;
+		StreamServer(StreamServer&&) = delete;
+		StreamServer& operator = (const StreamServer&) = delete;
+		StreamServer& operator = (StreamServer&&) = delete;
 
-		std::unique_ptr<Poco::AI::MCP::Client> client()
-		{
-			return std::make_unique<Poco::AI::MCP::StreamClient>(*_pIn, *_pOut);
-		}
+		[[nodiscard]] std::unique_ptr<Poco::AI::MCP::Client> client();
 
 	private:
 		Server& _server;
@@ -138,6 +157,67 @@ namespace
 		std::unique_ptr<Poco::PipeInputStream> _pIn;
 		Poco::Thread _thread;
 	};
+
+
+	StreamServer::StreamServer(Server& server):
+		_server(server)
+	{
+		_thread.startFunc([this]()
+		{
+			Poco::PipeInputStream in(_toServer);
+			Poco::PipeOutputStream out(_toClient);
+			try
+			{
+				_server.serve(in, out);
+			}
+			catch (const Poco::Exception&)
+			{
+			}
+		});
+		_pOut = std::make_unique<Poco::PipeOutputStream>(_toServer);
+		_pIn = std::make_unique<Poco::PipeInputStream>(_toClient);
+	}
+
+
+	StreamServer::~StreamServer()
+	{
+		_pOut.reset();
+		_toServer.close(Poco::Pipe::CLOSE_WRITE);
+		_thread.join();
+	}
+
+
+	std::unique_ptr<Poco::AI::MCP::Client> StreamServer::client()
+	{
+		return std::make_unique<Poco::AI::MCP::StreamClient>(*_pIn, *_pOut);
+	}
+
+
+	struct ToolRun
+		/// A run on a thread of its own that calls one tool.
+	{
+		Poco::Event asked;
+			/// Set when the tool has asked whether the run is cancelled.
+		std::atomic<bool> cancelled{false};
+		ToolResult result;
+		Poco::Thread thread;
+	};
+
+
+	void startRun(ToolRun& run, ToolRegistry& registry, const std::string& tool)
+	{
+		run.thread.startFunc([&run, &registry, tool]()
+		{
+			RequestContext context;
+			context.cancelled = [&run]()
+			{
+				const bool cancelled = run.cancelled;
+				run.asked.set();
+				return cancelled;
+			};
+			run.result = registry.executeTool(tool, nullptr, context);
+		});
+	}
 }
 
 
@@ -147,9 +227,7 @@ MCPHostTest::MCPHostTest(const std::string& name):
 }
 
 
-MCPHostTest::~MCPHostTest()
-{
-}
+MCPHostTest::~MCPHostTest() = default;
 
 
 void MCPHostTest::testRegisterIntoOverHTTP()
@@ -167,7 +245,7 @@ void MCPHostTest::testRegisterIntoOverHTTP()
 	assertTrue(registry.hasTool("web_echo"));
 	assertEqual(std::string("web"), mcpHost.toolOwners().at("web_echo"));
 	ToolResult result = registry.executeTool("web_echo", Poco::JSON::Parser().parse("{\"message\":\"over http\"}").extract<Object::Ptr>());
-	assertEqual(std::string("over http"), result.content()->getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("over http"), result.content().getObject(0)->getValue<std::string>("text"));
 }
 
 
@@ -182,7 +260,7 @@ void MCPHostTest::testRegisterIntoOverStreams()
 	ToolRegistry registry;
 	assertEqual(std::size_t(1), mcpHost.registerInto(registry));
 	ToolResult result = registry.executeTool("local_echo", Poco::JSON::Parser().parse("{\"message\":\"over streams\"}").extract<Object::Ptr>());
-	assertEqual(std::string("over streams"), result.content()->getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("over streams"), result.content().getObject(0)->getValue<std::string>("text"));
 }
 
 
@@ -230,7 +308,7 @@ void MCPHostTest::testCollisions()
 	// The first server owns the name; the native tool is untouched.
 	assertEqual(std::string("two: native (the name is taken)"), skipped[0]);
 	assertEqual(std::string("two: shared (the name is taken by one)"), skipped[1]);
-	assertEqual(std::string("native"), registry.executeTool("native", nullptr).content()->getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("native"), registry.executeTool("native", nullptr).content().getObject(0)->getValue<std::string>("text"));
 }
 
 
@@ -258,7 +336,7 @@ void MCPHostTest::testResultPassesThrough()
 	(void) mcpHost.registerInto(registry);
 	// The tool keeps its output schema and annotations.
 	const Poco::AI::MCP::Tool registered = registry.tools()[0];
-	assertTrue(!registered.outputSchema.isNull());
+	assertTrue(registered.outputSchema != nullptr);
 	assertTrue(registered.annotations->getValue<bool>("readOnlyHint"));
 	// The result keeps its error flag and structured content.
 	ToolResult result = registry.executeTool("structured", nullptr);
@@ -350,9 +428,52 @@ void MCPHostTest::testPrefixedNames()
 	std::vector<std::string> skipped;
 	assertEqual(std::size_t(2), mcpHost.registerInto(registry, &skipped));
 	assertTrue(skipped.empty());
-	assertEqual(std::string("first"), registry.executeTool("one_fs_read", nullptr).content()->getObject(0)->getValue<std::string>("text"));
-	assertEqual(std::string("second"), registry.executeTool("two_hosts_fs_read", nullptr).content()->getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("first"), registry.executeTool("one_fs_read", nullptr).content().getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("second"), registry.executeTool("two_hosts_fs_read", nullptr).content().getObject(0)->getValue<std::string>("text"));
 	assertEqual(std::string("two hosts"), mcpHost.toolOwners().at("two_hosts_fs_read"));
+}
+
+
+void MCPHostTest::testPrefixOfAnotherServer()
+{
+	// A server cannot offer a tool under a name that is one of a server with a
+	// longer label, whether that one has the tool or not.
+	const auto answer = [](const std::string& text)
+	{
+		return [text](const Object::Ptr&) { ToolResult result; result.addText(text); return result; };
+	};
+	Server first;
+	first.registerTool("hub_create", "Creates.", nullptr, answer("first"));
+	first.registerTool("hub_delete", "Deletes.", nullptr, answer("first"));
+	first.registerTool("status", "Tells.", nullptr, answer("first"));
+	Server second;
+	second.registerTool("create", "Creates.", nullptr, answer("second"));
+	TestHTTPHost firstHost(first);
+	firstHost.start();
+	TestHTTPHost secondHost(second);
+	secondHost.start();
+
+	MCPHost mcpHost;
+	mcpHost.setNaming(MCPHost::Naming::PREFIXED);
+	mcpHost.addServer("git", std::make_unique<HTTPClient>(Poco::URI(firstHost.url())));
+	mcpHost.addServer("git hub", std::make_unique<HTTPClient>(Poco::URI(secondHost.url())));
+	ToolRegistry registry;
+	std::vector<std::string> skipped;
+	assertEqual(std::size_t(2), mcpHost.registerInto(registry, &skipped));
+	assertEqual(std::string("git hub"), mcpHost.toolOwners().at("git_hub_create"));
+	assertEqual(std::string("second"), firstText(registry.executeTool("git_hub_create", nullptr)));
+	assertEqual(std::string("git"), mcpHost.toolOwners().at("git_status"));
+	assertEqual(2u, static_cast<unsigned>(skipped.size()));
+	assertEqual(std::string("git: git_hub_create (the name begins with the label of git hub)"), skipped[0]);
+	assertEqual(std::string("git: git_hub_delete (the name begins with the label of git hub)"), skipped[1]);
+
+	// A name as the server gives it has no label.
+	MCPHost remoteNames;
+	remoteNames.addServer("a", std::make_unique<HTTPClient>(Poco::URI(firstHost.url())));
+	remoteNames.addServer("hub", std::make_unique<HTTPClient>(Poco::URI(secondHost.url())));
+	ToolRegistry other;
+	assertEqual(std::size_t(4), remoteNames.registerInto(other));
+	assertEqual(std::string("a"), remoteNames.toolOwners().at("hub_create"));
 }
 
 
@@ -374,8 +495,191 @@ void MCPHostTest::testCancelledRunCallsNoTool()
 	ToolResult result = registry.executeTool("count", nullptr, context);
 	assertTrue(result.isError());
 	assertEqual(0, calls);
+	// Nor is one whose run is cancelled while it waits for its turn.
+	int asked = 0;
+	context.cancelled = [&asked]() { return ++asked > 1; };
+	assertTrue(registry.executeTool("count", nullptr, context).isError());
+	assertEqual(0, calls);
 	(void) registry.executeTool("count", nullptr);
 	assertEqual(1, calls);
+}
+
+
+void MCPHostTest::testCancelWhileServerIsBusy()
+{
+	// The calls to a server run one at a time. A tool that waits for its turn
+	// ends when its run is cancelled, and is not called; one whose run goes on
+	// is called when the server is free.
+	std::atomic<int> calls{0};
+	Poco::Event called;
+	Poco::Event release(Poco::Event::EVENT_MANUALRESET);
+	Server server;
+	server.registerTool("hold", "Holds its caller.", nullptr, [&calls, &called, &release](const Object::Ptr&)
+	{
+		++calls;
+		called.set();
+		(void) release.tryWait(30000);
+		return ToolResult();
+	});
+	TestHTTPHost host(server);
+	host.start();
+	MCPHost mcpHost;
+	mcpHost.addServer("s", std::make_unique<HTTPClient>(Poco::URI(host.url())));
+	ToolRegistry registry;
+	(void) mcpHost.registerInto(registry);
+
+	ToolRun busy;
+	ToolRun stopped;
+	ToolRun patient;
+	startRun(busy, registry, "hold");
+	const bool isBusy = called.tryWait(MAX_WAIT_MILLISECONDS);
+	startRun(stopped, registry, "hold");
+	startRun(patient, registry, "hold");
+	const bool isAsked = stopped.asked.tryWait(MAX_WAIT_MILLISECONDS) && patient.asked.tryWait(MAX_WAIT_MILLISECONDS);
+	stopped.cancelled = true;
+	const bool hasEnded = stopped.thread.tryJoin(MAX_WAIT_MILLISECONDS);
+	const int callsWhileBusy = calls;
+	release.set();
+	busy.thread.join();
+	patient.thread.join();
+	if (!hasEnded) stopped.thread.join();
+
+	assertTrue(isBusy && isAsked);
+	assertTrue(hasEnded);
+	assertTrue(stopped.result.isError());
+	assertEqual(1, callsWhileBusy);
+	assertEqual(2, calls.load());
+	assertTrue(!busy.result.isError());
+	assertTrue(!patient.result.isError());
+}
+
+
+void MCPHostTest::testFailedCallFreesServer()
+{
+	// The server lists a tool it does not have: the call ends with an
+	// exception. The next call does not wait for it.
+	Server server;
+	buildServer(server, "web");
+	TestHTTPHost host(server);
+	host.addListedTool("{\"name\":\"gone\",\"inputSchema\":{\"type\":\"object\"}}");
+	host.start();
+	MCPHost mcpHost;
+	mcpHost.addServer("web", std::make_unique<HTTPClient>(Poco::URI(host.url())));
+	ToolRegistry registry;
+	assertEqual(std::size_t(2), mcpHost.registerInto(registry));
+
+	assertTrue(registry.executeTool("gone", nullptr).isError());
+	const Poco::Clock start;
+	RequestContext context;
+	context.cancelled = [&start]() { return start.isElapsed(10*Poco::Clock::resolution()); };
+	assertTrue(!registry.executeTool("web_echo", nullptr, context).isError());
+}
+
+
+void MCPHostTest::testFailedCallNamesNoAddress()
+{
+	// The result of a call goes to the model and into the chat. What a
+	// failure tells of the network of the host is for the log only, and what
+	// the server answers is for both.
+	Server server;
+	buildServer(server, "web");
+	std::atomic<bool> isBroken{false};
+	TestHTTPHost host(server);
+	host.addListedTool("{\"name\":\"gone\",\"inputSchema\":{\"type\":\"object\"}}");
+	host.setInterceptor([&isBroken](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		if (!isBroken) return false;
+		std::string body;
+		Poco::StreamCopier::copyToString(request.stream(), body);
+		response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_BAD_GATEWAY);
+		response.send() << "No route to 10.1.2.3";
+		return true;
+	});
+	host.start();
+	std::function<void ()> failure;
+	auto pClient = std::make_unique<HTTPClient>(Poco::URI(host.url()));
+	pClient->setRequestHook([&failure](Poco::Net::HTTPRequest&)
+	{
+		if (failure) failure();
+	});
+	MCPHost mcpHost;
+	mcpHost.addServer("web", std::move(pClient));
+	ToolRegistry registry;
+	(void) mcpHost.registerInto(registry);
+	std::ostringstream log;
+	Poco::Logger& logger = Poco::Logger::get("AI.MCPHost");
+	const Poco::Channel::Ptr pChannel = logger.getChannel();
+	const int level = logger.getLevel();
+	logger.setChannel(new Poco::StreamChannel(log));
+	logger.setLevel(Poco::Message::PRIO_WARNING);
+	const std::string answered = firstText(registry.executeTool("gone", nullptr));
+	const std::string logged = log.str();
+	isBroken = true;
+	const std::string refused = firstText(registry.executeTool("web_echo", nullptr));
+	// A hook of the application may throw what it likes.
+	failure = []() { throw std::runtime_error("no tunnel to 10.1.2.4"); };
+	const std::string failed = firstText(registry.executeTool("web_echo", nullptr));
+	failure = nullptr;
+	const std::string port = std::to_string(host.port());
+	host.stop();
+	const std::string unreachable = firstText(registry.executeTool("web_echo", nullptr));
+	logger.setChannel(pChannel);
+	logger.setLevel(level);
+	assertTrue(answered.find("gone") != std::string::npos);
+	assertEqual(std::string(), logged);
+	assertEqual(std::string("Tool execution failed: HTTP Exception"), refused);
+	assertEqual(std::string("Tool execution failed"), failed);
+	assertTrue(unreachable.starts_with("Tool execution failed: "));
+	assertTrue(unreachable.find(port) == std::string::npos);
+	assertTrue(log.str().find("10.1.2.3") != std::string::npos);
+	assertTrue(log.str().find("10.1.2.4") != std::string::npos);
+	assertTrue(log.str().find(port) != std::string::npos);
+}
+
+
+void MCPHostTest::testExceptionsOfTheClient()
+{
+	// What a server sends may be long: the log gets only its start. A
+	// question for the client of the application is no failure.
+	Server server;
+	buildServer(server, "web");
+	TestHTTPHost host(server);
+	host.start();
+	std::function<void ()> failure;
+	auto pClient = std::make_unique<HTTPClient>(Poco::URI(host.url()));
+	pClient->setRequestHook([&failure](Poco::Net::HTTPRequest&)
+	{
+		if (failure) failure();
+	});
+	MCPHost mcpHost;
+	mcpHost.addServer("web", std::move(pClient));
+	ToolRegistry registry;
+	assertEqual(std::size_t(1), mcpHost.registerInto(registry));
+	std::ostringstream log;
+	Poco::Logger& logger = Poco::Logger::get("AI.MCPHost");
+	const Poco::Channel::Ptr pChannel = logger.getChannel();
+	const int level = logger.getLevel();
+	logger.setChannel(new Poco::StreamChannel(log));
+	logger.setLevel(Poco::Message::PRIO_WARNING);
+	failure = []() { throw Poco::ProtocolException(std::string(100000, 'x')); };
+	const std::string failed = firstText(registry.executeTool("web_echo", nullptr));
+	logger.setChannel(pChannel);
+	logger.setLevel(level);
+	assertEqual(std::string("Tool execution failed: Protocol error"), failed);
+	assertTrue(log.str().find("xxx") != std::string::npos);
+	assertTrue(log.str().size() < 1000);
+
+	failure = []() { throw Poco::AI::MCP::InputRequiredException("state"); };
+	const std::vector<Poco::AI::MCP::Tool> tools = registry.tools();
+	try
+	{
+		(void) tools[0].handler(new Object, RequestContext());
+		fail("the question must reach the caller of the tool");
+	}
+	catch (const Poco::AI::MCP::InputRequiredException& exc)
+	{
+		assertEqual(std::string("state"), exc.requestState());
+	}
 }
 
 
@@ -402,7 +706,12 @@ CppUnit::Test* MCPHostTest::suite()
 	CppUnit_addTest(pSuite, MCPHostTest, testDuplicateLabel);
 	CppUnit_addTest(pSuite, MCPHostTest, testServerWithoutTools);
 	CppUnit_addTest(pSuite, MCPHostTest, testPrefixedNames);
+	CppUnit_addTest(pSuite, MCPHostTest, testPrefixOfAnotherServer);
 	CppUnit_addTest(pSuite, MCPHostTest, testCancelledRunCallsNoTool);
+	CppUnit_addTest(pSuite, MCPHostTest, testCancelWhileServerIsBusy);
+	CppUnit_addTest(pSuite, MCPHostTest, testFailedCallFreesServer);
+	CppUnit_addTest(pSuite, MCPHostTest, testFailedCallNamesNoAddress);
+	CppUnit_addTest(pSuite, MCPHostTest, testExceptionsOfTheClient);
 
 	return pSuite;
 }

@@ -18,12 +18,19 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/Event.h"
 #include "Poco/Thread.h"
 #include "Poco/Exception.h"
 #include <atomic>
+#include <functional>
 #include <limits>
+#include <map>
+#include <memory>
+#include <stdexcept>
 #include <string>
 #include <algorithm>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 
@@ -33,19 +40,20 @@ using Poco::AI::MCP::Tool;
 using Poco::AI::MCP::ToolResult;
 using Poco::AI::MCP::ResourceContents;
 using Poco::AI::MCP::RequestContext;
-using Poco::AI::MCP::ErrorCode;
-using Poco::AI::MCP::Id;
+using ErrorCode = Poco::AI::MCP::Response::ErrorCode;
+using Id = Poco::AI::MCP::Request::Id;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 using MCPTest::request;
 using MCPTest::errorCode;
+using MCPTest::holdByValue;
 using MCPTest::result;
 using MCPTest::code;
 
 
 namespace
 {
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
@@ -70,7 +78,7 @@ namespace
 	}
 
 
-	Object::Ptr callTool(Server& server, int id, const Poco::Dynamic::Var& name, const Poco::Dynamic::Var& arguments = Poco::Dynamic::Var())
+	[[nodiscard]] Object::Ptr callTool(Server& server, int id, const Poco::Dynamic::Var& name, const Poco::Dynamic::Var& arguments = Poco::Dynamic::Var())
 	{
 		Object::Ptr pParams = new Object;
 		pParams->set("name", name);
@@ -79,9 +87,70 @@ namespace
 	}
 
 
-	std::string firstText(const Object::Ptr& pResult)
+	[[nodiscard]] std::string firstText(const Object::Ptr& pResult)
 	{
 		return pResult->getArray("content")->getObject(0)->getValue<std::string>("text");
+	}
+
+
+	[[nodiscard]] Tool annotatedTool(const std::string& parent, std::size_t count)
+		/// A tool with count annotated parameters (p0, p1, ...) in an object
+		/// parameter named parent.
+	{
+		Object::Ptr pParameters = new Object;
+		for (std::size_t i = 0; i < count; ++i)
+		{
+			const std::string name = "p" + std::to_string(i);
+			Object::Ptr pParameter = new Object;
+			pParameter->set("type", "string");
+			pParameter->set("x-mcp-header", name);
+			pParameters->set(name, pParameter);
+		}
+		Object::Ptr pParent = new Object;
+		pParent->set("type", "object");
+		pParent->set("properties", pParameters);
+		Object::Ptr pProperties = new Object;
+		pProperties->set(parent, pParent);
+		Tool tool;
+		tool.name = "annotated";
+		tool.inputSchema = new Object;
+		tool.inputSchema->set("type", "object");
+		tool.inputSchema->set("properties", pProperties);
+		tool.handler = [](const Object::Ptr&, const RequestContext&) { return ToolResult(); };
+		return tool;
+	}
+
+
+	[[nodiscard]] Tool namedTool(const std::string& name)
+		/// A tool with one annotated parameter, with the name in its
+		/// annotation.
+	{
+		Tool tool = annotatedTool("parent", 1);
+		tool.inputSchema->getObject("properties")->getObject("parent")->getObject("properties")->getObject("p0")->set("x-mcp-header", name);
+		return tool;
+	}
+
+
+	[[nodiscard]] std::string textOf(const ToolResult& toolResult, unsigned index)
+		/// The text of a block of the result.
+	{
+		return toolResult.content().getObject(index)->getValue<std::string>("text");
+	}
+
+
+	[[nodiscard]] bool hasContent(const ToolResult& toolResult)
+		/// Returns false for a result that was moved from, which has no content
+		/// array.
+	{
+		try
+		{
+			(void) toolResult.content();
+			return true;
+		}
+		catch (const Poco::NullPointerException&)
+		{
+			return false;
+		}
 	}
 }
 
@@ -92,9 +161,7 @@ ToolsTest::ToolsTest(const std::string& name):
 }
 
 
-ToolsTest::~ToolsTest()
-{
-}
+ToolsTest::~ToolsTest() = default;
 
 
 void ToolsTest::testToolsList()
@@ -173,6 +240,50 @@ void ToolsTest::testConcurrentReplies()
 }
 
 
+void ToolsTest::testKeptResultIsExtended()
+{
+	// A tool that keeps a result and adds to a copy of it: every caller gets
+	// what the tool keeps and its own part, also when calls run at the same
+	// time.
+	Server server;
+	ToolResult kept;
+	kept.addText("The accounts:");
+	server.registerTool("balance", "Keeps the first line of its answer.", nullptr,
+		[kept](const Object::Ptr& pArgs)
+		{
+			ToolResult toolResult(kept);
+			toolResult.addText(pArgs->getValue<std::string>("user"));
+			return toolResult;
+		});
+	const auto answered = [&server](const std::string& user)
+	{
+		Object::Ptr pArgs = new Object;
+		pArgs->set("user", user);
+		const Array::Ptr pContent = result(callTool(server, 1, std::string("balance"), pArgs))->getArray("content");
+		return pContent->size() == 2 && pContent->getObject(1)->getValue<std::string>("text") == user;
+	};
+	assertTrue(answered("alice"));
+	assertTrue(answered("bob"));
+
+	std::atomic<int> failures(0);
+	std::vector<std::unique_ptr<Poco::Thread>> threads;
+	for (int t = 0; t < 4; ++t)
+	{
+		threads.push_back(std::make_unique<Poco::Thread>());
+		threads.back()->startFunc([&answered, &failures, t]()
+		{
+			const std::string user = "user " + std::to_string(t);
+			for (int i = 0; i < 50; ++i)
+			{
+				if (!answered(user)) ++failures;
+			}
+		});
+	}
+	for (auto& pThread: threads) pThread->join();
+	assertEqual(0, failures.load());
+}
+
+
 void ToolsTest::testToolsCall()
 {
 	Server server;
@@ -236,9 +347,22 @@ void ToolsTest::testHandlerThrowIsToolError()
 	Server server;
 	buildServer(server);
 	Object::Ptr pResult = result(callTool(server, 1, std::string("boom")));
-	assertTrue(!pResult.isNull());
+	assertTrue(pResult != nullptr);
 	assertTrue(pResult->getValue<bool>("isError"));
-	assertTrue(firstText(pResult).find("kaboom") != std::string::npos);
+	assertEqual(std::string("Runtime exception: kaboom"), firstText(pResult));
+
+	// An exception of another library is a failure of the tool as well, also
+	// one that is no std::exception and has no text.
+	server.registerTool("standard", "Throws a standard exception.", nullptr, [](const Object::Ptr&) -> ToolResult { throw std::runtime_error("no such table"); });
+	pResult = result(callTool(server, 2, std::string("standard")));
+	assertTrue(pResult != nullptr);
+	assertTrue(pResult->getValue<bool>("isError"));
+	assertEqual(std::string("no such table"), firstText(pResult));
+	server.registerTool("other", "Throws a number.", nullptr, [](const Object::Ptr&) -> ToolResult { throw 42; });
+	pResult = result(callTool(server, 3, std::string("other")));
+	assertTrue(pResult != nullptr);
+	assertTrue(pResult->getValue<bool>("isError"));
+	assertEqual(std::string("unknown exception"), firstText(pResult));
 }
 
 
@@ -262,8 +386,8 @@ void ToolsTest::testHandlerRefusesCall()
 	Object::Ptr pReply = callTool(server, 7, std::string("guarded"));
 	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
 	assertEqual(7, pReply->getValue<int>("id"));
-	assertMessageEqual("The request state was changed", pReply->getObject("error")->getValue<std::string>("message"));
-	assertTrue(result(pReply).isNull());
+	assertEqual(std::string("The request state was changed"), pReply->getObject("error")->getValue<std::string>("message"));
+	assertTrue(result(pReply) == nullptr);
 
 	// An MCPException of another kind, e.g. the error of a server the tool
 	// called itself, is a failure of the tool.
@@ -372,11 +496,11 @@ void ToolsTest::testProgress()
 	// is left out.
 	Tool broken;
 	broken.name = "broken";
-	broken.handler = [](const Object::Ptr&, const RequestContext& context)
+	broken.handler = [](const Object::Ptr&, const RequestContext& callContext)
 	{
-		context.progress(std::numeric_limits<double>::quiet_NaN());
-		context.progress(std::numeric_limits<double>::infinity());
-		context.progress(1, std::numeric_limits<double>::infinity());
+		callContext.progress(std::numeric_limits<double>::quiet_NaN());
+		callContext.progress(std::numeric_limits<double>::infinity());
+		callContext.progress(1, std::numeric_limits<double>::infinity());
 		return ToolResult();
 	};
 	server.registerTool(broken);
@@ -404,6 +528,71 @@ void ToolsTest::testProgress()
 }
 
 
+void ToolsTest::testReplacedHandlerEndsAfterTheLock()
+{
+	// What a handler holds may take its time to end, such as the client of
+	// another server. The server answers other threads meanwhile.
+	using Registration = std::function<void (Server& server, const std::shared_ptr<void>& pHeld)>;
+	const std::vector<Registration> registrations = {
+		[](Server& server, const std::shared_ptr<void>& pHeld)
+		{
+			server.registerTool("t", "", nullptr, [pHeld](const Object::Ptr&) { return ToolResult(); });
+		},
+		[](Server& server, const std::shared_ptr<void>& pHeld)
+		{
+			Poco::AI::MCP::Resource resource;
+			resource.uri = "r:1";
+			server.registerResource(resource, [pHeld](const std::string&, const RequestContext&) { return ResourceContents(); });
+		},
+		[](Server& server, const std::shared_ptr<void>& pHeld)
+		{
+			Poco::AI::MCP::ResourceTemplate resourceTemplate;
+			resourceTemplate.uriTemplate = "r:{id}";
+			server.registerResourceTemplate(resourceTemplate, [pHeld](const std::string&, const std::map<std::string, std::string>&, const RequestContext&) { return ResourceContents(); });
+		},
+		[](Server& server, const std::shared_ptr<void>& pHeld)
+		{
+			Poco::AI::MCP::Prompt prompt;
+			prompt.name = "p";
+			server.registerPrompt(prompt, [pHeld](const Object::Ptr&, const RequestContext&) { return Array::Ptr(); });
+		},
+		[](Server& server, const std::shared_ptr<void>& pHeld)
+		{
+			server.registerPromptCompleter("p", [pHeld](const std::string&, const std::string&, const std::map<std::string, std::string>&, const RequestContext&) { return std::vector<std::string>(); });
+		},
+		[](Server& server, const std::shared_ptr<void>& pHeld)
+		{
+			server.registerResourceCompleter("r:{id}", [pHeld](const std::string&, const std::string&, const std::map<std::string, std::string>&, const RequestContext&) { return std::vector<std::string>(); });
+		}
+	};
+	for (const Registration& registerHandler: registrations)
+	{
+		Server server;
+		Poco::Event ending;
+		Poco::Event answered;
+		bool answeredInTime = false;
+		std::shared_ptr<void> pHeld(nullptr, [&ending, &answered, &answeredInTime](void*)
+		{
+			ending.set();
+			answeredInTime = answered.tryWait(10000);
+		});
+		registerHandler(server, pHeld);
+		pHeld.reset();
+
+		Poco::Thread other;
+		other.startFunc([&server, &ending, &answered]()
+		{
+			(void) ending.tryWait(10000);
+			(void) server.findTool("t");
+			answered.set();
+		});
+		registerHandler(server, nullptr);
+		other.join();
+		assertTrue(answeredInTime);
+	}
+}
+
+
 void ToolsTest::testRegistrationRefused()
 {
 	Server server;
@@ -417,7 +606,7 @@ void ToolsTest::testRegistrationRefused()
 	}
 	try
 	{
-		server.registerTool("x", "", nullptr, Poco::AI::MCP::ToolHandler());
+		server.registerTool("x", "", nullptr, Poco::AI::MCP::Tool::Handler());
 		fail("a tool without a handler must be refused");
 	}
 	catch (const Poco::InvalidArgumentException&)
@@ -435,8 +624,8 @@ void ToolsTest::testRegistrationRefused()
 	}
 
 	// An input schema must describe an object.
-	const char* schemas[] = {"{}", "{\"type\":\"string\"}", "{\"type\":[\"object\",\"null\"]}"};
-	for (const char* schema: schemas)
+	constexpr const char* SCHEMAS[] = {"{}", "{\"type\":\"string\"}", "{\"type\":[\"object\",\"null\"]}"};
+	for (const char* schema: SCHEMAS)
 	{
 		try
 		{
@@ -449,7 +638,7 @@ void ToolsTest::testRegistrationRefused()
 	}
 
 	// So must its x-mcp-header annotations, which clients would leave out.
-	const char* annotated[] = {
+	constexpr const char* ANNOTATED[] = {
 		"{\"type\":\"object\",\"x-mcp-header\":\"Root\"}",
 		"{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\",\"x-mcp-header\":\"\"}}}",
 		"{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\",\"x-mcp-header\":\"Not a token\"}}}",
@@ -458,7 +647,7 @@ void ToolsTest::testRegistrationRefused()
 		"{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"x-mcp-header\":\"Item\"}}}}",
 		"{\"type\":\"object\",\"properties\":{\"a\":{\"oneOf\":[{\"type\":\"string\",\"x-mcp-header\":\"One\"}]}}}"
 	};
-	for (const char* schema: annotated)
+	for (const char* schema: ANNOTATED)
 	{
 		try
 		{
@@ -507,6 +696,111 @@ void ToolsTest::testHeaderAnnotations()
 }
 
 
+void ToolsTest::testSchemaHeldByValue()
+{
+	// An application that builds a schema can hold the objects and arrays in
+	// it by value.
+	Object region;
+	region.set("type", "string");
+	region.set("x-mcp-header", "Region");
+	Object properties;
+	properties.set("region", region);
+	Object route;
+	route.set("type", "object");
+	route.set("properties", properties);
+	Object::Ptr pProperties = new Object;
+	pProperties->set("route", route);
+	Tool tool;
+	tool.name = "route";
+	tool.handler = [](const Object::Ptr&, const RequestContext&) { return ToolResult(); };
+	tool.inputSchema = new Object;
+	tool.inputSchema->set("type", "object");
+	tool.inputSchema->set("properties", pProperties);
+	const std::vector<Tool::HeaderAnnotation> annotations = tool.headerAnnotations();
+	assertEqual(std::size_t(1), annotations.size());
+	assertEqual(std::string("Region"), annotations[0].name);
+	assertTrue(annotations[0].path == std::vector<std::string>({"route", "region"}));
+
+	// The server registers such a tool, and lists it like any other.
+	Server server;
+	server.registerTool(tool);
+	const Object::Ptr pListed = result(server.handle(request(Id(1), "tools/list")))->getArray("tools")->getObject(0);
+	assertEqual(annotations.size(), Tool::fromObject(pListed).headerAnnotations().size());
+
+	// So can one that builds the entry of a list.
+	const Object::Ptr pEntry = parse("{\"name\":\"route\",\"inputSchema\":{\"type\":\"object\"},\"outputSchema\":{\"type\":\"array\"},\"annotations\":{\"title\":\"Route\"}}");
+	for (const char* pName: {"inputSchema", "outputSchema", "annotations"}) holdByValue(pEntry, pName);
+	const Tool read = Tool::fromObject(pEntry);
+	assertEqual(std::string("object"), read.inputSchema->getValue<std::string>("type"));
+	assertEqual(std::string("array"), read.outputSchema->getValue<std::string>("type"));
+	assertEqual(std::string("Route"), read.annotations->getValue<std::string>("title"));
+
+	// An annotation that is not valid is found in them as well.
+	Array alternatives;
+	alternatives.add(region);
+	const std::map<std::string, Poco::Dynamic::Var> keywords{{"items", region}, {"anyOf", alternatives}};
+	for (const auto& keyword: keywords)
+	{
+		Object::Ptr pRoute = new Object;
+		pRoute->set(keyword.first, keyword.second);
+		pProperties->set("route", pRoute);
+		try
+		{
+			(void) tool.headerAnnotations();
+			fail("an annotation that is not reached through properties alone is not valid");
+		}
+		catch (const Poco::DataFormatException&)
+		{
+		}
+	}
+}
+
+
+void ToolsTest::testHeaderAnnotationLimits()
+{
+	// The most annotations, and the longest path, that of p0.
+	const std::string longest(Tool::MAX_ANNOTATION_PATH - 2, 'x');
+	assertEqual(Tool::MAX_HEADER_ANNOTATIONS, annotatedTool("parent", Tool::MAX_HEADER_ANNOTATIONS).headerAnnotations().size());
+	const std::vector<Tool::HeaderAnnotation> annotations = annotatedTool(longest, 1).headerAnnotations();
+	assertEqual(std::size_t(1), annotations.size());
+	assertTrue(annotations[0].path == std::vector<std::string>({longest, "p0"}));
+	// The longest name, which makes a header name of 256 characters.
+	const std::string name(Tool::MAX_ANNOTATION_NAME, 'N');
+	assertEqual(name, namedTool(name).headerAnnotations().at(0).name);
+	assertEqual(std::size_t(256), ("Mcp-Param-" + name).size());
+
+	// Beyond the limits, a definition is not valid, and a server refuses it.
+	const Tool beyond[] = {
+		annotatedTool("parent", Tool::MAX_HEADER_ANNOTATIONS + 1),
+		annotatedTool(longest + "x", 1),
+		namedTool(name + "N")
+	};
+	Server server;
+	for (const Tool& tool: beyond)
+	{
+		try
+		{
+			(void) tool.headerAnnotations();
+			fail("a definition beyond the limits is not valid");
+		}
+		catch (const Poco::DataFormatException&)
+		{
+		}
+		try
+		{
+			server.registerTool(tool);
+			fail("a definition beyond the limits must be refused");
+		}
+		catch (const Poco::InvalidArgumentException&)
+		{
+		}
+	}
+
+	// The names of parameters without an annotation are of no concern.
+	assertTrue(annotatedTool(std::string(4*Tool::MAX_ANNOTATION_PATH, 'x'), 0).headerAnnotations().empty());
+}
+
+
 void ToolsTest::testToolResultForms()
 {
 	ResourceContents contents;
@@ -547,7 +841,9 @@ void ToolsTest::testToolResultForms()
 
 	ToolResult failed = ToolResult::error("went wrong");
 	assertTrue(failed.isError());
-	assertEqual(std::string("went wrong"), failed.content()->getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("went wrong"), failed.content().getObject(0)->getValue<std::string>("text"));
+	failed = ToolResult::error("Not found: note\nStack trace (most recent call first):\n#0 0x00000000004005a0 in handler() at /srv/build/Handler.cpp:42:7\n");
+	assertEqual(std::string("Not found: note"), failed.content().getObject(0)->getValue<std::string>("text"));
 
 	try
 	{
@@ -564,7 +860,7 @@ void ToolsTest::testToolResultFromObject()
 {
 	ToolResult structuredOnly = ToolResult::fromObject(parse("{\"content\":[],\"structuredContent\":{\"n\":1}}"));
 	assertTrue(!structuredOnly.isError());
-	assertEqual(0u, static_cast<unsigned>(structuredOnly.content()->size()));
+	assertEqual(0u, static_cast<unsigned>(structuredOnly.content().size()));
 	assertEqual(1, structuredOnly.structuredContent().extract<Object::Ptr>()->getValue<int>("n"));
 
 	ToolResult arrayContent = ToolResult::fromObject(parse("{\"content\":[{\"type\":\"text\",\"text\":\"a\"}],\"structuredContent\":[1,2],\"isError\":true}"));
@@ -588,14 +884,29 @@ void ToolsTest::testToolResultFromObject()
 	assertTrue(!built.hasStructuredContent());
 	assertTrue(!built.toObject()->has("structuredContent"));
 
-	const char* malformed[] = {
+	// An application can hold the content, and a block in it, by value.
+	Object block;
+	block.set("type", "text");
+	block.set("text", "b");
+	Array content;
+	content.add(block);
+	const Poco::Dynamic::Var forms[] = {content, Array::Ptr(new Array(content))};
+	for (const Poco::Dynamic::Var& form: forms)
+	{
+		Object::Ptr pByValue = new Object;
+		pByValue->set("content", form);
+		const ToolResult byValue = ToolResult::fromObject(pByValue);
+		assertEqual(std::string("b"), byValue.content().getObject(0)->getValue<std::string>("text"));
+	}
+
+	constexpr const char* MALFORMED[] = {
 		"{}",
 		"{\"content\":\"text\"}",
 		"{\"content\":[1]}",
 		"{\"content\":[{\"text\":\"no type\"}]}",
 		"{\"content\":[],\"isError\":\"yes\"}"
 	};
-	for (const char* text: malformed)
+	for (const char* text: MALFORMED)
 	{
 		try
 		{
@@ -606,6 +917,96 @@ void ToolsTest::testToolResultFromObject()
 		{
 		}
 	}
+}
+
+
+void ToolsTest::testToolResultCopied()
+{
+	ToolResult original;
+	original.addText("first").setError();
+	original.setStructuredContent(parse("{\"list\":[1,2]}"));
+
+	// A copy has what the original has, and shares neither the array, nor a
+	// block, nor the structured content.
+	ToolResult copy(original);
+	assertTrue(copy.isError());
+	assertTrue(copy.hasStructuredContent());
+	assertEqual(std::string("first"), textOf(copy, 0));
+	copy.addText("second");
+	copy.content().getObject(0)->set("text", "changed");
+	copy.structuredContent().extract<Object::Ptr>()->getArray("list")->add(3);
+	assertEqual(std::size_t(2), copy.content().size());
+	assertEqual(std::size_t(1), original.content().size());
+	assertEqual(std::string("first"), textOf(original, 0));
+	assertEqual(std::size_t(2), original.structuredContent().extract<Object::Ptr>()->getArray("list")->size());
+
+	ToolResult assigned = ToolResult::error("replaced");
+	assigned = copy;
+	assigned.addText("third");
+	assigned.content().getObject(0)->set("text", "changed again");
+	assigned.structuredContent().extract<Object::Ptr>()->getArray("list")->clear();
+	assertEqual(std::size_t(3), assigned.content().size());
+	assertEqual(std::size_t(2), copy.content().size());
+	assertEqual(std::string("changed"), textOf(copy, 0));
+	assertEqual(std::size_t(3), copy.structuredContent().extract<Object::Ptr>()->getArray("list")->size());
+
+	const ToolResult& same = copy;
+	copy = same;
+	assertEqual(std::size_t(2), copy.content().size());
+	assertEqual(std::string("second"), textOf(copy, 1));
+
+	// A copy of a result without structured content has none.
+	copy = ToolResult();
+	assertFalse(ToolResult(copy).hasStructuredContent());
+	assertFalse(ToolResult(copy).isError());
+}
+
+
+void ToolsTest::testToolResultMoved()
+{
+	static_assert(std::is_nothrow_move_constructible_v<ToolResult>);
+	static_assert(std::is_nothrow_move_assignable_v<ToolResult>);
+
+	// A move takes the content along without a copy.
+	ToolResult original;
+	original.addText("text").setStructuredContent(42);
+	const Array* pContent = &original.content();
+	ToolResult moved(std::move(original));
+	assertTrue(&moved.content() == pContent);
+	assertEqual(42, moved.structuredContent().convert<int>());
+
+	// What is left has no content array, and says so.
+	assertFalse(hasContent(original));
+	try
+	{
+		original.addText("more");
+		fail("a result that was moved from must take no block");
+	}
+	catch (const Poco::NullPointerException&)
+	{
+	}
+	try
+	{
+		(void) original.toObject();
+		fail("a result that was moved from must not be serialized");
+	}
+	catch (const Poco::NullPointerException&)
+	{
+	}
+	const ToolResult copy(original);
+	assertFalse(hasContent(copy));
+
+	// It takes the content of another result, by copy or by move.
+	original = moved;
+	original.addText("more");
+	assertEqual(std::size_t(2), original.content().size());
+	assertEqual(std::size_t(1), moved.content().size());
+	ToolResult assigned;
+	assigned = std::move(moved);
+	assertTrue(&assigned.content() == pContent);
+	assertFalse(hasContent(moved));
+	moved = ToolResult::error("used again");
+	assertEqual(std::string("used again"), textOf(moved, 0));
 }
 
 
@@ -626,6 +1027,7 @@ CppUnit::Test* ToolsTest::suite()
 	CppUnit_addTest(pSuite, ToolsTest, testToolsList);
 	CppUnit_addTest(pSuite, ToolsTest, testSchemasAreCopied);
 	CppUnit_addTest(pSuite, ToolsTest, testConcurrentReplies);
+	CppUnit_addTest(pSuite, ToolsTest, testKeptResultIsExtended);
 	CppUnit_addTest(pSuite, ToolsTest, testToolsCall);
 	CppUnit_addTest(pSuite, ToolsTest, testCallErrors);
 	CppUnit_addTest(pSuite, ToolsTest, testHandlerThrowIsToolError);
@@ -633,9 +1035,14 @@ CppUnit::Test* ToolsTest::suite()
 	CppUnit_addTest(pSuite, ToolsTest, testMissingCapability);
 	CppUnit_addTest(pSuite, ToolsTest, testProgress);
 	CppUnit_addTest(pSuite, ToolsTest, testRegistrationRefused);
+	CppUnit_addTest(pSuite, ToolsTest, testReplacedHandlerEndsAfterTheLock);
 	CppUnit_addTest(pSuite, ToolsTest, testHeaderAnnotations);
+	CppUnit_addTest(pSuite, ToolsTest, testSchemaHeldByValue);
+	CppUnit_addTest(pSuite, ToolsTest, testHeaderAnnotationLimits);
 	CppUnit_addTest(pSuite, ToolsTest, testToolResultForms);
 	CppUnit_addTest(pSuite, ToolsTest, testToolResultFromObject);
+	CppUnit_addTest(pSuite, ToolsTest, testToolResultCopied);
+	CppUnit_addTest(pSuite, ToolsTest, testToolResultMoved);
 
 	return pSuite;
 }

@@ -1,6 +1,8 @@
 //
 // AnthropicProviderTest.h
 //
+// Definition of the AnthropicProviderTest class, the tests of AnthropicProvider.
+//
 // Copyright (c) 2025-2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -13,15 +15,18 @@
 
 
 #include "CppUnit/TestCase.h"
+#include <string>
 
 
 class AnthropicProviderTest: public CppUnit::TestCase
 {
 public:
-	AnthropicProviderTest(const std::string& name);
+	AnthropicProviderTest() = delete;
+	explicit AnthropicProviderTest(const std::string& name);
 	~AnthropicProviderTest() override;
 
 	void testRequestBody();
+	void testToolSchemaRoot();
 	void testEmptySystemPrompt();
 	void testURIJoin();
 	void testStreamedText();
@@ -30,15 +35,24 @@ public:
 	void testCutStream();
 	void testErrorEvent();
 	void testHttpErrors();
+	void testEarlyRefusal();
+	void testRefusalDuringUpload();
+	void testInterimAnswerDuringUpload();
 	void testMalformedToolInput();
 	void testAppendToolResult();
+	void testStructuredContent();
+	void testToolResultContent();
 	void testListModels();
+	void testListModelsAfterLateConnect();
 	void testCancelBeforeHeaders();
 	void testCancelDuringStream();
+	void testCancelDuringErrorText();
+	void testCutErrorText();
 	void testConcurrentCalls();
 	void testCancelStress();
 	void testCacheMarkers();
 	void testRequestMembersAndHeaders();
+	void testWithoutKey();
 	void testCancelDuringUpload();
 	void testCancelDuringConnect();
 	void testCancelBeforeConnection();
@@ -49,8 +63,17 @@ public:
 	void testCutToolCall();
 	void testThinkingSignatures();
 	void testBlocksAsTheyCame();
+	void testCompaction();
 	void testRefusal();
+	void testStopReasons();
+	void testMessageDeltas();
+	void testUsageDeltas();
+	void testUnknownStopReason();
 	void testUnreachable();
+	void testFailedUpload();
+	void testLongestTimeout();
+	void testFailureWithoutMessage();
+	void testProxyRefusal();
 
 	void setUp() override;
 	void tearDown() override;

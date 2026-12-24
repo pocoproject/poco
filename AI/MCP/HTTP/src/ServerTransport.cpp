@@ -15,8 +15,11 @@
 #include "Poco/AI/MCP/HTTP/ServerTransport.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
 #include "Headers.h"
+#include "Poco/AI/MCP/Logging.h"
 #include "Poco/AI/MCP/Message.h"
 #include "Poco/AI/MCP/MCPException.h"
+#include "Poco/AI/MCP/Timeout.h"
+#include "Poco/AI/MCP/Tool.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/MediaType.h"
 #include "Poco/Net/StreamSocket.h"
@@ -24,18 +27,32 @@
 #include "Poco/Net/MessageHeader.h"
 #include "Poco/NumberParser.h"
 #include "Poco/String.h"
-#include "Poco/Logger.h"
+#include "Poco/Message.h"
 #include "Poco/Exception.h"
 #include "Poco/Event.h"
 #include "Poco/Mutex.h"
 #include "Poco/Clock.h"
+#include "Poco/Timespan.h"
+#include "Poco/Bugcheck.h"
+#include "Poco/Dynamic/Var.h"
+#include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <deque>
 #include <exception>
 #include <ostream>
 #include <set>
-#include <typeinfo>
+#include <utility>
+
+
+#if POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_ANDROID
+#include "ServerTransport_LINUX.cpp"
+#else
+#include "ServerTransport_DUMMY.cpp"
+#endif
 
 
 namespace Poco::AI::MCP::HTTP {
@@ -43,6 +60,9 @@ namespace Poco::AI::MCP::HTTP {
 
 namespace
 {
+	using Id = Request::Id;
+	using ErrorCode = Response::ErrorCode;
+
 	const std::string PROTOCOL_VERSION_HEADER("MCP-Protocol-Version");
 	const std::string METHOD_HEADER("Mcp-Method");
 	const std::string NAME_HEADER("Mcp-Name");
@@ -51,8 +71,33 @@ namespace
 	constexpr long SUBSCRIPTION_POLL_MILLISECONDS = 100;
 		/// How often the transport looks whether a subscription has ended.
 
+	constexpr Poco::Timespan::TimeDiff MIN_USER_TIMEOUT_MILLISECONDS = 1000;
+		/// The shortest user timeout of a subscriber's connection: TCP needs
+		/// some hundred milliseconds to send a lost packet again.
 
-	ServerTransport::Reply refusal(Poco::Net::HTTPResponse::HTTPStatus status)
+
+	[[nodiscard]] std::optional<std::string> toJSON(const Poco::JSON::Object::Ptr& pMessage, std::string& failure)
+		/// The message as JSON. Returns nothing, and sets failure to the
+		/// reason, if a value in it has no JSON form, e.g. a null pointer that
+		/// a handler put into its result.
+	{
+		try
+		{
+			return serialize(pMessage);
+		}
+		catch (const Poco::Exception& exc)
+		{
+			failure = exc.displayText();
+		}
+		catch (const std::exception& exc)
+		{
+			failure = exc.what();
+		}
+		return std::nullopt;
+	}
+
+
+	[[nodiscard]] ServerTransport::Reply refusal(Poco::Net::HTTPResponse::HTTPStatus status)
 		/// A refusal of the request as a whole, without a message.
 	{
 		ServerTransport::Reply reply;
@@ -61,7 +106,7 @@ namespace
 	}
 
 
-	ServerTransport::Reply errorReply(Poco::Net::HTTPResponse::HTTPStatus status, const Id& id, ErrorCode code, const std::string& message)
+	[[nodiscard]] ServerTransport::Reply errorReply(Poco::Net::HTTPResponse::HTTPStatus status, const Id& id, ErrorCode code, const std::string& message)
 	{
 		ServerTransport::Reply reply;
 		reply.status = status;
@@ -70,7 +115,7 @@ namespace
 	}
 
 
-	ServerTransport::Reply closing(ServerTransport::Reply reply)
+	[[nodiscard]] ServerTransport::Reply closing(ServerTransport::Reply reply)
 		/// The reply to a request whose body is left unread: the connection
 		/// cannot carry another request.
 	{
@@ -79,7 +124,7 @@ namespace
 	}
 
 
-	bool header(const Poco::Net::HTTPServerRequest& request, const std::string& name, std::string& value)
+	[[nodiscard]] bool header(const Poco::Net::HTTPServerRequest& request, const std::string& name, std::string& value)
 		/// Sets value to the header without the whitespace around it and
 		/// returns true, if the request has the header.
 	{
@@ -90,41 +135,122 @@ namespace
 	}
 
 
-	std::function<bool ()> clientGone(const Poco::Net::HTTPServerRequest& request)
+	[[nodiscard]] bool acceptHeader(const Poco::Net::HTTPServerRequest& request, std::string& value)
+		/// Sets value to the Accept header and returns true, if the request
+		/// has one. It is a list, which may come on several lines: they are
+		/// joined.
+	{
+		const std::vector<std::string> lines = request.getAll("Accept");
+		value = Poco::cat(std::string(", "), lines.begin(), lines.end());
+		return !lines.empty();
+	}
+
+
+	[[nodiscard]] std::optional<Poco::Net::StreamSocket> socketOf(const Poco::Net::HTTPServerRequest& request)
+		/// Returns the socket of a request, or nothing if the request does
+		/// not give it.
+	{
+		const auto* pRequest = dynamic_cast<const Poco::Net::HTTPServerRequestImpl*>(&request);
+		if (pRequest == nullptr) return std::nullopt;
+		// socket() is not const; the request the HTTP server made is not
+		// either.
+		return const_cast<Poco::Net::HTTPServerRequestImpl*>(pRequest)->socket();
+	}
+
+
+	[[nodiscard]] std::function<bool ()> clientGone(const Poco::Net::HTTPServerRequest& request)
 		/// Returns a function that tells, without waiting, whether the client
-		/// of the request has closed its connection: whether its socket reads
-		/// the end, or fails. A request sent behind this one is no end. Over
-		/// TLS, where looking ahead may wait for a whole record, and for a
-		/// request that does not give its socket, the function returns false.
+		/// of the request has closed its connection, or the server has shut it
+		/// down: whether its socket reads the end, or fails. A request sent
+		/// behind this one is no end, but while it waits in the socket, it
+		/// hides that the client has closed the connection. Over TLS, where
+		/// looking ahead may wait for a whole record, and for a request that
+		/// does not give its socket, the function returns false.
 	{
 		if (request.secure()) return [] { return false; };
+		const std::optional<Poco::Net::StreamSocket> connection = socketOf(request);
+		if (!connection.has_value()) return [] { return false; };
+		return [socket = *connection]() mutable
+		{
+			const Poco::Timespan noWait;
+			try
+			{
+				if (!socket.poll(noWait, Poco::Net::Socket::SELECT_READ)) return false;
+				char next = 0;
+				if (socket.receiveBytes(&next, 1, MSG_PEEK) <= 0) return true;
+				// On Linux, the bytes that wait can still be read after the
+				// socket was shut down, but a poll for an error reports that.
+				return socket.poll(noWait, Poco::Net::Socket::SELECT_ERROR);
+			}
+			catch (const Poco::Exception&)
+			{
+				return true;
+			}
+		};
+	}
+
+
+	class UnacknowledgedLimit
+		/// While it lasts, the system closes the connection of a subscriber
+		/// that leaves data unacknowledged for half the keep-alive time, so
+		/// that the write of the comment line after the lost one fails. Where
+		/// the system has no option for it, TCP decides when it gives up; an
+		/// option that the host has set on its socket stays as it is.
+	{
+	public:
+		POCO_NODISCARD_CTOR UnacknowledgedLimit(const Poco::Net::HTTPServerRequest& request, std::chrono::milliseconds keepAlive);
+		~UnacknowledgedLimit();
+
+		UnacknowledgedLimit() = delete;
+		UnacknowledgedLimit(const UnacknowledgedLimit&) = delete;
+		UnacknowledgedLimit(UnacknowledgedLimit&&) = delete;
+		UnacknowledgedLimit& operator = (const UnacknowledgedLimit&) = delete;
+		UnacknowledgedLimit& operator = (UnacknowledgedLimit&&) = delete;
+
+	private:
+		std::optional<Poco::Net::StreamSocket> _limited;
+			/// The connection with the limit; empty if none was set.
+	};
+
+
+	UnacknowledgedLimit::UnacknowledgedLimit(const Poco::Net::HTTPServerRequest& request, std::chrono::milliseconds keepAlive)
+	{
+		std::optional<Poco::Net::StreamSocket> socket = socketOf(request);
+		if (!socket.has_value()) return;
+		const int milliseconds = static_cast<int>(std::clamp<Poco::Timespan::TimeDiff>(keepAlive.count()/2, MIN_USER_TIMEOUT_MILLISECONDS, std::numeric_limits<int>::max()));
 		try
 		{
-			// socket() is not const; the request the HTTP server made is not
-			// either.
-			Poco::Net::StreamSocket socket = const_cast<Poco::Net::HTTPServerRequestImpl&>(dynamic_cast<const Poco::Net::HTTPServerRequestImpl&>(request)).socket();
-			return [socket]() mutable
-			{
-				try
-				{
-					if (!socket.poll(Poco::Timespan(), Poco::Net::Socket::SELECT_READ)) return false;
-					char next = 0;
-					return socket.receiveBytes(&next, 1, MSG_PEEK) <= 0;
-				}
-				catch (const Poco::Exception&)
-				{
-					return true;
-				}
-			};
+			if (userTimeout(*socket) != 0) return;
+			setUserTimeout(*socket, milliseconds);
+			_limited = socket;
 		}
-		catch (const std::bad_cast&)
+		catch (const Poco::Exception&)
 		{
-			return [] { return false; };
+			// The subscription goes on without the limit.
 		}
 	}
 
 
-	std::string repeatedHeader(const Poco::Net::HTTPServerRequest& request)
+	UnacknowledgedLimit::~UnacknowledgedLimit()
+	{
+		if (!_limited.has_value()) return;
+		try
+		{
+			// The connection may carry other requests.
+			setUserTimeout(*_limited, 0);
+		}
+		catch (const Poco::Exception&)
+		{
+			// The connection has been closed.
+		}
+		catch (...)
+		{
+			poco_unexpected();
+		}
+	}
+
+
+	[[nodiscard]] std::string repeatedHeader(const Poco::Net::HTTPServerRequest& request)
 		/// The name of an MCP header that the request has more than once, or
 		/// an empty string.
 	{
@@ -140,13 +266,13 @@ namespace
 	}
 
 
-	bool isJSON(const std::string& contentType)
+	[[nodiscard]] bool isJSON(const std::string& contentType)
 	{
 		return !contentType.empty() && Poco::Net::MediaType(contentType).matches("application", "json");
 	}
 
 
-	bool acceptsJSON(const std::string& accept)
+	[[nodiscard]] bool acceptsJSON(const std::string& accept)
 		/// Returns true if the Accept header has a range that takes
 		/// application/json with a quality above zero.
 	{
@@ -164,7 +290,7 @@ namespace
 	}
 
 
-	bool acceptsEventStream(const Poco::Net::HTTPServerRequest& request)
+	[[nodiscard]] bool acceptsEventStream(const Poco::Net::HTTPServerRequest& request)
 		/// Returns true if the Accept header of the request names
 		/// text/event-stream with a quality above zero. A range such as */*
 		/// does not count: only a client that asks for event streams is
@@ -173,7 +299,7 @@ namespace
 		try
 		{
 			std::string accept;
-			if (!header(request, "Accept", accept)) return false;
+			if (!acceptHeader(request, accept)) return false;
 			std::vector<std::string> ranges;
 			Poco::Net::MessageHeader::splitElements(accept, ranges);
 			for (const std::string& text: ranges)
@@ -194,7 +320,7 @@ namespace
 	}
 
 
-	bool isDecimal(const std::string& text)
+	[[nodiscard]] bool isDecimal(const std::string& text)
 		/// Returns true if text is a decimal number: digits, with a sign and
 		/// a fraction or not.
 	{
@@ -210,7 +336,7 @@ namespace
 	}
 
 
-	bool sameParam(const Tool::HeaderAnnotation& annotation, const Poco::Dynamic::Var& value, const std::string& rendered, const std::string& received)
+	[[nodiscard]] bool sameParam(const Tool::HeaderAnnotation& annotation, const Poco::Dynamic::Var& value, const std::string& rendered, const std::string& received)
 		/// Returns true if a header received carries the value of the
 		/// parameter: an integer as the same number, 42.0 as well as 42, any
 		/// other value as the same text.
@@ -224,7 +350,7 @@ namespace
 	}
 
 
-	bool hasEnvelope(const Poco::JSON::Object::Ptr& pMessage)
+	[[nodiscard]] bool hasEnvelope(const Poco::JSON::Object::Ptr& pMessage)
 		/// Returns true if the request carries the _meta object every request
 		/// of the protocol needs, with a revision and the client capabilities.
 	{
@@ -236,7 +362,7 @@ namespace
 	}
 
 
-	Poco::Net::HTTPResponse::HTTPStatus statusOf(const Poco::JSON::Object::Ptr& pReply, const Poco::JSON::Object::Ptr& pMessage)
+	[[nodiscard]] Poco::Net::HTTPResponse::HTTPStatus statusOf(const Poco::JSON::Object::Ptr& pReply, const Poco::JSON::Object::Ptr& pMessage)
 		/// The status of a reply of the server: 200, but for the errors that
 		/// refuse a request before its method runs.
 	{
@@ -259,7 +385,7 @@ namespace
 	}
 
 
-	std::string nameMismatch(const Poco::Net::HTTPServerRequest& request, const std::string& method, const Poco::JSON::Object::Ptr& pParams)
+	[[nodiscard]] std::string nameMismatch(const Poco::Net::HTTPServerRequest& request, const std::string& method, const Poco::JSON::Object::Ptr& pParams)
 		/// Checks the Mcp-Name header of a request that names a tool, a
 		/// prompt or a resource.
 	{
@@ -268,7 +394,7 @@ namespace
 		else if (method == "resources/read") key = "uri";
 		else return std::string();
 
-		const Poco::Dynamic::Var name = pParams.isNull() ? Poco::Dynamic::Var() : pParams->get(key);
+		const Poco::Dynamic::Var name = pParams == nullptr ? Poco::Dynamic::Var() : pParams->get(key);
 		std::string received;
 		if (!header(request, NAME_HEADER, received))
 		{
@@ -287,15 +413,15 @@ namespace
 	}
 
 
-	std::string paramMismatch(const Server& server, const Poco::Net::HTTPServerRequest& request, const Poco::JSON::Object::Ptr& pParams)
+	[[nodiscard]] std::string paramMismatch(const Server& server, const Poco::Net::HTTPServerRequest& request, const Poco::JSON::Object::Ptr& pParams)
 		/// Checks the Mcp-Param headers of a tool call against the arguments
 		/// the input schema of the tool marks with x-mcp-header. A parameter
-		/// without a value needs no header, and a header for it is checked
-		/// for its characters only.
+		/// without a value has no header: one that is sent is a mismatch. So
+		/// is a value that no header can carry.
 	{
-		if (pParams.isNull() || !pParams->get("name").isString()) return std::string();
+		if (pParams == nullptr || !pParams->get("name").isString()) return std::string();
 		const std::optional<Tool> tool = server.findTool(pParams->getValue<std::string>("name"));
-		if (!tool || tool->inputSchema.isNull()) return std::string();
+		if (!tool || tool->inputSchema == nullptr) return std::string();
 
 		std::vector<Tool::HeaderAnnotation> annotations;
 		try
@@ -319,8 +445,17 @@ namespace
 				return isHeaderText(received) ? "the " + name + " header is not valid base64" : "the " + name + " header has invalid characters";
 			}
 			const Poco::Dynamic::Var value = valueAt(pArguments, annotation.path);
+			if (value.isEmpty())
+			{
+				if (!sent) continue;
+				return "the " + name + " header has no argument to match";
+			}
 			std::string rendered;
-			if (!renderParam(value, rendered)) continue;
+			// A text that is too long in the base64 form may have come as it is.
+			if (!renderParam(value, rendered) || (!sent && headerValue(rendered).size() > MAX_HEADER_VALUE))
+			{
+				return "the " + name + " header cannot carry the argument";
+			}
 			if (!sent)
 			{
 				return "the request has no " + name + " header";
@@ -334,7 +469,7 @@ namespace
 	}
 
 
-	std::string headerMismatch(const Server& server, const Poco::Net::HTTPServerRequest& request, const Poco::JSON::Object::Ptr& pMessage)
+	[[nodiscard]] std::string headerMismatch(const Server& server, const Poco::Net::HTTPServerRequest& request, const Poco::JSON::Object::Ptr& pMessage)
 		/// What in the MCP headers of the request does not match its message,
 		/// or an empty string.
 	{
@@ -347,8 +482,8 @@ namespace
 
 		const std::string& methodName = method.extract<std::string>();
 		const Poco::JSON::Object::Ptr pParams = pMessage->isObject("params") ? pMessage->getObject("params") : Poco::JSON::Object::Ptr();
-		const Poco::JSON::Object::Ptr pMeta = (!pParams.isNull() && pParams->isObject("_meta")) ? pParams->getObject("_meta") : Poco::JSON::Object::Ptr();
-		const Poco::Dynamic::Var revision = pMeta.isNull() ? Poco::Dynamic::Var() : pMeta->get(META_PROTOCOL_VERSION);
+		const Poco::JSON::Object::Ptr pMeta = (pParams != nullptr && pParams->isObject("_meta")) ? pParams->getObject("_meta") : Poco::JSON::Object::Ptr();
+		const Poco::Dynamic::Var revision = pMeta == nullptr ? Poco::Dynamic::Var() : pMeta->get(META_PROTOCOL_VERSION);
 
 		// One field of each: an intermediary that routes on another of
 		// several, or on all of them joined, would see another request.
@@ -405,10 +540,16 @@ public:
 
 	[[nodiscard]] bool failed() const;
 		/// Returns true once a write has failed: the client has gone away.
+		/// Does not wait for a write that is in progress.
 
 	void send(const Poco::JSON::Object::Ptr& pMessage);
 		/// Sends a message as an event, from any thread. Never throws;
-		/// drops it once the client has gone away.
+		/// drops a message that cannot be written as JSON, and every one
+		/// once the client has gone away.
+
+	void sendText(const std::string& json);
+		/// Sends the JSON of a message as an event, from any thread. Never
+		/// throws; drops it once the client has gone away.
 
 	void comment();
 		/// Sends a comment line, which a client ignores.
@@ -423,7 +564,7 @@ private:
 	std::string _loggerName;
 	mutable Poco::FastMutex _mutex;
 	std::ostream* _pStream = nullptr;
-	bool _failed = false;
+	std::atomic<bool> _failed{false};
 };
 
 
@@ -444,15 +585,23 @@ bool ServerTransport::EventStream::opened() const
 
 bool ServerTransport::EventStream::failed() const
 {
-	Poco::FastMutex::ScopedLock lock(_mutex);
 	return _failed;
 }
 
 
 void ServerTransport::EventStream::send(const Poco::JSON::Object::Ptr& pMessage)
 {
-	if (pMessage.isNull()) return;
-	write("event: message\ndata: " + serialize(pMessage) + "\n\n");
+	if (pMessage == nullptr) return;
+	std::string failure;
+	const std::optional<std::string> json = toJSON(pMessage, failure);
+	if (json.has_value()) sendText(*json);
+	else MCP::Impl::log(_loggerName, Poco::Message::PRIO_WARNING, "MCP notification dropped because it cannot be written as JSON: %s", failure);
+}
+
+
+void ServerTransport::EventStream::sendText(const std::string& json)
+{
+	write("event: message\ndata: " + json + "\n\n");
 }
 
 
@@ -507,11 +656,7 @@ void ServerTransport::EventStream::open()
 void ServerTransport::EventStream::fail(const std::string& what)
 {
 	_failed = true;
-	Poco::Logger& logger = Poco::Logger::get(_loggerName);
-	if (logger.debug())
-	{
-		logger.debug("Cannot send an event of an MCP response stream: %s", what);
-	}
+	MCP::Impl::log(_loggerName, Poco::Message::PRIO_DEBUG, "Cannot send an event of an MCP response stream: %s", what);
 }
 
 
@@ -660,7 +805,7 @@ const Id& ServerTransport::Listening::requestId() const
 ServerTransport::ServerTransport(const Params& params):
 	_params(params)
 {
-	if (_params.keepAlive.totalMicroseconds() <= 0)
+	if (_params.keepAlive <= std::chrono::milliseconds::zero())
 	{
 		throw Poco::InvalidArgumentException("The keep-alive time of an MCP server transport must be above zero");
 	}
@@ -680,7 +825,7 @@ ServerTransport::Reply ServerTransport::answerRequest(Server& server, Poco::Net:
 		if (request.getAutoDecode()) return closing(decodedHeaders());
 		Reply reply;
 		if (refuse(request, reply)) return closing(reply);
-		if (request.hasContentLength() && request.getContentLength64() > static_cast<Poco::Int64>(_params.maxMessageSize))
+		if (request.hasContentLength() && std::cmp_greater(request.getContentLength64(), _params.maxMessageSize))
 		{
 			return closing(tooLarge());
 		}
@@ -695,11 +840,7 @@ ServerTransport::Reply ServerTransport::answerRequest(Server& server, Poco::Net:
 		}
 		catch (const Poco::Exception& exc)
 		{
-			Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-			if (logger.debug())
-			{
-				logger.debug("Cannot read the body of an MCP request: %s", exc.displayText());
-			}
+			MCP::Impl::log(_params.loggerName, Poco::Message::PRIO_DEBUG, "Cannot read the body of an MCP request: %s", exc.displayText());
 			return closing(errorReply(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST, Id(), ErrorCode::PARSE_ERROR, "Parse error: the body cannot be read"));
 		}
 		if (Impl::brokeOff(request, body.size()))
@@ -750,18 +891,19 @@ ServerTransport::Reply ServerTransport::answer(Server& server, const Poco::Net::
 
 void ServerTransport::send(const Reply& reply, Poco::Net::HTTPServerResponse& response) const
 {
-	response.setStatusAndReason(reply.status);
-	for (const auto& header: reply.headers)
+	Reply sent(reply);
+	const std::string body = bodyOf(sent);
+	response.setStatusAndReason(sent.status);
+	for (const auto& header: sent.headers)
 	{
 		response.set(header.first, header.second);
 	}
-	if (reply.message.isNull())
+	if (sent.message == nullptr)
 	{
 		response.setContentLength(0);
 		response.send();
 		return;
 	}
-	const std::string body = serialize(reply.message);
 	response.setContentType("application/json");
 	response.sendBuffer(body.data(), body.size());
 }
@@ -776,15 +918,15 @@ void ServerTransport::handle(Server& server, Poco::Net::HTTPServerRequest& reque
 	Listening listening(server);
 	RequestContext streaming(context);
 	const bool streams = acceptsEventStream(request);
-	if (streams)
+	const bool subscribes = streams && _params.maxSubscriptions > 0;
+	streaming.subscriptions = subscribes;
+	if (streams && !streaming.notify)
 	{
-		streaming.subscriptions = true;
-		if (!streaming.notify)
-		{
-			streaming.notify = [&stream](const Poco::JSON::Object::Ptr& pNotification) { stream.send(pNotification); };
-		}
+		streaming.notify = [&stream](const Poco::JSON::Object::Ptr& pNotification) { stream.send(pNotification); };
+		// Over TLS nothing else shows that the client has gone.
+		streaming.cancelled = [given = context.cancelled, &stream]() { return (given && given()) || stream.failed(); };
 	}
-	const Reply reply = answerRequest(server, request, streaming, streams ? &listening : nullptr);
+	Reply reply = answerRequest(server, request, streaming, subscribes ? &listening : nullptr);
 	if (listening.subscription() != 0)
 	{
 		serveSubscription(server, request, context, stream, listening);
@@ -792,7 +934,7 @@ void ServerTransport::handle(Server& server, Poco::Net::HTTPServerRequest& reque
 	}
 	if (stream.opened())
 	{
-		stream.send(reply.message);
+		if (reply.message != nullptr) stream.sendText(bodyOf(reply));
 		return;
 	}
 	try
@@ -802,16 +944,12 @@ void ServerTransport::handle(Server& server, Poco::Net::HTTPServerRequest& reque
 	catch (const Poco::Exception& exc)
 	{
 		// The client has gone away; the connection ends with the request.
-		Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-		if (logger.debug())
-		{
-			logger.debug("Cannot send the reply to an MCP request: %s", exc.displayText());
-		}
+		MCP::Impl::log(_params.loggerName, Poco::Message::PRIO_DEBUG, "Cannot send the reply to an MCP request: %s", exc.displayText());
 	}
 }
 
 
-void ServerTransport::serveSubscription(Server& server, const Poco::Net::HTTPServerRequest& request, const RequestContext& context, EventStream& stream, Listening& listening) const
+void ServerTransport::serveSubscription(const Server& server, const Poco::Net::HTTPServerRequest& request, const RequestContext& context, EventStream& stream, Listening& listening) const
 {
 	const auto sendWaiting = [&listening, &stream]()
 	{
@@ -820,6 +958,7 @@ void ServerTransport::serveSubscription(Server& server, const Poco::Net::HTTPSer
 	std::optional<std::string> failure;
 	try
 	{
+		const UnacknowledgedLimit limit(request, _params.keepAlive);
 		const std::function<bool ()> gone = clientGone(request);
 		Poco::Clock lastComment;
 		sendWaiting();
@@ -827,7 +966,7 @@ void ServerTransport::serveSubscription(Server& server, const Poco::Net::HTTPSer
 		{
 			listening.awaitMessage();
 			sendWaiting();
-			if (lastComment.isElapsed(_params.keepAlive.totalMicroseconds()))
+			if (MCP::Impl::elapsedSince(lastComment) >= _params.keepAlive)
 			{
 				stream.comment();
 				lastComment.update();
@@ -865,21 +1004,13 @@ void ServerTransport::serveSubscription(Server& server, const Poco::Net::HTTPSer
 
 void ServerTransport::logEnd(const Listening& listening, const std::optional<std::string>& failure) const
 {
-	try
+	if (failure)
 	{
-		Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-		if (failure)
-		{
-			logger.error("MCP subscription of request %s ended because its request failed: %s", loggable(listening.requestId().toString()), *failure);
-		}
-		else if (listening.overflow())
-		{
-			logger.warning("MCP subscription of request %s ended: more than %z messages waited for the client", loggable(listening.requestId().toString()), Listening::MAX_WAITING);
-		}
+		MCP::Impl::log(_params.loggerName, Poco::Message::PRIO_ERROR, "MCP subscription of request %s ended because its request failed: %s", loggable(listening.requestId().toString()), *failure);
 	}
-	catch (...)
+	else if (listening.overflow())
 	{
-		// The subscription ends also when the log fails.
+		MCP::Impl::log(_params.loggerName, Poco::Message::PRIO_WARNING, "MCP subscription of request %s ended: more than %z messages waited for the client", loggable(listening.requestId().toString()), Listening::MAX_WAITING);
 	}
 }
 
@@ -920,18 +1051,14 @@ bool ServerTransport::refuse(const Poco::Net::HTTPServerRequest& request, Reply&
 		reply = refusal(Poco::Net::HTTPResponse::HTTP_UNSUPPORTED_MEDIA_TYPE);
 		reason = "the body is not JSON";
 	}
-	else if (header(request, "Accept", value) && !acceptsJSON(value))
+	else if (acceptHeader(request, value) && !acceptsJSON(value))
 	{
 		reply = refusal(Poco::Net::HTTPResponse::HTTP_NOT_ACCEPTABLE);
 		reason = "the client does not accept JSON";
 	}
 	else return false;
 
-	Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-	if (logger.debug())
-	{
-		logger.debug("MCP request refused with %d: %s", static_cast<int>(reply.status), reason);
-	}
+	MCP::Impl::log(_params.loggerName, Poco::Message::PRIO_DEBUG, "MCP request refused with %d: %s", static_cast<int>(reply.status), reason);
 	return true;
 }
 
@@ -941,11 +1068,12 @@ ServerTransport::Reply ServerTransport::answerMessage(Server& server, const Poco
 	Poco::JSON::Object::Ptr pMessage;
 	try
 	{
-		pMessage = parseMessage(body);
+		pMessage = parseMessage(body, _params.maxMessageValues);
 	}
 	catch (const MCPException& exc)
 	{
-		// Not JSON, or a batch or another value that is no message.
+		// Not JSON, or too many values, or a batch or another value that is
+		// no message.
 		const ErrorCode code = exc.code() == static_cast<int>(ErrorCode::PARSE_ERROR) ? ErrorCode::PARSE_ERROR : ErrorCode::INVALID_REQUEST;
 		return errorReply(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST, Id(), code, exc.message());
 	}
@@ -953,11 +1081,7 @@ ServerTransport::Reply ServerTransport::answerMessage(Server& server, const Poco
 	const std::string mismatch = headerMismatch(server, request, pMessage);
 	if (!mismatch.empty())
 	{
-		Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-		if (logger.debug())
-		{
-			logger.debug("MCP request refused: %s", loggable(mismatch));
-		}
+		MCP::Impl::log(_params.loggerName, Poco::Message::PRIO_DEBUG, "MCP request refused: %s", loggable(mismatch));
 		const Poco::Dynamic::Var id = pMessage->get("id");
 		return errorReply(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST, isValidId(id) ? id : Id(), ErrorCode::HEADER_MISMATCH, "Header mismatch: " + mismatch);
 	}
@@ -999,7 +1123,7 @@ ServerTransport::Reply ServerTransport::dispatchMessage(Server& server, const Po
 	{
 		reply.message = server.handle(pMessage, handled);
 	}
-	if (reply.message.isNull())
+	if (reply.message == nullptr)
 	{
 		reply.status = Poco::Net::HTTPResponse::HTTP_ACCEPTED;
 		return reply;
@@ -1011,36 +1135,40 @@ ServerTransport::Reply ServerTransport::dispatchMessage(Server& server, const Po
 
 ServerTransport::Reply ServerTransport::tooLarge() const
 {
-	Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-	if (logger.debug())
-	{
-		logger.debug("MCP request refused with 413: the body is larger than %z bytes", _params.maxMessageSize);
-	}
+	MCP::Impl::log(_params.loggerName, Poco::Message::PRIO_DEBUG, "MCP request refused with 413: the body is larger than %z bytes", _params.maxMessageSize);
 	return refusal(Poco::Net::HTTPResponse::HTTP_REQUEST_ENTITY_TOO_LARGE);
 }
 
 
 ServerTransport::Reply ServerTransport::decodedHeaders() const
 {
-	Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-	if (logger.error())
-	{
-		logger.error("MCP request refused: the HTTP server decodes RFC 2047 encoded words in request headers, "
-			"so the MCP headers cannot be checked as they were sent; turn it off with "
-			"Poco::Net::HTTPServerParams::setAutoDecodeHeaders(false)");
-	}
+	const std::string reason("the HTTP server decodes RFC 2047 encoded words in request headers, "
+		"so the MCP headers cannot be checked as they were sent; turn it off with "
+		"Poco::Net::HTTPServerParams::setAutoDecodeHeaders(false)");
+	MCP::Impl::log(_params.loggerName, Poco::Message::PRIO_ERROR, "MCP request refused: %s", reason);
 	return errorReply(Poco::Net::HTTPResponse::HTTP_INTERNAL_SERVER_ERROR, Id(), ErrorCode::INTERNAL_ERROR, "Internal error");
 }
 
 
-ServerTransport::Reply ServerTransport::failed(const std::string& what) const
+ServerTransport::Reply ServerTransport::failed(const std::string& what, const Id& id) const
 {
-	Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-	if (logger.error())
-	{
-		logger.error("MCP request failed: %s", what);
-	}
-	return errorReply(Poco::Net::HTTPResponse::HTTP_INTERNAL_SERVER_ERROR, Id(), ErrorCode::INTERNAL_ERROR, "Internal error");
+	MCP::Impl::log(_params.loggerName, Poco::Message::PRIO_ERROR, "MCP request failed: %s", what);
+	return errorReply(Poco::Net::HTTPResponse::HTTP_INTERNAL_SERVER_ERROR, id, ErrorCode::INTERNAL_ERROR, "Internal error");
+}
+
+
+std::string ServerTransport::bodyOf(Reply& reply) const
+{
+	if (reply.message == nullptr) return std::string();
+	std::string failure;
+	std::optional<std::string> body = toJSON(reply.message, failure);
+	if (body.has_value()) return std::move(*body);
+
+	const Poco::Dynamic::Var id = reply.message->get("id");
+	const Reply error = failed("the reply cannot be written as JSON: " + failure, isValidId(id) ? id : Id());
+	reply.status = error.status;
+	reply.message = error.message;
+	return serialize(reply.message);
 }
 
 

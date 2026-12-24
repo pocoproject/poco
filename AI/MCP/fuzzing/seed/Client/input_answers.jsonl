@@ -1,0 +1,5 @@
+{"jsonrpc":"2.0","id":1,"result":{"supportedVersions":["2026-07-28"],"capabilities":{"tools":{}},"ttlMs":0,"cacheScope":"private","resultType":"complete"}}
+{"jsonrpc":"2.0","id":2,"result":{"tools":[],"resultType":"complete"}}
+{"jsonrpc":"2.0","id":3,"result":{"resultType":"input_required","inputRequests":{"a":{"method":"elicitation/create","params":{"message":"Name?","requestedSchema":{"type":"object","properties":{}}}},"b":{"method":"roots/list"}},"requestState":"s1"}}
+{"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"done"}],"resultType":"complete"}}
+{"jsonrpc":"2.0","id":5,"result":{"resultType":"input_required","inputRequests":{"a":{"method":"elicitation/create","params":{"mode":"url","message":"Sign in","url":"https://example.com"}}}}}
