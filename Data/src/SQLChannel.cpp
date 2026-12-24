@@ -256,6 +256,8 @@ bool SQLChannel::processBatch(int minBatch)
 
 void SQLChannel::run()
 {
+	const BackgroundThread backgroundThread(*this);
+
 	_flushTimer.start();
 	long sleepTime = 100; // milliseconds
 	while (!_stop)
