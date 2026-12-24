@@ -250,6 +250,10 @@ void CppParserTest::testExtractName()
 	name = Symbol::extractName(decl);
 	assertTrue (name == "operator ()");
 
+	decl = "std::strong_ordering operator <=> (const Holder<int>& other) const";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "operator <=>");
+
 	decl = "template < typename T > decltype (& T::operator ()) callOp";
 	name = Symbol::extractName(decl);
 	assertTrue (name == "callOp");
