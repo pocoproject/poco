@@ -242,7 +242,7 @@ extern "C" int ApacheConnector_handler(request_rec *r)
 		try
 		{
 
-			std::unique_ptr<HTTPRequestHandler> pHandler(app.factory().createRequestHandler(*pRequest));
+			std::unique_ptr<HTTPRequestHandler> pHandler(app.factory().createRequestHandler(r->uri, *pRequest));
 
 			if (pHandler.get())
 			{
