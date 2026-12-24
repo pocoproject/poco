@@ -26,7 +26,10 @@
 #include "Poco/Stopwatch.h"
 #include <atomic>
 #include <iostream>
+#include <algorithm>
+#include <chrono>
 #include <memory>
+#include <stdexcept>
 #include <system_error>
 #include <utility>
 
@@ -46,6 +49,9 @@ namespace
 {
 	constexpr long WAIT_TIMEOUT_MS = 10000;
 	constexpr long POLL_INTERVAL_MS = 1;
+
+	using Clock = std::chrono::steady_clock;
+	using std::chrono::nanoseconds;
 
 
 	[[nodiscard]] bool pollUntilHandled(SocketProactor& proactor)
@@ -650,6 +656,67 @@ void SocketProactorTest::testTimeout()
 }
 
 
+void SocketProactorTest::testLowerTimeoutWhileIdle()
+{
+	constexpr std::chrono::seconds SEARCH_TIME(1);
+	constexpr int HAS_WORK = -1;
+	constexpr int CALLS_BEFORE_SLEEP = 2;
+	constexpr Timespan::TimeDiff SHORTEST_SLEEP = Timespan::MILLISECONDS/2;
+	constexpr nanoseconds LARGEST_STEP(1000);
+	constexpr nanoseconds SMALLEST_STEP(20);
+	const Timespan timeout(2*Timespan::MILLISECONDS);
+
+	CountingErrorHandler errorHandler;
+	const ErrorHandlerGuard guard(errorHandler);
+	SocketProactor proactor(Timespan(0));
+
+	// run() calls this function between two polls. A call that throws does not count
+	// as work. After one that counts, there is another call before the next poll.
+	std::atomic<int> idleCalls(0); // since the last work
+	std::atomic<bool> slept(false);
+	std::atomic<bool> tooLate(false);
+	Stopwatch sinceLastCall;
+	SocketProactor::Work work = [&]
+	{
+		proactor.addWork(work, 0);
+		slept = sinceLastCall.elapsed() >= SHORTEST_SLEEP;
+		sinceLastCall.restart();
+		if (idleCalls == CALLS_BEFORE_SLEEP) tooLate = slept.load();
+		if (idleCalls++ != HAS_WORK) throw std::runtime_error("nothing to do");
+		proactor.setTimeout(timeout);
+	};
+	const auto waitFor = [](const auto& condition) { return CppUnit::waitForCondition(condition, WAIT_TIMEOUT_MS, 0); };
+
+	proactor.addWork(work, 0);
+	Thread runner;
+	runner.start(proactor);
+	bool startsSleeping = false;
+	bool stopsSleeping = true;
+	nanoseconds delay(0);
+	nanoseconds step(LARGEST_STEP);
+	for (const auto end = Clock::now() + SEARCH_TIME; stopsSleeping && Clock::now() < end;)
+	{
+		idleCalls = HAS_WORK;
+		const bool worked = waitFor([&] { return idleCalls >= CALLS_BEFORE_SLEEP; });
+
+		// Lowers the timeout at the moment at which run() begins to sleep: a bit
+		// earlier than in the last round if run() slept then, else a bit later.
+		const auto moment = Clock::now() + delay;
+		while (Clock::now() < moment) {}
+		proactor.setTimeout(Timespan(0));
+		const bool called = waitFor([&] { return idleCalls > CALLS_BEFORE_SLEEP; });
+		step = tooLate ? std::max(step/2, SMALLEST_STEP) : std::min(2*step, LARGEST_STEP);
+		delay = tooLate ? std::max(delay - step, nanoseconds(0)) : delay + step;
+		startsSleeping = startsSleeping || tooLate;
+		stopsSleeping = worked && called && waitFor([&] { return !slept; });
+	}
+	proactor.stop();
+	runner.join();
+	assertTrue (startsSleeping);
+	assertTrue (stopsSleeping);
+}
+
+
 void SocketProactorTest::testSocketWithoutImpl()
 {
 	SocketProactor proactor(false);
@@ -711,6 +778,7 @@ CppUnit::Test* SocketProactorTest::suite()
 	CppUnit_addTest(pSuite, SocketProactorTest, testIdleWhileRunning);
 	CppUnit_addTest(pSuite, SocketProactorTest, testReleasesUnsentDatagram);
 	CppUnit_addTest(pSuite, SocketProactorTest, testTimeout);
+	CppUnit_addTest(pSuite, SocketProactorTest, testLowerTimeoutWhileIdle);
 	CppUnit_addTest(pSuite, SocketProactorTest, testSocketWithoutImpl);
 
 	return pSuite;

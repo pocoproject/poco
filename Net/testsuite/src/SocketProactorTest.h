@@ -44,6 +44,7 @@ public:
 	void testIdleWhileRunning();
 	void testReleasesUnsentDatagram();
 	void testTimeout();
+	void testLowerTimeoutWhileIdle();
 	void testSocketWithoutImpl();
 
 	void setUp() override;
