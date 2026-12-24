@@ -107,6 +107,7 @@ ProcessRunner::ProcessRunner(const std::string& cmd,
 			_timeout(timeout),
 			_pPH(nullptr),
 			_started(false),
+			_launched(false),
 			_rc(RESULT_UNKNOWN),
 			_runCount(0)
 {
@@ -175,9 +176,11 @@ void ProcessRunner::run()
 		errHandle = Error::last();
 
 		// Set _pPH before _pid: stop() needs both when running() is true.
+		// Set _launched after them: start() can return then.
 		_pPH = pPH;
 		_pid = pPH->id();
 		errPID = Error::last();
+		_launched = true;
 
 #if defined(POCO_OS_FAMILY_WINDOWS)
 		if (_options & PROCESS_KILL_TREE)
@@ -468,6 +471,7 @@ void ProcessRunner::start()
 				_error.clear();
 			}
 			_rc = RESULT_UNKNOWN;
+			_launched = false;
 
 			std::string execPath = File(_cmd).getExecutablePath();
 			if (execPath.empty())
@@ -489,8 +493,10 @@ void ProcessRunner::start()
 			Poco::format(msg, "Waiting for process to start (pidFile: '%s')", _pidFile);
 			_sw.restart();
 
-			// wait for the process to be either running or completed by monitoring run counts.
-			while (!running() && prevRunCnt >= runCount()) checkStatus(msg);
+			// Wait for the launch. The process can have ended by then, and its
+			// errors are not those of the launch.
+			while (!_launched && prevRunCnt >= runCount()) checkTimeout(msg);
+			if (!_launched) throw Poco::RuntimeException(error());
 
 			// we could wait for the process handle != INVALID_PID,
 			// but if pidFile name was given, we should wait for

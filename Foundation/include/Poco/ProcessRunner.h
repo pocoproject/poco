@@ -105,12 +105,17 @@ public:
 		/// Process initialization completion is indicated by a new pid in
 		/// the pid file (if specified at construction, otherwise there
 		/// is no waiting for pid).
-		/// If pid file is not specified, there is no waiting.
+		/// If pid file is not specified, start() waits only for the
+		/// launch, and a process that ends with an error is not
+		/// reported here, see error() and result(). This includes a
+		/// command that is found, but that execvp() cannot execute
+		/// (PROCESS_EXIT_EXEC_FAILED).
 		///
 		/// Attempting to start a started process results in
 		/// Poco::InvalidAccessException being thrown. This includes a
 		/// process that has ended by itself: call stop() first. After
-		/// any other exception, start() can be called again.
+		/// any other exception, such as the Poco::RuntimeException for
+		/// a process that cannot be created, start() can be called again.
 
 	void stop();
 		/// Stops the process.
@@ -180,6 +185,7 @@ private:
 	int _timeout;
 	std::atomic<Poco::ProcessHandle*> _pPH;
 	std::atomic<bool> _started;
+	std::atomic<bool> _launched; // this run has a process, or had one
 	std::atomic<int> _rc;
 	std::atomic<int> _runCount;
 	Stopwatch _sw;
