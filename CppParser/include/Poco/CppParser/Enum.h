@@ -64,6 +64,9 @@ public:
 	void addValue(EnumValue* pValue);
 		/// Adds an enum value. The Enum takes ownership of the value.
 
+	[[nodiscard]] EnumValue* findValue(const std::string& name) const;
+		/// Returns the enum value with the given name, or null.
+
 	[[nodiscard]] Iterator begin() const;
 		/// Returns an iterator for iterating over the Enum's EnumValue's.
 

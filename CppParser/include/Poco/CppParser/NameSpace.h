@@ -28,6 +28,9 @@
 namespace Poco::CppParser {
 
 
+class Enum;
+
+
 class CppParser_API NameSpace: public Symbol
 	/// This class represents a namespace.
 {
@@ -55,6 +58,14 @@ public:
 	void importNameSpace(const std::string& nameSpace);
 		/// Imports a namespace (using namespace <namespace>).
 
+	void importEnum(const std::string& name);
+		/// Imports the enumerators of an enumeration (using enum <name>).
+		///
+		/// The enumeration does not have to be known yet: lookup() searches
+		/// for it when it looks for an enumerator. The search covers this
+		/// namespace and the enclosing ones, not type aliases, base classes
+		/// or namespaces that are imported or inline.
+
 	[[nodiscard]] Iterator begin() const;
 		/// Returns an iterator for iterating over the NameSpace's Symbol's.
 
@@ -67,7 +78,7 @@ public:
 		/// if no symbol can be found. The name can include
 		/// a namespace.
 		///
-		/// Before ::, only classes and namespaces are considered.
+		/// Before ::, only classes, namespaces and enumerations are considered.
 		/// The name following :: is looked up only in the selected scope.
 		/// Within a class, its unqualified name denotes the class itself.
 		/// Otherwise, if several declarations match (including constructors
@@ -127,6 +138,15 @@ private:
 	[[nodiscard]] Symbol* lookup(const std::string& name, std::set<const NameSpace*>& alreadyVisited, bool qualified = false) const;
 		/// If qualified, look for a member of the scope selected by ::.
 
+	[[nodiscard]] Symbol* lookupImportedEnumerator(const std::string& name) const;
+		/// Returns the enumerator with the given unqualified name of an
+		/// enumeration imported into this namespace, or null.
+
+	[[nodiscard]] const Enum* findEnum(const std::string& name) const;
+		/// Returns the enumeration with the given name, or null. The name
+		/// can include a namespace or class declared in this namespace.
+		/// Enclosing and imported namespaces are not searched.
+
 protected:
 	void extract(Symbol::Kind kind, SymbolTable& table) const;
 	static void splitName(const std::string& name, std::string& head, std::string& tail);
@@ -135,6 +155,7 @@ private:
 	SymbolTable _symbols;
 	AliasMap _importedSymbols;
 	NameSpaceVec _importedNameSpaces;
+	std::vector<std::string> _importedEnums;
 	bool _isInline = false;
 };
 

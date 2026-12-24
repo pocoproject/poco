@@ -36,6 +36,7 @@ public:
 	void testParseNoexceptExpr();
 	void testParseDeleteDefault();
 	void testParseExplicitConstructor();
+	void testParseConditionallyExplicitConstructor();
 	void testParseOverrideIsVirtual();
 	void testParseAnonymousNamespace();
 	void testParseFriendInline();
@@ -63,6 +64,7 @@ public:
 	void testParseFunctionTemplateHeadRequires();
 	void testParseFunctionBothRequires();
 	void testParseParenthesizedRequires();
+	void testParseSpecifierAfterRequires();
 	void testParseRequiresConjunction();
 	void testParseClassTemplateRequires();
 	void testParseMemberTemplateRequires();
@@ -91,10 +93,18 @@ public:
 	void testParseClassHeadAttributes();
 	void testParseAliasAttributes();
 	void testParseEnumAttributes();
+	void testParseUsingEnum();
+	void testLookupImportedEnumerator();
+	void testLookupEnumQualifiedEnumerator();
+	void testParseFunctionPointerAlias();
+	void testParseOpaqueEnum();
+	void testParseEnumValueBrackets();
+	void testParseMemberNamedLikeOuterSymbol();
 	void testSymbolIsDeprecated();
 	void testParseBraceInitializers();
 	void testParseQualifiedClassDefinition();
 	void testParseBitFields();
+	void testParseArraySizes();
 	void testParseSkippedDeclarationComments();
 	void testOtherFilesAreNotParsed();
 	void testLineMarkerForms();
