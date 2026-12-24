@@ -1120,3 +1120,8 @@ Bug Fixes and Improvements:
   outstanding input before they close a connection without TLS. HTTPReactorServer answers a request
   that it cannot read with status 400. See the release notes.
 - GH #5903 Poco::Net::HTTPReactorServer keeps its position in a request between two reads.
+- GH #5973 Poco::Data::ODBC::SessionImpl::getCursorUse() does not write past its variable on 64-bit
+  platforms, and throws a ConnectionException when the cursor use cannot be read.
+- GH #5973 Poco::Data::MySQL: with fail-readonly=true, a session is not good when the server does
+  not say whether it is read-only; it was taken as writable. getTransactionIsolation() works with
+  MySQL before 8.0, where it threw an InvalidArgumentException.

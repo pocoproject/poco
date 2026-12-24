@@ -177,7 +177,8 @@ public:
 
 	[[nodiscard]] Poco::Any getCursorUse(const std::string&) const;
 		/// Returns the use of cursors.
-		/// Throws NullPointerException if the session has no connection handle, e.g. after close().
+		/// Throws NullPointerException if the session has no connection handle, e.g. after close(),
+		/// and ConnectionException if the use of cursors cannot be read.
 
 	int queryTimeout() const;
 		/// Returns the timeout (in seconds) for queries,

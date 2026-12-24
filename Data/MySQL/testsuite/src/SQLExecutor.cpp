@@ -1822,20 +1822,14 @@ void SQLExecutor::setTransactionIsolation(Session& session, Poco::UInt32 ti)
 {
 	if (session.hasTransactionIsolation(ti))
 	{
-		std::string funct = "setTransactionIsolation()";
+		Transaction t(session, false);
+		t.setIsolation(ti);
 
-		try
-		{
-			Transaction t(session, false);
-			t.setIsolation(ti);
+		assertTrue (ti == t.getIsolation());
+		assertTrue (t.isIsolation(ti));
 
-			assertTrue (ti == t.getIsolation());
-			assertTrue (t.isIsolation(ti));
-
-			assertTrue (ti == session.getTransactionIsolation());
-			assertTrue (session.isTransactionIsolation(ti));
-		}
-		catch(Poco::Exception& e){ std::cout << funct << ':' << e.displayText() << std::endl;}
+		assertTrue (ti == session.getTransactionIsolation());
+		assertTrue (session.isTransactionIsolation(ti));
 	}
 	else
 	{
