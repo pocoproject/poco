@@ -122,9 +122,7 @@ ODBCOracleTest::ODBCOracleTest(const std::string& name):
 }
 
 
-ODBCOracleTest::~ODBCOracleTest()
-{
-}
+ODBCOracleTest::~ODBCOracleTest() = default;
 
 
 void ODBCOracleTest::testBarebone()
@@ -425,7 +423,7 @@ void ODBCOracleTest::testCursorStoredProcedure()
 			session().setFeature("autoExtract", bindValue(k+1));
 
 			recreatePersonTable();
-			typedef Tuple<std::string, std::string, std::string, int> Person;
+			using Person = Tuple<std::string, std::string, std::string, int>;
 			std::vector<Person> people;
 			people.push_back(Person("Simpson", "Homer", "Springfield", 42));
 			people.push_back(Person("Simpson", "Bart", "Springfield", 12));
@@ -579,7 +577,7 @@ void ODBCOracleTest::testCursorStoredFunction()
 			session().setFeature("autoExtract", bindValue(k+1));
 
 			recreatePersonTable();
-			typedef Tuple<std::string, std::string, std::string, int> Person;
+			using Person = Tuple<std::string, std::string, std::string, int>;
 			std::vector<Person> people;
 			people.push_back(Person("Simpson", "Homer", "Springfield", 42));
 			people.push_back(Person("Simpson", "Bart", "Springfield", 12));

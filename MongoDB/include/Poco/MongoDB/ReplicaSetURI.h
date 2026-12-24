@@ -245,7 +245,7 @@ private:
 	[[nodiscard]] std::string buildURI(const std::string& username, const std::string& password) const;
 		/// Builds the connection string with the given percent-encoded user name and password.
 
-	std::string buildQueryString() const;
+	[[nodiscard]] std::string buildQueryString() const;
 		/// Builds the query string from current configuration options.
 
 	std::vector<std::string> _servers;

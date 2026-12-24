@@ -24,9 +24,7 @@ HashSetTest::HashSetTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-HashSetTest::~HashSetTest()
-{
-}
+HashSetTest::~HashSetTest() = default;
 
 
 void HashSetTest::testInsert()

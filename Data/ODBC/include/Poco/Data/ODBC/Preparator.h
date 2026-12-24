@@ -73,8 +73,8 @@ class ODBC_API Preparator : public AbstractPreparator
 	///
 {
 public:
-	typedef std::vector<char*> CharArray;
-	typedef SharedPtr<Preparator> Ptr;
+	using CharArray = std::vector<char*>;
+	using Ptr = SharedPtr<Preparator>;
 
 	enum class DataExtraction
 	{
@@ -109,6 +109,8 @@ public:
 
 	Preparator(const Preparator& other);
 		/// Copy constructs the Preparator.
+
+	Preparator& operator = (const Preparator&) = delete;
 
 	~Preparator() override;
 		/// Destroys the Preparator.
@@ -447,13 +449,10 @@ public:
 		/// Returns data extraction mode.
 
 private:
-	typedef std::vector<Poco::Any> ValueVec;
-	typedef std::vector<SQLLEN>    LengthVec;
-	typedef std::vector<LengthVec> LengthLengthVec;
-	typedef std::map<std::size_t, DataType> IndexMap;
-
-	Preparator();
-	Preparator& operator = (const Preparator&);
+	using ValueVec        = std::vector<Poco::Any>;
+	using LengthVec       = std::vector<SQLLEN>;
+	using LengthLengthVec = std::vector<LengthVec>;
+	using IndexMap        = std::map<std::size_t, DataType>;
 
 	void prepareImpl(std::size_t pos)
 		/// Utility function to prepare Any and Dynamic::Var.
@@ -504,19 +503,19 @@ private:
 
 			case MetaColumn::FDT_WSTRING:
 			{
-				typedef UTF16String::value_type CharType;
+				using CharType = UTF16String::value_type;
 				return prepareVariableLen<CharType>(pos, SQL_C_WCHAR, maxDataSize(pos), DT_WCHAR);
 			}
 
 			case MetaColumn::FDT_BLOB:
 			{
-				typedef Poco::Data::BLOB::ValueType CharType;
+				using CharType = Poco::Data::BLOB::ValueType;
 				return prepareVariableLen<CharType>(pos, SQL_C_BINARY, maxDataSize(pos), DT_UCHAR);
 			}
 
 			case MetaColumn::FDT_CLOB:
 			{
-				typedef Poco::Data::CLOB::ValueType CharType;
+				using CharType = Poco::Data::CLOB::ValueType;
 				return prepareVariableLen<CharType>(pos, SQL_C_BINARY, maxDataSize(pos), DT_CHAR);
 			}
 

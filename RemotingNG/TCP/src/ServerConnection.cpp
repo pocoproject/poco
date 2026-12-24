@@ -100,7 +100,7 @@ public:
 	{
 	}
 
-	bool handleFrame(Connection::Ptr pConnection, Frame::Ptr pFrame) override
+	[[nodiscard]] bool handleFrame(Connection::Ptr pConnection, Frame::Ptr pFrame) override
 	{
 		if (pFrame->type() == Frame::FRAME_TYPE_AUTH || pFrame->type() == Frame::FRAME_TYPE_AUTC)
 		{
@@ -730,7 +730,7 @@ public:
 	{
 	}
 
-	bool handleFrame(Connection::Ptr pConnection, Frame::Ptr pFrame) override
+	[[nodiscard]] bool handleFrame(Connection::Ptr pConnection, Frame::Ptr pFrame) override
 	{
 		if (pFrame->type() == Frame::FRAME_TYPE_REQU && (pFrame->flags() & Frame::FRAME_FLAG_CONT) == 0)
 		{
@@ -777,7 +777,7 @@ public:
 	{
 	}
 
-	bool handleFrame(Connection::Ptr pConnection, Frame::Ptr pFrame) override
+	[[nodiscard]] bool handleFrame(Connection::Ptr pConnection, Frame::Ptr pFrame) override
 	{
 		if (pFrame->type() == Frame::FRAME_TYPE_EVSU || pFrame->type() == Frame::FRAME_TYPE_EVUN)
 		{

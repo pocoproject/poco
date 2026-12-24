@@ -20,28 +20,18 @@ namespace Poco::XML {
 
 
 XMLFilterImpl::XMLFilterImpl():
-	_pParent(nullptr),
-	_pEntityResolver(nullptr),
-	_pDTDHandler(nullptr),
-	_pContentHandler(nullptr),
-	_pErrorHandler(nullptr)
+	_pParent(nullptr)
 {
 }
 
 
 XMLFilterImpl::XMLFilterImpl(XMLReader* pParent):
-	_pParent(pParent),
-	_pEntityResolver(nullptr),
-	_pDTDHandler(nullptr),
-	_pContentHandler(nullptr),
-	_pErrorHandler(nullptr)
+	_pParent(pParent)
 {
 }
 
 
-XMLFilterImpl::~XMLFilterImpl()
-{
-}
+XMLFilterImpl::~XMLFilterImpl() = default;
 
 
 XMLReader* XMLFilterImpl::getParent() const

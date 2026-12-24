@@ -23,9 +23,7 @@ OptionTest::OptionTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-OptionTest::~OptionTest()
-{
-}
+OptionTest::~OptionTest() = default;
 
 
 void OptionTest::testOption()

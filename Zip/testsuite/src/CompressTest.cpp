@@ -132,9 +132,7 @@ CompressTest::CompressTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-CompressTest::~CompressTest()
-{
-}
+CompressTest::~CompressTest() = default;
 
 
 void CompressTest::testSingleFile()

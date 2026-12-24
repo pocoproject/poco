@@ -36,9 +36,7 @@ PropertyFileConfigurationTest::PropertyFileConfigurationTest(const std::string& 
 }
 
 
-PropertyFileConfigurationTest::~PropertyFileConfigurationTest()
-{
-}
+PropertyFileConfigurationTest::~PropertyFileConfigurationTest() = default;
 
 
 void PropertyFileConfigurationTest::testLoad()

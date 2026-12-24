@@ -136,11 +136,6 @@ private:
 
 
 Transport::Transport():
-	_keepAlive(false),
-	_chunkedTransferEncoding(true),
-	_compression(false),
-	_mtom(false),
-	_authMode(AUTH_NONE),
 	_pCookieStore(new CookieStore)
 {
 }
@@ -148,11 +143,6 @@ Transport::Transport():
 
 Transport::Transport(Serializer::SOAPVersion soapVersion):
 	_serializer(soapVersion),
-	_keepAlive(false),
-	_chunkedTransferEncoding(true),
-	_compression(false),
-	_mtom(false),
-	_authMode(AUTH_NONE),
 	_pCookieStore(new CookieStore)
 {
 }

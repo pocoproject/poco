@@ -33,8 +33,8 @@ namespace Poco {
 class Foundation_API ThreadImpl
 {
 public:
-	typedef int TIDImpl;
-	typedef void (*Callable)(void*);
+	using TIDImpl = int;
+	using Callable = void (*)(void*);
 
 	enum Priority
 	{

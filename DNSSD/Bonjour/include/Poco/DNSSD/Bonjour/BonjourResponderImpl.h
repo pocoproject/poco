@@ -65,7 +65,7 @@ private:
 	EventLoop _eventLoop;
 	Poco::Thread _eventLoopThread;
 	BonjourBrowserImpl _browser;
-	bool _running;
+	bool _running = false;
 };
 
 

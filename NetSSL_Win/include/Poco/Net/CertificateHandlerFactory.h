@@ -63,13 +63,9 @@ template <class T>
 class CertificateHandlerFactoryImpl: public Poco::Net::CertificateHandlerFactory
 {
 public:
-	CertificateHandlerFactoryImpl()
-	{
-	}
+	CertificateHandlerFactoryImpl() = default;
 
-	~CertificateHandlerFactoryImpl() override
-	{
-	}
+	~CertificateHandlerFactoryImpl() override = default;
 
 	[[nodiscard]] InvalidCertificateHandler* create(bool server) const override
 	{

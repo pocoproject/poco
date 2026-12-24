@@ -31,9 +31,7 @@ NumberFormatterTest::NumberFormatterTest(const std::string& name): CppUnit::Test
 }
 
 
-NumberFormatterTest::~NumberFormatterTest()
-{
-}
+NumberFormatterTest::~NumberFormatterTest() = default;
 
 
 void NumberFormatterTest::testFormat()

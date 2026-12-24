@@ -33,7 +33,6 @@ namespace Poco::Net {
 HTTPServerRequestImpl::HTTPServerRequestImpl(HTTPServerResponseImpl& response, HTTPSession& session, HTTPServerParams* pParams):
 	_response(response),
 	_session(session),
-	_pStream(nullptr),
 	_pParams(pParams, true)
 {
 	response.attachRequest(this);

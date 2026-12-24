@@ -33,7 +33,7 @@ class Prometheus_API LabeledMetric: public Metric
 	/// classes in the Collector documentation.
 {
 public:
-	const std::vector<std::string>& labelNames() const;
+	[[nodiscard]] const std::vector<std::string>& labelNames() const;
 		/// Returns the metric's label names.
 
 protected:

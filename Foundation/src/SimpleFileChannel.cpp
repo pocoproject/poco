@@ -32,20 +32,12 @@ const std::string SimpleFileChannel::PROP_ROTATION      = "rotation";
 const std::string SimpleFileChannel::PROP_FLUSH         = "flush";
 
 
-SimpleFileChannel::SimpleFileChannel():
-	_limit(0),
-	_flush(false),
-	_pFile(nullptr)
-{
-}
+SimpleFileChannel::SimpleFileChannel() = default;
 
 
 SimpleFileChannel::SimpleFileChannel(const std::string& path):
 	_path(path),
-	_secondaryPath(path + ".0"),
-	_limit(0),
-	_flush(false),
-	_pFile(nullptr)
+	_secondaryPath(path + ".0")
 {
 }
 

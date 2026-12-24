@@ -104,6 +104,9 @@ class Foundation_API Logger: public Channel
 public:
 	using Ptr = AutoPtr<Logger>;
 
+	Logger(const Logger&) = delete;
+	Logger& operator = (const Logger&) = delete;
+
 	[[nodiscard]] const std::string& name() const;
 		/// Returns the name of the logger, which is set as the
 		/// message source on all messages created by the logger.
@@ -552,10 +555,6 @@ protected:
 	[[nodiscard]] static Ptr find(const std::string& name);
 
 private:
-	Logger();
-	Logger(const Logger&);
-	Logger& operator = (const Logger&);
-
 	template <typename M>
 	void logImpl(M&& msg);
 

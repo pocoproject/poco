@@ -55,10 +55,8 @@ public:
 		addSockets(serverParams.numberOfSockets());
 	}
 
-	~MultiSocketPoller()
+	~MultiSocketPoller() = default;
 		/// Destroys MutiSocketPoller
-	{
-	}
 
 	[[nodiscard]] Poco::UInt16 port() const
 		/// Returns the port the socket is

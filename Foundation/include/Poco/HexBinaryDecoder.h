@@ -48,7 +48,7 @@ private:
 	int readFromDevice() override;
 	int readOne();
 
-	std::streamoff  _pos;
+	std::streamoff  _pos = 0;
 	std::streambuf& _buf;
 };
 

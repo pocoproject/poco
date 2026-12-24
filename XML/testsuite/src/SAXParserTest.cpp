@@ -274,9 +274,7 @@ SAXParserTest::SAXParserTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-SAXParserTest::~SAXParserTest()
-{
-}
+SAXParserTest::~SAXParserTest() = default;
 
 
 void SAXParserTest::testSimple1()

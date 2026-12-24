@@ -37,10 +37,8 @@ class Pair
 public:
 	using Data = typename std::pair<K, Var>;
 
-	Pair(): _data()
+	Pair() = default;
 		/// Creates an empty Pair
-	{
-	}
 
 	Pair(const Pair& other) = default;
 		/// Creates the Pair from another pair.

@@ -41,9 +41,7 @@ NTPClientTest::NTPClientTest(const std::string& name):
 }
 
 
-NTPClientTest::~NTPClientTest()
-{
-}
+NTPClientTest::~NTPClientTest() = default;
 
 
 void NTPClientTest::testTimeSync()

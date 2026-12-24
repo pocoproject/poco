@@ -144,6 +144,9 @@ public:
 	explicit Serializer(SOAPVersion soapVersion, int options = 0);
 		/// Creates the Serializer for the given SOAP version.
 
+	Serializer(const Serializer&) = delete;
+	Serializer& operator = (const Serializer&) = delete;
+
 	~Serializer() override;
 		/// Destroys the Serializer.
 
@@ -242,9 +245,6 @@ private:
 		void clear();
 	};
 
-	Serializer(const Serializer&);
-	Serializer& operator = (const Serializer&);
-
 	void serializeMethodStart(const std::string& methodName);
 	void serializeMethodEnd(const std::string& methodName);
 	void serializeData(const std::string& name, const std::string& val);
@@ -279,7 +279,7 @@ private:
 
 	std::vector<HeaderInterceptor::Ptr> _headerInterceptors;
 	SOAPVersion _soapVersion;
-	bool _mtom;
+	bool _mtom = false;
 	int _options;
 	const std::string* _pSOAPNamespace;
 	std::unique_ptr<XML::XMLWriter> _pXMLWriter;
@@ -294,13 +294,13 @@ private:
 	EndElementComplexFunct handleEndElementComplex;
 	StartElementNilFunct handleStartElementNil;
 	StartElementIncludeFunct handleStartElementInclude;
-	bool _documentStarted;
-	std::ostream* _pStream;
-	Poco::Net::MultipartWriter* _pMultipartWriter;
+	bool _documentStarted = false;
+	std::ostream* _pStream = nullptr;
+	Poco::Net::MultipartWriter* _pMultipartWriter = nullptr;
 	std::string _boundary;
 	std::string _startContentID;
 	std::map<std::string, const std::vector<char>*> _parts;
-	bool _declareEnvelopeNamespace;
+	bool _declareEnvelopeNamespace = false;
 };
 
 

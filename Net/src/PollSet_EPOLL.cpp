@@ -125,12 +125,12 @@ public:
 		_sockets.erase(socket.impl());
 	}
 
-	bool has(const Socket& socket) const
+	[[nodiscard]] bool has(const Socket& socket) const
 	{
 		return !socket.isNull() && _sockets.mode(socket.impl()).has_value();
 	}
 
-	bool empty() const
+	[[nodiscard]] bool empty() const
 	{
 		return _sockets.empty();
 	}
@@ -226,7 +226,7 @@ public:
 #endif
 	}
 
-	std::size_t size() const
+	[[nodiscard]] std::size_t size() const
 	{
 		return _sockets.size();
 	}

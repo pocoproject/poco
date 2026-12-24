@@ -59,13 +59,10 @@ public:
 	using Mode = CipherKeyImpl::Mode;
 	using ByteVec = CipherKeyImpl::ByteVec;
 
-	enum
-	{
-		DEFAULT_ITERATION_COUNT = 2000
-			/// Default iteration count to use with
-			/// generateKey(). RSA security recommends
-			/// an iteration count of at least 1000.
-	};
+	static constexpr int DEFAULT_ITERATION_COUNT = 2000;
+		/// Default iteration count to use with
+		/// generateKey(). RSA security recommends
+		/// an iteration count of at least 1000.
 
 	CipherKey(const std::string& name,
 		const std::string& passphrase,

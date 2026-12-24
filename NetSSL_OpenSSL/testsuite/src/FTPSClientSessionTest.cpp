@@ -71,9 +71,7 @@ FTPSClientSessionTest::FTPSClientSessionTest(const std::string& name): CppUnit::
 }
 
 
-FTPSClientSessionTest::~FTPSClientSessionTest()
-{
-}
+FTPSClientSessionTest::~FTPSClientSessionTest() = default;
 
 
 void FTPSClientSessionTest::login(DialogServer& server, FTPSClientSession& session)

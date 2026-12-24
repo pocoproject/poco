@@ -23,8 +23,7 @@ namespace Poco::XML {
 
 ElementsByTagNameList::ElementsByTagNameList(const Node* pParent, const XMLString& name):
 	_pParent(pParent),
-	_name(name),
-	_count(0)
+	_name(name)
 {
 	poco_check_ptr (pParent);
 
@@ -91,8 +90,7 @@ void ElementsByTagNameList::autoRelease()
 ElementsByTagNameListNS::ElementsByTagNameListNS(const Node* pParent, const XMLString& namespaceURI, const XMLString& localName):
 	_pParent(pParent),
 	_localName(localName),
-	_namespaceURI(namespaceURI),
-	_count(0)
+	_namespaceURI(namespaceURI)
 {
 	poco_check_ptr (pParent);
 

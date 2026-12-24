@@ -72,9 +72,7 @@ ODBCDB2Test::ODBCDB2Test(const std::string& name):
 }
 
 
-ODBCDB2Test::~ODBCDB2Test()
-{
-}
+ODBCDB2Test::~ODBCDB2Test() = default;
 
 
 void ODBCDB2Test::testBareboneODBC()

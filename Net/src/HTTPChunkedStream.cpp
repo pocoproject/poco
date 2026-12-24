@@ -41,18 +41,12 @@ HTTPChunkedStreamBuf::HTTPChunkedStreamBuf(HTTPSession& session, openmode mode, 
 	HTTPBasicStreamBuf(HTTPBufferAllocator::BUFFER_SIZE, mode),
 	_session(session),
 	_mode(mode),
-	_chunk(0),
-	_readState(ReadState::SIZE),
-	_pTrailer(pTrailer),
-	_closed(false),
-	_writeFailed(false)
+	_pTrailer(pTrailer)
 {
 }
 
 
-HTTPChunkedStreamBuf::~HTTPChunkedStreamBuf()
-{
-}
+HTTPChunkedStreamBuf::~HTTPChunkedStreamBuf() = default;
 
 
 void HTTPChunkedStreamBuf::close()
@@ -280,9 +274,7 @@ HTTPChunkedInputStream::HTTPChunkedInputStream(HTTPSession& session, MessageHead
 }
 
 
-HTTPChunkedInputStream::~HTTPChunkedInputStream()
-{
-}
+HTTPChunkedInputStream::~HTTPChunkedInputStream() = default;
 
 
 //
@@ -297,9 +289,7 @@ HTTPChunkedOutputStream::HTTPChunkedOutputStream(HTTPSession& session, MessageHe
 }
 
 
-HTTPChunkedOutputStream::~HTTPChunkedOutputStream()
-{
-}
+HTTPChunkedOutputStream::~HTTPChunkedOutputStream() = default;
 
 
 } // namespace Poco::Net

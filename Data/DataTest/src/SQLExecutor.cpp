@@ -138,6 +138,9 @@ struct RefCountedPerson : public Poco::RefCountedObject
 	RefCountedPerson(const std::string& ln, const std::string& fn, const std::string& adr, int a):lastName(ln), firstName(fn), address(adr), age(a)
 	{
 	}
+	RefCountedPerson(const RefCountedPerson&) = delete;
+	RefCountedPerson& operator = (const RefCountedPerson&) = delete;
+
 	bool operator==(const Person& other) const
 	{
 		return lastName == other.lastName && firstName == other.firstName && address == other.address && age == other.age;
@@ -160,10 +163,6 @@ struct RefCountedPerson : public Poco::RefCountedObject
 		// we choose the lastName as the key
 		return lastName;
 	}
-
-private:
-	RefCountedPerson(const RefCountedPerson &);
-	RefCountedPerson& operator = (const RefCountedPerson&);
 };
 
 
@@ -177,6 +176,9 @@ template <>
 class TypeHandler<Person>
 {
 public:
+	TypeHandler(const TypeHandler&) = delete;
+	TypeHandler& operator=(const TypeHandler&) = delete;
+
 	static void bind(std::size_t pos,
 		const Person& obj,
 		AbstractBinder::Ptr pBinder,
@@ -217,10 +219,6 @@ public:
 		if (!pExt->extract(pos++, obj.age))
 			obj.age = defVal.age;
 	}
-
-private:
-	TypeHandler(const TypeHandler&);
-	TypeHandler& operator=(const TypeHandler&);
 };
 
 
@@ -228,6 +226,9 @@ template <>
 class TypeHandler<RefCountedPerson>
 {
 public:
+	TypeHandler(const TypeHandler&) = delete;
+	TypeHandler& operator=(const TypeHandler&) = delete;
+
 	static void bind(std::size_t pos,
 		const RefCountedPerson& obj,
 		AbstractBinder::Ptr pBinder,
@@ -268,10 +269,6 @@ public:
 		if (!pExt->extract(pos++, obj.age))
 			obj.age = defVal.age;
 	}
-
-private:
-	TypeHandler(const TypeHandler&);
-	TypeHandler& operator=(const TypeHandler&);
 };
 
 
@@ -302,9 +299,7 @@ SQLExecutor::SQLExecutor(const std::string& name, Poco::Data::Session* pSession,
 }
 
 
-SQLExecutor::~SQLExecutor()
-{
-}
+SQLExecutor::~SQLExecutor() = default;
 
 
 Poco::Data::Session& SQLExecutor::session(bool enc)
@@ -2785,7 +2780,7 @@ void SQLExecutor::time()
 
 void SQLExecutor::tuples()
 {
-	typedef Tuple<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int> TupleType;
+	using TupleType = Tuple<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int>;
 	TupleType t(0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19);
 
 	try { session() << formatSQL("INSERT INTO Tuples VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"), use(t), now; }
@@ -2810,7 +2805,7 @@ void SQLExecutor::tuples()
 
 void SQLExecutor::tupleVector()
 {
-	typedef Tuple<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int> TupleType;
+	using TupleType = Tuple<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int>;
 	TupleType t(0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19);
 	Tuple<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int>
 		t10(10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29);
@@ -3842,7 +3837,7 @@ void SQLExecutor::dynamicAny()
 
 void SQLExecutor::multipleResults(const std::string& sql)
 {
-	typedef Tuple<std::string, std::string, std::string, Poco::UInt32> Person;
+	using Person = Tuple<std::string, std::string, std::string, Poco::UInt32>;
 	std::vector<Person> people;
 	people.push_back(Person("Simpson", "Homer", "Springfield", 42));
 	people.push_back(Person("Simpson", "Marge", "Springfield", 38));

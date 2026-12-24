@@ -128,10 +128,7 @@ Parser::Parser(NameSpace::SymbolTable& gst, const std::string& file, std::istrea
 	_istr(istr),
 	_tokenizer(_istr),
 	_file(file),
-	_currentDirectory(Path::current()),
-	_inFile(false),
-	_pCurrentSymbol(nullptr),
-	_access(Symbol::ACC_PUBLIC)
+	_currentDirectory(Path::current())
 {
 	Path p(file);
 	p.makeAbsolute(_currentDirectory);
@@ -142,9 +139,7 @@ Parser::Parser(NameSpace::SymbolTable& gst, const std::string& file, std::istrea
 }
 
 
-Parser::~Parser()
-{
-}
+Parser::~Parser() = default;
 
 
 inline bool Parser::isIdentifier(const Token* pToken)

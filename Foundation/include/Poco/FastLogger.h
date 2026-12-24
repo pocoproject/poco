@@ -77,6 +77,9 @@ public:
 	using Ptr = AutoPtr<FastLogger>;
 	using Priority = Message::Priority;
 
+	FastLogger(const FastLogger&) = delete;
+	FastLogger& operator = (const FastLogger&) = delete;
+
 	[[nodiscard]] const std::string& name() const;
 		/// Returns the name of the logger.
 
@@ -445,10 +448,6 @@ protected:
 
 private:
 	using LoggerMapPtr = std::unique_ptr<LoggerMap>;
-
-	FastLogger();
-	FastLogger(const FastLogger&);
-	FastLogger& operator = (const FastLogger&);
 
 	std::string   _name;
 	// Read lock-free on the logging path and reassigned by setLevel()/setChannel();

@@ -57,9 +57,10 @@ public:
 		add(new Windows1252Encoding);
 	}
 
-	~TextEncodingManager()
-	{
-	}
+	TextEncodingManager(const TextEncodingManager&) = delete;
+	TextEncodingManager& operator = (const TextEncodingManager&) = delete;
+
+	~TextEncodingManager() = default;
 
 	void add(TextEncoding::Ptr pEncoding)
 	{
@@ -97,10 +98,7 @@ public:
 	}
 
 private:
-	TextEncodingManager(const TextEncodingManager&);
-	TextEncodingManager& operator = (const TextEncodingManager&);
-
-	typedef std::map<std::string, TextEncoding::Ptr, CILess> EncodingMap;
+	using EncodingMap = std::map<std::string, TextEncoding::Ptr, CILess>;
 
 	EncodingMap    _encodings;
 	mutable RWLock _lock;
@@ -115,9 +113,7 @@ private:
 const std::string TextEncoding::GLOBAL;
 
 
-TextEncoding::~TextEncoding()
-{
-}
+TextEncoding::~TextEncoding() = default;
 
 
 int TextEncoding::convert(const unsigned char* bytes) const

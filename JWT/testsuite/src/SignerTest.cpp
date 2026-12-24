@@ -111,9 +111,7 @@ SignerTest::SignerTest(const std::string& name):
 }
 
 
-SignerTest::~SignerTest()
-{
-}
+SignerTest::~SignerTest() = default;
 
 
 void SignerTest::setUp()

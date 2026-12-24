@@ -39,14 +39,14 @@ struct IntVal
 };
 
 
-typedef AccessExpirationDecorator<int> DIntVal;
+using DIntVal = AccessExpirationDecorator<int>;
 
 
 // Cache item expiration time in milliseconds
-#define EXPIRE_TIME 500
+constexpr int EXPIRE_TIME = 500;
 
 // Maximum time to wait for a condition (must be > EXPIRE_TIME)
-#define MAX_WAIT_TIME 5000
+constexpr int MAX_WAIT_TIME = 5000;
 
 
 UniqueExpireLRUCacheTest::UniqueExpireLRUCacheTest(const std::string& name): CppUnit::TestCase(name)
@@ -54,9 +54,7 @@ UniqueExpireLRUCacheTest::UniqueExpireLRUCacheTest(const std::string& name): Cpp
 }
 
 
-UniqueExpireLRUCacheTest::~UniqueExpireLRUCacheTest()
-{
-}
+UniqueExpireLRUCacheTest::~UniqueExpireLRUCacheTest() = default;
 
 
 void UniqueExpireLRUCacheTest::testClear()

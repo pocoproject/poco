@@ -44,10 +44,7 @@ const std::string SMTPChannel::PROP_THROW("throw");
 
 SMTPChannel::SMTPChannel():
 	_mailHost("localhost"),
-	_local(true),
-	_type("text/plain"),
-	_delete(false),
-	_throw(false)
+	_type("text/plain")
 {
 }
 
@@ -56,10 +53,7 @@ SMTPChannel::SMTPChannel(const std::string& mailhost, const std::string& sender,
 	_mailHost(mailhost),
 	_sender(sender),
 	_recipient(recipient),
-	_local(true),
-	_type("text/plain"),
-	_delete(false),
-	_throw(false)
+	_type("text/plain")
 {
 }
 
@@ -122,7 +116,7 @@ void SMTPChannel::log(const Message& msg)
 				Poco::FileInputStream fis(_attachment, std::ios::in | std::ios::binary | std::ios::ate);
 				if (fis.good())
 				{
-					typedef std::allocator<std::string::value_type>::size_type SST;
+					using SST = std::allocator<std::string::value_type>::size_type;
 
 					std::streamoff size = fis.tellg();
 					poco_assert (std::numeric_limits<unsigned int>::max() >= size);

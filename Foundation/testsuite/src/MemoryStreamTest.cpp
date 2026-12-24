@@ -29,9 +29,7 @@ MemoryStreamTest::MemoryStreamTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-MemoryStreamTest::~MemoryStreamTest()
-{
-}
+MemoryStreamTest::~MemoryStreamTest() = default;
 
 
 void MemoryStreamTest::testInput()

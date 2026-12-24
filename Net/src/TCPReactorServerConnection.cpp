@@ -161,9 +161,7 @@ TCPReactorServerConnection::TCPReactorServerConnection(StreamSocket socket, Sock
 	_buf.reserve(BUFFER_SIZE);
 }
 
-TCPReactorServerConnection::~TCPReactorServerConnection()
-{
-}
+TCPReactorServerConnection::~TCPReactorServerConnection() = default;
 
 
 template <typename N>

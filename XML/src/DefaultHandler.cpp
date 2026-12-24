@@ -18,14 +18,10 @@
 namespace Poco::XML {
 
 
-DefaultHandler::DefaultHandler()
-{
-}
+DefaultHandler::DefaultHandler() = default;
 
 
-DefaultHandler::~DefaultHandler()
-{
-}
+DefaultHandler::~DefaultHandler() = default;
 
 
 InputSource* DefaultHandler::resolveEntity(const XMLString* publicId, const XMLString& systemId)

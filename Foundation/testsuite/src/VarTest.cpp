@@ -809,9 +809,7 @@ VarTest::VarTest(const std::string& rName): CppUnit::TestCase(rName)
 }
 
 
-VarTest::~VarTest()
-{
-}
+VarTest::~VarTest() = default;
 
 
 void VarTest::testUDT()

@@ -53,6 +53,9 @@ public:
 	RWLock();
 		/// Creates the Reader/Writer lock.
 
+	RWLock(const RWLock&) = delete;
+	RWLock& operator = (const RWLock&) = delete;
+
 	~RWLock();
 		/// Destroys the Reader/Writer lock.
 
@@ -77,10 +80,6 @@ public:
 
 	void unlock();
 		/// Releases the read or write lock.
-
-private:
-	RWLock(const RWLock&);
-	RWLock& operator = (const RWLock&);
 };
 
 

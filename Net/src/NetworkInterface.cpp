@@ -144,14 +144,14 @@ private:
 	std::string _adapterName;
 	AddressList _addressList;
 	unsigned    _index;
-	bool        _broadcast;
-	bool        _loopback;
-	bool        _multicast;
-	bool        _pointToPoint;
-	bool        _up;
-	bool        _running;
-	unsigned    _mtu;
-	Type        _type;
+	bool        _broadcast = false;
+	bool        _loopback = false;
+	bool        _multicast = false;
+	bool        _pointToPoint = false;
+	bool        _up = false;
+	bool        _running = false;
+	unsigned    _mtu = 0;
+	Type        _type = NetworkInterface::NI_TYPE_OTHER;
 
 	NetworkInterface::MACAddress _macAddress;
 
@@ -160,15 +160,7 @@ private:
 
 
 NetworkInterfaceImpl::NetworkInterfaceImpl(unsigned index):
-	_index(index),
-	_broadcast(false),
-	_loopback(false),
-	_multicast(false),
-	_pointToPoint(false),
-	_up(false),
-	_running(false),
-	_mtu(0),
-	_type(NetworkInterface::NI_TYPE_OTHER)
+	_index(index)
 {
 }
 
@@ -177,15 +169,7 @@ NetworkInterfaceImpl::NetworkInterfaceImpl(const std::string& name, const std::s
 	_name(name),
 	_displayName(displayName),
 	_adapterName(adapterName),
-	_index(index),
-	_broadcast(false),
-	_loopback(false),
-	_multicast(false),
-	_pointToPoint(false),
-	_up(false),
-	_running(false),
-	_mtu(0),
-	_type(NetworkInterface::NI_TYPE_OTHER)
+	_index(index)
 {
 	_addressList.push_back(AddressTuple(address, IPAddress(), IPAddress()));
 	setPhyParams();
@@ -197,15 +181,7 @@ NetworkInterfaceImpl::NetworkInterfaceImpl(const std::string& name, const std::s
 	_name(name),
 	_displayName(displayName),
 	_adapterName(adapterName),
-	_index(index),
-	_broadcast(false),
-	_loopback(false),
-	_multicast(false),
-	_pointToPoint(false),
-	_up(false),
-	_running(false),
-	_mtu(0),
-	_type(NetworkInterface::NI_TYPE_OTHER)
+	_index(index)
 {
 	setPhyParams();
 	if (pMACAddress) setMACAddress(*pMACAddress);
@@ -223,15 +199,7 @@ NetworkInterfaceImpl::NetworkInterfaceImpl(const std::string& name,
 	_name(name),
 	_displayName(displayName),
 	_adapterName(adapterName),
-	_index(index),
-	_broadcast(false),
-	_loopback(false),
-	_multicast(false),
-	_pointToPoint(false),
-	_up(false),
-	_running(false),
-	_mtu(0),
-	_type(NetworkInterface::NI_TYPE_OTHER)
+	_index(index)
 {
 	_addressList.push_back(AddressTuple(address, subnetMask, broadcastAddress));
 	setPhyParams();
@@ -259,9 +227,7 @@ void NetworkInterfaceImpl::setPhyParams()
 }
 
 
-NetworkInterfaceImpl::~NetworkInterfaceImpl()
-{
-}
+NetworkInterfaceImpl::~NetworkInterfaceImpl() = default;
 
 
 bool NetworkInterfaceImpl::supportsIPv4() const

@@ -113,9 +113,7 @@ MemoryDBInspectorTest::MemoryDBInspectorTest(const std::string& name): CppUnit::
 }
 
 
-MemoryDBInspectorTest::~MemoryDBInspectorTest()
-{
-}
+MemoryDBInspectorTest::~MemoryDBInspectorTest() = default;
 
 
 void MemoryDBInspectorTest::setUp()

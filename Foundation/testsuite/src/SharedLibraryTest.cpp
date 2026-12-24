@@ -38,7 +38,7 @@ using Poco::File;
 using Poco::Glob;
 
 
-typedef int (*GimmeFiveFunc)();
+using GimmeFiveFunc = int (*)();
 using MakeDynamicValuesFunc = void (*)(std::vector<Poco::Dynamic::Var>&, std::vector<Poco::Any>&);
 
 
@@ -47,9 +47,7 @@ SharedLibraryTest::SharedLibraryTest(const std::string& name): CppUnit::TestCase
 }
 
 
-SharedLibraryTest::~SharedLibraryTest()
-{
-}
+SharedLibraryTest::~SharedLibraryTest() = default;
 
 
 void SharedLibraryTest::testSharedLibrary1()

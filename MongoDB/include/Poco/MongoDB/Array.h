@@ -153,7 +153,7 @@ bool Array::isType(std::size_t pos) const
 template<>
 struct ElementTraits<Array::Ptr>
 {
-	enum { TypeId = 0x04 };
+	static constexpr int TypeId = 0x04;
 
 	static std::string toString(const Array::Ptr& value, int indent = 0)
 	{

@@ -59,7 +59,7 @@ public:
 	}
 
 	// AbstractConfiguration
-	bool getRaw(const std::string& key, std::string& value) const override
+	[[nodiscard]] bool getRaw(const std::string& key, std::string& value) const override
 	{
 		for (const auto& it : std::ranges::reverse_view(_stack))
 		{
@@ -134,7 +134,7 @@ public:
 		return *this;
 	}
 
-	void swap(Box& box)
+	void swap(Box& box) noexcept
 	{
 		std::swap(_x, box._x);
 		std::swap(_y, box._y);
@@ -142,32 +142,32 @@ public:
 		std::swap(_height, box._height);
 	}
 
-	float left() const
+	[[nodiscard]] float left() const
 	{
 		return _x;
 	}
 
-	float right() const
+	[[nodiscard]] float right() const
 	{
 		return _x + _width;
 	}
 
-	float bottom() const
+	[[nodiscard]] float bottom() const
 	{
 		return _y;
 	}
 
-	float top() const
+	[[nodiscard]] float top() const
 	{
 		return _y + _height;
 	}
 
-	float width() const
+	[[nodiscard]] float width() const
 	{
 		return _width;
 	}
 
-	float height() const
+	[[nodiscard]] float height() const
 	{
 		return _height;
 	}
@@ -840,16 +840,14 @@ private:
 
 
 XMLTemplate::XMLTemplate(std::istream& xmlStream, const std::string& base) :
-	_base(base),
-	_pDocument(nullptr)
+	_base(base)
 {
 	load(xmlStream);
 }
 
 
 XMLTemplate::XMLTemplate(const std::string& path) :
-	_base(path),
-	_pDocument(nullptr)
+	_base(path)
 {
 	Poco::FileInputStream xmlStream(path);
 	load(xmlStream);

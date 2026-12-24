@@ -539,9 +539,7 @@ LoggerTest::LoggerTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-LoggerTest::~LoggerTest()
-{
-}
+LoggerTest::~LoggerTest() = default;
 
 
 void LoggerTest::testLogger()

@@ -26,9 +26,7 @@ FIFOBufferStreamTest::FIFOBufferStreamTest(const std::string& name): CppUnit::Te
 }
 
 
-FIFOBufferStreamTest::~FIFOBufferStreamTest()
-{
-}
+FIFOBufferStreamTest::~FIFOBufferStreamTest() = default;
 
 
 void FIFOBufferStreamTest::testInput()

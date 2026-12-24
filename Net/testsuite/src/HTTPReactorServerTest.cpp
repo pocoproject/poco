@@ -1387,9 +1387,7 @@ HTTPReactorServerTest::HTTPReactorServerTest(const std::string& name, int handle
 {
 }
 
-HTTPReactorServerTest::~HTTPReactorServerTest()
-{
-}
+HTTPReactorServerTest::~HTTPReactorServerTest() = default;
 
 void HTTPReactorServerTest::testBodyWithContentLength()
 {

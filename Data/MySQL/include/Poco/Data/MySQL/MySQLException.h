@@ -121,11 +121,7 @@ private:
 //
 
 
-inline MySQLException& MySQLException::operator=(const MySQLException& exc)
-{
-	Poco::Data::DataException::operator=(exc);
-	return *this;
-}
+inline MySQLException& MySQLException::operator=(const MySQLException& exc) = default;
 
 inline const char* MySQLException::name() const noexcept
 {

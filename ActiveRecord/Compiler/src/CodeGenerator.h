@@ -28,16 +28,16 @@ public:
 	static std::vector<std::string> splitNameSpace(const std::string& nameSpace);
 
 protected:
-	const std::string& source() const;
-	std::ostream& stream() const;
+	[[nodiscard]] const std::string& source() const;
+	[[nodiscard]] std::ostream& stream() const;
 	void writeBeginNameSpace(const std::string& nameSpace) const;
 	void writeEndNameSpace(const std::string& nameSpace) const;
 	void writeHeaderComment(const std::string& fileName) const;
 	void writeInclude(const std::string& nameSpace, const std::string& name) const;
-	std::string propertyType(const Property& prop) const;
-	std::string paramType(const Property& prop) const;
-	std::string keyType(const Class& clazz) const;
-	std::string fullClassName(const Class& clazz) const;
+	[[nodiscard]] std::string propertyType(const Property& prop) const;
+	[[nodiscard]] std::string paramType(const Property& prop) const;
+	[[nodiscard]] std::string keyType(const Class& clazz) const;
+	[[nodiscard]] std::string fullClassName(const Class& clazz) const;
 	static bool isSimpleType(const std::string& type);
 
 private:

@@ -24,18 +24,13 @@
 namespace Poco {
 
 
-UUIDGenerator::UUIDGenerator(): 
-	_ticks(0), 
-	_counter(0),
-	_haveNode(false)
+UUIDGenerator::UUIDGenerator()
 {
 	seed();
 }
 
 
-UUIDGenerator::~UUIDGenerator()
-{
-}
+UUIDGenerator::~UUIDGenerator() = default;
 
 
 UUID UUIDGenerator::create()

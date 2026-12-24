@@ -123,13 +123,9 @@ class HTTPTimeServer: public Poco::Util::ServerApplication
 	/// To test the TimeServer you can use any web browser (http://localhost:9980/).
 {
 public:
-	HTTPTimeServer(): _helpRequested(false)
-	{
-	}
+	HTTPTimeServer() = default;
 
-	~HTTPTimeServer() override
-	{
-	}
+	~HTTPTimeServer() override = default;
 
 protected:
 	void initialize(Application& self) override
@@ -204,7 +200,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 };
 
 

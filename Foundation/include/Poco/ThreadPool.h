@@ -70,6 +70,9 @@ public:
 		/// and more than minCapacity threads are running, the thread
 		/// is killed. Threads are created with given stack size.
 
+	ThreadPool(const ThreadPool& pool) = delete;
+	ThreadPool& operator = (const ThreadPool& pool) = delete;
+
 	~ThreadPool();
 		/// Currently running threads will remain active
 		/// until they complete.
@@ -170,17 +173,14 @@ protected:
 	void housekeep();
 
 private:
-	ThreadPool(const ThreadPool& pool);
-	ThreadPool& operator = (const ThreadPool& pool);
-
 	using ThreadVec = std::vector<PooledThread *>;
 
 	std::string _name;
 	int _minCapacity;
 	int _maxCapacity;
 	int _idleTime;
-	int _serial;
-	int _age;
+	int _serial = 0;
+	int _age = 0;
 	int _stackSize;
 	ThreadVec _threads;
 	mutable FastMutex _mutex;

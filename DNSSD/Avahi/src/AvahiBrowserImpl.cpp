@@ -193,9 +193,7 @@ AvahiBrowserImpl::AvahiBrowserImpl(AvahiResponderImpl& responder):
 }
 
 
-AvahiBrowserImpl::~AvahiBrowserImpl()
-{
-}
+AvahiBrowserImpl::~AvahiBrowserImpl() = default;
 
 
 BrowseHandle AvahiBrowserImpl::browse(const std::string& regType, const std::string& domain, int options, Poco::Int32 networkInterface)

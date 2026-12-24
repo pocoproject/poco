@@ -41,10 +41,7 @@ class Foundation_API DateTimeFormatter
 	///      an existing string.
 {
 public:
-	enum
-	{
-		UTC = 0xFFFF /// Special value for timeZoneDifferential denoting UTC.
-	};
+	static constexpr int UTC = 0xFFFF; /// Special value for timeZoneDifferential denoting UTC.
 
 	[[nodiscard]] static std::string format(const Timestamp& timestamp, const std::string& fmt, int timeZoneDifferential = UTC);
 		/// Formats the given timestamp according to the given format.

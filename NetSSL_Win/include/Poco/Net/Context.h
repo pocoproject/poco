@@ -161,6 +161,9 @@ public:
 			///
 			///     openssl pkcs12 -export -inkey cert.key -in cert.crt -out cert.pfx
 
+	Context(const Context&) = delete;
+	Context& operator = (const Context&) = delete;
+
 	~Context() override;
 		/// Destroys the Context.
 
@@ -248,22 +251,19 @@ protected:
 	[[nodiscard]] DWORD disabledProtocols() const;
 
 private:
-	Context(const Context&);
-	Context& operator = (const Context&);
-
 	Usage                      _usage;
 	Context::VerificationMode  _mode;
 	int                        _options;
-	int                        _disabledProtocols;
-	int                        _protocolsBelowMinimum;
-	bool                       _extendedCertificateVerification;
+	int                        _disabledProtocols = 0;
+	int                        _protocolsBelowMinimum = 0;
+	bool                       _extendedCertificateVerification = true;
 	std::string                _certInfoOrPath;
 	std::string                _certStoreName;
-	HCERTSTORE                 _hMemCertStore;
-	HCERTSTORE                 _hCollectionCertStore;
-	HCERTSTORE                 _hRootCertStore;
-	HCERTSTORE                 _hCertStore;
-	PCCERT_CONTEXT             _pCert;
+	HCERTSTORE                 _hMemCertStore = nullptr;
+	HCERTSTORE                 _hCollectionCertStore = nullptr;
+	HCERTSTORE                 _hRootCertStore = nullptr;
+	HCERTSTORE                 _hCertStore = nullptr;
+	PCCERT_CONTEXT             _pCert = nullptr;
 	CredHandle                 _hCreds;
 	SecurityFunctionTableW&    _securityFunctions;
 	mutable Poco::FastMutex    _mutex;

@@ -39,6 +39,8 @@ class Foundation_API DataURIStreamIOS: public virtual std::ios
 {
 public:
 	explicit DataURIStreamIOS(const URI& uri);
+	DataURIStreamIOS(const DataURIStreamIOS&) = delete;
+	DataURIStreamIOS& operator = (const DataURIStreamIOS&) = delete;
 	~DataURIStreamIOS() override;
 	[[nodiscard]] std::streambuf* rdbuf();
 
@@ -46,8 +48,6 @@ protected:
 	std::streambuf* _buf;
 
 private:
-	DataURIStreamIOS(const DataURIStreamIOS&);
-	DataURIStreamIOS& operator = (const DataURIStreamIOS&);
 	std::string _data;
 	std::unique_ptr<MemoryInputStream> _memoryStream;
 	std::unique_ptr<Base64Decoder> _base64Decoder;
@@ -65,12 +65,11 @@ public:
 		/// Creates a DataURIStream for the given data URI,
 		/// ready for reading data.
 		/// Throws a DataFormatException exception if the data is incorrect format.
+
+	DataURIStream(const DataURIStream&) = delete;
+	DataURIStream& operator = (const DataURIStream&) = delete;
 	~DataURIStream() override;
 		/// Destroys the DataURIStream.
-
-private:
-	DataURIStream(const DataURIStream&);
-	DataURIStream& operator = (const DataURIStream&);
 };
 
 

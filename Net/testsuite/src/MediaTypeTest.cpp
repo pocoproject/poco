@@ -22,9 +22,7 @@ MediaTypeTest::MediaTypeTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-MediaTypeTest::~MediaTypeTest()
-{
-}
+MediaTypeTest::~MediaTypeTest() = default;
 
 
 void MediaTypeTest::testParse()

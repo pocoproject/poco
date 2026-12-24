@@ -66,6 +66,9 @@ public:
 		/// If flattenDirs is set to true, the directory structure of the zip file is not recreated.
 		/// Instead, all files are extracted into one single directory.
 
+	Decompress(const Decompress&) = delete;
+	Decompress& operator = (const Decompress&) = delete;
+
 	~Decompress() override;
 		/// Destroys the Decompress.
 
@@ -88,9 +91,6 @@ public:
 		/// Returns how symbolic link entries are extracted.
 
 private:
-	Decompress(const Decompress&);
-	Decompress& operator=(const Decompress&);
-
 	void onOk(const void*, std::pair<const ZipLocalFileHeader, const Poco::Path>& val);
 
 	[[nodiscard]] bool createsSymbolicLinks() const;
@@ -140,7 +140,7 @@ private:
 	bool          _flattenDirs;
 	bool          _keepIncompleteFiles;
 	ZipMapping    _mapping;
-	SymbolicLinkMode _symbolicLinkMode;
+	SymbolicLinkMode _symbolicLinkMode = SymbolicLinkMode::AS_FILE;
 	// Maintained only if createsSymbolicLinks().
 	std::optional<Poco::UInt64> _archiveStart;   // position of the stream when decompressAllFiles() starts
 	std::vector<LocalEntry> _localEntries;       // every local entry, in stream order

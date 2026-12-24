@@ -66,9 +66,7 @@ bool RawSocketTest::rawSocketsAvailable()
 }
 
 
-RawSocketTest::~RawSocketTest()
-{
-}
+RawSocketTest::~RawSocketTest() = default;
 
 
 void RawSocketTest::testEchoIPv4()

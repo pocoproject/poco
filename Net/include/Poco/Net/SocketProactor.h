@@ -212,7 +212,7 @@ public:
 	void addSend(Socket sock, Buffer&& message, Callback&& onCompletion);
 		/// Adds the stream socket and the completion handler to the I/O send queue.
 
-	bool hasSocketHandlers() const;
+	[[nodiscard]] bool hasSocketHandlers() const;
 		/// Returns true if proactor had at least one I/O completion handler.
 
 	[[nodiscard]] bool has(const Socket& sock) const;
@@ -448,7 +448,7 @@ private:
 	Poco::Timespan    _requestedTimeout;
 	mutable Poco::FastMutex _timeoutMutex; // for the three above
 	PollSet           _pollSet;
-	Poco::Thread*     _pThread;
+	Poco::Thread*     _pThread = nullptr;
 
 	SubscriberMap _readHandlers;
 	SubscriberMap _writeHandlers;

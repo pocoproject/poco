@@ -91,11 +91,8 @@ std::string ZipUtil::fakeZLibInitString(ZipCommon::CompressionLevel cl)
 
 void ZipUtil::sync(std::istream& in)
 {
-	enum
-	{
-		PREFIX = 2,
-		BUFFER_SIZE = 1024
-	};
+	constexpr int PREFIX = 2;
+	constexpr int BUFFER_SIZE = 1024;
 	char temp[BUFFER_SIZE];
 	in.read(temp, PREFIX);
 	std::size_t tempPos = PREFIX;

@@ -98,9 +98,7 @@ HTTPSClientSession::HTTPSClientSession(const std::string& host, Poco::UInt16 por
 }
 
 
-HTTPSClientSession::~HTTPSClientSession()
-{
-}
+HTTPSClientSession::~HTTPSClientSession() = default;
 
 
 bool HTTPSClientSession::secure() const

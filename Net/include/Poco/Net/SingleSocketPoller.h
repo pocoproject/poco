@@ -50,10 +50,8 @@ public:
 		_socket.setBlocking(false);
 	}
 
-	~SingleSocketPoller()
+	~SingleSocketPoller() = default;
 		/// Destroys SingleSocketPoller
-	{
-	}
 
 	[[nodiscard]] Poco::UInt16 port() const
 		/// Returns the port the socket is

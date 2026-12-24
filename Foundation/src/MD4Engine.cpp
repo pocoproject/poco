@@ -150,18 +150,18 @@ const DigestEngine::Digest& MD4Engine::digest()
 
 
 /* Constants for MD4Transform routine. */
-#define S11 3
-#define S12 7
-#define S13 11
-#define S14 19
-#define S21 3
-#define S22 5
-#define S23 9
-#define S24 13
-#define S31 3
-#define S32 9
-#define S33 11
-#define S34 15
+constexpr int S11 = 3;
+constexpr int S12 = 7;
+constexpr int S13 = 11;
+constexpr int S14 = 19;
+constexpr int S21 = 3;
+constexpr int S22 = 5;
+constexpr int S23 = 9;
+constexpr int S24 = 13;
+constexpr int S31 = 3;
+constexpr int S32 = 9;
+constexpr int S33 = 11;
+constexpr int S34 = 15;
 
 
 /* F, G and H are basic MD4 functions. */

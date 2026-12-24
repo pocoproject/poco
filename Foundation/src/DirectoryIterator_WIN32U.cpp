@@ -22,7 +22,7 @@
 namespace Poco {
 
 
-DirectoryIteratorImpl::DirectoryIteratorImpl(const std::string& path): _fh(INVALID_HANDLE_VALUE), _rc(1)
+DirectoryIteratorImpl::DirectoryIteratorImpl(const std::string& path)
 {
 	Path p(path);
 	p.makeDirectory();

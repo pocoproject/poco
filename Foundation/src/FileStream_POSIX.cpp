@@ -27,9 +27,7 @@ namespace Poco {
 
 
 FileStreamBuf::FileStreamBuf():
-	BufferedBidirectionalStreamBuf(BUFFER_SIZE, std::ios::in | std::ios::out),
-	_fd(-1),
-	_pos(0)
+	BufferedBidirectionalStreamBuf(BUFFER_SIZE, std::ios::in | std::ios::out)
 {
 	setDirectTransfer(std::ios::in | std::ios::out);
 }

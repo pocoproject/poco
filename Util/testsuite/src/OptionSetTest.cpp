@@ -25,9 +25,7 @@ OptionSetTest::OptionSetTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-OptionSetTest::~OptionSetTest()
-{
-}
+OptionSetTest::~OptionSetTest() = default;
 
 
 void OptionSetTest::testOptionSet()

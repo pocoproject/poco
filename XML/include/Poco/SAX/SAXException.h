@@ -133,8 +133,6 @@ protected:
 	static std::string buildMessage(const std::string& msg, const XMLString& publicId, const XMLString& systemId, int lineNumber, int columnNumber);
 
 private:
-	SAXParseException();
-
 	XMLString _publicId;
 	XMLString _systemId;
 	int       _lineNumber;

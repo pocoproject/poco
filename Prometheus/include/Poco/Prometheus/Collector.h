@@ -63,6 +63,12 @@ class Prometheus_API Collector
 	/// with it is destroyed or used in another thread.
 {
 public:
+	Collector() = delete;
+	Collector(const Collector&) = delete;
+	Collector(Collector&&) = delete;
+	Collector& operator = (const Collector&) = delete;
+	Collector& operator = (Collector&&) = delete;
+
 	[[nodiscard]] const std::string& name() const;
 		/// Returns the metric's name.
 
@@ -97,12 +103,6 @@ protected:
 private:
 	const std::string _name;
 	std::atomic<Registry*> _pRegistry{nullptr};
-
-	Collector() = delete;
-	Collector(const Collector&) = delete;
-	Collector(Collector&&) = delete;
-	Collector& operator = (const Collector&) = delete;
-	Collector& operator = (Collector&&) = delete;
 
 	friend class Registry;
 };

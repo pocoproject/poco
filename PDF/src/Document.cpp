@@ -60,17 +60,13 @@ Document::Document(const std::string fileName,
 				   Page::Size pageSize,
 				   Page::Orientation orientation) :
 	_pdf(HPDF_New(HPDF_Error_Handler, nullptr)),
-	_fileName(fileName),
-	_pRawData(nullptr),
-	_size(0)
+	_fileName(fileName)
 {
 	init(pageCount, pageSize, orientation);
 }
 
 Document::Document(Poco::UInt32 pageCount, Page::Size pageSize, Page::Orientation orientation) :
-	_pdf(HPDF_New(HPDF_Error_Handler, nullptr)),
-	_pRawData(nullptr),
-	_size(0)
+	_pdf(HPDF_New(HPDF_Error_Handler, nullptr))
 {
 	init(pageCount, pageSize, orientation);
 }

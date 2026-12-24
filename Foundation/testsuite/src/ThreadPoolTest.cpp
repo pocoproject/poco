@@ -28,9 +28,7 @@ ThreadPoolTest::ThreadPoolTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ThreadPoolTest::~ThreadPoolTest()
-{
-}
+ThreadPoolTest::~ThreadPoolTest() = default;
 
 
 void ThreadPoolTest::testThreadPool()
@@ -131,9 +129,7 @@ class Worker : public Poco::Runnable
 {
 	static bool _shutDown;
 public:
-	Worker()
-	{
-	}
+	Worker() = default;
 	void run() override
 	{
 		while (!_shutDown)

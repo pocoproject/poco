@@ -64,9 +64,7 @@ LoggingConfiguratorTest::LoggingConfiguratorTest(const std::string& name): CppUn
 }
 
 
-LoggingConfiguratorTest::~LoggingConfiguratorTest()
-{
-}
+LoggingConfiguratorTest::~LoggingConfiguratorTest() = default;
 
 
 #if !defined(POCO_NO_FILECHANNEL) && !defined(POCO_NO_SPLITTERCHANNEL)

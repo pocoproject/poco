@@ -22,9 +22,7 @@ NamespaceSupportTest::NamespaceSupportTest(const std::string& name): CppUnit::Te
 }
 
 
-NamespaceSupportTest::~NamespaceSupportTest()
-{
-}
+NamespaceSupportTest::~NamespaceSupportTest() = default;
 
 
 void NamespaceSupportTest::testNamespaceSupport()

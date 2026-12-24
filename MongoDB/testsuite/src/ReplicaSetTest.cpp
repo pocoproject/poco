@@ -62,9 +62,7 @@ ReplicaSetTest::ReplicaSetTest(const std::string& name):
 }
 
 
-ReplicaSetTest::~ReplicaSetTest()
-{
-}
+ReplicaSetTest::~ReplicaSetTest() = default;
 
 
 void ReplicaSetTest::setUp()
@@ -3410,7 +3408,7 @@ void ReplicaSetTest::testLazyDiscoveryObserverThrows()
 
 	try
 	{
-		rs.getPrimaryConnection();
+		static_cast<void>(rs.getPrimaryConnection());
 		fail("the exception of the observer must propagate"s);
 	}
 	catch (const Poco::RuntimeException&)
@@ -3906,7 +3904,7 @@ void ReplicaSetTest::testFailedConnectionReportedByRefresh()
 	server.stopListening();
 	try
 	{
-		rs.getPrimaryConnection();
+		static_cast<void>(rs.getPrimaryConnection());
 		fail("a connection to a closed port must throw"s);
 	}
 	catch (const Poco::Net::NetException&)
@@ -3934,7 +3932,7 @@ void ReplicaSetTest::testFailedConnectionWithoutChange()
 	rs.setSocketFactory(&refusingFactory);
 	try
 	{
-		rs.getPrimaryConnection();
+		static_cast<void>(rs.getPrimaryConnection());
 		fail("the exception of the socket factory must propagate"s);
 	}
 	catch (const ConnectionRefusedException&)

@@ -447,9 +447,7 @@ SecureStreamSocketTest::SecureStreamSocketTest(const std::string& name): CppUnit
 }
 
 
-SecureStreamSocketTest::~SecureStreamSocketTest()
-{
-}
+SecureStreamSocketTest::~SecureStreamSocketTest() = default;
 
 
 void SecureStreamSocketTest::testSendReceive()
@@ -639,7 +637,7 @@ void SecureStreamSocketTest::testMoveConversion()
 	const StreamSocket taken(std::move(stream));
 	try
 	{
-		SecureStreamSocket::attach(stream); // NOLINT(bugprone-use-after-move)
+		static_cast<void>(SecureStreamSocket::attach(stream)); // NOLINT(bugprone-use-after-move)
 		fail("must throw");
 	}
 	catch (Poco::Net::InvalidSocketException&)

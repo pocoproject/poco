@@ -28,9 +28,7 @@ HTTPRequestTest::HTTPRequestTest(const std::string& name): CppUnit::TestCase(nam
 }
 
 
-HTTPRequestTest::~HTTPRequestTest()
-{
-}
+HTTPRequestTest::~HTTPRequestTest() = default;
 
 
 void HTTPRequestTest::testWrite1()

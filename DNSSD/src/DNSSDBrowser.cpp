@@ -20,14 +20,10 @@
 namespace Poco::DNSSD {
 
 
-DNSSDBrowser::DNSSDBrowser()
-{
-}
+DNSSDBrowser::DNSSDBrowser() = default;
 
 
-DNSSDBrowser::~DNSSDBrowser()
-{
-}
+DNSSDBrowser::~DNSSDBrowser() = default;
 
 
 } // namespace Poco::DNSSD

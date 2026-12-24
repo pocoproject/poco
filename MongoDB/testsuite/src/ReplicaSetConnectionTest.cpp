@@ -524,9 +524,7 @@ ReplicaSetConnectionTest::ReplicaSetConnectionTest(const std::string& name):
 }
 
 
-ReplicaSetConnectionTest::~ReplicaSetConnectionTest()
-{
-}
+ReplicaSetConnectionTest::~ReplicaSetConnectionTest() = default;
 
 
 void ReplicaSetConnectionTest::setUp()
@@ -2356,7 +2354,7 @@ void ReplicaSetConnectionTest::testCustomSocketFactoryFailure()
 	ReplicaSet replicaSet(makeConfig({&server}));
 	replicaSet.setSocketFactory(&factory);
 
-	expectThrows<Poco::IOException>([&]() { replicaSet.getPrimaryConnection(); },
+	expectThrows<Poco::IOException>([&]() { static_cast<void>(replicaSet.getPrimaryConnection()); },
 		"the factory exception must propagate"s);
 	assertEqual(1, factory.calls);
 	assertTrue(factory.secureRequested);

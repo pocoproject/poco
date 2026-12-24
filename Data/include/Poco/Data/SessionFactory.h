@@ -81,7 +81,7 @@ private:
 
 	struct SessionInfo
 	{
-		int cnt;
+		int cnt = 1;
 		Poco::SharedPtr<Connector> ptrSI;
 		explicit SessionInfo(Connector* pSI);
 	};

@@ -29,10 +29,6 @@ const std::string Listener::CORS_ALLOWED_HEADERS("Accept, Content-Type");
 Listener::Listener(const std::string& endPoint, Protocol proto):
 	Poco::RemotingNG::Listener(endPoint),
 	_secure(proto == PROTO_HTTPS),
-	_logServiceExceptions(false),
-	_enableChunkedTransferEncoding(false),
-	_enableCompression(true),
-	_enableCORS(false),
 	_corsAllowedHeaders(CORS_ALLOWED_HEADERS)
 {
 }
@@ -41,10 +37,6 @@ Listener::Listener(const std::string& endPoint, Protocol proto):
 Listener::Listener(const std::string& endPoint, Poco::Net::HTTPServerParams::Ptr pParams):
 	Poco::RemotingNG::Listener(endPoint),
 	_secure(false),
-	_logServiceExceptions(false),
-	_enableChunkedTransferEncoding(false),
-	_enableCompression(true),
-	_enableCORS(false),
 	_corsAllowedHeaders(CORS_ALLOWED_HEADERS)
 {
 	Poco::Net::SocketAddress addr(endPoint);
@@ -56,10 +48,6 @@ Listener::Listener(const std::string& endPoint, Poco::Net::HTTPServerParams::Ptr
 Listener::Listener(const std::string& endPoint, const Poco::Net::ServerSocket& socket, Poco::Net::HTTPServerParams::Ptr pParams):
 	Poco::RemotingNG::Listener(endPoint),
 	_secure(socket.secure()),
-	_logServiceExceptions(false),
-	_enableChunkedTransferEncoding(false),
-	_enableCompression(true),
-	_enableCORS(false),
 	_corsAllowedHeaders(CORS_ALLOWED_HEADERS)
 {
 	_pHTTPServer = new Poco::Net::HTTPServer(new RESTRequestHandlerFactory(*this), socket, pParams);

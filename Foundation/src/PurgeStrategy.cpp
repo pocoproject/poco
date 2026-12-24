@@ -31,14 +31,10 @@ namespace Poco {
 //
 
 
-PurgeStrategy::PurgeStrategy()
-{
-}
+PurgeStrategy::PurgeStrategy() = default;
 
 
-PurgeStrategy::~PurgeStrategy()
-{
-}
+PurgeStrategy::~PurgeStrategy() = default;
 
 
 void listArchivedFiles(const std::string& path, std::vector<File>& files)
@@ -73,14 +69,10 @@ void PurgeStrategy::list(const std::string& path, std::vector<File>& files)
 // 
 
 
-NullPurgeStrategy::NullPurgeStrategy()
-{
-}
+NullPurgeStrategy::NullPurgeStrategy() = default;
 
 
-NullPurgeStrategy::~NullPurgeStrategy()
-{
-}
+NullPurgeStrategy::~NullPurgeStrategy() = default;
 
 
 void NullPurgeStrategy::purge(const std::string& path)
@@ -98,9 +90,7 @@ PurgeByAgeStrategy::PurgeByAgeStrategy(const Timespan& age): _age(age)
 }
 
 
-PurgeByAgeStrategy::~PurgeByAgeStrategy()
-{
-}
+PurgeByAgeStrategy::~PurgeByAgeStrategy() = default;
 
 
 void PurgeByAgeStrategy::purge(const std::string& path)
@@ -141,9 +131,7 @@ PurgeByCountStrategy::PurgeByCountStrategy(std::size_t count): _count(count)
 }
 
 
-PurgeByCountStrategy::~PurgeByCountStrategy()
-{
-}
+PurgeByCountStrategy::~PurgeByCountStrategy() = default;
 
 
 void PurgeByCountStrategy::purge(const std::string& path)

@@ -29,9 +29,7 @@ XMLStreamParserTest::XMLStreamParserTest(const std::string& name):
 }
 
 
-XMLStreamParserTest::~XMLStreamParserTest()
-{
-}
+XMLStreamParserTest::~XMLStreamParserTest() = default;
 
 
 void XMLStreamParserTest::testParser()

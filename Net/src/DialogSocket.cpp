@@ -36,49 +36,34 @@ void checkLineContent(const std::string& s)
 } // namespace
 
 
-DialogSocket::DialogSocket():
-	_pBuffer(nullptr),
-	_pNext(nullptr),
-	_pEnd(nullptr)
+DialogSocket::DialogSocket()
 {
 	allocBuffer();
 }
 
 
 DialogSocket::DialogSocket(const SocketAddress& address):
-	StreamSocket(address),
-	_pBuffer(nullptr),
-	_pNext(nullptr),
-	_pEnd(nullptr)
+	StreamSocket(address)
 {
 	allocBuffer();
 }
 
 
 DialogSocket::DialogSocket(const Socket& socket):
-	StreamSocket(socket),
-	_pBuffer(nullptr),
-	_pNext(nullptr),
-	_pEnd(nullptr)
+	StreamSocket(socket)
 {
 	allocBuffer();
 }
 
 
 DialogSocket::DialogSocket(Socket&& socket):
-	StreamSocket(std::move(socket)),
-	_pBuffer(nullptr),
-	_pNext(nullptr),
-	_pEnd(nullptr)
+	StreamSocket(std::move(socket))
 {
 }
 
 
 DialogSocket::DialogSocket(const DialogSocket& socket):
-	StreamSocket(socket),
-	_pBuffer(nullptr),
-	_pNext(nullptr),
-	_pEnd(nullptr)
+	StreamSocket(socket)
 {
 	allocBuffer();
 }

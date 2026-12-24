@@ -177,7 +177,7 @@ private:
 	static const std::string TIME_EXCEEDED_CODE[TIME_EXCEEDED_LENGTH];
 	static const std::string PARAMETER_PROBLEM_CODE[PARAMETER_PROBLEM_LENGTH];
 
-	Poco::UInt16 _seq;
+	Poco::UInt16 _seq = 0;
 };
 
 

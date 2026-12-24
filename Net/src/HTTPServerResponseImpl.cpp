@@ -51,9 +51,7 @@ namespace Poco::Net {
 
 
 HTTPServerResponseImpl::HTTPServerResponseImpl(HTTPSession& session):
-	_session(session),
-	_pRequest(nullptr),
-	_pStream(nullptr)
+	_session(session)
 {
 }
 

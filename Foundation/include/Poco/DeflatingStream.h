@@ -93,17 +93,14 @@ protected:
 	int sync() override;
 
 private:
-	enum
-	{
-		STREAM_BUFFER_SIZE  = 1024,
-		DEFLATE_BUFFER_SIZE = 32768
-	};
+	static constexpr int STREAM_BUFFER_SIZE  = 1024;
+	static constexpr int DEFLATE_BUFFER_SIZE = 32768;
 
 	std::istream*	_pIstr;
 	std::ostream*	_pOstr;
 	char*			_buffer;
 	z_stream_s*		_pZstr;
-	bool			_eof;
+	bool			_eof = false;
 };
 
 

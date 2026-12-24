@@ -43,10 +43,7 @@ class Foundation_API TextEncoding
 public:
 	using Ptr = SharedPtr<TextEncoding>;
 
-	enum
-	{
-		MAX_SEQUENCE_LENGTH = 4 /// The maximum character byte sequence length supported.
-	};
+	static constexpr int MAX_SEQUENCE_LENGTH = 4; /// The maximum character byte sequence length supported.
 
 	using CharacterMap = int[256];
 		/// The map[b] member gives information about byte sequences

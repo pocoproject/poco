@@ -40,7 +40,7 @@ const std::map<int, std::string> EVPPKey::KNOWN_TYPES =
 	};
 
 
-EVPPKey::EVPPKey(const std::string& ecCurveName) : _pEVPPKey(nullptr)
+EVPPKey::EVPPKey(const std::string& ecCurveName)
 {
 	newECKey(ecCurveName.c_str());
 	poco_check_ptr(_pEVPPKey);
@@ -48,7 +48,7 @@ EVPPKey::EVPPKey(const std::string& ecCurveName) : _pEVPPKey(nullptr)
 }
 
 
-EVPPKey::EVPPKey(const char* ecCurveName) : _pEVPPKey(nullptr)
+EVPPKey::EVPPKey(const char* ecCurveName)
 {
 	newECKey(ecCurveName);
 	poco_check_ptr(_pEVPPKey);
@@ -168,7 +168,7 @@ void EVPPKey::setKeyFromParameters(OSSL_PARAM* parameters)
 }
 
 
-EVPPKey::EVPPKey(const std::vector<unsigned char>* public_key, const std::vector<unsigned char>* private_key, unsigned long exponent, int type) : _pEVPPKey(nullptr)
+EVPPKey::EVPPKey(const std::vector<unsigned char>* public_key, const std::vector<unsigned char>* private_key, unsigned long exponent, int type)
 {
 	if ((EVP_PKEY_RSA != type) || (RSA_F4 != exponent))
 	{
@@ -192,7 +192,7 @@ EVPPKey::EVPPKey(const std::vector<unsigned char>* public_key, const std::vector
 #endif
 
 
-EVPPKey::EVPPKey(int type, int param) : _pEVPPKey(nullptr)
+EVPPKey::EVPPKey(int type, int param)
 {
 	EVP_PKEY_CTX* pCtx = EVP_PKEY_CTX_new_id(type, nullptr);
 	if (nullptr == pCtx)
@@ -256,7 +256,7 @@ EVPPKey::EVPPKey(int type, int param) : _pEVPPKey(nullptr)
 }
 
 
-EVPPKey::EVPPKey(EVP_PKEY* pEVPPKey) : _pEVPPKey(nullptr)
+EVPPKey::EVPPKey(EVP_PKEY* pEVPPKey)
 {
 	duplicate(pEVPPKey, &_pEVPPKey);
 	poco_check_ptr(_pEVPPKey);
@@ -264,7 +264,7 @@ EVPPKey::EVPPKey(EVP_PKEY* pEVPPKey) : _pEVPPKey(nullptr)
 }
 
 
-EVPPKey::EVPPKey(const std::string& publicKeyFile, const std::string& privateKeyFile, const std::string& privateKeyPassphrase) : _pEVPPKey(nullptr)
+EVPPKey::EVPPKey(const std::string& publicKeyFile, const std::string& privateKeyFile, const std::string& privateKeyPassphrase)
 {
 	if (loadKey(&_pEVPPKey, PEM_read_bio_PrivateKey, static_cast<EVP_PKEY_get_Key_fn>(nullptr), privateKeyFile, privateKeyPassphrase))
 	{
@@ -282,7 +282,7 @@ EVPPKey::EVPPKey(const std::string& publicKeyFile, const std::string& privateKey
 }
 
 
-EVPPKey::EVPPKey(std::istream* pPublicKeyStream, std::istream* pPrivateKeyStream, const std::string& privateKeyPassphrase) : _pEVPPKey(nullptr)
+EVPPKey::EVPPKey(std::istream* pPublicKeyStream, std::istream* pPrivateKeyStream, const std::string& privateKeyPassphrase)
 {
 	if (loadKey(&_pEVPPKey, PEM_read_bio_PrivateKey, (EVP_PKEY_get_Key_fn) nullptr, pPrivateKeyStream, privateKeyPassphrase))
 	{

@@ -31,9 +31,7 @@ NDCTest::NDCTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-NDCTest::~NDCTest()
-{
-}
+NDCTest::~NDCTest() = default;
 
 
 void NDCTest::testNDC()

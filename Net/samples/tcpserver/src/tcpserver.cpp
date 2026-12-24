@@ -69,7 +69,7 @@ namespace
 		}
 	};
 
-	typedef TCPServerConnectionFactoryImpl<ClientConnection> TCPFactory;
+	using TCPFactory = TCPServerConnectionFactoryImpl<ClientConnection>;
 #if defined(POCO_OS_FAMILY_WINDOWS)
 	NamedEvent terminator(ProcessImpl::terminationEventName(Process::id()));
 #else

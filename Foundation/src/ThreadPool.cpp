@@ -47,9 +47,9 @@ private:
 		/// the thread to the idle state and rethrows the exception.
 		/// Must be called with _mutex locked.
 
-	volatile bool        _idle;
-	volatile std::time_t _idleTime;
-	Runnable*            _pTarget;
+	volatile bool        _idle = true;
+	volatile std::time_t _idleTime = 0;
+	Runnable*            _pTarget = nullptr;
 	std::string          _name;
 	Thread               _thread;
 	Event                _targetReady;
@@ -60,9 +60,6 @@ private:
 
 
 PooledThread::PooledThread(const std::string& name, int stackSize):
-	_idle(true),
-	_idleTime(0),
-	_pTarget(nullptr),
 	_name(name),
 	_thread(name),
 	_targetCompleted(Event::EVENT_MANUALRESET)
@@ -73,9 +70,7 @@ PooledThread::PooledThread(const std::string& name, int stackSize):
 }
 
 
-PooledThread::~PooledThread()
-{
-}
+PooledThread::~PooledThread() = default;
 
 
 void PooledThread::start()
@@ -245,8 +240,6 @@ ThreadPool::ThreadPool(int minCapacity,
 	_minCapacity(minCapacity),
 	_maxCapacity(maxCapacity),
 	_idleTime(idleTime),
-	_serial(0),
-	_age(0),
 	_stackSize(stackSize)
 {
 	poco_assert (minCapacity >= 1 && maxCapacity >= minCapacity && idleTime > 0);
@@ -269,8 +262,6 @@ ThreadPool::ThreadPool(const std::string& name,
 	_minCapacity(minCapacity),
 	_maxCapacity(maxCapacity),
 	_idleTime(idleTime),
-	_serial(0),
-	_age(0),
 	_stackSize(stackSize)
 {
 	poco_assert (minCapacity >= 1 && maxCapacity >= minCapacity && idleTime > 0);

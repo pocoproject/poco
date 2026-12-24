@@ -30,9 +30,7 @@ MemoryPoolTest::MemoryPoolTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-MemoryPoolTest::~MemoryPoolTest()
-{
-}
+MemoryPoolTest::~MemoryPoolTest() = default;
 
 
 void MemoryPoolTest::testMemoryPool()
@@ -128,45 +126,45 @@ bool fastMemPoolTestCustom(int n, const T& val)
 
 struct Custom
 {
-	Custom(): i(42), s("abc") {}
-	virtual ~Custom() {}
+	Custom(): s("abc") {}
+	virtual ~Custom() = default;
 	bool operator ==(const Custom& other) const
 	{
 		return i == other.i && s == other.s;
 	}
-	int i;
+	int i = 42;
 	std::string s;
 };
 
 struct CustomChild1: virtual public Custom
 {
-	CustomChild1(): j(0) {}
+	CustomChild1() = default;
 	bool operator ==(const CustomChild1& other) const
 	{
 		return i == other.i && s == other.s && j == other.j;
 	}
-	int j;
+	int j = 0;
 };
 
 struct CustomChild2: virtual public Custom
 {
-	CustomChild2(): k(0) {}
+	CustomChild2() = default;
 	bool operator ==(const CustomChild2& other) const
 	{
 		return i == other.i && s == other.s && k == other.k;
 	}
-	int k;
+	int k = 0;
 };
 
 struct CustomGrandChild: public CustomChild1, CustomChild2
 {
-	CustomGrandChild(): l(0) {}
+	CustomGrandChild() = default;
 	bool operator ==(const CustomGrandChild& other) const
 	{
 		return i == other.i && s == other.s &&
 				j == other.j && k == other.k && l == other.l;
 	}
-	int l;
+	int l = 0;
 };
 
 constexpr int THREAD_COUNT = 4;

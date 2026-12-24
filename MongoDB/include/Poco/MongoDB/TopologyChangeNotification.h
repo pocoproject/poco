@@ -49,10 +49,10 @@ public:
 	explicit TopologyChangeNotification(const Dynamic::Struct<std::string>& data);
 		/// Creates a TopologyChangeNotification with the given data.
 
-	const Dynamic::Struct<std::string>& data() const;
+	[[nodiscard]] const Dynamic::Struct<std::string>& data() const;
 		/// Returns the topology change data.
 
-	std::string name() const override;
+	[[nodiscard]] std::string name() const override;
 		/// Returns the notification name.
 
 private:

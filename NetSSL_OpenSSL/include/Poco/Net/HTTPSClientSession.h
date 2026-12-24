@@ -73,10 +73,7 @@ class NetSSL_API HTTPSClientSession: public HTTPClientSession
 	/// set with setResolvedAddress().
 {
 public:
-	enum
-	{
-		HTTPS_PORT = 443
-	};
+	static constexpr int HTTPS_PORT = 443;
 
 	HTTPSClientSession();
 		/// Creates an unconnected HTTPSClientSession.
@@ -128,6 +125,9 @@ public:
 		/// enabled for the Context, and is dropped when the peer host
 		/// name changes. It is reused if the server agrees.
 
+	HTTPSClientSession(const HTTPSClientSession&) = delete;
+	HTTPSClientSession& operator = (const HTTPSClientSession&) = delete;
+
 	~HTTPSClientSession() override;
 		/// Destroys the HTTPSClientSession and closes
 		/// the underlying socket.
@@ -175,9 +175,6 @@ private:
 
 	void initProxySessionFactory(Context::Ptr pContext);
 		/// Registers the "https" protocol with _proxySessionFactory using given context.
-
-	HTTPSClientSession(const HTTPSClientSession&) = delete;
-	HTTPSClientSession& operator = (const HTTPSClientSession&) = delete;
 
 	Context::Ptr _pContext;
 	Session::Ptr _pSession;

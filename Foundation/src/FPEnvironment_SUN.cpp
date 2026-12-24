@@ -27,11 +27,7 @@ FPEnvironmentImpl::FPEnvironmentImpl()
 }
 
 
-FPEnvironmentImpl::FPEnvironmentImpl(const FPEnvironmentImpl& env)
-{
-	_rnd = env._rnd;
-	_exc = env._exc;
-}
+FPEnvironmentImpl::FPEnvironmentImpl(const FPEnvironmentImpl& env) = default;
 
 
 FPEnvironmentImpl::~FPEnvironmentImpl()
@@ -41,12 +37,7 @@ FPEnvironmentImpl::~FPEnvironmentImpl()
 }
 
 
-FPEnvironmentImpl& FPEnvironmentImpl::operator = (const FPEnvironmentImpl& env)
-{
-	_rnd = env._rnd;
-	_exc = env._exc;
-	return *this;
-}
+FPEnvironmentImpl& FPEnvironmentImpl::operator = (const FPEnvironmentImpl& env) = default;
 
 
 bool FPEnvironmentImpl::isInfiniteImpl(float value)

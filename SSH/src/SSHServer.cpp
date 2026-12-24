@@ -35,8 +35,7 @@
 #endif
 
 
-namespace Poco {
-namespace SSH {
+namespace Poco::SSH {
 
 
 namespace {
@@ -95,7 +94,6 @@ void discardSession(ssh_session session, SSHSession* pSession, ssh_socket_t wake
 SSHServer::SSHServer(const SSHServerConfig& config, SessionFactory factory):
 	_config(config),
 	_sessionFactory(std::move(factory)),
-	_sshBind(nullptr),
 	_listenFd(SSH_INVALID_FD),
 	_acceptAdapter(*this, &SSHServer::acceptLoop),
 	_threadPool(1, config.maxConnections),
@@ -380,4 +378,4 @@ void SSHServer::acceptLoop()
 }
 
 
-} } // namespace Poco::SSH
+} // namespace Poco::SSH

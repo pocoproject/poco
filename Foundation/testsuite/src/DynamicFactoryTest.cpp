@@ -25,13 +25,9 @@ namespace
 	class Base
 	{
 	public:
-		Base()
-		{
-		}
+		Base() = default;
 
-		virtual ~Base()
-		{
-		}
+		virtual ~Base() = default;
 	};
 
 	class A: public Base
@@ -72,9 +68,7 @@ DynamicFactoryTest::DynamicFactoryTest(const std::string& name): CppUnit::TestCa
 }
 
 
-DynamicFactoryTest::~DynamicFactoryTest()
-{
-}
+DynamicFactoryTest::~DynamicFactoryTest() = default;
 
 
 void DynamicFactoryTest::testInstantiatorInClass()

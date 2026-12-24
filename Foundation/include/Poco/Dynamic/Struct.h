@@ -199,10 +199,8 @@ public:
 		/// container compares string keys with std::string_view, so that a lookup by
 		/// std::string_view or const char* creates no std::string.
 
-	Struct(): _data()
+	Struct() = default;
 		/// Creates an empty Struct
-	{
-	}
 
 	explicit Struct(const Data& val): _data(val)
 		/// Creates the Struct from the given value.

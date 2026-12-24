@@ -40,9 +40,7 @@ IPAddressTest::IPAddressTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-IPAddressTest::~IPAddressTest()
-{
-}
+IPAddressTest::~IPAddressTest() = default;
 
 
 void IPAddressTest::testStringConv()

@@ -30,9 +30,7 @@
 namespace Poco {
 
 
-FileImpl::FileImpl()
-{
-}
+FileImpl::FileImpl() = default;
 
 
 FileImpl::FileImpl(const std::string& path): _path(path)
@@ -43,9 +41,7 @@ FileImpl::FileImpl(const std::string& path): _path(path)
 }
 
 
-FileImpl::~FileImpl()
-{
-}
+FileImpl::~FileImpl() = default;
 
 
 void FileImpl::swapImpl(FileImpl& file)

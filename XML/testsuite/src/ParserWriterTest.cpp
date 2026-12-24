@@ -89,9 +89,7 @@ ParserWriterTest::ParserWriterTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-ParserWriterTest::~ParserWriterTest()
-{
-}
+ParserWriterTest::~ParserWriterTest() = default;
 
 
 void ParserWriterTest::testParseWriteXHTML()

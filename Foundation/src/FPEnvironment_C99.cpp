@@ -24,10 +24,7 @@ FPEnvironmentImpl::FPEnvironmentImpl()
 }
 
 
-FPEnvironmentImpl::FPEnvironmentImpl(const FPEnvironmentImpl& env)
-{
-	_env = env._env;
-}
+FPEnvironmentImpl::FPEnvironmentImpl(const FPEnvironmentImpl& env) = default;
 
 
 FPEnvironmentImpl::~FPEnvironmentImpl()
@@ -36,11 +33,7 @@ FPEnvironmentImpl::~FPEnvironmentImpl()
 }
 
 
-FPEnvironmentImpl& FPEnvironmentImpl::operator = (const FPEnvironmentImpl& env)
-{
-	_env = env._env;
-	return *this;
-}
+FPEnvironmentImpl& FPEnvironmentImpl::operator = (const FPEnvironmentImpl& env) = default;
 
 
 void FPEnvironmentImpl::keepCurrentImpl()

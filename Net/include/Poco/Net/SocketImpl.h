@@ -68,6 +68,9 @@ public:
 		SELECT_ERROR = 4
 	};
 
+	SocketImpl(const SocketImpl&) = delete;
+	SocketImpl& operator = (const SocketImpl&) = delete;
+
 	[[nodiscard]] virtual SocketImpl* acceptConnection(SocketAddress& clientAddr);
 		/// Get the next completed connection from the
 		/// socket's completed connection queue.
@@ -656,9 +659,6 @@ protected:
 		/// Throws an appropriate exception for the given error code.
 
 private:
-	SocketImpl(const SocketImpl&);
-	SocketImpl& operator = (const SocketImpl&);
-
 	class ShortenedTimeout;
 
 	void throwIfCancelled() const;

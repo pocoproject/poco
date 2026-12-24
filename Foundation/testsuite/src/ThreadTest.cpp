@@ -37,9 +37,7 @@ using Poco::Event;
 class MyRunnable: public Runnable
 {
 public:
-	MyRunnable(): _ran(false)
-	{
-	}
+	MyRunnable() = default;
 
 	void run() override
 	{
@@ -86,7 +84,7 @@ public:
 	static int _staticVar;
 
 private:
-	bool _ran;
+	bool _ran = false;
 	std::string _threadName;
 #ifndef POCO_NO_THREADNAME
 	std::string _osThreadName;
@@ -258,9 +256,7 @@ ThreadTest::ThreadTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ThreadTest::~ThreadTest()
-{
-}
+ThreadTest::~ThreadTest() = default;
 
 
 void ThreadTest::testThread()

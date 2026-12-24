@@ -125,7 +125,7 @@ union Placeholder
 public:
 	struct Size
 	{
-		enum { value = SizeV };
+		static constexpr std::size_t value = SizeV;
 	};
 
 	Placeholder(const Placeholder&) = delete;
@@ -135,7 +135,7 @@ public:
 
 #ifndef POCO_NO_SOO
 
-	Placeholder(): pHolder(nullptr)
+	Placeholder()
 	{
 		setAllocation(Allocation::POCO_ANY_EMPTY);
 	}
@@ -485,9 +485,7 @@ private:
 
 #else // POCO_NO_SOO
 
-	Placeholder(): pHolder(nullptr)
-	{
-	}
+	Placeholder() = default;
 
 	~Placeholder()
 	{
@@ -607,7 +605,7 @@ private:
 
 private:
 #endif // POCO_NO_SOO
-	PlaceholderT* pHolder;
+	PlaceholderT* pHolder = nullptr;
 };
 
 

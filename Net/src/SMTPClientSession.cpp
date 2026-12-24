@@ -51,24 +51,21 @@ namespace Poco::Net {
 
 
 SMTPClientSession::SMTPClientSession(const StreamSocket& socket):
-	_socket(socket),
-	_isOpen(false)
+	_socket(socket)
 {
 }
 
 
 SMTPClientSession::SMTPClientSession(const StreamSocket& socket, const std::string& host):
 	_host(host),
-	_socket(socket),
-	_isOpen(false)
+	_socket(socket)
 {
 }
 
 
 SMTPClientSession::SMTPClientSession(const std::string& host, Poco::UInt16 port):
 	_host(host),
-	_socket(SocketAddress(host, port)),
-	_isOpen(false)
+	_socket(SocketAddress(host, port))
 {
 }
 

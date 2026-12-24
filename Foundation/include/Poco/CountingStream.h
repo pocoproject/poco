@@ -87,9 +87,9 @@ private:
 
 	std::istream* _pIstr;
 	std::ostream* _pOstr;
-	std::streamsize _chars;
-	std::streamsize _lines;
-	std::streamsize _pos;
+	std::streamsize _chars = 0;
+	std::streamsize _lines = 0;
+	std::streamsize _pos = 0;
 };
 
 

@@ -301,9 +301,9 @@ protected:
 
 private:
 	std::string _device;
-	int _baudRate;
+	int _baudRate = -1;
 	std::string _parameters;
-	FlowControl _flowControl;
+	FlowControl _flowControl = FLOW_NONE;
 	Poco::Logger& _logger;
 	Poco::Buffer<char> _buffer;
 	char* _end;

@@ -104,9 +104,9 @@ protected:
 		/// the request is actually handled.
 
 private:
-	HTTPServerRequest*  _pRequest;
-	HTTPServerResponse* _pResponse;
-	HTMLForm*           _pForm;
+	HTTPServerRequest*  _pRequest = nullptr;
+	HTTPServerResponse* _pResponse = nullptr;
+	HTMLForm*           _pForm = nullptr;
 };
 
 

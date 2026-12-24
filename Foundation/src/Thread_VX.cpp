@@ -32,9 +32,7 @@ ThreadImpl::ThreadImpl():
 }
 
 
-ThreadImpl::~ThreadImpl()
-{
-}
+ThreadImpl::~ThreadImpl() = default;
 
 
 void ThreadImpl::setNameImpl(const std::string& threadName)

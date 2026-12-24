@@ -70,9 +70,7 @@ SocketAddressTest::SocketAddressTest(const std::string& name): CppUnit::TestCase
 }
 
 
-SocketAddressTest::~SocketAddressTest()
-{
-}
+SocketAddressTest::~SocketAddressTest() = default;
 
 
 void SocketAddressTest::testSocketAddress()

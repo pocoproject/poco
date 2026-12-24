@@ -26,16 +26,14 @@ namespace Poco::XML {
 
 Element::Element(Document* pOwnerDocument, const XMLString& namespaceURI, const XMLString& localName, const XMLString& qname):
 	AbstractContainerNode(pOwnerDocument),
-	_name(pOwnerDocument->namePool().insert(qname, namespaceURI, localName)),
-	_pFirstAttr(nullptr)
+	_name(pOwnerDocument->namePool().insert(qname, namespaceURI, localName))
 {
 }
 
 
 Element::Element(Document* pOwnerDocument, const Element& element):
 	AbstractContainerNode(pOwnerDocument, element),
-	_name(pOwnerDocument->namePool().insert(element._name)),
-	_pFirstAttr(nullptr)
+	_name(pOwnerDocument->namePool().insert(element._name))
 {
 	Attr* pAttr = element._pFirstAttr;
 	while (pAttr)

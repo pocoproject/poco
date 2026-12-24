@@ -52,9 +52,7 @@ HexBinaryTest::HexBinaryTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-HexBinaryTest::~HexBinaryTest()
-{
-}
+HexBinaryTest::~HexBinaryTest() = default;
 
 
 void HexBinaryTest::testEncoder()

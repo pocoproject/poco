@@ -63,32 +63,27 @@ Connection::Connection() = default;
 
 
 Connection::Connection(const std::string& hostAndPort):
-	_address(hostAndPort),
-	_socket()
+	_address(hostAndPort)
 {
 	connect();
 }
 
 
-Connection::Connection(const std::string& uri, SocketFactory& socketFactory):
-	_address(),
-	_socket()
+Connection::Connection(const std::string& uri, SocketFactory& socketFactory)
 {
 	connect(uri, socketFactory);
 }
 
 
 Connection::Connection(const std::string& host, int port):
-	_address(host, port),
-	_socket()
+	_address(host, port)
 {
 	connect();
 }
 
 
 Connection::Connection(const Poco::Net::SocketAddress& addrs):
-	_address(addrs),
-	_socket()
+	_address(addrs)
 {
 	connect();
 }

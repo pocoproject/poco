@@ -49,6 +49,9 @@ public:
 		/// is actually honored is, however, up to the system. Windows platform
 		/// will generally ignore the hint.
 
+	SharedMemoryImpl(const SharedMemoryImpl&) = delete;
+	SharedMemoryImpl& operator = (const SharedMemoryImpl&) = delete;
+
 	[[nodiscard]] char* begin() const;
 		/// Returns the begin address of the SharedMemory segment. Will be null for illegal segments.
 
@@ -69,10 +72,6 @@ protected:
 		/// Destroys the SharedMemoryImpl.
 
 private:
-	SharedMemoryImpl();
-	SharedMemoryImpl(const SharedMemoryImpl&);
-	SharedMemoryImpl& operator = (const SharedMemoryImpl&);
-
 	std::string _name;
 	HANDLE      _memHandle;
 	HANDLE      _fileHandle;

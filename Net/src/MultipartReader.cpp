@@ -193,16 +193,12 @@ private:
 MultipartStreamBuf::MultipartStreamBuf(std::istream& istr, const std::string& boundary):
 	BufferedStreamBuf(STREAM_BUFFER_SIZE, std::ios::in),
 	_istr(istr),
-	_boundary(boundary),
-	_lastPart(false),
-	_boundaryFound(false)
+	_boundary(boundary)
 {
 }
 
 
-MultipartStreamBuf::~MultipartStreamBuf()
-{
-}
+MultipartStreamBuf::~MultipartStreamBuf() = default;
 
 
 std::streamsize MultipartStreamBuf::readFromDevice(char* buffer, std::streamsize length)
@@ -427,9 +423,7 @@ MultipartInputStream::MultipartInputStream(std::istream& istr, const std::string
 }
 
 
-MultipartInputStream::~MultipartInputStream()
-{
-}
+MultipartInputStream::~MultipartInputStream() = default;
 
 
 //
@@ -453,9 +447,7 @@ MultipartReader::MultipartReader(std::istream& istr, const std::string& boundary
 }
 
 
-MultipartReader::~MultipartReader()
-{
-}
+MultipartReader::~MultipartReader() = default;
 
 
 void MultipartReader::nextPart(MessageHeader& messageHeader)

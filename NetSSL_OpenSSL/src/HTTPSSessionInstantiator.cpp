@@ -20,9 +20,7 @@
 namespace Poco::Net {
 
 
-HTTPSSessionInstantiator::HTTPSSessionInstantiator()
-{
-}
+HTTPSSessionInstantiator::HTTPSSessionInstantiator() = default;
 
 
 HTTPSSessionInstantiator::HTTPSSessionInstantiator(Context::Ptr pContext) :
@@ -31,9 +29,7 @@ HTTPSSessionInstantiator::HTTPSSessionInstantiator(Context::Ptr pContext) :
 }
 
 
-HTTPSSessionInstantiator::~HTTPSSessionInstantiator()
-{
-}
+HTTPSSessionInstantiator::~HTTPSSessionInstantiator() = default;
 
 
 HTTPClientSession* HTTPSSessionInstantiator::createClientSession(const Poco::URI& uri)

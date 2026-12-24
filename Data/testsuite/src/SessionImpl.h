@@ -122,12 +122,12 @@ private:
 	static Poco::Event       _rollbackHeld;
 	static Poco::Event       _rollbackReleased;
 
-	bool         _f;
+	bool         _f = false;
 	bool         _throwOnHasNext = false;
 	bool         _throwOnBegin = false;
 	bool         _throwOnRollback = false;
 	Poco::Any    _p;
-	bool         _connected;
+	bool         _connected = true;
 	bool         _inTransaction = false;
 	std::string  _connectionString;
 };

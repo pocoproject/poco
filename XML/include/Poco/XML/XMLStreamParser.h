@@ -192,6 +192,9 @@ public:
 		/// Parse memory buffer that contains the whole document. Input name
 		/// is used in diagnostics to identify the document being parsed.
 
+	XMLStreamParser(const XMLStreamParser&) = delete;
+	XMLStreamParser& operator = (const XMLStreamParser&) = delete;
+
 	~XMLStreamParser();
 		/// Destroys the XMLStreamParser.
 
@@ -271,9 +274,6 @@ public:
 	[[nodiscard]] T element(const QName& qname, const T& deflt);
 
 private:
-	XMLStreamParser(const XMLStreamParser&);
-	XMLStreamParser& operator = (const XMLStreamParser&);
-
 	static void handleStartElement(void*, const XMLChar*, const XMLChar**);
 	static void handleEndElement(void*, const XMLChar*);
 	static void handleCharacters(void*, const XMLChar*, int);
@@ -327,11 +327,11 @@ private:
 		std::string value;
 	};
 
-	typedef std::vector<AttributeType> attributes;
+	using attributes = std::vector<AttributeType>;
 	attributes _attributes;
 	attributes::size_type _currentAttributeIndex; // Index of the current attribute.
 
-	typedef std::vector<QName> NamespaceDecls;
+	using NamespaceDecls = std::vector<QName>;
 	NamespaceDecls _startNamespace;
 	NamespaceDecls::size_type _startNamespaceIndex;// Index of the current decl.
 	NamespaceDecls _endNamespace;
@@ -341,18 +341,17 @@ private:
 	{
 		explicit ElementEntry(std::size_t d, Content c = Content::Mixed):
 			depth(d),
-			content(c),
-			attributesUnhandled(0)
+			content(c)
 		{
 		}
 
 		std::size_t depth;
 		Content content;
 		AttributeMapType attributeMap;
-		mutable AttributeMapType::size_type attributesUnhandled;
+		mutable AttributeMapType::size_type attributesUnhandled = 0;
 	};
 
-	typedef std::vector<ElementEntry> ElementState;
+	using ElementState = std::vector<ElementEntry>;
 	std::vector<ElementEntry> _elementState;
 
 	const AttributeMapType _emptyAttrMap;

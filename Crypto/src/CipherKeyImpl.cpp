@@ -50,8 +50,6 @@ CipherKeyImpl::CipherKeyImpl(const std::string& name,
 	const std::string& salt,
 	int iterationCount,
 	const std::string& digest):
-	_pCipher(nullptr),
-	_pDigest(nullptr),
 	_name(name),
 	_key(),
 	_iv()
@@ -77,8 +75,6 @@ CipherKeyImpl::CipherKeyImpl(const std::string& name,
 CipherKeyImpl::CipherKeyImpl(const std::string& name,
 	const ByteVec& key,
 	const ByteVec& iv):
-	_pCipher(nullptr),
-	_pDigest(nullptr),
 	_name(name),
 	_key(key),
 	_iv(iv)
@@ -93,8 +89,6 @@ CipherKeyImpl::CipherKeyImpl(const std::string& name,
 
 
 CipherKeyImpl::CipherKeyImpl(const std::string& name):
-	_pCipher(nullptr),
-	_pDigest(nullptr),
 	_name(name),
 	_key(),
 	_iv()
@@ -111,9 +105,7 @@ CipherKeyImpl::CipherKeyImpl(const std::string& name):
 }
 
 
-CipherKeyImpl::~CipherKeyImpl()
-{
-}
+CipherKeyImpl::~CipherKeyImpl() = default;
 
 
 CipherKeyImpl::Mode CipherKeyImpl::mode() const

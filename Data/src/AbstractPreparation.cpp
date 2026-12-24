@@ -25,9 +25,7 @@ AbstractPreparation::AbstractPreparation(PreparatorPtr pPreparator):
 }
 
 
-AbstractPreparation::~AbstractPreparation()
-{
-}
+AbstractPreparation::~AbstractPreparation() = default;
 
 
 } // namespace Poco::Data

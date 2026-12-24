@@ -91,10 +91,7 @@ namespace
 }
 
 
-MCPHost::MCPHost():
-	_naming(Naming::REMOTE)
-{
-}
+MCPHost::MCPHost() = default;
 
 
 MCPHost::~MCPHost() = default;

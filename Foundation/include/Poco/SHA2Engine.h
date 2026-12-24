@@ -49,6 +49,8 @@ public:
 	using enum ALGORITHM;
 
 	explicit SHA2Engine(ALGORITHM algorithm = SHA_256);
+	SHA2Engine(const SHA2Engine&) = delete;
+	SHA2Engine& operator = (const SHA2Engine&) = delete;
 	~SHA2Engine() override;
 
 	[[nodiscard]] std::size_t digestLength() const override;
@@ -61,23 +63,17 @@ protected:
 private:
 	void transform();
 
-	void* _context;
+	void* _context = nullptr;
 	ALGORITHM _algorithm;
 	DigestEngine::Digest _digest;
-
-	SHA2Engine(const SHA2Engine&);
-	SHA2Engine& operator = (const SHA2Engine&);
 };
 
 
 class Foundation_API SHA2Engine224 : public SHA2Engine
 {
 public:
-	enum
-	{
-		BLOCK_SIZE = 64,
-		DIGEST_SIZE = 28
-	};
+	static constexpr int BLOCK_SIZE = 64;
+	static constexpr int DIGEST_SIZE = 28;
 
 	SHA2Engine224(): Poco::SHA2Engine(Poco::SHA2Engine::ALGORITHM::SHA_224)
 	{
@@ -90,11 +86,8 @@ public:
 class Foundation_API SHA2Engine256 : public SHA2Engine
 {
 public:
-	enum
-	{
-		BLOCK_SIZE = 64,
-		DIGEST_SIZE = 32
-	};
+	static constexpr int BLOCK_SIZE = 64;
+	static constexpr int DIGEST_SIZE = 32;
 
 	SHA2Engine256(): Poco::SHA2Engine(Poco::SHA2Engine::ALGORITHM::SHA_256)
 	{
@@ -107,11 +100,8 @@ public:
 class Foundation_API SHA2Engine384 : public SHA2Engine
 {
 public:
-	enum
-	{
-		BLOCK_SIZE = 128,
-		DIGEST_SIZE = 48
-	};
+	static constexpr int BLOCK_SIZE = 128;
+	static constexpr int DIGEST_SIZE = 48;
 
 	SHA2Engine384(): Poco::SHA2Engine(Poco::SHA2Engine::ALGORITHM::SHA_384)
 	{
@@ -124,11 +114,8 @@ public:
 class Foundation_API SHA2Engine512 : public SHA2Engine
 {
 public:
-	enum
-	{
-		BLOCK_SIZE = 128,
-		DIGEST_SIZE = 64
-	};
+	static constexpr int BLOCK_SIZE = 128;
+	static constexpr int DIGEST_SIZE = 64;
 
 	SHA2Engine512(): Poco::SHA2Engine(Poco::SHA2Engine::ALGORITHM::SHA_512)
 	{

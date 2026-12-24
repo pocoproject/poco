@@ -22,14 +22,7 @@ Employee::Employee(ID id):
 }
 
 
-Employee::Employee(const Employee& other):
-	Poco::ActiveRecord::ActiveRecord<Poco::UUID>(other),
-	_name(other._name),
-	_ssn(other._ssn),
-	_role(other._role),
-	_manager(other._manager)
-{
-}
+Employee::Employee(const Employee& other) = default;
 
 
 Role::Ptr Employee::role() const

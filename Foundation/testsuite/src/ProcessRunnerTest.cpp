@@ -138,9 +138,7 @@ ProcessRunnerTest::ProcessRunnerTest(const std::string& name):
 }
 
 
-ProcessRunnerTest::~ProcessRunnerTest()
-{
-}
+ProcessRunnerTest::~ProcessRunnerTest() = default;
 
 
 void ProcessRunnerTest::testPIDFile()

@@ -29,10 +29,7 @@ class Zip_API ZipCommon
 	/// Common enums used in the Zip project
 {
 public:
-	enum
-	{
-		HEADER_SIZE = 4
-	};
+	static constexpr int HEADER_SIZE = 4;
 
 	static constexpr Poco::UInt16 ZIP64_EXTRA_ID	= 0x1;		  // Extra data id tag for Zip64 data (in extension for ZipLocalFileHeader and ZipFileInfo)
 	static constexpr Poco::UInt16 EXTRA_FIELD_HEADER_SIZE = 4;	  // Extra field header: id and data size

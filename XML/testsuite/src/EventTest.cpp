@@ -136,9 +136,7 @@ EventTest::EventTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-EventTest::~EventTest()
-{
-}
+EventTest::~EventTest() = default;
 
 
 void EventTest::testInsert()

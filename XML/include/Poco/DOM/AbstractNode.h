@@ -59,7 +59,7 @@ public:
 	[[nodiscard]] Node* cloneNode(bool deep) const override;
 	void normalize() override;
 	[[nodiscard]] bool isSupported(const XMLString& feature, const XMLString& version) const override;
-	const XMLString& namespaceURI() const override;
+	[[nodiscard]] const XMLString& namespaceURI() const override;
 	[[nodiscard]] XMLString prefix() const override;
 	[[nodiscard]] const XMLString& localName() const override;
 	[[nodiscard]] bool hasAttributes() const override;
@@ -99,12 +99,10 @@ protected:
 	static const XMLString EMPTY_STRING;
 
 private:
-	AbstractNode();
-
-	AbstractContainerNode* _pParent;
-	AbstractNode*          _pNext;
+	AbstractContainerNode* _pParent = nullptr;
+	AbstractNode*          _pNext = nullptr;
 	Document*              _pOwner;
-	EventDispatcher*       _pEventDispatcher;
+	EventDispatcher*       _pEventDispatcher = nullptr;
 
 	static const XMLString NODE_NAME;
 

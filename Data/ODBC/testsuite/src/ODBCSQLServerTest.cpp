@@ -112,9 +112,7 @@ ODBCSQLServerTest::ODBCSQLServerTest(const std::string& name):
 }
 
 
-ODBCSQLServerTest::~ODBCSQLServerTest()
-{
-}
+ODBCSQLServerTest::~ODBCSQLServerTest() = default;
 
 
 void ODBCSQLServerTest::testBareboneODBC()
@@ -179,7 +177,7 @@ void ODBCSQLServerTest::testTempTable()
 	stmt.executeDirect(query);
 	session() << "insert into #test select 1,2,3;", now;
 
-	typedef Poco::Tuple<int, int, int> testParam;
+	using testParam = Poco::Tuple<int, int, int>;
 	std::vector<testParam> testParams;
 	session() << ("select * from #test;"), into(testParams), now;
 
@@ -565,7 +563,7 @@ void ODBCSQLServerTest::testCursorStoredProcedure()
 			session().setFeature("autoExtract", bindValue(k+1));
 
 			recreatePersonTable();
-			typedef Tuple<std::string, std::string, std::string, int> Person;
+			using Person = Tuple<std::string, std::string, std::string, int>;
 			std::vector<Person> people;
 			people.push_back(Person("Simpson", "Homer", "Springfield", 42));
 			people.push_back(Person("Simpson", "Bart", "Springfield", 12));

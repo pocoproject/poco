@@ -240,9 +240,7 @@ SecureSyslogTest::SecureSyslogTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-SecureSyslogTest::~SecureSyslogTest()
-{
-}
+SecureSyslogTest::~SecureSyslogTest() = default;
 
 
 void SecureSyslogTest::testRoundTrip()

@@ -62,9 +62,7 @@ DatagramSocket::DatagramSocket(SocketImpl* pImpl): Socket(pImpl)
 }
 
 
-DatagramSocket::~DatagramSocket()
-{
-}
+DatagramSocket::~DatagramSocket() = default;
 
 
 DatagramSocket& DatagramSocket::operator = (const Socket& socket)

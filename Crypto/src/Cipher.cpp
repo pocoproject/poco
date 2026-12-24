@@ -42,14 +42,10 @@ namespace
 }
 
 
-Cipher::Cipher()
-{
-}
+Cipher::Cipher() = default;
 
 
-Cipher::~Cipher()
-{
-}
+Cipher::~Cipher() = default;
 
 
 std::string Cipher::encryptString(const std::string& str, Encoding encoding, bool padding)

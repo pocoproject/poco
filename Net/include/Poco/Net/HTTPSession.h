@@ -53,6 +53,9 @@ class Net_API HTTPSession
 	/// HTTPServerSession must be used instead.
 {
 public:
+	HTTPSession(const HTTPSession&) = delete;
+	HTTPSession& operator = (const HTTPSession&) = delete;
+
 	void setKeepAlive(bool keepAlive);
 		/// Sets the keep-alive flag for this session.
 		///
@@ -143,10 +146,7 @@ public:
 		/// or an empty Poco::Any if no user data has been
 		/// attached.
 
-	enum
-	{
-		HTTP_PORT = 80
-	};
+	static constexpr int HTTP_PORT = 80;
 
 	[[nodiscard]] virtual StreamSocket detachSocket();
 		/// Detaches the socket from the session.
@@ -244,7 +244,7 @@ protected:
 	int receive(char* buffer, int length);
 		/// Reads up to length bytes.
 
-	int buffered() const;
+	[[nodiscard]] int buffered() const;
 		/// Returns the number of bytes in the buffer.
 
 	[[nodiscard]] bool dataPending() const;
@@ -292,25 +292,19 @@ protected:
 		/// Removes the deadline set with setReadDeadline().
 
 private:
-	enum
-	{
-		HTTP_DEFAULT_TIMEOUT = 60000000,
-		HTTP_DEFAULT_CONNECTION_TIMEOUT = 30000000
-	};
-
-	HTTPSession(const HTTPSession&);
-	HTTPSession& operator = (const HTTPSession&);
+	static constexpr int HTTP_DEFAULT_TIMEOUT = 60000000;
+	static constexpr int HTTP_DEFAULT_CONNECTION_TIMEOUT = 30000000;
 
 	StreamSocket                   _socket;
 	std::unique_ptr<char[]>        _pBuffer;
-	char*                          _pCurrent;
-	char*                          _pEnd;
+	char*                          _pCurrent = nullptr;
+	char*                          _pEnd = nullptr;
 	bool                           _keepAlive;
 	Poco::Timespan                 _connectionTimeout;
 	Poco::Timespan                 _receiveTimeout;
 	Poco::Timespan                 _sendTimeout;
 	std::optional<Poco::Clock>     _readDeadline;
-	Poco::Exception*               _pException;
+	Poco::Exception*               _pException = nullptr;
 	MessageHeader                  _requestTrailer;
 	MessageHeader                  _responseTrailer;
 	Poco::Any                      _data;

@@ -83,7 +83,7 @@ private:
 	{
 		[[nodiscard]] bool operator () (const std::string& s1, const std::string& s2) const;
 	};
-	typedef std::map<std::string, std::string, ICompare> IStringMap;
+	using IStringMap = std::map<std::string, std::string, ICompare>;
 
 	IStringMap _map;
 	std::string _sectionKey;

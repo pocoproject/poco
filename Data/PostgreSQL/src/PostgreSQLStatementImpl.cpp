@@ -22,8 +22,7 @@ namespace Poco::Data::PostgreSQL {
 PostgreSQLStatementImpl::PostgreSQLStatementImpl(SessionImpl& aSessionImpl):
 	Poco::Data::StatementImpl(aSessionImpl),
 	_statementExecutor(aSessionImpl.handle(), aSessionImpl.isBinaryExtraction()),
-	_pBinder(new Binder),
-	_hasNext(NEXT_DONTKNOW)
+	_pBinder(new Binder)
 {
 	if (aSessionImpl.isBinaryExtraction())
 		_pExtractor = new BinaryExtractor(_statementExecutor);
@@ -32,9 +31,7 @@ PostgreSQLStatementImpl::PostgreSQLStatementImpl(SessionImpl& aSessionImpl):
 }
 
 
-PostgreSQLStatementImpl::~PostgreSQLStatementImpl()
-{
-}
+PostgreSQLStatementImpl::~PostgreSQLStatementImpl() = default;
 
 
 std::size_t PostgreSQLStatementImpl::columnsReturned() const

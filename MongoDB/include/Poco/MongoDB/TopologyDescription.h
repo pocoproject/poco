@@ -89,11 +89,11 @@ public:
 	TopologyDescription& operator=(TopologyDescription&& other) noexcept;
 		/// Move assignment operator.
 
-	bool operator==(const TopologyDescription& other) const;
+	[[nodiscard]] bool operator==(const TopologyDescription& other) const;
 		/// Equality comparison operator.
 		/// Compares topology type, set name, and all servers.
 
-	bool operator!=(const TopologyDescription& other) const;
+	[[nodiscard]] bool operator!=(const TopologyDescription& other) const;
 		/// Inequality comparison operator.
 
 	[[nodiscard]] TopologyType type() const;

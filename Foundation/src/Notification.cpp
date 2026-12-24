@@ -25,9 +25,7 @@ Notification::Notification(const std::string& name):
 }
 
 
-Notification::~Notification()
-{
-}
+Notification::~Notification() = default;
 
 
 std::string Notification::name() const

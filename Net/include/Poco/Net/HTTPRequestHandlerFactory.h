@@ -42,6 +42,9 @@ public:
 	HTTPRequestHandlerFactory();
 		/// Creates the HTTPRequestHandlerFactory.
 
+	HTTPRequestHandlerFactory(const HTTPRequestHandlerFactory&) = delete;
+	HTTPRequestHandlerFactory& operator = (const HTTPRequestHandlerFactory&) = delete;
+
 	virtual ~HTTPRequestHandlerFactory();
 		/// Destroys the HTTPRequestHandlerFactory.
 
@@ -65,9 +68,6 @@ protected:
 		/// as argument. The connections of an HTTPServer ignore every other sender.
 
 private:
-	HTTPRequestHandlerFactory(const HTTPRequestHandlerFactory&);
-	HTTPRequestHandlerFactory& operator = (const HTTPRequestHandlerFactory&);
-
 	friend class HTTPServer;
 	friend class HTTPServerConnection;
 };

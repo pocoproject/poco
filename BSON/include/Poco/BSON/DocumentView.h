@@ -435,7 +435,7 @@ private:
 	[[noreturn]] static void throwUnsupportedType(std::string_view name, ElementType type);
 
 	const char* _data;
-	std::size_t _size;
+	std::size_t _size = 0;
 
 	friend class ElementIterator;
 };
@@ -1134,8 +1134,7 @@ inline bool ElementIterator::operator == (const ElementIterator& other) const no
 
 
 inline DocumentView::DocumentView(const char* data, std::size_t available):
-	_data(data),
-	_size(0)
+	_data(data)
 {
 	// Inline, as it runs for every nested document that is read.
 	if (available < MIN_DOCUMENT_SIZE)

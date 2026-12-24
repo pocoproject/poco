@@ -82,7 +82,6 @@ private:
 
 Thread::Thread(uint32_t sigMask):
 	_id(uniqueId()),
-	_pTLS(nullptr),
 	_event(Event::EVENT_AUTORESET),
 	_interruptionRequested(false)
 {
@@ -95,7 +94,6 @@ Thread::Thread(uint32_t sigMask):
 
 Thread::Thread(const std::string& name, uint32_t sigMask):
 	_id(uniqueId()),
-	_pTLS(nullptr),
 	_event(Event::EVENT_AUTORESET),
 	_interruptionRequested(false)
 {

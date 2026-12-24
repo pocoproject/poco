@@ -60,7 +60,7 @@ public:
 		/// Destroys the command.
 
 	Command& operator=(const Command&);
-	Command& operator=(Command&&);
+	Command& operator=(Command&&) noexcept;
 
 	[[nodiscard]] static Command append(const std::string& key, const std::string& value);
 		/// Creates and returns an APPEND command.

@@ -32,6 +32,10 @@ namespace Poco::JSON {
 
 class JSON_API ParserImpl
 {
+public:
+	ParserImpl(const ParserImpl&) = delete;
+	ParserImpl& operator =(const ParserImpl&) = delete;
+
 protected:
 	static constexpr std::size_t JSON_DEFAULT_DEPTH = 128;
 
@@ -93,9 +97,6 @@ protected:
 		/// Returns the result of parsing as Dynamic::Var
 
 private:
-	ParserImpl(const ParserImpl&);
-	ParserImpl& operator =(const ParserImpl&);
-
 	void handleArray();
 	void handleObject();
 	void handle();
@@ -107,12 +108,12 @@ private:
 
 	struct json_stream* _pJSON;
 	Handler::Ptr _pHandler;
-	std::size_t  _depth;
-	std::size_t  _valueLimit;
-	std::size_t  _values;
-	char         _decimalPoint;
-	bool         _allowNullByte;
-	bool         _allowComments;
+	std::size_t  _depth = JSON_DEFAULT_DEPTH;
+	std::size_t  _valueLimit = 0;
+	std::size_t  _values = 0;
+	char         _decimalPoint = '.';
+	bool         _allowNullByte = true;
+	bool         _allowComments = false;
 };
 
 

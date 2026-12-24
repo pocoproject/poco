@@ -61,9 +61,7 @@ ManifestTest::ManifestTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ManifestTest::~ManifestTest()
-{
-}
+ManifestTest::~ManifestTest() = default;
 
 
 void ManifestTest::testMetaObjectInClass()

@@ -44,7 +44,6 @@ Page::Page(Document* pDocument, const HPDF_Page& page, Size pageSize, Orientatio
 	, _page(page)
 	, _size(pageSize)
 	, _orientation(orientation)
-	, _pCurrentFont(nullptr)
 {
 }
 

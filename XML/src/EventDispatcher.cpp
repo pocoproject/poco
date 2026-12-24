@@ -42,15 +42,10 @@ namespace
 namespace Poco::XML {
 
 
-EventDispatcher::EventDispatcher():
-	_inDispatch(0)
-{
-}
+EventDispatcher::EventDispatcher() = default;
 
 
-EventDispatcher::~EventDispatcher()
-{
-}
+EventDispatcher::~EventDispatcher() = default;
 
 
 void EventDispatcher::addEventListener(const XMLString& type, EventListener* listener, bool useCapture)

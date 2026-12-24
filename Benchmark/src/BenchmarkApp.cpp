@@ -370,11 +370,6 @@ class BenchmarkApp: public Application
 {
 public:
 	BenchmarkApp():
-		_helpRequested(false),
-		_listTests(false),
-		_reportAggregatesOnly(false),
-		_countersTabular(false),
-		_repetitions(0),
 		_format("console"),
 		_outFormat("console")
 	{
@@ -622,11 +617,11 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
-	bool _listTests;
-	bool _reportAggregatesOnly;
-	bool _countersTabular;
-	int _repetitions;
+	bool _helpRequested = false;
+	bool _listTests = false;
+	bool _reportAggregatesOnly = false;
+	bool _countersTabular = false;
+	int _repetitions = 0;
 	std::string _filter;
 	std::string _minTime;
 	std::string _format;

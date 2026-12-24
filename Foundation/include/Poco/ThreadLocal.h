@@ -43,6 +43,7 @@ class TLSSlot: public TLSAbstractSlot
 	/// must not create instances of it yourself.
 {
 public:
+	// _value{} would reject an aggregate with a member whose default constructor is explicit.
 	TLSSlot():
 		_value()
 	{

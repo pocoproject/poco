@@ -49,9 +49,7 @@ CipherFactory::CipherFactory()
 }
 
 
-CipherFactory::~CipherFactory()
-{
-}
+CipherFactory::~CipherFactory() = default;
 
 
 CipherFactory& CipherFactory::defaultFactory()

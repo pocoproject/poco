@@ -59,9 +59,7 @@ constexpr long RESOURCE_PAUSE_MS = 50;
 //
 
 
-TCPServerConnectionFilter::~TCPServerConnectionFilter()
-{
-}
+TCPServerConnectionFilter::~TCPServerConnectionFilter() = default;
 
 
 //

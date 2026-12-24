@@ -26,9 +26,7 @@ PDFTest::PDFTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-PDFTest::~PDFTest()
-{
-}
+PDFTest::~PDFTest() = default;
 
 
 void PDFTest::testDocument()

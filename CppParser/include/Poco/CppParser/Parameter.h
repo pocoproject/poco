@@ -98,9 +98,9 @@ private:
 
 private:
 	std::string _type;
-	bool        _isRef;
-	bool        _isPointer;
-	bool        _isConst;
+	bool        _isRef = false;
+	bool        _isPointer = false;
+	bool        _isConst = false;
 	bool        _hasDefaultValue;
 	std::string _defaultValue;
 	std::string _defaultDecl;

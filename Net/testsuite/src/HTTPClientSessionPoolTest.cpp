@@ -164,9 +164,7 @@ HTTPClientSessionPoolTest::HTTPClientSessionPoolTest(const std::string& name): C
 }
 
 
-HTTPClientSessionPoolTest::~HTTPClientSessionPoolTest()
-{
-}
+HTTPClientSessionPoolTest::~HTTPClientSessionPoolTest() = default;
 
 
 std::istream& HTTPClientSessionPoolTest::exchange(HTTPClientSession& session, ServerSocket& server, StreamSocket& peer, const std::string& response)

@@ -90,7 +90,7 @@ public:
 		return result.second;
 	}
 
-	bool visit(const Poco::Dynamic::Var& x) const;
+	[[nodiscard]] bool visit(const Poco::Dynamic::Var& x) const;
 		/// Find handler for held type and if it exists call handler.
 		/// Returns true if handler was found othrewise returns false.
 

@@ -46,12 +46,7 @@ using Poco::DNSSD::ServiceHandle;
 class DNSSDBrowserApp: public ServerApplication
 {
 public:
-	DNSSDBrowserApp():
-		_helpRequested(false),
-		_autoResolve(false),
-		_enumerateDomains(false),
-		_port(0),
-		_interface(0)
+	DNSSDBrowserApp()
 	{
 		Poco::DNSSD::initializeDNSSD();
 	}
@@ -419,17 +414,17 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
-	bool _autoResolve;
-	bool _enumerateDomains;
+	bool _helpRequested = false;
+	bool _autoResolve = false;
+	bool _enumerateDomains = false;
 	std::set<std::string> _browseTypes;
 	std::string _domain;
 	std::string _registeredService;
 	std::string _name;
 	std::string _host;
 	Service::Properties _properties;
-	Poco::UInt16 _port;
-	Poco::Int32 _interface;
+	Poco::UInt16 _port = 0;
+	Poco::Int32 _interface = 0;
 };
 
 

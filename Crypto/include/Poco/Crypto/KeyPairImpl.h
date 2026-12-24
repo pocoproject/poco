@@ -77,8 +77,6 @@ public:
 		/// Returns key pair type
 
 private:
-	KeyPairImpl();
-
 	std::string _name;
 	Type        _type;
 	OpenSSLInitializer _openSSLInitializer;

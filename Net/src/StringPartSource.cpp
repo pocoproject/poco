@@ -40,9 +40,7 @@ StringPartSource::StringPartSource(const std::string& str, const std::string& me
 }
 
 
-StringPartSource::~StringPartSource()
-{
-}
+StringPartSource::~StringPartSource() = default;
 
 
 std::istream& StringPartSource::stream()

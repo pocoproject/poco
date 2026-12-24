@@ -41,7 +41,7 @@ public:
 		if (_h != INVALID_HANDLE_VALUE) ::CloseHandle(_h);
 	}
 
-	HANDLE get() const
+	[[nodiscard]] HANDLE get() const
 	{
 		return _h;
 	}
@@ -79,9 +79,7 @@ const std::vector<std::string>& getPathExtensions()
 } // anonymous namespace
 
 
-FileImpl::FileImpl()
-{
-}
+FileImpl::FileImpl() = default;
 
 
 FileImpl::FileImpl(const std::string& path): _path(path)
@@ -95,9 +93,7 @@ FileImpl::FileImpl(const std::string& path): _path(path)
 }
 
 
-FileImpl::~FileImpl()
-{
-}
+FileImpl::~FileImpl() = default;
 
 
 void FileImpl::swapImpl(FileImpl& file)

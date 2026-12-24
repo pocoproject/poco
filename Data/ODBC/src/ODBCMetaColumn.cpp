@@ -27,9 +27,7 @@ ODBCMetaColumn::ODBCMetaColumn(const StatementHandle& rStmt, std::size_t positio
 }
 
 
-ODBCMetaColumn::~ODBCMetaColumn()
-{
-}
+ODBCMetaColumn::~ODBCMetaColumn() = default;
 
 
 void ODBCMetaColumn::getDescription()

@@ -35,7 +35,7 @@ public:
 	ManifestBase();
 	virtual ~ManifestBase();
 
-	virtual const char* className() const = 0;
+	[[nodiscard]] virtual const char* className() const = 0;
 		/// Returns the type name of the manifest's class.
 };
 

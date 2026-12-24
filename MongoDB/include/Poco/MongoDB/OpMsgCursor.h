@@ -108,7 +108,7 @@ public:
 		/// getMore may reach another server (CursorNotFound); check responseOk() of
 		/// each batch, as an error reply ends the cursor like its last batch.
 
-	OpMsgMessage& query();
+	[[nodiscard]] OpMsgMessage& query();
 		/// Returns the associated query.
 
 	void kill(Connection& connection);

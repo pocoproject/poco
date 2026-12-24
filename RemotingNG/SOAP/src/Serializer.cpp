@@ -76,7 +76,6 @@ const std::string Serializer::WSUNAMESPACE("http://docs.oasis-open.org/wss/2004/
 
 Serializer::Serializer(int options):
 	_soapVersion(SOAP_1_1),
-	_mtom(false),
 	_options(options),
 	_pSOAPNamespace(&SOAP11NAMESPACE),
 	_pXMLWriter(),
@@ -84,18 +83,13 @@ Serializer::Serializer(int options):
 	handleStartElementComplex(&Serializer::handleStartElementComplexImpl),
 	handleEndElementComplex(&Serializer::handleEndElementComplexImpl),
 	handleStartElementNil(&Serializer::handleStartElementNilImpl),
-	handleStartElementInclude(&Serializer::handleStartElementIncludeImpl),
-	_documentStarted(false),
-	_pStream(nullptr),
-	_pMultipartWriter(nullptr),
-	_declareEnvelopeNamespace(false)
+	handleStartElementInclude(&Serializer::handleStartElementIncludeImpl)
 {
 }
 
 
 Serializer::Serializer(SOAPVersion soapVersion, int options):
 	_soapVersion(soapVersion),
-	_mtom(false),
 	_options(options),
 	_pSOAPNamespace(soapVersion == SOAP_1_1 ? &SOAP11NAMESPACE : &SOAP12NAMESPACE),
 	_pXMLWriter(),
@@ -103,11 +97,7 @@ Serializer::Serializer(SOAPVersion soapVersion, int options):
 	handleStartElementComplex(&Serializer::handleStartElementComplexImpl),
 	handleEndElementComplex(&Serializer::handleEndElementComplexImpl),
 	handleStartElementNil(&Serializer::handleStartElementNilImpl),
-	handleStartElementInclude(&Serializer::handleStartElementIncludeImpl),
-	_documentStarted(false),
-	_pStream(nullptr),
-	_pMultipartWriter(nullptr),
-	_declareEnvelopeNamespace(false)
+	handleStartElementInclude(&Serializer::handleStartElementIncludeImpl)
 {
 }
 

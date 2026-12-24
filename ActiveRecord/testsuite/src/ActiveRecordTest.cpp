@@ -61,9 +61,7 @@ ActiveRecordTest::ActiveRecordTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-ActiveRecordTest::~ActiveRecordTest()
-{
-}
+ActiveRecordTest::~ActiveRecordTest() = default;
 
 
 void ActiveRecordTest::testInsert()

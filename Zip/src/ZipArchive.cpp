@@ -85,9 +85,7 @@ ZipArchive::ZipArchive(std::istream& in, ParseCallback& pc):
 }
 
 
-ZipArchive::~ZipArchive()
-{
-}
+ZipArchive::~ZipArchive() = default;
 
 
 void ZipArchive::checkConsistency()

@@ -28,9 +28,7 @@ ProcessHandleImpl::ProcessHandleImpl(int pid):
 }
 
 
-ProcessHandleImpl::~ProcessHandleImpl()
-{
-}
+ProcessHandleImpl::~ProcessHandleImpl() = default;
 
 
 int ProcessHandleImpl::id() const

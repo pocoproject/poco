@@ -82,9 +82,7 @@ OpenSSLInitializerTest::OpenSSLInitializerTest(const std::string& name): CppUnit
 }
 
 
-OpenSSLInitializerTest::~OpenSSLInitializerTest()
-{
-}
+OpenSSLInitializerTest::~OpenSSLInitializerTest() = default;
 
 
 void OpenSSLInitializerTest::testMultipleInitialize()

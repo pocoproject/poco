@@ -103,9 +103,7 @@ ContextTest::ContextTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ContextTest::~ContextTest()
-{
-}
+ContextTest::~ContextTest() = default;
 
 
 void ContextTest::testHandlerFactoriesInClass()

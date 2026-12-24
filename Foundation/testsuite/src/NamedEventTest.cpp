@@ -61,9 +61,7 @@ NamedEventTest::NamedEventTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-NamedEventTest::~NamedEventTest()
-{
-}
+NamedEventTest::~NamedEventTest() = default;
 
 
 void NamedEventTest::testNamedEvent()

@@ -199,9 +199,7 @@ FileChannelTest::FileChannelTest(const std::string& name): CppUnit::TestCase(nam
 }
 
 
-FileChannelTest::~FileChannelTest()
-{
-}
+FileChannelTest::~FileChannelTest() = default;
 
 
 void FileChannelTest::testRotateNever()

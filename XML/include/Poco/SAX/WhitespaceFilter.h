@@ -68,9 +68,9 @@ protected:
 	void setupParse() override;
 
 private:
-	LexicalHandler* _pLexicalHandler;
+	LexicalHandler* _pLexicalHandler = nullptr;
 	XMLString       _data;
-	bool            _filter;
+	bool            _filter = true;
 };
 
 

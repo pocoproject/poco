@@ -298,9 +298,7 @@ HTTPClientSessionTest::HTTPClientSessionTest(const std::string& name): CppUnit::
 }
 
 
-HTTPClientSessionTest::~HTTPClientSessionTest()
-{
-}
+HTTPClientSessionTest::~HTTPClientSessionTest() = default;
 
 
 void HTTPClientSessionTest::testGetSmall()

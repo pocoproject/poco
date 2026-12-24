@@ -41,20 +41,10 @@ namespace Poco::XML {
 const XMLString DOMSerializer::CDATA = toXMLString("CDATA");
 
 
-DOMSerializer::DOMSerializer():
-	_pEntityResolver(nullptr),
-	_pDTDHandler(nullptr),
-	_pContentHandler(nullptr),
-	_pErrorHandler(nullptr),
-	_pDeclHandler(nullptr),
-	_pLexicalHandler(nullptr)
-{
-}
+DOMSerializer::DOMSerializer() = default;
 
 
-DOMSerializer::~DOMSerializer()
-{
-}
+DOMSerializer::~DOMSerializer() = default;
 
 
 void DOMSerializer::setEntityResolver(EntityResolver* pEntityResolver)

@@ -24,16 +24,14 @@ HashMapTest::HashMapTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-HashMapTest::~HashMapTest()
-{
-}
+HashMapTest::~HashMapTest() = default;
 
 
 void HashMapTest::testInsert()
 {
 	const int N = 1000;
 
-	typedef HashMap<int, int> IntMap;
+	using IntMap = HashMap<int, int>;
 	IntMap hm;
 
 	assertTrue (hm.empty());
@@ -76,7 +74,7 @@ void HashMapTest::testErase()
 {
 	const int N = 1000;
 
-	typedef HashMap<int, int> IntMap;
+	using IntMap = HashMap<int, int>;
 	IntMap hm;
 
 	for (int i = 0; i < N; ++i)
@@ -125,7 +123,7 @@ void HashMapTest::testIterator()
 {
 	const int N = 1000;
 
-	typedef HashMap<int, int> IntMap;
+	using IntMap = HashMap<int, int>;
 	IntMap hm;
 
 	for (int i = 0; i < N; ++i)
@@ -151,7 +149,7 @@ void HashMapTest::testConstIterator()
 {
 	const int N = 1000;
 
-	typedef HashMap<int, int> IntMap;
+	using IntMap = HashMap<int, int>;
 	IntMap hm;
 
 	for (int i = 0; i < N; ++i)
@@ -174,7 +172,7 @@ void HashMapTest::testConstIterator()
 
 void HashMapTest::testIndex()
 {
-	typedef HashMap<int, int> IntMap;
+	using IntMap = HashMap<int, int>;
 	IntMap hm;
 
 	hm[1] = 2;

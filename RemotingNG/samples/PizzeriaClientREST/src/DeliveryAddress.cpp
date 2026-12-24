@@ -37,9 +37,7 @@ DeliveryAddress::DeliveryAddress(const std::string& personName, const std::strin
 }
 
 
-DeliveryAddress::~DeliveryAddress()
-{
-}
+DeliveryAddress::~DeliveryAddress() = default;
 
 
 std::string DeliveryAddress::toString() const

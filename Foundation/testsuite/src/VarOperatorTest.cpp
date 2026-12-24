@@ -401,9 +401,7 @@ VarOperatorTest::VarOperatorTest(const std::string& rName): CppUnit::TestCase(rN
 }
 
 
-VarOperatorTest::~VarOperatorTest()
-{
-}
+VarOperatorTest::~VarOperatorTest() = default;
 
 
 void VarOperatorTest::testComparisonOperators()

@@ -19,20 +19,13 @@
 namespace Poco {
 
 
-NestedDiagnosticContext::NestedDiagnosticContext()
-{
-}
+NestedDiagnosticContext::NestedDiagnosticContext() = default;
 
 
-NestedDiagnosticContext::NestedDiagnosticContext(const NestedDiagnosticContext& ctx)
-{
-	_stack = ctx._stack;
-}
+NestedDiagnosticContext::NestedDiagnosticContext(const NestedDiagnosticContext& ctx) = default;
 
 
-NestedDiagnosticContext::~NestedDiagnosticContext()
-{
-}
+NestedDiagnosticContext::~NestedDiagnosticContext() = default;
 
 
 NestedDiagnosticContext& NestedDiagnosticContext::operator = (const NestedDiagnosticContext& ctx)

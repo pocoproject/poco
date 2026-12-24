@@ -39,10 +39,7 @@ class Net_API POP3ClientSession
 	/// client for receiving e-mail messages.
 {
 public:
-	enum
-	{
-		POP3_PORT = 110
-	};
+	static constexpr int POP3_PORT = 110;
 
 	struct MessageInfo
 		/// Information returned by listMessages().
@@ -183,7 +180,7 @@ protected:
 
 private:
 	DialogSocket _socket;
-	bool         _isOpen;
+	bool         _isOpen = true;
 };
 
 

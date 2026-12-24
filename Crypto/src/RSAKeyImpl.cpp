@@ -39,8 +39,7 @@ namespace Poco::Crypto {
 
 
 RSAKeyImpl::RSAKeyImpl(const EVPPKey& key):
-	KeyPairImpl("rsa", KT_RSA_IMPL),
-	_pEVPPKey(nullptr)
+	KeyPairImpl("rsa", KT_RSA_IMPL)
 {
 	EVPPKey::duplicate(const_cast<EVP_PKEY*>((const EVP_PKEY*)key), &_pEVPPKey);
 	ensureRSAKey(_pEVPPKey, "EVPPKey");
@@ -48,8 +47,7 @@ RSAKeyImpl::RSAKeyImpl(const EVPPKey& key):
 
 
 RSAKeyImpl::RSAKeyImpl(const X509Certificate& cert):
-	KeyPairImpl("rsa", KT_RSA_IMPL),
-	_pEVPPKey(nullptr)
+	KeyPairImpl("rsa", KT_RSA_IMPL)
 {
 	const X509* pCert = cert.certificate();
 	if (pCert == nullptr)
@@ -60,8 +58,7 @@ RSAKeyImpl::RSAKeyImpl(const X509Certificate& cert):
 
 
 RSAKeyImpl::RSAKeyImpl(const PKCS12Container& cont):
-	KeyPairImpl("rsa", KT_RSA_IMPL),
-	_pEVPPKey(nullptr)
+	KeyPairImpl("rsa", KT_RSA_IMPL)
 {
 	EVPPKey key = cont.getKey();
 	EVPPKey::duplicate(static_cast<EVP_PKEY*>(key), &_pEVPPKey);
@@ -70,8 +67,7 @@ RSAKeyImpl::RSAKeyImpl(const PKCS12Container& cont):
 
 
 RSAKeyImpl::RSAKeyImpl(int keyLength, unsigned long exponent):
-	KeyPairImpl("rsa", KT_RSA_IMPL),
-	_pEVPPKey(nullptr)
+	KeyPairImpl("rsa", KT_RSA_IMPL)
 {
 	EVP_PKEY_CTX* pCtx = EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, nullptr);
 	if (pCtx == nullptr)
@@ -112,8 +108,7 @@ RSAKeyImpl::RSAKeyImpl(int keyLength, unsigned long exponent):
 
 
 RSAKeyImpl::RSAKeyImpl(const std::string& publicKeyFile, const std::string& privateKeyFile, const std::string& privateKeyPassphrase):
-	KeyPairImpl("rsa", KT_RSA_IMPL),
-	_pEVPPKey(nullptr)
+	KeyPairImpl("rsa", KT_RSA_IMPL)
 {
 	if (EVPPKey::loadKey(&_pEVPPKey, PEM_read_bio_PrivateKey, static_cast<EVPPKey::EVP_PKEY_get_Key_fn>(nullptr), privateKeyFile, privateKeyPassphrase))
 	{
@@ -130,8 +125,7 @@ RSAKeyImpl::RSAKeyImpl(const std::string& publicKeyFile, const std::string& priv
 
 
 RSAKeyImpl::RSAKeyImpl(std::istream* pPublicKeyStream, std::istream* pPrivateKeyStream, const std::string& privateKeyPassphrase):
-	KeyPairImpl("rsa", KT_RSA_IMPL),
-	_pEVPPKey(nullptr)
+	KeyPairImpl("rsa", KT_RSA_IMPL)
 {
 	if (EVPPKey::loadKey(&_pEVPPKey, PEM_read_bio_PrivateKey, (EVPPKey::EVP_PKEY_get_Key_fn) nullptr, pPrivateKeyStream, privateKeyPassphrase))
 	{

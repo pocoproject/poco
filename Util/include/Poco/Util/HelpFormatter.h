@@ -41,6 +41,9 @@ public:
 		/// to the given OptionSet, so the OptionSet must not
 		/// be destroyed during the lifetime of the HelpFormatter.
 
+	HelpFormatter(const HelpFormatter&) = delete;
+	HelpFormatter& operator = (const HelpFormatter&) = delete;
+
 	~HelpFormatter();
 		/// Destroys the HelpFormatter.
 
@@ -133,17 +136,14 @@ protected:
 		/// Formats and then clears the given word.
 
 private:
-	HelpFormatter(const HelpFormatter&);
-	HelpFormatter& operator = (const HelpFormatter&);
-
 	const OptionSet& _options;
-	int _width;
-	int _indent;
+	int _width = LINE_WIDTH;
+	int _indent = 0;
 	std::string _command;
 	std::string _usage;
 	std::string _header;
 	std::string _footer;
-	bool _unixStyle;
+	bool _unixStyle = true;
 
 	static constexpr int TAB_WIDTH  = 4;
 	static constexpr int LINE_WIDTH = 78;

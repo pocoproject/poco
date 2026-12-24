@@ -63,9 +63,7 @@ public:
 			result.resize(limit);
 	}
 
-	~BulkExtraction() override
-	{
-	}
+	~BulkExtraction() override = default;
 
 	[[nodiscard]] std::size_t numOfColumnsHandled() const override
 	{

@@ -31,9 +31,7 @@ GlobTest::GlobTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-GlobTest::~GlobTest()
-{
-}
+GlobTest::~GlobTest() = default;
 
 
 void GlobTest::testMatchChars()

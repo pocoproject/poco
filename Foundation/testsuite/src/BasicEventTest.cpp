@@ -22,11 +22,11 @@
 using namespace Poco;
 
 
-#define LARGEINC 100
-
-
 namespace
 {
+	constexpr int LARGEINC = 100;
+
+
 	// Subscriber whose handler removes another delegate from the event during
 	// notify. Used by testRemoveDelegateFromNotify to exercise the lock-order
 	// pattern in AbstractEvent::operator -=.
@@ -43,7 +43,7 @@ namespace
 	class CrossRemover
 	{
 	public:
-		explicit CrossRemover(Poco::BasicEvent<int>& ev): _ev(ev), _pTarget(nullptr), _fired(0) {}
+		explicit CrossRemover(Poco::BasicEvent<int>& ev): _ev(ev) {}
 
 		void setTarget(CrossRemover* pTarget) { _pTarget = pTarget; }
 
@@ -58,8 +58,8 @@ namespace
 
 	private:
 		Poco::BasicEvent<int>& _ev;
-		CrossRemover* _pTarget;
-		int _fired;
+		CrossRemover* _pTarget = nullptr;
+		int _fired = 0;
 	};
 }
 
@@ -69,9 +69,7 @@ BasicEventTest::BasicEventTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-BasicEventTest::~BasicEventTest()
-{
-}
+BasicEventTest::~BasicEventTest() = default;
 
 
 void BasicEventTest::testNoDelegate()

@@ -109,10 +109,10 @@ protected:
 
 private:
 	XMLReader*      _pParent;
-	EntityResolver* _pEntityResolver;
-	DTDHandler*     _pDTDHandler;
-	ContentHandler* _pContentHandler;
-	ErrorHandler*   _pErrorHandler;
+	EntityResolver* _pEntityResolver = nullptr;
+	DTDHandler*     _pDTDHandler = nullptr;
+	ContentHandler* _pContentHandler = nullptr;
+	ErrorHandler*   _pErrorHandler = nullptr;
 };
 
 

@@ -40,13 +40,7 @@ const XMLString DOMBuilder::EMPTY_STRING;
 DOMBuilder::DOMBuilder(XMLReader& xmlReader, NamePool* pNamePool, std::size_t maxDepth):
 	_xmlReader(xmlReader),
 	_pNamePool(pNamePool),
-	_maxDepth(maxDepth),
-	_pDocument(nullptr),
-	_pParent(nullptr),
-	_pPrevious(nullptr),
-	_inCDATA(false),
-	_namespaces(true),
-	_depth(0)
+	_maxDepth(maxDepth)
 {
 	_xmlReader.setContentHandler(this);
 	_xmlReader.setDTDHandler(this);

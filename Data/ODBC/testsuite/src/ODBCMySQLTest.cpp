@@ -75,9 +75,7 @@ ODBCMySQLTest::ODBCMySQLTest(const std::string& name):
 }
 
 
-ODBCMySQLTest::~ODBCMySQLTest()
-{
-}
+ODBCMySQLTest::~ODBCMySQLTest() = default;
 
 
 void ODBCMySQLTest::testBareboneODBC()

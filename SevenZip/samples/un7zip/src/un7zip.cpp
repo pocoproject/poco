@@ -34,12 +34,7 @@ using Poco::Util::OptionCallback;
 class Un7zipApp: public Application
 {
 public:
-	Un7zipApp():
-		_helpRequested(false),
-		_list(false),
-		_extract(false)
-	{
-	}
+	Un7zipApp() = default;
 
 protected:
 	void initialize(Application& self) override
@@ -181,11 +176,11 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 	std::string _outputPath;
 	std::string _extractFile;
-	bool _list;
-	bool _extract;
+	bool _list = false;
+	bool _extract = false;
 };
 
 

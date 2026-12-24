@@ -326,7 +326,7 @@ private:
 class MemoryDBBrowser: public Poco::Util::ServerApplication
 {
 public:
-	MemoryDBBrowser(): _helpRequested(false) {}
+	MemoryDBBrowser() = default;
 
 protected:
 	void initialize(Application& self) override
@@ -503,7 +503,7 @@ private:
 		formatter.format(std::cout);
 	}
 
-	bool _helpRequested;
+	bool _helpRequested = false;
 };
 
 

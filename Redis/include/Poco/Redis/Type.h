@@ -136,10 +136,7 @@ struct RedisTypeTraits
 template<>
 struct RedisTypeTraits<Int64>
 {
-	enum
-	{
-		TypeId = RedisType::REDIS_INTEGER
-	};
+	static constexpr int TypeId = RedisType::REDIS_INTEGER;
 
 	static constexpr char marker = ':';
 
@@ -159,10 +156,7 @@ struct RedisTypeTraits<Int64>
 template<>
 struct RedisTypeTraits<std::string>
 {
-	enum
-	{
-		TypeId = RedisType::REDIS_SIMPLE_STRING
-	};
+	static constexpr int TypeId = RedisType::REDIS_SIMPLE_STRING;
 
 	static constexpr char marker = '+';
 
@@ -186,10 +180,7 @@ using BulkString = Nullable<std::string>;
 template<>
 struct RedisTypeTraits<BulkString>
 {
-	enum
-	{
-		TypeId = RedisType::REDIS_BULK_STRING
-	};
+	static constexpr int TypeId = RedisType::REDIS_BULK_STRING;
 
 	static constexpr char marker = '$';
 
@@ -257,27 +248,21 @@ class Type: public RedisType
 	/// RedisTypeTraits structure for calling the type specific code.
 {
 public:
-	Type()
+	Type() = default;
 		/// Creates the Type.
-	{
-	}
 
 	explicit Type(const T& t) : _value(t)
 		/// Creates the Type from another one.
 	{
 	}
 
-	Type(const Type& copy) : _value(copy._value)
+	Type(const Type& copy) = default;
 		/// Creates the Type by copying another one.
-	{
-	}
 
-	~Type() override
+	~Type() override = default;
 		/// Destroys the Type.
-	{
-	}
 
-	int type() const override
+	[[nodiscard]] int type() const override
 		/// Returns the type of the value
 	{
 		return RedisTypeTraits<T>::TypeId;
@@ -289,7 +274,7 @@ public:
 		RedisTypeTraits<T>::read(socket, _value);
 	}
 
-	std::string toString() const override
+	[[nodiscard]] std::string toString() const override
 		/// Converts the value to a string based on the RESP protocol.
 	{
 		return RedisTypeTraits<T>::toString(_value);
@@ -301,7 +286,7 @@ public:
 		return _value;
 	}
 
-	const T& value() const
+	[[nodiscard]] const T& value() const
 		/// Returns a const value
 	{
 		return _value;

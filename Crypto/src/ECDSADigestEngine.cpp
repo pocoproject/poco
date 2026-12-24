@@ -35,9 +35,7 @@ ECDSADigestEngine::ECDSADigestEngine(const ECKey& key, const std::string &name):
 }
 
 
-ECDSADigestEngine::~ECDSADigestEngine()
-{
-}
+ECDSADigestEngine::~ECDSADigestEngine() = default;
 
 
 std::size_t ECDSADigestEngine::digestLength() const
@@ -68,7 +66,7 @@ const DigestEngine::Digest& ECDSADigestEngine::signature()
 {
 	if (_signature.empty())
 	{
-		digest();
+		static_cast<void>(digest());
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 		EVP_PKEY_CTX* pCtx = EVP_PKEY_CTX_new(_key.impl()->getEVPPKey(), nullptr);
 		if (pCtx == nullptr)
@@ -109,7 +107,7 @@ const DigestEngine::Digest& ECDSADigestEngine::signature()
 
 bool ECDSADigestEngine::verify(const DigestEngine::Digest& sig)
 {
-	digest();
+	static_cast<void>(digest());
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 	EVP_PKEY_CTX* pCtx = EVP_PKEY_CTX_new(_key.impl()->getEVPPKey(), nullptr);
 	if (pCtx == nullptr)

@@ -995,7 +995,7 @@ public:
 	VarHolderImpl(const VarHolderImpl&) = delete;
 	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
 
-	const std::type_info& type() const override
+	[[nodiscard]] const std::type_info& type() const override
 	{
 		return typeid(T);
 	}
@@ -1060,7 +1060,7 @@ public:
 	VarHolderImpl(const VarHolderImpl&) = delete;
 	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
 
-	const std::type_info& type() const override
+	[[nodiscard]] const std::type_info& type() const override
 	{
 		return typeid(T);
 	}
@@ -1235,7 +1235,7 @@ public:
 	VarHolderImpl(const VarHolderImpl&) = delete;
 	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
 
-	const std::type_info& type() const override
+	[[nodiscard]] const std::type_info& type() const override
 	{
 		return typeid(T);
 	}
@@ -2192,12 +2192,12 @@ public:
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	const UUID& value() const
+	[[nodiscard]] const UUID& value() const
 	{
 		return _val;
 	}
 
-	bool isUUID() const override
+	[[nodiscard]] bool isUUID() const override
 	{
 		return true;
 	}

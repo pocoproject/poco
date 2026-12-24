@@ -51,6 +51,9 @@ public:
 		/// NOTE: some drivers/DBMS do not distinguish between login and connection timeouts,
 		/// and setting one timeout overwrites the other.
 
+	ConnectionHandle(const ConnectionHandle&) = delete;
+	const ConnectionHandle& operator=(const ConnectionHandle&) = delete;
+
 	~ConnectionHandle();
 		/// Creates the ConnectionHandle.
 
@@ -139,9 +142,6 @@ private:
 	[[nodiscard]] SQLRETURN closeConnection();
 		/// Rolls back an open transaction and disconnects,
 		/// but does not free the handle.
-
-	ConnectionHandle(const ConnectionHandle&);
-	const ConnectionHandle& operator=(const ConnectionHandle&);
 
 	const EnvironmentHandle* _pEnvironment = nullptr;
 	SQLHDBC                  _hdbc = POCO_ODBC_NULL_HDBC;

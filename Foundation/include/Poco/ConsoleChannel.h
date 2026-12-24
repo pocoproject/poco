@@ -142,7 +142,7 @@ public:
 		///
 		/// See the class documentation for a list of supported color values.
 
-	std::string getProperty(const std::string& name) const override;
+	[[nodiscard]] std::string getProperty(const std::string& name) const override;
 		/// Returns the value of the property with the given name.
 		/// See setProperty() for a description of the supported
 		/// properties.
@@ -178,7 +178,7 @@ protected:
 
 private:
 	std::ostream& _str;
-	bool _enableColors;
+	bool _enableColors = true;
 	Color _colors[9];
 	static FastMutex _mutex;
 	static const std::string CSI;

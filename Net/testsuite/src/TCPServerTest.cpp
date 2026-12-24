@@ -302,9 +302,7 @@ TCPServerTest::TCPServerTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-TCPServerTest::~TCPServerTest()
-{
-}
+TCPServerTest::~TCPServerTest() = default;
 
 
 void TCPServerTest::testFactoryInClass()

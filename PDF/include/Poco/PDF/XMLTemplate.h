@@ -31,7 +31,7 @@ protected:
 
 private:
 	Poco::Path _base;
-	Document* _pDocument;
+	Document* _pDocument = nullptr;
 };
 
 

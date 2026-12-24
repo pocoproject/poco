@@ -39,20 +39,17 @@ class PoolableObjectFactory<MongoDB::Connection, MongoDB::Connection::Ptr>
 {
 public:
 	explicit PoolableObjectFactory(Net::SocketAddress& address):
-		_address(address),
-		_pSocketFactory(nullptr)
+		_address(address)
 	{
 	}
 
 	explicit PoolableObjectFactory(const std::string& address):
-		_address(address),
-		_pSocketFactory(nullptr)
+		_address(address)
 	{
 	}
 
 	PoolableObjectFactory(Net::SocketAddress& address, Poco::Timespan connectTimeout, Poco::Timespan socketTimeout = 0):
 		_address(address),
-		_pSocketFactory(nullptr),
 		_connectTimeout(connectTimeout),
 		_socketTimeout(socketTimeout)
 	{
@@ -60,7 +57,6 @@ public:
 
 	PoolableObjectFactory(const std::string& address, Poco::Timespan connectTimeout, Poco::Timespan socketTimeout = 0):
 		_address(address),
-		_pSocketFactory(nullptr),
 		_connectTimeout(connectTimeout),
 		_socketTimeout(socketTimeout)
 	{
@@ -72,7 +68,7 @@ public:
 	{
 	}
 
-	MongoDB::Connection::Ptr createObject()
+	[[nodiscard]] MongoDB::Connection::Ptr createObject()
 	{
 		if (_pSocketFactory)
 		{
@@ -152,8 +148,8 @@ public:
 	PooledConnection& operator=(const PooledConnection&) = delete;
 
 	// Enable move semantics
-	PooledConnection(PooledConnection&& other);
-	PooledConnection& operator=(PooledConnection&&);
+	PooledConnection(PooledConnection&& other) noexcept;
+	PooledConnection& operator=(PooledConnection&&) noexcept;
 
 private:
 	Poco::ObjectPool<Connection, Connection::Ptr>* _pool;

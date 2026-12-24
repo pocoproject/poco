@@ -23,13 +23,9 @@ namespace Poco::XML {
 class NamePoolItem
 {
 public:
-	NamePoolItem(): _used(false)
-	{
-	}
+	NamePoolItem() = default;
 
-	~NamePoolItem()
-	{
-	}
+	~NamePoolItem() = default;
 
 	bool set(const XMLString& qname, const XMLString& namespaceURI, const XMLString& localName)
 	{
@@ -42,26 +38,24 @@ public:
 		else return _name.equals(qname, namespaceURI, localName);
 	}
 
-	const Name& get() const
+	[[nodiscard]] const Name& get() const
 	{
 		return _name;
 	}
 
-	bool used() const
+	[[nodiscard]] bool used() const
 	{
 		return _used;
 	}
 
 private:
 	Name _name;
-	bool _used;
+	bool _used = false;
 };
 
 
 NamePool::NamePool(unsigned long size):
-	_size(size),
-	_salt(0),
-	_rc(1)
+	_size(size)
 {
 	poco_assert (size > 1);
 

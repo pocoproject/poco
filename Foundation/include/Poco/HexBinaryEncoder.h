@@ -64,9 +64,9 @@ public:
 private:
 	int writeToDevice(char c) override;
 
-	int _pos;
-	int _lineLength;
-	int _uppercase;
+	int _pos = 0;
+	int _lineLength = 72;
+	int _uppercase = 0;
 	std::streambuf& _buf;
 };
 

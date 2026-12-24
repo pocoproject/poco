@@ -66,8 +66,6 @@ public:
 	void run() override;
 
 private:
-	ThreadTarget();
-
 	Callback _method;
 };
 

@@ -200,9 +200,7 @@ X509CertificateTest::X509CertificateTest(const std::string& name): CppUnit::Test
 }
 
 
-X509CertificateTest::~X509CertificateTest()
-{
-}
+X509CertificateTest::~X509CertificateTest() = default;
 
 
 void X509CertificateTest::testVerifyWildcard()

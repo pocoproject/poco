@@ -46,9 +46,7 @@ ODBCAccessTest::ODBCAccessTest(const std::string& name):
 }
 
 
-ODBCAccessTest::~ODBCAccessTest()
-{
-}
+ODBCAccessTest::~ODBCAccessTest() = default;
 
 
 void ODBCAccessTest::testSimpleAccess()

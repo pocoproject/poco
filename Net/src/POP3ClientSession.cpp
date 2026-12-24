@@ -39,9 +39,7 @@ public:
 	{
 	}
 
-	~DialogStreamBuf() override
-	{
-	}
+	~DialogStreamBuf() override = default;
 
 private:
 	int readFromDevice() override
@@ -62,9 +60,7 @@ public:
 		poco_ios_init(&_buf);
 	}
 
-	~DialogIOS() override
-	{
-	}
+	~DialogIOS() override = default;
 
 	DialogStreamBuf* rdbuf()
 	{
@@ -85,22 +81,18 @@ public:
 	{
 	}
 
-	~DialogInputStream() override
-	{
-	}
+	~DialogInputStream() override = default;
 };
 
 
 POP3ClientSession::POP3ClientSession(const StreamSocket& socket):
-	_socket(socket),
-	_isOpen(true)
+	_socket(socket)
 {
 }
 
 
 POP3ClientSession::POP3ClientSession(const std::string& host, Poco::UInt16 port):
-	_socket(SocketAddress(host, port)),
-	_isOpen(true)
+	_socket(SocketAddress(host, port))
 {
 }
 

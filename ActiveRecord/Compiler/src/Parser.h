@@ -38,10 +38,10 @@ protected:
 	void handleProject(const Poco::XML::Attributes& attributes);
 	void handleClass(const Poco::XML::Attributes& attributes);
 	void handleProperty(const Poco::XML::Attributes& attributes);
-	std::string where() const;
-	std::string parseType(const std::string& type) const;
-	char parseCardinality(const std::string& cardinality) const;
-	bool parseBool(const std::string& name, const std::string& value, bool deflt = false) const;
+	[[nodiscard]] std::string where() const;
+	[[nodiscard]] std::string parseType(const std::string& type) const;
+	[[nodiscard]] char parseCardinality(const std::string& cardinality) const;
+	[[nodiscard]] bool parseBool(const std::string& name, const std::string& value, bool deflt = false) const;
 	std::string convertCamelCase(const std::string& name);
 	std::string toDatabaseName(const std::string& name);
 

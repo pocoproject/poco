@@ -143,7 +143,7 @@ public:
 		/// NotificationQueue.
 
 protected:
-	Notification::Ptr dequeueOne();
+	[[nodiscard]] Notification::Ptr dequeueOne();
 
 private:
 	using NfQueue = std::deque<Notification::Ptr>;

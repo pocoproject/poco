@@ -79,19 +79,13 @@ public:
 	{
 	}
 
-	LOB(const LOB& other): _pContent(other._pContent)
+	LOB(const LOB& other) = default;
 		/// Creates a LOB by copying another one.
-	{
-	}
 
-	LOB(LOB&& other) noexcept: _pContent(std::move(other._pContent))
-	{
-	}
+	LOB(LOB&& other) noexcept = default;
 
-	~LOB()
+	~LOB() = default;
 		/// Destroys the LOB.
-	{
-	}
 
 	LOB& operator = (const LOB& other)
 		/// Assignment operator.
@@ -291,7 +285,6 @@ protected:
 	}
 
 private:
-	VarHolderImpl();
 	Poco::Data::BLOB _val;
 };
 
@@ -331,7 +324,6 @@ protected:
 	}
 
 private:
-	VarHolderImpl();
 	Poco::Data::CLOB _val;
 };
 

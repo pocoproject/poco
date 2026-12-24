@@ -11,8 +11,8 @@
 #include "DummyDelegate.h"
 #include "Poco/Exception.h"
 
-DummyDelegate::DummyDelegate() {}
-DummyDelegate::~DummyDelegate() {}
+DummyDelegate::DummyDelegate() = default;
+DummyDelegate::~DummyDelegate() = default;
 
 void DummyDelegate::onSimple(const void* pSender, int& i)
 {

@@ -59,9 +59,7 @@ MultipartReaderTest::MultipartReaderTest(const std::string& name): CppUnit::Test
 }
 
 
-MultipartReaderTest::~MultipartReaderTest()
-{
-}
+MultipartReaderTest::~MultipartReaderTest() = default;
 
 
 void MultipartReaderTest::testReadOnePart()

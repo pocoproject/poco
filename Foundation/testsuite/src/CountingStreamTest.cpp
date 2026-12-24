@@ -24,9 +24,7 @@ CountingStreamTest::CountingStreamTest(const std::string& name): CppUnit::TestCa
 }
 
 
-CountingStreamTest::~CountingStreamTest()
-{
-}
+CountingStreamTest::~CountingStreamTest() = default;
 
 
 void CountingStreamTest::testInput()

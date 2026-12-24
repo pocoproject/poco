@@ -70,9 +70,7 @@ const std::string HTTPAuthenticationParams::WWW_AUTHENTICATE("WWW-Authenticate")
 const std::string HTTPAuthenticationParams::PROXY_AUTHENTICATE("Proxy-Authenticate");
 
 
-HTTPAuthenticationParams::HTTPAuthenticationParams()
-{
-}
+HTTPAuthenticationParams::HTTPAuthenticationParams() = default;
 
 
 HTTPAuthenticationParams::HTTPAuthenticationParams(const std::string& authInfo)
@@ -96,9 +94,7 @@ HTTPAuthenticationParams::HTTPAuthenticationParams(const HTTPResponse& response,
 HTTPAuthenticationParams::HTTPAuthenticationParams(const HTTPAuthenticationParams& other) = default;
 
 
-HTTPAuthenticationParams::~HTTPAuthenticationParams()
-{
-}
+HTTPAuthenticationParams::~HTTPAuthenticationParams() = default;
 
 
 HTTPAuthenticationParams& HTTPAuthenticationParams::operator = (const HTTPAuthenticationParams& authParams) = default;

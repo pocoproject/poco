@@ -218,7 +218,7 @@ private:
 			return *this;
 		}
 
-		HANDLE handle() const { return _handle; }
+		[[nodiscard]] HANDLE handle() const { return _handle; }
 
 		void reset(HANDLE h = nullptr)
 		{

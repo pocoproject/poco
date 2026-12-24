@@ -23,9 +23,7 @@ NTLMCredentialsTest::NTLMCredentialsTest(const std::string& name): CppUnit::Test
 }
 
 
-NTLMCredentialsTest::~NTLMCredentialsTest()
-{
-}
+NTLMCredentialsTest::~NTLMCredentialsTest() = default;
 
 
 void NTLMCredentialsTest::testNonce()

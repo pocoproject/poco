@@ -82,9 +82,7 @@ LoggingFactoryTest::LoggingFactoryTest(const std::string& name): CppUnit::TestCa
 }
 
 
-LoggingFactoryTest::~LoggingFactoryTest()
-{
-}
+LoggingFactoryTest::~LoggingFactoryTest() = default;
 
 
 void LoggingFactoryTest::testBuiltins()

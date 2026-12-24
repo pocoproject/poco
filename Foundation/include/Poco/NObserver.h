@@ -87,7 +87,6 @@ public:
 		_pObject(&object),
 		_handler(method),
 		_syncHandler(syncMethod),
-		_matcher(nullptr),
 		_matcherFunc(matcherFunc)
 	{
 	}
@@ -102,7 +101,7 @@ public:
 	{
 	}
 
-	NObserver(NObserver&& observer):
+	NObserver(NObserver&& observer) noexcept:
 		AbstractObserver(std::move(observer)),
 		_pObject(observer._pObject.exchange(nullptr)),
 		_handler(std::move(observer._handler)),
@@ -128,7 +127,7 @@ public:
 		return *this;
 	}
 
-	NObserver& operator = (NObserver&& observer)
+	NObserver& operator = (NObserver&& observer) noexcept
 	{
 		if (&observer != this)
 		{
@@ -203,13 +202,13 @@ protected:
 		return (pObject->*syncHandler)(ptr);
 	}
 
-	bool hasMatcher() const
+	[[nodiscard]] bool hasMatcher() const
 	{
 		return _pObject.load() != nullptr &&
 			   (_matcher != nullptr || _matcherFunc != nullptr);
 	}
 
-	bool match(const Notification::Ptr& ptr) const
+	[[nodiscard]] bool match(const Notification::Ptr& ptr) const
 	{
 		C* pObject = _pObject.load();
 		if (pObject == nullptr)

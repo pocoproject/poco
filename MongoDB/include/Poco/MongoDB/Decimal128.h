@@ -34,7 +34,7 @@ using Decimal128 = Poco::BSON::Decimal128;
 template<>
 struct ElementTraits<Decimal128::Ptr>
 {
-	enum { TypeId = 0x13 };
+	static constexpr int TypeId = 0x13;
 
 	static std::string toString(const Decimal128::Ptr& value, int /*indent*/ = 0)
 	{

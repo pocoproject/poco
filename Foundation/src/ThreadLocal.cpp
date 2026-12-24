@@ -19,19 +19,13 @@
 namespace Poco {
 
 
-TLSAbstractSlot::TLSAbstractSlot()
-{
-}
+TLSAbstractSlot::TLSAbstractSlot() = default;
 
 
-TLSAbstractSlot::~TLSAbstractSlot()
-{
-}
+TLSAbstractSlot::~TLSAbstractSlot() = default;
 
 
-ThreadLocalStorage::ThreadLocalStorage()
-{
-}
+ThreadLocalStorage::ThreadLocalStorage() = default;
 
 
 ThreadLocalStorage::~ThreadLocalStorage()

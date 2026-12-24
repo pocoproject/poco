@@ -57,9 +57,7 @@ CppParserTest::CppParserTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-CppParserTest::~CppParserTest()
-{
-}
+CppParserTest::~CppParserTest() = default;
 
 
 void CppParserTest::testParseDir()

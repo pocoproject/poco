@@ -64,7 +64,7 @@ public:
 		/// Resets the engine so that a new
 		/// digest can be computed.
 
-	const DigestEngine::Digest& digest() override;
+	[[nodiscard]] const DigestEngine::Digest& digest() override;
 		/// Finishes the computation of the digest
 		/// (the first time it's called) and
 		/// returns the message digest.

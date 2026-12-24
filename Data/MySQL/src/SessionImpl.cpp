@@ -46,13 +46,7 @@ const std::string SessionImpl::MYSQL_SERIALIZABLE = "SERIALIZABLE";
 SessionImpl::SessionImpl(const std::string& connectionString, std::size_t loginTimeout) :
 	Poco::Data::AbstractSessionImpl<SessionImpl>(connectionString, loginTimeout),
 	_connector("MySQL"),
-	_handle(nullptr),
-	_reset(false),
-	_connected(false),
-	_inTransaction(false),
-	_failIfInnoReadOnly(false),
-	_timeout(CONNECTION_TIMEOUT_DEFAULT),
-	_lastError(0)
+	_handle(nullptr)
 {
 	addProperty("insertId", &SessionImpl::setInsertId, &SessionImpl::getInsertId);
 	addFeature("failIfInnoReadOnly", &SessionImpl::setFailIfInnoReadOnly, &SessionImpl::getFailIfInnoReadOnly);

@@ -42,9 +42,7 @@ namespace
 		{
 		}
 
-		~ActiveObject()
-		{
-		}
+		~ActiveObject() = default;
 
 		Activity<ActiveObject>& activity()
 		{
@@ -77,9 +75,7 @@ namespace
 		{
 		}
 
-		~BriefActiveObject()
-		{
-		}
+		~BriefActiveObject() = default;
 
 		Activity<BriefActiveObject>& activity()
 		{
@@ -166,9 +162,7 @@ ActivityTest::ActivityTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ActivityTest::~ActivityTest()
-{
-}
+ActivityTest::~ActivityTest() = default;
 
 
 void ActivityTest::testActivity()

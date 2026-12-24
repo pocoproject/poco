@@ -35,7 +35,7 @@ using ObjectId = Poco::BSON::ObjectId;
 template<>
 struct ElementTraits<ObjectId::Ptr>
 {
-	enum { TypeId = 0x07 };
+	static constexpr int TypeId = 0x07;
 
 	static std::string toString(const ObjectId::Ptr& id,
 		int indent = 0,

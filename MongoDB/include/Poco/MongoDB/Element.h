@@ -93,7 +93,7 @@ struct ElementTraits
 template<>
 struct ElementTraits<double>
 {
-	enum { TypeId = 0x01 };
+	static constexpr int TypeId = 0x01;
 
 	static std::string toString(const double& value, int indent = 0)
 	{
@@ -115,7 +115,7 @@ struct ElementTraits<double>
 template<>
 struct ElementTraits<std::string>
 {
-	enum { TypeId = 0x02 };
+	static constexpr int TypeId = 0x02;
 
 	static std::string toString(const std::string& value, int indent = 0)
 	{
@@ -203,7 +203,7 @@ struct ElementTraits<std::string>
 template<>
 struct ElementTraits<bool>
 {
-	enum { TypeId = 0x08 };
+	static constexpr int TypeId = 0x08;
 
 	static std::string toString(const bool& value, int indent = 0)
 	{
@@ -222,7 +222,7 @@ struct ElementTraits<bool>
 template<>
 struct ElementTraits<Int32>
 {
-	enum { TypeId = 0x10 };
+	static constexpr int TypeId = 0x10;
 
 
 	static std::string toString(const Int32& value, int indent = 0)
@@ -242,7 +242,7 @@ struct ElementTraits<Int32>
 template<>
 struct ElementTraits<Timestamp>
 {
-	enum { TypeId = 0x09 };
+	static constexpr int TypeId = 0x09;
 
 	static std::string toString(const Timestamp& value, int indent = 0)
 	{
@@ -269,7 +269,7 @@ using NullValue = Nullable<unsigned char>;
 template<>
 struct ElementTraits<NullValue>
 {
-	enum { TypeId = 0x0A };
+	static constexpr int TypeId = 0x0A;
 
 	static std::string toString(const NullValue& value, int indent = 0)
 	{
@@ -292,7 +292,7 @@ using BSONTimestamp = Poco::BSON::BSONTimestamp;
 template<>
 struct ElementTraits<BSONTimestamp>
 {
-	enum { TypeId = 0x11 };
+	static constexpr int TypeId = 0x11;
 
 	static std::string toString(const BSONTimestamp& value, int indent = 0)
 	{
@@ -318,7 +318,7 @@ struct ElementTraits<BSONTimestamp>
 template<>
 struct ElementTraits<Int64>
 {
-	enum { TypeId = 0x12 };
+	static constexpr int TypeId = 0x12;
 
 	static std::string toString(const Int64& value, int indent = 0)
 	{
@@ -351,7 +351,7 @@ public:
 	~ConcreteElement() override = default;
 
 
-	const T& value() const noexcept
+	[[nodiscard]] const T& value() const noexcept
 	{
 		return _value;
 	}

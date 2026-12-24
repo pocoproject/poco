@@ -219,8 +219,8 @@ private:
 	std::shared_ptr<LLMProvider> _pProvider;
 	ToolRegistry& _toolRegistry;
 	int _maxRounds;
-	std::size_t _maxToolResultSize;
-	std::size_t _maxImageSize;
+	std::size_t _maxToolResultSize = DEFAULT_MAX_TOOL_RESULT_SIZE;
+	std::size_t _maxImageSize = DEFAULT_MAX_IMAGE_SIZE;
 	Approver _approver;
 	Poco::AI::MCP::RequestContext _context;
 };

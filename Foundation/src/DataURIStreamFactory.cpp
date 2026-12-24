@@ -21,14 +21,10 @@
 namespace Poco {
 
 
-DataURIStreamFactory::DataURIStreamFactory()
-{
-}
+DataURIStreamFactory::DataURIStreamFactory() = default;
 
 
-DataURIStreamFactory::~DataURIStreamFactory()
-{
-}
+DataURIStreamFactory::~DataURIStreamFactory() = default;
 
 
 std::istream* DataURIStreamFactory::open(const URI& uri)

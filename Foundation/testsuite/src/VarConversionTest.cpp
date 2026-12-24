@@ -289,9 +289,7 @@ VarConversionTest::VarConversionTest(const std::string& rName): CppUnit::TestCas
 }
 
 
-VarConversionTest::~VarConversionTest()
-{
-}
+VarConversionTest::~VarConversionTest() = default;
 
 
 void VarConversionTest::testInt8()

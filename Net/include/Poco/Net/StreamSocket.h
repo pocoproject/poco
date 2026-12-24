@@ -304,10 +304,7 @@ public:
 		/// an InvalidArgumentException will be thrown.
 
 private:
-	enum
-	{
-		BUFFER_SIZE = 1024
-	};
+	static constexpr int BUFFER_SIZE = 1024;
 
 	friend class ServerSocket;
 	friend class SocketIOS;

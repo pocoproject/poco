@@ -117,7 +117,7 @@ public:
 		///
 		/// If true, use acceptor's self reactor, else create {_maxThreads} threads to use
 
-	const Poco::Timespan& getSendTimeout() const;
+	[[nodiscard]] const Poco::Timespan& getSendTimeout() const;
 		/// Returns the send timeout applied to accepted connections in reactor
 		/// mode. Zero (the default) means no timeout.
 
@@ -212,18 +212,18 @@ protected:
 
 private:
 	Poco::Timespan _threadIdleTime;
-	int _maxThreads;
-	int _maxQueued;
-	Poco::Thread::Priority _threadPriority;
+	int _maxThreads = 0;
+	int _maxQueued = 64;
+	Poco::Thread::Priority _threadPriority = Poco::Thread::PRIO_NORMAL;
 
-	bool _reactorMode;
-	int _acceptorNum;
-	bool _useSelfReactor;
+	bool _reactorMode = false;
+	int _acceptorNum = 1;
+	bool _useSelfReactor = false;
 	Poco::Timespan _sendTimeout;
-	std::size_t _maxPendingRequestSize;
-	std::size_t _maxPendingOutputSize;
-	bool _nonBlocking;
-	bool _noDelay;
+	std::size_t _maxPendingRequestSize = 10*1024*1024;
+	std::size_t _maxPendingOutputSize = 1024*1024;
+	bool _nonBlocking = false;
+	bool _noDelay = true;
 };
 
 

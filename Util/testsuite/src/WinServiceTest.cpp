@@ -11,9 +11,7 @@ WinServiceTest::WinServiceTest(const std::string& name) : CppUnit::TestCase(name
 }
 
 
-WinServiceTest::~WinServiceTest()
-{
-}
+WinServiceTest::~WinServiceTest() = default;
 
 
 void WinServiceTest::testServiceCouldCreatedWithExistingConnection()

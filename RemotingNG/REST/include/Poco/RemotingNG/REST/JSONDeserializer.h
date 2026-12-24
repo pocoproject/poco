@@ -37,6 +37,9 @@ public:
 	explicit JSONDeserializer(std::istream& stream);
 		/// Creates the JSONDeserializer.
 
+	JSONDeserializer(const JSONDeserializer&) = delete;
+	JSONDeserializer& operator = (const JSONDeserializer&) = delete;
+
 	~JSONDeserializer() override;
 		/// Destroys the JSONDeserializer.
 
@@ -79,9 +82,6 @@ protected:
 	void setupImpl(std::istream& inStream) override;
 
 private:
-	JSONDeserializer(const JSONDeserializer&);
-	JSONDeserializer& operator = (const JSONDeserializer&);
-
 	[[nodiscard]] JSValue::Ptr findValue(const std::string& name, bool isMandatory, bool& found);
 
 private:

@@ -83,9 +83,7 @@ VarContainerTest::VarContainerTest(const std::string& rName): CppUnit::TestCase(
 }
 
 
-VarContainerTest::~VarContainerTest()
-{
-}
+VarContainerTest::~VarContainerTest() = default;
 
 
 void VarContainerTest::testIsStruct()
@@ -479,7 +477,7 @@ void VarContainerTest::testDynamicStructInt()
 
 void VarContainerTest::testOrderedDynamicStructInt()
 {
-	typedef Struct<int, OrderedMap<int, Var>, OrderedSet<int> > OrderedStruct;
+	using OrderedStruct = Struct<int, OrderedMap<int, Var>, OrderedSet<int>>;
 	OrderedStruct aStruct;
 	aStruct[0] = "POCO";
 	aStruct[1] = "Junior";

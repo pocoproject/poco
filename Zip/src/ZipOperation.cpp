@@ -18,14 +18,10 @@
 namespace Poco::Zip {
 
 
-ZipOperation::ZipOperation()
-{
-}
+ZipOperation::ZipOperation() = default;
 
 
-ZipOperation::~ZipOperation()
-{
-}
+ZipOperation::~ZipOperation() = default;
 
 
 } // namespace Poco::Zip

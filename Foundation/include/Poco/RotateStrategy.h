@@ -39,15 +39,13 @@ class Foundation_API RotateStrategy
 {
 public:
 	RotateStrategy();
+	RotateStrategy(const RotateStrategy&) = delete;
+	RotateStrategy& operator = (const RotateStrategy&) = delete;
 	virtual ~RotateStrategy();
 
 	[[nodiscard]] virtual bool mustRotate(LogFile* pFile) = 0;
 		/// Returns true if the given log file must
 		/// be rotated, false otherwise.
-
-private:
-	RotateStrategy(const RotateStrategy&);
-	RotateStrategy& operator = (const RotateStrategy&);
 };
 
 
@@ -100,9 +98,9 @@ private:
 
 	Timestamp _scheduledFrom;
 	Timestamp _threshold;
-	int _day;
-	int _hour;
-	int _minute;
+	int _day = -1;
+	int _hour = -1;
+	int _minute = 0;
 };
 
 
@@ -110,10 +108,7 @@ private:
 // inlines
 //
 template <std::constructible_from<const DateTime&> DT, std::derived_from<Timestamp> Now>
-RotateAtTimeStrategy<DT, Now>::RotateAtTimeStrategy(const std::string& rtime):
-	_day(-1),
-	_hour(-1),
-	_minute(0)
+RotateAtTimeStrategy<DT, Now>::RotateAtTimeStrategy(const std::string& rtime)
 {
 	if (rtime.empty())
 		throw InvalidArgumentException("Rotation time must be specified.");

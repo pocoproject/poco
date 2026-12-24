@@ -84,13 +84,7 @@ SecureSocketImpl::SecureSocketImpl(Poco::AutoPtr<SocketImpl> pSocketImpl, Contex
 	_pSSL(nullptr),
 	_pSocket(pSocketImpl),
 	_pContext(pContext),
-	_needHandshake(false),
-	_ticketPending(false),
-	_pendingWrite(false),
-	_fatalError(false),
-	_aborted(false),
-	_bioEOF(false),
-	_tunneled(false)
+	_aborted(false)
 {
 	poco_check_ptr (_pSocket);
 	poco_check_ptr (_pContext);

@@ -32,9 +32,6 @@ const std::string SessionHandle::POSTGRESQL_SERIALIZABLE	= "SERIALIZABLE";
 
 
 SessionHandle::SessionHandle():
-	_pConnection(nullptr),
-	_inTransaction(false),
-	_isAsynchronousCommit(false),
 	_tranactionIsolationLevel(Session::TRANSACTION_READ_COMMITTED),
 	_pGeneration(std::make_shared<Counter>(0))
 {

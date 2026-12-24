@@ -57,8 +57,7 @@ using CppUnit::waitForCondition;
 class TestNotification: public Notification
 {
 public:
-	TestNotification()
-	{}
+	TestNotification() = default;
 
 	explicit TestNotification(const std::string& name):
 		Notification(name)
@@ -352,16 +351,9 @@ public:
 	{
 	}
 
-	SyncNObserver(const SyncNObserver& observer):
-		Poco::AbstractObserver(observer),
-		_pObject(observer._pObject),
-		_callback(observer._callback)
-	{
-	}
+	SyncNObserver(const SyncNObserver& observer) = default;
 
-	~SyncNObserver() override
-	{
-	}
+	~SyncNObserver() override = default;
 
 	SyncNObserver& operator = (const SyncNObserver& observer)
 	{
@@ -418,22 +410,12 @@ private:
 
 
 AsyncNotificationCenterTest::AsyncNotificationCenterTest(const std::string& name):
-	CppUnit::TestCase(name),
-	_handleNObsDone(false),
-	_handleAuto1Done(false),
-	_handleAsync1Done(false),
-	_handleAsync2Done(false),
-	_notificationCount(0),
-	_syncCallCount(0),
-	_threadSafeCount(0),
-	_exceptionCount(0)
+	CppUnit::TestCase(name)
 {
 }
 
 
-AsyncNotificationCenterTest::~AsyncNotificationCenterTest()
-{
-}
+AsyncNotificationCenterTest::~AsyncNotificationCenterTest() = default;
 
 
 void AsyncNotificationCenterTest::testAsyncObserver()

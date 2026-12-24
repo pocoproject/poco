@@ -41,6 +41,9 @@ public:
 	CryptoStreamBuf(std::istream& istr, CryptoTransform::Ptr pTransform, std::streamsize bufferSize = 8192);
 	CryptoStreamBuf(std::ostream& ostr, CryptoTransform::Ptr pTransform, std::streamsize bufferSize = 8192);
 
+	CryptoStreamBuf(const CryptoStreamBuf&) = delete;
+	CryptoStreamBuf& operator = (const CryptoStreamBuf&) = delete;
+
 	~CryptoStreamBuf() override;
 
 	void close();
@@ -54,12 +57,9 @@ private:
 	CryptoTransform::Ptr _pTransform;
 	std::istream*	 _pIstr;
 	std::ostream*	 _pOstr;
-	bool			 _eof;
+	bool			 _eof = false;
 
 	Poco::Buffer<unsigned char> _buffer;
-
-	CryptoStreamBuf(const CryptoStreamBuf&);
-	CryptoStreamBuf& operator = (const CryptoStreamBuf&);
 };
 
 

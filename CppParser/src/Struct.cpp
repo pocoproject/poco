@@ -28,7 +28,6 @@ namespace Poco::CppParser {
 Struct::Struct(const std::string& decl, bool isClass, NameSpace* pNameSpace):
 	NameSpace(extractName(decl), pNameSpace),
 	_decl(decl),
-	_flags(0),
 	_isClass(isClass)
 {
 	std::size_t pos = decl.find("template");
@@ -48,9 +47,7 @@ Struct::Struct(const std::string& decl, bool isClass, NameSpace* pNameSpace):
 }
 
 
-Struct::~Struct()
-{
-}
+Struct::~Struct() = default;
 
 
 void Struct::addBase(const std::string& name, Symbol::Access access, bool isVirtual)

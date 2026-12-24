@@ -28,9 +28,7 @@ const XMLString XMLReader::PROPERTY_DECLARATION_HANDLER        = toXMLString("ht
 const XMLString XMLReader::PROPERTY_LEXICAL_HANDLER            = toXMLString("http://xml.org/sax/properties/lexical-handler");
 
 
-XMLReader::~XMLReader()
-{
-}
+XMLReader::~XMLReader() = default;
 
 
 } // namespace Poco::XML

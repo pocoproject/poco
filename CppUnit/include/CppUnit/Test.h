@@ -45,7 +45,7 @@ public:
 	[[nodiscard]] virtual Test::Type getType() const = 0;
 
 	void addSetup(const std::vector<std::string>& setup);
-	const std::vector<std::string>& setup() const;
+	[[nodiscard]] const std::vector<std::string>& setup() const;
 
 private:
 	std::vector<std::string> _setup;

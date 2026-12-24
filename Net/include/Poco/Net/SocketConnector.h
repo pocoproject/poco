@@ -170,7 +170,7 @@ public:
 	}
 
 protected:
-	virtual ServiceHandler* createServiceHandler()
+	[[nodiscard]] virtual ServiceHandler* createServiceHandler()
 		/// Create and initialize a new ServiceHandler instance.
 		///
 		/// Subclasses can override this method.

@@ -128,13 +128,13 @@ private:
 	std::string _endPoint;
 	Poco::URI _endPointURI;
 	Poco::Timespan _timeout;
-	bool _compression;
+	bool _compression = false;
 	ClientAuthenticator::Ptr _pClientAuthenticator;
 	Credentials _credentials;
 	Connection::Ptr _pConnection;
-	Poco::UInt32 _channel;
-	Poco::UInt64 _authToken;
-	Poco::UInt32 _authConnectionId;
+	Poco::UInt32 _channel = 0;
+	Poco::UInt64 _authToken = 0;
+	Poco::UInt32 _authConnectionId = 0;
 	std::atomic<Poco::UInt32> _lastAuthenticatedConnectionId{0}; // the connection that authenticateConnection() last found authenticated with the current credentials
 	mutable Poco::FastMutex _authMutex;
 	Poco::SharedPtr<ChannelOutputStream> _pRequestStream;

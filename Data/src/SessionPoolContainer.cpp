@@ -27,14 +27,10 @@ using Poco::FastMutex;
 namespace Poco::Data {
 
 
-SessionPoolContainer::SessionPoolContainer()
-{
-}
+SessionPoolContainer::SessionPoolContainer() = default;
 
 
-SessionPoolContainer::~SessionPoolContainer()
-{
-}
+SessionPoolContainer::~SessionPoolContainer() = default;
 
 
 void SessionPoolContainer::add(SessionPool* pPool)

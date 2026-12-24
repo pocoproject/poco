@@ -125,7 +125,7 @@ private:
 	XMLString _systemId;
 	XMLString _encoding;
 	XMLByteInputStream* _bistr;
-	XMLCharInputStream* _cistr;
+	XMLCharInputStream* _cistr = nullptr;
 };
 
 

@@ -36,9 +36,7 @@ RandomBuf::RandomBuf(): BufferedStreamBuf(256, std::ios::in)
 }
 
 
-RandomBuf::~RandomBuf()
-{
-}
+RandomBuf::~RandomBuf() = default;
 
 
 #if !defined(POCO_OS_FAMILY_WINDOWS) && !defined(POCO_OS_FAMILY_UNIX)
@@ -103,9 +101,7 @@ RandomIOS::RandomIOS()
 }
 
 
-RandomIOS::~RandomIOS()
-{
-}
+RandomIOS::~RandomIOS() = default;
 
 
 RandomBuf* RandomIOS::rdbuf()
@@ -119,9 +115,7 @@ RandomInputStream::RandomInputStream(): std::istream(&_buf)
 }
 
 
-RandomInputStream::~RandomInputStream()
-{
-}
+RandomInputStream::~RandomInputStream() = default;
 
 
 } // namespace Poco

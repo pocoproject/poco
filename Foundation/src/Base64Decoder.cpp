@@ -70,18 +70,13 @@ namespace
 
 Base64DecoderBuf::Base64DecoderBuf(std::istream& istr, int options):
 	_options(options),
-	_groupLength(0),
-	_groupIndex(0),
-	_pos(0),
 	_buf(*istr.rdbuf()),
 	_pInEncoding((options & BASE64_URL_ENCODING) ? DECODING_URL.data() : DECODING.data())
 {
 }
 
 
-Base64DecoderBuf::~Base64DecoderBuf()
-{
-}
+Base64DecoderBuf::~Base64DecoderBuf() = default;
 
 
 int Base64DecoderBuf::readFromDevice()
@@ -173,9 +168,7 @@ Base64DecoderIOS::Base64DecoderIOS(std::istream& istr, int options): _buf(istr, 
 }
 
 
-Base64DecoderIOS::~Base64DecoderIOS()
-{
-}
+Base64DecoderIOS::~Base64DecoderIOS() = default;
 
 
 Base64DecoderBuf* Base64DecoderIOS::rdbuf()
@@ -189,9 +182,7 @@ Base64Decoder::Base64Decoder(std::istream& istr, int options): Base64DecoderIOS(
 }
 
 
-Base64Decoder::~Base64Decoder()
-{
-}
+Base64Decoder::~Base64Decoder() = default;
 
 
 } // namespace Poco

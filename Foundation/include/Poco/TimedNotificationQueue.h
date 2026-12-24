@@ -89,7 +89,7 @@ public:
 		/// assigned to a Notification::Ptr, to avoid potential
 		/// memory management issues.
 
-	Notification* dequeueNextNotification();
+	[[nodiscard]] Notification* dequeueNextNotification();
 		/// Dequeues the next notification regardless of timestamp.
 		/// Returns 0 (null) if no notification is available.
 		/// The caller gains ownership of the notification and
@@ -138,7 +138,7 @@ public:
 
 protected:
 	using NfQueue = std::multimap<Clock, Notification::Ptr>;
-	Notification::Ptr dequeueOne(NfQueue::iterator& it);
+	[[nodiscard]] Notification::Ptr dequeueOne(NfQueue::iterator& it);
 	bool wait(Clock::ClockDiff interval);
 
 private:

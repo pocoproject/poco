@@ -37,9 +37,7 @@ HTTPCookieTest::HTTPCookieTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-HTTPCookieTest::~HTTPCookieTest()
-{
-}
+HTTPCookieTest::~HTTPCookieTest() = default;
 
 
 void HTTPCookieTest::testCookie()

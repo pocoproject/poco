@@ -39,10 +39,8 @@ public:
 	}
 
 
-	~LOBStreamBuf() override
+	~LOBStreamBuf() override = default;
 		/// Destroys LOBStreamBuf.
-	{
-	}
 
 protected:
 	using TraitsType = std::char_traits<T>;
@@ -83,10 +81,8 @@ public:
 		poco_ios_init(&_buf);
 	}
 
-	~LOBIOS() override
+	~LOBIOS() override = default;
 		/// Destroys the LOBIOS.
-	{
-	}
 
 	[[nodiscard]] LOBStreamBuf<T>* rdbuf()
 		/// Returns a pointer to the internal LOBStreamBuf.
@@ -111,10 +107,8 @@ public:
 	{
 	}
 
-	~LOBOutputStream() override
+	~LOBOutputStream() override = default;
 		/// Destroys the LOBOutputStream.
-	{
-	}
 };
 
 
@@ -130,10 +124,8 @@ public:
 	{
 	}
 
-	~LOBInputStream() override
+	~LOBInputStream() override = default;
 		/// Destroys the LOBInputStream.
-	{
-	}
 };
 
 

@@ -18,14 +18,10 @@
 namespace Poco {
 
 
-EventChannel::EventChannel()
-{
-}
+EventChannel::EventChannel() = default;
 
 
-EventChannel::~EventChannel()
-{
-}
+EventChannel::~EventChannel() = default;
 
 
 void EventChannel::log(const Message& msg)

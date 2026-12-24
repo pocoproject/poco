@@ -24,9 +24,7 @@ RandomTest::RandomTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-RandomTest::~RandomTest()
-{
-}
+RandomTest::~RandomTest() = default;
 
 
 void RandomTest::testSequence1()

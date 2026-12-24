@@ -76,9 +76,7 @@ Extractor::Extractor(sqlite3_stmt* pStmt):
 }
 
 
-Extractor::~Extractor()
-{
-}
+Extractor::~Extractor() = default;
 
 
 int Extractor::columnBytes(sqlite3_stmt* pStmt, int pos)

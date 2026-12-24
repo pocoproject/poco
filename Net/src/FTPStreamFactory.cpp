@@ -41,9 +41,7 @@ public:
 		_istr.exceptions(std::ios::badbit);
 	}
 
-	~FTPStreamBuf() override
-	{
-	}
+	~FTPStreamBuf() override = default;
 
 private:
 	int readFromDevice() override
@@ -64,9 +62,7 @@ public:
 		poco_ios_init(&_buf);
 	}
 
-	~FTPIOS() override
-	{
-	}
+	~FTPIOS() override = default;
 
 	FTPStreamBuf* rdbuf()
 	{
@@ -98,28 +94,20 @@ private:
 };
 
 
-FTPPasswordProvider::FTPPasswordProvider()
-{
-}
+FTPPasswordProvider::FTPPasswordProvider() = default;
 
 
-FTPPasswordProvider::~FTPPasswordProvider()
-{
-}
+FTPPasswordProvider::~FTPPasswordProvider() = default;
 
 
 std::string          FTPStreamFactory::_anonymousPassword("poco@localhost");
 FTPPasswordProvider* FTPStreamFactory::_pPasswordProvider(nullptr);
 
 
-FTPStreamFactory::FTPStreamFactory()
-{
-}
+FTPStreamFactory::FTPStreamFactory() = default;
 
 
-FTPStreamFactory::~FTPStreamFactory()
-{
-}
+FTPStreamFactory::~FTPStreamFactory() = default;
 
 
 std::istream* FTPStreamFactory::open(const URI& uri)

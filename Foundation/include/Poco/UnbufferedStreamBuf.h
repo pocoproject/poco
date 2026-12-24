@@ -64,8 +64,7 @@ protected:
 
 public:
 	BasicUnbufferedStreamBuf():
-		_pb(char_traits::eof()),
-		_ispb(false)
+		_pb(char_traits::eof())
 	{
 		this->setg(nullptr, nullptr, nullptr);
 		this->setp(nullptr, nullptr);
@@ -205,7 +204,7 @@ private:
 	[[nodiscard]] static std::streamsize extractAvailable(std::basic_istream<ch, tr>& istr, char_type* buffer, std::streamsize length, bool toLineBreak);
 
 	int_type _pb;
-	bool     _ispb;
+	bool     _ispb = false;
 };
 
 

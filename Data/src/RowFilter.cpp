@@ -22,7 +22,7 @@
 namespace Poco::Data {
 
 
-RowFilter::RowFilter(RecordSet* pRecordSet): _pRecordSet(pRecordSet), _not(false)
+RowFilter::RowFilter(RecordSet* pRecordSet): _pRecordSet(pRecordSet)
 {
 	poco_check_ptr(pRecordSet);
 	init();
@@ -32,8 +32,7 @@ RowFilter::RowFilter(RecordSet* pRecordSet): _pRecordSet(pRecordSet), _not(false
 
 
 RowFilter::RowFilter(Ptr pParent, LogicOperator op): _pRecordSet(nullptr),
-	_pParent(pParent),
-	_not(false)
+	_pParent(pParent)
 {
 	poco_check_ptr(_pParent.get());
 	init();

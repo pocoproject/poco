@@ -111,9 +111,7 @@ MutexTest::MutexTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-MutexTest::~MutexTest()
-{
-}
+MutexTest::~MutexTest() = default;
 
 
 void MutexTest::testScopedLockWithUnlockTryLock()

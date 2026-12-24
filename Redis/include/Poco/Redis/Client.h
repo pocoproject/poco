@@ -101,6 +101,9 @@ public:
 		/// connection. This can be used to connect via TLS, if the
 		/// given socket is a Poco::Net::SecureStreamSocket.
 
+	Client(const Client&) = delete;
+	Client& operator = (const Client&) = delete;
+
 	virtual ~Client();
 		/// Destroys the Client.
 
@@ -204,9 +207,6 @@ public:
 		/// Returns the notification center for this client.
 
 private:
-	Client(const Client&);
-	Client& operator = (const Client&);
-
 	void connect();
 		/// Connects to the Redis server
 

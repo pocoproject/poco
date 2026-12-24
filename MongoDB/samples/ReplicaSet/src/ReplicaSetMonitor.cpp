@@ -44,24 +44,15 @@ using namespace Poco;
 struct MonitorConfig
 {
 	std::string uri;
-	std::string setName;
+	std::string setName = "rs0";
 	std::vector<Net::SocketAddress> seeds;
-	int intervalSeconds;
-	std::string database;
-	std::string collection;
-	bool verbose;
-	int maxIterations;
+	int intervalSeconds = 5;
+	std::string database = "test";
+	std::string collection = "poco_monitor";
+	bool verbose = false;
+	int maxIterations = -1;  // -1 means run forever
 
-	MonitorConfig():
-		uri(),
-		setName("rs0"),
-		intervalSeconds(5),
-		database("test"),
-		collection("poco_monitor"),
-		verbose(false),
-		maxIterations(-1)  // -1 means run forever
-	{
-	}
+	MonitorConfig() = default;
 };
 
 

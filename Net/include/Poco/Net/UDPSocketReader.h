@@ -42,9 +42,7 @@ private:
 	class Counter
 	{
 	public:
-		Counter(): val(0)
-		{
-		}
+		Counter() = default;
 
 		[[nodiscard]] operator AtomicCounter::ValueType ()
 		{
@@ -68,7 +66,7 @@ private:
 		}
 
 	private:
-		Poco::Int32 val;
+		Poco::Int32 val = 0;
 	};
 
 public:
@@ -90,10 +88,8 @@ public:
 		poco_assert(_handler != _handlers.end());
 	}
 
-	~UDPSocketReader()
+	~UDPSocketReader() = default;
 		/// Destroys the UDPSocketReader.
-	{
-	}
 
 	void read(DatagramSocket& sock)
 		/// Reads data from the socket and passes it to the next handler.

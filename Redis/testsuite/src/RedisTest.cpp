@@ -36,8 +36,7 @@ Poco::Redis::Client RedisTest::_redis;
 
 RedisTest::RedisTest(const std::string& name):
 	CppUnit::TestCase("Redis"),
-	_host("localhost"),
-	_port(6379)
+	_host("localhost")
 {
 #if POCO_OS == POCO_OS_ANDROID
 	_host = "10.0.2.2";

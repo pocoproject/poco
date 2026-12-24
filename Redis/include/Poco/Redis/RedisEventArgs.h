@@ -59,7 +59,7 @@ private:
 
 	Exception* _exception;
 
-	bool _stop;
+	bool _stop = false;
 };
 
 

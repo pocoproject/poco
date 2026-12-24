@@ -51,6 +51,9 @@ public:
 		/// Creates a thread pool with the given name and a maximum thread count of capacity.
 		/// Threads are created with given stack size.
 
+	ActiveThreadPool(const ActiveThreadPool& pool) = delete;
+	ActiveThreadPool& operator = (const ActiveThreadPool& pool) = delete;
+
 	~ActiveThreadPool();
 		/// Currently running threads will remain active
 		/// until they complete.
@@ -83,10 +86,6 @@ public:
 	[[nodiscard]] static ActiveThreadPool& defaultPool();
 		/// Returns a reference to the default
 		/// thread pool.
-
-private:
-	ActiveThreadPool(const ActiveThreadPool& pool);
-	ActiveThreadPool& operator = (const ActiveThreadPool& pool);
 
 private:
 	std::unique_ptr<ActiveThreadPoolPrivate> _impl;

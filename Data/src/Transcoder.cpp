@@ -28,9 +28,7 @@ Transcoder::Transcoder(Poco::TextEncoding::Ptr pFromEncoding,
 }
 
 
-Transcoder::~Transcoder()
-{
-}
+Transcoder::~Transcoder() = default;
 
 
 Transcoder::Ptr Transcoder::create(Poco::TextEncoding::Ptr pFromEncoding,

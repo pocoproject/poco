@@ -33,7 +33,7 @@ using MaxKey = Poco::BSON::MaxKey;
 template<>
 struct ElementTraits<MaxKey>
 {
-	enum { TypeId = 0x7F };
+	static constexpr int TypeId = 0x7F;
 
 	static std::string toString(const MaxKey& /*value*/, int /*indent*/ = 0)
 	{

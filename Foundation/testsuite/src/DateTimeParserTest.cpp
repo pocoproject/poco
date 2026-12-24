@@ -33,9 +33,7 @@ DateTimeParserTest::DateTimeParserTest(const std::string& name): CppUnit::TestCa
 }
 
 
-DateTimeParserTest::~DateTimeParserTest()
-{
-}
+DateTimeParserTest::~DateTimeParserTest() = default;
 
 
 void DateTimeParserTest::testISO8601()

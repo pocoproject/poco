@@ -60,9 +60,7 @@ PathTest::PathTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-PathTest::~PathTest()
-{
-}
+PathTest::~PathTest() = default;
 
 
 void PathTest::testParseUnix1()

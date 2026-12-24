@@ -42,6 +42,9 @@ public:
 		/// If forceZip64 is set true then the file header is allocated with zip64 extension so that it can be updated after the file data is written
 		/// if seekableOut is true in case the compressed or uncompressed size exceeds 32 bits.
 
+	Compress(const Compress&) = delete;
+	Compress& operator = (const Compress&) = delete;
+
 	~Compress();
 
 	void addFile(std::istream& input, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, ZipCommon::CompressionMethod cm = ZipCommon::CM_DEFLATE, ZipCommon::CompressionLevel cl = ZipCommon::CL_MAXIMUM);
@@ -117,13 +120,7 @@ public:
 		/// See setPreserveUnixMode() for more information.
 
 private:
-	enum
-	{
-		COMPRESS_CHUNK_SIZE = 8192
-	};
-
-	Compress(const Compress&);
-	Compress& operator=(const Compress&);
+	static constexpr int COMPRESS_CHUNK_SIZE = 8192;
 
 	void addEntry(std::istream& input, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, ZipCommon::CompressionMethod cm = ZipCommon::CM_DEFLATE, ZipCommon::CompressionLevel cl = ZipCommon::CL_MAXIMUM, std::optional<Poco::UInt16> unixMode = std::nullopt);
 		/// Adds a file or symbolic link entry to the Zip file. If unixMode has a value, the central directory entry gets this Unix mode.
@@ -157,10 +154,10 @@ private:
 	ZipArchive::FileInfos        _infos;
 	ZipArchive::DirectoryInfos   _dirs;
 	ZipArchive::DirectoryInfos64 _dirs64;
-	Poco::UInt64				 _offset;
+	Poco::UInt64				 _offset = 0;
     std::string                  _comment;
-	bool                         _preserveSymbolicLinks;
-	bool                         _preserveUnixMode;
+	bool                         _preserveSymbolicLinks = false;
+	bool                         _preserveUnixMode = false;
 
 	friend class Keep;
 	friend class Rename;

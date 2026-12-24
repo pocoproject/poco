@@ -37,6 +37,9 @@ class DNSSD_API DNSSDResponderImpl
 	/// to the underlying DNSSD engine (e.g., Bonjour or Avahi).
 {
 public:
+	DNSSDResponderImpl(const DNSSDResponderImpl&) = delete;
+	DNSSDResponderImpl& operator = (const DNSSDResponderImpl&) = delete;
+
 	virtual ~DNSSDResponderImpl();
 		/// Destroys the DNSSDResponderImpl.
 
@@ -90,10 +93,6 @@ public:
 
 protected:
 	DNSSDResponderImpl();
-
-private:
-	DNSSDResponderImpl(const DNSSDResponderImpl&);
-	DNSSDResponderImpl& operator = (const DNSSDResponderImpl&);
 };
 
 

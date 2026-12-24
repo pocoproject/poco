@@ -46,8 +46,7 @@ extern "C" void DNSSD_API onRegisterServiceReply(
 
 BonjourResponderImpl::BonjourResponderImpl(Poco::DNSSD::DNSSDResponder& owner):
 	_owner(owner),
-	_browser(_eventLoop),
-	_running(false)
+	_browser(_eventLoop)
 {
 }
 

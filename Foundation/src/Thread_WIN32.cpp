@@ -28,13 +28,13 @@ namespace
 	const DWORD MS_VC_EXCEPTION = 0x406D1388;
 
 	#pragma pack(push,8)
-	typedef struct tagTHREADNAME_INFO
+	struct THREADNAME_INFO
 	{
 		DWORD dwType;     // Must be 0x1000.
 		LPCSTR szName;    // Pointer to name (in user addr space).
 		DWORD dwThreadID; // Thread ID (-1=caller thread).
 		DWORD dwFlags;    // Reserved for future use, must be zero.
-	} THREADNAME_INFO;
+	};
 	#pragma pack(pop)
 	
 	void setThreadName(DWORD dwThreadID, const std::string& threadName)
@@ -64,13 +64,7 @@ namespace Poco {
 ThreadImpl::CurrentThreadHolder ThreadImpl::_currentThreadHolder;
 
 
-ThreadImpl::ThreadImpl():
-	_thread(0),
-	_threadId(0),
-	_prio(PRIO_NORMAL_IMPL),
-	_stackSize(POCO_THREAD_STACK_SIZE)
-{
-}
+ThreadImpl::ThreadImpl() = default;
 
 
 ThreadImpl::~ThreadImpl()

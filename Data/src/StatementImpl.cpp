@@ -44,13 +44,8 @@ const std::string StatementImpl::UNKNOWN = "unknown";
 StatementImpl::StatementImpl(SessionImpl& rSession):
 	_state(ST_INITIALIZED),
 	_extrLimit(upperLimit(Limit::LIMIT_UNLIMITED, false)),
-	_lowerLimit(0),
 	_rSession(rSession),
-	_storage(STORAGE_UNKNOWN_IMPL),
-	_ostr(),
-	_curDataSet(0),
-	_bulkBinding(BULK_UNDEFINED),
-	_bulkExtraction(BULK_UNDEFINED)
+	_ostr()
 {
 	if (!_rSession.isConnected())
 		throw NotConnectedException(_rSession.connectorName());
@@ -61,9 +56,7 @@ StatementImpl::StatementImpl(SessionImpl& rSession):
 }
 
 
-StatementImpl::~StatementImpl()
-{
-}
+StatementImpl::~StatementImpl() = default;
 
 
 std::size_t StatementImpl::execute(const bool& reset)

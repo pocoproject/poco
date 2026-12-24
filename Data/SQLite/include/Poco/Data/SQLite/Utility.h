@@ -28,9 +28,9 @@
 
 extern "C"
 {
-	typedef struct sqlite3 sqlite3;
-	typedef struct sqlite3_stmt sqlite3_stmt;
-	typedef struct sqlite3_mutex* _pMutex;
+	struct sqlite3;
+	struct sqlite3_stmt;
+	using _pMutex = struct sqlite3_mutex*;
 }
 
 
@@ -59,7 +59,7 @@ public:
 	static const std::string SQLITE_DATE_FORMAT;
 	static const std::string SQLITE_TIME_FORMAT;
 	static const std::string SQLITE_DATETIME_FRAC_FORMAT;
-	typedef std::map<std::string, MetaColumn::ColumnDataType> TypeMap;
+	using TypeMap = std::map<std::string, MetaColumn::ColumnDataType>;
 
 	static const int THREAD_MODE_SINGLE;
 	static const int THREAD_MODE_MULTI;
@@ -68,6 +68,9 @@ public:
 	static const int OPERATION_INSERT;
 	static const int OPERATION_DELETE;
 	static const int OPERATION_UPDATE;
+
+	Utility(const Utility&) = delete;
+	Utility& operator = (const Utility&) = delete;
 
 	[[nodiscard]] static sqlite3* dbHandle(const Session& session);
 		/// Returns the native handle of the session's current connection, or nullptr
@@ -164,17 +167,17 @@ public:
 	[[nodiscard]] static int getThreadMode();
 		/// Returns the thread mode.
 
-	typedef void(*UpdateCallbackType)(void*, int, const char*, const char*, long long);
+	using UpdateCallbackType = void (*)(void*, int, const char*, const char*, long long);
 		/// Update callback function type. The row id parameter is long long to match
 		/// SQLite's sqlite3_int64 typedef exactly; calling the callback through a
 		/// function pointer of any other type (e.g. with Poco::Int64, which is long
 		/// on most 64-bit platforms) is undefined behavior even when the underlying
 		/// width agrees.
 
-	typedef int(*CommitCallbackType)(void*);
+	using CommitCallbackType = int (*)(void*);
 		/// Commit callback function type.
 
-	typedef void(*RollbackCallbackType)(void*);
+	using RollbackCallbackType = void (*)(void*);
 		/// Rollback callback function type.
 
 	template <typename T, typename CBT>
@@ -215,7 +218,6 @@ public:
 		~SQLiteMutex();
 
 	private:
-		SQLiteMutex();
 		sqlite3_mutex* _pMutex;
 	};
 
@@ -229,9 +231,6 @@ private:
 		/// data actually held in the database.
 		///
 		/// Column types are case-insensitive.
-
-	Utility(const Utility&) = delete;
-	Utility& operator = (const Utility&) = delete;
 
 	[[nodiscard]] static bool eventHookRegister(sqlite3* pDB, UpdateCallbackType callbackFn, void* pParam);
 	[[nodiscard]] static bool eventHookRegister(sqlite3* pDB, CommitCallbackType callbackFn, void* pParam);

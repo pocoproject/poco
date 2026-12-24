@@ -190,8 +190,8 @@ private:
 	Poco::UInt32 _limit;
 	Poco::UInt32 _position;
 	bool         _bulk;
-	bool         _emptyStringIsNull;
-	bool         _forceEmptyString;
+	bool         _emptyStringIsNull = false;
+	bool         _forceEmptyString = false;
 	std::unique_ptr<std::string> _pHeldType;
 };
 

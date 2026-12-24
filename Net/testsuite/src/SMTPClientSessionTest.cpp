@@ -42,9 +42,7 @@ SMTPClientSessionTest::SMTPClientSessionTest(const std::string& name): CppUnit::
 }
 
 
-SMTPClientSessionTest::~SMTPClientSessionTest()
-{
-}
+SMTPClientSessionTest::~SMTPClientSessionTest() = default;
 
 
 void SMTPClientSessionTest::testLoginEHLO()

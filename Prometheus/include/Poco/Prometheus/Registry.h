@@ -46,6 +46,11 @@ public:
 	Registry();
 		/// Creates the Registry.
 
+	Registry(const Registry&) = delete;
+	Registry(Registry&&) = delete;
+	Registry& operator = (const Registry&) = delete;
+	Registry& operator = (Registry&&) = delete;
+
 	~Registry();
 		/// Removes all Collector instances and destroys the Registry.
 		///
@@ -98,11 +103,6 @@ public:
 private:
 	std::map<std::string, Collector*> _collectors;
 	mutable Poco::FastMutex _mutex;
-
-	Registry(const Registry&) = delete;
-	Registry(Registry&&) = delete;
-	Registry& operator = (const Registry&) = delete;
-	Registry& operator = (Registry&&) = delete;
 };
 
 

@@ -38,10 +38,7 @@ class Net_API SMTPClientSession
 public:
 	using Recipients = std::vector<std::string>;
 
-	enum
-	{
-		SMTP_PORT = 25
-	};
+	static constexpr int SMTP_PORT = 25;
 
 	enum class LoginMethod
 	{
@@ -192,10 +189,7 @@ protected:
 		SMTP_TRANSIENT_NEGATIVE    = 4,
 		SMTP_PERMANENT_NEGATIVE    = 5
 	};
-	enum
-	{
-		DEFAULT_TIMEOUT = 30000000 // 30 seconds default timeout for socket operations
-	};
+	static constexpr int DEFAULT_TIMEOUT = 30000000; // 30 seconds default timeout for socket operations
 
 	static bool isPositiveCompletion(int status);
 	static bool isPositiveIntermediate(int status);
@@ -219,7 +213,7 @@ private:
 
 	std::string  _host;
 	DialogSocket _socket;
-	bool         _isOpen;
+	bool         _isOpen = false;
 };
 
 

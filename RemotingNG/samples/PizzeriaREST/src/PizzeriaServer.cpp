@@ -42,13 +42,9 @@ class PizzeriaServer: public Poco::Util::ServerApplication
 	/// the available command line options.
 {
 public:
-	PizzeriaServer(): _helpRequested(false)
-	{
-	}
+	PizzeriaServer() = default;
 
-	~PizzeriaServer() override
-	{
-	}
+	~PizzeriaServer() override = default;
 
 protected:
 	void initialize(Application& self) override
@@ -165,7 +161,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 	std::vector<Pizzeria::Pizza> _pizzas;
 	std::vector<Pizzeria::ExtTopping> _toppings;
 	Pizzeria::OrderCollection _orderCollection;

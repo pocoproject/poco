@@ -34,10 +34,8 @@ namespace Poco::Data {
 RecordSet::RecordSet(const Statement& rStatement,
 	RowFormatter::Ptr pRowFormatter):
 	Statement(rStatement),
-	_currentRow(0),
 	_pBegin(new RowIterator(this, 0 == rowsExtracted())),
-	_pEnd(new RowIterator(this, true)),
-	_totalRowCount(UNKNOWN_TOTAL_ROW_COUNT)
+	_pEnd(new RowIterator(this, true))
 {
 	if (pRowFormatter) setRowFormatter(pRowFormatter);
 }
@@ -47,10 +45,8 @@ RecordSet::RecordSet(Session& rSession,
 	const std::string& query,
 	RowFormatter::Ptr pRowFormatter):
 	Statement((rSession << query, now)),
-	_currentRow(0),
 	_pBegin(new RowIterator(this, 0 == rowsExtracted())),
-	_pEnd(new RowIterator(this, true)),
-	_totalRowCount(UNKNOWN_TOTAL_ROW_COUNT)
+	_pEnd(new RowIterator(this, true))
 {
 	if (pRowFormatter) setRowFormatter(pRowFormatter);
 }

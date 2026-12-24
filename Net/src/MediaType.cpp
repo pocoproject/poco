@@ -38,12 +38,7 @@ MediaType::MediaType(const std::string& type, const std::string& subType):
 }
 
 
-MediaType::MediaType(const MediaType& mediaType):
-	_type(mediaType._type),
-	_subType(mediaType._subType),
-	_parameters(mediaType._parameters)
-{
-}
+MediaType::MediaType(const MediaType& mediaType) = default;
 
 
 MediaType::MediaType(MediaType&& mediaType) noexcept:
@@ -54,9 +49,7 @@ MediaType::MediaType(MediaType&& mediaType) noexcept:
 }
 
 
-MediaType::~MediaType()
-{
-}
+MediaType::~MediaType() = default;
 
 
 MediaType& MediaType::operator = (const MediaType& mediaType)

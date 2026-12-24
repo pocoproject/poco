@@ -39,8 +39,6 @@ class ActiveResultHolder: public RefCountedObject
 {
 public:
 	ActiveResultHolder():
-		_pData(nullptr),
-		_pExc(nullptr),
 		_event(Event::EVENT_MANUALRESET)
 		/// Creates an ActiveResultHolder.
 	{
@@ -134,8 +132,8 @@ protected:
 	}
 
 private:
-	ResultType* _pData;
-	Exception*  _pExc;
+	ResultType* _pData = nullptr;
+	Exception*  _pExc = nullptr;
 	Event       _event;
 };
 
@@ -146,7 +144,6 @@ class ActiveResultHolder<void>: public RefCountedObject
 {
 public:
 	ActiveResultHolder():
-		_pExc(nullptr),
 		_event(Event::EVENT_MANUALRESET)
 		/// Creates an ActiveResultHolder.
 	{
@@ -226,7 +223,7 @@ protected:
 	}
 
 private:
-	Exception*  _pExc;
+	Exception*  _pExc = nullptr;
 	Event       _event;
 };
 

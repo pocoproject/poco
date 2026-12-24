@@ -66,9 +66,7 @@ ODBCSQLiteTest::ODBCSQLiteTest(const std::string& name):
 }
 
 
-ODBCSQLiteTest::~ODBCSQLiteTest()
-{
-}
+ODBCSQLiteTest::~ODBCSQLiteTest() = default;
 
 
 void ODBCSQLiteTest::testBareboneODBC()

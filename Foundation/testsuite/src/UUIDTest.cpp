@@ -20,9 +20,7 @@ UUIDTest::UUIDTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-UUIDTest::~UUIDTest()
-{
-}
+UUIDTest::~UUIDTest() = default;
 
 
 void UUIDTest::testParse()

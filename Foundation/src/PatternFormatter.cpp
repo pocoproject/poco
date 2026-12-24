@@ -37,8 +37,6 @@ const std::string PatternFormatter::DEFAULT_PRIORITY_NAMES = "Fatal,Critical,Err
 std::string PatternFormatter::_cachedNodeName;
 
 PatternFormatter::PatternFormatter():
-	_localTime(false),
-	_localTimeSet(false),
 	_priorityNames(DEFAULT_PRIORITY_NAMES)
 {
 	parsePriorityNames();
@@ -46,8 +44,6 @@ PatternFormatter::PatternFormatter():
 
 
 PatternFormatter::PatternFormatter(const std::string& format):
-	_localTime(false),
-	_localTimeSet(false),
 	_pattern(format),
 	_priorityNames(DEFAULT_PRIORITY_NAMES)
 {
@@ -56,9 +52,7 @@ PatternFormatter::PatternFormatter(const std::string& format):
 }
 
 
-PatternFormatter::~PatternFormatter()
-{
-}
+PatternFormatter::~PatternFormatter() = default;
 
 
 void PatternFormatter::format(const Message& msg, std::string& text)

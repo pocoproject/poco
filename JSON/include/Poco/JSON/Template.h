@@ -120,9 +120,9 @@ private:
 	[[nodiscard]] std::string readString(std::istream& in);
 	void readWhiteSpace(std::istream& in);
 
-	MultiPart* _parts;
+	MultiPart* _parts = nullptr;
 	std::stack<MultiPart*> _partStack;
-	MultiPart* _currentPart;
+	MultiPart* _currentPart = nullptr;
 	Path _templatePath;
 	Timestamp _parseTime;
 };

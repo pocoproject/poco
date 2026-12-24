@@ -138,12 +138,12 @@ private:
 	std::string    _path;
 	std::string    _currentPath;
 	std::string    _markerFile;
-	bool           _inFile;
+	bool           _inFile = false;
 	std::string    _package;
 	std::string    _library;
 	NSStack        _nsStack;
-	Symbol*        _pCurrentSymbol;
-	Symbol::Access _access;
+	Symbol*        _pCurrentSymbol = nullptr;
+	Symbol::Access _access = Symbol::ACC_PUBLIC;
 	std::string    _doc;
 	std::string    _attrs;
 	AccessMap      _memberClassAccess;

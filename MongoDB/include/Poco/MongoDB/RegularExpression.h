@@ -35,7 +35,7 @@ using RegularExpression = Poco::BSON::RegularExpression;
 template<>
 struct ElementTraits<RegularExpression::Ptr>
 {
-	enum { TypeId = 0x0B };
+	static constexpr int TypeId = 0x0B;
 
 	static std::string toString(const RegularExpression::Ptr& value, int indent = 0)
 	{

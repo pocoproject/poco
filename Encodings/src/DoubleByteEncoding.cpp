@@ -31,9 +31,7 @@ DoubleByteEncoding::DoubleByteEncoding(const char* names[], const TextEncoding::
 }
 
 
-DoubleByteEncoding::~DoubleByteEncoding()
-{
-}
+DoubleByteEncoding::~DoubleByteEncoding() = default;
 
 
 const char* DoubleByteEncoding::canonicalName() const

@@ -209,15 +209,13 @@ Statement::Statement(StatementImpl::Ptr pImpl):
 #ifndef POCO_DATA_NO_SQL_PARSER
 	_pParseResult(new Parser::SQLParserResult()),
 #endif
-	_pImpl(pImpl),
-	_async(false)
+	_pImpl(pImpl)
 {
 	poco_check_ptr (pImpl);
 }
 
 
-Statement::Statement(Session& session):
-	_async(false)
+Statement::Statement(Session& session)
 {
 	reset(session);
 }
@@ -250,9 +248,7 @@ Statement::Statement(Statement&& stmt) noexcept:
 }
 
 
-Statement::~Statement()
-{
-}
+Statement::~Statement() = default;
 
 
 void Statement::clear() noexcept

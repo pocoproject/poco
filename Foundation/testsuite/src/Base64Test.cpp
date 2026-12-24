@@ -52,9 +52,7 @@ Base64Test::Base64Test(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-Base64Test::~Base64Test()
-{
-}
+Base64Test::~Base64Test() = default;
 
 
 void Base64Test::testEncoder()

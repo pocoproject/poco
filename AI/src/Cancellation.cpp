@@ -21,8 +21,7 @@ namespace Poco::AI {
 
 
 Cancellation::Request::Request(Cancellation& cancellation, std::function<void()> abort):
-	_cancellation(cancellation),
-	_id(0)
+	_cancellation(cancellation)
 {
 	Poco::FastMutex::ScopedLock lock(_cancellation._mutex);
 	_id = ++_cancellation._nextId;

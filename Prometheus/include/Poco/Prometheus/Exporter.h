@@ -34,6 +34,11 @@ class Prometheus_API Exporter
 	/// to an output stream.
 {
 public:
+	Exporter(const Exporter&) = delete;
+	Exporter(Exporter&&) = delete;
+	Exporter& operator = (const Exporter&) = delete;
+	Exporter& operator = (Exporter&&) = delete;
+
 	virtual void writeHeader(const Metric& metric) = 0;
 		/// Writes the header (HELP and TYPE in text format).
 
@@ -61,11 +66,6 @@ public:
 protected:
 	Exporter();
 	virtual ~Exporter();
-
-	Exporter(const Exporter&) = delete;
-	Exporter(Exporter&&) = delete;
-	Exporter& operator = (const Exporter&) = delete;
-	Exporter& operator = (Exporter&&) = delete;
 };
 
 

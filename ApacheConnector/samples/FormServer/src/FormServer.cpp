@@ -36,10 +36,7 @@ using Poco::StreamCopier;
 class MyPartHandler: public Poco::Net::PartHandler
 {
 public:
-	MyPartHandler():
-		_length(0)
-	{
-	}
+	MyPartHandler() = default;
 
 	void handlePart(const MessageHeader& header, std::istream& stream) override
 	{
@@ -80,7 +77,7 @@ public:
 	}
 
 private:
-	int _length;
+	int _length = 0;
 	std::string _type;
 	std::string _name;
 	std::string _fileName;
@@ -91,9 +88,7 @@ class FormRequestHandler: public HTTPRequestHandler
 	/// Return a HTML document with the current date and time.
 {
 public:
-	FormRequestHandler()
-	{
-	}
+	FormRequestHandler() = default;
 
 	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 	{
@@ -168,9 +163,7 @@ public:
 class FormRequestHandlerFactory: public HTTPRequestHandlerFactory
 {
 public:
-	FormRequestHandlerFactory()
-	{
-	}
+	FormRequestHandlerFactory() = default;
 
 	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 	{

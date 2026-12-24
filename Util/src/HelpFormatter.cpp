@@ -21,10 +21,7 @@ namespace Poco::Util {
 
 
 HelpFormatter::HelpFormatter(const OptionSet& options):
-	_options(options),
-	_width(LINE_WIDTH),
-	_indent(0),
-	_unixStyle(true)
+	_options(options)
 {
 #if !defined(POCO_OS_FAMILY_UNIX)
 	_unixStyle = false;
@@ -33,9 +30,7 @@ HelpFormatter::HelpFormatter(const OptionSet& options):
 }
 
 
-HelpFormatter::~HelpFormatter()
-{
-}
+HelpFormatter::~HelpFormatter() = default;
 
 
 void HelpFormatter::setCommand(const std::string& command)

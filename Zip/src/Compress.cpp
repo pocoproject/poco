@@ -51,10 +51,7 @@ Compress::Compress(std::ostream& out, bool seekableOut, bool forceZip64):
 	_forceZip64(forceZip64),
 	_files(),
 	_infos(),
-	_dirs(),
-	_offset(0),
-	_preserveSymbolicLinks(false),
-	_preserveUnixMode(false)
+	_dirs()
 {
 	_storeExtensions.insert("gif");
 	_storeExtensions.insert("png");
@@ -63,9 +60,7 @@ Compress::Compress(std::ostream& out, bool seekableOut, bool forceZip64):
 }
 
 
-Compress::~Compress()
-{
-}
+Compress::~Compress() = default;
 
 
 void Compress::addEntry(std::istream& in, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, ZipCommon::CompressionMethod cm, ZipCommon::CompressionLevel cl, std::optional<Poco::UInt16> unixMode)

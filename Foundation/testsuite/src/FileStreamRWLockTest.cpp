@@ -142,9 +142,7 @@ FileStreamRWLockTest::FileStreamRWLockTest(const std::string& name): CppUnit::Te
 }
 
 
-FileStreamRWLockTest::~FileStreamRWLockTest()
-{
-}
+FileStreamRWLockTest::~FileStreamRWLockTest() = default;
 
 
 void FileStreamRWLockTest::testFSLock()

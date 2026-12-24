@@ -84,7 +84,7 @@ const std::string OpMsgMessage::CMD_SASL_START { "saslStart"s };
 const std::string OpMsgMessage::CMD_SASL_CONTINUE { "saslContinue"s };
 
 
-static const std::string& commandIdentifier(const std::string& command);
+[[nodiscard]] static const std::string& commandIdentifier(const std::string& command);
 	/// Commands have different names for the payload that is sent in a separate section
 
 
@@ -343,9 +343,7 @@ OpMsgMessage::OpMsgMessage(OpMsgMessage&& other) noexcept:
 }
 
 
-OpMsgMessage::~OpMsgMessage()
-{
-}
+OpMsgMessage::~OpMsgMessage() = default;
 
 
 OpMsgMessage& OpMsgMessage::operator = (const OpMsgMessage& other)

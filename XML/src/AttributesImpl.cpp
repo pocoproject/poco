@@ -28,9 +28,7 @@ AttributesImpl::EmptyAttribute::EmptyAttribute()
 AttributesImpl::EmptyAttribute AttributesImpl::_empty;
 
 
-AttributesImpl::AttributesImpl()
-{
-}
+AttributesImpl::AttributesImpl() = default;
 
 
 AttributesImpl::AttributesImpl(const Attributes& attributes)
@@ -39,21 +37,13 @@ AttributesImpl::AttributesImpl(const Attributes& attributes)
 }
 
 
-AttributesImpl::AttributesImpl(const AttributesImpl& attributes):
-	_attributes(attributes._attributes)
-{
-}
+AttributesImpl::AttributesImpl(const AttributesImpl& attributes) = default;
 
 
-AttributesImpl::AttributesImpl(AttributesImpl&& attributes) noexcept:
-	_attributes(std::move(attributes._attributes))
-{
-}
+AttributesImpl::AttributesImpl(AttributesImpl&& attributes) noexcept = default;
 
 
-AttributesImpl::~AttributesImpl()
-{
-}
+AttributesImpl::~AttributesImpl() = default;
 
 
 AttributesImpl& AttributesImpl::operator = (const AttributesImpl& attributes)

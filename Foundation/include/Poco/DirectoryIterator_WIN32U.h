@@ -38,10 +38,10 @@ public:
 	[[nodiscard]] const std::string& next();
 
 private:
-	HANDLE           _fh;
+	HANDLE           _fh = INVALID_HANDLE_VALUE;
 	WIN32_FIND_DATAW _fd;
 	std::string      _current;
-	int _rc;
+	int _rc = 1;
 };
 
 

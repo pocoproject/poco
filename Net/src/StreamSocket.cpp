@@ -65,9 +65,7 @@ StreamSocket::StreamSocket(SocketImpl* pImpl): Socket(pImpl)
 }
 
 
-StreamSocket::~StreamSocket()
-{
-}
+StreamSocket::~StreamSocket() = default;
 
 
 StreamSocket& StreamSocket::operator = (const Socket& socket)

@@ -70,11 +70,8 @@ public:
 	{
 	}
 
-	Optional(const Optional& other):
+	Optional(const Optional& other) = default;
 		/// Creates a Optional by copying another one.
-		_optional(other._optional)
-	{
-	}
 
 	Optional(Optional&& other) noexcept:
 		/// Creates a Optional by moving another one.

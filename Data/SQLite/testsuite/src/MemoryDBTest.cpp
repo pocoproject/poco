@@ -168,9 +168,7 @@ MemoryDBTest::MemoryDBTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-MemoryDBTest::~MemoryDBTest()
-{
-}
+MemoryDBTest::~MemoryDBTest() = default;
 
 
 void MemoryDBTest::testSessionConversion()

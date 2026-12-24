@@ -36,9 +36,7 @@ HTTPSStreamFactoryTest::HTTPSStreamFactoryTest(const std::string& name): CppUnit
 }
 
 
-HTTPSStreamFactoryTest::~HTTPSStreamFactoryTest()
-{
-}
+HTTPSStreamFactoryTest::~HTTPSStreamFactoryTest() = default;
 
 
 void HTTPSStreamFactoryTest::testNoRedirect()
@@ -136,7 +134,7 @@ void HTTPSStreamFactoryTest::testError()
 	uri.setPort(server.port());
 	try
 	{
-		factory.open(uri);
+		static_cast<void>(factory.open(uri));
 		fail("not found - must throw");
 	}
 	catch (HTTPException& exc)

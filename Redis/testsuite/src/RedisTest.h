@@ -95,7 +95,7 @@ private:
 	void delKey(const std::string& key);
 
 	std::string _host;
-	unsigned    _port;
+	unsigned    _port = 6379;
 	static bool _connected;
 	static bool _connectFailed;
 	static Poco::Redis::Client _redis;

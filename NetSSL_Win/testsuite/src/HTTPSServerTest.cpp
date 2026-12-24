@@ -119,9 +119,7 @@ HTTPSServerTest::HTTPSServerTest(const std::string& name): CppUnit::TestCase(nam
 }
 
 
-HTTPSServerTest::~HTTPSServerTest()
-{
-}
+HTTPSServerTest::~HTTPSServerTest() = default;
 
 
 void HTTPSServerTest::testIdentityRequest()

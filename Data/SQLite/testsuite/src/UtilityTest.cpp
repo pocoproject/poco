@@ -510,8 +510,7 @@ namespace
 }
 
 
-namespace Poco {
-namespace Data {
+namespace Poco::Data {
 
 	template <>
 	class TypeHandler<UPair>: public AbstractTypeHandler
@@ -529,7 +528,7 @@ namespace Data {
 		static void prepare(std::size_t /*pos*/, const UPair& /*v*/, AbstractPreparator::Ptr /*pPreparator*/) {}
 	};
 
-} } // namespace Poco::Data
+} // namespace Poco::Data
 
 
 void UtilityTest::testBoundSQLVectorScalar()

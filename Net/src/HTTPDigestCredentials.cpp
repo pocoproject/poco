@@ -152,9 +152,7 @@ private:
 };
 
 
-HTTPDigestCredentials::HTTPDigestCredentials()
-{
-}
+HTTPDigestCredentials::HTTPDigestCredentials() = default;
 
 
 HTTPDigestCredentials::HTTPDigestCredentials(const std::string& username, const std::string& password):

@@ -529,8 +529,6 @@ public:
 		/// Configures the setting for slide transition of the page
 
 private:
-	Page();
-
 	Document*                _pDocument;
 	HPDF_Page                _page;
 	Size                     _size;
@@ -538,7 +536,7 @@ private:
 	DestinationContainer    _destinations;
 	TextAnnotationContainer _textAnnotations;
 	LinkAnnotationContainer _linkAnnotations;
-	mutable Font*           _pCurrentFont;
+	mutable Font*           _pCurrentFont = nullptr;
 };
 
 

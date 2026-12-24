@@ -194,6 +194,11 @@ template <>
 class TypeHandler<Person>
 {
 public:
+	TypeHandler() = delete;
+	~TypeHandler() = delete;
+	TypeHandler(const TypeHandler&) = delete;
+	TypeHandler& operator=(const TypeHandler&) = delete;
+
 	static void bind(std::size_t pos, const Person& obj, AbstractBinder::Ptr pBinder, AbstractBinder::Direction dir)
 	{
 		// the table is defined as Person (LastName VARCHAR(30), FirstName VARCHAR, Address VARCHAR, Age INTEGER(3))
@@ -242,12 +247,6 @@ public:
 		else
 			obj.setAge(defVal.getAge());
 	}
-
-private:
-	TypeHandler();
-	~TypeHandler();
-	TypeHandler(const TypeHandler&);
-	TypeHandler& operator=(const TypeHandler&);
 };
 
 
@@ -2367,7 +2366,7 @@ void SQLiteTest::testInternalExtraction()
 	std::string s = rset.value<std::string>(2,1);
 	assertTrue ("4" == s);
 
-	typedef std::deque<Int64> IntDeq;
+	using IntDeq = std::deque<Int64>;
 
 	const Column<IntDeq>& col = rset.column<IntDeq>(0);
 	assertTrue (col[0] == 1);
@@ -3220,7 +3219,7 @@ void SQLiteTest::testMultipleResults()
 		"Address VARCHAR(30),"
 		"Age INTEGER)", now;
 
-	typedef Tuple<std::string, std::string, std::string, Poco::UInt32> Person;
+	using Person = Tuple<std::string, std::string, std::string, Poco::UInt32>;
 	std::vector<Person> people, people2;
 	people.push_back(Person("Simpson", "Homer", "Springfield", 42));
 	people.push_back(Person("Simpson", "Bart", "Springfield", 12));
@@ -3951,7 +3950,7 @@ void SQLiteTest::testIncrementalVacuum()
 void SQLiteTest::testThreadModes()
 {
 	using namespace Poco::Data::SQLite;
-	typedef std::vector<int> ModeVec;
+	using ModeVec = std::vector<int>;
 
 	assertTrue (Utility::isThreadSafe());
 	assertEqual (Utility::getThreadMode(), Utility::THREAD_MODE_SERIAL);

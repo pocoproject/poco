@@ -122,27 +122,27 @@ public:
 	[[nodiscard]] std::string toString() const;
 		/// Returns a string representation of the read preference.
 
-	static ReadPreference primary();
+	[[nodiscard]] static ReadPreference primary();
 		/// Factory method for Primary read preference.
 
-	static ReadPreference primaryPreferred();
+	[[nodiscard]] static ReadPreference primaryPreferred();
 		/// Factory method for PrimaryPreferred read preference.
 
-	static ReadPreference secondary();
+	[[nodiscard]] static ReadPreference secondary();
 		/// Factory method for Secondary read preference.
 
-	static ReadPreference secondaryPreferred();
+	[[nodiscard]] static ReadPreference secondaryPreferred();
 		/// Factory method for SecondaryPreferred read preference.
 
-	static ReadPreference nearest();
+	[[nodiscard]] static ReadPreference nearest();
 		/// Factory method for Nearest read preference.
 
 private:
-	bool matchesTags(const ServerDescription& server) const;
-	std::vector<ServerDescription> filterByTags(const std::vector<ServerDescription>& servers) const;
-	std::vector<ServerDescription> filterByMaxStaleness(const std::vector<ServerDescription>& servers,
+	[[nodiscard]] bool matchesTags(const ServerDescription& server) const;
+	[[nodiscard]] std::vector<ServerDescription> filterByTags(const std::vector<ServerDescription>& servers) const;
+	[[nodiscard]] std::vector<ServerDescription> filterByMaxStaleness(const std::vector<ServerDescription>& servers,
 		const ServerDescription& primary, Poco::Int64 heartbeatFrequencyUs) const;
-	std::vector<ServerDescription> selectByNearest(const std::vector<ServerDescription>& servers) const;
+	[[nodiscard]] std::vector<ServerDescription> selectByNearest(const std::vector<ServerDescription>& servers) const;
 
 	Mode _mode{Primary};
 	Document _tags;

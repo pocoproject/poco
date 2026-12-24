@@ -33,13 +33,9 @@ class TimeServer: public Poco::Util::ServerApplication
 	/// the available command line options.
 {
 public:
-	TimeServer(): _helpRequested(false)
-	{
-	}
+	TimeServer() = default;
 	
-	~TimeServer() override
-	{
-	}
+	~TimeServer() override = default;
 
 protected:
 	void initialize(Application& self) override
@@ -103,7 +99,7 @@ protected:
 	}
 	
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 };
 
 

@@ -34,9 +34,7 @@ RedisStreamBuf::RedisStreamBuf(Net::StreamSocket& redis):
 }
 
 
-RedisStreamBuf::~RedisStreamBuf()
-{
-}
+RedisStreamBuf::~RedisStreamBuf() = default;
 
 
 std::streamsize RedisStreamBuf::readFromDevice(char* buffer, std::streamsize len)
@@ -114,9 +112,7 @@ RedisOutputStream::RedisOutputStream(Net::StreamSocket& redis):
 }
 
 
-RedisOutputStream::~RedisOutputStream()
-{
-}
+RedisOutputStream::~RedisOutputStream() = default;
 
 
 RedisInputStream::RedisInputStream(Net::StreamSocket& redis):
@@ -131,9 +127,7 @@ RedisInputStream::RedisInputStream(Net::StreamSocket& redis):
 //
 
 
-RedisInputStream::~RedisInputStream()
-{
-}
+RedisInputStream::~RedisInputStream() = default;
 
 
 std::string RedisInputStream::getline()

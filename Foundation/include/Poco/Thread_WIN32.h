@@ -30,13 +30,13 @@ namespace Poco {
 class Foundation_API ThreadImpl
 {
 public:
-	typedef DWORD TIDImpl;
-	typedef void (*Callable)(void*);
+	using TIDImpl = DWORD;
+	using Callable = void (*)(void*);
 
 #if defined(_DLL)
-	typedef DWORD (WINAPI *Entry)(LPVOID);
+	using Entry = DWORD (WINAPI *)(LPVOID);
 #else
-	typedef unsigned (__stdcall *Entry)(void*);
+	using Entry = unsigned (__stdcall *)(void*);
 #endif
 
 	enum Priority
@@ -107,7 +107,7 @@ private:
 		{
 			TlsFree(_slot);
 		}
-		ThreadImpl* get() const
+		[[nodiscard]] ThreadImpl* get() const
 		{
 			return reinterpret_cast<ThreadImpl*>(TlsGetValue(_slot));
 		}
@@ -121,10 +121,10 @@ private:
 	};
 
 	SharedPtr<Runnable> _pRunnableTarget;
-	HANDLE _thread;
-	DWORD _threadId;
-	int _prio;
-	int _stackSize;
+	HANDLE _thread = nullptr;
+	DWORD _threadId = 0;
+	int _prio = PRIO_NORMAL_IMPL;
+	int _stackSize = POCO_THREAD_STACK_SIZE;
 	std::string _name;
 
 	static CurrentThreadHolder _currentThreadHolder;

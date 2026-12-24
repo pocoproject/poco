@@ -51,6 +51,9 @@ public:
 		ulVersion = SECBUFFER_VERSION;
 	}
 
+	AutoSecBufferDesc(const AutoSecBufferDesc& desc) = delete;
+	AutoSecBufferDesc& operator = (const AutoSecBufferDesc& desc) = delete;
+
 	~AutoSecBufferDesc()
 		/// Destroys the AutoSecBufferDesc
 	{
@@ -124,9 +127,6 @@ public:
 	}
 
 private:
-	AutoSecBufferDesc(const AutoSecBufferDesc& desc);
-	AutoSecBufferDesc& operator = (const AutoSecBufferDesc& desc);
-
 	void release(int idx, bool force)
 	{
 		if (force && _buffers[idx].pvBuffer)

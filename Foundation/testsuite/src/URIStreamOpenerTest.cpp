@@ -33,9 +33,7 @@ namespace
 	class StringStreamFactory: public URIStreamFactory
 	{
 	public:
-		StringStreamFactory()
-		{
-		}
+		StringStreamFactory() = default;
 
 		std::istream* open(const URI& uri) override
 		{
@@ -67,9 +65,7 @@ URIStreamOpenerTest::URIStreamOpenerTest(const std::string& name): CppUnit::Test
 }
 
 
-URIStreamOpenerTest::~URIStreamOpenerTest()
-{
-}
+URIStreamOpenerTest::~URIStreamOpenerTest() = default;
 
 
 void URIStreamOpenerTest::testStreamOpenerFile()

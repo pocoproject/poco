@@ -57,8 +57,8 @@ public:
 		SQLINTEGER _nativeError;
 	};
 
-	typedef std::vector<DiagnosticFields> FieldVec;
-	typedef typename FieldVec::const_iterator Iterator;
+	using FieldVec = std::vector<DiagnosticFields>;
+	using Iterator = typename FieldVec::const_iterator;
 
 	explicit Diagnostics(const H& handle): _handle(handle)
 		/// Creates and initializes the Diagnostics.
@@ -75,10 +75,8 @@ public:
 	Diagnostics(Diagnostics&& other) noexcept = default;
 		/// Creates the Diagnostics from another one, taking over its diagnostic records.
 
-	~Diagnostics()
+	~Diagnostics() = default;
 		/// Destroys the Diagnostics.
-	{
-	}
 
 	Diagnostics& operator = (const Diagnostics& other) = default;
 		/// Assigns another Diagnostics to this one.
@@ -237,9 +235,6 @@ protected:
 	}
 
 private:
-
-	Diagnostics();
-
 	/// SQLGetDiagField fields
 	SQLCHAR _connectionName[SQL_NAME_LENGTH];
 	SQLCHAR _serverName[SQL_NAME_LENGTH];

@@ -39,14 +39,14 @@ struct IntVal
 	}
 };
 
-typedef AccessExpirationDecorator<int> DIntVal;
+using DIntVal = AccessExpirationDecorator<int>;
 
 
 // Cache item expiration time in milliseconds
-#define EXPIRE_TIME 500
+constexpr int EXPIRE_TIME = 500;
 
 // Maximum time to wait for a condition (must be > EXPIRE_TIME)
-#define MAX_WAIT_TIME 5000
+constexpr int MAX_WAIT_TIME = 5000;
 
 
 UniqueExpireCacheTest::UniqueExpireCacheTest(const std::string& name): CppUnit::TestCase(name)
@@ -54,9 +54,7 @@ UniqueExpireCacheTest::UniqueExpireCacheTest(const std::string& name): CppUnit::
 }
 
 
-UniqueExpireCacheTest::~UniqueExpireCacheTest()
-{
-}
+UniqueExpireCacheTest::~UniqueExpireCacheTest() = default;
 
 
 void UniqueExpireCacheTest::testClear()
@@ -228,7 +226,7 @@ void UniqueExpireCacheTest::testAccessDuplicateAdd()
 
 void UniqueExpireCacheTest::testExpirationDecorator()
 {
-	typedef ExpirationDecorator<int> ExpireInt;
+	using ExpireInt = ExpirationDecorator<int>;
 	UniqueExpireCache<int, ExpireInt> aCache;
 	aCache.add(1, ExpireInt(2, EXPIRE_TIME)); // 1
 	assertTrue (aCache.has(1));

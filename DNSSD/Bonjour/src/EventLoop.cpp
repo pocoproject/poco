@@ -24,10 +24,7 @@
 namespace Poco::DNSSD::Bonjour {
 
 
-EventLoop::EventLoop():
-	_stop(false)
-{
-}
+EventLoop::EventLoop() = default;
 
 
 EventLoop::~EventLoop()

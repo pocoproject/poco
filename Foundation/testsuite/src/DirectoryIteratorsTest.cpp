@@ -72,9 +72,7 @@ DirectoryIteratorsTest::DirectoryIteratorsTest(const std::string& name):
 }
 
 
-DirectoryIteratorsTest::~DirectoryIteratorsTest()
-{
-}
+DirectoryIteratorsTest::~DirectoryIteratorsTest() = default;
 
 
 void DirectoryIteratorsTest::testDirectoryIterator()

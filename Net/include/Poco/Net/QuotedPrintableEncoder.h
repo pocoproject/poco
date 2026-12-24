@@ -41,8 +41,8 @@ private:
 	void writeEncoded(char c);
 	void writeRaw(char c);
 
-	int           _pending;
-	int           _lineLength;
+	int           _pending = -1;
+	int           _lineLength = 0;
 	std::ostream& _ostr;
 };
 

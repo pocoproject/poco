@@ -100,10 +100,8 @@ public:
 	template <class RF>
 	RecordSet(Session& rSession, const std::string& query, const RF& rowFormatter):
 		Statement((rSession << query, Keywords::now)),
-		_currentRow(0),
 		_pBegin(new RowIterator(this, 0 == rowsExtracted())),
-		_pEnd(new RowIterator(this, true)),
-		_totalRowCount(UNKNOWN_TOTAL_ROW_COUNT)
+		_pEnd(new RowIterator(this, true))
 		/// Creates the RecordSet.
 	{
 		setRowFormatter(Keywords::format(rowFormatter));
@@ -418,12 +416,12 @@ private:
 		/// Replaces the statement, rebuilds the iterators and clears the row map; the filter is kept.
 		/// empty tells whether the statement extracted no rows.
 
-	std::size_t  _currentRow;
+	std::size_t  _currentRow = 0;
 	RowIterator* _pBegin;
 	RowIterator* _pEnd;
 	RowMap       _rowMap;
 	Poco::AutoPtr<RowFilter> _pFilter;
-	std::size_t  _totalRowCount;
+	std::size_t  _totalRowCount = UNKNOWN_TOTAL_ROW_COUNT;
 
 	friend class RowIterator;
 	friend class RowFilter;

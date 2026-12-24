@@ -24,8 +24,7 @@
 #endif
 
 
-namespace Poco {
-namespace SSH {
+namespace Poco::SSH {
 
 
 std::string SSHHostKeyManager::ensureHostKey(const std::string& keyDir, const std::string& keyName)
@@ -102,4 +101,4 @@ void SSHHostKeyManager::generateKey(const std::string& path)
 }
 
 
-} } // namespace Poco::SSH
+} // namespace Poco::SSH

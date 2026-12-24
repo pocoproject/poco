@@ -17,7 +17,6 @@
 
 
 ApacheServerResponse::ApacheServerResponse(ApacheServerRequest* pRequest):
-	_pStream(0),
 	_pApacheRequest(pRequest->_pApacheRequest)
 {
 	setVersion(pRequest->getVersion());
@@ -38,7 +37,7 @@ void ApacheServerResponse::initApacheOutputStream()
 
 	_pApacheRequest->setContentType(getContentType());
 
-	int statusCode = static_cast<std::underlying_type<Poco::Net::HTTPResponse::HTTPStatus>::type>(getStatus());
+	int statusCode = static_cast<std::underlying_type_t<Poco::Net::HTTPResponse::HTTPStatus>>(getStatus());
 	_pApacheRequest->setStatus(statusCode);
 
 	// Apache selects the transfer encoding and encodes the body.

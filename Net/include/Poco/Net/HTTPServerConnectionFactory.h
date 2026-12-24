@@ -43,7 +43,7 @@ public:
 	~HTTPServerConnectionFactory() override;
 		/// Destroys the HTTPServerConnectionFactory.
 
-	TCPServerConnection* createConnection(const StreamSocket& socket) override;
+	[[nodiscard]] TCPServerConnection* createConnection(const StreamSocket& socket) override;
 		/// Creates an instance of HTTPServerConnection
 		/// using the given StreamSocket.
 

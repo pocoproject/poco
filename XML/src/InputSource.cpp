@@ -19,30 +19,25 @@ namespace Poco::XML {
 
 
 InputSource::InputSource():
-	_bistr(nullptr),
-	_cistr(nullptr)
+	_bistr(nullptr)
 {
 }
 
 
 InputSource::InputSource(const XMLString& systemId):
 	_systemId(systemId),
-	_bistr(nullptr),
-	_cistr(nullptr)
+	_bistr(nullptr)
 {
 }
 
 
 InputSource::InputSource(XMLByteInputStream& bistr):
-	_bistr(&bistr),
-	_cistr(nullptr)
+	_bistr(&bistr)
 {
 }
 
 
-InputSource::~InputSource()
-{
-}
+InputSource::~InputSource() = default;
 
 
 void InputSource::setPublicId(const XMLString& publicId)

@@ -144,7 +144,7 @@ private:
 	void safeCheckEC(const std::string& method, const std::string& func);
 		/// Calls checkEC(); frees _pEVPPKey and rethrows on failure.
 		/// Use in constructors where destructor will not run.
-	EVP_PKEY* _pEVPPKey;
+	EVP_PKEY* _pEVPPKey = nullptr;
 #else
 	EC_KEY* _pEC;
 #endif

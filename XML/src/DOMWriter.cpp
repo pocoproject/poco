@@ -30,16 +30,12 @@ namespace Poco::XML {
 
 
 DOMWriter::DOMWriter():
-	_pTextEncoding(nullptr),
-	_options(0),
 	_indent("\t")
 {
 }
 
 
-DOMWriter::~DOMWriter()
-{
-}
+DOMWriter::~DOMWriter() = default;
 
 
 void DOMWriter::setEncoding(const std::string& encodingName, Poco::TextEncoding& textEncoding)

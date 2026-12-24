@@ -25,9 +25,7 @@ TimestampTest::TimestampTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-TimestampTest::~TimestampTest()
-{
-}
+TimestampTest::~TimestampTest() = default;
 
 
 void TimestampTest::testTimestamp()

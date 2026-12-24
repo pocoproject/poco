@@ -25,9 +25,7 @@ StringTokenizerTest::StringTokenizerTest(const std::string& name): CppUnit::Test
 }
 
 
-StringTokenizerTest::~StringTokenizerTest()
-{
-}
+StringTokenizerTest::~StringTokenizerTest() = default;
 
 
 void StringTokenizerTest::testStringTokenizer()

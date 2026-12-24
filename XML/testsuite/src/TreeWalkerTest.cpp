@@ -60,9 +60,7 @@ TreeWalkerTest::TreeWalkerTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-TreeWalkerTest::~TreeWalkerTest()
-{
-}
+TreeWalkerTest::~TreeWalkerTest() = default;
 
 
 void TreeWalkerTest::testShowAll()

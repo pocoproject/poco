@@ -79,33 +79,24 @@ public:
 
 	explicit BasicFIFOBuffer(std::size_t size, bool notify = false):
 		_buffer(size),
-		_begin(0),
 		_used(0),
-		_notify(notify),
-		_eof(false),
-		_error(false)
+		_notify(notify)
 		/// Creates the FIFOBuffer.
 	{
 	}
 
 	BasicFIFOBuffer(T* pBuffer, std::size_t size, bool notify = false):
 		_buffer(pBuffer, size),
-		_begin(0),
 		_used(0),
-		_notify(notify),
-		_eof(false),
-		_error(false)
+		_notify(notify)
 		/// Creates the FIFOBuffer.
 	{
 	}
 
 	BasicFIFOBuffer(const T* pBuffer, std::size_t size, bool notify = false):
 		_buffer(pBuffer, size),
-		_begin(0),
 		_used(size),
-		_notify(notify),
-		_eof(false),
-		_error(false)
+		_notify(notify)
 		/// Creates the FIFOBuffer.
 	{
 	}
@@ -533,12 +524,12 @@ private:
 	}
 
 	Buffer<T>     _buffer;
-	std::size_t   _begin;
+	std::size_t   _begin = 0;
 	std::size_t   _used;
 	bool          _notify;
 	mutable Mutex _mutex;
-	bool          _eof;
-	bool          _error;
+	bool          _eof = false;
+	bool          _error = false;
 };
 
 

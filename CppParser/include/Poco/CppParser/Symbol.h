@@ -71,6 +71,9 @@ public:
 		/// Creates the Symbol and assigns the symbol
 		/// a unique ID.
 
+	Symbol(const Symbol&) = delete;
+	Symbol& operator = (const Symbol&) = delete;
+
 	virtual ~Symbol();
 		/// Destroys the Symbol.
 
@@ -87,7 +90,7 @@ public:
 	void setAccess(Access v);
 		/// Sets the symbol's access.
 
-	Access getAccess() const;
+	[[nodiscard]] Access getAccess() const;
 		/// Returns the symbol's access.
 
 	void setAttributeList(const std::string& attrs);
@@ -148,7 +151,7 @@ public:
 	[[nodiscard]] Attributes& attrs();
 		/// Returns the symbol's attributes.
 
-	const Attributes& getAttributes() const;
+	[[nodiscard]] const Attributes& getAttributes() const;
 		/// Returns the symbol's attributes.
 
 	void setAttributes(const Attributes& attrs);
@@ -184,19 +187,16 @@ protected:
 		/// begin with a template parameter list.
 
 private:
-	Symbol(const Symbol&);
-	Symbol& operator = (const Symbol&);
-
 	int         _id;
 	std::string _name;
 	NameSpace*  _pNameSpace;
-	Access      _access;
+	Access      _access = ACC_PUBLIC;
 	std::string _documentation;
 	std::string _file;
-	int         _line;
+	int         _line = -1;
 	std::string _package;
 	std::string _library;
-	std::size_t _order;
+	std::size_t _order = 0;
 	Attributes  _attrs;
 	std::string _attributeList;
 

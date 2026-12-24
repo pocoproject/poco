@@ -178,14 +178,14 @@ const DigestEngine::Digest& SHA1Engine::digest()
 
 
 /* The SHA Mysterious Constants */
-#define K1  0x5A827999L     /* Rounds  0-19 */
-#define K2  0x6ED9EBA1L     /* Rounds 20-39 */
-#define K3  0x8F1BBCDCL     /* Rounds 40-59 */
-#define K4  0xCA62C1D6L     /* Rounds 60-79 */
+constexpr UInt32 K1 = 0x5A827999; // Rounds  0-19
+constexpr UInt32 K2 = 0x6ED9EBA1; // Rounds 20-39
+constexpr UInt32 K3 = 0x8F1BBCDC; // Rounds 40-59
+constexpr UInt32 K4 = 0xCA62C1D6; // Rounds 60-79
 
 
 /* 32-bit rotate - kludged with shifts */
-typedef UInt32 UL;	/* to save space */
+using UL = UInt32; // to save space
 
 
 #define S(n,X)  ( ( ((UL)X) << n ) | ( ((UL)X) >> ( 32 - n ) ) )

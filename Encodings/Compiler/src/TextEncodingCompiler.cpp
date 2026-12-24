@@ -47,7 +47,6 @@ class TextEncodingCompiler: public Application
 {
 public:
 	TextEncodingCompiler():
-		_helpRequested(false),
 		_pVars(new Poco::Util::MapConfiguration)
 	{
 		for (int i = 0; i < 256; i++)
@@ -275,7 +274,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 	int _characterMap[256];
 	std::map<int, int> _mapping;
 	std::map<int, int> _reverseMapping;
@@ -325,7 +324,7 @@ const std::string TextEncodingCompiler::HEADER_TEMPLATE(
 	"{\n"
 	"public:\n"
 	"\t${CLASS}();\n"
-	"\t~${CLASS}();\n"
+	"\t~${CLASS}() override;\n"
 	"\t\n"
 	"private:\n"
 	"\tstatic const char* _names[];\n"
@@ -392,9 +391,7 @@ const std::string TextEncodingCompiler::IMPL_TEMPLATE(
 	"}\n"
 	"\n"
 	"\n"
-	"${CLASS}::~${CLASS}()\n"
-	"{\n"
-	"}\n"
+	"${CLASS}::~${CLASS}() = default;\n"
 	"\n"
 	"\n"
 	"} // namespace Poco\n"

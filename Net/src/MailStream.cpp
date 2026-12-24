@@ -20,23 +20,19 @@ namespace Poco::Net {
 
 MailStreamBuf::MailStreamBuf(std::istream& istr):
 	_pIstr(&istr),
-	_pOstr(nullptr),
-	_state(ST_CR_LF)
+	_pOstr(nullptr)
 {
 }
 
 
 MailStreamBuf::MailStreamBuf(std::ostream& ostr):
 	_pIstr(nullptr),
-	_pOstr(&ostr),
-	_state(ST_CR_LF)
+	_pOstr(&ostr)
 {
 }
 
 
-MailStreamBuf::~MailStreamBuf()
-{
-}
+MailStreamBuf::~MailStreamBuf() = default;
 
 
 void MailStreamBuf::close()
@@ -223,9 +219,7 @@ MailIOS::MailIOS(std::ostream& ostr): _buf(ostr)
 }
 
 
-MailIOS::~MailIOS()
-{
-}
+MailIOS::~MailIOS() = default;
 
 
 void MailIOS::close()
@@ -247,9 +241,7 @@ MailInputStream::MailInputStream(std::istream& istr):
 }
 
 
-MailInputStream::~MailInputStream()
-{
-}
+MailInputStream::~MailInputStream() = default;
 
 
 MailOutputStream::MailOutputStream(std::ostream& ostr):
@@ -259,9 +251,7 @@ MailOutputStream::MailOutputStream(std::ostream& ostr):
 }
 
 
-MailOutputStream::~MailOutputStream()
-{
-}
+MailOutputStream::~MailOutputStream() = default;
 
 
 } // namespace Poco::Net

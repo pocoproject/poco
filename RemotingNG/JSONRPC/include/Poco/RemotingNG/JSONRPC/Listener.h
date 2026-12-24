@@ -134,9 +134,9 @@ public:
 private:
 	bool _secure;
 	Poco::SharedPtr<Poco::Net::HTTPServer> _pHTTPServer;
-	bool _enableChunkedTransferEncoding;
-	bool _enableCompression;
-	bool _enableCORS;
+	bool _enableChunkedTransferEncoding = true;
+	bool _enableCompression = true;
+	bool _enableCORS = false;
 	std::string _corsAllowedOrigin;
 };
 

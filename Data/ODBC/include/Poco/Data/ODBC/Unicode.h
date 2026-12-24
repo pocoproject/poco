@@ -48,9 +48,9 @@ namespace Poco::Data::ODBC {
 
 
 #if defined(POCO_PTR_IS_64_BIT) || defined(POCO_OS_FAMILY_UNIX) // mkrivos - POCO_OS_FAMILY_UNIX doesn't compile with SQLPOINTER & SQLColAttribute()
-	typedef SQLLEN* NumAttrPtrType;
+	using NumAttrPtrType = SQLLEN*;
 #else
-	typedef SQLPOINTER NumAttrPtrType;
+	using NumAttrPtrType = SQLPOINTER;
 #endif
 
 

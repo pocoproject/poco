@@ -125,9 +125,7 @@ OrderedContainersTest::OrderedContainersTest(const std::string& rName): CppUnit:
 }
 
 
-OrderedContainersTest::~OrderedContainersTest()
-{
-}
+OrderedContainersTest::~OrderedContainersTest() = default;
 
 
 void OrderedContainersTest::testMapInsert()

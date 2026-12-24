@@ -53,7 +53,6 @@ namespace
 
 
 WinRegistryKey::WinRegistryKey(const std::string& key, bool readOnly, REGSAM extraSam):
-	_hKey(nullptr),
 	_readOnly(readOnly),
 	_extraSam(extraSam)
 {
@@ -71,7 +70,6 @@ WinRegistryKey::WinRegistryKey(const std::string& key, bool readOnly, REGSAM ext
 WinRegistryKey::WinRegistryKey(HKEY hRootKey, const std::string& subKey, bool readOnly, REGSAM extraSam):
 	_hRootKey(hRootKey),
 	_subKey(subKey),
-	_hKey(nullptr),
 	_readOnly(readOnly),
 	_extraSam(extraSam)
 {
@@ -277,7 +275,7 @@ void WinRegistryKey::deleteKey()
 	std::wstring usubKey;
 	Poco::UnicodeConverter::toUTF16(_subKey, usubKey);
 
-	typedef LONG (WINAPI *RegDeleteKeyExWFunc)(HKEY hKey, const wchar_t* lpSubKey, REGSAM samDesired, DWORD Reserved);
+	using RegDeleteKeyExWFunc = LONG (WINAPI *)(HKEY hKey, const wchar_t* lpSubKey, REGSAM samDesired, DWORD Reserved);
 	if (_extraSam != 0)
 	{
 		AutoHandle advAPI32(LoadLibraryW(L"ADVAPI32.DLL"));

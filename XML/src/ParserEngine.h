@@ -69,7 +69,7 @@ public:
 		/// Sets the encoding used by expat. The encoding must be
 		/// set before parsing begins, otherwise it will be ignored.
 
-	const XMLString& getEncoding() const;
+	[[nodiscard]] const XMLString& getEncoding() const;
 		/// Returns the encoding used by expat.
 
 	void addEncoding(const XMLString& name, Poco::TextEncoding* pEncoding);
@@ -81,7 +81,7 @@ public:
 		/// and deletes it when it's no longer needed.
 		/// The default is NoNamespacesStrategy.
 
-	NamespaceStrategy* getNamespaceStrategy() const;
+	[[nodiscard]] NamespaceStrategy* getNamespaceStrategy() const;
 		/// Returns the NamespaceStrategy currently in use.
 
 	void setExpandInternalEntities(bool flag = true);
@@ -91,56 +91,56 @@ public:
 		/// Must be set before parsing begins, otherwise it will be
 		/// ignored.
 
-	bool getExpandInternalEntities() const;
+	[[nodiscard]] bool getExpandInternalEntities() const;
 		/// Returns true if internal entities will be expanded automatically,
 		/// which is the default.
 
 	void setExternalGeneralEntities(bool flag = true);
 		/// Enable or disable processing of external general entities.
 
-	bool getExternalGeneralEntities() const;
+	[[nodiscard]] bool getExternalGeneralEntities() const;
 		/// Returns true if external general entities will be processed; false otherwise.
 
 	void setExternalParameterEntities(bool flag = true);
 		/// Enable or disable processing of external parameter entities.
 
-	bool getExternalParameterEntities() const;
+	[[nodiscard]] bool getExternalParameterEntities() const;
 		/// Returns true if external parameter entities will be processed; false otherwise.
 
 	void setEntityResolver(EntityResolver* pResolver);
 		/// Allow an application to register an entity resolver.
 
-	EntityResolver* getEntityResolver() const;
+	[[nodiscard]] EntityResolver* getEntityResolver() const;
 		/// Return the current entity resolver.
 
 	void setDTDHandler(DTDHandler* pDTDHandler);
 		/// Allow an application to register a DTD event handler.
 
-	DTDHandler* getDTDHandler() const;
+	[[nodiscard]] DTDHandler* getDTDHandler() const;
 		/// Return the current DTD handler.
 
 	void setDeclHandler(DeclHandler* pDeclHandler);
 		/// Allow an application to register a DTD declarations event handler.
 
-	DeclHandler* getDeclHandler() const;
+	[[nodiscard]] DeclHandler* getDeclHandler() const;
 		/// Return the current DTD declarations handler.
 
 	void setContentHandler(ContentHandler* pContentHandler);
 		/// Allow an application to register a content event handler.
 
-	ContentHandler* getContentHandler() const;
+	[[nodiscard]] ContentHandler* getContentHandler() const;
 		/// Return the current content handler.
 
 	void setLexicalHandler(LexicalHandler* pLexicalHandler);
 		/// Allow an application to register a lexical event handler.
 
-	LexicalHandler* getLexicalHandler() const;
+	[[nodiscard]] LexicalHandler* getLexicalHandler() const;
 		/// Return the current lexical handler.
 
 	void setErrorHandler(ErrorHandler* pErrorHandler);
 		/// Allow an application to register an error event handler.
 
-	ErrorHandler* getErrorHandler() const;
+	[[nodiscard]] ErrorHandler* getErrorHandler() const;
 		/// Return the current error handler.
 
 	void setEnablePartialReads(bool flag = true);
@@ -159,7 +159,7 @@ public:
 		/// but fails in a case such as XMPP, where only XML fragments
 		/// are sent at a time.
 
-	bool getEnablePartialReads() const;
+	[[nodiscard]] bool getEnablePartialReads() const;
 		/// Returns true if partial reads are enabled (see
 		/// setEnablePartialReads()), false otherwise.
 
@@ -193,16 +193,16 @@ public:
 		/// Parses an XML document from the given buffer.
 
 	// Locator
-	XMLString getPublicId() const override;
+	[[nodiscard]] XMLString getPublicId() const override;
 		/// Return the public identifier for the current document event.
 
-	XMLString getSystemId() const override;
+	[[nodiscard]] XMLString getSystemId() const override;
 		/// Return the system identifier for the current document event.
 
-	int getLineNumber() const override;
+	[[nodiscard]] int getLineNumber() const override;
 		/// Return the line number where the current document event ends.
 
-	int getColumnNumber() const override;
+	[[nodiscard]] int getColumnNumber() const override;
 		/// Return the column number where the current document event ends.
 
 protected:
@@ -247,7 +247,7 @@ protected:
 		/// supports from within a handler. Once XML_Parse() returns,
 		/// checkError() rethrows the captured exception.
 
-	XML_Parser currentParser() const;
+	[[nodiscard]] XML_Parser currentParser() const;
 		/// Returns the Expat parser instance (the main parser, or the
 		/// external entity sub-parser currently being parsed) that is
 		/// active for the top-most entry of the context stack.
@@ -270,7 +270,7 @@ protected:
 	void resetContext();
 		/// Resets and clears the context stack.
 
-	const Locator& locator() const;
+	[[nodiscard]] const Locator& locator() const;
 		/// Returns a locator denoting the current parse location.
 
 	// expat handler procedures
@@ -300,32 +300,32 @@ protected:
 	static int convert(void *data, const char *s);
 
 private:
-	typedef std::map<XMLString, Poco::TextEncoding*> EncodingMap;
+	using EncodingMap = std::map<XMLString, Poco::TextEncoding*>;
 	using ContextStack = std::vector<std::unique_ptr<ContextLocator>>;
 
-	XML_Parser _parser;
-	char*      _pBuffer;
+	XML_Parser _parser = nullptr;
+	char*      _pBuffer = nullptr;
 	bool       _encodingSpecified;
 	XMLString  _encoding;
-	bool       _expandInternalEntities;
-	bool       _externalGeneralEntities;
-	bool       _externalParameterEntities;
-	bool       _enablePartialReads;
+	bool       _expandInternalEntities = true;
+	bool       _externalGeneralEntities = false;
+	bool       _externalParameterEntities = false;
+	bool       _enablePartialReads = false;
 	NamespaceStrategy* _pNamespaceStrategy;
 	EncodingMap        _encodings;
 	ContextStack       _context;
 
-	EntityResolver* _pEntityResolver;
-	DTDHandler*     _pDTDHandler;
-	DeclHandler*    _pDeclHandler;
-	ContentHandler* _pContentHandler;
-	LexicalHandler* _pLexicalHandler;
-	ErrorHandler*   _pErrorHandler;
+	EntityResolver* _pEntityResolver = nullptr;
+	DTDHandler*     _pDTDHandler = nullptr;
+	DeclHandler*    _pDeclHandler = nullptr;
+	ContentHandler* _pContentHandler = nullptr;
+	LexicalHandler* _pLexicalHandler = nullptr;
+	ErrorHandler*   _pErrorHandler = nullptr;
 
 	std::exception_ptr _exception;
 
-	float _maximumAmplificationFactor;
-	Poco::UInt64 _activationThresholdBytes;
+	float _maximumAmplificationFactor = 0.0;
+	Poco::UInt64 _activationThresholdBytes = 0;
 
 	static constexpr int PARSE_BUFFER_SIZE = 4096;
 	static const XMLString EMPTY_STRING;

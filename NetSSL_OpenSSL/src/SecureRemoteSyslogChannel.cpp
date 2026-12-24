@@ -53,9 +53,7 @@ SecureRemoteSyslogChannel::SecureRemoteSyslogChannel(const std::string& address,
 }
 
 
-SecureRemoteSyslogChannel::~SecureRemoteSyslogChannel()
-{
-}
+SecureRemoteSyslogChannel::~SecureRemoteSyslogChannel() = default;
 
 
 void SecureRemoteSyslogChannel::setProperty(const std::string& name, const std::string& value)

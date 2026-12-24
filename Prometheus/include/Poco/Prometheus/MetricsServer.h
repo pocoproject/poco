@@ -51,6 +51,11 @@ public:
 		/// on the server socket (which can be a properly configured Poco::Net::SecureServerSocket
 		/// to enable HTTPS), and the given path.
 
+	MetricsServer(const MetricsServer&) = delete;
+	MetricsServer(MetricsServer&&) = delete;
+	MetricsServer& operator = (const MetricsServer&) = delete;
+	MetricsServer& operator = (MetricsServer&&) = delete;
+
 	~MetricsServer();
 		/// Destroys the HTTPServer.
 
@@ -65,11 +70,6 @@ protected:
 
 private:
 	Poco::Net::HTTPServer _httpServer;
-
-	MetricsServer(const MetricsServer&) = delete;
-	MetricsServer(MetricsServer&&) = delete;
-	MetricsServer& operator = (const MetricsServer&) = delete;
-	MetricsServer& operator = (MetricsServer&&) = delete;
 };
 
 

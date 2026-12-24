@@ -62,7 +62,7 @@ private:
 	Alignment   _align;
 	int         _style;
 	std::string _fontName;
-	int         _fontSize;
+	int         _fontSize = 10;
 };
 
 

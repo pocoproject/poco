@@ -44,6 +44,9 @@ public:
 	NamespaceSupport();
 		/// Creates a NamespaceSupport object.
 
+	NamespaceSupport(const NamespaceSupport&) = delete;
+	NamespaceSupport& operator = (const NamespaceSupport&) = delete;
+
 	~NamespaceSupport();
 		/// Destroys a NamespaceSupport object.
 
@@ -176,11 +179,8 @@ public:
 	static const XMLString XMLNS_NAMESPACE_PREFIX;
 
 private:
-	NamespaceSupport(const NamespaceSupport&);
-	NamespaceSupport& operator = (const NamespaceSupport&);
-
-	typedef std::map<XMLString, XMLString> Context;
-	typedef std::vector<Context> ContextVec;
+	using Context = std::map<XMLString, XMLString>;
+	using ContextVec = std::vector<Context>;
 
 	ContextVec _contexts;
 

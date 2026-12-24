@@ -19,14 +19,10 @@
 namespace Poco {
 
 
-Formatter::Formatter()
-{
-}
+Formatter::Formatter() = default;
 
 
-Formatter::~Formatter()
-{
-}
+Formatter::~Formatter() = default;
 
 
 void Formatter::setProperty(const std::string& /*name*/, const std::string& /*value*/)

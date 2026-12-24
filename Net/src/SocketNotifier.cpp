@@ -26,9 +26,7 @@ SocketNotifier::SocketNotifier(const Socket& socket):
 }
 
 
-SocketNotifier::~SocketNotifier()
-{
-}
+SocketNotifier::~SocketNotifier() = default;
 
 
 void SocketNotifier::addObserver(SocketReactor* pReactor, const Poco::AbstractObserver& observer)

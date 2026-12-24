@@ -37,26 +37,23 @@ class XML_API DOMException: public XMLException
 	/// if a null argument is passed when null was not expected.
 {
 public:
-	enum
-	{
-		INDEX_SIZE_ERR = 1,          /// index or size is negative or greater than allowed value
-		DOMSTRING_SIZE_ERR,          /// the specified range of text does not fit into a DOMString (not used)
-		HIERARCHY_REQUEST_ERR,       /// a node is inserted somewhere it doesn't belong
-		WRONG_DOCUMENT_ERR,          /// a node is used in a different document than the one that created it
-		INVALID_CHARACTER_ERR,       /// an invalid character is specified (not used)
-		NO_DATA_ALLOWED_ERR,         /// data is specified for a node which does not support data
-		NO_MODIFICATION_ALLOWED_ERR, /// an attempt is made to modify an object where modifications are not allowed
-		NOT_FOUND_ERR,               /// an attempt was made to reference a node in a context where it does not exist
-		NOT_SUPPORTED_ERR,           /// the implementation does not support the type of object requested
-		INUSE_ATTRIBUTE_ERR,         /// an attempt is made to add an attribute that is already in use elsewhere
-		INVALID_STATE_ERR,           /// a parameter or an operation is not supported by the underlying object
-		SYNTAX_ERR,                  /// an invalid or illegal string is specified
-		INVALID_MODIFICATION_ERR,    /// an attempt is made to modify the type of the underlying object
-		NAMESPACE_ERR,               /// an attempt is made to create or change an object in a way which is incorrect with regard to namespaces
-		INVALID_ACCESS_ERR,          /// an attempt is made to use an object that is not, or is no longer, usable
+	static constexpr int INDEX_SIZE_ERR              = 1;  /// index or size is negative or greater than allowed value
+	static constexpr int DOMSTRING_SIZE_ERR          = 2;  /// the specified range of text does not fit into a DOMString (not used)
+	static constexpr int HIERARCHY_REQUEST_ERR       = 3;  /// a node is inserted somewhere it doesn't belong
+	static constexpr int WRONG_DOCUMENT_ERR          = 4;  /// a node is used in a different document than the one that created it
+	static constexpr int INVALID_CHARACTER_ERR       = 5;  /// an invalid character is specified (not used)
+	static constexpr int NO_DATA_ALLOWED_ERR         = 6;  /// data is specified for a node which does not support data
+	static constexpr int NO_MODIFICATION_ALLOWED_ERR = 7;  /// an attempt is made to modify an object where modifications are not allowed
+	static constexpr int NOT_FOUND_ERR               = 8;  /// an attempt was made to reference a node in a context where it does not exist
+	static constexpr int NOT_SUPPORTED_ERR           = 9;  /// the implementation does not support the type of object requested
+	static constexpr int INUSE_ATTRIBUTE_ERR         = 10; /// an attempt is made to add an attribute that is already in use elsewhere
+	static constexpr int INVALID_STATE_ERR           = 11; /// a parameter or an operation is not supported by the underlying object
+	static constexpr int SYNTAX_ERR                  = 12; /// an invalid or illegal string is specified
+	static constexpr int INVALID_MODIFICATION_ERR    = 13; /// an attempt is made to modify the type of the underlying object
+	static constexpr int NAMESPACE_ERR               = 14; /// an attempt is made to create or change an object in a way which is incorrect with regard to namespaces
+	static constexpr int INVALID_ACCESS_ERR          = 15; /// an attempt is made to use an object that is not, or is no longer, usable
 
-		_NUMBER_OF_MESSAGES
-	};
+	static constexpr int _NUMBER_OF_MESSAGES         = 16;
 
 	explicit DOMException(unsigned short code);
 		/// Creates a DOMException with the given error code.
@@ -88,8 +85,6 @@ protected:
 	static const std::string& message(unsigned short code);
 
 private:
-	DOMException();
-
 	unsigned short _code;
 
 	static const std::string MESSAGES[_NUMBER_OF_MESSAGES];

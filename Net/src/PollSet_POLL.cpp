@@ -113,13 +113,13 @@ public:
 		_socketMap.erase(fd);
 	}
 
-	bool has(const Socket& socket) const
+	[[nodiscard]] bool has(const Socket& socket) const
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		return !socket.isNull() && descriptorInSet(socket) != POCO_INVALID_SOCKET;
 	}
 
-	bool empty() const
+	[[nodiscard]] bool empty() const
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		return _socketMap.empty();
@@ -268,7 +268,7 @@ public:
 		if (!_wakeUpRequested.exchange(true)) writeWakeUpByte();
 	}
 
-	std::size_t size() const
+	[[nodiscard]] std::size_t size() const
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		return _socketMap.size();

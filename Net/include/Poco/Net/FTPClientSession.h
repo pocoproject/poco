@@ -46,10 +46,7 @@ class Net_API FTPClientSession
 	/// the client will fall back to PORT and PASV.
 {
 public:
-	enum
-	{
-		FTP_PORT = 21
-	};
+	static constexpr int FTP_PORT = 21;
 
 	enum class FileType
 	{
@@ -90,6 +87,9 @@ public:
 		/// login is attempted.
 		///
 		/// Passive mode will be used for data transfers.
+
+	FTPClientSession(const FTPClientSession&) = delete;
+	FTPClientSession& operator = (const FTPClientSession&) = delete;
 
 	virtual ~FTPClientSession();
 		/// Destroys the FTPClientSession.
@@ -351,10 +351,7 @@ protected:
 		FTP_PERMANENT_NEGATIVE    = 5
 	};
 
-	enum
-	{
-		DEFAULT_TIMEOUT = 30000000 // 30 seconds default timeout for socket operations
-	};
+	static constexpr int DEFAULT_TIMEOUT = 30000000; // 30 seconds default timeout for socket operations
 
 	[[nodiscard]] const std::string& getHost() const;
 		/// Returns the host name
@@ -382,9 +379,6 @@ protected:
 	SocketStream*  _pDataStream = nullptr;
 
 private:
-	FTPClientSession(const FTPClientSession&);
-	FTPClientSession& operator = (const FTPClientSession&);
-
 	std::string _host;
 	Poco::UInt16 _port = FTP_PORT;
 	Poco::UInt16 _activeDataPort = 0;

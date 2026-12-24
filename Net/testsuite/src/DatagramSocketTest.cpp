@@ -48,9 +48,7 @@ DatagramSocketTest::DatagramSocketTest(const std::string& name): CppUnit::TestCa
 }
 
 
-DatagramSocketTest::~DatagramSocketTest()
-{
-}
+DatagramSocketTest::~DatagramSocketTest() = default;
 
 
 void DatagramSocketTest::testEcho()

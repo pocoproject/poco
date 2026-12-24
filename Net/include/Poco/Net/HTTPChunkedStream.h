@@ -88,12 +88,12 @@ private:
 
 	HTTPSession&    _session;
 	openmode        _mode;
-	std::streamsize _chunk;
-	ReadState       _readState;
+	std::streamsize _chunk = 0;
+	ReadState       _readState = ReadState::SIZE;
 	std::string     _chunkBuffer;
 	MessageHeader*  _pTrailer;
-	bool            _closed;
-	bool            _writeFailed;
+	bool            _closed = false;
+	bool            _writeFailed = false;
 };
 
 

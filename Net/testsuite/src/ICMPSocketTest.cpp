@@ -87,9 +87,7 @@ ICMPSocketTest::ICMPSocketTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ICMPSocketTest::~ICMPSocketTest()
-{
-}
+ICMPSocketTest::~ICMPSocketTest() = default;
 
 
 void ICMPSocketTest::testValidReply()

@@ -35,7 +35,7 @@ using JavaScriptCode = Poco::BSON::JavaScriptCode;
 template<>
 struct ElementTraits<JavaScriptCode::Ptr>
 {
-	enum { TypeId = 0x0D };
+	static constexpr int TypeId = 0x0D;
 
 	static std::string toString(const JavaScriptCode::Ptr& value, int indent = 0)
 	{

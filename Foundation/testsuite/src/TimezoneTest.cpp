@@ -23,9 +23,7 @@ TimezoneTest::TimezoneTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-TimezoneTest::~TimezoneTest()
-{
-}
+TimezoneTest::~TimezoneTest() = default;
 
 
 void TimezoneTest::testTimezone()

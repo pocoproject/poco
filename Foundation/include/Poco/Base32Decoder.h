@@ -38,6 +38,8 @@ class Foundation_API Base32DecoderBuf: public UnbufferedStreamBuf
 {
 public:
 	explicit Base32DecoderBuf(std::istream& istr, int options = 0);
+	Base32DecoderBuf(const Base32DecoderBuf&) = delete;
+	Base32DecoderBuf& operator = (const Base32DecoderBuf&) = delete;
 	~Base32DecoderBuf() override;
 
 private:
@@ -47,19 +49,15 @@ private:
 	static const unsigned char* encoding(int options);
 
 	unsigned char   _group[8];
-	int             _groupLength;
-	int             _groupIndex;
-	std::streamoff  _pos;
+	int             _groupLength = 0;
+	int             _groupIndex = 0;
+	std::streamoff  _pos = 0;
 	std::streambuf& _buf;
 	const unsigned char* _encoding;
 
 	static const unsigned char REVERSE_DEFAULT_ENCODING[256];
 	static const unsigned char REVERSE_HEX_ENCODING[256];
 	static const unsigned char REVERSE_CROCKFORD_ENCODING[256];
-
-private:
-	Base32DecoderBuf(const Base32DecoderBuf&);
-	Base32DecoderBuf& operator = (const Base32DecoderBuf&);
 };
 
 
@@ -71,15 +69,13 @@ class Foundation_API Base32DecoderIOS: public virtual std::ios
 {
 public:
 	explicit Base32DecoderIOS(std::istream& istr, int options = 0);
+	Base32DecoderIOS(const Base32DecoderIOS&) = delete;
+	Base32DecoderIOS& operator = (const Base32DecoderIOS&) = delete;
 	~Base32DecoderIOS() override;
 	[[nodiscard]] Base32DecoderBuf* rdbuf();
 
 protected:
 	Base32DecoderBuf _buf;
-
-private:
-	Base32DecoderIOS(const Base32DecoderIOS&);
-	Base32DecoderIOS& operator = (const Base32DecoderIOS&);
 };
 
 
@@ -102,11 +98,10 @@ public:
 		/// Creates the Base32Decoder with the given options.
 		/// See Base32EncodingOptions for valid options.
 
-	~Base32Decoder() override;
+	Base32Decoder(const Base32Decoder&) = delete;
+	Base32Decoder& operator = (const Base32Decoder&) = delete;
 
-private:
-	Base32Decoder(const Base32Decoder&);
-	Base32Decoder& operator = (const Base32Decoder&);
+	~Base32Decoder() override;
 };
 
 

@@ -253,7 +253,7 @@ public:
 	virtual ~ReplicaSet();
 		/// Destroys the ReplicaSet and stops background monitoring.
 
-	Connection::Ptr getConnection(const ReadPreference& readPref);
+	[[nodiscard]] Connection::Ptr getConnection(const ReadPreference& readPref);
 		/// Returns a connection to a server matching the read preference.
 		/// Uses timeouts from Config.
 		/// Returns null if no suitable server is available.
@@ -276,7 +276,7 @@ public:
 		/// of Connection::connect(), Connection::sendRequest() and the socket factory. The
 		/// server is Unknown after a failure to connect or to authenticate.
 
-	Connection::Ptr getConnection(const ReadPreference& readPref,
+	[[nodiscard]] Connection::Ptr getConnection(const ReadPreference& readPref,
 		const Poco::Timespan& connectTimeout, const Poco::Timespan& socketTimeout);
 		/// Returns a connection to a server matching the read preference,
 		/// using the specified connect and socket timeouts instead of
@@ -286,7 +286,7 @@ public:
 		/// Authentication, $readPreference and exceptions are those of
 		/// getConnection(const ReadPreference&).
 
-	Connection::Ptr waitForServerAvailability(const ReadPreference& readPref);
+	[[nodiscard]] Connection::Ptr waitForServerAvailability(const ReadPreference& readPref);
 		/// Waits for a server to become available for the given read preference.
 		/// Uses timeouts from Config.
 		/// Threads that call this function at the same time wait in parallel and share
@@ -294,7 +294,7 @@ public:
 		/// Returns a connection if a server becomes available, or null if still unavailable.
 		/// Throws the exceptions of getConnection().
 
-	Connection::Ptr waitForServerAvailability(const ReadPreference& readPref,
+	[[nodiscard]] Connection::Ptr waitForServerAvailability(const ReadPreference& readPref,
 		const Poco::Timespan& connectTimeout, const Poco::Timespan& socketTimeout);
 		/// Waits for a server to become available for the given read preference,
 		/// using the specified connect and socket timeouts instead of
@@ -304,12 +304,12 @@ public:
 		/// Returns a connection if a server becomes available, or null if still unavailable.
 		/// Throws the exceptions of getConnection().
 
-	Connection::Ptr getPrimaryConnection();
+	[[nodiscard]] Connection::Ptr getPrimaryConnection();
 		/// Returns a connection to the primary server.
 		/// Returns null if no primary is available.
 		/// Throws the exceptions of getConnection().
 
-	Connection::Ptr getSecondaryConnection();
+	[[nodiscard]] Connection::Ptr getSecondaryConnection();
 		/// Returns a connection to a secondary server.
 		/// Returns null if no secondary is available.
 		/// Throws the exceptions of getConnection().
@@ -383,16 +383,16 @@ private:
 	void monitor() noexcept;
 		/// Background monitoring thread function.
 
-	Connection::Ptr selectServer(const ReadPreference& readPref);
+	[[nodiscard]] Connection::Ptr selectServer(const ReadPreference& readPref);
 		/// Selects a server based on read preference and creates a connection.
 
-	Connection::Ptr selectServer(const ReadPreference& readPref,
+	[[nodiscard]] Connection::Ptr selectServer(const ReadPreference& readPref,
 		const Poco::Timespan& connectTimeout, const Poco::Timespan& socketTimeout);
 		/// Selects a server based on read preference and creates a connection
 		/// using the specified timeouts, which sends the read preference unless its mode
 		/// is Primary or the server is a standalone server.
 
-	Connection::Ptr createConnection(const Net::SocketAddress& address,
+	[[nodiscard]] Connection::Ptr createConnection(const Net::SocketAddress& address,
 		const Poco::Timespan& connectTimeout, const Poco::Timespan& socketTimeout);
 		/// Creates a new connection to the specified address using the given timeouts and
 		/// authenticates it if Config::username is set. A failure marks the server Unknown.

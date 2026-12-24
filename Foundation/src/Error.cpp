@@ -69,11 +69,9 @@ namespace Poco {
 #endif
 		}
 
-		~StrErrorHelper()
-		{
-		}
+		~StrErrorHelper() = default;
 
-		const std::string& message() const
+		[[nodiscard]] const std::string& message() const
 		{
 			return _message;
 		}

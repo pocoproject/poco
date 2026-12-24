@@ -86,7 +86,7 @@ private:
 	Poco::UInt32  _generation;
 	MYSQL_STMT*   _pHandle;
 	int           _state;
-	std::size_t   _affectedRowCount;
+	std::size_t   _affectedRowCount = 0;
 	std::string   _query;
 };
 

@@ -268,10 +268,7 @@ namespace
 
 HTTPClient::HTTPClient(const Poco::URI& endpoint, SessionFactory sessionFactory):
 	_uri(endpoint),
-	_sessionFactory(std::move(sessionFactory)),
-	_maxResponseSize(DEFAULT_MAX_MESSAGE_SIZE),
-	_maxResponseValues(DEFAULT_MAX_MESSAGE_VALUES),
-	_sessionUsed(false)
+	_sessionFactory(std::move(sessionFactory))
 {
 }
 

@@ -32,6 +32,9 @@ public:
 	PageReader(const PageReader& parent, const std::string& path);
 		/// Creates the PageReader, using the given PageReader as parent.
 
+	PageReader(const PageReader&) = delete;
+	PageReader& operator = (const PageReader&) = delete;
+
 	~PageReader();
 		/// Destroys the PageReader.
 
@@ -71,23 +74,19 @@ protected:
 	void parseAttributes();
 	void nextToken(std::istream& istr, std::string& token);
 	void handleAttribute(const std::string& name, const std::string& value);
-	std::string where() const;
-	bool escape() const;
+	[[nodiscard]] std::string where() const;
+	[[nodiscard]] bool escape() const;
 
 protected:
 	void generateLineDirective(std::ostream& ostr);
 
 private:
-	PageReader();
-	PageReader(const PageReader&);
-	PageReader& operator = (const PageReader&);
-
 	Page& _page;
 	const PageReader* _pParent;
 	std::string _path;
 	std::string _attrs;
-	std::streamsize _line;
-	bool _emitLineDirectives;
+	std::streamsize _line = 0;
+	bool _emitLineDirectives = false;
 };
 
 

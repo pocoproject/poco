@@ -40,8 +40,7 @@ namespace Poco::Crypto {
 
 
 ECKeyImpl::ECKeyImpl(const EVPPKey& key):
-	KeyPairImpl("ec", KT_EC_IMPL),
-	_pEVPPKey(nullptr)
+	KeyPairImpl("ec", KT_EC_IMPL)
 {
 	EVPPKey::duplicate(const_cast<EVP_PKEY*>((const EVP_PKEY*)key), &_pEVPPKey);
 	safeCheckEC("ECKeyImpl(const EVPPKey&)", "EVP_PKEY_dup()");
@@ -49,8 +48,7 @@ ECKeyImpl::ECKeyImpl(const EVPPKey& key):
 
 
 ECKeyImpl::ECKeyImpl(const X509Certificate& cert):
-	KeyPairImpl("ec", KT_EC_IMPL),
-	_pEVPPKey(nullptr)
+	KeyPairImpl("ec", KT_EC_IMPL)
 {
 	const X509* pCert = cert.certificate();
 	if (pCert != nullptr)
@@ -67,8 +65,7 @@ ECKeyImpl::ECKeyImpl(const X509Certificate& cert):
 
 
 ECKeyImpl::ECKeyImpl(const PKCS12Container& cont):
-	KeyPairImpl("ec", KT_EC_IMPL),
-	_pEVPPKey(nullptr)
+	KeyPairImpl("ec", KT_EC_IMPL)
 {
 	EVPPKey key = cont.getKey();
 	EVPPKey::duplicate(static_cast<EVP_PKEY*>(key), &_pEVPPKey);
@@ -77,8 +74,7 @@ ECKeyImpl::ECKeyImpl(const PKCS12Container& cont):
 
 
 ECKeyImpl::ECKeyImpl(int curve):
-	KeyPairImpl("ec", KT_EC_IMPL),
-	_pEVPPKey(nullptr)
+	KeyPairImpl("ec", KT_EC_IMPL)
 {
 	EVP_PKEY_CTX* pCtx = EVP_PKEY_CTX_new_id(EVP_PKEY_EC, nullptr);
 	if (pCtx == nullptr)
@@ -105,7 +101,7 @@ ECKeyImpl::ECKeyImpl(int curve):
 
 ECKeyImpl::ECKeyImpl(const std::string& publicKeyFile,
 	const std::string& privateKeyFile,
-	const std::string& privateKeyPassphrase): KeyPairImpl("ec", KT_EC_IMPL), _pEVPPKey(nullptr)
+	const std::string& privateKeyPassphrase): KeyPairImpl("ec", KT_EC_IMPL)
 {
 	EVP_PKEY* pKey = nullptr;
 	if (EVPPKey::loadKey(&pKey, PEM_read_bio_PrivateKey, static_cast<EVPPKey::EVP_PKEY_get_Key_fn>(nullptr), privateKeyFile, privateKeyPassphrase))
@@ -130,7 +126,7 @@ ECKeyImpl::ECKeyImpl(const std::string& publicKeyFile,
 
 ECKeyImpl::ECKeyImpl(std::istream* pPublicKeyStream,
 	std::istream* pPrivateKeyStream,
-	const std::string& privateKeyPassphrase): KeyPairImpl("ec", KT_EC_IMPL), _pEVPPKey(nullptr)
+	const std::string& privateKeyPassphrase): KeyPairImpl("ec", KT_EC_IMPL)
 {
 	EVP_PKEY* pKey = nullptr;
 	if (EVPPKey::loadKey(&pKey, PEM_read_bio_PrivateKey, (EVPPKey::EVP_PKEY_get_Key_fn) nullptr, pPrivateKeyStream, privateKeyPassphrase))

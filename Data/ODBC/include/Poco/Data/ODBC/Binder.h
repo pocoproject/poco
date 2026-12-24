@@ -60,8 +60,8 @@ class ODBC_API Binder: public Poco::Data::AbstractBinder
 public:
 	using AbstractBinder::bind;
 
-	typedef AbstractBinder::Direction Direction;
-	typedef std::map<SQLPOINTER, SQLLEN> ParamMap;
+	using Direction = AbstractBinder::Direction;
+	using ParamMap = std::map<SQLPOINTER, SQLLEN>;
 
 	static constexpr size_t DEFAULT_PARAM_SIZE = 1024;
 
@@ -422,26 +422,26 @@ private:
 		SQLLEN* pLength;      /// the length or indicator the driver returns
 	};
 
-	typedef std::vector<SQLLEN*>                             LengthPtrVec;
-	typedef std::vector<SQLLEN>                              LengthVec;
-	typedef std::vector<LengthVec*>                          LengthVecVec;
-	typedef std::vector<char*>                               CharPtrVec;
-	typedef std::vector<UTF16Char*>                          UTF16CharPtrVec;
-	typedef std::vector<bool*>                               BoolPtrVec;
-	typedef std::vector<SQL_DATE_STRUCT>                     DateVec;
-	typedef std::vector<DateVec*>                            DateVecVec;
-	typedef std::vector<SQL_TIME_STRUCT>                     TimeVec;
-	typedef std::vector<TimeVec*>                            TimeVecVec;
-	typedef std::vector<SQL_TIMESTAMP_STRUCT>                DateTimeVec;
-	typedef std::vector<DateTimeVec*>                        DateTimeVecVec;
-	typedef std::vector<Poco::Any>                           AnyVec;
-	typedef std::vector<AnyVec>                              AnyVecVec;
+	using LengthPtrVec    = std::vector<SQLLEN*>;
+	using LengthVec       = std::vector<SQLLEN>;
+	using LengthVecVec    = std::vector<LengthVec*>;
+	using CharPtrVec      = std::vector<char*>;
+	using UTF16CharPtrVec = std::vector<UTF16Char*>;
+	using BoolPtrVec      = std::vector<bool*>;
+	using DateVec         = std::vector<SQL_DATE_STRUCT>;
+	using DateVecVec      = std::vector<DateVec*>;
+	using TimeVec         = std::vector<SQL_TIME_STRUCT>;
+	using TimeVecVec      = std::vector<TimeVec*>;
+	using DateTimeVec     = std::vector<SQL_TIMESTAMP_STRUCT>;
+	using DateTimeVecVec  = std::vector<DateTimeVec*>;
+	using AnyVec          = std::vector<Poco::Any>;
+	using AnyVecVec       = std::vector<AnyVec>;
 	using StringMap = std::map<char*, OutString<std::string>>;
 	using UTF16StringMap = std::map<UTF16Char*, OutString<UTF16String>>;
-	typedef std::map<char*, UUID*>                           UUIDMap;
-	typedef std::map<SQL_DATE_STRUCT*, Date*>                DateMap;
-	typedef std::map<SQL_TIME_STRUCT*, Time*>                TimeMap;
-	typedef std::map<SQL_TIMESTAMP_STRUCT*, DateTime*>       TimestampMap;
+	using UUIDMap         = std::map<char*, UUID*>;
+	using DateMap         = std::map<SQL_DATE_STRUCT*, Date*>;
+	using TimeMap         = std::map<SQL_TIME_STRUCT*, Time*>;
+	using TimestampMap    = std::map<SQL_TIMESTAMP_STRUCT*, DateTime*>;
 
 	void describeParameter(std::size_t pos);
 		/// Sets the description field for the parameter, if needed.
@@ -560,7 +560,7 @@ private:
 		/// Creates, fills and stores the reference to the replacement std::vector container
 		/// for std::deque and std::list. Calls std::vector binding.
 	{
-		typedef typename C::value_type Type;
+		using Type = typename C::value_type;
 
 		if (_containers.size() <= pos)
 			_containers.resize(pos + 1);
@@ -791,8 +791,8 @@ private:
 	template <typename C>
 	void bindImplContainerLOB(std::size_t pos, const C& val, Direction dir)
 	{
-		typedef typename C::value_type LOBType;
-		typedef typename LOBType::ValueType CharType;
+		using LOBType = typename C::value_type;
+		using CharType = typename LOBType::ValueType;
 
 		if (isOutBound(dir) || !isInBound(dir))
 			throw NotImplementedException("ODBC::Binder::bindImplContainerLOB():BLOB container parameter type can only be inbound.");
@@ -1248,7 +1248,7 @@ private:
 	UTF16CharPtrVec  _utf16CharPtrs;
 	BoolPtrVec       _boolPtrs;
 	const TypeInfo*  _pTypeInfo;
-	SQLINTEGER       _paramSetSize;
+	SQLINTEGER       _paramSetSize = 0;
 	std::size_t      _maxFieldSize;
 	AnyVecVec        _containers;
 	CharPtrVec       _transcodedStrings;

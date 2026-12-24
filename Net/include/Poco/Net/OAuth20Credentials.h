@@ -76,6 +76,9 @@ public:
 		/// Throws a NotAuthenticatedException if the request does
 		/// not contain a bearer token in the Authorization header.
 
+	OAuth20Credentials(const OAuth20Credentials&) = delete;
+	OAuth20Credentials& operator = (const OAuth20Credentials&) = delete;
+
 	~OAuth20Credentials();
 		/// Destroys the HTTPCredentials.
 
@@ -102,9 +105,6 @@ protected:
 		/// Extracts the bearer token from the HTTPRequest.
 
 private:
-	OAuth20Credentials(const OAuth20Credentials&);
-	OAuth20Credentials& operator = (const OAuth20Credentials&);
-
 	std::string _bearerToken;
 	std::string _scheme;
 };

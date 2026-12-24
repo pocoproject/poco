@@ -89,6 +89,11 @@ template <>
 class TypeHandler<Person>
 {
 public:
+	TypeHandler() = delete;
+	~TypeHandler() = delete;
+	TypeHandler(const TypeHandler&) = delete;
+	TypeHandler& operator=(const TypeHandler&) = delete;
+
 	static void bind(std::size_t pos, const Person& obj, AbstractBinder::Ptr pBinder, AbstractBinder::Direction dir)
 	{
 		// the table is defined as Person (LastName VARCHAR(30), FirstName VARCHAR, Address VARCHAR, Age INTEGER(3))
@@ -126,12 +131,6 @@ public:
 		if (!pExt->extract(pos++, obj.age))
 			obj.age = defVal.age;
 	}
-
-private:
-	TypeHandler();
-	~TypeHandler();
-	TypeHandler(const TypeHandler&);
-	TypeHandler& operator=(const TypeHandler&);
 };
 
 
@@ -146,9 +145,7 @@ SQLExecutor::SQLExecutor(const std::string& name, Poco::Data::Session* pSession)
 }
 
 
-SQLExecutor::~SQLExecutor()
-{
-}
+SQLExecutor::~SQLExecutor() = default;
 
 void SQLExecutor::oidPostgreSQLTest(std::string host, std::string user, std::string pwd, std::string db, std::string port, const char* tableCreateString, const Oid anOIDArray[])
 {
@@ -981,7 +978,7 @@ void SQLExecutor::tupleVector()
 
 void SQLExecutor::internalExtraction()
 {
-	typedef Poco::Int32 IntType;
+	using IntType = Poco::Int32;
 	std::string funct = "internalExtraction()";
 
 	*_pSession << "DROP TABLE IF EXISTS Vectors", now;
@@ -1028,7 +1025,7 @@ void SQLExecutor::internalExtraction()
 
 	assertTrue ("4" == s);
 
-	typedef std::deque<IntType> IntDeq;
+	using IntDeq = std::deque<IntType>;
 
 	const Column<IntDeq>& col = rset.column<IntDeq>(0);
 	assertTrue (col[0] == 1);

@@ -117,7 +117,7 @@ public:
 		/// If the path is relative, resolves it against the
 		/// current working directory.
 
-	std::string getExecutablePath() const;
+	[[nodiscard]] std::string getExecutablePath() const;
 		/// Resolves the executable path.
 		///
 		/// If the path contains a directory separator, checks whether
@@ -155,7 +155,7 @@ public:
 	[[nodiscard]] bool canWrite() const;
 		/// Returns true iff the file is writeable.
 
-	bool canExecute() const;
+	[[nodiscard]] bool canExecute() const;
 		/// Returns true iff the file is executable.
 		///
 		/// Resolves the executable path using getExecutablePath().

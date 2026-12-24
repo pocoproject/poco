@@ -43,9 +43,7 @@ Enum::Enum(const std::string& name, NameSpace* pNameSpace, const std::string& ba
 }
 
 
-Enum::~Enum()
-{
-}
+Enum::~Enum() = default;
 
 
 void Enum::addValue(EnumValue* pValue)

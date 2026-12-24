@@ -40,7 +40,6 @@ Connection::Connection(const Poco::Net::StreamSocket& socket, ConnectionMode mod
 	_mode(mode),
 	_state(STATE_PRE_HANDSHAKE),
 	_framePool(256, 4096),
-	_nextChannel(1),
 	_ready(Poco::Event::EVENT_MANUALRESET),
 	_logger(Poco::Logger::get("RemotingNG.TCP.Connection"s))
 {

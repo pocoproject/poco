@@ -29,9 +29,7 @@ Parameter::Parameter(const StatementHandle& rStmt, std::size_t colNum) :
 }
 
 
-Parameter::~Parameter()
-{
-}
+Parameter::~Parameter() = default;
 
 
 void Parameter::init()

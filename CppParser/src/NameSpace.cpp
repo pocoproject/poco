@@ -28,9 +28,7 @@ using Poco::NotFoundException;
 namespace Poco::CppParser {
 
 
-NameSpace::NameSpace()
-{
-}
+NameSpace::NameSpace() = default;
 
 
 NameSpace::NameSpace(const std::string& name, NameSpace* pNameSpace, bool isInline):

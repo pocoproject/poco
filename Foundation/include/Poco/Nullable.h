@@ -78,11 +78,8 @@ public:
 	{
 	}
 
-	Nullable(const Nullable& other):
+	Nullable(const Nullable& other) = default;
 		/// Creates a Nullable by copying another one.
-		_optional(other._optional)
-	{
-	}
 
 	Nullable(Nullable&& other) noexcept:
 		/// Creates a Nullable by moving another one.

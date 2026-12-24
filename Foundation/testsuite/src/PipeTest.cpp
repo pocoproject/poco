@@ -28,9 +28,7 @@ PipeTest::PipeTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-PipeTest::~PipeTest()
-{
-}
+PipeTest::~PipeTest() = default;
 
 
 void PipeTest::testReadWrite()

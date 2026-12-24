@@ -51,31 +51,29 @@ public:
 	{
 	}
 
-	~ContextLocator() override
-	{
-	}
+	~ContextLocator() override = default;
 
-	XMLString getPublicId() const override
+	[[nodiscard]] XMLString getPublicId() const override
 	{
 		return _publicId;
 	}
 
-	XMLString getSystemId() const override
+	[[nodiscard]] XMLString getSystemId() const override
 	{
 		return _systemId;
 	}
 
-	XML_Parser parser() const
+	[[nodiscard]] XML_Parser parser() const
 	{
 		return _parser;
 	}
 
-	int getLineNumber() const override
+	[[nodiscard]] int getLineNumber() const override
 	{
 		return static_cast<int>(currentLineNumber(_parser));
 	}
 
-	int getColumnNumber() const override
+	[[nodiscard]] int getColumnNumber() const override
 	{
 		return static_cast<int>(currentColumnNumber(_parser));
 	}
@@ -91,44 +89,16 @@ const XMLString ParserEngine::EMPTY_STRING;
 
 
 ParserEngine::ParserEngine():
-	_parser(nullptr),
-	_pBuffer(nullptr),
 	_encodingSpecified(false),
-	_expandInternalEntities(true),
-	_externalGeneralEntities(false),
-	_externalParameterEntities(false),
-	_enablePartialReads(false),
-	_pNamespaceStrategy(new NoNamespacesStrategy()),
-	_pEntityResolver(nullptr),
-	_pDTDHandler(nullptr),
-	_pDeclHandler(nullptr),
-	_pContentHandler(nullptr),
-	_pLexicalHandler(nullptr),
-	_pErrorHandler(nullptr),
-	_maximumAmplificationFactor(0.0),
-	_activationThresholdBytes(0)
+	_pNamespaceStrategy(new NoNamespacesStrategy())
 {
 }
 
 
 ParserEngine::ParserEngine(const XMLString& encoding):
-	_parser(nullptr),
-	_pBuffer(nullptr),
 	_encodingSpecified(true),
 	_encoding(encoding),
-	_expandInternalEntities(true),
-	_externalGeneralEntities(false),
-	_externalParameterEntities(false),
-	_enablePartialReads(false),
-	_pNamespaceStrategy(new NoNamespacesStrategy()),
-	_pEntityResolver(nullptr),
-	_pDTDHandler(nullptr),
-	_pDeclHandler(nullptr),
-	_pContentHandler(nullptr),
-	_pLexicalHandler(nullptr),
-	_pErrorHandler(nullptr),
-	_maximumAmplificationFactor(0.0),
-	_activationThresholdBytes(0)
+	_pNamespaceStrategy(new NoNamespacesStrategy())
 {
 }
 

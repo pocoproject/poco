@@ -102,9 +102,7 @@ FastLoggerChannelsTest::FastLoggerChannelsTest(const std::string& name): CppUnit
 }
 
 
-FastLoggerChannelsTest::~FastLoggerChannelsTest()
-{
-}
+FastLoggerChannelsTest::~FastLoggerChannelsTest() = default;
 
 
 void FastLoggerChannelsTest::testNullChannel()
@@ -1158,9 +1156,7 @@ FastLoggerChannelsTest::FastLoggerChannelsTest(const std::string& name): CppUnit
 }
 
 
-FastLoggerChannelsTest::~FastLoggerChannelsTest()
-{
-}
+FastLoggerChannelsTest::~FastLoggerChannelsTest() = default;
 
 
 void FastLoggerChannelsTest::testNullChannel()

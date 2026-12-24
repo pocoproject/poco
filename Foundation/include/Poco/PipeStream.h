@@ -48,10 +48,7 @@ protected:
 	std::streamsize writeToDevice(const char* buffer, std::streamsize length) override;
 
 private:
-	enum
-	{
-		STREAM_BUFFER_SIZE = 1024
-	};
+	static constexpr int STREAM_BUFFER_SIZE = 1024;
 
 	Pipe _pipe;
 };

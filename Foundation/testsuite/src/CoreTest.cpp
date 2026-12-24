@@ -141,9 +141,11 @@ struct Medium : public Parent
 
 struct Large
 {
-	Large() : i(1), j(2), k(3), l(4) { }
-	long i,j,k;
-	const long l;
+	Large() = default;
+	long i = 1;
+	long j = 2;
+	long k = 3;
+	const long l = 4;
 };
 
 
@@ -173,9 +175,7 @@ CoreTest::CoreTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-CoreTest::~CoreTest()
-{
-}
+CoreTest::~CoreTest() = default;
 
 
 void CoreTest::testPlatform()
@@ -555,7 +555,7 @@ void CoreTest::testBufferOfStruct()
 
 void CoreTest::testFIFOBufferEOFAndError()
 {
-	typedef FIFOBuffer::Type T;
+	using T = FIFOBuffer::Type;
 
 	FIFOBuffer f(20, true);
 
@@ -661,7 +661,7 @@ void CoreTest::testFIFOBufferEOFAndError()
 
 void CoreTest::testFIFOBufferChar()
 {
-	typedef FIFOBuffer::Type T;
+	using T = FIFOBuffer::Type;
 
 	FIFOBuffer f(20, true);
 
@@ -999,7 +999,7 @@ void CoreTest::testFIFOBufferChar()
 
 void CoreTest::testFIFOBufferInt()
 {
-	typedef int T;
+	using T = int;
 
 	BasicFIFOBuffer<T> f(20);
 	Buffer<T> b(10);

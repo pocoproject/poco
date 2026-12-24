@@ -63,7 +63,7 @@ public:
 	{
 	}
 
-	MongoDB::ReplicaSetConnection::Ptr createObject()
+	[[nodiscard]] MongoDB::ReplicaSetConnection::Ptr createObject()
 	{
 		if (_hasTimeouts)
 			return new MongoDB::ReplicaSetConnection(_replicaSet, _readPreference, _connectTimeout, _socketTimeout);

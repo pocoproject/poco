@@ -101,7 +101,7 @@ private:
 	std::string _name;
 	int  _options;
 	int  _facility;
-	bool _open;
+	bool _open = false;
 };
 
 

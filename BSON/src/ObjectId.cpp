@@ -78,9 +78,7 @@ ObjectId& ObjectId::operator=(ObjectId&& other) noexcept
 }
 
 
-ObjectId::~ObjectId()
-{
-}
+ObjectId::~ObjectId() = default;
 
 
 std::string ObjectId::toString(const std::string& fmt) const

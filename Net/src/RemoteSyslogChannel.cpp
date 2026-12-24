@@ -77,15 +77,8 @@ RemoteSyslogChannel::RemoteSyslogChannel():
 	_name("-"),
 	_facility(SYSLOG_USER),
 	_bsdFormat(false),
-	_buffer(0),
-	_transport(TRANSPORT_UDP),
-	_framing(FRAMING_NEWLINE),
 	_timeout(DEFAULT_TIMEOUT),
-	_retryInterval(DEFAULT_RETRY_INTERVAL),
-	_open(false),
-	_connected(false),
-	_closedAtOnce(0),
-	_failed(false)
+	_retryInterval(DEFAULT_RETRY_INTERVAL)
 {
 }
 
@@ -95,15 +88,8 @@ RemoteSyslogChannel::RemoteSyslogChannel(const std::string& address, const std::
 	_name(name),
 	_facility(facility),
 	_bsdFormat(bsdFormat),
-	_buffer(0),
-	_transport(TRANSPORT_UDP),
-	_framing(FRAMING_NEWLINE),
 	_timeout(DEFAULT_TIMEOUT),
-	_retryInterval(DEFAULT_RETRY_INTERVAL),
-	_open(false),
-	_connected(false),
-	_closedAtOnce(0),
-	_failed(false)
+	_retryInterval(DEFAULT_RETRY_INTERVAL)
 {
 	if (_name.empty()) _name = "-";
 }

@@ -261,11 +261,11 @@ private:
 	mutable Poco::FastMutex _mutex;
 	RequestHook _hook;
 	std::shared_ptr<OAuthClient> _pOAuthClient;
-	std::size_t _maxResponseSize;
-	std::size_t _maxResponseValues;
+	std::size_t _maxResponseSize = DEFAULT_MAX_MESSAGE_SIZE;
+	std::size_t _maxResponseValues = DEFAULT_MAX_MESSAGE_VALUES;
 	std::map<std::string, std::vector<ParamHeader>> _paramHeaders;
 	std::unique_ptr<Poco::Net::HTTPClientSession> _pSession;
-	bool _sessionUsed;
+	bool _sessionUsed = false;
 };
 
 

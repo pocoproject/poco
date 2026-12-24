@@ -71,10 +71,7 @@ int Parameter::_count(0);
 
 Parameter::Parameter(const std::string& decl, Function* /*pFunction*/):
 	Decl(handleDecl(decl), nullptr), // handle init values
-	_type(),
-	_isRef(false),
-	_isPointer(false),
-	_isConst(false)
+	_type()
 {
 	std::size_t pos = declaration().rfind(name());
 	std::string tmp;
@@ -127,9 +124,7 @@ Parameter::Parameter(const std::string& decl, Function* /*pFunction*/):
 }
 
 
-Parameter::~Parameter()
-{
-}
+Parameter::~Parameter() = default;
 
 
 Symbol::Kind Parameter::kind() const

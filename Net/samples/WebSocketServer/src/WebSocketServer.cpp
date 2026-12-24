@@ -189,13 +189,9 @@ class WebSocketServer: public Poco::Util::ServerApplication
 	/// To test the WebSocketServer you can use any web browser (http://localhost:9980/).
 {
 public:
-	WebSocketServer(): _helpRequested(false)
-	{
-	}
+	WebSocketServer() = default;
 
-	~WebSocketServer() override
-	{
-	}
+	~WebSocketServer() override = default;
 
 protected:
 	void initialize(Application& self) override
@@ -262,7 +258,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 };
 
 

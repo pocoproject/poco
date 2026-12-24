@@ -45,6 +45,9 @@ public:
 		/// The given size should be a suitable prime number,
 		/// e.g. 251, 509, 1021 or 4093.
 
+	NamePool(const NamePool&) = delete;
+	NamePool& operator = (const NamePool&) = delete;
+
 	const Name& insert(const XMLString& qname, const XMLString& namespaceURI, const XMLString& localName);
 		/// Returns a const reference to an Name for the given names.
 		/// Creates the Name if it does not already exist.
@@ -66,13 +69,10 @@ protected:
 	~NamePool();
 
 private:
-	NamePool(const NamePool&);
-	NamePool& operator = (const NamePool&);
-
 	NamePoolItem* _pItems;
 	unsigned long _size;
-	unsigned long _salt;
-	int           _rc;
+	unsigned long _salt = 0;
+	int           _rc = 1;
 };
 
 

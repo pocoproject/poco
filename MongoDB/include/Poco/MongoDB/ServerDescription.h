@@ -84,11 +84,11 @@ public:
 	ServerDescription& operator=(ServerDescription&& other) noexcept;
 		/// Move assignment operator.
 
-	bool operator==(const ServerDescription& other) const;
+	[[nodiscard]] bool operator==(const ServerDescription& other) const;
 		/// Equality comparison operator.
 		/// Compares type, address, setName, and error state.
 
-	bool operator!=(const ServerDescription& other) const;
+	[[nodiscard]] bool operator!=(const ServerDescription& other) const;
 		/// Inequality comparison operator.
 
 	[[nodiscard]] ServerType type() const;
@@ -160,7 +160,7 @@ public:
 
 private:
 	void parseServerType(const Document& doc);
-	std::vector<Net::SocketAddress> parseHosts(const Document& doc);
+	[[nodiscard]] std::vector<Net::SocketAddress> parseHosts(const Document& doc);
 	void parseTags(const Document& doc);
 
 	Net::SocketAddress _address;

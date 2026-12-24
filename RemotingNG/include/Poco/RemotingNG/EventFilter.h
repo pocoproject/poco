@@ -370,15 +370,13 @@ class HysteresisFilter: public EventFilter<T>
 public:
 	HysteresisFilter(const T& lowerThreshold, const T& upperThreshold):
 		_lowerThreshold(lowerThreshold),
-		_upperThreshold(upperThreshold),
-		_state(State::STATE_INITIAL)
+		_upperThreshold(upperThreshold)
 	{
 	}
 
 	HysteresisFilter(const T& lowerThreshold, const T& upperThreshold, const T& currentValue):
 		_lowerThreshold(lowerThreshold),
-		_upperThreshold(upperThreshold),
-		_state(State::STATE_INITIAL)
+		_upperThreshold(upperThreshold)
 	{
 		(void) accept(currentValue);
 	}
@@ -430,7 +428,7 @@ public:
 private:
 	T _lowerThreshold;
 	T _upperThreshold;
-	State _state;
+	State _state = State::STATE_INITIAL;
 };
 
 

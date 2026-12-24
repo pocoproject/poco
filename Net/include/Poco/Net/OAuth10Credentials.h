@@ -117,6 +117,9 @@ public:
 		/// Throws a NotAuthenticatedException if the request does
 		/// not contain OAuth 1.0 credentials.
 
+	OAuth10Credentials(const OAuth10Credentials&) = delete;
+	OAuth10Credentials& operator = (const OAuth10Credentials&) = delete;
+
 	~OAuth10Credentials();
 		/// Destroys the OAuth10Credentials.
 
@@ -222,9 +225,6 @@ protected:
 		/// given in <https://dev.twitter.com/docs/auth/percent-encoding-parameters>.
 
 private:
-	OAuth10Credentials(const OAuth10Credentials&);
-	OAuth10Credentials& operator = (const OAuth10Credentials&);
-
 	std::string _consumerKey;
 	std::string _consumerSecret;
 	std::string _token;

@@ -71,7 +71,7 @@ protected:
 	static void escape(const char* str, std::string& escaped);
 
 private:
-	typedef std::map<std::string, Poco::Net::IPAddress> AddressMap;
+	using AddressMap = std::map<std::string, Poco::Net::IPAddress>;
 
 	AvahiResponderImpl& _responder;
 	AddressMap _addressMap;

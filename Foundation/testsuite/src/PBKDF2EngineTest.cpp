@@ -37,9 +37,7 @@ PBKDF2EngineTest::PBKDF2EngineTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-PBKDF2EngineTest::~PBKDF2EngineTest()
-{
-}
+PBKDF2EngineTest::~PBKDF2EngineTest() = default;
 
 
 void PBKDF2EngineTest::testPBKDF2a()

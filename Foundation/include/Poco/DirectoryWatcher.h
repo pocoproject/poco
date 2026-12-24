@@ -97,10 +97,7 @@ public:
 			/// Disables all event types.
 	};
 
-	enum
-	{
-		DW_DEFAULT_SCAN_INTERVAL = 5 /// Default scan interval for platforms that don't provide a native notification mechanism.
-	};
+	static constexpr int DW_DEFAULT_SCAN_INTERVAL = 5; /// Default scan interval for platforms that don't provide a native notification mechanism.
 
 	struct DirectoryEvent
 	{
@@ -156,6 +153,9 @@ public:
 		/// If forceScan is true, the directory is scanned every scanInterval
 		/// seconds also where native filesystem notifications are available.
 
+	DirectoryWatcher(const DirectoryWatcher&) = delete;
+	DirectoryWatcher& operator = (const DirectoryWatcher&) = delete;
+
 	~DirectoryWatcher() override;
 	/// Destroys the DirectoryWatcher.
 
@@ -192,10 +192,6 @@ protected:
 		/// final because an override would never be called.
 
 private:
-	DirectoryWatcher();
-	DirectoryWatcher(const DirectoryWatcher&);
-	DirectoryWatcher& operator = (const DirectoryWatcher&);
-
 	Thread _thread;
 	File _directory;
 	int _eventMask;

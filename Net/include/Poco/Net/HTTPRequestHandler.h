@@ -46,6 +46,9 @@ public:
 	HTTPRequestHandler();
 		/// Creates the HTTPRequestHandler.
 
+	HTTPRequestHandler(const HTTPRequestHandler&) = delete;
+	HTTPRequestHandler& operator = (const HTTPRequestHandler&) = delete;
+
 	virtual ~HTTPRequestHandler();
 		/// Destroys the HTTPRequestHandler.
 
@@ -61,10 +64,6 @@ public:
 		/// If the handler throws, the server sends status 500 unless a response
 		/// was sent, and ends the connection. A chunked response that has
 		/// begun stays without its last chunk.
-
-private:
-	HTTPRequestHandler(const HTTPRequestHandler&);
-	HTTPRequestHandler& operator = (const HTTPRequestHandler&);
 };
 
 

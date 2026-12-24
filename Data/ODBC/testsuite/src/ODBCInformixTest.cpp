@@ -74,9 +74,7 @@ ODBCInformixTest::ODBCInformixTest(const std::string& name):
 }
 
 
-ODBCInformixTest::~ODBCInformixTest()
-{
-}
+ODBCInformixTest::~ODBCInformixTest() = default;
 
 
 void ODBCInformixTest::testBareboneODBC()

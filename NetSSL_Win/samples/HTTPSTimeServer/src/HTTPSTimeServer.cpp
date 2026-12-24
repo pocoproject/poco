@@ -144,7 +144,7 @@ class HTTPSTimeServer: public Poco::Util::ServerApplication
 	/// To test the TimeServer you can use any web browser (https://localhost:9443/).
 {
 public:
-	HTTPSTimeServer(): _helpRequested(false)
+	HTTPSTimeServer()
 	{
 		Poco::Net::initializeSSL();
 	}
@@ -220,7 +220,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 };
 
 

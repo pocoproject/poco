@@ -191,18 +191,15 @@ private:
 	[[nodiscard]] static int runSelfTest(const Poco::URI& endpoint);
 
 	std::string _host;
-	Poco::UInt16 _port;
+	Poco::UInt16 _port = DEFAULT_PORT;
 	std::vector<std::string> _origins;
-	bool _selftest;
-	bool _helpRequested;
+	bool _selftest = false;
+	bool _helpRequested = false;
 };
 
 
 MCPHTTPSampleServer::MCPHTTPSampleServer():
-	_host("127.0.0.1"),
-	_port(DEFAULT_PORT),
-	_selftest(false),
-	_helpRequested(false)
+	_host("127.0.0.1")
 {
 }
 

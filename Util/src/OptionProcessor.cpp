@@ -25,9 +25,7 @@ OptionProcessor::~OptionProcessor() = default;
 
 
 OptionProcessor::OptionProcessor(const OptionSet& options):
-	_options(options),
-	_unixStyle(true),
-	_ignore(false)
+	_options(options)
 {
 }
 

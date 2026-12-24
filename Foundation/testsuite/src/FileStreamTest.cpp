@@ -49,9 +49,7 @@ FileStreamTest::FileStreamTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-FileStreamTest::~FileStreamTest()
-{
-}
+FileStreamTest::~FileStreamTest() = default;
 
 
 void FileStreamTest::testRead()

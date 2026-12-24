@@ -141,9 +141,9 @@ private:
 	std::string      _path;
 	std::string      _secondaryPath;
 	std::string      _rotation;
-	UInt64           _limit;
-	bool             _flush;
-	LogFile*         _pFile;
+	UInt64           _limit = 0;
+	bool             _flush = false;
+	LogFile*         _pFile = nullptr;
 	mutable FastMutex _mutex;
 };
 

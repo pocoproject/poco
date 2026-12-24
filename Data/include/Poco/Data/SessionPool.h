@@ -100,6 +100,9 @@ public:
 		/// If a session has been idle for more than idleTime seconds, and more than
 		/// minSessions sessions are in the pool, the session is automatically destroyed.
 
+	SessionPool(const SessionPool&) = delete;
+	SessionPool& operator = (const SessionPool&) = delete;
+
 	~SessionPool() override;
 		/// Destroys the SessionPool.
 		/// Closes the idle sessions; a session still in use is closed when it is released.
@@ -193,11 +196,11 @@ protected:
 		///
 		/// The default implementation does nothing.
 
-	typedef Poco::AutoPtr<PooledSessionHolder>    PooledSessionHolderPtr;
-	typedef Poco::AutoPtr<PooledSessionImpl>      PooledSessionImplPtr;
-	typedef std::list<PooledSessionHolderPtr>     SessionList;
-	typedef Poco::HashMap<std::string, bool>      FeatureMap;
-	typedef Poco::HashMap<std::string, Poco::Any> PropertyMap;
+	using PooledSessionHolderPtr = Poco::AutoPtr<PooledSessionHolder>;
+	using PooledSessionImplPtr   = Poco::AutoPtr<PooledSessionImpl>;
+	using SessionList            = std::list<PooledSessionHolderPtr>;
+	using FeatureMap             = Poco::HashMap<std::string, bool>;
+	using PropertyMap            = Poco::HashMap<std::string, Poco::Any>;
 
 	void purgeDeadSessions();
 	void applySettings(SessionImpl* pImpl);
@@ -208,13 +211,10 @@ protected:
 	void onJanitorTimer(Poco::Timer&);
 
 private:
-	typedef std::pair<std::string, Poco::Any> PropertyPair;
-	typedef std::pair<std::string, bool> FeaturePair;
-	typedef std::map<SessionImpl*, PropertyPair> AddPropertyMap;
-	typedef std::map<SessionImpl*, FeaturePair> AddFeatureMap;
-
-	SessionPool(const SessionPool&);
-	SessionPool& operator = (const SessionPool&);
+	using PropertyPair = std::pair<std::string, Poco::Any>;
+	using FeaturePair = std::pair<std::string, bool>;
+	using AddPropertyMap = std::map<SessionImpl*, PropertyPair>;
+	using AddFeatureMap = std::map<SessionImpl*, FeaturePair>;
 
 	void closeAll(SessionList& sessionList);
 

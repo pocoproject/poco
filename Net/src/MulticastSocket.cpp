@@ -33,9 +33,7 @@
 namespace Poco::Net {
 
 
-MulticastSocket::MulticastSocket()
-{
-}
+MulticastSocket::MulticastSocket() = default;
 
 
 MulticastSocket::MulticastSocket(SocketAddress::Family family): DatagramSocket(family)
@@ -68,9 +66,7 @@ MulticastSocket::MulticastSocket(const MulticastSocket& socket) noexcept = defau
 MulticastSocket::MulticastSocket(MulticastSocket&& socket) noexcept = default;
 
 
-MulticastSocket::~MulticastSocket()
-{
-}
+MulticastSocket::~MulticastSocket() = default;
 
 
 MulticastSocket& MulticastSocket::operator = (const Socket& socket)

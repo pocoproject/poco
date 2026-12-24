@@ -138,9 +138,7 @@ CryptoTest::CryptoTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-CryptoTest::~CryptoTest()
-{
-}
+CryptoTest::~CryptoTest() = default;
 
 
 void CryptoTest::testEncryptDecrypt()

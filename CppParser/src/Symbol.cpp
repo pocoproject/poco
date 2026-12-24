@@ -403,10 +403,7 @@ int Symbol::_nextId = 0;
 
 Symbol::Symbol():
 	_id(_nextId++),
-	_pNameSpace(nullptr),
-	_access(ACC_PUBLIC),
-	_line(-1),
-	_order(0)
+	_pNameSpace(nullptr)
 {
 }
 
@@ -414,19 +411,14 @@ Symbol::Symbol():
 Symbol::Symbol(const std::string& name, NameSpace* pNameSpace):
 	_id(_nextId++),
 	_name(name),
-	_pNameSpace(pNameSpace),
-	_access(ACC_PUBLIC),
-	_line(-1),
-	_order(0)
+	_pNameSpace(pNameSpace)
 {
 	if (_pNameSpace)
 		_pNameSpace->addSymbol(this);
 }
 
 
-Symbol::~Symbol()
-{
-}
+Symbol::~Symbol() = default;
 
 
 void Symbol::setAccess(Access access)

@@ -111,7 +111,7 @@ private:
 	Poco::SharedPtr<Binder>     _ptrBinder;
 	Poco::SharedPtr<Extractor>  _ptrExtractor;
 	Poco::SharedPtr<Preparator> _ptrPreparation;
-	bool                        _compiled;
+	bool                        _compiled = false;
 	bool                        _throwOnHasNext = false;
 
 	static std::atomic<int>     _instances;

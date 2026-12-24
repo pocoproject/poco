@@ -71,7 +71,7 @@ private:
 		std::string path;
 	};
 	std::vector<DirEvent> _events;
-	bool _error;
+	bool _error = false;
 	Poco::Mutex _mutex;
 	Poco::Event _itemAdded;
 };

@@ -35,10 +35,7 @@ public:
 	using Stack = std::stack<DirectoryIterator>;
 	using DepthFun = std::function<UInt16(const Stack&)>;
 
-	enum
-	{
-		D_INFINITE = 0 /// Special value for infinite traverse depth.
-	};
+	static constexpr int D_INFINITE = 0; /// Special value for infinite traverse depth.
 
 	Poco::BasicEvent<const std::string> traverseError;
 		/// Fired with the path of a subdirectory that cannot be read.
@@ -48,6 +45,9 @@ public:
 
 	explicit TraverseBase(DepthFun depthDeterminer, UInt16 maxDepth = D_INFINITE);
 
+	TraverseBase(const TraverseBase&) = delete;
+	TraverseBase& operator = (const TraverseBase&) = delete;
+
 protected:
 	[[nodiscard]] bool isFiniteDepth();
 	[[nodiscard]] bool isDirectory(Poco::File& file);
@@ -55,11 +55,6 @@ protected:
 	DepthFun _depthDeterminer;
 	UInt16 _maxDepth;
 	DirectoryIterator _itEnd;
-
-private:
-	TraverseBase();
-	TraverseBase(const TraverseBase&);
-	TraverseBase& operator=(const TraverseBase&);
 };
 
 
@@ -68,12 +63,10 @@ class Foundation_API ChildrenFirstTraverse: public TraverseBase
 public:
 	explicit ChildrenFirstTraverse(DepthFun depthDeterminer, UInt16 maxDepth = D_INFINITE);
 
-	[[nodiscard]] const std::string next(Stack* itStack, bool* isFinished);
+	ChildrenFirstTraverse(const ChildrenFirstTraverse&) = delete;
+	ChildrenFirstTraverse& operator = (const ChildrenFirstTraverse&) = delete;
 
-private:
-	ChildrenFirstTraverse();
-	ChildrenFirstTraverse(const ChildrenFirstTraverse&);
-	ChildrenFirstTraverse& operator=(const ChildrenFirstTraverse&);
+	[[nodiscard]] const std::string next(Stack* itStack, bool* isFinished);
 };
 
 
@@ -82,13 +75,12 @@ class Foundation_API SiblingsFirstTraverse: public TraverseBase
 public:
 	explicit SiblingsFirstTraverse(DepthFun depthDeterminer, UInt16 maxDepth = D_INFINITE);
 
+	SiblingsFirstTraverse(const SiblingsFirstTraverse&) = delete;
+	SiblingsFirstTraverse& operator = (const SiblingsFirstTraverse&) = delete;
+
 	[[nodiscard]] const std::string next(Stack* itStack, bool* isFinished);
 
 private:
-	SiblingsFirstTraverse();
-	SiblingsFirstTraverse(const SiblingsFirstTraverse&);
-	SiblingsFirstTraverse& operator=(const SiblingsFirstTraverse&);
-
 	std::stack<std::queue<std::string>> _dirsStack;
 };
 

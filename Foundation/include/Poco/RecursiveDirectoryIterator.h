@@ -62,10 +62,7 @@ class RecursiveDirectoryIterator
 public:
 	using MyType = RecursiveDirectoryIterator<TTravStr>;
 
-	enum
-	{
-		D_INFINITE = 0 /// Constant for infinite traverse depth.
-	};
+	static constexpr int D_INFINITE = 0; /// Constant for infinite traverse depth.
 
 	RecursiveDirectoryIterator()
 		/// Creates the end iterator.

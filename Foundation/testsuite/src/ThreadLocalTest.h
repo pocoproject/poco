@@ -26,6 +26,7 @@ public:
 
 	void testLocality();
 	void testAccessors();
+	void testAggregate();
 
 	void setUp() override;
 	void tearDown() override;

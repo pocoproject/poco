@@ -136,12 +136,12 @@ private:
 	Document*    _pOwner;
 	XMLString    _type;
 	EventTarget* _pTarget;
-	EventTarget* _pCurrentTarget;
-	PhaseType    _currentPhase;
+	EventTarget* _pCurrentTarget = nullptr;
+	PhaseType    _currentPhase = CAPTURING_PHASE;
 	bool         _bubbles;
 	bool         _cancelable;
-	bool         _canceled;
-	bool         _stopped;
+	bool         _canceled = false;
+	bool         _stopped = false;
 
 	friend class AbstractNode;
 };

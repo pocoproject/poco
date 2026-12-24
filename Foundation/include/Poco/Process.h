@@ -81,8 +81,6 @@ protected:
 	explicit ProcessHandle(ProcessHandleImpl* pImpl);
 
 private:
-	ProcessHandle();
-
 	ProcessHandleImpl* _pImpl;
 
 	friend class Process;

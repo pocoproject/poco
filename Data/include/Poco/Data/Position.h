@@ -39,8 +39,6 @@ public:
 		/// Returns the position value.
 
 private:
-	Position();
-
 	Poco::UInt32 _value;
 };
 

@@ -51,9 +51,7 @@ SecureRemoteSyslogListener::SecureRemoteSyslogListener(Poco::UInt16 tlsPort, Con
 }
 
 
-SecureRemoteSyslogListener::~SecureRemoteSyslogListener()
-{
-}
+SecureRemoteSyslogListener::~SecureRemoteSyslogListener() = default;
 
 
 void SecureRemoteSyslogListener::setProperty(const std::string& name, const std::string& value)

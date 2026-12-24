@@ -114,7 +114,7 @@ public:
 	Message& operator = (Message&& msg) noexcept;
 		/// Assignment operator.
 
-	void swap(Message& msg);
+	void swap(Message& msg) noexcept;
 		/// Swaps the message with another one.
 
 	void setSource(const std::string& src);

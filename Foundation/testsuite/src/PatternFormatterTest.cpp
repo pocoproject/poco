@@ -34,9 +34,7 @@ PatternFormatterTest::PatternFormatterTest(const std::string& name): CppUnit::Te
 }
 
 
-PatternFormatterTest::~PatternFormatterTest()
-{
-}
+PatternFormatterTest::~PatternFormatterTest() = default;
 
 
 void PatternFormatterTest::testPatternFormatter()

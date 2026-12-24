@@ -52,8 +52,7 @@
 #endif
 
 
-namespace Poco {
-namespace SSH {
+namespace Poco::SSH {
 
 
 namespace {
@@ -497,7 +496,7 @@ bool SSHSession::checkAuthorizedKey(const std::string& username, ssh_key clientK
 }
 
 
-} } // namespace Poco::SSH
+} // namespace Poco::SSH
 
 
 #if defined(_MSC_VER)

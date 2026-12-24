@@ -262,9 +262,7 @@ SharedPtrTest::SharedPtrTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-SharedPtrTest::~SharedPtrTest()
-{
-}
+SharedPtrTest::~SharedPtrTest() = default;
 
 
 void SharedPtrTest::testSharedPtr()

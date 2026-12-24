@@ -33,6 +33,11 @@ class Zip_API ZipUtil
 	/// A utility class used for parsing header information inside of zip files
 {
 public:
+	ZipUtil() = delete;
+	~ZipUtil() = delete;
+	ZipUtil(const ZipUtil&) = delete;
+	ZipUtil& operator = (const ZipUtil&) = delete;
+
 	static Poco::UInt16 get16BitValue(const char* pVal, const Poco::UInt32 pos);
 
 	static Poco::UInt32 get32BitValue(const char* pVal, const Poco::UInt32 pos);
@@ -74,11 +79,6 @@ public:
 private:
 	static void verifyNoNulCharacter(const std::string& name);
 		/// Throws a ZipException if name contains a NUL character.
-
-	ZipUtil();
-	~ZipUtil();
-	ZipUtil(const ZipUtil&);
-	ZipUtil& operator=(const ZipUtil&);
 };
 
 

@@ -239,7 +239,6 @@ SocketProactor::SocketProactor(bool worker):
 	_timeout(0),
 	_maxTimeout(DEFAULT_MAX_TIMEOUT_MS),
 	_requestedTimeout(DEFAULT_MAX_TIMEOUT_MS*Poco::Timespan::MILLISECONDS),
-	_pThread(nullptr),
 	_ioCompletion(_maxTimeout),
 	_pWorker(worker ? new Worker : nullptr)
 {
@@ -251,7 +250,6 @@ SocketProactor::SocketProactor(const Poco::Timespan& timeout, bool worker):
 	_timeout(0),
 	_maxTimeout(wholeMilliseconds(timeout)),
 	_requestedTimeout(timeout),
-	_pThread(nullptr),
 	_ioCompletion(_maxTimeout),
 	_pWorker(worker ? new Worker : nullptr)
 {

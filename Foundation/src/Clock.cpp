@@ -54,22 +54,13 @@ Clock::Clock(ClockVal tv)
 }
 
 
-Clock::Clock(const Clock& other)
-{
-	_clock = other._clock;
-}
+Clock::Clock(const Clock& other) = default;
 
 
-Clock::~Clock()
-{
-}
+Clock::~Clock() = default;
 
 
-Clock& Clock::operator = (const Clock& other)
-{
-	_clock = other._clock;
-	return *this;
-}
+Clock& Clock::operator = (const Clock& other) = default;
 
 
 Clock& Clock::operator = (ClockVal tv)

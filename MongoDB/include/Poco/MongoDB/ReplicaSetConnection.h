@@ -144,7 +144,7 @@ private:
 	void ensureConnection();
 		/// Ensures we have an active connection, creating one if needed.
 
-	Connection::Ptr selectConnection(bool waitForServer);
+	[[nodiscard]] Connection::Ptr selectConnection(bool waitForServer);
 		/// Returns a new connection to a server that matches the read preference,
 		/// or null if there is none. If waitForServer is true, waits for a server
 		/// to become available before giving up. Connect errors propagate.

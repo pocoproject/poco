@@ -45,13 +45,7 @@ extern "C"
 
 ParserImpl::ParserImpl(const Handler::Ptr& pHandler):
 	_pJSON(new json_stream),
-	_pHandler(pHandler),
-	_depth(JSON_DEFAULT_DEPTH),
-	_valueLimit(0),
-	_values(0),
-	_decimalPoint('.'),
-	_allowNullByte(true),
-	_allowComments(false)
+	_pHandler(pHandler)
 {
 }
 

@@ -26,9 +26,7 @@ Pizza::Pizza(const std::string& name, Cents basePrice):
 }
 
 
-Pizza::~Pizza()
-{
-}
+Pizza::~Pizza() = default;
 
 
 Cents Pizza::price() const

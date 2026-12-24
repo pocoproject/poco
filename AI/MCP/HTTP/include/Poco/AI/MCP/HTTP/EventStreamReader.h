@@ -119,13 +119,13 @@ private:
 	std::size_t _maxEventSize;
 	std::size_t _maxLineSize;
 	ReadGuard _guard;
-	bool _skipLF;
-	bool _ended;
-	bool _cut;
-	int _bomBytes;
+	bool _skipLF = false;
+	bool _ended = false;
+	bool _cut = false;
+	int _bomBytes = 0;
 	char _buffer[BUFFER_SIZE];
-	std::size_t _begin;
-	std::size_t _end;
+	std::size_t _begin = 0;
+	std::size_t _end = 0;
 		/// What the reader took from the stream and has not used yet:
 		/// _buffer[_begin, _end).
 	std::string _line;

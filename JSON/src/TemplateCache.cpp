@@ -22,7 +22,7 @@ namespace Poco::JSON {
 TemplateCache* TemplateCache::_pInstance = nullptr;
 
 
-TemplateCache::TemplateCache(): _pLogger(nullptr)
+TemplateCache::TemplateCache()
 {
 	setup();
 }

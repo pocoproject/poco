@@ -186,9 +186,7 @@ FileTest::FileTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-FileTest::~FileTest()
-{
-}
+FileTest::~FileTest() = default;
 
 
 void FileTest::testFileAttributes1()

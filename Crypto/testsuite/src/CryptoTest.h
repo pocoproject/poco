@@ -21,10 +21,7 @@
 class CryptoTest: public CppUnit::TestCase
 {
 public:
-	enum
-	{
-		MAX_DATA_SIZE = 10000
-	};
+	static constexpr int MAX_DATA_SIZE = 10000;
 
 	explicit CryptoTest(const std::string& name);
 	~CryptoTest() override;

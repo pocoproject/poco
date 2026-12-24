@@ -32,9 +32,7 @@ ByteOrderTest::ByteOrderTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ByteOrderTest::~ByteOrderTest()
-{
-}
+ByteOrderTest::~ByteOrderTest() = default;
 
 
 void ByteOrderTest::testByteOrderFlip()

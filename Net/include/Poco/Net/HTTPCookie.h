@@ -208,10 +208,10 @@ private:
 	std::string _domain;
 	std::string _path;
 	std::string _priority;
-	bool        _secure;
-	int         _maxAge;
-	bool        _httpOnly;
-	SameSite    _sameSite;
+	bool        _secure = false;
+	int         _maxAge = -1;
+	bool        _httpOnly = false;
+	SameSite    _sameSite = SAME_SITE_NOT_SPECIFIED;
 };
 
 

@@ -163,9 +163,7 @@ BonjourBrowserImpl::BonjourBrowserImpl(EventLoop& eventLoop):
 }
 
 
-BonjourBrowserImpl::~BonjourBrowserImpl()
-{
-}
+BonjourBrowserImpl::~BonjourBrowserImpl() = default;
 
 
 BrowseHandle BonjourBrowserImpl::browse(const std::string& regType, const std::string& domain, int options, Poco::Int32 networkInterface)

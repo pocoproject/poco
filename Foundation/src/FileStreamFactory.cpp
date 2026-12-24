@@ -23,14 +23,10 @@
 namespace Poco {
 
 
-FileStreamFactory::FileStreamFactory()
-{
-}
+FileStreamFactory::FileStreamFactory() = default;
 
 
-FileStreamFactory::~FileStreamFactory()
-{
-}
+FileStreamFactory::~FileStreamFactory() = default;
 
 
 std::istream* FileStreamFactory::open(const URI& uri)

@@ -43,6 +43,9 @@ public:
 		/// Creates the StringPartSource for the given
 		/// string, MIME type and filename.
 
+	StringPartSource(const StringPartSource&) = delete;
+	StringPartSource& operator = (const StringPartSource&) = delete;
+
 	~StringPartSource() override;
 		/// Destroys the StringPartSource.
 
@@ -58,9 +61,6 @@ public:
 private:
 	std::istringstream _istr;
 	std::string        _filename;
-
-	StringPartSource(const StringPartSource&);
-	StringPartSource& operator = (const StringPartSource&);
 };
 
 

@@ -50,9 +50,7 @@ FTPStreamFactoryTest::FTPStreamFactoryTest(const std::string& name): CppUnit::Te
 }
 
 
-FTPStreamFactoryTest::~FTPStreamFactoryTest()
-{
-}
+FTPStreamFactoryTest::~FTPStreamFactoryTest() = default;
 
 
 void FTPStreamFactoryTest::testDownload()

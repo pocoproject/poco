@@ -24,8 +24,7 @@ using Poco::Util::MapConfiguration;
 LocalConfigurationViewTest::LocalConfigurationViewTest(const std::string& name) : AbstractConfigurationTest(name) {
 }
 
-LocalConfigurationViewTest::~LocalConfigurationViewTest() {
-}
+LocalConfigurationViewTest::~LocalConfigurationViewTest() = default;
 
 void LocalConfigurationViewTest::testLocalView() {
 	AbstractConfiguration::Ptr pConf = createConfiguration();

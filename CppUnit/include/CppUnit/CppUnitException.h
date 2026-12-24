@@ -81,9 +81,7 @@ inline CppUnitException::CppUnitException (const std::string& message, long line
 }
 
 
-inline CppUnitException::~CppUnitException () noexcept
-{
-}
+inline CppUnitException::~CppUnitException () noexcept = default;
 
 
 inline CppUnitException& CppUnitException::operator = (const CppUnitException& other)

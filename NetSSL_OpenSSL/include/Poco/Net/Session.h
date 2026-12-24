@@ -58,8 +58,6 @@ protected:
 		/// SSL_SESSION object.
 
 private:
-	Session();
-
 	SSL_SESSION* _pSession;
 
 	friend class SecureSocketImpl;

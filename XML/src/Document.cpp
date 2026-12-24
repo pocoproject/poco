@@ -39,8 +39,7 @@ const XMLString Document::NODE_NAME = toXMLString("#document");
 
 Document::Document(NamePool* pNamePool):
 	AbstractContainerNode(nullptr),
-	_pDocumentType(nullptr),
-	_eventSuspendLevel(0)
+	_pDocumentType(nullptr)
 {
 	if (pNamePool)
 	{
@@ -57,16 +56,14 @@ Document::Document(NamePool* pNamePool):
 Document::Document(unsigned long namePoolSize):
 	AbstractContainerNode(nullptr),
 	_pDocumentType(nullptr),
-	_pNamePool(new NamePool(namePoolSize)),
-	_eventSuspendLevel(0)
+	_pNamePool(new NamePool(namePoolSize))
 {
 }
 
 
 Document::Document(DocumentType* pDocumentType, NamePool* pNamePool):
 	AbstractContainerNode(nullptr),
-	_pDocumentType(pDocumentType),
-	_eventSuspendLevel(0)
+	_pDocumentType(pDocumentType)
 {
 	if (pNamePool)
 	{
@@ -88,8 +85,7 @@ Document::Document(DocumentType* pDocumentType, NamePool* pNamePool):
 Document::Document(DocumentType* pDocumentType, unsigned long namePoolSize):
 	AbstractContainerNode(nullptr),
 	_pDocumentType(pDocumentType),
-	_pNamePool(new NamePool(namePoolSize)),
-	_eventSuspendLevel(0)
+	_pNamePool(new NamePool(namePoolSize))
 {
 	if (_pDocumentType)
 	{

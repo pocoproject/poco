@@ -306,11 +306,11 @@ protected:
 	[[nodiscard]] const std::atomic<bool>& mustStop() const;
 	[[nodiscard]] const EventHandlerMap& getHandlers() const;
 	[[nodiscard]] const PollSet& getPollSet() const;
-	Notification* getReadableNotification();
-	Notification* getWritableNotification();
-	Notification* getErrorNotification();
-	Notification* getTimeoutNotification();
-	Notification* getShutdownNotification();
+	[[nodiscard]] Notification* getReadableNotification();
+	[[nodiscard]] Notification* getWritableNotification();
+	[[nodiscard]] Notification* getErrorNotification();
+	[[nodiscard]] Notification* getTimeoutNotification();
+	[[nodiscard]] Notification* getShutdownNotification();
 
 private:
 
@@ -318,13 +318,10 @@ private:
 
 	void sleep();
 
-	enum
-	{
-		DEFAULT_TIMEOUT = 250000,
-			/// Default timeout for PollSet::poll()
-		DEFAULT_SLEEP_LIMIT = 250
-			/// Default limit for event-based sleeping
-	};
+	static constexpr int DEFAULT_TIMEOUT = 250000;
+		/// Default timeout for PollSet::poll()
+	static constexpr int DEFAULT_SLEEP_LIMIT = 250;
+		/// Default limit for event-based sleeping
 
 	Params            _params;
 	int               _threadAffinity = -1;
@@ -466,6 +463,9 @@ public:
 	explicit ScopedSocketReactor(const SocketReactor::Params& params);
 		/// Creates and starts the reactor with the given parameters.
 
+	ScopedSocketReactor(const ScopedSocketReactor&) = delete;
+	ScopedSocketReactor& operator = (const ScopedSocketReactor&) = delete;
+
 	~ScopedSocketReactor();
 		/// Stops the reactor and joins the thread.
 
@@ -481,16 +481,13 @@ public:
 	const SocketReactor* operator->() const;
 		/// Returns a const pointer to the reactor.
 
-	SocketReactor& reactor();
+	[[nodiscard]] SocketReactor& reactor();
 		/// Returns a reference to the reactor.
 
-	Poco::Thread& thread();
+	[[nodiscard]] Poco::Thread& thread();
 		/// Returns a reference to the thread.
 
 private:
-	ScopedSocketReactor(const ScopedSocketReactor&) = delete;
-	ScopedSocketReactor& operator=(const ScopedSocketReactor&) = delete;
-
 	SocketReactor* _pReactor;
 	Poco::Thread _thread;
 };

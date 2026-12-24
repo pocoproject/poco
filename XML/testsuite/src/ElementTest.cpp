@@ -45,9 +45,7 @@ ElementTest::ElementTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ElementTest::~ElementTest()
-{
-}
+ElementTest::~ElementTest() = default;
 
 
 void ElementTest::testAttributes()

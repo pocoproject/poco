@@ -316,9 +316,7 @@ ReplicaSet::ReplicaSet(const Config& config):
 }
 
 
-ReplicaSet::ReplicaSet(const std::vector<Net::SocketAddress>& seeds):
-	_config(),
-	_topology()
+ReplicaSet::ReplicaSet(const std::vector<Net::SocketAddress>& seeds)
 {
 	_config.seeds = seeds;
 

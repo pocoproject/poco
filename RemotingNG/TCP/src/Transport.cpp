@@ -51,7 +51,7 @@ public:
 	{
 	}
 
-	bool handleFrame(Connection::Ptr /*pConnection*/, Frame::Ptr pFrame) override
+	[[nodiscard]] bool handleFrame(Connection::Ptr /*pConnection*/, Frame::Ptr pFrame) override
 	{
 		if (pFrame->channel() == _channel && pFrame->type() == Frame::FRAME_TYPE_AUTR)
 		{
@@ -116,10 +116,6 @@ const std::string Transport::PROTOCOL("tcp");
 Transport::Transport(ConnectionManager& connectionManager):
 	_connectionManager(connectionManager),
 	_timeout(DEFAULT_TIMEOUT, 0),
-	_compression(false),
-	_channel(0),
-	_authToken(0),
-	_authConnectionId(0),
 	_logger(Poco::Logger::get("RemotingNG.TCP.Transport"s))
 {
 }

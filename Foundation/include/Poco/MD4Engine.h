@@ -53,13 +53,12 @@ class Foundation_API MD4Engine: public DigestEngine
 	/// described in RFC 1320.
 {
 public:
-	enum
-	{
-		BLOCK_SIZE  = 64,
-		DIGEST_SIZE = 16
-	};
+	static constexpr int BLOCK_SIZE  = 64;
+	static constexpr int DIGEST_SIZE = 16;
 
 	MD4Engine();
+	MD4Engine(const MD4Engine&) = delete;
+	MD4Engine& operator = (const MD4Engine&) = delete;
 	~MD4Engine() override;
 
 	[[nodiscard]] std::size_t digestLength() const override;
@@ -83,9 +82,6 @@ private:
 
 	Context _context;
 	DigestEngine::Digest _digest;
-
-	MD4Engine(const MD4Engine&);
-	MD4Engine& operator = (const MD4Engine&);
 };
 
 

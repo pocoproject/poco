@@ -312,20 +312,17 @@ protected:
 private:
 	void eraseReceived(const std::string& name, bool secure);
 
-	enum Limits
-		/// Limits for basic sanity checks when reading a header
-	{
-		DFL_NAME_LENGTH_LIMIT  = 256,
-		DFL_VALUE_LENGTH_LIMIT = 8192,
-		DFL_FIELD_LIMIT = 100
-	};
+	// Limits for basic sanity checks when reading a header
+	static constexpr int DFL_NAME_LENGTH_LIMIT  = 256;
+	static constexpr int DFL_VALUE_LENGTH_LIMIT = 8192;
+	static constexpr int DFL_FIELD_LIMIT = 100;
 
-	int _fieldLimit;
-	int _nameLengthLimit;
-	int _valueLengthLimit;
-	bool _autoDecode;
-	bool _decodedOnRead;
-	bool _strictParsing;
+	int _fieldLimit = DFL_FIELD_LIMIT;
+	int _nameLengthLimit = DFL_NAME_LENGTH_LIMIT;
+	int _valueLengthLimit = DFL_VALUE_LENGTH_LIMIT;
+	bool _autoDecode = true;
+	bool _decodedOnRead = false;
+	bool _strictParsing = false;
 	std::map<std::pair<std::string, std::string>, std::string> _receivedFields;
 		/// The received values, by lowercase field name and stored value.
 

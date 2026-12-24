@@ -206,9 +206,7 @@ ZLibTest::ZLibTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ZLibTest::~ZLibTest()
-{
-}
+ZLibTest::~ZLibTest() = default;
 
 
 void ZLibTest::testDeflate1()

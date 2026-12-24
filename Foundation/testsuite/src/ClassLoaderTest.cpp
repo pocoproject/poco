@@ -34,9 +34,7 @@ ClassLoaderTest::ClassLoaderTest(const std::string& name): CppUnit::TestCase(nam
 }
 
 
-ClassLoaderTest::~ClassLoaderTest()
-{
-}
+ClassLoaderTest::~ClassLoaderTest() = default;
 
 namespace Poco {
 

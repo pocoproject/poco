@@ -103,6 +103,9 @@ public:
 		/// content, parts and part store factory of another one, which
 		/// is left without them.
 
+	MailMessage(const MailMessage&) = delete;
+	MailMessage& operator = (const MailMessage&) = delete;
+
 	MailMessage& operator = (MailMessage&& message) noexcept;
 		/// Deletes the parts of this message and moves the header fields,
 		/// recipients, content, parts and part store factory of another
@@ -333,14 +336,11 @@ protected:
 	[[nodiscard]] static int lineLength(const std::string& str);
 	static void appendRecipient(const MailRecipient& recipient, std::string& str);
 
-	MailMessage(const MailMessage&) = delete;
-	MailMessage& operator = (const MailMessage&) = delete;
-
 private:
 	Recipients              _recipients;
 	PartVec                 _parts;
 	std::string             _content;
-	ContentTransferEncoding _encoding;
+	ContentTransferEncoding _encoding = ENCODING_7BIT;
 	mutable std::string     _boundary;
 	PartStoreFactory*       _pStoreFactory;
 	bool                    _isMultipart = false;

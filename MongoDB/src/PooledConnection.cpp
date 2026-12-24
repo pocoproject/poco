@@ -18,10 +18,10 @@
 namespace Poco::MongoDB {
 
 
-PooledConnection::PooledConnection(PooledConnection&& other) = default;
+PooledConnection::PooledConnection(PooledConnection&& other) noexcept = default;
 
 
-PooledConnection& PooledConnection::operator=(PooledConnection&&) = default;
+PooledConnection& PooledConnection::operator=(PooledConnection&&) noexcept = default;
 
 
 } // namespace Poco::MongoDB

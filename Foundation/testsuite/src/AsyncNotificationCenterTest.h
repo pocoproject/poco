@@ -217,14 +217,14 @@ protected:
 
 private:
 	std::set<std::string> _set;
-	std::atomic<bool> _handleNObsDone;
-	std::atomic<bool> _handleAuto1Done;
-	std::atomic<bool> _handleAsync1Done;
-	std::atomic<bool> _handleAsync2Done;
-	std::atomic<int> _notificationCount;
-	std::atomic<int> _syncCallCount;
-	std::atomic<int> _threadSafeCount;
-	std::atomic<int> _exceptionCount;
+	std::atomic<bool> _handleNObsDone = false;
+	std::atomic<bool> _handleAuto1Done = false;
+	std::atomic<bool> _handleAsync1Done = false;
+	std::atomic<bool> _handleAsync2Done = false;
+	std::atomic<int> _notificationCount = 0;
+	std::atomic<int> _syncCallCount = 0;
+	std::atomic<int> _threadSafeCount = 0;
+	std::atomic<int> _exceptionCount = 0;
 	Poco::Mutex _mutex;
 };
 
