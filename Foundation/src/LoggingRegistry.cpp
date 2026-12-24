@@ -68,9 +68,12 @@ bool LoggingRegistry::hasFormatter(const std::string& name) const
 
 void LoggingRegistry::registerChannel(const std::string& name, Channel::Ptr pChannel)
 {
+	// The channel that is replaced is let go of when the mutex is free again:
+	// its destructor may wait for a thread that looks up a channel.
+	ChannelPtr pRegistered(pChannel, true);
 	FastMutex::ScopedLock lock(_mutex);
 
-	_channelMap[name] = ChannelPtr(pChannel, true);
+	_channelMap[name].swap(pRegistered);
 }
 
 
@@ -84,11 +87,16 @@ void LoggingRegistry::registerFormatter(const std::string& name, Formatter::Ptr 
 
 void LoggingRegistry::unregisterChannel(const std::string& name)
 {
+	// Let go of when the mutex is free again, as in registerChannel().
+	ChannelPtr pChannel;
 	FastMutex::ScopedLock lock(_mutex);
 
 	ChannelMap::iterator it = _channelMap.find(name);
 	if (it != _channelMap.end())
+	{
+		pChannel.swap(it->second);
 		_channelMap.erase(it);
+	}
 	else
 		throw NotFoundException("logging channel", name);
 }
@@ -108,10 +116,13 @@ void LoggingRegistry::unregisterFormatter(const std::string& name)
 
 void LoggingRegistry::clear()
 {
+	// Let go of when the mutex is free again, as in registerChannel().
+	ChannelMap channels;
+	FormatterMap formatters;
 	FastMutex::ScopedLock lock(_mutex);
 
-	_channelMap.clear();
-	_formatterMap.clear();
+	channels.swap(_channelMap);
+	formatters.swap(_formatterMap);
 }
 
 

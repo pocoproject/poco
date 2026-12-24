@@ -1052,6 +1052,30 @@ void LoggerTest::testGetDuringDestroy()
 }
 
 
+void LoggerTest::testLookUpDuringUnregister()
+{
+	// While a channel that a registry has let go of is destroyed, any thread
+	// may look up another one.
+	LoggingRegistry registry;
+	auto lookUp = [&registry] { registry.hasChannel("asked for"); };
+
+	auto pReplacedBystander = std::make_shared<Bystander>(lookUp);
+	registry.registerChannel("channel", new LastWordsChannel(pReplacedBystander));
+	registry.registerChannel("channel", new NullChannel);
+	assertTrue (pReplacedBystander->couldLog());
+
+	auto pUnregisteredBystander = std::make_shared<Bystander>(lookUp);
+	registry.registerChannel("channel", new LastWordsChannel(pUnregisteredBystander));
+	registry.unregisterChannel("channel");
+	assertTrue (pUnregisteredBystander->couldLog());
+
+	auto pClearedBystander = std::make_shared<Bystander>(lookUp);
+	registry.registerChannel("channel", new LastWordsChannel(pClearedBystander));
+	registry.clear();
+	assertTrue (pClearedBystander->couldLog());
+}
+
+
 void LoggerTest::testConcurrentSetLevel()
 {
 	Logger& logger = Logger::get("TestLogger.ConcurrentLevel");
@@ -1745,6 +1769,7 @@ CppUnit::Test* LoggerTest::suite()
 	CppUnit_addTest(pSuite, LoggerTest, testLogDuringDestructionOfReplaced);
 	CppUnit_addTest(pSuite, LoggerTest, testGetDuringDestructionOfDetached);
 	CppUnit_addTest(pSuite, LoggerTest, testGetDuringDestroy);
+	CppUnit_addTest(pSuite, LoggerTest, testLookUpDuringUnregister);
 	CppUnit_addTest(pSuite, LoggerTest, testConcurrentSetLevel);
 	CppUnit_addTest(pSuite, LoggerTest, testReplacedChannelReleased);
 	CppUnit_addTest(pSuite, LoggerTest, testReplaceChannelWithMessageOnItsWay);

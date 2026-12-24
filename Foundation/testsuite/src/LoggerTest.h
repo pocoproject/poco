@@ -36,6 +36,7 @@ public:
 	void testLogDuringDestructionOfReplaced();
 	void testGetDuringDestructionOfDetached();
 	void testGetDuringDestroy();
+	void testLookUpDuringUnregister();
 	void testConcurrentSetLevel();
 	void testReplacedChannelReleased();
 	void testReplaceChannelWithMessageOnItsWay();
