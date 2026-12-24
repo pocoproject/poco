@@ -699,9 +699,10 @@ void SocketProactor::sleep(bool isAtWork)
 void SocketProactor::run()
 {
 	_pThread = Thread::current();
-	_ioCompletion.start();
 	int handled = 0;
 	const unsigned servedStops = _servedStops;
+	// After a stop() that came before, no completion handler is to be called.
+	if (_stops == servedStops) _ioCompletion.start();
 	while (_stops == servedStops)
 	{
 		this->sleep(poll(&handled) || handled);
@@ -814,8 +815,9 @@ bool SocketProactor::ioCompletionInProgress() const
 
 void SocketProactor::onShutdown()
 {
-	_pollSet.wakeUp();
+	// First, so that the thread does not go on with the next completion handlers.
 	_ioCompletion.stop();
+	_pollSet.wakeUp();
 	_ioCompletion.wait();
 }
 

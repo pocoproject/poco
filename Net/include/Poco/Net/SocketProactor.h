@@ -145,8 +145,10 @@ public:
 		/// Stops the SocketProactor.
 		///
 		/// The proactor will be stopped when the next event
-		/// (including a timeout event) occurs. If it is not
-		/// running, the next run() returns at once.
+		/// (including a timeout event) occurs. If no run() is
+		/// under way, the next one returns without polling. It
+		/// waits for a completion handler that is already being
+		/// called, and leaves the others in the queue.
 
 	void wakeUp();
 		/// Wakes up idle reactor.
