@@ -27,7 +27,6 @@
 #include "Poco/FileStream.h"
 #include "Poco/Process.h"
 #include "Poco/TemporaryFile.h"
-#include "Poco/Timestamp.h"
 #include "Poco/Bugcheck.h"
 #include <atomic>
 #include <functional>
@@ -406,6 +405,9 @@ namespace
 	constexpr Clock::ClockDiff SOON = 2000000;
 		/// Microseconds, less than shutdown() waits for a message that
 		/// does not get through.
+
+	constexpr long LONGER = 3500;
+		/// Milliseconds, more than shutdown() waits for such a message.
 
 
 	[[nodiscard]] Channel::Ptr asyncChannel(Watch::Ptr pTarget)
@@ -1406,8 +1408,6 @@ void LoggerTest::testShutdownWithMessageStuck()
 	// shutdown() does not wait for ever for a message that does not get
 	// through. The channels are released when it does so after all. But it
 	// waits longer for another thread that is releasing a channel.
-	constexpr long LONGER = 3500;
-
 	Logger& replaced = Logger::get("TestLogger.ShutdownStuck.Replaced");
 	auto pReleased = std::make_shared<Watch>();
 	pReleased->holding = true;
@@ -1431,6 +1431,59 @@ void LoggerTest::testShutdownWithMessageStuck()
 	sender.join();
 	assertTrue (pWatch->destroyed);
 	assertTrue (!pWatch->destroyedInUse);
+}
+
+
+void LoggerTest::testShutdownDeliversReplacedByTarget()
+{
+	// A channel behind an AsyncChannel has replaced the AsyncChannel, and is
+	// busy with that message for longer than shutdown() waits for a message.
+	Logger& logger = Logger::get("TestLogger.ShutdownReplacedByTarget");
+	logger.setLevel(Message::PRIO_INFORMATION);
+	auto pHolder = std::make_shared<Watch>();
+	auto pReplacing = std::make_shared<Watch>();
+	pReplacing->holding = true;
+	logger.setChannel(new AsyncChannel(new FormattingChannel(nullptr, splitter({new WatchedChannel(pHolder), new SelfReplacingChannel(logger, pReplacing)}))));
+	assertTrue (logMessages(logger, *pHolder));
+	letGo(*pHolder);
+	assertTrue (pReplacing->arrived.tryWait(Watch::TIMEOUT));
+
+	const Found found = callWhileHeld(Logger::shutdown, *pReplacing, *pReplacing, LONGER);
+	assertEqual (MESSAGES, found.messages);
+	assertTrue (found.destroyed);
+}
+
+
+void LoggerTest::testMessageThroughAfterShutdown()
+{
+	// shutdown() has not released an AsyncChannel that was replaced by its own
+	// target, because of an older message that did not get through. The thread of
+	// that message does not release it later on either: it would wait for the
+	// target, which may end the program.
+	Logger& logger = Logger::get("TestLogger.ThroughAfterShutdown");
+	logger.setLevel(Message::PRIO_INFORMATION);
+	auto pWatch = std::make_shared<Watch>();
+	pWatch->holding = true;
+	logger.setChannel(new WatchedChannel(pWatch));
+	Sender sender([&logger] { logger.information("stuck"); });
+	assertTrue (pWatch->arrived.tryWait(Watch::TIMEOUT));
+
+	Logger& replaced = Logger::get("TestLogger.ThroughAfterShutdown.Replaced");
+	replaced.setLevel(Message::PRIO_INFORMATION);
+	auto pReplacing = std::make_shared<Watch>();
+	pReplacing->holding = true;
+	replaced.setChannel(new AsyncChannel(new FormattingChannel(nullptr, new SelfReplacingChannel(replaced, pReplacing))));
+	replaced.information("replaces the AsyncChannel");
+	assertTrue (pReplacing->arrived.tryWait(Watch::TIMEOUT));
+
+	Logger::shutdown();
+	letGo(*pWatch);
+	sender.join();
+	assertTrue (!pReplacing->destroyed);
+
+	letGo(*pReplacing);
+	Logger::shutdown();
+	assertTrue (pReplacing->destroyed);
 }
 
 
@@ -1708,13 +1761,17 @@ void LoggerTest::testChannelsReleasedAtExit()
 	// Also if a logger is behind the AsyncChannel.
 	doTestReleasedAtExit("-log-async-logger", COUNT);
 
-	// Also if a channel of another logger ends the program: its message does
-	// not get through.
+	// Also if a channel of another logger detaches all channels and ends the
+	// program: its message does not get through.
 	doTestReleasedAtExit("-log-async-exit", COUNT);
 
 	// Another thread that logs does not take over the release of a channel: the
 	// program would end before it is done.
 	doTestReleasedAtExit("-release-while-exiting", 1);
+
+	// A thread that is already releasing a channel when another channel ends the
+	// program gets the time for that.
+	doTestReleasedAtExit("-exit-while-releasing", 1);
 
 	// Another thread that goes on replacing channels does not keep the program
 	// from ending.
@@ -1730,6 +1787,9 @@ void LoggerTest::testMessageOnItsWayAtExit()
 	// The message of another thread gets to its channel before the channel
 	// is released.
 	doTestReleasedAtExit("-log-while-exiting", 1);
+
+	// Also if the background thread of another channel ends the program.
+	doTestReleasedAtExit("-log-while-channel-exits", 1);
 }
 
 
@@ -1744,41 +1804,67 @@ void LoggerTest::testMessageStuckAtExit()
 }
 
 
+void LoggerTest::testChannelEndsProgram()
+{
+	// A channel may end the program, in the background thread of an AsyncChannel
+	// or in the middle of a message of any other thread. That thread does not
+	// wait for itself: it leaves the channel alone whose background thread it
+	// is, and those that it was using when they were replaced. It releases the
+	// others like a thread that returns from main().
+#if defined(_WIN32) && defined(POCO_DLL)
+	constexpr int COUNT = 0;
+#else
+	constexpr int COUNT = 100;
+#endif
+	doTestReleasedAtExit("-log-async-exit-front", COUNT);
+	doTestReleasedAtExit("-log-async-exit-splitter", COUNT);
+	doTestReleasedAtExit("-log-async-exit-async", COUNT);
+	doTestReleasedAtExit("-log-async-exit-formatting", COUNT);
+
+	// Without other messages: the release by the logger would wait for them, and
+	// the registry would not have the last reference to the channel.
+	doTestReleasedAtExit("-log-async-exit-registered", 0);
+
+	// The same with another thread that logs: it does not release the channel,
+	// since it would wait for the background thread, and a static object may
+	// wait for it.
+	doTestReleasedAtExit("-log-async-exit-joined", 0);
+}
+
+
 void LoggerTest::doTestReleasedAtExit([[maybe_unused]] const std::string& option, [[maybe_unused]] int count)
 {
-// In a Windows DLL build, ExitProcess ends all other threads before the DLL's static objects are destroyed, so that no message gets through.
-#if !defined(POCO_VXWORKS) && !defined(POCO_NO_FORK_EXEC) && !(defined(_WIN32) && defined(POCO_DLL))
+#if defined(_WIN32) && defined(POCO_DLL)
+	// ExitProcess ends all other threads before the DLL's static objects are destroyed, so that no message gets through.
+	if (count > 0) return;
+#endif
+
+#if !defined(POCO_VXWORKS) && !defined(POCO_NO_FORK_EXEC)
 	std::string name("TestApp");
 #if defined(_DEBUG)
 	name += "d";
 #endif
 
-	constexpr Poco::Timestamp::TimeDiff EXIT_TIMEOUT = 30*Poco::Timestamp::resolution();
+	constexpr long EXIT_TIMEOUT = 30000;
 	Poco::TemporaryFile logFile;
 	std::vector<std::string> args;
 	args.push_back(option);
 	args.push_back(logFile.path());
 	args.push_back(std::to_string(count));
 	Poco::ProcessHandle ph = Poco::Process::launch(name, args);
-	Poco::Timestamp waitStart;
-	int rc = ph.tryWait();
-	while (rc == -1)
+	// Not with tryWait(): on Windows the exit code is there before the static
+	// objects of a DLL are destroyed.
+	int rc = -1;
+	Event ended;
+	Sender waiting([&ph, &rc, &ended]
 	{
-		if (waitStart.isElapsed(EXIT_TIMEOUT))
-		{
-			try
-			{
-				Poco::Process::kill(ph);
-				ph.wait();
-			}
-			catch (...)
-			{
-			}
-			fail("TestApp did not exit in time");
-		}
-		Thread::sleep(10);
-		rc = ph.tryWait();
-	}
+		rc = ph.wait();
+		ended.set();
+	});
+	const bool inTime = ended.tryWait(EXIT_TIMEOUT);
+	if (!inTime) Poco::Process::kill(ph);
+	waiting.join();
+	assertTrue (inTime);
 	assertEqual (0, rc);
 
 	Poco::FileInputStream istr(logFile.path());
@@ -1838,6 +1924,8 @@ CppUnit::Test* LoggerTest::suite()
 	CppUnit_addTest(pSuite, LoggerTest, testShutdownWithMessageOnItsWay);
 	CppUnit_addTest(pSuite, LoggerTest, testShutdownWhileChannelIsReleased);
 	CppUnit_addTest(pSuite, LoggerTest, testShutdownWithMessageStuck);
+	CppUnit_addTest(pSuite, LoggerTest, testShutdownDeliversReplacedByTarget);
+	CppUnit_addTest(pSuite, LoggerTest, testMessageThroughAfterShutdown);
 	CppUnit_addTest(pSuite, LoggerTest, testShutdownByChannel);
 	CppUnit_addTest(pSuite, LoggerTest, testShutdownByDestructor);
 	CppUnit_addTest(pSuite, LoggerTest, testSetPropertyChannelGone);
@@ -1849,6 +1937,7 @@ CppUnit::Test* LoggerTest::suite()
 	CppUnit_addTest(pSuite, LoggerTest, testChannelsReleasedAtExit);
 	CppUnit_addTest(pSuite, LoggerTest, testMessageOnItsWayAtExit);
 	CppUnit_addTest(pSuite, LoggerTest, testMessageStuckAtExit);
+	CppUnit_addTest(pSuite, LoggerTest, testChannelEndsProgram);
 
 	return pSuite;
 }

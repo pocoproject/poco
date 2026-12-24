@@ -92,7 +92,10 @@ protected:
 		/// A channel that a Logger or a FormattingChannel lets go of is
 		/// released by the thread that is the last to use it. A background
 		/// thread leaves this to another thread: if its own channel were
-		/// destroyed that way, the thread would wait for itself.
+		/// destroyed that way, the thread would wait for itself. For the
+		/// same reason the loggers and the LoggingRegistry never destroy
+		/// its channel if the thread calls exit(), unless the object is
+		/// thread_local: exit() destroys that one first.
 	{
 	public:
 		BackgroundThread() = delete;

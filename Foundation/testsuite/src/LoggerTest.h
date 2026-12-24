@@ -49,6 +49,8 @@ public:
 	void testShutdownWithMessageOnItsWay();
 	void testShutdownWhileChannelIsReleased();
 	void testShutdownWithMessageStuck();
+	void testShutdownDeliversReplacedByTarget();
+	void testMessageThroughAfterShutdown();
 	void testShutdownByChannel();
 	void testShutdownByDestructor();
 	void testSetPropertyChannelGone();
@@ -60,6 +62,7 @@ public:
 	void testChannelsReleasedAtExit();
 	void testMessageOnItsWayAtExit();
 	void testMessageStuckAtExit();
+	void testChannelEndsProgram();
 
 	void setUp() override;
 	void tearDown() override;

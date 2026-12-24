@@ -78,10 +78,12 @@ class Foundation_API Logger: public Channel
 	/// that other threads are logging for a few seconds at most (see shutdown()).
 	/// A channel that is still in use after that is never released, and neither
 	/// is what is behind it.
-	/// Any other AsyncChannel delivers the messages in its queue. An AsyncChannel
-	/// that was replaced shortly before may be released by another thread (see
-	/// setChannel()). At exit that thread has a few seconds left for it; only
-	/// shutdown() waits until the messages are delivered.
+	/// Any other AsyncChannel delivers the messages in its queue, unless its
+	/// target has ended the program. An AsyncChannel that was replaced shortly
+	/// before may be released by another thread (see setChannel()). At exit that
+	/// thread has a few seconds left for it, or none if the background thread or
+	/// the destructor of a channel has ended the program; only shutdown() waits
+	/// until the messages are delivered.
 	/// A Windows DLL build does not wait at exit, because the system has ended
 	/// the other threads before, and the messages in the queue of an
 	/// AsyncChannel are lost: call shutdown() there before the program ends.
