@@ -161,6 +161,11 @@ public:
 		/// timeout. With a timeout of less than a millisecond, run()
 		/// does not sleep and polls all the time.
 		///
+		/// The timeout holds from the next sleep on, which lasts for
+		/// all of it unless an I/O or work comes first. wakeUp() ends
+		/// a sleep that is under way if run() has been called in a
+		/// Poco::Thread.
+		///
 		/// The default timeout is 250 milliseconds.
 
 	[[nodiscard]] Poco::Timespan getTimeout() const;
@@ -388,7 +393,8 @@ private:
 		///  - sleep() is called (not interruptable)
 		///
 		/// The value of _timeout can grow up to
-		/// _maxTimeout value.
+		/// _maxTimeout value. While that is zero,
+		/// neither of them is called.
 
 	[[nodiscard]] int error(Socket& sock);
 		/// Enqueues the completion handlers and removes
@@ -459,8 +465,9 @@ private:
 	std::atomic<bool> _isRunning;
 	std::atomic<unsigned> _stops{0};       // the number of stop() calls
 	std::atomic<unsigned> _servedStops{0}; // those of them that have ended a run()
-	std::atomic<long> _timeout;
-	std::atomic<long> _maxTimeout;
+	std::atomic<long> _timeout;    // in milliseconds, see sleep()
+	long              _maxTimeout; // in milliseconds
+	mutable Poco::FastMutex _timeoutMutex; // for the two above
 	PollSet           _pollSet;
 	Poco::Thread*     _pThread;
 

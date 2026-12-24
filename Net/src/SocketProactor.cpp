@@ -648,17 +648,23 @@ void SocketProactor::sleep(bool isAtWork)
 {
 	try
 	{
-		if (isAtWork)
+		long timeout = 0;
 		{
-			_timeout = 0;
-			return;
+			Poco::FastMutex::ScopedLock lock(_timeoutMutex);
+			if (isAtWork)
+			{
+				_timeout = 0;
+				return;
+			}
+			else
+			{
+				if (_timeout < _maxTimeout) ++_timeout;
+			}
+			timeout = _timeout;
 		}
-		else
-		{
-			if (_timeout < _maxTimeout) ++_timeout;
-		}
-		if (_pThread) _pThread->trySleep(_timeout);
-		else Thread::sleep(_timeout);
+		if (timeout == 0) return; // trySleep(0) sleeps for a millisecond on Windows
+		if (_pThread != nullptr) _pThread->trySleep(timeout);
+		else Thread::sleep(timeout);
 	}
 	catch (Exception& exc)
 	{
@@ -716,13 +722,15 @@ void SocketProactor::wakeUp()
 
 void SocketProactor::setTimeout(const Poco::Timespan& timeout)
 {
+	Poco::FastMutex::ScopedLock lock(_timeoutMutex);
 	_maxTimeout = static_cast<long>(timeout.totalMilliseconds());
-	_timeout = _maxTimeout.load();
+	_timeout = _maxTimeout;
 }
 
 
 Poco::Timespan SocketProactor::getTimeout() const
 {
+	Poco::FastMutex::ScopedLock lock(_timeoutMutex);
 	return Poco::Timespan(_maxTimeout*Poco::Timespan::MILLISECONDS);
 }
 
