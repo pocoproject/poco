@@ -95,7 +95,7 @@ protected:
 		/// Parses the attribute lists [[...]] at pNext, if any, appends them to attrs,
 		/// separated by a space, and returns the token after the last one.
 	const Poco::Token* parseBalanced(const Poco::Token* pNext, std::string* pDecl);
-		/// Skips the group that begins with the '(' or '{' at pNext, including the closing
+		/// Skips the group that begins with the '(', '{' or '[' at pNext, including the closing
 		/// bracket, and returns the token after it. Appends the tokens to *pDecl if pDecl
 		/// is not null.
 
