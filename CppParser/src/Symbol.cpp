@@ -613,7 +613,7 @@ std::string Symbol::extractName(const std::string& decl)
 	}
 	// iterate over template (specialization)
 	int nestedTemplateCount = 0;
-	if (pos > 1 && decl[pos] == '>' && decl[pos-1] != '-' && decl[pos-1] != '>' && decl[pos-1] != '=') // the operators ->, >>, <=>
+	if (pos > 1 && decl[pos] == '>' && decl[pos-1] != '-' && decl[pos-1] != '>' && decl.compare(pos - 2, 3, "<=>") != 0) // the operators ->, >>, <=>
 	{
 		--pos;
 		++nestedTemplateCount;
