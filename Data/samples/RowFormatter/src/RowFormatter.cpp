@@ -50,9 +50,7 @@ public:
 		std::ostringstream str;
 
 		str << "\t<TR>" << std::endl;
-		NameVec::const_iterator it = pNames->begin();
-		NameVec::const_iterator end = pNames->end();
-		for (; it != end; ++it)	str << "\t\t<TH align=\"center\">" << *it << "</TH>" << std::endl;
+		for (const auto& name: *pNames) str << "\t\t<TH align=\"center\">" << name << "</TH>" << std::endl;
 		str << "\t</TR>" << std::endl;
 
 		return formattedNames = str.str();
@@ -63,16 +61,14 @@ public:
 		std::ostringstream str;
 
 		str << "\t<TR>" << std::endl;
-		ValueVec::const_iterator it = vals.begin();
-		ValueVec::const_iterator end = vals.end();
-		for (; it != end; ++it)
+		for (const auto& value: vals)
 		{
-			if (it->isNumeric() || it->isBoolean())
+			if (value.isNumeric() || value.isBoolean())
 				str << "\t\t<TD align=\"right\">";
 			else
 				str << "\t\t<TD align=\"left\">";
 
-			str << it->convert<std::string>() << "</TD>" << std::endl;
+			str << value.convert<std::string>() << "</TD>" << std::endl;
 		}
 		str << "\t</TR>" << std::endl;
 

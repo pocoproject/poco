@@ -32,13 +32,14 @@ Timespan::Timespan(TimeDiff microSeconds):
 
 
 Timespan::Timespan(long seconds, long microSeconds):
-	_span(TimeDiff(seconds)*SECONDS + microSeconds)
+	_span(static_cast<TimeDiff>(seconds)*SECONDS + microSeconds)
 {
 }
 
 
 Timespan::Timespan(int days, int hours, int minutes, int seconds, int microSeconds):
-	_span(TimeDiff(microSeconds) + TimeDiff(seconds)*SECONDS + TimeDiff(minutes)*MINUTES + TimeDiff(hours)*HOURS + TimeDiff(days)*DAYS)
+	_span(static_cast<TimeDiff>(microSeconds) + static_cast<TimeDiff>(seconds)*SECONDS +
+		static_cast<TimeDiff>(minutes)*MINUTES + static_cast<TimeDiff>(hours)*HOURS + static_cast<TimeDiff>(days)*DAYS)
 {
 }
 
@@ -58,14 +59,15 @@ Timespan& Timespan::operator = (TimeDiff microSeconds)
 
 Timespan& Timespan::assign(int days, int hours, int minutes, int seconds, int microSeconds)
 {
-	_span = TimeDiff(microSeconds) + TimeDiff(seconds)*SECONDS + TimeDiff(minutes)*MINUTES + TimeDiff(hours)*HOURS + TimeDiff(days)*DAYS;
+	_span = static_cast<TimeDiff>(microSeconds) + static_cast<TimeDiff>(seconds)*SECONDS +
+		static_cast<TimeDiff>(minutes)*MINUTES + static_cast<TimeDiff>(hours)*HOURS + static_cast<TimeDiff>(days)*DAYS;
 	return *this;
 }
 
 
 Timespan& Timespan::assign(long seconds, long microSeconds)
 {
-	_span = TimeDiff(seconds)*SECONDS + TimeDiff(microSeconds);
+	_span = static_cast<TimeDiff>(seconds)*SECONDS + static_cast<TimeDiff>(microSeconds);
 	return *this;
 }
 

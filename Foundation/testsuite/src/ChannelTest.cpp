@@ -134,7 +134,7 @@ namespace
 		void format(const Message& msg, std::string& text) override
 		{
 			arrived.set();
-			(void) goOn.tryWait(TIMEOUT);
+			goOn.tryWait(TIMEOUT);
 			text = msg.getText();
 		}
 
@@ -270,7 +270,7 @@ namespace
 			if (_pRelease != nullptr)
 			{
 				_entered.set();
-				(void) _pRelease->tryWait(TIMEOUT);
+				_pRelease->tryWait(TIMEOUT);
 			}
 			_channel.log(Message("Handler", "Target failed", Message::PRIO_ERROR));
 			if (++_count == _calls) _allCalled.set();
@@ -1026,7 +1026,7 @@ void ChannelTest::testStream()
 	AutoPtr<FormattingChannel> pFormatterChannel = new FormattingChannel(pFormatter, pChannel);
 	Message msg("Source", "Text", Message::PRIO_INFORMATION);
 	pFormatterChannel->log(msg);
-	assertTrue(str.str().find("Source: Text") == 0);
+	assertTrue(str.str().starts_with("Source: Text"));
 }
 
 

@@ -155,7 +155,7 @@ void toShortestStr(char* buffer, int bufferSize, T value, int lowDec, int highDe
 		nonFiniteToStr(buffer, bufferSize, value);
 		return;
 	}
-	if (value == T(0))
+	if (value == static_cast<T>(0))
 	{
 		auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, uniqueZero(value));
 		if (ec != std::errc()) { buffer[0] = '\0'; return; }
@@ -301,7 +301,7 @@ void adjustPrecision(char* buffer, int bufferSize, char* end, int precision)
 		buffer[0] = '\0';
 		return;
 	}
-	if (!dot)
+	if (dot == nullptr)
 	{
 		if (precision <= 0) return; // no decimal point needed
 		// Append decimal point and pad with zeros

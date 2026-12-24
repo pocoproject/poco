@@ -158,7 +158,7 @@ void MulticastSocket::setTimeToLive(unsigned value)
 {
 	if (address().af() == AF_INET)
 	{
-		unsigned char ttl = (unsigned char) value;
+		unsigned char ttl = static_cast<unsigned char>(value);
 		impl()->setOption(IPPROTO_IP, IP_MULTICAST_TTL, ttl);
 	}
 	else

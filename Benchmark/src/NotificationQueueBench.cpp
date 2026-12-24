@@ -72,9 +72,9 @@ static void Queues_SPSCQueue_RoundTrip(benchmark::State& state)
 
 	for (auto _ : state)
 	{
-		queue.tryPush(42);
+		static_cast<void>(queue.tryPush(42));
 		int value;
-		queue.tryPop(value);
+		static_cast<void>(queue.tryPop(value));
 		benchmark::DoNotOptimize(value);
 	}
 }
@@ -87,9 +87,9 @@ static void Queues_MPSCQueue_RoundTrip(benchmark::State& state)
 
 	for (auto _ : state)
 	{
-		queue.tryPush(42);
+		static_cast<void>(queue.tryPush(42));
 		int value;
-		queue.tryPop(value);
+		static_cast<void>(queue.tryPop(value));
 		benchmark::DoNotOptimize(value);
 	}
 }
@@ -132,7 +132,7 @@ static void Queues_SPSCQueue_Enqueue(benchmark::State& state)
 			state.PauseTiming();
 			int value;
 			for (int i = 0; i < 1000; ++i)
-				queue.tryPop(value);
+				static_cast<void>(queue.tryPop(value));
 			state.ResumeTiming();
 		}
 	}
@@ -153,7 +153,7 @@ static void Queues_MPSCQueue_Enqueue(benchmark::State& state)
 			state.PauseTiming();
 			int value;
 			for (int i = 0; i < 1000; ++i)
-				queue.tryPop(value);
+				static_cast<void>(queue.tryPop(value));
 			state.ResumeTiming();
 		}
 	}
@@ -184,7 +184,7 @@ static void Queues_NotificationQueue_Threaded(benchmark::State& state)
 			while (!done.load(std::memory_order_acquire) || !queue.empty())
 			{
 				Notification::Ptr pNf = queue.waitDequeueNotification(1);
-				if (pNf)
+				if (pNf != nullptr)
 				{
 					consumed.fetch_add(1, std::memory_order_relaxed);
 				}
@@ -373,9 +373,9 @@ static void Queues_SPSCQueue_String(benchmark::State& state)
 
 	for (auto _ : state)
 	{
-		queue.tryPush(msg);
+		static_cast<void>(queue.tryPush(msg));
 		std::string value;
-		queue.tryPop(value);
+		static_cast<void>(queue.tryPop(value));
 		benchmark::DoNotOptimize(value.data());
 	}
 }
@@ -389,9 +389,9 @@ static void Queues_MPSCQueue_String(benchmark::State& state)
 
 	for (auto _ : state)
 	{
-		queue.tryPush(msg);
+		static_cast<void>(queue.tryPush(msg));
 		std::string value;
-		queue.tryPop(value);
+		static_cast<void>(queue.tryPop(value));
 		benchmark::DoNotOptimize(value.data());
 	}
 }
@@ -410,9 +410,9 @@ static void Queues_MPSCQueue_Message(benchmark::State& state)
 
 	for (auto _ : state)
 	{
-		queue.tryPush(msg);
+		static_cast<void>(queue.tryPush(msg));
 		Message value;
-		queue.tryPop(value);
+		static_cast<void>(queue.tryPop(value));
 		benchmark::DoNotOptimize(value.getText().data());
 	}
 }
@@ -426,9 +426,9 @@ static void Queues_MPSCQueue_MessageMove(benchmark::State& state)
 	for (auto _ : state)
 	{
 		Message msg("TestSource", "This is a test log message for benchmarking", Message::PRIO_INFORMATION);
-		queue.tryPush(std::move(msg));
+		static_cast<void>(queue.tryPush(std::move(msg)));
 		Message value;
-		queue.tryPop(value);
+		static_cast<void>(queue.tryPop(value));
 		benchmark::DoNotOptimize(value.getText().data());
 	}
 }

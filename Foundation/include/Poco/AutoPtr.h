@@ -75,12 +75,12 @@ public:
 
 	AutoPtr(C* ptr, bool shared): _ptr(ptr)
 	{
-		if (shared && _ptr) _ptr->duplicate();
+		if (shared && _ptr != nullptr) _ptr->duplicate();
 	}
 
 	AutoPtr(const AutoPtr& ptr): _ptr(ptr._ptr)
 	{
-		if (_ptr) _ptr->duplicate();
+		if (_ptr != nullptr) _ptr->duplicate();
 	}
 
 	AutoPtr(AutoPtr&& ptr) noexcept: _ptr(std::move(ptr._ptr))
@@ -94,19 +94,19 @@ public:
 		/// Creates the AutoPtr from an AutoPtr to a derived class.
 		/// The conversion is implicit.
 	{
-		if (_ptr) _ptr->duplicate();
+		if (_ptr != nullptr) _ptr->duplicate();
 	}
 
 	~AutoPtr()
 	{
-		if (_ptr) _ptr->release();
+		if (_ptr != nullptr) _ptr->release();
 	}
 
 	AutoPtr& assign(C* ptr)
 	{
 		if (_ptr != ptr)
 		{
-			if (_ptr) _ptr->release();
+			if (_ptr != nullptr) _ptr->release();
 			_ptr = ptr;
 		}
 		return *this;
@@ -116,9 +116,9 @@ public:
 	{
 		if (_ptr != ptr)
 		{
-			if (shared && ptr) ptr->duplicate();
+			if (shared && ptr != nullptr) ptr->duplicate();
 			std::swap(_ptr, ptr);
-			if (ptr) ptr->release();
+			if (ptr != nullptr) ptr->release();
 		}
 		return *this;
 	}
@@ -138,7 +138,7 @@ public:
 
 	void reset()
 	{
-		if (_ptr)
+		if (_ptr != nullptr)
 		{
 			_ptr->release();
 			_ptr = nullptr;
@@ -223,7 +223,7 @@ public:
 
 	C* operator -> ()
 	{
-		if (_ptr)
+		if (_ptr != nullptr)
 			return _ptr;
 		else
 			throw NullPointerException();
@@ -231,7 +231,7 @@ public:
 
 	const C* operator -> () const
 	{
-		if (_ptr)
+		if (_ptr != nullptr)
 			return _ptr;
 		else
 			throw NullPointerException();
@@ -239,7 +239,7 @@ public:
 
 	C& operator * ()
 	{
-		if (_ptr)
+		if (_ptr != nullptr)
 			return *_ptr;
 		else
 			throw NullPointerException();
@@ -247,7 +247,7 @@ public:
 
 	const C& operator * () const
 	{
-		if (_ptr)
+		if (_ptr != nullptr)
 			return *_ptr;
 		else
 			throw NullPointerException();
@@ -285,7 +285,7 @@ public:
 
 	[[nodiscard]] C* duplicate()
 	{
-		if (_ptr) _ptr->duplicate();
+		if (_ptr != nullptr) _ptr->duplicate();
 		return _ptr;
 	}
 

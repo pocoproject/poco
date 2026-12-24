@@ -164,13 +164,13 @@ int HTTPSession::read(char* buffer, std::streamsize length)
 {
 	if (_pCurrent < _pEnd)
 	{
-		int n = (int) (_pEnd - _pCurrent);
-		if (n > length) n = (int) length;
+		int n = static_cast<int>(_pEnd - _pCurrent);
+		if (n > length) n = static_cast<int>(length);
 		std::memcpy(buffer, _pCurrent, n);
 		_pCurrent += n;
 		return n;
 	}
-	else return receive(buffer, (int) length);
+	else return receive(buffer, static_cast<int>(length));
 }
 
 
@@ -178,7 +178,7 @@ int HTTPSession::write(const char* buffer, std::streamsize length)
 {
 	try
 	{
-		return _socket.sendBytes(buffer, (int) length);
+		return _socket.sendBytes(buffer, static_cast<int>(length));
 	}
 	catch (Poco::Exception& exc)
 	{
@@ -246,7 +246,7 @@ void HTTPSession::refill()
 {
 	if (_pBuffer == nullptr)
 	{
-		_pBuffer.reset(new char[HTTPBufferAllocator::BUFFER_SIZE]);
+		_pBuffer = std::make_unique_for_overwrite<char[]>(HTTPBufferAllocator::BUFFER_SIZE);
 	}
 	_pCurrent = _pEnd = _pBuffer.get();
 	int n = receive(_pBuffer.get(), HTTPBufferAllocator::BUFFER_SIZE);

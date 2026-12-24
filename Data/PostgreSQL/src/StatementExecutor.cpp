@@ -138,7 +138,7 @@ void StatementExecutor::prepare(const std::string& aSQLStatement)
 		Poco::FastMutex::ScopedLock mutexLocker(_sessionHandle.mutex());
 
 		// prepare the statement - temporary PGresult returned
-		ptrPGResult = PQprepare(_sessionHandle, pStatementName, ptrCSQLStatement, (int)countPlaceholdersInSQLStatement, nullptr);
+		ptrPGResult = PQprepare(_sessionHandle, pStatementName, ptrCSQLStatement, static_cast<int>(countPlaceholdersInSQLStatement), nullptr);
 
 		// the connection the statement is prepared on
 		generation = *_pGeneration;
@@ -152,7 +152,7 @@ void StatementExecutor::prepare(const std::string& aSQLStatement)
 		PQResultClear resultClearer(ptrPGResult);
 
 				//
-		if  (!ptrPGResult || PQresultStatus(ptrPGResult) != PGRES_COMMAND_OK )
+		if  (ptrPGResult == nullptr || PQresultStatus(ptrPGResult) != PGRES_COMMAND_OK )
 		{
 			throw StatementException(std::string("postgresql_stmt_prepare error: ") + PQresultErrorMessage (ptrPGResult) + " " + aSQLStatement,pSQLState);
 		}
@@ -171,7 +171,7 @@ void StatementExecutor::prepare(const std::string& aSQLStatement)
 	
 		PQResultClear resultClearer(ptrPGResult);
 
-		if (!ptrPGResult || PQresultStatus(ptrPGResult) != PGRES_COMMAND_OK)
+		if (ptrPGResult == nullptr || PQresultStatus(ptrPGResult) != PGRES_COMMAND_OK)
 		{
 			throw StatementException(std::string("postgresql_stmt_describe error: ") +
 				PQresultErrorMessage (ptrPGResult) + " " + aSQLStatement,pSQLState);
@@ -249,16 +249,13 @@ void StatementExecutor::execute()
 	std::vector<int>  parameterLengthVector;
 	std::vector<int>  parameterFormatVector;
 
-	InputParameterVector::const_iterator cItr    = _inputParameterVector.begin();
-	InputParameterVector::const_iterator cItrEnd = _inputParameterVector.end();
-
-	for (; cItr != cItrEnd; ++cItr)
+	for (const auto& param: _inputParameterVector)
 	{
 		try
 		{
-			pParameterVector.push_back  (static_cast<const char*>(cItr->pInternalRepresentation()));
-			parameterLengthVector.push_back((int)cItr->size());
-			parameterFormatVector.push_back((int)cItr->isBinary() ? 1 : 0);
+			pParameterVector.push_back  (static_cast<const char*>(param.pInternalRepresentation()));
+			parameterLengthVector.push_back(static_cast<int>(param.size()));
+			parameterFormatVector.push_back(static_cast<int>(param.isBinary()) ? 1 : 0);
 		}
 		catch (std::bad_alloc&)
 		{
@@ -274,7 +271,7 @@ void StatementExecutor::execute()
 		Poco::FastMutex::ScopedLock mutexLocker(_sessionHandle.mutex());
 
 		ptrPGResult = PQexecPrepared(_sessionHandle,
-			_preparedStatementName.c_str(), (int)_countPlaceholdersInSQLStatement,
+			_preparedStatementName.c_str(), static_cast<int>(_countPlaceholdersInSQLStatement),
 			_inputParameterVector.size() != 0 ? &pParameterVector[ 0 ] : nullptr,
 			_inputParameterVector.size() != 0 ? &parameterLengthVector[ 0 ] : nullptr,
 			_inputParameterVector.size() != 0 ? &parameterFormatVector[ 0 ] : nullptr,
@@ -283,7 +280,7 @@ void StatementExecutor::execute()
 
 	// Don't setup to auto clear the result (ptrPGResult).  It is required to retrieve the results later.
 
-	if (!ptrPGResult || (PQresultStatus(ptrPGResult) != PGRES_COMMAND_OK &&
+	if (ptrPGResult == nullptr || (PQresultStatus(ptrPGResult) != PGRES_COMMAND_OK &&
 		PQresultStatus(ptrPGResult) != PGRES_TUPLES_OK))
 	{
 		PQResultClear resultClearer(ptrPGResult);
@@ -297,11 +294,11 @@ void StatementExecutor::execute()
 				
 		throw StatementException(std::string("postgresql_stmt_execute error: ")
 			+ PQresultErrorMessage (ptrPGResult)
-			+ " Severity: " + (pSeverity   ? pSeverity   : "N/A")
-			+ " State: " + (pSQLState   ? pSQLState   : "N/A")
-			+ " Detail: " + (pDetail ? pDetail : "N/A")
-			+ " Hint: " + (pHint   ? pHint   : "N/A")
-			+ " Constraint: " + (pConstraint ? pConstraint : "N/A"),pSQLState);
+			+ " Severity: " + (pSeverity != nullptr ? pSeverity : "N/A")
+			+ " State: " + (pSQLState != nullptr ? pSQLState : "N/A")
+			+ " Detail: " + (pDetail != nullptr ? pDetail : "N/A")
+			+ " Hint: " + (pHint != nullptr ? pHint : "N/A")
+			+ " Constraint: " + (pConstraint != nullptr ? pConstraint : "N/A"),pSQLState);
 	}
 
 	_pResultHandle = ptrPGResult;
@@ -380,9 +377,10 @@ bool StatementExecutor::fetch()
 		_outputParameterVector.at(i).setValues(oidToColumnDataType(columnInternalDataType), // Poco::Data::MetaData version of the Column Data Type
 			columnInternalDataType, // Postgres Version
 			_currentRow, // the row number of the result
-			PQgetvalue(_pResultHandle, (int)_currentRow, i), // a pointer to the data
+			PQgetvalue(_pResultHandle, static_cast<int>(_currentRow), i), // a pointer to the data
 			(-1 == fieldLength ? 0 : fieldLength), // the length of the data returned
-			PQgetisnull(_pResultHandle, (int)_currentRow, i) == 1 ? true : false); // is the column value null?
+			// is the column value null?
+			PQgetisnull(_pResultHandle, static_cast<int>(_currentRow), i) == 1 ? true : false);
 	}
 
 	++_currentRow;

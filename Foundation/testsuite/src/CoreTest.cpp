@@ -707,7 +707,7 @@ void CoreTest::testFIFOBufferChar()
 	assertTrue ('7' == f[2]);
 	assertTrue ('8' == f[3]);
 	assertTrue ('9' == f[4]);
-	try { (void) f[10]; fail ("must fail"); }
+	try { static_cast<void>(f[10]); fail ("must fail"); }
 	catch (InvalidAccessException&) { }
 
 	v.clear();
@@ -735,7 +735,7 @@ void CoreTest::testFIFOBufferChar()
 	assertTrue ('h' == f[12]);
 	assertTrue ('i' == f[13]);
 	assertTrue ('j' == f[14]);
-	try { (void) f[15]; fail ("must fail"); }
+	try { static_cast<void>(f[15]); fail ("must fail"); }
 	catch (InvalidAccessException&) { }
 
 	f.read(b, 10);
@@ -747,7 +747,7 @@ void CoreTest::testFIFOBufferChar()
 	assertTrue ('h' == f[2]);
 	assertTrue ('i' == f[3]);
 	assertTrue ('j' == f[4]);
-	try { (void) f[5]; fail ("must fail"); }
+	try { static_cast<void>(f[5]); fail ("must fail"); }
 	catch (InvalidAccessException&) { }
 
 	assertTrue (1 == _notToReadable);
@@ -763,7 +763,7 @@ void CoreTest::testFIFOBufferChar()
 	assertTrue (5 == b.size());
 	assertTrue (20 == f.size());
 	assertTrue (0 == f.used());
-	try { (void) f[0]; fail ("must fail"); }
+	try { static_cast<void>(f[0]); fail ("must fail"); }
 	catch (InvalidAccessException&) { }
 	assertTrue (f.isEmpty());
 
@@ -1034,7 +1034,7 @@ void CoreTest::testFIFOBufferInt()
 	assertTrue (7 == f[2]);
 	assertTrue (8 == f[3]);
 	assertTrue (9 == f[4]);
-	try { (void) f[10]; fail ("must fail"); }
+	try { static_cast<void>(f[10]); fail ("must fail"); }
 	catch (InvalidAccessException&) { }
 
 	v.clear();
@@ -1062,7 +1062,7 @@ void CoreTest::testFIFOBufferInt()
 	assertTrue (17 == f[12]);
 	assertTrue (18 == f[13]);
 	assertTrue (19 == f[14]);
-	try { (void) f[15]; fail ("must fail"); }
+	try { static_cast<void>(f[15]); fail ("must fail"); }
 	catch (InvalidAccessException&) { }
 
 	f.read(b, 10);
@@ -1074,14 +1074,14 @@ void CoreTest::testFIFOBufferInt()
 	assertTrue (17 == f[2]);
 	assertTrue (18 == f[3]);
 	assertTrue (19 == f[4]);
-	try { (void) f[5]; fail ("must fail"); }
+	try { static_cast<void>(f[5]); fail ("must fail"); }
 	catch (InvalidAccessException&) { }
 
 	f.read(b, 6);
 	assertTrue (5 == b.size());
 	assertTrue (20 == f.size());
 	assertTrue (0 == f.used());
-	try { (void) f[0]; fail ("must fail"); }
+	try { static_cast<void>(f[0]); fail ("must fail"); }
 	catch (InvalidAccessException&) { }
 
 	assertTrue (f.isEmpty());
@@ -1286,7 +1286,7 @@ void CoreTest::testNullable()
 
 	try
 	{
-		(void) n1.value();
+		static_cast<void>(n1.value());
 		fail("null value, must throw");
 	}
 	catch (Poco::NullValueException&)

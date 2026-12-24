@@ -28,6 +28,7 @@
 #include <vector>
 #include <deque>
 #include <list>
+#include <memory>
 #include <cstddef>
 
 
@@ -163,7 +164,7 @@ public:
 		/// Useful for dynamic_cast failure diagnostics.
 	{
 		std::string held;
-		if (_pHeldType) held = *_pHeldType;
+		if (_pHeldType != nullptr) held = *_pHeldType;
 		return held;
 	}
 
@@ -171,7 +172,7 @@ protected:
 	template<typename T>
 	void setHeldType()
 	{
-		_pHeldType.reset(new std::string(Poco::demangle<T>()));
+		_pHeldType = std::make_unique<std::string>(Poco::demangle<T>());
 	}
 
 private:

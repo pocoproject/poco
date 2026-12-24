@@ -157,7 +157,7 @@ void PollSetImpl::add(const Socket& socket, int mode)
 	if (err != 0)
 	{
 		// A partly applied change must not leave a filter that the set does not record.
-		(void) changeFilters(fd, pImpl, newMode, oldMode.value_or(0));
+		static_cast<void>(changeFilters(fd, pImpl, newMode, oldMode.value_or(0)));
 		if (oldMode.has_value()) _sockets.set(socket, *oldMode);
 		else _sockets.erase(pImpl);
 		SocketImpl::error(err);
@@ -186,7 +186,7 @@ void PollSetImpl::update(const Socket& socket, int mode)
 		const int err = changeFilters(fd, pImpl, *oldMode, mode);
 		if (err != 0)
 		{
-			(void) changeFilters(fd, pImpl, mode, *oldMode);
+			static_cast<void>(changeFilters(fd, pImpl, mode, *oldMode));
 			SocketImpl::error(err);
 		}
 		else

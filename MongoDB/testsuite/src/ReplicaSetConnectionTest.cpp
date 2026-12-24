@@ -176,7 +176,7 @@ namespace
 				for (auto* server: _pointers)
 					server->setHosts(hosts);
 			}
-			if (setup)
+			if (setup != nullptr)
 				setup(_pointers);
 
 			_replicaSet = std::make_unique<ReplicaSet>(makeConfig(_pointers));
@@ -309,7 +309,7 @@ namespace
 		/// saslStart answers with serverFirstMessage as the first SCRAM message of the server.
 	{
 		Document::Ptr reply = new Document();
-		reply->add("conversationId"s, Poco::Int32(1));
+		reply->add("conversationId"s, static_cast<Poco::Int32>(1));
 		reply->add("done"s, false);
 		reply->add<Binary::Ptr>("payload"s, new Binary(serverFirstMessage));
 		reply->add("ok"s, 1.0);
@@ -318,7 +318,8 @@ namespace
 
 	void writeHeader(Poco::BinaryWriter& writer, Poco::Int32 messageLength)
 	{
-		writer << messageLength << Poco::Int32(0) << Poco::Int32(0) << static_cast<Poco::Int32>(Poco::MongoDB::MessageHeader::OP_MSG);
+		writer << messageLength << static_cast<Poco::Int32>(0) << static_cast<Poco::Int32>(0)
+			<< static_cast<Poco::Int32>(Poco::MongoDB::MessageHeader::OP_MSG);
 	}
 
 	[[nodiscard]] std::string bytesOf(const Poco::BSON::Writer& writer)
@@ -379,7 +380,8 @@ namespace
 	{
 		std::ostringstream array;
 		Poco::BinaryWriter arrayWriter(array, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
-		arrayWriter << Poco::Int32(14) << '\x02' << '0' << '\0' << Poco::Int32(100) << 'x' << '\0' << '\0';
+		arrayWriter << static_cast<Poco::Int32>(14) << '\x02' << '0' << '\0'
+			<< static_cast<Poco::Int32>(100) << 'x' << '\0' << '\0';
 		arrayWriter.flush();
 
 		Poco::BSON::Writer writer;
@@ -435,7 +437,7 @@ namespace
 	{
 		Document elements;
 		elements.addNewDocument("lsid"s).add("id"s, Binary::Ptr(new Binary(Poco::UUID("550e8400-e29b-41d4-a716-446655440000"s))));
-		elements.add("txnNumber"s, Poco::Int64(7));
+		elements.add("txnNumber"s, static_cast<Poco::Int64>(7));
 		elements.add("autocommit"s, false);
 		elements.add("startTransaction"s, true);
 		elements.addNewDocument("readConcern"s).add("level"s, "snapshot"s);
@@ -850,7 +852,7 @@ void ReplicaSetConnectionTest::testGetMoreNotResentAfterNoReply()
 	assertEqual(2, fx.server().commandCount("hello"s));
 
 	cursor.kill(fx.connection());
-	assertEqual(Poco::Int64(0), cursor.cursorID());
+	assertEqual(static_cast<Poco::Int64>(0), cursor.cursorID());
 }
 
 
@@ -871,7 +873,7 @@ void ReplicaSetConnectionTest::testGetMoreNotResentAfterNotPrimary()
 	assertEqual(2, fx.server().commandCount("hello"s));
 
 	cursor.kill(fx.connection());
-	assertEqual(Poco::Int64(0), cursor.cursorID());
+	assertEqual(static_cast<Poco::Int64>(0), cursor.cursorID());
 }
 
 
@@ -890,7 +892,7 @@ void ReplicaSetConnectionTest::testKillCursorsNotResent()
 
 	assertEqual(1, fx.server().commandCount("killCursors"s));
 	assertEqual(2, fx.server().commandCount("hello"s));
-	assertEqual(Poco::Int64(0), cursor.cursorID());
+	assertEqual(static_cast<Poco::Int64>(0), cursor.cursorID());
 
 	// The cursor is already released, so a second kill() must be a no-op.
 	cursor.kill(fx.connection());
@@ -918,7 +920,7 @@ void ReplicaSetConnectionTest::testKillAcceptsCursorNotFound()
 	assertTrue(cursor.next(fx.connection()).responseOk());
 	cursor.kill(fx.connection());
 
-	assertEqual(Poco::Int64(0), cursor.cursorID());
+	assertEqual(static_cast<Poco::Int64>(0), cursor.cursorID());
 }
 
 
@@ -942,7 +944,7 @@ void ReplicaSetConnectionTest::testKillWithUnconfirmedReplyReleasesCursor()
 		"kill() must report an unconfirmed reply"s);
 
 	assertEqual(1, fx.server().commandCount("killCursors"s));
-	assertEqual(Poco::Int64(0), cursor.cursorID());
+	assertEqual(static_cast<Poco::Int64>(0), cursor.cursorID());
 }
 
 
@@ -1046,7 +1048,7 @@ void ReplicaSetConnectionTest::testUnsupportedElementTypeNotResent()
 	// Body { x: undefined }: BSON type 0x06 is not implemented by Document::readValue.
 	std::ostringstream body;
 	Poco::BinaryWriter writer(body, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
-	writer << Poco::Int32(8) << '\x06' << 'x' << '\0' << '\0';
+	writer << static_cast<Poco::Int32>(8) << '\x06' << 'x' << '\0' << '\0';
 	writer.flush();
 
 	Fixture fx;
@@ -1079,7 +1081,7 @@ void ReplicaSetConnectionTest::testKillCursorsNotResentAfterNotPrimary()
 	assertEqual(1, fx.server().commandCount("killCursors"s));
 	assertEqual(2, fx.server().commandCount("hello"s));
 
-	assertEqual(Poco::Int64(0), cursor.cursorID());
+	assertEqual(static_cast<Poco::Int64>(0), cursor.cursorID());
 }
 
 
@@ -1376,7 +1378,7 @@ void ReplicaSetConnectionTest::testGetMoreCursorNotFoundReturned()
 
 	// CursorNotFound is not a listed error, so next() returns the reply instead of throwing.
 	assertFalse(cursor.next(fx.connection()).responseOk());
-	assertEqual(Poco::Int64(0), cursor.cursorID());
+	assertEqual(static_cast<Poco::Int64>(0), cursor.cursorID());
 	// The error reply is the last batch: the next call sends nothing and ends the cursor.
 	assertTrue(cursor.isActive());
 	assertFalse(cursor.next(fx.connection()).responseOk());
@@ -1456,7 +1458,7 @@ void ReplicaSetConnectionTest::testCursorRunsNewQueryAfterLastBatch()
 	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
 	assertTrue(cursor.next(fx.connection()).responseOk());
 	assertTrue(cursor.next(fx.connection()).responseOk());
-	assertEqual(Poco::Int64(0), cursor.cursorID());
+	assertEqual(static_cast<Poco::Int64>(0), cursor.cursorID());
 
 	// The command is set before the call of next() that would end the cursor: after the last
 	// getMore, then after a single batch.
@@ -1563,7 +1565,7 @@ void ReplicaSetConnectionTest::testKillWithForeignIdReleasesCursor()
 	// A reply that confirms another cursor does not confirm this one.
 	expectThrows<Poco::ProtocolException>([&]() { cursor.kill(fx.connection()); },
 		"kill() must report a reply that names another cursor"s);
-	assertEqual(Poco::Int64(0), cursor.cursorID());
+	assertEqual(static_cast<Poco::Int64>(0), cursor.cursorID());
 	assertEqual(1, fx.server().commandCount("killCursors"s));
 }
 
@@ -1597,7 +1599,7 @@ void ReplicaSetConnectionTest::testSocketTimeoutFallsBackToConfig()
 	// turns that into an exception, so the test fails instead of hanging.
 	std::thread watchdog([&]()
 	{
-		std::unique_lock<std::mutex> lock(mutex);
+		std::unique_lock lock(mutex);
 		if (!finished.wait_for(lock, std::chrono::seconds(4), [&done]() { return done; }))
 		{
 			watchdogFired = true;
@@ -1618,13 +1620,13 @@ void ReplicaSetConnectionTest::testSocketTimeoutFallsBackToConfig()
 	}
 
 	{
-		std::lock_guard<std::mutex> lock(mutex);
+		std::scoped_lock lock(mutex);
 		done = true;
 	}
 	finished.notify_one();
 	watchdog.join();
 
-	if (failure)
+	if (failure != nullptr)
 		std::rethrow_exception(failure);
 	// The configured socket timeout ended the first attempt, not the watchdog.
 	assertFalse(watchdogFired);
@@ -1842,7 +1844,7 @@ void ReplicaSetConnectionTest::testTruncatedReplyNotResent()
 	std::ostringstream raw;
 	Poco::BinaryWriter writer(raw, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
 	writeHeader(writer, 100);
-	writer << Poco::UInt32(0) << '\0';
+	writer << static_cast<Poco::UInt32>(0) << '\0';
 	writer.flush();
 
 	Fixture fx;
@@ -1862,7 +1864,7 @@ void ReplicaSetConnectionTest::testMalformedSectionNotResent()
 	// The body states 100 bytes in a section of 5.
 	std::ostringstream body;
 	Poco::BinaryWriter writer(body, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
-	writer << Poco::Int32(100) << '\0';
+	writer << static_cast<Poco::Int32>(100) << '\0';
 	writer.flush();
 
 	Fixture fx;
@@ -1963,7 +1965,7 @@ void ReplicaSetConnectionTest::testCursorNewQueryDropsRepeatedElements()
 	cursor.query().appendBody(view(serialize(elements)));
 	assertTrue(cursor.next(fx.connection()).responseOk());
 	assertTrue(cursor.next(fx.connection()).responseOk());
-	assertEqual(Poco::Int64(0), cursor.cursorID());
+	assertEqual(static_cast<Poco::Int64>(0), cursor.cursorID());
 
 	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
 	assertTrue(cursor.next(fx.connection()).responseOk());
@@ -2000,13 +2002,13 @@ void ReplicaSetConnectionTest::testCursorUsesNamespaceOfReply()
 	assertEqual("other"s, sentCollection("getMore"s, "collection"s));
 	// The reply before this one had no namespace.
 	assertEqual("other"s, sentCollection("getMore"s, "collection"s));
-	assertEqual(Poco::Int64(0), cursor.cursorID());
+	assertEqual(static_cast<Poco::Int64>(0), cursor.cursorID());
 
 	// A new query after the last batch.
 	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
 	assertEqual("c"s, sentCollection("find"s, "find"s));
 	assertEqual("c"s, sentCollection("getMore"s, "collection"s));
-	assertEqual(Poco::Int64(0), cursor.cursorID());
+	assertEqual(static_cast<Poco::Int64>(0), cursor.cursorID());
 
 	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
 	assertEqual("c"s, sentCollection("find"s, "find"s));
@@ -2017,7 +2019,7 @@ void ReplicaSetConnectionTest::testCursorUsesNamespaceOfReply()
 	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
 	assertEqual("c"s, sentCollection("find"s, "find"s));
 	assertEqual("c"s, sentCollection("getMore"s, "collection"s));
-	assertEqual(Poco::Int64(0), cursor.cursorID());
+	assertEqual(static_cast<Poco::Int64>(0), cursor.cursorID());
 	assertEqual("c"s, cursor.query().collectionName());
 }
 
@@ -2067,7 +2069,7 @@ void ReplicaSetConnectionTest::testKillWithMalformedReplyReleasesCursor()
 		expectThrows<Poco::DataFormatException>([&]() { cursor.kill(fx.connection()); },
 			"kill() must report a malformed element in "s + name);
 		assertFalse(cursor.isActive());
-		assertEqual(Poco::Int64(0), cursor.cursorID());
+		assertEqual(static_cast<Poco::Int64>(0), cursor.cursorID());
 	}
 	assertEqual(2, fx.server().commandCount("killCursors"s));
 }
@@ -2138,10 +2140,10 @@ void ReplicaSetConnectionTest::testOtherRequestsCarryReadPreference()
 	assertEqual("$readPreference"s, names.back());
 
 	Document::Ptr count = new Document();
-	count->add("n"s, Poco::Int32(3));
+	count->add("n"s, static_cast<Poco::Int32>(3));
 	scriptReply(fx.server(), "aggregate"s, MongoDBTestServer::cursorReply("db.c"s, 0, { count }));
 	Connection::Ptr connection = fx.replicaSet().getConnection(ReadPreference(ReadPreference::Secondary));
-	assertEqual(Poco::Int64(3), Database("db"s).count(*connection, "c"s));
+	assertEqual(static_cast<Poco::Int64>(3), Database("db"s).count(*connection, "c"s));
 	assertEqual(2, fx.server().commandCount("aggregate"s));
 	aggregate = fx.server().lastRequest("aggregate"s);
 	assertEqual("$readPreference"s, lastElement(aggregate));
@@ -2409,7 +2411,7 @@ void ReplicaSetConnectionTest::testCustomSocketFactoryMonitoringTimeout()
 	// Closing stalled sockets bounds the test if destruction cannot join the monitor.
 	std::thread watchdog([&]()
 	{
-		std::unique_lock<std::mutex> lock(mutex);
+		std::unique_lock lock(mutex);
 		if (!finished.wait_for(lock, std::chrono::seconds(3), [&done]() { return done; }))
 		{
 			watchdogFired = true;
@@ -2418,7 +2420,7 @@ void ReplicaSetConnectionTest::testCustomSocketFactoryMonitoringTimeout()
 	});
 	replicaSet.reset();
 	{
-		std::lock_guard<std::mutex> lock(mutex);
+		std::scoped_lock lock(mutex);
 		done = true;
 	}
 	finished.notify_one();

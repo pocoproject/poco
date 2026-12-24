@@ -1732,9 +1732,9 @@ void PathTest::testListRoots()
 	std::vector<std::string> devs;
 	Path::listRoots(devs);
 	assertTrue (devs.size() > 0);
-	for (std::vector<std::string>::iterator it = devs.begin(); it != devs.end(); ++it)
+	for (const auto& dev: devs)
 	{
-		std::cout << *it << std::endl;
+		std::cout << dev << std::endl;
 	}
 }
 

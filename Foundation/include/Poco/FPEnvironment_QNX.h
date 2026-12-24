@@ -88,7 +88,7 @@ inline bool FPEnvironmentImpl::isInfiniteImpl(double value)
 inline bool FPEnvironmentImpl::isInfiniteImpl(long double value)
 {
 	using namespace std;
-	return isinf((double) value) != 0;
+	return isinf(static_cast<double>(value)) != 0;
 }
 
 
@@ -109,7 +109,7 @@ inline bool FPEnvironmentImpl::isNaNImpl(double value)
 inline bool FPEnvironmentImpl::isNaNImpl(long double value)
 {
 	using namespace std;
-	return isnan((double) value) != 0;
+	return isnan(static_cast<double>(value)) != 0;
 }
 
 

@@ -75,13 +75,13 @@ bool FPEnvironmentImpl::isNaNImpl(double value)
 
 bool FPEnvironmentImpl::isNaNImpl(long double value)
 {
-	return isnan((double) value) != 0;
+	return isnan(static_cast<double>(value)) != 0;
 }
 
 
 float FPEnvironmentImpl::copySignImpl(float target, float source)
 {
-	return (float) copysign(target, source);
+	return static_cast<float>(copysign(target, source));
 }
 
 
@@ -124,7 +124,7 @@ void FPEnvironmentImpl::setRoundingModeImpl(RoundingModeImpl mode)
 
 FPEnvironmentImpl::RoundingModeImpl FPEnvironmentImpl::getRoundingModeImpl()
 {
-	return (FPEnvironmentImpl::RoundingModeImpl) fpgetround();
+	return static_cast<FPEnvironmentImpl::RoundingModeImpl>(fpgetround());
 }
 
 

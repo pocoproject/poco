@@ -46,7 +46,7 @@ void Attr::setValue(const XMLString& value)
 	XMLString oldValue = _value;
 	_value     = value;
 	_specified = true;
-	if (_pParent && !_pOwner->eventsSuspended())
+	if (_pParent != nullptr && !_pOwner->eventsSuspended())
 		_pParent->dispatchAttrModified(this, MutationEvent::MODIFICATION, oldValue, value);
 }
 
@@ -59,10 +59,10 @@ Node* Attr::parentNode() const
 
 Node* Attr::previousSibling() const
 {
-	if (_pParent)
+	if (_pParent != nullptr)
 	{
 		Attr* pSibling = static_cast<Element*>(_pParent)->_pFirstAttr;
-		while (pSibling)
+		while (pSibling != nullptr)
 		{
 		    if (pSibling->_pNext == const_cast<Attr*>(this)) return pSibling;
 		    pSibling = static_cast<Attr*>(pSibling->_pNext);

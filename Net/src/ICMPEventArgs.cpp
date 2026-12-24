@@ -166,7 +166,7 @@ float ICMPEventArgs::percent() const
 {
 	if (0 == _rtt.size()) return 0;
 
-	return ((float) received() / (float) _rtt.size()) * (float) 100.0;
+	return (static_cast<float>(received()) / static_cast<float>(_rtt.size())) * static_cast<float>(100.0);
 }
 
 

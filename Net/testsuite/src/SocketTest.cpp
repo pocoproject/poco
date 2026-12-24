@@ -456,7 +456,7 @@ namespace
 			socket.impl()->abortConnection();
 			ended = caller.tryJoin(10);
 		}
-		if (!ended && release) release();
+		if (!ended && release != nullptr) release();
 		caller.join();
 		return ended;
 	}
@@ -870,28 +870,28 @@ void SocketTest::testMovedFromSocketThrows()
 
 	try
 	{
-		(void) s.impl(); // NOLINT(bugprone-use-after-move)
+		static_cast<void>(s.impl()); // NOLINT(bugprone-use-after-move)
 		fail("must throw");
 	}
 	catch (InvalidSocketException& exc)
 	{
 		assertMessageEqual ("the socket has no SocketImpl", exc.message());
 	}
-	assertTrue (throwsInvalidSocket([&]() { (void) s.type(); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.isStream(); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.isDatagram(); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.isRaw(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.type()); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.isStream()); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.isDatagram()); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.isRaw()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.poll(Timespan(0, 0), Socket::SELECT_READ); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.available(); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getError(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.available()); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getError()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setSendBufferSize(1024); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getSendBufferSize(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getSendBufferSize()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setReceiveBufferSize(1024); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getReceiveBufferSize(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getReceiveBufferSize()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setSendTimeout(Timespan(1, 0)); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getSendTimeout(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getSendTimeout()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setReceiveTimeout(Timespan(1, 0)); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getReceiveTimeout(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getReceiveTimeout()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setOption(SOL_SOCKET, SO_KEEPALIVE, 1); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setOption(SOL_SOCKET, SO_KEEPALIVE, 1u); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setOption(SOL_SOCKET, SO_KEEPALIVE, static_cast<unsigned char>(1)); }));
@@ -911,20 +911,20 @@ void SocketTest::testMovedFromSocketThrows()
 	assertTrue (throwsInvalidSocket([&]() { s.setLinger(true, 1); }));
 	assertTrue (throwsInvalidSocket([&]() { s.getLinger(on, intValue); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setNoDelay(true); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getNoDelay(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getNoDelay()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setKeepAlive(true); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getKeepAlive(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getKeepAlive()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setReuseAddress(true); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getReuseAddress(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getReuseAddress()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setReusePort(true); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getReusePort(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getReusePort()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setOOBInline(true); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getOOBInline(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getOOBInline()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setBlocking(false); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getBlocking(); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.address(); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.peerAddress(); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.secure(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getBlocking()); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.address()); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.peerAddress()); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.secure()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.init(AF_INET); }));
 
 	s.close();
@@ -941,7 +941,7 @@ void SocketTest::testMovedFromSocketThrows()
 	StreamSocket dsPeer = server.acceptConnection();
 	const Socket dsDestination(std::move(ds));
 	assertTrue (dsDestination.peerAddress() == dsPeer.address());
-	assertTrue (throwsInvalidSocket([&]() { (void) ds.sockfd(); })); // NOLINT(bugprone-use-after-move)
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(ds.sockfd()); })); // NOLINT(bugprone-use-after-move)
 
 	StreamSocket a(server.address());
 	StreamSocket aPeer = server.acceptConnection();
@@ -2045,12 +2045,12 @@ void SocketTest::testUseFd()
 	struct addrinfo* addr_result;
 	getaddrinfo(nullptr, "0", &addr_hint, &addr_result);
 	poco_socket_t listenfd = socket(addr_result->ai_family, addr_result->ai_socktype, addr_result->ai_protocol);
-	bind(listenfd, addr_result->ai_addr, (int)addr_result->ai_addrlen);
+	bind(listenfd, addr_result->ai_addr, static_cast<int>(addr_result->ai_addrlen));
 	freeaddrinfo(addr_result);
 	listen(listenfd, SOMAXCONN);
 	SOCKADDR_IN serv_addr;
 	int addr_len = sizeof(serv_addr);
-	getsockname(listenfd, (SOCKADDR*)&serv_addr, &addr_len);
+	getsockname(listenfd, reinterpret_cast<SOCKADDR*>(&serv_addr), &addr_len);
 	auto server_port = ntohs(serv_addr.sin_port);
 #elif defined(POCO_OS_FAMILY_UNIX)
 	poco_socket_t listenfd = socket(AF_INET, SOCK_STREAM, 0);
@@ -2058,10 +2058,10 @@ void SocketTest::testUseFd()
 	serv_addr.sin_family = AF_INET;
 	serv_addr.sin_addr.s_addr = htonl(INADDR_ANY);
 	serv_addr.sin_port = htons(0);
-	bind(listenfd, (struct sockaddr*)&serv_addr, sizeof(serv_addr));
+	bind(listenfd, reinterpret_cast<struct sockaddr*>(&serv_addr), sizeof(serv_addr));
 	listen(listenfd, 1);
 	socklen_t len = sizeof(serv_addr);
-	getsockname(listenfd, (struct sockaddr*)&serv_addr, &len);
+	getsockname(listenfd, reinterpret_cast<struct sockaddr*>(&serv_addr), &len);
 	auto server_port = ntohs(serv_addr.sin_port);
 #else
 	std::cout << "[USE FD TEST DISABLED]";
@@ -2597,7 +2597,7 @@ void SocketTest::testSelectNegativeTimeoutBelowOneMillisecond()
 void SocketTest::testSelectTimeoutBeyondIntMilliseconds()
 {
 	// 2^32 milliseconds, which is 0 when it is converted to int without a limit
-	static constexpr Timespan::TimeDiff TIMEOUT = (Timespan::TimeDiff(1) << 32) * Timespan::MILLISECONDS;
+	static constexpr Timespan::TimeDiff TIMEOUT = (static_cast<Timespan::TimeDiff>(1) << 32) * Timespan::MILLISECONDS;
 	static constexpr long SEND_AFTER_MS = 200;
 	static constexpr long MIN_ELAPSED_MS = 150;
 

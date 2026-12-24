@@ -39,7 +39,7 @@ Node* ChildNodesList::item(unsigned long index) const
 {
 	unsigned long n = 0;
 	Node* pCur = _pParent->firstChild();
-	while (pCur && n++ < index)
+	while (pCur != nullptr && n++ < index)
 	{
 		pCur = pCur->nextSibling();
 	}
@@ -51,7 +51,7 @@ unsigned long ChildNodesList::length() const
 {
 	unsigned long n = 0;
 	Node* pCur = _pParent->firstChild();
-	while (pCur)
+	while (pCur != nullptr)
 	{
 		++n;
 		pCur = pCur->nextSibling();

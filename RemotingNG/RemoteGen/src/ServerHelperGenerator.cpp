@@ -40,7 +40,7 @@ ServerHelperGenerator::~ServerHelperGenerator() = default;
 
 std::string ServerHelperGenerator::generateClassName(const Poco::CppParser::Struct* pStruct)
 {
-	poco_assert_dbg (pStruct);
+	poco_assert_dbg (pStruct != nullptr);
 	std::string newClassName(pStruct->name());
 	newClassName.append("ServerHelper");
 	return newClassName;
@@ -287,7 +287,7 @@ void ServerHelperGenerator::destructorCodeGen(const Poco::CppParser::Function* /
 
 void ServerHelperGenerator::registerSkeletonCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	ServerHelperGenerator* pGen = dynamic_cast<ServerHelperGenerator*>(pAGen);
 	poco_check_ptr (pGen);
@@ -304,7 +304,7 @@ void ServerHelperGenerator::registerSkeletonCodeGen(const Poco::CppParser::Funct
 
 void ServerHelperGenerator::unregisterSkeletonCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	ServerHelperGenerator* pGen = dynamic_cast<ServerHelperGenerator*>(pAGen);
 	poco_check_ptr (pGen);
@@ -325,7 +325,7 @@ void ServerHelperGenerator::registerRemoteObjectCodeGen(const Poco::CppParser::F
 
 void ServerHelperGenerator::registerObjectCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* pStruct, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	ServerHelperGenerator* pGen = dynamic_cast<ServerHelperGenerator*>(pAGen);
 	poco_check_ptr (pGen);
@@ -338,7 +338,7 @@ void ServerHelperGenerator::registerObjectCodeGen(const Poco::CppParser::Functio
 
 void ServerHelperGenerator::registerObjectImplCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	ServerHelperGenerator* pGen = dynamic_cast<ServerHelperGenerator*>(pAGen);
 	poco_check_ptr (pGen);
@@ -354,7 +354,7 @@ void ServerHelperGenerator::instanceCodeGen(const Poco::CppParser::Function* /*p
 
 void ServerHelperGenerator::unregisterObjectCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* pStruct, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	ServerHelperGenerator* pGen = dynamic_cast<ServerHelperGenerator*>(pAGen);
 	poco_check_ptr (pGen);
@@ -371,7 +371,7 @@ void ServerHelperGenerator::unregisterObjectImplCodeGen(const Poco::CppParser::F
 
 void ServerHelperGenerator::createRemoteObjectCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* pStruct, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	ServerHelperGenerator* pGen = dynamic_cast<ServerHelperGenerator*>(pAGen);
 	poco_check_ptr (pGen);
@@ -381,7 +381,7 @@ void ServerHelperGenerator::createRemoteObjectCodeGen(const Poco::CppParser::Fun
 
 void ServerHelperGenerator::createRemoteObjectImplCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	ServerHelperGenerator* pGen = dynamic_cast<ServerHelperGenerator*>(pAGen);
 	poco_check_ptr (pGen);
@@ -418,7 +418,7 @@ void ServerHelperGenerator::createRemoteObjectImplCodeGen(const Poco::CppParser:
 
 void ServerHelperGenerator::shutdownCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* pStruct, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	ServerHelperGenerator* pGen = dynamic_cast<ServerHelperGenerator*>(pAGen);
 	poco_check_ptr (pGen);
@@ -429,7 +429,7 @@ void ServerHelperGenerator::shutdownCodeGen(const Poco::CppParser::Function* /*p
 
 void ServerHelperGenerator::enableEventsCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* pStruct, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	ServerHelperGenerator* pGen = dynamic_cast<ServerHelperGenerator*>(pAGen);
 	poco_check_ptr (pGen);
@@ -439,7 +439,7 @@ void ServerHelperGenerator::enableEventsCodeGen(const Poco::CppParser::Function*
 
 void ServerHelperGenerator::enableEventsImplCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	ServerHelperGenerator* pGen = dynamic_cast<ServerHelperGenerator*>(pAGen);
 	poco_check_ptr (pGen);

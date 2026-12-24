@@ -201,7 +201,7 @@ private:
 
 inline bool RowFilter::has(Ptr pFilter) const
 {
-	return _filterMap.find(pFilter) != _filterMap.end();
+	return _filterMap.contains(pFilter);
 }
 
 
@@ -213,7 +213,7 @@ inline bool RowFilter::isEmpty() const
 
 inline bool RowFilter::exists(const std::string& name) const
 {
-	return _comparisonMap.find(name) != _comparisonMap.end();
+	return _comparisonMap.contains(name);
 }
 
 

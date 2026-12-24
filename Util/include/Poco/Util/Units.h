@@ -33,6 +33,7 @@
 
 #include "Poco/Util/Util.h"
 #include <cmath>
+#include <numbers>
 
 
 namespace Poco::Util::Units {
@@ -1261,7 +1262,7 @@ namespace Constants
 	inline const Value<double, Compose<Units::W, Compose< Power<Units::m, -1>, Power<Units::K, -4> > > > rho (5.6704e-8);
 
 	// Other constants:
-	inline const Value<double, Units::rad> pi (3.141592653589793);
+	inline const Value<double, Units::rad> pi (std::numbers::pi);
 	inline const Value<double, Units::m> lightyear (9.4605284e15);
 	inline const Value<double, Units::km> AU(149597871);
 	inline const Value<double, Compose<Units::m, Power<Units::s, -2> > > g (9.80665);

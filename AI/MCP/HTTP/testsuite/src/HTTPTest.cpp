@@ -157,7 +157,7 @@ namespace
 		/// on a plain one.
 	{
 		const std::string prefix("=?base64?");
-		if (received.compare(0, prefix.size(), prefix) != 0 || received.size() < prefix.size() + 2 || received.compare(received.size() - 2, 2, "?=") != 0)
+		if (!received.starts_with(prefix) || received.size() < prefix.size() + 2 || !received.ends_with("?="))
 		{
 			return "(not encoded) " + received;
 		}
@@ -299,7 +299,7 @@ namespace
 	{
 		Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
 		socket.sendBytes(answer.data(), static_cast<int>(answer.size()));
-		(void) socket.poll(Poco::Timespan(1, 0), Poco::Net::Socket::SELECT_READ);
+		socket.poll(Poco::Timespan(1, 0), Poco::Net::Socket::SELECT_READ);
 		socket.close();
 	}
 
@@ -391,7 +391,7 @@ namespace
 		pArgs->set("message", std::string(size, 'x'));
 		try
 		{
-			(void) client.callTool("echo", pArgs);
+			static_cast<void>(client.callTool("echo", pArgs));
 		}
 		catch (const Poco::Net::HTTPException& exc)
 		{
@@ -503,7 +503,7 @@ namespace
 		pArgs->set("message", std::string(size, 'x'));
 		try
 		{
-			(void) client.callTool("echo", pArgs);
+			static_cast<void>(client.callTool("echo", pArgs));
 		}
 		catch (const Poco::TimeoutException& exc)
 		{
@@ -599,7 +599,7 @@ namespace
 	std::ostream& TunnelSession::sendRequest(Poco::Net::HTTPRequest& request)
 	{
 		std::ostream& stream = Poco::Net::HTTPClientSession::sendRequest(request);
-		if (++_requests == 2) (void) socket().shutdownSend();
+		if (++_requests == 2) socket().shutdownSend();
 		return stream;
 	}
 
@@ -839,7 +839,7 @@ void HTTPTest::testStandardHeaders()
 	host.start();
 	HTTPClient client{Poco::URI(host.url())};
 
-	(void) client.listTools();
+	static_cast<void>(client.listTools());
 	Poco::Net::NameValueCollection headers = host.lastHeaders();
 	assertEqual(std::string(Poco::AI::MCP::PROTOCOL_VERSION), headers.get("MCP-Protocol-Version"));
 	assertEqual(std::string("tools/list"), headers.get("Mcp-Method"));
@@ -848,7 +848,7 @@ void HTTPTest::testStandardHeaders()
 	assertTrue(headers.get("Accept").find("application/json") != std::string::npos);
 	assertTrue(headers.get("Accept").find("text/event-stream") != std::string::npos);
 
-	(void) client.callTool("echo", args("{\"message\":\"x\"}"));
+	static_cast<void>(client.callTool("echo", args("{\"message\":\"x\"}")));
 	headers = host.lastHeaders();
 	assertEqual(std::string("tools/call"), headers.get("Mcp-Method"));
 	assertEqual(std::string("echo"), headers.get("Mcp-Name"));
@@ -872,7 +872,7 @@ void HTTPTest::testParamHeaders()
 	HTTPClient client{Poco::URI(host.url())};
 	assertEqual(2u, static_cast<unsigned>(client.listTools().size()));
 
-	(void) client.callTool("route", args("{\"region\":\"us-west1\",\"count\":42,\"verbose\":true,\"note\":null,\"nested\":{\"zone\":\"b\"}}"));
+	static_cast<void>(client.callTool("route", args("{\"region\":\"us-west1\",\"count\":42,\"verbose\":true,\"note\":null,\"nested\":{\"zone\":\"b\"}}")));
 	Poco::Net::NameValueCollection headers = host.lastHeaders();
 	assertEqual(std::string("us-west1"), headers.get("Mcp-Param-Region"));
 	assertEqual(std::string("42"), headers.get("Mcp-Param-Count"));
@@ -885,8 +885,8 @@ void HTTPTest::testParamHeaders()
 	// The longest name an annotation can have is one that a server reads.
 	const std::string longest(Tool::MAX_ANNOTATION_NAME, 'N');
 	registerTool(server, "longest", "{\"type\":\"object\",\"properties\":{\"region\":{\"type\":\"string\",\"x-mcp-header\":\"" + longest + "\"}}}");
-	assertEqual(std::size_t(3), client.listTools().size());
-	(void) client.callTool("longest", args("{\"region\":\"us-west1\"}"));
+	assertEqual(static_cast<std::size_t>(3), client.listTools().size());
+	static_cast<void>(client.callTool("longest", args("{\"region\":\"us-west1\"}")));
 	assertEqual(std::string("us-west1"), host.lastHeaders().get("Mcp-Param-" + longest));
 }
 
@@ -899,7 +899,7 @@ void HTTPTest::testUnsafeValuesEncoded()
 	TestHTTPHost host(server);
 	host.start();
 	HTTPClient client{Poco::URI(host.url())};
-	(void) client.listTools();
+	static_cast<void>(client.listTools());
 
 	// A name that is not ASCII travels in the base64 form; the host checks it against the body.
 	assertEqual(std::string("ok"), firstText(client.callTool("m\xC3\xA9t\xC3\xA9o", args("{\"message\":\"ok\",\"text\":\" padded \"}"))));
@@ -907,10 +907,10 @@ void HTTPTest::testUnsafeValuesEncoded()
 	assertEqual(std::string("m\xC3\xA9t\xC3\xA9o"), decoded(headers.get("Mcp-Name")));
 	assertEqual(std::string(" padded "), decoded(headers.get("Mcp-Param-Text")));
 
-	(void) client.callTool("m\xC3\xA9t\xC3\xA9o", args("{\"text\":\"line1\\nline2\"}"));
+	static_cast<void>(client.callTool("m\xC3\xA9t\xC3\xA9o", args("{\"text\":\"line1\\nline2\"}")));
 	assertEqual(std::string("line1\nline2"), decoded(host.lastHeaders().get("Mcp-Param-Text")));
 
-	(void) client.callTool("m\xC3\xA9t\xC3\xA9o", args("{\"text\":\"=?base64?literal?=\"}"));
+	static_cast<void>(client.callTool("m\xC3\xA9t\xC3\xA9o", args("{\"text\":\"=?base64?literal?=\"}")));
 	assertEqual(std::string("=?base64?literal?="), decoded(host.lastHeaders().get("Mcp-Param-Text")));
 
 	// A value that is not well-formed UTF-8 is repaired in the header as in the
@@ -922,10 +922,10 @@ void HTTPTest::testUnsafeValuesEncoded()
 
 	// The shortest value that starts and ends like the base64 form, where the
 	// two overlap, is encoded too.
-	(void) client.callTool("m\xC3\xA9t\xC3\xA9o", args("{\"text\":\"=?base64?=\"}"));
+	static_cast<void>(client.callTool("m\xC3\xA9t\xC3\xA9o", args("{\"text\":\"=?base64?=\"}")));
 	assertEqual(std::string("=?base64?="), decoded(host.lastHeaders().get("Mcp-Param-Text")));
 
-	(void) client.callTool("m\xC3\xA9t\xC3\xA9o", args("{\"text\":\"plain value\"}"));
+	static_cast<void>(client.callTool("m\xC3\xA9t\xC3\xA9o", args("{\"text\":\"plain value\"}")));
 	assertEqual(std::string("plain value"), host.lastHeaders().get("Mcp-Param-Text"));
 
 	// "=?" anywhere, where an RFC 2047 encoded word would start, and a value
@@ -949,7 +949,7 @@ void HTTPTest::testUnsafeValuesEncoded()
 			return contents;
 		});
 	const std::vector<Poco::AI::MCP::ResourceContents> contents = client.readResource("db://t?filter=?x");
-	assertEqual(std::size_t(1), contents.size());
+	assertEqual(static_cast<std::size_t>(1), contents.size());
 	assertEqual(std::string("db://t?filter=?x"), decoded(host.lastHeaders().get("Mcp-Name")));
 }
 
@@ -965,7 +965,7 @@ void HTTPTest::testLongParamValues()
 	TestHTTPHost host(server);
 	host.start();
 	HTTPClient client{Poco::URI(host.url())};
-	(void) client.listTools();
+	static_cast<void>(client.listTools());
 	const auto search = [&client](const std::string& query)
 	{
 		Object::Ptr pArguments = args("{\"message\":\"found\"}");
@@ -989,7 +989,7 @@ void HTTPTest::testLongParamValues()
 	{
 		try
 		{
-			(void) search(query);
+			search(query);
 			fail("an argument that no header can carry must be refused");
 		}
 		catch (const MCPException& exc)
@@ -1037,7 +1037,7 @@ void HTTPTest::testErrorReplies()
 	// An unknown tool: a JSON-RPC error in a 200.
 	try
 	{
-		(void) client.callTool("missing");
+		static_cast<void>(client.callTool("missing"));
 		fail("an unknown tool must throw");
 	}
 	catch (const MCPException& exc)
@@ -1048,7 +1048,7 @@ void HTTPTest::testErrorReplies()
 	// An unknown method: a JSON-RPC error in a 404.
 	try
 	{
-		(void) client.call("subscriptions/listen");
+		static_cast<void>(client.call("subscriptions/listen"));
 		fail("an unknown method must throw");
 	}
 	catch (const MCPException& exc)
@@ -1071,7 +1071,7 @@ void HTTPTest::testHttpStatus()
 	HTTPClient client{Poco::URI(host.url())};
 	try
 	{
-		(void) client.listTools();
+		static_cast<void>(client.listTools());
 		fail("an HTML 502 must throw");
 	}
 	catch (const Poco::Net::HTTPException& exc)
@@ -1104,7 +1104,7 @@ void HTTPTest::testForbiddenWithErrorBody()
 		if (withOAuth) client.setOAuthClient(pOAuth);
 		try
 		{
-			(void) client.listTools();
+			static_cast<void>(client.listTools());
 			fail("a 403 must throw");
 		}
 		catch (const Poco::Net::HTTPException& exc)
@@ -1134,7 +1134,7 @@ void HTTPTest::testLocalHostWithoutProxy()
 			return pSession;
 		});
 	client.setTimeout(2s);
-	assertEqual(std::size_t(1), client.listTools().size());
+	assertEqual(static_cast<std::size_t>(1), client.listTools().size());
 	// A connection to the proxy would wait in its backlog.
 	assertFalse(proxy.poll(Poco::Timespan(0), Poco::Net::Socket::SELECT_READ));
 }
@@ -1167,7 +1167,7 @@ void HTTPTest::testCutEventStream()
 	HTTPClient client{Poco::URI(host.url())};
 	try
 	{
-		(void) client.listTools();
+		static_cast<void>(client.listTools());
 		fail("a stream without the reply must throw");
 	}
 	catch (const Poco::IOException& exc)
@@ -1194,7 +1194,7 @@ void HTTPTest::testBrokenEvent()
 	client.setTimeout(2s);
 	try
 	{
-		(void) client.callTool("echo", args("{\"message\":\"x\"}"));
+		static_cast<void>(client.callTool("echo", args("{\"message\":\"x\"}")));
 		fail("a message that cannot be parsed must throw");
 	}
 	catch (const Poco::ProtocolException& exc)
@@ -1221,7 +1221,7 @@ void HTTPTest::testBrokenEventOverTLS()
 		client.setTimeout(LONG_TIMEOUT);
 		try
 		{
-			(void) client.callTool("echo", args("{\"message\":\"x\"}"));
+			static_cast<void>(client.callTool("echo", args("{\"message\":\"x\"}")));
 			fail("a message that cannot be parsed must throw");
 		}
 		catch (const Poco::ProtocolException&)
@@ -1244,7 +1244,7 @@ void HTTPTest::testResponseLimit()
 	client.setMaxResponseSize(16384);
 	try
 	{
-		(void) client.listTools();
+		static_cast<void>(client.listTools());
 		fail("a reply beyond the limit must throw");
 	}
 	catch (const Poco::DataFormatException&)
@@ -1258,7 +1258,7 @@ void HTTPTest::testResponseLimit()
 	streamClient.setMaxResponseSize(16384);
 	try
 	{
-		(void) streamClient.listTools();
+		static_cast<void>(streamClient.listTools());
 		fail("an event beyond the limit must throw");
 	}
 	catch (const Poco::DataFormatException&)
@@ -1284,10 +1284,10 @@ void HTTPTest::testResponseValueLimit()
 		HTTPClient client{Poco::URI(host.url())};
 		assertEqual(Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES, client.getMaxResponseValues());
 		client.setMaxResponseValues(10);
-		assertEqual(std::size_t(10), client.getMaxResponseValues());
+		assertEqual(static_cast<std::size_t>(10), client.getMaxResponseValues());
 		try
 		{
-			(void) client.listTools();
+			static_cast<void>(client.listTools());
 			fail("a reply with more values than the limit must throw");
 		}
 		catch (const Poco::ProtocolException& exc)
@@ -1297,7 +1297,7 @@ void HTTPTest::testResponseValueLimit()
 		assertEqual(1, host.requests());
 
 		client.setMaxResponseValues(0);
-		assertEqual(std::size_t(1), client.listTools().size());
+		assertEqual(static_cast<std::size_t>(1), client.listTools().size());
 	}
 }
 
@@ -1313,7 +1313,7 @@ void HTTPTest::testEventAtResponseLimit()
 	host.setFault(TestHTTPHost::FAULT_ONE_LINE);
 	host.start();
 	HTTPClient sizer{Poco::URI(host.url())};
-	(void) sizer.listTools();
+	static_cast<void>(sizer.listTools());
 	const std::size_t size = host.replies().back().size();
 
 	HTTPClient exact{Poco::URI(host.url())};
@@ -1324,7 +1324,7 @@ void HTTPTest::testEventAtResponseLimit()
 	under.setMaxResponseSize(size - 1);
 	try
 	{
-		(void) under.listTools();
+		static_cast<void>(under.listTools());
 		fail("an event beyond the limit must throw");
 	}
 	catch (const Poco::DataFormatException&)
@@ -1347,7 +1347,7 @@ void HTTPTest::testTimeout()
 	client.setTimeout(SHORT_TIMEOUT);
 	try
 	{
-		(void) client.listTools();
+		static_cast<void>(client.listTools());
 		fail("a reply later than the timeout must throw");
 	}
 	catch (const Poco::TimeoutException&)
@@ -1382,7 +1382,7 @@ void HTTPTest::testLongestTimeout()
 	HTTPClient client{Poco::URI(host.url())};
 	client.setTimeout(std::chrono::milliseconds::max());
 	assertTrue(client.getTimeout() == std::chrono::milliseconds::max());
-	assertEqual(std::size_t(1), client.listTools().size());
+	assertEqual(static_cast<std::size_t>(1), client.listTools().size());
 
 	// With zero or less a request is late at once.
 	for (const std::chrono::milliseconds timeout: {0ms, -1ms, std::chrono::milliseconds::min()})
@@ -1390,7 +1390,7 @@ void HTTPTest::testLongestTimeout()
 		client.setTimeout(timeout);
 		try
 		{
-			(void) client.listTools();
+			static_cast<void>(client.listTools());
 			fail("a request without time must time out");
 		}
 		catch (const Poco::TimeoutException&)
@@ -1413,7 +1413,7 @@ void HTTPTest::testEventStreamDeadline()
 	client.setTimeout(500ms);
 	try
 	{
-		(void) client.listTools();
+		static_cast<void>(client.listTools());
 		fail("a stream without the reply must end at the deadline");
 	}
 	catch (const Poco::TimeoutException&)
@@ -1445,7 +1445,7 @@ void HTTPTest::testDeadlineOverTLS()
 		const Poco::Clock start;
 		try
 		{
-			(void) client.callTool("echo", args("{\"message\":\"x\"}"));
+			static_cast<void>(client.callTool("echo", args("{\"message\":\"x\"}")));
 		}
 		catch (const Poco::TimeoutException&)
 		{
@@ -1563,7 +1563,7 @@ void HTTPTest::testLostAnswerNotRepeated()
 	assertEqual(std::string("one"), firstText(client.callTool("echo", args("{\"message\":\"one\"}"))));
 	try
 	{
-		(void) client.callTool("echo", args("{\"message\":\"two\"}"));
+		static_cast<void>(client.callTool("echo", args("{\"message\":\"two\"}")));
 		fail("a tool call whose answer was lost must throw");
 	}
 	catch (const Poco::IOException&)
@@ -1612,7 +1612,7 @@ void HTTPTest::testEarlyUnauthorized()
 	// reset: it renews the token and sends the request again.
 	// Not on Windows: there a reset discards what has not been read.
 #if !defined(POCO_OS_FAMILY_WINDOWS)
-	for (const std::size_t size: {std::size_t(100000), std::size_t(1000000)})
+	for (const std::size_t size: {static_cast<std::size_t>(100000), static_cast<std::size_t>(1000000)})
 	{
 		for (const bool withLength: {true, false})
 		{
@@ -1718,7 +1718,7 @@ void HTTPTest::testRefusedOverTLS()
 		client.setTimeout(LONG_TIMEOUT);
 		try
 		{
-			(void) client.callTool("echo", args("{\"message\":\"x\"}"));
+			static_cast<void>(client.callTool("echo", args("{\"message\":\"x\"}")));
 			fail("a refused call must throw");
 		}
 		catch (const Poco::Net::HTTPException& exc)
@@ -1888,7 +1888,7 @@ void HTTPTest::testAnswersRefused()
 		HTTPClient client{Poco::URI(host.url())};
 		try
 		{
-			(void) client.callTool("echo", args("{\"message\":\"x\"}"));
+			static_cast<void>(client.callTool("echo", args("{\"message\":\"x\"}")));
 			fail("an answer that is not the reply must throw");
 		}
 		catch (const Poco::ProtocolException& exc)
@@ -1915,7 +1915,7 @@ void HTTPTest::testBodyBreaksOff()
 	HTTPClient client{Poco::URI(host.url())};
 	try
 	{
-		(void) client.callTool("echo", args("{\"message\":\"x\"}"));
+		static_cast<void>(client.callTool("echo", args("{\"message\":\"x\"}")));
 		fail("a body that breaks off must throw");
 	}
 	catch (const Poco::IOException& exc)
@@ -1957,7 +1957,7 @@ void HTTPTest::testCutErrorText()
 	HTTPClient acceptedClient(Poco::URI(host.url()), timingOut);
 	try
 	{
-		(void) acceptedClient.callTool("echo", args("{\"message\":\"x\"}"));
+		static_cast<void>(acceptedClient.callTool("echo", args("{\"message\":\"x\"}")));
 		fail("a 202 to a request must throw");
 	}
 	catch (const Poco::ProtocolException&)
@@ -2024,7 +2024,7 @@ void HTTPTest::testCutErrorReply()
 	assertTrue(refusalOf(client, 1).find("HTTP 400 Bad Request: " + cut) != std::string::npos);
 	try
 	{
-		(void) client.callTool("echo", args("{\"message\":\"x\"}"));
+		static_cast<void>(client.callTool("echo", args("{\"message\":\"x\"}")));
 		fail("an error must throw");
 	}
 	catch (const MCPException& exc)
@@ -2053,7 +2053,7 @@ void HTTPTest::testCutHeadOfRefusal()
 	client.setTimeout(300ms);
 	try
 	{
-		(void) client.callTool("echo", args("{\"message\":\"x\"}"));
+		static_cast<void>(client.callTool("echo", args("{\"message\":\"x\"}")));
 		fail("a head that does not come in time must throw");
 	}
 	catch (const Poco::TimeoutException&)
@@ -2078,7 +2078,7 @@ void HTTPTest::testRefusedUpload()
 		Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
 		const std::string answer("HTTP/1.1 413 Content Too Large\r\nContent-Length: 14\r\n\r\nAt most 100 KB");
 		socket.sendBytes(answer.data(), static_cast<int>(answer.size()));
-		(void) done.tryWait(MAX_WAIT_MILLISECONDS);
+		done.tryWait(MAX_WAIT_MILLISECONDS);
 		return true;
 	});
 	host.start();
@@ -2119,7 +2119,7 @@ void HTTPTest::testHeaderMismatch()
 	pParams->set("arguments", args("{\"region\":\"eu-west1\"}"));
 	try
 	{
-		(void) bare.call("tools/call", pParams);
+		static_cast<void>(bare.call("tools/call", pParams));
 		fail("a header mismatch must throw");
 	}
 	catch (const MCPException& exc)
@@ -2130,10 +2130,10 @@ void HTTPTest::testHeaderMismatch()
 	// An integer outside the safe range has no header: the client sends
 	// none, and the server refuses the call.
 	registerTool(server, "counted", "{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"integer\",\"x-mcp-header\":\"N\"}}}");
-	(void) client.listTools();
+	static_cast<void>(client.listTools());
 	try
 	{
-		(void) client.callTool("counted", args("{\"n\":9007199254740993}"));
+		static_cast<void>(client.callTool("counted", args("{\"n\":9007199254740993}")));
 		fail("an argument that no header can carry must be refused");
 	}
 	catch (const MCPException& exc)
@@ -2141,7 +2141,7 @@ void HTTPTest::testHeaderMismatch()
 		assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), exc.code());
 	}
 	assertTrue(!host.lastHeaders().has("Mcp-Param-N"));
-	(void) client.callTool("counted", args("{\"n\":9007199254740991}"));
+	static_cast<void>(client.callTool("counted", args("{\"n\":9007199254740991}")));
 	assertEqual(std::string("9007199254740991"), host.lastHeaders().get("Mcp-Param-N"));
 }
 
@@ -2164,7 +2164,7 @@ void HTTPTest::testReadsBoundedByTheTimeout()
 		const Poco::Timestamp start;
 		try
 		{
-			(void) client.listTools();
+			static_cast<void>(client.listTools());
 			fail("a reply that takes longer than the timeout must throw");
 		}
 		catch (const Poco::TimeoutException&)
@@ -2193,7 +2193,7 @@ void HTTPTest::testHeadBoundedByTheTimeout()
 		const Poco::Timestamp start;
 		try
 		{
-			(void) client.listTools();
+			static_cast<void>(client.listTools());
 			fail("an answer whose head takes longer than the timeout must throw");
 		}
 		catch (const Poco::TimeoutException&)
@@ -2218,7 +2218,7 @@ void HTTPTest::testStalledHeadBoundedByTheTimeout()
 	const Poco::Timestamp start;
 	try
 	{
-		(void) client.listTools();
+		static_cast<void>(client.listTools());
 		fail("an answer whose head takes longer than the timeout must throw");
 	}
 	catch (const Poco::TimeoutException&)
@@ -2250,7 +2250,7 @@ void HTTPTest::testFramingBoundedByTheTimeout()
 		const Poco::Clock start;
 		try
 		{
-			(void) client.listTools();
+			static_cast<void>(client.listTools());
 			fail("a reply that takes longer than the timeout must throw");
 		}
 		catch (const Poco::TimeoutException&)
@@ -2342,7 +2342,7 @@ void HTTPTest::testTunnelBoundedByTheTimeout()
 		const int count = host.requests();
 		if (count == 2) return false;
 		if (count < 4) answerInPart(request, "HTTP/1.1 200 OK\r\nX-Field: ", true);
-		else (void) done.tryWait(MAX_WAIT_MILLISECONDS);
+		else done.tryWait(MAX_WAIT_MILLISECONDS);
 		return true;
 	});
 	host.start();
@@ -2422,7 +2422,7 @@ void HTTPTest::testEventStreamFraming()
 	HTTPClient cutClient{Poco::URI(cutHost.url())};
 	try
 	{
-		(void) cutClient.listTools();
+		static_cast<void>(cutClient.listTools());
 		fail("an event without its blank line must not be delivered");
 	}
 	catch (const Poco::IOException& exc)
@@ -2451,7 +2451,7 @@ void HTTPTest::testLogShowsNoSecrets()
 	logger.setChannel(pChannel);
 	logger.setLevel(Poco::Message::PRIO_WARNING);
 	HTTPClient client{Poco::URI("http://user:secret@127.0.0.1:" + std::to_string(host.port()) + "/mcp?token=abc")};
-	(void) client.listTools();
+	static_cast<void>(client.listTools());
 	logger.setChannel(pOldChannel);
 	logger.setLevel(oldLevel);
 
@@ -2495,7 +2495,7 @@ void HTTPTest::testListWhenLogChannelThrows()
 	logger.setChannel(pOldChannel);
 	logger.setLevel(oldLevel);
 	assertEqual(std::string(), error);
-	assertEqual(std::size_t(1), tools.size());
+	assertEqual(static_cast<std::size_t>(1), tools.size());
 	assertEqual(std::string("echo"), tools[0].name);
 }
 
@@ -2511,7 +2511,7 @@ void HTTPTest::testRequestHook()
 	{
 		request.set("Authorization", "Bearer secret-token");
 	});
-	(void) client.listTools();
+	static_cast<void>(client.listTools());
 	assertEqual(std::string("Bearer secret-token"), host.lastHeaders().get("Authorization"));
 }
 
@@ -2563,9 +2563,9 @@ void HTTPTest::testReplacedHandlerEndsAfterTheLock()
 		Poco::Thread other;
 		other.startFunc([&client, &ending, &answered]()
 		{
-			(void) ending.tryWait(LONGEST_WAIT);
-			(void) client.getTimeout();
-			(void) client.getMaxResponseSize();
+			ending.tryWait(LONGEST_WAIT);
+			static_cast<void>(client.getTimeout());
+			static_cast<void>(client.getMaxResponseSize());
 			answered.set();
 		});
 		set(client, nullptr);
@@ -2601,10 +2601,10 @@ void HTTPTest::testEndpointWithoutPath()
 		endpoint.setPath(std::string());
 		endpoint.setQuery(query);
 		HTTPClient client(endpoint);
-		assertEqual(std::size_t(1), client.listTools().size());
+		assertEqual(static_cast<std::size_t>(1), client.listTools().size());
 	}
 	Poco::FastMutex::ScopedLock lock(mutex);
-	assertEqual(std::size_t(2), targets.size());
+	assertEqual(static_cast<std::size_t>(2), targets.size());
 	assertEqual(std::string("/"), targets[0]);
 	assertEqual(std::string("/?tenant=1"), targets[1]);
 }
@@ -2627,9 +2627,9 @@ void HTTPTest::testSessionFactory()
 			scheme = uri.getScheme();
 			return std::make_unique<Poco::Net::HTTPClientSession>(uri.getHost(), uri.getPort());
 		});
-	(void) client.discover();
-	(void) client.listTools();
-	(void) client.callTool("echo");
+	static_cast<void>(client.discover());
+	static_cast<void>(client.listTools());
+	static_cast<void>(client.callTool("echo"));
 	assertEqual(1, created);
 	assertEqual(std::string("http"), scheme);
 	assertEqual(3, host.requests());
@@ -2653,8 +2653,8 @@ void HTTPTest::testHostlessSession()
 			Poco::Net::StreamSocket socket(Poco::Net::SocketAddress(uri.getHost(), uri.getPort()));
 			return std::make_unique<Poco::Net::HTTPClientSession>(socket);
 		});
-	(void) client.discover();
-	(void) client.listTools();
+	static_cast<void>(client.discover());
+	static_cast<void>(client.listTools());
 	assertEqual(2, created);
 }
 
@@ -2668,7 +2668,7 @@ void HTTPTest::testNullSession()
 		});
 	try
 	{
-		(void) client.listTools();
+		static_cast<void>(client.listTools());
 		fail("a factory that returns no session must throw");
 	}
 	catch (const Poco::NullPointerException&)
@@ -2686,7 +2686,7 @@ void HTTPTest::testHttpsNeedsInstantiator()
 	HTTPClient client{Poco::URI("https://127.0.0.1:1/mcp")};
 	try
 	{
-		(void) client.discover();
+		static_cast<void>(client.discover());
 		fail("https without a registered instantiator must throw");
 	}
 	catch (const Poco::UnknownURISchemeException&)
@@ -2720,7 +2720,7 @@ void HTTPTest::testReadAtMostStopsAtTheLimit()
 	std::istringstream shorter("01234");
 	try
 	{
-		(void) Poco::AI::MCP::HTTP::Impl::readAtMost(shorter, 10, guard);
+		static_cast<void>(Poco::AI::MCP::HTTP::Impl::readAtMost(shorter, 10, guard));
 		fail("a prefix that is not complete must wait for more input");
 	}
 	catch (const Poco::TimeoutException&)
@@ -2732,7 +2732,7 @@ void HTTPTest::testReadAtMostStopsAtTheLimit()
 	std::istringstream large("0123456789abcdef");
 	try
 	{
-		(void) Poco::AI::MCP::HTTP::Impl::readBody(large, 10);
+		static_cast<void>(Poco::AI::MCP::HTTP::Impl::readBody(large, 10));
 		fail("a body larger than the limit must be refused");
 	}
 	catch (const Poco::DataFormatException& exc)
@@ -2802,7 +2802,7 @@ void HTTPTest::testEventStreamReader()
 	// A line beyond the limit throws.
 	try
 	{
-		(void) events("data: " + std::string(200, 'x') + "\n\n", cut);
+		static_cast<void>(events("data: " + std::string(200, 'x') + "\n\n", cut));
 		fail("a line beyond the limit must throw");
 	}
 	catch (const Poco::DataFormatException&)
@@ -2810,7 +2810,7 @@ void HTTPTest::testEventStreamReader()
 	}
 	try
 	{
-		(void) events("data: " + std::string(40, 'x') + "\ndata: " + std::string(40, 'x') + "\n\n", cut);
+		static_cast<void>(events("data: " + std::string(40, 'x') + "\ndata: " + std::string(40, 'x') + "\n\n", cut));
 		fail("an event beyond the limit must throw");
 	}
 	catch (const Poco::DataFormatException&)
@@ -2832,7 +2832,7 @@ void HTTPTest::testEventStreamReader()
 	{
 		bool wholeCut = false;
 		const std::vector<std::string> whole = events(text, wholeCut);
-		for (const std::size_t piece: {std::size_t(1), std::size_t(2), std::size_t(3), std::size_t(5)})
+		for (const std::size_t piece: std::initializer_list<std::size_t>{1, 2, 3, 5})
 		{
 			bool pieceCut = false;
 			assertTrue(events(text, pieceCut, piece) == whole);
@@ -2841,7 +2841,7 @@ void HTTPTest::testEventStreamReader()
 	}
 	try
 	{
-		(void) events("data: " + std::string(200, 'x') + "\n\n", cut, 3);
+		static_cast<void>(events("data: " + std::string(200, 'x') + "\n\n", cut, 3));
 		fail("a line beyond the limit must throw, also in pieces");
 	}
 	catch (const Poco::DataFormatException&)

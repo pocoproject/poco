@@ -42,7 +42,7 @@ std::size_t PostgreSQLStatementImpl::columnsReturned() const
 
 int PostgreSQLStatementImpl::affectedRowCount() const
 {
-	return (int)_statementExecutor.getAffectedRowCount();
+	return static_cast<int>(_statementExecutor.getAffectedRowCount());
 }
 
 
@@ -90,15 +90,12 @@ std::size_t PostgreSQLStatementImpl::next()
 		throw StatementException("No data received");
 	}
 
-	Poco::Data::AbstractExtractionVec::iterator it= extractions().begin();
-	Poco::Data::AbstractExtractionVec::iterator itEnd = extractions().end();
-
 	std::size_t position = 0;
 
-	for (; it != itEnd; ++it)
+	for (auto& pExtraction: extractions())
 	{
-		(*it)->extract(position);
-		position += (*it)->numOfColumnsHandled();
+		pExtraction->extract(position);
+		position += pExtraction->numOfColumnsHandled();
 	}
 
 	_hasNext = NEXT_DONTKNOW;

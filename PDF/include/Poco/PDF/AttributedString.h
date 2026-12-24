@@ -45,7 +45,7 @@ public:
 		/// Creates the AttributedString with the text str.
 		/// The conversion is implicit.
 
-	AttributedString(const std::string& str, Alignment align = ALIGN_LEFT, int style = (int)STYLE_PLAIN);
+	AttributedString(const std::string& str, Alignment align = ALIGN_LEFT, int style = static_cast<int>(STYLE_PLAIN));
 		/// Creates the AttributedString with the text str and the given
 		/// attributes. The conversion is implicit.
 

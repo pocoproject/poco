@@ -186,7 +186,7 @@ public:
 		DirectoryWatcherStrategy(owner)
 	{
 		_hStopped = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-		if (!_hStopped)
+		if (_hStopped == nullptr)
 			throw SystemException("cannot create event");
 	}
 

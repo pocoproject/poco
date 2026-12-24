@@ -34,7 +34,7 @@ public:
 
 	int timeZone()
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 
 		if (tzChanged())
 			reloadNoLock();
@@ -43,13 +43,13 @@ public:
 
 	void reload()
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		reloadNoLock();
 	}
 
 	const char* name(bool dst)
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 
 		tzset();
 		return tzname[dst ? 1 : 0];
@@ -66,7 +66,7 @@ private:
 	void cacheTZ()
 	{
 		const char* tz = std::getenv("TZ");
-		_cachedTZ = tz ? tz : "";
+		_cachedTZ = tz != nullptr ? tz : "";
 		// /etc/localtime is the system-wide zone source (updated by timedatectl etc.).
 		// Stat'ing it lets us detect zone changes that don't touch the TZ env var; we
 		// don't read its contents — tzset()/libc still resolves the actual zone data.
@@ -76,7 +76,7 @@ private:
 	[[nodiscard]] bool tzChanged() const
 	{
 		const char* tz = std::getenv("TZ");
-		std::string currentTZ = tz ? tz : "";
+		std::string currentTZ = tz != nullptr ? tz : "";
 		if (currentTZ != _cachedTZ) return true;
 		return localtimeStatChanged();
 	}
@@ -168,7 +168,7 @@ int Timezone::dst(const Poco::Timestamp& timestamp)
 {
 	std::time_t time = timestamp.epochTime();
 	struct std::tm local;
-	if (!localtime_r(&time, &local))
+	if (localtime_r(&time, &local) == nullptr)
 		throw Poco::SystemException("cannot get local time DST offset");
 	if (local.tm_isdst > 0)
 	{
@@ -188,7 +188,7 @@ bool Timezone::isDst(const Timestamp& timestamp)
 {
 	std::time_t time = timestamp.epochTime();
 	struct std::tm* tms = std::localtime(&time);
-	if (!tms) throw Poco::SystemException("cannot get local time DST flag");
+	if (tms == nullptr) throw Poco::SystemException("cannot get local time DST flag");
 	return tms->tm_isdst > 0;
 }
 

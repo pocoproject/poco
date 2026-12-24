@@ -594,7 +594,7 @@ private:
 		resizeLengths(pos);
 
 		rc = SQLGetData(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			cType,  //C data type
 			&value, //returned value
 			0,      //buffer length (ignored)
@@ -888,13 +888,13 @@ inline void Extractor::reset()
 inline void Extractor::resizeLengths(std::size_t pos)
 {
 	if (pos >= _lengths.size())
-		_lengths.resize(pos + 1, (SQLLEN) 0);
+		_lengths.resize(pos + 1, static_cast<SQLLEN>(0));
 }
 
 
 inline bool Extractor::isNullLengthIndicator(SQLLEN val) const
 {
-	return SQL_NULL_DATA == (int) val;
+	return SQL_NULL_DATA == static_cast<int>(val);
 }
 
 

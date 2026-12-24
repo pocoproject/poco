@@ -70,12 +70,9 @@ void CppParserTest::testParseDir()
 	std::vector<std::string> exc;
 	Utility::parseDir(inc, exc, st, linker, options, path);
 
-	NameSpace::SymbolTable::const_iterator it = st.begin();
-	NameSpace::SymbolTable::const_iterator itEnd = st.end();
-	for (; it != itEnd; ++it)
+	for (const auto& [name, pSym]: st)
 	{
-		std::cout << it->first << ": ";
-		Symbol* pSym = it->second;
+		std::cout << name << ": ";
 		std::cout << pSym->name() << ", " << pSym->getDocumentation() << "\n";
 
 	}
@@ -428,9 +425,9 @@ void CppParserTest::parseFollowedByPlainDeclarations(const std::string& code, Na
 	// it skip the declarations after it, so the code is followed by a plain
 	// class and a plain function that must be found.
 	parseString(code + "\nclass After\n{\npublic:\n\tint value() const;\n};\n\nint afterFunc(int x);\n", st);
-	assertTrue (st.find("After") != st.end());
-	assertTrue (st.find("value") != st.end());
-	assertTrue (st.find("afterFunc") != st.end());
+	assertTrue (st.contains("After"));
+	assertTrue (st.contains("value"));
+	assertTrue (st.contains("afterFunc"));
 }
 
 
@@ -512,7 +509,7 @@ struct CacheLine
 };
 )", st);
 	// The parser must not hang on alignas(...) and must find the struct
-	assertTrue (st.find("CacheLine") != st.end());
+	assertTrue (st.contains("CacheLine"));
 }
 
 
@@ -520,7 +517,7 @@ void CppParserTest::testParseNoexceptExpr()
 {
 	NameSpace::SymbolTable st;
 	parseString("void func() noexcept(true);\n", st);
-	assertTrue (st.find("func") != st.end());
+	assertTrue (st.contains("func"));
 
 	Symbol* pSym = st.find("func")->second;
 	Function* pFunc = dynamic_cast<Function*>(pSym);
@@ -540,7 +537,7 @@ public:
     Foo(const Foo&) = delete;
 };
 )", st);
-	assertTrue (st.find("Foo") != st.end());
+	assertTrue (st.contains("Foo"));
 
 	// The class and its constructors have the same name; the class is declared first.
 	Symbol* pSym = st.lower_bound("Foo")->second;
@@ -550,10 +547,10 @@ public:
 	// Find the default constructor and deleted copy constructor
 	bool foundDefault = false;
 	bool foundDeleted = false;
-	for (auto it = pClass->begin(); it != pClass->end(); ++it)
+	for (const auto& symbol: *pClass)
 	{
-		Function* pFunc = dynamic_cast<Function*>(it->second);
-		if (pFunc && pFunc->name() == "Foo")
+		Function* pFunc = dynamic_cast<Function*>(symbol.second);
+		if (pFunc != nullptr && pFunc->name() == "Foo")
 		{
 			if (pFunc->isDefault())
 				foundDefault = true;
@@ -583,9 +580,9 @@ public:
 	assertTrue (pClass != nullptr);
 
 	bool foundExplicit = false;
-	for (auto it = pClass->begin(); it != pClass->end(); ++it)
+	for (const auto& symbol: *pClass)
 	{
-		const auto* pFunc = dynamic_cast<const Function*>(it->second);
+		const auto* pFunc = dynamic_cast<const Function*>(symbol.second);
 		if (pFunc != nullptr && pFunc->name() == "Foo")
 		{
 			assertTrue (pFunc->isConstructor());
@@ -657,7 +654,7 @@ public:
 };
 )", st);
 
-	assertTrue (st.find("Derived") != st.end());
+	assertTrue (st.contains("Derived"));
 	const auto* pClass = dynamic_cast<const Struct*>(st.lower_bound("Derived")->second);
 	assertTrue (pClass != nullptr);
 	assertTrue (pClass->hasVirtualDestructor());
@@ -704,7 +701,7 @@ public:
     int value() const;
 };
 )", st);
-	assertTrue (st.find("Foo") != st.end());
+	assertTrue (st.contains("Foo"));
 
 	Symbol* pSym = st.find("Foo")->second;
 	Struct* pClass = dynamic_cast<Struct*>(pSym);
@@ -712,9 +709,9 @@ public:
 
 	// The member function after the friend declaration should be visible
 	bool foundValue = false;
-	for (auto it = pClass->begin(); it != pClass->end(); ++it)
+	for (const auto& symbol: *pClass)
 	{
-		if (it->second->name() == "value")
+		if (symbol.second->name() == "value")
 			foundValue = true;
 	}
 	assertTrue (foundValue);
@@ -736,7 +733,7 @@ namespace A::B::C
 )", st);
 	
 	// Check that namespace A exists
-	assertTrue (st.find("A") != st.end());
+	assertTrue (st.contains("A"));
 	Symbol* pSymA = st.find("A")->second;
 	NameSpace* pNSA = dynamic_cast<NameSpace*>(pSymA);
 	assertTrue (pNSA != nullptr);
@@ -816,7 +813,7 @@ namespace A::inline B::C
 )", st);
 	
 	// Check that namespace A exists
-	assertTrue (st.find("A") != st.end());
+	assertTrue (st.contains("A"));
 	Symbol* pSymA = st.find("A")->second;
 	NameSpace* pNSA = dynamic_cast<NameSpace*>(pSymA);
 	assertTrue (pNSA != nullptr);
@@ -857,7 +854,7 @@ namespace A::B
 }
 )", st);
 
-	assertTrue (st.find("A") != st.end());
+	assertTrue (st.contains("A"));
 	NameSpace* pNSA = dynamic_cast<NameSpace*>(st.find("A")->second);
 	assertTrue (pNSA != nullptr);
 
@@ -925,7 +922,7 @@ namespace Solo
 }
 )", st);
 
-	assertTrue (st.find("Solo") != st.end());
+	assertTrue (st.contains("Solo"));
 	NameSpace* pNSSolo = dynamic_cast<NameSpace*>(st.find("Solo")->second);
 	assertTrue (pNSSolo != nullptr);
 
@@ -948,7 +945,7 @@ namespace A::B::C::D::E
 class GlobalAfter {};
 )", st);
 
-	assertTrue (st.find("A") != st.end());
+	assertTrue (st.contains("A"));
 	NameSpace* pNSA = dynamic_cast<NameSpace*>(st.find("A")->second);
 	assertTrue (pNSA != nullptr);
 
@@ -968,7 +965,7 @@ class GlobalAfter {};
 	assertTrue (pDeep->fullName() == "A::B::C::D::E::Deep");
 
 	// Verify parser state after namespace pop loop by checking a following global symbol.
-	assertTrue (st.find("GlobalAfter") != st.end());
+	assertTrue (st.contains("GlobalAfter"));
 	Symbol* pSymGlobalAfter = st.find("GlobalAfter")->second;
 	assertTrue (pSymGlobalAfter != nullptr);
 	Struct* pGlobalAfter = dynamic_cast<Struct*>(pSymGlobalAfter);
@@ -1550,7 +1547,7 @@ template <typename T> requires requires (const T& t) { t.size(); }
 std::size_t count(const T& t);
 )", st);
 
-	assertTrue (st.find("requires") == st.end());
+	assertTrue (!st.contains("requires"));
 
 	const auto itHalf = st.find("half");
 	assertTrue (itHalf != st.end());
@@ -1596,7 +1593,7 @@ template <typename T>
 void keep(T v) requires (!std::is_pointer_v<T> && sizeof(T) > 1);
 )", st);
 
-	assertTrue (st.find("requires") == st.end());
+	assertTrue (!st.contains("requires"));
 
 	const auto itStore = st.find("store");
 	assertTrue (itStore != st.end());
@@ -1662,7 +1659,7 @@ template <typename T> requires std::is_integral<T>::type::value && Outer<int>::I
 T nested(T v) requires std::is_integral<T>::type::value && Outer<int>::Inner<T>::value;
 )", st);
 
-	assertTrue (st.find("requires") == st.end());
+	assertTrue (!st.contains("requires"));
 
 	const auto itAlways = st.find("always");
 	assertTrue (itAlways != st.end());
@@ -1835,8 +1832,8 @@ template <typename T> requires Integral<T>
 bool operator == (const T& a, const T& b);
 )", st);
 
-	assertTrue (st.find("operator ()") == st.end());
-	assertTrue (st.find("operator []") == st.end());
+	assertTrue (!st.contains("operator ()"));
+	assertTrue (!st.contains("operator []"));
 
 	const auto itCallOp = st.find("HasCallOp");
 	assertTrue (itCallOp != st.end());
@@ -1869,7 +1866,7 @@ template <typename T> requires std::bool_constant<(sizeof(T) > sizeof(int))>::va
 void large(T v);
 )", st);
 
-	assertTrue (st.find("sizeof") == st.end());
+	assertTrue (!st.contains("sizeof"));
 
 	const auto itSmall = st.find("small");
 	assertTrue (itSmall != st.end());
@@ -1894,7 +1891,7 @@ template <typename T>
 void either(T v) requires (Integral<T>) or HasSize<T>;
 )", st);
 
-	assertTrue (st.find("and") == st.end());
+	assertTrue (!st.contains("and"));
 
 	const auto itBoth = st.find("both");
 	assertTrue (itBoth != st.end());
@@ -1942,7 +1939,7 @@ template <typename T> requires (sizeof("\")") > 1 && ')' != '(')
 void escaped(T v);
 )code", st);
 
-	assertTrue (st.find("sizeof") == st.end());
+	assertTrue (!st.contains("sizeof"));
 
 	const auto itQuoted = st.find("quoted");
 	assertTrue (itQuoted != st.end());
@@ -1981,7 +1978,7 @@ struct Checked
 		assertTrue (it != st.end());
 		assertTrue (it->second->kind() == Symbol::SYM_VARIABLE);
 	}
-	assertTrue (st.find("afterChecks") != st.end());
+	assertTrue (st.contains("afterChecks"));
 }
 
 
@@ -2116,7 +2113,7 @@ static const std::size_t N = sizeof(T) * N_ELEMENTS;
 	const auto itValue = st.find("VALUE");
 	assertTrue (itValue != st.end());
 	assertTrue (itValue->second->kind() == Symbol::SYM_VARIABLE);
-	assertTrue (st.find("DEFAULT_PTR") == st.end());
+	assertTrue (!st.contains("DEFAULT_PTR"));
 
 	const auto itN = st.find("N");
 	assertTrue (itN != st.end());
@@ -2591,7 +2588,7 @@ union [[deprecated("u")]] U
 	assertTrue (pX != nullptr);
 	assertTrue (pX->fullName() == "A::x");
 
-	assertTrue (st.find("F") == st.end());
+	assertTrue (!st.contains("F"));
 	findStruct("AfterForward");
 	findStruct("AfterSpecialization");
 

@@ -40,7 +40,7 @@ DirectoryIterator::DirectoryIterator(const std::string& path): _path(path), _pIm
 
 DirectoryIterator::DirectoryIterator(const DirectoryIterator& iterator): _path(iterator._path), _pImpl(iterator._pImpl)
 {
-	if (_pImpl)
+	if (_pImpl != nullptr)
 	{
 		_pImpl->duplicate();
 		_file = _path;
@@ -66,7 +66,7 @@ DirectoryIterator::DirectoryIterator(const Path& path): _path(path), _pImpl(new 
 
 DirectoryIterator::~DirectoryIterator()
 {
-	if (_pImpl) _pImpl->release();
+	if (_pImpl != nullptr) _pImpl->release();
 }
 
 
@@ -74,9 +74,9 @@ DirectoryIterator& DirectoryIterator::operator = (const DirectoryIterator& it)
 {
 	if (&it != this)
 	{
-		if (_pImpl) _pImpl->release();
+		if (_pImpl != nullptr) _pImpl->release();
 		_pImpl = it._pImpl;
-		if (_pImpl)
+		if (_pImpl != nullptr)
 		{
 			_pImpl->duplicate();
 			_path = it._path;
@@ -89,7 +89,7 @@ DirectoryIterator& DirectoryIterator::operator = (const DirectoryIterator& it)
 
 DirectoryIterator& DirectoryIterator::operator = (const File& file)
 {
-	if (_pImpl) _pImpl->release();
+	if (_pImpl != nullptr) _pImpl->release();
 	_pImpl = new DirectoryIteratorImpl(file.path());
 	_path.parseDirectory(file.path());
 	_path.setFileName(_pImpl->get());
@@ -100,7 +100,7 @@ DirectoryIterator& DirectoryIterator::operator = (const File& file)
 
 DirectoryIterator& DirectoryIterator::operator = (const Path& path)
 {
-	if (_pImpl) _pImpl->release();
+	if (_pImpl != nullptr) _pImpl->release();
 	_pImpl = new DirectoryIteratorImpl(path.toString());
 	_path = path;
 	_path.makeDirectory();
@@ -112,7 +112,7 @@ DirectoryIterator& DirectoryIterator::operator = (const Path& path)
 
 DirectoryIterator& DirectoryIterator::operator = (const std::string& path)
 {
-	if (_pImpl) _pImpl->release();
+	if (_pImpl != nullptr) _pImpl->release();
 	_pImpl = new DirectoryIteratorImpl(path);
 	_path.parseDirectory(path);
 	_path.setFileName(_pImpl->get());
@@ -123,7 +123,7 @@ DirectoryIterator& DirectoryIterator::operator = (const std::string& path)
 
 DirectoryIterator& DirectoryIterator::operator ++ ()
 {
-	if (_pImpl)
+	if (_pImpl != nullptr)
 	{
 		_path.setFileName(_pImpl->next());
 		_file = _path;

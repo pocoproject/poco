@@ -105,7 +105,7 @@ XMLWriter::XMLWriter(XMLByteOutputStream& str, int options, const std::string& e
 	_encoding(encodingName),
 	_indent(MARKUP_TAB)
 {
-	if (pTextEncoding)
+	if (pTextEncoding != nullptr)
 	{
 		_pTextConverter = new Poco::OutputStreamConverter(str, *_pInEncoding, *pTextEncoding);
 	}
@@ -347,7 +347,7 @@ void XMLWriter::characters(const XMLChar ch[], int start, int length)
 
 void XMLWriter::characters(const XMLString& str)
 {
-	characters(str.data(), 0, (int) str.length());
+	characters(str.data(), 0, static_cast<int>(str.length()));
 }
 
 
@@ -553,13 +553,13 @@ void XMLWriter::notationDecl(const XMLString& name, const XMLString* publicId, c
 	}
 	writeMarkup("<!NOTATION "s);
 	writeXML(name);
-	if (systemId && !systemId->empty())
+	if (systemId != nullptr && !systemId->empty())
 	{
 		writeMarkup(" SYSTEM \""s);
 		writeXML(*systemId);
 		writeMarkup("\""s);
 	}
-	if (publicId && !publicId->empty())
+	if (publicId != nullptr && !publicId->empty())
 	{
 		writeMarkup(" PUBLIC \""s);
 		writeXML(*publicId);
@@ -590,7 +590,7 @@ void XMLWriter::unparsedEntityDecl(const XMLString& name, const XMLString* publi
 		writeXML(systemId);
 		writeMarkup("\""s);
 	}
-	if (publicId && !publicId->empty())
+	if (publicId != nullptr && !publicId->empty())
 	{
 		writeMarkup(" PUBLIC \""s);
 		writeXML(*publicId);
@@ -1001,20 +1001,20 @@ void XMLWriter::writeMarkup(const std::string& str) const
 	const XMLString xmlString = toXMLString(str);
 	writeXML(xmlString);
 #else
-	_pTextConverter->write(str.data(), (int) str.size());
+	_pTextConverter->write(str.data(), static_cast<int>(str.size()));
 #endif
 }
 
 
 void XMLWriter::writeXML(const XMLString& str) const
 {
-	_pTextConverter->write((const char*) str.data(), (int) str.size()*sizeof(XMLChar));
+	_pTextConverter->write(reinterpret_cast<const char*>(str.data()), static_cast<int>(str.size())*sizeof(XMLChar));
 }
 
 
 void XMLWriter::writeXML(XMLChar ch) const
 {
-	_pTextConverter->write((const char*) &ch, sizeof(ch));
+	_pTextConverter->write(reinterpret_cast<const char*>(&ch), sizeof(ch));
 }
 
 

@@ -182,24 +182,24 @@ void X509Certificate::swap(X509Certificate& cert) noexcept
 
 X509Certificate::~X509Certificate()
 {
-	if (_pCert) X509_free(_pCert);
+	if (_pCert != nullptr) X509_free(_pCert);
 }
 
 
 void X509Certificate::load(std::istream& istr)
 {
-	poco_assert (!_pCert);
+	poco_assert (_pCert == nullptr);
 
 	std::stringstream certStream;
 	Poco::StreamCopier::copyStream(istr, certStream);
 	std::string cert = certStream.str();
 
 	BIO *pBIO = BIO_new_mem_buf(const_cast<char*>(cert.data()), static_cast<int>(cert.size()));
-	if (!pBIO) throw Poco::IOException("Cannot create BIO for reading certificate");
+	if (pBIO == nullptr) throw Poco::IOException("Cannot create BIO for reading certificate");
 	_pCert = PEM_read_bio_X509(pBIO, nullptr, nullptr, nullptr);
 	BIO_free(pBIO);
 
-	if (!_pCert) throw Poco::IOException("Failed to load certificate from stream");
+	if (_pCert == nullptr) throw Poco::IOException("Failed to load certificate from stream");
 
 	init();
 }
@@ -207,10 +207,10 @@ void X509Certificate::load(std::istream& istr)
 
 void X509Certificate::load(const std::string& path)
 {
-	poco_assert (!_pCert);
+	poco_assert (_pCert == nullptr);
 
 	BIO *pBIO = BIO_new(BIO_s_file());
-	if (!pBIO) throw Poco::IOException("Cannot create BIO for reading certificate file", path);
+	if (pBIO == nullptr) throw Poco::IOException("Cannot create BIO for reading certificate file", path);
 	if (!BIO_read_filename(pBIO, path.c_str()))
 	{
 		BIO_free(pBIO);
@@ -230,7 +230,7 @@ void X509Certificate::save(std::ostream& stream) const
 {
 	X509* pCert = checkedCertificate();
 	BIO *pBIO = BIO_new(BIO_s_mem());
-	if (!pBIO) throw Poco::IOException("Cannot create BIO for writing certificate");
+	if (pBIO == nullptr) throw Poco::IOException("Cannot create BIO for writing certificate");
 	try
 	{
 		if (!PEM_write_bio_X509(pBIO, pCert))
@@ -254,7 +254,7 @@ void X509Certificate::save(const std::string& path) const
 {
 	X509* pCert = checkedCertificate();
 	BIO *pBIO = BIO_new(BIO_s_file());
-	if (!pBIO) throw Poco::IOException("Cannot create BIO for reading certificate file", path);
+	if (pBIO == nullptr) throw Poco::IOException("Cannot create BIO for reading certificate file", path);
 	if (!BIO_write_filename(pBIO, const_cast<char*>(path.c_str())))
 	{
 		BIO_free(pBIO);
@@ -330,7 +330,7 @@ std::string X509Certificate::commonName() const
 
 std::string X509Certificate::issuerName(NID nid) const
 {
-	if (auto issuer = X509_get_issuer_name(checkedCertificate()))
+	if (auto issuer = X509_get_issuer_name(checkedCertificate()); issuer != nullptr)
 		return nameEntryText(issuer, static_cast<int>(nid));
 	return std::string();
 }
@@ -338,7 +338,7 @@ std::string X509Certificate::issuerName(NID nid) const
 
 std::string X509Certificate::subjectName(NID nid) const
 {
-	if (auto subj = X509_get_subject_name(checkedCertificate()))
+	if (auto subj = X509_get_subject_name(checkedCertificate()); subj != nullptr)
 		return nameEntryText(subj, static_cast<int>(nid));
 	return std::string();
 }
@@ -348,7 +348,9 @@ void X509Certificate::extractNames(std::string& cmnName, std::set<std::string>& 
 {
 	domainNames.clear();
 	int critical = -1;
-	if (STACK_OF(GENERAL_NAME) *names = static_cast<STACK_OF(GENERAL_NAME) *>( X509_get_ext_d2i(checkedCertificate(), NID_subject_alt_name, &critical, nullptr))) {
+	if (STACK_OF(GENERAL_NAME)* names = static_cast<STACK_OF(GENERAL_NAME)*>(
+			X509_get_ext_d2i(checkedCertificate(), NID_subject_alt_name, &critical, nullptr)); names != nullptr)
+	{
 		for (int i = 0; i < sk_GENERAL_NAME_num(names); ++i)
 		{
 			const GENERAL_NAME* name = sk_GENERAL_NAME_value(names, i);
@@ -420,7 +422,7 @@ Poco::DigestEngine::Digest X509Certificate::fingerprint(const std::string& algor
 	unsigned char buffer[EVP_MAX_MD_SIZE];
 	unsigned int length;
 	const EVP_MD* md = EVP_get_digestbyname(algorithm.c_str());
-	if (!md) throw Poco::InvalidArgumentException(algorithm);
+	if (md == nullptr) throw Poco::InvalidArgumentException(algorithm);
 
 	if (X509_digest(checkedCertificate(), md, buffer, &length))
 	{
@@ -477,7 +479,7 @@ std::string X509Certificate::signatureAlgorithm() const
 	if (sigNID != NID_undef)
 	{
 		const char* pAlgName = OBJ_nid2ln(sigNID);
-		if (pAlgName) return std::string(pAlgName);
+		if (pAlgName != nullptr) return std::string(pAlgName);
 		else throw OpenSSLException(Poco::format("X509Certificate::"
 				"signatureAlgorithm(): OBJ_nid2ln(%d)", sigNID));
 	}
@@ -527,11 +529,9 @@ void X509Certificate::writePEM(const std::string& pemFileName, const List& list)
 {
 	BIO* pBIO = BIO_new_file(pemFileName.c_str(), "a");
 	if (pBIO == nullptr) throw OpenFileException(Poco::format("X509Certificate::writePEM(%s)", pemFileName));
-	List::const_iterator it = list.begin();
-	List::const_iterator end = list.end();
-	for (; it != end; ++it)
+	for (const auto& cert: list)
 	{
-		if (!PEM_write_bio_X509(pBIO, const_cast<X509*>(it->certificate())))
+		if (!PEM_write_bio_X509(pBIO, const_cast<X509*>(cert.certificate())))
 		{
 			BIO_free(pBIO);
 			throw OpenSSLException(Poco::format("X509Certificate::writePEM(%s)", pemFileName));

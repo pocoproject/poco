@@ -84,7 +84,7 @@ void SocketReactor::run()
 	if (_threadAffinity >= 0)
 	{
 		Poco::Thread* pThread = Thread::current();
-		if (pThread) pThread->setAffinity(_threadAffinity);
+		if (pThread != nullptr) pThread->setAffinity(_threadAffinity);
 	}
 	Poco::Stopwatch sw;
 	if (_params.throttle) sw.start();
@@ -246,7 +246,7 @@ void SocketReactor::addEventHandler(const Socket& socket, const Poco::AbstractOb
 bool SocketReactor::hasEventHandler(const Socket& socket, const Poco::AbstractObserver& observer)
 {
 	NotifierPtr pNotifier = getNotifier(socket);
-	if (!pNotifier) return false;
+	if (pNotifier == nullptr) return false;
 	if (pNotifier->hasObserver(observer)) return true;
 	return false;
 }
@@ -321,7 +321,7 @@ void SocketReactor::remove(const Socket& socket)
 			_handlers.erase(it);
 		}
 	}
-	if (pNotifier)
+	if (pNotifier != nullptr)
 		pNotifier->disableObservers();
 }
 
@@ -344,7 +344,7 @@ void SocketReactor::dispatch(const Socket& socket, SocketNotification* pNotifica
 	if (!_pollSet.has(socket) || socket.impl()->sockfd() == POCO_INVALID_SOCKET) return;
 
 	NotifierPtr pNotifier = getNotifier(socket);
-	if (!pNotifier) return;
+	if (pNotifier == nullptr) return;
 	pNotifier->dispatch(pNotification);
 }
 

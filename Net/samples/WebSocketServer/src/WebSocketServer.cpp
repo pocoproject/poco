@@ -114,7 +114,8 @@ public:
 			do
 			{
 				n = ws.receiveFrame(buffer, sizeof(buffer), flags);
-				app.logger().information(Poco::format("Frame received (length=%d, flags=0x%x).", n, unsigned(flags)));
+				app.logger().information(Poco::format("Frame received (length=%d, flags=0x%x).", n,
+					static_cast<unsigned>(flags)));
 				ws.sendFrame(buffer, n, flags);
 			}
 			while (n > 0 && (flags & WebSocket::FRAME_OP_BITMASK) != WebSocket::FRAME_OP_CLOSE);
@@ -127,7 +128,7 @@ public:
 			{
 			case WebSocket::WS_ERR_HANDSHAKE_UNSUPPORTED_VERSION:
 				response.set("Sec-WebSocket-Version", WebSocket::WEBSOCKET_VERSION);
-				// fallthrough
+				[[fallthrough]];
 			case WebSocket::WS_ERR_NO_HANDSHAKE:
 			case WebSocket::WS_ERR_HANDSHAKE_NO_VERSION:
 			case WebSocket::WS_ERR_HANDSHAKE_NO_KEY:
@@ -156,9 +157,9 @@ public:
 			+ " "
 			+ request.getVersion());
 
-		for (HTTPServerRequest::ConstIterator it = request.begin(); it != request.end(); ++it)
+		for (const auto& [name, value]: request)
 		{
-			app.logger().information(it->first + ": " + it->second);
+			app.logger().information(name + ": " + value);
 		}
 
 		if(request.find("Upgrade") != request.end() && Poco::icompare(request["Upgrade"], "websocket") == 0)
@@ -241,7 +242,7 @@ protected:
 		else
 		{
 			// get parameters from configuration file
-			unsigned short port = (unsigned short) config().getInt("WebSocketServer.port", 9980);
+			unsigned short port = static_cast<unsigned short>(config().getInt("WebSocketServer.port", 9980));
 
 			// set-up a server socket
 			ServerSocket svs(port);

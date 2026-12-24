@@ -66,7 +66,7 @@ namespace
 		Poco::File(dir).list(names);
 		std::vector<std::string> shards;
 		for (const auto& n: names)
-			if (n.rfind("shard-", 0) == 0) shards.push_back(n);
+			if (n.starts_with("shard-")) shards.push_back(n);
 		std::sort(shards.begin(), shards.end());
 		return shards;
 	}

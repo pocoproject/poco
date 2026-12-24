@@ -484,7 +484,7 @@ public:
 		poco_assert_dbg (!pExt.isNull());
 
 		obj = Poco::AutoPtr<T>(new T());
-		if (defVal)
+		if (defVal != nullptr)
 			TypeHandler<T>::extract(pos, *obj, *defVal, pExt);
 		else
 			TypeHandler<T>::extract(pos, *obj, *obj, pExt);
@@ -520,7 +520,7 @@ public:
 		poco_assert_dbg (!pExt.isNull());
 
 		obj = Poco::SharedPtr<T>(new T());
-		if (defVal)
+		if (defVal != nullptr)
 			TypeHandler<T>::extract(pos, *obj, *defVal, pExt);
 		else
 			TypeHandler<T>::extract(pos, *obj, *obj, pExt);

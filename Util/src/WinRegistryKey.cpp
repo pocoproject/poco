@@ -16,6 +16,7 @@
 #include "Poco/Exception.h"
 #include "Poco/Buffer.h"
 #include "Poco/UnicodeConverter.h"
+#include <iterator>
 
 
 using Poco::SystemException;
@@ -89,7 +90,7 @@ void WinRegistryKey::setString(const std::string& name, const std::string& value
 	Poco::UnicodeConverter::toUTF16(name, uname);
 	std::wstring uvalue;
 	Poco::UnicodeConverter::toUTF16(value, uvalue);
-	if (RegSetValueExW(_hKey, uname.c_str(), 0, REG_SZ, (CONST BYTE*) uvalue.c_str(), (DWORD) (uvalue.size() + 1)*sizeof(wchar_t)) != ERROR_SUCCESS)
+	if (RegSetValueExW(_hKey, uname.c_str(), 0, REG_SZ, reinterpret_cast<const BYTE*>(uvalue.c_str()), static_cast<DWORD>(uvalue.size() + 1)*sizeof(wchar_t)) != ERROR_SUCCESS)
 		handleSetError(name);
 }
 
@@ -107,7 +108,7 @@ std::string WinRegistryKey::getString(const std::string& name)
 	{
 		DWORD len = size/2;
 		Poco::Buffer<wchar_t> buffer(len + 1);
-		RegQueryValueExW(_hKey, uname.c_str(), nullptr, nullptr, (BYTE*) buffer.begin(), &size);
+		RegQueryValueExW(_hKey, uname.c_str(), nullptr, nullptr, reinterpret_cast<BYTE*>(buffer.begin()), &size);
 		buffer[len] = 0;
 		std::wstring uresult(buffer.begin());
 		std::string result;
@@ -125,7 +126,7 @@ void WinRegistryKey::setStringExpand(const std::string& name, const std::string&
 	Poco::UnicodeConverter::toUTF16(name, uname);
 	std::wstring uvalue;
 	Poco::UnicodeConverter::toUTF16(value, uvalue);
-	if (RegSetValueExW(_hKey, uname.c_str(), 0, REG_EXPAND_SZ, (CONST BYTE*) uvalue.c_str(), (DWORD) (uvalue.size() + 1)*sizeof(wchar_t)) != ERROR_SUCCESS)
+	if (RegSetValueExW(_hKey, uname.c_str(), 0, REG_EXPAND_SZ, reinterpret_cast<const BYTE*>(uvalue.c_str()), static_cast<DWORD>(uvalue.size() + 1)*sizeof(wchar_t)) != ERROR_SUCCESS)
 		handleSetError(name);
 }
 
@@ -143,7 +144,7 @@ std::string WinRegistryKey::getStringExpand(const std::string& name)
 	{
 		DWORD len = size/2;
 		Poco::Buffer<wchar_t> buffer(len + 1);
-		RegQueryValueExW(_hKey, uname.c_str(), nullptr, nullptr, (BYTE*) buffer.begin(), &size);
+		RegQueryValueExW(_hKey, uname.c_str(), nullptr, nullptr, reinterpret_cast<BYTE*>(buffer.begin()), &size);
 		buffer[len] = 0;
 
 		wchar_t temp;
@@ -165,7 +166,7 @@ void WinRegistryKey::setBinary( const std::string& name, const std::vector<char>
 	open();
 	std::wstring uname;
 	Poco::UnicodeConverter::toUTF16(name, uname);
-	if (RegSetValueExW(_hKey, uname.c_str(), 0, REG_BINARY, (CONST BYTE*) &value[0], (DWORD) value.size()) != ERROR_SUCCESS)
+	if (RegSetValueExW(_hKey, uname.c_str(), 0, REG_BINARY, reinterpret_cast<const BYTE*>(&value[0]), static_cast<DWORD>(value.size())) != ERROR_SUCCESS)
 		handleSetError(name);
 }
 
@@ -184,7 +185,7 @@ std::vector<char> WinRegistryKey::getBinary( const std::string& name )
 	if (size > 0)
 	{
 		result.resize(size);
-		RegQueryValueExW(_hKey, uname.c_str(), nullptr, nullptr, (BYTE*) &result[0], &size);
+		RegQueryValueExW(_hKey, uname.c_str(), nullptr, nullptr, reinterpret_cast<BYTE*>(&result[0]), &size);
 	}
 	return result;
 }
@@ -196,7 +197,8 @@ void WinRegistryKey::setInt(const std::string& name, int value)
 	DWORD data = value;
 	std::wstring uname;
 	Poco::UnicodeConverter::toUTF16(name, uname);
-	if (RegSetValueExW(_hKey, uname.c_str(), 0, REG_DWORD, (CONST BYTE*) &data, sizeof(data)) != ERROR_SUCCESS)
+	if (RegSetValueExW(_hKey, uname.c_str(), 0, REG_DWORD,
+		reinterpret_cast<const BYTE*>(&data), sizeof(data)) != ERROR_SUCCESS)
 		handleSetError(name);
 }
 
@@ -209,7 +211,7 @@ int WinRegistryKey::getInt(const std::string& name)
 	DWORD size = sizeof(data);
 	std::wstring uname;
 	Poco::UnicodeConverter::toUTF16(name, uname);
-	if (RegQueryValueExW(_hKey, uname.c_str(), nullptr, &type, (BYTE*) &data, &size) != ERROR_SUCCESS || (type != REG_DWORD && type != REG_DWORD_BIG_ENDIAN))
+	if (RegQueryValueExW(_hKey, uname.c_str(), nullptr, &type, reinterpret_cast<BYTE*>(&data), &size) != ERROR_SUCCESS || (type != REG_DWORD && type != REG_DWORD_BIG_ENDIAN))
 		throw NotFoundException(key(name));
 	return data;
 }
@@ -223,7 +225,8 @@ void WinRegistryKey::setInt64(const std::string& name, Poco::Int64 value)
 	open();
 	std::wstring uname;
 	Poco::UnicodeConverter::toUTF16(name, uname);
-	if (RegSetValueExW(_hKey, uname.c_str(), 0, REG_QWORD, (CONST BYTE*) &value, sizeof(value)) != ERROR_SUCCESS)
+	if (RegSetValueExW(_hKey, uname.c_str(), 0, REG_QWORD,
+		reinterpret_cast<const BYTE*>(&value), sizeof(value)) != ERROR_SUCCESS)
 		handleSetError(name);
 }
 
@@ -235,7 +238,7 @@ Poco::Int64 WinRegistryKey::getInt64(const std::string& name)
 	DWORD size = sizeof(data);
 	std::wstring uname;
 	Poco::UnicodeConverter::toUTF16(name, uname);
-	if (RegQueryValueExW(_hKey, uname.c_str(), nullptr, &type, (BYTE*) &data, &size) != ERROR_SUCCESS || type != REG_QWORD)
+	if (RegQueryValueExW(_hKey, uname.c_str(), nullptr, &type, reinterpret_cast<BYTE*>(&data), &size) != ERROR_SUCCESS || type != REG_QWORD)
 		throw NotFoundException(key(name));
 	return data;
 }
@@ -279,10 +282,10 @@ void WinRegistryKey::deleteKey()
 	if (_extraSam != 0)
 	{
 		AutoHandle advAPI32(LoadLibraryW(L"ADVAPI32.DLL"));
-		if (advAPI32.handle())
+		if (advAPI32.handle() != nullptr)
 		{
 			RegDeleteKeyExWFunc pRegDeleteKeyExW = reinterpret_cast<RegDeleteKeyExWFunc>(GetProcAddress(advAPI32.handle() , "RegDeleteKeyExW"));
-			if (pRegDeleteKeyExW)
+			if (pRegDeleteKeyExW != nullptr)
 			{
 				if ((*pRegDeleteKeyExW)(_hRootKey, usubKey.c_str(), _extraSam, 0) != ERROR_SUCCESS)
 					throw NotFoundException(key());
@@ -320,7 +323,7 @@ WinRegistryKey::Type WinRegistryKey::type(const std::string& name)
 	if (RegQueryValueExW(_hKey, uname.c_str(), nullptr, &type, nullptr, &size) != ERROR_SUCCESS)
 		throw NotFoundException(key(name));
 
-	Type aType = (Type)type;
+	Type aType = static_cast<Type>(type);
 	return aType;
 }
 
@@ -344,7 +347,7 @@ bool WinRegistryKey::exists(const std::string& name)
 
 void WinRegistryKey::open()
 {
-	if (!_hKey)
+	if (_hKey == nullptr)
 	{
 		std::wstring usubKey;
 		Poco::UnicodeConverter::toUTF16(_subKey, usubKey);
@@ -364,7 +367,7 @@ void WinRegistryKey::open()
 
 void WinRegistryKey::close()
 {
-	if (_hKey)
+	if (_hKey != nullptr)
 	{
 		RegCloseKey(_hKey);
 		_hKey = nullptr;
@@ -459,7 +462,7 @@ void WinRegistryKey::subKeys(WinRegistryKey::Keys& keys)
 		return;
 
 	wchar_t buf[256];
-	DWORD bufSize = sizeof(buf)/sizeof(wchar_t);
+	DWORD bufSize = static_cast<DWORD>(std::size(buf));
 	for (DWORD i = 0; i< subKeyCount; ++i)
 	{
 		if (RegEnumKeyExW(_hKey, i, buf, &bufSize, nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS)
@@ -469,7 +472,7 @@ void WinRegistryKey::subKeys(WinRegistryKey::Keys& keys)
 			Poco::UnicodeConverter::toUTF8(uname, name);
 			keys.push_back(name);
 		}
-		bufSize = sizeof(buf)/sizeof(wchar_t);
+		bufSize = static_cast<DWORD>(std::size(buf));
 	}
 }
 
@@ -484,7 +487,7 @@ void WinRegistryKey::values(WinRegistryKey::Values& vals)
 		return ;
 
 	wchar_t buf[256];
-	DWORD bufSize = sizeof(buf)/sizeof(wchar_t);
+	DWORD bufSize = static_cast<DWORD>(std::size(buf));
 	for (DWORD i = 0; i< valueCount; ++i)
 	{
 		if (RegEnumValueW(_hKey, i, buf, &bufSize, nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS)
@@ -494,7 +497,7 @@ void WinRegistryKey::values(WinRegistryKey::Values& vals)
 			Poco::UnicodeConverter::toUTF8(uname, name);
 			vals.push_back(name);
 		}
-		bufSize = sizeof(buf)/sizeof(wchar_t);
+		bufSize = static_cast<DWORD>(std::size(buf));
 	}
 }
 

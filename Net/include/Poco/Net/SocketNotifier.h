@@ -91,7 +91,7 @@ private:
 inline bool SocketNotifier::accepts(SocketNotification* pNotification)
 {
 	ScopedLock l(_mutex);
-	return _events.find(pNotification) != _events.end();
+	return _events.contains(pNotification);
 }
 
 

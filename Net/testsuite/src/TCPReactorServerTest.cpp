@@ -91,7 +91,7 @@ namespace
 		void received(const TcpReactorConnectionPtr& pConnection)
 			/// Takes what the connection has in its buffer.
 		{
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			++_receives;
 			_data += pConnection->buffer();
 			pConnection->buffer().clear();
@@ -101,14 +101,14 @@ namespace
 		void seen(const TcpReactorConnectionPtr& pConnection)
 			/// Counts the call and leaves the buffer of the connection as it is.
 		{
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			++_receives;
 			_changed.notify_all();
 		}
 
 		void closed(const TcpReactorConnectionPtr& pConnection)
 		{
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			++_closes[pConnection.get()];
 			// keeps the address from being given to a later connection,
 			// which would then be counted as this one
@@ -120,46 +120,46 @@ namespace
 		bool waitForData(std::size_t size, int milliseconds = 10000)
 			/// Waits until size bytes were received in all.
 		{
-			std::unique_lock<std::mutex> lock(_mutex);
+			std::unique_lock lock(_mutex);
 			return _changed.wait_for(lock, std::chrono::milliseconds(milliseconds), [this, size] { return _data.size() >= size; });
 		}
 
 		bool waitForReceives(int count, int milliseconds = 10000)
 			/// Waits until the receive callback was called count times in all.
 		{
-			std::unique_lock<std::mutex> lock(_mutex);
+			std::unique_lock lock(_mutex);
 			return _changed.wait_for(lock, std::chrono::milliseconds(milliseconds), [this, count] { return _receives >= count; });
 		}
 
 		bool waitForCloses(std::size_t connections, int milliseconds = 10000)
 			/// Waits until the given number of connections have closed.
 		{
-			std::unique_lock<std::mutex> lock(_mutex);
+			std::unique_lock lock(_mutex);
 			return _changed.wait_for(lock, std::chrono::milliseconds(milliseconds), [this, connections] { return _closes.size() >= connections; });
 		}
 
 		std::string data() const
 		{
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			return _data;
 		}
 
 		int receives() const
 		{
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			return _receives;
 		}
 
 		std::size_t closedConnections() const
 		{
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			return _closes.size();
 		}
 
 		bool everyCloseOnce() const
 			/// Returns true if no connection reported its close more than once.
 		{
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			for (const auto& c: _closes)
 			{
 				if (c.second != 1) return false;
@@ -170,7 +170,7 @@ namespace
 		std::vector<std::string> leftAtClose() const
 			/// Returns what the buffers of the connections held when they closed.
 		{
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			return _left;
 		}
 
@@ -481,7 +481,8 @@ namespace
 		// was reset may not take one any more.
 		try
 		{
-			if (!socket.poll(Poco::Timespan(Poco::Timespan::TimeDiff(milliseconds)*1000), Poco::Net::Socket::SELECT_READ)) return false;
+			if (!socket.poll(Poco::Timespan(static_cast<Poco::Timespan::TimeDiff>(milliseconds)*1000),
+				Poco::Net::Socket::SELECT_READ)) return false;
 			char buffer[256];
 			return socket.receiveBytes(buffer, sizeof(buffer)) == 0;
 		}
@@ -503,7 +504,7 @@ namespace
 	{
 		// The socket can be unwritable for a moment while what was written
 		// moves on to the peer.
-		const Poco::Timespan wait(Poco::Timespan::TimeDiff(200)*1000);
+		const Poco::Timespan wait(static_cast<Poco::Timespan::TimeDiff>(200)*1000);
 		const std::string chunk(1024, 'w');
 		std::size_t written = 0;
 		while (written < maxWritten && (socket.poll(Poco::Timespan(0), Poco::Net::Socket::SELECT_WRITE)
@@ -1420,12 +1421,12 @@ void TCPReactorServerTest::testReadsPerEvent()
 			const std::string first = recorder.data();
 			assertTrue (!first.empty());
 			assertTrue (first.size() < data.size());
-			assertTrue (data.compare(0, first.size(), first) == 0);
+			assertTrue (data.starts_with(first));
 			reactor.readable(socket);
 			assertTrue (recorder.receives() == 2);
 			assertTrue (recorder.data().size() > first.size());
 			assertTrue (recorder.data().size() < data.size());
-			assertTrue (data.compare(0, recorder.data().size(), recorder.data()) == 0);
+			assertTrue (data.starts_with(recorder.data()));
 		}
 		else
 		{

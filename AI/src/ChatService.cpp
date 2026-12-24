@@ -490,7 +490,7 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 	Poco::AI::MCP::RequestContext context;
 	context.identity = user;
 	loop.setRequestContext(context);
-	if (_params.approver)
+	if (_params.approver != nullptr)
 	{
 		loop.setApprover([this, &user](const ToolCall& call, const Poco::AI::MCP::Tool& tool)
 			{
@@ -882,7 +882,7 @@ void ChatService::change(const ChatSettings& settings)
 {
 	ChatSettings next = settings;
 	normalize(next);
-	if (_params.store) _params.store(detached(next));
+	if (_params.store != nullptr) _params.store(detached(next));
 
 	const std::string inUse = "AI chat uses the provider " + next.provider + ", model " + (next.model.empty() ? std::string("(the first offered)") : next.model);
 	{
@@ -1044,7 +1044,7 @@ std::string ChatService::keyOf(const ProviderSettings& settings) const
 		if (ProviderSettings::keyVariable(keyKind) == variable) keyUrls.insert(url);
 	}
 	if (keyUrls.empty()) keyUrls.insert(ProviderSettings::defaultBaseUrl(kind));
-	return keyUrls.count(baseUrlOf(settings)) > 0 ? Poco::Environment::get(variable, "") : std::string();
+	return keyUrls.contains(baseUrlOf(settings)) ? Poco::Environment::get(variable, "") : std::string();
 }
 
 
@@ -1052,7 +1052,7 @@ std::shared_ptr<LLMProvider> ChatService::createProvider(const ProviderSettings&
 {
 	ProviderSettings keyed = settings;
 	keyed.apiKey = keyOf(settings);
-	if (_params.providerFactory)
+	if (_params.providerFactory != nullptr)
 	{
 		detach(keyed);
 		std::shared_ptr<LLMProvider> pProvider = _params.providerFactory(keyed, baseUrl, model, timeout);

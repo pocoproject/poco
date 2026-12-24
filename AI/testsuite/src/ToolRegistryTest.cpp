@@ -72,7 +72,7 @@ void ToolRegistryTest::testRegisterAndExecute()
 		return "Hello, " + pInput->optValue<std::string>("name", "you");
 	});
 	assertTrue(registry.hasTool("greet"));
-	assertEqual(std::size_t(1), registry.size());
+	assertEqual(static_cast<std::size_t>(1), registry.size());
 	ToolResult result = registry.executeTool("greet", parse("{\"name\":\"Ann\"}"));
 	assertTrue(!result.isError());
 	assertEqual(std::string("Hello, Ann"), firstText(result));
@@ -88,7 +88,7 @@ void ToolRegistryTest::testReplace()
 	ToolRegistry registry;
 	registry.registerTool("t", "first", nullptr, [](const Object::Ptr&) { return std::string("1"); });
 	registry.registerTool("t", "second", nullptr, [](const Object::Ptr&) { return std::string("2"); });
-	assertEqual(std::size_t(1), registry.size());
+	assertEqual(static_cast<std::size_t>(1), registry.size());
 	assertEqual(std::string("second"), registry.tools()[0].description);
 	assertEqual(std::string("2"), firstText(registry.executeTool("t", nullptr)));
 }
@@ -120,8 +120,8 @@ void ToolRegistryTest::testToolEndsAfterTheLock()
 		Poco::Thread other;
 		other.startFunc([&registry, &ending, &answered]()
 		{
-			(void) ending.tryWait(10000);
-			(void) registry.size();
+			ending.tryWait(10000);
+			static_cast<void>(registry.size());
 			answered.set();
 		});
 		remove(registry);
@@ -235,7 +235,7 @@ void ToolRegistryTest::testRegistrationRefused()
 	catch (const Poco::InvalidArgumentException&)
 	{
 	}
-	assertEqual(std::size_t(0), registry.size());
+	assertEqual(static_cast<std::size_t>(0), registry.size());
 }
 
 

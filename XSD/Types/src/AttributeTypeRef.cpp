@@ -99,7 +99,7 @@ const SimpleType* AttributeTypeRef::type() const
 
 void AttributeTypeRef::fixup()
 {
-	if (!_pType)
+	if (_pType == nullptr)
 	{
 		const Type* pType = TypesManager::instance().getType(_typeRef);
 		if (pType == nullptr)

@@ -65,7 +65,7 @@ void QuotedPrintableTest::testDecode()
 	int c = decoder.get();
 	while (c != -1)
 	{
-		str += (char) c;
+		str += static_cast<char>(c);
 		c = decoder.get();
 	}
 	assertTrue (str == "Lorem ipsum dolor sit amet, consectetuer adipiscing elit.\r\n"

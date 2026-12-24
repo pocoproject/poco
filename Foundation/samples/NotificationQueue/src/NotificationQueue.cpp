@@ -69,10 +69,10 @@ public:
 		while (true)
 		{
 			Notification::Ptr pNf(_queue.waitDequeueNotification());
-			if (pNf)
+			if (pNf != nullptr)
 			{
 				WorkNotification::Ptr pWorkNf = pNf.cast<WorkNotification>();
-				if (pWorkNf)
+				if (pWorkNf != nullptr)
 				{
 					{
 						FastMutex::ScopedLock lock(_mutex);

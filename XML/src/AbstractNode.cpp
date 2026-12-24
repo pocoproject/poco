@@ -46,7 +46,7 @@ AbstractNode::AbstractNode(Document* pOwnerDocument, const AbstractNode& node):
 AbstractNode::~AbstractNode()
 {
 	delete _pEventDispatcher;
-	if (_pNext) _pNext->release();
+	if (_pNext != nullptr) _pNext->release();
 }
 
 
@@ -101,10 +101,10 @@ Node* AbstractNode::lastChild() const
 
 Node* AbstractNode::previousSibling() const
 {
-	if (_pParent)
+	if (_pParent != nullptr)
 	{
 		AbstractNode* pSibling = _pParent->_pFirstChild;
-		while (pSibling)
+		while (pSibling != nullptr)
 		{
 		    if (pSibling->_pNext == this) return pSibling;
 		    pSibling = pSibling->_pNext;
@@ -229,7 +229,7 @@ Node* AbstractNode::getNodeByPathNS(const XMLString& path, const NSMap& nsMap) c
 
 void AbstractNode::addEventListener(const XMLString& type, EventListener* listener, bool useCapture)
 {
-	if (_pEventDispatcher)
+	if (_pEventDispatcher != nullptr)
 		_pEventDispatcher->removeEventListener(type, listener, useCapture);
 	else
 		_pEventDispatcher = new EventDispatcher;
@@ -240,7 +240,7 @@ void AbstractNode::addEventListener(const XMLString& type, EventListener* listen
 
 void AbstractNode::removeEventListener(const XMLString& type, EventListener* listener, bool useCapture)
 {
-	if (_pEventDispatcher)
+	if (_pEventDispatcher != nullptr)
 		_pEventDispatcher->removeEventListener(type, listener, useCapture);
 }
 
@@ -254,15 +254,15 @@ bool AbstractNode::dispatchEvent(Event* evt)
 	evt->setTarget(this);
 	evt->setCurrentPhase(Event::CAPTURING_PHASE);
 
-	if (_pParent) _pParent->captureEvent(evt);
+	if (_pParent != nullptr) _pParent->captureEvent(evt);
 
-	if (_pEventDispatcher && !evt->isStopped())
+	if (_pEventDispatcher != nullptr && !evt->isStopped())
 	{
 		evt->setCurrentPhase(Event::AT_TARGET);
 		evt->setCurrentTarget(this);
 		_pEventDispatcher->dispatchEvent(evt);
 	}
-	if (!evt->isStopped() && evt->bubbles() && _pParent)
+	if (!evt->isStopped() && evt->bubbles() && _pParent != nullptr)
 	{
 		evt->setCurrentPhase(Event::BUBBLING_PHASE);
 		_pParent->bubbleEvent(evt);
@@ -274,10 +274,10 @@ bool AbstractNode::dispatchEvent(Event* evt)
 
 void AbstractNode::captureEvent(Event* evt)
 {
-	if (_pParent)
+	if (_pParent != nullptr)
 		_pParent->captureEvent(evt);
 
-	if (_pEventDispatcher && !evt->isStopped())
+	if (_pEventDispatcher != nullptr && !evt->isStopped())
 	{
 		evt->setCurrentTarget(this);
 		_pEventDispatcher->captureEvent(evt);
@@ -288,11 +288,11 @@ void AbstractNode::captureEvent(Event* evt)
 void AbstractNode::bubbleEvent(Event* evt)
 {
 	evt->setCurrentTarget(this);
-	if (_pEventDispatcher)
+	if (_pEventDispatcher != nullptr)
 	{
 		_pEventDispatcher->bubbleEvent(evt);
 	}
-	if (_pParent && !evt->isStopped())
+	if (_pParent != nullptr && !evt->isStopped())
 		_pParent->bubbleEvent(evt);
 }
 

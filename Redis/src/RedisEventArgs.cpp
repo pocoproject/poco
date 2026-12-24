@@ -29,7 +29,7 @@ RedisEventArgs::RedisEventArgs(RedisType::Ptr pMessage):
 
 RedisEventArgs::RedisEventArgs(Exception* pException):
 	_message(),
-	_exception(pException ? pException->clone() : nullptr)
+	_exception(pException != nullptr ? pException->clone() : nullptr)
 {
 }
 

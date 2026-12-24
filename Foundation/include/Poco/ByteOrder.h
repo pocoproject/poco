@@ -168,7 +168,7 @@ inline UInt16 ByteOrder::flipBytes(UInt16 value)
 
 inline Int16 ByteOrder::flipBytes(Int16 value)
 {
-	return Int16(flipBytes(UInt16(value)));
+	return static_cast<Int16>(flipBytes(static_cast<UInt16>(value)));
 }
 
 
@@ -187,7 +187,7 @@ inline UInt32 ByteOrder::flipBytes(UInt32 value)
 
 inline Int32 ByteOrder::flipBytes(Int32 value)
 {
-	return Int32(flipBytes(UInt32(value)));
+	return static_cast<Int32>(flipBytes(static_cast<UInt32>(value)));
 }
 
 
@@ -211,16 +211,16 @@ inline UInt64 ByteOrder::flipBytes(UInt64 value)
 #elif defined(POCO_HAVE_GCC_BYTESWAP)
 	return __builtin_bswap64(value);
 #else
-	UInt32 hi = UInt32(value >> 32);
-	UInt32 lo = UInt32(value & 0xFFFFFFFF);
-	return UInt64(flipBytes(hi)) | (UInt64(flipBytes(lo)) << 32);
+	UInt32 hi = static_cast<UInt32>(value >> 32);
+	UInt32 lo = static_cast<UInt32>(value & 0xFFFFFFFF);
+	return static_cast<UInt64>(flipBytes(hi)) | (static_cast<UInt64>(flipBytes(lo)) << 32);
 #endif
 }
 
 
 inline Int64 ByteOrder::flipBytes(Int64 value)
 {
-	return Int64(flipBytes(UInt64(value)));
+	return static_cast<Int64>(flipBytes(static_cast<UInt64>(value)));
 }
 #endif // POCO_HAVE_INT64
 

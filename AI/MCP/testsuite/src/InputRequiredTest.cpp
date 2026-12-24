@@ -130,7 +130,7 @@ void InputRequiredTest::testInputRequests()
 	assertTrue(!requests.empty());
 
 	const Object::Ptr pObject = requests.toObject();
-	assertEqual(std::size_t(3), pObject->size());
+	assertEqual(static_cast<std::size_t>(3), pObject->size());
 	// The requests keep the order they were added in.
 	const std::vector<std::string> keys = pObject->getNames();
 	assertEqual(std::string("who"), keys[0]);
@@ -202,7 +202,7 @@ void InputRequiredTest::testInputRequestsRefused()
 	catch (const Poco::InvalidArgumentException&)
 	{
 	}
-	assertEqual(std::size_t(1), requests.toObject()->size());
+	assertEqual(static_cast<std::size_t>(1), requests.toObject()->size());
 }
 
 
@@ -222,14 +222,14 @@ void InputRequiredTest::testInputRequestsCopy()
 
 	InputRequests copy(requests);
 	copy.listRoots("where");
-	assertEqual(std::size_t(1), requests.toObject()->size());
-	assertEqual(std::size_t(2), copy.toObject()->size());
+	assertEqual(static_cast<std::size_t>(1), requests.toObject()->size());
+	assertEqual(static_cast<std::size_t>(2), copy.toObject()->size());
 
 	InputRequests assigned;
 	assigned = copy;
 	assigned.listRoots("there");
-	assertEqual(std::size_t(2), copy.toObject()->size());
-	assertEqual(std::size_t(3), assigned.toObject()->size());
+	assertEqual(static_cast<std::size_t>(2), copy.toObject()->size());
+	assertEqual(static_cast<std::size_t>(3), assigned.toObject()->size());
 
 	// The exception carries the requests and the state, also as a clone.
 	const InputRequiredException exc(requests, "state");
@@ -242,7 +242,7 @@ void InputRequiredTest::testInputRequestsCopy()
 	catch (const InputRequiredException& cloned)
 	{
 		assertEqual(std::string("state"), cloned.requestState());
-		assertEqual(std::size_t(1), cloned.requests().toObject()->size());
+		assertEqual(static_cast<std::size_t>(1), cloned.requests().toObject()->size());
 	}
 	delete pClone;
 }
@@ -254,17 +254,17 @@ void InputRequiredTest::testInputRequestsMoved()
 	InputRequests requests;
 	requests.listRoots("where");
 	InputRequests moved(std::move(requests));
-	assertEqual(std::size_t(1), moved.toObject()->size());
+	assertEqual(static_cast<std::size_t>(1), moved.toObject()->size());
 	assertTrue(requests.empty());
-	assertEqual(std::size_t(0), requests.toObject()->size());
+	assertEqual(static_cast<std::size_t>(0), requests.toObject()->size());
 	assertTrue(requests.missingCapabilities(nullptr) == nullptr);
 	assertTrue(InputRequests(requests).empty());
 	requests.listRoots("there");
-	assertEqual(std::size_t(1), requests.toObject()->size());
+	assertEqual(static_cast<std::size_t>(1), requests.toObject()->size());
 
 	InputRequests assigned;
 	assigned = std::move(moved);
-	assertEqual(std::size_t(1), assigned.toObject()->size());
+	assertEqual(static_cast<std::size_t>(1), assigned.toObject()->size());
 	assertTrue(moved.empty());
 	assigned = moved;
 	assertTrue(assigned.empty());
@@ -286,18 +286,18 @@ void InputRequiredTest::testMissingCapabilities()
 	// Each capability once, in the order of the requests.
 	Object::Ptr pMissing = requests.missingCapabilities(new Object);
 	const std::vector<std::string> names = pMissing->getNames();
-	assertEqual(std::size_t(3), names.size());
+	assertEqual(static_cast<std::size_t>(3), names.size());
 	assertEqual(std::string("elicitation"), names[0]);
 	assertEqual(std::string("roots"), names[1]);
 	assertEqual(std::string("sampling"), names[2]);
 	assertTrue(pMissing->getObject("elicitation")->isObject("form"));
-	assertEqual(std::size_t(0), pMissing->getObject("roots")->size());
-	assertEqual(std::size_t(0), pMissing->getObject("sampling")->size());
-	assertEqual(std::size_t(3), requests.missingCapabilities(nullptr)->size());
+	assertEqual(static_cast<std::size_t>(0), pMissing->getObject("roots")->size());
+	assertEqual(static_cast<std::size_t>(0), pMissing->getObject("sampling")->size());
+	assertEqual(static_cast<std::size_t>(3), requests.missingCapabilities(nullptr)->size());
 
 	// What the client declared is not missing; a capability is an object.
 	pMissing = requests.missingCapabilities(parse("{\"elicitation\":{},\"roots\":{\"listChanged\":true},\"sampling\":true}"));
-	assertEqual(std::size_t(1), pMissing->size());
+	assertEqual(static_cast<std::size_t>(1), pMissing->size());
 	assertTrue(pMissing->isObject("sampling"));
 	assertTrue(requests.missingCapabilities(parse("{\"elicitation\":{\"form\":{}},\"roots\":{},\"sampling\":{}}")) == nullptr);
 
@@ -621,7 +621,7 @@ void InputRequiredTest::testRequestStateSigner()
 	// An empty state is a state as well, and a caller no transport signed in
 	// has the empty principal.
 	const std::string empty = signer.sign(new Object, "greet", RequestContext());
-	assertEqual(std::size_t(0), signer.verify(empty, "greet", RequestContext())->size());
+	assertEqual(static_cast<std::size_t>(0), signer.verify(empty, "greet", RequestContext())->size());
 
 	// The state travels in a JSON string and in no header: plain characters.
 	for (const char c: state)
@@ -644,7 +644,7 @@ void InputRequiredTest::testRequestStateSigner()
 	}
 	try
 	{
-		(void) signer.sign(nullptr, "greet", alice);
+		static_cast<void>(signer.sign(nullptr, "greet", alice));
 		fail("a null state must be refused");
 	}
 	catch (const Poco::InvalidArgumentException&)
@@ -713,7 +713,7 @@ void InputRequiredTest::testRequestStateRefused()
 	{
 		try
 		{
-			(void) signer.verify(refusedCase.state, refusedCase.purpose, refusedCase.context);
+			static_cast<void>(signer.verify(refusedCase.state, refusedCase.purpose, refusedCase.context));
 			fail("a state that is not good must be refused: " + refusedCase.state);
 		}
 		catch (const Poco::AI::MCP::RequestRefusedException& exc)
@@ -726,7 +726,7 @@ void InputRequiredTest::testRequestStateRefused()
 	Server server;
 	addTool(server, "guarded", [&signer](const Object::Ptr&, const RequestContext& context)
 	{
-		(void) signer.verify(context.requestState, "guarded", context);
+		static_cast<void>(signer.verify(context.requestState, "guarded", context));
 		return ToolResult();
 	});
 	assertEqual(0, errorCode(server.handle(call("guarded"))));
@@ -759,7 +759,7 @@ void InputRequiredTest::testRequestStateLifetime()
 		bool isGood = true;
 		try
 		{
-			(void) signer.verify(signer.sign(parse("{\"round\":2}"), "greet", context), "greet", context);
+			static_cast<void>(signer.verify(signer.sign(parse("{\"round\":2}"), "greet", context), "greet", context));
 		}
 		catch (const Poco::AI::MCP::RequestRefusedException&)
 		{

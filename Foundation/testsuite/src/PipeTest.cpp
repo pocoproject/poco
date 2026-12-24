@@ -174,7 +174,7 @@ void PipeTest::testCloseRace()
 		// Write some data
 		const char* data = "x";
 		for (int j = 0; j < 10; ++j)
-			(void) pipe.writeBytes(data, 1);
+			static_cast<void>(pipe.writeBytes(data, 1));
 
 		// Small delay to let reader start
 		Thread::sleep(1);
@@ -199,7 +199,7 @@ void PipeTest::testCloseBlockedWrite()
 	{
 		// Write enough data to fill the pipe buffer and block.
 		const std::string buffer(100'000, 'A');
-		(void) pipe.writeBytes(buffer.data(), static_cast<int>(buffer.size()));
+		static_cast<void>(pipe.writeBytes(buffer.data(), static_cast<int>(buffer.size())));
 		writeFinished.store(true, std::memory_order_release);
 	});
 
@@ -222,7 +222,7 @@ void PipeTest::testCloseBlockedRead()
 	readerThread.startFunc([&pipe, &readFinished]()
 	{
 		char buffer[64];
-		(void) pipe.readBytes(buffer, sizeof(buffer));
+		static_cast<void>(pipe.readBytes(buffer, sizeof(buffer)));
 		readFinished.store(true, std::memory_order_release);
 	});
 

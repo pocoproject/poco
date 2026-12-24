@@ -98,7 +98,7 @@ const char* UTF32Encoding::canonicalName() const
 
 bool UTF32Encoding::isA(const std::string& encodingName) const
 {
-	for (const char** name = _names; *name; ++name)
+	for (const char** name = _names; *name != nullptr; ++name)
 	{
 		if (Poco::icompare(encodingName, *name) == 0)
 			return true;
@@ -133,9 +133,9 @@ int UTF32Encoding::convert(const unsigned char* bytes) const
 
 int UTF32Encoding::convert(int ch, unsigned char* bytes, int length) const
 {
-	if (bytes && length >= 4)
+	if (bytes != nullptr && length >= 4)
 	{
-		UInt32 ch1 = _flipBytes ? ByteOrder::flipBytes((UInt32) ch) : (UInt32) ch;
+		UInt32 ch1 = _flipBytes ? ByteOrder::flipBytes(static_cast<UInt32>(ch)) : static_cast<UInt32>(ch);
 		unsigned char* p = reinterpret_cast<unsigned char*>(&ch1);
 		*bytes++ = *p++;
 		*bytes++ = *p++;

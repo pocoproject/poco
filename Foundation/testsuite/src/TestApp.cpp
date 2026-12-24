@@ -85,7 +85,7 @@ public:
 	void run() override
 	{
 		Thread* pThread = Thread::current();
-		if (pThread)
+		if (pThread != nullptr)
 		{
 			_threadName = pThread->name();
 		}
@@ -155,7 +155,7 @@ public:
 
 	int runWithChild(std::string pidPath, const std::string& childPidPath, const std::string& exePath)
 	{
-		_pPIDFile.reset(new PIDFile(pidPath, true));
+		_pPIDFile = std::make_unique<PIDFile>(pidPath, true);
 		// Launch a child TestApp with its own PID file.
 		// The child auto-joins the Job Object created by ProcessRunner
 		// (PROCESS_KILL_TREE), so closing the Job handle kills both.
@@ -178,7 +178,7 @@ public:
 	{
 		sigset_t sset;
 		sigemptyset(&sset);
-		if (!std::getenv("POCO_ENABLE_DEBUGGER"))
+		if (std::getenv("POCO_ENABLE_DEBUGGER") == nullptr)
 		{
 			sigaddset(&sset, SIGINT);
 		}
@@ -196,7 +196,7 @@ public:
 
 	int runThreads(std::string pidPath)
 	{
-		_pPIDFile.reset(new PIDFile(pidPath, true));
+		_pPIDFile = std::make_unique<PIDFile>(pidPath, true);
 
 		uint32_t sigMask = 4; // Block SIGINT
 
@@ -248,7 +248,7 @@ public:
 		else if (child > 0)
 		{
 			// Parent process
-			_pPIDFile.reset(new PIDFile(pidPath, true));
+			_pPIDFile = std::make_unique<PIDFile>(pidPath, true);
 			waitForTerminationRequest();
 			// Reap child
 			int status = 0;
@@ -264,7 +264,7 @@ public:
 
 	int run(std::string pidPath)
 	{
-		_pPIDFile.reset(new PIDFile(pidPath, true));
+		_pPIDFile = std::make_unique<PIDFile>(pidPath, true);
 		waitForTerminationRequest();
 		return 0;
 	}
@@ -373,7 +373,7 @@ int breakOwnChild(const std::string& self, const std::string& readyPath)
 		if (sw.elapsedSeconds() > 30)
 		{
 			Poco::Process::kill(child);
-			(void) child.wait();
+			child.wait();
 			return 2;
 		}
 		Poco::Thread::sleep(10);
@@ -386,7 +386,7 @@ int breakOwnChild(const std::string& self, const std::string& readyPath)
 		if (sw.elapsedSeconds() > 30)
 		{
 			Poco::Process::kill(child);
-			(void) child.wait();
+			child.wait();
 			rc = 5;
 			break;
 		}
@@ -1195,7 +1195,7 @@ int main(int argc, char** argv)
 		}
 #endif
 #if POCO_OS != POCO_OS_ANDROID
-		else if (argc > 2 && arg.find("--pidfile") != std::string::npos && std::string(argv[2]).find("--spawn-child=") == 0)
+		else if (argc > 2 && arg.find("--pidfile") != std::string::npos && std::string(argv[2]).starts_with("--spawn-child="))
 		{
 			size_t equals_pos = arg.find('=');
 			if (equals_pos != std::string::npos)
@@ -1254,7 +1254,7 @@ int main(int argc, char** argv)
 				{
 					lock.readLock();
 					fs.seekg(0, std::ios::beg);
-					fs.read((char *)&counter, sizeof(counter));
+					fs.read(reinterpret_cast<char*>(&counter), sizeof(counter));
 					lastCount = counter;
 					for (int k = 0; k < 100; ++k)
 					{
@@ -1266,26 +1266,26 @@ int main(int argc, char** argv)
 					{
 						counter = 0;
 						fs.seekg(0, std::ios::beg);
-						fs.read((char *)&counter, sizeof(counter));
+						fs.read(reinterpret_cast<char*>(&counter), sizeof(counter));
 						--counter;
 						fs.seekp(0, std::ios::beg);
-						fs.write((char *)&counter, sizeof(counter));
+						fs.write(reinterpret_cast<char*>(&counter), sizeof(counter));
 						fs.flushToDisk();
 					}
 					for (int k = 0; k < 100; ++k)
 					{
 						fs.seekg(0, std::ios::beg);
-						fs.read((char *)&counter, sizeof(counter));
+						fs.read(reinterpret_cast<char*>(&counter), sizeof(counter));
 						++counter;
 						fs.seekp(0, std::ios::beg);
-						fs.write((char *)&counter, sizeof(counter));
+						fs.write(reinterpret_cast<char*>(&counter), sizeof(counter));
 						fs.flushToDisk();
 					}
 					fs.seekg(0, std::ios::beg);
-					fs.read((char *)&counter, sizeof(counter));
+					fs.read(reinterpret_cast<char*>(&counter), sizeof(counter));
 					++counter;
 					fs.seekp(0, std::ios::beg);
-					fs.write((char *)&counter, sizeof(counter));
+					fs.write(reinterpret_cast<char*>(&counter), sizeof(counter));
 					fs.flushToDisk();
 					if (counter <= lastCount) ok = -1;
 					lock.unlock();
@@ -1326,7 +1326,7 @@ int main(int argc, char** argv)
 				{
 					while (!lock.tryReadLock()) Thread::yield();
 					fs.seekg(0, std::ios::beg);
-					fs.read((char *)&counter, sizeof(counter));
+					fs.read(reinterpret_cast<char*>(&counter), sizeof(counter));
 					lastCount = counter;
 					for (int k = 0; k < 100; ++k)
 					{
@@ -1339,28 +1339,28 @@ int main(int argc, char** argv)
 					{
 						counter = 0;
 						fs.seekg(0, std::ios::beg);
-						fs.read((char *)&counter, sizeof(counter));
+						fs.read(reinterpret_cast<char*>(&counter), sizeof(counter));
 						--counter;
 						fs.seekp(0, std::ios::beg);
-						fs.write((char *)&counter, sizeof(counter));
+						fs.write(reinterpret_cast<char*>(&counter), sizeof(counter));
 						fs.flushToDisk();
 						Thread::yield();
 					}
 					for (int k = 0; k < 100; ++k)
 					{
 						fs.seekg(0, std::ios::beg);
-						fs.read((char *)&counter, sizeof(counter));
+						fs.read(reinterpret_cast<char*>(&counter), sizeof(counter));
 						++counter;
 						fs.seekp(0, std::ios::beg);
-						fs.write((char *)&counter, sizeof(counter));
+						fs.write(reinterpret_cast<char*>(&counter), sizeof(counter));
 						fs.flushToDisk();
 						Thread::yield();
 					}
 					fs.seekg(0, std::ios::beg);
-					fs.read((char *)&counter, sizeof(counter));
+					fs.read(reinterpret_cast<char*>(&counter), sizeof(counter));
 					++counter;
 					fs.seekp(0, std::ios::beg);
-					fs.write((char *)&counter, sizeof(counter));
+					fs.write(reinterpret_cast<char*>(&counter), sizeof(counter));
 					fs.flushToDisk();
 					if (counter <= lastCount) ok = -1;
 					lock.unlock();

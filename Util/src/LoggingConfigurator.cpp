@@ -61,7 +61,7 @@ constexpr int MaxChannelNestingDepth = 64;
 
 void LoggingConfigurator::collectChannelNames(const std::string& name, AbstractConfiguration::Ptr pChConfig, std::set<std::string>& channelNames, int depth)
 {
-	if (name.empty() || channelNames.count(name)) return;
+	if (name.empty() || channelNames.contains(name)) return;
 	if (depth > MaxChannelNestingDepth)
 		throw Poco::InvalidArgumentException("Channel nesting too deep", name);
 	channelNames.insert(name);
@@ -372,7 +372,7 @@ Logger& LoggingConfigurator::getLogger(const std::string& name, AbstractConfigur
 
 	Mutex::ScopedLock lock(_mutex);
 
-	if (auto pLogger = Logger::has(name))
+	if (auto pLogger = Logger::has(name); pLogger != nullptr)
 		return *pLogger;
 
 	if (validateConfiguration(pConfig))

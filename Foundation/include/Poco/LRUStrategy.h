@@ -93,7 +93,7 @@ public:
 
 	void onIsValid(const void*, ValidArgs<TKey>& args) override
 	{
-		if (_keyIndex.find(args.key()) == _keyIndex.end())
+		if (!_keyIndex.contains(args.key()))
 		{
 			args.invalidate();
 		}

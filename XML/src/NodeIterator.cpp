@@ -50,13 +50,13 @@ NodeIterator::~NodeIterator() = default;
 
 Node* NodeIterator::nextNode()
 {
-	if (!_pRoot) throw DOMException(DOMException::INVALID_STATE_ERR);
+	if (_pRoot == nullptr) throw DOMException(DOMException::INVALID_STATE_ERR);
 
-	if (_pCurrent)
+	if (_pCurrent != nullptr)
 		_pCurrent = next();
 	else
 		_pCurrent = _pRoot;
-	while (_pCurrent && !accept(_pCurrent))
+	while (_pCurrent != nullptr && !accept(_pCurrent))
 		_pCurrent = next();
 	return _pCurrent;
 }
@@ -64,13 +64,13 @@ Node* NodeIterator::nextNode()
 
 Node* NodeIterator::previousNode()
 {
-	if (!_pRoot) throw DOMException(DOMException::INVALID_STATE_ERR);
+	if (_pRoot == nullptr) throw DOMException(DOMException::INVALID_STATE_ERR);
 
-	if (_pCurrent)
+	if (_pCurrent != nullptr)
 		_pCurrent = previous();
 	else
 		_pCurrent = last();
-	while (_pCurrent && !accept(_pCurrent))
+	while (_pCurrent != nullptr && !accept(_pCurrent))
 		_pCurrent = previous();
 	return _pCurrent;
 }
@@ -113,7 +113,7 @@ bool NodeIterator::accept(Node* pNode) const
 	case Node::NOTATION_NODE:
 		accept = (_whatToShow & NodeFilter::SHOW_NOTATION) != 0; break;
 	}
-	if (accept && _pFilter)
+	if (accept && _pFilter != nullptr)
 		accept = _pFilter->acceptNode(pNode) == NodeFilter::FILTER_ACCEPT;
 	return accept;
 }
@@ -122,12 +122,12 @@ bool NodeIterator::accept(Node* pNode) const
 Node* NodeIterator::next() const
 {
 	Node* pNext = _pCurrent->firstChild();
-	if (pNext) return pNext;
+	if (pNext != nullptr) return pNext;
 	pNext = _pCurrent;
-	while (pNext && pNext != _pRoot)
+	while (pNext != nullptr && pNext != _pRoot)
 	{
 		Node* pSibling = pNext->nextSibling();
-		if (pSibling) return pSibling;
+		if (pSibling != nullptr) return pSibling;
 		pNext = pNext->parentNode();
 	}
 	return nullptr;
@@ -138,10 +138,10 @@ Node* NodeIterator::previous() const
 {
 	if (_pCurrent == _pRoot) return nullptr;
 	Node* pPrev = _pCurrent->previousSibling();
-	while (pPrev)
+	while (pPrev != nullptr)
 	{
 		Node* pLastChild = pPrev->lastChild();
-		if (pLastChild)
+		if (pLastChild != nullptr)
 			pPrev = pLastChild;
 		else
 			return pPrev;
@@ -154,7 +154,7 @@ Node* NodeIterator::last()
 {
 	_pCurrent = _pRoot;
 	Node* pLast = nullptr;
-	while (_pCurrent)
+	while (_pCurrent != nullptr)
 	{
 		pLast = _pCurrent;
 		_pCurrent = next();

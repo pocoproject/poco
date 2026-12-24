@@ -640,7 +640,7 @@ void SocketImpl::shutdownNative(int how, bool cancelWaiting)
 #if defined(POCO_OS_FAMILY_WINDOWS)
 	// The cancel comes after the shutdown: a call that begins too late for
 	// it finds the connection shut down, and does not wait.
-	if (cancelWaiting) (void) ::CancelIoEx(reinterpret_cast<HANDLE>(sockfd), nullptr);
+	if (cancelWaiting) ::CancelIoEx(reinterpret_cast<HANDLE>(sockfd), nullptr);
 #endif
 	error(err);
 }
@@ -1236,11 +1236,11 @@ bool SocketImpl::poll(const Poco::Timespan& timeout, int mode)
 	do
 	{
 		struct timeval tv;
-		tv.tv_sec  = (long) remainingTime.totalSeconds();
-		tv.tv_usec = (long) remainingTime.useconds();
+		tv.tv_sec  = static_cast<long>(remainingTime.totalSeconds());
+		tv.tv_usec = static_cast<long>(remainingTime.useconds());
 		Poco::Timestamp start;
 		// A negative timeout is passed as a null pointer, which select() takes as no timeout.
-		rc = ::select(int(sockfd) + 1, &fdRead, &fdWrite, &fdExcept, remainingTime < 0 ? nullptr : &tv);
+		rc = ::select(static_cast<int>(sockfd) + 1, &fdRead, &fdWrite, &fdExcept, remainingTime < 0 ? nullptr : &tv);
 		if (rc < 0 && (errorCode = lastError()) == POCO_EINTR && remainingTime > 0)
 		{
 			Poco::Timestamp end;
@@ -1308,7 +1308,7 @@ Poco::Timespan SocketImpl::getSendTimeout()
 #if defined(_WIN32) && !defined(POCO_BROKEN_TIMEOUTS)
 	int value;
 	getOption(SOL_SOCKET, SO_SNDTIMEO, value);
-	result = Timespan::TimeDiff(value)*1000;
+	result = static_cast<Timespan::TimeDiff>(value)*1000;
 #elif !defined(POCO_BROKEN_TIMEOUTS)
 	getOption(SOL_SOCKET, SO_SNDTIMEO, result);
 #endif
@@ -1331,7 +1331,7 @@ Poco::Timespan SocketImpl::getReceiveTimeout()
 #if defined(_WIN32) && !defined(POCO_BROKEN_TIMEOUTS)
 	int value;
 	getOption(SOL_SOCKET, SO_RCVTIMEO, value);
-	result = Timespan::TimeDiff(value)*1000;
+	result = static_cast<Timespan::TimeDiff>(value)*1000;
 #elif !defined(POCO_BROKEN_TIMEOUTS)
 	getOption(SOL_SOCKET, SO_RCVTIMEO, result);
 #endif
@@ -1417,8 +1417,8 @@ void SocketImpl::setOption(int level, int option, const IPAddress& value)
 void SocketImpl::setOption(int level, int option, const Poco::Timespan& value)
 {
 	struct timeval tv;
-	tv.tv_sec  = (long) value.totalSeconds();
-	tv.tv_usec = (long) value.useconds();
+	tv.tv_sec  = static_cast<long>(value.totalSeconds());
+	tv.tv_usec = static_cast<long>(value.useconds());
 
 	setRawOption(level, option, &tv, sizeof(tv));
 }
@@ -1667,7 +1667,7 @@ void SocketImpl::setBlocking(bool flag)
 	int arg = fcntl(F_GETFL);
 	long flags = arg & ~O_NONBLOCK;
 	if (!flag) flags |= O_NONBLOCK;
-	(void) fcntl(F_SETFL, flags);
+	fcntl(F_SETFL, flags);
 #endif
 	_blocking = flag;
 }

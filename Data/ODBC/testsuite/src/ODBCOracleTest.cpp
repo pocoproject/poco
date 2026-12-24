@@ -732,10 +732,9 @@ void ODBCOracleTest::dropObject(const std::string& type, const std::string& name
 	{
 		bool ignoreError = false;
 		const StatementDiagnostics::FieldVec& flds = ex.diagnostics().fields();
-		StatementDiagnostics::Iterator it = flds.begin();
-		for (; it != flds.end(); ++it)
+		for (const auto& field: flds)
 		{
-			std::string errMsg((char*)it->_message);
+			std::string errMsg(reinterpret_cast<const char*>(field._message));
 			if ((errMsg.find("ORA-00942") != std::string::npos) || // table does not exist
 				(errMsg.find("ORA-04043") != std::string::npos)) // object does not exist
 			{
@@ -936,7 +935,7 @@ void ODBCOracleTest::recreateUnicodeTable()
 
 CppUnit::Test* ODBCOracleTest::suite()
 {
-	if ((_pSession = init(_driver, _dsn, _uid, _pwd, _connectString)))
+	if ((_pSession = init(_driver, _dsn, _uid, _pwd, _connectString)) != nullptr)
 	{
 		std::cout << "*** Connected to [" << _driver << "] test database." << std::endl;
 

@@ -71,7 +71,7 @@ void RandomTest::testDistribution1()
 		d[rnd.next() % n] = 1;
 	}
 	int sum = 0;
-	for (int k = 0; k < n; ++k) sum += d[k];
+	for (int count: d) sum += count;
 
 	assertTrue (sum == n);
 }
@@ -88,12 +88,12 @@ void RandomTest::testDistribution2()
 		d[rnd.next(n)]++;
 	}
 	int sum = 0;
-	for (int k = 0; k < n; ++k) sum += d[k];
+	for (int count: d) sum += count;
 	int avg = sum/n;
 	int var = 0;
-	for (int k = 0; k < n; ++k) var += (d[k] - avg)*(d[k] - avg);
+	for (int count: d) var += (count - avg)*(count - avg);
 	var /= n;
-	int sd = int(std::sqrt((double) var));
+	int sd = static_cast<int>(std::sqrt(static_cast<double>(var)));
 
 	assertTrue (95 < avg && avg < 105);
 	assertTrue (sd < 15);
@@ -108,15 +108,15 @@ void RandomTest::testDistribution3()
 	std::vector<int> d(n, 0);
 	for (int i = 0; i < 10000; ++i)
 	{
-		d[int(rnd.nextFloat()*n)]++;
+		d[static_cast<int>(rnd.nextFloat()*n)]++;
 	}
 	int sum = 0;
-	for (int k = 0; k < n; ++k) sum += d[k];
+	for (int count: d) sum += count;
 	int avg = sum/n;
 	int var = 0;
-	for (int k = 0; k < n; ++k) var += (d[k] - avg)*(d[k] - avg);
+	for (int count: d) var += (count - avg)*(count - avg);
 	var /= n;
-	int sd = int(std::sqrt((double) var));
+	int sd = static_cast<int>(std::sqrt(static_cast<double>(var)));
 
 	assertTrue (95 < avg && avg < 105);
 	assertTrue (sd < 15);

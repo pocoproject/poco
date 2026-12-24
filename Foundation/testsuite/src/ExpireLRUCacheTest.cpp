@@ -86,7 +86,7 @@ void ExpireLRUCacheTest::testExpireN()
 	// tmp must still be valid, access it
 	assertTrue (*tmp == 2);
 	tmp = aCache.get(1);
-	assertTrue (!tmp);
+	assertTrue (tmp == nullptr);
 
 	// Add item 1, wait a bit, then add item 3
 	// Item 1 should expire before item 3
@@ -113,8 +113,8 @@ void ExpireLRUCacheTest::testExpireN()
 	assertTrue (*tmp2 == 4); // SharedPtr still valid
 	tmp = aCache.get(1);
 	tmp2 = aCache.get(3);
-	assertTrue (!tmp);
-	assertTrue (!tmp2);
+	assertTrue (tmp == nullptr);
+	assertTrue (tmp2 == nullptr);
 
 	// removing illegal entries should work too
 	aCache.remove(666);
@@ -144,7 +144,7 @@ void ExpireLRUCacheTest::testAccessExpireN()
 	// tmp must still be valid, access it
 	assertTrue (*tmp == 2);
 	tmp = aCache.get(1);
-	assertTrue (!tmp);
+	assertTrue (tmp == nullptr);
 
 	// Add item 1, wait a bit, then add item 3
 	aCache.add(1, 2); // 1

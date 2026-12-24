@@ -156,7 +156,7 @@ void Parser::handleProperty(const Poco::XML::Attributes& attributes)
 
 std::string Parser::where() const
 {
-	if (_pLocator)
+	if (_pLocator != nullptr)
 	{
 		if (_pLocator->getSystemId().empty())
 			return Poco::format("Line %d, column %d"s,

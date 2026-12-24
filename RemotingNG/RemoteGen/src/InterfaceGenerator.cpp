@@ -38,7 +38,7 @@ InterfaceGenerator::~InterfaceGenerator() = default;
 
 std::string InterfaceGenerator::generateClassName(const Poco::CppParser::Struct* pStruct)
 {
-	poco_assert_dbg (pStruct);
+	poco_assert_dbg (pStruct != nullptr);
 	std::string newClassName("I");
 	newClassName.append(pStruct->name());
 	return newClassName;
@@ -133,7 +133,7 @@ void InterfaceGenerator::structStart(const Poco::CppParser::Struct* pStruct, con
 
 void InterfaceGenerator::methodStart(const Poco::CppParser::Function* pFuncOld, const CodeGenerator::Properties& properties)
 {
-	poco_assert_dbg (_pStruct && _pStructIn);
+	poco_assert_dbg (_pStruct != nullptr && _pStructIn != nullptr);
 
 	if (!GenUtility::isRemoteMethod(pFuncOld, properties)) return;
 	if (GenUtility::isOverride(pFuncOld->name(), _pStructIn)) return;
@@ -176,18 +176,15 @@ void InterfaceGenerator::methodStart(const Poco::CppParser::Function* pFuncOld, 
 
 	pFunc->makePureVirtual();
 
-	Poco::CppParser::Function::Iterator it = pFuncOld->begin();
-	Poco::CppParser::Function::Iterator itEnd = pFuncOld->end();
-
-	for (; it != itEnd; ++it)
+	for (const auto* pParamOld: *pFuncOld)
 	{
-		std::string decl = Poco::CodeGeneration::Utility::resolveParamDecl(_pStructIn, *it);
-		if ((*it)->hasDefaultValue())
+		std::string decl = Poco::CodeGeneration::Utility::resolveParamDecl(_pStructIn, pParamOld);
+		if (pParamOld->hasDefaultValue())
 		{
 			decl.append(" = ");
-			std::string type = Poco::CodeGeneration::Utility::resolveType(_pStructIn, (*it)->declType());
+			std::string type = Poco::CodeGeneration::Utility::resolveType(_pStructIn, pParamOld->declType());
 			Poco::CppParser::Symbol* pSym = Poco::CppParser::NameSpace::root()->lookup(type);
-			if (pSym && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
+			if (pSym != nullptr && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
 			{
 				Poco::CppParser::Enum* pEnum = static_cast<Poco::CppParser::Enum*>(pSym);
 				if (pEnum->flags() & Poco::CppParser::Enum::ENUM_IS_CLASS)
@@ -195,7 +192,7 @@ void InterfaceGenerator::methodStart(const Poco::CppParser::Function* pFuncOld, 
 				else
 					decl.append(pEnum->nameSpace()->fullName());
 				decl.append("::");
-				std::string defaultValue((*it)->defaultValue());
+				std::string defaultValue(pParamOld->defaultValue());
 				std::string::size_type scpos = defaultValue.find_last_of("::");
 				if (scpos != std::string::npos)
 				{
@@ -207,12 +204,12 @@ void InterfaceGenerator::methodStart(const Poco::CppParser::Function* pFuncOld, 
 			{
 				decl.append(type);
 				decl.append("(");
-				decl.append((*it)->defaultValue());
+				decl.append(pParamOld->defaultValue());
 				decl.append(")");
 			}
 		}
-		if ((*it)->isPointer())
-			throw Poco::InvalidArgumentException("Pointer parameters are not supported: " + pFuncOld->nameSpace()->fullName() + "::" + pFuncOld->name() + "::" + (*it)->name());
+		if (pParamOld->isPointer())
+			throw Poco::InvalidArgumentException("Pointer parameters are not supported: " + pFuncOld->nameSpace()->fullName() + "::" + pFuncOld->name() + "::" + pParamOld->name());
 
 		Poco::CppParser::Parameter* pParam = new Poco::CppParser::Parameter(decl, pFunc);
 		pFunc->addParameter(pParam);
@@ -237,7 +234,7 @@ void InterfaceGenerator::ifaceTypeIdCodeGen(const Poco::CppParser::Function* /*p
 	poco_check_ptr (pIG);
 
 	const Poco::CppParser::Struct* pDataType = pIG->_pStructIn; // returns the data type for which pStruct was generated
-	poco_assert(pDataType);
+	poco_assert(pDataType != nullptr);
 	gen.writeMethodImplementation("static const std::string REMOTING__TYPE_ID(\"" + Poco::replace(pDataType->fullName(), "::", ".") + "\");");
 	gen.writeMethodImplementation("return REMOTING__TYPE_ID;");
 }
@@ -253,7 +250,7 @@ void InterfaceGenerator::ifaceTypeCodeGen(const Poco::CppParser::Function* /*pFu
 
 	const Poco::CppParser::Struct* pDataType = pIG->_pStructIn; // returns the data type for which pStruct was generated
 
-	poco_assert(pDataType);
+	poco_assert(pDataType != nullptr);
 	gen.writeMethodImplementation("return typeid(" + InterfaceGenerator::generateClassName(pDataType) + ");");
 }
 
@@ -267,7 +264,7 @@ void InterfaceGenerator::ifaceIsACodeGen(const Poco::CppParser::Function* /*pFun
 	poco_check_ptr (pIG);
 
 	const Poco::CppParser::Struct* pDataType = pIG->_pStructIn; // returns the data type for which pStruct was generated
-	poco_assert(pDataType);
+	poco_assert(pDataType != nullptr);
 	// static const std::string name(typeid(MyClass).name());
 	// return name == otherType.name() || MyBaseClass::isA(otherType);
 
@@ -297,7 +294,7 @@ std::vector<std::string> InterfaceGenerator::newBaseClasses(const Poco::CppParse
 	for (; itB != itBEnd; ++itB)
 	{
 		const Poco::CppParser::Struct* pParent = itB->pClass;
-		if (pParent && Utility::hasAnyRemoteProperty(pParent))
+		if (pParent != nullptr && Utility::hasAnyRemoteProperty(pParent))
 		{
 			bases.push_back(generateQualifiedClassName(nameSpace(), pParent));
 		}
@@ -312,11 +309,9 @@ bool InterfaceGenerator::checkForEventMembers(const Poco::CppParser::Struct* pSt
 	bool ev = false;
 	Poco::CppParser::NameSpace::SymbolTable tbl;
 	pStruct->variables(tbl);
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator it = tbl.begin();
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator itEnd = tbl.end();
-	for (; it != itEnd; ++it)
+	for (const auto& [name, pSymbol]: tbl)
 	{
-		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(it->second);
+		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(pSymbol);
 		Poco::CodeGeneration::CodeGenerator::Properties eventProperties(properties);
 		Poco::CodeGeneration::GeneratorEngine::parseProperties(pVar, eventProperties);
 		if (GenUtility::isRemoteEvent(pVar, eventProperties))

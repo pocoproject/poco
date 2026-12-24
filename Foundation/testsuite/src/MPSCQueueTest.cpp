@@ -345,9 +345,9 @@ void MPSCQueueTest::testMultipleProducers()
 	}
 
 	// Wait for all producers
-	for (int i = 0; i < PRODUCERS; ++i)
+	for (auto& thread: producerThreads)
 	{
-		producerThreads[i].join();
+		thread.join();
 	}
 
 	done.store(true, std::memory_order_release);
@@ -368,9 +368,9 @@ void MPSCQueueTest::testMultipleProducers()
 	}
 
 	// Verify each producer sent all its items
-	for (int i = 0; i < PRODUCERS; ++i)
+	for (const int seq: lastSeen)
 	{
-		assertTrue(lastSeen[i] == COUNT_PER_PRODUCER - 1);
+		assertTrue(seq == COUNT_PER_PRODUCER - 1);
 	}
 }
 
@@ -449,9 +449,9 @@ void MPSCQueueTest::testHighContention()
 		producerThreads[i].start(producerRunnables[i]);
 	}
 
-	for (int i = 0; i < PRODUCERS; ++i)
+	for (auto& thread: producerThreads)
 	{
-		producerThreads[i].join();
+		thread.join();
 	}
 
 	done.store(true, std::memory_order_release);

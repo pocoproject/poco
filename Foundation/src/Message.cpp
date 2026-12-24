@@ -109,7 +109,7 @@ Message::Message(const Message& msg):
 	_file(msg._file),
 	_line(msg._line)
 {
-	if (msg._pMap)
+	if (msg._pMap != nullptr)
 		_pMap = new StringMap(*msg._pMap);
 	else
 		_pMap = nullptr;
@@ -145,7 +145,7 @@ Message::Message(const Message& msg, const std::string& text):
 	_file(msg._file),
 	_line(msg._line)
 {
-	if (msg._pMap)
+	if (msg._pMap != nullptr)
 		_pMap = new StringMap(*msg._pMap);
 	else
 		_pMap = nullptr;
@@ -163,9 +163,9 @@ void Message::init()
 #if !defined(POCO_VXWORKS)
 	_pid = Process::id();
 #endif
-	_ostid = (IntPtr)Thread::currentOsTid();
+	_ostid = static_cast<IntPtr>(Thread::currentOsTid());
 	Thread* pThread = Thread::current();
-	if (pThread)
+	if (pThread != nullptr)
 	{
 		_tid    = pThread->id();
 		_thread = pThread->name();
@@ -290,13 +290,13 @@ void Message::setSourceLine(LineNumber line)
 
 bool Message::has(const std::string& param) const
 {
-	return _pMap && (_pMap->find(param) != _pMap->end());
+	return _pMap != nullptr && _pMap->contains(param);
 }
 
 
 const std::string& Message::get(const std::string& param) const
 {
-	if (_pMap)
+	if (_pMap != nullptr)
 	{
 		StringMap::const_iterator it = _pMap->find(param);
 		if (it != _pMap->end())
@@ -309,7 +309,7 @@ const std::string& Message::get(const std::string& param) const
 
 std::string Message::get(const std::string& param, const std::string& defaultValue) const
 {
-	if (_pMap)
+	if (_pMap != nullptr)
 	{
 		StringMap::const_iterator it = _pMap->find(param);
 		if (it != _pMap->end())
@@ -323,7 +323,7 @@ const Message::StringMap& Message::getAll() const
 {
 	static StringMap empty;
 
-	if (_pMap)
+	if (_pMap != nullptr)
 		return *_pMap;
 
 	return empty;
@@ -331,7 +331,7 @@ const Message::StringMap& Message::getAll() const
 
 void Message::set(const std::string& param, const std::string& value)
 {
-	if (!_pMap)
+	if (_pMap == nullptr)
 		_pMap = new StringMap;
 
 	std::pair<StringMap::iterator, bool> result =
@@ -351,7 +351,7 @@ const std::string& Message::operator [] (const std::string& param) const
 
 std::string& Message::operator [] (const std::string& param)
 {
-	if (!_pMap)
+	if (_pMap == nullptr)
 		_pMap = new StringMap;
 	return (*_pMap)[param];
 }

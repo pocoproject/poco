@@ -55,15 +55,15 @@ CipherKeyImpl::CipherKeyImpl(const std::string& name,
 	_iv()
 {
 	// dummy access to Cipherfactory so that the EVP lib is initialized
-	(void)CipherFactory::defaultFactory();
+	static_cast<void>(CipherFactory::defaultFactory());
 	_pCipher = EVP_get_cipherbyname(name.c_str());
 
-	if (!_pCipher)
+	if (_pCipher == nullptr)
 		throw Poco::NotFoundException("Cipher " + name + " was not found");
 
 	_pDigest = EVP_get_digestbyname(digest.c_str());
 
-	if (!_pDigest)
+	if (_pDigest == nullptr)
 		throw Poco::NotFoundException("Digest " + digest + " was not found");
 
 	_key = ByteVec(keySize());
@@ -80,10 +80,10 @@ CipherKeyImpl::CipherKeyImpl(const std::string& name,
 	_iv(iv)
 {
 	// dummy access to Cipherfactory so that the EVP lib is initialized
-	(void)CipherFactory::defaultFactory();
+	static_cast<void>(CipherFactory::defaultFactory());
 	_pCipher = EVP_get_cipherbyname(name.c_str());
 
-	if (!_pCipher)
+	if (_pCipher == nullptr)
 		throw Poco::NotFoundException("Cipher " + name + " was not found");
 }
 
@@ -94,10 +94,10 @@ CipherKeyImpl::CipherKeyImpl(const std::string& name):
 	_iv()
 {
 	// dummy access to Cipherfactory so that the EVP lib is initialized
-	(void)CipherFactory::defaultFactory();
+	static_cast<void>(CipherFactory::defaultFactory());
 	_pCipher = EVP_get_cipherbyname(name.c_str());
 
-	if (!_pCipher)
+	if (_pCipher == nullptr)
 		throw Poco::NotFoundException("Cipher " + name + " was not found");
 	_key = ByteVec(keySize());
 	_iv = ByteVec(ivSize());
@@ -189,7 +189,7 @@ void CipherKeyImpl::generateKey(
 	// Now create the key and IV, using the MD5 digest algorithm.
 	int keySize = EVP_BytesToKey(
 		_pCipher,
-		_pDigest ? _pDigest : EVP_md5(),
+		_pDigest != nullptr ? _pDigest : EVP_md5(),
 		(salt.empty() ? nullptr : saltBytes),
 		reinterpret_cast<const unsigned char*>(password.data()),
 		static_cast<int>(password.size()),

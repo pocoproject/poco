@@ -422,7 +422,7 @@ void CryptoTest::testEncryptDecryptXTS()
 			const std::string in(size, 'x');
 			try
 			{
-				(void) pCipher->encryptString(in, encoding);
+				static_cast<void>(pCipher->encryptString(in, encoding));
 				fail("size that Cipher does not support in XTS mode - must throw");
 			}
 			catch (const Poco::Exception&)
@@ -440,7 +440,7 @@ void CryptoTest::testEncryptDecryptXTS()
 	assertTrue (pEncryptor->transform(pIn, 20000, pOut, 20001) == 20000);
 	try
 	{
-		(void) pEncryptor->transform(pIn, 16, pOut, 20001);
+		pEncryptor->transform(pIn, 16, pOut, 20001);
 		fail("second call in XTS mode - must throw");
 	}
 	catch (const Poco::IllegalStateException&)
@@ -507,7 +507,7 @@ void CryptoTest::testEncryptDecryptErrors()
 		{
 			try
 			{
-				(void) pCBC->encryptString(std::string(size, 'x'), encoding, false);
+				static_cast<void>(pCBC->encryptString(std::string(size, 'x'), encoding, false));
 				fail("no padding and not a multiple of the block size - must throw");
 			}
 			catch (const Poco::IOException&)
@@ -522,7 +522,7 @@ void CryptoTest::testEncryptDecryptErrors()
 		encrypted[1500] = '!';
 		try
 		{
-			(void) pCTR->decryptString(encrypted, encoding);
+			static_cast<void>(pCTR->decryptString(encrypted, encoding));
 			fail("invalid character in the encoded text - must throw");
 		}
 		catch (const Poco::DataFormatException&)
@@ -819,7 +819,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.version();
+		static_cast<void>(movedFrom.version());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -828,7 +828,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.issuerName(X509Certificate::NID_COMMON_NAME);
+		static_cast<void>(movedFrom.issuerName(X509Certificate::NID_COMMON_NAME));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -837,7 +837,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.subjectName(X509Certificate::NID_COMMON_NAME);
+		static_cast<void>(movedFrom.subjectName(X509Certificate::NID_COMMON_NAME));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -846,7 +846,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.commonName();
+		static_cast<void>(movedFrom.commonName());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -864,7 +864,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.validFrom();
+		static_cast<void>(movedFrom.validFrom());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -873,7 +873,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.expiresOn();
+		static_cast<void>(movedFrom.expiresOn());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -882,7 +882,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.fingerprint();
+		static_cast<void>(movedFrom.fingerprint());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -891,7 +891,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.issuedBy(moved);
+		static_cast<void>(movedFrom.issuedBy(moved));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -900,7 +900,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) moved.issuedBy(movedFrom);
+		static_cast<void>(moved.issuedBy(movedFrom));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -909,7 +909,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.equals(moved);
+		static_cast<void>(movedFrom.equals(moved));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -918,7 +918,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) moved.equals(movedFrom);
+		static_cast<void>(moved.equals(movedFrom));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -927,7 +927,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.equals(assigned);
+		static_cast<void>(movedFrom.equals(assigned));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -936,7 +936,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.signatureAlgorithm();
+		static_cast<void>(movedFrom.signatureAlgorithm());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -1211,7 +1211,7 @@ void CryptoTest::testOpenSSLException()
 	OpenSSLException exc("test");
 	assertTrue (ERR_peek_error() == 0);
 	const std::string message = exc.message();
-	assertTrue (message.compare(0, 4, "test") == 0);
+	assertTrue (message.starts_with("test"));
 	const std::string::size_type firstError = message.find("error:");
 	assertTrue (firstError != std::string::npos);
 	assertTrue (message.find("error:", firstError + 1) != std::string::npos);

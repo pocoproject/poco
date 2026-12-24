@@ -85,7 +85,7 @@ void TimedNotificationQueueTest::testDequeue()
 	assertTrue (!queue.empty());
 	assertTrue (queue.size() == 4);
 	QTestNotification* pTNf = nullptr;
-	while (!pTNf)
+	while (pTNf == nullptr)
 	{
 		pTNf = dynamic_cast<QTestNotification*>(queue.dequeueNotification());
 	}
@@ -97,7 +97,7 @@ void TimedNotificationQueueTest::testDequeue()
 	assertTrue (queue.size() == 3);
 
 	pTNf = nullptr;
-	while (!pTNf)
+	while (pTNf == nullptr)
 	{
 		pTNf = dynamic_cast<QTestNotification*>(queue.dequeueNotification());
 	}
@@ -109,7 +109,7 @@ void TimedNotificationQueueTest::testDequeue()
 	assertTrue (queue.size() == 2);
 
 	pTNf = nullptr;
-	while (!pTNf)
+	while (pTNf == nullptr)
 	{
 		pTNf = dynamic_cast<QTestNotification*>(queue.dequeueNotification());
 	}
@@ -121,7 +121,7 @@ void TimedNotificationQueueTest::testDequeue()
 	assertTrue (queue.size() == 1);
 
 	pTNf = nullptr;
-	while (!pTNf)
+	while (pTNf == nullptr)
 	{
 		pTNf = dynamic_cast<QTestNotification*>(queue.dequeueNotification());
 	}

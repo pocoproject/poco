@@ -82,18 +82,18 @@ public:
 		{
 			Poco::AutoPtr<TimerNotification> pNf = static_cast<TimerNotification*>(queue().dequeueNextNotification());
 			numberOfPendingTasks--;
-			if (!pNf)
+			if (pNf == nullptr)
 			{
 				continue;
 			}
-			if (pNf.cast<StopNotification>())
+			if (pNf.cast<StopNotification>() != nullptr)
 			{
 				queue().clear();
 				_finished.set();
 				return false;
 			}
 			Poco::AutoPtr<CancelNotification> pCnf = pNf.cast<CancelNotification>();
-			if (pCnf)
+			if (pCnf != nullptr)
 			{
 				pCnf->_finished.set();
 			}

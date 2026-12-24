@@ -211,7 +211,7 @@ void Array::stringify(std::ostream& out, unsigned int indent, int step, int opti
 
 void Array::resetDynArray() const
 {
-	if (!_pArray)
+	if (_pArray == nullptr)
 		_pArray = new Poco::Dynamic::Array;
 	else
 		_pArray->clear();

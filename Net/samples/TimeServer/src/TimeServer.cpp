@@ -63,7 +63,7 @@ public:
 			Timestamp now;
 			std::string dt(DateTimeFormatter::format(now, _format));
 			dt.append("\r\n");
-			socket().sendBytes(dt.data(), (int) dt.length());
+			socket().sendBytes(dt.data(), static_cast<int>(dt.length()));
 		}
 		catch (Poco::Exception& exc)
 		{
@@ -167,7 +167,7 @@ protected:
 		else
 		{
 			// get parameters from configuration file
-			unsigned short port = (unsigned short) config().getInt("TimeServer.port", 9911);
+			unsigned short port = static_cast<unsigned short>(config().getInt("TimeServer.port", 9911));
 			std::string format(config().getString("TimeServer.format", DateTimeFormat::ISO8601_FORMAT));
 
 			// set-up a server socket

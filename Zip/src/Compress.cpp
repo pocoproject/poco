@@ -68,7 +68,7 @@ void Compress::addEntry(std::istream& in, const Poco::DateTime& lastModifiedAt, 
 	if (cm == ZipCommon::CM_AUTO)
 	{
 		std::string ext = Poco::toLower(fileName.getExtension());
-		if (_storeExtensions.find(ext) != _storeExtensions.end())
+		if (_storeExtensions.contains(ext))
 		{
 			cm = ZipCommon::CM_STORE;
 			cl = ZipCommon::CL_NORMAL;
@@ -290,7 +290,7 @@ void Compress::addDirectoryEntry(const Poco::Path& entryName, const Poco::DateTi
 		throw ZipException("Not a directory: "+ entryName.toString());
 
 	std::string fileStr = entryName.toString(Poco::Path::PATH_UNIX);
-	if (_files.find(fileStr) != _files.end())
+	if (_files.contains(fileStr))
 		return; // ignore duplicate add
 	if (fileStr == "/")
 		throw ZipException("Illegal entry name /");
@@ -358,12 +358,10 @@ void Compress::addRecursive(const Poco::Path& entry, ZipCommon::CompressionMetho
 	// iterate over children
 	std::vector<std::string> children;
 	aFile.list(children);
-	std::vector<std::string>::const_iterator it = children.begin();
-	std::vector<std::string>::const_iterator itEnd = children.end();
-	for (; it != itEnd; ++it)
+	for (const auto& child: children)
 	{
-		Poco::Path realFile(entry, *it);
-		Poco::Path renamedFile(aName, *it);
+		Poco::Path realFile(entry, child);
+		Poco::Path renamedFile(aName, child);
 		Poco::File childFile(realFile);
 		if (!storesAsSymbolicLink(realFile) && childFile.isDirectory())
 		{
@@ -390,13 +388,10 @@ ZipArchive Compress::close()
 	Poco::UInt64 centralDirSize64 = 0;
 	Poco::UInt64 centralDirStart64 = _offset;
 	// write all infos
-	ZipArchive::FileInfos::const_iterator it = _infos.begin();
-	ZipArchive::FileInfos::const_iterator itEnd = _infos.end();
 	bool needZip64 = _forceZip64;
 	needZip64 = needZip64 || _files.size() >= ZipCommon::ZIP64_MAGIC_SHORT || centralDirStart64 >= ZipCommon::ZIP64_MAGIC;
-	for (; it != itEnd; ++it)
+	for (const auto& [name, nfo]: _infos)
 	{
-		const ZipFileInfo& nfo = it->second;
 		needZip64 = needZip64 || nfo.needsZip64();
 
 		std::string info(nfo.createHeader());
@@ -484,9 +479,9 @@ std::optional<Poco::UInt16> Compress::preservedUnixMode(const Poco::Path& file, 
 void Compress::setStoreExtensions(const std::set<std::string>& extensions)
 {
 	_storeExtensions.clear();
-	for (std::set<std::string>::const_iterator it = extensions.begin(); it != extensions.end(); ++it)
+	for (const auto& extension: extensions)
 	{
-		_storeExtensions.insert(Poco::toLower(*it));
+		_storeExtensions.insert(Poco::toLower(extension));
 	}
 }
 

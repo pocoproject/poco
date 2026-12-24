@@ -22,5 +22,5 @@ CppUnit::Test* PostgreSQLTestSuite::suite()
 
 void PostgreSQLTestSuite::addTest(CppUnit::TestSuite* pSuite, CppUnit::Test* pT)
 {
-	if (pSuite && pT) pSuite->addTest(pT);
+	if (pSuite != nullptr && pT != nullptr) pSuite->addTest(pT);
 }

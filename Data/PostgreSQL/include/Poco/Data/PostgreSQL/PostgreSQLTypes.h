@@ -364,7 +364,7 @@ inline PQConnectionInfoOptionsFree::PQConnectionInfoOptionsFree(PQconninfoOption
 
 inline PQConnectionInfoOptionsFree::~PQConnectionInfoOptionsFree()
 {
-	if (_pConnectionInfoOption)
+	if (_pConnectionInfoOption != nullptr)
 	{
 		PQconninfoFree(_pConnectionInfoOption);
 		_pConnectionInfoOption = nullptr;
@@ -380,7 +380,7 @@ inline PQResultClear::PQResultClear(PGresult* aPQResultPtr):
 
 inline PQResultClear::~PQResultClear()
 {
-	if (_pPQResult)
+	if (_pPQResult != nullptr)
 	{
 		PQclear(_pPQResult);
 		_pPQResult = nullptr;
@@ -398,7 +398,7 @@ inline PGCancelFree::PGCancelFree(PGcancel* aStatementCancelPtr):
 
 inline PGCancelFree::~PGCancelFree()
 {
-	if (_pPGCancel)
+	if (_pPGCancel != nullptr)
 	{
 		PQfreeCancel(_pPGCancel);
 		_pPGCancel = nullptr;

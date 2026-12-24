@@ -350,14 +350,11 @@ private:
 		bool typeFound = false;
 
 		const AbstractExtractionVec& rExtractions = extractions();
-		auto it = rExtractions.begin();
-		auto end = rExtractions.end();
-
-		for (; it != end; ++it)
+		for (const auto& pAbstractExtraction: rExtractions)
 		{
-			auto pExtraction = dynamic_cast<ExtractionVecPtr>(it->get());
+			auto pExtraction = dynamic_cast<ExtractionVecPtr>(pAbstractExtraction.get());
 
-			if (pExtraction)
+			if (pExtraction != nullptr)
 			{
 				typeFound = true;
 				const Column<C>& col = pExtraction->column();
@@ -390,7 +387,7 @@ private:
 			throw RangeException(Poco::format("Invalid column index: %z", pos));
 
 		auto pExtraction = rExtractions[pos].cast<E>();
-		if (!pExtraction)
+		if (pExtraction == nullptr)
 		{
 			throw Poco::BadCastException(Poco::format("Type dynamic cast failed!\n"
 				"Column: %z\nConversion:\n[%s]=>[%s]\n@%s",

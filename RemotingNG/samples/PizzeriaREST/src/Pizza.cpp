@@ -32,9 +32,9 @@ Pizza::~Pizza() = default;
 Cents Pizza::price() const
 {
 	Cents cost = _basePrice;
-	for (ExtToppings::const_iterator it = _toppings.begin(); it != _toppings.end(); ++it)
+	for (const auto& topping: _toppings)
 	{
-		cost += it->getPrice();
+		cost += topping.getPrice();
 	}
 	return cost;
 }
@@ -57,9 +57,9 @@ std::string Pizza::toString() const
 {
 	std::string tmp(_name);
 	tmp.append("(");
-	for (ExtToppings::const_iterator it = _toppings.begin(); it != _toppings.end(); ++it)
+	for (const auto& topping: _toppings)
 	{
-		tmp.append(it->toString());
+		tmp.append(topping.toString());
 	}
 	tmp.append(" Price: ");
 	tmp.append(Poco::NumberFormatter::format(price()/100.0, 2));

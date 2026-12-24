@@ -56,7 +56,7 @@ namespace
 		{
 			const std::string nonce = extendClientNonce ? clientNonce(request) + "3rfcNHYJY1ZVvWVs7j"s : "3rfcNHYJY1ZVvWVs7j"s;
 			Document::Ptr pReply = new Document;
-			pReply->add("conversationId"s, Poco::Int32(1))
+			pReply->add("conversationId"s, static_cast<Poco::Int32>(1))
 				.add("done"s, false)
 				.add<Binary::Ptr>("payload"s, new Binary(Poco::format("r=%s,s=c2FsdA==,i=%u", nonce, iterations)))
 				.add("ok"s, 1.0);
@@ -436,7 +436,7 @@ void DatabaseTest::testConnectURIFailedAuthenticationDisconnects()
 
 	MongoDBTestServer::Behaviour wrongSignature;
 	wrongSignature.reply = new Document;
-	wrongSignature.reply->add("conversationId"s, Poco::Int32(1))
+	wrongSignature.reply->add("conversationId"s, static_cast<Poco::Int32>(1))
 		.add("done"s, false)
 		.add<Binary::Ptr>("payload"s, new Binary("v=c2lnbmF0dXJl"s))
 		.add("ok"s, 1.0);

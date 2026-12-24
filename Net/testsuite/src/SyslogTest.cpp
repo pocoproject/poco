@@ -43,6 +43,7 @@
 #include <string>
 #include <utility>
 #include <initializer_list>
+#include <iterator>
 #include <functional>
 #include <thread>
 #include <atomic>
@@ -106,7 +107,7 @@ namespace
 			// The listener binds its port itself and cannot be asked which
 			// one it has. So a free port is looked for and then tried:
 			// somebody else may have taken it in between.
-			for (int i = 0; i < 100 && !pListener; ++i)
+			for (int i = 0; i < 100 && pListener == nullptr; ++i)
 			{
 				{
 					DatagramSocket probe(SocketAddress("127.0.0.1", 0), false);
@@ -122,7 +123,7 @@ namespace
 				{
 				}
 			}
-			if (!pListener) throw Poco::IOException("no UDP port to listen on");
+			if (pListener == nullptr) throw Poco::IOException("no UDP port to listen on");
 			pListener->addChannel(pChannel);
 		}
 
@@ -189,7 +190,7 @@ namespace
 		// was reset may not take one any more.
 		try
 		{
-			if (!socket.poll(Poco::Timespan(Poco::Timespan::TimeDiff(milliseconds)*1000), Poco::Net::Socket::SELECT_READ)) return false;
+			if (!socket.poll(Poco::Timespan(static_cast<Poco::Timespan::TimeDiff>(milliseconds)*1000), Poco::Net::Socket::SELECT_READ)) return false;
 			char buffer[256];
 			return socket.receiveBytes(buffer, sizeof(buffer)) == 0;
 		}
@@ -204,21 +205,15 @@ namespace
 	}
 
 
-	bool endsWith(const std::string& data, const std::string& end)
-	{
-		return data.size() >= end.size() && data.compare(data.size() - end.size(), end.size(), end) == 0;
-	}
-
-
 	std::string receiveUntil(StreamSocket& socket, const std::string& end, int milliseconds = 10000)
 		/// Reads from the socket until what was read ends with the given
 		/// text. Gives up when the peer closes the connection or sends
 		/// nothing for the given time, and returns what was read.
 	{
-		const Poco::Timespan timeout(Poco::Timespan::TimeDiff(milliseconds)*1000);
+		const Poco::Timespan timeout(static_cast<Poco::Timespan::TimeDiff>(milliseconds)*1000);
 		std::string data;
 		char buffer[1024];
-		while (!endsWith(data, end) && socket.poll(timeout, Socket::SELECT_READ))
+		while (!data.ends_with(end) && socket.poll(timeout, Socket::SELECT_READ))
 		{
 			int n = socket.receiveBytes(buffer, sizeof(buffer));
 			if (n <= 0) break;
@@ -243,7 +238,7 @@ namespace
 			/// Waits until the close of the connection by the server
 			/// has arrived.
 		{
-			return _last.poll(Poco::Timespan(Poco::Timespan::TimeDiff(milliseconds)*1000), Socket::SELECT_READ);
+			return _last.poll(Poco::Timespan(static_cast<Poco::Timespan::TimeDiff>(milliseconds)*1000), Socket::SELECT_READ);
 		}
 
 		int connections() const
@@ -287,7 +282,7 @@ namespace
 			/// Lets the name service answer.
 		{
 			{
-				std::lock_guard<std::mutex> lock(_pService->mutex);
+				std::scoped_lock lock(_pService->mutex);
 				_pService->open = true;
 			}
 			_pService->opened.notify_all();
@@ -353,7 +348,7 @@ namespace
 		void log(const Poco::Message&) override
 		{
 			_entered.set();
-			(void) _letGo.tryWait(10000);
+			_letGo.tryWait(10000);
 		}
 
 		bool waitUntilEntered(long milliseconds = 10000)
@@ -781,11 +776,11 @@ void SyslogTest::testTimestamp()
 	assertTrue (arrived);
 
 	std::vector<Poco::Message> msgs = pCL->messages();
-	assertEqual (sizeof(samples)/sizeof(samples[0]), msgs.size());
+	assertEqual (std::size(samples), msgs.size());
 	for (std::size_t i = 0; i < msgs.size(); ++i)
 	{
 		const Poco::Timestamp time = msgs[i].getTime();
-		if (samples[i].utc)
+		if (samples[i].utc != nullptr)
 		{
 			assertEqual (std::string(samples[i].utc), Poco::DateTimeFormatter::format(time, "%Y-%m-%dT%H:%M:%S.%F"));
 		}
@@ -1318,7 +1313,7 @@ void SyslogTest::testTCPChannel()
 	// a line feed after the message
 	std::string data = receiveUntil(connection, "amessage\n");
 	assertTrue (data.compare(0, 6, "<10>1 ") == 0);
-	assertTrue (endsWith(data, tail + "amessage\n"));
+	assertTrue (data.ends_with(tail + "amessage\n"));
 	assertTrue (data.find('\n') == data.size() - 1);
 
 	// and none within it
@@ -1326,7 +1321,7 @@ void SyslogTest::testTCPChannel()
 	channel->log(msg);
 	data = receiveUntil(connection, "lines\n");
 	assertTrue (data.compare(0, 6, "<10>1 ") == 0);
-	assertTrue (endsWith(data, tail + "two lines\n"));
+	assertTrue (data.ends_with(tail + "two lines\n"));
 	assertTrue (data.find('\n') == data.size() - 1);
 
 	// the length before the message, which is as it was given
@@ -1337,7 +1332,7 @@ void SyslogTest::testTCPChannel()
 	assertTrue (space != std::string::npos);
 	assertTrue (data.substr(0, space) == std::to_string(data.size() - space - 1));
 	assertTrue (data.compare(space + 1, 6, "<10>1 ") == 0);
-	assertTrue (endsWith(data, tail + "two\nlines"));
+	assertTrue (data.ends_with(tail + "two\nlines"));
 
 	// over the same connection
 	assertTrue (!server.poll(Poco::Timespan(), Socket::SELECT_READ));
@@ -1452,7 +1447,7 @@ void SyslogTest::testTCPChannelServerClosed()
 	channel->log(msg);
 	assertTrue (server.poll(Poco::Timespan(10, 0), Socket::SELECT_READ));
 	StreamSocket first = server.acceptConnection();
-	assertTrue (endsWith(receiveUntil(first, "one\n"), " - one\n"));
+	assertTrue (receiveUntil(first, "one\n").ends_with(" - one\n"));
 
 	// A connection that the server has closed is not sent to: the next
 	// message makes a new one and is not lost.
@@ -1462,7 +1457,7 @@ void SyslogTest::testTCPChannelServerClosed()
 	channel->log(msg);
 	assertTrue (server.poll(Poco::Timespan(10, 0), Socket::SELECT_READ));
 	StreamSocket second = server.acceptConnection();
-	assertTrue (endsWith(receiveUntil(second, "two\n"), " - two\n"));
+	assertTrue (receiveUntil(second, "two\n").ends_with(" - two\n"));
 	assertTrue (channel->connections() == 2);
 	channel->close();
 }
@@ -1479,7 +1474,7 @@ void SyslogTest::testTCPChannelResend()
 	channel->log(msg);
 	assertTrue (server.poll(Poco::Timespan(10, 0), Socket::SELECT_READ));
 	StreamSocket first = server.acceptConnection();
-	assertTrue (endsWith(receiveUntil(first, "one\n"), " - one\n"));
+	assertTrue (receiveUntil(first, "one\n").ends_with(" - one\n"));
 	assertTrue (channel->connections() == 1);
 	assertTrue (channel->hostName() == "127.0.0.1");
 
@@ -1490,12 +1485,12 @@ void SyslogTest::testTCPChannelResend()
 	channel->log(msg);
 	assertTrue (server.poll(Poco::Timespan(10, 0), Socket::SELECT_READ));
 	StreamSocket second = server.acceptConnection();
-	assertTrue (endsWith(receiveUntil(second, "two\n"), " - two\n"));
+	assertTrue (receiveUntil(second, "two\n").ends_with(" - two\n"));
 	assertTrue (channel->connections() == 2);
 
 	msg.setText("three");
 	channel->log(msg);
-	assertTrue (endsWith(receiveUntil(second, "three\n"), " - three\n"));
+	assertTrue (receiveUntil(second, "three\n").ends_with(" - three\n"));
 	assertTrue (channel->connections() == 2);
 	channel->close();
 }
@@ -1541,7 +1536,7 @@ void SyslogTest::testTCPChannelServerAway()
 	assertTrue (server.poll(Poco::Timespan(10, 0), Socket::SELECT_READ));
 	StreamSocket connection = server.acceptConnection();
 	std::string data = receiveUntil(connection, "sent\n");
-	assertTrue (endsWith(data, " - sent\n"));
+	assertTrue (data.ends_with(" - sent\n"));
 	assertTrue (data.find("dropped") == std::string::npos);
 	channel->close();
 }
@@ -1697,7 +1692,7 @@ void SyslogTest::testTCPChannelSwitchTransport()
 	channel->log(msg);
 	assertTrue (server.poll(Poco::Timespan(10, 0), Socket::SELECT_READ));
 	StreamSocket connection = server.acceptConnection();
-	assertTrue (endsWith(receiveUntil(connection, "one\n"), " - one\n"));
+	assertTrue (receiveUntil(connection, "one\n").ends_with(" - one\n"));
 
 	// the change takes effect with the next message, and the connection goes
 	channel->setProperty("transport", "udp");
@@ -1708,14 +1703,14 @@ void SyslogTest::testTCPChannelSwitchTransport()
 	char buffer[1024];
 	int n = datagrams.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
-	assertTrue (endsWith(std::string(buffer, n), " - two"));
+	assertTrue (std::string(buffer, n).ends_with(" - two"));
 
 	channel->setProperty("transport", "tcp");
 	msg.setText("three");
 	channel->log(msg);
 	assertTrue (server.poll(Poco::Timespan(10, 0), Socket::SELECT_READ));
 	connection = server.acceptConnection();
-	assertTrue (endsWith(receiveUntil(connection, "three\n"), " - three\n"));
+	assertTrue (receiveUntil(connection, "three\n").ends_with(" - three\n"));
 	assertTrue (!datagrams.poll(Poco::Timespan(), Socket::SELECT_READ));
 	channel->close();
 }
@@ -2038,7 +2033,7 @@ void SyslogTest::testTCPChannelServerAwayReported()
 	channel->log(msg);
 	assertTrue (server.poll(Poco::Timespan(10, 0), Socket::SELECT_READ));
 	StreamSocket connection = server.acceptConnection();
-	assertTrue (endsWith(receiveUntil(connection, "sent\n"), " - sent\n"));
+	assertTrue (receiveUntil(connection, "sent\n").ends_with(" - sent\n"));
 
 	// gone again, which the channel sees with the next message once the
 	// close has arrived: reported once more, and once only

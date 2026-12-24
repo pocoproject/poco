@@ -31,7 +31,7 @@ TopologyDescription::TopologyDescription(const std::string& setName):
 
 TopologyDescription::TopologyDescription(const TopologyDescription& other)
 {
-	std::lock_guard<std::mutex> lock(other._mutex);
+	std::scoped_lock lock(other._mutex);
 	_type = other._type;
 	_setName = other._setName;
 	_servers = other._servers;
@@ -40,7 +40,7 @@ TopologyDescription::TopologyDescription(const TopologyDescription& other)
 
 TopologyDescription::TopologyDescription(TopologyDescription&& other) noexcept
 {
-	std::lock_guard<std::mutex> lock(other._mutex);
+	std::scoped_lock lock(other._mutex);
 	_type = other._type;
 	_setName = std::move(other._setName);
 	_servers = std::move(other._servers);
@@ -119,28 +119,28 @@ bool TopologyDescription::operator!=(const TopologyDescription& other) const
 
 TopologyDescription::TopologyType TopologyDescription::type() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return _type;
 }
 
 
 std::string TopologyDescription::setName() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return _setName;
 }
 
 
 void TopologyDescription::setName(const std::string& name)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	_setName = name;
 }
 
 
 std::vector<ServerDescription> TopologyDescription::servers() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	std::vector<ServerDescription> result;
 	result.reserve(_servers.size());
 	for (const auto& [address, server] : _servers)
@@ -153,7 +153,7 @@ std::vector<ServerDescription> TopologyDescription::servers() const
 
 ServerDescription TopologyDescription::findPrimary() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	for (const auto& [address, server] : _servers)
 	{
 		if (server.isPrimary())
@@ -167,7 +167,7 @@ ServerDescription TopologyDescription::findPrimary() const
 
 std::vector<ServerDescription> TopologyDescription::findSecondaries() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	std::vector<ServerDescription> result;
 	result.reserve(_servers.size());
 	for (const auto& [address, server] : _servers)
@@ -183,7 +183,7 @@ std::vector<ServerDescription> TopologyDescription::findSecondaries() const
 
 bool TopologyDescription::hasPrimary() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	for (const auto& [address, server] : _servers)
 	{
 		if (server.isPrimary())
@@ -197,14 +197,14 @@ bool TopologyDescription::hasPrimary() const
 
 bool TopologyDescription::hasServer(const Net::SocketAddress& address) const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
-	return _servers.find(address) != _servers.end();
+	std::scoped_lock lock(_mutex);
+	return _servers.contains(address);
 }
 
 
 ServerDescription TopologyDescription::getServer(const Net::SocketAddress& address) const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	auto it = _servers.find(address);
 	if (it != _servers.end())
 	{
@@ -216,7 +216,7 @@ ServerDescription TopologyDescription::getServer(const Net::SocketAddress& addre
 
 ServerDescription TopologyDescription::updateServer(const Net::SocketAddress& address, const Document& helloResponse, Poco::Int64 rttMicros)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 
 	// The topology changes only after the reply was read without an exception
 	const auto it = _servers.find(address);
@@ -261,7 +261,7 @@ ServerDescription TopologyDescription::updateServer(const Net::SocketAddress& ad
 
 void TopologyDescription::markServerUnknown(const Net::SocketAddress& address, const std::string& error)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 
 	auto it = _servers.find(address);
 	if (it != _servers.end())
@@ -274,7 +274,7 @@ void TopologyDescription::markServerUnknown(const Net::SocketAddress& address, c
 
 void TopologyDescription::addServer(const Net::SocketAddress& address)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 
 	auto [_, inserted] = _servers.try_emplace(address, address);
 	if (inserted)
@@ -286,7 +286,7 @@ void TopologyDescription::addServer(const Net::SocketAddress& address)
 
 void TopologyDescription::removeServer(const Net::SocketAddress& address)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 
 	_servers.erase(address);
 	updateTopologyType();
@@ -295,7 +295,7 @@ void TopologyDescription::removeServer(const Net::SocketAddress& address)
 
 void TopologyDescription::clear()
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 
 	_servers.clear();
 	_type = Unknown;
@@ -304,7 +304,7 @@ void TopologyDescription::clear()
 
 std::size_t TopologyDescription::serverCount() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return _servers.size();
 }
 

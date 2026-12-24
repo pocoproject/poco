@@ -132,9 +132,8 @@ void PropertyFileConfiguration::save(std::ostream& ostr) const
 {
 	AbstractConfiguration::ScopedLock lock(*this);
 
-	for (auto it = begin(); it != end(); ++it)
+	for (const auto& [key, value]: *this)
 	{
-		const auto& [key, value] = *it;
 		ostr << key << " = " << escapeValue(value) << "\n";
 	}
 }
@@ -173,10 +172,9 @@ void PropertyFileConfiguration::save(const std::string& path) const
 			}
 
 			// Assign keys with no provenance (newly added) to root file
-			for (auto it = begin(); it != end(); ++it)
+			for (const auto& [key, value]: *this)
 			{
-				const auto& [key, value] = *it;
-				if (_sourceMap.find(key) == _sourceMap.end())
+				if (!_sourceMap.contains(key))
 					fileValues[_rootFile][key] = value;
 			}
 		}
@@ -184,9 +182,8 @@ void PropertyFileConfiguration::save(const std::string& path) const
 		{
 			// Flat save — all keys to the provided path
 			auto& vals = fileValues[path];
-			for (auto it = begin(); it != end(); ++it)
+			for (const auto& [key, value]: *this)
 			{
-				const auto& [key, value] = *it;
 				vals[key] = value;
 			}
 		}
@@ -277,7 +274,7 @@ void PropertyFileConfiguration::saveToFile(const std::string& path, const std::m
 	// Append new keys not yet written
 	for (const auto& [key, value] : values)
 	{
-		if (!written.count(key))
+		if (!written.contains(key))
 		{
 			out << key << " = " << escapeValue(value) << "\n";
 		}
@@ -346,7 +343,7 @@ void PropertyFileConfiguration::removeRaw(const std::string& key)
 	std::string prefix = removeAll ? std::string() : key + '.';
 	for (auto it = _sourceMap.begin(); it != _sourceMap.end(); )
 	{
-		if (removeAll || it->first == key || it->first.compare(0, prefix.size(), prefix) == 0)
+		if (removeAll || it->first == key || it->first.starts_with(prefix))
 		{
 			_removedSourceFiles.insert(it->second);
 			it = _sourceMap.erase(it);
@@ -376,7 +373,7 @@ std::string PropertyFileConfiguration::extractIncludePath(const std::string& lin
 	constexpr std::string_view mandatoryDirective = "!include";
 	constexpr std::string_view optionalDirective  = "?include";
 
-	if (pOptional) *pOptional = false;
+	if (pOptional != nullptr) *pOptional = false;
 
 	std::string_view sv(line);
 	std::string_view::size_type pos = 0;
@@ -392,7 +389,7 @@ std::string PropertyFileConfiguration::extractIncludePath(const std::string& lin
 	}
 
 	if (sv.size() > directive.size() &&
-		sv.compare(0, directive.size(), directive) == 0 &&
+		sv.starts_with(directive) &&
 		Poco::Ascii::isSpace(sv[directive.size()]))
 	{
 		std::string path = Poco::trim(std::string(sv.substr(directive.size())));
@@ -405,7 +402,7 @@ std::string PropertyFileConfiguration::extractIncludePath(const std::string& lin
 			if (optional) return {};
 			throw Poco::SyntaxException("Missing path in !include directive");
 		}
-		if (pOptional) *pOptional = optional;
+		if (pOptional != nullptr) *pOptional = optional;
 		return path;
 	}
 	return {};
@@ -415,7 +412,7 @@ std::string PropertyFileConfiguration::extractIncludePath(const std::string& lin
 std::string PropertyFileConfiguration::resolveIncludePath(const std::string& rawPath, const std::string& basePath) const
 {
 	std::string includePath = expand(rawPath);
-	if (_pParentConfig)
+	if (_pParentConfig != nullptr)
 		includePath = _pParentConfig->expand(includePath);
 	Poco::Path p(includePath);
 	if (p.isRelative() && !basePath.empty())
@@ -652,7 +649,7 @@ void PropertyFileConfiguration::processInclude(const std::string& includePath, b
 {
 	const std::string absPathStr = resolveIncludePath(includePath, basePath);
 
-	if (includeStack.find(absPathStr) != includeStack.end())
+	if (includeStack.contains(absPathStr))
 	{
 		throw Poco::FileException("Cyclic property file include detected", absPathStr);
 	}
@@ -751,12 +748,16 @@ void PropertyFileConfiguration::parseLine(std::istream& istr, const std::string&
 				// Ordinary key line starting with '?': continue the standard
 				// key=value parse with what was already consumed.
 				std::string key = prefix;
-				while (c != eof && c != '=' && c != ':' && c != '\r' && c != '\n') { key += (char) c; c = istr.get(); }
+				while (c != eof && c != '=' && c != ':' && c != '\r' && c != '\n')
+				{
+					key += static_cast<char>(c);
+					c = istr.get();
+				}
 				std::string value;
 				if (c == '=' || c == ':')
 				{
 					c = readChar(istr);
-					while (c != eof && c) { value += (char) c; c = readChar(istr); }
+					while (c != eof && c) { value += static_cast<char>(c); c = readChar(istr); }
 				}
 				std::string trimmedKey = trim(key);
 				setRaw(trimmedKey, trim(value));
@@ -767,12 +768,16 @@ void PropertyFileConfiguration::parseLine(std::istream& istr, const std::string&
 		else
 		{
 			std::string key;
-			while (c != eof && c != '=' && c != ':' && c != '\r' && c != '\n') { key += (char) c; c = istr.get(); }
+			while (c != eof && c != '=' && c != ':' && c != '\r' && c != '\n')
+			{
+				key += static_cast<char>(c);
+				c = istr.get();
+			}
 			std::string value;
 			if (c == '=' || c == ':')
 			{
 				c = readChar(istr);
-				while (c != eof && c) { value += (char) c; c = readChar(istr); }
+				while (c != eof && c) { value += static_cast<char>(c); c = readChar(istr); }
 			}
 			std::string trimmedKey = trim(key);
 			setRaw(trimmedKey, trim(value));

@@ -476,7 +476,7 @@ inline const std::string& Path::getFileName() const
 
 inline int Path::depth() const
 {
-	return int(_dirs.size());
+	return static_cast<int>(_dirs.size());
 }
 
 

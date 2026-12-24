@@ -98,7 +98,7 @@ const char* UTF16Encoding::canonicalName() const
 
 bool UTF16Encoding::isA(const std::string& encodingName) const
 {
-	for (const char** name = _names; *name; ++name)
+	for (const char** name = _names; *name != nullptr; ++name)
 	{
 		if (Poco::icompare(encodingName, *name) == 0)
 			return true;
@@ -116,7 +116,7 @@ const TextEncoding::CharacterMap& UTF16Encoding::characterMap() const
 int UTF16Encoding::convert(const unsigned char* bytes) const
 {
 	UInt16 uc;
-	unsigned char* p = (unsigned char*) &uc;
+	unsigned char* p = reinterpret_cast<unsigned char*>(&uc);
 	*p++ = *bytes++;
 	*p++ = *bytes++;
 
@@ -128,7 +128,7 @@ int UTF16Encoding::convert(const unsigned char* bytes) const
 	if (uc >= 0xd800 && uc < 0xdc00)
 	{
 		UInt16 uc2;
-		p = (unsigned char*) &uc2;
+		p = reinterpret_cast<unsigned char*>(&uc2);
 		*p++ = *bytes++;
 		*p++ = *bytes++;
 
@@ -156,10 +156,10 @@ int UTF16Encoding::convert(int ch, unsigned char* bytes, int length) const
 {
 	if (ch <= 0xFFFF)
 	{
-		if (bytes && length >= 2)
+		if (bytes != nullptr && length >= 2)
 		{
-			UInt16 ch1 = _flipBytes ? ByteOrder::flipBytes((UInt16) ch) : (UInt16) ch;
-			unsigned char* p = (unsigned char*) &ch1;
+			UInt16 ch1 = _flipBytes ? ByteOrder::flipBytes(static_cast<UInt16>(ch)) : static_cast<UInt16>(ch);
+			unsigned char* p = reinterpret_cast<unsigned char*>(&ch1);
 			*bytes++ = *p++;
 			*bytes++ = *p++;
 		}
@@ -167,7 +167,7 @@ int UTF16Encoding::convert(int ch, unsigned char* bytes, int length) const
 	}
 	else
 	{
-		if (bytes && length >= 4)
+		if (bytes != nullptr && length >= 4)
 		{
 			int ch1 = ch - 0x10000;
 			UInt16 w1 = 0xD800 + ((ch1 >> 10) & 0x3FF);
@@ -177,10 +177,10 @@ int UTF16Encoding::convert(int ch, unsigned char* bytes, int length) const
 				w1 = ByteOrder::flipBytes(w1);
 				w2 = ByteOrder::flipBytes(w2);
 			}
-			unsigned char* p = (unsigned char*) &w1;
+			unsigned char* p = reinterpret_cast<unsigned char*>(&w1);
 			*bytes++ = *p++;
 			*bytes++ = *p++;
-			p = (unsigned char*) &w2;
+			p = reinterpret_cast<unsigned char*>(&w2);
 			*bytes++ = *p++;
 			*bytes++ = *p++;
 		}
@@ -196,7 +196,7 @@ int UTF16Encoding::queryConvert(const unsigned char* bytes, int length) const
 	if (length >= 2)
 	{
 		UInt16 uc;
-		unsigned char* p = (unsigned char*) &uc;
+		unsigned char* p = reinterpret_cast<unsigned char*>(&uc);
 		*p++ = *bytes++;
 		*p++ = *bytes++;
 		if (_flipBytes)
@@ -208,7 +208,7 @@ int UTF16Encoding::queryConvert(const unsigned char* bytes, int length) const
 			if (length >= 4)
 			{
 				UInt16 uc2;
-				p = (unsigned char*) &uc2;
+				p = reinterpret_cast<unsigned char*>(&uc2);
 				*p++ = *bytes++;
 				*p++ = *bytes++;
 				if (_flipBytes)
@@ -259,7 +259,7 @@ int UTF16Encoding::sequenceLength(const unsigned char* bytes, int length) const
 		if (length >= 2)
 		{
 			UInt16 uc;
-			unsigned char* p = (unsigned char*) &uc;
+			unsigned char* p = reinterpret_cast<unsigned char*>(&uc);
 			*p++ = *bytes++;
 			*p++ = *bytes++;
 			if (uc >= 0xd800 && uc < 0xdc00)

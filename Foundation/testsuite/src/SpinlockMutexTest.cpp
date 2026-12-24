@@ -261,9 +261,9 @@ void SpinlockMutexTest::testContention()
 		threads[i].start(*counters[i]);
 	}
 
-	for (int i = 0; i < numThreads; ++i)
+	for (auto& thread: threads)
 	{
-		threads[i].join();
+		thread.join();
 	}
 
 	assertEqual(numThreads * iterations, count);

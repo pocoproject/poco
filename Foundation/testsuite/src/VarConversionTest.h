@@ -98,12 +98,12 @@ private:
 	{
 		TL iMin = std::numeric_limits<TS>::min();
 		Poco::Dynamic::Var da = iMin - 1;
-		try { (void) da.convert<TS>(); fail("must fail"); }
+		try { static_cast<void>(da.convert<TS>()); fail("must fail"); }
 		catch (Poco::RangeException&) {}
 
 		TL iMax = std::numeric_limits<TS>::max();
 		da = iMax + 1;
-		try { (void) da.convert<TS>(); fail("must fail"); }
+		try { static_cast<void>(da.convert<TS>()); fail("must fail"); }
 		catch (Poco::RangeException&) {}
 	}
 
@@ -116,19 +116,19 @@ private:
 		{
 			TL iMin = static_cast<TL>(std::numeric_limits<TS>::min());
 			da = iMin * 10;
-			try { (void) da.convert<TS>(); fail("must fail"); }
+			try { static_cast<void>(da.convert<TS>()); fail("must fail"); }
 			catch (Poco::RangeException&) {}
 		}
 
 		TL iMax = static_cast<TL>(std::numeric_limits<TS>::max());
 		da = iMax * 10;
-		try { (void) da.convert<TS>(); fail("must fail"); }
+		try { static_cast<void>(da.convert<TS>()); fail("must fail"); }
 		catch (Poco::RangeException&) {}
 
 		// max() + 1 = 2^digits; float and double round max() of the wider types up to it.
 		const TL maxPlusOne = std::ldexp(TL{1}, std::numeric_limits<TS>::digits);
 		da = maxPlusOne;
-		try { (void) da.convert<TS>(); fail("must fail"); }
+		try { static_cast<void>(da.convert<TS>()); fail("must fail"); }
 		catch (Poco::RangeException&) {}
 
 		const TL largest = std::nextafter(maxPlusOne, TL{0});
@@ -148,12 +148,12 @@ private:
 		}
 		else
 		{
-			try { (void) da.convert<TS>(); fail("must fail"); }
+			try { static_cast<void>(da.convert<TS>()); fail("must fail"); }
 			catch (Poco::RangeException&) {}
 		}
 
 		da = std::numeric_limits<TL>::quiet_NaN();
-		try { (void) da.convert<TS>(); fail("must fail"); }
+		try { static_cast<void>(da.convert<TS>()); fail("must fail"); }
 		catch (Poco::RangeException&) {}
 	}
 
@@ -165,14 +165,14 @@ private:
 
 		TS iMin = std::numeric_limits<TS>::min();
 		Poco::Dynamic::Var dMin = iMin;
-		try { (void) dMin.convert<TU>(); fail("must fail"); }
+		try { static_cast<void>(dMin.convert<TU>()); fail("must fail"); }
 		catch (Poco::RangeException&) {}
 
 		if constexpr (sizeof(TS) == sizeof(TU))
 		{
 			TU iMax = std::numeric_limits<TU>::max();
 			Poco::Dynamic::Var dMax = iMax;
-			try { (void) dMax.convert<TS>(); fail("must fail"); }
+			try { static_cast<void>(dMax.convert<TS>()); fail("must fail"); }
 			catch (Poco::RangeException&) {}
 		}
 	}
@@ -182,7 +182,7 @@ private:
 	{
 		TL iMax = std::numeric_limits<TS>::max();
 		Poco::Dynamic::Var da = iMax + 1;
-		try { (void) da.convert<TS>(); fail("must fail"); }
+		try { static_cast<void>(da.convert<TS>()); fail("must fail"); }
 		catch (Poco::RangeException&) {}
 	}
 };

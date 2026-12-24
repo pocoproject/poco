@@ -247,14 +247,14 @@ void LiteralTest::testScalarPlaceholders()
 
 	const std::string actual = literalBytes(R"({"b": ?, "i": ?, "l": ?, "u": ?, "d": ?, "s": ?, "v": ?, "c": ?, "t": ?,
 		"id": ?, "n": ?, "o": ?, "bin": ?, "bytes": ?, "dec": ?, "re": ?, "js": ?, "ts": ?, "min": ?, "max": ?})"_bson(
-		true, -7, Poco::Int64(1) << 40, Poco::UInt64(7), 2.5, text, std::string_view("view"), "chars", timestamp, uuid, nullptr,
+		true, -7, static_cast<Poco::Int64>(1) << 40, static_cast<Poco::UInt64>(7), 2.5, text, std::string_view("view"), "chars", timestamp, uuid, nullptr,
 		objectId, binary, bytes, decimal, regex, code, bsonTimestamp, MinKey(), MaxKey()));
 
 	const std::string expected = document([&](Writer& writer)
 	{
 		writer.appendBool("b", true);
 		writer.appendInt32("i", -7);
-		writer.appendInt64("l", Poco::Int64(1) << 40);
+		writer.appendInt64("l", static_cast<Poco::Int64>(1) << 40);
 		writer.appendInt64("u", 7);
 		writer.appendDouble("d", 2.5);
 		writer.appendString("s", "text");
@@ -650,7 +650,7 @@ void LiteralTest::testFixedSizes()
 	const int value = 1;
 	const auto withInt = R"({"a": ?})"_bson(value);
 	static_assert(fixedValueSize<decltype(withInt)>() == 12);
-	const auto nested = R"({"a": ?, ?})"_bson(withInt, R"({"b": ?})"_bson(Poco::Int64(1)));
+	const auto nested = R"({"a": ?, ?})"_bson(withInt, R"({"b": ?})"_bson(static_cast<Poco::Int64>(1)));
 	constexpr std::optional<std::size_t> NESTED_SIZE = fixedValueSize<decltype(nested)>();
 	static_assert(NESTED_SIZE.has_value());
 	assertEqual(literalBytes(nested).size(), *NESTED_SIZE);

@@ -31,8 +31,7 @@ template <typename T>
 std::string uniqueName(const std::map<std::string, T>& entries, std::map<std::string, int>& suffixes, const std::string& name)
 	/// Returns name, or name with the first unused ".duplicate-N" suffix if entries has it.
 {
-	// find(): std::map::contains() needs C++20, and the library is still built as C++17 for Emscripten.
-	if (entries.find(name) == entries.end())
+	if (!entries.contains(name))
 		return name;
 
 	// Names are never removed, so every suffix below the one remembered is still in use.
@@ -42,7 +41,7 @@ std::string uniqueName(const std::map<std::string, T>& entries, std::map<std::st
 	{
 		candidate = name + ".duplicate-" + std::to_string(suffix++);
 	}
-	while (entries.find(candidate) != entries.end());
+	while (entries.contains(candidate));
 	return candidate;
 }
 

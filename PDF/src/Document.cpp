@@ -311,10 +311,8 @@ const Page& Document::insertPage(int index,
 const Page& Document::getCurrentPage()
 {
 	Page p(this, HPDF_GetCurrentPage(_pdf));
-	auto it = _pages.begin();
-	auto end = _pages.end();
-	for (;it != end; ++it)
-		if (*it == p) return *it;
+	for (const auto& page: _pages)
+		if (page == p) return page;
 
 	throw NotFoundException("Current page not found.");
 }

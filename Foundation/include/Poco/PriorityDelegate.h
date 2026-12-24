@@ -71,7 +71,7 @@ public:
 	bool notify(const void* sender, TArgs& arguments) override
 	{
 		Mutex::ScopedLock lock(_mutex);
-		if (_receiverObject)
+		if (_receiverObject != nullptr)
 		{
 			if constexpr (useSender)
 			{
@@ -89,7 +89,7 @@ public:
 	[[nodiscard]] bool equals(const AbstractDelegate<TArgs>& other) const override
 	{
 		const PriorityDelegate* pOtherDelegate = dynamic_cast<const PriorityDelegate*>(other.unwrap());
-		return pOtherDelegate && this->priority() == pOtherDelegate->priority() && _receiverObject == pOtherDelegate->_receiverObject && _receiverMethod == pOtherDelegate->_receiverMethod;
+		return pOtherDelegate != nullptr && this->priority() == pOtherDelegate->priority() && _receiverObject == pOtherDelegate->_receiverObject && _receiverMethod == pOtherDelegate->_receiverMethod;
 	}
 
 	[[nodiscard]] AbstractDelegate<TArgs>* clone() const override
@@ -151,7 +151,7 @@ public:
 	bool notify(const void* sender) override
 	{
 		Mutex::ScopedLock lock(_mutex);
-		if (_receiverObject)
+		if (_receiverObject != nullptr)
 		{
 			if constexpr (useSender)
 			{
@@ -169,7 +169,7 @@ public:
 	[[nodiscard]] bool equals(const AbstractDelegate<void>& other) const override
 	{
 		const PriorityDelegate* pOtherDelegate = dynamic_cast<const PriorityDelegate*>(other.unwrap());
-		return pOtherDelegate && this->priority() == pOtherDelegate->priority() && _receiverObject == pOtherDelegate->_receiverObject && _receiverMethod == pOtherDelegate->_receiverMethod;
+		return pOtherDelegate != nullptr && this->priority() == pOtherDelegate->priority() && _receiverObject == pOtherDelegate->_receiverObject && _receiverMethod == pOtherDelegate->_receiverMethod;
 	}
 
 	[[nodiscard]] AbstractDelegate<void>* clone() const override

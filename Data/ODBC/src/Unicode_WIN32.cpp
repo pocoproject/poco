@@ -46,7 +46,7 @@ SQLRETURN SQLColAttribute(SQLHSTMT hstmt,
 			iCol,
 			iField,
 			buffer.begin(),
-			(SQLSMALLINT) buffer.sizeBytes(),
+			static_cast<SQLSMALLINT>(buffer.sizeBytes()),
 			pcbCharAttr,
 			pNumAttr);
 
@@ -102,12 +102,12 @@ SQLRETURN SQLConnect(SQLHDBC hdbc,
 	makeUTF16(szAuthStr, cbAuthStr, sqlPWD);
 
 	return SQLConnectW(hdbc,
-		(SQLWCHAR*) sqlDSN.c_str(),
-		(SQLSMALLINT) sqlDSN.size(),
-		(SQLWCHAR*) sqlUID.c_str(),
-		(SQLSMALLINT) sqlUID.size(),
-		(SQLWCHAR*) sqlPWD.c_str(),
-		(SQLSMALLINT) sqlPWD.size());
+		const_cast<SQLWCHAR*>(sqlDSN.c_str()),
+		static_cast<SQLSMALLINT>(sqlDSN.size()),
+		const_cast<SQLWCHAR*>(sqlUID.c_str()),
+		static_cast<SQLSMALLINT>(sqlUID.size()),
+		const_cast<SQLWCHAR*>(sqlPWD.c_str()),
+		static_cast<SQLSMALLINT>(sqlPWD.size()));
 }
 
 
@@ -124,8 +124,8 @@ SQLRETURN SQLDescribeCol(SQLHSTMT hstmt,
 	Buffer<wchar_t> buffer(cbColNameMax);
 	SQLRETURN rc = SQLDescribeColW(hstmt,
 		icol,
-		(SQLWCHAR*) buffer.begin(),
-		(SQLSMALLINT) buffer.size(),
+		static_cast<SQLWCHAR*>(buffer.begin()),
+		static_cast<SQLSMALLINT>(buffer.size()),
 		pcbColName,
 		pfSqlType,
 		pcbColDef,
@@ -161,8 +161,8 @@ SQLRETURN SQLExecDirect(SQLHSTMT hstmt,
 	makeUTF16(szSqlStr, cbSqlStr, sqlStr);
 
 	return SQLExecDirectW(hstmt,
-		(SQLWCHAR*) sqlStr.c_str(),
-		(SQLINTEGER) sqlStr.size());
+		const_cast<SQLWCHAR*>(sqlStr.c_str()),
+		static_cast<SQLINTEGER>(sqlStr.size()));
 }
 
 
@@ -173,7 +173,7 @@ SQLRETURN SQLGetConnectAttr(SQLHDBC hdbc,
 	SQLINTEGER* pcbValue)
 {
 	SQLINTEGER cbValue = 0;
-	if (!pcbValue) pcbValue = &cbValue;
+	if (pcbValue == nullptr) pcbValue = &cbValue;
 
 	if (isString(rgbValue, cbValueMax))
 	{
@@ -182,7 +182,7 @@ SQLRETURN SQLGetConnectAttr(SQLHDBC hdbc,
 		SQLRETURN rc = SQLGetConnectAttrW(hdbc,
 				fAttribute,
 				buffer.begin(),
-				(SQLINTEGER) buffer.sizeBytes(),
+				static_cast<SQLINTEGER>(buffer.sizeBytes()),
 				pcbValue);
 
 		if (!Utility::isError(rc))
@@ -218,13 +218,13 @@ SQLRETURN SQLSetDescField(SQLHDESC hdesc,
 	if (isString(rgbValue, cbValueMax))
 	{
 		std::wstring str;
-		makeUTF16((SQLCHAR*) rgbValue, cbValueMax, str);
+		makeUTF16(static_cast<SQLCHAR*>(rgbValue), cbValueMax, str);
 
 		SQLRETURN rc = SQLSetDescFieldW(hdesc,
 			iRecord,
 			iField,
-			(SQLPOINTER) str.c_str(),
-			(SQLINTEGER) str.size() * sizeof(std::wstring::value_type));
+			const_cast<SQLWCHAR*>(str.c_str()),
+			static_cast<SQLINTEGER>(str.size()) * sizeof(std::wstring::value_type));
 
 		return rc;
 	}
@@ -245,7 +245,7 @@ SQLRETURN SQLGetDescField(SQLHDESC hdesc,
 	SQLINTEGER* pcbValue)
 {
 	SQLINTEGER cbValue = 0;
-	if (!pcbValue) pcbValue = &cbValue;
+	if (pcbValue == nullptr) pcbValue = &cbValue;
 
 	if (isString(rgbValue, cbValueMax))
 	{
@@ -255,7 +255,7 @@ SQLRETURN SQLGetDescField(SQLHDESC hdesc,
 			iRecord,
 			iField,
 			buffer.begin(),
-			(SQLINTEGER) buffer.sizeBytes(),
+			static_cast<SQLINTEGER>(buffer.sizeBytes()),
 			pcbValue);
 
 		if (!Utility::isError(rc))
@@ -306,7 +306,7 @@ SQLRETURN SQLGetDiagField(SQLSMALLINT fHandleType,
 			iRecord,
 			fDiagField,
 			buffer.begin(),
-			(SQLSMALLINT) buffer.sizeBytes(),
+			static_cast<SQLSMALLINT>(buffer.sizeBytes()),
 			pcbDiagInfo);
 
 		if (!Utility::isError(rc))
@@ -336,8 +336,8 @@ SQLRETURN SQLGetDiagRec(SQLSMALLINT fHandleType,
 	SQLINTEGER nativeError = 0;
 	SQLSMALLINT cbErrorMsg = 0;
 
-	if (!pfNativeError) pfNativeError = &nativeError;
-	if (!pcbErrorMsg) pcbErrorMsg = &cbErrorMsg;
+	if (pfNativeError == nullptr) pfNativeError = &nativeError;
+	if (pcbErrorMsg == nullptr) pcbErrorMsg = &cbErrorMsg;
 
 	const SQLINTEGER stateLen = SQL_SQLSTATE_SIZE + 1;
 	Buffer<wchar_t> bufState(stateLen);
@@ -349,7 +349,7 @@ SQLRETURN SQLGetDiagRec(SQLSMALLINT fHandleType,
 		bufState.begin(),
 		pfNativeError,
 		bufErr.begin(),
-		(SQLSMALLINT) bufErr.size(),
+		static_cast<SQLSMALLINT>(bufErr.size()),
 		pcbErrorMsg);
 
 	if (!Utility::isError(rc))
@@ -370,8 +370,8 @@ SQLRETURN SQLPrepare(SQLHSTMT hstmt,
 	makeUTF16(szSqlStr, cbSqlStr, sqlStr);
 
 	return SQLPrepareW(hstmt,
-		(SQLWCHAR*) sqlStr.c_str(),
-		(SQLINTEGER) sqlStr.size());
+		const_cast<SQLWCHAR*>(sqlStr.c_str()),
+		static_cast<SQLINTEGER>(sqlStr.size()));
 }
 
 
@@ -383,12 +383,12 @@ SQLRETURN SQLSetConnectAttr(SQLHDBC hdbc,
 	if (isString(rgbValue, cbValue))
 	{
 		std::wstring str;
-		makeUTF16((SQLCHAR*) rgbValue, cbValue, str);
+		makeUTF16(static_cast<SQLCHAR*>(rgbValue), cbValue, str);
 
 		return SQLSetConnectAttrW(hdbc,
 			fAttribute,
-			(SQLWCHAR*) str.c_str(),
-			(SQLINTEGER) str.size() * sizeof(std::wstring::value_type));
+			const_cast<SQLWCHAR*>(str.c_str()),
+			static_cast<SQLINTEGER>(str.size()) * sizeof(std::wstring::value_type));
 	}
 
 	return SQLSetConnectAttrW(hdbc,
@@ -414,12 +414,12 @@ SQLRETURN SQLSetStmtAttr(SQLHSTMT hstmt,
 	if (isString(rgbValue, cbValueMax))
 	{
 		std::wstring str;
-		makeUTF16((SQLCHAR*) rgbValue, cbValueMax, str);
+		makeUTF16(static_cast<SQLCHAR*>(rgbValue), cbValueMax, str);
 
 		return SQLSetStmtAttrW(hstmt,
 			fAttribute,
-			(SQLPOINTER) str.c_str(),
-			(SQLINTEGER) str.size());
+			const_cast<SQLWCHAR*>(str.c_str()),
+			static_cast<SQLINTEGER>(str.size()));
 	}
 
 	return SQLSetStmtAttrW(hstmt,
@@ -436,7 +436,7 @@ SQLRETURN SQLGetStmtAttr(SQLHSTMT hstmt,
 	SQLINTEGER* pcbValue)
 {
 	SQLINTEGER cbValue = 0;
-	if (!pcbValue) pcbValue = &cbValue;
+	if (pcbValue == nullptr) pcbValue = &cbValue;
 
 	if (isString(rgbValue, cbValueMax))
 	{
@@ -444,8 +444,8 @@ SQLRETURN SQLGetStmtAttr(SQLHSTMT hstmt,
 
 		return SQLGetStmtAttrW(hstmt,
 			fAttribute,
-			(SQLPOINTER) buffer.begin(),
-			(SQLINTEGER) buffer.sizeBytes(),
+			static_cast<SQLPOINTER>(buffer.begin()),
+			static_cast<SQLINTEGER>(buffer.sizeBytes()),
 			pcbValue);
 	}
 
@@ -486,7 +486,7 @@ SQLRETURN SQLGetInfo(SQLHDBC hdbc,
 	SQLSMALLINT* pcbInfoValue)
 {
 	SQLSMALLINT cbValue = 0;
-	if (!pcbInfoValue) pcbInfoValue = &cbValue;
+	if (pcbInfoValue == nullptr) pcbInfoValue = &cbValue;
 
 	if (cbInfoValueMax > 0)
 	{
@@ -498,7 +498,7 @@ SQLRETURN SQLGetInfo(SQLHDBC hdbc,
 
 		SQLRETURN rc = SQLGetInfoW(hdbc,
 			fInfoType,
-			(SQLPOINTER) buffer.begin(),
+			static_cast<SQLPOINTER>(buffer.begin()),
 			static_cast<SQLSMALLINT>(buffer.sizeBytes()),
 			pcbInfoValue);
 
@@ -588,10 +588,10 @@ SQLRETURN SQLDataSources(SQLHENV henv,
 	SQLRETURN rc = SQLDataSourcesW(henv,
 		fDirection,
 		bufDSN.begin(),
-		(SQLSMALLINT) bufDSN.size(),
+		static_cast<SQLSMALLINT>(bufDSN.size()),
 		pcbDSN,
 		bufDesc.begin(),
-		(SQLSMALLINT) bufDesc.size(),
+		static_cast<SQLSMALLINT>(bufDesc.size()),
 		pcbDesc);
 
 	if (!Utility::isError(rc))
@@ -619,10 +619,10 @@ SQLRETURN SQLDriverConnect(SQLHDBC hdbc,
 	Buffer<wchar_t> bufOut(cbConnStrOutMax);
 	SQLRETURN rc = SQLDriverConnectW(hdbc,
 		hwnd,
-		(SQLWCHAR*) connStrIn.c_str(),
-		(SQLSMALLINT) connStrIn.size(),
+		const_cast<SQLWCHAR*>(connStrIn.c_str()),
+		static_cast<SQLSMALLINT>(connStrIn.size()),
 		bufOut.begin(),
-		(SQLSMALLINT) bufOut.size(),
+		static_cast<SQLSMALLINT>(bufOut.size()),
 		pcbConnStrOut,
 		fDriverCompletion);
 
@@ -646,10 +646,10 @@ SQLRETURN SQLBrowseConnect(SQLHDBC hdbc,
 	Buffer<wchar_t> bufConnStrOut(cbConnStrOutMax);
 
 	SQLRETURN rc = SQLBrowseConnectW(hdbc,
-		(SQLWCHAR*) str.c_str(),
-		(SQLSMALLINT) str.size(),
+		const_cast<SQLWCHAR*>(str.c_str()),
+		static_cast<SQLSMALLINT>(str.size()),
 		bufConnStrOut.begin(),
-		(SQLSMALLINT) bufConnStrOut.size(),
+		static_cast<SQLSMALLINT>(bufConnStrOut.size()),
 		pcbConnStrOut);
 
 	if (!Utility::isError(rc))
@@ -715,7 +715,7 @@ SQLRETURN SQLNativeSql(SQLHDBC hdbc,
 		reinterpret_cast<SQLWCHAR*>(str.data()),
 		inLength,
 		bufSQLOut.begin(),
-		(SQLINTEGER) bufSQLOut.size(),
+		static_cast<SQLINTEGER>(bufSQLOut.size()),
 		pcbSqlStr);
 
 	if (!Utility::isError(rc))
@@ -790,10 +790,10 @@ SQLRETURN SQLDrivers(SQLHENV henv,
 	SQLRETURN rc = SQLDriversW(henv,
 		fDirection,
 		bufDriverDesc.begin(),
-		(SQLSMALLINT) bufDriverDesc.size(),
+		static_cast<SQLSMALLINT>(bufDriverDesc.size()),
 		pcbDriverDesc,
 		bufDriverAttr.begin(),
-		(SQLSMALLINT) bufDriverAttr.size(),
+		static_cast<SQLSMALLINT>(bufDriverAttr.size()),
 		pcbDrvrAttr);
 
 	if (!Utility::isError(rc))

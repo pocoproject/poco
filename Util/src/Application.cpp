@@ -39,8 +39,8 @@
 #if defined(POCO_OS_FAMILY_WINDOWS)
 #include "Poco/UnWindows.h"
 #include "Poco/UnicodeConverter.h"
+#include <iterator>
 #elif defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_VXWORKS)
-#include <stdio.h>
 #include <sys/ioctl.h>
 #if POCO_OS == POCO_OS_SOLARIS
 #include <stropts.h>
@@ -372,7 +372,7 @@ void Application::setArgs(const ArgVec& args)
 	_argv = args;
 	_command = args[0];
 	_unprocessedArgs.assign(args.begin() + 1, args.end());
-	_pConfig->setInt("application.argc"s, (int) args.size());
+	_pConfig->setInt("application.argc"s, static_cast<int>(args.size()));
 	std::string argvKey = "application.argv[";
 	for (std::size_t i = 0; i < args.size(); ++i)
 	{
@@ -448,7 +448,7 @@ void Application::getApplicationPath(Poco::Path& appPath) const
 	}
 #elif defined(POCO_OS_FAMILY_WINDOWS)
 		wchar_t path[1024];
-		int n = GetModuleFileNameW(nullptr, path, sizeof(path)/sizeof(wchar_t));
+		int n = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
 		if (n > 0)
 		{
 			std::string p;
@@ -526,17 +526,17 @@ void Application::defineOptions(OptionSet& options)
 void Application::handleOption(const std::string& name, const std::string& value)
 {
 	const Option& option = _options.getOption(name);
-	if (option.validator())
+	if (option.validator() != nullptr)
 	{
 		option.validator()->validate(option, value);
 	}
 	if (!option.binding().empty())
 	{
 		AbstractConfiguration* pConfig = option.config();
-		if (!pConfig) pConfig = &config();
+		if (pConfig == nullptr) pConfig = &config();
 		pConfig->setString(option.binding(), value);
 	}
-	if (option.callback())
+	if (option.callback() != nullptr)
 	{
 		option.callback()->invoke(name, value);
 	}

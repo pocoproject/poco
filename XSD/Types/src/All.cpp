@@ -40,7 +40,7 @@ void All::add(OrderContent::Ptr pChild)
 
 void All::add(Element::Ptr pChild)
 {
-	if (!pChild)
+	if (pChild == nullptr)
 		throw NullElementException("Cannot add null element to All");
 
 	poco_assert(!pChild->name().empty());

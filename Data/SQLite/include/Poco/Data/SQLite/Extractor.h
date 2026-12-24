@@ -450,7 +450,7 @@ private:
 	bool extract(F func, std::size_t pos, T& val)
 	{
 		if (isNull(pos)) return false;
-		val = func(_pStmt, (int) pos);
+		val = func(_pStmt, static_cast<int>(pos));
 		return true;
 	}
 

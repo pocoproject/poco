@@ -90,7 +90,7 @@ int ProcessHandleImpl::wait(int options) const
 	// The system hands out the status of a process only once. One thread at
 	// a time therefore collects the process, and the threads after it find
 	// the status it has stored.
-	std::unique_lock<std::mutex> lock(_mutex, std::defer_lock);
+	std::unique_lock lock(_mutex, std::defer_lock);
 	if ((options & WNOHANG) == 0)
 		lock.lock();
 	else if (!lock.try_lock())
@@ -336,7 +336,7 @@ ProcessHandleImpl* ProcessImpl::launchByForkExecImpl(const std::string& command,
 		}
 		else if (pid == 0)
 		{
-			if (pInitialDirectory)
+			if (pInitialDirectory != nullptr)
 			{
 				if (::chdir(pInitialDirectory) != 0)
 				{
@@ -362,7 +362,7 @@ ProcessHandleImpl* ProcessImpl::launchByForkExecImpl(const std::string& command,
 			}
 
 			// setup redirection
-			if (inPipe)
+			if (inPipe != nullptr)
 			{
 				::dup2(inPipe->readHandle(), STDIN_FILENO);
 				inPipe->close(Pipe::CLOSE_BOTH);
@@ -370,11 +370,11 @@ ProcessHandleImpl* ProcessImpl::launchByForkExecImpl(const std::string& command,
 			if (options & PROCESS_CLOSE_STDIN) closeStandardStream(STDIN_FILENO);
 
 			// outPipe and errPipe may be the same, so we dup first and close later
-			if (outPipe) ::dup2(outPipe->writeHandle(), STDOUT_FILENO);
-			if (errPipe) ::dup2(errPipe->writeHandle(), STDERR_FILENO);
-			if (outPipe) outPipe->close(Pipe::CLOSE_BOTH);
+			if (outPipe != nullptr) ::dup2(outPipe->writeHandle(), STDOUT_FILENO);
+			if (errPipe != nullptr) ::dup2(errPipe->writeHandle(), STDERR_FILENO);
+			if (outPipe != nullptr) outPipe->close(Pipe::CLOSE_BOTH);
 			if (options & PROCESS_CLOSE_STDOUT) closeStandardStream(STDOUT_FILENO);
-			if (errPipe) errPipe->close(Pipe::CLOSE_BOTH);
+			if (errPipe != nullptr) errPipe->close(Pipe::CLOSE_BOTH);
 			if (options & PROCESS_CLOSE_STDERR) closeStandardStream(STDERR_FILENO);
 			// close all open file descriptors other than stdin, stdout, stderr
 			long fdMax = ::sysconf(_SC_OPEN_MAX);
@@ -405,9 +405,9 @@ ProcessHandleImpl* ProcessImpl::launchByForkExecImpl(const std::string& command,
 		if (options & (PROCESS_KILL_TREE | PROCESS_NEW_GROUP))
 			setpgid(pid, pid);
 
-		if (inPipe)  inPipe->close(Pipe::CLOSE_READ);
-		if (outPipe) outPipe->close(Pipe::CLOSE_WRITE);
-		if (errPipe) errPipe->close(Pipe::CLOSE_WRITE);
+		if (inPipe != nullptr)  inPipe->close(Pipe::CLOSE_READ);
+		if (outPipe != nullptr) outPipe->close(Pipe::CLOSE_WRITE);
+		if (errPipe != nullptr) errPipe->close(Pipe::CLOSE_WRITE);
 		return new ProcessHandleImpl(pid);
 	}
 	while (false);

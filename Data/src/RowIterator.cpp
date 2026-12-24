@@ -75,7 +75,7 @@ void RowIterator::increment() const
 	else
 		_position = POSITION_END;
 
-	if (_pRecordSet->getFilter() && POSITION_END != _position)
+	if (_pRecordSet->getFilter() != nullptr && POSITION_END != _position)
 	{
 		while (!_pRecordSet->isAllowed(_position))
 		{
@@ -95,7 +95,7 @@ void RowIterator::decrement() const
 	else
 		--_position;
 
-	if (_pRecordSet->getFilter() && 0 != _position)
+	if (_pRecordSet->getFilter() != nullptr && 0 != _position)
 	{
 		while (!_pRecordSet->isAllowed(_position))
 		{
@@ -110,7 +110,7 @@ void RowIterator::setPosition(std::size_t pos) const
 {
 	if (_position == pos) return;
 
-	if (_pRecordSet->getFilter())
+	if (_pRecordSet->getFilter() != nullptr)
 	{
 		std::size_t start = _position;
 		if (_position > pos)

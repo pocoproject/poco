@@ -165,7 +165,7 @@ bool Function::isFunction() const
 
 int Function::countParameters() const
 {
-	return (int) _params.size();
+	return static_cast<int>(_params.size());
 }
 
 
@@ -178,11 +178,11 @@ Symbol::Kind Function::kind() const
 std::string Function::signature() const
 {
 	std::string sig(declaration());
-	if (sig.compare(0, 8, "virtual ") == 0)
+	if (sig.starts_with("virtual "))
 		sig.erase(0, 8);
-	else if (sig.compare(0, 7, "static ") == 0)
+	else if (sig.starts_with("static "))
 		sig.erase(0, 8);
-	if (sig.compare(0, 7, "inline ") == 0)
+	if (sig.starts_with("inline "))
 		sig.erase(0, 7);
 	sig += "(";
 	bool isFirst = true;
@@ -225,10 +225,10 @@ Function* Function::getOverridden() const
 		const auto* pClass = static_cast<const Struct*>(nameSpace());
 		for (auto it = pClass->baseBegin(); it != pClass->baseEnd(); ++it)
 		{
-			if (it->pClass)
+			if (it->pClass != nullptr)
 			{
 				auto* pOverridden = it->pClass->findFunction(signature());
-				if (pOverridden && pOverridden->isVirtual())
+				if (pOverridden != nullptr && pOverridden->isVirtual())
 					return pOverridden;
 			}
 		}

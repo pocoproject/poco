@@ -350,7 +350,7 @@ inline bool SQLChannel::isTrue(const std::string& value) const
 
 inline bool SQLChannel::isRunning() const
 {
-	return _pLogThread && _pLogThread->isRunning();
+	return _pLogThread != nullptr && _pLogThread->isRunning();
 }
 
 

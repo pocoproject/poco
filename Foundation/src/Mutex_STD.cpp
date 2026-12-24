@@ -38,7 +38,7 @@ namespace Poco {
 	{
 		constexpr int sleepMillis = 5;
 		Timestamp now;
-		Timestamp::TimeDiff diff(Timestamp::TimeDiff(milliseconds)*1000);
+		Timestamp::TimeDiff diff(static_cast<Timestamp::TimeDiff>(milliseconds)*1000);
 		do
 		{
 			bool rc = false;
@@ -79,7 +79,7 @@ namespace Poco {
 	{
 		constexpr int sleepMillis = 5;
 		Timestamp now;
-		Timestamp::TimeDiff diff(Timestamp::TimeDiff(milliseconds)*1000);
+		Timestamp::TimeDiff diff(static_cast<Timestamp::TimeDiff>(milliseconds)*1000);
 		do
 		{
 			bool rc = false;

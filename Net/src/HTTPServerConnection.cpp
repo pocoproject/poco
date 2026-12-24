@@ -172,7 +172,7 @@ void HTTPServerConnection::handleRequests(HTTPServerSession& session, std::optio
 					session.requestTrailer().clear();
 					session.responseTrailer().clear();
 					std::unique_ptr<HTTPRequestHandler> pHandler(_pFactory->createRequestHandler(*request));
-					if (pHandler.get())
+					if (pHandler != nullptr)
 					{
 						if (request->getExpectContinue() && response->getStatus() == HTTPResponse::HTTP_OK)
 							response->sendContinue();

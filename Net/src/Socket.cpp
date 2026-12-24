@@ -155,17 +155,17 @@ int Socket::select(SocketList& readList, SocketList& writeList, SocketList& exce
 	SharedPollArray pPollArr = new pollfd[nfd]();
 
 	int idx = 0;
-	for (SocketList::iterator it = readList.begin(); it != readList.end(); ++it)
+	for (const auto& s: readList)
 	{
-		pPollArr[idx].fd = int(it->sockfd());
+		pPollArr[idx].fd = static_cast<int>(s.sockfd());
 		pPollArr[idx++].events |= POLLIN;
 	}
 
 	SocketList::iterator begR = readList.begin();
 	SocketList::iterator endR = readList.end();
-	for (SocketList::iterator it = writeList.begin(); it != writeList.end(); ++it)
+	for (const auto& s: writeList)
 	{
-		SocketList::iterator pos = std::find(begR, endR, *it);
+		SocketList::iterator pos = std::find(begR, endR, s);
 		if (pos != endR)
 		{
 			pPollArr[pos-begR].events |= POLLOUT;
@@ -173,22 +173,22 @@ int Socket::select(SocketList& readList, SocketList& writeList, SocketList& exce
 		}
 		else
 		{
-			pPollArr[idx].fd = int(it->sockfd());
+			pPollArr[idx].fd = static_cast<int>(s.sockfd());
 			pPollArr[idx++].events |= POLLOUT;
 		}
 	}
 
 	SocketList::iterator begW = writeList.begin();
 	SocketList::iterator endW = writeList.end();
-	for (SocketList::iterator it = exceptList.begin(); it != exceptList.end(); ++it)
+	for (const auto& s: exceptList)
 	{
-		SocketList::iterator pos = std::find(begR, endR, *it);
+		SocketList::iterator pos = std::find(begR, endR, s);
 		if (pos != endR) --nfd;
 		else
 		{
-			SocketList::iterator pos = std::find(begW, endW, *it);
+			SocketList::iterator pos = std::find(begW, endW, s);
 			if (pos != endW) --nfd;
-			else pPollArr[idx++].fd = int(it->sockfd());
+			else pPollArr[idx++].fd = static_cast<int>(s.sockfd());
 		}
 	}
 
@@ -245,35 +245,35 @@ int Socket::select(SocketList& readList, SocketList& writeList, SocketList& exce
 	fd_set fdExcept;
 	int nfd = 0;
 	FD_ZERO(&fdRead);
-	for (SocketList::const_iterator it = readList.begin(); it != readList.end(); ++it)
+	for (const auto& s: readList)
 	{
-		poco_socket_t fd = it->sockfd();
+		poco_socket_t fd = s.sockfd();
 		if (fd != POCO_INVALID_SOCKET)
 		{
-			if (int(fd) > nfd)
-				nfd = int(fd);
+			if (static_cast<int>(fd) > nfd)
+				nfd = static_cast<int>(fd);
 			FD_SET(fd, &fdRead);
 		}
 	}
 	FD_ZERO(&fdWrite);
-	for (SocketList::const_iterator it = writeList.begin(); it != writeList.end(); ++it)
+	for (const auto& s: writeList)
 	{
-		poco_socket_t fd = it->sockfd();
+		poco_socket_t fd = s.sockfd();
 		if (fd != POCO_INVALID_SOCKET)
 		{
-			if (int(fd) > nfd)
-				nfd = int(fd);
+			if (static_cast<int>(fd) > nfd)
+				nfd = static_cast<int>(fd);
 			FD_SET(fd, &fdWrite);
 		}
 	}
 	FD_ZERO(&fdExcept);
-	for (SocketList::const_iterator it = exceptList.begin(); it != exceptList.end(); ++it)
+	for (const auto& s: exceptList)
 	{
-		poco_socket_t fd = it->sockfd();
+		poco_socket_t fd = s.sockfd();
 		if (fd != POCO_INVALID_SOCKET)
 		{
-			if (int(fd) > nfd)
-				nfd = int(fd);
+			if (static_cast<int>(fd) > nfd)
+				nfd = static_cast<int>(fd);
 			FD_SET(fd, &fdExcept);
 		}
 	}
@@ -284,8 +284,8 @@ int Socket::select(SocketList& readList, SocketList& writeList, SocketList& exce
 	do
 	{
 		struct timeval tv;
-		tv.tv_sec  = (long) remainingTime.totalSeconds();
-		tv.tv_usec = (long) remainingTime.useconds();
+		tv.tv_sec  = static_cast<long>(remainingTime.totalSeconds());
+		tv.tv_usec = static_cast<long>(remainingTime.useconds());
 		Poco::Timestamp start;
 		rc = ::select(nfd + 1, &fdRead, &fdWrite, &fdExcept, infinite ? nullptr : &tv);
 		if (rc < 0 && SocketImpl::lastError() == POCO_EINTR && !infinite)
@@ -302,35 +302,35 @@ int Socket::select(SocketList& readList, SocketList& writeList, SocketList& exce
 	if (rc < 0) SocketImpl::error();
 
 	SocketList readyReadList;
-	for (SocketList::const_iterator it = readList.begin(); it != readList.end(); ++it)
+	for (const auto& s: readList)
 	{
-		poco_socket_t fd = it->sockfd();
+		poco_socket_t fd = s.sockfd();
 		if (fd != POCO_INVALID_SOCKET)
 		{
 			if (FD_ISSET(fd, &fdRead))
-				readyReadList.push_back(*it);
+				readyReadList.push_back(s);
 		}
 	}
 	std::swap(readList, readyReadList);
 	SocketList readyWriteList;
-	for (SocketList::const_iterator it = writeList.begin(); it != writeList.end(); ++it)
+	for (const auto& s: writeList)
 	{
-		poco_socket_t fd = it->sockfd();
+		poco_socket_t fd = s.sockfd();
 		if (fd != POCO_INVALID_SOCKET)
 		{
 			if (FD_ISSET(fd, &fdWrite))
-				readyWriteList.push_back(*it);
+				readyWriteList.push_back(s);
 		}
 	}
 	std::swap(writeList, readyWriteList);
 	SocketList readyExceptList;
-	for (SocketList::const_iterator it = exceptList.begin(); it != exceptList.end(); ++it)
+	for (const auto& s: exceptList)
 	{
-		poco_socket_t fd = it->sockfd();
+		poco_socket_t fd = s.sockfd();
 		if (fd != POCO_INVALID_SOCKET)
 		{
 			if (FD_ISSET(fd, &fdExcept))
-				readyExceptList.push_back(*it);
+				readyExceptList.push_back(s);
 		}
 	}
 	std::swap(exceptList, readyExceptList);
@@ -343,12 +343,10 @@ int Socket::select(SocketList& readList, SocketList& writeList, SocketList& exce
 SocketBufVec Socket::makeBufVec(std::size_t size, std::size_t bufLen)
 {
 	SocketBufVec buf(size);
-	SocketBufVec::iterator it = buf.begin();
-	SocketBufVec::iterator end = buf.end();
-	for (; it != end; ++it)
+	for (auto& socketBuf: buf)
 	{
 		// TODO: use memory pool
-		*it = makeBuffer(malloc(bufLen), bufLen);
+		socketBuf = makeBuffer(malloc(bufLen), bufLen);
 	}
 	return buf;
 }
@@ -356,14 +354,12 @@ SocketBufVec Socket::makeBufVec(std::size_t size, std::size_t bufLen)
 
 void Socket::destroyBufVec(SocketBufVec& buf)
 {
-	SocketBufVec::iterator it = buf.begin();
-	SocketBufVec::iterator end = buf.end();
-	for (; it != end; ++it)
+	for (auto& socketBuf: buf)
 	{
 #if defined(POCO_OS_FAMILY_WINDOWS)
-		free(it->buf);
+		free(socketBuf.buf);
 #elif defined(POCO_OS_FAMILY_UNIX)
-		free(it->iov_base);
+		free(socketBuf.iov_base);
 #endif
 	}
 	SocketBufVec().swap(buf);

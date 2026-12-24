@@ -43,7 +43,7 @@ void TemplateCache::setup()
 
 Template::Ptr TemplateCache::getTemplate(const Path& path)
 {
-	if (_pLogger)
+	if (_pLogger != nullptr)
 	{
 		poco_trace_f(*_pLogger, "Trying to load %s", path.toString());
 	}
@@ -51,7 +51,7 @@ Template::Ptr TemplateCache::getTemplate(const Path& path)
 	Path templatePath = resolvePath(path);
 	std::string templatePathname = templatePath.toString();
 
-	if (_pLogger)
+	if (_pLogger != nullptr)
 	{
 		poco_trace_f(*_pLogger, "Path resolved to %s", templatePathname);
 	}
@@ -65,7 +65,7 @@ Template::Ptr TemplateCache::getTemplate(const Path& path)
 	{
 		if (templateFile.exists())
 		{
-			if (_pLogger)
+			if (_pLogger != nullptr)
 			{
 				poco_information_f(*_pLogger, "Loading template %s", templatePath.toString());
 			}
@@ -79,7 +79,7 @@ Template::Ptr TemplateCache::getTemplate(const Path& path)
 			}
 			catch (JSONTemplateException& jte)
 			{
-				if (_pLogger)
+				if (_pLogger != nullptr)
 				{
 					poco_error_f(*_pLogger, "Template %s contains an error: %s", templatePath.toString(), jte.message());
 				}
@@ -87,7 +87,7 @@ Template::Ptr TemplateCache::getTemplate(const Path& path)
 		}
 		else
 		{
-			if (_pLogger)
+			if (_pLogger != nullptr)
 			{
 				poco_error_f(*_pLogger, "Template file %s doesn't exist", templatePath.toString());
 			}
@@ -99,7 +99,7 @@ Template::Ptr TemplateCache::getTemplate(const Path& path)
 		tpl = it->second;
 		if (tpl->parseTime() < templateFile.getLastModified())
 		{
-			if (_pLogger)
+			if (_pLogger != nullptr)
 			{
 				poco_information_f(*_pLogger, "Reloading template %s", templatePath.toString());
 			}
@@ -113,7 +113,7 @@ Template::Ptr TemplateCache::getTemplate(const Path& path)
 			}
 			catch (JSONTemplateException& jte)
 			{
-				if (_pLogger)
+				if (_pLogger != nullptr)
 				{
 					poco_error_f(*_pLogger, "Template %s contains an error: %s", templatePath.toString(), jte.message());
 				}
@@ -137,13 +137,13 @@ Path TemplateCache::resolvePath(const Path& path) const
 		File templateFile(templatePath);
 		if (templateFile.exists())
 		{
-			if (_pLogger)
+			if (_pLogger != nullptr)
 			{
 				poco_trace_f(*_pLogger, "%s template file resolved to %s", path.toString(), templatePath.toString());
 			}
 			return templatePath;
 		}
-		if (_pLogger)
+		if (_pLogger != nullptr)
 		{
 			poco_trace_f(*_pLogger, "%s doesn't exist", templatePath.toString());
 		}

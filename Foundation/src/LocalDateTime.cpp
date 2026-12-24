@@ -153,7 +153,7 @@ void LocalDateTime::swap(LocalDateTime& dateTime) noexcept
 
 DateTime LocalDateTime::utc() const
 {
-	return DateTime(_dateTime.utcTime(), -((Timestamp::TimeDiff) _tzd)*Timespan::SECONDS);
+	return DateTime(_dateTime.utcTime(), -static_cast<Timestamp::TimeDiff>(_tzd)*Timespan::SECONDS);
 }
 
 
@@ -250,7 +250,7 @@ void LocalDateTime::determineTzd(bool adjust)
 		errno_t err = localtime_s(broken, &epochTime);
 		if (err) broken = nullptr;
 
-		if (!broken) throw Poco::SystemException("cannot get local time");
+		if (broken == nullptr) throw Poco::SystemException("cannot get local time");
 		_tzd = Timezone::utcOffset() + Timezone::dst(_dateTime.timestamp());
 #else
 		std::tm broken;
@@ -258,7 +258,7 @@ void LocalDateTime::determineTzd(bool adjust)
 		if (localtime_r(&epochTime, &broken) != OK)
 			throw Poco::SystemException("cannot get local time");
 #else
-		if (!localtime_r(&epochTime, &broken))
+		if (localtime_r(&epochTime, &broken) == nullptr)
 			throw Poco::SystemException("cannot get local time");
 #endif
 		_tzd = Timezone::utcOffset() + Timezone::dst(_dateTime.timestamp());
@@ -268,7 +268,7 @@ void LocalDateTime::determineTzd(bool adjust)
 	else
 	{
 		int dst;
-		(void) dstOffset(dst);
+		dstOffset(dst);
 		_tzd = (Timezone::utcOffset() + dst);
 	}
 }

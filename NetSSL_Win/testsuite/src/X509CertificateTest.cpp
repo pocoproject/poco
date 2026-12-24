@@ -334,7 +334,7 @@ void X509CertificateTest::testMovedFrom()
 
 	try
 	{
-		(void) movedFrom.issuerName(X509Certificate::NID_COMMON_NAME);
+		static_cast<void>(movedFrom.issuerName(X509Certificate::NID_COMMON_NAME));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -343,7 +343,7 @@ void X509CertificateTest::testMovedFrom()
 
 	try
 	{
-		(void) movedFrom.subjectName(X509Certificate::NID_COMMON_NAME);
+		static_cast<void>(movedFrom.subjectName(X509Certificate::NID_COMMON_NAME));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -352,7 +352,7 @@ void X509CertificateTest::testMovedFrom()
 
 	try
 	{
-		(void) movedFrom.commonName();
+		static_cast<void>(movedFrom.commonName());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -370,7 +370,7 @@ void X509CertificateTest::testMovedFrom()
 
 	try
 	{
-		(void) movedFrom.validFrom();
+		static_cast<void>(movedFrom.validFrom());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -379,7 +379,7 @@ void X509CertificateTest::testMovedFrom()
 
 	try
 	{
-		(void) movedFrom.expiresOn();
+		static_cast<void>(movedFrom.expiresOn());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -388,7 +388,7 @@ void X509CertificateTest::testMovedFrom()
 
 	try
 	{
-		(void) movedFrom.issuedBy(moved);
+		static_cast<void>(movedFrom.issuedBy(moved));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -397,7 +397,7 @@ void X509CertificateTest::testMovedFrom()
 
 	try
 	{
-		(void) moved.issuedBy(movedFrom);
+		static_cast<void>(moved.issuedBy(movedFrom));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -406,7 +406,7 @@ void X509CertificateTest::testMovedFrom()
 
 	try
 	{
-		(void) movedFrom.verify("www.example.com");
+		static_cast<void>(movedFrom.verify("www.example.com"));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -415,7 +415,7 @@ void X509CertificateTest::testMovedFrom()
 
 	try
 	{
-		(void) X509Certificate::verify(movedFrom, "www.example.com");
+		static_cast<void>(X509Certificate::verify(movedFrom, "www.example.com"));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)

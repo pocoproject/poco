@@ -261,7 +261,7 @@ namespace
 		std::istringstream in(bytes);
 		Decompress dec(in, outDir, flattenDirs, false);
 		dec.setSymbolicLinkMode(mode);
-		(void) dec.decompressAllFiles(true);
+		dec.decompressAllFiles(true);
 	}
 }
 

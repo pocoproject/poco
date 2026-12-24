@@ -216,7 +216,7 @@ protected:
 		else
 		{
 			// get parameters from configuration file
-			unsigned short port = (unsigned short) config().getInt("HTTPReactorTimeServer.port", 9980);
+			unsigned short port = static_cast<unsigned short>(config().getInt("HTTPReactorTimeServer.port", 9980));
 			std::string format(config().getString("HTTPReactorTimeServer.format", DateTimeFormat::SORTABLE_FORMAT));
 			int delay  = config().getInt("HTTPReactorTimeServer.delay", 0);
 			int maxThreads = config().getInt("HTTPReactorTimeServer.maxThreads", 4);

@@ -184,7 +184,7 @@ void PostgreSQLTest::testFailedConnectURI()
 
 void PostgreSQLTest::testPostgreSQLOIDs()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	std::string tableCreateString = "CREATE TABLE Test ("
 		"charcol         char,"
@@ -337,7 +337,7 @@ void PostgreSQLTest::testPostgreSQLOIDs()
 
 void PostgreSQLTest::testBarebonePostgreSQL()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 /*
 	std::string tableCreateString = "CREATE TABLE Test "
 		"(First VARCHAR(30),"
@@ -354,7 +354,7 @@ void PostgreSQLTest::testBarebonePostgreSQL()
 
 void PostgreSQLTest::testSimpleAccess()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->simpleAccess();
@@ -363,7 +363,7 @@ void PostgreSQLTest::testSimpleAccess()
 
 void PostgreSQLTest::testComplexType()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->complexType();
@@ -372,7 +372,7 @@ void PostgreSQLTest::testComplexType()
 
 void PostgreSQLTest::testSimpleAccessVector()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->simpleAccessVector();
@@ -381,7 +381,7 @@ void PostgreSQLTest::testSimpleAccessVector()
 
 void PostgreSQLTest::testComplexTypeVector()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->complexTypeVector();
@@ -390,7 +390,7 @@ void PostgreSQLTest::testComplexTypeVector()
 
 void PostgreSQLTest::testInsertVector()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateStringsTable();
 	_pExecutor->insertVector();
@@ -399,7 +399,7 @@ void PostgreSQLTest::testInsertVector()
 
 void PostgreSQLTest::testInsertEmptyVector()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateStringsTable();
 	_pExecutor->insertEmptyVector();
@@ -408,7 +408,7 @@ void PostgreSQLTest::testInsertEmptyVector()
 
 void PostgreSQLTest::testInsertSingleBulk()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateIntsTable();
 	_pExecutor->insertSingleBulk();
@@ -417,7 +417,7 @@ void PostgreSQLTest::testInsertSingleBulk()
 
 void PostgreSQLTest::testInsertSingleBulkVec()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateIntsTable();
 	_pExecutor->insertSingleBulkVec();
@@ -426,7 +426,7 @@ void PostgreSQLTest::testInsertSingleBulkVec()
 
 void PostgreSQLTest::testLimit()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateIntsTable();
 	_pExecutor->limits();
@@ -435,7 +435,7 @@ void PostgreSQLTest::testLimit()
 
 void PostgreSQLTest::testLimitZero()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateIntsTable();
 	_pExecutor->limitZero();
@@ -444,7 +444,7 @@ void PostgreSQLTest::testLimitZero()
 
 void PostgreSQLTest::testLimitOnce()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateIntsTable();
 	_pExecutor->limitOnce();
@@ -454,7 +454,7 @@ void PostgreSQLTest::testLimitOnce()
 
 void PostgreSQLTest::testLimitPrepare()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateIntsTable();
 	_pExecutor->limitPrepare();
@@ -464,7 +464,7 @@ void PostgreSQLTest::testLimitPrepare()
 
 void PostgreSQLTest::testPrepare()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateIntsTable();
 	_pExecutor->prepare();
@@ -473,7 +473,7 @@ void PostgreSQLTest::testPrepare()
 
 void PostgreSQLTest::testSetSimple()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->setSimple();
@@ -482,7 +482,7 @@ void PostgreSQLTest::testSetSimple()
 
 void PostgreSQLTest::testSetComplex()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->setComplex();
@@ -491,7 +491,7 @@ void PostgreSQLTest::testSetComplex()
 
 void PostgreSQLTest::testSetComplexUnique()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->setComplexUnique();
@@ -499,7 +499,7 @@ void PostgreSQLTest::testSetComplexUnique()
 
 void PostgreSQLTest::testMultiSetSimple()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->multiSetSimple();
@@ -508,7 +508,7 @@ void PostgreSQLTest::testMultiSetSimple()
 
 void PostgreSQLTest::testMultiSetComplex()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->multiSetComplex();
@@ -517,7 +517,7 @@ void PostgreSQLTest::testMultiSetComplex()
 
 void PostgreSQLTest::testMapComplex()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->mapComplex();
@@ -526,7 +526,7 @@ void PostgreSQLTest::testMapComplex()
 
 void PostgreSQLTest::testMapComplexUnique()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->mapComplexUnique();
@@ -535,7 +535,7 @@ void PostgreSQLTest::testMapComplexUnique()
 
 void PostgreSQLTest::testMultiMapComplex()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->multiMapComplex();
@@ -544,7 +544,7 @@ void PostgreSQLTest::testMultiMapComplex()
 
 void PostgreSQLTest::testSelectIntoSingle()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->selectIntoSingle();
@@ -553,7 +553,7 @@ void PostgreSQLTest::testSelectIntoSingle()
 
 void PostgreSQLTest::testSelectIntoSingleStep()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->selectIntoSingleStep();
@@ -562,7 +562,7 @@ void PostgreSQLTest::testSelectIntoSingleStep()
 
 void PostgreSQLTest::testSelectIntoSingleFail()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->selectIntoSingleFail();
@@ -571,7 +571,7 @@ void PostgreSQLTest::testSelectIntoSingleFail()
 
 void PostgreSQLTest::testLowerLimitOk()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->lowerLimitOk();
@@ -580,7 +580,7 @@ void PostgreSQLTest::testLowerLimitOk()
 
 void PostgreSQLTest::testSingleSelect()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->singleSelect();
@@ -589,7 +589,7 @@ void PostgreSQLTest::testSingleSelect()
 
 void PostgreSQLTest::testLowerLimitFail()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->lowerLimitFail();
@@ -598,7 +598,7 @@ void PostgreSQLTest::testLowerLimitFail()
 
 void PostgreSQLTest::testCombinedLimits()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->combinedLimits();
@@ -608,7 +608,7 @@ void PostgreSQLTest::testCombinedLimits()
 
 void PostgreSQLTest::testRange()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->ranges();
@@ -617,7 +617,7 @@ void PostgreSQLTest::testRange()
 
 void PostgreSQLTest::testCombinedIllegalLimits()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->combinedIllegalLimits();
@@ -627,7 +627,7 @@ void PostgreSQLTest::testCombinedIllegalLimits()
 
 void PostgreSQLTest::testIllegalRange()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->illegalRange();
@@ -636,7 +636,7 @@ void PostgreSQLTest::testIllegalRange()
 
 void PostgreSQLTest::testEmptyDB()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->emptyDB();
@@ -645,7 +645,7 @@ void PostgreSQLTest::testEmptyDB()
 
 void PostgreSQLTest::testDateTime()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonDateTimeTable();
 	_pExecutor->dateTime();
@@ -658,7 +658,7 @@ void PostgreSQLTest::testDateTime()
 
 void PostgreSQLTest::testDateTimeVariants()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	_pExecutor->dateTimeVariants();
 }
@@ -666,7 +666,7 @@ void PostgreSQLTest::testDateTimeVariants()
 
 void PostgreSQLTest::testBLOB()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonBLOBTable();
 	_pExecutor->blob();
@@ -701,7 +701,7 @@ void PostgreSQLTest::testBLOB()
 
 void PostgreSQLTest::testCLOBStmt()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonCLOBTable();
 	_pExecutor->clobStmt();
@@ -710,7 +710,7 @@ void PostgreSQLTest::testCLOBStmt()
 
 void PostgreSQLTest::testBLOBStmt()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonBLOBTable();
 	_pExecutor->blobStmt();
@@ -719,7 +719,7 @@ void PostgreSQLTest::testBLOBStmt()
 
 void PostgreSQLTest::testUnsignedInts()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateUnsignedIntsTable();
 	_pExecutor->unsignedInts();
@@ -728,7 +728,7 @@ void PostgreSQLTest::testUnsignedInts()
 
 void PostgreSQLTest::testFloat()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateFloatsTable();
 	_pExecutor->floats();
@@ -737,7 +737,7 @@ void PostgreSQLTest::testFloat()
 
 void PostgreSQLTest::testDouble()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateFloatsTable();
 	_pExecutor->doubles();
@@ -746,7 +746,7 @@ void PostgreSQLTest::testDouble()
 
 void PostgreSQLTest::testUUID()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateUUIDsTable();
 	_pExecutor->uuids();
@@ -755,7 +755,7 @@ void PostgreSQLTest::testUUID()
 
 void PostgreSQLTest::testTuple()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateTuplesTable();
 	_pExecutor->tuples();
@@ -764,7 +764,7 @@ void PostgreSQLTest::testTuple()
 
 void PostgreSQLTest::testTupleVector()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateTuplesTable();
 	_pExecutor->tupleVector();
@@ -773,7 +773,7 @@ void PostgreSQLTest::testTupleVector()
 
 void PostgreSQLTest::testInternalExtraction()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateVectorsTable();
 	_pExecutor->internalExtraction();
@@ -782,7 +782,7 @@ void PostgreSQLTest::testInternalExtraction()
 
 void PostgreSQLTest::testNull()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateVectorsTable();
 	_pExecutor->doNull();
@@ -791,7 +791,7 @@ void PostgreSQLTest::testNull()
 
 void PostgreSQLTest::testSessionTransaction()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->sessionTransaction(_dbConnString);
@@ -800,7 +800,7 @@ void PostgreSQLTest::testSessionTransaction()
 
 void PostgreSQLTest::testSessionTransactionNoAutoCommit()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->sessionTransactionNoAutoCommit(_dbConnString);
@@ -809,7 +809,7 @@ void PostgreSQLTest::testSessionTransactionNoAutoCommit()
 
 void PostgreSQLTest::testTransaction()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->transaction(_dbConnString);
@@ -818,7 +818,7 @@ void PostgreSQLTest::testTransaction()
 
 void PostgreSQLTest::testReconnect()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->reconnect();
@@ -848,7 +848,7 @@ void PostgreSQLTest::testClosedSession()
 	try { stmt.execute(); fail ("must fail"); }
 	catch (NotConnectedException&) { }
 
-	try { (void) Utility::hostInfo(session); fail ("must fail"); }
+	try { static_cast<void>(Utility::hostInfo(session)); fail ("must fail"); }
 	catch (NotConnectedException&) { }
 
 	// a new connection starts in autocommit mode
@@ -1154,7 +1154,7 @@ void PostgreSQLTest::testCancelFailure()
 	}
 	catch (...)
 	{
-		(void) ::setrlimit(RLIMIT_NOFILE, &limit);
+		::setrlimit(RLIMIT_NOFILE, &limit);
 		throw;
 	}
 	assertTrue (0 == ::setrlimit(RLIMIT_NOFILE, &limit));
@@ -1192,7 +1192,7 @@ void PostgreSQLTest::testFailedDeallocate()
 
 void PostgreSQLTest::testTransactionWithReconnect()
 {
-    if (!_pSession) fail ("Test not available.");
+    if (_pSession == nullptr) fail ("Test not available.");
 
     try
     {
@@ -1223,7 +1223,7 @@ void PostgreSQLTest::testTransactionWithReconnect()
 
 void PostgreSQLTest::testSqlState()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	try
 	{
@@ -1237,7 +1237,7 @@ void PostgreSQLTest::testSqlState()
 
 void PostgreSQLTest::testNullableInt()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateNullableIntTable();
 
@@ -1283,7 +1283,7 @@ void PostgreSQLTest::testNullableInt()
 
 void PostgreSQLTest::testNullableString()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateNullableStringTable();
 
@@ -1316,7 +1316,7 @@ void PostgreSQLTest::testNullableString()
 
 void PostgreSQLTest::testOptionalString()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateNullableStringTable();
 	_pExecutor->stdOptional();
@@ -1324,7 +1324,7 @@ void PostgreSQLTest::testOptionalString()
 
 void PostgreSQLTest::testTupleWithNullable()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateNullableStringTable();
 
@@ -1386,7 +1386,7 @@ void PostgreSQLTest::testTupleWithNullable()
 
 void PostgreSQLTest::testStdTupleWithOptional()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateNullableStringTable();
 	_pExecutor->stdTupleWithOptional();
@@ -1395,7 +1395,7 @@ void PostgreSQLTest::testStdTupleWithOptional()
 
 void PostgreSQLTest::testBinarySimpleAccess()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	_pSession->setFeature("binaryExtraction", true);
 
@@ -1406,7 +1406,7 @@ void PostgreSQLTest::testBinarySimpleAccess()
 
 void PostgreSQLTest::testBinaryComplexType()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	_pSession->setFeature("binaryExtraction", true);
 
@@ -1417,7 +1417,7 @@ void PostgreSQLTest::testBinaryComplexType()
 
 void PostgreSQLTest::testBinarySimpleAccessVector()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	_pSession->setFeature("binaryExtraction", true);
 
@@ -1428,7 +1428,7 @@ void PostgreSQLTest::testBinarySimpleAccessVector()
 
 void PostgreSQLTest::testBinaryComplexTypeVector()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	_pSession->setFeature("binaryExtraction", true);
 
@@ -1439,7 +1439,7 @@ void PostgreSQLTest::testBinaryComplexTypeVector()
 
 void PostgreSQLTest::testBinaryInts()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	_pSession->setFeature("binaryExtraction", true);
 
@@ -1450,7 +1450,7 @@ void PostgreSQLTest::testBinaryInts()
 
 void PostgreSQLTest::testBinaryFloat()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	_pSession->setFeature("binaryExtraction", true);
 
@@ -1461,7 +1461,7 @@ void PostgreSQLTest::testBinaryFloat()
 
 void PostgreSQLTest::testBinaryDouble()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	_pSession->setFeature("binaryExtraction", true);
 
@@ -1472,7 +1472,7 @@ void PostgreSQLTest::testBinaryDouble()
 
 void PostgreSQLTest::testBinaryUUID()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	_pSession->setFeature("binaryExtraction", true);
 
@@ -1483,7 +1483,7 @@ void PostgreSQLTest::testBinaryUUID()
 
 void PostgreSQLTest::testBinaryDateTime()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	_pSession->setFeature("binaryExtraction", true);
 
@@ -1498,7 +1498,7 @@ void PostgreSQLTest::testBinaryDateTime()
 
 void PostgreSQLTest::testBinaryCLOBStmt()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	_pSession->setFeature("binaryExtraction", true);
 
@@ -1509,7 +1509,7 @@ void PostgreSQLTest::testBinaryCLOBStmt()
 
 void PostgreSQLTest::testBinaryBLOBStmt()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	_pSession->setFeature("binaryExtraction", true);
 

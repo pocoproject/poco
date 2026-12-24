@@ -194,7 +194,7 @@ namespace
 			_reactor.removeEventHandler(_socket, NObserver<ClientServiceHandler, WritableNotification>(*this, &ClientServiceHandler::onWritable));
 			checkWritableObserverCount(0);
 			std::string data(DATA_SIZE, 'x');
-			_socket.sendBytes(data.data(), (int) data.length());
+			_socket.sendBytes(data.data(), static_cast<int>(data.length()));
 			_socket.shutdownSend();
 		}
 
@@ -506,7 +506,7 @@ namespace
 		void onReadable(const AutoPtr<ReadableNotification>& pNf)
 		{
 			char buffer[64];
-			(void) _socket.receiveBytes(buffer, sizeof(buffer));
+			_socket.receiveBytes(buffer, sizeof(buffer));
 			_reactor.removeEventHandler(_socket, NObserver<ClosingServiceHandler, ReadableNotification>(*this, &ClosingServiceHandler::onReadable));
 			_socket = StreamSocket();
 		}
@@ -547,9 +547,9 @@ namespace
 
 			// Query reactor state while holding Observer mutex
 			// This would deadlock if NC held lock while calling observer methods
-			(void) _reactor.hasEventHandler(_socket, _or);
-			(void) _reactor.hasEventHandler(_socket, _ow);
-			(void) _reactor.has(_socket);
+			static_cast<void>(_reactor.hasEventHandler(_socket, _or));
+			static_cast<void>(_reactor.hasEventHandler(_socket, _ow));
+			static_cast<void>(_reactor.has(_socket));
 
 			// Every 3rd call, remove a handler from within the notification
 			// This is the exact scenario from the bug report
@@ -568,7 +568,7 @@ namespace
 		void onWritable(const AutoPtr<WritableNotification>& pNf)
 		{
 			// Query reactor while in handler
-			(void) _reactor.hasEventHandler(_socket, _or);
+			static_cast<void>(_reactor.hasEventHandler(_socket, _or));
 		}
 
 	private:
@@ -1641,7 +1641,7 @@ void SocketReactorTest::testConcurrentHandlerRemoval()
 			{
 				std::string data = "test";
 				try {
-					sock.sendBytes(data.data(), (int)data.size());
+					sock.sendBytes(data.data(), static_cast<int>(data.size()));
 				} catch (...) {}
 			}
 			++dataSent;

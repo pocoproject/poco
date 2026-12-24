@@ -207,7 +207,7 @@ void StreamIngressTest::testTooManyValues()
 	for (int i = 0; i < 100; ++i) many += ",0";
 	many += "]}}\n";
 	const std::vector<Object::Ptr> replies = serve(server, many + line(request(Id(2), "tools/list")), Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE, 100);
-	assertEqual(std::size_t(2), replies.size());
+	assertEqual(static_cast<std::size_t>(2), replies.size());
 	assertEqual(code(ErrorCode::PARSE_ERROR), errorCode(replies[0]));
 	assertTrue(replies[0]->getObject("error")->getValue<std::string>("message").find("Maximum number of values exceeded") != std::string::npos);
 	assertTrue(replies[0]->isNull("id"));
@@ -259,7 +259,7 @@ void StreamIngressTest::testLogFailure()
 	assertEqual(1, pReply->getValue<int>("id"));
 
 	const std::vector<Object::Ptr> replies = serve(server, line(request(Id(2), "resources/read", pParams)) + line(request(Id(3), "tools/list")));
-	assertEqual(std::size_t(2), replies.size());
+	assertEqual(static_cast<std::size_t>(2), replies.size());
 	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(replies[0]));
 	assertEqual(2, replies[0]->getValue<int>("id"));
 	assertEqual(0, errorCode(replies[1]));
@@ -305,7 +305,7 @@ void StreamIngressTest::testReplyWithoutJSONForm()
 
 	// Each request is answered once, and serving goes on.
 	std::vector<Object::Ptr> replies = serve(server, input);
-	assertEqual(std::size_t(3), replies.size());
+	assertEqual(static_cast<std::size_t>(3), replies.size());
 	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(replies[0]));
 	assertEqual(std::string("a"), replies[0]->getValue<std::string>("id"));
 	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(replies[1]));
@@ -316,14 +316,14 @@ void StreamIngressTest::testReplyWithoutJSONForm()
 	// The client is not told why, and the log is.
 	assertEqual(std::string("Internal error"), replies[0]->getObject("error")->getValue<std::string>("message"));
 	const std::vector<std::string> entries = entriesOf(log.str());
-	assertEqual(std::size_t(2), entries.size());
+	assertEqual(static_cast<std::size_t>(2), entries.size());
 	assertTrue(entries[0].find("tools/call") != std::string::npos && entries[0].find("Null pointer") != std::string::npos);
 	assertTrue(entries[1].find("tools/call") != std::string::npos && entries[1].find("Bad cast") != std::string::npos);
 
 	// A log that fails changes nothing for the client.
 	logger.setChannel(new FailingChannel);
 	replies = serve(server, input);
-	assertEqual(std::size_t(3), replies.size());
+	assertEqual(static_cast<std::size_t>(3), replies.size());
 	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(replies[0]));
 	assertEqual(0, errorCode(replies[2]));
 
@@ -366,7 +366,7 @@ void StreamIngressTest::testNotificationsBeforeReply()
 	// The notifications of a handler go out ahead of its reply, and belong
 	// to its request alone.
 	const std::vector<Object::Ptr> messages = serve(server, line(pWork) + line(request(Id(2), "tools/call", pEcho)));
-	assertEqual(std::size_t(4), messages.size());
+	assertEqual(static_cast<std::size_t>(4), messages.size());
 	assertEqual(std::string("notifications/progress"), messages[0]->getValue<std::string>("method"));
 	assertEqual(1.0, messages[0]->getObject("params")->getValue<double>("progress"));
 	assertEqual(std::string("notifications/progress"), messages[1]->getValue<std::string>("method"));

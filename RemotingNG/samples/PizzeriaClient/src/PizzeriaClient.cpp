@@ -36,17 +36,17 @@ int main(int argc, char** argv)
 
 		std::cout << "Toppings: " << std::endl;
 		std::vector<Pizzeria::ExtTopping> toppings = pPizzeria->getToppings();
-		for (std::vector<Pizzeria::ExtTopping>::const_iterator it = toppings.begin(); it != toppings.end(); ++it)
+		for (const auto& topping: toppings)
 		{
-			std::cout << it->getName() << std::endl;
+			std::cout << topping.getName() << std::endl;
 		}
 
 		std::cout << std::endl;
 		std::cout << "Pizzas: " << std::endl;
 		std::set<std::string> names = pPizzeria->getPizzaNames();
-		for (std::set<std::string>::const_iterator it = names.begin(); it != names.end(); ++it)
+		for (const auto& name: names)
 		{
-			std::cout << *it << std::endl;
+			std::cout << name << std::endl;
 		}
 
 		std::vector<Pizzeria::Pizza> pizzas = pPizzeria->getPizzas();

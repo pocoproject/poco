@@ -356,7 +356,7 @@ void HTTPSClientSessionTest::testPostSmallIdentity()
 	HTTPSClientSession s("127.0.0.1", srv.port());
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/echo");
 	std::string body("this is a random request body\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	s.sendRequest(request) << body;
 	HTTPResponse response;
 	std::istream& rs = s.receiveResponse(response);
@@ -374,7 +374,7 @@ void HTTPSClientSessionTest::testPostLargeIdentity()
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/echo");
 	std::string body(8000, 'x');
 	body.append("\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	s.sendRequest(request) << body;
 	HTTPResponse response;
 	std::istream& rs = s.receiveResponse(response);
@@ -533,8 +533,8 @@ void HTTPSClientSessionTest::testInterop()
 	cert.extractNames(commonName, domainNames);
 
 	assertTrue (commonName.find(".appinf.com") != std::string::npos);
-	assertTrue (domainNames.find("secure.appinf.com") != domainNames.end() 
-		 || domainNames.find("download.appinf.com") != domainNames.end());
+	assertTrue (domainNames.contains("secure.appinf.com")
+		 || domainNames.contains("download.appinf.com"));
 }
 
 

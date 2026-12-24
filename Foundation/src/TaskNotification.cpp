@@ -21,13 +21,13 @@ namespace Poco {
 TaskNotification::TaskNotification(Task* pTask):
 	_pTask(pTask)
 {
-	if (_pTask) _pTask->duplicate();
+	if (_pTask != nullptr) _pTask->duplicate();
 }
 
 
 TaskNotification::~TaskNotification()
 {
-	if (_pTask) _pTask->release();
+	if (_pTask != nullptr) _pTask->release();
 }
 
 

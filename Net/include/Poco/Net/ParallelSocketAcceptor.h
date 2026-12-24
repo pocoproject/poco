@@ -84,7 +84,7 @@ public:
 	{
 		try
 		{
-			if (_pReactor)
+			if (_pReactor != nullptr)
 			{
 				_pReactor->removeEventHandler(_reactorSocket, Observer(*this, &ParallelSocketAcceptor::onAccept));
 			}
@@ -131,7 +131,7 @@ public:
 		/// The overriding method must either call the base class
 		/// implementation or unregister the accept handler on its own.
 	{
-		if (_pReactor)
+		if (_pReactor != nullptr)
 		{
 			_pReactor->removeEventHandler(_reactorSocket, Observer(*this, &ParallelSocketAcceptor::onAccept));
 		}
@@ -141,7 +141,7 @@ public:
 		/// Accepts a connection on the registered socket and creates the event handler.
 	{
 		StreamSocket sock = _reactorSocket.acceptConnection();
-		(void) createServiceHandler(sock);
+		static_cast<void>(createServiceHandler(sock));
 	}
 
 protected:
@@ -157,7 +157,7 @@ protected:
 		/// Subclasses can override this method.
 	{
 		SocketReactor* pReactor = reactor(socket);
-		if (!pReactor)
+		if (pReactor == nullptr)
 		{
 			std::size_t next = _next++;
 			if (_next == _reactors.size()) _next = 0;
@@ -171,11 +171,9 @@ protected:
 		/// Returns reactor where this socket is already registered
 		/// for polling, if found; otherwise returns null pointer.
 	{
-		typename ReactorVec::iterator it = _reactors.begin();
-		typename ReactorVec::iterator end = _reactors.end();
-		for (; it != end; ++it)
+		for (auto& pReactor: _reactors)
 		{
-			if ((*it)->has(socket)) return it->get();
+			if (pReactor->has(socket)) return pReactor.get();
 		}
 		return nullptr;
 	}

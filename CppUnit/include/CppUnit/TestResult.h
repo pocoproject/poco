@@ -160,7 +160,7 @@ inline int TestResult::runTests()
 inline int TestResult::testErrors()
 {
 	ExclusiveZone zone(_syncObject);
-	return (int) _errors.size();
+	return static_cast<int>(_errors.size());
 }
 
 
@@ -168,7 +168,7 @@ inline int TestResult::testErrors()
 inline int TestResult::testFailures()
 {
 	ExclusiveZone zone(_syncObject);
-	return (int) _failures.size();
+	return static_cast<int>(_failures.size());
 }
 
 

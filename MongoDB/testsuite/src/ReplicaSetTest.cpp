@@ -144,7 +144,7 @@ Document::Ptr createHelloResponse(
 		doc->add("passives"s, passivesArray);
 	}
 
-	if (tags)
+	if (tags != nullptr)
 	{
 		doc->add("tags"s, tags);
 	}
@@ -323,7 +323,7 @@ void ReplicaSetTest::testServerDescriptionArbiter()
 	ServerDescription server(addr);
 
 	Document::Ptr helloResponse = createArbiterHelloResponse();
-	(void)server.updateFromHelloResponse(*helloResponse, 2000);  // 2ms RTT
+	static_cast<void>(server.updateFromHelloResponse(*helloResponse, 2000));  // 2ms RTT
 
 	assertEqual(static_cast<int>(ServerDescription::RsArbiter), static_cast<int>(server.type()));
 	assertEqual("rs0"s, server.setName());
@@ -341,7 +341,7 @@ void ReplicaSetTest::testServerDescriptionStandalone()
 	ServerDescription server(addr);
 
 	Document::Ptr helloResponse = createStandaloneHelloResponse();
-	(void)server.updateFromHelloResponse(*helloResponse, 1000);  // 1ms RTT
+	static_cast<void>(server.updateFromHelloResponse(*helloResponse, 1000));  // 1ms RTT
 
 	assertEqual(static_cast<int>(ServerDescription::Standalone), static_cast<int>(server.type()));
 	assertTrue(server.setName().empty());  // No replica set name for standalone
@@ -358,7 +358,7 @@ void ReplicaSetTest::testServerDescriptionMongos()
 	ServerDescription server(addr);
 
 	Document::Ptr helloResponse = createMongosHelloResponse();
-	(void)server.updateFromHelloResponse(*helloResponse, 4000);  // 4ms RTT
+	static_cast<void>(server.updateFromHelloResponse(*helloResponse, 4000));  // 4ms RTT
 
 	assertEqual(static_cast<int>(ServerDescription::Mongos), static_cast<int>(server.type()));
 	assertTrue(server.setName().empty());  // Mongos doesn't have a set name
@@ -375,7 +375,7 @@ void ReplicaSetTest::testServerDescriptionWithTags()
 	ServerDescription server(addr);
 
 	Document::Ptr helloResponse = createTaggedSecondaryHelloResponse();
-	(void)server.updateFromHelloResponse(*helloResponse, 7000);  // 7ms RTT
+	static_cast<void>(server.updateFromHelloResponse(*helloResponse, 7000));  // 7ms RTT
 
 	assertEqual(static_cast<int>(ServerDescription::RsSecondary), static_cast<int>(server.type()));
 
@@ -423,7 +423,7 @@ void ReplicaSetTest::testServerDescriptionErrorHandling()
 
 	// Initially update from a valid hello response
 	Document::Ptr helloResponse = createPrimaryHelloResponse();
-	(void)server.updateFromHelloResponse(*helloResponse, 5000);
+	static_cast<void>(server.updateFromHelloResponse(*helloResponse, 5000));
 	assertEqual(static_cast<int>(ServerDescription::RsPrimary), static_cast<int>(server.type()));
 	assertFalse(server.hasError());
 
@@ -444,7 +444,7 @@ void ReplicaSetTest::testServerDescriptionReset()
 	ServerDescription server(addr);
 
 	Document::Ptr helloResponse = createPrimaryHelloResponse();
-	(void)server.updateFromHelloResponse(*helloResponse, 5000);
+	static_cast<void>(server.updateFromHelloResponse(*helloResponse, 5000));
 
 	assertEqual(static_cast<int>(ServerDescription::RsPrimary), static_cast<int>(server.type()));
 	assertEqual("rs0"s, server.setName());
@@ -1808,7 +1808,7 @@ void ReplicaSetTest::testReplicaSetURIReadPreferenceRoundTrip()
 	assertEqual(static_cast<int>(ReadPreference::SecondaryPreferred), static_cast<int>(parsed.readPreference().mode()));
 	assertEqual("east"s, parsed.readPreference().tags().get<std::string>("dc"s));
 	assertEqual("1"s, parsed.readPreference().tags().get<std::string>("rack"s));
-	assertEqual(Poco::Int64(120), parsed.readPreference().maxStalenessSeconds());
+	assertEqual(static_cast<Poco::Int64>(120), parsed.readPreference().maxStalenessSeconds());
 	assertEqual(text, parsed.toString());
 
 	Document reservedTags;
@@ -1843,12 +1843,12 @@ void ReplicaSetTest::testReplicaSetURIParseReadPreference()
 	uri.parse("mongodb://db8.example"s);
 	assertEqual(static_cast<int>(ReadPreference::Secondary), static_cast<int>(uri.readPreference().mode()));
 	assertEqual("east:1"s, uri.readPreference().tags().get<std::string>("dc"s));
-	assertEqual(Poco::Int64(120), uri.readPreference().maxStalenessSeconds());
+	assertEqual(static_cast<Poco::Int64>(120), uri.readPreference().maxStalenessSeconds());
 
 	uri.parse("mongodb://db8.example/?readPreferenceTags=dc:west"s);
 	assertEqual("west"s, uri.readPreference().tags().get<std::string>("dc"s));
 	assertFalse(uri.readPreference().tags().exists("rack"s));
-	assertEqual(Poco::Int64(120), uri.readPreference().maxStalenessSeconds());
+	assertEqual(static_cast<Poco::Int64>(120), uri.readPreference().maxStalenessSeconds());
 
 	uri.parse("mongodb://db8.example/?maxStalenessSeconds=-1"s);
 	assertEqual(static_cast<int>(ReadPreference::Secondary), static_cast<int>(uri.readPreference().mode()));
@@ -2839,7 +2839,7 @@ namespace
 	void TopologyObserver::handle(const Poco::AutoPtr<TopologyChangeNotification>& notification)
 	{
 		{
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			_lastChange = notification->data()["changeDescription"s].toString();
 		}
 		++_count;
@@ -2855,7 +2855,7 @@ namespace
 
 	std::string TopologyObserver::lastChange() const
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		return _lastChange;
 	}
 
@@ -4096,7 +4096,7 @@ void ReplicaSetTest::testReadPreferenceSent()
 		assertTrue(names == expectedNames);
 		assertEqual(row.name, complete->get<std::string>("mode"s));
 		assertTrue(complete->isType<Poco::Int64>("maxStalenessSeconds"s));
-		assertEqual(Poco::Int64(120), complete->get<Poco::Int64>("maxStalenessSeconds"s));
+		assertEqual(static_cast<Poco::Int64>(120), complete->get<Poco::Int64>("maxStalenessSeconds"s));
 		const Array::Ptr tagSets = complete->get<Array::Ptr>("tags"s);
 		assertEqual(1, static_cast<int>(tagSets->size()));
 		assertEqual(serialize(tags), serialize(*tagSets->get<Document::Ptr>(0)));
@@ -4219,7 +4219,7 @@ void ReplicaSetTest::testInvalidReadPreferenceRejected()
 	config.readPreference = ReadPreference(ReadPreference::Nearest, noTags, 30);
 	config.lazyDiscovery = true;
 	const ReplicaSet lazy(config);
-	assertEqual(Poco::Int64(30), lazy.readPreference().maxStalenessSeconds());
+	assertEqual(static_cast<Poco::Int64>(30), lazy.readPreference().maxStalenessSeconds());
 }
 
 
@@ -4480,7 +4480,7 @@ void ReplicaSetTest::testFailedAuthenticationMarksServerUnknown()
 
 	MongoDBTestServer::Behaviour wrongSignature;
 	wrongSignature.reply = new Document();
-	wrongSignature.reply->add("conversationId"s, Poco::Int32(1))
+	wrongSignature.reply->add("conversationId"s, static_cast<Poco::Int32>(1))
 		.add("done"s, false)
 		.add<Binary::Ptr>("payload"s, new Binary("v=c2lnbmF0dXJl"s))
 		.add("ok"s, 1.0);

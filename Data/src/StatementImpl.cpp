@@ -138,9 +138,9 @@ void StatementImpl::assignSubTotal(bool reset)
 			{
 				// without a reset, only a bulk extraction replaces the rows of the earlier executions
 				if (reset || !_extractors[counter][0]->isBulk())
-					*it = CountVec::value_type(_extractors[counter][0]->numOfRowsHandled());
+					*it = static_cast<CountVec::value_type>(_extractors[counter][0]->numOfRowsHandled());
 				else
-					*it += CountVec::value_type(_extractors[counter][0]->numOfRowsHandled());
+					*it += static_cast<CountVec::value_type>(_extractors[counter][0]->numOfRowsHandled());
 			}
 		}
 	}
@@ -268,9 +268,7 @@ void StatementImpl::setBulkExtraction(const Bulk& b)
 
 void StatementImpl::fixupExtraction()
 {
-	CountVec::iterator sIt  = _subTotalRowCount.begin();
-	CountVec::iterator sEnd = _subTotalRowCount.end();
-	for (; sIt != sEnd; ++sIt) *sIt = 0;
+	for (auto& rowCount: _subTotalRowCount) rowCount = 0;
 
 	if (_curDataSet >= _columnsExtracted.size())
 	{
@@ -278,13 +276,11 @@ void StatementImpl::fixupExtraction()
 		_subTotalRowCount.resize(_curDataSet + 1, 0);
 	}
 
-	Poco::Data::AbstractExtractionVec::iterator it    = extractions().begin();
-	Poco::Data::AbstractExtractionVec::iterator itEnd = extractions().end();
-	for (; it != itEnd; ++it)
+	for (auto& pExtraction: extractions())
 	{
-		(*it)->setExtractor(extractor());
-		(*it)->setLimit(_extrLimit.value()),
-		_columnsExtracted[_curDataSet] += (int)(*it)->numOfColumnsHandled();
+		pExtraction->setExtractor(extractor());
+		pExtraction->setLimit(_extrLimit.value()),
+		_columnsExtracted[_curDataSet] += static_cast<int>(pExtraction->numOfColumnsHandled());
 	}
 }
 
@@ -292,25 +288,19 @@ void StatementImpl::fixupExtraction()
 void StatementImpl::fixupBinding()
 {
 	// no need to call binder().reset(); here will be called before each bind anyway
-	AbstractBindingVec::iterator it    = bindings().begin();
-	AbstractBindingVec::iterator itEnd = bindings().end();
-	for (; it != itEnd; ++it) (*it)->setBinder(binder());
+	for (auto& pBinding: bindings()) pBinding->setBinder(binder());
 }
 
 
 void StatementImpl::resetBinding()
 {
-	AbstractBindingVec::iterator it    = bindings().begin();
-	AbstractBindingVec::iterator itEnd = bindings().end();
-	for (; it != itEnd; ++it) (*it)->reset();
+	for (auto& pBinding: bindings()) pBinding->reset();
 }
 
 
 void StatementImpl::resetExtraction()
 {
-	Poco::Data::AbstractExtractionVec::iterator it = extractions().begin();
-	Poco::Data::AbstractExtractionVec::iterator itEnd = extractions().end();
-	for (; it != itEnd; ++it) (*it)->reset();
+	for (auto& pExtraction: extractions()) pExtraction->reset();
 
 	poco_assert (_curDataSet < _columnsExtracted.size());
 	_columnsExtracted[_curDataSet] = 0;

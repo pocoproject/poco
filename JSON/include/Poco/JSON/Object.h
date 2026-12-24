@@ -309,7 +309,7 @@ private:
 	template <typename T>
 	void resetDynStruct(T& pStruct) const
 	{
-		if (!pStruct)
+		if (pStruct == nullptr)
 			pStruct = new typename T::Type;
 		else
 			pStruct->clear();

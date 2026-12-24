@@ -92,7 +92,7 @@ int AsyncNotificationCenter::backlog() const
 	std::size_t count = static_cast<std::size_t>(_nq.size());
 	count += _batchRemaining.load(std::memory_order_relaxed);
 	{
-		std::lock_guard<std::mutex> lock(_listsMutex);
+		std::scoped_lock lock(_listsMutex);
 		for (const auto& [pObserver, queue]: _lists)
 			count += pendingCount(queue);
 	}
@@ -132,7 +132,7 @@ void AsyncNotificationCenter::notifyObservers(Notification::Ptr& pNotification)
 		ObserverList observers;
 		bool anyReady {false};
 		{
-			std::lock_guard<std::mutex> lock(_listsMutex);
+			std::scoped_lock lock(_listsMutex);
 			if (_stopping)
 				return;
 			// Under _listsMutex: observerRemoved() cannot erase an entry in between.
@@ -215,7 +215,7 @@ std::optional<std::chrono::steady_clock::duration> AsyncNotificationCenter::getS
 std::vector<AsyncNotificationCenter::ObserverStatus> AsyncNotificationCenter::observerStatus() const
 {
 	std::vector<ObserverStatus> status;
-	std::lock_guard<std::mutex> lock(_listsMutex);
+	std::scoped_lock lock(_listsMutex);
 	status.reserve(_lists.size());
 	for (const auto& [pObserver, queue]: _lists)
 		status.push_back({.name = pObserver->getName(), .pending = pendingCount(queue), .running = queue.running});
@@ -249,7 +249,7 @@ void AsyncNotificationCenter::start()
 void AsyncNotificationCenter::stop()
 {
 	{
-		std::lock_guard<std::mutex> lock(_listsMutex);
+		std::scoped_lock lock(_listsMutex);
 		_stopping = true;
 	}
 	_readyCondition.notify_all();
@@ -273,7 +273,7 @@ void AsyncNotificationCenter::stop()
 	ObserversMap lists;
 	std::deque<AbstractObserverPtr> ready;
 	{
-		std::lock_guard<std::mutex> lock(_listsMutex);
+		std::scoped_lock lock(_listsMutex);
 		lists.swap(_lists);
 		ready.swap(_ready);
 	}
@@ -286,7 +286,7 @@ void AsyncNotificationCenter::observerRemoved(const AbstractObserverPtr& pObserv
 	{
 		// Released after the unlock.
 		ObserversMap::node_type node;
-		std::lock_guard<std::mutex> lock(_listsMutex);
+		std::scoped_lock lock(_listsMutex);
 		node = _lists.extract(pObserver);
 		if (node.empty()) return;
 		const ObserverQueue& queue = node.mapped();
@@ -430,7 +430,7 @@ void AsyncNotificationCenter::returnBatch(Batch& batch, std::unique_lock<std::mu
 void AsyncNotificationCenter::dispatchNotifications()
 {
 	Batch batch;
-	std::unique_lock<std::mutex> lock(_listsMutex);
+	std::unique_lock lock(_listsMutex);
 	while (true)
 	{
 		Notification::Ptr pNotification = takeBatch(batch, lock);

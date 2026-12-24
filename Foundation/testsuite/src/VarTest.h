@@ -160,7 +160,7 @@ private:
 	{
 		try
 		{
-			(void) var.extract<T>();
+			static_cast<void>(var.extract<T>());
 			fail ("extract of a different type must throw");
 		}
 		catch (Poco::BadCastException&)

@@ -675,7 +675,7 @@ void SAXParserTest::testFifthEditionNameCharacters()
 	}
 	catch (const SAXParseException& exc)
 	{
-		assertTrue (exc.message().find("Invalid token") == 0);
+		assertTrue (exc.message().starts_with("Invalid token"));
 	}
 
 	try
@@ -685,7 +685,7 @@ void SAXParserTest::testFifthEditionNameCharacters()
 	}
 	catch (const SAXParseException& exc)
 	{
-		assertTrue (exc.message().find("Invalid token") == 0);
+		assertTrue (exc.message().starts_with("Invalid token"));
 	}
 }
 

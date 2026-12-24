@@ -144,7 +144,7 @@ int PooledThread::idleTime()
 {
 	FastMutex::ScopedLock lock(_mutex);
 
-	return (int) (time(nullptr) - _idleTime);
+	return static_cast<int>(time(nullptr) - _idleTime);
 }
 
 
@@ -153,7 +153,7 @@ void PooledThread::join()
 	_mutex.lock();
 	Runnable* pTarget = _pTarget;
 	_mutex.unlock();
-	if (pTarget)
+	if (pTarget != nullptr)
 		_targetCompleted.wait();
 }
 
@@ -195,7 +195,7 @@ void PooledThread::run()
 	{
 		_targetReady.wait();
 		_mutex.lock();
-		if (_pTarget) // a nullptr target means kill yourself
+		if (_pTarget != nullptr) // a nullptr target means kill yourself
 		{
 			Runnable* pTarget = _pTarget;
 			_mutex.unlock();
@@ -314,7 +314,7 @@ int ThreadPool::available() const
 	{
 		if (pThread->idle()) ++count;
 	}
-	return (int) (count + _maxCapacity - _threads.size());
+	return static_cast<int>(count + _maxCapacity - _threads.size());
 }
 
 
@@ -335,7 +335,7 @@ int ThreadPool::allocated() const
 {
 	FastMutex::ScopedLock lock(_mutex);
 
-	return int(_threads.size());
+	return static_cast<int>(_threads.size());
 }
 
 
@@ -417,8 +417,8 @@ void ThreadPool::housekeep()
 		}
 		else activeThreads.push_back(pThread);
 	}
-	int n = (int) activeThreads.size();
-	int limit = (int) idleThreads.size() + n;
+	int n = static_cast<int>(activeThreads.size());
+	int limit = static_cast<int>(idleThreads.size()) + n;
 	if (limit < _minCapacity) limit = _minCapacity;
 	idleThreads.insert(idleThreads.end(), expiredThreads.begin(), expiredThreads.end());
 	_threads.clear();
@@ -443,12 +443,12 @@ PooledThread* ThreadPool::getThread()
 		housekeep();
 
 	PooledThread* pThread = nullptr;
-	for (auto it = _threads.begin(); !pThread && it != _threads.end(); ++it)
+	for (auto it = _threads.begin(); pThread == nullptr && it != _threads.end(); ++it)
 	{
 		if ((*it)->idle())
 			pThread = *it;
 	}
-	if (!pThread)
+	if (pThread == nullptr)
 	{
 		if (_threads.size() < static_cast<std::size_t>(_maxCapacity))
 		{
@@ -494,7 +494,7 @@ public:
 	{
 		FastMutex::ScopedLock lock(_mutex);
 
-		if (!_pPool)
+		if (_pPool == nullptr)
 		{
 			_pPool = new ThreadPool("default");
 			if constexpr (POCO_THREAD_STACK_SIZE > 0)

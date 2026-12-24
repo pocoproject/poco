@@ -125,7 +125,7 @@ bool Cell::hasWidth() const
 void Cell::setFonts(FontMapPtr pFontMap)
 {
 	_pFontMap = pFontMap;
-	poco_assert(!_pFontMap || (_pFontMap->size() == 4));
+	poco_assert(_pFontMap == nullptr || (_pFontMap->size() == 4));
 }
 
 
@@ -183,25 +183,25 @@ void Cell::draw(Page& page, float x, float y, float width, float height)
 			float fontSize = _content.getAttribute(AttributedString::ATTR_SIZE);
 			if (fontStyle == AttributedString::STYLE_PLAIN)
 			{
-				if (!_pFontMap)     page.setFont("Helvetica", fontSize);
+				if (_pFontMap == nullptr) page.setFont("Helvetica", fontSize);
 				else if (_trueType) page.setTTFont((*_pFontMap)[AttributedString::STYLE_PLAIN], fontSize, _encoding);
 				else                page.setFont((*_pFontMap)[AttributedString::STYLE_PLAIN], fontSize, _encoding);
 			}
 			else if (fontStyle & AttributedString::STYLE_BOLD)
 			{
-				if (!_pFontMap)     page.setFont("Helvetica-Bold", fontSize);
+				if (_pFontMap == nullptr) page.setFont("Helvetica-Bold", fontSize);
 				else if (_trueType) page.setTTFont((*_pFontMap)[AttributedString::STYLE_BOLD], fontSize, _encoding);
 				else                page.setFont((*_pFontMap)[AttributedString::STYLE_BOLD], fontSize, _encoding);
 			}
 			else if (fontStyle & AttributedString::STYLE_ITALIC)
 			{
-				if (!_pFontMap)     page.setFont("Helvetica-Oblique", fontSize);
+				if (_pFontMap == nullptr) page.setFont("Helvetica-Oblique", fontSize);
 				else if (_trueType) page.setTTFont((*_pFontMap)[AttributedString::STYLE_ITALIC], fontSize, _encoding);
 				else                page.setFont((*_pFontMap)[AttributedString::STYLE_ITALIC], fontSize, _encoding);
 			}
 			else if ((fontStyle & AttributedString::STYLE_BOLD) && (fontStyle & AttributedString::STYLE_ITALIC))
 			{
-				if (!_pFontMap)     page.setFont("Helvetica-BoldOblique", fontSize);
+				if (_pFontMap == nullptr) page.setFont("Helvetica-BoldOblique", fontSize);
 				else if (_trueType) page.setTTFont((*_pFontMap)[AttributedString::STYLE_BOLD | AttributedString::STYLE_ITALIC], fontSize, _encoding);
 				else                page.setFont((*_pFontMap)[AttributedString::STYLE_BOLD | AttributedString::STYLE_ITALIC], fontSize, _encoding);
 			}

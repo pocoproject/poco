@@ -124,7 +124,7 @@ void StreamClientTest::testRoundTrip()
 		// An error reply becomes an MCPException with the error's code.
 		try
 		{
-			(void) client.callTool("missing");
+			static_cast<void>(client.callTool("missing"));
 			fail("an unknown tool must throw");
 		}
 		catch (const MCPException& exc)
@@ -146,7 +146,7 @@ void StreamClientTest::testRequestCarriesMeta()
 	info.name = "meta-client";
 	info.version = "9";
 	client.setClientInfo(info);
-	(void) client.listTools();
+	static_cast<void>(client.listTools());
 
 	std::vector<Object::Ptr> requests = sent(out);
 	assertEqual(1u, static_cast<unsigned>(requests.size()));
@@ -188,7 +188,7 @@ void StreamClientTest::testErrorReply()
 	StreamClient client(in, out);
 	try
 	{
-		(void) client.callTool("x");
+		static_cast<void>(client.callTool("x"));
 		fail("an error reply must throw");
 	}
 	catch (const MCPException& exc)
@@ -203,7 +203,7 @@ void StreamClientTest::testErrorReply()
 	StreamClient nullClient(nullData, nullOut);
 	try
 	{
-		(void) nullClient.callTool("x");
+		static_cast<void>(nullClient.callTool("x"));
 		fail("an error reply must throw");
 	}
 	catch (const MCPException& exc)
@@ -237,7 +237,7 @@ void StreamClientTest::testMalformedReplies()
 		StreamClient client(in, out);
 		try
 		{
-			(void) client.listTools();
+			static_cast<void>(client.listTools());
 			fail(std::string("a malformed reply must throw: ") + text);
 		}
 		catch (const Poco::ProtocolException&)
@@ -251,7 +251,7 @@ void StreamClientTest::testMalformedReplies()
 	StreamClient client(in, out);
 	try
 	{
-		(void) client.callTool("t");
+		static_cast<void>(client.callTool("t"));
 		fail("a tool result without content must throw");
 	}
 	catch (const Poco::DataFormatException&)
@@ -277,7 +277,7 @@ void StreamClientTest::testResultTypeRefused()
 		StreamClient client(in, out);
 		try
 		{
-			(void) client.callTool("t");
+			static_cast<void>(client.callTool("t"));
 			fail(std::string("a result that cannot be completed must throw: ") + result);
 		}
 		catch (const Poco::ProtocolException&)
@@ -292,7 +292,7 @@ void StreamClientTest::testResultTypeRefused()
 	StreamClient listClient(list, listOut);
 	try
 	{
-		(void) listClient.listTools();
+		static_cast<void>(listClient.listTools());
 		fail("input_required to tools/list must throw");
 	}
 	catch (const Poco::ProtocolException&)
@@ -314,7 +314,7 @@ void StreamClientTest::testEndOfStream()
 	StreamClient client(in, out);
 	try
 	{
-		(void) client.listTools();
+		static_cast<void>(client.listTools());
 		fail("the end of the stream before the reply must throw");
 	}
 	catch (const Poco::IOException&)
@@ -357,7 +357,7 @@ void StreamClientTest::testPageLimit()
 	client.setMaxPages(2);
 	try
 	{
-		(void) client.listTools();
+		static_cast<void>(client.listTools());
 		fail("a list beyond the page limit must throw");
 	}
 	catch (const Poco::ProtocolException&)
@@ -399,12 +399,12 @@ void StreamClientTest::testListValueLimit()
 	};
 	std::size_t requests = 0;
 	assertMessageEqual("tools/list returns pages with more values than the limit of 21", list(21, requests));
-	assertEqual(std::size_t(2), requests);
+	assertEqual(static_cast<std::size_t>(2), requests);
 	assertMessageEqual("tools/list returns pages with more values than the limit of 32", list(32, requests));
-	assertEqual(std::size_t(3), requests);
+	assertEqual(static_cast<std::size_t>(3), requests);
 	// The last page is in memory already.
 	assertEqual(std::string("4 tools"), list(33, requests));
-	assertEqual(std::size_t(4), requests);
+	assertEqual(static_cast<std::size_t>(4), requests);
 	assertEqual(std::string("4 tools"), list(0, requests));
 }
 
@@ -452,7 +452,7 @@ void StreamClientTest::testInputRequiredLimit()
 	client.setMaxInputRounds(2);
 	try
 	{
-		(void) client.readResource("doc://busy");
+		static_cast<void>(client.readResource("doc://busy"));
 		fail("input_required beyond the limit must throw");
 	}
 	catch (const Poco::ProtocolException&)
@@ -496,21 +496,21 @@ void StreamClientTest::testInputHandlers()
 	assertEqual(std::string("done"), toolResult.content().getObject(0)->getValue<std::string>("text"));
 	// The requests of one result are answered in no order that matters; the
 	// rounds follow each other.
-	assertEqual(std::size_t(3), asked.size());
+	assertEqual(static_cast<std::size_t>(3), asked.size());
 	std::sort(asked.begin(), asked.begin() + 2);
 	assertEqual(std::string("elicitation/create:Who are you?"), asked[0]);
 	assertEqual(std::string("roots/list:no params"), asked[1]);
 	assertEqual(std::string("sampling/createMessage:5"), asked[2]);
 
 	std::vector<Object::Ptr> requests = sent(out);
-	assertEqual(std::size_t(3), requests.size());
+	assertEqual(static_cast<std::size_t>(3), requests.size());
 	// Every request declares the capabilities of the handlers.
 	for (const Object::Ptr& pRequest: requests)
 	{
 		const Object::Ptr pCapabilities = pRequest->getObject("params")->getObject("_meta")->getObject(Poco::AI::MCP::META_CLIENT_CAPABILITIES);
-		assertEqual(std::size_t(3), pCapabilities->size());
+		assertEqual(static_cast<std::size_t>(3), pCapabilities->size());
 		assertTrue(pCapabilities->getObject("elicitation")->isObject("form"));
-		assertEqual(std::size_t(0), pCapabilities->getObject("roots")->size());
+		assertEqual(static_cast<std::size_t>(0), pCapabilities->getObject("roots")->size());
 	}
 	// The first round carries neither answers nor a state.
 	assertTrue(!requests[0]->getObject("params")->has("inputResponses"));
@@ -520,24 +520,25 @@ void StreamClientTest::testInputHandlers()
 	Object::Ptr pParams = requests[1]->getObject("params");
 	assertEqual(2, requests[1]->getValue<int>("id"));
 	assertEqual(std::string("round one"), pParams->getValue<std::string>("requestState"));
-	assertEqual(std::size_t(2), pParams->getObject("inputResponses")->size());
+	assertEqual(static_cast<std::size_t>(2), pParams->getObject("inputResponses")->size());
 	assertEqual(std::string("Ada"), pParams->getObject("inputResponses")->getObject("who")->getObject("content")->getValue<std::string>("name"));
 	assertTrue(pParams->getObject("inputResponses")->getObject("where")->isArray("roots"));
 	assertEqual(std::string("greet"), pParams->getValue<std::string>("name"));
 	// The third carries the answers of its round alone, and no state, as
 	// the result before it had none.
 	pParams = requests[2]->getObject("params");
-	assertEqual(std::size_t(1), pParams->getObject("inputResponses")->size());
+	assertEqual(static_cast<std::size_t>(1), pParams->getObject("inputResponses")->size());
 	assertTrue(pParams->getObject("inputResponses")->isObject("what"));
 	assertTrue(!pParams->has("requestState"));
 
 	// A capability that is withdrawn is declared no more, and the answers
 	// of a call stay with it.
 	client.setInputHandler("sampling", nullptr, Poco::AI::MCP::Client::InputHandler());
-	(void) client.listTools();
+	static_cast<void>(client.listTools());
 	requests = sent(out);
 	const Object::Ptr pLast = requests[3]->getObject("params");
-	assertEqual(std::size_t(2), pLast->getObject("_meta")->getObject(Poco::AI::MCP::META_CLIENT_CAPABILITIES)->size());
+	assertEqual(static_cast<std::size_t>(2),
+		pLast->getObject("_meta")->getObject(Poco::AI::MCP::META_CLIENT_CAPABILITIES)->size());
 	assertTrue(!pLast->has("inputResponses"));
 
 	try
@@ -561,9 +562,9 @@ void StreamClientTest::testInputHandlers()
 	{
 		return parse("{\"action\":\"accept\",\"content\":{\"name\":\"Ada\"}}");
 	});
-	(void) patient.callTool("greet");
+	static_cast<void>(patient.callTool("greet"));
 	const std::vector<Object::Ptr> rounds = sent(sentAgain);
-	assertEqual(std::size_t(3), rounds.size());
+	assertEqual(static_cast<std::size_t>(3), rounds.size());
 	assertTrue(rounds[1]->getObject("params")->isObject("inputResponses"));
 	assertTrue(!rounds[2]->getObject("params")->has("inputResponses"));
 	assertEqual(std::string("wait"), rounds[2]->getObject("params")->getValue<std::string>("requestState"));
@@ -593,7 +594,7 @@ void StreamClientTest::testInputHandlerMissing()
 		client.setInputHandler("roots", nullptr, [](const std::string&, const Object::Ptr&) { return Object::Ptr(); });
 		try
 		{
-			(void) client.callTool("t");
+			static_cast<void>(client.callTool("t"));
 			fail(std::string("a request the client cannot answer must throw: ") + result);
 		}
 		catch (const Poco::ProtocolException&)
@@ -612,7 +613,7 @@ void StreamClientTest::testInputHandlerMissing()
 	});
 	try
 	{
-		(void) client.callTool("t");
+		static_cast<void>(client.callTool("t"));
 		fail("the exception of a handler must end the call");
 	}
 	catch (const Poco::TimeoutException&)
@@ -670,7 +671,7 @@ void StreamClientTest::testInputBeyondDeclaration()
 		bool completed = true;
 		try
 		{
-			(void) client.callTool("t");
+			static_cast<void>(client.callTool("t"));
 		}
 		catch (const Poco::ProtocolException&)
 		{
@@ -701,7 +702,7 @@ void StreamClientTest::testCallerMeta()
 	Object::Ptr pParams = new Object;
 	pParams->set("name", "t");
 	pParams->set("_meta", pMeta);
-	(void) client.call("tools/call", pParams);
+	static_cast<void>(client.call("tools/call", pParams));
 
 	const Object::Ptr pSent = sent(out)[0]->getObject("params")->getObject("_meta");
 	assertEqual(7, pSent->getValue<int>("progressToken"));
@@ -713,7 +714,7 @@ void StreamClientTest::testCallerMeta()
 
 	// So is a _meta held by value.
 	pParams->set("_meta", *pMeta);
-	(void) client.call("tools/call", pParams);
+	static_cast<void>(client.call("tools/call", pParams));
 	assertEqual(7, sent(out)[1]->getObject("params")->getObject("_meta")->getValue<int>("progressToken"));
 
 	for (const Poco::Dynamic::Var& invalid: {Poco::Dynamic::Var("not an object"), Poco::Dynamic::Var(Object::Ptr())})
@@ -721,7 +722,7 @@ void StreamClientTest::testCallerMeta()
 		pParams->set("_meta", invalid);
 		try
 		{
-			(void) client.call("tools/call", pParams);
+			static_cast<void>(client.call("tools/call", pParams));
 			fail("a _meta that is not an object must throw");
 		}
 		catch (const Poco::InvalidArgumentException&)
@@ -737,9 +738,9 @@ void StreamClientTest::testClientInfo()
 	std::istringstream in(reply(1, TOOLS_PAGE) + reply(2, TOOLS_PAGE));
 	std::ostringstream out;
 	StreamClient client(in, out);
-	(void) client.listTools();
+	static_cast<void>(client.listTools());
 	client.setClientInfo(Implementation());
-	(void) client.listTools();
+	static_cast<void>(client.listTools());
 
 	std::vector<Object::Ptr> requests = sent(out);
 	const Object::Ptr pFirst = requests[0]->getObject("params")->getObject("_meta");
@@ -797,7 +798,7 @@ void StreamClientTest::testResourcesAndPrompts()
 	StreamClient brokenClient(brokenIn, brokenOut);
 	try
 	{
-		(void) brokenClient.listResources();
+		static_cast<void>(brokenClient.listResources());
 		fail("a resources/list result without resources must throw");
 	}
 	catch (const Poco::ProtocolException&)
@@ -805,7 +806,7 @@ void StreamClientTest::testResourcesAndPrompts()
 	}
 	try
 	{
-		(void) brokenClient.readResource("doc://a");
+		static_cast<void>(brokenClient.readResource("doc://a"));
 		fail("a resources/read result without contents must throw");
 	}
 	catch (const Poco::ProtocolException&)
@@ -813,7 +814,7 @@ void StreamClientTest::testResourcesAndPrompts()
 	}
 	try
 	{
-		(void) brokenClient.getPrompt("greet");
+		static_cast<void>(brokenClient.getPrompt("greet"));
 		fail("a prompts/get result without messages must throw");
 	}
 	catch (const Poco::ProtocolException&)
@@ -837,7 +838,7 @@ void StreamClientTest::testErrorReplyWithoutId()
 		StreamClient client(in, out);
 		try
 		{
-			(void) client.listTools();
+			static_cast<void>(client.listTools());
 			fail(std::string("an error reply without an id must throw: ") + text);
 		}
 		catch (const MCPException& exc)
@@ -857,7 +858,7 @@ void StreamClientTest::testOversizedReply()
 	StreamClient client(in, out, 128);
 	try
 	{
-		(void) client.listTools();
+		static_cast<void>(client.listTools());
 		fail("an oversized message must throw");
 	}
 	catch (const Poco::ProtocolException& exc)
@@ -876,7 +877,7 @@ void StreamClientTest::testUnreadableReply()
 	StreamClient client(in, out);
 	try
 	{
-		(void) client.listTools();
+		static_cast<void>(client.listTools());
 		fail("a message that cannot be parsed must throw");
 	}
 	catch (const Poco::ProtocolException& exc)
@@ -890,7 +891,7 @@ void StreamClientTest::testUnreadableReply()
 	StreamClient cutOffClient(cutOff, cutOffOut);
 	try
 	{
-		(void) cutOffClient.listTools();
+		static_cast<void>(cutOffClient.listTools());
 		fail("the end of the stream within the reply must throw");
 	}
 	catch (const Poco::IOException& exc)
@@ -909,7 +910,7 @@ void StreamClientTest::testTooManyValues()
 	StreamClient client(in, out, Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE, 20);
 	try
 	{
-		(void) client.listTools();
+		static_cast<void>(client.listTools());
 		fail("a message with too many values must throw");
 	}
 	catch (const Poco::ProtocolException& exc)
@@ -934,7 +935,7 @@ void StreamClientTest::testDiscoverMalformed()
 		StreamClient client(in, out);
 		try
 		{
-			(void) client.discover();
+			static_cast<void>(client.discover());
 			fail(std::string("a malformed discover result must throw: ") + result);
 		}
 		catch (const Poco::ProtocolException&)
@@ -951,7 +952,7 @@ void StreamClientTest::testDiscoverChecksVersion()
 	StreamClient client(in, out);
 	try
 	{
-		(void) client.discover();
+		static_cast<void>(client.discover());
 		fail("a server without this client's revision must throw");
 	}
 	catch (const MCPException& exc)
@@ -980,9 +981,9 @@ void StreamClientTest::testRefusedRevisionIsSentAgain()
 	std::istringstream in(refused(1, "\"2025-11-25\"," + ours) + reply(2, TOOLS_PAGE));
 	std::ostringstream out;
 	StreamClient client(in, out);
-	assertEqual(std::size_t(1), client.listTools().size());
+	assertEqual(static_cast<std::size_t>(1), client.listTools().size());
 	const std::vector<Object::Ptr> requests = sent(out);
-	assertEqual(std::size_t(2), requests.size());
+	assertEqual(static_cast<std::size_t>(2), requests.size());
 	assertEqual(2, requests[1]->getValue<int>("id"));
 	assertEqual(std::string(Poco::AI::MCP::PROTOCOL_VERSION), requests[1]->getObject("params")->getObject("_meta")->getValue<std::string>(Poco::AI::MCP::META_PROTOCOL_VERSION));
 
@@ -992,14 +993,14 @@ void StreamClientTest::testRefusedRevisionIsSentAgain()
 	StreamClient twiceClient(twice, twiceOut);
 	try
 	{
-		(void) twiceClient.listTools();
+		static_cast<void>(twiceClient.listTools());
 		fail("a revision refused twice must throw");
 	}
 	catch (const MCPException& exc)
 	{
 		assertEqual(static_cast<int>(ErrorCode::UNSUPPORTED_PROTOCOL_VERSION), exc.code());
 	}
-	assertEqual(std::size_t(2), sent(twiceOut).size());
+	assertEqual(static_cast<std::size_t>(2), sent(twiceOut).size());
 
 	// A server that does not implement this client's revision is not asked
 	// again.
@@ -1011,14 +1012,14 @@ void StreamClientTest::testRefusedRevisionIsSentAgain()
 		StreamClient otherClient(other, otherOut);
 		try
 		{
-			(void) otherClient.listTools();
+			static_cast<void>(otherClient.listTools());
 			fail("a server of another revision must throw");
 		}
 		catch (const MCPException& exc)
 		{
 			assertEqual(static_cast<int>(ErrorCode::UNSUPPORTED_PROTOCOL_VERSION), exc.code());
 		}
-		assertEqual(std::size_t(1), sent(otherOut).size());
+		assertEqual(static_cast<std::size_t>(1), sent(otherOut).size());
 	}
 }
 

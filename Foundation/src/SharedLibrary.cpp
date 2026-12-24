@@ -79,7 +79,7 @@ bool SharedLibrary::hasSymbol(const std::string& name)
 void* SharedLibrary::getSymbol(const std::string& name)
 {
 	void* result = findSymbolImpl(name);
-	if (result)
+	if (result != nullptr)
 		return result;
 	else
 		throw NotFoundException(name);

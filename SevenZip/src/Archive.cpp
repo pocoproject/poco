@@ -75,7 +75,7 @@ namespace
 	{
 		const std::string base(baseDir.toString());
 		const std::string resolved(Poco::Path(target.toString(), Poco::Path::PATH_NATIVE).toString());
-		return resolved.size() >= base.size() && resolved.compare(0, base.size(), base) == 0;
+		return resolved.starts_with(base);
 	}
 }
 
@@ -395,20 +395,20 @@ Archive::ConstIterator Archive::end() const
 
 void Archive::extract(const std::string& destPath)
 {
-	for (ConstIterator it = begin(); it != end(); ++it)
+	for (const auto& entry: *this)
 	{
 		ExtractedEventArgs extractedArgs;
-		extractedArgs.entry = *it;
+		extractedArgs.entry = entry;
 		bool success = true;
 		try
 		{
-			extractedArgs.extractedPath = _pImpl->extract(*it, destPath);
+			extractedArgs.extractedPath = _pImpl->extract(entry, destPath);
 		}
 		catch (Poco::Exception& exc)
 		{
 			success = false;
 			FailedEventArgs failedArgs;
-			failedArgs.entry = *it;
+			failedArgs.entry = entry;
 			failedArgs.pException = &exc;
 			failed(this, failedArgs);
 		}

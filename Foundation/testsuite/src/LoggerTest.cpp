@@ -492,7 +492,7 @@ namespace
 	{
 		~LastWords()
 		{
-			if (say) say();
+			if (say != nullptr) say();
 		}
 
 		std::function<void()> say;
@@ -1614,13 +1614,14 @@ void LoggerTest::testSetPropertyChannelLetGo()
 
 	const std::string name = "LoggerTest.ChannelLetGo";
 	const std::string others = "TestLogger.SetPropertyOther";
-	for (int i = 0; i < LOGGERS; ++i) (void) Logger::get(others + std::to_string(i));
+	for (int i = 0; i < LOGGERS; ++i) static_cast<void>(Logger::get(others + std::to_string(i)));
 	Logger& logger = Logger::get("TestLogger.SetPropertyLetGo");
 
 	bool couldLog = true;
 	for (int round = 0; round < ROUNDS && couldLog; ++round)
 	{
-		auto pBystander = std::make_shared<Bystander>([] { (void) Logger::get("TestLogger.SetPropertyLetGo"); });
+		auto pBystander = std::make_shared<Bystander>(
+			[] { static_cast<void>(Logger::get("TestLogger.SetPropertyLetGo")); });
 		LoggingRegistry::defaultRegistry().registerChannel(name, new LastWordsChannel(pBystander));
 		Sender lettingGo([&logger, &name]
 		{

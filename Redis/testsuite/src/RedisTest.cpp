@@ -2938,12 +2938,12 @@ void RedisTest::testPool()
 	assertTrue (pool.size() == 2);
 
 	Command set = Command::set("mypoolkey", "Hello");
-	std::string result = ((Client::Ptr) pclient1)->execute<std::string>(set);
+	std::string result = static_cast<Client::Ptr>(pclient1)->execute<std::string>(set);
 	assertTrue (result.compare("OK") == 0);
 
 	Array get;
 	get << "GET" << "mypoolkey";
-	BulkString keyValue = ((Client::Ptr) pclient2)->execute<BulkString>(get);
+	BulkString keyValue = static_cast<Client::Ptr>(pclient2)->execute<BulkString>(get);
 	assertTrue (keyValue.value().compare("Hello") == 0);
 }
 

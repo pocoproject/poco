@@ -648,15 +648,14 @@ void LocalDateTimeTest::testInvalidAssign()
 
 	const LocalDateTime orig(3600, 2024, 5, 17, 10, 20, 30, 400, 500);
 
-	const int num_data = sizeof data / sizeof *data;
-	for (int di = 0; di < num_data; ++di)
+	for (const auto& row: data)
 	{
-		const int line = data[di].d_lineNum;
+		const int line = row.d_lineNum;
 
 		LocalDateTime ldt1(orig);
 		try
 		{
-			ldt1.assign(data[di].d_year, data[di].d_month, data[di].d_day, data[di].d_hour, 0, 0, 0, 0);
+			ldt1.assign(row.d_year, row.d_month, row.d_day, row.d_hour, 0, 0, 0, 0);
 			fail("Invalid date time, must throw", line, __FILE__);
 		}
 		catch(const Poco::InvalidArgumentException&) { }
@@ -676,7 +675,7 @@ void LocalDateTimeTest::testInvalidAssign()
 		LocalDateTime ldt2(orig);
 		try
 		{
-			ldt2.assign(7200, data[di].d_year, data[di].d_month, data[di].d_day, data[di].d_hour, 0, 0, 0, 0);
+			ldt2.assign(7200, row.d_year, row.d_month, row.d_day, row.d_hour, 0, 0, 0, 0);
 			fail("Invalid date time, must throw", line, __FILE__);
 		}
 		catch(const Poco::InvalidArgumentException&) { }

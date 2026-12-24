@@ -49,7 +49,7 @@ namespace
 
 		bool authorize(const std::string& method, const std::string& permission) override
 		{
-			if (_pAuthorizer)
+			if (_pAuthorizer != nullptr)
 			{
 				return _pAuthorizer->authorize(method, permission);
 			}
@@ -119,7 +119,7 @@ namespace
 			objectPath += oid;
 			if (!Poco::RemotingNG::ORB::instance().invoke(objectPath, transport))
 			{
-				if (_pEventSubscriber)
+				if (_pEventSubscriber != nullptr)
 				{
 					_pEventSubscriber->invoke(transport, nullptr);
 				}
@@ -403,7 +403,7 @@ bool operator == (const Struct4& s1, const Struct4& s2)
 		if (!(s1.vec[i] == s2.vec[i])) return false;
 	}
 	if (s1.ptr.isNull() != s2.ptr.isNull()) return false;
-	if (s1.ptr && s2.ptr && !(*s1.ptr == *s2.ptr)) return false;
+	if (s1.ptr != nullptr && s2.ptr != nullptr && !(*s1.ptr == *s2.ptr)) return false;
 	return true;
 }
 
@@ -779,7 +779,7 @@ void RemotingTest::testCharVector()
 		Poco::RemotingNG::BinarySerializer serializer;
 		serializer.setup(stream);
 		serializer.serialize("data", data);
-		serializer.serialize("next", Poco::Int32(42));
+		serializer.serialize("next", static_cast<Poco::Int32>(42));
 
 		Poco::RemotingNG::BinaryDeserializer deserializer;
 		deserializer.setup(stream);

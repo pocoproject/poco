@@ -346,7 +346,8 @@ const Token* Parser::parseNameSpace(const Token* pNext, bool isInline)
 		for (size_t i = 0; i < namespaceNames.size(); ++i)
 		{
 			auto* pSym = currentNameSpace()->lookupMember(namespaceNames[i]);
-			auto* pNS = (pSym && (pSym->kind() == Symbol::SYM_NAMESPACE || pSym->kind() == Symbol::SYM_STRUCT))
+			auto* pNS = (pSym != nullptr &&
+				(pSym->kind() == Symbol::SYM_NAMESPACE || pSym->kind() == Symbol::SYM_STRUCT))
 				? static_cast<NameSpace*>(pSym) : nullptr;
 			const bool undefined = (pNS == nullptr);
 			if (undefined) 
@@ -1097,7 +1098,7 @@ const Token* Parser::parseFunc(const Token* pNext, const std::string& attrs, std
 		if (isKeyword(pNext, IdentifierToken::KW_CONST))
 		{
 			isConst = true;
-			if (pFunc) pFunc->makeConst();
+			if (pFunc != nullptr) pFunc->makeConst();
 			pNext = next();
 			continue;
 		}
@@ -1109,7 +1110,7 @@ const Token* Parser::parseFunc(const Token* pNext, const std::string& attrs, std
 		}
 		else if (isKeyword(pNext, IdentifierToken::KW_NOEXCEPT))
 		{
-			if (pFunc) pFunc->makeNoexcept();
+			if (pFunc != nullptr) pFunc->makeNoexcept();
 			pNext = next();
 			if (isOperator(pNext, OperatorToken::OP_OPENPARENT))
 			{
@@ -1118,12 +1119,12 @@ const Token* Parser::parseFunc(const Token* pNext, const std::string& attrs, std
 		}
 		else if (isIdentifier(pNext) && pNext->asString() == ID_OVERRIDE)
 		{
-			if (pFunc) pFunc->makeOverride();
+			if (pFunc != nullptr) pFunc->makeOverride();
 			pNext = next();
 		}
 		else if (isIdentifier(pNext) && pNext->asString() == ID_FINAL)
 		{
-			if (pFunc) pFunc->makeFinal();
+			if (pFunc != nullptr) pFunc->makeFinal();
 			pNext = next();
 		}
 		else if (isKeyword(pNext, IdentifierToken::KW_REQUIRES))
@@ -1146,16 +1147,16 @@ const Token* Parser::parseFunc(const Token* pNext, const std::string& attrs, std
 			syntaxError("0, default or delete");
 		if (isKeyword(pNext, IdentifierToken::KW_DEFAULT))
 		{
-			if (pFunc) pFunc->makeDefault();
+			if (pFunc != nullptr) pFunc->makeDefault();
 			else isDefinition = true;
 		}
 		else if (isKeyword(pNext, IdentifierToken::KW_DELETE))
 		{
-			if (pFunc) pFunc->makeDelete();
+			if (pFunc != nullptr) pFunc->makeDelete();
 		}
 		else
 		{
-			if (pFunc) pFunc->makePureVirtual();
+			if (pFunc != nullptr) pFunc->makePureVirtual();
 		}
 		pNext = next();
 		expectOperator(pNext, OperatorToken::OP_SEMICOLON, ";");
@@ -1608,7 +1609,7 @@ const Token* Parser::nextToken()
 	{
 		if (pNext->is(Token::SPECIAL_COMMENT_TOKEN))
 		{
-			if (_pCurrentSymbol)
+			if (_pCurrentSymbol != nullptr)
 			{
 				_pCurrentSymbol->addDocumentation(pNext->asString());
 				_doc.clear();
@@ -1622,16 +1623,16 @@ const Token* Parser::nextToken()
 		else if (pNext->is(Token::COMMENT_TOKEN) && _inFile)
 		{
 			const std::string& comment = pNext->tokenString();
-			if (comment.compare(0, 3, "//@") == 0)
+			if (comment.starts_with("//@"))
 			{
 				_attrs.append(comment.substr(3));
 			}
-			else if (comment.compare(0, 11, "// Package:") == 0)
+			else if (comment.starts_with("// Package:"))
 			{
 				_package = comment.substr(11);
 				trimInPlace(_package);
 			}
-			else if (comment.compare(0, 11, "// Library:") == 0)
+			else if (comment.starts_with("// Library:"))
 			{
 				_library = comment.substr(11);
 				trimInPlace(_library);

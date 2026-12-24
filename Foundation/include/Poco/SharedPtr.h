@@ -127,7 +127,7 @@ public:
 		/// Creates the SharedPtr, which takes over the ownership of ptr.
 		/// The conversion is implicit.
 	try:
-		_pCounter(ptr ? new RC : nullptr),
+		_pCounter(ptr != nullptr ? new RC : nullptr),
 		_ptr(ptr)
 	{
 	}
@@ -144,14 +144,14 @@ public:
 		/// Creates the SharedPtr from a SharedPtr to a derived class.
 		/// The conversion is implicit.
 	{
-		if (_pCounter) _pCounter->duplicate();
+		if (_pCounter != nullptr) _pCounter->duplicate();
 	}
 
 	SharedPtr(const SharedPtr& ptr):
 		_pCounter(ptr._pCounter),
 		_ptr(ptr._ptr)
 	{
-		if (_pCounter) _pCounter->duplicate();
+		if (_pCounter != nullptr) _pCounter->duplicate();
 	}
 
 	SharedPtr(SharedPtr&& ptr) noexcept:
@@ -261,7 +261,7 @@ public:
 		///    poco_assert (sub.get());
 	{
 		Other* pOther = dynamic_cast<Other*>(_ptr);
-		if (pOther)
+		if (pOther != nullptr)
 			return SharedPtr<Other, RC, RP>(_pCounter, pOther);
 		return SharedPtr<Other, RC, RP>();
 	}
@@ -430,13 +430,13 @@ public:
 
 	[[nodiscard]] int referenceCount() const
 	{
-		return _pCounter ? _pCounter->referenceCount() : 0;
+		return _pCounter != nullptr ? _pCounter->referenceCount() : 0;
 	}
 
 private:
 	[[nodiscard]] C* deref() const
 	{
-		if (!_ptr)
+		if (_ptr == nullptr)
 			throw NullPointerException();
 
 		return _ptr;
@@ -444,7 +444,7 @@ private:
 
 	void release() noexcept
 	{
-		if (_pCounter && _pCounter->release() == 0)
+		if (_pCounter != nullptr && _pCounter->release() == 0)
 		{
 			RP::release(_ptr);
 			_ptr = nullptr;
@@ -457,7 +457,7 @@ private:
 	SharedPtr(RC* pCounter, C* ptr): _pCounter(pCounter), _ptr(ptr)
 		/// for cast operation
 	{
-		poco_assert_dbg (_pCounter);
+		poco_assert_dbg (_pCounter != nullptr);
 		_pCounter->duplicate();
 	}
 

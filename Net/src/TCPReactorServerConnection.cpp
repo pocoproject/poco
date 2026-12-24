@@ -121,7 +121,7 @@ namespace
 
 void TCPReactorServerConnection::ConnectionWatch::add(const std::shared_ptr<TCPReactorServerConnection>& pConnection)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	_added.push_back(pConnection);
 }
 
@@ -134,7 +134,7 @@ void TCPReactorServerConnection::ConnectionWatch::check()
 	try
 	{
 		{
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			std::ranges::move(_added, std::back_inserter(_connections));
 			_added.clear();
 		}
@@ -181,7 +181,7 @@ void TCPReactorServerConnection::removeObserver(void (TCPReactorServerConnection
 void TCPReactorServerConnection::initialize()
 {
 	// handleClose() waits for this lock and then removes all observers.
-	std::lock_guard<std::mutex> lock(_bufferMutex);
+	std::scoped_lock lock(_bufferMutex);
 	// The accept callback can have closed the connection.
 	if (_closed) return;
 	// ShutdownNotification is dispatched when the reactor stops; without it
@@ -390,7 +390,7 @@ void TCPReactorServerConnection::onTimeout(const AutoPtr<TimeoutNotification>& p
 TCPReactorServerConnection::ReadResult TCPReactorServerConnection::readSome(CallbackError callbackError)
 {
 	// Held during the read, so that a holder that closes the connection can read the socket afterwards.
-	std::unique_lock<std::mutex> lock(_bufferMutex, std::defer_lock);
+	std::unique_lock lock(_bufferMutex, std::defer_lock);
 	if (_bufferState.load(std::memory_order_acquire) == BufferState::HELD) lock.lock();
 	// A protocol upgrade can have taken the socket over.
 	if (_closed) return READ_CLOSED;
@@ -547,7 +547,7 @@ void TCPReactorServerConnection::handleClose()
 	if (_closed.exchange(true)) return;
 	{
 		// Waits for initialize() and for a read of the reactor thread.
-		std::lock_guard<std::mutex> lock(_bufferMutex);
+		std::scoped_lock lock(_bufferMutex);
 	}
 	// Only the reactor thread keeps output; other threads find the queue empty.
 	if (!_output.empty())
@@ -573,7 +573,7 @@ void TCPReactorServerConnection::handleClose()
 	const TcpReactorConnectionPtr pThis = shared_from_this();
 	// Delays the socket close until the removal is done.
 	StreamSocket keepSocket = _socket;
-	if (_closeCallback)
+	if (_closeCallback != nullptr)
 	{
 		// Unread input would keep the reactor busy while the callback runs in another thread.
 		_reactor.remove(keepSocket);
@@ -615,7 +615,7 @@ void TCPReactorServerConnection::closeAfterResponse()
 	}
 	else _shutdownAfterOutput = true;
 	// Last: in DISCARD state the reactor thread may close the socket.
-	std::lock_guard<std::mutex> lock(_bufferMutex);
+	std::scoped_lock lock(_bufferMutex);
 	_received.clear();
 	_receivedSize = 0;
 	_bufferState.store(BufferState::DISCARD, std::memory_order_release);
@@ -719,7 +719,7 @@ void TCPReactorServerConnection::holdBuffer()
 	// A send() that emptied the queue itself leaves the observer registered.
 	removeWritableObserver();
 	_outputSentPending = false;
-	std::lock_guard<std::mutex> lock(_bufferMutex);
+	std::scoped_lock lock(_bufferMutex);
 	poco_assert (_bufferState.load(std::memory_order_relaxed) == BufferState::REACTOR);
 	poco_assert (_received.empty());
 	_bufferState.store(BufferState::HELD, std::memory_order_release);
@@ -730,7 +730,7 @@ bool TCPReactorServerConnection::appendReceivedOrRelease()
 {
 	std::string part;
 	{
-		std::unique_lock<std::mutex> lock(_bufferMutex);
+		std::unique_lock lock(_bufferMutex);
 		poco_assert (_bufferState.load(std::memory_order_relaxed) == BufferState::HELD);
 		if (_received.empty())
 		{
@@ -1012,7 +1012,7 @@ void TCPReactorServerConnection::keepData(std::string_view data)
 
 void TCPReactorServerConnection::expectOutputSent()
 {
-	if (!_outputSentCallback || _outputSentPending) return;
+	if (_outputSentCallback == nullptr || _outputSentPending) return;
 	expectWritable();
 	// Last: without the writable observer, a call that is due would keep the connection open.
 	_outputSentPending = true;

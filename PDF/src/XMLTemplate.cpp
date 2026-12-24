@@ -86,7 +86,7 @@ public:
 			itc->keys(key, partRange);
 			for (const auto& itr : partRange)
 			{
-				if (keys.find(itr) == keys.end())
+				if (!keys.contains(itr))
 				{
 					range.push_back(itr);
 					keys.insert(itr);
@@ -227,7 +227,7 @@ public:
 
 	void startDoc(const Poco::XML::Attributes& attributes)
 	{
-		if (_pDocument) throw Poco::IllegalStateException("only one <document> element is allowed");
+		if (_pDocument != nullptr) throw Poco::IllegalStateException("only one <document> element is allowed");
 
 		StylePtr pStyle = pushStyle(attributes);
 
@@ -249,8 +249,8 @@ public:
 
 	void startPage(const Poco::XML::Attributes& attributes)
 	{
-		if (!_pDocument) throw Poco::IllegalStateException("missing <document> element");
-		if (_pPage) throw Poco::IllegalStateException("nested <page> elements are not allowed");
+		if (_pDocument == nullptr) throw Poco::IllegalStateException("missing <document> element");
+		if (_pPage != nullptr) throw Poco::IllegalStateException("nested <page> elements are not allowed");
 
 		StylePtr pStyle = pushStyle(attributes);
 
@@ -296,7 +296,7 @@ public:
 
 	void startSpan(const Poco::XML::Attributes& attributes)
 	{
-		if (!_pPage) throw Poco::IllegalStateException("missing <page> element");
+		if (_pPage == nullptr) throw Poco::IllegalStateException("missing <page> element");
 
 		StylePtr pStyle = pushStyle(attributes);
 
@@ -341,7 +341,7 @@ public:
 
 	void startImg(const Poco::XML::Attributes& attributes)
 	{
-		if (!_pPage) throw Poco::IllegalStateException("missing <page> element");
+		if (_pPage == nullptr) throw Poco::IllegalStateException("missing <page> element");
 
 		StylePtr pStyle = pushStyle(attributes);
 
@@ -390,7 +390,7 @@ public:
 
 	void startTable(const Poco::XML::Attributes& attributes)
 	{
-		if (!_pPage) throw Poco::IllegalStateException("missing <page> element");
+		if (_pPage == nullptr) throw Poco::IllegalStateException("missing <page> element");
 
 		StylePtr pStyle = pushStyle(attributes);
 
@@ -431,7 +431,7 @@ public:
 
 	void startTr(const Poco::XML::Attributes& attributes)
 	{
-		if (!_pTable) throw Poco::IllegalStateException("missing <table> element");
+		if (_pTable == nullptr) throw Poco::IllegalStateException("missing <table> element");
 
 		StylePtr pStyle = pushStyle(attributes);
 		_row.clear();
@@ -522,7 +522,7 @@ public:
 
 	void startHr(const Poco::XML::Attributes& attributes)
 	{
-		if (!_pPage) throw Poco::IllegalStateException("missing <page> element");
+		if (_pPage == nullptr) throw Poco::IllegalStateException("missing <page> element");
 
 		StylePtr pStyle = pushStyle(attributes);
 
@@ -680,7 +680,7 @@ protected:
 
 	Font loadFont(const std::string& fontFamily, const std::string& fontStyle, const std::string& fontWeight)
 	{
-		poco_assert(_pDocument);
+		poco_assert(_pDocument != nullptr);
 
 		std::string normalizedFontFamily = normalizeFontName(fontFamily);
 		std::string fontName;

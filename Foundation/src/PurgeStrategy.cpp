@@ -49,7 +49,7 @@ void listArchivedFiles(const std::string& path, std::vector<File>& files)
 	DirectoryIterator end;
 	while (it != end)
 	{
-		if (it.name().compare(0, baseName.size(), baseName) == 0)
+		if (it.name().starts_with(baseName))
 		{
 			files.push_back(*it);
 		}

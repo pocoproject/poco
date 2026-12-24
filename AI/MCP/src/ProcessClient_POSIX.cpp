@@ -85,7 +85,7 @@ namespace
 		/// it away: sets the pipe not to raise it.
 	{
 #if defined(F_SETNOSIGPIPE)
-		(void) ::fcntl(pipe.writeHandle(), F_SETNOSIGPIPE, 1);
+		::fcntl(pipe.writeHandle(), F_SETNOSIGPIPE, 1);
 #endif
 	}
 
@@ -143,7 +143,7 @@ namespace
 
 	void ServerOutput::serverEnded()
 	{
-		if (!_ended.exchange(true)) (void) _end.writeBytes("", 1);
+		if (!_ended.exchange(true)) static_cast<void>(_end.writeBytes("", 1));
 	}
 
 

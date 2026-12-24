@@ -21,7 +21,7 @@ namespace Poco::Data {
 AbstractPreparation::AbstractPreparation(PreparatorPtr pPreparator):
 	_pPreparator(pPreparator)
 {
-	poco_assert_dbg (_pPreparator);
+	poco_assert_dbg (_pPreparator != nullptr);
 }
 
 

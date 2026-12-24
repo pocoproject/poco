@@ -234,7 +234,7 @@ private:
 	private:
 		void close()
 		{
-			if (_handle) CloseHandle(_handle);
+			if (_handle != nullptr) CloseHandle(_handle);
 			_handle = nullptr;
 		}
 

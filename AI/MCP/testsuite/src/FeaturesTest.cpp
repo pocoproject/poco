@@ -391,7 +391,7 @@ void FeaturesTest::testHandlerExceptions()
 	assertEqual(6, pReply->getValue<int>("id"));
 
 	const std::vector<std::string> texts = pCollector->texts();
-	assertEqual(std::size_t(3), texts.size());
+	assertEqual(static_cast<std::size_t>(3), texts.size());
 	assertTrue(texts[0].find("resources/read") != std::string::npos && texts[0].find("disk on fire") != std::string::npos);
 	assertTrue(texts[1].find("prompts/get") != std::string::npos && texts[1].find("no template in /srv/prompts") != std::string::npos);
 	assertTrue(texts[2].find("completion/complete") != std::string::npos && texts[2].find("unknown exception") != std::string::npos);
@@ -425,7 +425,7 @@ void FeaturesTest::testErrorOfAnotherServer()
 	});
 	server.registerPromptCompleter("proxy", [&client](const std::string&, const std::string&, const Values&, const RequestContext&)
 	{
-		(void) client.call("completion/complete");
+		static_cast<void>(client.call("completion/complete"));
 		return std::vector<std::string>();
 	});
 	server.setLoggerName("FeaturesTest.Server");
@@ -471,7 +471,7 @@ void FeaturesTest::testExceptionTextInLog()
 	const LogTo logTo(Poco::Logger::get("FeaturesTest.Server"), pCollector);
 	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(read(server, 1, std::string("notes://a%0Ab%1Bc"))));
 	const std::vector<std::string> texts = pCollector->texts();
-	assertEqual(std::size_t(1), texts.size());
+	assertEqual(static_cast<std::size_t>(1), texts.size());
 	assertTrue(texts[0].starts_with("MCP request resources/read failed: File not found: /srv/notes/a\\nb\\u001Bc"));
 	assertTrue(texts[0].find('\n') == std::string::npos);
 }
@@ -532,7 +532,7 @@ void FeaturesTest::testResourceTemplateMatch()
 	assertTrue(mismatches("{a}/{b}/{c}/{d}/end", std::string(200000, '/')));
 
 	const std::vector<std::string> names = templateOf("x/{a}/{+b.c}/{d_1}").variables();
-	assertEqual(std::size_t(3), names.size());
+	assertEqual(static_cast<std::size_t>(3), names.size());
 	assertEqual(std::string("a"), names[0]);
 	assertEqual(std::string("b.c"), names[1]);
 	assertEqual(std::string("d_1"), names[2]);
@@ -551,7 +551,7 @@ void FeaturesTest::testResourceTemplateMatch()
 	assertTrue(!templateOf("test://{name}").toObject()->has("mimeType"));
 	try
 	{
-		(void) ResourceTemplate::fromObject(new Object);
+		static_cast<void>(ResourceTemplate::fromObject(new Object));
 		fail("a template without a uriTemplate must be refused");
 	}
 	catch (const Poco::DataFormatException&)
@@ -584,7 +584,7 @@ void FeaturesTest::testResourceTemplateInvalid()
 	{
 		try
 		{
-			(void) templateOf(uriTemplate).variables();
+			static_cast<void>(templateOf(uriTemplate).variables());
 			fail("variables() must refuse " + uriTemplate);
 		}
 		catch (const Poco::DataFormatException&)
@@ -592,7 +592,7 @@ void FeaturesTest::testResourceTemplateInvalid()
 		}
 		try
 		{
-			(void) templateOf(uriTemplate).match("test://x");
+			static_cast<void>(templateOf(uriTemplate).match("test://x"));
 			fail("match() must refuse " + uriTemplate);
 		}
 		catch (const Poco::DataFormatException&)
@@ -654,7 +654,7 @@ void FeaturesTest::testResourceTemplates()
 	// The templates are listed in the order of their URI templates.
 	Object::Ptr pResult = result(server.handle(request(Id(1), "resources/templates/list")));
 	const Array::Ptr pTemplates = pResult->getArray("resourceTemplates");
-	assertEqual(std::size_t(2), pTemplates->size());
+	assertEqual(static_cast<std::size_t>(2), pTemplates->size());
 	assertEqual(std::string("test://notes/{id}"), pTemplates->getObject(0)->getValue<std::string>("uriTemplate"));
 	assertEqual(std::string("notes"), pTemplates->getObject(0)->getValue<std::string>("name"));
 	assertEqual(std::string("Notes"), pTemplates->getObject(0)->getValue<std::string>("title"));
@@ -662,7 +662,8 @@ void FeaturesTest::testResourceTemplates()
 	assertEqual(std::string("test://{+rest}"), pTemplates->getObject(1)->getValue<std::string>("uriTemplate"));
 	assertTrue(pResult->has("ttlMs"));
 	// A template is no resource of the list.
-	assertEqual(std::size_t(3), result(server.handle(request(Id(2), "resources/list")))->getArray("resources")->size());
+	assertEqual(static_cast<std::size_t>(3),
+		result(server.handle(request(Id(2), "resources/list")))->getArray("resources")->size());
 
 	// The first template a URI matches reads it; the contents get the URI
 	// and the MIME type of the template unless the reader sets its own.
@@ -696,7 +697,7 @@ void FeaturesTest::testResourceTemplates()
 		return contents;
 	});
 	pResult = result(server.handle(request(Id(9), "resources/templates/list")));
-	assertEqual(std::size_t(2), pResult->getArray("resourceTemplates")->size());
+	assertEqual(static_cast<std::size_t>(2), pResult->getArray("resourceTemplates")->size());
 	assertEqual(std::string("notes again"), pResult->getArray("resourceTemplates")->getObject(0)->getValue<std::string>("name"));
 	assertEqual(std::string("replaced"), result(read(server, 10, std::string("test://notes/7")))->getArray("contents")->getObject(0)->getValue<std::string>("text"));
 }
@@ -783,7 +784,7 @@ void FeaturesTest::testCompletion()
 	std::string seen;
 	server.registerPromptCompleter("greet", [&seen](const std::string& argument, const std::string& value, const Values& resolved, const RequestContext& context)
 	{
-		seen = argument + "=" + value + ";" + std::to_string(resolved.size()) + (resolved.count("tone") > 0 ? ";tone=" + resolved.at("tone") : "") + ";" + context.protocolVersion;
+		seen = argument + "=" + value + ";" + std::to_string(resolved.size()) + (resolved.contains("tone") ? ";tone=" + resolved.at("tone") : "") + ";" + context.protocolVersion;
 		return std::vector<std::string>{"Ada", "Alan"};
 	});
 	server.registerResourceCompleter("test://notes/{id}", [](const std::string& argument, const std::string&, const Values&, const RequestContext&)
@@ -797,7 +798,7 @@ void FeaturesTest::testCompletion()
 	assertEqual(std::string("complete"), pResult->getValue<std::string>("resultType"));
 	assertTrue(!pResult->has("ttlMs"));
 	Object::Ptr pCompletion = pResult->getObject("completion");
-	assertEqual(std::size_t(2), pCompletion->getArray("values")->size());
+	assertEqual(static_cast<std::size_t>(2), pCompletion->getArray("values")->size());
 	assertEqual(std::string("Ada"), pCompletion->getArray("values")->getElement<std::string>(0));
 	assertEqual(std::string("Alan"), pCompletion->getArray("values")->getElement<std::string>(1));
 	assertEqual(2, pCompletion->getValue<int>("total"));
@@ -820,11 +821,11 @@ void FeaturesTest::testCompletion()
 	plain.name = "plain";
 	server.registerPrompt(plain, [](const Object::Ptr&, const RequestContext&) { return Array::Ptr(new Array); });
 	pCompletion = result(server.handle(completeRequest(5, "{\"ref\":{\"type\":\"ref/prompt\",\"name\":\"plain\"},\"argument\":{\"name\":\"a\",\"value\":\"\"}}")))->getObject("completion");
-	assertEqual(std::size_t(0), pCompletion->getArray("values")->size());
+	assertEqual(static_cast<std::size_t>(0), pCompletion->getArray("values")->size());
 	assertEqual(0, pCompletion->getValue<int>("total"));
 	assertTrue(!pCompletion->getValue<bool>("hasMore"));
 	pCompletion = result(server.handle(completeRequest(6, "{\"ref\":{\"type\":\"ref/resource\",\"uri\":\"test://readme\"},\"argument\":{\"name\":\"a\",\"value\":\"\"}}")))->getObject("completion");
-	assertEqual(std::size_t(0), pCompletion->getArray("values")->size());
+	assertEqual(static_cast<std::size_t>(0), pCompletion->getArray("values")->size());
 }
 
 
@@ -931,7 +932,7 @@ void FeaturesTest::testPromptsList()
 	pByValue->set("name", "forecast");
 	pByValue->set("arguments", arguments);
 	const Prompt byValue = Prompt::fromObject(pByValue);
-	assertEqual(std::size_t(1), byValue.arguments.size());
+	assertEqual(static_cast<std::size_t>(1), byValue.arguments.size());
 	assertEqual(std::string("city"), byValue.arguments[0].name);
 }
 

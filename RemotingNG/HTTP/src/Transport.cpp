@@ -152,7 +152,7 @@ void Transport::removeCustomHeader(const std::string& name)
 
 bool Transport::hasCustomHeader(const std::string& name) const
 {
-	return _customHeaders.find(name) != _customHeaders.end();
+	return _customHeaders.contains(name);
 }
 
 
@@ -219,7 +219,7 @@ Poco::RemotingNG::Serializer& Transport::beginMessage(const Poco::RemotingNG::Id
 
 void Transport::sendMessage(const Poco::RemotingNG::Identifiable::ObjectId& /*oid*/, const Poco::RemotingNG::Identifiable::TypeId& /*tid*/, const std::string& /*messageName*/, Poco::RemotingNG::SerializerBase::MessageType /*messageType*/)
 {
-	if (_pDeflater)
+	if (_pDeflater != nullptr)
 	{
 		_pDeflater->close();
 		_pDeflater = nullptr;
@@ -276,7 +276,7 @@ Poco::RemotingNG::Serializer& Transport::beginRequest(const Poco::RemotingNG::Id
 
 Poco::RemotingNG::Deserializer& Transport::sendRequest(const Poco::RemotingNG::Identifiable::ObjectId& /*oid*/, const Poco::RemotingNG::Identifiable::TypeId& /*tid*/, const std::string& /*messageName*/, Poco::RemotingNG::SerializerBase::MessageType /*messageType*/)
 {
-	if (_pDeflater)
+	if (_pDeflater != nullptr)
 	{
 		_pDeflater->close();
 		_pDeflater = nullptr;
@@ -346,7 +346,7 @@ void Transport::endRequest()
 
 const Poco::Net::HTTPClientSession& Transport::requireSession() const
 {
-	if (_pSession)
+	if (_pSession != nullptr)
 		return *_pSession;
 	else
 		throw Poco::IllegalStateException("Transport not connected");
@@ -355,7 +355,7 @@ const Poco::Net::HTTPClientSession& Transport::requireSession() const
 
 Poco::Net::HTTPClientSession& Transport::requireSession()
 {
-	if (_pSession)
+	if (_pSession != nullptr)
 		return *_pSession;
 	else
 		throw Poco::IllegalStateException("Transport not connected");

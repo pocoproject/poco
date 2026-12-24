@@ -52,7 +52,7 @@ HTTPSessionFactory::~HTTPSessionFactory()
 
 void HTTPSessionFactory::registerProtocol(const std::string& protocol, HTTPSessionInstantiator* pSessionInstantiator)
 {
-	poco_assert_dbg(pSessionInstantiator);
+	poco_assert_dbg(pSessionInstantiator != nullptr);
 
 	FastMutex::ScopedLock lock(_mutex);
 	std::pair<Instantiators::iterator, bool> tmp = _instantiators.insert(make_pair(protocol, InstantiatorInfo(pSessionInstantiator)));

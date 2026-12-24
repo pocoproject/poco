@@ -77,7 +77,7 @@ HTTPCookie::HTTPCookie(const NameValueCollection& nvc)
 			int tzd;
 			DateTime exp = DateTimeParser::parse(value, tzd);
 			Timestamp now;
-			setMaxAge((int) ((exp.timestamp() - now) / Timestamp::resolution()));
+			setMaxAge(static_cast<int>((exp.timestamp() - now) / Timestamp::resolution()));
 		}
 		else if (icompare(name, "Secure"s) == 0)
 		{

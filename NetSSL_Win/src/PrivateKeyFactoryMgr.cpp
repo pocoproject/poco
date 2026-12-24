@@ -41,7 +41,7 @@ void PrivateKeyFactoryMgr::setFactory(const std::string& name, PrivateKeyFactory
 
 bool PrivateKeyFactoryMgr::hasFactory(const std::string& name) const
 {
-	return _factories.find(name) != _factories.end();
+	return _factories.contains(name);
 }
 
 

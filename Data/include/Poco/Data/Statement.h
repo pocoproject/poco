@@ -224,9 +224,7 @@ public:
 		/// Registers extraction container with the Statement.
 	{
 		if (reset) _pImpl->resetExtraction();
-		typename C::iterator it = val.begin();
-		typename C::iterator end = val.end();
-		for (; it != end; ++it) addExtract(*it);
+		for (const auto& pExtraction: val) addExtract(pExtraction);
 		return *this;
 	}
 
@@ -235,9 +233,7 @@ public:
 		/// Registers container of extraction containers with the Statement.
 	{
 		_pImpl->resetExtraction();
-		typename C::iterator it = val.begin();
-		typename C::iterator end = val.end();
-		for (; it != end; ++it) addExtraction(*it, false);
+		for (auto& extractionVec: val) addExtraction(extractionVec, false);
 		return *this;
 	}
 
@@ -1045,7 +1041,7 @@ inline void Statement::setRowFormatter(RowFormatter::Ptr pRowFormatter)
 
 inline const RowFormatter::Ptr& Statement::getRowFormatter()
 {
-	if (!_pRowFormatter) _pRowFormatter = new SimpleRowFormatter;
+	if (_pRowFormatter == nullptr) _pRowFormatter = new SimpleRowFormatter;
 	return _pRowFormatter;
 }
 

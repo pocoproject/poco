@@ -25,7 +25,7 @@ MethodPropertyFilter::MethodPropertyFilter(CodeGenerator* pGen, const CodeGenera
 	_pGen(pGen),
 	_properties(properties)
 {
-	poco_assert (pGen);
+	poco_assert (pGen != nullptr);
 }
 
 
@@ -34,7 +34,7 @@ MethodPropertyFilter::MethodPropertyFilter(CodeGenerator* pGen, const std::strin
 	_pGen(pGen),
 	_properties()
 {
-	poco_assert (pGen);
+	poco_assert (pGen != nullptr);
 	_properties.insert(std::make_pair(prop, Utility::VAL_TRUE));
 }
 

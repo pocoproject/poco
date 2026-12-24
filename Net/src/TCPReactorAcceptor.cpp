@@ -88,7 +88,7 @@ void TCPReactorAcceptor::stop()
 	{
 		worker->stop();
 	}
-	if (_threadPool)
+	if (_threadPool != nullptr)
 	{
 		_threadPool->joinAll();
 	}
@@ -140,7 +140,7 @@ void TCPReactorAcceptor::onTimeout(const AutoPtr<TimeoutNotification>&)
 	const ConnectionWatchPtr pWatch = _pSelfWatch;
 	try
 	{
-		if (_timeoutCallback) _timeoutCallback();
+		if (_timeoutCallback != nullptr) _timeoutCallback();
 	}
 	catch (Poco::Exception& exc)
 	{
@@ -206,7 +206,7 @@ TCPReactorServerConnection* TCPReactorAcceptor::createServiceHandler(Poco::Net::
 	tmpConnPtr->setConnectionWatch(std::move(pWatch));
 	// A connection that the accept callback declines dies here with its
 	// socket: it is never served.
-	if (_acceptCallback && !_acceptCallback(tmpConnPtr)) return nullptr;
+	if (_acceptCallback != nullptr && !_acceptCallback(tmpConnPtr)) return nullptr;
 	try
 	{
 		tmpConnPtr->initialize();

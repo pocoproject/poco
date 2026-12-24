@@ -114,7 +114,7 @@ void ODBCSQLiteTest::testBareboneODBC()
 
 void ODBCSQLiteTest::testAffectedRows()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -131,7 +131,7 @@ void ODBCSQLiteTest::testAffectedRows()
 
 void ODBCSQLiteTest::testNull()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	// test for NOT NULL violation exception
 	for (int i = 0; i < 8;)
@@ -155,10 +155,9 @@ void ODBCSQLiteTest::dropObject(const std::string& type, const std::string& name
 	{
 		bool ignoreError = false;
 		const StatementDiagnostics::FieldVec& flds = ex.diagnostics().fields();
-		StatementDiagnostics::Iterator it = flds.begin();
-		for (; it != flds.end(); ++it)
+		for (const auto& field: flds)
 		{
-			if (1 == it->_nativeError)//(no such table)
+			if (1 == field._nativeError)//(no such table)
 			{
 				ignoreError = true;
 				break;
@@ -491,7 +490,8 @@ void ODBCSQLiteTest::testBoundLOBCapacity()
 		failmsg("NULL LOB rejected: " + ex.displayText());
 	}
 
-	for (std::size_t size: {std::size_t(0), capacity - 1, capacity, capacity + 1, std::size_t(1024)})
+	for (std::size_t size: {static_cast<std::size_t>(0), capacity - 1, capacity, capacity + 1,
+		static_cast<std::size_t>(1024)})
 	{
 		session() << "DELETE FROM BoundLOBCapacity", now;
 		Poco::Data::CLOB input = makeLOB<Poco::Data::CLOB>(size, 'x');
@@ -575,7 +575,7 @@ void ODBCSQLiteTest::testBoundLOBBulkOverflow()
 	// the last row, whose slot ends the allocation, then a middle row, whose slot
 	// is followed by the next row: both must be rejected.
 	const Poco::UInt32 rows = 4;
-	for (Poco::UInt32 oversized: {Poco::UInt32(rows - 1), Poco::UInt32(1)})
+	for (Poco::UInt32 oversized: {static_cast<Poco::UInt32>(rows - 1), static_cast<Poco::UInt32>(1)})
 	{
 		session() << "DELETE FROM BoundLOBBulkOverflow", now;
 		for (Poco::UInt32 row = 0; row < rows; ++row)
@@ -706,7 +706,7 @@ void ODBCSQLiteTest::testBoundStringBulkOverflow()
 	// holds capacity characters plus the terminator; the driver truncates a longer
 	// value and reports its full length.
 	const Poco::UInt32 rows = 4;
-	for (Poco::UInt32 oversized: {Poco::UInt32(rows - 1), Poco::UInt32(1)})
+	for (Poco::UInt32 oversized: {static_cast<Poco::UInt32>(rows - 1), static_cast<Poco::UInt32>(1)})
 	{
 		session() << "DELETE FROM BoundStringBulkOverflow", now;
 		for (Poco::UInt32 row = 0; row < rows; ++row)
@@ -824,7 +824,7 @@ void ODBCSQLiteTest::testAnyUntypedColumn()
 
 CppUnit::Test* ODBCSQLiteTest::suite()
 {
-	if ((_pSession = init(_driver, _dsn, _uid, _pwd, _connectString)))
+	if ((_pSession = init(_driver, _dsn, _uid, _pwd, _connectString)) != nullptr)
 	{
 		std::cout << "*** Connected to [" << _driver << "] test database." << std::endl;
 

@@ -48,10 +48,10 @@ void TeeStreamBuf::addStream(std::ostream& ostr)
 
 int TeeStreamBuf::readFromDevice()
 {
-	if (_pIstr)
+	if (_pIstr != nullptr)
 	{
 		int c = readCharacter(*_pIstr);
-		if (c != -1) writeToDevice((char) c);
+		if (c != -1) writeToDevice(static_cast<char>(c));
 		return c;
 	}
 	return -1;

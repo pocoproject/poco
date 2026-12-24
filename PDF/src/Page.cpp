@@ -52,7 +52,7 @@ Page::Page(const Page& other)
 	, _page(other._page)
 	, _size(other._size)
 	, _orientation(other._orientation)
-	, _pCurrentFont(other._pCurrentFont ? new Font(*other._pCurrentFont) : (Font*) nullptr)
+	, _pCurrentFont(other._pCurrentFont != nullptr ? new Font(*other._pCurrentFont) : nullptr)
 {
 }
 
@@ -726,7 +726,7 @@ const Font& Page::getFont() const
 	delete _pCurrentFont;
 	_pCurrentFont = nullptr;
 	HPDF_Font pCurFont = HPDF_Page_GetCurrentFont(_page);
-	if (!pCurFont) throw Poco::NullPointerException("PDF::Page has no font set.");
+	if (pCurFont == nullptr) throw Poco::NullPointerException("PDF::Page has no font set.");
 	_pCurrentFont = new Font(&_pDocument->handle(), pCurFont);
 	return *_pCurrentFont;
 }

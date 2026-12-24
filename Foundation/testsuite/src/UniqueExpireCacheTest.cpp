@@ -188,8 +188,8 @@ void UniqueExpireCacheTest::testExpireN()
 	assertTrue (tmp2->value == 4); // SharedPtr still valid
 	tmp = aCache.get(1);
 	tmp2 = aCache.get(3);
-	assertTrue (!tmp);
-	assertTrue (!tmp2);
+	assertTrue (tmp == nullptr);
+	assertTrue (tmp2 == nullptr);
 
 	// removing illegal entries should work too
 	aCache.remove(666);

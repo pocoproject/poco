@@ -684,7 +684,7 @@ void SecureStreamSocketTest::testAttachWithoutContext()
 	assertEqual (2, pImpl->referenceCount());
 	try
 	{
-		(void) SecureStreamSocket::attach(socket, Poco::Net::Context::Ptr());
+		static_cast<void>(SecureStreamSocket::attach(socket, Poco::Net::Context::Ptr()));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)

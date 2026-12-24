@@ -28,13 +28,13 @@ ObjectId::ObjectId(const std::string& id)
 		throw Poco::InvalidArgumentException("ObjectId string must be exactly 24 hexadecimal characters");
 
 	const char* p = id.c_str();
-	for (std::size_t i = 0; i < SIZE; ++i)
+	for (unsigned char& byte: _id)
 	{
 		const int high = Impl::hexDigitValue(p[0]);
 		const int low = Impl::hexDigitValue(p[1]);
 		if (high < 0 || low < 0)
 			throw Poco::InvalidArgumentException("ObjectId string contains invalid hexadecimal characters");
-		_id[i] = static_cast<unsigned char>((high << 4) | low);
+		byte = static_cast<unsigned char>((high << 4) | low);
 		p += 2;
 	}
 }
@@ -86,9 +86,9 @@ std::string ObjectId::toString(const std::string& fmt) const
 	std::string s;
 	s.reserve(24);  // Pre-allocate for 12 bytes * 2 hex chars
 
-	for (std::size_t i = 0; i < SIZE; ++i)
+	for (unsigned char byte: _id)
 	{
-		s += format(fmt, static_cast<unsigned int>(_id[i]));
+		s += format(fmt, static_cast<unsigned int>(byte));
 	}
 	return s;
 }

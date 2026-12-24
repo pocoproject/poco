@@ -675,7 +675,7 @@ void PropertyFileConfigurationTest::testSaveRemovesLastIncludedKey()
 	AutoPtr<PropertyFileConfiguration> pReloaded = new PropertyFileConfiguration(rootFile.path());
 	try
 	{
-		(void) pReloaded->getString("extra.prop1");
+		static_cast<void>(pReloaded->getString("extra.prop1"));
 		fail("Expected NotFoundException");
 	}
 	catch (Poco::NotFoundException&) {}
@@ -731,7 +731,7 @@ void PropertyFileConfigurationTest::testSaveRemovesRootKey()
 	assertTrue (pReloaded->getString("root.keep") == "keepValue");
 	try
 	{
-		(void) pReloaded->getString("root.drop");
+		static_cast<void>(pReloaded->getString("root.drop"));
 		fail("Expected NotFoundException");
 	}
 	catch (Poco::NotFoundException&) {}
@@ -981,14 +981,14 @@ void PropertyFileConfigurationTest::testGetSourceFilesCoversAllKeys()
 		pConf->keys(key, subKeys);
 		if (subKeys.empty())
 		{
-			assertTrue (sourceFiles.find(key) != sourceFiles.end());
+			assertTrue (sourceFiles.contains(key));
 		}
 		else
 		{
 			for (const auto& sub : subKeys)
 			{
 				std::string fullKey = key + "." + sub;
-				assertTrue (sourceFiles.find(fullKey) != sourceFiles.end());
+				assertTrue (sourceFiles.contains(fullKey));
 			}
 		}
 	}
@@ -1132,7 +1132,7 @@ void PropertyFileConfigurationTest::testIncludeManagement()
 	// Keys should be removed
 	try
 	{
-		(void) pConf->getString("extra.key3");
+		static_cast<void>(pConf->getString("extra.key3"));
 		fail("Expected NotFoundException");
 	}
 	catch (Poco::NotFoundException&) {}
@@ -1257,7 +1257,6 @@ void PropertyFileConfigurationTest::testNoCircularReference()
 	{
 		AutoPtr<PropertyFileConfiguration> pChild = new PropertyFileConfiguration(pParent.get());
 		assertTrue (pParent->referenceCount() == 1);
-		(void) pChild;
 	}
 	assertTrue (pParent->referenceCount() == 1);
 }

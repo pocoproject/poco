@@ -59,13 +59,13 @@ void MD5Engine::updateImpl(const void* input_, std::size_t inputLen)
 {
 	if (inputLen == 0) return;
 
-	const unsigned char* input = (const unsigned char*) input_;
+	const unsigned char* input = static_cast<const unsigned char*>(input_);
 
 	/* Compute number of bytes mod 64 */
 	std::size_t index = (_context.count[0] >> 3) & 0x3F;
 
 	/* Update number of bits */
-	if ((_context.count[0] += ((UInt32) inputLen << 3)) < ((UInt32) inputLen << 3))
+	if ((_context.count[0] += (static_cast<UInt32>(inputLen) << 3)) < (static_cast<UInt32>(inputLen) << 3))
 		_context.count[1]++;
 	_context.count[1] += static_cast<UInt32>(inputLen >> 29);
 
@@ -121,7 +121,7 @@ const DigestEngine::Digest& MD5Engine::digest()
 	encode(bits, _context.count, 8);
 
 	/* Pad out to 56 mod 64. */
-	index = (unsigned int)((_context.count[0] >> 3) & 0x3f);
+	index = static_cast<unsigned int>((_context.count[0] >> 3) & 0x3f);
 	padLen = (index < 56) ? (56 - index) : (120 - index);
 	update(PADDING, padLen);
 
@@ -182,22 +182,22 @@ constexpr int S44 = 21;
 /* FF, GG, HH, and II transformations for rounds 1, 2, 3, and 4.
    Rotation is separate from addition to prevent recomputation. */
 #define FF(a, b, c, d, x, s, ac) { \
- (a) += F ((b), (c), (d)) + (x) + (UInt32)(ac); \
+ (a) += F ((b), (c), (d)) + (x) + static_cast<UInt32>(ac); \
  (a) = ROTATE_LEFT ((a), (s)); \
  (a) += (b); \
   }
 #define GG(a, b, c, d, x, s, ac) { \
- (a) += G ((b), (c), (d)) + (x) + (UInt32)(ac); \
+ (a) += G ((b), (c), (d)) + (x) + static_cast<UInt32>(ac); \
  (a) = ROTATE_LEFT ((a), (s)); \
  (a) += (b); \
   }
 #define HH(a, b, c, d, x, s, ac) { \
- (a) += H ((b), (c), (d)) + (x) + (UInt32)(ac); \
+ (a) += H ((b), (c), (d)) + (x) + static_cast<UInt32>(ac); \
  (a) = ROTATE_LEFT ((a), (s)); \
  (a) += (b); \
   }
 #define II(a, b, c, d, x, s, ac) { \
- (a) += I ((b), (c), (d)) + (x) + (UInt32)(ac); \
+ (a) += I ((b), (c), (d)) + (x) + static_cast<UInt32>(ac); \
  (a) = ROTATE_LEFT ((a), (s)); \
  (a) += (b); \
   }
@@ -297,10 +297,10 @@ void MD5Engine::encode(unsigned char* output, const UInt32* input, std::size_t l
 
 	for (i = 0, j = 0; j < len; i++, j += 4)
 	{
-		output[j]   = (unsigned char)(input[i] & 0xff);
-		output[j+1] = (unsigned char)((input[i] >> 8) & 0xff);
-		output[j+2] = (unsigned char)((input[i] >> 16) & 0xff);
-		output[j+3] = (unsigned char)((input[i] >> 24) & 0xff);
+		output[j]   = static_cast<unsigned char>(input[i] & 0xff);
+		output[j+1] = static_cast<unsigned char>((input[i] >> 8) & 0xff);
+		output[j+2] = static_cast<unsigned char>((input[i] >> 16) & 0xff);
+		output[j+3] = static_cast<unsigned char>((input[i] >> 24) & 0xff);
 	}
 }
 
@@ -310,8 +310,8 @@ void MD5Engine::decode(UInt32* output, const unsigned char* input, std::size_t l
 	unsigned int i, j;
 
 	for (i = 0, j = 0; j < len; i++, j += 4)
-		output[i] = ((UInt32)input[j]) | (((UInt32)input[j+1]) << 8) |
-					(((UInt32)input[j+2]) << 16) | (((UInt32)input[j+3]) << 24);
+		output[i] = static_cast<UInt32>(input[j]) | (static_cast<UInt32>(input[j+1]) << 8) |
+					(static_cast<UInt32>(input[j+2]) << 16) | (static_cast<UInt32>(input[j+3]) << 24);
 }
 
 

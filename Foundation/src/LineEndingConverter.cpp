@@ -60,7 +60,7 @@ const std::string& LineEndingConverterStreamBuf::getNewLine() const
 
 int LineEndingConverterStreamBuf::readFromDevice()
 {
-	poco_assert_dbg (_pIstr);
+	poco_assert_dbg (_pIstr != nullptr);
 
 	while (_it == _newLine.end())
 	{
@@ -103,10 +103,10 @@ std::streamsize LineEndingConverterStreamBuf::readBlockFromDevice(char* buffer, 
 
 int LineEndingConverterStreamBuf::writeToDevice(char c)
 {
-	poco_assert_dbg (_pOstr);
+	poco_assert_dbg (_pOstr != nullptr);
 
 	if (c == '\r' || (c == '\n' && _lastChar != '\r'))
-		_pOstr->write(_newLine.data(), (std::streamsize) _newLine.length());
+		_pOstr->write(_newLine.data(), static_cast<std::streamsize>(_newLine.length()));
 	if (c != '\n' && c != '\r')
 		_pOstr->put(c);
 	_lastChar = c;

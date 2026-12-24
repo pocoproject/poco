@@ -229,29 +229,30 @@ Poco::SharedPtr<Poco::RemotingNG::Deserializer> Deserializer::subDeserializer()
 	std::string format = getProperty(PROP_FORMAT, Serializer::FORMAT_JSON);
 	if (location == Serializer::LOCATION_PATH)
 	{
-		if (!_pPathDeserializer)
+		if (_pPathDeserializer == nullptr)
 		{
-			if (!_pRequest) throw Poco::RemotingNG::DeserializerException("Location 'path' can be used in request only");
+			if (_pRequest == nullptr) throw Poco::RemotingNG::DeserializerException("Location 'path' can be used in request only");
 			_pPathDeserializer = new PathDeserializer(getProperty(PROP_PATH, ""), *_pRequest);
 		}
 		return _pPathDeserializer;
 	}
 	else if (location == Serializer::LOCATION_QUERY)
 	{
-		if (!_pQueryDeserializer)
+		if (_pQueryDeserializer == nullptr)
 		{
-			if (!_pRequest) throw Poco::RemotingNG::SerializerException("Location 'query' can be used in request only");
+			if (_pRequest == nullptr)
+				throw Poco::RemotingNG::SerializerException("Location 'query' can be used in request only");
 			_pQueryDeserializer = new FormDeserializer(*_pRequest);
 		}
 		return _pQueryDeserializer;
 	}
 	else if (location == Serializer::LOCATION_HEADER)
 	{
-		if (!_pHeaderDeserializer)
+		if (_pHeaderDeserializer == nullptr)
 		{
-			if (_pRequest)
+			if (_pRequest != nullptr)
 				_pHeaderDeserializer = new HeaderDeserializer(*_pRequest);
-			else if (_pResponse)
+			else if (_pResponse != nullptr)
 				_pHeaderDeserializer = new HeaderDeserializer(*_pResponse);
 			else
 				throw Poco::IllegalStateException("No request or response object available");
@@ -262,9 +263,9 @@ Poco::SharedPtr<Poco::RemotingNG::Deserializer> Deserializer::subDeserializer()
 	{
 		if (format == Serializer::FORMAT_RAW || format == Serializer::FORMAT_BINARY)
 		{
-			if (_pJSONDeserializer) throw Poco::RemotingNG::DeserializerException("Cannot use body formats 'raw' and 'json' simultaneously");
-			if (_pFormDeserializer) throw Poco::RemotingNG::DeserializerException("Cannot use locations 'form' and 'body' simultaneously");
-			if (!_pRawDeserializer)
+			if (_pJSONDeserializer != nullptr) throw Poco::RemotingNG::DeserializerException("Cannot use body formats 'raw' and 'json' simultaneously");
+			if (_pFormDeserializer != nullptr) throw Poco::RemotingNG::DeserializerException("Cannot use locations 'form' and 'body' simultaneously");
+			if (_pRawDeserializer == nullptr)
 			{
 				_pRawDeserializer = new RawDeserializer(*_pStream);
 			}
@@ -272,9 +273,9 @@ Poco::SharedPtr<Poco::RemotingNG::Deserializer> Deserializer::subDeserializer()
 		}
 		else if (format == Serializer::FORMAT_JSON)
 		{
-			if (_pRawDeserializer) throw Poco::RemotingNG::DeserializerException("Cannot use body formats 'raw' and 'json' simultaneously");
-			if (_pFormDeserializer) throw Poco::RemotingNG::DeserializerException("Cannot use locations 'form' and 'body' simultaneously");
-			if (!_pJSONDeserializer)
+			if (_pRawDeserializer != nullptr) throw Poco::RemotingNG::DeserializerException("Cannot use body formats 'raw' and 'json' simultaneously");
+			if (_pFormDeserializer != nullptr) throw Poco::RemotingNG::DeserializerException("Cannot use locations 'form' and 'body' simultaneously");
+			if (_pJSONDeserializer == nullptr)
 			{
 				_pJSONDeserializer = new JSONDeserializer(*_pStream);
 			}
@@ -284,12 +285,12 @@ Poco::SharedPtr<Poco::RemotingNG::Deserializer> Deserializer::subDeserializer()
 	}
 	else if (location == Serializer::LOCATION_FORM)
 	{
-		if (_pRawDeserializer || _pJSONDeserializer) throw Poco::RemotingNG::DeserializerException("Cannot use locations 'form' and 'body' simultaneously");
-		if (!_pFormDeserializer)
+		if (_pRawDeserializer != nullptr || _pJSONDeserializer != nullptr) throw Poco::RemotingNG::DeserializerException("Cannot use locations 'form' and 'body' simultaneously");
+		if (_pFormDeserializer == nullptr)
 		{
-			if (_pRequest)
+			if (_pRequest != nullptr)
 				_pFormDeserializer = new FormDeserializer(*_pRequest, *_pStream);
-			else if (_pResponse)
+			else if (_pResponse != nullptr)
 				_pFormDeserializer = new FormDeserializer(*_pResponse, *_pStream);
 			else
 				throw Poco::IllegalStateException("No request or response object available");

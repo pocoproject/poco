@@ -75,7 +75,7 @@ const std::string& Attribute::nameSpace() const
 
 void Attribute::fixup()
 {
-	if (_pType)
+	if (_pType != nullptr)
 	{
 		_pType->fixup();
 	}

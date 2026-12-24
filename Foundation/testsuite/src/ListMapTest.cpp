@@ -257,7 +257,7 @@ void ListMapTest::testIterator()
 	it = hm.begin();
 	while (it != hm.end())
 	{
-		assertTrue (values.find(it->first) == values.end());
+		assertTrue (!values.contains(it->first));
 		values[it->first] = it->second;
 		++it;
 	}
@@ -282,7 +282,7 @@ void ListMapTest::testConstIterator()
 	IntMap::ConstIterator it = hm.begin();
 	while (it != hm.end())
 	{
-		assertTrue (values.find(it->first) == values.end());
+		assertTrue (!values.contains(it->first));
 		values[it->first] = it->second;
 		++it;
 	}
@@ -308,7 +308,7 @@ void ListMapTest::testIntIndex()
 	try
 	{
 		const IntMap& im = hm;
-		(void) im[4];
+		static_cast<void>(im[4]);
 		fail("no such key - must throw");
 	}
 	catch (Poco::NotFoundException&)

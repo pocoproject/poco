@@ -109,9 +109,9 @@ void ManifestTest::testManifest()
 	it++;
 	assertTrue (it == manifest.end());
 
-	assertTrue (classes.find("MfTestObject1") != classes.end());
-	assertTrue (classes.find("MfTestObject2") != classes.end());
-	assertTrue (classes.find("MfTestObject3") != classes.end());
+	assertTrue (classes.contains("MfTestObject1"));
+	assertTrue (classes.contains("MfTestObject2"));
+	assertTrue (classes.contains("MfTestObject3"));
 
 	manifest.clear();
 	assertTrue (manifest.empty());

@@ -888,7 +888,7 @@ void documentAccessReadStringRepeated(benchmark::State& state, Shape shape, cons
 			pItem->add("name", "item" + std::to_string(j));
 			batch.add(pItem);
 		}
-		cursor.add("id", Poco::Int64(0));
+		cursor.add("id", static_cast<Poco::Int64>(0));
 		cursor.add("ns", std::string(BSONBench::DATABASE_NAME) + "." + BSONBench::COLLECTION_NAME);
 		response.body().add("ok", 1.0);
 		return BSONBench::messageBytes(response);

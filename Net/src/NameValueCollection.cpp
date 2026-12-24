@@ -165,11 +165,9 @@ void NameValueCollection::clear()
 
 void NameValueCollection::secureClear()
 {
-	Iterator it = _map.begin();
-	while (it != _map.end())
+	for (auto& entry: _map)
 	{
-		Poco::secureClear(it->second);
-		++it;
+		Poco::secureClear(entry.second);
 	}
 	_map.clear();
 }

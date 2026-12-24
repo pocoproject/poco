@@ -120,7 +120,7 @@ void Logger::logImpl(M&& msg)
 		// logs takes no mutex and counts no reference.
 		DeferredRelease::Reader reader;
 		Channel* pChannel = reader.load(_pCurrentChannel);
-		if (pChannel)
+		if (pChannel != nullptr)
 		{
 			pChannel->log(std::forward<M>(msg));
 		}
@@ -132,7 +132,7 @@ void Logger::logToChannel(Message&& msg)
 {
 	DeferredRelease::Reader reader;
 	Channel* pChannel = reader.load(_pCurrentChannel);
-	if (pChannel)
+	if (pChannel != nullptr)
 	{
 		pChannel->log(std::move(msg));
 	}
@@ -181,7 +181,7 @@ void Logger::setLevel(const std::string& name, int level)
 	std::string::size_type len = name.length();
 	for (auto& p: loggerMap())
 	{
-		if (len == 0 || (p.first.compare(0, len, name) == 0 && (p.first.length() == len || p.first[len] == '.')))
+		if (len == 0 || (p.first.starts_with(name) && (p.first.length() == len || p.first[len] == '.')))
 		{
 			p.second->setLevel(level);
 		}
@@ -202,7 +202,7 @@ void Logger::setChannel(const std::string& name, Channel::Ptr pChannel)
 		std::string::size_type len = name.length();
 		for (auto& p: map)
 		{
-			if (len == 0 || (p.first.compare(0, len, name) == 0 && (p.first.length() == len || p.first[len] == '.')))
+			if (len == 0 || (p.first.starts_with(name) && (p.first.length() == len || p.first[len] == '.')))
 			{
 				replaced.push_back(p.second->exchangeChannel(pChannel));
 			}
@@ -226,7 +226,7 @@ void Logger::setProperty(const std::string& loggerName, const std::string& prope
 		std::string::size_type len = loggerName.length();
 		for (auto& p: map)
 		{
-			if (len == 0 || (p.first.compare(0, len, loggerName) == 0 && (p.first.length() == len || p.first[len] == '.')))
+			if (len == 0 || (p.first.starts_with(loggerName) && (p.first.length() == len || p.first[len] == '.')))
 			{
 				if (propertyName == "channel")
 				{
@@ -334,7 +334,7 @@ void Logger::formatDump(std::string& message, const void* buffer, std::size_t le
 
 	message.reserve(message.size() + length*6);
 	if (!message.empty()) message.append("\n");
-	unsigned char* base = (unsigned char*) buffer;
+	const unsigned char* base = static_cast<const unsigned char*>(buffer);
 	std::size_t addr = 0;
 	while (addr < length)
 	{
@@ -355,7 +355,7 @@ void Logger::formatDump(std::string& message, const void* buffer, std::size_t le
 		while (addr + offset < length && offset < BYTES_PER_LINE)
 		{
 			unsigned char c = base[addr + offset];
-			message += (c >= 32 && c < 127) ? (char) c : '.';
+			message += (c >= 32 && c < 127) ? static_cast<char>(c) : '.';
 			++offset;
 		}
 		addr += BYTES_PER_LINE;
@@ -374,7 +374,7 @@ Logger& Logger::get(const std::string& name)
 Logger& Logger::unsafeGet(const std::string& name)
 {
 	Ptr pLogger = find(name);
-	if (!pLogger)
+	if (pLogger == nullptr)
 	{
 		if (name.empty())
 		{
@@ -395,7 +395,7 @@ Logger& Logger::create(const std::string& name, Channel::Ptr pChannel, int level
 {
 	Mutex::ScopedLock lock(mapMutex());
 
-	if (find(name)) throw ExistsException();
+	if (find(name) != nullptr) throw ExistsException();
 	Ptr pLogger = new Logger(name, pChannel, level);
 	add(pLogger);
 	return *pLogger;
@@ -504,7 +504,7 @@ Logger& Logger::parent(const std::string& name)
 	{
 		std::string pname = name.substr(0, pos);
 		Ptr pParent = find(pname);
-		if (pParent)
+		if (pParent != nullptr)
 			return *pParent;
 		else
 			return parent(pname);

@@ -106,7 +106,7 @@ public:
 		try
 		{
 			p = handler().next(sockfd);
-			if (p)
+			if (p != nullptr)
 			{
 				Poco::UInt16 off = handler().offset();
 				pAL = reinterpret_cast<poco_socklen_t*>(p + sizeof(RT));
@@ -138,7 +138,8 @@ public:
 		catch (Poco::Exception& exc)
 		{
 			AtomicCounter::ValueType errors = setError(sock.impl()->sockfd(), p, exc.displayText());
-			if (_backlogThreshold > 0 && errors > _backlogThreshold && errors != _errorBacklog[sockfd] && pSA && pAL)
+			if (_backlogThreshold > 0 && errors > _backlogThreshold && errors != _errorBacklog[sockfd] &&
+				pSA != nullptr && pAL != nullptr)
 			{
 				auto err = static_cast<Poco::Int32>(errors);
 				sock.sendTo(&err, sizeof(Poco::Int32), SocketAddress(pSA, *pAL));
@@ -152,27 +153,21 @@ public:
 		/// Returns true if all handlers are stopped.
 	{
 		bool stopped = true;
-		typename UDPHandlerImpl<S>::List::iterator it = _handlers.begin();
-		typename UDPHandlerImpl<S>::List::iterator end = _handlers.end();
-		for (; it != end; ++it) stopped = stopped && (*it)->stopped();
+		for (auto& pHandler: _handlers) stopped = stopped && pHandler->stopped();
 		return stopped;
 	}
 
 	void stopHandler()
 		/// Stops all handlers.
 	{
-		typename UDPHandlerImpl<S>::List::iterator it = _handlers.begin();
-		typename UDPHandlerImpl<S>::List::iterator end = _handlers.end();
-		for (; it != end; ++it) (*it)->stop();
+		for (auto& pHandler: _handlers) pHandler->stop();
 	}
 
 	[[nodiscard]] bool handlerDone() const
 		/// Returns true if all handlers are done processing data.
 	{
 		bool done = true;
-		typename UDPHandlerImpl<S>::List::iterator it = _handlers.begin();
-		typename UDPHandlerImpl<S>::List::iterator end = _handlers.end();
-		for (; it != end; ++it) done = done && (*it)->done();
+		for (auto& pHandler: _handlers) done = done && pHandler->done();
 		return done;
 	}
 
@@ -181,8 +176,8 @@ public:
 		/// from handler.
 		/// If successful, returns the handler's eror backlog size, otherwise returns zero.
 	{
-		if (!buf) buf = handler().next(sock);
-		if (buf) return handler().setError(buf, err.empty() ? Error::getMessage(Error::last()) : err);
+		if (buf == nullptr) buf = handler().next(sock);
+		if (buf != nullptr) return handler().setError(buf, err.empty() ? Error::getMessage(Error::last()) : err);
 		return 0;
 	}
 

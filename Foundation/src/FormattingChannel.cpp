@@ -106,9 +106,9 @@ void FormattingChannel::log(const Message& msg)
 	// no reference. Within the reader of a Logger, this one costs little.
 	DeferredRelease::Reader reader;
 	Parts& parts = *reader.load(_pCurrentParts);
-	if (parts.pChannel)
+	if (parts.pChannel != nullptr)
 	{
-		if (parts.pFormatter)
+		if (parts.pFormatter != nullptr)
 		{
 			std::string text;
 			parts.pFormatter->format(msg, text);
@@ -148,7 +148,7 @@ void FormattingChannel::setProperty(const std::string& name, const std::string& 
 	else
 	{
 		Channel::Ptr pChannel = getChannel();
-		if (pChannel)
+		if (pChannel != nullptr)
 			pChannel->setProperty(name, value);
 	}
 }
@@ -157,7 +157,7 @@ void FormattingChannel::setProperty(const std::string& name, const std::string& 
 void FormattingChannel::open()
 {
 	Channel::Ptr pChannel = getChannel();
-	if (pChannel)
+	if (pChannel != nullptr)
 		pChannel->open();
 }
 
@@ -165,7 +165,7 @@ void FormattingChannel::open()
 void FormattingChannel::close()
 {
 	Channel::Ptr pChannel = getChannel();
-	if (pChannel)
+	if (pChannel != nullptr)
 		pChannel->close();
 }
 

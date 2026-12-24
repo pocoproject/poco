@@ -530,7 +530,7 @@ void Server::registerTool(const Tool& tool)
 	{
 		throw Poco::InvalidArgumentException("A tool needs a name");
 	}
-	if (!tool.handler)
+	if (tool.handler == nullptr)
 	{
 		throw Poco::InvalidArgumentException("A tool needs a handler", tool.name);
 	}
@@ -543,7 +543,7 @@ void Server::registerTool(const Tool& tool)
 		}
 		try
 		{
-			(void) tool.headerAnnotations();
+			static_cast<void>(tool.headerAnnotations());
 		}
 		catch (const Poco::DataFormatException& exc)
 		{
@@ -564,7 +564,7 @@ void Server::registerTool(const Tool& tool)
 
 void Server::registerTool(const std::string& name, const std::string& description, const Poco::JSON::Object::Ptr& inputSchema, Tool::Handler handler)
 {
-	if (!handler)
+	if (handler == nullptr)
 	{
 		throw Poco::InvalidArgumentException("A tool needs a handler", name);
 	}
@@ -595,7 +595,7 @@ void Server::registerResource(const Resource& resource, Resource::Reader reader)
 	{
 		throw Poco::InvalidArgumentException("A resource needs a URI");
 	}
-	if (!reader)
+	if (reader == nullptr)
 	{
 		throw Poco::InvalidArgumentException("A resource needs a reader", resource.uri);
 	}
@@ -614,7 +614,7 @@ void Server::registerResourceTemplate(const ResourceTemplate& resourceTemplate, 
 	{
 		throw Poco::InvalidArgumentException("A resource template needs a URI template");
 	}
-	if (!reader)
+	if (reader == nullptr)
 	{
 		throw Poco::InvalidArgumentException("A resource template needs a reader", resourceTemplate.uriTemplate);
 	}
@@ -653,7 +653,7 @@ void Server::registerPrompt(const Prompt& prompt, Prompt::Renderer renderer)
 	{
 		throw Poco::InvalidArgumentException("A prompt needs a name");
 	}
-	if (!renderer)
+	if (renderer == nullptr)
 	{
 		throw Poco::InvalidArgumentException("A prompt needs a renderer", prompt.name);
 	}
@@ -672,7 +672,7 @@ void Server::registerPromptCompleter(const std::string& promptName, Completer co
 	{
 		throw Poco::InvalidArgumentException("A prompt completer needs the name of its prompt");
 	}
-	if (!completer)
+	if (completer == nullptr)
 	{
 		throw Poco::InvalidArgumentException("A prompt completer must not be empty", promptName);
 	}
@@ -687,7 +687,7 @@ void Server::registerResourceCompleter(const std::string& uriTemplate, Completer
 	{
 		throw Poco::InvalidArgumentException("A resource completer needs the URI template of its resources");
 	}
-	if (!completer)
+	if (completer == nullptr)
 	{
 		throw Poco::InvalidArgumentException("A resource completer must not be empty", uriTemplate);
 	}
@@ -807,7 +807,7 @@ Poco::JSON::Object::Ptr Server::answer(const Poco::JSON::Object::Ptr& message, c
 	{
 		// A request to listen is one for a transport that keeps it open;
 		// any other transport has no such method.
-		if (name == "subscriptions/listen" && pSink != nullptr && *pSink && pResult != nullptr)
+		if (name == "subscriptions/listen" && pSink != nullptr && *pSink != nullptr && pResult != nullptr)
 		{
 			return onListen(id, pParams, *pSink, *pResult, maxSubscriptions);
 		}
@@ -1160,7 +1160,7 @@ Poco::JSON::Object::Ptr Server::onResourcesRead(const Id& id, const Poco::JSON::
 		}
 	}
 	std::optional<ResourceContents> contents;
-	if (reader)
+	if (reader != nullptr)
 	{
 		contents = reader(resourceURI, context);
 	}
@@ -1300,7 +1300,7 @@ Poco::JSON::Object::Ptr Server::onComplete(const Id& id, const Poco::JSON::Objec
 	}
 
 	std::vector<std::string> values;
-	if (completer)
+	if (completer != nullptr)
 	{
 		values = completer(argumentName.extract<std::string>(), argumentValue.extract<std::string>(), resolved, context);
 	}

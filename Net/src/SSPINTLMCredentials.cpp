@@ -51,11 +51,11 @@ public:
 		_securityLib("security.dll")
 	{
 		InitSecurityInterfaceW pInitSecurityInterface = reinterpret_cast<InitSecurityInterfaceW>(_securityLib.getSymbol("InitSecurityInterfaceW"));
-		if (pInitSecurityInterface)
+		if (pInitSecurityInterface != nullptr)
 		{
 			_pSecFunTable = pInitSecurityInterface();
 		}
-		if (!_pSecFunTable) throw Poco::SystemException("Failed to initialize SSPI");
+		if (_pSecFunTable == nullptr) throw Poco::SystemException("Failed to initialize SSPI");
 	}
 
 	~SSPINTLMProvider() = default;

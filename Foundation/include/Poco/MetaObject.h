@@ -111,7 +111,7 @@ public:
 		/// Overloaded in MetaSingleton - returns true
 		/// if the class is a singleton.
 	{
-		return _deleteSet.find(pObject) != _deleteSet.end();
+		return _deleteSet.contains(pObject);
 	}
 
 private:

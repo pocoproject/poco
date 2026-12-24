@@ -81,7 +81,7 @@ std::string SecureRemoteSyslogChannel::getProperty(const std::string& name) cons
 
 StreamSocket SecureRemoteSyslogChannel::createSocket(const SocketAddress& address, const std::string& hostName, const Poco::Timespan& timeout)
 {
-	Context::Ptr pContext = _pContext ? _pContext : SSLManager::instance().defaultClientContext();
+	Context::Ptr pContext = _pContext != nullptr ? _pContext : SSLManager::instance().defaultClientContext();
 
 	// The timeouts are set before TLS is put on the connection,
 	// so that they hold for the handshake as well.

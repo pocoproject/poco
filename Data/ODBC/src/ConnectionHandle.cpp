@@ -49,7 +49,7 @@ ConnectionHandle::~ConnectionHandle()
 
 void ConnectionHandle::alloc()
 {
-	if (_pEnvironment || _hdbc) free();
+	if (_pEnvironment != nullptr || _hdbc != nullptr) free();
 	_pEnvironment = new EnvironmentHandle;
 	if (Utility::isError(SQLAllocHandle(SQL_HANDLE_DBC, _pEnvironment->handle(), &_hdbc)))
 	{
@@ -69,7 +69,7 @@ void ConnectionHandle::free()
 		_hdbc = POCO_ODBC_NULL_HDBC;
 	}
 
-	if (_pEnvironment)
+	if (_pEnvironment != nullptr)
 	{
 		delete _pEnvironment;
 		_pEnvironment = nullptr;
@@ -113,15 +113,15 @@ bool ConnectionHandle::connect(const std::string& connectString, SQLULEN loginTi
 	SQLCHAR connectOutput[512] = {0};
 	SQLSMALLINT result;
 
-	if (!_pEnvironment) alloc();
+	if (_pEnvironment == nullptr) alloc();
 	else if (_connected) static_cast<void>(closeConnection()); // the connection died, or SQLDisconnect was called on the handle
 
 	setTimeouts(loginTimeout, timeout);
 
 	if (*this && Utility::isError(Poco::Data::ODBC::SQLDriverConnect(_hdbc
 		, nullptr
-		,(SQLCHAR*) _connectString.c_str()
-		,(SQLSMALLINT) SQL_NTS
+		,const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(_connectString.c_str()))
+		,static_cast<SQLSMALLINT>(SQL_NTS)
 		, connectOutput
 		, sizeof(connectOutput)
 		, &result
@@ -189,7 +189,7 @@ void ConnectionHandle::setTimeoutImpl(SQLULEN timeout, SQLINTEGER attribute)
 	if (attribute == SQL_ATTR_CONNECTION_TIMEOUT && !isConnected()) // can't set this on not connected session
 		return;
 
-	if (*this && Utility::isError(SQLSetConnectAttr(_hdbc, attribute, (SQLPOINTER) timeout, 0)))
+	if (*this && Utility::isError(SQLSetConnectAttr(_hdbc, attribute, reinterpret_cast<SQLPOINTER>(timeout), 0)))
 	{
 		ConnectionError e(_hdbc);
 		std::string name;
@@ -218,7 +218,7 @@ void ConnectionHandle::setTimeoutImpl(SQLULEN timeout, SQLINTEGER attribute)
 int ConnectionHandle::getTimeoutImpl(SQLINTEGER attribute) const
 {
 	SQLUINTEGER timeout = 0;
-	if (*this && Utility::isError(SQLGetConnectAttr(_hdbc, attribute, &timeout, sizeof(timeout), nullptr)))
+	if (_hdbc != nullptr && Utility::isError(SQLGetConnectAttr(_hdbc, attribute, &timeout, sizeof(timeout), nullptr)))
 	{
 		ConnectionError e(_hdbc);
 		if (isUnsupported(e))
@@ -292,7 +292,7 @@ bool ConnectionHandle::isNotOpen(const ConnectionError& e) const
 
 bool ConnectionHandle::isConnected() const
 {
-	if (!*this) return false;
+	if (_hdbc == nullptr) return false;
 
 	SQLINTEGER value = -1;
 

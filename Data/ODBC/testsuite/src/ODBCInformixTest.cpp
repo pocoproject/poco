@@ -79,7 +79,7 @@ ODBCInformixTest::~ODBCInformixTest() = default;
 
 void ODBCInformixTest::testBareboneODBC()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	std::string tableCreateString = "CREATE TABLE Test "
 		"(First VARCHAR(30),"
@@ -106,13 +106,12 @@ void ODBCInformixTest::dropObject(const std::string& type, const std::string& na
 	{
 		bool ignoreError = false;
 		const StatementDiagnostics::FieldVec& flds = ex.diagnostics().fields();
-		StatementDiagnostics::Iterator it = flds.begin();
-		for (; it != flds.end(); ++it)
+		for (const auto& field: flds)
 		{
 			// Informix error codes:
 			// -206: table does not exist
 			// -319: table/view not found
-			if (-206 == it->_nativeError || -319 == it->_nativeError)
+			if (-206 == field._nativeError || -319 == field._nativeError)
 			{
 				ignoreError = true;
 				break;
@@ -290,7 +289,7 @@ void ODBCInformixTest::recreateLogTable()
 
 CppUnit::Test* ODBCInformixTest::suite()
 {
-	if ((_pSession = init(_driver, _dsn, _uid, _pwd, _connectString)))
+	if ((_pSession = init(_driver, _dsn, _uid, _pwd, _connectString)) != nullptr)
 	{
 		std::cout << "*** Connected to [" << _driver << "] test database." << std::endl;
 

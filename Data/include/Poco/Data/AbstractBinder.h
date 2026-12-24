@@ -400,7 +400,7 @@ inline bool AbstractBinder::isInBound(Direction dir)
 
 inline bool AbstractBinder::transcodeRequired() const
 {
-	return _pTranscoder.operator bool();
+	return _pTranscoder != nullptr;
 }
 
 

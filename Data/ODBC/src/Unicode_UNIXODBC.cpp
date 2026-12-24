@@ -93,7 +93,7 @@ void makeUTF8(Poco::Buffer<SQLWCHAR>& buffer, SQLINTEGER length, SQLPOINTER pTar
 	// Ensure length is aligned to SQLWCHAR boundary for safe conversion
 	length -= length % sizeof(SQLWCHAR);
 	const SQLWCHAR* pBegin = buffer.begin();
-	const SQLWCHAR* pEnd = std::find(pBegin, pBegin + length / sizeof(SQLWCHAR), SQLWCHAR(0));
+	const SQLWCHAR* pEnd = std::find(pBegin, pBegin + length / sizeof(SQLWCHAR), static_cast<SQLWCHAR>(0));
 	length = static_cast<SQLINTEGER>((pEnd - pBegin) * sizeof(SQLWCHAR));
 
 	UTF8Encoding utf8Encoding;
@@ -120,7 +120,7 @@ SQLRETURN SQLColAttribute(SQLHSTMT hstmt,
 	NumAttrPtrType pNumAttr)
 {
 	SQLSMALLINT cbCharAttr = 0;
-	if (!pcbCharAttr) pcbCharAttr = &cbCharAttr;
+	if (pcbCharAttr == nullptr) pcbCharAttr = &cbCharAttr;
 
 	if (isString(pCharAttr, cbCharAttrMax))
 	{
@@ -130,7 +130,7 @@ SQLRETURN SQLColAttribute(SQLHSTMT hstmt,
 			iCol,
 			iField,
 			buffer.begin(),
-			(SQLSMALLINT) buffer.sizeBytes(),
+			static_cast<SQLSMALLINT>(buffer.sizeBytes()),
 			pcbCharAttr,
 			pNumAttr);
 
@@ -159,9 +159,9 @@ SQLRETURN SQLColAttributes(SQLHSTMT hstmt,
 	SQLLEN*      pfDesc)
 {
 	SQLSMALLINT cbDesc = 0;
-	if (!pcbDesc) pcbDesc = &cbDesc;
+	if (pcbDesc == nullptr) pcbDesc = &cbDesc;
 	SQLLEN fDesc = 0;
-	if (!pfDesc) pfDesc = &fDesc;
+	if (pfDesc == nullptr) pfDesc = &fDesc;
 
 	return SQLColAttribute(hstmt,
 		icol,
@@ -208,21 +208,21 @@ SQLRETURN SQLDescribeCol(SQLHSTMT hstmt,
 	SQLSMALLINT* pfNullable)
 {
 	SQLSMALLINT cbColName = 0;
-	if (!pcbColName) pcbColName = &cbColName;
+	if (pcbColName == nullptr) pcbColName = &cbColName;
 	SQLSMALLINT fSqlType = 0;
-	if (!pfSqlType) pfSqlType = &fSqlType;
+	if (pfSqlType == nullptr) pfSqlType = &fSqlType;
 	SQLULEN cbColDef = 0;
-	if (!pcbColDef) pcbColDef = &cbColDef;
+	if (pcbColDef == nullptr) pcbColDef = &cbColDef;
 	SQLSMALLINT ibScale = 0;
-	if (!pibScale) pibScale = &ibScale;
+	if (pibScale == nullptr) pibScale = &ibScale;
 	SQLSMALLINT fNullable = 0;
-	if (!pfNullable) pfNullable = &fNullable;
+	if (pfNullable == nullptr) pfNullable = &fNullable;
 
 	Buffer<SQLWCHAR> buffer(cbColNameMax);
 	SQLRETURN rc = SQLDescribeColW(hstmt,
 		icol,
-		(SQLWCHAR*) buffer.begin(),
-		(SQLSMALLINT) buffer.size(),
+		static_cast<SQLWCHAR*>(buffer.begin()),
+		static_cast<SQLSMALLINT>(buffer.size()),
 		pcbColName,
 		pfSqlType,
 		pcbColDef,
@@ -268,7 +268,7 @@ SQLRETURN SQLGetConnectAttr(SQLHDBC hdbc,
 	SQLINTEGER* pcbValue)
 {
 	SQLINTEGER cbValue = 0;
-	if (!pcbValue) pcbValue = &cbValue;
+	if (pcbValue == nullptr) pcbValue = &cbValue;
 
 	if (isString(rgbValue, cbValueMax))
 	{
@@ -277,7 +277,7 @@ SQLRETURN SQLGetConnectAttr(SQLHDBC hdbc,
 		SQLRETURN rc = SQLGetConnectAttrW(hdbc,
 				fAttribute,
 				buffer.begin(),
-				(SQLINTEGER) buffer.sizeBytes(),
+				static_cast<SQLINTEGER>(buffer.sizeBytes()),
 				pcbValue);
 
 		if (!Utility::isError(rc))
@@ -312,7 +312,7 @@ SQLRETURN SQLSetDescField(SQLHDESC hdesc,
 	if (isString(rgbValue, cbValueMax))
 	{
 		std::string str;
-		makeUTF16((SQLCHAR*) rgbValue, cbValueMax, str);
+		makeUTF16(static_cast<SQLCHAR*>(rgbValue), cbValueMax, str);
 
 		return SQLSetDescFieldW(hdesc,
 			iRecord,
@@ -337,7 +337,7 @@ SQLRETURN SQLGetDescField(SQLHDESC hdesc,
 	SQLINTEGER* pcbValue)
 {
 	SQLINTEGER cbValue = 0;
-	if (!pcbValue) pcbValue = &cbValue;
+	if (pcbValue == nullptr) pcbValue = &cbValue;
 
 	if (isString(rgbValue, cbValueMax))
 	{
@@ -347,7 +347,7 @@ SQLRETURN SQLGetDescField(SQLHDESC hdesc,
 			iRecord,
 			iField,
 			buffer.begin(),
-			(SQLINTEGER) buffer.sizeBytes(),
+			static_cast<SQLINTEGER>(buffer.sizeBytes()),
 			pcbValue);
 
 		if (!Utility::isError(rc))
@@ -390,7 +390,7 @@ SQLRETURN SQLGetDiagField(SQLSMALLINT fHandleType,
 	SQLSMALLINT* pcbDiagInfo)
 {
 	SQLSMALLINT cbDiagInfo = 0;
-	if (!pcbDiagInfo) pcbDiagInfo = &cbDiagInfo;
+	if (pcbDiagInfo == nullptr) pcbDiagInfo = &cbDiagInfo;
 
 	if (isString(rgbDiagInfo, cbDiagInfoMax))
 	{
@@ -436,9 +436,9 @@ SQLRETURN SQLGetDiagRec(SQLSMALLINT fHandleType,
 	SQLSMALLINT* pcbErrorMsg)
 {
 	SQLINTEGER fNativeError = 0;
-	if (!pfNativeError) pfNativeError = &fNativeError;
+	if (pfNativeError == nullptr) pfNativeError = &fNativeError;
 	SQLSMALLINT cbErrorMsg = 0;
-	if (!pcbErrorMsg) pcbErrorMsg = &cbErrorMsg;
+	if (pcbErrorMsg == nullptr) pcbErrorMsg = &cbErrorMsg;
 
 	const SQLINTEGER stateLen = SQL_SQLSTATE_SIZE + 1;
 	Buffer<SQLWCHAR> bufState(stateLen);
@@ -450,7 +450,7 @@ SQLRETURN SQLGetDiagRec(SQLSMALLINT fHandleType,
 		bufState.begin(),
 		pfNativeError,
 		bufErr.begin(),
-		(SQLSMALLINT) bufErr.size(),
+		static_cast<SQLSMALLINT>(bufErr.size()),
 		pcbErrorMsg);
 
 	if (!Utility::isError(rc))
@@ -482,7 +482,7 @@ SQLRETURN SQLSetConnectAttr(SQLHDBC hdbc,
 	if (isString(rgbValue, cbValue))
 	{
 		std::string str;
-		makeUTF16((SQLCHAR*) rgbValue, cbValue, str);
+		makeUTF16(static_cast<SQLCHAR*>(rgbValue), cbValue, str);
 
 		return SQLSetConnectAttrW(hdbc,
 			fAttribute,
@@ -510,12 +510,12 @@ SQLRETURN SQLSetStmtAttr(SQLHSTMT hstmt,
 	if (isString(rgbValue, cbValueMax))
 	{
 		std::string str;
-		makeUTF16((SQLCHAR*) rgbValue, cbValueMax, str);
+		makeUTF16(static_cast<SQLCHAR*>(rgbValue), cbValueMax, str);
 
 		return SQLSetStmtAttrW(hstmt,
 			fAttribute,
-			(SQLWCHAR*) str.c_str(),
-			(SQLINTEGER) str.size());
+			reinterpret_cast<SQLWCHAR*>(str.data()),
+			static_cast<SQLINTEGER>(str.size()));
 	}
 
 	return SQLSetStmtAttrW(hstmt, fAttribute, rgbValue,	cbValueMax);
@@ -529,7 +529,7 @@ SQLRETURN SQLGetStmtAttr(SQLHSTMT hstmt,
 	SQLINTEGER* pcbValue)
 {
 	SQLINTEGER cbValue = 0;
-	if (!pcbValue) pcbValue = &cbValue;
+	if (pcbValue == nullptr) pcbValue = &cbValue;
 
 	if (isString(rgbValue, cbValueMax))
 	{
@@ -537,8 +537,8 @@ SQLRETURN SQLGetStmtAttr(SQLHSTMT hstmt,
 
 		return SQLGetStmtAttrW(hstmt,
 			fAttribute,
-			(SQLPOINTER) buffer.begin(),
-			(SQLINTEGER) buffer.sizeBytes(),
+			static_cast<SQLPOINTER>(buffer.begin()),
+			static_cast<SQLINTEGER>(buffer.sizeBytes()),
 			pcbValue);
 	}
 
@@ -575,7 +575,7 @@ SQLRETURN SQLGetInfo(SQLHDBC hdbc,
 	SQLSMALLINT* pcbInfoValue)
 {
 	SQLSMALLINT cbInfoValue = 0;
-	if (!pcbInfoValue) pcbInfoValue = &cbInfoValue;
+	if (pcbInfoValue == nullptr) pcbInfoValue = &cbInfoValue;
 
 	if (cbInfoValueMax > 0)
 	{
@@ -592,7 +592,7 @@ SQLRETURN SQLGetInfo(SQLHDBC hdbc,
 
 		SQLRETURN rc = SQLGetInfoW(hdbc,
 			fInfoType,
-			(SQLPOINTER) buffer.begin(),
+			static_cast<SQLPOINTER>(buffer.begin()),
 			static_cast<SQLSMALLINT>(chars * sizeof(SQLWCHAR)),
 			pcbInfoValue);
 
@@ -673,8 +673,8 @@ SQLRETURN SQLDataSources(SQLHENV henv,
 	SQLSMALLINT* pcbDesc)
 {
 	SQLSMALLINT cbDSN = 0, cbDesc = 0;
-	if (!pcbDSN) pcbDSN = &cbDSN;
-	if (!pcbDesc) pcbDesc = &cbDesc;
+	if (pcbDSN == nullptr) pcbDSN = &cbDSN;
+	if (pcbDesc == nullptr) pcbDesc = &cbDesc;
 
 	Buffer<SQLWCHAR> bufDSN(cbDSNMax);
 	Buffer<SQLWCHAR> bufDesc(cbDescMax);
@@ -682,10 +682,10 @@ SQLRETURN SQLDataSources(SQLHENV henv,
 	SQLRETURN rc = SQLDataSourcesW(henv,
 		fDirection,
 		bufDSN.begin(),
-		(SQLSMALLINT) bufDSN.size(),
+		static_cast<SQLSMALLINT>(bufDSN.size()),
 		pcbDSN,
 		bufDesc.begin(),
-		(SQLSMALLINT) bufDesc.size(),
+		static_cast<SQLSMALLINT>(bufDesc.size()),
 		pcbDesc);
 
 	if (!Utility::isError(rc))
@@ -708,7 +708,7 @@ SQLRETURN SQLDriverConnect(SQLHDBC hdbc,
 	SQLUSMALLINT fDriverCompletion)
 {
 	SQLSMALLINT cbConnStrOut = 0;
-	if (!pcbConnStrOut) pcbConnStrOut = &cbConnStrOut;
+	if (pcbConnStrOut == nullptr) pcbConnStrOut = &cbConnStrOut;
 
 	std::string connStrIn;
 	makeUTF16(szConnStrIn, cbConnStrIn, connStrIn);
@@ -738,7 +738,7 @@ SQLRETURN SQLBrowseConnect(SQLHDBC hdbc,
 	SQLSMALLINT* pcbConnStrOut)
 {
 	SQLSMALLINT cbConnStrOut = 0;
-	if (!pcbConnStrOut) pcbConnStrOut = &cbConnStrOut;
+	if (pcbConnStrOut == nullptr) pcbConnStrOut = &cbConnStrOut;
 
 	std::string str;
 	makeUTF16(szConnStrIn, cbConnStrIn, str);
@@ -749,7 +749,7 @@ SQLRETURN SQLBrowseConnect(SQLHDBC hdbc,
 		reinterpret_cast<SQLWCHAR*>(str.data()),
 		static_cast<SQLSMALLINT>(charCount(str)),
 		bufConnStrOut.begin(),
-		(SQLSMALLINT) bufConnStrOut.size(),
+		static_cast<SQLSMALLINT>(bufConnStrOut.size()),
 		pcbConnStrOut);
 
 	if (!Utility::isError(rc))
@@ -799,7 +799,7 @@ SQLRETURN SQLNativeSql(SQLHDBC hdbc,
 	SQLINTEGER* pcbSqlStr)
 {
 	SQLINTEGER cbSqlStr = 0;
-	if (!pcbSqlStr) pcbSqlStr = &cbSqlStr;
+	if (pcbSqlStr == nullptr) pcbSqlStr = &cbSqlStr;
 
 	std::string str;
 	makeUTF16(szSqlStrIn, cbSqlStrIn, str);
@@ -821,7 +821,7 @@ SQLRETURN SQLNativeSql(SQLHDBC hdbc,
 		reinterpret_cast<SQLWCHAR*>(str.data()),
 		inLength,
 		bufSQLOut.begin(),
-		(SQLINTEGER) bufSQLOut.size(),
+		static_cast<SQLINTEGER>(bufSQLOut.size()),
 		pcbSqlStr);
 
 	if (!Utility::isError(rc))
@@ -891,8 +891,8 @@ SQLRETURN SQLDrivers(SQLHENV henv,
 	SQLSMALLINT* pcbDrvrAttr)
 {
 	SQLSMALLINT cbDriverDesc = 0, cbDrvrAttr = 0;
-	if (!pcbDriverDesc) pcbDriverDesc = &cbDriverDesc;
-	if (!pcbDrvrAttr) pcbDrvrAttr = &cbDrvrAttr;
+	if (pcbDriverDesc == nullptr) pcbDriverDesc = &cbDriverDesc;
+	if (pcbDrvrAttr == nullptr) pcbDrvrAttr = &cbDrvrAttr;
 
 	Buffer<SQLWCHAR> bufDriverDesc(cbDriverDescMax);
 	Buffer<SQLWCHAR> bufDriverAttr(cbDrvrAttrMax);
@@ -900,10 +900,10 @@ SQLRETURN SQLDrivers(SQLHENV henv,
 	SQLRETURN rc = SQLDriversW(henv,
 		fDirection,
 		bufDriverDesc.begin(),
-		(SQLSMALLINT) bufDriverDesc.size(),
+		static_cast<SQLSMALLINT>(bufDriverDesc.size()),
 		pcbDriverDesc,
 		bufDriverAttr.begin(),
-		(SQLSMALLINT) bufDriverAttr.size(),
+		static_cast<SQLSMALLINT>(bufDriverAttr.size()),
 		pcbDrvrAttr);
 
 	if (!Utility::isError(rc))

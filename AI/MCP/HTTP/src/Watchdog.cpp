@@ -34,7 +34,7 @@ Watchdog::Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Clock& dea
 			// The session may have no connection yet when the deadline passes,
 			// as during a slow lookup of its host name: the abort is repeated.
 			constexpr std::chrono::milliseconds REPEAT_INTERVAL{20};
-			std::unique_lock<std::mutex> lock(_mutex);
+			std::unique_lock lock(_mutex);
 			auto next = until;
 			while (!_ready.wait_until(lock, next, [this]() { return _stopped; }))
 			{
@@ -58,7 +58,7 @@ Watchdog::~Watchdog()
 	try
 	{
 		{
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			_stopped = true;
 		}
 		_ready.notify_all();
@@ -73,7 +73,7 @@ Watchdog::~Watchdog()
 
 bool Watchdog::fired() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return _fired;
 }
 

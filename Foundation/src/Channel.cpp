@@ -28,7 +28,7 @@ Channel::BackgroundThread::BackgroundThread(const Channel& channel):
 
 Channel::BackgroundThread::~BackgroundThread()
 {
-	(void) DeferredRelease::setOwner(_pFormerOwner);
+	static_cast<void>(DeferredRelease::setOwner(_pFormerOwner));
 }
 
 

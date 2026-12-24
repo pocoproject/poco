@@ -124,7 +124,7 @@ void TokenTest::testMovedFrom()
 
 	try
 	{
-		(void) movedFrom.toString();
+		static_cast<void>(movedFrom.toString());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -134,7 +134,7 @@ void TokenTest::testMovedFrom()
 	Token copy(movedFrom);
 	try
 	{
-		(void) copy.header();
+		static_cast<void>(copy.header());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -145,7 +145,7 @@ void TokenTest::testMovedFrom()
 	assigned = movedFrom;
 	try
 	{
-		(void) assigned.payload();
+		static_cast<void>(assigned.payload());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)

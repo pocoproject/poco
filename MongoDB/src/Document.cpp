@@ -348,7 +348,7 @@ Int64 Document::getInteger(const std::string& name) const
 
 void Document::read(BinaryReader& reader)
 {
-	(void) read(reader, MAX_MESSAGE_SIZE_BYTES);
+	read(reader, MAX_MESSAGE_SIZE_BYTES);
 }
 
 

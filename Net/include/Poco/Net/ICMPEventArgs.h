@@ -108,7 +108,7 @@ private:
 //
 inline int ICMPEventArgs::repetitions() const
 {
-	return (int) _rtt.size();
+	return static_cast<int>(_rtt.size());
 }
 
 

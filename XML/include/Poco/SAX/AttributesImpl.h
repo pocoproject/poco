@@ -194,7 +194,7 @@ inline AttributesImpl::Attribute& AttributesImpl::addAttribute()
 
 inline int AttributesImpl::getLength() const
 {
-	return (int) _attributes.size();
+	return static_cast<int>(_attributes.size());
 }
 
 
@@ -222,7 +222,7 @@ inline const XMLString& AttributesImpl::getType(int i) const
 inline const XMLString& AttributesImpl::getType(const XMLString& qname) const
 {
 	Attribute* pAttr = find(qname);
-	if (pAttr)
+	if (pAttr != nullptr)
 		return pAttr->type;
 	else
 		return _empty.type;
@@ -232,7 +232,7 @@ inline const XMLString& AttributesImpl::getType(const XMLString& qname) const
 inline const XMLString& AttributesImpl::getType(const XMLString& namespaceURI, const XMLString& localName) const
 {
 	Attribute* pAttr = find(namespaceURI, localName);
-	if (pAttr)
+	if (pAttr != nullptr)
 		return pAttr->type;
 	else
 		return _empty.type;
@@ -249,7 +249,7 @@ inline const XMLString& AttributesImpl::getValue(int i) const
 inline const XMLString& AttributesImpl::getValue(const XMLString& qname) const
 {
 	Attribute* pAttr = find(qname);
-	if (pAttr)
+	if (pAttr != nullptr)
 		return pAttr->value;
 	else
 		return _empty.value;
@@ -259,7 +259,7 @@ inline const XMLString& AttributesImpl::getValue(const XMLString& qname) const
 inline const XMLString& AttributesImpl::getValue(const XMLString& namespaceURI, const XMLString& localName) const
 {
 	Attribute* pAttr = find(namespaceURI, localName);
-	if (pAttr)
+	if (pAttr != nullptr)
 		return pAttr->value;
 	else
 		return _empty.value;
@@ -283,7 +283,7 @@ inline bool AttributesImpl::isSpecified(int i) const
 inline bool AttributesImpl::isSpecified(const XMLString& qname) const
 {
 	Attribute* pAttr = find(qname);
-	if (pAttr)
+	if (pAttr != nullptr)
 		return pAttr->specified;
 	else
 		return false;
@@ -293,7 +293,7 @@ inline bool AttributesImpl::isSpecified(const XMLString& qname) const
 inline bool AttributesImpl::isSpecified(const XMLString& namespaceURI, const XMLString& localName) const
 {
 	Attribute* pAttr = find(namespaceURI, localName);
-	if (pAttr)
+	if (pAttr != nullptr)
 		return pAttr->specified;
 	else
 		return false;

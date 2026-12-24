@@ -329,7 +329,7 @@ void HTMLForm::readUrl(std::istream& istr)
 		{
 			if (ch == '+') ch = ' ';
 			if (name.size() < MAX_NAME_LENGTH)
-				name += (char) ch;
+				name += static_cast<char>(ch);
 			else
 				throw HTMLFormException("Field name too long");
 			ch = istr.get();
@@ -341,7 +341,7 @@ void HTMLForm::readUrl(std::istream& istr)
 			{
 				if (ch == '+') ch = ' ';
 				if (value.size() < _valueLengthLimit)
-					value += (char) ch;
+					value += static_cast<char>(ch);
 				else
 					throw HTMLFormException("Field value too long");
 				ch = istr.get();
@@ -398,7 +398,7 @@ void HTMLForm::readMultipart(std::istream& istr, PartHandler& handler)
 			while (ch != eof)
 			{
 				if (value.size() < _valueLengthLimit)
-					value += (char) ch;
+					value += static_cast<char>(ch);
 				else
 					throw HTMLFormException("Field value too long");
 				ch = partStream.get();
@@ -429,16 +429,16 @@ void HTMLForm::writeMultipart(std::ostream& ostr)
 	HTMLFormCountingOutputStream* pCountingOutputStream(dynamic_cast<HTMLFormCountingOutputStream*>(&ostr));
 
 	MultipartWriter writer(ostr, _boundary);
-	for (auto it = begin(); it != end(); ++it)
+	for (const auto& [name, value]: *this)
 	{
 		MessageHeader header;
 		std::string disp;
-		disp.reserve(DISPOSITION_NAME.size() + it->first.size() + QUOTES_AND_ESCAPES);
+		disp.reserve(DISPOSITION_NAME.size() + name.size() + QUOTES_AND_ESCAPES);
 		disp.append(DISPOSITION_NAME);
-		appendMultipartParamValue(it->first, disp);
+		appendMultipartParamValue(name, disp);
 		header.set(CONTENT_DISPOSITION, disp);
 		writer.nextPart(header);
-		ostr << it->second;
+		ostr << value;
 	}
 	for (const auto& part: _parts)
 	{
@@ -456,7 +456,7 @@ void HTMLForm::writeMultipart(std::ostream& ostr)
 		header.set(CONTENT_DISPOSITION, disp);
 		header.set("Content-Type", part.pSource->mediaType());
 		writer.nextPart(header);
-		if (pCountingOutputStream)
+		if (pCountingOutputStream != nullptr)
 		{
 			// count only, don't move stream position
 			std::streamsize partlen = part.pSource->getContentLength();

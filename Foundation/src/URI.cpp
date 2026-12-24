@@ -781,12 +781,10 @@ void URI::getPathSegments(std::vector<std::string>& segments) const
 
 void URI::getPathSegments(const std::string& path, std::vector<std::string>& segments)
 {
-	std::string::const_iterator it  = path.begin();
-	std::string::const_iterator end = path.end();
 	std::string seg;
-	while (it != end)
+	for (const char c: path)
 	{
-		if (*it == '/')
+		if (c == '/')
 		{
 			if (!seg.empty())
 			{
@@ -794,8 +792,7 @@ void URI::getPathSegments(const std::string& path, std::vector<std::string>& seg
 				seg.clear();
 			}
 		}
-		else seg += *it;
-		++it;
+		else seg += c;
 	}
 	if (!seg.empty())
 		segments.push_back(seg);
@@ -1015,7 +1012,7 @@ void URI::parseHostAndPort(std::string::const_iterator& it, const std::string::c
 			const char* const portEnd = port.data() + port.size();
 			const auto [pEnd, error] = std::from_chars(port.data(), portEnd, nport);
 			if (error == std::errc() && pEnd == portEnd && nport > 0 && nport < 65536)
-				_port = (unsigned short) nport;
+				_port = static_cast<unsigned short>(nport);
 			else
 				throw URISyntaxException("bad or invalid port number", port);
 		}

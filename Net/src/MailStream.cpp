@@ -37,10 +37,10 @@ MailStreamBuf::~MailStreamBuf() = default;
 
 void MailStreamBuf::close()
 {
-	if (_pOstr && _state != ST_CR_LF_DOT_CR_LF)
+	if (_pOstr != nullptr && _state != ST_CR_LF_DOT_CR_LF)
 	{
 		if (!_buffer.empty())
-			_pOstr->write(_buffer.data(), (std::streamsize) _buffer.length());
+			_pOstr->write(_buffer.data(), static_cast<std::streamsize>(_buffer.length()));
 		if (_state != ST_CR_LF)
 			_pOstr->write("\r\n", 2);
 		_pOstr->write(".\r\n", 3);
@@ -131,7 +131,7 @@ int MailStreamBuf::readOne()
 		else if (_state == ST_CR_LF_DOT_CR_LF)
 			_buffer.resize(_buffer.size() - 2);
 		else if (c != std::char_traits<char>::eof())
-			_buffer += (char) c;
+			_buffer += static_cast<char>(c);
 	}
 	return c;
 }
@@ -163,7 +163,7 @@ int MailStreamBuf::writeToDevice(char c)
 	{
 		if (!_buffer.empty())
 		{
-			_pOstr->write(_buffer.data(), (std::streamsize) _buffer.length());
+			_pOstr->write(_buffer.data(), static_cast<std::streamsize>(_buffer.length()));
 			_buffer.clear();
 		}
 		_pOstr->put(c);
@@ -176,7 +176,7 @@ int MailStreamBuf::writeToDevice(char c)
 	else if (_state == ST_CR_LF_DOT)
 	{
 		// buffer contains one or more CR-LF pairs
-		_pOstr->write(_buffer.data(), (std::streamsize) _buffer.length());
+		_pOstr->write(_buffer.data(), static_cast<std::streamsize>(_buffer.length()));
 		_pOstr->write("..", 2);
 		_state = ST_DATA;
 		_buffer.clear();

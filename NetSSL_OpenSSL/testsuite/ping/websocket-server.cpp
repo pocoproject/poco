@@ -44,7 +44,7 @@ namespace
 			try
 			{
 				WebSocket ws(request, response);
-				std::unique_ptr<char[]> pBuffer(new char[_bufSize]);
+				auto pBuffer = std::make_unique_for_overwrite<char[]>(_bufSize);
 				static const std::string pong("PONG!");
 				int flags;
 				int n;
@@ -67,7 +67,7 @@ namespace
 				{
 				case WebSocket::WS_ERR_HANDSHAKE_UNSUPPORTED_VERSION:
 					response.set("Sec-WebSocket-Version", WebSocket::WEBSOCKET_VERSION);
-					// fallthrough
+					[[fallthrough]];
 				case WebSocket::WS_ERR_NO_HANDSHAKE:
 				case WebSocket::WS_ERR_HANDSHAKE_NO_VERSION:
 				case WebSocket::WS_ERR_HANDSHAKE_NO_KEY:

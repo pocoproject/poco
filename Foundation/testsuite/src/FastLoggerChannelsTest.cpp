@@ -477,7 +477,7 @@ void FastLoggerChannelsTest::testTimestampLayout()
 
 	// Expect "YYYY-MM-DD HH:MM:SS [<level>] layout".
 	assertTrue(line.length() > 19);
-	assertTrue(line.compare(0, 10, dBefore) == 0 || line.compare(0, 10, dAfter) == 0);  // date keeps its dashes
+	assertTrue(line.starts_with(dBefore) || line.starts_with(dAfter));  // date keeps its dashes
 	assertTrue(line[10] == ' ');
 	assertTrue(line[13] == ':' && line[16] == ':');  // HH:MM:SS keeps its colons
 	assertTrue(line.find("layout") != std::string::npos);

@@ -39,12 +39,12 @@ std::string SSHHostKeyManager::ensureHostKey(const std::string& keyDir, const st
 		// Verify the key loads successfully
 		ssh_key key = nullptr;
 		int rc = ssh_pki_import_privkey_file(fullPath.c_str(), nullptr, nullptr, nullptr, &key);
-		if (rc == SSH_OK && key)
+		if (rc == SSH_OK && key != nullptr)
 		{
 			ssh_key_free(key);
 			return fullPath;
 		}
-		if (key) ssh_key_free(key);
+		if (key != nullptr) ssh_key_free(key);
 		// Key file is corrupt - regenerate
 	}
 

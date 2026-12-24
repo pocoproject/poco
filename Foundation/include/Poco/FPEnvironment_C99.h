@@ -130,9 +130,9 @@ inline bool FPEnvironmentImpl::isInfiniteImpl(double value)
 inline bool FPEnvironmentImpl::isInfiniteImpl(long double value)
 {
 #if POCO_OS == POCO_OS_AIX
-	return ::isinf((double) value) != 0;
+	return ::isinf(static_cast<double>(value)) != 0;
 #else
-	return std::isinf((double) value) != 0;
+	return std::isinf(static_cast<double>(value)) != 0;
 #endif
 }
 
@@ -160,9 +160,9 @@ inline bool FPEnvironmentImpl::isNaNImpl(double value)
 inline bool FPEnvironmentImpl::isNaNImpl(long double value)
 {
 #if POCO_OS == POCO_OS_AIX
-	return ::isnan((double) value) != 0;
+	return ::isnan(static_cast<double>(value)) != 0;
 #else
-	return std::isnan((double) value) != 0;
+	return std::isnan(static_cast<double>(value)) != 0;
 #endif
 }
 

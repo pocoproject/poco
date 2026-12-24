@@ -520,7 +520,7 @@ namespace Poco::Data {
 
 		static void bind(std::size_t pos, const UPair& v, AbstractBinder::Ptr pBinder, AbstractBinder::Direction dir)
 		{
-			pBinder->bind(pos,     Poco::Int32(v.id), dir);
+			pBinder->bind(pos,     static_cast<Poco::Int32>(v.id), dir);
 			pBinder->bind(pos + 1, v.name,           dir);
 		}
 

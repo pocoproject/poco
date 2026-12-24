@@ -36,7 +36,7 @@ Element::Element(Document* pOwnerDocument, const Element& element):
 	_name(pOwnerDocument->namePool().insert(element._name))
 {
 	Attr* pAttr = element._pFirstAttr;
-	while (pAttr)
+	while (pAttr != nullptr)
 	{
 		Attr* pClonedAttr = static_cast<Attr*>(pAttr->copyNode(false, pOwnerDocument));
 		setAttributeNode(pClonedAttr);
@@ -48,14 +48,14 @@ Element::Element(Document* pOwnerDocument, const Element& element):
 
 Element::~Element()
 {
-	if (_pFirstAttr) _pFirstAttr->release();
+	if (_pFirstAttr != nullptr) _pFirstAttr->release();
 }
 
 
 const XMLString& Element::getAttribute(const XMLString& name) const
 {
 	Attr* pAttr = getAttributeNode(name);
-	if (pAttr)
+	if (pAttr != nullptr)
 		return pAttr->getValue();
 	else
 		return EMPTY_STRING;
@@ -65,7 +65,7 @@ const XMLString& Element::getAttribute(const XMLString& name) const
 void Element::setAttribute(const XMLString& name, const XMLString& value)
 {
 	Attr* pAttr = getAttributeNode(name);
-	if (pAttr)
+	if (pAttr != nullptr)
 	{
 		pAttr->setValue(value);
 	}
@@ -82,14 +82,14 @@ void Element::setAttribute(const XMLString& name, const XMLString& value)
 void Element::removeAttribute(const XMLString& name)
 {
 	Attr* pAttr = getAttributeNode(name);
-	if (pAttr) removeAttributeNode(pAttr);
+	if (pAttr != nullptr) removeAttributeNode(pAttr);
 }
 
 
 Attr* Element::getAttributeNode(const XMLString& name) const
 {
 	Attr* pAttr = _pFirstAttr;
-	while (pAttr && pAttr->_name.qname() != name) pAttr = static_cast<Attr*>(pAttr->_pNext);
+	while (pAttr != nullptr && pAttr->_name.qname() != name) pAttr = static_cast<Attr*>(pAttr->_pNext);
 	return pAttr;
 }
 
@@ -100,16 +100,16 @@ Attr* Element::setAttributeNode(Attr* newAttr)
 
 	if (newAttr->ownerDocument() != ownerDocument())
 		throw DOMException(DOMException::WRONG_DOCUMENT_ERR);
-	if (newAttr->ownerElement())
+	if (newAttr->ownerElement() != nullptr)
 		throw DOMException(DOMException::INUSE_ATTRIBUTE_ERR);
 
 	Attr* oldAttr = getAttributeNode(newAttr->name());
-	if (oldAttr) removeAttributeNode(oldAttr);
+	if (oldAttr != nullptr) removeAttributeNode(oldAttr);
 
 	Attr* pCur = _pFirstAttr;
-	if (pCur)
+	if (pCur != nullptr)
 	{
-		while (pCur->_pNext) pCur = static_cast<Attr*>(pCur->_pNext);
+		while (pCur->_pNext != nullptr) pCur = static_cast<Attr*>(pCur->_pNext);
 		pCur->_pNext = newAttr;
 	}
 	else _pFirstAttr = newAttr;
@@ -152,11 +152,11 @@ Attr* Element::removeAttributeNode(Attr* oldAttr)
 Attr* Element::addAttributeNodeNP(Attr* oldAttr, Attr* newAttr)
 {
 	newAttr->_pParent = this;
-	if (oldAttr)
+	if (oldAttr != nullptr)
 	{
 		oldAttr->_pNext = newAttr;
 	}
-	else if (_pFirstAttr)
+	else if (_pFirstAttr != nullptr)
 	{
 		newAttr->_pNext = _pFirstAttr;
 		_pFirstAttr = newAttr;
@@ -185,7 +185,7 @@ NodeList* Element::getElementsByTagNameNS(const XMLString& namespaceURI, const X
 void Element::normalize()
 {
 	Node* pCur = firstChild();
-	while (pCur)
+	while (pCur != nullptr)
 	{
 		if (pCur->nodeType() == Node::ELEMENT_NODE)
 		{
@@ -194,7 +194,7 @@ void Element::normalize()
 		else if (pCur->nodeType() == Node::TEXT_NODE)
 		{
 			Node* pNext = pCur->nextSibling();
-			while (pNext && pNext->nodeType() == Node::TEXT_NODE)
+			while (pNext != nullptr && pNext->nodeType() == Node::TEXT_NODE)
 			{
 				static_cast<Text*>(pCur)->appendData(pNext->nodeValue());
 				removeChild(pNext);
@@ -227,7 +227,7 @@ unsigned short Element::nodeType() const
 const XMLString& Element::getAttributeNS(const XMLString& namespaceURI, const XMLString& localName) const
 {
 	Attr* pAttr = getAttributeNodeNS(namespaceURI, localName);
-	if (pAttr)
+	if (pAttr != nullptr)
 		return pAttr->getValue();
 	else
 		return EMPTY_STRING;
@@ -237,7 +237,7 @@ const XMLString& Element::getAttributeNS(const XMLString& namespaceURI, const XM
 void Element::setAttributeNS(const XMLString& namespaceURI, const XMLString& qualifiedName, const XMLString& value)
 {
 	Attr* pAttr = getAttributeNodeNS(namespaceURI, qualifiedName);
-	if (pAttr)
+	if (pAttr != nullptr)
 	{
 		pAttr->setValue(value);
 	}
@@ -254,14 +254,14 @@ void Element::setAttributeNS(const XMLString& namespaceURI, const XMLString& qua
 void Element::removeAttributeNS(const XMLString& namespaceURI, const XMLString& localName)
 {
 	Attr* pAttr = getAttributeNodeNS(namespaceURI, localName);
-	if (pAttr) removeAttributeNode(pAttr);
+	if (pAttr != nullptr) removeAttributeNode(pAttr);
 }
 
 
 Attr* Element::getAttributeNodeNS(const XMLString& namespaceURI, const XMLString& localName) const
 {
 	Attr* pAttr = _pFirstAttr;
-	while (pAttr && (pAttr->_name.namespaceURI() != namespaceURI || pAttr->_name.localName() != localName)) pAttr = static_cast<Attr*>(pAttr->_pNext);
+	while (pAttr != nullptr && (pAttr->_name.namespaceURI() != namespaceURI || pAttr->_name.localName() != localName)) pAttr = static_cast<Attr*>(pAttr->_pNext);
 	return pAttr;
 }
 
@@ -272,16 +272,16 @@ Attr* Element::setAttributeNodeNS(Attr* newAttr)
 
 	if (newAttr->ownerDocument() != ownerDocument())
 		throw DOMException(DOMException::WRONG_DOCUMENT_ERR);
-	if (newAttr->ownerElement())
+	if (newAttr->ownerElement() != nullptr)
 		throw DOMException(DOMException::INUSE_ATTRIBUTE_ERR);
 
 	Attr* oldAttr = getAttributeNodeNS(newAttr->namespaceURI(), newAttr->localName());
-	if (oldAttr) removeAttributeNode(oldAttr);
+	if (oldAttr != nullptr) removeAttributeNode(oldAttr);
 
 	Attr* pCur = _pFirstAttr;
-	if (pCur)
+	if (pCur != nullptr)
 	{
-		while (pCur->_pNext) pCur = static_cast<Attr*>(pCur->_pNext);
+		while (pCur->_pNext != nullptr) pCur = static_cast<Attr*>(pCur->_pNext);
 		pCur->_pNext = newAttr;
 	}
 	else _pFirstAttr = newAttr;
@@ -365,7 +365,7 @@ XMLString Element::innerText() const
 Element* Element::getChildElement(const XMLString& name) const
 {
 	Node* pNode = firstChild();
-	while (pNode && !(pNode->nodeType() == Node::ELEMENT_NODE && pNode->nodeName() == name))
+	while (pNode != nullptr && !(pNode->nodeType() == Node::ELEMENT_NODE && pNode->nodeName() == name))
 		pNode = pNode->nextSibling();
 	return static_cast<Element*>(pNode);
 }
@@ -374,7 +374,7 @@ Element* Element::getChildElement(const XMLString& name) const
 Element* Element::getChildElementNS(const XMLString& namespaceURI, const XMLString& localName) const
 {
 	Node* pNode = firstChild();
-	while (pNode && !(pNode->nodeType() == Node::ELEMENT_NODE && pNode->namespaceURI() == namespaceURI && pNode->localName() == localName))
+	while (pNode != nullptr && !(pNode->nodeType() == Node::ELEMENT_NODE && pNode->namespaceURI() == namespaceURI && pNode->localName() == localName))
 		pNode = pNode->nextSibling();
 	return static_cast<Element*>(pNode);
 }
@@ -384,7 +384,7 @@ void Element::dispatchNodeRemovedFromDocument()
 {
 	AbstractContainerNode::dispatchNodeRemovedFromDocument();
 	Attr* pAttr = _pFirstAttr;
-	while (pAttr)
+	while (pAttr != nullptr)
 	{
 		pAttr->dispatchNodeRemovedFromDocument();
 		pAttr = static_cast<Attr*>(pAttr->_pNext);
@@ -396,7 +396,7 @@ void Element::dispatchNodeInsertedIntoDocument()
 {
 	AbstractContainerNode::dispatchNodeInsertedIntoDocument();
 	Attr* pAttr = _pFirstAttr;
-	while (pAttr)
+	while (pAttr != nullptr)
 	{
 		pAttr->dispatchNodeInsertedIntoDocument();
 		pAttr = static_cast<Attr*>(pAttr->_pNext);
@@ -410,7 +410,7 @@ Node* Element::copyNode(bool deep, Document* pOwnerDocument) const
 	if (deep)
 	{
 		Node* pNode = firstChild();
-		while (pNode)
+		while (pNode != nullptr)
 		{
 			pClone->appendChild(static_cast<AbstractNode*>(pNode)->copyNode(true, pOwnerDocument))->release();
 			pNode = pNode->nextSibling();
@@ -426,12 +426,12 @@ Element* Element::getElementById(const XMLString& elementId, const XMLString& id
 		return const_cast<Element*>(this);
 
 	Node* pNode = firstChild();
-	while (pNode)
+	while (pNode != nullptr)
 	{
 		if (pNode->nodeType() == Node::ELEMENT_NODE)
 		{
 			Element* pResult = static_cast<Element*>(pNode)->getElementById(elementId, idAttribute);
-			if (pResult) return pResult;
+			if (pResult != nullptr) return pResult;
 		}
 		pNode = pNode->nextSibling();
 	}
@@ -445,12 +445,12 @@ Element* Element::getElementByIdNS(const XMLString& elementId, const XMLString& 
 		return const_cast<Element*>(this);
 
 	Node* pNode = firstChild();
-	while (pNode)
+	while (pNode != nullptr)
 	{
 		if (pNode->nodeType() == Node::ELEMENT_NODE)
 		{
 			Element* pResult = static_cast<Element*>(pNode)->getElementByIdNS(elementId, idAttributeURI, idAttributeLocalName);
-			if (pResult) return pResult;
+			if (pResult != nullptr) return pResult;
 		}
 		pNode = pNode->nextSibling();
 	}

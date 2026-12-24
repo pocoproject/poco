@@ -136,7 +136,7 @@ namespace
 
 	IgnoredChildSignal::~IgnoredChildSignal()
 	{
-		(void) ::sigaction(SIGCHLD, &_previousAction, nullptr);
+		::sigaction(SIGCHLD, &_previousAction, nullptr);
 	}
 
 
@@ -260,7 +260,7 @@ void ProcessClientTest::testTimeout()
 	client.setTimeout(300ms);
 	try
 	{
-		(void) client.callTool("sleep", args("ms", 1500));
+		static_cast<void>(client.callTool("sleep", args("ms", 1500)));
 		fail("a reply later than the timeout must throw");
 	}
 	catch (const Poco::TimeoutException&)
@@ -285,7 +285,7 @@ void ProcessClientTest::testLongestTimeout()
 		client.setTimeout(timeout);
 		try
 		{
-			(void) client.callTool("sleep", args("ms", 1));
+			static_cast<void>(client.callTool("sleep", args("ms", 1)));
 			fail("a request without time must time out");
 		}
 		catch (const Poco::TimeoutException&)
@@ -305,7 +305,7 @@ void ProcessClientTest::testWriteToEndedServer()
 	ProcessClient client(serverPath(), std::vector<std::string>());
 	try
 	{
-		(void) client.callTool("exit", args("code", 7));
+		static_cast<void>(client.callTool("exit", args("code", 7)));
 		fail("a server that ends before the reply must throw");
 	}
 	catch (const Poco::IOException&)
@@ -320,7 +320,7 @@ void ProcessClientTest::testWriteToEndedServer()
 	{
 		try
 		{
-			(void) client.callTool("echo");
+			static_cast<void>(client.callTool("echo"));
 			fail("a call to a server that has ended must throw");
 		}
 		catch (const Poco::IOException& exc)
@@ -347,7 +347,7 @@ void ProcessClientTest::testWriteTimeoutCancels()
 	client.setTimeout(SHORT_TIMEOUT);
 	try
 	{
-		(void) client.callTool("sleep", args("ms", BUSY_MILLISECONDS));
+		static_cast<void>(client.callTool("sleep", args("ms", BUSY_MILLISECONDS)));
 		fail("a call without a reply in time must time out");
 	}
 	catch (const Poco::TimeoutException&)
@@ -360,7 +360,7 @@ void ProcessClientTest::testWriteTimeoutCancels()
 	{
 		try
 		{
-			(void) client.callTool("echo", args("message", message));
+			static_cast<void>(client.callTool("echo", args("message", message)));
 			fail("a call that cannot be written in time must time out");
 		}
 		catch (const Poco::TimeoutException&)
@@ -385,7 +385,7 @@ void ProcessClientTest::testServerEndsMidRequest()
 	ProcessClient client(serverPath(), std::vector<std::string>());
 	try
 	{
-		(void) client.callTool("exit", args("code", 7));
+		static_cast<void>(client.callTool("exit", args("code", 7)));
 		fail("a server that ends before the reply must throw");
 	}
 	catch (const Poco::IOException& exc)
@@ -396,7 +396,7 @@ void ProcessClientTest::testServerEndsMidRequest()
 	assertEqual(7, client.close());
 	try
 	{
-		(void) client.callTool("echo");
+		static_cast<void>(client.callTool("echo"));
 		fail("a closed client must throw");
 	}
 	catch (const Poco::IOException&)
@@ -420,7 +420,7 @@ void ProcessClientTest::testServerEndsAndPipesStayOpen()
 		bool failed = false;
 		try
 		{
-			(void) client.callTool("echo", args("message", std::string(size, 'x')));
+			static_cast<void>(client.callTool("echo", args("message", std::string(size, 'x'))));
 		}
 		catch (const Poco::IOException&)
 		{
@@ -430,7 +430,7 @@ void ProcessClientTest::testServerEndsAndPipesStayOpen()
 		bool failedAgain = false;
 		try
 		{
-			(void) client.callTool("echo");
+			static_cast<void>(client.callTool("echo"));
 		}
 		catch (const Poco::IOException&)
 		{
@@ -491,7 +491,7 @@ void ProcessClientTest::testStubbornServerIsKilled()
 	client.setGracePeriod(SHORT_GRACE);
 	assertEqual(std::string("x"), text(client.callTool("echo", args("message", "x"))));
 	const Poco::Process::PID pid = client.id();
-	(void) client.close();
+	client.close();
 	assertTrue(!Poco::Process::isRunning(pid));
 }
 
@@ -506,7 +506,7 @@ void ProcessClientTest::testLongestGracePeriod()
 	client.setTimeout(SHORT_TIMEOUT);
 	try
 	{
-		(void) client.callTool("sleep", args("ms", 500));
+		static_cast<void>(client.callTool("sleep", args("ms", 500)));
 		fail("a reply later than the timeout must throw");
 	}
 	catch (const Poco::TimeoutException&)
@@ -521,7 +521,7 @@ void ProcessClientTest::testLongestGracePeriod()
 		hasty.setGracePeriod(grace);
 		assertEqual(std::string("x"), text(hasty.callTool("echo", args("message", "x"))));
 		const Poco::Process::PID pid = hasty.id();
-		(void) hasty.close();
+		hasty.close();
 		assertTrue(!Poco::Process::isRunning(pid));
 	}
 }
@@ -645,7 +645,7 @@ void ProcessClientTest::testOversizedLine()
 	ProcessClient client(serverPath(), std::vector<std::string>(), params);
 	try
 	{
-		(void) client.callTool("big", args("bytes", 4096));
+		static_cast<void>(client.callTool("big", args("bytes", 4096)));
 		fail("a reply over the size limit must throw");
 	}
 	catch (const Poco::ProtocolException&)
@@ -667,7 +667,7 @@ void ProcessClientTest::testOversizedNotification()
 	{
 		try
 		{
-			(void) client.callTool("flood", pArgs);
+			static_cast<void>(client.callTool("flood", pArgs));
 			fail("a notification over the size limit must throw");
 		}
 		catch (const Poco::ProtocolException&)
@@ -688,7 +688,7 @@ void ProcessClientTest::testUnreadableReply()
 	{
 		try
 		{
-			(void) client.callTool("echo");
+			static_cast<void>(client.callTool("echo"));
 			fail("a reply that cannot be parsed must throw");
 		}
 		catch (const Poco::ProtocolException& exc)
@@ -711,7 +711,7 @@ void ProcessClientTest::testTooManyValues()
 	pArgs->set("items", 100);
 	try
 	{
-		(void) client.callTool("flood", pArgs);
+		static_cast<void>(client.callTool("flood", pArgs));
 		fail("a message with too many values must throw");
 	}
 	catch (const Poco::ProtocolException& exc)
@@ -741,7 +741,7 @@ void ProcessClientTest::testServerStopsReading()
 	client.setGracePeriod(INTERRUPT_GRACE);
 	try
 	{
-		(void) client.callTool("sleep", args("ms", 60000));
+		static_cast<void>(client.callTool("sleep", args("ms", 60000)));
 		fail("a tool that runs past the timeout must throw");
 	}
 	catch (const Poco::TimeoutException&)
@@ -750,7 +750,7 @@ void ProcessClientTest::testServerStopsReading()
 	const Poco::Timestamp writing;
 	try
 	{
-		(void) client.callTool("echo", args("message", std::string(1024 * 1024, 'x')));
+		static_cast<void>(client.callTool("echo", args("message", std::string(1024 * 1024, 'x'))));
 		fail("a request the server does not read must time out");
 	}
 	catch (const Poco::TimeoutException&)
@@ -759,7 +759,7 @@ void ProcessClientTest::testServerStopsReading()
 	assertTrue(writing.elapsed() < DEADLINE);
 	const Poco::Process::PID pid = client.id();
 	const Poco::Timestamp closing;
-	(void) client.close();
+	client.close();
 	assertTrue(closing.elapsed() < DEADLINE);
 	assertTrue(!Poco::Process::isRunning(pid));
 }
@@ -779,7 +779,7 @@ void ProcessClientTest::testCloseWhileWriting()
 	client.setTimeout(WRITE_TIMEOUT);
 	try
 	{
-		(void) client.callTool("sleep", args("ms", BUSY_MILLISECONDS));
+		static_cast<void>(client.callTool("sleep", args("ms", BUSY_MILLISECONDS)));
 		fail("a call without a reply in time must time out");
 	}
 	catch (const Poco::TimeoutException&)
@@ -787,7 +787,7 @@ void ProcessClientTest::testCloseWhileWriting()
 	}
 	try
 	{
-		(void) client.callTool("echo", args("message", std::string(1024 * 1024, 'x')));
+		static_cast<void>(client.callTool("echo", args("message", std::string(1024 * 1024, 'x'))));
 		fail("a call that cannot be written in time must time out");
 	}
 	catch (const Poco::TimeoutException&)
@@ -813,7 +813,7 @@ void ProcessClientTest::testCloseEndsRequest()
 		{
 			try
 			{
-				(void) client.callTool("echo", args("message", std::string(size, 'x')));
+				static_cast<void>(client.callTool("echo", args("message", std::string(size, 'x'))));
 			}
 			catch (const Poco::IOException&)
 			{
@@ -823,7 +823,7 @@ void ProcessClientTest::testCloseEndsRequest()
 			if (endedBeforeServer) Poco::Process::kill(client.id());
 		});
 		const bool inFlight = appears(arrived.path());
-		(void) client.close();
+		client.close();
 		requesting.join();
 		assertTrue(inFlight);
 		assertTrue(endedBeforeServer);
@@ -849,7 +849,7 @@ void ProcessClientTest::testOverlappingClose()
 	{
 		try
 		{
-			(void) client.callTool("echo");
+			static_cast<void>(client.callTool("echo"));
 		}
 		catch (const Poco::IOException&)
 		{
@@ -873,7 +873,7 @@ void ProcessClientTest::testPipesAreNotInherited()
 	FILE* pOther = ::popen("cat", "w");
 	assertTrue(pOther != nullptr);
 	const int exitCode = client.close();
-	(void) ::pclose(pOther);
+	::pclose(pOther);
 	assertEqual(0, exitCode);
 #endif
 }
@@ -888,7 +888,7 @@ void ProcessClientTest::testProcessKeepsOutputOpen()
 	client.setGracePeriod(SHORT_GRACE);
 	const Poco::Process::PID lingering = static_cast<Poco::Process::PID>(Poco::NumberParser::parse64(text(client.callTool("spawn"))));
 	const Poco::Timestamp closing;
-	(void) client.close();
+	client.close();
 	assertTrue(closing.elapsed() < DEADLINE);
 #if defined(POCO_OS_FAMILY_UNIX)
 	// Killed with the group, it is reaped by whichever process adopted it.
@@ -907,7 +907,7 @@ void ProcessClientTest::testProcessOutlivesServer()
 	client.setGracePeriod(SHORT_GRACE);
 	const Poco::Process::PID lingering = static_cast<Poco::Process::PID>(Poco::NumberParser::parse64(text(client.callTool("spawn", args("group", "own")))));
 	const Poco::Timestamp closing;
-	(void) client.close();
+	client.close();
 	assertTrue(closing.elapsed() < DEADLINE);
 	assertTrue(Poco::Process::isRunning(lingering));
 	Poco::Process::kill(lingering);
@@ -928,7 +928,7 @@ void ProcessClientTest::testServerLeavesItsGroup()
 	stubborn.setGracePeriod(SHORT_GRACE);
 	assertEqual(std::string("moved"), text(stubborn.callTool("regroup")));
 	const Poco::Process::PID pid = stubborn.id();
-	(void) stubborn.close();
+	stubborn.close();
 	assertTrue(!Poco::Process::isRunning(pid));
 #endif
 }
@@ -942,7 +942,7 @@ void ProcessClientTest::testCommandThatCannotRun()
 	ProcessClient client(missing, std::vector<std::string>());
 	try
 	{
-		(void) client.callTool("echo");
+		static_cast<void>(client.callTool("echo"));
 		fail("a server that could not start must fail the request");
 	}
 	catch (const Poco::IOException&)

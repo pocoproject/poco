@@ -81,7 +81,7 @@ int Base64EncoderBuf::writeToDevice(char c)
 {
 	static constexpr int eof = std::char_traits<char>::eof();
 
-	_group[_groupLength++] = (unsigned char) c;
+	_group[_groupLength++] = static_cast<unsigned char>(c);
 	if (_groupLength == 3)
 	{
 		unsigned char idx;

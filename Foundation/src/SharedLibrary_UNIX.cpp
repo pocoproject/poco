@@ -53,17 +53,17 @@ void SharedLibraryImpl::loadImpl(const std::string& path, int flags)
 {
 	FastMutex::ScopedLock lock(_mutex);
 
-	if (_handle) throw LibraryAlreadyLoadedException(path);
+	if (_handle != nullptr) throw LibraryAlreadyLoadedException(path);
 	int realFlags = RTLD_LAZY;
 	if (flags & SHLIB_LOCAL_IMPL)
 		realFlags |= RTLD_LOCAL;
 	else
 		realFlags |= RTLD_GLOBAL;
 	_handle = dlopen(path.c_str(), realFlags);
-	if (!_handle)
+	if (_handle == nullptr)
 	{
 		const char* err = dlerror();
-		std::string errMsg = err ? std::string(err) : path;
+		std::string errMsg = err != nullptr ? std::string(err) : path;
 
 		// Try to identify missing dependencies
 		std::vector<std::string> missingDeps = findMissingDependenciesImpl(path);
@@ -87,7 +87,7 @@ void SharedLibraryImpl::unloadImpl()
 {
 	FastMutex::ScopedLock lock(_mutex);
 
-	if (_handle)
+	if (_handle != nullptr)
 	{
 		dlclose(_handle);
 		_handle = nullptr;
@@ -107,7 +107,7 @@ void* SharedLibraryImpl::findSymbolImpl(const std::string& name)
 	FastMutex::ScopedLock lock(_mutex);
 
 	void* result = nullptr;
-	if (_handle)
+	if (_handle != nullptr)
 	{
 		result = dlsym(_handle, name.c_str());
 	}
@@ -259,10 +259,10 @@ std::vector<std::string> SharedLibraryImpl::findMissingDependenciesImpl(const st
 
 					// Check if library can be loaded
 					void* handle = dlopen(libName.c_str(), RTLD_LAZY | RTLD_NOLOAD);
-					if (!handle)
+					if (handle == nullptr)
 					{
 						handle = dlopen(libName.c_str(), RTLD_LAZY);
-						if (!handle)
+						if (handle == nullptr)
 						{
 							// Extract just the library name for cleaner output
 							size_t lastSlash = libName.rfind('/');
@@ -361,10 +361,10 @@ std::vector<std::string> SharedLibraryImpl::findMissingDependenciesImpl(const st
 			}
 
 			// Use the string table linked from .dynamic section
-			if (dynSection && dynSection->sh_link < shnum)
+			if (dynSection != nullptr && dynSection->sh_link < shnum)
 				dynstrSection = &sections[dynSection->sh_link];
 
-			if (!dynSection || !dynstrSection)
+			if (dynSection == nullptr || dynstrSection == nullptr)
 				return missingDeps;
 
 			// Read string table
@@ -430,10 +430,10 @@ std::vector<std::string> SharedLibraryImpl::findMissingDependenciesImpl(const st
 					dynstrSection = &sec;
 			}
 
-			if (dynSection && dynSection->sh_link < shnum)
+			if (dynSection != nullptr && dynSection->sh_link < shnum)
 				dynstrSection = &sections[dynSection->sh_link];
 
-			if (!dynSection || !dynstrSection)
+			if (dynSection == nullptr || dynstrSection == nullptr)
 				return missingDeps;
 
 			std::vector<char> strtab(dynstrSection->sh_size);
@@ -466,10 +466,10 @@ std::vector<std::string> SharedLibraryImpl::findMissingDependenciesImpl(const st
 		for (const auto& lib : neededLibs)
 		{
 			void* handle = dlopen(lib.c_str(), RTLD_LAZY | RTLD_NOLOAD);
-			if (!handle)
+			if (handle == nullptr)
 			{
 				handle = dlopen(lib.c_str(), RTLD_LAZY);
-				if (!handle)
+				if (handle == nullptr)
 				{
 					missingDeps.push_back(lib);
 				}

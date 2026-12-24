@@ -746,7 +746,7 @@ namespace
 			const std::string text = line();
 			if (text.empty()) return Object::Ptr();
 			const std::string prefix("data: ");
-			if (text.compare(0, prefix.size(), prefix) == 0) return parse(text.substr(prefix.size()));
+			if (text.starts_with(prefix)) return parse(text.substr(prefix.size()));
 		}
 	}
 
@@ -796,7 +796,7 @@ namespace
 			if (end == std::string::npos) end = body.size();
 			const std::string event = body.substr(pos, end - pos);
 			const std::string prefix("event: message\ndata: ");
-			if (event.compare(0, prefix.size(), prefix) != 0 || event.find('\n', prefix.size()) != std::string::npos)
+			if (!event.starts_with(prefix) || event.find('\n', prefix.size()) != std::string::npos)
 			{
 				throw Poco::DataFormatException("Not a message event", event);
 			}
@@ -837,7 +837,7 @@ namespace
 		try
 		{
 			HTTPClient client{Poco::URI(_url)};
-			(void) client.listTools();
+			static_cast<void>(client.listTools());
 			for (int i = 0; i < 20; ++i)
 			{
 				const std::string message = std::to_string(_index) + "-" + std::to_string(i);
@@ -992,7 +992,7 @@ void ServerTransportTest::testAcceptOnSeveralLines()
 		const Answer answer = endpoint.post(body, headers);
 		assertEqual(200, answer.status);
 		assertEqual(std::string("text/event-stream"), answer.headers.get("Content-Type"));
-		assertEqual(std::size_t(3), eventsOf(answer.body).size());
+		assertEqual(static_cast<std::size_t>(3), eventsOf(answer.body).size());
 	}
 
 	NameValueCollection headers = headersOf("tools/call", "work");
@@ -1718,7 +1718,7 @@ void ServerTransportTest::testDecodedHeadersRefused()
 
 	const std::vector<std::string> texts = pCollector->texts();
 	logger.setChannel(pChannel);
-	assertEqual(std::size_t(2), texts.size());
+	assertEqual(static_cast<std::size_t>(2), texts.size());
 	assertTrue(texts[0].find("setAutoDecodeHeaders(false)") != std::string::npos);
 }
 
@@ -1743,7 +1743,7 @@ void ServerTransportTest::testMismatchLogEscapesHeaderName()
 	assertEqual(static_cast<int>(HTTPResponse::HTTP_BAD_REQUEST), static_cast<int>(reply.status));
 
 	const std::vector<std::string> texts = pCollector->texts();
-	assertEqual(std::size_t(1), texts.size());
+	assertEqual(static_cast<std::size_t>(1), texts.size());
 	assertTrue(texts[0].find("Mcp-Param-A\\x01\\x0aB") != std::string::npos);
 	assertTrue(texts[0].find('\x01') == std::string::npos);
 	assertTrue(texts[0].find('\n') == std::string::npos);
@@ -1880,7 +1880,7 @@ void ServerTransportTest::testErrorTexts()
 		assertEqual(std::string("note 7 is locked"), errorText(answer.message()));
 		answer = endpoint.post(workRequest(Id(2), std::string("token"), refused), headersOf("tools/call", "failing"));
 		const std::vector<Object::Ptr> messages = eventsOf(answer.body);
-		assertEqual(std::size_t(2), messages.size());
+		assertEqual(static_cast<std::size_t>(2), messages.size());
 		assertEqual(std::string("note 7 is locked"), errorText(messages[1]));
 		answer = endpoint.post(request(Id(3), "tools/call", "{\"name\":\"failing\",\"arguments\":{\"text\":\"" + text + "\"}}"), headersOf("tools/call", "failing"));
 		assertEqual(std::string("Illegal state: note 7 is locked"), firstText(answer.message()));
@@ -1908,7 +1908,7 @@ void ServerTransportTest::testEventStream()
 	assertEqual(std::string("no-cache"), answer.headers.get("Cache-Control"));
 	assertEqual(std::string("no"), answer.headers.get("X-Accel-Buffering"));
 	const std::vector<Object::Ptr> messages = eventsOf(answer.body);
-	assertEqual(std::size_t(3), messages.size());
+	assertEqual(static_cast<std::size_t>(3), messages.size());
 	assertEqual(std::string("notifications/progress"), messages[0]->getValue<std::string>("method"));
 	assertEqual(std::string("token"), messages[0]->getObject("params")->getValue<std::string>("progressToken"));
 	assertEqual(1.0, messages[0]->getObject("params")->getValue<double>("progress"));
@@ -1932,7 +1932,7 @@ void ServerTransportTest::testEventStream()
 	Poco::StreamCopier::copyToString(in, oldBody);
 	assertEqual(std::string("text/event-stream"), oldResponse.getContentType());
 	assertTrue(!oldResponse.getChunkedTransferEncoding());
-	assertEqual(std::size_t(3), eventsOf(oldBody).size());
+	assertEqual(static_cast<std::size_t>(3), eventsOf(oldBody).size());
 
 	// The client of the library reads the reply behind the notifications.
 	HTTPClient client{Poco::URI(endpoint.url())};
@@ -1996,7 +1996,7 @@ void ServerTransportTest::testEventStreamCarriesErrors()
 	assertEqual(200, answer.status);
 	assertEqual(std::string("text/event-stream"), answer.headers.get("Content-Type"));
 	const std::vector<Object::Ptr> messages = eventsOf(answer.body);
-	assertEqual(std::size_t(3), messages.size());
+	assertEqual(static_cast<std::size_t>(3), messages.size());
 	assertEqual(4, messages[2]->getValue<int>("id"));
 	assertEqual(static_cast<int>(ErrorCode::INVALID_PARAMS), messages[2]->getObject("error")->getValue<int>("code"));
 
@@ -2050,7 +2050,7 @@ void ServerTransportTest::testReplyWithoutJSONForm()
 	assertEqual(std::string("yes"), answer.headers.get("X-Host", ""));
 
 	const std::vector<std::string> texts = pCollector->texts();
-	assertEqual(std::size_t(2), texts.size());
+	assertEqual(static_cast<std::size_t>(2), texts.size());
 	for (const std::string& text: texts) assertTrue(text.find("cannot be written as JSON") != std::string::npos);
 }
 
@@ -2070,13 +2070,13 @@ void ServerTransportTest::testEventStreamReplyWithoutJSONForm()
 	assertEqual(200, answer.status);
 	assertEqual(std::string("text/event-stream"), answer.headers.get("Content-Type"));
 	const std::vector<Object::Ptr> messages = eventsOf(answer.body);
-	assertEqual(std::size_t(2), messages.size());
+	assertEqual(static_cast<std::size_t>(2), messages.size());
 	assertEqual(std::string("notifications/progress"), messages[0]->getValue<std::string>("method"));
 	assertEqual(4, messages[1]->getValue<int>("id"));
 	assertEqual(static_cast<int>(ErrorCode::INTERNAL_ERROR), messages[1]->getObject("error")->getValue<int>("code"));
 
 	const std::vector<std::string> texts = pCollector->texts();
-	assertEqual(std::size_t(1), texts.size());
+	assertEqual(static_cast<std::size_t>(1), texts.size());
 	assertTrue(texts[0].find("cannot be written as JSON") != std::string::npos);
 }
 
@@ -2106,12 +2106,12 @@ void ServerTransportTest::testNotificationWithoutJSONForm()
 	const Answer answer = endpoint.post(workRequest(Id(5), std::string("token"), "{\"name\":\"telling\"}"), headersOf("tools/call", "telling"));
 	assertEqual(200, answer.status);
 	const std::vector<Object::Ptr> messages = eventsOf(answer.body);
-	assertEqual(std::size_t(2), messages.size());
+	assertEqual(static_cast<std::size_t>(2), messages.size());
 	assertEqual(std::string("notifications/progress"), messages[0]->getValue<std::string>("method"));
 	assertEqual(std::string("done"), firstText(messages[1]));
 
 	const std::vector<std::string> texts = pCollector->texts();
-	assertEqual(std::size_t(1), texts.size());
+	assertEqual(static_cast<std::size_t>(1), texts.size());
 	assertTrue(texts[0].find("cannot be written as JSON") != std::string::npos);
 }
 
@@ -2158,7 +2158,7 @@ void ServerTransportTest::testNotificationsOfTheHost()
 	assertEqual(std::string("done"), firstText(answer.message()));
 	{
 		Poco::FastMutex::ScopedLock lock(mutex);
-		assertEqual(std::size_t(2), methods.size());
+		assertEqual(static_cast<std::size_t>(2), methods.size());
 		assertEqual(std::string("notifications/progress"), methods[0]);
 	}
 
@@ -2169,7 +2169,7 @@ void ServerTransportTest::testNotificationsOfTheHost()
 	assertEqual(std::string("application/json"), answer.headers.get("Content-Type"));
 	assertEqual(std::string("done"), firstText(answer.message()));
 	Poco::FastMutex::ScopedLock lock(mutex);
-	assertEqual(std::size_t(4), methods.size());
+	assertEqual(static_cast<std::size_t>(4), methods.size());
 }
 
 
@@ -2242,7 +2242,7 @@ void ServerTransportTest::testSubscriptionKeepAlive()
 
 	// A stream with nothing to tell carries a comment line now and then.
 	assertEqual(std::string("event: message"), listener.line());
-	assertTrue(listener.line().compare(0, 6, "data: ") == 0);
+	assertTrue(listener.line().starts_with("data: "));
 	assertEqual(std::string(":"), listener.line());
 	assertEqual(std::string(":"), listener.line());
 	listener.close();
@@ -2364,14 +2364,14 @@ void ServerTransportTest::testSubscriptionRefused()
 	headers = headersOf("server/discover");
 	headers.set("Accept", "application/json");
 	answer = endpoint.post(request(Id(2), "server/discover"), headers);
-	assertEqual(std::size_t(0), answer.message()->getObject("result")->getObject("capabilities")->getObject("tools")->size());
+	assertEqual(static_cast<std::size_t>(0), answer.message()->getObject("result")->getObject("capabilities")->getObject("tools")->size());
 
 	// A request the server refuses gets its error as a JSON object.
 	answer = endpoint.post(request(Id(3), "subscriptions/listen"), headersOf("subscriptions/listen"));
 	assertEqual(200, answer.status);
 	assertEqual(std::string("application/json"), answer.headers.get("Content-Type"));
 	assertEqual(static_cast<int>(ErrorCode::INVALID_PARAMS), answer.code());
-	assertEqual(std::size_t(0), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(0), server.subscriptionCount());
 
 	// No more subscriptions than the transport allows.
 	Listener listener(endpoint, Id(4), "{}");
@@ -2380,7 +2380,7 @@ void ServerTransportTest::testSubscriptionRefused()
 	answer = endpoint.post(body, headersOf("subscriptions/listen"));
 	assertEqual(503, answer.status);
 	assertEqual(1, answer.message()->getValue<int>("id"));
-	assertEqual(std::size_t(1), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(1), server.subscriptionCount());
 
 	// One that ends makes room for another.
 	listener.close();
@@ -2402,12 +2402,12 @@ void ServerTransportTest::testSubscriptionsSwitchedOff()
 	Endpoint endpoint(server, params);
 	const Answer answer = endpoint.post(request(Id(1), "server/discover"), headersOf("server/discover"));
 	assertEqual(200, answer.status);
-	assertEqual(std::size_t(0), answer.message()->getObject("result")->getObject("capabilities")->getObject("tools")->size());
+	assertEqual(static_cast<std::size_t>(0), answer.message()->getObject("result")->getObject("capabilities")->getObject("tools")->size());
 
 	Listener listener(endpoint, Id(2), "{\"toolsListChanged\":true}");
 	assertEqual(404, static_cast<int>(listener.response().getStatus()));
 	assertEqual(static_cast<int>(ErrorCode::METHOD_NOT_FOUND), parse(listener.line())->getObject("error")->getValue<int>("code"));
-	assertEqual(std::size_t(0), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(0), server.subscriptionCount());
 }
 
 
@@ -2446,7 +2446,7 @@ void ServerTransportTest::testSubscriptionOfFailingHost()
 	// Only the part before the failure is checked for line breaks: with ENABLE_TRACE the
 	// exception text of the host carries a stack trace.
 	const std::vector<std::string> texts = pCollector->texts();
-	assertEqual(std::size_t(1), texts.size());
+	assertEqual(static_cast<std::size_t>(1), texts.size());
 	const std::size_t failure = texts[0].find("the host fails");
 	assertTrue(failure != std::string::npos);
 	assertTrue(texts[0].find("request a\\x0ab") != std::string::npos);
@@ -2543,7 +2543,7 @@ void ServerTransportTest::testSubscriptionOfSlowClient()
 
 	// The log names the subscription that ended.
 	const std::vector<std::string> texts = pCollector->texts();
-	assertEqual(std::size_t(1), texts.size());
+	assertEqual(static_cast<std::size_t>(1), texts.size());
 	assertTrue(texts[0].find("request 1") != std::string::npos);
 
 	// There is room for another subscription, which gets the changes.
@@ -2649,10 +2649,10 @@ void ServerTransportTest::testClientLeavesDuringProgress()
 		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
 		Poco::Net::SocketStream stream(socket);
 		std::string line;
-		while (std::getline(stream, line) && line.compare(0, 6, "data: ") != 0)
+		while (std::getline(stream, line) && !line.starts_with("data: "))
 		{
 		}
-		assertTrue(line.compare(0, 6, "data: ") == 0);
+		assertTrue(line.starts_with("data: "));
 		socket.close();
 	}
 	assertTrue(ended.tryWait(MAX_WAIT_MILLISECONDS));
@@ -2912,7 +2912,7 @@ void ServerTransportTest::testClientRoundTrip()
 	assertEqual(std::string("sunny"), result.content().getObject(0)->getValue<std::string>("text"));
 	try
 	{
-		(void) client.call("logging/setLevel");
+		static_cast<void>(client.call("logging/setLevel"));
 		fail("an unknown method must throw");
 	}
 	catch (const Poco::AI::MCP::MCPException& exc)

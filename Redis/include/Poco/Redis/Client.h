@@ -260,7 +260,7 @@ void Client::execute<void>(const Array& command)
 
 inline void Client::flush()
 {
-	poco_assert(_pOutput);
+	poco_assert(_pOutput != nullptr);
 	_pOutput->flush();
 }
 

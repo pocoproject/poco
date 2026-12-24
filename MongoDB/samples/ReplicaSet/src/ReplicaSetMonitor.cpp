@@ -451,19 +451,19 @@ int main(int argc, char** argv)
 
 	// Parse environment variables
 	const char* envUri = std::getenv("MONGODB_URI");
-	if (envUri)
+	if (envUri != nullptr)
 	{
 		config.uri = envUri;
 	}
 
 	const char* envSet = std::getenv("MONGODB_REPLICA_SET");
-	if (envSet)
+	if (envSet != nullptr)
 	{
 		config.setName = envSet;
 	}
 
 	const char* envHosts = std::getenv("MONGODB_HOSTS");
-	if (envHosts)
+	if (envHosts != nullptr)
 	{
 		config.seeds = parseHosts(envHosts);
 	}

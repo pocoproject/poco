@@ -554,10 +554,10 @@ private:
 
 		T* pVal = AnyCast<T>(&_values[pos]);
 		if (Utility::isError(SQLBindCol(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			valueType,
-			(SQLPOINTER) pVal,
-			(SQLINTEGER) dataSize,
+			static_cast<SQLPOINTER>(pVal),
+			static_cast<SQLINTEGER>(dataSize),
 			&_lengths[pos])))
 		{
 			throw StatementException(_rStmt, "ODBC::Preparator::prepareFixedSize():SQLBindCol()");
@@ -583,10 +583,10 @@ private:
 		cache.resize(length);
 
 		if (Utility::isError(SQLBindCol(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			valueType,
-			(SQLPOINTER) &cache[0],
-			(SQLINTEGER) dataSize,
+			static_cast<SQLPOINTER>(&cache[0]),
+			static_cast<SQLINTEGER>(dataSize),
 			&_lenLengths[pos][0])))
 		{
 			throw StatementException(_rStmt, "ODBC::Preparator::prepareFixedSize():SQLBindCol()");
@@ -605,14 +605,14 @@ private:
 		std::memset(pCache, 0, size * sizeof(T));
 
 		_values[pos] = Any(pCache);
-		_lengths[pos] = (SQLLEN) size;
+		_lengths[pos] = static_cast<SQLLEN>(size);
 		_bufferSizes[pos] = size * sizeof(T);
 		_varLengthArrays.insert(IndexMap::value_type(pos, dt));
 
 		if (Utility::isError(SQLBindCol(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			valueType,
-			(SQLPOINTER) pCache,
+			static_cast<SQLPOINTER>(pCache),
 			static_cast<SQLLEN>(_bufferSizes[pos]),
 			&_lengths[pos])))
 		{
@@ -637,7 +637,7 @@ private:
 			throw InvalidArgumentException("ODBC::Preparator::prepareCharArray(): bulk buffer too large");
 
 		freeCachedArray(pos);
-		T* pArray = (T*) std::calloc(length * size, sizeof(T));
+		T* pArray = static_cast<T*>(std::calloc(length * size, sizeof(T)));
 		if (pArray == nullptr && length * size != 0)
 			throw OutOfMemoryException("ODBC::Preparator::prepareCharArray()");
 
@@ -648,9 +648,9 @@ private:
 		_varLengthArrays.insert(IndexMap::value_type(pos, DT));
 
 		if (Utility::isError(SQLBindCol(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			valueType,
-			(SQLPOINTER) pArray,
+			static_cast<SQLPOINTER>(pArray),
 			static_cast<SQLLEN>(_bufferSizes[pos]),
 			&_lenLengths[pos][0])))
 		{
@@ -668,7 +668,7 @@ private:
 	void deleteCachedArray(std::size_t pos) const
 	{
 		T** p = Poco::AnyCast<T*>(&_values[pos]);
-		if (p) delete [] *p;
+		if (p != nullptr) delete [] *p;
 	}
 
 	void freeCachedArray(std::size_t pos) const
@@ -697,28 +697,28 @@ private:
 			case DT_CHAR_ARRAY:
 			{
 				char** p = AnyCast<char*>(&_values[pos]);
-				if (p) std::free(*p);
+				if (p != nullptr) std::free(*p);
 				break;
 			}
 
 			case DT_WCHAR_ARRAY:
 			{
 				UTF16String::value_type** p = AnyCast<UTF16String::value_type*>(&_values[pos]);
-				if (p) std::free(*p);
+				if (p != nullptr) std::free(*p);
 				break;
 			}
 
 			case DT_UCHAR_ARRAY:
 			{
 				unsigned char** p = AnyCast<unsigned char*>(&_values[pos]);
-				if (p) std::free(*p);
+				if (p != nullptr) std::free(*p);
 				break;
 			}
 
 			case DT_BOOL_ARRAY:
 			{
 				bool** p = AnyCast<bool*>(&_values[pos]);
-				if (p) std::free(*p);
+				if (p != nullptr) std::free(*p);
 				break;
 			}
 

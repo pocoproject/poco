@@ -82,7 +82,7 @@ namespace
 		{
 			std::string tmp;
 			Poco::StreamCopier::copyToString(stream, tmp);
-			if (_pMsg)
+			if (_pMsg != nullptr)
 			{
 				MailMessage::ContentTransferEncoding cte = MailMessage::ENCODING_7BIT;
 				if (header.has(MailMessage::HEADER_CONTENT_TRANSFER_ENCODING))
@@ -868,7 +868,7 @@ std::string MailMessage::encodeWord(const std::string& text, const std::string& 
 
 PartSource* MailMessage::createPartStore(const std::string& content, const std::string& mediaType, const std::string& filename)
 {
-	if (!_pStoreFactory) return new StringPartSource(content, mediaType, filename);
+	if (_pStoreFactory == nullptr) return new StringPartSource(content, mediaType, filename);
 	else return _pStoreFactory->createPartStore(content, mediaType, filename);
 }
 

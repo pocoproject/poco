@@ -46,7 +46,7 @@ namespace
 		event.content = text;
 		event.retryAfter = retryAfter;
 		event.requestId = requestId;
-		if (onEvent) onEvent(event);
+		if (onEvent != nullptr) onEvent(event);
 	}
 
 
@@ -318,7 +318,7 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 	request.tools = _toolRegistry.tools();
 	Poco::AI::MCP::RequestContext context(_context);
 	// The run's Cancellation, and what the given context asks.
-	context.cancelled = [&cancellation, given = _context.cancelled]() { return cancellation.cancelled() || (given && given()); };
+	context.cancelled = [&cancellation, given = _context.cancelled]() { return cancellation.cancelled() || (given != nullptr && given()); };
 
 	AgentEvent done;
 	done.type = AgentEvent::Type::DONE;
@@ -331,7 +331,7 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 		{
 			done.stopReason = StopReason::CANCELLED;
 		}
-		if (onEvent) onEvent(done);
+		if (onEvent != nullptr) onEvent(done);
 	};
 
 	// What the callback throws during a model call is kept, not passed to
@@ -347,7 +347,7 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 			{
 				AgentEvent event;
 				event.content = contentEvent.text;
-				if (onEvent) onEvent(event);
+				if (onEvent != nullptr) onEvent(event);
 			}
 			else if (contentEvent.type == ContentEvent::Type::FAILURE)
 			{
@@ -443,7 +443,7 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 					callEvent.type = AgentEvent::Type::TOOL_CALL;
 					callEvent.toolName = call.name;
 					callEvent.toolInput = serializeJSON(call.input);
-					if (onEvent) onEvent(callEvent);
+					if (onEvent != nullptr) onEvent(callEvent);
 
 					Poco::AI::MCP::ToolResult toolResult;
 					const Poco::AI::MCP::Tool* pTool = findTool(request.tools, call.name);
@@ -466,7 +466,7 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 					else
 					{
 						bool approved = true;
-						if (_approver)
+						if (_approver != nullptr)
 						{
 							try
 							{
@@ -507,7 +507,7 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 					resultEvent.toolName = call.name;
 					resultEvent.content = toolResultText(toolResult);
 					resultEvent.toolError = toolResult.isError();
-					if (onEvent) onEvent(resultEvent);
+					if (onEvent != nullptr) onEvent(resultEvent);
 				}
 			}
 			catch (...)

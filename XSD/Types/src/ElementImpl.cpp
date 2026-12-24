@@ -67,14 +67,14 @@ ElementImpl::ElementImpl(
 
 ElementImpl::~ElementImpl()
 {
-	if (_pType)
+	if (_pType != nullptr)
 		_pType->release();
 }
 
 
 void ElementImpl::setType(Type::Ptr pType)
 {
-	poco_assert (!_pType);
+	poco_assert (_pType == nullptr);
 
 	_pType = pType.get();
 	_pType->duplicate();
@@ -89,7 +89,7 @@ void ElementImpl::accept(Visitor& v) const
 
 void ElementImpl::fixup()
 {
-	if (_pType)
+	if (_pType != nullptr)
 	{
 		const_cast<Type*>(_pType)->fixup();
 	}

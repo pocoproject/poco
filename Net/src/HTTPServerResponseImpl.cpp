@@ -71,9 +71,9 @@ void HTTPServerResponseImpl::sendContinue()
 
 std::ostream& HTTPServerResponseImpl::send()
 {
-	poco_assert (!_pStream);
+	poco_assert (_pStream == nullptr);
 
-	if ((_pRequest && _pRequest->getMethod() == HTTPRequest::HTTP_HEAD) ||
+	if ((_pRequest != nullptr && _pRequest->getMethod() == HTTPRequest::HTTP_HEAD) ||
 		getStatus() < 200 ||
 		getStatus() == HTTPResponse::HTTP_NO_CONTENT ||
 		getStatus() == HTTPResponse::HTTP_NOT_MODIFIED)
@@ -113,7 +113,7 @@ std::ostream& HTTPServerResponseImpl::send()
 
 void HTTPServerResponseImpl::sendFile(const std::string& path, const std::string& mediaType)
 {
-	poco_assert (!_pStream);
+	poco_assert (_pStream == nullptr);
 
 	File f(path);
 	Timestamp dateTime    = f.getLastModified();
@@ -153,7 +153,7 @@ void HTTPServerResponseImpl::sendFile(const std::string& path, const std::string
 
 void HTTPServerResponseImpl::sendBuffer(const void* pBuffer, std::size_t length)
 {
-	poco_assert (!_pStream);
+	poco_assert (_pStream == nullptr);
 
 	setContentLength(static_cast<int>(length));
 	setChunkedTransferEncoding(false);
@@ -161,7 +161,7 @@ void HTTPServerResponseImpl::sendBuffer(const void* pBuffer, std::size_t length)
 	std::unique_ptr<std::ostream> pStream = std::make_unique<HTTPHeaderOutputStream>(_session);
 	write(*pStream);
 	_pStream = pStream.release();
-	if (_pRequest && _pRequest->getMethod() != HTTPRequest::HTTP_HEAD)
+	if (_pRequest != nullptr && _pRequest->getMethod() != HTTPRequest::HTTP_HEAD)
 	{
 		_pStream->write(static_cast<const char*>(pBuffer), static_cast<std::streamsize>(length));
 	}
@@ -170,7 +170,7 @@ void HTTPServerResponseImpl::sendBuffer(const void* pBuffer, std::size_t length)
 
 void HTTPServerResponseImpl::redirect(const std::string& uri, HTTPStatus status)
 {
-	poco_assert (!_pStream);
+	poco_assert (_pStream == nullptr);
 
 	setContentLength(0);
 	setChunkedTransferEncoding(false);
@@ -186,7 +186,7 @@ void HTTPServerResponseImpl::redirect(const std::string& uri, HTTPStatus status)
 
 void HTTPServerResponseImpl::requireAuthentication(const std::string& realm)
 {
-	poco_assert (!_pStream);
+	poco_assert (_pStream == nullptr);
 
 	setStatusAndReason(HTTPResponse::HTTP_UNAUTHORIZED);
 	std::string auth("Basic realm=");

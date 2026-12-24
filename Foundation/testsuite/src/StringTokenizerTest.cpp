@@ -376,14 +376,14 @@ void StringTokenizerTest::testFind()
 
 	try
 	{
-		(void) st.find("4");
+		static_cast<void>(st.find("4"));
 		fail ("must fail");
 	}
 	catch (NotFoundException&) { }
 
 	try
 	{
-		(void) st[8];
+		static_cast<void>(st[8]);
 		fail ("must fail");
 	}
 	catch (RangeException&) { }

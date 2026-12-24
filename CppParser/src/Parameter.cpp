@@ -90,12 +90,12 @@ Parameter::Parameter(const std::string& decl, Function* /*pFunction*/):
 		--rightCut;
 	}
 	_type = Poco::trim(_type.substr(0, rightCut));
-	if (_type.find("const ") == 0)
+	if (_type.starts_with("const "))
 	{
 		_isConst = true;
 		_type = _type.substr(6);
 	}
-	if (_type.find("const\t") == 0)
+	if (_type.starts_with("const\t"))
 	{
 		_type = _type.substr(6);
 		_isConst = true;
@@ -139,7 +139,7 @@ bool Parameter::vectorType(const std::string& type, NameSpace* pNS)
 	if (!ret)
 	{
 		Symbol* pSym = pNS->lookup(type);
-		if (pSym)
+		if (pSym != nullptr)
 		{
 			if (pSym->kind() == Symbol::SYM_TYPEDEF)
 			{

@@ -80,7 +80,7 @@ protected:
 	template <typename T>
 	static Poco::AutoPtr<T> withContext(Poco::AutoPtr<T> pObj, Context::Ptr pContext)
 	{
-		if (pObj && pObj->isValid())
+		if (pObj != nullptr && pObj->isValid())
 		{
 			pObj->attach(pContext);
 			return pObj;

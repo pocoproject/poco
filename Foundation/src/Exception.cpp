@@ -87,7 +87,7 @@ Exception::Exception(const Exception& exc):
 	_msg(exc._msg),
 	_code(exc._code)
 {
-	_pNested = exc._pNested ? exc._pNested->clone() : nullptr;
+	_pNested = exc._pNested != nullptr ? exc._pNested->clone() : nullptr;
 }
 
 
@@ -101,7 +101,7 @@ Exception& Exception::operator = (const Exception& exc)
 {
 	if (&exc != this)
 	{
-		Exception* newPNested = exc._pNested ? exc._pNested->clone() : nullptr;
+		Exception* newPNested = exc._pNested != nullptr ? exc._pNested->clone() : nullptr;
 		delete _pNested;
 		_msg     = exc._msg;
 		_pNested = newPNested;

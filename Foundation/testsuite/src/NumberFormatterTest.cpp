@@ -40,45 +40,47 @@ void NumberFormatterTest::testFormat()
 	assertTrue (NumberFormatter::format(-123) == "-123");
 	assertTrue (NumberFormatter::format(-123, 5) == " -123");
 
-	assertTrue (NumberFormatter::format((unsigned) 123) == "123");
-	assertTrue (NumberFormatter::format((unsigned) 123, 5) == "  123");
-	assertTrue (NumberFormatter::format0((unsigned) 123, 5) == "00123");
+	assertTrue (NumberFormatter::format(static_cast<unsigned>(123)) == "123");
+	assertTrue (NumberFormatter::format(static_cast<unsigned>(123), 5) == "  123");
+	assertTrue (NumberFormatter::format0(static_cast<unsigned>(123), 5) == "00123");
 
-	assertTrue (NumberFormatter::format((long) 123) == "123");
-	assertTrue (NumberFormatter::format((long) -123) == "-123");
-	assertTrue (NumberFormatter::format((long) -123, 5) == " -123");
+	assertTrue (NumberFormatter::format(static_cast<long>(123)) == "123");
+	assertTrue (NumberFormatter::format(static_cast<long>(-123)) == "-123");
+	assertTrue (NumberFormatter::format(static_cast<long>(-123), 5) == " -123");
 
-	assertTrue (NumberFormatter::format((unsigned long) 123) == "123");
-	assertTrue (NumberFormatter::format((unsigned long) 123, 5) == "  123");
+	assertTrue (NumberFormatter::format(static_cast<unsigned long>(123)) == "123");
+	assertTrue (NumberFormatter::format(static_cast<unsigned long>(123), 5) == "  123");
 
 	assertTrue (NumberFormatter::format(123) == "123");
 	assertTrue (NumberFormatter::format(-123) == "-123");
 	assertTrue (NumberFormatter::format(-123, 5) == " -123");
 
 #if defined(POCO_HAVE_INT64)
-	assertTrue (NumberFormatter::format((Int64) 123) == "123");
-	assertTrue (NumberFormatter::format((Int64) -123) == "-123");
-	assertTrue (NumberFormatter::format((Int64) -123, 5) == " -123");
+	assertTrue (NumberFormatter::format(static_cast<Int64>(123)) == "123");
+	assertTrue (NumberFormatter::format(static_cast<Int64>(-123)) == "-123");
+	assertTrue (NumberFormatter::format(static_cast<Int64>(-123), 5) == " -123");
 
-	assertTrue (NumberFormatter::format((UInt64) 123) == "123");
-	assertTrue (NumberFormatter::format((UInt64) 123, 5) == "  123");
+	assertTrue (NumberFormatter::format(static_cast<UInt64>(123)) == "123");
+	assertTrue (NumberFormatter::format(static_cast<UInt64>(123), 5) == "  123");
 #if defined(POCO_LONG_IS_64_BIT)
-	assertTrue (NumberFormatter::format((long long) 123) == "123");
-	assertTrue (NumberFormatter::format((long long) -123) == "-123");
-	assertTrue (NumberFormatter::format((long long) -123, 5) == " -123");
+	assertTrue (NumberFormatter::format(static_cast<long long>(123)) == "123");
+	assertTrue (NumberFormatter::format(static_cast<long long>(-123)) == "-123");
+	assertTrue (NumberFormatter::format(static_cast<long long>(-123), 5) == " -123");
 
-	assertTrue (NumberFormatter::format((unsigned long long) 123) == "123");
-	assertTrue (NumberFormatter::format((unsigned long long) 123, 5) == "  123");
+	assertTrue (NumberFormatter::format(static_cast<unsigned long long>(123)) == "123");
+	assertTrue (NumberFormatter::format(static_cast<unsigned long long>(123), 5) == "  123");
 #endif
 #endif
 
 	if (sizeof(void*) == 4)
 	{
-		assertTrue (NumberFormatter::format((void*) 0x12345678) == "12345678");
+		assertTrue (NumberFormatter::format(reinterpret_cast<void*>(static_cast<std::uintptr_t>(0x12345678))) ==
+			"12345678");
 	}
 	else
 	{
-		assertTrue (NumberFormatter::format((void*) 0x12345678) == "0000000012345678");
+		assertTrue (NumberFormatter::format(reinterpret_cast<void*>(static_cast<std::uintptr_t>(0x12345678))) ==
+			"0000000012345678");
 	}
 }
 
@@ -87,18 +89,18 @@ void NumberFormatterTest::testFormat0()
 {
 	assertTrue (NumberFormatter::format0(123, 5) == "00123");
 	assertTrue (NumberFormatter::format0(-123, 5) == "-0123");
-	assertTrue (NumberFormatter::format0((long) 123, 5) == "00123");
-	assertTrue (NumberFormatter::format0((long) -123, 5) == "-0123");
-	assertTrue (NumberFormatter::format0((unsigned long) 123, 5) == "00123");
+	assertTrue (NumberFormatter::format0(static_cast<long>(123), 5) == "00123");
+	assertTrue (NumberFormatter::format0(static_cast<long>(-123), 5) == "-0123");
+	assertTrue (NumberFormatter::format0(static_cast<unsigned long>(123), 5) == "00123");
 
 #if defined(POCO_HAVE_INT64)
-	assertTrue (NumberFormatter::format0((Int64) 123, 5) == "00123");
-	assertTrue (NumberFormatter::format0((Int64) -123, 5) == "-0123");
-	assertTrue (NumberFormatter::format0((UInt64) 123, 5) == "00123");
+	assertTrue (NumberFormatter::format0(static_cast<Int64>(123), 5) == "00123");
+	assertTrue (NumberFormatter::format0(static_cast<Int64>(-123), 5) == "-0123");
+	assertTrue (NumberFormatter::format0(static_cast<UInt64>(123), 5) == "00123");
 #if defined(POCO_LONG_IS_64_BIT)
-	assertTrue (NumberFormatter::format0((long long) 123, 5) == "00123");
-	assertTrue (NumberFormatter::format0((long long) -123, 5) == "-0123");
-	assertTrue (NumberFormatter::format0((unsigned long long) 123, 5) == "00123");
+	assertTrue (NumberFormatter::format0(static_cast<long long>(123), 5) == "00123");
+	assertTrue (NumberFormatter::format0(static_cast<long long>(-123), 5) == "-0123");
+	assertTrue (NumberFormatter::format0(static_cast<unsigned long long>(123), 5) == "00123");
 #endif
 #endif
 }
@@ -126,54 +128,54 @@ void NumberFormatterTest::testFormatHex()
 	assertTrue (NumberFormatter::formatHex(0xab, 4) == "00AB");
 	assertTrue (NumberFormatter::formatHex(0xab, 4, Opt::HEX_LOWERCASE) == "00ab");
 
-	assertTrue (NumberFormatter::formatHex((unsigned) 0x12) == "12");
-	assertTrue (NumberFormatter::formatHex((unsigned) 0xab) == "AB");
-	assertTrue (NumberFormatter::formatHex((unsigned) 0xab, Opt::HEX_LOWERCASE) == "ab");
-	assertTrue (NumberFormatter::formatHex((unsigned) 0x12, 4) == "0012");
-	assertTrue (NumberFormatter::formatHex((unsigned) 0xab, 4) == "00AB");
-	assertTrue (NumberFormatter::formatHex((unsigned) 0xab, 4, Opt::HEX_LOWERCASE) == "00ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned>(0x12)) == "12");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned>(0xab)) == "AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned>(0xab), Opt::HEX_LOWERCASE) == "ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned>(0x12), 4) == "0012");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned>(0xab), 4) == "00AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned>(0xab), 4, Opt::HEX_LOWERCASE) == "00ab");
 
-	assertTrue (NumberFormatter::formatHex((long) 0x12) == "12");
-	assertTrue (NumberFormatter::formatHex((long) 0xab) == "AB");
-	assertTrue (NumberFormatter::formatHex((long) 0xab, Opt::HEX_LOWERCASE) == "ab");
-	assertTrue (NumberFormatter::formatHex((long) 0x12, 4) == "0012");
-	assertTrue (NumberFormatter::formatHex((long) 0xab, 4) == "00AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<long>(0x12)) == "12");
+	assertTrue (NumberFormatter::formatHex(static_cast<long>(0xab)) == "AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<long>(0xab), Opt::HEX_LOWERCASE) == "ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<long>(0x12), 4) == "0012");
+	assertTrue (NumberFormatter::formatHex(static_cast<long>(0xab), 4) == "00AB");
 
-	assertTrue (NumberFormatter::formatHex((unsigned long) 0x12) == "12");
-	assertTrue (NumberFormatter::formatHex((unsigned long) 0xab) == "AB");
-	assertTrue (NumberFormatter::formatHex((unsigned long) 0xab, Opt::HEX_LOWERCASE) == "ab");
-	assertTrue (NumberFormatter::formatHex((unsigned long) 0x12, 4) == "0012");
-	assertTrue (NumberFormatter::formatHex((unsigned long) 0xab, 4) == "00AB");
-	assertTrue (NumberFormatter::formatHex((unsigned long) 0xab, 4, Opt::HEX_LOWERCASE) == "00ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long>(0x12)) == "12");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long>(0xab)) == "AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long>(0xab), Opt::HEX_LOWERCASE) == "ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long>(0x12), 4) == "0012");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long>(0xab), 4) == "00AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long>(0xab), 4, Opt::HEX_LOWERCASE) == "00ab");
 
 #if defined(POCO_HAVE_INT64)
-	assertTrue (NumberFormatter::formatHex((Int64) 0x12) == "12");
-	assertTrue (NumberFormatter::formatHex((Int64) 0xab) == "AB");
-	assertTrue (NumberFormatter::formatHex((Int64) 0xab, Opt::HEX_LOWERCASE) == "ab");
-	assertTrue (NumberFormatter::formatHex((Int64) 0x12, 4) == "0012");
-	assertTrue (NumberFormatter::formatHex((Int64) 0xab, 4) == "00AB");
-	assertTrue (NumberFormatter::formatHex((Int64) 0xab, 4, Opt::HEX_LOWERCASE) == "00ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<Int64>(0x12)) == "12");
+	assertTrue (NumberFormatter::formatHex(static_cast<Int64>(0xab)) == "AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<Int64>(0xab), Opt::HEX_LOWERCASE) == "ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<Int64>(0x12), 4) == "0012");
+	assertTrue (NumberFormatter::formatHex(static_cast<Int64>(0xab), 4) == "00AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<Int64>(0xab), 4, Opt::HEX_LOWERCASE) == "00ab");
 
-	assertTrue (NumberFormatter::formatHex((UInt64) 0x12) == "12");
-	assertTrue (NumberFormatter::formatHex((UInt64) 0xab) == "AB");
-	assertTrue (NumberFormatter::formatHex((UInt64) 0xab, Opt::HEX_LOWERCASE) == "ab");
-	assertTrue (NumberFormatter::formatHex((UInt64) 0x12, 4) == "0012");
-	assertTrue (NumberFormatter::formatHex((UInt64) 0xab, 4) == "00AB");
-	assertTrue (NumberFormatter::formatHex((UInt64) 0xab, 4, Opt::HEX_LOWERCASE) == "00ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<UInt64>(0x12)) == "12");
+	assertTrue (NumberFormatter::formatHex(static_cast<UInt64>(0xab)) == "AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<UInt64>(0xab), Opt::HEX_LOWERCASE) == "ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<UInt64>(0x12), 4) == "0012");
+	assertTrue (NumberFormatter::formatHex(static_cast<UInt64>(0xab), 4) == "00AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<UInt64>(0xab), 4, Opt::HEX_LOWERCASE) == "00ab");
 #if defined(POCO_LONG_IS_64_BIT)
-	assertTrue (NumberFormatter::formatHex((long long) 0x12) == "12");
-	assertTrue (NumberFormatter::formatHex((long long) 0xab) == "AB");
-	assertTrue (NumberFormatter::formatHex((long long) 0xab, Opt::HEX_LOWERCASE) == "ab");
-	assertTrue (NumberFormatter::formatHex((long long) 0x12, 4) == "0012");
-	assertTrue (NumberFormatter::formatHex((long long) 0xab, 4) == "00AB");
-	assertTrue (NumberFormatter::formatHex((long long) 0xab, 4, Opt::HEX_LOWERCASE) == "00ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<long long>(0x12)) == "12");
+	assertTrue (NumberFormatter::formatHex(static_cast<long long>(0xab)) == "AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<long long>(0xab), Opt::HEX_LOWERCASE) == "ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<long long>(0x12), 4) == "0012");
+	assertTrue (NumberFormatter::formatHex(static_cast<long long>(0xab), 4) == "00AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<long long>(0xab), 4, Opt::HEX_LOWERCASE) == "00ab");
 
-	assertTrue (NumberFormatter::formatHex((unsigned long long) 0x12) == "12");
-	assertTrue (NumberFormatter::formatHex((unsigned long long) 0xab) == "AB");
-	assertTrue (NumberFormatter::formatHex((unsigned long long) 0xab, Opt::HEX_LOWERCASE) == "ab");
-	assertTrue (NumberFormatter::formatHex((unsigned long long) 0x12, 4) == "0012");
-	assertTrue (NumberFormatter::formatHex((unsigned long long) 0xab, 4) == "00AB");
-	assertTrue (NumberFormatter::formatHex((unsigned long long) 0xab, 4, Opt::HEX_LOWERCASE) == "00ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long long>(0x12)) == "12");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long long>(0xab)) == "AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long long>(0xab), Opt::HEX_LOWERCASE) == "ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long long>(0x12), 4) == "0012");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long long>(0xab), 4) == "00AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long long>(0xab), 4, Opt::HEX_LOWERCASE) == "00ab");
 #endif
 #endif
 
@@ -193,76 +195,93 @@ void NumberFormatterTest::testFormatHex()
 	assertTrue (NumberFormatter::formatHex(0xab, 6, Opt::HEX_PREFIX) == "0x00AB");
 	assertTrue (NumberFormatter::formatHex(0xab, 6, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0x00ab");
 
-	assertTrue (NumberFormatter::formatHex((unsigned) 0x12, Opt::HEX_PREFIX) == "0x12");
-	assertTrue (NumberFormatter::formatHex((unsigned) 0xab, Opt::HEX_PREFIX) == "0xAB");
-	assertTrue (NumberFormatter::formatHex((unsigned) 0xab, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
-	assertTrue (NumberFormatter::formatHex((unsigned) 0x12, 4, Opt::HEX_PREFIX) == "0x12");
-	assertTrue (NumberFormatter::formatHex((unsigned) 0xab, 4, Opt::HEX_PREFIX) == "0xAB");
-	assertTrue (NumberFormatter::formatHex((unsigned) 0xab, 4, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
-	assertTrue (NumberFormatter::formatHex((unsigned) 0x12, 6, Opt::HEX_PREFIX) == "0x0012");
-	assertTrue (NumberFormatter::formatHex((unsigned) 0xab, 6, Opt::HEX_PREFIX) == "0x00AB");
-	assertTrue (NumberFormatter::formatHex((unsigned) 0xab, 6, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0x00ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned>(0x12), Opt::HEX_PREFIX) == "0x12");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned>(0xab), Opt::HEX_PREFIX) == "0xAB");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned>(0xab),
+		Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned>(0x12), 4, Opt::HEX_PREFIX) == "0x12");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned>(0xab), 4, Opt::HEX_PREFIX) == "0xAB");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned>(0xab), 4,
+		Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned>(0x12), 6, Opt::HEX_PREFIX) == "0x0012");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned>(0xab), 6, Opt::HEX_PREFIX) == "0x00AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned>(0xab), 6,
+		Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0x00ab");
 
-	assertTrue (NumberFormatter::formatHex((long) 0x12, Opt::HEX_PREFIX) == "0x12");
-	assertTrue (NumberFormatter::formatHex((long) 0xab, Opt::HEX_PREFIX) == "0xAB");
-	assertTrue (NumberFormatter::formatHex((long) 0xab, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
-	assertTrue (NumberFormatter::formatHex((long) 0x12, 4, Opt::HEX_PREFIX) == "0x12");
-	assertTrue (NumberFormatter::formatHex((long) 0xab, 4, Opt::HEX_PREFIX) == "0xAB");
-	assertTrue (NumberFormatter::formatHex((long) 0xab, 4, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
-	assertTrue (NumberFormatter::formatHex((long) 0x12, 6, Opt::HEX_PREFIX) == "0x0012");
-	assertTrue (NumberFormatter::formatHex((long) 0xab, 6, Opt::HEX_PREFIX) == "0x00AB");
-	assertTrue (NumberFormatter::formatHex((long) 0xab, 6, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0x00ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<long>(0x12), Opt::HEX_PREFIX) == "0x12");
+	assertTrue (NumberFormatter::formatHex(static_cast<long>(0xab), Opt::HEX_PREFIX) == "0xAB");
+	assertTrue (NumberFormatter::formatHex(static_cast<long>(0xab), Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
+	assertTrue (NumberFormatter::formatHex(static_cast<long>(0x12), 4, Opt::HEX_PREFIX) == "0x12");
+	assertTrue (NumberFormatter::formatHex(static_cast<long>(0xab), 4, Opt::HEX_PREFIX) == "0xAB");
+	assertTrue (NumberFormatter::formatHex(static_cast<long>(0xab), 4, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
+	assertTrue (NumberFormatter::formatHex(static_cast<long>(0x12), 6, Opt::HEX_PREFIX) == "0x0012");
+	assertTrue (NumberFormatter::formatHex(static_cast<long>(0xab), 6, Opt::HEX_PREFIX) == "0x00AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<long>(0xab), 6,
+		Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0x00ab");
 
-	assertTrue (NumberFormatter::formatHex((unsigned long) 0x12, Opt::HEX_PREFIX) == "0x12");
-	assertTrue (NumberFormatter::formatHex((unsigned long) 0xab, Opt::HEX_PREFIX) == "0xAB");
-	assertTrue (NumberFormatter::formatHex((unsigned long) 0xab, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
-	assertTrue (NumberFormatter::formatHex((unsigned long) 0x12, 4, Opt::HEX_PREFIX) == "0x12");
-	assertTrue (NumberFormatter::formatHex((unsigned long) 0xab, 4, Opt::HEX_PREFIX) == "0xAB");
-	assertTrue (NumberFormatter::formatHex((unsigned long) 0xab, 4, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
-	assertTrue (NumberFormatter::formatHex((unsigned long) 0x12, 6, Opt::HEX_PREFIX) == "0x0012");
-	assertTrue (NumberFormatter::formatHex((unsigned long) 0xab, 6, Opt::HEX_PREFIX) == "0x00AB");
-	assertTrue (NumberFormatter::formatHex((unsigned long) 0xab, 6, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0x00ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long>(0x12), Opt::HEX_PREFIX) == "0x12");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long>(0xab), Opt::HEX_PREFIX) == "0xAB");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long>(0xab),
+		Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long>(0x12), 4, Opt::HEX_PREFIX) == "0x12");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long>(0xab), 4, Opt::HEX_PREFIX) == "0xAB");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long>(0xab), 4,
+		Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long>(0x12), 6, Opt::HEX_PREFIX) == "0x0012");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long>(0xab), 6, Opt::HEX_PREFIX) == "0x00AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long>(0xab), 6,
+		Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0x00ab");
 
 #if defined(POCO_HAVE_INT64)
-	assertTrue (NumberFormatter::formatHex((Int64) 0x12, Opt::HEX_PREFIX) == "0x12");
-	assertTrue (NumberFormatter::formatHex((Int64) 0xab, Opt::HEX_PREFIX) == "0xAB");
-	assertTrue (NumberFormatter::formatHex((Int64) 0xab, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
-	assertTrue (NumberFormatter::formatHex((Int64) 0x12, 4, Opt::HEX_PREFIX) == "0x12");
-	assertTrue (NumberFormatter::formatHex((Int64) 0xab, 4, Opt::HEX_PREFIX) == "0xAB");
-	assertTrue (NumberFormatter::formatHex((Int64) 0xab, 4, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
-	assertTrue (NumberFormatter::formatHex((Int64) 0x12, 6, Opt::HEX_PREFIX) == "0x0012");
-	assertTrue (NumberFormatter::formatHex((Int64) 0xab, 6, Opt::HEX_PREFIX) == "0x00AB");
-	assertTrue (NumberFormatter::formatHex((Int64) 0xab, 6, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0x00ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<Int64>(0x12), Opt::HEX_PREFIX) == "0x12");
+	assertTrue (NumberFormatter::formatHex(static_cast<Int64>(0xab), Opt::HEX_PREFIX) == "0xAB");
+	assertTrue (NumberFormatter::formatHex(static_cast<Int64>(0xab), Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
+	assertTrue (NumberFormatter::formatHex(static_cast<Int64>(0x12), 4, Opt::HEX_PREFIX) == "0x12");
+	assertTrue (NumberFormatter::formatHex(static_cast<Int64>(0xab), 4, Opt::HEX_PREFIX) == "0xAB");
+	assertTrue (NumberFormatter::formatHex(static_cast<Int64>(0xab), 4,
+		Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
+	assertTrue (NumberFormatter::formatHex(static_cast<Int64>(0x12), 6, Opt::HEX_PREFIX) == "0x0012");
+	assertTrue (NumberFormatter::formatHex(static_cast<Int64>(0xab), 6, Opt::HEX_PREFIX) == "0x00AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<Int64>(0xab), 6,
+		Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0x00ab");
 
-	assertTrue (NumberFormatter::formatHex((UInt64) 0x12, Opt::HEX_PREFIX) == "0x12");
-	assertTrue (NumberFormatter::formatHex((UInt64) 0xab, Opt::HEX_PREFIX) == "0xAB");
-	assertTrue (NumberFormatter::formatHex((UInt64) 0xab, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
-	assertTrue (NumberFormatter::formatHex((UInt64) 0x12, 4, Opt::HEX_PREFIX) == "0x12");
-	assertTrue (NumberFormatter::formatHex((UInt64) 0xab, 4, Opt::HEX_PREFIX) == "0xAB");
-	assertTrue (NumberFormatter::formatHex((UInt64) 0xab, 4, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
-	assertTrue (NumberFormatter::formatHex((UInt64) 0x12, 6, Opt::HEX_PREFIX) == "0x0012");
-	assertTrue (NumberFormatter::formatHex((UInt64) 0xab, 6, Opt::HEX_PREFIX) == "0x00AB");
-	assertTrue (NumberFormatter::formatHex((UInt64) 0xab, 6, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0x00ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<UInt64>(0x12), Opt::HEX_PREFIX) == "0x12");
+	assertTrue (NumberFormatter::formatHex(static_cast<UInt64>(0xab), Opt::HEX_PREFIX) == "0xAB");
+	assertTrue (NumberFormatter::formatHex(static_cast<UInt64>(0xab), Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
+	assertTrue (NumberFormatter::formatHex(static_cast<UInt64>(0x12), 4, Opt::HEX_PREFIX) == "0x12");
+	assertTrue (NumberFormatter::formatHex(static_cast<UInt64>(0xab), 4, Opt::HEX_PREFIX) == "0xAB");
+	assertTrue (NumberFormatter::formatHex(static_cast<UInt64>(0xab), 4,
+		Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
+	assertTrue (NumberFormatter::formatHex(static_cast<UInt64>(0x12), 6, Opt::HEX_PREFIX) == "0x0012");
+	assertTrue (NumberFormatter::formatHex(static_cast<UInt64>(0xab), 6, Opt::HEX_PREFIX) == "0x00AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<UInt64>(0xab), 6,
+		Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0x00ab");
 #if defined(POCO_LONG_IS_64_BIT)
-	assertTrue (NumberFormatter::formatHex((long long) 0x12, Opt::HEX_PREFIX) == "0x12");
-	assertTrue (NumberFormatter::formatHex((long long) 0xab, Opt::HEX_PREFIX) == "0xAB");
-	assertTrue (NumberFormatter::formatHex((long long) 0xab, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
-	assertTrue (NumberFormatter::formatHex((long long) 0x12, 4, Opt::HEX_PREFIX) == "0x12");
-	assertTrue (NumberFormatter::formatHex((long long) 0xab, 4, Opt::HEX_PREFIX) == "0xAB");
-	assertTrue (NumberFormatter::formatHex((long long) 0xab, 4, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
-	assertTrue (NumberFormatter::formatHex((long long) 0x12, 6, Opt::HEX_PREFIX) == "0x0012");
-	assertTrue (NumberFormatter::formatHex((long long) 0xab, 6, Opt::HEX_PREFIX) == "0x00AB");
-	assertTrue (NumberFormatter::formatHex((long long) 0xab, 6, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0x00ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<long long>(0x12), Opt::HEX_PREFIX) == "0x12");
+	assertTrue (NumberFormatter::formatHex(static_cast<long long>(0xab), Opt::HEX_PREFIX) == "0xAB");
+	assertTrue (NumberFormatter::formatHex(static_cast<long long>(0xab),
+		Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
+	assertTrue (NumberFormatter::formatHex(static_cast<long long>(0x12), 4, Opt::HEX_PREFIX) == "0x12");
+	assertTrue (NumberFormatter::formatHex(static_cast<long long>(0xab), 4, Opt::HEX_PREFIX) == "0xAB");
+	assertTrue (NumberFormatter::formatHex(static_cast<long long>(0xab), 4,
+		Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
+	assertTrue (NumberFormatter::formatHex(static_cast<long long>(0x12), 6, Opt::HEX_PREFIX) == "0x0012");
+	assertTrue (NumberFormatter::formatHex(static_cast<long long>(0xab), 6, Opt::HEX_PREFIX) == "0x00AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<long long>(0xab), 6,
+		Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0x00ab");
 
-	assertTrue (NumberFormatter::formatHex((unsigned long long) 0x12, Opt::HEX_PREFIX) == "0x12");
-	assertTrue (NumberFormatter::formatHex((unsigned long long) 0xab, Opt::HEX_PREFIX) == "0xAB");
-	assertTrue (NumberFormatter::formatHex((unsigned long long) 0xab, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
-	assertTrue (NumberFormatter::formatHex((unsigned long long) 0x12, 4, Opt::HEX_PREFIX) == "0x12");
-	assertTrue (NumberFormatter::formatHex((unsigned long long) 0xab, 4, Opt::HEX_PREFIX) == "0xAB");
-	assertTrue (NumberFormatter::formatHex((unsigned long long) 0xab, 4, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
-	assertTrue (NumberFormatter::formatHex((unsigned long long) 0x12, 6, Opt::HEX_PREFIX) == "0x0012");
-	assertTrue (NumberFormatter::formatHex((unsigned long long) 0xab, 6, Opt::HEX_PREFIX) == "0x00AB");
-	assertTrue (NumberFormatter::formatHex((unsigned long long) 0xab, 6, Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0x00ab");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long long>(0x12), Opt::HEX_PREFIX) == "0x12");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long long>(0xab), Opt::HEX_PREFIX) == "0xAB");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long long>(0xab),
+		Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long long>(0x12), 4, Opt::HEX_PREFIX) == "0x12");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long long>(0xab), 4, Opt::HEX_PREFIX) == "0xAB");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long long>(0xab), 4,
+		Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0xab");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long long>(0x12), 6, Opt::HEX_PREFIX) == "0x0012");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long long>(0xab), 6, Opt::HEX_PREFIX) == "0x00AB");
+	assertTrue (NumberFormatter::formatHex(static_cast<unsigned long long>(0xab), 6,
+		Opt::HEX_PREFIX | Opt::HEX_LOWERCASE) == "0x00ab");
 #endif
 #endif
 }
@@ -335,14 +354,14 @@ void NumberFormatterTest::testFormatFloat()
 
 	try
 	{
-		(void) Poco::NumberFormatter::format(0.1, -1);
+		static_cast<void>(Poco::NumberFormatter::format(0.1, -1));
 		fail ("NumberFormatter::format() must throw on negative precision");
 	}
 	catch(Poco::InvalidArgumentException&){}
 
 	try
 	{
-		(void) Poco::NumberFormatter::format(0.1, 2, -1);
+		static_cast<void>(Poco::NumberFormatter::format(0.1, 2, -1));
 		fail ("NumberFormatter::format() must throw on negative precision");
 	}
 	catch(Poco::InvalidArgumentException&){}

@@ -44,7 +44,7 @@ inline bool queryOne(Poco::Util::AbstractConfiguration* cfg, const std::string& 
 	/// expanded value could be read and have at most maxValueSize bytes.
 	/// Returns false if they did not run.
 {
-	attempt([&] { (void) cfg->has(key); });
+	attempt([&] { static_cast<void>(cfg->has(key)); });
 
 	bool bounded = false;
 	attempt([&]
@@ -54,10 +54,10 @@ inline bool queryOne(Poco::Util::AbstractConfiguration* cfg, const std::string& 
 	});
 	if (!bounded) return false;
 
-	attempt([&] { (void) cfg->getInt(key, 0); });
-	attempt([&] { (void) cfg->getDouble(key, 0.0); });
-	attempt([&] { (void) cfg->getBool(key, false); });
-	attempt([&] { (void) cfg->getInt64(key, 0); });
+	attempt([&] { static_cast<void>(cfg->getInt(key, 0)); });
+	attempt([&] { static_cast<void>(cfg->getDouble(key, 0.0)); });
+	attempt([&] { static_cast<void>(cfg->getBool(key, false)); });
+	attempt([&] { static_cast<void>(cfg->getInt64(key, 0)); });
 	return true;
 }
 
@@ -93,7 +93,7 @@ inline void queryWalk(Poco::Util::AbstractConfiguration* cfg, const std::string&
 			const std::string parent = full.substr(0, dot);
 			const std::string last = full.substr(dot + 1);
 			Poco::Util::AbstractConfiguration::Ptr view = cfg->createView(parent);
-			(void) queryKey(view, last, maxValueSize);
+			queryKey(view, last, maxValueSize);
 		}
 
 		if (!full.empty())

@@ -95,7 +95,7 @@ void NTLMCredentialsTest::testNTLMv2Response()
 	std::vector<unsigned char> targetInfo(TARGET_INFO, TARGET_INFO + sizeof(TARGET_INFO));
 
 	std::vector<unsigned char> ntlm2Hash = NTLMCredentials::createNTLMv2Hash("user", "DOMAIN", "SecREt01");
-	Poco::UInt64 timestamp = Poco::UInt64(12700317600)*10000000;
+	Poco::UInt64 timestamp = static_cast<Poco::UInt64>(12700317600)*10000000;
 
 	std::vector<unsigned char> ntlm2Response = NTLMCredentials::createNTLMv2Response(
 		ntlm2Hash,

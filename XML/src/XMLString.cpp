@@ -16,7 +16,7 @@
 
 
 #if defined(XML_UNICODE_WCHAR_T)
-#include <stdlib.h>
+#include <cstdlib>
 #endif
 
 
@@ -34,7 +34,7 @@ std::string fromXMLString(const XMLString& str)
 	for (auto xc: str)
 	{
 		char c;
-		wctomb(&c, xc);
+		std::wctomb(&c, xc);
 		result += c;
 	}
 	return result;
@@ -49,7 +49,7 @@ XMLString toXMLString(const std::string& str)
 	for (std::string::const_iterator it = str.begin(); it != str.end();)
 	{
 		wchar_t c;
-		int n = mbtowc(&c, &*it, MB_CUR_MAX);
+		int n = std::mbtowc(&c, &*it, MB_CUR_MAX);
 		result += c;
 		it += (n > 0 ? n : 1);
 	}

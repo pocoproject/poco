@@ -1438,9 +1438,9 @@ void SQLExecutor::blob(unsigned int bigSize)
 
 	Poco::Data::CLOB big;
 	std::vector<char> v(bigSize, 'x');
-	big.assignRaw(&v[0], (std::size_t) v.size());
+	big.assignRaw(&v[0], static_cast<std::size_t>(v.size()));
 
-	assertTrue (big.size() == (std::size_t) bigSize);
+	assertTrue (big.size() == static_cast<std::size_t>(bigSize));
 
 	try { *_pSession << "DELETE FROM Person", now; }
 	catch(ConnectionException& ce){ std::cout << ce.displayText() << std::endl; fail (funct); }
@@ -1653,7 +1653,7 @@ void SQLExecutor::tupleVector()
 	try { *_pSession << "SELECT COUNT(*) FROM Tuples", into(count), now; }
 	catch(ConnectionException& ce){ std::cout << ce.displayText() << std::endl; fail (funct); }
 	catch(StatementException& se){ std::cout << se.displayText() << std::endl; fail (funct); }
-	assertTrue (v.size() == (std::size_t) count);
+	assertTrue (v.size() == static_cast<std::size_t>(count));
 
 	std::vector<Tuple<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int> > ret;
 	try { *_pSession << "SELECT * FROM Tuples", into(ret), now; }
@@ -1746,7 +1746,7 @@ void SQLExecutor::internalExtraction()
 			{
 				//this is for Oracle
 				double i = rset.value<double>(0,0);
-				assertTrue (4 == int(i));
+				assertTrue (4 == static_cast<int>(i));
 			}
 			catch(BadCastException&)
 			{

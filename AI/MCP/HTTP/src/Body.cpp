@@ -50,7 +50,7 @@ namespace
 			if (!refuseMore && text.size() >= maxSize) break;
 			if (pBuf->in_avail() <= 0)
 			{
-				if (guard) guard();
+				if (guard != nullptr) guard();
 				if (pBuf->sgetc() == std::char_traits<char>::eof()) break;
 			}
 			std::streamsize wanted = std::max<std::streamsize>(1, std::min<std::streamsize>(sizeof(buffer), pBuf->in_avail()));

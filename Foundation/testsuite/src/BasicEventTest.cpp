@@ -50,7 +50,7 @@ namespace
 		void onNotify(const void*, int&)
 		{
 			++_fired;
-			if (_pTarget)
+			if (_pTarget != nullptr)
 				_ev -= delegate(_pTarget, &CrossRemover::onNotify);
 		}
 

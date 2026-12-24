@@ -198,11 +198,9 @@ void WSDLGenerator::structEnd()
 	AttributesImpl attr;
 	attr.addAttribute(XSDGenerator::EMPTYSTRING, XSDGenerator::NAME, XSDGenerator::NAME, XSDGenerator::EMPTYSTRING, _pStructIn->name());
 	_wsdlOut.startElement(WSDL_NS, PORTTYPE, PORTTYPE, attr);
-	PortTypeVec::const_iterator itPT = _portTypes.begin();
-	PortTypeVec::const_iterator itPTEnd = _portTypes.end();
-	for (; itPT != itPTEnd; ++itPT)
+	for (const auto& portType: _portTypes)
 	{
-		writePortType(*itPT);
+		writePortType(portType);
 	}
 	_wsdlOut.endElement(WSDL_NS, PORTTYPE, PORTTYPE);
 
@@ -232,11 +230,9 @@ void WSDLGenerator::writeBinding(const std::string& ns, const std::string& bindi
 	attrS.addAttribute(XSDGenerator::EMPTYSTRING, TRANSPORT, TRANSPORT, XSDGenerator::EMPTYSTRING, SOAPHTTP_NS);
 	_wsdlOut.startElement(ns, BINDING, BINDING, attrS);
 	_wsdlOut.endElement(ns, BINDING, BINDING);
-	BindingInfoVec::const_iterator itBI = _bindingInfos.begin();
-	BindingInfoVec::const_iterator itBIEnd = _bindingInfos.end();
-	for (; itBI != itBIEnd; ++itBI)
+	for (const auto& bindingInfo: _bindingInfos)
 	{
-		writeBindingInfo(ns, *itBI);
+		writeBindingInfo(ns, bindingInfo);
 	}
 	_wsdlOut.endElement(WSDL_NS, BINDING, BINDING);
 }
@@ -257,7 +253,7 @@ void WSDLGenerator::methodStart(const Poco::CppParser::Function* pFuncOld, const
 	if (!GenUtility::isRemoteMethod(pFuncOld, funcProps)) return;
 
 	std::string methodName = GenUtility::getMethodName(pFuncOld);
-	if (_functions.find(methodName) != _functions.end())
+	if (_functions.contains(methodName))
 		return;
 
 	_functions.insert(methodName);
@@ -278,19 +274,17 @@ void WSDLGenerator::methodStart(const Poco::CppParser::Function* pFuncOld, const
 		attr.setValue(0, PARAMETERS);
 		attr.addAttribute(XSDGenerator::EMPTYSTRING, XSDGenerator::ELEMENT, XSDGenerator::ELEMENT, XSDGenerator::EMPTYSTRING, TYPE_PREFIX + ":" + methodName);
 		// we always write first the header parts, then the body!
-		std::multimap<Poco::UInt32, const Poco::CppParser::Parameter*>::const_iterator it = soapReqParams.begin();
-		std::multimap<Poco::UInt32, const Poco::CppParser::Parameter*>::const_iterator itEnd = soapReqParams.end();
-		for (; it != itEnd; ++it)
+		for (const auto& [order, pParam]: soapReqParams)
 		{
-			std::string partName = it->second->name()+SOAPHEADER;
-			std::string paramName = GenUtility::getParameterName(pFuncOld, it->second);
+			std::string partName = pParam->name()+SOAPHEADER;
+			std::string paramName = GenUtility::getParameterName(pFuncOld, pParam);
 			std::string partElement = TYPE_PREFIX + ":" + paramName;
 			AttributesImpl attrHeader;
 			attrHeader.addAttribute(XSDGenerator::EMPTYSTRING, XSDGenerator::NAME, XSDGenerator::NAME, XSDGenerator::EMPTYSTRING, partName);
 			attrHeader.addAttribute(XSDGenerator::EMPTYSTRING, XSDGenerator::ELEMENT, XSDGenerator::ELEMENT, XSDGenerator::EMPTYSTRING, partElement);
 			_wsdlOut.startElement(WSDL_NS, PART, PART, attrHeader);
 			_wsdlOut.endElement(WSDL_NS, PART, PART);
-			soapReqHeaders.insert(std::make_pair(it->first, HeaderInfo(WSDLTYPE_PREFIX+":"+reqName+MSG, partName, "literal")));
+			soapReqHeaders.insert(std::make_pair(order, HeaderInfo(WSDLTYPE_PREFIX+":"+reqName+MSG, partName, "literal")));
 		}
 
 		_wsdlOut.startElement(WSDL_NS, PART, PART, attr);
@@ -310,12 +304,10 @@ void WSDLGenerator::methodStart(const Poco::CppParser::Function* pFuncOld, const
 		attr.setValue(0, PARAMETERS);
 		attr.addAttribute(XSDGenerator::EMPTYSTRING, XSDGenerator::ELEMENT, XSDGenerator::ELEMENT, XSDGenerator::EMPTYSTRING, TYPE_PREFIX + ":" + repName);
 
-		std::multimap<Poco::UInt32, const Poco::CppParser::Parameter*>::const_iterator it = soapRespParams.begin();
-		std::multimap<Poco::UInt32, const Poco::CppParser::Parameter*>::const_iterator itEnd = soapRespParams.end();
-		for (; it != itEnd; ++it)
+		for (const auto& [order, pParam]: soapRespParams)
 		{
-			std::string partName = it->second->name()+SOAPHEADER;
-			std::string paramName = GenUtility::getParameterName(pFuncOld, it->second);
+			std::string partName = pParam->name()+SOAPHEADER;
+			std::string paramName = GenUtility::getParameterName(pFuncOld, pParam);
 			std::string partElement = TYPE_PREFIX + ":" + paramName;
 			AttributesImpl attrHeader;
 			attrHeader.addAttribute(XSDGenerator::EMPTYSTRING, XSDGenerator::NAME, XSDGenerator::NAME, XSDGenerator::EMPTYSTRING, partName);
@@ -323,7 +315,7 @@ void WSDLGenerator::methodStart(const Poco::CppParser::Function* pFuncOld, const
 			_wsdlOut.startElement(WSDL_NS, PART, PART, attrHeader);
 			_wsdlOut.endElement(WSDL_NS, PART, PART);
 
-			soapRespHeaders.insert(std::make_pair(it->first, HeaderInfo(WSDLTYPE_PREFIX+":"+repName+MSG, partName, "literal")));
+			soapRespHeaders.insert(std::make_pair(order, HeaderInfo(WSDLTYPE_PREFIX+":"+repName+MSG, partName, "literal")));
 		}
 
 		_wsdlOut.startElement(WSDL_NS, PART, PART, attr);
@@ -451,11 +443,8 @@ void WSDLGenerator::writeBindingInfo(const std::string& ns, const BindingInfo& b
 
 void WSDLGenerator::writeSoapHeaders(const std::multimap<Poco::UInt32, HeaderInfo>& headers)
 {
-	std::multimap<Poco::UInt32, HeaderInfo>::const_iterator it = headers.begin();
-	std::multimap<Poco::UInt32, HeaderInfo>::const_iterator itEnd = headers.end();
-	for (; it != itEnd; ++it)
+	for (const auto& [order, hdr]: headers)
 	{
-		const HeaderInfo& hdr = it->second;
 		AttributesImpl attrHeader;
 		attrHeader.addAttribute(XSDGenerator::EMPTYSTRING, XSDGenerator::USE, XSDGenerator::USE, XSDGenerator::EMPTYSTRING, hdr.bodyUse);
 		attrHeader.addAttribute(XSDGenerator::EMPTYSTRING, PART, PART, XSDGenerator::EMPTYSTRING, hdr.part);
@@ -526,11 +515,8 @@ std::multimap<Poco::UInt32, const Poco::CppParser::Parameter*> WSDLGenerator::ge
 	Poco::CodeGeneration::CodeGenerator::Properties funcProps;
 	Poco::CodeGeneration::GeneratorEngine::parseProperties(pFunc, funcProps);
 
-	Poco::CppParser::Function::Iterator it = pFunc->begin();
-	Poco::CppParser::Function::Iterator itEnd = pFunc->end();
-	for (; it != itEnd; ++it)
+	for (const auto* pParam: *pFunc)
 	{
-		const Poco::CppParser::Parameter* pParam = *it;
 		bool outParam = XSDGenerator::isOutParameter(pParam);
 		if (outParam ^ request)
 		{
@@ -549,8 +535,8 @@ std::multimap<Poco::UInt32, const Poco::CppParser::Parameter*> WSDLGenerator::ge
 				if (hasHeader)
 				{
 					Poco::UInt32 ord = order++;
-					ord = GenUtility::getParameterOrder(pFunc, *it, ord);
-					ret.insert(std::make_pair(ord, *it));
+					ord = GenUtility::getParameterOrder(pFunc, pParam, ord);
+					ret.insert(std::make_pair(ord, pParam));
 				}
 			}
 		}

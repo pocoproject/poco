@@ -62,7 +62,7 @@ bool NotificationCenter::removeObserver(const AbstractObserver& observer)
 		}
 	}
 
-	if (pObserverToDisable)
+	if (pObserverToDisable != nullptr)
 	{
 		pObserverToDisable->disable();
 		observerRemoved(pObserverToDisable);

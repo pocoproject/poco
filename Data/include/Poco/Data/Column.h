@@ -51,7 +51,7 @@ public:
 		_pData(pData)
 		/// Creates the Column.
 	{
-		if (!_pData)
+		if (_pData == nullptr)
 			throw NullPointerException("Container pointer must point to valid storage.");
 	}
 

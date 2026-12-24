@@ -381,7 +381,7 @@ public:
 	{
 		VarHolder* pHolder = content();
 
-		if (!pHolder)
+		if (pHolder == nullptr)
 			throwEmptyConversion();
 
 		pHolder->convert(val);
@@ -407,7 +407,7 @@ public:
 
 		VarHolder* pHolder = content();
 
-		if (!pHolder)
+		if (pHolder == nullptr)
 			throwEmptyConversion();
 
 		T result;
@@ -1292,7 +1292,7 @@ inline std::string Var::copyOf(const char* pVal)
 inline void Var::construct(const Var& other)
 {
 	if (!other.isEmpty())
-		(void) other.content()->clone(&_placeholder);
+		static_cast<void>(other.content()->clone(&_placeholder));
 }
 
 

@@ -141,13 +141,11 @@ bool TestStatementImpl::hasNext()
 
 std::size_t TestStatementImpl::next()
 {
-	Poco::Data::AbstractExtractionVec::iterator it    = extractions().begin();
-	Poco::Data::AbstractExtractionVec::iterator itEnd = extractions().end();
 	std::size_t pos = 0;
-	for (; it != itEnd; ++it)
+	for (auto& pExtraction: extractions())
 	{
-		(*it)->extract(pos);
-		pos += (*it)->numOfColumnsHandled();
+		pExtraction->extract(pos);
+		pos += pExtraction->numOfColumnsHandled();
 	}
 
 	return 1u;

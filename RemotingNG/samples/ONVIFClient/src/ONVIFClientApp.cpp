@@ -47,7 +47,7 @@ template <class I>
 Poco::RemotingNG::SOAP::Transport& transportFromInterface(Poco::AutoPtr<I> pInterface)
 {
     Poco::RemotingNG::Proxy::Ptr pProxy = pInterface.template cast<Poco::RemotingNG::Proxy>();
-    if (pProxy)
+    if (pProxy != nullptr)
     {
         return static_cast<Poco::RemotingNG::SOAP::Transport&>(pProxy->remoting__transport());
     }
@@ -124,11 +124,11 @@ protected:
 			<< std::boolalpha
 			<< "Date/Time Type:     " << dateTime.getDateTimeType() << "\n"
 			<< "Daylight Savings:   " << dateTime.getDaylightSavings() << "\n";
-		if (dateTime.getTimeZone())
+		if (dateTime.getTimeZone() != nullptr)
 		{
 			std::cout << "Time Zone:          " << dateTime.getTimeZone()->getTZ() << "\n";
 		}
-		if (dateTime.getUTCDateTime())
+		if (dateTime.getUTCDateTime() != nullptr)
 		{
 			const auto& dt = *dateTime.getUTCDateTime();
 			std::cout << "UTC Date/Time:      " << Poco::format("%04d-%02d-%02d %02d:%02d:%02d\n"s, 
@@ -139,7 +139,7 @@ protected:
 				dt.getTime().getMinute(),
 				dt.getTime().getSecond());
 		}
-		if (dateTime.getLocalDateTime())
+		if (dateTime.getLocalDateTime() != nullptr)
 		{
 			const auto& dt = *dateTime.getLocalDateTime();
 			std::cout << "Local Date/Time:    " << Poco::format("%04d-%02d-%02d %02d:%02d:%02d\n"s, 
@@ -157,13 +157,13 @@ protected:
 		auto pDevice = getDeviceBinding();
 		ONVIF::Capabilities capabilities;
 		pDevice->getCapabilities({"All"s}, capabilities);
-		if (capabilities.getDevice())
+		if (capabilities.getDevice() != nullptr)
 		{
 			const auto& device = *capabilities.getDevice();
 			std::cout 
 				<< "Device:\n"
 				<< "  XAddr:                      " << device.getXAddr().toString() << std::endl;
-			if (device.getSystem())
+			if (device.getSystem() != nullptr)
 			{
 				const auto& system = *device.getSystem();
 				std::cout
@@ -178,7 +178,7 @@ protected:
 					<< "    System Backup:            " << system.getSystemBackup() << std::endl;
 			}
 			
-			if (device.getNetwork())
+			if (device.getNetwork() != nullptr)
 			{
 				const auto& network = *device.getNetwork();
 				std::cout 
@@ -190,7 +190,7 @@ protected:
 					<< "    Zero Configuration:       " << network.getZeroConfiguration().value(false) << std::endl;
 			}
 
-			if (device.getIO())
+			if (device.getIO() != nullptr)
 			{
 				const auto& io = *device.getIO();
 				std::cout 
@@ -200,7 +200,7 @@ protected:
 					<< "    Relay Outputs:            " << io.getRelayOutputs().value(0) << std::endl;
 			}
 
-			if (device.getSecurity())
+			if (device.getSecurity() != nullptr)
 			{
 				const auto& security = *device.getSecurity();
 				std::cout 
@@ -217,7 +217,7 @@ protected:
 			}
 		}
 
-		if (capabilities.getAnalytics())
+		if (capabilities.getAnalytics() != nullptr)
 		{
 			const auto& analytics = *capabilities.getAnalytics();
 			std::cout 
@@ -228,7 +228,7 @@ protected:
 				<< "  Rule Support:               " << analytics.getRuleSupport() << std::endl;
 		}
 
-		if (capabilities.getEvents())
+		if (capabilities.getEvents() != nullptr)
 		{
 			const auto& events = *capabilities.getEvents();
 			std::cout
@@ -240,7 +240,7 @@ protected:
 				<< "    WS Subscription Policy:   " << events.getWSSubscriptionPolicySupport() << std::endl;
 		}
 
-		if (capabilities.getImaging())
+		if (capabilities.getImaging() != nullptr)
 		{
 			const auto& imaging = *capabilities.getImaging();
 			std::cout 
@@ -248,7 +248,7 @@ protected:
 				<< "  XAddr:                      " << imaging.getXAddr().toString() << std::endl;
 		}
 
-		if (capabilities.getMedia())
+		if (capabilities.getMedia() != nullptr)
 		{
 			const auto& media = *capabilities.getMedia();
 			std::cout
@@ -263,7 +263,7 @@ protected:
 				<< "    RTP TCP:                  " << sc.getRTP_TCP().value(false) << std::endl;
 		}
 
-		if (capabilities.getPTZ())
+		if (capabilities.getPTZ() != nullptr)
 		{
 			const auto& ptz = *capabilities.getPTZ();
 			std::cout 
@@ -277,7 +277,7 @@ protected:
 		auto pDevice = getDeviceBinding();
 		ONVIF::Capabilities capabilities;
 		pDevice->getCapabilities({"Media"s}, capabilities);
-		if (capabilities.getMedia())
+		if (capabilities.getMedia() != nullptr)
 		{
 			const Poco::URI mediaURI = capabilities.getMedia()->getXAddr();
 			auto pMedia = getMediaBinding(mediaURI);
@@ -295,7 +295,7 @@ protected:
 					<< "  Token:                      " << p.getToken() << "\n"
 					<< "  Fixed:                      " << p.getFixed().value(false) << std::endl;
 
-				if (p.getMetadataConfiguration())
+				if (p.getMetadataConfiguration() != nullptr)
 				{
 					const auto& meta = *p.getMetadataConfiguration();
 					std::cout
@@ -308,7 +308,7 @@ protected:
 						<< "    Geo Location:             " << meta.getGeoLocation().value(false) << std::endl;
 				}
 
-				if (p.getVideoEncoderConfiguration())
+				if (p.getVideoEncoderConfiguration() != nullptr)
 				{
 					const auto& video = *p.getVideoEncoderConfiguration();
 					const auto& res = video.getResolution();
@@ -332,7 +332,7 @@ protected:
 		auto pDevice = getDeviceBinding();
 		ONVIF::Capabilities capabilities;
 		pDevice->getCapabilities({"Media"s}, capabilities);
-		if (capabilities.getMedia())
+		if (capabilities.getMedia() != nullptr)
 		{
 			const Poco::URI mediaURI = capabilities.getMedia()->getXAddr();
 			auto pMedia = getMediaBinding(mediaURI);

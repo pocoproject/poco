@@ -149,7 +149,7 @@ void StreamConverterTest::testIdentityUTF8In()
 	assertTrue (converter3.errors() == 0);
 
 	const unsigned char greek[] = {0x20, 0xce, 0xba, 0xe1, 0xbd, 0xb9, 0xcf, 0x83, 0xce, 0xbc, 0xce, 0xb5, 0x20, 0x00};
-	std::string text((const char*) greek);
+	std::string text(reinterpret_cast<const char*>(greek));
 
 	std::istringstream istr4(text);
 	std::ostringstream ostr4;
@@ -159,7 +159,7 @@ void StreamConverterTest::testIdentityUTF8In()
 	assertTrue (converter4.errors() == 0);
 
 	const unsigned char supp[] = {0x41, 0x42, 0xf0, 0x90, 0x82, 0xa4, 0xf0, 0xaf, 0xa6, 0xa0, 0xf0, 0xaf, 0xa8, 0x9d, 0x00};
-	std::string text2((const char*) supp);
+	std::string text2(reinterpret_cast<const char*>(supp));
 
 	std::istringstream istr5(text2);
 	std::ostringstream ostr5;
@@ -195,7 +195,7 @@ void StreamConverterTest::testIdentityUTF8Out()
 	assertTrue (converter3.errors() == 0);
 
 	const unsigned char greek[] = {0x20, 0xce, 0xba, 0xe1, 0xbd, 0xb9, 0xcf, 0x83, 0xce, 0xbc, 0xce, 0xb5, 0x20, 0x00};
-	std::string text((const char*) greek);
+	std::string text(reinterpret_cast<const char*>(greek));
 
 	std::ostringstream ostr4;
 	OutputStreamConverter converter4(ostr4, encoding, encoding);
@@ -211,7 +211,7 @@ void StreamConverterTest::testUTF8toASCIIIn()
 	ASCIIEncoding asciiEncoding;
 
 	const unsigned char greek[] = {0x20, 0xce, 0xba, 0xe1, 0xbd, 0xb9, 0xcf, 0x83, 0xce, 0xbc, 0xce, 0xb5, 0x20, 0x41, 0x42, 0x00};
-	std::string text((const char*) greek);
+	std::string text(reinterpret_cast<const char*>(greek));
 
 	std::istringstream istr1(text);
 	std::ostringstream ostr1;
@@ -235,7 +235,7 @@ void StreamConverterTest::testUTF8toASCIIOut()
 	ASCIIEncoding asciiEncoding;
 
 	const unsigned char greek[] = {0x20, 0xce, 0xba, 0xe1, 0xbd, 0xb9, 0xcf, 0x83, 0xce, 0xbc, 0xce, 0xb5, 0x20, 0x41, 0x42, 0x00};
-	std::string text((const char*) greek);
+	std::string text(reinterpret_cast<const char*>(greek));
 
 	std::ostringstream ostr1;
 	OutputStreamConverter converter1(ostr1, utf8Encoding, asciiEncoding);
@@ -258,8 +258,8 @@ void StreamConverterTest::testLatin1toUTF8In()
 
 	const unsigned char latin1Chars[] = {'g', 252, 'n', 't', 'e', 'r', 0};
 	const unsigned char utf8Chars[]   = {'g', 195, 188, 'n', 't', 'e', 'r', 0};
-	std::string latin1Text((const char*) latin1Chars);
-	std::string utf8Text((const char*) utf8Chars);
+	std::string latin1Text(reinterpret_cast<const char*>(latin1Chars));
+	std::string utf8Text(reinterpret_cast<const char*>(utf8Chars));
 
 	std::istringstream istr1(latin1Text);
 	std::ostringstream ostr1;
@@ -277,8 +277,8 @@ void StreamConverterTest::testLatin1toUTF8Out()
 
 	const unsigned char latin1Chars[] = {'g', 252, 'n', 't', 'e', 'r', 0};
 	const unsigned char utf8Chars[]   = {'g', 195, 188, 'n', 't', 'e', 'r', 0};
-	std::string latin1Text((const char*) latin1Chars);
-	std::string utf8Text((const char*) utf8Chars);
+	std::string latin1Text(reinterpret_cast<const char*>(latin1Chars));
+	std::string utf8Text(reinterpret_cast<const char*>(utf8Chars));
 
 	std::ostringstream ostr1;
 	OutputStreamConverter converter1(ostr1, latin1Encoding, utf8Encoding);
@@ -294,7 +294,7 @@ void StreamConverterTest::testErrorsIn()
 	Latin1Encoding latin1Encoding;
 
 	const unsigned char badChars[] = {'a', 'b', 255, 'c', 254, 0};
-	std::string badText((const char*) badChars);
+	std::string badText(reinterpret_cast<const char*>(badChars));
 
 	std::istringstream istr1(badText);
 	std::ostringstream ostr1;
@@ -310,7 +310,7 @@ void StreamConverterTest::testErrorsOut()
 	Latin1Encoding latin1Encoding;
 
 	const unsigned char badChars[] = {'a', 'b', 255, 'c', 254, 0};
-	std::string badText((const char*) badChars);
+	std::string badText(reinterpret_cast<const char*>(badChars));
 
 	std::ostringstream ostr1;
 	OutputStreamConverter converter1(ostr1, utf8Encoding, latin1Encoding);

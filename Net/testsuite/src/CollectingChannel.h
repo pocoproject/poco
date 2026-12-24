@@ -63,7 +63,7 @@ private:
 inline void CollectingChannel::log(const Poco::Message& msg)
 {
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		_messages.push_back(msg);
 	}
 	_arrived.notify_all();
@@ -72,14 +72,14 @@ inline void CollectingChannel::log(const Poco::Message& msg)
 
 inline bool CollectingChannel::waitFor(std::size_t count, int milliseconds)
 {
-	std::unique_lock<std::mutex> lock(_mutex);
+	std::unique_lock lock(_mutex);
 	return _arrived.wait_for(lock, std::chrono::milliseconds(milliseconds), [this, count] { return _messages.size() >= count; });
 }
 
 
 inline bool CollectingChannel::waitForText(const std::string& text, std::size_t count, int milliseconds)
 {
-	std::unique_lock<std::mutex> lock(_mutex);
+	std::unique_lock lock(_mutex);
 	return _arrived.wait_for(lock, std::chrono::milliseconds(milliseconds), [this, &text, count]
 	{
 		return static_cast<std::size_t>(std::count_if(_messages.begin(), _messages.end(),
@@ -90,14 +90,14 @@ inline bool CollectingChannel::waitForText(const std::string& text, std::size_t 
 
 inline std::vector<Poco::Message> CollectingChannel::messages() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return _messages;
 }
 
 
 inline std::vector<std::string> CollectingChannel::texts() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	std::vector<std::string> result;
 	for (const auto& msg: _messages) result.push_back(msg.getText());
 	return result;
@@ -106,7 +106,7 @@ inline std::vector<std::string> CollectingChannel::texts() const
 
 inline std::size_t CollectingChannel::count(Poco::Message::Priority priority, const std::string& text) const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return static_cast<std::size_t>(std::ranges::count_if(_messages, [priority, &text](const Poco::Message& msg)
 	{
 		return msg.getPriority() == priority && msg.getText().find(text) != std::string::npos;
@@ -116,7 +116,7 @@ inline std::size_t CollectingChannel::count(Poco::Message::Priority priority, co
 
 inline bool CollectingChannel::containsErrors() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return std::ranges::any_of(_messages, [](const Poco::Message& msg)
 	{
 		return msg.getPriority() <= Poco::Message::PRIO_ERROR;

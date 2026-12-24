@@ -102,7 +102,7 @@ protected:
 		if (!_helpRequested)
 		{
 			TaskManager tm;
-			tm.start(new SampleTask);
+			static_cast<void>(tm.start(new SampleTask));
 			waitForTerminationRequest();
 			tm.cancelAll();
 			tm.joinAll();

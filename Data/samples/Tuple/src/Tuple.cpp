@@ -57,11 +57,11 @@ int main(int argc, char** argv)
 		into(people),
 		now;
 
-	for (People::const_iterator it = people.begin(); it != people.end(); ++it)
+	for (const auto& person: people)
 	{
-		std::cout << "Name: " << it->get<0>() <<
-			", Address: " << it->get<1>() <<
-			", Age: " << it->get<2>() <<std::endl;
+		std::cout << "Name: " << person.get<0>() <<
+			", Address: " << person.get<1>() <<
+			", Age: " << person.get<2>() <<std::endl;
 	}
 
 	return 0;

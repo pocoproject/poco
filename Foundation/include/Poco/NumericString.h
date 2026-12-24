@@ -71,14 +71,14 @@ template <typename To, typename From>
 	if constexpr (std::numeric_limits<To>::is_signed)
 	{
 		return (!std::numeric_limits<From>::is_signed &&
-			  (uintmax_t)val > (uintmax_t)INTMAX_MAX) ||
-			  (intmax_t)val  < (intmax_t)std::numeric_limits<To>::min() ||
-			  (intmax_t)val  > (intmax_t)std::numeric_limits<To>::max();
+			  static_cast<uintmax_t>(val) > static_cast<uintmax_t>(INTMAX_MAX)) ||
+			  static_cast<intmax_t>(val) < static_cast<intmax_t>(std::numeric_limits<To>::min()) ||
+			  static_cast<intmax_t>(val) > static_cast<intmax_t>(std::numeric_limits<To>::max());
 	}
 	else
 	{
 		return isNegative(val) ||
-				(uintmax_t)val > (uintmax_t)std::numeric_limits<To>::max();
+				static_cast<uintmax_t>(val) > static_cast<uintmax_t>(std::numeric_limits<To>::max());
 	}
 }
 
@@ -280,7 +280,7 @@ template <typename I>
 	/// Converts zero-terminated character array to integer number.
 	/// Skips leading whitespace, then delegates to the range-based overload.
 {
-	if (!pStr) return false;
+	if (pStr == nullptr) return false;
 	while (std::isspace(static_cast<unsigned char>(*pStr))) ++pStr;
 	return strToInt(pStr, pStr + std::strlen(pStr), outResult, base, thSep);
 }

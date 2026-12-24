@@ -187,7 +187,7 @@ public:
 			typename TMutex::ScopedLock lock(_mutex);
 			pRemoved = _strategy.detach(aDelegate);
 		}
-		if (pRemoved) pRemoved->disable();
+		if (pRemoved != nullptr) pRemoved->disable();
 	}
 
 	DelegateHandle add(const TDelegate& aDelegate)
@@ -213,7 +213,7 @@ public:
 			typename TMutex::ScopedLock lock(_mutex);
 			pRemoved = _strategy.detach(delegateHandle);
 		}
-		if (pRemoved) pRemoved->disable();
+		if (pRemoved != nullptr) pRemoved->disable();
 	}
 
 	void operator () (const void* pSender, TArgs& args)
@@ -225,7 +225,7 @@ public:
 	void operator () (TArgs& args)
 		/// Shortcut for notify(args).
 	{
-		notify(0, args);
+		notify(nullptr, args);
 	}
 
 	void notify(const void* pSender, TArgs& args)
@@ -317,10 +317,9 @@ public:
 			typename TMutex::ScopedLock lock(_mutex);
 			detached = _strategy.detachAll();
 		}
-		for (typename TStrategy::Delegates::iterator it = detached.begin();
-		     it != detached.end(); ++it)
+		for (auto& pDelegate: detached)
 		{
-			(*it)->disable();
+			pDelegate->disable();
 		}
 	}
 
@@ -408,7 +407,7 @@ public:
 			typename TMutex::ScopedLock lock(_mutex);
 			pRemoved = _strategy.detach(aDelegate);
 		}
-		if (pRemoved) pRemoved->disable();
+		if (pRemoved != nullptr) pRemoved->disable();
 	}
 
 	DelegateHandle add(const TDelegate& aDelegate)
@@ -434,7 +433,7 @@ public:
 			typename TMutex::ScopedLock lock(_mutex);
 			pRemoved = _strategy.detach(delegateHandle);
 		}
-		if (pRemoved) pRemoved->disable();
+		if (pRemoved != nullptr) pRemoved->disable();
 	}
 
 	void operator () (const void* pSender)
@@ -531,10 +530,9 @@ public:
 			typename TMutex::ScopedLock lock(_mutex);
 			detached = _strategy.detachAll();
 		}
-		for (typename TStrategy::Delegates::iterator it = detached.begin();
-		     it != detached.end(); ++it)
+		for (auto& pDelegate: detached)
 		{
-			(*it)->disable();
+			pDelegate->disable();
 		}
 	}
 

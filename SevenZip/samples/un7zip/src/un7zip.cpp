@@ -137,16 +137,16 @@ protected:
 
 			if (_list)
 			{
-				for (Poco::SevenZip::Archive::ConstIterator it = archive.begin(); it != archive.end(); ++it)
+				for (const auto& entry: archive)
 				{
 					std::cout
-						<< (it->isFile() ? '-' : 'd')
+						<< (entry.isFile() ? '-' : 'd')
 						<< " "
-						<< Poco::DateTimeFormatter::format(it->lastModified(), Poco::DateTimeFormat::SORTABLE_FORMAT)
+						<< Poco::DateTimeFormatter::format(entry.lastModified(), Poco::DateTimeFormat::SORTABLE_FORMAT)
 						<< " "
-						<< std::setw(12) << it->size()
+						<< std::setw(12) << entry.size()
 						<< " "
-						<< it->path()
+						<< entry.path()
 						<< std::endl;
 				}
 			}
@@ -162,11 +162,11 @@ protected:
 				}
 				else
 				{
-					for (Poco::SevenZip::Archive::ConstIterator it = archive.begin(); it != archive.end(); ++it)
+					for (const auto& entry: archive)
 					{
-						if (it->path() == _extractFile)
+						if (entry.path() == _extractFile)
 						{
-							archive.extract(*it, _outputPath);
+							static_cast<void>(archive.extract(entry, _outputPath));
 						}
 					}
 				}

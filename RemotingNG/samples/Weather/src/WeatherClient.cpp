@@ -53,16 +53,16 @@ int main(int argc, char** argv)
 				{
 					const WeatherWS::ArrayOfForecast& fc = ofc.value();
 					const std::vector<Poco::SharedPtr<WeatherWS::Forecast> >& vec = fc.getForecast();
-					for (std::vector<Poco::SharedPtr<WeatherWS::Forecast> >::const_iterator it = vec.begin(); it != vec.end(); ++it)
+					for (const auto& pForecast: vec)
 					{
-						if (*it)
+						if (pForecast != nullptr)
 						{
-							std::cout << "Date/Time:     " << Poco::DateTimeFormatter::format((*it)->getDate(), Poco::DateTimeFormat::SORTABLE_FORMAT) << std::endl;
-							std::cout << "Description:   " << (*it)->getDesciption().value("n/a") << std::endl;
-							std::cout << "POP Daytime:   " << (*it)->getProbabilityOfPrecipiation().getDaytime().value("n/a") << std::endl;
-							std::cout << "POP Nighttime: " << (*it)->getProbabilityOfPrecipiation().getNighttime().value("n/a") << std::endl;
-							std::cout << "Daytime High:  " << (*it)->getTemperatures().getDaytimeHigh().value("n/a") << std::endl;
-							std::cout << "Morning Low:   " << (*it)->getTemperatures().getMorningLow().value("n/a") << std::endl;
+							std::cout << "Date/Time:     " << Poco::DateTimeFormatter::format(pForecast->getDate(), Poco::DateTimeFormat::SORTABLE_FORMAT) << std::endl;
+							std::cout << "Description:   " << pForecast->getDesciption().value("n/a") << std::endl;
+							std::cout << "POP Daytime:   " << pForecast->getProbabilityOfPrecipiation().getDaytime().value("n/a") << std::endl;
+							std::cout << "POP Nighttime: " << pForecast->getProbabilityOfPrecipiation().getNighttime().value("n/a") << std::endl;
+							std::cout << "Daytime High:  " << pForecast->getTemperatures().getDaytimeHigh().value("n/a") << std::endl;
+							std::cout << "Morning Low:   " << pForecast->getTemperatures().getMorningLow().value("n/a") << std::endl;
 							std::cout << std::endl;
 						}
 					}

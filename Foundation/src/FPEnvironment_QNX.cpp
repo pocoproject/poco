@@ -62,7 +62,7 @@ void FPEnvironmentImpl::setRoundingModeImpl(RoundingModeImpl mode)
 
 FPEnvironmentImpl::RoundingModeImpl FPEnvironmentImpl::getRoundingModeImpl()
 {
-	return (RoundingModeImpl) fegetround();
+	return static_cast<RoundingModeImpl>(fegetround());
 }
 
 

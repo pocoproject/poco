@@ -50,7 +50,7 @@ DigestBuf::~DigestBuf() = default;
 
 std::streamsize DigestBuf::readFromDevice(char* buffer, std::streamsize length)
 {
-	if (_pIstr && _pIstr->good())
+	if (_pIstr != nullptr && _pIstr->good())
 	{
 		_pIstr->read(buffer, length);
 		std::streamsize n = _pIstr->gcount();
@@ -63,8 +63,8 @@ std::streamsize DigestBuf::readFromDevice(char* buffer, std::streamsize length)
 
 std::streamsize DigestBuf::writeToDevice(const char* buffer, std::streamsize length)
 {
-	_eng.update(buffer, (unsigned) length);
-	if (_pOstr) _pOstr->write(buffer, length);
+	_eng.update(buffer, static_cast<unsigned>(length));
+	if (_pOstr != nullptr) _pOstr->write(buffer, length);
 	return length;
 }
 
@@ -72,7 +72,7 @@ std::streamsize DigestBuf::writeToDevice(const char* buffer, std::streamsize len
 void DigestBuf::close()
 {
 	sync();
-	if (_pOstr) _pOstr->flush();
+	if (_pOstr != nullptr) _pOstr->flush();
 }
 
 

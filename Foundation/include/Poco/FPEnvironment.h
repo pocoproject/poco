@@ -130,19 +130,19 @@ using FPE = FPEnvironment;
 //
 inline bool FPEnvironment::isFlag(Flag flag)
 {
-	return isFlagImpl(FlagImpl(flag));
+	return isFlagImpl(static_cast<FlagImpl>(flag));
 }
 
 
 inline void FPEnvironment::setRoundingMode(RoundingMode mode)
 {
-	setRoundingModeImpl(RoundingModeImpl(mode));
+	setRoundingModeImpl(static_cast<RoundingModeImpl>(mode));
 }
 
 
 inline FPEnvironment::RoundingMode FPEnvironment::getRoundingMode()
 {
-	return RoundingMode(getRoundingModeImpl());
+	return static_cast<RoundingMode>(getRoundingModeImpl());
 }
 
 

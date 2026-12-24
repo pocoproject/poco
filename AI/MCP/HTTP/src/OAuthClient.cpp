@@ -509,7 +509,7 @@ namespace
 					// The request that needs an address says that there is none.
 				}
 				{
-					std::lock_guard<std::mutex> lock(pLookup->mutex);
+					std::scoped_lock lock(pLookup->mutex);
 					pLookup->host = std::move(host);
 					pLookup->done = true;
 				}
@@ -537,17 +537,17 @@ namespace
 		static std::map<std::string, std::shared_ptr<Lookup>> lookups;
 		std::shared_ptr<Lookup> pLookup;
 		{
-			std::lock_guard<std::mutex> lock(mutex);
+			std::scoped_lock lock(mutex);
 			std::erase_if(lookups, [](const auto& entry)
 			{
-				std::lock_guard<std::mutex> lookupLock(entry.second->mutex);
+				std::scoped_lock lookupLock(entry.second->mutex);
 				return entry.second->done;
 			});
 			const auto it = lookups.find(name);
 			pLookup = it != lookups.end() ? it->second : startLookup(name);
 			lookups[name] = pLookup;
 		}
-		std::unique_lock<std::mutex> lock(pLookup->mutex);
+		std::unique_lock lock(pLookup->mutex);
 		if (!pLookup->ended.wait_for(lock, std::chrono::microseconds(timeLeft(deadline, name).totalMicroseconds()), [&pLookup]() { return pLookup->done; }))
 		{
 			throw Poco::TimeoutException("No answer to the lookup of a host of the authorization within the timeout", name);
@@ -609,7 +609,7 @@ namespace
 		// for the server when it ends.
 		std::unique_ptr<Impl::Watchdog> pWatchdog;
 		std::unique_ptr<Poco::Net::HTTPClientSession> pSession = session(params, uri);
-		if (!params.sessionFactory) setAddress(*pSession, request, deadline);
+		if (params.sessionFactory == nullptr) setAddress(*pSession, request, deadline);
 		pSession->setTimeout(timeLeft(deadline, uri.getHost()));
 		const bool post = request.method == Poco::Net::HTTPRequest::HTTP_POST;
 		Poco::Net::HTTPRequest httpRequest = head(request);
@@ -1039,7 +1039,7 @@ OAuthClient::OAuthClient(const Poco::URI& endpoint, const Params& params, Author
 	_params(params),
 	_handler(std::move(handler))
 {
-	if (!_handler)
+	if (_handler == nullptr)
 	{
 		throw Poco::InvalidArgumentException("An OAuth client needs an authorization handler");
 	}
@@ -1243,14 +1243,14 @@ void OAuthClient::renew()
 		// be set meanwhile.
 		while (!_flowMutex.tryLock())
 		{
-			(void) timeLeft(deadline, _endpoint.getHost());
+			static_cast<void>(timeLeft(deadline, _endpoint.getHost()));
 			Poco::Thread::sleep(LOCK_POLL_MILLISECONDS);
 			if (!isNeeded()) return;
 		}
 		const Poco::FastMutex::ScopedLock flowLock(_flowMutex, std::adopt_lock);
 		if (!isNeeded()) return;
 		const Held held = discover(flow, Challenge(), std::string());
-		if (!held.tokens.refreshToken.empty()) (void) refresh(flow, registration(flow, std::string(), std::string()), held.tokens);
+		if (!held.tokens.refreshToken.empty()) static_cast<void>(refresh(flow, registration(flow, std::string(), std::string()), held.tokens));
 	}
 	catch (const std::exception&)
 	{
@@ -1499,8 +1499,9 @@ OAuthClient::Server OAuthClient::serverMetadata(const Flow& flow, const std::str
 		{
 			throw OAuthException("The metadata of the authorization server lacks an endpoint");
 		}
-		(void) locate(_params, _endpoint, server.authorizationEndpoint, "The authorization endpoint", deadline);
-		(void) locate(_params, _endpoint, server.tokenEndpoint, "The token endpoint", deadline);
+		static_cast<void>(locate(
+			_params, _endpoint, server.authorizationEndpoint, "The authorization endpoint", deadline));
+		static_cast<void>(locate(_params, _endpoint, server.tokenEndpoint, "The token endpoint", deadline));
 		// Without PKCE an authorization code that someone else got hold of
 		// could be traded for a token.
 		if (!contains(strings(pMetadata, "code_challenge_methods_supported"), "S256"))

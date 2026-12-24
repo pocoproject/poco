@@ -98,7 +98,8 @@ public:
 	[[nodiscard]] bool equals(const AbstractObserver& abstractObserver) const override
 	{
 		const HTTPObserver* pObs = dynamic_cast<const HTTPObserver*>(&abstractObserver);
-		return pObs && pObs->_pObject == _pObject && pObs->_handler == _handler && pObs->_matcher == _matcher;
+		return pObs != nullptr && pObs->_pObject == _pObject && pObs->_handler == _handler &&
+			pObs->_matcher == _matcher;
 	}
 
 	[[nodiscard]] bool accepts(const Notification::Ptr& pNf) const override
@@ -120,13 +121,13 @@ protected:
 
 	void handle(const NotificationPtr& ptr) const
 	{
-		if (_pObject)
+		if (_pObject != nullptr)
 			(_pObject.get()->*_handler)(ptr);
 	}
 
 	[[nodiscard]] bool match(const Notification::Ptr& ptr) const
 	{
-		return _pObject && (!_matcher || (_pObject.get()->*_matcher)(ptr->name()));
+		return _pObject != nullptr && (_matcher == nullptr || (_pObject.get()->*_matcher)(ptr->name()));
 	}
 
 private:

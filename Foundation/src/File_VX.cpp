@@ -396,7 +396,7 @@ FileImpl::FileSizeImpl FileImpl::totalSpaceImpl() const
 	if (statfs(_path.c_str(), &stats) != 0)
 		handleLastErrorImpl(_path);
 
-	return (FileSizeImpl)stats.f_blocks * (FileSizeImpl)stats.f_bsize;
+	return static_cast<FileSizeImpl>(stats.f_blocks) * static_cast<FileSizeImpl>(stats.f_bsize);
 }
 
 
@@ -408,7 +408,7 @@ FileImpl::FileSizeImpl FileImpl::usableSpaceImpl() const
 	if (statfs(_path.c_str(), &stats) != 0)
 		handleLastErrorImpl(_path);
 
-	return (FileSizeImpl)stats.f_bavail * (FileSizeImpl)stats.f_bsize;
+	return static_cast<FileSizeImpl>(stats.f_bavail) * static_cast<FileSizeImpl>(stats.f_bsize);
 }
 
 
@@ -420,7 +420,7 @@ FileImpl::FileSizeImpl FileImpl::freeSpaceImpl() const
 	if (statfs(_path.c_str(), &stats) != 0)
 		handleLastErrorImpl(_path);
 
-	return (FileSizeImpl)stats.f_bfree * (FileSizeImpl)stats.f_bsize;
+	return static_cast<FileSizeImpl>(stats.f_bfree) * static_cast<FileSizeImpl>(stats.f_bsize);
 }
 
 

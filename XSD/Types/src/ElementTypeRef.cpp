@@ -77,7 +77,7 @@ void ElementTypeRef::fixup()
 	{
 		// find the element, throw exception if not found
 		_pType = TypesManager::instance().getType(_typeRef);
-		if (!_pType)
+		if (_pType == nullptr)
 			throw NullTypeException("Failed to resolve type reference " + _typeRef.name());
 	}
 }

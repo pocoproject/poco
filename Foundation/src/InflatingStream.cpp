@@ -26,7 +26,7 @@ namespace
 		/// stream trailer did not match, i.e. after the compressed data was decoded.
 		/// zlib reports these two errors only after reading the mismatching field.
 	{
-		return pZstr->msg &&
+		return pZstr->msg != nullptr &&
 			(std::strcmp(pZstr->msg, "incorrect data check") == 0 ||
 			 std::strcmp(pZstr->msg, "incorrect length check") == 0);
 	}
@@ -50,7 +50,7 @@ InflatingStreamBuf::InflatingStreamBuf(std::istream& istr, StreamType type):
 	_pOstr(nullptr),
 	_check(type != STREAM_ZIP)
 {
-	std::unique_ptr<char[]> buffer(new char[INFLATE_BUFFER_SIZE]);
+	std::unique_ptr<char[]> buffer = std::make_unique_for_overwrite<char[]>(INFLATE_BUFFER_SIZE);
 	std::unique_ptr<gz_header> pHeader = std::make_unique<gz_header>(gz_header{});
 
 	std::unique_ptr<z_stream> pZstr = std::make_unique<z_stream>(z_stream{});
@@ -73,7 +73,7 @@ InflatingStreamBuf::InflatingStreamBuf(std::istream& istr, int windowBits):
 	_pOstr(nullptr),
 	_check(false)
 {
-	std::unique_ptr<char[]> buffer(new char[INFLATE_BUFFER_SIZE]);
+	std::unique_ptr<char[]> buffer = std::make_unique_for_overwrite<char[]>(INFLATE_BUFFER_SIZE);
 	std::unique_ptr<gz_header> pHeader = std::make_unique<gz_header>(gz_header{});
 
 	std::unique_ptr<z_stream> pZstr = std::make_unique<z_stream>(z_stream{});
@@ -96,7 +96,7 @@ InflatingStreamBuf::InflatingStreamBuf(std::ostream& ostr, StreamType type):
 	_pOstr(&ostr),
 	_check(type != STREAM_ZIP)
 {
-	std::unique_ptr<char[]> buffer(new char[INFLATE_BUFFER_SIZE]);
+	std::unique_ptr<char[]> buffer = std::make_unique_for_overwrite<char[]>(INFLATE_BUFFER_SIZE);
 
 	std::unique_ptr<z_stream> pZstr = std::make_unique<z_stream>(z_stream{});
 	int rc = inflateInit2(pZstr.get(), 15 + (type == STREAM_GZIP ? 16 : 0));
@@ -116,7 +116,7 @@ InflatingStreamBuf::InflatingStreamBuf(std::ostream& ostr, int windowBits):
 	_pOstr(&ostr),
 	_check(false)
 {
-	std::unique_ptr<char[]> buffer(new char[INFLATE_BUFFER_SIZE]);
+	std::unique_ptr<char[]> buffer = std::make_unique_for_overwrite<char[]>(INFLATE_BUFFER_SIZE);
 
 	std::unique_ptr<z_stream> pZstr = std::make_unique<z_stream>(z_stream{});
 	int rc = inflateInit2(pZstr.get(), windowBits);
@@ -243,7 +243,7 @@ void InflatingStreamBuf::reset()
 
 std::streamsize InflatingStreamBuf::readFromDevice(char* buffer, std::streamsize length)
 {
-	if (_eof || !_pIstr) return 0;
+	if (_eof || _pIstr == nullptr) return 0;
 	if (_failed) throw IOException("Cannot read after a decompression error, reset() must be called first");
 
 	if (_pZstr->avail_in == 0)
@@ -254,11 +254,11 @@ std::streamsize InflatingStreamBuf::readFromDevice(char* buffer, std::streamsize
 			_pIstr->read(_buffer, INFLATE_BUFFER_SIZE);
 			n = static_cast<int>(_pIstr->gcount());
 		}
-		_pZstr->next_in   = (unsigned char*) _buffer;
+		_pZstr->next_in   = reinterpret_cast<unsigned char*>(_buffer);
 		_pZstr->avail_in  = n;
 		_inputEnded = (n == 0);
 	}
-	_pZstr->next_out  = (unsigned char*) buffer;
+	_pZstr->next_out  = reinterpret_cast<unsigned char*>(buffer);
 	_pZstr->avail_out = static_cast<unsigned>(length);
 	while (true)
 	{
@@ -290,7 +290,8 @@ std::streamsize InflatingStreamBuf::readFromDevice(char* buffer, std::streamsize
 					// The failed stream ends at its trailer, so the buffered input that follows
 					// belongs to the next stream and is kept. After a gzip CRC-32 mismatch, the
 					// 4-byte length field of the trailer has not been read yet; skip it.
-					if (_pHeader && _pHeader->done == 1 && std::strcmp(_pZstr->msg, "incorrect data check") == 0)
+					if (_pHeader != nullptr && _pHeader->done == 1 &&
+						std::strcmp(_pZstr->msg, "incorrect data check") == 0)
 					{
 						unsigned n = _pZstr->avail_in < 4 ? _pZstr->avail_in : 4;
 						_pZstr->next_in  += n;
@@ -319,7 +320,7 @@ std::streamsize InflatingStreamBuf::readFromDevice(char* buffer, std::streamsize
 			}
 			if (n > 0)
 			{
-				_pZstr->next_in  = (unsigned char*) _buffer;
+				_pZstr->next_in  = reinterpret_cast<unsigned char*>(_buffer);
 				_pZstr->avail_in = n;
 			}
 			else
@@ -338,9 +339,9 @@ std::streamsize InflatingStreamBuf::writeToDevice(const char* buffer, std::strea
 	if (_failed) throw IOException("Cannot write after an error, reset() must be called first");
 
 	_failed = true; // until the write has succeeded
-	_pZstr->next_in   = (unsigned char*) buffer;
+	_pZstr->next_in   = const_cast<unsigned char*>(reinterpret_cast<const unsigned char*>(buffer));
 	_pZstr->avail_in  = static_cast<unsigned>(length);
-	_pZstr->next_out  = (unsigned char*) _buffer;
+	_pZstr->next_out  = reinterpret_cast<unsigned char*>(_buffer);
 	_pZstr->avail_out = INFLATE_BUFFER_SIZE;
 	while (true)
 	{
@@ -359,14 +360,14 @@ std::streamsize InflatingStreamBuf::writeToDevice(const char* buffer, std::strea
 			// inflate() may hold more output, also when all input is used
 			_pOstr->write(_buffer, INFLATE_BUFFER_SIZE);
 			if (!_pOstr->good()) throw IOException("Failed writing inflated data to output stream");
-			_pZstr->next_out  = (unsigned char*) _buffer;
+			_pZstr->next_out  = reinterpret_cast<unsigned char*>(_buffer);
 			_pZstr->avail_out = INFLATE_BUFFER_SIZE;
 		}
 		else if (_pZstr->avail_in == 0)
 		{
 			_pOstr->write(_buffer, INFLATE_BUFFER_SIZE - _pZstr->avail_out);
 			if (!_pOstr->good()) throw IOException("Failed writing inflated data to output stream");
-			_pZstr->next_out  = (unsigned char*) _buffer;
+			_pZstr->next_out  = reinterpret_cast<unsigned char*>(_buffer);
 			_pZstr->avail_out = INFLATE_BUFFER_SIZE;
 			break;
 		}

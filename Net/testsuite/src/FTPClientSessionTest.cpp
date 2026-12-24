@@ -522,16 +522,16 @@ void FTPClientSessionTest::testDownloadPORT()
 	ActiveResult<std::string> result = dl.download("test.txt");
 
 	std::string cmd = server.popCommandWait();
-	assertTrue (cmd.substr(0, 4) == "EPRT");
+	assertTrue (cmd.starts_with("EPRT"));
 
 	cmd = server.popCommandWait();
-	assertTrue (cmd.substr(0, 4) == "PORT");
+	assertTrue (cmd.starts_with("PORT"));
 
 	std::string dummy;
 	int x, lo, hi;
-	for (std::string::iterator it = cmd.begin(); it != cmd.end(); ++it)
+	for (auto& c: cmd)
 	{
-		if (*it == ',') *it = ' ';
+		if (c == ',') c = ' ';
 	}
 	std::istringstream istr(cmd);
 	istr >> dummy >> x >> x >> x >> x >> hi >> lo;
@@ -540,7 +540,7 @@ void FTPClientSessionTest::testDownloadPORT()
 	cmd = server.popCommandWait();
 	assertTrue (cmd == "RETR test.txt");
 
-	SocketAddress sa("127.0.0.1", (Poco::UInt16) port);
+	SocketAddress sa("127.0.0.1", static_cast<Poco::UInt16>(port));
 	DialogSocket dataSock;
 	dataSock.connect(sa);
 
@@ -576,7 +576,7 @@ void FTPClientSessionTest::testDownloadEPRT()
 	ActiveResult<std::string> result = dl.download("test.txt");
 
 	std::string cmd = server.popCommandWait();
-	assertTrue (cmd.substr(0, 4) == "EPRT");
+	assertTrue (cmd.starts_with("EPRT"));
 
 	std::string dummy;
 	char c;
@@ -588,7 +588,7 @@ void FTPClientSessionTest::testDownloadEPRT()
 	cmd = server.popCommandWait();
 	assertTrue (cmd == "RETR test.txt");
 
-	SocketAddress sa("127.0.0.1", (Poco::UInt16) port);
+	SocketAddress sa("127.0.0.1", static_cast<Poco::UInt16>(port));
 	DialogSocket dataSock;
 	dataSock.connect(sa);
 
@@ -698,7 +698,7 @@ void FTPClientSessionTest::testDownloadEPSV()
 	assertTrue (s == "This is some data\r\n");
 
 	std::string cmd = server.popCommand();
-	assertTrue (cmd.substr(0, 4) == "EPSV");
+	assertTrue (cmd.starts_with("EPSV"));
 	cmd = server.popCommand();
 	assertTrue (cmd == "RETR test.txt");
 
@@ -731,7 +731,7 @@ void FTPClientSessionTest::testUpload()
 	assertTrue (s == "This is some data");
 
 	std::string cmd = server.popCommand();
-	assertTrue (cmd.substr(0, 4) == "EPSV");
+	assertTrue (cmd.starts_with("EPSV"));
 	cmd = server.popCommand();
 	assertTrue (cmd == "STOR test.txt");
 
@@ -766,7 +766,7 @@ void FTPClientSessionTest::testList()
 	assertTrue (s == "file1\r\nfile2\r\n");
 
 	std::string cmd = server.popCommand();
-	assertTrue (cmd.substr(0, 4) == "EPSV");
+	assertTrue (cmd.starts_with("EPSV"));
 	cmd = server.popCommand();
 	assertTrue (cmd == "NLST");
 

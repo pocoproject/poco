@@ -17,6 +17,7 @@
 #include "Poco/Data/ODBC/ODBCException.h"
 #include "Poco/Error.h"
 #include "Poco/Debugger.h"
+#include <cstdint>
 
 
 namespace Poco::Data::ODBC {
@@ -28,7 +29,8 @@ EnvironmentHandle::EnvironmentHandle()
 	if (Utility::isError(rc))
 		throw ODBCException("EnvironmentHandle: Could not initialize ODBC environment.");
 
-	rc = SQLSetEnvAttr(_henv, SQL_ATTR_ODBC_VERSION, (SQLPOINTER) SQL_OV_ODBC3, 0);
+	rc = SQLSetEnvAttr(_henv, SQL_ATTR_ODBC_VERSION,
+		reinterpret_cast<SQLPOINTER>(static_cast<std::uintptr_t>(SQL_OV_ODBC3)), 0);
 	if (Utility::isError(rc))
 	{
 		EnvironmentError err(_henv);

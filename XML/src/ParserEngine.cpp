@@ -106,7 +106,7 @@ ParserEngine::ParserEngine(const XMLString& encoding):
 ParserEngine::~ParserEngine()
 {
 	resetContext();
-	if (_parser) XML_ParserFree(_parser);
+	if (_parser != nullptr) XML_ParserFree(_parser);
 	delete [] _pBuffer;
 	delete _pNamespaceStrategy;
 }
@@ -123,7 +123,7 @@ void ParserEngine::addEncoding(const XMLString& name, TextEncoding* pEncoding)
 {
 	poco_check_ptr (pEncoding);
 
-	if (_encodings.find(name) == _encodings.end())
+	if (!_encodings.contains(name))
 		// CodeQL [cpp/local-address-stored]: encoding lifetime managed by caller (SAX registration pattern)
 		_encodings[name] = pEncoding;
 	else
@@ -222,14 +222,14 @@ void ParserEngine::parse(InputSource* pInputSource)
 	init();
 	resetContext();
 	pushContext(_parser, pInputSource);
-	if (_pContentHandler) _pContentHandler->setDocumentLocator(this);
-	if (_pContentHandler) _pContentHandler->startDocument();
-	if (pInputSource->getCharacterStream())
+	if (_pContentHandler != nullptr) _pContentHandler->setDocumentLocator(this);
+	if (_pContentHandler != nullptr) _pContentHandler->startDocument();
+	if (pInputSource->getCharacterStream() != nullptr)
 		parseCharInputStream(*pInputSource->getCharacterStream());
-	else if (pInputSource->getByteStream())
+	else if (pInputSource->getByteStream() != nullptr)
 		parseByteInputStream(*pInputSource->getByteStream());
 	else throw XMLException("Input source has no stream");
-	if (_pContentHandler) _pContentHandler->endDocument();
+	if (_pContentHandler != nullptr) _pContentHandler->endDocument();
 	popContext();
 }
 
@@ -240,19 +240,19 @@ void ParserEngine::parse(const char* pBuffer, std::size_t size)
 	resetContext();
 	InputSource src;
 	pushContext(_parser, &src);
-	if (_pContentHandler) _pContentHandler->setDocumentLocator(this);
-	if (_pContentHandler) _pContentHandler->startDocument();
+	if (_pContentHandler != nullptr) _pContentHandler->setDocumentLocator(this);
+	if (_pContentHandler != nullptr) _pContentHandler->startDocument();
 	std::size_t processed = 0;
 	while (processed < size)
 	{
 		const int bufferSize = static_cast<int>(std::min(static_cast<std::size_t>(PARSE_BUFFER_SIZE), size - processed));
-		if (!XML_Parse(_parser, pBuffer + processed, bufferSize, 0) || _exception)
+		if (!XML_Parse(_parser, pBuffer + processed, bufferSize, 0) || _exception != nullptr)
 			checkError(_parser);
 		processed += bufferSize;
 	}
-	if (!XML_Parse(_parser, pBuffer+processed, 0, 1) || _exception)
+	if (!XML_Parse(_parser, pBuffer+processed, 0, 1) || _exception != nullptr)
 		checkError(_parser);
-	if (_pContentHandler) _pContentHandler->endDocument();
+	if (_pContentHandler != nullptr) _pContentHandler->endDocument();
 	popContext();
 }
 
@@ -262,14 +262,14 @@ void ParserEngine::parseByteInputStream(XMLByteInputStream& istr)
 	std::streamsize n = readBytes(istr, _pBuffer, PARSE_BUFFER_SIZE);
 	while (n > 0)
 	{
-		if (!XML_Parse(_parser, _pBuffer, static_cast<int>(n), 0) || _exception)
+		if (!XML_Parse(_parser, _pBuffer, static_cast<int>(n), 0) || _exception != nullptr)
 			checkError(_parser);
 		if (istr.good())
 			n = readBytes(istr, _pBuffer, PARSE_BUFFER_SIZE);
 		else
 			n = 0;
 	}
-	if (!XML_Parse(_parser, _pBuffer, 0, 1) || _exception)
+	if (!XML_Parse(_parser, _pBuffer, 0, 1) || _exception != nullptr)
 		checkError(_parser);
 }
 
@@ -279,14 +279,14 @@ void ParserEngine::parseCharInputStream(XMLCharInputStream& istr)
 	std::streamsize n = readChars(istr, reinterpret_cast<XMLChar*>(_pBuffer), PARSE_BUFFER_SIZE/sizeof(XMLChar));
 	while (n > 0)
 	{
-		if (!XML_Parse(_parser, _pBuffer, static_cast<int>(n*sizeof(XMLChar)), 0) || _exception)
+		if (!XML_Parse(_parser, _pBuffer, static_cast<int>(n*sizeof(XMLChar)), 0) || _exception != nullptr)
 			checkError(_parser);
 		if (istr.good())
 			n = readChars(istr, reinterpret_cast<XMLChar*>(_pBuffer), PARSE_BUFFER_SIZE/sizeof(XMLChar));
 		else
 			n = 0;
 	}
-	if (!XML_Parse(_parser, _pBuffer, 0, 1) || _exception)
+	if (!XML_Parse(_parser, _pBuffer, 0, 1) || _exception != nullptr)
 		checkError(_parser);
 }
 
@@ -296,9 +296,9 @@ void ParserEngine::parseExternal(XML_Parser extParser, InputSource* pInputSource
 	pushContext(extParser, pInputSource);
 	try
 	{
-		if (pInputSource->getCharacterStream())
+		if (pInputSource->getCharacterStream() != nullptr)
 			parseExternalCharInputStream(extParser, *pInputSource->getCharacterStream());
-		else if (pInputSource->getByteStream())
+		else if (pInputSource->getByteStream() != nullptr)
 			parseExternalByteInputStream(extParser, *pInputSource->getByteStream());
 		else throw XMLException("Input source has no stream");
 	}
@@ -317,14 +317,14 @@ void ParserEngine::parseExternalByteInputStream(XML_Parser extParser, XMLByteInp
 	std::streamsize n = readBytes(istr, buffer.begin(), PARSE_BUFFER_SIZE);
 	while (n > 0)
 	{
-		if (!XML_Parse(extParser, buffer.begin(), static_cast<int>(n), 0) || _exception)
+		if (!XML_Parse(extParser, buffer.begin(), static_cast<int>(n), 0) || _exception != nullptr)
 			checkError(extParser);
 		if (istr.good())
 			n = readBytes(istr, buffer.begin(), PARSE_BUFFER_SIZE);
 		else
 			n = 0;
 	}
-	if (!XML_Parse(extParser, buffer.begin(), 0, 1) || _exception)
+	if (!XML_Parse(extParser, buffer.begin(), 0, 1) || _exception != nullptr)
 		checkError(extParser);
 }
 
@@ -335,14 +335,14 @@ void ParserEngine::parseExternalCharInputStream(XML_Parser extParser, XMLCharInp
 	std::streamsize n = readChars(istr, buffer.begin(), PARSE_BUFFER_SIZE/sizeof(XMLChar));
 	while (n > 0)
 	{
-		if (!XML_Parse(extParser, reinterpret_cast<char*>(buffer.begin()), static_cast<int>(n*sizeof(XMLChar)), 0) || _exception)
+		if (!XML_Parse(extParser, reinterpret_cast<char*>(buffer.begin()), static_cast<int>(n*sizeof(XMLChar)), 0) || _exception != nullptr)
 			checkError(extParser);
 		if (istr.good())
 			n = readChars(istr, buffer.begin(), static_cast<int>(PARSE_BUFFER_SIZE/sizeof(XMLChar)));
 		else
 			n = 0;
 	}
-	if (!XML_Parse(extParser, reinterpret_cast<char*>(buffer.begin()), 0, 1) || _exception)
+	if (!XML_Parse(extParser, reinterpret_cast<char*>(buffer.begin()), 0, 1) || _exception != nullptr)
 		checkError(extParser);
 }
 
@@ -436,24 +436,24 @@ void ParserEngine::init()
 {
 	_exception = nullptr;
 
-	if (_parser)
+	if (_parser != nullptr)
 		XML_ParserFree(_parser);
 
-	if (!_pBuffer)
+	if (_pBuffer == nullptr)
 		_pBuffer  = new char[PARSE_BUFFER_SIZE];
 
-	if (dynamic_cast<NoNamespacePrefixesStrategy*>(_pNamespaceStrategy))
+	if (dynamic_cast<NoNamespacePrefixesStrategy*>(_pNamespaceStrategy) != nullptr)
 	{
 		_parser = XML_ParserCreateNS(_encodingSpecified ? _encoding.c_str() : nullptr, '\t');
-		if (_parser)
+		if (_parser != nullptr)
 		{
 			XML_SetNamespaceDeclHandler(_parser, handleStartNamespaceDecl, handleEndNamespaceDecl);
 		}
 	}
-	else if (dynamic_cast<NamespacePrefixesStrategy*>(_pNamespaceStrategy))
+	else if (dynamic_cast<NamespacePrefixesStrategy*>(_pNamespaceStrategy) != nullptr)
 	{
 		_parser = XML_ParserCreateNS(_encodingSpecified ? _encoding.c_str() : nullptr, '\t');
-		if (_parser)
+		if (_parser != nullptr)
 		{
 			XML_SetReturnNSTriplet(_parser, 1);
 			XML_SetNamespaceDeclHandler(_parser, handleStartNamespaceDecl, handleEndNamespaceDecl);
@@ -464,7 +464,7 @@ void ParserEngine::init()
 		_parser = XML_ParserCreate(_encodingSpecified ? _encoding.c_str() : nullptr);
 	}
 
-	if (!_parser) throw XMLException("Cannot create Expat parser");
+	if (_parser == nullptr) throw XMLException("Cannot create Expat parser");
 
 	XML_SetUserData(_parser, this);
 	XML_SetElementHandler(_parser, handleStartElement, handleEndElement);
@@ -604,12 +604,12 @@ void ParserEngine::handleError(int errorNo)
 	}
 	catch (SAXException& exc)
 	{
-		if (_pErrorHandler) _pErrorHandler->error(exc);
+		if (_pErrorHandler != nullptr) _pErrorHandler->error(exc);
 		throw;
 	}
 	catch (Poco::Exception& exc)
 	{
-		if (_pErrorHandler) _pErrorHandler->fatalError(SAXParseException("Fatal error", locator(), exc));
+		if (_pErrorHandler != nullptr) _pErrorHandler->fatalError(SAXParseException("Fatal error", locator(), exc));
 		throw;
 	}
 }
@@ -617,7 +617,7 @@ void ParserEngine::handleError(int errorNo)
 
 void ParserEngine::checkError(XML_Parser parser)
 {
-	if (_exception)
+	if (_exception != nullptr)
 	{
 		std::exception_ptr ex = _exception;
 		_exception = nullptr;
@@ -668,9 +668,9 @@ void ParserEngine::handleStartElement(void* userData, const XML_Char* name, cons
 	// After abortParse(), Expat still delivers the rest of the current token
 	// (the end tag of an empty element and its namespace undeclarations);
 	// the handle*() callbacks ignore them.
-	if (pThis->_exception) return;
+	if (pThis->_exception != nullptr) return;
 
-	if (pThis->_pContentHandler)
+	if (pThis->_pContentHandler != nullptr)
 	{
 		try
 		{
@@ -691,9 +691,9 @@ void ParserEngine::handleStartElement(void* userData, const XML_Char* name, cons
 void ParserEngine::handleEndElement(void* userData, const XML_Char* name)
 {
 	ParserEngine* pThis = reinterpret_cast<ParserEngine*>(userData);
-	if (pThis->_exception) return;
+	if (pThis->_exception != nullptr) return;
 
-	if (pThis->_pContentHandler)
+	if (pThis->_pContentHandler != nullptr)
 	{
 		try
 		{
@@ -714,9 +714,9 @@ void ParserEngine::handleEndElement(void* userData, const XML_Char* name)
 void ParserEngine::handleCharacterData(void* userData, const XML_Char* s, int len)
 {
 	ParserEngine* pThis = reinterpret_cast<ParserEngine*>(userData);
-	if (pThis->_exception) return;
+	if (pThis->_exception != nullptr) return;
 
-	if (pThis->_pContentHandler)
+	if (pThis->_pContentHandler != nullptr)
 	{
 		try
 		{
@@ -733,9 +733,9 @@ void ParserEngine::handleCharacterData(void* userData, const XML_Char* s, int le
 void ParserEngine::handleProcessingInstruction(void* userData, const XML_Char* target, const XML_Char* data)
 {
 	ParserEngine* pThis = reinterpret_cast<ParserEngine*>(userData);
-	if (pThis->_exception) return;
+	if (pThis->_exception != nullptr) return;
 
-	if (pThis->_pContentHandler)
+	if (pThis->_pContentHandler != nullptr)
 	{
 		try
 		{
@@ -757,15 +757,16 @@ void ParserEngine::handleDefault(void* userData, const XML_Char* s, int len)
 void ParserEngine::handleUnparsedEntityDecl(void* userData, const XML_Char* entityName, const XML_Char* base, const XML_Char* systemId, const XML_Char* publicId, const XML_Char* notationName)
 {
 	ParserEngine* pThis = reinterpret_cast<ParserEngine*>(userData);
-	if (pThis->_exception) return;
+	if (pThis->_exception != nullptr) return;
 
 	XMLString pubId;
-	if (publicId) pubId.assign(publicId);
-	if (pThis->_pDTDHandler)
+	if (publicId != nullptr) pubId.assign(publicId);
+	if (pThis->_pDTDHandler != nullptr)
 	{
 		try
 		{
-			pThis->_pDTDHandler->unparsedEntityDecl(entityName, publicId ? &pubId : nullptr, systemId, notationName);
+			pThis->_pDTDHandler->unparsedEntityDecl(entityName, publicId != nullptr ? &pubId : nullptr,
+				systemId, notationName);
 		}
 		catch (...)
 		{
@@ -778,17 +779,18 @@ void ParserEngine::handleUnparsedEntityDecl(void* userData, const XML_Char* enti
 void ParserEngine::handleNotationDecl(void* userData, const XML_Char* notationName, const XML_Char* base, const XML_Char* systemId, const XML_Char* publicId)
 {
 	ParserEngine* pThis = reinterpret_cast<ParserEngine*>(userData);
-	if (pThis->_exception) return;
+	if (pThis->_exception != nullptr) return;
 
 	XMLString pubId;
-	if (publicId) pubId.assign(publicId);
+	if (publicId != nullptr) pubId.assign(publicId);
 	XMLString sysId;
-	if (systemId) sysId.assign(systemId);
-	if (pThis->_pDTDHandler)
+	if (systemId != nullptr) sysId.assign(systemId);
+	if (pThis->_pDTDHandler != nullptr)
 	{
 		try
 		{
-			pThis->_pDTDHandler->notationDecl(notationName, publicId ? &pubId : nullptr, systemId ? &sysId : nullptr);
+			pThis->_pDTDHandler->notationDecl(notationName, publicId != nullptr ? &pubId : nullptr,
+				systemId != nullptr ? &sysId : nullptr);
 		}
 		catch (...)
 		{
@@ -801,10 +803,10 @@ void ParserEngine::handleNotationDecl(void* userData, const XML_Char* notationNa
 int ParserEngine::handleExternalEntityRef(XML_Parser parser, const XML_Char* context, const XML_Char* base, const XML_Char* systemId, const XML_Char* publicId)
 {
 	ParserEngine* pThis = reinterpret_cast<ParserEngine*>(XML_GetUserData(parser));
-	if (pThis->_exception) return XML_STATUS_ERROR;
+	if (pThis->_exception != nullptr) return XML_STATUS_ERROR;
 
-	if (!context && !pThis->_externalParameterEntities) return XML_STATUS_ERROR;
-	if (context && !pThis->_externalGeneralEntities) return XML_STATUS_ERROR;
+	if (context == nullptr && !pThis->_externalParameterEntities) return XML_STATUS_ERROR;
+	if (context != nullptr && !pThis->_externalGeneralEntities) return XML_STATUS_ERROR;
 
 	InputSource* pInputSource = nullptr;
 	EntityResolver* pEntityResolver = nullptr;
@@ -815,26 +817,28 @@ int ParserEngine::handleExternalEntityRef(XML_Parser parser, const XML_Char* con
 	{
 		XMLString sysId(systemId);
 		XMLString pubId;
-		if (publicId) pubId.assign(publicId);
+		if (publicId != nullptr) pubId.assign(publicId);
 
 		URI uri(fromXMLString(pThis->_context.back()->getSystemId()));
 		uri.resolve(fromXMLString(sysId));
 
-		if (pThis->_pEntityResolver)
+		if (pThis->_pEntityResolver != nullptr)
 		{
 			pEntityResolver = pThis->_pEntityResolver;
-			pInputSource = pEntityResolver->resolveEntity(publicId ? &pubId : nullptr, toXMLString(uri.toString()));
+			pInputSource = pEntityResolver->resolveEntity(publicId != nullptr ? &pubId : nullptr,
+				toXMLString(uri.toString()));
 		}
-		if (!pInputSource && pThis->_externalGeneralEntities)
+		if (pInputSource == nullptr && pThis->_externalGeneralEntities)
 		{
 			pEntityResolver = &defaultResolver;
-			pInputSource = pEntityResolver->resolveEntity(publicId ? &pubId : nullptr, toXMLString(uri.toString()));
+			pInputSource = pEntityResolver->resolveEntity(publicId != nullptr ? &pubId : nullptr,
+				toXMLString(uri.toString()));
 		}
 
-		if (pInputSource)
+		if (pInputSource != nullptr)
 		{
 			extParser = XML_ExternalEntityParserCreate(parser, context, nullptr);
-			if (!extParser) throw XMLException("Cannot create external entity parser");
+			if (extParser == nullptr) throw XMLException("Cannot create external entity parser");
 
 			pThis->parseExternal(extParser, pInputSource);
 
@@ -860,7 +864,7 @@ int ParserEngine::handleExternalEntityRef(XML_Parser parser, const XML_Char* con
 				poco_unexpected();
 			}
 		}
-		if (extParser) XML_ParserFree(extParser);
+		if (extParser != nullptr) XML_ParserFree(extParser);
 		pThis->abortParse(parser, std::current_exception());
 		return XML_STATUS_ERROR;
 	}
@@ -882,7 +886,7 @@ int ParserEngine::handleUnknownEncoding(void* encodingHandlerData, const XML_Cha
 		else
 			knownEncoding = Poco::TextEncoding::find(fromXMLString(encoding));
 
-		if (knownEncoding)
+		if (knownEncoding != nullptr)
 		{
 			const TextEncoding::CharacterMap& map = knownEncoding->characterMap();
 			for (int i = 0; i < 256; ++i)
@@ -906,16 +910,16 @@ int ParserEngine::handleUnknownEncoding(void* encodingHandlerData, const XML_Cha
 void ParserEngine::handleComment(void* userData, const XML_Char* data)
 {
 	ParserEngine* pThis = reinterpret_cast<ParserEngine*>(userData);
-	if (pThis->_exception) return;
+	if (pThis->_exception != nullptr) return;
 
-	if (pThis->_pLexicalHandler)
+	if (pThis->_pLexicalHandler != nullptr)
 	{
 		try
 		{
 #if defined(XML_UNICODE_WCHAR_T)
-			pThis->_pLexicalHandler->comment(data, 0, (int) std::wcslen(data));
+			pThis->_pLexicalHandler->comment(data, 0, static_cast<int>(std::wcslen(data)));
 #else
-			pThis->_pLexicalHandler->comment(data, 0, (int) std::strlen(data));
+			pThis->_pLexicalHandler->comment(data, 0, static_cast<int>(std::strlen(data)));
 #endif
 		}
 		catch (...)
@@ -929,9 +933,9 @@ void ParserEngine::handleComment(void* userData, const XML_Char* data)
 void ParserEngine::handleStartCdataSection(void* userData)
 {
 	ParserEngine* pThis = reinterpret_cast<ParserEngine*>(userData);
-	if (pThis->_exception) return;
+	if (pThis->_exception != nullptr) return;
 
-	if (pThis->_pLexicalHandler)
+	if (pThis->_pLexicalHandler != nullptr)
 	{
 		try
 		{
@@ -948,9 +952,9 @@ void ParserEngine::handleStartCdataSection(void* userData)
 void ParserEngine::handleEndCdataSection(void* userData)
 {
 	ParserEngine* pThis = reinterpret_cast<ParserEngine*>(userData);
-	if (pThis->_exception) return;
+	if (pThis->_exception != nullptr) return;
 
-	if (pThis->_pLexicalHandler)
+	if (pThis->_pLexicalHandler != nullptr)
 	{
 		try
 		{
@@ -967,13 +971,13 @@ void ParserEngine::handleEndCdataSection(void* userData)
 void ParserEngine::handleStartNamespaceDecl(void* userData, const XML_Char* prefix, const XML_Char* uri)
 {
 	ParserEngine* pThis = reinterpret_cast<ParserEngine*>(userData);
-	if (pThis->_exception) return;
+	if (pThis->_exception != nullptr) return;
 
-	if (pThis->_pContentHandler)
+	if (pThis->_pContentHandler != nullptr)
 	{
 		try
 		{
-			pThis->_pContentHandler->startPrefixMapping((prefix ? XMLString(prefix) : EMPTY_STRING), (uri ? XMLString(uri) : EMPTY_STRING));
+			pThis->_pContentHandler->startPrefixMapping((prefix != nullptr ? XMLString(prefix) : EMPTY_STRING), (uri != nullptr ? XMLString(uri) : EMPTY_STRING));
 		}
 		catch (...)
 		{
@@ -986,13 +990,13 @@ void ParserEngine::handleStartNamespaceDecl(void* userData, const XML_Char* pref
 void ParserEngine::handleEndNamespaceDecl(void* userData, const XML_Char* prefix)
 {
 	ParserEngine* pThis = reinterpret_cast<ParserEngine*>(userData);
-	if (pThis->_exception) return;
+	if (pThis->_exception != nullptr) return;
 
-	if (pThis->_pContentHandler)
+	if (pThis->_pContentHandler != nullptr)
 	{
 		try
 		{
-			pThis->_pContentHandler->endPrefixMapping(prefix ? XMLString(prefix) : EMPTY_STRING);
+			pThis->_pContentHandler->endPrefixMapping(prefix != nullptr ? XMLString(prefix) : EMPTY_STRING);
 		}
 		catch (...)
 		{
@@ -1005,14 +1009,14 @@ void ParserEngine::handleEndNamespaceDecl(void* userData, const XML_Char* prefix
 void ParserEngine::handleStartDoctypeDecl(void* userData, const XML_Char* doctypeName, const XML_Char *systemId, const XML_Char* publicId, int hasInternalSubset)
 {
 	ParserEngine* pThis = reinterpret_cast<ParserEngine*>(userData);
-	if (pThis->_exception) return;
+	if (pThis->_exception != nullptr) return;
 
-	if (pThis->_pLexicalHandler)
+	if (pThis->_pLexicalHandler != nullptr)
 	{
 		try
 		{
-			XMLString sysId = systemId ? XMLString(systemId) : EMPTY_STRING;
-			XMLString pubId = publicId ? XMLString(publicId) : EMPTY_STRING;
+			XMLString sysId = systemId != nullptr ? XMLString(systemId) : EMPTY_STRING;
+			XMLString pubId = publicId != nullptr ? XMLString(publicId) : EMPTY_STRING;
 			pThis->_pLexicalHandler->startDTD(doctypeName, pubId, sysId);
 		}
 		catch (...)
@@ -1026,9 +1030,9 @@ void ParserEngine::handleStartDoctypeDecl(void* userData, const XML_Char* doctyp
 void ParserEngine::handleEndDoctypeDecl(void* userData)
 {
 	ParserEngine* pThis = reinterpret_cast<ParserEngine*>(userData);
-	if (pThis->_exception) return;
+	if (pThis->_exception != nullptr) return;
 
-	if (pThis->_pLexicalHandler)
+	if (pThis->_pLexicalHandler != nullptr)
 	{
 		try
 		{
@@ -1045,7 +1049,7 @@ void ParserEngine::handleEndDoctypeDecl(void* userData)
 void ParserEngine::handleEntityDecl(void *userData, const XML_Char *entityName, int isParamEntity, const XML_Char *value, int valueLength,
 	                                const XML_Char *base, const XML_Char *systemId, const XML_Char *publicId, const XML_Char *notationName)
 {
-	if (value)
+	if (value != nullptr)
 		handleInternalParsedEntityDecl(userData, entityName, value, valueLength);
 	else
 		handleExternalParsedEntityDecl(userData, entityName, base, systemId, publicId);
@@ -1055,15 +1059,15 @@ void ParserEngine::handleEntityDecl(void *userData, const XML_Char *entityName, 
 void ParserEngine::handleExternalParsedEntityDecl(void* userData, const XML_Char* entityName, const XML_Char* base, const XML_Char* systemId, const XML_Char* publicId)
 {
 	ParserEngine* pThis = reinterpret_cast<ParserEngine*>(userData);
-	if (pThis->_exception) return;
+	if (pThis->_exception != nullptr) return;
 
 	XMLString pubId;
-	if (publicId) pubId.assign(publicId);
-	if (pThis->_pDeclHandler)
+	if (publicId != nullptr) pubId.assign(publicId);
+	if (pThis->_pDeclHandler != nullptr)
 	{
 		try
 		{
-			pThis->_pDeclHandler->externalEntityDecl(entityName, publicId ? &pubId : nullptr, systemId);
+			pThis->_pDeclHandler->externalEntityDecl(entityName, publicId != nullptr ? &pubId : nullptr, systemId);
 		}
 		catch (...)
 		{
@@ -1076,10 +1080,10 @@ void ParserEngine::handleExternalParsedEntityDecl(void* userData, const XML_Char
 void ParserEngine::handleInternalParsedEntityDecl(void* userData, const XML_Char* entityName, const XML_Char* replacementText, int replacementTextLength)
 {
 	ParserEngine* pThis = reinterpret_cast<ParserEngine*>(userData);
-	if (pThis->_exception) return;
+	if (pThis->_exception != nullptr) return;
 
 	XMLString replText(replacementText, replacementTextLength);
-	if (pThis->_pDeclHandler)
+	if (pThis->_pDeclHandler != nullptr)
 	{
 		try
 		{
@@ -1096,9 +1100,9 @@ void ParserEngine::handleInternalParsedEntityDecl(void* userData, const XML_Char
 void ParserEngine::handleSkippedEntity(void* userData, const XML_Char* entityName, int isParameterEntity)
 {
 	ParserEngine* pThis = reinterpret_cast<ParserEngine*>(userData);
-	if (pThis->_exception) return;
+	if (pThis->_exception != nullptr) return;
 
-	if (pThis->_pContentHandler)
+	if (pThis->_pContentHandler != nullptr)
 	{
 		try
 		{
@@ -1115,7 +1119,7 @@ void ParserEngine::handleSkippedEntity(void* userData, const XML_Char* entityNam
 int ParserEngine::convert(void* data, const char* s)
 {
 	TextEncoding* pEncoding = reinterpret_cast<TextEncoding*>(data);
-	return pEncoding->convert((const unsigned char*) s);
+	return pEncoding->convert(reinterpret_cast<const unsigned char*>(s));
 }
 
 

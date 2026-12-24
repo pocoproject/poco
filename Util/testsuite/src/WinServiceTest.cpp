@@ -18,7 +18,7 @@ void WinServiceTest::testServiceCouldCreatedWithExistingConnection()
 {
 	SC_HANDLE scmHandle = OpenSCManager(nullptr, nullptr, SC_MANAGER_ALL_ACCESS);
 
-	assertTrue(scmHandle);
+	assertTrue (scmHandle != nullptr);
 
 	WinService spoolerService{scmHandle, "Spooler"};
 

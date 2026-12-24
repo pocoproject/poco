@@ -83,7 +83,7 @@ private:
 //
 inline bool Proxy::remoting__isConnected() const
 {
-	return _pTransport && _pTransport->connected();
+	return _pTransport != nullptr && _pTransport->connected();
 }
 
 

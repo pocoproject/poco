@@ -474,7 +474,7 @@ template <typename ValueType>
 	using NonRef = std::remove_cvref_t<ValueType>;
 
 	NonRef* result = AnyCast<NonRef>(&operand);
-	if (!result)
+	if (result == nullptr)
 		Impl::throwAnyCastError(__func__, operand.empty() ? nullptr : &operand.type(), typeid(ValueType));
 	return *result;
 }
@@ -505,7 +505,7 @@ template <typename ValueType>
 	///	 const MyType& tmp = RefAnyCast<MyType>(anAny);
 {
 	ValueType* result = AnyCast<ValueType>(const_cast<Any*>(&operand));
-	if (!result)
+	if (result == nullptr)
 		Impl::throwAnyCastError(__func__, operand.empty() ? nullptr : &operand.type(), typeid(ValueType));
 	return *result;
 }
@@ -519,7 +519,7 @@ template <typename ValueType>
 	///	 MyType& tmp = RefAnyCast<MyType>(anAny);
 {
 	ValueType* result = AnyCast<ValueType>(&operand);
-	if (!result)
+	if (result == nullptr)
 		Impl::throwAnyCastError(__func__, operand.empty() ? nullptr : &operand.type(), typeid(ValueType));
 	return *result;
 }
@@ -539,7 +539,7 @@ template <Impl::IsPointerValue ValueType>
 	/// Returns true if the Any pointed to holds a null pointer.
 	/// Returns false if `pAny` is a null pointer.
 {
-	if (!pAny) return false;
+	if (pAny == nullptr) return false;
 	return (AnyHoldsNullPtr<ValueType>(*pAny));
 }
 

@@ -120,7 +120,7 @@ namespace
 
 	void setForkHooks(const std::function<void()>& before, const std::function<void()>& after)
 	{
-		static const int rc = ::pthread_atfork([] { if (beforeFork) beforeFork(); }, [] { if (afterFork) afterFork(); }, nullptr);
+		static const int rc = ::pthread_atfork([] { if (beforeFork != nullptr) beforeFork(); }, [] { if (afterFork != nullptr) afterFork(); }, nullptr);
 		if (rc != 0) throw Poco::SystemException("pthread_atfork()", rc);
 		beforeFork = before;
 		afterFork = after;
@@ -321,7 +321,7 @@ void ProcessRunnerTest::testProcessRunner()
 			assertTrue (pr.cmdLine() == cmdLine(cmd, args));
 			assertTrue (pr.pidFile().empty()); // ProcessRunner has no PID file
 
-			(void) PIDFile::getFileName(pidFile);
+			PIDFile::getFileName(pidFile);
 			Stopwatch sw; sw.start();
 			while (!PIDFile::contains(pidFile, pr.pid()))
 				checkTimeout(sw, "Waiting for PID file to contain expected PID", 5000, __LINE__);
@@ -341,7 +341,7 @@ void ProcessRunnerTest::testProcessRunner()
 			assertTrue (pr.cmdLine() == cmdLine(cmd, args));
 			assertTrue (pr.pidFile().empty()); // ProcessRunner has no PID file
 
-			(void) PIDFile::getFileName(pidFile);
+			PIDFile::getFileName(pidFile);
 			Stopwatch sw; sw.start();
 			while (!PIDFile::contains(pidFile, pr.pid()))
 				checkTimeout(sw, "Waiting for PID file to contain expected PID", 5000, __LINE__);
@@ -379,7 +379,7 @@ void ProcessRunnerTest::testProcessRunner()
 			std::unique_ptr<ProcessRunner> pr;
 			try
 			{
-				pr.reset(new ProcessRunner(missingCmd, args));
+				pr = std::make_unique<ProcessRunner>(missingCmd, args);
 				failmsg("ProcessRunner should throw an exception.");
 			} catch(const Poco::FileException&) {}
 		}
@@ -397,7 +397,7 @@ void ProcessRunnerTest::testProcessRunner()
 			std::unique_ptr<ProcessRunner> pr;
 			try
 			{
-				pr.reset(new ProcessRunner(missingCmd, args));
+				pr = std::make_unique<ProcessRunner>(missingCmd, args);
 				failmsg("ProcessRunner should throw an exception.");
 			} catch(const Poco::FileException&) {}
 		}
@@ -615,7 +615,7 @@ void ProcessRunnerTest::testPathResolution()
 	catch (...)
 	{
 		// Report the original failure, not a failure to restore the directory.
-		(void) changeDir(savedCwd.c_str());
+		static_cast<void>(changeDir(savedCwd.c_str()));
 		Environment::set("PATH", savedPath);
 		File(tmpDir).remove(true);
 		throw;
@@ -663,8 +663,8 @@ void ProcessRunnerTest::testFailedStartJoinsMonitorThread()
 		std::unique_ptr<ProcessRunner> pr;
 		try
 		{
-			pr.reset(new ProcessRunner(cmd, args, pidFile,
-				ProcessRunner::NO_OUT, 5 /* timeout, seconds */));
+			pr = std::make_unique<ProcessRunner>(cmd, args, pidFile,
+				ProcessRunner::NO_OUT, 5 /* timeout, seconds */);
 			failmsg("ProcessRunner should have failed to start: the child exits "
 				"non-zero before the PID file appears.");
 		}
@@ -961,7 +961,7 @@ void ProcessRunnerTest::testStartAfterFailedLaunch()
 	// is no program.
 	const std::string command = TemporaryFile::tempName() + ".exe";
 	TemporaryFile::registerForDeletion(command);
-	File(command).createDirectory();
+	assertTrue (File(command).createDirectory());
 	ProcessRunner pr(command, {}, "", ProcessRunner::NO_OUT, 10, false, {});
 	checkFailedLaunch(pr);
 #elif (POCO_OS != POCO_OS_ANDROID) && (POCO_OS != POCO_OS_QNX) && defined(RLIMIT_NPROC)

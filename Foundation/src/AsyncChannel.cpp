@@ -254,7 +254,7 @@ void AsyncChannel::run()
 	while (nf != nullptr && nf != _pStop)
 	{
 		MessageNotification* pNf = dynamic_cast<MessageNotification*>(nf.get());
-		if (pNf)
+		if (pNf != nullptr)
 		{
 			try
 			{

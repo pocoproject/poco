@@ -35,7 +35,7 @@ Parameter::~Parameter() = default;
 void Parameter::init()
 {
 	if (Utility::isError(SQLDescribeParam(_rStmt,
-		(SQLUSMALLINT) _number + 1,
+		static_cast<SQLUSMALLINT>(_number) + 1,
 		&_dataType,
 		&_columnSize,
 		&_decimalDigits,

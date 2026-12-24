@@ -102,7 +102,7 @@ void SharedMemoryImpl::map(const void* addrHint)
 
 void SharedMemoryImpl::unmap()
 {
-	if (_address)
+	if (_address != nullptr)
 	{
 		::munmap(_address, _size);
 	}

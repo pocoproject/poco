@@ -363,7 +363,7 @@ namespace
 				client.sendBytes(_header.data(), static_cast<int>(_header.size()));
 				if (!_bodyReleased.tryWait(releaseWait) || _stop) return;
 				client.sendBytes(_body.data(), static_cast<int>(_body.size()));
-				(void) _stopped.tryWait(releaseWait);
+				_stopped.tryWait(releaseWait);
 			}
 			catch (Poco::Exception& exc)
 			{
@@ -524,7 +524,7 @@ void HTTPSClientSessionTest::testPostSmallIdentity()
 	HTTPSClientSession s("127.0.0.1", srv.port());
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/echo");
 	std::string body("this is a random request body\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	s.sendRequest(request) << body;
 	HTTPResponse response;
 	std::istream& rs = s.receiveResponse(response);
@@ -542,7 +542,7 @@ void HTTPSClientSessionTest::testPostLargeIdentity()
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/echo");
 	std::string body(8000, 'x');
 	body.append("\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	s.sendRequest(request) << body;
 	HTTPResponse response;
 	std::istream& rs = s.receiveResponse(response);
@@ -710,7 +710,7 @@ void HTTPSClientSessionTest::testMultipleSSLInit()
 
 		HTTPSClientSession session("secure.appinf.com");
 		HTTPRequest request(HTTPRequest::HTTP_GET, "/", HTTPMessage::HTTP_1_1);
-		(void)session.sendRequest(request);
+		session.sendRequest(request);
 		deinitSSL();
 	}
 	catch(...)
@@ -1036,8 +1036,8 @@ void HTTPSClientSessionTest::testHttpsProxyTunnel()
 	std::ostringstream ostr;
 	StreamCopier::copyStream(rs, ostr);
 	assertTrue (ostr.str() == HTTPSTestServer::LARGE_BODY);
-	assertTrue (proxy.connectRequest().find("CONNECT www.appinf.com:" + std::to_string(srv.port()) + " ") == 0);
-	assertTrue (srv.lastRequest().find("GET /large ") == 0);
+	assertTrue (proxy.connectRequest().starts_with("CONNECT www.appinf.com:" + std::to_string(srv.port()) + " "));
+	assertTrue (srv.lastRequest().starts_with("GET /large "));
 }
 
 
@@ -1069,7 +1069,7 @@ void HTTPSClientSessionTest::testGlobalHttpsProxyTunnel()
 	}
 	HTTPClientSession::setGlobalProxyConfig(ProxyConfig());
 	assertTrue (ostr.str() == HTTPSTestServer::LARGE_BODY);
-	assertTrue (proxy.connectRequest().find("CONNECT www.appinf.com:" + std::to_string(srv.port()) + " ") == 0);
+	assertTrue (proxy.connectRequest().starts_with("CONNECT www.appinf.com:" + std::to_string(srv.port()) + " "));
 }
 
 
@@ -1235,7 +1235,7 @@ void HTTPSClientSessionTest::testHttpsProxyTunnelCloseEndsHandshake()
 		assertTrue (n > 0);
 		answer.append(buffer, n);
 	}
-	assertTrue (answer.find("HTTP/1.1 200 ") == 0);
+	assertTrue (answer.starts_with("HTTP/1.1 200 "));
 
 	// attach() does not start the handshake on a non-blocking socket
 	tunnel.setBlocking(false);
@@ -1248,7 +1248,7 @@ void HTTPSClientSessionTest::testHttpsProxyTunnelCloseEndsHandshake()
 	{
 		try
 		{
-			(void) ss.completeHandshake();
+			ss.completeHandshake();
 		}
 		catch (Poco::Exception&)
 		{

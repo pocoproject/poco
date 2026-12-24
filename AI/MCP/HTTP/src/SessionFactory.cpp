@@ -45,7 +45,8 @@ namespace Impl {
 
 std::unique_ptr<Poco::Net::HTTPClientSession> newSession(const HTTPClient::SessionFactory& factory, const Poco::URI& uri)
 {
-	std::unique_ptr<Poco::Net::HTTPClientSession> pSession = factory ? factory(uri) : createClientSession(uri);
+	std::unique_ptr<Poco::Net::HTTPClientSession> pSession =
+		factory != nullptr ? factory(uri) : createClientSession(uri);
 	if (pSession == nullptr)
 	{
 		throw Poco::NullPointerException("The session factory returned no session", uri.getHost());

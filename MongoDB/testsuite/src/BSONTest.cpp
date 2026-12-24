@@ -448,7 +448,7 @@ void BSONTest::testArrayGetInteger()
 
 	try
 	{
-		(void) arr->getInteger(4);
+		static_cast<void>(arr->getInteger(4));
 		fail("getInteger() must throw for a missing element");
 	}
 	catch (const Poco::NotFoundException&)
@@ -457,7 +457,7 @@ void BSONTest::testArrayGetInteger()
 
 	try
 	{
-		(void) arr->getInteger(3);
+		static_cast<void>(arr->getInteger(3));
 		fail("getInteger() must throw for an element that is not a number");
 	}
 	catch (const Poco::BadCastException&)
@@ -637,7 +637,7 @@ void BSONTest::testGetIntegerDoubleRange()
 	{
 		try
 		{
-			(void) doc.getInteger(name);
+			static_cast<void>(doc.getInteger(name));
 			fail("getInteger() must reject the double " + name);
 		}
 		catch (Poco::RangeException&)
@@ -780,7 +780,7 @@ void BSONTest::testBSONTimestampSerializeDocument()
 		doc.add("ts"s, timestamp);
 		try
 		{
-			(void) serialize(doc);
+			static_cast<void>(serialize(doc));
 			failmsg("expected RangeException for " + std::to_string(time));
 		}
 		catch (const Poco::RangeException&)
@@ -1864,7 +1864,7 @@ void BSONTest::testGetNonExistent()
 	// Test get throws NotFoundException
 	try
 	{
-		(void)doc->get<std::string>("nonexistent");
+		doc->get<std::string>("nonexistent");
 		fail("Should have thrown NotFoundException");
 	}
 	catch (Poco::NotFoundException&)
@@ -1879,7 +1879,7 @@ void BSONTest::testGetNonExistent()
 	// Test getInteger throws NotFoundException
 	try
 	{
-		(void)doc->getInteger("nonexistent");
+		static_cast<void>(doc->getInteger("nonexistent"));
 		fail("Should have thrown NotFoundException");
 	}
 	catch (Poco::NotFoundException&)
@@ -1898,7 +1898,7 @@ void BSONTest::testBadCast()
 	// Try to get string as number
 	try
 	{
-		(void)doc->get<Poco::Int32>("string");
+		doc->get<Poco::Int32>("string");
 		fail("Should have thrown BadCastException");
 	}
 	catch (Poco::BadCastException&)
@@ -1909,7 +1909,7 @@ void BSONTest::testBadCast()
 	// Try to get number as string
 	try
 	{
-		(void)doc->get<std::string>("number");
+		doc->get<std::string>("number");
 		fail("Should have thrown BadCastException");
 	}
 	catch (Poco::BadCastException&)
@@ -2347,7 +2347,7 @@ void BSONTest::testDocumentReadFailureKeepsIndexConsistent()
 	// that throws does not leave the index describing a different element list.
 	Document d;
 	d.add("a"s, 1);
-	(void) d.getInteger("a"s);
+	static_cast<void>(d.getInteger("a"s));
 
 	std::istringstream istr(bsonDocument(element('\x10', "b"s, int32LE(2)) + element('\x20', "c"s, ""s)));
 	Poco::BinaryReader reader(istr, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
@@ -2623,7 +2623,7 @@ void BSONTest::testBinaryOldSubtypeWrite()
 		invalid.add("b"s, Binary::Ptr(new Binary(mismatch, Binary::SUBTYPE_BINARY_OLD)));
 		try
 		{
-			(void) serialize(invalid);
+			static_cast<void>(serialize(invalid));
 			fail("old binary subtype with a wrong inner length written");
 		}
 		catch (Poco::InvalidArgumentException&)
@@ -3039,7 +3039,7 @@ void BSONTest::testOpMsgCursorGetMoreWithoutRawBody()
 	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
 	cursor.query().bodyWriter().appendInt32("raw", 1);
 	assertEqual(static_cast<std::size_t>(1), cursor.next(connection).documentViews().size());
-	assertEqual(Poco::Int64(7), cursor.cursorID());
+	assertEqual(static_cast<Poco::Int64>(7), cursor.cursorID());
 	assertTrue(cursor.next(connection).documentViews().empty());
 
 	OpMsgMessage find;
@@ -3048,7 +3048,7 @@ void BSONTest::testOpMsgCursorGetMoreWithoutRawBody()
 	assertTrue(find.bodyView().exists("raw"));
 	OpMsgMessage getMore;
 	getMore.read(peer);
-	assertEqual(Poco::Int64(7), getMore.bodyView().get<Poco::Int64>("getMore"));
+	assertEqual(static_cast<Poco::Int64>(7), getMore.bodyView().get<Poco::Int64>("getMore"));
 	assertFalse(getMore.bodyView().exists("raw"));
 }
 
@@ -3433,7 +3433,7 @@ namespace
 			return OpMsgMessage(std::move(source));
 		OpMsgMessage target("other"s, "names"s);
 		readFromString(target, batchReply("nextBatch"s, serialize(idDocument(9))));
-		(void) target.documents();
+		static_cast<void>(target.documents());
 		target = std::move(source);
 		return target;
 	}
@@ -4074,8 +4074,8 @@ void BSONTest::testDocumentReadAccessorsMatchBuilt()
 		assertTrue(document.get<NullValue>("n"s) == NullValue(0));
 		assertTrue(document.isType<MinKey>("min"s));
 		assertTrue(document.isType<MaxKey>("max"s));
-		(void) document.get<MinKey>("min"s);
-		(void) document.get<MaxKey>("max"s);
+		document.get<MinKey>("min"s);
+		document.get<MaxKey>("max"s);
 		assertTrue(document.isType<Document::Ptr>("doc"s));
 		assertFalse(document.isType<Poco::Int32>("s"s));
 		assertFalse(document.isType<Poco::Int32>("missing"s));
@@ -4094,7 +4094,7 @@ void BSONTest::testDocumentReadAccessorsMatchBuilt()
 		}
 		try
 		{
-			(void) document.get<NullValue>("i"s);
+			document.get<NullValue>("i"s);
 			fail("Int32 read as null");
 		}
 		catch (Poco::BadCastException&)
@@ -4102,7 +4102,7 @@ void BSONTest::testDocumentReadAccessorsMatchBuilt()
 		}
 		try
 		{
-			(void) document.get<Poco::Timestamp>("ts"s);
+			document.get<Poco::Timestamp>("ts"s);
 			fail("BSON timestamp read as a date");
 		}
 		catch (Poco::BadCastException&)
@@ -4124,7 +4124,7 @@ void BSONTest::testDocumentReadAccessorsMatchBuilt()
 		{
 			try
 			{
-				(void) document.getInteger(name);
+				static_cast<void>(document.getInteger(name));
 				fail("double outside the range of Int64 read as an integer");
 			}
 			catch (Poco::RangeException&)
@@ -4133,7 +4133,7 @@ void BSONTest::testDocumentReadAccessorsMatchBuilt()
 		}
 		try
 		{
-			(void) document.getInteger("s"s);
+			static_cast<void>(document.getInteger("s"s));
 			fail("string read as an integer");
 		}
 		catch (Poco::BadCastException&)
@@ -4290,7 +4290,7 @@ void BSONTest::testDocumentReadWriteDepth()
 	outer.add("m"s, malformed);
 	try
 	{
-		(void) serialize(outer);
+		static_cast<void>(serialize(outer));
 		fail("malformed nested document written");
 	}
 	catch (Poco::DataFormatException&)
@@ -4379,7 +4379,7 @@ void BSONTest::testDocumentReadCorruptNestedDocument()
 	}
 	try
 	{
-		(void) document.toString();
+		static_cast<void>(document.toString());
 		fail("malformed nested document shown");
 	}
 	catch (Poco::DataFormatException&)
@@ -4557,7 +4557,7 @@ void BSONTest::testTagsDoNotHoldReply()
 		OpMsgMessage response;
 		readFromString(response, opMsg(bodySection(serialize(body))));
 		received = response.receivedBytes();
-		(void) description.updateFromHelloResponse(response.body(), 100);
+		static_cast<void>(description.updateFromHelloResponse(response.body(), 100));
 		preference.emplace(ReadPreference::Nearest, *response.body().get<Document::Ptr>("tags"s));
 		assertFalse(received.expired());
 	}
@@ -4700,7 +4700,7 @@ void BSONTest::testDocumentReadHandedOutChangeKept()
 		[](Document& document) { return serialize(Document(document)); },
 		[](Document& document) { Document assigned; assigned = document; return serialize(assigned); },
 		[](Document& document) { Document swapped; std::swap(swapped, document); return serialize(swapped); },
-		[](Document& document) { (void) document.get("i"s); return serialize(document); },
+		[](Document& document) { static_cast<void>(document.get("i"s)); return serialize(document); },
 		[](Document& document) { document.add("j"s, 2); return serialize(document); },
 		[](Document& document) { document.remove("i"s); return serialize(document); },
 		[](Document& document) { document.ownBytes(); return serialize(document); }
@@ -4727,9 +4727,9 @@ void BSONTest::testDocumentReadHandOutBesideMalformedSibling()
 	const Document::Ptr good = document.get<Document::Ptr>("good"s);
 	assertEqual(1, good->get<Poco::Int32>("x"s));
 	const std::vector<std::function<void()>> levelCalls = {
-		[&document]() { (void) document.get("x"s); },
-		[&document]() { (void) document.toString(); },
-		[&document]() { (void) serialize(document); },
+		[&document]() { static_cast<void>(document.get("x"s)); },
+		[&document]() { static_cast<void>(document.toString()); },
+		[&document]() { static_cast<void>(serialize(document)); },
 		[&document]() { document.add("y"s, 2); }
 	};
 	for (const auto& call: levelCalls)

@@ -75,7 +75,7 @@ void HexBinaryTest::testEncoder()
 		std::ostringstream str;
 		HexBinaryEncoder encoder(str);
 		encoder << "ABCDEF";
-		encoder << char(0xaa) << char(0xbb);
+		encoder << static_cast<char>(0xaa) << static_cast<char>(0xbb);
 		encoder.close();
 		assertTrue (str.str() == "414243444546aabb");
 	}
@@ -84,7 +84,7 @@ void HexBinaryTest::testEncoder()
 		HexBinaryEncoder encoder(str);
 		encoder.rdbuf()->setUppercase();
 		encoder << "ABCDEF";
-		encoder << char(0xaa) << char(0xbb);
+		encoder << static_cast<char>(0xaa) << static_cast<char>(0xbb);
 		encoder.close();
 		assertTrue (str.str() == "414243444546AABB");
 	}
@@ -221,20 +221,20 @@ void HexBinaryTest::testEncodeDecode()
 		HexBinaryDecoder decoder(str);
 		std::string s;
 		int c = decoder.get();
-		while (c != -1) { s += char(c); c = decoder.get(); }
+		while (c != -1) { s += static_cast<char>(c); c = decoder.get(); }
 		assertTrue (s == "The quick brown fox jumped over the lazy dog.");
 	}
 	{
 		std::string src;
-		for (int i = 0; i < 255; ++i) src += char(i);
+		for (int i = 0; i < 255; ++i) src += static_cast<char>(i);
 		std::stringstream str;
 		HexBinaryEncoder encoder(str);
-		encoder.write(src.data(), (std::streamsize) src.size());
+		encoder.write(src.data(), static_cast<std::streamsize>(src.size()));
 		encoder.close();
 		HexBinaryDecoder decoder(str);
 		std::string s;
 		int c = decoder.get();
-		while (c != -1) { s += char(c); c = decoder.get(); }
+		while (c != -1) { s += static_cast<char>(c); c = decoder.get(); }
 		assertTrue (s == src);
 	}
 }

@@ -196,7 +196,7 @@ void ThreadImpl::setOSPriorityImpl(int prio, int policy)
 {
 	if (prio != _pData->osPrio || policy != _pData->policy)
 	{
-		if (_pData->pRunnableTarget)
+		if (_pData->pRunnableTarget != nullptr)
 		{
 			struct sched_param par;
 			par.sched_priority = prio;
@@ -275,7 +275,7 @@ void ThreadImpl::startImpl(SharedPtr<Runnable> pTarget)
 {
 	{
 		FastMutex::ScopedLock l(_pData->mutex);
-		if (_pData->pRunnableTarget)
+		if (_pData->pRunnableTarget != nullptr)
 			throw SystemException("thread already running");
 	}
 

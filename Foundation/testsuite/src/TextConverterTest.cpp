@@ -113,7 +113,7 @@ void TextConverterTest::testIdentityUTF8()
 	assertTrue (errors == 0);
 
 	const unsigned char greek[] = {0x20, 0xce, 0xba, 0xe1, 0xbd, 0xb9, 0xcf, 0x83, 0xce, 0xbc, 0xce, 0xb5, 0x20, 0x00};
-	std::string text((const char*) greek);
+	std::string text(reinterpret_cast<const char*>(greek));
 
 	std::string result4;
 	errors = converter.convert(text, result4);
@@ -121,7 +121,7 @@ void TextConverterTest::testIdentityUTF8()
 	assertTrue (errors == 0);
 
 	std::string result5;
-	errors = converter.convert((char*) greek, 13, result5);
+	errors = converter.convert(reinterpret_cast<const char*>(greek), 13, result5);
 	assertTrue (result5 == text);
 	assertTrue (errors == 0);
 
@@ -136,14 +136,14 @@ void TextConverterTest::testIdentityUTF8()
 	assertTrue (result7 == x);
 	assertTrue (errors == 0);
 
-	std::string utfChar((char*) greek + 1, 2);
+	std::string utfChar(reinterpret_cast<const char*>(greek) + 1, 2);
 	std::string result8;
 	errors = converter.convert(utfChar, result8);
 	assertTrue (result8 == utfChar);
 	assertTrue (errors == 0);
 
 	std::string result9;
-	errors = converter.convert((char*) greek + 1, 2, result9);
+	errors = converter.convert(reinterpret_cast<const char*>(greek) + 1, 2, result9);
 	assertTrue (result9 == utfChar);
 	assertTrue (errors == 0);
 }
@@ -156,7 +156,7 @@ void TextConverterTest::testUTF8toASCII()
 	TextConverter converter(utf8Encoding, asciiEncoding);
 
 	const unsigned char greek[] = {0x20, 0xce, 0xba, 0xe1, 0xbd, 0xb9, 0xcf, 0x83, 0xce, 0xbc, 0xce, 0xb5, 0x20, 0x41, 0x42, 0x00};
-	std::string text((const char*) greek);
+	std::string text(reinterpret_cast<const char*>(greek));
 	std::string result0;
 	std::size_t errors = converter.convert(text, result0);
 	assertTrue (result0 == " ????? AB");
@@ -176,14 +176,14 @@ void TextConverterTest::testLatin1toUTF8()
 
 	const unsigned char latin1Chars[] = {'g', 252, 'n', 't', 'e', 'r', 0};
 	const unsigned char utf8Chars[]   = {'g', 195, 188, 'n', 't', 'e', 'r', 0};
-	std::string latin1Text((const char*) latin1Chars);
-	std::string utf8Text((const char*) utf8Chars);
+	std::string latin1Text(reinterpret_cast<const char*>(latin1Chars));
+	std::string utf8Text(reinterpret_cast<const char*>(utf8Chars));
 
 	std::string result0;
 	std::size_t errors = converter.convert(latin1Text, result0);
 	assertTrue (result0 == utf8Text);
 	assertTrue (errors == 0);
-	assertEqual((long) result0.size(), 7);
+	assertEqual(static_cast<long>(result0.size()), 7);
 
 	std::string result1;
 	errors = converter.convert(latin1Chars, 6, result1);
@@ -201,20 +201,20 @@ void TextConverterTest::testLatin2toUTF8()
 	const unsigned char latinChars[26] = { 	0xb5, 0xb9, 0xe8, 0xbb, 0xbe, 0xfd, 0xe1, 0xed, 0xe9, 0xfa, 0xe4, 0xf4,
 									  0x20, 0xa5, 0xa9, 0xc8, 0xab, 0xae, 0xdd, 0xc1, 0xcd, 0xc9, 0xda, 0xc4, 0xd4, 0x00 };
 	const unsigned char utf8Chars[] = "ľščťžýáíéúäô ĽŠČŤŽÝÁÍÉÚÄÔ";
-	std::string latinText((const char*) latinChars);
-	std::string utf8Text((const char*) utf8Chars);
+	std::string latinText(reinterpret_cast<const char*>(latinChars));
+	std::string utf8Text(reinterpret_cast<const char*>(utf8Chars));
 
 	std::string result0;
 	std::size_t errors = converter.convert(latinText, result0);
 	assertEqual (result0, utf8Text);
 	assertEqual (errors, 0);
-	assertEqual((long) result0.size(), 49);
+	assertEqual(static_cast<long>(result0.size()), 49);
 
 	std::string result1;
 	errors = converter.convert(latinChars, 25, result1);
 	assertEqual (result1, utf8Text);
 	assertEqual (errors, 0);
-	assertEqual((long) result1.size(), 49);
+	assertEqual(static_cast<long>(result1.size()), 49);
 }
 
 
@@ -227,20 +227,20 @@ void TextConverterTest::testLatin9toUTF8()
 	const unsigned char latinChars[26] = { 	0x3f, 0xa8, 0x3f, 0x3f, 0xb8, 0xfd, 0xe1, 0xed, 0xe9, 0xfa, 0xe4, 0xf4,
 									  0x20, 0x3f, 0xa6, 0x3f, 0x3f, 0xb4, 0xdd, 0xc1, 0xcd, 0xc9, 0xda, 0xc4, 0xd4, 0x00 };
 	const unsigned char utf8Chars[] = "?š??žýáíéúäô ?Š??ŽÝÁÍÉÚÄÔ";
-	std::string latinText((const char*) latinChars);
-	std::string utf8Text((const char*) utf8Chars);
+	std::string latinText(reinterpret_cast<const char*>(latinChars));
+	std::string utf8Text(reinterpret_cast<const char*>(utf8Chars));
 
 	std::string result0;
 	std::size_t errors = converter.convert(latinText, result0);
 	assertEqual (result0, utf8Text);
 	assertEqual (errors, 0);
-	assertEqual((long) result0.size(), 43);
+	assertEqual(static_cast<long>(result0.size()), 43);
 
 	std::string result1;
 	errors = converter.convert(latinChars, 25, result1);
 	assertEqual(result1, utf8Text);
-	assertEqual((long) errors, 0);
-	assertEqual((long) result1.size(), 43);
+	assertEqual(static_cast<long>(errors), 0);
+	assertEqual(static_cast<long>(result1.size()), 43);
 }
 
 
@@ -253,20 +253,20 @@ void TextConverterTest::testCP1250toUTF8()
 	const unsigned char latinChars[26] = { 	0xbe, 0x9a, 0xe8, 0x9d, 0x9e, 0xfd, 0xe1, 0xed, 0xe9, 0xfa, 0xe4, 0xf4,
 									  0x20, 0xbc, 0x8a, 0xc8, 0x8d, 0x8e, 0xdd, 0xc1, 0xcd, 0xc9, 0xda, 0xc4, 0xd4, 0x00 };
 	const unsigned char utf8Chars[] = "ľščťžýáíéúäô ĽŠČŤŽÝÁÍÉÚÄÔ";
-	std::string latinText((const char*) latinChars);
-	std::string utf8Text((const char*) utf8Chars);
+	std::string latinText(reinterpret_cast<const char*>(latinChars));
+	std::string utf8Text(reinterpret_cast<const char*>(utf8Chars));
 
 	std::string result0;
 	std::size_t errors = converter.convert(latinText, result0);
 	assertEqual (result0, utf8Text);
 	assertEqual (errors, 0);
-	assertEqual((long) result0.size(), 49);
+	assertEqual(static_cast<long>(result0.size()), 49);
 
 	std::string result1;
 	errors = converter.convert(latinChars, 25, result1);
 	assertEqual(result1, utf8Text);
-	assertEqual((long) errors, 0);
-	assertEqual((long) result1.size(), 49);
+	assertEqual(static_cast<long>(errors), 0);
+	assertEqual(static_cast<long>(result1.size()), 49);
 }
 
 
@@ -278,20 +278,20 @@ void TextConverterTest::testCP1251toUTF8()
 
 	const unsigned char latinChars[32] = { 	0xe1, 0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xeb, 0xec, 0xed, 0xee, 0xef, 0xf0, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9, 0xfa, 0xfb, 0xfc, 0xfd, 0xfe, 0xff, 0x00 };
 	const unsigned char utf8Chars[] = "бвгдежзийклмнопрстуфхцчшщъыьэюя";
-	std::string latinText((const char*) latinChars);
-	std::string utf8Text((const char*) utf8Chars);
+	std::string latinText(reinterpret_cast<const char*>(latinChars));
+	std::string utf8Text(reinterpret_cast<const char*>(utf8Chars));
 
 	std::string result0;
 	std::size_t errors = converter.convert(latinText, result0);
 	assertEqual (result0, utf8Text);
 	assertEqual (errors, 0);
-	assertEqual((long) result0.size(), 62);
+	assertEqual(static_cast<long>(result0.size()), 62);
 
 	std::string result1;
 	errors = converter.convert(latinChars, 31, result1);
 	assertEqual (result1, utf8Text);
 	assertEqual (errors, 0);
-	assertEqual((long) result1.size(), 62);
+	assertEqual(static_cast<long>(result1.size()), 62);
 }
 
 
@@ -304,20 +304,20 @@ void TextConverterTest::testCP1252toUTF8()
 	const unsigned char latinChars[26] = { 	0x3f, 0x9a, 0x3f, 0x3f, 0x9e, 0xfd, 0xe1, 0xed, 0xe9, 0xfa, 0xe4, 0xf4,
 									  0x20, 0x3f, 0x8a, 0x3f, 0x3f, 0x8e, 0xdd, 0xc1, 0xcd, 0xc9, 0xda, 0xc4, 0xd4, 0x00 };
 	const unsigned char utf8Chars[] = "?š??žýáíéúäô ?Š??ŽÝÁÍÉÚÄÔ";
-	std::string latinText((const char*) latinChars);
-	std::string utf8Text((const char*) utf8Chars);
+	std::string latinText(reinterpret_cast<const char*>(latinChars));
+	std::string utf8Text(reinterpret_cast<const char*>(utf8Chars));
 
 	std::string result0;
 	std::size_t errors = converter.convert(latinText, result0);
 	assertEqual(result0, utf8Text);
 	assertEqual(errors, 0);
-	assertEqual((long) result0.size(), 43);
+	assertEqual(static_cast<long>(result0.size()), 43);
 
 	std::string result1;
 	errors = converter.convert(latinChars, 25, result1);
 	assertEqual(result1, utf8Text);
 	assertEqual(errors, 0);
-	assertEqual((long) result1.size(), 43);
+	assertEqual(static_cast<long>(result1.size()), 43);
 }
 
 
@@ -428,7 +428,7 @@ void TextConverterTest::testErrors()
 	TextConverter converter(utf8Encoding, latin1Encoding);
 
 	const unsigned char badChars[] = {'a', 'b', 255, 'c', 254, 0};
-	std::string badText((const char*) badChars);
+	std::string badText(reinterpret_cast<const char*>(badChars));
 
 	std::string result;
 	std::size_t errors = converter.convert(badText, result);

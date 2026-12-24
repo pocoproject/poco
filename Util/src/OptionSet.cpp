@@ -35,13 +35,11 @@ OptionSet& OptionSet::operator = (const OptionSet& options) = default;
 void OptionSet::addOption(const Option& option)
 {
 	poco_assert (!option.fullName().empty());
-	OptionVec::const_iterator it = _options.begin();
-	OptionVec::const_iterator itEnd = _options.end();
-	for (; it != itEnd; ++it)
+	for (const auto& opt: _options)
 	{
-		if (it->fullName() == option.fullName())
+		if (opt.fullName() == option.fullName())
 		{
-			throw DuplicateOptionException(it->fullName());
+			throw DuplicateOptionException(opt.fullName());
 		}
 	}
 
@@ -73,7 +71,7 @@ const Option& OptionSet::getOption(const std::string& name, bool matchShort) con
 	{
 		if ((matchShort && opt.matchesShort(name)) || (!matchShort && opt.matchesPartial(name)))
 		{
-			if (!pOption)
+			if (pOption == nullptr)
 			{
 				pOption = &opt;
 				if (!matchShort && opt.matchesFull(name))
@@ -87,7 +85,7 @@ const Option& OptionSet::getOption(const std::string& name, bool matchShort) con
 			else throw AmbiguousOptionException(name);
 		}
 	}
-	if (pOption)
+	if (pOption != nullptr)
 		return *pOption;
 	else
 		throw UnknownOptionException(name);

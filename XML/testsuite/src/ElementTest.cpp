@@ -788,7 +788,7 @@ void ElementTest::testNodeByPath()
 	assertTrue (pNode == nullptr);
 
 	pNode = pRoot->getNodeByPath("/elem2/elemB[@attr1]");
-	assertTrue (pNode && pNode->nodeValue() == "value1");
+	assertTrue (pNode != nullptr && pNode->nodeValue() == "value1");
 
 	pNode = pRoot->getNodeByPath("/elem2/elemB[@attr2]");
 	assertTrue (pNode == nullptr);
@@ -800,7 +800,7 @@ void ElementTest::testNodeByPath()
 	assertTrue (pNode == pElem241);
 
 	pNode = pRoot->getNodeByPath("/elem2/elemC[@attr1='value1']/elemC1[@attr1]");
-	assertTrue (pNode && pNode->nodeValue() == "value1");
+	assertTrue (pNode != nullptr && pNode->nodeValue() == "value1");
 
 	pNode = pDoc->getNodeByPath("//elemB[@attr1='value1']");
 	assertTrue (pNode == pElem21);
@@ -960,7 +960,7 @@ void ElementTest::testNodeByPathNS()
 	assertTrue (pNode == nullptr);
 
 	pNode = pRoot->getNodeByPathNS("/ns1:elem2/NS2:elemB[@NS2:attr1]", nsMap);
-	assertTrue (pNode && pNode->nodeValue() == "value1");
+	assertTrue (pNode != nullptr && pNode->nodeValue() == "value1");
 
 	pNode = pRoot->getNodeByPathNS("/ns1:elem2/NS2:elemB[@NS2:attr2]", nsMap);
 	assertTrue (pNode == nullptr);
@@ -972,7 +972,7 @@ void ElementTest::testNodeByPathNS()
 	assertTrue (pNode == pElem241);
 
 	pNode = pRoot->getNodeByPathNS("/ns1:elem2/NS2:elemC[@NS2:attr1='value1']/NS2:elemC1[@NS2:attr1]", nsMap);
-	assertTrue (pNode && pNode->nodeValue() == "value1");
+	assertTrue (pNode != nullptr && pNode->nodeValue() == "value1");
 
 	pNode = pRoot->getNodeByPathNS("/NS2:elem1", nsMap);
 	assertTrue (pNode == nullptr);

@@ -102,7 +102,7 @@ Context::Ptr SSLManager::defaultServerContext()
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	if (!_ptrDefaultServerContext)
+	if (_ptrDefaultServerContext == nullptr)
 		initDefaultContext(true);
 
 	return _ptrDefaultServerContext;
@@ -113,7 +113,7 @@ Context::Ptr SSLManager::defaultClientContext()
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	if (!_ptrDefaultClientContext)
+	if (_ptrDefaultClientContext == nullptr)
 	{
 		try
 		{
@@ -134,7 +134,7 @@ SSLManager::PrivateKeyPassphraseHandlerPtr SSLManager::serverPassphraseHandler()
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	if (!_ptrServerPassphraseHandler)
+	if (_ptrServerPassphraseHandler == nullptr)
 		initPassphraseHandler(true);
 
 	return _ptrServerPassphraseHandler;
@@ -145,7 +145,7 @@ SSLManager::PrivateKeyPassphraseHandlerPtr SSLManager::clientPassphraseHandler()
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	if (!_ptrClientPassphraseHandler)
+	if (_ptrClientPassphraseHandler == nullptr)
 		initPassphraseHandler(false);
 
 	return _ptrClientPassphraseHandler;
@@ -156,7 +156,7 @@ SSLManager::InvalidCertificateHandlerPtr SSLManager::serverCertificateHandler()
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	if (!_ptrServerCertificateHandler)
+	if (_ptrServerCertificateHandler == nullptr)
 		initCertificateHandler(true);
 
 	return _ptrServerCertificateHandler;
@@ -167,7 +167,7 @@ SSLManager::InvalidCertificateHandlerPtr SSLManager::clientCertificateHandler()
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	if (!_ptrClientCertificateHandler)
+	if (_ptrClientCertificateHandler == nullptr)
 		initCertificateHandler(false);
 
 	return _ptrClientCertificateHandler;
@@ -176,8 +176,8 @@ SSLManager::InvalidCertificateHandlerPtr SSLManager::clientCertificateHandler()
 
 void SSLManager::initDefaultContext(bool server)
 {
-	if (server && _ptrDefaultServerContext) return;
-	if (!server && _ptrDefaultClientContext) return;
+	if (server && _ptrDefaultServerContext != nullptr) return;
+	if (!server && _ptrDefaultClientContext != nullptr) return;
 
 	initEvents(server);
 
@@ -247,8 +247,8 @@ void SSLManager::initEvents(bool server)
 
 void SSLManager::initPassphraseHandler(bool server)
 {
-	if (server && _ptrServerPassphraseHandler) return;
-	if (!server && _ptrClientPassphraseHandler) return;
+	if (server && _ptrServerPassphraseHandler != nullptr) return;
+	if (!server && _ptrClientPassphraseHandler != nullptr) return;
 
 	std::string prefix = server ? CFG_SERVER_PREFIX : CFG_CLIENT_PREFIX;
 	Poco::Util::AbstractConfiguration& config = appConfig();
@@ -261,7 +261,7 @@ void SSLManager::initPassphraseHandler(bool server)
 		pFactory = privateKeyFactoryMgr().getFactory(className);
 	}
 
-	if (pFactory)
+	if (pFactory != nullptr)
 	{
 		if (server)
 			_ptrServerPassphraseHandler = pFactory->create(server);
@@ -274,8 +274,8 @@ void SSLManager::initPassphraseHandler(bool server)
 
 void SSLManager::initCertificateHandler(bool server)
 {
-	if (server && _ptrServerCertificateHandler) return;
-	if (!server && _ptrClientCertificateHandler) return;
+	if (server && _ptrServerCertificateHandler != nullptr) return;
+	if (!server && _ptrClientCertificateHandler != nullptr) return;
 
 	std::string prefix = server ? CFG_SERVER_PREFIX : CFG_CLIENT_PREFIX;
 	Poco::Util::AbstractConfiguration& config = appConfig();
@@ -288,7 +288,7 @@ void SSLManager::initCertificateHandler(bool server)
 		pFactory = certificateHandlerFactoryMgr().getFactory(className);
 	}
 
-	if (pFactory)
+	if (pFactory != nullptr)
 	{
 		if (server)
 			_ptrServerCertificateHandler = pFactory->create(true);
@@ -316,7 +316,7 @@ void SSLManager::shutdown()
 
 void SSLManager::loadSecurityLibrary()
 {
-	if (_hSecurityModule) return;
+	if (_hSecurityModule != nullptr) return;
 
 	OSVERSIONINFO VerInfo;
 	std::wstring dllPath;
@@ -353,9 +353,10 @@ void SSLManager::loadSecurityLibrary()
 		throw Poco::SystemException("Failed to load security DLL");
 	}
 
-	INIT_SECURITY_INTERFACE pInitSecurityInterface = (INIT_SECURITY_INTERFACE)GetProcAddress( _hSecurityModule, "InitSecurityInterfaceW");
+	INIT_SECURITY_INTERFACE pInitSecurityInterface = reinterpret_cast<INIT_SECURITY_INTERFACE>(
+		GetProcAddress(_hSecurityModule, "InitSecurityInterfaceW"));
 
-	if (!pInitSecurityInterface)
+	if (pInitSecurityInterface == nullptr)
 	{
 		FreeLibrary(_hSecurityModule);
 		_hSecurityModule = nullptr;
@@ -363,7 +364,7 @@ void SSLManager::loadSecurityLibrary()
 	}
 
 	PSecurityFunctionTable pSecurityFunc = pInitSecurityInterface();
-	if (!pSecurityFunc)
+	if (pSecurityFunc == nullptr)
 	{
 		FreeLibrary(_hSecurityModule);
 		_hSecurityModule = nullptr;
@@ -376,7 +377,7 @@ void SSLManager::loadSecurityLibrary()
 
 void SSLManager::unloadSecurityLibrary()
 {
-	if (_hSecurityModule)
+	if (_hSecurityModule != nullptr)
 	{
 		FreeLibrary(_hSecurityModule);
 		_hSecurityModule = nullptr;

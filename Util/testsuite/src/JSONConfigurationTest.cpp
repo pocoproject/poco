@@ -78,7 +78,7 @@ void JSONConfigurationTest::testLoad()
 
 	try
 	{
-		(void) config.getString("propertyUnknown");
+		static_cast<void>(config.getString("propertyUnknown"));
 		assertTrue (true);
 	}
 	catch(NotFoundException& nfe)
@@ -130,7 +130,7 @@ void JSONConfigurationTest::testConfigurationView()
 
 	try
 	{
-		(void) pView->getString("[1]");
+		static_cast<void>(pView->getString("[1]"));
 		fail ("must throw on index out of bounds");
 	}
 	catch(Poco::NotFoundException&){}

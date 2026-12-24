@@ -65,7 +65,7 @@ void ParserImpl::handle(const std::string& json)
 	try
 	{
 		json_open_buffer(_pJSON, json.data(), json.size());
-		(void) checkError();
+		checkError();
 		//////////////////////////////////
 		// Underlying parser is capable of parsing multiple consecutive JSONs;
 		// we do not currently support this feature; to force error on
@@ -75,7 +75,7 @@ void ParserImpl::handle(const std::string& json)
 		json_set_streaming(_pJSON, false);
 		/////////////////////////////////
 		handle();
-		(void) checkError();
+		checkError();
 		if (JSON_DONE != json_next(_pJSON))
 			throw JSONException("Excess characters found after JSON end.");
 		json_close(_pJSON);
@@ -102,10 +102,10 @@ void ParserImpl::handle(std::istream& json)
 	try
 	{
 		json_open_user(_pJSON, istream_get, istream_peek, json.rdbuf());
-		(void) checkError();
+		checkError();
 		json_set_streaming(_pJSON, false);
 		handle();
-		(void) checkError();
+		checkError();
 		if (JSON_DONE != json_next(_pJSON))
 			throw JSONException("Excess characters found after JSON end.");
 		json_close(_pJSON);
@@ -243,7 +243,7 @@ void ParserImpl::handleObject()
 	while (tok != JSON_OBJECT_END && checkError())
 	{
 		json_next(_pJSON);
-		if (_pHandler)
+		if (_pHandler != nullptr)
 		{
 			// Read the key with its length: the C string form stops at an
 			// embedded NUL, which would silently merge distinct keys.
@@ -276,15 +276,15 @@ void ParserImpl::handle()
 		break;
 	case JSON_TRUE:
 		countValue();
-		if (_pHandler) _pHandler->value(true);
+		if (_pHandler != nullptr) _pHandler->value(true);
 		break;
 	case JSON_FALSE:
 		countValue();
-		if (_pHandler) _pHandler->value(false);
+		if (_pHandler != nullptr) _pHandler->value(false);
 		break;
 	case JSON_NUMBER:
 		countValue();
-		if (_pHandler)
+		if (_pHandler != nullptr)
 		{
 			std::string str(json_get_string(_pJSON, nullptr));
 			if (str.find(_decimalPoint) != str.npos || str.find('e') != str.npos || str.find('E') != str.npos)
@@ -303,7 +303,7 @@ void ParserImpl::handle()
 		break;
 	case JSON_STRING:
 		countValue();
-		if (_pHandler)
+		if (_pHandler != nullptr)
 		{
 			std::size_t length = 0;
 			const char* val = json_get_string(_pJSON, &length);
@@ -312,24 +312,24 @@ void ParserImpl::handle()
 		break;
 	case JSON_OBJECT:
 		countValue();
-		if (_pHandler) _pHandler->startObject();
+		if (_pHandler != nullptr) _pHandler->startObject();
 		handleObject();
 		break;
 	case JSON_OBJECT_END:
-		if (_pHandler) _pHandler->endObject();
+		if (_pHandler != nullptr) _pHandler->endObject();
 		return;
 	case JSON_ARRAY:
 		countValue();
-		if (_pHandler) _pHandler->startArray();
+		if (_pHandler != nullptr) _pHandler->startArray();
 		handleArray();
 		break;
 	case JSON_ARRAY_END:
-		if (_pHandler) _pHandler->endArray();
+		if (_pHandler != nullptr) _pHandler->endArray();
 		return;
 	case JSON_ERROR:
 		{
 			const char* pErr = json_get_error(_pJSON);
-			std::string err(pErr ? pErr : "JSON parser error.");
+			std::string err(pErr != nullptr ? pErr : "JSON parser error.");
 			throw JSONException(err);
 		}
 	}
@@ -339,7 +339,7 @@ void ParserImpl::handle()
 bool ParserImpl::checkError()
 {
 	const char* err = json_get_error(_pJSON);
-	if (err) throw Poco::JSON::JSONException(err);
+	if (err != nullptr) throw Poco::JSON::JSONException(err);
 	return true;
 }
 

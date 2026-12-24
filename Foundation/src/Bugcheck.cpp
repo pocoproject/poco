@@ -25,7 +25,7 @@ void Bugcheck::assertion(const char* cond, const char* file, LineNumber line, co
 {
 	std::string message("Assertion violation: ");
 	message += cond;
-	if (text)
+	if (text != nullptr)
 	{
 		message += " (";
 		message += text;
@@ -53,7 +53,7 @@ void Bugcheck::bugcheck(const char* file, LineNumber line)
 void Bugcheck::bugcheck(const char* msg, const char* file, LineNumber line)
 {
 	std::string m("Bugcheck");
-	if (msg)
+	if (msg != nullptr)
 	{
 		m.append(": ");
 		m.append(msg);
@@ -109,7 +109,7 @@ void Bugcheck::debugger(const char* msg, const char* file, LineNumber line)
 std::string Bugcheck::what(const char* msg, const char* file, LineNumber line, const char* text)
 {
 	std::ostringstream str;
-	if (msg) str << msg << " ";
+	if (msg != nullptr) str << msg << " ";
    if (text != nullptr) str << "(" << text << ") ";
 	str << "in file \"" << file << "\", line " << line;
 	return str.str();

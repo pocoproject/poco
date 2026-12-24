@@ -15,9 +15,9 @@
 #include "Poco/Foundation.h"
 #include "Poco/UnicodeConverter.h"
 #include "Poco/Error.h"
+#include <cerrno>
 #include <string>
 #include <string.h>
-#include <errno.h>
 
 
 namespace Poco {
@@ -37,7 +37,7 @@ namespace Poco {
 		std::string errMsg;
 		DWORD dwFlg = FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS;
 		LPWSTR lpMsgBuf = nullptr;
-		if (FormatMessageW(dwFlg, nullptr, errorCode, 0, (LPWSTR) & lpMsgBuf, 0, nullptr))
+		if (FormatMessageW(dwFlg, nullptr, errorCode, 0, reinterpret_cast<LPWSTR>(&lpMsgBuf), 0, nullptr))
 			UnicodeConverter::toUTF8(lpMsgBuf, errMsg);
 		LocalFree(lpMsgBuf);
 		return errMsg;

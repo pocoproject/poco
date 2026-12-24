@@ -30,7 +30,7 @@ Notification::~Notification() = default;
 
 std::string Notification::name() const
 {
-	return _pName ? *_pName : typeid(*this).name();
+	return _pName != nullptr ? *_pName : typeid(*this).name();
 }
 
 

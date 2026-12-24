@@ -823,7 +823,7 @@ void XSDContentHandler::stateListStart(const std::string& /*uri*/, const std::st
 		ptr = pL;
 	}
 	poco_assert_dbg (!pRef.isNull() || !pL.isNull());
-	poco_assert_dbg (ptr);
+	poco_assert_dbg (ptr != nullptr);
 	_listRef.push(pRef);
 	_list.push(pL);
 	_simpleInheritance.push(ptr);
@@ -1457,7 +1457,7 @@ void XSDContentHandler::stateChoiceEnd(const std::string& /*uri*/, const std::st
 	}
 	else if (parent == StateMachine::ST_INGROUP)
 	{
-		poco_assert_dbg(!_group.top()->getChild());
+		poco_assert_dbg(_group.top()->getChild() == nullptr);
 		_group.top()->setChild(ptr);
 	}
 	else if (parent == StateMachine::ST_INCOMPLEXTYPE || parent == StateMachine::ST_INCOMPLEXEXTENSION
@@ -2072,7 +2072,7 @@ void XSDContentHandler::statePartStart(const std::string& /*uri*/, const std::st
 {
 	poco_assert (!_objects.empty());
 	Types::Message::Ptr pMessage = _objects.top().cast<Types::Message>();
-	if (pMessage)
+	if (pMessage != nullptr)
 	{
 		auto itEnd = attrList.end();
 		const std::string& name = Utility::getString(itEnd, attrList.find(Constants::XSD_NAME), Constants::XSD_EMPTY_STRING);
@@ -2128,16 +2128,16 @@ void XSDContentHandler::stateOperationStart(const std::string& /*uri*/, const st
   	poco_assert (!_objects.empty());
 	Types::PortType::Ptr pPortType = _objects.top().cast<Types::PortType>();
 	Types::Binding::Ptr pBinding = _objects.top().cast<Types::Binding>();
-	if (!pPortType)
+	if (pPortType == nullptr)
 	{
 		poco_check_ptr (pBinding);
 		pPortType = pBinding->getPortType();
 	}
 	Types::Operation::Ptr pOperation;
-	if (pBinding)
+	if (pBinding != nullptr)
 	{
 		pOperation = pPortType->findOperation(name);
-		if (!pOperation) throw Types::SchemaException("Operation in binding references non-existing operation in PortType", name);
+		if (pOperation == nullptr) throw Types::SchemaException("Operation in binding references non-existing operation in PortType", name);
 	}
 	else
 	{
@@ -2158,13 +2158,13 @@ void XSDContentHandler::stateOperationEnd(const std::string& /*uri*/, const std:
 	poco_assert (!_objects.empty());
 	Types::PortType::Ptr pPortType = _objects.top().cast<Types::PortType>();
 	Types::Binding::Ptr pBinding = _objects.top().cast<Types::Binding>();
-	if (!pPortType)
+	if (pPortType == nullptr)
 	{
 		poco_check_ptr (pBinding);
 		pPortType = pBinding->getPortType();
 	}
 	poco_check_ptr (pPortType);
-	if (!pBinding)
+	if (pBinding == nullptr)
 	{
 		pPortType->addOperation(pOperation);
 	}
@@ -2535,7 +2535,7 @@ void XSDContentHandler::stateWSDLDocumentationEnd(const std::string& /*uri*/, co
 std::string XSDContentHandler::location() const
 {
 	std::string loc;
-	if (_pLocator)
+	if (_pLocator != nullptr)
 	{
 		loc += Poco::format("<%s>, line %d, col %d",
 			_pLocator->getSystemId(),
@@ -2730,7 +2730,7 @@ void XSDContentHandler::importXSD(const Poco::URI& schemaLocation, const XSDCont
 void XSDContentHandler::importWSDL(const std::string& targetNamespace, const Poco::URI& schemaLocation, const XSDContentHandler::SchemaNSToLocationMap& schemaMap)
 {
 	Poco::XSD::Types::Definitions::Ptr pDefinitions = Types::TypesManager::instance().findDefinitions(targetNamespace);
-	if (!pDefinitions)
+	if (pDefinitions == nullptr)
 	{
 		XSDContentHandler xsd(schemaLocation, schemaMap);
 		xsd.parse();

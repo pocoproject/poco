@@ -456,7 +456,7 @@ inline void AbstractExtractor::reset()
 
 inline bool AbstractExtractor::transcodeRequired() const
 {
-	return _pTranscoder.operator bool();
+	return _pTranscoder != nullptr;
 }
 
 

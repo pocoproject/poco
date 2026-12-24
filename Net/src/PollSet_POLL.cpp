@@ -224,7 +224,7 @@ public:
 			if (woken)
 			{
 				char c;
-				(void) _pipe.readBytes(&c, 1);
+				static_cast<void>(_pipe.readBytes(&c, 1));
 			}
 
 			Poco::FastMutex::ScopedLock lock(_mutex);
@@ -333,7 +333,7 @@ private:
 		static constexpr char c = 1;
 		if (_pollLock.isClosed())
 			return;
-		(void) _pipe.writeBytes(&c, 1);
+		static_cast<void>(_pipe.writeBytes(&c, 1));
 	}
 
 	mutable Poco::FastMutex         _mutex;

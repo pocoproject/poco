@@ -187,14 +187,14 @@ void AnyTest::testAnyCastToReference()
 
 	try
 	{
-		(void) AnyCast<char &>(a);
+		static_cast<void>(AnyCast<char &>(a));
 		failmsg ("AnyCast to incorrect reference type");
 	}
 	catch (BadCastException&) { }
 
 	try
 	{
-		(void) AnyCast<const char &>(b);
+		static_cast<void>(AnyCast<const char &>(b));
 		failmsg ("AnyCast to incorrect const reference type");
 	}
 	catch (BadCastException&) { }
@@ -208,7 +208,7 @@ void AnyTest::testAnyBadCast()
 
 	try
 	{
-		(void) AnyCast<const char *>(value);
+		static_cast<void>(AnyCast<const char *>(value));
 		fail ("must throw");
 	}
 	catch (BadCastException&) { }
@@ -415,7 +415,7 @@ void AnyTest::testAnyPointer()
 	assertTrue (AnyHoldsNullPtr<std::nullptr_t>(&nullPtr));
 	try
 	{
-		(void) AnyHoldsNullPtr<void*>(nullPtr);
+		static_cast<void>(AnyHoldsNullPtr<void*>(nullPtr));
 		fail ("AnyCast must fail", __LINE__, __FILE__);
 	}
 	catch(const Poco::BadCastException&) {}
@@ -433,7 +433,7 @@ void AnyTest::testAnyPointer()
 	assertTrue (AnyHoldsNullPtr<void*>(nullVoidPtr));
 	try
 	{
-		(void) AnyHoldsNullPtr<std::nullptr_t>(voidPtr);
+		static_cast<void>(AnyHoldsNullPtr<std::nullptr_t>(voidPtr));
 		fail ("AnyCast must fail", __LINE__, __FILE__);
 	}
 	catch(const Poco::BadCastException&) {}
@@ -444,7 +444,7 @@ void AnyTest::testAnyPointer()
 	assertTrue (AnyHoldsNullPtr<FP>(funcPtr));
 	try
 	{
-		(void) AnyHoldsNullPtr<FP>(voidPtr);
+		static_cast<void>(AnyHoldsNullPtr<FP>(voidPtr));
 		fail ("AnyCast must fail", __LINE__, __FILE__);
 	}
 	catch(const Poco::BadCastException&) {}
@@ -458,7 +458,7 @@ void AnyTest::testAnyPointer()
 	objPtr = &AnyTest::_dummyObject;
 	try
 	{
-		(void) AnyHoldsNullPtr<OP>(funcPtr);
+		static_cast<void>(AnyHoldsNullPtr<OP>(funcPtr));
 		fail ("AnyCast must fail", __LINE__, __FILE__);
 	}
 	catch(const Poco::BadCastException&) {}
@@ -472,7 +472,7 @@ void AnyTest::testAnyPointer()
 	memPtr = &AnyTest::_dummy;
 	try
 	{
-		(void) AnyHoldsNullPtr<MP>(objPtr);
+		static_cast<void>(AnyHoldsNullPtr<MP>(objPtr));
 		fail ("AnyCast must fail", __LINE__, __FILE__);
 	}
 	catch(const Poco::BadCastException&) {}

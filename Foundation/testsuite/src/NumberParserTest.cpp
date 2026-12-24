@@ -108,10 +108,8 @@ void NumberParserTest::testParse()
 {
 	std::string sep(".,");
 
-	for (int i = 0; i < 2; ++i)
+	for (const char ts: sep)
 	{
-		char ts = sep[i];
-
 		assertEqual (NumberParser::parse("123"), 123);
 		assertEqual (NumberParser::parse(format("123%c456", ts), ts), 123456);
 		assertEqual (NumberParser::parse(format("1%c234%c567", ts, ts), ts), 1234567);
@@ -159,12 +157,10 @@ void NumberParserTest::testParse()
 	assertTrue (NumberParser::tryParse("1,000", i));
 
 #ifndef POCO_NO_FPENVIRONMENT
-	for (int i = 0; i < 2; ++i)
+	for (const char ts: sep)
 	{
-		char ts = sep[i];
-		for (int j = 0; j < 2; ++j)
+		for (const char dp: sep)
 		{
-			char dp = sep[j];
 			if (ts == dp) continue;
 
 			assertEqualDelta(1.0, NumberParser::parseFloat(format("1", dp), dp, ts), 0.01);
@@ -254,8 +250,8 @@ void NumberParserTest::testLimits()
 	// but the sign and number are parsed as two tokens,
 	// resulting in compiler warning, for explanation see
 	// https://gcc.gnu.org/bugzilla/show_bug.cgi?id=52661
-	(void) NumberParser::tryParse64("-9223372036854775807", val1);
-	(void) NumberParser::tryParse64("9223372036854775807", val2);
+	assertTrue (NumberParser::tryParse64("-9223372036854775807", val1));
+	assertTrue (NumberParser::tryParse64("9223372036854775807", val2));
 	assertTrue (val1 == -9223372036854775807LL);
 	assertTrue (val2 == 9223372036854775807LL);
 	int i;
@@ -274,15 +270,15 @@ void NumberParserTest::testParseError()
 
 	try
 	{
-		(void) NumberParser::parse("");
-		(void) NumberParser::parseBool("");
+		static_cast<void>(NumberParser::parse(""));
+		static_cast<void>(NumberParser::parseBool(""));
 		failmsg("must throw SyntaxException");
 	} catch (SyntaxException&) { }
 
 	try
 	{
-		(void) NumberParser::parse(" ");
-		(void) NumberParser::parseBool(" ");
+		static_cast<void>(NumberParser::parse(" "));
+		static_cast<void>(NumberParser::parseBool(" "));
 		failmsg("must throw SyntaxException");
 	} catch (SyntaxException&) { }
 
@@ -295,45 +291,45 @@ void NumberParserTest::testParseError()
 
 	try
 	{
-		(void) NumberParser::parse("1 1");
-		(void) NumberParser::parseBool("");
+		static_cast<void>(NumberParser::parse("1 1"));
+		static_cast<void>(NumberParser::parseBool(""));
 		failmsg("must throw SyntaxException");
 	} catch (SyntaxException&) { }
 
 	try
 	{
-		(void) NumberParser::parse("asd");
-		(void) NumberParser::parseBool("asd");
+		static_cast<void>(NumberParser::parse("asd"));
+		static_cast<void>(NumberParser::parseBool("asd"));
 		failmsg("must throw SyntaxException");
 	} catch (SyntaxException&) { }
 
 	try
 	{
-		(void) NumberParser::parseUnsigned("a123");
+		static_cast<void>(NumberParser::parseUnsigned("a123"));
 		failmsg("must throw SyntaxException");
 	} catch (SyntaxException&) { }
 
 	try
 	{
-		(void) NumberParser::parse("+-123");
+		static_cast<void>(NumberParser::parse("+-123"));
 		failmsg("must throw SyntaxException");
 	} catch (SyntaxException&) { }
 
 	try
 	{
-		(void) NumberParser::parseUnsigned("-123");
+		static_cast<void>(NumberParser::parseUnsigned("-123"));
 		failmsg("must throw SyntaxException");
 	} catch (SyntaxException&) { }
 
 	try
 	{
-		(void) NumberParser::parseHex("z23");
+		static_cast<void>(NumberParser::parseHex("z23"));
 		failmsg("must throw SyntaxException");
 	} catch (SyntaxException&) { }
 
 	try
 	{
-		(void) NumberParser::parseHex("23z");
+		static_cast<void>(NumberParser::parseHex("23z"));
 		failmsg("must throw SyntaxException");
 	} catch (SyntaxException&) { }
 
@@ -341,7 +337,7 @@ void NumberParserTest::testParseError()
 
 	try
 	{
-		(void) NumberParser::parse64("1.5");
+		static_cast<void>(NumberParser::parse64("1.5"));
 		failmsg("must throw SyntaxException");
 	}
 	catch (SyntaxException& e)
@@ -351,31 +347,31 @@ void NumberParserTest::testParseError()
 
 	try
 	{
-		(void) NumberParser::parse64("asd");
+		static_cast<void>(NumberParser::parse64("asd"));
 		failmsg("must throw SyntaxException");
 	} catch (SyntaxException&) { }
 
 	try
 	{
-		(void) NumberParser::parseUnsigned64("");
+		static_cast<void>(NumberParser::parseUnsigned64(""));
 		failmsg("must throw SyntaxException");
 	} catch (SyntaxException&) { }
 
 	try
 	{
-		(void) NumberParser::parseHex64("zaz");
+		static_cast<void>(NumberParser::parseHex64("zaz"));
 		failmsg("must throw SyntaxException");
 	} catch (SyntaxException&) { }
 
 	try
 	{
-		(void) NumberParser::parseHex64("12345z");
+		static_cast<void>(NumberParser::parseHex64("12345z"));
 		failmsg("must throw SyntaxException");
 	} catch (SyntaxException&) { }
 
 	try
 	{
-		(void) NumberParser::parseHex64(format("123%c45", ts));
+		static_cast<void>(NumberParser::parseHex64(format("123%c45", ts)));
 		failmsg("must throw SyntaxException");
 	} catch (SyntaxException&) { }
 
@@ -384,15 +380,16 @@ void NumberParserTest::testParseError()
 #ifndef POCO_NO_FPENVIRONMENT
 	try
 	{
-		(void) NumberParser::parseFloat(format("a12%c3", dp));
+		static_cast<void>(NumberParser::parseFloat(format("a12%c3", dp)));
 		failmsg("must throw SyntaxException");
 	} catch (SyntaxException&) { }
 #endif // POCO_NO_FPENVIRONMENT
 
 	try
 	{
-		const char test[] = { char(-23), char(-108), char(-103), char(-24), char(-81), char(-81), 0 };
-		(void) Poco::NumberParser::parse(test);
+		const char test[] = { static_cast<char>(-23), static_cast<char>(-108), static_cast<char>(-103),
+			static_cast<char>(-24), static_cast<char>(-81), static_cast<char>(-81), 0 };
+		static_cast<void>(Poco::NumberParser::parse(test));
 		failmsg("must throw SyntaxException");
 	} catch (SyntaxException&) { }
 }
@@ -404,7 +401,7 @@ void NumberParserTest::testParseErrorMessages()
 
 	try
 	{
-		(void) NumberParser::parse("2x ");
+		static_cast<void>(NumberParser::parse("2x "));
 		failmsg("must throw SyntaxException");
 	}
 	catch (SyntaxException& e)
@@ -414,7 +411,7 @@ void NumberParserTest::testParseErrorMessages()
 
 	try
 	{
-		(void) NumberParser::parse("");
+		static_cast<void>(NumberParser::parse(""));
 		failmsg("must throw SyntaxException");
 	}
 	catch (SyntaxException& e)
@@ -424,7 +421,7 @@ void NumberParserTest::testParseErrorMessages()
 
 	try
 	{
-		(void) NumberParser::parseUnsigned(" ");
+		static_cast<void>(NumberParser::parseUnsigned(" "));
 		failmsg("must throw SyntaxException");
 	}
 	catch (SyntaxException& e)
@@ -434,7 +431,7 @@ void NumberParserTest::testParseErrorMessages()
 
 	try
 	{
-		(void) NumberParser::parseHex("xyz");
+		static_cast<void>(NumberParser::parseHex("xyz"));
 		failmsg("must throw SyntaxException");
 	}
 	catch (SyntaxException& e)
@@ -444,7 +441,7 @@ void NumberParserTest::testParseErrorMessages()
 
 	try
 	{
-		(void) NumberParser::parseOct("9");
+		static_cast<void>(NumberParser::parseOct("9"));
 		failmsg("must throw SyntaxException");
 	}
 	catch (SyntaxException& e)
@@ -454,7 +451,7 @@ void NumberParserTest::testParseErrorMessages()
 
 	try
 	{
-		(void) NumberParser::parseFloat("abc");
+		static_cast<void>(NumberParser::parseFloat("abc"));
 		failmsg("must throw SyntaxException");
 	}
 	catch (SyntaxException& e)
@@ -464,7 +461,7 @@ void NumberParserTest::testParseErrorMessages()
 
 	try
 	{
-		(void) NumberParser::parseBool("maybe");
+		static_cast<void>(NumberParser::parseBool("maybe"));
 		failmsg("must throw SyntaxException");
 	}
 	catch (SyntaxException& e)
@@ -476,7 +473,7 @@ void NumberParserTest::testParseErrorMessages()
 
 	try
 	{
-		(void) NumberParser::parseUnsigned64("-1");
+		static_cast<void>(NumberParser::parseUnsigned64("-1"));
 		failmsg("must throw SyntaxException");
 	}
 	catch (SyntaxException& e)
@@ -486,7 +483,7 @@ void NumberParserTest::testParseErrorMessages()
 
 	try
 	{
-		(void) NumberParser::parseHex64("g1");
+		static_cast<void>(NumberParser::parseHex64("g1"));
 		failmsg("must throw SyntaxException");
 	}
 	catch (SyntaxException& e)
@@ -496,7 +493,7 @@ void NumberParserTest::testParseErrorMessages()
 
 	try
 	{
-		(void) NumberParser::parseOct64("9");
+		static_cast<void>(NumberParser::parseOct64("9"));
 		failmsg("must throw SyntaxException");
 	}
 	catch (SyntaxException& e)

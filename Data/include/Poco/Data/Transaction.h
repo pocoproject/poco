@@ -80,7 +80,7 @@ public:
 		try { transact(t); }
 		catch (...)
 		{
-			if (_pLogger) _pLogger->error("Error executing transaction.");
+			if (_pLogger != nullptr) _pLogger->error("Error executing transaction.");
 			rollbackIfActive(true);
 			throw;
 		}

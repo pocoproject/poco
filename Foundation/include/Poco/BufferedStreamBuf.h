@@ -88,7 +88,7 @@ public:
 	{
 		if (!(_mode & IOS::out)) return char_traits::eof();
 
-		if (flushBuffer() == std::streamsize(-1)) return char_traits::eof();
+		if (flushBuffer() == static_cast<std::streamsize>(-1)) return char_traits::eof();
 		if (c != char_traits::eof())
 		{
 			*this->pptr() = char_traits::to_char_type(c);
@@ -102,10 +102,10 @@ public:
 	{
 		if (!(_mode & IOS::in)) return char_traits::eof();
 
-		if (this->gptr() && (this->gptr() < this->egptr()))
+		if (this->gptr() != nullptr && (this->gptr() < this->egptr()))
 			return char_traits::to_int_type(*this->gptr());
 
-		int putback = int(this->gptr() - this->eback());
+		int putback = static_cast<int>(this->gptr() - this->eback());
 		if (putback > 4) putback = 4;
 
 		char_traits::move(_pBuffer + (4 - putback), this->gptr() - putback, putback);
@@ -123,7 +123,7 @@ public:
 
 	int sync() override
 	{
-		if (this->pptr() && this->pptr() > this->pbase())
+		if (this->pptr() != nullptr && this->pptr() > this->pbase())
 		{
 			if (flushBuffer() == -1) return -1;
 		}

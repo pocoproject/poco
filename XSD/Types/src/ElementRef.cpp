@@ -49,7 +49,7 @@ void ElementRef::fixup()
 	{
 		// find the element, throw exception if not found
 		_pElement = TypesManager::instance().getElement(_ref);
-		if (!_pElement)
+		if (_pElement == nullptr)
 			throw NullElementException("Failed to resolve element reference " + _ref.name());
 	}
 }

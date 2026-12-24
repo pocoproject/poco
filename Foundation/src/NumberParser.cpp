@@ -18,7 +18,6 @@
 #include "Poco/NumericString.h"
 #include <cstdio>
 #include <cctype>
-#include <stdlib.h>
 #if !defined(POCO_NO_LOCALE)
 	#include <locale>
 #endif

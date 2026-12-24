@@ -107,7 +107,7 @@ SecureSocketImpl::~SecureSocketImpl()
 
 SocketImpl* SecureSocketImpl::acceptConnection(SocketAddress& clientAddr)
 {
-	poco_assert (!_pSSL);
+	poco_assert (_pSSL == nullptr);
 
 	StreamSocket ss(_pSocket->acceptConnection(clientAddr));
 	Poco::AutoPtr<SecureStreamSocketImpl> pSecureStreamSocketImpl = new SecureStreamSocketImpl(Poco::AutoPtr<StreamSocketImpl>(static_cast<StreamSocketImpl*>(ss.impl()), true), _pContext);
@@ -119,15 +119,15 @@ SocketImpl* SecureSocketImpl::acceptConnection(SocketAddress& clientAddr)
 
 void SecureSocketImpl::acceptSSL()
 {
-	poco_assert (!_pSSL);
+	poco_assert (_pSSL == nullptr);
 
 	LockT l(_mutex);
 
 	BIO* pBIO = createBIO();
-	if (!pBIO) throw SSLException("Cannot create BIO object");
+	if (pBIO == nullptr) throw SSLException("Cannot create BIO object");
 
 	_pSSL = ::SSL_new(_pContext->sslContext());
-	if (!_pSSL)
+	if (_pSSL == nullptr)
 	{
 		::BIO_free(pBIO);
 		throw SSLException("Cannot create SSL object");
@@ -174,9 +174,9 @@ void SecureSocketImpl::acceptSSL()
 
 void SecureSocketImpl::connect(const SocketAddress& address, bool performHandshake)
 {
-	if (_pSSL) reset();
+	if (_pSSL != nullptr) reset();
 
-	poco_assert (!_pSSL);
+	poco_assert (_pSSL == nullptr);
 
 	_pSocket->connect(address);
 	connectSSL(performHandshake);
@@ -185,9 +185,9 @@ void SecureSocketImpl::connect(const SocketAddress& address, bool performHandsha
 
 void SecureSocketImpl::connect(const SocketAddress& address, const Poco::Timespan& timeout, bool performHandshake)
 {
-	if (_pSSL) reset();
+	if (_pSSL != nullptr) reset();
 
-	poco_assert (!_pSSL);
+	poco_assert (_pSSL == nullptr);
 
 	_pSocket->connect(address, timeout);
 	Poco::Timespan receiveTimeout = _pSocket->getReceiveTimeout();
@@ -218,9 +218,9 @@ void SecureSocketImpl::connect(const SocketAddress& address, const Poco::Timespa
 
 void SecureSocketImpl::connectNB(const SocketAddress& address)
 {
-	if (_pSSL) reset();
+	if (_pSSL != nullptr) reset();
 
-	poco_assert (!_pSSL);
+	poco_assert (_pSSL == nullptr);
 
 	_pSocket->connectNB(address);
 	connectSSL(false);
@@ -229,16 +229,16 @@ void SecureSocketImpl::connectNB(const SocketAddress& address)
 
 void SecureSocketImpl::connectSSL(bool performHandshake)
 {
-	poco_assert (!_pSSL);
+	poco_assert (_pSSL == nullptr);
 	poco_assert (_pSocket->initialized());
 
 	LockT l(_mutex);
 
 	::BIO* pBIO = createBIO();
-	if (!pBIO) throw SSLException("Cannot create SSL BIO object");
+	if (pBIO == nullptr) throw SSLException("Cannot create SSL BIO object");
 
 	_pSSL = ::SSL_new(_pContext->sslContext());
-	if (!_pSSL)
+	if (_pSSL == nullptr)
 	{
 		::BIO_free(pBIO);
 		throw SSLException("Cannot create SSL object");
@@ -266,7 +266,7 @@ void SecureSocketImpl::connectSSL(bool performHandshake)
 				throw SSLException("Cannot request an OCSP stapling response", Utility::getLastError());
 		}
 
-		if (_pSession && _pSession->isResumable())
+		if (_pSession != nullptr && _pSession->isResumable())
 		{
 			::SSL_set_session(_pSSL, _pSession->sslSession());
 		}
@@ -434,7 +434,7 @@ void SecureSocketImpl::listen(int backlog)
 
 int SecureSocketImpl::shutdown()
 {
-	if (_pSSL)
+	if (_pSSL != nullptr)
 	{
 		// The mutex is also held for a moment by a call that does not wait
 		// for the peer, so only a thread that keeps it counts as blocked.
@@ -856,9 +856,9 @@ int SecureSocketImpl::handshakeWithDeadline(const Poco::Timespan& timeout)
 				// does not end a poll() while a duplicate of the socket handle is
 				// open: the short wait lets the next poll() find the closed socket
 				// and throw.
-				(void) _pSocket->poll(std::min(remaining, LOCK_WAIT), mode);
+				static_cast<void>(_pSocket->poll(std::min(remaining, LOCK_WAIT), mode));
 #else
-				(void) _pSocket->poll(remaining, mode);
+				static_cast<void>(_pSocket->poll(remaining, mode));
 #endif
 			}
 		};
@@ -981,7 +981,7 @@ bool SecureSocketImpl::mustRetry(int rc, bool& interrupted)
 	if (rc <= 0)
 	{
 		// an exception of the underlying secure socket is final
-		if (_bioException) return false;
+		if (_bioException != nullptr) return false;
 
 		static const Poco::Timespan pollTimeout(0, 100000);
 
@@ -993,7 +993,7 @@ bool SecureSocketImpl::mustRetry(int rc, bool& interrupted)
 			if (_pSocket->getBlocking())
 			{
 				interrupted = socketError == POCO_EINTR;
-				(void) _pSocket->poll(pollTimeout, Poco::Net::Socket::SELECT_READ);
+				static_cast<void>(_pSocket->poll(pollTimeout, Poco::Net::Socket::SELECT_READ));
 				return true;
 			}
 			break;
@@ -1001,7 +1001,7 @@ bool SecureSocketImpl::mustRetry(int rc, bool& interrupted)
 			if (_pSocket->getBlocking())
 			{
 				interrupted = socketError == POCO_EINTR;
-				(void) _pSocket->poll(pollTimeout, Poco::Net::Socket::SELECT_WRITE);
+				static_cast<void>(_pSocket->poll(pollTimeout, Poco::Net::Socket::SELECT_WRITE));
 				return true;
 			}
 			break;
@@ -1023,7 +1023,7 @@ int SecureSocketImpl::handleError(int rc)
 {
 	if (rc > 0) return rc;
 
-	if (_bioException)
+	if (_bioException != nullptr)
 	{
 		_fatalError = true;
 		std::rethrow_exception(std::exchange(_bioException, nullptr));
@@ -1075,7 +1075,7 @@ int SecureSocketImpl::handleError(int rc)
 			else
 				SocketImpl::error(socketError);
 		}
-		// fallthrough
+		[[fallthrough]];
 	default:
 		{
 			_fatalError = true;
@@ -1137,7 +1137,7 @@ void SecureSocketImpl::setPeerHostName(const std::string& peerHostName)
 
 void SecureSocketImpl::reset()
 {
-	if (_pSSL)
+	if (_pSSL != nullptr)
 	{
 		LockT l(_mutex);
 
@@ -1175,10 +1175,10 @@ void SecureSocketImpl::abortConnection()
 
 Session::Ptr SecureSocketImpl::currentSession()
 {
-	if (!_pSession && _pSSL)
+	if (_pSession == nullptr && _pSSL != nullptr)
 	{
 		SSL_SESSION* pSession = SSL_get1_session(_pSSL);
-		if (pSession)
+		if (pSession != nullptr)
 		{
 			_pSession = new Session(pSession);
 		}
@@ -1195,7 +1195,7 @@ void SecureSocketImpl::useSession(Session::Ptr pSession)
 
 bool SecureSocketImpl::sessionWasReused()
 {
-	if (_pSSL)
+	if (_pSSL != nullptr)
 	{
 		LockT l(_mutex);
 		return ::SSL_session_reused(_pSSL) != 0;
@@ -1208,7 +1208,7 @@ bool SecureSocketImpl::sessionWasReused()
 int SecureSocketImpl::onSessionCreated(SSL* pSSL, SSL_SESSION* pSession)
 {
 	void* pEx = ::SSL_get_ex_data(pSSL, SSLManager::instance().socketIndex());
-	if (pEx)
+	if (pEx != nullptr)
 	{
 		SecureSocketImpl* pThis = reinterpret_cast<SecureSocketImpl*>(pEx);
 		pThis->_pSession = new Session(pSession);

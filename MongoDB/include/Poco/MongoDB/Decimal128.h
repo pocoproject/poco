@@ -38,7 +38,7 @@ struct ElementTraits<Decimal128::Ptr>
 
 	static std::string toString(const Decimal128::Ptr& value, int /*indent*/ = 0)
 	{
-		if (!value) return "null";
+		if (value == nullptr) return "null";
 		std::string result;
 		result.reserve(48);
 		result += "{\"$numberDecimal\": \"";

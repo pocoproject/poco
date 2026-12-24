@@ -149,7 +149,7 @@ void ProcessTest::testLaunchRedirectOut()
 	PipeInputStream istr(outPipe);
 	std::string s;
 	int c = istr.get();
-	while (c != -1) { s += (char) c; c = istr.get(); }
+	while (c != -1) { s += static_cast<char>(c); c = istr.get(); }
 	assertTrue (s == "Hello, world!");
 	int rc = ph.wait();
 	assertTrue (rc == 1);
@@ -182,7 +182,7 @@ void ProcessTest::testLaunchEnv()
 	PipeInputStream istr(outPipe);
 	std::string s;
 	int c = istr.get();
-	while (c != -1) { s += (char) c; c = istr.get(); }
+	while (c != -1) { s += static_cast<char>(c); c = istr.get(); }
 	assertTrue (s == "test");
 	int rc = ph.wait();
 	assertTrue (rc == 0);
@@ -377,7 +377,7 @@ void ProcessTest::testLaunchArgs()
 	args.push_back("");
 	args.push_back("after empty");
 	Pipe outPipe;
-	ProcessHandle ph = Process::launch(cmd, args, 0, &outPipe, 0);
+	ProcessHandle ph = Process::launch(cmd, args, nullptr, &outPipe, nullptr);
 	PipeInputStream istr(outPipe);
 	std::string receivedArg;
 	int c = istr.get();
@@ -393,7 +393,7 @@ void ProcessTest::testLaunchArgs()
 		}
 		else if ('\r' != c)
 		{
-			receivedArg += (char)c;
+			receivedArg += static_cast<char>(c);
 		}
 		c = istr.get();
 	}
@@ -462,7 +462,7 @@ void ProcessTest::testIsRunning()
 	PipeOutputStream ostr(inPipe);
 	ostr << std::string(100, 'x');
 	ostr.close();
-	(void) ph.wait();
+	ph.wait();
 	assertTrue (!Process::isRunning(ph));
 	assertTrue (!Process::isRunning(id));
 }
@@ -600,7 +600,7 @@ namespace
 			PipeInputStream istr(outPipe);
 			// What it copies shows that cat runs.
 			ostr << 'x' << std::flush;
-			(void) istr.get();
+			istr.get();
 			::kill(ph.id(), signal);
 			ostr.close();
 			rc = ph.wait();
@@ -925,7 +925,7 @@ namespace
 
 	IgnoredChildSignal::~IgnoredChildSignal()
 	{
-		(void) ::sigaction(SIGCHLD, &_previousAction, nullptr);
+		::sigaction(SIGCHLD, &_previousAction, nullptr);
 	}
 
 
@@ -935,7 +935,7 @@ namespace
 	{
 		try
 		{
-			(void) ph.tryWait();
+			static_cast<void>(ph.tryWait());
 			return false;
 		}
 		catch (const Poco::SystemException&)
@@ -943,7 +943,7 @@ namespace
 		}
 		try
 		{
-			(void) ph.wait();
+			ph.wait();
 			return false;
 		}
 		catch (const Poco::SystemException&)
@@ -1067,7 +1067,7 @@ void ProcessTest::testIsRunningAfterExitWithCodeStillActive()
 	PipeOutputStream ostr(inPipe);
 	ostr << std::string(STILL_ACTIVE, 'x');
 	ostr.close();
-	(void) ph.wait();
+	ph.wait();
 	assertFalse (Process::isRunning(ph));
 	assertFalse (Process::isRunning(ph.id()));
 	assertEqual (static_cast<int>(STILL_ACTIVE), ph.tryWait());
@@ -1127,7 +1127,7 @@ void ProcessTest::testRequestTerminationOfNewGroup()
 	if (!appears(ready, 30))
 	{
 		Process::kill(ph);
-		(void) ph.wait();
+		ph.wait();
 		fail("the child does not wait for the request to end");
 	}
 	Process::requestTermination(ph.id(), Poco::PROCESS_NEW_GROUP);
@@ -1135,7 +1135,7 @@ void ProcessTest::testRequestTerminationOfNewGroup()
 	if (!waitForExit(ph, 30, rc))
 	{
 		Process::kill(ph);
-		(void) ph.wait();
+		ph.wait();
 		Poco::File(ready).remove();
 		fail("the child did not exit after requestTermination");
 	}

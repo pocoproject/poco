@@ -455,12 +455,11 @@ inline long Thread::currentOsTid()
 	return currentOsTidImpl();
 }
 
-inline void Thread::setCurrentName(const std::string& name)
+inline void Thread::setCurrentName([[maybe_unused]] const std::string& name)
 {
 #ifndef POCO_NO_THREADNAME
 	setCurrentNameImpl(name);
 #else
-	(void)name;
 #endif
 }
 

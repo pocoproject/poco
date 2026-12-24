@@ -74,7 +74,7 @@ bool RotateByIntervalStrategy::mustRotate(LogFile* pFile)
 			Poco::InputLineEndingConverter converter(istr, Poco::LineEnding::NEWLINE_LF);
 			std::string tag;
 			std::getline(converter, tag);
-			if (tag.compare(0, ROTATE_TEXT.size(), ROTATE_TEXT) == 0)
+			if (tag.starts_with(ROTATE_TEXT))
 			{
 				std::string timestamp(tag, ROTATE_TEXT.size());
 				int tzd;
