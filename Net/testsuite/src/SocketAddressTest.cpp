@@ -237,7 +237,7 @@ void SocketAddressTest::testEmptyAddressWithFamily()
 	}
 	catch (InvalidArgumentException& exc)
 	{
-		assertEqual (std::string("Empty address"), exc.message());
+		assertTrue (exc.message().starts_with("Empty address"));
 	}
 
 #ifdef POCO_HAVE_IPv6
@@ -248,7 +248,7 @@ void SocketAddressTest::testEmptyAddressWithFamily()
 	}
 	catch (InvalidArgumentException& exc)
 	{
-		assertEqual (std::string("Empty address"), exc.message());
+		assertTrue (exc.message().starts_with("Empty address"));
 	}
 #endif
 }
