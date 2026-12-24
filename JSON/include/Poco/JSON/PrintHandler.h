@@ -118,8 +118,8 @@ private:
 	std::ostream& _out;
 	unsigned      _indent;
 	std::string   _tab;
-	int           _array;
-	bool          _objStart;
+	int           _array = 0;
+	bool          _objStart = true;
 	int           _options;
 };
 

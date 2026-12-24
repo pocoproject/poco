@@ -35,6 +35,9 @@ class ActiveRecordLib_API ActiveRecordBase: public Poco::RefCountedObject
 public:
 	using Ptr = Poco::AutoPtr<ActiveRecordBase>;
 
+	ActiveRecordBase(const ActiveRecordBase&) = delete;
+	ActiveRecordBase& operator = (const ActiveRecordBase&) = delete;
+
 	[[nodiscard]] virtual std::string toString() const = 0;
 		/// Returns a string representation of the object for
 		/// debugging purposes. The default implementation returns the ID.
@@ -86,9 +89,6 @@ protected:
 	}
 
 private:
-	ActiveRecordBase(const ActiveRecordBase&) = delete;
-	ActiveRecordBase& operator = (const ActiveRecordBase&) = delete;
-
 	Context::Ptr _pContext;
 };
 
@@ -105,12 +105,14 @@ public:
 
 	static const IDType INVALID_ID;
 
+	ActiveRecord& operator = (const ActiveRecord&) = delete;
+
 	ID id() const;
 		/// Returns the unique ID of the object.
 
 	// ActiveRecordBase
-	std::string toString() const override;
-	bool isValid() const override;
+	[[nodiscard]] std::string toString() const override;
+	[[nodiscard]] bool isValid() const override;
 
 protected:
 	ActiveRecord() = default;
@@ -149,8 +151,6 @@ protected:
 	}
 
 private:
-	ActiveRecord& operator = (const ActiveRecord&) = delete;
-
 	ID _id = INVALID_ID;
 
 	template <typename ActRec> friend class Query;
@@ -170,7 +170,7 @@ public:
 	using Ptr = Poco::AutoPtr<KeylessActiveRecord>;
 
 	// ActiveRecordBase
-	std::string toString() const override;
+	[[nodiscard]] std::string toString() const override;
 
 protected:
 	template <typename AR>

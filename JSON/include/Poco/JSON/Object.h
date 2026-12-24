@@ -633,7 +633,7 @@ public:
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	const JSON::Object::Ptr& value() const
+	[[nodiscard]] const JSON::Object::Ptr& value() const
 	{
 		return _val;
 	}

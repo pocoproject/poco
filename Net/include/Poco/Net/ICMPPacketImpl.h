@@ -115,7 +115,7 @@ protected:
 		/// Calculates the checksum for supplied buffer.
 
 private:
-	Poco::UInt16 _seq;
+	Poco::UInt16 _seq = 0;
 	std::unique_ptr<Poco::UInt8[]> _pPacket;
 	int _dataSize;
 

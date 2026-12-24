@@ -44,10 +44,13 @@ public:
 	explicit StatementExecutor(SessionHandle& aSessionHandle, bool binaryExtraction);
 		/// Creates the StatementExecutor.
 
+	StatementExecutor(const StatementExecutor&) = delete;
+	StatementExecutor& operator= (const StatementExecutor&) = delete;
+
 	~StatementExecutor();
 		/// Destroys the StatementExecutor.
 
-	State state() const;
+	[[nodiscard]] State state() const;
 		/// Returns the current state.
 
 	void prepare(const std::string& aSQLStatement);
@@ -96,28 +99,25 @@ private:
 		/// freed the prepared statement, even if the session has been
 		/// opened again since.
 
-	StatementExecutor(const StatementExecutor&) = delete;
-	StatementExecutor& operator= (const StatementExecutor&) = delete;
-
 private:
-	typedef std::vector<MetaColumn> ColVec;
+	using ColVec = std::vector<MetaColumn>;
 	using GenerationPtr = std::shared_ptr<const SessionHandle::Counter>;
 
 	SessionHandle& _sessionHandle;
 	GenerationPtr  _pGeneration;
 	Poco::UInt32   _generation;
 	bool           _binaryExtraction;
-	State          _state;
-	PGresult*      _pResultHandle;
+	State          _state = STMT_INITED;
+	PGresult*      _pResultHandle = nullptr;
 	std::string    _SQLStatement;
 	std::string    _preparedStatementName;	// UUID based to allow multiple prepared statements per transaction.
-	std::size_t    _countPlaceholdersInSQLStatement;
+	std::size_t    _countPlaceholdersInSQLStatement = 0;
 	ColVec         _resultColumns;
 
 	InputParameterVector  _inputParameterVector;
 	OutputParameterVector _outputParameterVector;
-	std::size_t           _currentRow;			// current row of the result
-	std::size_t           _affectedRowCount;
+	std::size_t           _currentRow = 0;		// current row of the result
+	std::size_t           _affectedRowCount = 0;
 };
 
 

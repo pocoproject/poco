@@ -52,9 +52,7 @@ BinaryReaderWriterTest::BinaryReaderWriterTest(const std::string& name): CppUnit
 }
 
 
-BinaryReaderWriterTest::~BinaryReaderWriterTest()
-{
-}
+BinaryReaderWriterTest::~BinaryReaderWriterTest() = default;
 
 
 void BinaryReaderWriterTest::testNative()

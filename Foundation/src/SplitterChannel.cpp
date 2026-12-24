@@ -20,9 +20,7 @@
 namespace Poco {
 
 
-SplitterChannel::SplitterChannel()
-{
-}
+SplitterChannel::SplitterChannel() = default;
 
 
 SplitterChannel::~SplitterChannel()

@@ -24,7 +24,6 @@ Poco::Event TestStatementImpl::_released;
 
 TestStatementImpl::TestStatementImpl(SessionImpl& rSession, bool throwOnHasNext):
 	Poco::Data::StatementImpl(rSession),
-	_compiled(false),
 	_throwOnHasNext(throwOnHasNext)
 {
 	++_instances;

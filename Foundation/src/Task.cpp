@@ -31,9 +31,7 @@ Task::Task(const std::string& name):
 }
 
 
-Task::~Task()
-{
-}
+Task::~Task() = default;
 
 
 void Task::cancel()

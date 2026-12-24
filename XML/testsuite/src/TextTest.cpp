@@ -31,9 +31,7 @@ TextTest::TextTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-TextTest::~TextTest()
-{
-}
+TextTest::~TextTest() = default;
 
 
 void TextTest::testLength()

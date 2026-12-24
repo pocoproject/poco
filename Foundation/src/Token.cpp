@@ -20,14 +20,10 @@
 namespace Poco {
 
 
-Token::Token()
-{
-}
+Token::Token() = default;
 
 
-Token::~Token()
-{
-}
+Token::~Token() = default;
 
 
 bool Token::start(char c, std::istream& istr)
@@ -92,14 +88,10 @@ char Token::asChar() const
 }
 
 
-InvalidToken::InvalidToken()
-{
-}
+InvalidToken::InvalidToken() = default;
 
 
-InvalidToken::~InvalidToken()
-{
-}
+InvalidToken::~InvalidToken() = default;
 
 
 Token::Class InvalidToken::tokenClass() const
@@ -108,14 +100,10 @@ Token::Class InvalidToken::tokenClass() const
 }
 
 
-EOFToken::EOFToken()
-{
-}
+EOFToken::EOFToken() = default;
 
 
-EOFToken::~EOFToken()
-{
-}
+EOFToken::~EOFToken() = default;
 
 
 Token::Class EOFToken::tokenClass() const
@@ -124,14 +112,10 @@ Token::Class EOFToken::tokenClass() const
 }
 
 
-WhitespaceToken::WhitespaceToken()
-{
-}
+WhitespaceToken::WhitespaceToken() = default;
 
 
-WhitespaceToken::~WhitespaceToken()
-{
-}
+WhitespaceToken::~WhitespaceToken() = default;
 
 
 Token::Class WhitespaceToken::tokenClass() const

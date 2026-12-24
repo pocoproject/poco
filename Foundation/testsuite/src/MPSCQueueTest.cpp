@@ -59,9 +59,7 @@ MPSCQueueTest::MPSCQueueTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-MPSCQueueTest::~MPSCQueueTest()
-{
-}
+MPSCQueueTest::~MPSCQueueTest() = default;
 
 
 void MPSCQueueTest::testBasicPushPop()

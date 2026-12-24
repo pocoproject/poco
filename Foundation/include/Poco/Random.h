@@ -109,11 +109,8 @@ protected:
 	[[nodiscard]] static UInt32 goodRand(Int32 x);
 
 private:
-	enum
-	{
-		MAX_TYPES = 5,
-		NSHUFF    = 50
-	};
+	static constexpr int MAX_TYPES = 5;
+	static constexpr int NSHUFF    = 50;
 
 	UInt32* _fptr;
 	UInt32* _rptr;

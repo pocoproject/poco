@@ -37,9 +37,7 @@ ZipStreamBuf::ZipStreamBuf(std::istream& istr, const ZipLocalFileHeader& fileEnt
 	_ptrHelper(),
 	_ptrOHelper(),
 	_crc32(Poco::Checksum::TYPE_CRC32),
-	_expectedCrc32(0),
 	_checkCRC(true),
-	_bytesWritten(0),
 	_pHeader(nullptr)
 {
 	if (fileEntry.isDirectory())
@@ -88,9 +86,7 @@ ZipStreamBuf::ZipStreamBuf(std::ostream& ostr, ZipLocalFileHeader& fileEntry, bo
 	_ptrHelper(),
 	_ptrOHelper(),
 	_crc32(Poco::Checksum::TYPE_CRC32),
-	_expectedCrc32(0),
 	_checkCRC(false),
-	_bytesWritten(0),
 	_pHeader(&fileEntry)
 {
 	if (fileEntry.isEncrypted())
@@ -281,9 +277,7 @@ ZipIOS::ZipIOS(std::ostream& ostr, ZipLocalFileHeader& fileEntry, bool repositio
 }
 
 
-ZipIOS::~ZipIOS()
-{
-}
+ZipIOS::~ZipIOS() = default;
 
 
 ZipStreamBuf* ZipIOS::rdbuf()
@@ -301,9 +295,7 @@ ZipInputStream::ZipInputStream(std::istream& istr, const ZipLocalFileHeader& fil
 }
 
 
-ZipInputStream::~ZipInputStream()
-{
-}
+ZipInputStream::~ZipInputStream() = default;
 
 
 bool ZipInputStream::crcValid() const
@@ -317,9 +309,7 @@ ZipOutputStream::ZipOutputStream(std::ostream& ostr, ZipLocalFileHeader& fileEnt
 }
 
 
-ZipOutputStream::~ZipOutputStream()
-{
-}
+ZipOutputStream::~ZipOutputStream() = default;
 
 
 void ZipOutputStream::close(Poco::UInt64& extraDataSize)

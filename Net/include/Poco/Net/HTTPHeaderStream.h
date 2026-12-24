@@ -46,8 +46,8 @@ protected:
 
 private:
 	HTTPSession& _session;
-	bool         _end;
-	bool         _atLineStart;
+	bool         _end = false;
+	bool         _atLineStart = true;
 };
 
 

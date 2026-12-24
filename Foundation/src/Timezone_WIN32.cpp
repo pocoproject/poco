@@ -63,7 +63,7 @@ private:
 		_cachedTZ = tz ? tz : "";
 	}
 
-	bool tzChanged() const
+	[[nodiscard]] bool tzChanged() const
 	{
 		const char* tz = std::getenv("TZ");
 		std::string currentTZ = tz ? tz : "";

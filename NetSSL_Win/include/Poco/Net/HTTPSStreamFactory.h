@@ -49,7 +49,7 @@ public:
 	~HTTPSStreamFactory() override;
 		/// Destroys the HTTPSStreamFactory.
 
-	std::istream* open(const Poco::URI& uri) override;
+	[[nodiscard]] std::istream* open(const Poco::URI& uri) override;
 		/// Creates and opens a HTTPS stream for the given URI.
 		/// The URI must be a https://... URI.
 		///
@@ -64,10 +64,7 @@ public:
 		/// default URIStreamOpener instance.
 
 private:
-	enum
-	{
-		MAX_REDIRECTS = 10
-	};
+	static constexpr int MAX_REDIRECTS = 10;
 
 	std::string  _proxyHost;
 	Poco::UInt16 _proxyPort;

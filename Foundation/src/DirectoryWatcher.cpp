@@ -71,7 +71,7 @@ public:
 
 	virtual void run() = 0;
 	virtual void stop() = 0;
-	virtual bool supportsMoveEvents() const = 0;
+	[[nodiscard]] virtual bool supportsMoveEvents() const = 0;
 
 protected:
 	struct ItemInfo
@@ -264,7 +264,7 @@ public:
 		SetEvent(_hStopped);
 	}
 
-	bool supportsMoveEvents() const override
+	[[nodiscard]] bool supportsMoveEvents() const override
 	{
 		return false;
 	}
@@ -391,7 +391,7 @@ public:
 		_stopped = true;
 	}
 
-	bool supportsMoveEvents() const override
+	[[nodiscard]] bool supportsMoveEvents() const override
 	{
 		return true;
 	}
@@ -410,8 +410,6 @@ class BSDDirectoryWatcherStrategy: public DirectoryWatcherStrategy
 public:
 	explicit BSDDirectoryWatcherStrategy(DirectoryWatcher& owner):
 		DirectoryWatcherStrategy(owner),
-		_queueFD(-1),
-		_dirFD(-1),
 		_stopped(false)
 	{
 		_dirFD = open(owner.directory().path().c_str(), O_EVTONLY);
@@ -480,14 +478,14 @@ public:
 		_stopped = true;
 	}
 
-	bool supportsMoveEvents() const override
+	[[nodiscard]] bool supportsMoveEvents() const override
 	{
 		return false;
 	}
 
 private:
-	int _queueFD;
-	int _dirFD;
+	int _queueFD = -1;
+	int _dirFD = -1;
 	std::atomic<bool> _stopped;
 };
 
@@ -503,9 +501,7 @@ public:
 	{
 	}
 
-	~PollingDirectoryWatcherStrategy() override
-	{
-	}
+	~PollingDirectoryWatcherStrategy() override = default;
 
 	void run() override
 	{
@@ -532,7 +528,7 @@ public:
 		_stopped.set();
 	}
 
-	bool supportsMoveEvents() const override
+	[[nodiscard]] bool supportsMoveEvents() const override
 	{
 		return false;
 	}

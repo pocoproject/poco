@@ -34,9 +34,7 @@ JSONConfigurationTest::JSONConfigurationTest(const std::string& name) : Abstract
 }
 
 
-JSONConfigurationTest::~JSONConfigurationTest()
-{
-}
+JSONConfigurationTest::~JSONConfigurationTest() = default;
 
 
 void JSONConfigurationTest::testLoad()

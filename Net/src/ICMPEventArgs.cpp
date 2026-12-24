@@ -31,7 +31,6 @@ namespace Poco::Net {
 
 ICMPEventArgs::ICMPEventArgs(const SocketAddress& address, int repetitions, int dataSize, int ttl):
 	_address(address),
-	_sent(0),
 	_dataSize(dataSize),
 	_ttl(ttl),
 	_rtt(repetitions, -1),
@@ -40,9 +39,7 @@ ICMPEventArgs::ICMPEventArgs(const SocketAddress& address, int repetitions, int 
 }
 
 
-ICMPEventArgs::~ICMPEventArgs()
-{
-}
+ICMPEventArgs::~ICMPEventArgs() = default;
 
 
 std::string ICMPEventArgs::hostName() const

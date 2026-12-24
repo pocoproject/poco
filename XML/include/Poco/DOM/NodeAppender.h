@@ -49,6 +49,9 @@ public:
 		/// Creates the NodeAppender for the given parent node,
 		/// which must be an Element.
 
+	NodeAppender(const NodeAppender&) = delete;
+	NodeAppender& operator = (const NodeAppender&) = delete;
+
 	~NodeAppender();
 		/// Destroys the NodeAppender.
 
@@ -64,12 +67,8 @@ public:
 		/// are fired.
 
 private:
-	NodeAppender();
-	NodeAppender(const NodeAppender&);
-	NodeAppender& operator = (const NodeAppender&);
-
 	Element*      _pParent;
-	AbstractNode* _pLast;
+	AbstractNode* _pLast = nullptr;
 };
 
 

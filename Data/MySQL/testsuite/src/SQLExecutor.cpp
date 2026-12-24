@@ -93,6 +93,11 @@ template <>
 class TypeHandler<Person>
 {
 public:
+	TypeHandler() = delete;
+	~TypeHandler() = delete;
+	TypeHandler(const TypeHandler&) = delete;
+	TypeHandler& operator=(const TypeHandler&) = delete;
+
 	static void bind(std::size_t pos, const Person& obj, AbstractBinder::Ptr pBinder, AbstractBinder::Direction dir)
 	{
 		// the table is defined as Person (LastName VARCHAR(30), FirstName VARCHAR, Address VARCHAR, Age INTEGER(3))
@@ -130,12 +135,6 @@ public:
 		if (!pExt->extract(pos++, obj.age))
 			obj.age = defVal.age;
 	}
-
-private:
-	TypeHandler();
-	~TypeHandler();
-	TypeHandler(const TypeHandler&);
-	TypeHandler& operator=(const TypeHandler&);
 };
 
 
@@ -150,9 +149,7 @@ SQLExecutor::SQLExecutor(const std::string& name, Poco::Data::Session* pSession)
 }
 
 
-SQLExecutor::~SQLExecutor()
-{
-}
+SQLExecutor::~SQLExecutor() = default;
 
 
 void SQLExecutor::bareboneMySQLTest(const char* host, const char* user, const char* pwd, const char* db, int port, const char* tableCreateString)
@@ -1618,7 +1615,7 @@ void SQLExecutor::json()
 
 void SQLExecutor::tuples()
 {
-	typedef Tuple<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int> TupleType;
+	using TupleType = Tuple<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int>;
 	std::string funct = "tuples()";
 	TupleType t(0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19);
 
@@ -1637,7 +1634,7 @@ void SQLExecutor::tuples()
 
 void SQLExecutor::tupleVector()
 {
-	typedef Tuple<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int> TupleType;
+	using TupleType = Tuple<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int>;
 	std::string funct = "tupleVector()";
 	TupleType t(0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19);
 	Tuple<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int>

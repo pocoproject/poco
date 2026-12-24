@@ -158,7 +158,7 @@ public:
 		/// when no longer needed.
 
 	// DOM Level 2
-	Node* importNode(Node* importedNode, bool deep);
+	[[nodiscard]] Node* importNode(Node* importedNode, bool deep);
 		/// Imports a node from another document to this document. The returned node
 		/// has no parent; (parentNode is null). The source node is not altered or removed
 		/// from the original document; this method creates a new copy of the source
@@ -243,7 +243,7 @@ private:
 	DocumentType*   _pDocumentType;
 	NamePool*       _pNamePool;
 	AutoReleasePool _autoReleasePool;
-	int             _eventSuspendLevel;
+	int             _eventSuspendLevel = 0;
 
 	static const XMLString NODE_NAME;
 

@@ -63,9 +63,7 @@ DialogSocketTest::DialogSocketTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-DialogSocketTest::~DialogSocketTest()
-{
-}
+DialogSocketTest::~DialogSocketTest() = default;
 
 
 void DialogSocketTest::testDialogSocket()

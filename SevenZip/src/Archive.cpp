@@ -102,22 +102,22 @@ public:
 		}
 	}
 
-	const std::string& path() const
+	[[nodiscard]] const std::string& path() const
 	{
 		return _path;
 	}
 
-	std::size_t size() const
+	[[nodiscard]] std::size_t size() const
 	{
 		return _entries.size();
 	}
 
-	Archive::ConstIterator begin() const
+	[[nodiscard]] Archive::ConstIterator begin() const
 	{
 		return _entries.begin();
 	}
 
-	Archive::ConstIterator end() const
+	[[nodiscard]] Archive::ConstIterator end() const
 	{
 		return _entries.end();
 	}

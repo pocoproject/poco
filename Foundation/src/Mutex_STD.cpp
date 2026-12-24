@@ -29,13 +29,9 @@
 namespace Poco {
 
 
-	MutexImpl::MutexImpl() : _mutex()
-	{
-	}
+	MutexImpl::MutexImpl() = default;
 
-	MutexImpl::~MutexImpl()
-	{
-	}
+	MutexImpl::~MutexImpl() = default;
 
 
 	bool MutexImpl::tryLockImpl(long milliseconds)
@@ -74,14 +70,10 @@ namespace Poco {
 	}
 
 
-	FastMutexImpl::FastMutexImpl(): _mutex()
-	{
-	}
+	FastMutexImpl::FastMutexImpl() = default;
 
 
-	FastMutexImpl::~FastMutexImpl()
-	{
-	}
+	FastMutexImpl::~FastMutexImpl() = default;
 
 	bool FastMutexImpl::tryLockImpl(long milliseconds)
 	{

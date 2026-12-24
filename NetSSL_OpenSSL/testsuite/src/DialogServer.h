@@ -78,7 +78,7 @@ private:
 	std::vector<std::string> _nextResponses;
 	std::vector<std::string> _lastCommands;
 	bool                     _acceptCommands;
-	bool                     _log;
+	bool                     _log = false;
 	bool					 _ssl;
 	Poco::Net::Session::Ptr	 _SSLsession = nullptr;
 };

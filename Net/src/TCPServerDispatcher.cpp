@@ -36,9 +36,7 @@ public:
 	{
 	}
 
-	~TCPConnectionNotification() override
-	{
-	}
+	~TCPConnectionNotification() override = default;
 
 	const StreamSocket& socket() const
 	{
@@ -77,9 +75,7 @@ TCPServerDispatcher::TCPServerDispatcher(TCPServerConnectionFactory::Ptr pFactor
 }
 
 
-TCPServerDispatcher::~TCPServerDispatcher()
-{
-}
+TCPServerDispatcher::~TCPServerDispatcher() = default;
 
 
 void TCPServerDispatcher::duplicate()

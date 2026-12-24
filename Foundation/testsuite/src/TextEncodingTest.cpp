@@ -29,9 +29,7 @@ TextEncodingTest::TextEncodingTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-TextEncodingTest::~TextEncodingTest()
-{
-}
+TextEncodingTest::~TextEncodingTest() = default;
 
 
 void TextEncodingTest::testTextEncoding()

@@ -45,6 +45,9 @@ public:
 		/// Creates the channel and initializes
 		/// the reference count to one.
 
+	Channel(const Channel&) = delete;
+	Channel& operator = (const Channel&) = delete;
+
 	virtual void open();
 		/// Does whatever is necessary to open the channel.
 		/// The default implementation does nothing.
@@ -116,10 +119,6 @@ protected:
 	};
 
 	~Channel() override;
-
-private:
-	Channel(const Channel&);
-	Channel& operator = (const Channel&);
 };
 
 

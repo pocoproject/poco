@@ -54,6 +54,9 @@ public:
 		/// Creates the MultipartWriter, using the
 		/// given output stream and boundary string.
 
+	MultipartWriter(const MultipartWriter&) = delete;
+	MultipartWriter& operator = (const MultipartWriter&) = delete;
+
 	~MultipartWriter();
 		/// Destroys the MultipartWriter.
 
@@ -83,13 +86,9 @@ public:
 		/// number.
 
 private:
-	MultipartWriter();
-	MultipartWriter(const MultipartWriter&);
-	MultipartWriter& operator = (const MultipartWriter&);
-
 	std::ostream& _ostr;
 	std::string   _boundary;
-	bool          _firstPart;
+	bool          _firstPart = true;
 };
 
 

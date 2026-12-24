@@ -345,8 +345,8 @@ private:
 
 	HPDF_Doc         _pdf;
 	std::string      _fileName;
-	DataPtr          _pRawData;
-	SizeType         _size;
+	DataPtr          _pRawData = nullptr;
+	SizeType         _size = 0;
 	PageContainer    _pages;
 	FontContainer    _fonts;
 	EncoderContainer _encoders;

@@ -47,9 +47,7 @@ StreamCopierTest::StreamCopierTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-StreamCopierTest::~StreamCopierTest()
-{
-}
+StreamCopierTest::~StreamCopierTest() = default;
 
 
 void StreamCopierTest::testBufferedCopy()

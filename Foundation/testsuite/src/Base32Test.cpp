@@ -52,9 +52,7 @@ Base32Test::Base32Test(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-Base32Test::~Base32Test()
-{
-}
+Base32Test::~Base32Test() = default;
 
 
 void Base32Test::testEncoder()

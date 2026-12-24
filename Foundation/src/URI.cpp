@@ -195,17 +195,7 @@ URI::URI(const std::string& scheme, const std::string& authority, const std::str
 }
 
 
-URI::URI(const URI& uri):
-	_scheme(uri._scheme),
-	_userInfo(uri._userInfo),
-	_host(uri._host),
-	_port(uri._port),
-	_path(uri._path),
-	_rawPath(uri._rawPath),
-	_query(uri._query),
-	_fragment(uri._fragment)
-{
-}
+URI::URI(const URI& uri) = default;
 
 
 URI::URI(URI&& uri) noexcept:
@@ -245,9 +235,7 @@ URI::URI(const Path& path):
 }
 
 
-URI::~URI()
-{
-}
+URI::~URI() = default;
 
 
 URI& URI::operator = (const URI& uri)

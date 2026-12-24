@@ -18,14 +18,10 @@
 namespace Poco::Data {
 
 
-Connector::Connector()
-{
-}
+Connector::Connector() = default;
 
 
-Connector::~Connector()
-{
-}
+Connector::~Connector() = default;
 
 
 } // namespace Poco::Data

@@ -24,16 +24,12 @@ AbstractExtraction::AbstractExtraction(Poco::UInt32 limit,
 	_pExtractor(nullptr),
 	_limit(limit),
 	_position(position),
-	_bulk(bulk),
-	_emptyStringIsNull(false),
-	_forceEmptyString(false)
+	_bulk(bulk)
 {
 }
 
 
-AbstractExtraction::~AbstractExtraction()
-{
-}
+AbstractExtraction::~AbstractExtraction() = default;
 
 
 } // namespace Poco::Data

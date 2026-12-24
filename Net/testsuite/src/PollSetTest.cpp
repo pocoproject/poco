@@ -62,8 +62,7 @@ class Poller : public Poco::Runnable
 {
 public:
 	Poller(PollSet& pollSet, const Timespan& timeout): _pollSet(pollSet),
-		_timeout(timeout),
-		_running(false)
+		_timeout(timeout)
 	{
 	}
 
@@ -82,7 +81,7 @@ public:
 private:
 	PollSet& _pollSet;
 	Timespan _timeout;
-	std::atomic<bool> _running;
+	std::atomic<bool> _running = false;
 };
 
 
@@ -114,9 +113,7 @@ PollSetTest::PollSetTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-PollSetTest::~PollSetTest()
-{
-}
+PollSetTest::~PollSetTest() = default;
 
 
 void PollSetTest::testAddUpdate()

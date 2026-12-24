@@ -28,13 +28,9 @@ using Poco::Ascii;
 class IdentifierToken: public Token
 {
 public:
-	IdentifierToken()
-	{
-	}
+	IdentifierToken() = default;
 
-	~IdentifierToken() override
-	{
-	}
+	~IdentifierToken() override = default;
 
 	Class tokenClass() const override
 	{
@@ -67,13 +63,9 @@ public:
 class IntLiteralToken: public Token
 {
 public:
-	IntLiteralToken()
-	{
-	}
+	IntLiteralToken() = default;
 
-	~IntLiteralToken() override
-	{
-	}
+	~IntLiteralToken() override = default;
 
 	Class tokenClass() const override
 	{
@@ -108,9 +100,7 @@ StreamTokenizerTest::StreamTokenizerTest(const std::string& name): CppUnit::Test
 }
 
 
-StreamTokenizerTest::~StreamTokenizerTest()
-{
-}
+StreamTokenizerTest::~StreamTokenizerTest() = default;
 
 
 void StreamTokenizerTest::testTokenizer1()

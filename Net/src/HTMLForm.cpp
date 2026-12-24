@@ -88,10 +88,7 @@ const std::string HTMLForm::ENCODING_MULTIPART     = "multipart/form-data";
 class HTMLFormCountingOutputStream: public CountingOutputStream
 {
 public:
-	HTMLFormCountingOutputStream():
-		_valid(true)
-	{
-	}
+	HTMLFormCountingOutputStream() = default;
 
 	bool isValid() const
 	{
@@ -104,45 +101,35 @@ public:
 	}
 
 private:
-	bool _valid;
+	bool _valid = true;
 };
 
 
 HTMLForm::HTMLForm():
-	_fieldLimit(DFL_FIELD_LIMIT),
-	_valueLengthLimit(DFL_MAX_VALUE_LENGTH),
 	_encoding(ENCODING_URL)
 {
 }
 
 
 HTMLForm::HTMLForm(const std::string& encoding):
-	_fieldLimit(DFL_FIELD_LIMIT),
-	_valueLengthLimit(DFL_MAX_VALUE_LENGTH),
 	_encoding(encoding)
 {
 }
 
 
-HTMLForm::HTMLForm(const HTTPRequest& request, std::istream& requestBody, PartHandler& handler):
-	_fieldLimit(DFL_FIELD_LIMIT),
-	_valueLengthLimit(DFL_MAX_VALUE_LENGTH)
+HTMLForm::HTMLForm(const HTTPRequest& request, std::istream& requestBody, PartHandler& handler)
 {
 	load(request, requestBody, handler);
 }
 
 
-HTMLForm::HTMLForm(const HTTPRequest& request, std::istream& requestBody):
-	_fieldLimit(DFL_FIELD_LIMIT),
-	_valueLengthLimit(DFL_MAX_VALUE_LENGTH)
+HTMLForm::HTMLForm(const HTTPRequest& request, std::istream& requestBody)
 {
 	load(request, requestBody);
 }
 
 
-HTMLForm::HTMLForm(const HTTPRequest& request):
-	_fieldLimit(DFL_FIELD_LIMIT),
-	_valueLengthLimit(DFL_MAX_VALUE_LENGTH)
+HTMLForm::HTMLForm(const HTTPRequest& request)
 {
 	load(request);
 }

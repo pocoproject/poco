@@ -140,33 +140,24 @@ public:
 			/// Extended header - reserved for future use.
 	};
 
-	enum Sizes
-	{
-		FRAME_HEADER_SIZE = 12,
-			/// Size of frame header.
+	static constexpr int FRAME_HEADER_SIZE = 12;
+		/// Size of frame header.
 
-		FRAME_MAX_SIZE = 1024,
-			/// Maximum frame size (header + payload) currently used by protocol.
+	static constexpr int FRAME_MAX_SIZE = 1024;
+		/// Maximum frame size (header + payload) currently used by protocol.
 
-		FRAME_MAX_PAYLOAD_SIZE = FRAME_MAX_SIZE - FRAME_HEADER_SIZE
-			/// Maximum frame payload size currently used by protocol.
-	};
+	static constexpr int FRAME_MAX_PAYLOAD_SIZE = FRAME_MAX_SIZE - FRAME_HEADER_SIZE;
+		/// Maximum frame payload size currently used by protocol.
 
-	enum Version
-	{
-		PROTO_MAJOR_VERSION = 1,
-		PROTO_MINOR_VERSION = 1
-	};
+	static constexpr int PROTO_MAJOR_VERSION = 1;
+	static constexpr int PROTO_MINOR_VERSION = 1;
 
-	enum Capabilities
-	{
-		CAPA_REMOTING_PROTOCOL_1_0 = 0x524D0100,
-			/// The endpoint understands the Remoting NG binary protocol, version 1.0
+	static constexpr int CAPA_REMOTING_PROTOCOL_1_0 = 0x524D0100;
+		/// The endpoint understands the Remoting NG binary protocol, version 1.0
 
-		CAPA_REMOTING_PROTOCOL_1_1 = 0x524D0101,
-			/// The endpoint understands the Remoting NG binary protocol, version 1.1
-			/// (including authentication)
-	};
+	static constexpr int CAPA_REMOTING_PROTOCOL_1_1 = 0x524D0101;
+		/// The endpoint understands the Remoting NG binary protocol, version 1.1
+		/// (including authentication)
 
 	Frame(Poco::UInt32 type, Poco::UInt32 channel, Poco::UInt16 flags, Poco::UInt16 bufferSize);
 		/// Creates a frame with the given type, flags and buffer size.

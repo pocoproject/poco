@@ -28,9 +28,7 @@ const std::string EventLogChannel::PROP_LOGHOST = "loghost";
 const std::string EventLogChannel::PROP_LOGFILE = "logfile";
 
 
-EventLogChannel::EventLogChannel():
-	_logFile("Application"),
-	_h(nullptr)
+EventLogChannel::EventLogChannel()
 {
 	const DWORD maxPathLen = MAX_PATH + 1;
 	wchar_t name[maxPathLen];
@@ -47,18 +45,14 @@ EventLogChannel::EventLogChannel():
 
 
 EventLogChannel::EventLogChannel(const std::string& name):
-	_name(name),
-	_logFile("Application"),
-	_h(nullptr)
+	_name(name)
 {
 }
 
 
 EventLogChannel::EventLogChannel(const std::string& name, const std::string& host):
 	_name(name),
-	_host(host),
-	_logFile("Application"),
-	_h(nullptr)
+	_host(host)
 {
 }
 

@@ -26,9 +26,7 @@ KeyPairImpl::KeyPairImpl(const std::string& name, Type type):
 }
 
 
-KeyPairImpl::~KeyPairImpl()
-{
-}
+KeyPairImpl::~KeyPairImpl() = default;
 
 
 } // namespace Poco::Crypto

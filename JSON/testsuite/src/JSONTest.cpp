@@ -94,10 +94,7 @@ JSONTest::JSONTest(const std::string& name): CppUnit::TestCase("JSON")
 }
 
 
-JSONTest::~JSONTest()
-{
-
-}
+JSONTest::~JSONTest() = default;
 
 
 void JSONTest::setUp()

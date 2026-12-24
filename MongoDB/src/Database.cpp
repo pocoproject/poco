@@ -326,9 +326,7 @@ Database::Database(const std::string& db):
 }
 
 
-Database::~Database()
-{
-}
+Database::~Database() = default;
 
 
 bool Database::authenticate(Connection& connection, const std::string& username, const std::string& password, const std::string& method)

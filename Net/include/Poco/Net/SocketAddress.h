@@ -197,16 +197,13 @@ public:
 	[[nodiscard]] bool operator == (const SocketAddress& socketAddress) const;
 	[[nodiscard]] bool operator != (const SocketAddress& socketAddress) const;
 
-	enum
-	{
-		MAX_ADDRESS_LENGTH =
+	static constexpr int MAX_ADDRESS_LENGTH =
 #if defined(POCO_HAS_UNIX_SOCKET)
-			sizeof(struct sockaddr_un)
+		sizeof(struct sockaddr_un);
 #else
-			sizeof(struct sockaddr_in6)
+		sizeof(struct sockaddr_in6);
 #endif
-			/// Maximum length in bytes of a socket address.
-	};
+		/// Maximum length in bytes of a socket address.
 
 	static bool isUnixLocal(const std::string& hostAndPort);
 		/// Returns true iff `hostAndPort` is an absolute file path.

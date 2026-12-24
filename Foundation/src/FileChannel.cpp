@@ -43,9 +43,6 @@ const std::string FileChannel::PROP_ROTATEONOPEN = "rotateOnOpen";
 
 FileChannel::FileChannel():
 	_times("utc"),
-	_compress(false),
-	_flush(false),
-	_rotateOnOpen(false),
 	_pFile(nullptr),
 	_pRotateStrategy(new NullRotateStrategy()),
 	_pArchiveStrategy(new ArchiveByNumberStrategy),
@@ -58,9 +55,6 @@ FileChannel::FileChannel():
 FileChannel::FileChannel(const std::string& path):
 	_path(path),
 	_times("utc"),
-	_compress(false),
-	_flush(false),
-	_rotateOnOpen(false),
 	_pFile(nullptr),
 	_pRotateStrategy(new NullRotateStrategy()),
 	_pArchiveStrategy(new ArchiveByNumberStrategy),

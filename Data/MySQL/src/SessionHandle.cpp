@@ -20,7 +20,7 @@
 
 
 #if LIBMYSQL_VERSION_ID >= 80000
-typedef bool my_bool; // Workaround to make library work with MySQL client 8.0 as well as earlier versions
+using my_bool = bool; // Workaround to make library work with MySQL client 8.0 as well as earlier versions
 #endif
 
 
@@ -65,7 +65,7 @@ private:
 #endif
 
 
-SessionHandle::SessionHandle(MYSQL* mysql): _pHandle(nullptr), _pGeneration(std::make_shared<Counter>(0))
+SessionHandle::SessionHandle(MYSQL* mysql): _pGeneration(std::make_shared<Counter>(0))
 {
 	init(mysql);
 #ifdef POCO_OS_FAMILY_UNIX

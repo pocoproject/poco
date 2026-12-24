@@ -42,9 +42,7 @@ TextConverterTest::TextConverterTest(const std::string& name): CppUnit::TestCase
 }
 
 
-TextConverterTest::~TextConverterTest()
-{
-}
+TextConverterTest::~TextConverterTest() = default;
 
 
 void TextConverterTest::testIdentityASCII()

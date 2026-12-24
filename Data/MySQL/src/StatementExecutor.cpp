@@ -23,7 +23,6 @@ namespace Poco::Data::MySQL {
 StatementExecutor::StatementExecutor(SessionHandle& handle)
 	: _pGeneration(handle.generation())
 	, _generation(*_pGeneration)
-	, _affectedRowCount(0)
 {
 	if ((_pHandle = mysql_stmt_init(handle)) == nullptr)
 		throw StatementException("mysql_stmt_init error");

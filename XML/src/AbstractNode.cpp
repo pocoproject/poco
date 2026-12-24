@@ -32,19 +32,13 @@ const XMLString AbstractNode::EMPTY_STRING;
 
 
 AbstractNode::AbstractNode(Document* pOwnerDocument):
-	_pParent(nullptr),
-	_pNext(nullptr),
-	_pOwner(pOwnerDocument),
-	_pEventDispatcher(nullptr)
+	_pOwner(pOwnerDocument)
 {
 }
 
 
 AbstractNode::AbstractNode(Document* pOwnerDocument, const AbstractNode& node):
-	_pParent(nullptr),
-	_pNext(nullptr),
-	_pOwner(pOwnerDocument),
-	_pEventDispatcher(nullptr)
+	_pOwner(pOwnerDocument)
 {
 }
 

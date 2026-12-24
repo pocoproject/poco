@@ -28,9 +28,7 @@ Element::Element(std::string&& name) : _name(std::move(name))
 }
 
 
-Element::~Element()
-{
-}
+Element::~Element() = default;
 
 
 } // namespace Poco::MongoDB

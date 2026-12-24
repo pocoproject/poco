@@ -38,7 +38,7 @@ using Binary = Poco::BSON::Binary;
 template<>
 struct ElementTraits<Binary::Ptr>
 {
-	enum { TypeId = 0x05 };
+	static constexpr int TypeId = 0x05;
 
 	static std::string toString(const Binary::Ptr& value, int indent = 0)
 	{

@@ -54,10 +54,7 @@ class NetSSL_API SecureRemoteSyslogChannel: public RemoteSyslogChannel
 public:
 	using Ptr = Poco::AutoPtr<SecureRemoteSyslogChannel>;
 
-	enum
-	{
-		SYSLOG_TLS_PORT = 6514
-	};
+	static constexpr int SYSLOG_TLS_PORT = 6514;
 
 	SecureRemoteSyslogChannel();
 		/// Creates a SecureRemoteSyslogChannel.
@@ -92,7 +89,7 @@ public:
 protected:
 	~SecureRemoteSyslogChannel() override;
 
-	StreamSocket createSocket(const SocketAddress& address, const std::string& hostName, const Poco::Timespan& timeout) override;
+	[[nodiscard]] StreamSocket createSocket(const SocketAddress& address, const std::string& hostName, const Poco::Timespan& timeout) override;
 		/// Connects to the given address, makes the TLS handshake and
 		/// verifies the certificate of the server against hostName.
 

@@ -51,8 +51,6 @@ public:
 		/// Returns the NTP packet.
 
 private:
-	NTPEventArgs();
-
 	void setPacket(NTPPacket &packet);
 
 	SocketAddress _address;

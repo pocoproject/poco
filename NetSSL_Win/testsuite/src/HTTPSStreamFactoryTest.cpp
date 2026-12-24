@@ -36,9 +36,7 @@ HTTPSStreamFactoryTest::HTTPSStreamFactoryTest(const std::string& name): CppUnit
 }
 
 
-HTTPSStreamFactoryTest::~HTTPSStreamFactoryTest()
-{
-}
+HTTPSStreamFactoryTest::~HTTPSStreamFactoryTest() = default;
 
 
 void HTTPSStreamFactoryTest::testNoRedirect()

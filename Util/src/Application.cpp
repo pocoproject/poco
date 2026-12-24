@@ -71,11 +71,7 @@ Application* Application::_pInstance = nullptr;
 
 Application::Application():
 	_pConfig(new LayeredConfiguration),
-	_initialized(false),
-	_unixOptions(true),
-	_pLogger(&Logger::get("ApplicationStartup"s)),
-	_stopOptionsProcessing(false),
-	_ignoreUnknownOptions(false)
+	_pLogger(&Logger::get("ApplicationStartup"s))
 {
 	setup();
 }

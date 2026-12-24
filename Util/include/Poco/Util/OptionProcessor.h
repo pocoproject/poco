@@ -92,7 +92,7 @@ public:
 		_unixStyle = flag;
 	}
 
-	bool isUnixStyle() const
+	[[nodiscard]] bool isUnixStyle() const
 		/// Returns true iff Unix-style option processing is enabled.
 	{
 		return _unixStyle;
@@ -119,8 +119,8 @@ private:
 	bool processCommon(const std::string& option, bool isShort, std::string& optionName, std::string& optionArg);
 
 	const OptionSet& _options;
-	bool _unixStyle;
-	bool _ignore;
+	bool _unixStyle = true;
+	bool _ignore = false;
 	std::set<std::string> _groups;
 	std::set<std::string> _specifiedOptions;
 	std::string _deferredOption;

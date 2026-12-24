@@ -18,14 +18,10 @@
 namespace Poco {
 
 
-PipeImpl::PipeImpl()
-{
-}
+PipeImpl::PipeImpl() = default;
 
 
-PipeImpl::~PipeImpl()
-{
-}
+PipeImpl::~PipeImpl() = default;
 
 
 int PipeImpl::writeBytes(const void* buffer, int length)

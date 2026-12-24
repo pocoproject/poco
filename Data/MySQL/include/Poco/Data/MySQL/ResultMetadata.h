@@ -24,10 +24,10 @@
 
 
 #if LIBMYSQL_VERSION_ID >= 80000
-typedef bool my_bool;  // Workaround to make library work with MySQL client 8.0 as well as earlier versions
-typedef char my_boolv; // Workaround for std::vector<bool>
+using my_bool = bool;  // Workaround to make library work with MySQL client 8.0 as well as earlier versions
+using my_boolv = char; // Workaround for std::vector<bool>
 #else
-typedef my_bool my_boolv;
+using my_boolv = my_bool;
 #endif
 
 

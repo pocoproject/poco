@@ -33,8 +33,7 @@ const std::string WinService::REGISTRY_DESCRIPTION("Description");
 
 
 WinService::WinService(const std::string& name):
-	_name(name),
-	_svcHandle(nullptr)
+	_name(name)
 {
 	_scmHandle = OpenSCManager(nullptr, nullptr, SC_MANAGER_ALL_ACCESS);
 	if (!_scmHandle) throw SystemException("cannot open Service Control Manager");
@@ -43,8 +42,7 @@ WinService::WinService(const std::string& name):
 
 WinService::WinService(SC_HANDLE scmHandle, const std::string& name):
 	_scmHandle(scmHandle),
-	_name(name),
-	_svcHandle(nullptr)
+	_name(name)
 {
 	if (!_scmHandle) throw SystemException("Service Control Manager not connected");
 }

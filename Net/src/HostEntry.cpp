@@ -33,9 +33,7 @@ void removeDuplicates(std::vector<T>& list)
 }
 
 
-HostEntry::HostEntry()
-{
-}
+HostEntry::HostEntry() = default;
 
 
 HostEntry::HostEntry(struct hostent* entry)
@@ -107,12 +105,7 @@ HostEntry::HostEntry(const std::string& name, const IPAddress& addr):
 #endif // POCO_VXWORKS
 
 
-HostEntry::HostEntry(const HostEntry& entry):
-	_name(entry._name),
-	_aliases(entry._aliases),
-	_addresses(entry._addresses)
-{
-}
+HostEntry::HostEntry(const HostEntry& entry) = default;
 
 
 HostEntry::HostEntry(HostEntry&& entry) noexcept = default;
@@ -141,9 +134,7 @@ void HostEntry::swap(HostEntry& hostEntry) noexcept
 }
 
 
-HostEntry::~HostEntry()
-{
-}
+HostEntry::~HostEntry() = default;
 
 
 } // namespace Poco::Net

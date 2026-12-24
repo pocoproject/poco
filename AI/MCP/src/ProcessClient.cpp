@@ -154,7 +154,6 @@ ProcessClient::ProcessClient(const std::string& command, const std::vector<std::
 	_pReader(std::make_shared<Reader>(_outPipe)),
 	_pWriter(std::make_shared<Writer>()),
 	_grace(DEFAULT_GRACE_PERIOD),
-	_closed(false),
 	_exitCode(UNKNOWN_EXIT_CODE)
 {
 	const int options = Poco::PROCESS_NEW_GROUP | (params.environment == Environment::CLEARED ? Poco::PROCESS_CLEAR_ENVIRONMENT : 0);

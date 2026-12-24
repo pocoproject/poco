@@ -203,15 +203,12 @@ void writeTimestamp(JSONWriter& w, const char* key, const Poco::Timestamp& ts)
 
 MemoryDBInspector::MemoryDBInspector(MemoryDB& db, SQLPolicy policy):
 	_db(db),
-	_policy(policy),
-	_maxRows(DEFAULT_MAX_ROWS)
+	_policy(policy)
 {
 }
 
 
-MemoryDBInspector::~MemoryDBInspector()
-{
-}
+MemoryDBInspector::~MemoryDBInspector() = default;
 
 
 //

@@ -418,8 +418,7 @@ namespace
 	public:
 		explicit DelayedReader(const Poco::Timespan& delay):
 			_socket(SocketAddress("127.0.0.1", 0)),
-			_delay(delay),
-			_closedByAlert(false)
+			_delay(delay)
 		{
 			_socket.setReceiveBufferSize(4096);
 		}
@@ -470,7 +469,7 @@ namespace
 		SecureServerSocket _socket;
 		Poco::Timespan _delay;
 		Poco::Event _read;
-		bool _closedByAlert;
+		bool _closedByAlert = false;
 	};
 
 	class GatedSocketImpl: public Poco::Net::StreamSocketImpl
@@ -886,9 +885,7 @@ SecureStreamSocketTest::SecureStreamSocketTest(const std::string& name): CppUnit
 }
 
 
-SecureStreamSocketTest::~SecureStreamSocketTest()
-{
-}
+SecureStreamSocketTest::~SecureStreamSocketTest() = default;
 
 
 void SecureStreamSocketTest::testSendReceive()

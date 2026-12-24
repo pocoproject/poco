@@ -21,9 +21,7 @@ PizzaPickupService::PizzaPickupService():PizzaDeliveryService()
 }
 
 
-PizzaPickupService::~PizzaPickupService()
-{
-}
+PizzaPickupService::~PizzaPickupService() = default;
 
 
 Poco::DateTime PizzaPickupService::orderForSelfPickup(const Pizza& pizza, const std::string& phone)

@@ -181,7 +181,6 @@ public:
 		/// the pointer to duplicated EVP_PKEY.
 
 private:
-	EVPPKey();
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)	
 	void setKeyFromParameters(OSSL_PARAM* parameters);
 #endif
@@ -199,8 +198,8 @@ private:
 
 	static int passCB(char* buf, int size, int, void* pass);
 
-	typedef EVP_PKEY* (*PEM_read_BIO_Key_fn)(BIO*, EVP_PKEY**, pem_password_cb*, void*);
-	typedef void* (*EVP_PKEY_get_Key_fn)(EVP_PKEY*);
+	using PEM_read_BIO_Key_fn = EVP_PKEY* (*)(BIO*, EVP_PKEY**, pem_password_cb*, void*);
+	using EVP_PKEY_get_Key_fn = void* (*)(EVP_PKEY*);
 
 	// The following load*() functions are used by both native and EVP_PKEY type key
 	// loading from a file or a stream.

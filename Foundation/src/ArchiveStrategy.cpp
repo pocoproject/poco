@@ -47,9 +47,7 @@ public:
 	{
 	}
 
-	~ArchiveCompressor() override
-	{
-	}
+	~ArchiveCompressor() override = default;
 
 	struct ArchiveToCompress
 	{
@@ -77,7 +75,6 @@ static const std::string compressFilePrefix ( ".~" );
 
 
 ArchiveStrategy::ArchiveStrategy():
-	_compressingCount(0),
 	_compress(false),
 	_pCompressor(nullptr)
 {
@@ -285,14 +282,10 @@ void ArchiveStrategy::compressFile(const std::string& path)
 //
 
 
-ArchiveByNumberStrategy::ArchiveByNumberStrategy()
-{
-}
+ArchiveByNumberStrategy::ArchiveByNumberStrategy() = default;
 
 
-ArchiveByNumberStrategy::~ArchiveByNumberStrategy()
-{
-}
+ArchiveByNumberStrategy::~ArchiveByNumberStrategy() = default;
 
 
 LogFile* ArchiveByNumberStrategy::open(LogFile* pFile)

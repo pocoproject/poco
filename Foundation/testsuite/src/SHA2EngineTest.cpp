@@ -30,9 +30,7 @@ SHA2EngineTest::SHA2EngineTest(const std::string& rName): CppUnit::TestCase(rNam
 }
 
 
-SHA2EngineTest::~SHA2EngineTest()
-{
-}
+SHA2EngineTest::~SHA2EngineTest() = default;
 
 
 void SHA2EngineTest::testSHA224()

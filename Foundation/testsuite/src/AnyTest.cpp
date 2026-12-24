@@ -82,9 +82,7 @@ AnyTest::AnyTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-AnyTest::~AnyTest()
-{
-}
+AnyTest::~AnyTest() = default;
 
 
 void AnyTest::testAnyDefaultCtor()

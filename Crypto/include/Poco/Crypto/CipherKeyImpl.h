@@ -26,7 +26,7 @@
 
 
 struct evp_cipher_st;
-typedef struct evp_cipher_st EVP_CIPHER;
+using EVP_CIPHER = struct evp_cipher_st;
 
 
 namespace Poco::Crypto {
@@ -126,8 +126,8 @@ private:
 		/// generate them.
 
 private:
-	const EVP_CIPHER*  _pCipher;
-	const EVP_MD*      _pDigest;
+	const EVP_CIPHER*  _pCipher = nullptr;
+	const EVP_MD*      _pDigest = nullptr;
 	std::string	       _name;
 	ByteVec		       _key;
 	ByteVec		       _iv;

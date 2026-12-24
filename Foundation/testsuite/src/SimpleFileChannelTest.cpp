@@ -40,9 +40,7 @@ SimpleFileChannelTest::SimpleFileChannelTest(const std::string& name): CppUnit::
 }
 
 
-SimpleFileChannelTest::~SimpleFileChannelTest()
-{
-}
+SimpleFileChannelTest::~SimpleFileChannelTest() = default;
 
 
 void SimpleFileChannelTest::testRotate()

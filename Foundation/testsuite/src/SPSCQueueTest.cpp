@@ -60,7 +60,7 @@ namespace
 		explicit CountedItem(int v) : value(v) { ++liveCount; }
 		CountedItem(const CountedItem& other) : value(other.value) { ++liveCount; }
 		CountedItem(CountedItem&& other) noexcept : value(other.value) { ++liveCount; }
-		CountedItem& operator=(const CountedItem& other) { value = other.value; return *this; }
+		CountedItem& operator=(const CountedItem& other) = default;
 		CountedItem& operator=(CountedItem&& other) noexcept { value = other.value; return *this; }
 		~CountedItem() { --liveCount; }
 
@@ -76,9 +76,7 @@ SPSCQueueTest::SPSCQueueTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-SPSCQueueTest::~SPSCQueueTest()
-{
-}
+SPSCQueueTest::~SPSCQueueTest() = default;
 
 
 void SPSCQueueTest::testBasicPushPop()

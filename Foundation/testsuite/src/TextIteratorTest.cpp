@@ -45,9 +45,7 @@ TextIteratorTest::TextIteratorTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-TextIteratorTest::~TextIteratorTest()
-{
-}
+TextIteratorTest::~TextIteratorTest() = default;
 
 
 void TextIteratorTest::testEmptyLatin1()

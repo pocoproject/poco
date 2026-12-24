@@ -21,7 +21,7 @@ namespace Poco::Data {
 
 
 SimpleRowFormatter::SimpleRowFormatter(std::streamsize columnWidth, std::streamsize spacing):
-	_colWidth(columnWidth), _spacing(spacing), _rowCount(0)
+	_colWidth(columnWidth), _spacing(spacing)
 {
 }
 
@@ -29,15 +29,12 @@ SimpleRowFormatter::SimpleRowFormatter(std::streamsize columnWidth, std::streams
 SimpleRowFormatter::SimpleRowFormatter(const SimpleRowFormatter& other):
 	RowFormatter(other.prefix(), other.postfix()),
 	_colWidth(other._colWidth),
-	_spacing(other._spacing),
-	_rowCount(0)
+	_spacing(other._spacing)
 {
 }
 
 
-SimpleRowFormatter::~SimpleRowFormatter()
-{
-}
+SimpleRowFormatter::~SimpleRowFormatter() = default;
 
 
 SimpleRowFormatter& SimpleRowFormatter::operator = (const SimpleRowFormatter& row)

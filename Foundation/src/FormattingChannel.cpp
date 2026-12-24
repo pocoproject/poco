@@ -50,9 +50,7 @@ FormattingChannel::FormattingChannel(Formatter::Ptr pFormatter, Channel::Ptr pCh
 }
 
 
-FormattingChannel::~FormattingChannel()
-{
-}
+FormattingChannel::~FormattingChannel() = default;
 
 
 void FormattingChannel::setFormatter(Formatter::Ptr pFormatter)

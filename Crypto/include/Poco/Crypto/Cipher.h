@@ -104,16 +104,19 @@ public:
 
 	using enum Encoding;
 
+	Cipher(const Cipher&) = delete;
+	Cipher& operator = (const Cipher&) = delete;
+
 	~Cipher() override;
 		/// Destroys the Cipher.
 
 	[[nodiscard]] virtual const std::string& name() const = 0;
 		/// Returns the name of the Cipher.
 
-	virtual CryptoTransform::Ptr createEncryptor() = 0;
+	[[nodiscard]] virtual CryptoTransform::Ptr createEncryptor() = 0;
 		/// Creates an encryptor object to be used with a CryptoStream.
 
-	virtual CryptoTransform::Ptr createDecryptor() = 0;
+	[[nodiscard]] virtual CryptoTransform::Ptr createDecryptor() = 0;
 		/// Creates a decryptor object to be used with a CryptoStream.
 
 	[[nodiscard]] virtual std::string encryptString(const std::string& str, Encoding encoding = ENC_NONE, bool padding = true);
@@ -131,10 +134,6 @@ public:
 protected:
 	Cipher();
 		/// Creates a new Cipher object.
-
-private:
-	Cipher(const Cipher&);
-	Cipher& operator = (const Cipher&);
 };
 
 

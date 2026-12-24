@@ -47,9 +47,7 @@ LocalDateTimeTest::LocalDateTimeTest(const std::string& name): CppUnit::TestCase
 }
 
 
-LocalDateTimeTest::~LocalDateTimeTest()
-{
-}
+LocalDateTimeTest::~LocalDateTimeTest() = default;
 
 
 void LocalDateTimeTest::testGregorian1()

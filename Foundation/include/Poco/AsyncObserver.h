@@ -59,15 +59,13 @@ public:
 
 	AsyncObserver(C& object, Handler handler, Matcher matcher = nullptr):
 		NObserver<C, N>(object, handler, matcher),
-		_ra(*this, &AsyncObserver::dequeue),
-		_started(false)
+		_ra(*this, &AsyncObserver::dequeue)
 	{
 	}
 
 	AsyncObserver(const AsyncObserver& observer):
 		NObserver<C, N>(observer),
-		_ra(*this, &AsyncObserver::dequeue),
-		_started(false)
+		_ra(*this, &AsyncObserver::dequeue)
 	{
 		poco_assert(observer._nq.empty());
 	}
@@ -152,7 +150,7 @@ private:
 	Thread _thread;
 	mutable NotificationQueue _nq;
 	Adapter _ra;
-	std::atomic<bool> _started;
+	std::atomic<bool> _started = false;
 };
 
 

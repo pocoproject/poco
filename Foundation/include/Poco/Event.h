@@ -57,6 +57,9 @@ public:
 		/// the event is automatically reset after
 		/// a wait() successfully returns.
 
+	Event(const Event&) = delete;
+	Event& operator = (const Event&) = delete;
+
 	~Event();
 		/// Destroys the event.
 
@@ -84,10 +87,6 @@ public:
 
 	void reset();
 		/// Resets the event to unsignalled state.
-
-private:
-	Event(const Event&);
-	Event& operator = (const Event&);
 };
 
 

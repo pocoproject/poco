@@ -121,9 +121,7 @@ SocketOutputStream::SocketOutputStream(const Socket& socket):
 }
 
 
-SocketOutputStream::~SocketOutputStream()
-{
-}
+SocketOutputStream::~SocketOutputStream() = default;
 
 
 //
@@ -138,9 +136,7 @@ SocketInputStream::SocketInputStream(const Socket& socket):
 }
 
 
-SocketInputStream::~SocketInputStream()
-{
-}
+SocketInputStream::~SocketInputStream() = default;
 
 
 //
@@ -155,9 +151,7 @@ SocketStream::SocketStream(const Socket& socket):
 }
 
 
-SocketStream::~SocketStream()
-{
-}
+SocketStream::~SocketStream() = default;
 
 
 } // namespace Poco::Net

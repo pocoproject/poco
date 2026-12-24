@@ -64,13 +64,9 @@ template <class T>
 class PrivateKeyFactoryImpl: public Poco::Net::PrivateKeyFactory
 {
 public:
-	PrivateKeyFactoryImpl()
-	{
-	}
+	PrivateKeyFactoryImpl() = default;
 
-	~PrivateKeyFactoryImpl() override
-	{
-	}
+	~PrivateKeyFactoryImpl() override = default;
 
 	[[nodiscard]] PrivateKeyPassphraseHandler* create(bool server) const override
 	{

@@ -37,30 +37,16 @@ using namespace std::string_literals;
 namespace Poco::Net {
 
 
-HTTPCookie::HTTPCookie():
-	_secure(false),
-	_maxAge(-1),
-	_httpOnly(false),
-	_sameSite(SAME_SITE_NOT_SPECIFIED)
-{
-}
+HTTPCookie::HTTPCookie() = default;
 
 
 HTTPCookie::HTTPCookie(const std::string& name):
-	_name(name),
-	_secure(false),
-	_maxAge(-1),
-	_httpOnly(false),
-	_sameSite(SAME_SITE_NOT_SPECIFIED)
+	_name(name)
 {
 }
 
 
-HTTPCookie::HTTPCookie(const NameValueCollection& nvc):
-	_secure(false),
-	_maxAge(-1),
-	_httpOnly(false),
-	_sameSite(SAME_SITE_NOT_SPECIFIED)
+HTTPCookie::HTTPCookie(const NameValueCollection& nvc)
 {
 	auto it = nvc.begin();
 	if (it == nvc.end()) return;
@@ -116,11 +102,7 @@ HTTPCookie::HTTPCookie(const NameValueCollection& nvc):
 
 HTTPCookie::HTTPCookie(const std::string& name, const std::string& value):
 	_name(name),
-	_value(value),
-	_secure(false),
-	_maxAge(-1),
-	_httpOnly(false),
-	_sameSite(SAME_SITE_NOT_SPECIFIED)
+	_value(value)
 {
 }
 

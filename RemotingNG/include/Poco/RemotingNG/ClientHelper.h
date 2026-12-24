@@ -22,8 +22,7 @@
 #include "Poco/RemotingNG/ORB.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <class C>
@@ -38,13 +37,13 @@ class ClientHelper
 	///     class ClientHelper<SomeService>
 	///     {
 	///     public:
-	///         typedef SomeServiceClientHelper Helper;
-	///         typedef SomeService Service;
-	///         typedef Poco::SharedPtr<Service> ServicePtr;
-	///         typedef ISomeService Interface;
-	///         typedef Poco::AutoPtr<ISomeService> InterfacePtr;
-	///         typedef SomeServiceRemoteObject RemoteObject;
-	///         typedef Poco::AutoPtr<RemoteObject> RemoteObjectPtr;
+	///         using Helper = SomeServiceClientHelper;
+	///         using Service = SomeService;
+	///         using ServicePtr = Poco::SharedPtr<Service>;
+	///         using Interface = ISomeService;
+	///         using InterfacePtr = Poco::AutoPtr<ISomeService>;
+	///         using RemoteObject = SomeServiceRemoteObject;
+	///         using RemoteObjectPtr = Poco::AutoPtr<RemoteObject>;
 	///
 	///         static std::string registerObject(ServicePtr pServiceObject, const Poco::RemotingNG::Identifiable::ObjectId& oid, const std::string& listenerId);
 	///         static std::string registerObject(RemoteObjectPtr pRemoteObject, const std::string listenerId);
@@ -55,23 +54,22 @@ class ClientHelper
 };
 
 
-} } // namespace Poco::RemotingNG
+} // namespace Poco::RemotingNG
 
 
 #define REMOTING_SPECIALIZE_CLIENT_HELPER(namespc, clazz) \
-	namespace Poco { \
-	namespace RemotingNG { \
+	namespace Poco::RemotingNG { \
 	template <> \
 	class ClientHelper<namespc::clazz##ClientHelper::Service> \
 	{ \
 	public: \
-		typedef namespc::clazz##ClientHelper Helper; \
-		typedef Helper::Service Service; \
-		typedef Poco::SharedPtr<Service> ServicePtr; \
-		typedef namespc::I##clazz Interface; \
-		typedef Poco::AutoPtr<Interface> InterfacePtr; \
-		typedef namespc::clazz##RemoteObject RemoteObject; \
-		typedef Poco::AutoPtr<RemoteObject> RemoteObjectPtr; \
+		using Helper = namespc::clazz##ClientHelper; \
+		using Service = Helper::Service; \
+		using ServicePtr = Poco::SharedPtr<Service>; \
+		using Interface = namespc::I##clazz; \
+		using InterfacePtr = Poco::AutoPtr<Interface>; \
+		using RemoteObject = namespc::clazz##RemoteObject; \
+		using RemoteObjectPtr = Poco::AutoPtr<RemoteObject>; \
 		\
 		static std::string registerObject(ServicePtr pServiceObject, const Poco::RemotingNG::Identifiable::ObjectId& oid, const std::string& listenerId) \
 		{ \
@@ -88,12 +86,12 @@ class ClientHelper
 			Helper::unregisterObject(uri); \
 		} \
 		\
-		static RemoteObjectPtr createRemoteObject(ServicePtr pService, const Poco::RemotingNG::Identifiable::ObjectId& oid) \
+		[[nodiscard]] static RemoteObjectPtr createRemoteObject(ServicePtr pService, const Poco::RemotingNG::Identifiable::ObjectId& oid) \
 		{ \
 			return Helper::createRemoteObject(pService, oid); \
 		} \
 	}; \
-	} }
+	}
 
 
 #endif // RemotingNG_ClientHelper_INCLUDED

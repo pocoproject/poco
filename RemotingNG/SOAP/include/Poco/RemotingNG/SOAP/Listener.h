@@ -150,10 +150,10 @@ public:
 private:
 	bool _secure;
 	Poco::SharedPtr<Poco::Net::HTTPServer> _pHTTPServer;
-	bool _enableChunkedTransferEncoding;
-	bool _enableCompression;
-	bool _enableMTOM;
-	bool _enableWSSE;
+	bool _enableChunkedTransferEncoding = true;
+	bool _enableCompression = true;
+	bool _enableMTOM = false;
+	bool _enableWSSE = false;
 	std::vector<RequestHeaderInterceptor::Ptr> _requestHeaderInterceptors;
 };
 

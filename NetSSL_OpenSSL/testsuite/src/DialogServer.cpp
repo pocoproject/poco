@@ -37,7 +37,6 @@ DialogServer::DialogServer(bool acceptCommands, bool ssl):
 	_thread("DialogServer"),
 	_stop(false),
 	_acceptCommands(acceptCommands),
-	_log(false),
 	_ssl(ssl)
 {
 	_thread.start(*this);

@@ -216,10 +216,10 @@ public:
 	};
 
 protected:
-	bool authSCRAM(Connection& connection, const std::string& username, const std::string& password);
+	[[nodiscard]] bool authSCRAM(Connection& connection, const std::string& username, const std::string& password);
 		/// Performs SCRAM-SHA-1 authentication.
 
-	bool authSCRAM256(Connection& connection, const std::string& username, const std::string& password);
+	[[nodiscard]] bool authSCRAM256(Connection& connection, const std::string& username, const std::string& password);
 		/// Performs SCRAM-SHA-256 authentication. ASCII passwords only.
 
 private:

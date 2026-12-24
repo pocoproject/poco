@@ -47,7 +47,7 @@ public:
 		return --_cnt;
 	}
 
-	int referenceCount() const
+	[[nodiscard]] int referenceCount() const
 	{
 		return _cnt.value();
 	}
@@ -470,7 +470,7 @@ private:
 
 
 template <class C, class RC, class RP>
-inline void swap(SharedPtr<C, RC, RP>& p1, SharedPtr<C, RC, RP>& p2)
+inline void swap(SharedPtr<C, RC, RP>& p1, SharedPtr<C, RC, RP>& p2) noexcept
 {
 	p1.swap(p2);
 }

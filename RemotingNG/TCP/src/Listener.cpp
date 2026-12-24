@@ -87,7 +87,7 @@ public:
 	{
 	}
 
-	bool handleFrame(Connection::Ptr pConnection, Frame::Ptr pFrame) override
+	[[nodiscard]] bool handleFrame(Connection::Ptr pConnection, Frame::Ptr pFrame) override
 	{
 		if (pFrame->type() == Frame::FRAME_TYPE_EVNT && (pFrame->flags() & Frame::FRAME_FLAG_CONT) == 0)
 		{

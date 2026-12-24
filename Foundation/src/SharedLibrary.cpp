@@ -28,9 +28,7 @@
 namespace Poco {
 
 
-SharedLibrary::SharedLibrary()
-{
-}
+SharedLibrary::SharedLibrary() = default;
 
 
 SharedLibrary::SharedLibrary(const std::string& path)
@@ -45,9 +43,7 @@ SharedLibrary::SharedLibrary(const std::string& path, int flags)
 }
 
 
-SharedLibrary::~SharedLibrary()
-{
-}
+SharedLibrary::~SharedLibrary() = default;
 
 
 void SharedLibrary::load(const std::string& path)

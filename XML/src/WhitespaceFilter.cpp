@@ -19,24 +19,16 @@
 namespace Poco::XML {
 
 
-WhitespaceFilter::WhitespaceFilter():
-	_pLexicalHandler(nullptr),
-	_filter(true)
-{
-}
+WhitespaceFilter::WhitespaceFilter() = default;
 
 
 WhitespaceFilter::WhitespaceFilter(XMLReader* pReader):
-	XMLFilterImpl(pReader),
-	_pLexicalHandler(nullptr),
-	_filter(true)
+	XMLFilterImpl(pReader)
 {
 }
 
 
-WhitespaceFilter::~WhitespaceFilter()
-{
-}
+WhitespaceFilter::~WhitespaceFilter() = default;
 
 
 void WhitespaceFilter::setProperty(const XMLString& propertyId, const XMLString& value)

@@ -37,7 +37,6 @@ Binder::Binder(const StatementHandle& rStmt,
 	_rStmt(rStmt),
 	_paramBinding(dataBinding),
 	_pTypeInfo(pDataTypes),
-	_paramSetSize(0),
 	_maxFieldSize(maxFieldSize)
 {
 }
@@ -214,7 +213,7 @@ void Binder::bind(std::size_t pos, const std::string& val, Direction dir)
 void Binder::bind(std::size_t pos, const UTF16String& val, Direction dir)
 {
 	rejectScalarWithParamArray();
-	typedef UTF16String::value_type CharT;
+	using CharT = UTF16String::value_type;
 
 	SQLPOINTER pVal = nullptr;
 	// the length is passed to the driver as an SQLINTEGER

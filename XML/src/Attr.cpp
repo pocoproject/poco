@@ -38,9 +38,7 @@ Attr::Attr(Document* pOwnerDocument, const Attr& attr):
 }
 
 
-Attr::~Attr()
-{
-}
+Attr::~Attr() = default;
 
 
 void Attr::setValue(const XMLString& value)

@@ -149,13 +149,13 @@ private:
 	std::string    _serverName;
 	std::string    _softwareVersion;
 	Poco::Timespan _timeout;
-	bool           _keepAlive;
-	int            _maxKeepAliveRequests;
+	bool           _keepAlive = true;
+	int            _maxKeepAliveRequests = 0;
 	Poco::Timespan _keepAliveTimeout;
 	Poco::Timespan _requestHeaderTimeout;
-	bool           _autoDecodeHeaders;
-	int            _handlerThreads;
-	int            _maxQueuedRequests;
+	bool           _autoDecodeHeaders = false;
+	int            _handlerThreads = 0;
+	int            _maxQueuedRequests = 0;
 };
 
 

@@ -52,7 +52,6 @@ public:
 
 	using enum DigestType;
 
-	//[[deprecated]] RSADigestEngine(const RSAKey& key, DigestType digestType = DIGEST_SHA1);
 	explicit RSADigestEngine(const RSAKey& key, DigestType digestType = DIGEST_SHA1);
 		/// Creates the RSADigestEngine with the given RSA key,
 		/// using the MD5 or SHA-1 hash algorithm.
@@ -76,7 +75,7 @@ public:
 		/// Resets the engine so that a new
 		/// digest can be computed.
 
-	const DigestEngine::Digest& digest() override;
+	[[nodiscard]] const DigestEngine::Digest& digest() override;
 		/// Finishes the computation of the digest
 		/// (the first time it's called) and
 		/// returns the message digest.

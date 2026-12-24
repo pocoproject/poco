@@ -30,15 +30,13 @@ const XMLString AbstractContainerNode::WILDCARD(toXMLString("*"));
 
 
 AbstractContainerNode::AbstractContainerNode(Document* pOwnerDocument):
-	AbstractNode(pOwnerDocument),
-	_pFirstChild(nullptr)
+	AbstractNode(pOwnerDocument)
 {
 }
 
 
 AbstractContainerNode::AbstractContainerNode(Document* pOwnerDocument, const AbstractContainerNode& node):
-	AbstractNode(pOwnerDocument, node),
-	_pFirstChild(nullptr)
+	AbstractNode(pOwnerDocument, node)
 {
 }
 

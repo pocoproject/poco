@@ -42,6 +42,8 @@ public:
 	explicit Extractor(StatementExecutor& st);
 		/// Creates the Extractor.
 
+	Extractor& operator = (const Extractor&) = delete;
+
 	~Extractor() override;
 		/// Destroys the Extractor.
 
@@ -432,9 +434,6 @@ private:
 		else val = std::move(v);
 		return true;
 	}
-
-	// Prevent VC8 warning "operator= could not be generated"
-	Extractor& operator = (const Extractor&) = delete;
 
 private:
 	StatementExecutor& _statementExecutor;

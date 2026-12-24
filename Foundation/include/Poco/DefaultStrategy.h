@@ -171,7 +171,7 @@ public:
 	{
 	}
 
-	DefaultStrategy(DefaultStrategy&& s):
+	DefaultStrategy(DefaultStrategy&& s) noexcept:
 		_delegates(std::move(s._delegates))
 	{
 	}
@@ -250,7 +250,7 @@ public:
 		return *this;
 	}
 
-	DefaultStrategy& operator = (DefaultStrategy&& s)
+	DefaultStrategy& operator = (DefaultStrategy&& s) noexcept
 	{
 		if (this != &s)
 		{

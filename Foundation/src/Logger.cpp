@@ -60,9 +60,7 @@ Logger::Logger(const std::string& name, Channel::Ptr pChannel, int level): _name
 }
 
 
-Logger::~Logger()
-{
-}
+Logger::~Logger() = default;
 
 
 void Logger::setChannel(Channel::Ptr pChannel)

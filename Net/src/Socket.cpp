@@ -141,9 +141,9 @@ int Socket::select(SocketList& readList, SocketList& writeList, SocketList& exce
 	return static_cast<int>(readList.size() + writeList.size() + exceptList.size());
 
 #elif defined(POCO_HAVE_FD_POLL)
-	typedef Poco::SharedPtr<pollfd, Poco::ReferenceCounter, Poco::ReleaseArrayPolicy<pollfd>> SharedPollArray;
+	using SharedPollArray = Poco::SharedPtr<pollfd, Poco::ReferenceCounter, Poco::ReleaseArrayPolicy<pollfd>>;
 #ifdef _WIN32
-	typedef ULONG nfds_t;
+	using nfds_t = ULONG;
 #endif
 	nfds_t nfd = static_cast<nfds_t>(readList.size() + writeList.size() + exceptList.size());
 

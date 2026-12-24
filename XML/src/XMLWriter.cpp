@@ -75,22 +75,10 @@ const std::string XMLWriter::MARKUP_END_CDATA   = "]]>";
 
 
 XMLWriter::XMLWriter(XMLByteOutputStream& str, int options):
-	_pTextConverter(nullptr),
 	_pInEncoding(new NATIVE_ENCODING),
 	_pOutEncoding(new Poco::UTF8Encoding),
 	_options(options),
 	_encoding("UTF-8"s),
-	_depth(-1),
-	_elementCount(0),
-	_inFragment(false),
-	_inCDATA(false),
-	_cdataBrackets(0),
-	_inDTD(false),
-	_inInternalDTD(false),
-	_contentWritten(false),
-	_unclosedStartTag(false),
-	_prefix(0),
-	_nsContextPushed(false),
 	_indent(MARKUP_TAB)
 {
 	_pTextConverter = new Poco::OutputStreamConverter(str, *_pInEncoding, *_pOutEncoding);
@@ -99,22 +87,10 @@ XMLWriter::XMLWriter(XMLByteOutputStream& str, int options):
 
 
 XMLWriter::XMLWriter(XMLByteOutputStream& str, int options, const std::string& encodingName, Poco::TextEncoding& textEncoding):
-	_pTextConverter(nullptr),
 	_pInEncoding(new NATIVE_ENCODING),
 	_pOutEncoding(nullptr),
 	_options(options),
 	_encoding(encodingName),
-	_depth(-1),
-	_elementCount(0),
-	_inFragment(false),
-	_inCDATA(false),
-	_cdataBrackets(0),
-	_inDTD(false),
-	_inInternalDTD(false),
-	_contentWritten(false),
-	_unclosedStartTag(false),
-	_prefix(0),
-	_nsContextPushed(false),
 	_indent(MARKUP_TAB)
 {
 	_pTextConverter = new Poco::OutputStreamConverter(str, *_pInEncoding, textEncoding);
@@ -123,22 +99,10 @@ XMLWriter::XMLWriter(XMLByteOutputStream& str, int options, const std::string& e
 
 
 XMLWriter::XMLWriter(XMLByteOutputStream& str, int options, const std::string& encodingName, Poco::TextEncoding* pTextEncoding):
-	_pTextConverter(nullptr),
 	_pInEncoding(new NATIVE_ENCODING),
 	_pOutEncoding(nullptr),
 	_options(options),
 	_encoding(encodingName),
-	_depth(-1),
-	_elementCount(0),
-	_inFragment(false),
-	_inCDATA(false),
-	_cdataBrackets(0),
-	_inDTD(false),
-	_inInternalDTD(false),
-	_contentWritten(false),
-	_unclosedStartTag(false),
-	_prefix(0),
-	_nsContextPushed(false),
 	_indent(MARKUP_TAB)
 {
 	if (pTextEncoding)

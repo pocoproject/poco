@@ -45,9 +45,7 @@ SQLParserTest::SQLParserTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-SQLParserTest::~SQLParserTest()
-{
-}
+SQLParserTest::~SQLParserTest() = default;
 
 
 void SQLParserTest::testSQLParser()

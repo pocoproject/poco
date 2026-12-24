@@ -71,8 +71,7 @@ class LogRunnable : public Runnable
 {
 public:
 	explicit LogRunnable(AutoPtr<AsyncChannel> pAsync) :
-		_pAsync(pAsync),
-		_stop(false)
+		_pAsync(pAsync)
 	{
 	}
 
@@ -89,7 +88,7 @@ public:
 
 private:
 	AutoPtr<AsyncChannel> _pAsync;
-	std::atomic<bool> _stop;
+	std::atomic<bool> _stop = false;
 };
 
 
@@ -444,9 +443,7 @@ ChannelTest::ChannelTest(const std::string& name) : CppUnit::TestCase(name)
 }
 
 
-ChannelTest::~ChannelTest()
-{
-}
+ChannelTest::~ChannelTest() = default;
 
 
 void ChannelTest::testSplitter()

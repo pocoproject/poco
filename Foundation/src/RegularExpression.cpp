@@ -40,12 +40,12 @@ namespace
 			if (_match) pcre2_match_data_free(_match);
 		}
 
-		std::uint32_t count() const
+		[[nodiscard]] std::uint32_t count() const
 		{
 			return pcre2_get_ovector_count(_match);
 		}
 
-		const PCRE2_SIZE* data() const
+		[[nodiscard]] const PCRE2_SIZE* data() const
 		{
 			return pcre2_get_ovector_pointer(_match);
 		}
@@ -130,7 +130,7 @@ namespace
 namespace Poco {
 
 
-RegularExpression::RegularExpression(const std::string& pattern, int options, bool /*study*/): _pcre(nullptr)
+RegularExpression::RegularExpression(const std::string& pattern, int options, bool /*study*/)
 {
 	int errorCode;
 	PCRE2_SIZE errorOffset;

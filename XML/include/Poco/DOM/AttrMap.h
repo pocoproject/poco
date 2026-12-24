@@ -50,8 +50,6 @@ protected:
 	~AttrMap() override;
 
 private:
-	AttrMap();
-
 	Element* _pElement;
 
 	friend class Element;

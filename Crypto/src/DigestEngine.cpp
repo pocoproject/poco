@@ -50,8 +50,7 @@ namespace
 
 
 DigestEngine::DigestEngine(const std::string& name):
-	_name(name),
-	_pContext(nullptr)
+	_name(name)
 {
 	// Not in the initializer list: _openSSLInitializer must have loaded
 	// the providers before the digest is fetched.

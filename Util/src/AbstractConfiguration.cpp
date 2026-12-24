@@ -38,11 +38,7 @@ using Poco::icompare;
 namespace Poco::Util {
 
 
-AbstractConfiguration::AbstractConfiguration():
-	_depth(0),
-	_eventsEnabled(true)
-{
-}
+AbstractConfiguration::AbstractConfiguration() = default;
 
 
 bool AbstractConfiguration::hasProperty(const std::string& key) const

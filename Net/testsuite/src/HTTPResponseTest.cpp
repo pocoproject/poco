@@ -36,9 +36,7 @@ HTTPResponseTest::HTTPResponseTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-HTTPResponseTest::~HTTPResponseTest()
-{
-}
+HTTPResponseTest::~HTTPResponseTest() = default;
 
 
 void HTTPResponseTest::testWrite1()

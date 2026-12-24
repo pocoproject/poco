@@ -21,24 +21,12 @@ namespace Poco::Net {
 
 TCPServerParams::TCPServerParams():
 	_threadIdleTime(10000000),
-	_maxThreads(0),
-	_maxQueued(64),
-	_threadPriority(Poco::Thread::PRIO_NORMAL),
-	_reactorMode(false),
-	_acceptorNum(1),
-	_useSelfReactor(false),
-	_sendTimeout(0),
-	_maxPendingRequestSize(10*1024*1024),
-	_maxPendingOutputSize(1024 * 1024),
-	_nonBlocking(false),
-	_noDelay(true)
+	_sendTimeout(0)
 {
 }
 
 
-TCPServerParams::~TCPServerParams()
-{
-}
+TCPServerParams::~TCPServerParams() = default;
 
 
 void TCPServerParams::setThreadIdleTime(const Poco::Timespan& milliseconds)

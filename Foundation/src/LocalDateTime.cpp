@@ -144,7 +144,7 @@ LocalDateTime& LocalDateTime::assign(int tzd, double julianDay)
 }
 
 
-void LocalDateTime::swap(LocalDateTime& dateTime)
+void LocalDateTime::swap(LocalDateTime& dateTime) noexcept
 {
 	_dateTime.swap(dateTime._dateTime);
 	std::swap(_tzd, dateTime._tzd);

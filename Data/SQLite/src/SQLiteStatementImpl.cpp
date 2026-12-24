@@ -27,14 +27,7 @@ namespace Poco::Data::SQLite {
 
 SQLiteStatementImpl::SQLiteStatementImpl(Poco::Data::SessionImpl& rSession, sqlite3* pDB):
 	StatementImpl(rSession),
-	_pDB(pDB),
-	_pStmt(nullptr),
-	_stepCalled(false),
-	_nextResponse(0),
-	_affectedRowCount(POCO_SQLITE_INV_ROW_CNT),
-	_canBind(false),
-	_isExtracted(false),
-	_canCompile(true)
+	_pDB(pDB)
 {
 	_columns.resize(1);
 }

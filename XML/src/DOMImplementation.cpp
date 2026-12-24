@@ -31,14 +31,10 @@ const XMLString DOMImplementation::VERSION_1_0            = toXMLString("1.0");
 const XMLString DOMImplementation::VERSION_2_0            = toXMLString("2.0");
 
 
-DOMImplementation::DOMImplementation()
-{
-}
+DOMImplementation::DOMImplementation() = default;
 
 
-DOMImplementation::~DOMImplementation()
-{
-}
+DOMImplementation::~DOMImplementation() = default;
 
 
 bool DOMImplementation::hasFeature(const XMLString& feature, const XMLString& version) const

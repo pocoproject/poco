@@ -23,11 +23,11 @@ using Poco::Util::Units::cube;
 
 
 namespace Poco::Util::Units::Units {
-typedef Compose<Scale<N, 1, 1000>, Power<m, -3> > SpecificWeight;// [kN/m^3]
+using SpecificWeight = Compose<Scale<N, 1, 1000>, Power<m, -3> >;// [kN/m^3]
 } // namespace Poco::Util::Units::Units
 
 namespace Poco::Util::Units::Values {
-typedef Value<double, Units::SpecificWeight> SpecificWeight;
+using SpecificWeight = Value<double, Units::SpecificWeight>;
 } // namespace Poco::Util::Units::Values
 
 

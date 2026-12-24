@@ -24,11 +24,6 @@ namespace Poco::Zip {
 
 
 ZipFileInfo::ZipFileInfo(const ZipLocalFileHeader& header):
-	_rawInfo(),
-	_crc32(0),
-	_compressedSize(0),
-	_uncompressedSize(0),
-	_localHeaderOffset(0),
 	_fileName(),
 	_lastModifiedAt(),
 	_extraField()
@@ -59,11 +54,6 @@ ZipFileInfo::ZipFileInfo(const ZipLocalFileHeader& header):
 
 
 ZipFileInfo::ZipFileInfo(std::istream& in, bool assumeHeaderRead):
-	_rawInfo(),
-	_crc32(0),
-	_compressedSize(0),
-	_uncompressedSize(0),
-	_localHeaderOffset(0),
 	_fileName(),
 	_lastModifiedAt(),
 	_extraField()
@@ -74,9 +64,7 @@ ZipFileInfo::ZipFileInfo(std::istream& in, bool assumeHeaderRead):
 }
 
 
-ZipFileInfo::~ZipFileInfo()
-{
-}
+ZipFileInfo::~ZipFileInfo() = default;
 
 
 void ZipFileInfo::parse(std::istream& inp, bool assumeHeaderRead)

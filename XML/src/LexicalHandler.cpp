@@ -18,9 +18,7 @@
 namespace Poco::XML {
 
 
-LexicalHandler::~LexicalHandler()
-{
-}
+LexicalHandler::~LexicalHandler() = default;
 
 
 } // namespace Poco::XML

@@ -53,6 +53,9 @@ namespace
 			_toPeer.startFunc([this]() { forward(_server, _peer); });
 		}
 
+		Relay(const Relay&) = delete;
+		Relay& operator = (const Relay&) = delete;
+
 		~Relay()
 		{
 			try
@@ -66,9 +69,6 @@ namespace
 		}
 
 	private:
-		Relay(const Relay&) = delete;
-		Relay& operator = (const Relay&) = delete;
-
 		static void forward(StreamSocket& from, StreamSocket& to)
 		{
 			try

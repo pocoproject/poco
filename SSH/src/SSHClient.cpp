@@ -19,13 +19,11 @@
 #include <utility>
 
 
-namespace Poco {
-namespace SSH {
+namespace Poco::SSH {
 
 
 SSHClient::SSHClient():
-	_session(ssh_new()),
-	_connected(false)
+	_session(ssh_new())
 {
 	if (!_session)
 		throw SSHException("Failed to create SSH session");
@@ -255,4 +253,4 @@ void SSHClient::disconnect()
 }
 
 
-} } // namespace Poco::SSH
+} // namespace Poco::SSH

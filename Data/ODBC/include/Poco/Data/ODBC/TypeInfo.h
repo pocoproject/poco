@@ -46,9 +46,9 @@ class ODBC_API TypeInfo
 	/// tabulated data to an output stream.
 {
 public:
-	typedef std::map<int, int> DataTypeMap;
-	typedef DataTypeMap::value_type ValueType;
-	typedef Poco::NamedTuple<std::string,
+	using DataTypeMap = std::map<int, int>;
+	using ValueType = DataTypeMap::value_type;
+	using TypeInfoTup = Poco::NamedTuple<std::string,
 		SQLSMALLINT,
 		SQLINTEGER,
 		std::string,
@@ -66,8 +66,8 @@ public:
 		SQLSMALLINT,
 		SQLSMALLINT,
 		SQLINTEGER,
-		SQLSMALLINT> TypeInfoTup;
-	typedef std::vector<TypeInfoTup> TypeInfoVec;
+		SQLSMALLINT>;
+	using TypeInfoVec = std::vector<TypeInfoTup>;
 
 	explicit TypeInfo(SQLHDBC* pHDBC=nullptr);
 		/// Creates the TypeInfo.

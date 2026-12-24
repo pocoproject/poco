@@ -37,9 +37,7 @@ TaskStartedNotification::TaskStartedNotification(Task* pTask):
 }
 
 
-TaskStartedNotification::~TaskStartedNotification()
-{
-}
+TaskStartedNotification::~TaskStartedNotification() = default;
 
 
 TaskCancelledNotification::TaskCancelledNotification(Task* pTask):
@@ -48,9 +46,7 @@ TaskCancelledNotification::TaskCancelledNotification(Task* pTask):
 }
 
 
-TaskCancelledNotification::~TaskCancelledNotification()
-{
-}
+TaskCancelledNotification::~TaskCancelledNotification() = default;
 
 
 TaskFinishedNotification::TaskFinishedNotification(Task* pTask):
@@ -59,9 +55,7 @@ TaskFinishedNotification::TaskFinishedNotification(Task* pTask):
 }
 
 
-TaskFinishedNotification::~TaskFinishedNotification()
-{
-}
+TaskFinishedNotification::~TaskFinishedNotification() = default;
 
 
 TaskFailedNotification::TaskFailedNotification(Task* pTask, const Exception& exc):
@@ -84,9 +78,7 @@ TaskProgressNotification::TaskProgressNotification(Task* pTask, float progress):
 }
 
 
-TaskProgressNotification::~TaskProgressNotification()
-{
-}
+TaskProgressNotification::~TaskProgressNotification() = default;
 
 
 } // namespace Poco

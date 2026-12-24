@@ -44,9 +44,7 @@ PKCS12ContainerTest::PKCS12ContainerTest(const std::string& name): CppUnit::Test
 }
 
 
-PKCS12ContainerTest::~PKCS12ContainerTest()
-{
-}
+PKCS12ContainerTest::~PKCS12ContainerTest() = default;
 
 
 void PKCS12ContainerTest::testMissingFile()

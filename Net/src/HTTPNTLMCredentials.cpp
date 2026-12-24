@@ -30,9 +30,7 @@ namespace Poco::Net {
 const std::string HTTPNTLMCredentials::SCHEME = "NTLM";
 
 
-HTTPNTLMCredentials::HTTPNTLMCredentials()
-{
-}
+HTTPNTLMCredentials::HTTPNTLMCredentials() = default;
 
 
 HTTPNTLMCredentials::HTTPNTLMCredentials(const std::string& username, const std::string& password):

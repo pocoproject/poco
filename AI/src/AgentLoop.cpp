@@ -263,9 +263,7 @@ namespace
 AgentLoop::AgentLoop(std::shared_ptr<LLMProvider> pProvider, ToolRegistry& toolRegistry, int maxRounds):
 	_pProvider(std::move(pProvider)),
 	_toolRegistry(toolRegistry),
-	_maxRounds(maxRounds),
-	_maxToolResultSize(DEFAULT_MAX_TOOL_RESULT_SIZE),
-	_maxImageSize(DEFAULT_MAX_IMAGE_SIZE)
+	_maxRounds(maxRounds)
 {
 	if (_pProvider == nullptr)
 	{

@@ -64,8 +64,8 @@ public:
 private:
 	AttributedString   _content;
 	std::string        _name;
-	unsigned           _outline;
-	float              _lineWidth;
+	unsigned           _outline = OUTLINE_NONE;
+	float              _lineWidth = 1.0f;
 	FontMapPtr         _pFontMap;
 	std::string        _encoding;
 	bool               _trueType;

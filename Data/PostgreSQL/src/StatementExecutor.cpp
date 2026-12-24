@@ -74,12 +74,7 @@ StatementExecutor::StatementExecutor(SessionHandle& sessionHandle, bool binaryEx
 	_sessionHandle(sessionHandle),
 	_pGeneration(sessionHandle.generation()),
 	_generation(*_pGeneration),
-	_binaryExtraction(binaryExtraction),
-	_state(STMT_INITED),
-	_pResultHandle(nullptr),
-	_countPlaceholdersInSQLStatement(0),
-	_currentRow(0),
-	_affectedRowCount(0)
+	_binaryExtraction(binaryExtraction)
 {
 }
 

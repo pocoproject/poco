@@ -87,9 +87,7 @@ namespace
 			sigaddset(&sset, SIGPIPE);
 			pthread_sigmask(SIG_BLOCK, &sset, nullptr);
 		}
-		~SignalBlocker()
-		{
-		}
+		~SignalBlocker() = default;
 	};
 
 	static SignalBlocker signalBlocker;

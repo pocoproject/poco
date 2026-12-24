@@ -24,8 +24,6 @@ namespace Poco::Net {
 
 
 QuotedPrintableEncoderBuf::QuotedPrintableEncoderBuf(std::ostream& ostr):
-	_pending(-1),
-	_lineLength(0),
 	_ostr(ostr)
 {
 }
@@ -117,9 +115,7 @@ QuotedPrintableEncoderIOS::QuotedPrintableEncoderIOS(std::ostream& ostr): _buf(o
 }
 
 
-QuotedPrintableEncoderIOS::~QuotedPrintableEncoderIOS()
-{
-}
+QuotedPrintableEncoderIOS::~QuotedPrintableEncoderIOS() = default;
 
 
 int QuotedPrintableEncoderIOS::close()
@@ -141,9 +137,7 @@ QuotedPrintableEncoder::QuotedPrintableEncoder(std::ostream& ostr):
 }
 
 
-QuotedPrintableEncoder::~QuotedPrintableEncoder()
-{
-}
+QuotedPrintableEncoder::~QuotedPrintableEncoder() = default;
 
 
 } // namespace Poco::Net

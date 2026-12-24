@@ -41,9 +41,7 @@ class ZipApp: public Application
 	/// more information.
 {
 public:
-	ZipApp(): _helpRequested(false)
-	{
-	}
+	ZipApp() = default;
 
 protected:
 	void initialize(Application& self) override
@@ -153,7 +151,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 	std::string _outFile;
 };
 

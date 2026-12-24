@@ -29,8 +29,7 @@ class ValidArgs
 {
 public:
 	explicit ValidArgs(const TKey& key):
-		_key(key),
-		_isValid(true)
+		_key(key)
 	{
 	}
 
@@ -61,7 +60,7 @@ public:
 
 protected:
 	const TKey& _key;
-	bool        _isValid;
+	bool        _isValid = true;
 };
 
 

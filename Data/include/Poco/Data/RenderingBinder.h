@@ -26,8 +26,7 @@
 #include <vector>
 
 
-namespace Poco {
-namespace Data {
+namespace Poco::Data {
 
 
 class Data_API RenderingBinder: public AbstractBinder
@@ -166,16 +165,16 @@ public:
 	void bind(std::size_t pos, const std::list<NullData>& val, Direction dir = PD_IN) override;
 
 	// --- Capture readout ---
-	const std::vector<std::string>& renderedAt(std::size_t pos) const;
+	[[nodiscard]] const std::vector<std::string>& renderedAt(std::size_t pos) const;
 		/// Returns the captured renderings for the binding at pos, indexed
 		/// by row. Scalar bindings have exactly one entry. Container
 		/// bindings have up to min(container.size(), maxRows) entries.
 		/// Throws Poco::NotFoundException if pos was never bound.
 
-	bool hasPosition(std::size_t pos) const;
+	[[nodiscard]] bool hasPosition(std::size_t pos) const;
 		/// Returns true if the position was captured.
 
-	std::size_t totalRows() const;
+	[[nodiscard]] std::size_t totalRows() const;
 		/// Maximum container size seen across all captured positions, or 1
 		/// if no container bindings were captured.
 
@@ -187,7 +186,7 @@ public:
 		/// communicate the actual total so the truncation suffix renders
 		/// correctly.
 
-	std::size_t maxRows() const;
+	[[nodiscard]] std::size_t maxRows() const;
 		/// Returns the maxRows cap passed to the constructor.
 
 private:
@@ -199,7 +198,7 @@ private:
 
 	std::size_t _maxRows;
 	std::map<std::size_t, std::vector<std::string>> _values;
-	std::size_t _totalRows;
+	std::size_t _totalRows = 1;
 };
 
 
@@ -224,7 +223,7 @@ inline std::size_t RenderingBinder::maxRows() const
 }
 
 
-} } // namespace Poco::Data
+} // namespace Poco::Data
 
 
 #endif // Data_RenderingBinder_INCLUDED

@@ -187,20 +187,20 @@ public:
 			/// Can be empty if the OpenSSL builtin CA certificates
 			/// are used (see loadDefaultCAs).
 
-		VerificationMode verificationMode;
+		VerificationMode verificationMode = VERIFY_RELAXED;
 			/// Specifies whether and how peer certificates are validated.
 			/// Defaults to VERIFY_RELAXED.
 
-		int verificationDepth;
+		int verificationDepth = 9;
 			/// Sets the upper limit for verification chain sizes. Verification
 			/// will fail if a certificate chain larger than this is encountered.
 			/// Defaults to 9.
 
-		bool loadDefaultCAs;
+		bool loadDefaultCAs = false;
 			/// Specifies whether the builtin CA certificates from OpenSSL are used.
 			/// Defaults to false.
 
-		bool ocspStaplingVerification;
+		bool ocspStaplingVerification = false;
 			/// Specifies whether Client should verify OCSP Response
 			/// Defaults to false.
 
@@ -258,7 +258,7 @@ public:
 			///   on the group names defined by OpenSSL. Defaults to
 			///   "X448:X25519:ffdhe4096:ffdhe3072:ffdhe2048:ffdhe6144:ffdhe8192:P-521:P-384:P-256"
 
-		SecurityLevel securityLevel;
+		SecurityLevel securityLevel = SECURITY_LEVEL_DEFAULT;
 			/// Defines minimal number of security bits allowed.
 			/// Requires OpenSSL >= 1.1 to be effective.
 			/// Defaults to SECURITY_LEVEL_DEFAULT.
@@ -569,9 +569,9 @@ private:
 
 	Usage _usage;
 	VerificationMode _mode;
-	SSL_CTX* _pSSLContext;
-	bool _extendedCertificateVerification;
-	bool _ocspStaplingResponseVerification;
+	SSL_CTX* _pSSLContext = nullptr;
+	bool _extendedCertificateVerification = true;
+	bool _ocspStaplingResponseVerification = false;
 	InvalidCertificateHandlerPtr _pInvalidCertificateHandler;
 };
 

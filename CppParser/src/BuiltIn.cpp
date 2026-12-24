@@ -26,9 +26,7 @@ BuiltIn::BuiltIn(const std::string& name, NameSpace* pNameSpace):
 }
 
 
-BuiltIn::~BuiltIn()
-{
-}
+BuiltIn::~BuiltIn() = default;
 
 
 Symbol::Kind BuiltIn::kind() const

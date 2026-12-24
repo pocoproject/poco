@@ -90,6 +90,9 @@ public:
 		///
 		/// Available on POSIX platforms only
 
+	Thread(const Thread&) = delete;
+	Thread& operator = (const Thread&) = delete;
+
 	~Thread();
 		/// Destroys the thread.
 
@@ -345,11 +348,8 @@ protected:
 	};
 
 private:
-	Thread(const Thread&);
-	Thread& operator = (const Thread&);
-
 	int                 _id;
-	ThreadLocalStorage* _pTLS;
+	ThreadLocalStorage* _pTLS = nullptr;
 	Event               _event;
 	std::atomic_bool    _interruptionRequested;
 

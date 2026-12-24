@@ -24,9 +24,7 @@ using namespace std::string_literals;
 namespace Poco::ActiveRecord::Compiler {
 
 
-Parser::Parser()
-{
-}
+Parser::Parser() = default;
 
 
 ClassMap Parser::parse(const std::string& systemId, std::istream& stream)

@@ -46,6 +46,9 @@ public:
 		/// Creates a MemoryPool for blocks with the given blockSize.
 		/// The number of blocks given in preAlloc are preallocated.
 
+	MemoryPool(const MemoryPool&) = delete;
+	MemoryPool& operator = (const MemoryPool&) = delete;
+
 	~MemoryPool();
 
 	[[nodiscard]] void* get();
@@ -68,16 +71,9 @@ public:
 		/// Returns the number of available blocks in the pool.
 
 private:
-	MemoryPool();
-	MemoryPool(const MemoryPool&);
-	MemoryPool& operator = (const MemoryPool&);
-
 	void clear();
 
-	enum
-	{
-		BLOCK_RESERVE = 128
-	};
+	static constexpr int BLOCK_RESERVE = 128;
 
 	using BlockVec = std::vector<char*>;
 

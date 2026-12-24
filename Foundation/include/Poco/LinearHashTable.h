@@ -86,14 +86,7 @@ public:
 		{
 		}
 
-		ConstIterator(const ConstIterator& it):
-			_vecIt(it._vecIt),
-			_endIt(it._endIt),
-			_buckIt(it._buckIt),
-			_initialized(it._initialized)
-
-		{
-		}
+		ConstIterator(const ConstIterator& it) = default;
 
 		ConstIterator& operator = (const ConstIterator& it)
 		{
@@ -182,10 +175,7 @@ public:
 		{
 		}
 
-		Iterator(const Iterator& it):
-			ConstIterator(it)
-		{
-		}
+		Iterator(const Iterator& it) = default;
 
 		Iterator& operator = (const Iterator& it)
 		{

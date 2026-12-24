@@ -86,6 +86,9 @@ public:
 		}
 	}
 
+	Transaction(const Transaction&) = delete;
+	Transaction& operator = (const Transaction&) = delete;
+
 	~Transaction();
 		/// Destroys the Transaction.
 		/// Rolls back the current database transaction if it has not been committed
@@ -154,10 +157,6 @@ public:
 		/// Transaction does not take the ownership of the pointer.
 
 private:
-	Transaction();
-	Transaction(const Transaction&);
-	Transaction& operator = (const Transaction&);
-
 	void begin();
 		/// Starts a transaction on the session, disabling auto-commit first if it
 		/// was enabled. Throws InvalidAccessException if a transaction is already

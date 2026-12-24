@@ -75,9 +75,7 @@ Extractor::Extractor(const StatementHandle& rStmt,
 }
 
 
-Extractor::~Extractor()
-{
-}
+Extractor::~Extractor() = default;
 
 
 template<>

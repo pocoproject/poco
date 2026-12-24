@@ -34,9 +34,7 @@ DateTimeFormatterTest::DateTimeFormatterTest(const std::string& name)
 }
 
 
-DateTimeFormatterTest::~DateTimeFormatterTest()
-{
-}
+DateTimeFormatterTest::~DateTimeFormatterTest() = default;
 
 
 void DateTimeFormatterTest::testISO8601()

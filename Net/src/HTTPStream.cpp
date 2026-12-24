@@ -32,9 +32,7 @@ HTTPStreamBuf::HTTPStreamBuf(HTTPSession& session, openmode mode):
 }
 
 
-HTTPStreamBuf::~HTTPStreamBuf()
-{
-}
+HTTPStreamBuf::~HTTPStreamBuf() = default;
 
 
 void HTTPStreamBuf::close()
@@ -102,9 +100,7 @@ HTTPInputStream::HTTPInputStream(HTTPSession& session):
 }
 
 
-HTTPInputStream::~HTTPInputStream()
-{
-}
+HTTPInputStream::~HTTPInputStream() = default;
 
 
 //
@@ -119,9 +115,7 @@ HTTPOutputStream::HTTPOutputStream(HTTPSession& session):
 }
 
 
-HTTPOutputStream::~HTTPOutputStream()
-{
-}
+HTTPOutputStream::~HTTPOutputStream() = default;
 
 
 } // namespace Poco::Net

@@ -69,7 +69,7 @@ public:
 	~SessionImpl() override;
 		/// Destroys the SessionImpl.
 
-	Poco::SharedPtr<Poco::Data::StatementImpl> createStatementImpl() override;
+	[[nodiscard]] Poco::SharedPtr<Poco::Data::StatementImpl> createStatementImpl() override;
 		/// Returns an ODBC StatementImpl
 
 	void addFeatures();
@@ -239,9 +239,9 @@ private:
 	bool                          _autoBind;
 	bool                          _autoExtract;
 	TypeInfo                      _dataTypes;
-	mutable TransactionCapability _canTransact;
+	mutable TransactionCapability _canTransact = ODBC_TXN_CAPABILITY_UNKNOWN;
 	std::atomic<bool>             _inTransaction;
-	int                           _queryTimeout;
+	int                           _queryTimeout = -1;
 	std::string                   _dbEncoding;
 	Poco::FastMutex               _mutex;
 };

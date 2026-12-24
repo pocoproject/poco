@@ -72,7 +72,7 @@ public:
 private:
 	std::streamsize _colWidth;
 	std::streamsize _spacing;
-	int             _rowCount;
+	int             _rowCount = 0;
 };
 
 

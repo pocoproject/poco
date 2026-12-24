@@ -664,7 +664,7 @@ public:
 
 private:
 	Poco::UInt32 _length;
-	bool         _bulk;
+	bool         _bulk = false;
 };
 
 

@@ -21,8 +21,7 @@ namespace Poco::XML {
 
 
 NodeAppender::NodeAppender(Element* parent):
-	_pParent(parent),
-	_pLast(nullptr)
+	_pParent(parent)
 {
 	poco_check_ptr (parent);
 
@@ -30,9 +29,7 @@ NodeAppender::NodeAppender(Element* parent):
 }
 
 
-NodeAppender::~NodeAppender()
-{
-}
+NodeAppender::~NodeAppender() = default;
 
 
 void NodeAppender::appendChild(Node* newChild)

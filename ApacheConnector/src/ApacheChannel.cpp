@@ -13,14 +13,10 @@
 #include "Poco/Message.h"
 
 
-ApacheChannel::ApacheChannel()
-{
-}
+ApacheChannel::ApacheChannel() = default;
 
 
-ApacheChannel::~ApacheChannel()
-{
-}
+ApacheChannel::~ApacheChannel() = default;
 
 
 void ApacheChannel::log(const Poco::Message& msg)

@@ -260,7 +260,7 @@ protected:
 	void finishSuffix(std::istream& istr, int next);
 
 private:
-	bool _isFloat;
+	bool _isFloat = false;
 };
 
 

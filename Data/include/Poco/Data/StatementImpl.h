@@ -102,6 +102,9 @@ public:
 	explicit StatementImpl(SessionImpl& rSession);
 		/// Creates the StatementImpl.
 
+	StatementImpl(const StatementImpl& stmt) = delete;
+	StatementImpl& operator = (const StatementImpl& stmt) = delete;
+
 	virtual ~StatementImpl();
 		/// Destroys the StatementImpl.
 
@@ -453,24 +456,21 @@ private:
 
 	void assignSubTotal(bool reset);
 
-	StatementImpl(const StatementImpl& stmt);
-	StatementImpl& operator = (const StatementImpl& stmt);
-
 	using CountVec = std::vector<std::size_t>;
 
 	std::atomic<State>       _state;
 	std::atomic<bool>        _executing = false;
 	Limit                    _extrLimit;
-	std::size_t              _lowerLimit;
+	std::size_t              _lowerLimit = 0;
 	std::vector<int>         _columnsExtracted;
 	SessionImpl&             _rSession;
-	Storage                  _storage;
+	Storage                  _storage = STORAGE_UNKNOWN_IMPL;
 	std::ostringstream       _ostr;
 	AbstractBindingVec       _bindings;
 	AbstractExtractionVecVec _extractors;
-	std::size_t              _curDataSet;
-	BulkType                 _bulkBinding;
-	BulkType                 _bulkExtraction;
+	std::size_t              _curDataSet = 0;
+	BulkType                 _bulkBinding = BULK_UNDEFINED;
+	BulkType                 _bulkExtraction = BULK_UNDEFINED;
 	CountVec                 _subTotalRowCount;
 
 	friend class Statement;

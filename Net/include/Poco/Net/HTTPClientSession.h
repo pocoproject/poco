@@ -87,6 +87,9 @@ public:
 	HTTPClientSession(const StreamSocket& socket, const ProxyConfig& proxyConfig);
 		/// Creates a HTTPClientSession using the given socket and proxy configuration.
 
+	HTTPClientSession(const HTTPClientSession&) = delete;
+	HTTPClientSession& operator = (const HTTPClientSession&) = delete;
+
 	~HTTPClientSession() override;
 		/// Destroys the HTTPClientSession and closes
 		/// the underlying socket.
@@ -391,10 +394,7 @@ public:
 
 	[[nodiscard]] SocketAddress serverAddress() override {return SocketAddress(IPAddress(_host), _port);}
 protected:
-	enum
-	{
-		DEFAULT_KEEP_ALIVE_TIMEOUT = 8
-	};
+	static constexpr int DEFAULT_KEEP_ALIVE_TIMEOUT = 8;
 
 	void reconnect();
 		/// Connects the underlying socket to the HTTP server.
@@ -461,11 +461,11 @@ private:
 	Poco::Timestamp       _lastResponse;
 		/// When the header of the last response was received. The server starts its Keep-Alive timeout when it has sent the whole response:
 		/// later than this for a long body, earlier by up to the network delay for a short one, which the margin in mustReconnect() covers.
-	bool                  _reconnect;
-	bool                  _mustReconnect;
-	bool                  _expectResponseBody;
+	bool                  _reconnect = false;
+	bool                  _mustReconnect = false;
+	bool                  _expectResponseBody = false;
 	bool                  _connectRequest = false;
-	bool                  _responseReceived;
+	bool                  _responseReceived = false;
 	bool                  _requestBodyComplete = true;
 		/// False if the last request stream was dropped before its body was sent to its end.
 	OStreamPtr            _pRequestStream;
@@ -501,9 +501,6 @@ private:
 	bool stateAllowsReuse();
 		/// Performs the checks of canReuse() except the check of the socket
 		/// for data or a close by the server.
-
-	HTTPClientSession(const HTTPClientSession&) = delete;
-	HTTPClientSession& operator = (const HTTPClientSession&) = delete;
 
 	friend class WebSocket;
 	friend class HTTPClientSessionPool;

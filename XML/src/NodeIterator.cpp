@@ -24,19 +24,12 @@ namespace Poco::XML {
 NodeIterator::NodeIterator(Node* root, unsigned long whatToShow, NodeFilter* pFilter):
 	_pRoot(root),
 	_whatToShow(whatToShow),
-	_pFilter(pFilter),
-	_pCurrent(nullptr)
+	_pFilter(pFilter)
 {
 }
 
 
-NodeIterator::NodeIterator(const NodeIterator& iterator):
-	_pRoot(iterator._pRoot),
-	_whatToShow(iterator._whatToShow),
-	_pFilter(iterator._pFilter),
-	_pCurrent(iterator._pCurrent)
-{
-}
+NodeIterator::NodeIterator(const NodeIterator& iterator) = default;
 
 
 NodeIterator& NodeIterator::operator = (const NodeIterator& iterator)
@@ -52,9 +45,7 @@ NodeIterator& NodeIterator::operator = (const NodeIterator& iterator)
 }
 
 
-NodeIterator::~NodeIterator()
-{
-}
+NodeIterator::~NodeIterator() = default;
 
 
 Node* NodeIterator::nextNode()

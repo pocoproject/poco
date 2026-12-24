@@ -25,9 +25,7 @@ UUIDGeneratorTest::UUIDGeneratorTest(const std::string& name): CppUnit::TestCase
 }
 
 
-UUIDGeneratorTest::~UUIDGeneratorTest()
-{
-}
+UUIDGeneratorTest::~UUIDGeneratorTest() = default;
 
 
 void UUIDGeneratorTest::testTimeBased()

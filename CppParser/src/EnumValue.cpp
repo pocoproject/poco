@@ -27,9 +27,7 @@ EnumValue::EnumValue(const std::string& name, const std::string& value, Enum* pE
 }
 
 
-EnumValue::~EnumValue()
-{
-}
+EnumValue::~EnumValue() = default;
 
 
 Symbol::Kind EnumValue::kind() const

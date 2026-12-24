@@ -27,9 +27,7 @@ HelpFormatterTest::HelpFormatterTest(const std::string& name): CppUnit::TestCase
 }
 
 
-HelpFormatterTest::~HelpFormatterTest()
-{
-}
+HelpFormatterTest::~HelpFormatterTest() = default;
 
 
 void HelpFormatterTest::testHelpFormatter()

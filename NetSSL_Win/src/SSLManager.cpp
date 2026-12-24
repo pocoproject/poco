@@ -55,8 +55,7 @@ const std::string SSLManager::CFG_REQUIRE_TLSV1_2("requireTLSv1_2");
 const std::string SSLManager::CFG_REQUIRE_TLSV1_3("requireTLSv1_3");
 
 
-SSLManager::SSLManager():
-	_hSecurityModule(nullptr)
+SSLManager::SSLManager()
 {
 	loadSecurityLibrary();
 }

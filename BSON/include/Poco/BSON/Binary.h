@@ -84,7 +84,7 @@ public:
 	virtual ~Binary();
 		/// Destroys the Binary.
 
-	const Buffer<unsigned char>& buffer() const;
+	[[nodiscard]] const Buffer<unsigned char>& buffer() const;
 		/// Returns a reference to the internal buffer
 
 	Buffer<unsigned char>& buffer();

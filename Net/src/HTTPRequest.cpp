@@ -74,12 +74,7 @@ HTTPRequest::HTTPRequest(const std::string& method, const std::string& uri, cons
 }
 
 
-HTTPRequest::HTTPRequest(const HTTPRequest& other):
-	HTTPMessage(other),
-	_method(other._method),
-	_uri(other._uri)
-{
-}
+HTTPRequest::HTTPRequest(const HTTPRequest& other) = default;
 
 
 HTTPRequest::~HTTPRequest()

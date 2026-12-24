@@ -43,15 +43,12 @@ namespace
 
 
 HexBinaryDecoderBuf::HexBinaryDecoderBuf(std::istream& istr):
-	_pos(0),
 	_buf(*istr.rdbuf())
 {
 }
 
 
-HexBinaryDecoderBuf::~HexBinaryDecoderBuf()
-{
-}
+HexBinaryDecoderBuf::~HexBinaryDecoderBuf() = default;
 
 
 int HexBinaryDecoderBuf::readFromDevice()
@@ -84,9 +81,7 @@ HexBinaryDecoderIOS::HexBinaryDecoderIOS(std::istream& istr): _buf(istr)
 }
 
 
-HexBinaryDecoderIOS::~HexBinaryDecoderIOS()
-{
-}
+HexBinaryDecoderIOS::~HexBinaryDecoderIOS() = default;
 
 
 HexBinaryDecoderBuf* HexBinaryDecoderIOS::rdbuf()
@@ -100,9 +95,7 @@ HexBinaryDecoder::HexBinaryDecoder(std::istream& istr): HexBinaryDecoderIOS(istr
 }
 
 
-HexBinaryDecoder::~HexBinaryDecoder()
-{
-}
+HexBinaryDecoder::~HexBinaryDecoder() = default;
 
 
 } // namespace Poco

@@ -30,17 +30,13 @@ const XMLString SAXParser::PROPERTY_BLA_MAXIMUM_AMPLIFICATION = toXMLString("htt
 const XMLString SAXParser::PROPERTY_BLA_ACTIVATION_THRESHOLD = toXMLString("http://www.appinf.com/properties/bla-activation-threshold");
 
 
-SAXParser::SAXParser():
-	_namespaces(true),
-	_namespacePrefixes(false)
+SAXParser::SAXParser()
 {
 	_engine = new ParserEngine;
 }
 
 
-SAXParser::SAXParser(const XMLString& encoding):
-	_namespaces(true),
-	_namespacePrefixes(false)
+SAXParser::SAXParser(const XMLString& encoding)
 {
 	_engine = new ParserEngine(encoding);
 }

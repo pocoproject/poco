@@ -41,9 +41,7 @@ HMACEngineTest::HMACEngineTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-HMACEngineTest::~HMACEngineTest()
-{
-}
+HMACEngineTest::~HMACEngineTest() = default;
 
 
 void HMACEngineTest::testHMAC_MD5()

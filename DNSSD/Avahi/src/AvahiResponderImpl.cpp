@@ -63,11 +63,7 @@ extern "C" void onGroupStateChange(AvahiEntryGroup* avahiGroup, AvahiEntryGroupS
 
 AvahiResponderImpl::AvahiResponderImpl(Poco::DNSSD::DNSSDResponder& owner):
 	_owner(owner),
-	_browser(*this),
-	_avahiPoll(nullptr),
-	_avahiClient(nullptr),
-	_running(false),
-	_nextRecordId(1)
+	_browser(*this)
 {
 	_avahiPoll = avahi_simple_poll_new();
 	if (!_avahiPoll) throw DNSSDException("Cannot create Avahi simple poll object");

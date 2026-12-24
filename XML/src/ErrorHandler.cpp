@@ -18,9 +18,7 @@
 namespace Poco::XML {
 
 
-ErrorHandler::~ErrorHandler()
-{
-}
+ErrorHandler::~ErrorHandler() = default;
 
 
 } // namespace Poco::XML

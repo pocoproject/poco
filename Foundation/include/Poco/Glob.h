@@ -67,6 +67,9 @@ public:
 		/// not match '.' at the beginning of a matched subject. This is useful for
 		/// making dot-files invisible in good old Unix-style.
 
+	Glob(const Glob&) = delete;
+	Glob& operator = (const Glob&) = delete;
+
 	~Glob();
 		/// Destroys the Glob.
 
@@ -139,10 +142,6 @@ protected:
 private:
 	std::string _pattern;
 	int         _options;
-
-	Glob();
-	Glob(const Glob&);
-	Glob& operator = (const Glob&);
 };
 
 

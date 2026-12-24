@@ -24,9 +24,7 @@ TimespanTest::TimespanTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-TimespanTest::~TimespanTest()
-{
-}
+TimespanTest::~TimespanTest() = default;
 
 
 void TimespanTest::testConversions()

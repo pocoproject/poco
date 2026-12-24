@@ -32,28 +32,20 @@ namespace Poco {
 // Mutex
 //
 
-Mutex::Mutex()
-{
-}
+Mutex::Mutex() = default;
 
 
-Mutex::~Mutex()
-{
-}
+Mutex::~Mutex() = default;
 
 
 //
 // FastMutx
 //
 
-FastMutex::FastMutex()
-{
-}
+FastMutex::FastMutex() = default;
 
 
-FastMutex::~FastMutex()
-{
-}
+FastMutex::~FastMutex() = default;
 
 
 //
@@ -78,14 +70,10 @@ constexpr int YIELD_COUNT = 16;
 } // namespace
 
 
-SpinlockMutex::SpinlockMutex()
-{
-}
+SpinlockMutex::SpinlockMutex() = default;
 
 
-SpinlockMutex::~SpinlockMutex()
-{
-}
+SpinlockMutex::~SpinlockMutex() = default;
 
 
 void SpinlockMutex::lock()

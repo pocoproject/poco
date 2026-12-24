@@ -61,9 +61,7 @@ TimerTest::TimerTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-TimerTest::~TimerTest()
-{
-}
+TimerTest::~TimerTest() = default;
 
 
 void TimerTest::testScheduleTimestamp()

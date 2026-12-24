@@ -123,9 +123,7 @@ ODBCPostgreSQLTest::ODBCPostgreSQLTest(const std::string& name):
 }
 
 
-ODBCPostgreSQLTest::~ODBCPostgreSQLTest()
-{
-}
+ODBCPostgreSQLTest::~ODBCPostgreSQLTest() = default;
 
 
 void ODBCPostgreSQLTest::testBareboneODBC()

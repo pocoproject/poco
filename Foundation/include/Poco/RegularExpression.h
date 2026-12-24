@@ -90,6 +90,9 @@ public:
 		/// For a description of the options, please see the PCRE documentation.
 		/// Throws a RegularExpressionException if the pattern cannot be compiled.
 
+	RegularExpression(const RegularExpression&) = delete;
+	RegularExpression& operator = (const RegularExpression&) = delete;
+
 	~RegularExpression();
 		/// Destroys the regular expression.
 
@@ -236,13 +239,9 @@ private:
 
 	// Note: to avoid a dependency on the pcre2.h header the following are
 	// declared as void* and casted to the correct type in the implementation file.
-	void* _pcre;  // Actual type is pcre2_code_8*
+	void* _pcre = nullptr;  // Actual type is pcre2_code_8*
 
 	GroupMap _groups;
-
-	RegularExpression();
-	RegularExpression(const RegularExpression&);
-	RegularExpression& operator = (const RegularExpression&);
 };
 
 

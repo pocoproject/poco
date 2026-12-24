@@ -23,21 +23,13 @@ ThreadTarget::ThreadTarget(Callback method): _method(method)
 }
 
 
-ThreadTarget::ThreadTarget(const ThreadTarget& te): _method(te._method)
-{
-}
+ThreadTarget::ThreadTarget(const ThreadTarget& te) = default;
 
 
-ThreadTarget& ThreadTarget::operator = (const ThreadTarget& te)
-{
-	_method  = te._method;
-	return *this;
-}
+ThreadTarget& ThreadTarget::operator = (const ThreadTarget& te) = default;
 
 
-ThreadTarget::~ThreadTarget()
-{
-}
+ThreadTarget::~ThreadTarget() = default;
 
 
 } // namespace Poco

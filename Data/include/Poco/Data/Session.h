@@ -212,7 +212,7 @@ public:
 		/// implementation.
 		/// Defaults to "unknown".
 
-	SharedPtr<StatementImpl> createStatementImpl();
+	[[nodiscard]] SharedPtr<StatementImpl> createStatementImpl();
 		/// Creates a StatementImpl.
 
 	void open(const std::string& connect = "");
@@ -352,8 +352,6 @@ public:
 		/// Returns nullptr for a moved-from session.
 
 private:
-	Session();
-
 	Poco::AutoPtr<SessionImpl> _pImpl;
 	StatementCreator _statementCreator;
 	bool _wasAutoCommit = false;

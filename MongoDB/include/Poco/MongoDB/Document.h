@@ -688,7 +688,7 @@ T Document::encodedValueOr(const std::optional<BSON::ElementView>& element, cons
 template<>
 struct ElementTraits<Document::Ptr>
 {
-	enum { TypeId = 0x03 };
+	static constexpr int TypeId = 0x03;
 
 	static std::string toString(const Document::Ptr& value, int indent = 0)
 	{

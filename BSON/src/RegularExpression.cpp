@@ -18,9 +18,7 @@
 namespace Poco::BSON {
 
 
-RegularExpression::RegularExpression()
-{
-}
+RegularExpression::RegularExpression() = default;
 
 
 RegularExpression::RegularExpression(const std::string& pattern, const std::string& options):
@@ -49,9 +47,7 @@ RegularExpression& RegularExpression::operator=(const RegularExpression& copy) =
 RegularExpression& RegularExpression::operator=(RegularExpression&& other) noexcept = default;
 
 
-RegularExpression::~RegularExpression()
-{
-}
+RegularExpression::~RegularExpression() = default;
 
 
 SharedPtr<Poco::RegularExpression> RegularExpression::createRE() const

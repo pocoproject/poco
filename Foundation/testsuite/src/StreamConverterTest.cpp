@@ -69,9 +69,7 @@ StreamConverterTest::StreamConverterTest(const std::string& name): CppUnit::Test
 }
 
 
-StreamConverterTest::~StreamConverterTest()
-{
-}
+StreamConverterTest::~StreamConverterTest() = default;
 
 
 void StreamConverterTest::testIdentityASCIIIn()

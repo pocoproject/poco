@@ -28,9 +28,7 @@ const std::string PageReader::ESC_EXPR_END(");\n");
 PageReader::PageReader(Page& page, const std::string& path):
 	_page(page),
 	_pParent(nullptr),
-	_path(path),
-	_line(0),
-	_emitLineDirectives(false)
+	_path(path)
 {
 	_attrs.reserve(4096);
 }
@@ -39,17 +37,13 @@ PageReader::PageReader(Page& page, const std::string& path):
 PageReader::PageReader(const PageReader& parent, const std::string& path):
 	_page(parent._page),
 	_pParent(&parent),
-	_path(path),
-	_line(0),
-	_emitLineDirectives(false)
+	_path(path)
 {
 	_attrs.reserve(4096);
 }
 
 
-PageReader::~PageReader()
-{
-}
+PageReader::~PageReader() = default;
 
 
 void PageReader::emitLineDirectives(bool flag)

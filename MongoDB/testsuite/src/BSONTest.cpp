@@ -99,9 +99,7 @@ BSONTest::BSONTest(const std::string& name):
 }
 
 
-BSONTest::~BSONTest()
-{
-}
+BSONTest::~BSONTest() = default;
 
 
 void BSONTest::setUp()

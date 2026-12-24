@@ -67,7 +67,7 @@ public:
 		virtual ~SocketFactory();
 			/// Destroys the SocketFactory.
 
-		virtual Poco::Net::StreamSocket createSocket(const std::string& host, int port, Poco::Timespan connectTimeout, bool secure);
+		[[nodiscard]] virtual Poco::Net::StreamSocket createSocket(const std::string& host, int port, Poco::Timespan connectTimeout, bool secure);
 			/// Creates a Poco::Net::StreamSocket (if secure is false), or a
 			/// Poco::Net::SecureStreamSocket (if secure is true) connected to the
 			/// given host and port number.

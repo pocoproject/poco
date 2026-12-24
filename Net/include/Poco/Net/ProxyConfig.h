@@ -19,8 +19,7 @@
 #include "Poco/Net/Net.h"
 #include "Poco/Net/HTTPSession.h"
 
-namespace Poco {
-namespace Net {
+namespace Poco::Net {
 
 
 enum class ProxyAuthentication
@@ -64,6 +63,6 @@ struct ProxyConfig
 };
 
 
-} } // namespace Poco::Net
+} // namespace Poco::Net
 
 #endif // Net_ProxyConfig_INCLUDED

@@ -39,9 +39,7 @@ namespace
 
 
 ToolResult::ToolResult():
-	_pContent(new Poco::JSON::Array),
-	_hasStructuredContent(false),
-	_isError(false)
+	_pContent(new Poco::JSON::Array)
 {
 }
 

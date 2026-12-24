@@ -25,14 +25,10 @@ using Poco::StreamCopier;
 namespace Poco::Net {
 
 
-NullPartHandler::NullPartHandler()
-{
-}
+NullPartHandler::NullPartHandler() = default;
 
 
-NullPartHandler::~NullPartHandler()
-{
-}
+NullPartHandler::~NullPartHandler() = default;
 
 
 void NullPartHandler::handlePart(const MessageHeader& header, std::istream& stream)

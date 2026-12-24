@@ -23,7 +23,6 @@
 #include "Poco/MemoryStream.h"
 #include "Poco/Format.h"
 #include "Poco/RandomStream.h"
-#include <limits>
 #include <cstring>
 
 
@@ -33,12 +32,8 @@ namespace Poco::Net {
 WebSocketImpl::WebSocketImpl(StreamSocketImpl* pStreamSocketImpl, HTTPSession& session, bool mustMaskPayload):
 	StreamSocketImpl(pStreamSocketImpl->sockfd()),
 	_pStreamSocketImpl(pStreamSocketImpl),
-	_maxPayloadSize(std::numeric_limits<int>::max()),
 	_buffer(0),
-	_bufferOffset(0),
-	_mustMaskPayload(mustMaskPayload),
-	_allowedRSV(0),
-	_peerClosed(false)
+	_mustMaskPayload(mustMaskPayload)
 {
 	poco_check_ptr(pStreamSocketImpl);
 	_pStreamSocketImpl->duplicate();

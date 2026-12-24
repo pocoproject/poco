@@ -131,22 +131,19 @@ private:
 	void rewindUnusedInput();
 	void finishOutput();
 
-	enum
-	{
-		STREAM_BUFFER_SIZE  = 1024,
-		INFLATE_BUFFER_SIZE = 32768
-	};
+	static constexpr int STREAM_BUFFER_SIZE  = 1024;
+	static constexpr int INFLATE_BUFFER_SIZE = 32768;
 
 	std::istream*	_pIstr;
 	std::ostream*	_pOstr;
 	char*			_buffer;
 	z_stream_s*		_pZstr;
-	gz_header_s*	_pHeader;
+	gz_header_s*	_pHeader = nullptr;
 	bool			_multipleMembers = false;
-	bool			_eof;
+	bool			_eof = false;
 	bool			_check;
-	bool			_failed;
-	bool			_inputEnded; // the underlying input stream ended before the end of the current stream
+	bool			_failed = false;
+	bool			_inputEnded = false; // the underlying input stream ended before the end of the current stream
 };
 
 

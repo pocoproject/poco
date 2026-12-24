@@ -92,7 +92,7 @@ public:
 private:
 	HTTPServerResponseImpl&         _response;
 	HTTPSession&              _session;
-	std::istream*                   _pStream;
+	std::istream*                   _pStream = nullptr;
 	Poco::AutoPtr<HTTPServerParams> _pParams;
 	SocketAddress                   _clientAddress;
 	SocketAddress                   _serverAddress;

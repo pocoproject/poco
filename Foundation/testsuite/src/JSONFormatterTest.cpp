@@ -26,9 +26,7 @@ JSONFormatterTest::JSONFormatterTest(const std::string& name): CppUnit::TestCase
 }
 
 
-JSONFormatterTest::~JSONFormatterTest()
-{
-}
+JSONFormatterTest::~JSONFormatterTest() = default;
 
 
 void JSONFormatterTest::testJSONFormatter()

@@ -29,9 +29,7 @@ Topping::Topping(const std::string& name, Cents price):
 }
 
 
-Topping::~Topping()
-{
-}
+Topping::~Topping() = default;
 
 
 std::string Topping::toString() const
@@ -58,9 +56,7 @@ ExtTopping::ExtTopping(const std::string& name, Cents price):
 }
 
 
-ExtTopping::~ExtTopping()
-{
-}
+ExtTopping::~ExtTopping() = default;
 
 
 } // namespace Pizzeria

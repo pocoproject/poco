@@ -63,7 +63,7 @@ private:
 	int             _errorDepth;
 	int             _errorNumber;
 	std::string     _errorMessage; /// Textual representation of the _errorNumber
-	bool            _ignoreError;
+	bool            _ignoreError = false;
 };
 
 

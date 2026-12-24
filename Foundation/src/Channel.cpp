@@ -32,14 +32,10 @@ Channel::BackgroundThread::~BackgroundThread()
 }
 
 
-Channel::Channel()
-{
-}
+Channel::Channel() = default;
 
 
-Channel::~Channel()
-{
-}
+Channel::~Channel() = default;
 
 
 void Channel::open()

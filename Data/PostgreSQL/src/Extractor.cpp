@@ -32,9 +32,7 @@ Extractor::Extractor(StatementExecutor& st):
 }
 
 
-Extractor::~Extractor()
-{
-}
+Extractor::~Extractor() = default;
 
 
 bool Extractor::extract(std::size_t pos, Poco::Int8& val)

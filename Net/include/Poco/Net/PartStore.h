@@ -35,9 +35,6 @@ public:
 
 	~PartStore() override;
 		/// Destroys the PartFileStore.
-
-private:
-	PartStore();
 };
 
 

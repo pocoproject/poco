@@ -37,9 +37,7 @@ DateTimeTest::DateTimeTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-DateTimeTest::~DateTimeTest()
-{
-}
+DateTimeTest::~DateTimeTest() = default;
 
 
 void DateTimeTest::testTimestamp()
@@ -833,7 +831,7 @@ void DateTimeTest::testIsValid()
 
 void DateTimeTest::testDayOfWeek()
 {
-	typedef DateTime::DaysOfWeek DOW;
+	using DOW = DateTime::DaysOfWeek;
 
 	static constexpr struct
 	{

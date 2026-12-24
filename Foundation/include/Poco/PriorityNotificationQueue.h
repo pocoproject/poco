@@ -131,12 +131,12 @@ public:
 		/// Returns true if the queue has at least one thread waiting
 		/// for a notification.
 
-	static PriorityNotificationQueue& defaultQueue();
+	[[nodiscard]] static PriorityNotificationQueue& defaultQueue();
 		/// Returns a reference to the default
 		/// PriorityNotificationQueue.
 
 protected:
-	Notification::Ptr dequeueOne();
+	[[nodiscard]] Notification::Ptr dequeueOne();
 
 private:
 	using NfQueue = std::multimap<int, Notification::Ptr>;

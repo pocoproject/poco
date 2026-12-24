@@ -44,9 +44,6 @@ class RSAApp: public Application
 {
 public:
 	RSAApp():
-	  _helpRequested(false),
-		 _length(RSAKey::KL_1024),
-		 _exp(RSAKey::EXP_LARGE),
 		 _name(),
 		 _pwd()
 	{
@@ -185,9 +182,9 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
-	RSAKey::KeyLength _length;
-	RSAKey::Exponent  _exp;
+	bool _helpRequested = false;
+	RSAKey::KeyLength _length = RSAKey::KL_1024;
+	RSAKey::Exponent  _exp = RSAKey::EXP_LARGE;
 	std::string       _name;
 	std::string       _pwd;
 };

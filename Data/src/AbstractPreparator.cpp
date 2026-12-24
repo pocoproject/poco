@@ -26,15 +26,12 @@ namespace Poco::Data {
 
 
 AbstractPreparator::AbstractPreparator(Poco::UInt32 length):
-	_length(length),
-	_bulk(false)
+	_length(length)
 {
 }
 
 
-AbstractPreparator::~AbstractPreparator()
-{
-}
+AbstractPreparator::~AbstractPreparator() = default;
 
 
 void AbstractPreparator::prepare(std::size_t pos, const std::vector<Poco::Int8>& val)

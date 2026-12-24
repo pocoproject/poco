@@ -139,9 +139,7 @@ SocketProactorTest::SocketProactorTest(const std::string& name): CppUnit::TestCa
 }
 
 
-SocketProactorTest::~SocketProactorTest()
-{
-}
+SocketProactorTest::~SocketProactorTest() = default;
 
 
 void SocketProactorTest::testTCPSocketProactor()

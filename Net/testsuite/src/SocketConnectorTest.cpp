@@ -129,9 +129,7 @@ SocketConnectorTest::SocketConnectorTest(const std::string& name): CppUnit::Test
 }
 
 
-SocketConnectorTest::~SocketConnectorTest()
-{
-}
+SocketConnectorTest::~SocketConnectorTest() = default;
 
 
 void SocketConnectorTest::testUnregisterConnector()

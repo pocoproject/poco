@@ -36,9 +36,7 @@ Binder::Binder(sqlite3_stmt* pStmt):
 }
 
 
-Binder::~Binder()
-{
-}
+Binder::~Binder() = default;
 
 
 int Binder::bindBlobStatic(sqlite3_stmt* pStmt, int pos, const void* pData, int valSize)

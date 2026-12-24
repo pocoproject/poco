@@ -225,7 +225,7 @@ public:
 		/// documents() first returns them. Empty for a message that was not received. Copies
 		/// of the views stay valid while receivedBytes() is held; the span does not.
 
-	Document& body();
+	[[nodiscard]] Document& body();
 		/// Access to body document.
 		/// Additional query arguments shall be added after setting the command name.
 		///
@@ -237,7 +237,7 @@ public:
 
 	[[nodiscard]] const Document& body() const;
 
-	Document::Vector& documents();
+	[[nodiscard]] Document::Vector& documents();
 		/// Documents prepared for request or retrieved in response: one for each of
 		/// documentViews(), separate from the batch elements of body() with the same bytes.
 		/// Made and thrown as for body().

@@ -35,15 +35,10 @@ ZipLocalFileHeader::ZipLocalFileHeader(const Poco::Path& fileName,
     ZipCommon::CompressionLevel cl,
     bool forceZip64):
     _forceZip64(forceZip64),
-    _rawHeader(),
     _startPos(-1),
-    _endPos(-1),
     _fileName(),
     _lastModifiedAt(),
-    _extraField(),
-    _crc32(0),
-    _compressedSize(0),
-    _uncompressedSize(0)
+    _extraField()
 {
     std::memcpy(_rawHeader, HEADER, ZipCommon::HEADER_SIZE);
     std::memset(_rawHeader+ZipCommon::HEADER_SIZE, 0, static_cast<std::size_t>(FULLHEADER_SIZE) - ZipCommon::HEADER_SIZE);
@@ -57,15 +52,10 @@ ZipLocalFileHeader::ZipLocalFileHeader(const Poco::Path& fileName,
 
 ZipLocalFileHeader::ZipLocalFileHeader(std::istream& inp, bool assumeHeaderRead, ParseCallback& callback):
     _forceZip64(false),
-    _rawHeader(),
     _startPos(inp.tellg()),
-    _endPos(-1),
     _fileName(),
     _lastModifiedAt(),
-    _extraField(),
-    _crc32(0),
-    _compressedSize(0),
-    _uncompressedSize(0)
+    _extraField()
 {
     poco_assert_dbg( (EXTRA_FIELD_POS+EXTRA_FIELD_LENGTH) == FULLHEADER_SIZE);
 
@@ -140,9 +130,7 @@ ZipLocalFileHeader::ZipLocalFileHeader(std::istream& inp, bool assumeHeaderRead,
 }
 
 
-ZipLocalFileHeader::~ZipLocalFileHeader()
-{
-}
+ZipLocalFileHeader::~ZipLocalFileHeader() = default;
 
 
 void ZipLocalFileHeader::parse(std::istream& inp, bool assumeHeaderRead)

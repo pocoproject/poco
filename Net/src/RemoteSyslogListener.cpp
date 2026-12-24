@@ -59,9 +59,7 @@ public:
 	{
 	}
 
-	~MessageNotification() override
-	{
-	}
+	~MessageNotification() override = default;
 
 	const std::string& message() const
 	{
@@ -87,11 +85,8 @@ private:
 class RemoteUDPListener: public Poco::Runnable
 {
 public:
-	enum
-	{
-		WAITTIME_MILLISEC = 1000,
-		BUFFER_SIZE = 65536
-	};
+	static constexpr int WAITTIME_MILLISEC = 1000;
+	static constexpr int BUFFER_SIZE = 65536;
 
 	RemoteUDPListener(Poco::NotificationQueue& queue, Poco::UInt16 port, bool reusePort, int buffer, int maxQueued, std::atomic<Poco::UInt64>& dropped);
 	~RemoteUDPListener() override;
@@ -122,9 +117,7 @@ RemoteUDPListener::RemoteUDPListener(Poco::NotificationQueue& queue, Poco::UInt1
 }
 
 
-RemoteUDPListener::~RemoteUDPListener()
-{
-}
+RemoteUDPListener::~RemoteUDPListener() = default;
 
 
 void RemoteUDPListener::run()
@@ -569,10 +562,7 @@ class SyslogParser: public Poco::Runnable
 public:
 	static const std::string NILVALUE;
 
-	enum
-	{
-		WAITTIME_MILLISEC = 1000
-	};
+	static constexpr int WAITTIME_MILLISEC = 1000;
 
 	SyslogParser(Poco::NotificationQueue& queue, RemoteSyslogListener& listener, Poco::Event& room);
 	~SyslogParser() override;
@@ -628,9 +618,7 @@ SyslogParser::SyslogParser(Poco::NotificationQueue& queue, RemoteSyslogListener&
 }
 
 
-SyslogParser::~SyslogParser()
-{
-}
+SyslogParser::~SyslogParser() = default;
 
 
 void SyslogParser::run()
@@ -1024,10 +1012,8 @@ const std::string RemoteSyslogListener::LOG_PROP_STRUCTURED_DATA("structured-dat
 
 RemoteSyslogListener::RemoteSyslogListener():
 	_port(RemoteSyslogChannel::SYSLOG_PORT),
-	_tcpPort(0),
 	_reusePort(false),
 	_threads(1),
-	_buffer(0),
 	_maxMessageSize(RemoteUDPListener::BUFFER_SIZE)
 {
 }
@@ -1035,10 +1021,8 @@ RemoteSyslogListener::RemoteSyslogListener():
 
 RemoteSyslogListener::RemoteSyslogListener(Poco::UInt16 port):
 	_port(port),
-	_tcpPort(0),
 	_reusePort(false),
 	_threads(1),
-	_buffer(0),
 	_maxMessageSize(RemoteUDPListener::BUFFER_SIZE)
 {
 }
@@ -1046,10 +1030,8 @@ RemoteSyslogListener::RemoteSyslogListener(Poco::UInt16 port):
 
 RemoteSyslogListener::RemoteSyslogListener(Poco::UInt16 port, int threads):
 	_port(port),
-	_tcpPort(0),
 	_reusePort(false),
 	_threads(threads),
-	_buffer(0),
 	_maxMessageSize(RemoteUDPListener::BUFFER_SIZE)
 {
 }
@@ -1057,10 +1039,8 @@ RemoteSyslogListener::RemoteSyslogListener(Poco::UInt16 port, int threads):
 
 RemoteSyslogListener::RemoteSyslogListener(Poco::UInt16 port, bool reusePort, int threads):
 	_port(port),
-	_tcpPort(0),
 	_reusePort(reusePort),
 	_threads(threads),
-	_buffer(0),
 	_maxMessageSize(RemoteUDPListener::BUFFER_SIZE)
 {
 }

@@ -80,9 +80,7 @@ using namespace Poco;
 class MyRunnable: public Runnable
 {
 public:
-	MyRunnable(): _ran(false)
-	{
-	}
+	MyRunnable() = default;
 
 	void run() override
 	{
@@ -100,7 +98,7 @@ public:
 	}
 
 private:
-	bool _ran;
+	bool _ran = false;
 	std::string _threadName;
 };
 #endif
@@ -120,7 +118,7 @@ public:
 #endif
 	}
 
-	~MyApp() {}
+	~MyApp() = default;
 
 	std::unique_ptr<PIDFile> _pPIDFile;
 #if defined(POCO_OS_FAMILY_WINDOWS)

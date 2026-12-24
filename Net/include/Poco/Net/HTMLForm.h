@@ -81,6 +81,9 @@ public:
 		/// For POST requests, you must use one of the constructors
 		/// taking an additional input stream for the request body.
 
+	HTMLForm(const HTMLForm&) = delete;
+	HTMLForm& operator = (const HTMLForm&) = delete;
+
 	~HTMLForm() override;
 		/// Destroys the HTMLForm.
 
@@ -212,15 +215,9 @@ protected:
 	void writeMultipart(std::ostream& ostr);
 
 private:
-	HTMLForm(const HTMLForm&);
-	HTMLForm& operator = (const HTMLForm&);
-
-	enum Limits
-	{
-		DFL_FIELD_LIMIT = 100,
-		MAX_NAME_LENGTH  = 1024,
-		DFL_MAX_VALUE_LENGTH = 256*1024
-	};
+	static constexpr int DFL_FIELD_LIMIT = 100;
+	static constexpr int MAX_NAME_LENGTH = 1024;
+	static constexpr int DFL_MAX_VALUE_LENGTH = 256*1024;
 
 	struct Part
 	{
@@ -228,10 +225,10 @@ private:
 		PartSource* pSource;
 	};
 
-	typedef std::vector<Part> PartVec;
+	using PartVec = std::vector<Part>;
 
-	int         _fieldLimit;
-	std::size_t _valueLengthLimit;
+	int         _fieldLimit = DFL_FIELD_LIMIT;
+	std::size_t _valueLengthLimit = DFL_MAX_VALUE_LENGTH;
 	std::string _encoding;
 	std::string _boundary;
 	PartVec     _parts;

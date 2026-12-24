@@ -39,9 +39,13 @@ namespace Poco::Net {
 class StateMachine
 {
 public:
-	typedef void (SecureSocketImpl::*StateImpl)(void);
+	using StateImpl = void (SecureSocketImpl::*)();
 
 	StateMachine();
+
+	StateMachine(const StateMachine&) = delete;
+	StateMachine& operator = (const StateMachine&) = delete;
+
 	~StateMachine();
 
 	static StateMachine& instance();
@@ -49,9 +53,6 @@ public:
 	bool execute(SecureSocketImpl* pSock);
 
 private:
-	StateMachine(const StateMachine&) = delete;
-	StateMachine& operator = (const StateMachine&) = delete;
-
 	std::vector<StateImpl> _states;
 };
 
@@ -60,29 +61,16 @@ SecureSocketImpl::SecureSocketImpl(Poco::AutoPtr<SocketImpl> pSocketImpl, Contex
 	_pSocket(pSocketImpl),
 	_pContext(pContext),
 	_mode(pContext->isForServerUse() ? MODE_SERVER : MODE_CLIENT),
-	_shutdownFlags(0),
-	_tunneled(false),
 	_clientAuthRequired(pContext->verificationMode() >= Context::VERIFY_STRICT),
 	_securityFunctions(SSLManager::instance().securityFunctions()),
-	_pOwnCertificate(nullptr),
-	_pPeerCertificate(nullptr),
-	_contextFlags(0),
 	_overflowBuffer(0),
 	_sendBuffer(0),
-	_sendBufferOffset(0),
-	_sendBufferPending(0),
 	_recvBuffer(IO_BUFFER_SIZE),
-	_recvBufferOffset(0),
 	_extraBuffer(IO_BUFFER_SIZE),
-	_extraBufferOffset(0),
-	_ioBufferSize(0),
 	_streamSizes(),
 	_outSecBuffer(&_securityFunctions, true),
 	_inSecBuffer(&_securityFunctions, false),
-	_extraSecBuffer(),
-	_securityStatus(SEC_E_INCOMPLETE_MESSAGE),
-	_inputConsumed(true),
-	_state(ST_INITIAL)
+	_extraSecBuffer()
 {
 	SecInvalidateHandle(&_hCreds);
 	SecInvalidateHandle(&_hContext);
@@ -2035,9 +2023,7 @@ bool StateMachine::execute(SecureSocketImpl* pSock)
 }
 
 
-StateMachine::~StateMachine()
-{
-}
+StateMachine::~StateMachine() = default;
 
 
 } // namespace Poco::Net

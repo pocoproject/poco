@@ -26,9 +26,7 @@ TypeDef::TypeDef(const std::string& decl, NameSpace* pNameSpace):
 }
 
 
-TypeDef::~TypeDef()
-{
-}
+TypeDef::~TypeDef() = default;
 
 
 Symbol::Kind TypeDef::kind() const
@@ -59,9 +57,7 @@ TypeAlias::TypeAlias(const std::string& decl, NameSpace* pNameSpace):
 }
 
 
-TypeAlias::~TypeAlias()
-{
-}
+TypeAlias::~TypeAlias() = default;
 
 
 Symbol::Kind TypeAlias::kind() const

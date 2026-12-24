@@ -92,7 +92,7 @@ private:
 	StatementExecutor _statementExecutor;
 	Binder::Ptr       _pBinder;
 	AbstractExtractor::Ptr _pExtractor;
-	NextState         _hasNext;
+	NextState         _hasNext = NEXT_DONTKNOW;
 };
 
 

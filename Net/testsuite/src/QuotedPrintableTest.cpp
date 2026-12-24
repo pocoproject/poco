@@ -25,9 +25,7 @@ QuotedPrintableTest::QuotedPrintableTest(const std::string& name): CppUnit::Test
 }
 
 
-QuotedPrintableTest::~QuotedPrintableTest()
-{
-}
+QuotedPrintableTest::~QuotedPrintableTest() = default;
 
 
 void QuotedPrintableTest::testEncode()

@@ -21,12 +21,7 @@ Role::Role(ID id):
 }
 
 
-Role::Role(const Role& other):
-	Poco::ActiveRecord::ActiveRecord<Poco::Int16>(other),
-	_name(other._name),
-	_description(other._description)
-{
-}
+Role::Role(const Role& other) = default;
 
 
 Role::Ptr Role::find(Poco::ActiveRecord::Context::Ptr pContext, const ID& id)

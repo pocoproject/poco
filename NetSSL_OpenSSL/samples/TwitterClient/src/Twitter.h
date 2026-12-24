@@ -34,6 +34,9 @@ public:
 	explicit Twitter(const std::string& twitterURI);
 		/// Creates the Twitter object using the given Twitter API URI.
 
+	Twitter(const Twitter&) = delete;
+	Twitter& operator = (const Twitter&) = delete;
+
 	~Twitter();
 		/// Destroys the Twitter object.
 
@@ -57,9 +60,6 @@ public:
 	static const std::string TWITTER_URI;
 
 private:
-	Twitter(const Twitter&);
-	Twitter& operator = (const Twitter&);
-
 	std::string _uri;
 	std::string _consumerKey;
 	std::string _consumerSecret;

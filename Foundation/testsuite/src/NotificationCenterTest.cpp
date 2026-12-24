@@ -37,8 +37,7 @@ using Poco::AutoPtr;
 class TestNotification: public Notification
 {
 public:
-	TestNotification()
-	{}
+	TestNotification() = default;
 
 	explicit TestNotification(const std::string& name):
 		Notification(name)
@@ -278,19 +277,12 @@ namespace
 
 
 NotificationCenterTest::NotificationCenterTest(const std::string& name):
-	CppUnit::TestCase(name),
-	_handle1Done(false),
-	_handleAuto1Done(false),
-	_handlerStarted(false),
-	_handlerCallCount(0),
-	_pNC(nullptr)
+	CppUnit::TestCase(name)
 {
 }
 
 
-NotificationCenterTest::~NotificationCenterTest()
-{
-}
+NotificationCenterTest::~NotificationCenterTest() = default;
 
 
 void NotificationCenterTest::testNotificationCenter1()

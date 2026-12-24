@@ -198,12 +198,12 @@ public:
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	bool isDate() const override
+	[[nodiscard]] bool isDate() const override
 	{
 		return true;
 	}
 
-	const Poco::Data::Date& value() const
+	[[nodiscard]] const Poco::Data::Date& value() const
 	{
 		return _val;
 	}

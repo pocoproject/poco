@@ -44,9 +44,7 @@ namespace
 		explicit QTestNotification(const std::string& data): _data(data)
 		{
 		}
-		~QTestNotification() override
-		{
-		}
+		~QTestNotification() override = default;
 		const std::string& data() const
 		{
 			return _data;
@@ -72,9 +70,7 @@ NotificationQueueTest::NotificationQueueTest(const std::string& name): CppUnit::
 }
 
 
-NotificationQueueTest::~NotificationQueueTest()
-{
-}
+NotificationQueueTest::~NotificationQueueTest() = default;
 
 
 void NotificationQueueTest::testQueueDequeue()

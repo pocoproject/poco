@@ -79,7 +79,7 @@ public:
 	~X509Certificate();
 		/// Destroys the X509Certificate.
 
-	bool verify(const std::string& hostName) const;
+	[[nodiscard]] bool verify(const std::string& hostName) const;
 		/// Verifies the validity of the certificate against the host name.
 		///
 		/// For this check to be successful, the certificate must contain
@@ -98,7 +98,7 @@ public:
 		///
 		/// Returns true if verification succeeded, or false otherwise.
 
-	static bool verify(const Poco::Crypto::X509Certificate& cert, const std::string& hostName);
+	[[nodiscard]] static bool verify(const Poco::Crypto::X509Certificate& cert, const std::string& hostName);
 		/// Verifies the validity of the certificate against the host name.
 		///
 		/// For this check to be successful, the certificate must contain
@@ -122,10 +122,7 @@ protected:
 	[[nodiscard]] static bool matchWildcard(const std::string& alias, const std::string& hostName);
 
 private:
-	enum
-	{
-		NAME_BUFFER_SIZE = 256
-	};
+	static constexpr int NAME_BUFFER_SIZE = 256;
 };
 
 

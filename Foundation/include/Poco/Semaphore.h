@@ -61,6 +61,9 @@ public:
 		/// or equal to zero and less than or equal
 		/// to max.
 
+	Semaphore(const Semaphore&) = delete;
+	Semaphore& operator = (const Semaphore&) = delete;
+
 	~Semaphore();
 		/// Destroys the semaphore.
 
@@ -95,11 +98,6 @@ public:
 		/// time interval, false otherwise.
 		/// Decrements the semaphore's value by one
 		/// if successful.
-
-private:
-	Semaphore();
-	Semaphore(const Semaphore&);
-	Semaphore& operator = (const Semaphore&);
 };
 
 

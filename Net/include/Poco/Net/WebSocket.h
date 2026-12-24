@@ -430,15 +430,13 @@ public:
 		/// The WebSocket protocol version supported (13).
 
 protected:
-	static WebSocketImpl* accept(HTTPServerRequest& request, HTTPServerResponse& response);
-	static WebSocketImpl* connect(HTTPClientSession& cs, HTTPRequest& request, HTTPResponse& response, HTTPCredentials& credentials);
-	static WebSocketImpl* completeHandshake(HTTPClientSession& cs, HTTPResponse& response, const std::string& key);
-	static std::string computeAccept(const std::string& key);
-	static std::string createKey();
+	[[nodiscard]] static WebSocketImpl* accept(HTTPServerRequest& request, HTTPServerResponse& response);
+	[[nodiscard]] static WebSocketImpl* connect(HTTPClientSession& cs, HTTPRequest& request, HTTPResponse& response, HTTPCredentials& credentials);
+	[[nodiscard]] static WebSocketImpl* completeHandshake(HTTPClientSession& cs, HTTPResponse& response, const std::string& key);
+	[[nodiscard]] static std::string computeAccept(const std::string& key);
+	[[nodiscard]] static std::string createKey();
 
 private:
-	WebSocket();
-
 	static const std::string WEBSOCKET_GUID;
 	static HTTPCredentials _defaultCreds;
 };

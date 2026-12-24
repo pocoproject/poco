@@ -160,7 +160,7 @@ private:
 	mutable std::string _prefix;
 	mutable std::string _postfix;
 	Mode                _mode;
-	int                 _totalRowCount;
+	int                 _totalRowCount = 0;
 };
 
 

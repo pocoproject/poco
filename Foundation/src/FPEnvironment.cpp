@@ -40,9 +40,7 @@
 namespace Poco {
 
 
-FPEnvironment::FPEnvironment()
-{
-}
+FPEnvironment::FPEnvironment() = default;
 
 
 FPEnvironment::FPEnvironment(RoundingMode rm)
@@ -51,14 +49,10 @@ FPEnvironment::FPEnvironment(RoundingMode rm)
 }
 
 
-FPEnvironment::FPEnvironment(const FPEnvironment& env): FPEnvironmentImpl(env)
-{
-}
+FPEnvironment::FPEnvironment(const FPEnvironment& env) = default;
 
 
-FPEnvironment::~FPEnvironment()
-{
-}
+FPEnvironment::~FPEnvironment() = default;
 
 
 FPEnvironment& FPEnvironment::operator = (const FPEnvironment& env)

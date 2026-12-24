@@ -22,9 +22,7 @@
 namespace Poco::Redis {
 
 
-Client::Client()
-{
-}
+Client::Client() = default;
 
 
 Client::Client(const std::string& hostAndPort):

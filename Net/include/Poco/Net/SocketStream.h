@@ -44,7 +44,7 @@ public:
 	~SocketStreamBuf() override;
 		/// Destroys the SocketStreamBuf.
 
-	StreamSocketImpl* socketImpl() const;
+	[[nodiscard]] StreamSocketImpl* socketImpl() const;
 		/// Returns the internal SocketImpl.
 
 protected:
@@ -52,10 +52,7 @@ protected:
 	std::streamsize writeToDevice(const char* buffer, std::streamsize length) override;
 
 private:
-	enum
-	{
-		STREAM_BUFFER_SIZE = 1024
-	};
+	static constexpr int STREAM_BUFFER_SIZE = 1024;
 
 	StreamSocketImpl* _pImpl;
 };

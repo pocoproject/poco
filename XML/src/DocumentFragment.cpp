@@ -33,9 +33,7 @@ DocumentFragment::DocumentFragment( Document* pOwnerDocument, const DocumentFrag
 }
 
 
-DocumentFragment::~DocumentFragment()
-{
-}
+DocumentFragment::~DocumentFragment() = default;
 
 
 const XMLString& DocumentFragment::nodeName() const

@@ -196,9 +196,7 @@ EVPTest::EVPTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-EVPTest::~EVPTest()
-{
-}
+EVPTest::~EVPTest() = default;
 
 
 void EVPTest::testRSAEVPPKey()

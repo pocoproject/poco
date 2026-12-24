@@ -74,17 +74,9 @@ public:
 	{
 	}
 	
-	HTTPObserver(const HTTPObserver& observer):
-	AbstractObserver(observer),
-	_pObject(observer._pObject),
-	_handler(observer._handler),
-	_matcher(observer._matcher)
-	{
-	}
-	
-	~HTTPObserver() override
-	{
-	}
+	HTTPObserver(const HTTPObserver& observer) = default;
+
+	~HTTPObserver() override = default;
 
 	HTTPObserver& operator = (const HTTPObserver& observer)
 	{

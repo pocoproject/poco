@@ -48,9 +48,7 @@ DataURIStreamIOS::DataURIStreamIOS(const URI& uri)
 }
 
 
-DataURIStreamIOS::~DataURIStreamIOS()
-{
-}
+DataURIStreamIOS::~DataURIStreamIOS() = default;
 
 
 std::streambuf* DataURIStreamIOS::rdbuf()
@@ -66,9 +64,7 @@ DataURIStream::DataURIStream(const URI& uri): std::istream(nullptr), DataURIStre
 }
 
 
-DataURIStream::~DataURIStream()
-{
-}
+DataURIStream::~DataURIStream() = default;
 
 
 } // namespace Poco

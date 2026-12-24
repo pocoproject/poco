@@ -39,7 +39,7 @@
 
 extern "C"
 {
-	typedef struct sqlite3_stmt sqlite3_stmt;
+	struct sqlite3_stmt;
 }
 
 

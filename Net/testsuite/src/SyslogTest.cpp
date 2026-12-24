@@ -101,7 +101,6 @@ namespace
 		/// that was free when the listener was opened.
 	{
 		UDPListener():
-			port(0),
 			pChannel(new CollectingChannel)
 		{
 			// The listener binds its port itself and cannot be asked which
@@ -137,7 +136,7 @@ namespace
 			return "127.0.0.1:" + std::to_string(port);
 		}
 
-		Poco::UInt16 port;
+		Poco::UInt16 port = 0;
 		Poco::AutoPtr<RemoteSyslogListener> pListener;
 		Poco::AutoPtr<CollectingChannel> pChannel;
 	};
@@ -467,9 +466,7 @@ SyslogTest::SyslogTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-SyslogTest::~SyslogTest()
-{
-}
+SyslogTest::~SyslogTest() = default;
 
 
 void SyslogTest::testListener()

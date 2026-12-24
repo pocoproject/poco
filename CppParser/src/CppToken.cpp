@@ -26,14 +26,10 @@ using Poco::SyntaxException;
 namespace Poco::CppParser {
 
 
-CppToken::CppToken()
-{
-}
+CppToken::CppToken() = default;
 
 
-CppToken::~CppToken()
-{
-}
+CppToken::~CppToken() = default;
 
 
 void CppToken::syntaxError(const std::string& expected, const std::string& actual)
@@ -102,9 +98,7 @@ OperatorToken::OperatorToken()
 }
 
 
-OperatorToken::~OperatorToken()
-{
-}
+OperatorToken::~OperatorToken() = default;
 
 
 Token::Class OperatorToken::tokenClass() const
@@ -339,9 +333,7 @@ IdentifierToken::IdentifierToken()
 }
 
 
-IdentifierToken::~IdentifierToken()
-{
-}
+IdentifierToken::~IdentifierToken() = default;
 
 
 Token::Class IdentifierToken::tokenClass() const
@@ -431,14 +423,10 @@ int IdentifierToken::asInteger() const
 }
 
 
-StringLiteralToken::StringLiteralToken()
-{
-}
+StringLiteralToken::StringLiteralToken() = default;
 
 
-StringLiteralToken::~StringLiteralToken()
-{
-}
+StringLiteralToken::~StringLiteralToken() = default;
 
 
 Token::Class StringLiteralToken::tokenClass() const
@@ -507,14 +495,10 @@ std::string StringLiteralToken::asString() const
 }
 
 
-CharLiteralToken::CharLiteralToken()
-{
-}
+CharLiteralToken::CharLiteralToken() = default;
 
 
-CharLiteralToken::~CharLiteralToken()
-{
-}
+CharLiteralToken::~CharLiteralToken() = default;
 
 
 Token::Class CharLiteralToken::tokenClass() const
@@ -566,15 +550,10 @@ char CharLiteralToken::asChar() const
 }
 
 
-NumberLiteralToken::NumberLiteralToken():
-	_isFloat(false)
-{
-}
+NumberLiteralToken::NumberLiteralToken() = default;
 
 
-NumberLiteralToken::~NumberLiteralToken()
-{
-}
+NumberLiteralToken::~NumberLiteralToken() = default;
 
 
 Token::Class NumberLiteralToken::tokenClass() const
@@ -746,14 +725,10 @@ double NumberLiteralToken::asFloat() const
 }
 
 
-CommentToken::CommentToken()
-{
-}
+CommentToken::CommentToken() = default;
 
 
-CommentToken::~CommentToken()
-{
-}
+CommentToken::~CommentToken() = default;
 
 
 Token::Class CommentToken::tokenClass() const
@@ -808,14 +783,10 @@ std::string CommentToken::asString() const
 }
 
 
-PreprocessorToken::PreprocessorToken()
-{
-}
+PreprocessorToken::PreprocessorToken() = default;
 
 
-PreprocessorToken::~PreprocessorToken()
-{
-}
+PreprocessorToken::~PreprocessorToken() = default;
 
 
 Token::Class PreprocessorToken::tokenClass() const

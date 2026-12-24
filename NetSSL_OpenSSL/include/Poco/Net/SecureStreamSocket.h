@@ -53,12 +53,9 @@ class NetSSL_API SecureStreamSocket: public StreamSocket
 	/// or a Poco::Buffer throw a Poco::InvalidAccessException.
 {
 public:
-	enum
-	{
-		ERR_SSL_WOULD_BLOCK = -1,
-		ERR_SSL_WANT_READ  = -2,
-		ERR_SSL_WANT_WRITE = -3
-	};
+	static constexpr int ERR_SSL_WOULD_BLOCK = -1;
+	static constexpr int ERR_SSL_WANT_READ   = -2;
+	static constexpr int ERR_SSL_WANT_WRITE  = -3;
 
 	SecureStreamSocket();
 		/// Creates an unconnected secure stream socket

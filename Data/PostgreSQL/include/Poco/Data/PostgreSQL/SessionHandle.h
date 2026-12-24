@@ -55,22 +55,22 @@ public:
 
 	~SessionParameters();
 
-	std::string keyword() const;
-	std::string enviromentVariable() const;
-	std::string compiledDefault() const;
-	std::string currentValue() const;
-	std::string displayLabel() const;
-	HowToDisplay howToDisplay() const;
-	int displaySize() const;
+	[[nodiscard]] std::string keyword() const;
+	[[nodiscard]] std::string enviromentVariable() const;
+	[[nodiscard]] std::string compiledDefault() const;
+	[[nodiscard]] std::string currentValue() const;
+	[[nodiscard]] std::string displayLabel() const;
+	[[nodiscard]] HowToDisplay howToDisplay() const;
+	[[nodiscard]] int displaySize() const;
 
 private:
-	std::string _keyword;             // The keyword of the option
-	std::string _environmentVariable; // Fallback environment variable name
-	std::string _compiledDefault;     // Fallback compiled in default value
-	std::string _currentValue;        // Option's current value, or NULL
-	std::string _displayLabel;        // Label for field in a connect dialog
-	HowToDisplay _howToDisplay;       // Indicates how to display this field
-	int _displaySize;                 // Field size in characters for connect dialog
+	std::string _keyword;                  // The keyword of the option
+	std::string _environmentVariable;      // Fallback environment variable name
+	std::string _compiledDefault;          // Fallback compiled in default value
+	std::string _currentValue;             // Option's current value, or NULL
+	std::string _displayLabel;             // Label for field in a connect dialog
+	HowToDisplay _howToDisplay = HTD_ASIS; // Indicates how to display this field
+	int _displaySize;                      // Field size in characters for connect dialog
 };
 
 
@@ -86,6 +86,9 @@ public:
 
 	explicit SessionHandle();
 		/// Creates session handle
+
+	SessionHandle(const SessionHandle&) = delete;
+	SessionHandle& operator= (const SessionHandle&) = delete;
 
 	~SessionHandle();
 		/// Destroy handle, close connection
@@ -200,15 +203,12 @@ private:
 	[[nodiscard]] bool isConnectedNoLock() const;
 	[[nodiscard]] std::string lastErrorNoLock() const;
 
-	SessionHandle(const SessionHandle&) = delete;
-	SessionHandle& operator= (const SessionHandle&) = delete;
-
 private:
 	mutable Poco::FastMutex   _sessionMutex;
-	PGconn*                   _pConnection;
+	PGconn*                   _pConnection = nullptr;
 	std::string               _connectionString;
-	bool                      _inTransaction;
-	bool                      _isAsynchronousCommit;
+	bool                      _inTransaction = false;
+	bool                      _isAsynchronousCommit = false;
 	Poco::UInt32              _tranactionIsolationLevel;
 	std::vector <std::string> _preparedStatementsToBeDeallocated;
 	std::shared_ptr<Counter>  _pGeneration;
@@ -236,7 +236,6 @@ inline SessionParameters::SessionParameters(const std::string& aKeyword,
 		_compiledDefault(aCompiledDefault),
 		_currentValue(aCurrentValue),
 		_displayLabel(aDisplayLabel),
-		_howToDisplay(HTD_ASIS),
 		_displaySize(aDisplaySize)
 {
 	if (aHowToDisplay == "*")
@@ -251,9 +250,7 @@ inline SessionParameters::SessionParameters(const std::string& aKeyword,
 }
 
 
-inline SessionParameters::~SessionParameters()
-{
-}
+inline SessionParameters::~SessionParameters() = default;
 
 
 inline std::string SessionParameters::keyword() const

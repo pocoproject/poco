@@ -313,9 +313,7 @@ FastLoggerTest::FastLoggerTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-FastLoggerTest::~FastLoggerTest()
-{
-}
+FastLoggerTest::~FastLoggerTest() = default;
 
 
 void FastLoggerTest::testLogger()
@@ -866,9 +864,7 @@ FastLoggerTest::FastLoggerTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-FastLoggerTest::~FastLoggerTest()
-{
-}
+FastLoggerTest::~FastLoggerTest() = default;
 
 
 void FastLoggerTest::testLogger()

@@ -18,8 +18,7 @@
 #include <algorithm>
 
 
-namespace Poco {
-namespace Data {
+namespace Poco::Data {
 
 
 namespace {
@@ -32,8 +31,7 @@ namespace {
 
 
 RenderingBinder::RenderingBinder(std::size_t maxRows):
-	_maxRows(maxRows == 0 ? 1 : maxRows),
-	_totalRows(1)
+	_maxRows(maxRows == 0 ? 1 : maxRows)
 {
 }
 
@@ -190,4 +188,4 @@ bool RenderingBinder::hasPosition(std::size_t pos) const
 }
 
 
-} } // namespace Poco::Data
+} // namespace Poco::Data

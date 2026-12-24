@@ -47,6 +47,9 @@ public:
 		/// Creates an EntityResolverImpl that uses the given
 		/// URIStreamOpener.
 
+	EntityResolverImpl(const EntityResolverImpl&) = delete;
+	EntityResolverImpl& operator = (const EntityResolverImpl&) = delete;
+
 	~EntityResolverImpl() override;
 		/// Destroys the EntityResolverImpl.
 
@@ -64,9 +67,6 @@ protected:
 	std::istream* resolveSystemId(const XMLString& systemId);
 
 private:
-	EntityResolverImpl(const EntityResolverImpl&);
-	EntityResolverImpl& operator = (const EntityResolverImpl&);
-
 	const Poco::URIStreamOpener& _opener;
 };
 

@@ -27,9 +27,7 @@ OptionProcessorTest::OptionProcessorTest(const std::string& name): CppUnit::Test
 }
 
 
-OptionProcessorTest::~OptionProcessorTest()
-{
-}
+OptionProcessorTest::~OptionProcessorTest() = default;
 
 
 void OptionProcessorTest::testUnix()

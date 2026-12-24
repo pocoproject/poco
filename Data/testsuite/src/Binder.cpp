@@ -16,14 +16,10 @@
 namespace Poco::Data::Test {
 
 
-Binder::Binder()
-{
-}
+Binder::Binder() = default;
 
 
-Binder::~Binder()
-{
-}
+Binder::~Binder() = default;
 
 
 void Binder::bind(std::size_t pos, const Poco::Int8 &val, Direction dir)

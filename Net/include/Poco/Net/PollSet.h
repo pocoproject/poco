@@ -58,6 +58,9 @@ public:
 	PollSet();
 		/// Creates an empty PollSet.
 
+	PollSet(const PollSet&) = delete;
+	PollSet& operator = (const PollSet&) = delete;
+
 	~PollSet();
 		/// Destroys the PollSet.
 
@@ -157,9 +160,6 @@ public:
 
 private:
 	PollSetImpl* _pImpl;
-
-	PollSet(const PollSet&);
-	PollSet& operator = (const PollSet&);
 };
 
 

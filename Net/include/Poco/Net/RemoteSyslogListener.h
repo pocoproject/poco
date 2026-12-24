@@ -254,10 +254,10 @@ private:
 	Poco::NotificationQueue            _queue;
 	std::vector<ServerSocket>          _serverSockets;
 	Poco::UInt16                       _port;
-	Poco::UInt16                       _tcpPort;
+	Poco::UInt16                       _tcpPort = 0;
 	bool                               _reusePort;
 	int                                _threads;
-	int                                _buffer;
+	int                                _buffer = 0;
 	std::size_t                        _maxMessageSize;
 	int                                _maxConnections = 0;
 	Poco::Timespan                     _idleTimeout;

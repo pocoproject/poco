@@ -42,7 +42,7 @@ class Algorithm: public Poco::RefCountedObject
 	/// Abstraction of an algorithm for signing JWTs.
 {
 public:
-	typedef Poco::AutoPtr<Algorithm> Ptr;
+	using Ptr = Poco::AutoPtr<Algorithm>;
 
 	Algorithm();
 		/// Creates the Algorithm.
@@ -64,14 +64,10 @@ public:
 };
 
 
-Algorithm::Algorithm()
-{
-}
+Algorithm::Algorithm() = default;
 
 
-Algorithm::~Algorithm()
-{
-}
+Algorithm::~Algorithm() = default;
 
 
 const std::string Algorithm::SHA256("SHA256");
@@ -82,11 +78,8 @@ const std::string Algorithm::SHA512("SHA512");
 class SHA256Engine: public Poco::Crypto::DigestEngine
 {
 public:
-	enum
-	{
-		BLOCK_SIZE  = 64,
-		DIGEST_SIZE = 32
-	};
+	static constexpr int BLOCK_SIZE  = 64;
+	static constexpr int DIGEST_SIZE = 32;
 
 	SHA256Engine():
 		Poco::Crypto::DigestEngine(Algorithm::SHA256)
@@ -98,11 +91,8 @@ public:
 class SHA384Engine: public Poco::Crypto::DigestEngine
 {
 public:
-	enum
-	{
-		BLOCK_SIZE  = 128,
-		DIGEST_SIZE = 48
-	};
+	static constexpr int BLOCK_SIZE  = 128;
+	static constexpr int DIGEST_SIZE = 48;
 
 	SHA384Engine():
 		Poco::Crypto::DigestEngine(Algorithm::SHA384)
@@ -114,11 +104,8 @@ public:
 class SHA512Engine: public Poco::Crypto::DigestEngine
 {
 public:
-	enum
-	{
-		BLOCK_SIZE  = 128,
-		DIGEST_SIZE = 64
-	};
+	static constexpr int BLOCK_SIZE  = 128;
+	static constexpr int DIGEST_SIZE = 64;
 
 	SHA512Engine():
 		Poco::Crypto::DigestEngine(Algorithm::SHA512)
@@ -149,9 +136,9 @@ public:
 };
 
 
-typedef HMACAlgorithm<SHA256Engine> HS256;
-typedef HMACAlgorithm<SHA384Engine> HS384;
-typedef HMACAlgorithm<SHA512Engine> HS512;
+using HS256 = HMACAlgorithm<SHA256Engine>;
+using HS384 = HMACAlgorithm<SHA384Engine>;
+using HS512 = HMACAlgorithm<SHA512Engine>;
 
 
 class RSAAlgorithm: public Algorithm
@@ -380,9 +367,7 @@ Signer::Signer(const Poco::SharedPtr<Poco::Crypto::ECKey>& pECKey):
 }
 
 
-Signer::~Signer()
-{
-}
+Signer::~Signer() = default;
 
 
 Signer& Signer::setAlgorithms(const std::set<std::string>& algorithms)

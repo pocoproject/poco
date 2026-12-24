@@ -39,6 +39,9 @@ struct StreamExceptionController
 		_istr.exceptions(_oldState & ~std::istream::failbit);
 	}
 
+	StreamExceptionController(const StreamExceptionController&) = delete;
+	StreamExceptionController& operator = (const StreamExceptionController&) = delete;
+
 	~StreamExceptionController()
 	{
 		std::istream::iostate s = _istr.rdstate();
@@ -58,10 +61,6 @@ struct StreamExceptionController
 			_istr.exceptions(_oldState);
 		}
 	}
-
-private:
-	StreamExceptionController(const StreamExceptionController&);
-	StreamExceptionController& operator = (const StreamExceptionController&);
 
 private:
 	std::istream& _istr;

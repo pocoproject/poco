@@ -59,6 +59,9 @@ public:
 		/// which may be UNKNOWN_CONTENT_LENGTH if
 		/// not available.
 
+	PartSource(const PartSource&) = delete;
+	PartSource& operator = (const PartSource&) = delete;
+
 	virtual ~PartSource();
 		/// Destroys the PartSource.
 
@@ -74,9 +77,6 @@ protected:
 		/// given MIME type.
 
 private:
-	PartSource(const PartSource&);
-	PartSource& operator = (const PartSource&);
-
 	std::string _mediaType;
 	MessageHeader _headers;
 };

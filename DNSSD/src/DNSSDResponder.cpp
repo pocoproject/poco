@@ -25,8 +25,7 @@ namespace Poco::DNSSD {
 DNSSDResponderImplFactory* DNSSDResponder::_pImplFactory(nullptr);
 
 
-DNSSDResponder::DNSSDResponder():
-	_pImpl(nullptr)
+DNSSDResponder::DNSSDResponder()
 {
 	if (_pImplFactory)
 	{

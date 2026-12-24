@@ -57,9 +57,7 @@ StringTokenizer::StringTokenizer(const std::string& str, const std::string& sepa
 }
 
 
-StringTokenizer::~StringTokenizer()
-{
-}
+StringTokenizer::~StringTokenizer() = default;
 
 
 void StringTokenizer::trim(std::string& token)

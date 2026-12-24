@@ -147,7 +147,7 @@ public:
 protected:
 	using ReactorVec = std::vector<typename ParallelReactor::Ptr>;
 
-	virtual ServiceHandler* createServiceHandler(StreamSocket& socket)
+	[[nodiscard]] virtual ServiceHandler* createServiceHandler(StreamSocket& socket)
 		/// Create and initialize a new ServiceHandler instance.
 		/// If socket is already registered with a reactor, the new
 		/// ServiceHandler instance is given that reactor; otherwise,

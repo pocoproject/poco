@@ -26,19 +26,19 @@ public:
 	Employee(const Employee& other);
 	~Employee() override = default;
 
-	const std::string& name() const;
+	[[nodiscard]] const std::string& name() const;
 	Employee& name(const std::string& value);
 
-	const std::string& ssn() const;
+	[[nodiscard]] const std::string& ssn() const;
 	Employee& ssn(const std::string& value);
 
-	Role::Ptr role() const;
-	Poco::Int16 roleID() const;
+	[[nodiscard]] Role::Ptr role() const;
+	[[nodiscard]] Poco::Int16 roleID() const;
 	Employee& role(Role::Ptr pObject);
 	Employee& roleID(Poco::Int16 id);
 
-	Employee::Ptr manager() const;
-	const Poco::UUID& managerID() const;
+	[[nodiscard]] Employee::Ptr manager() const;
+	[[nodiscard]] const Poco::UUID& managerID() const;
 	Employee& manager(Employee::Ptr pObject);
 	Employee& managerID(const Poco::UUID& id);
 

@@ -98,7 +98,7 @@ class Data_API Statement
 	///
 {
 public:
-	typedef void (*Manipulator)(Statement&);
+	using Manipulator = void (*)(Statement&);
 
 	using Result = ActiveResult<std::size_t>;
 	using ResultPtr = SharedPtr<Result>;
@@ -651,7 +651,7 @@ private:
 	StatementImpl::Ptr _pImpl;
 
 	// asynchronous execution related members
-	bool                _async;
+	bool                _async = false;
 	mutable ResultPtr   _pResult;
 	Mutex               _mutex;
 	std::vector<Any>    _arguments;

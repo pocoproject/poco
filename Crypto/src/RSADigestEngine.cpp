@@ -34,9 +34,7 @@ RSADigestEngine::RSADigestEngine(const RSAKey& key, const std::string &name):
 }
 
 
-RSADigestEngine::~RSADigestEngine()
-{
-}
+RSADigestEngine::~RSADigestEngine() = default;
 
 
 std::size_t RSADigestEngine::digestLength() const
@@ -67,7 +65,7 @@ const DigestEngine::Digest& RSADigestEngine::signature()
 {
 	if (_signature.empty())
 	{
-		digest();
+		static_cast<void>(digest());
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 		EVP_PKEY_CTX* pCtx = EVP_PKEY_CTX_new(_key.impl()->getEVPPKey(), nullptr);
 		if (pCtx == nullptr)
@@ -122,7 +120,7 @@ const DigestEngine::Digest& RSADigestEngine::signature()
 
 bool RSADigestEngine::verify(const DigestEngine::Digest& sig)
 {
-	digest();
+	static_cast<void>(digest());
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 	EVP_PKEY_CTX* pCtx = EVP_PKEY_CTX_new(_key.impl()->getEVPPKey(), nullptr);
 	if (pCtx == nullptr)

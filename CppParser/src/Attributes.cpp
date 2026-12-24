@@ -24,9 +24,7 @@ using Poco::NumberParser;
 namespace Poco::CppParser {
 
 
-Attributes::Attributes()
-{
-}
+Attributes::Attributes() = default;
 
 
 Attributes::Attributes(const Attributes& attrs)
@@ -35,9 +33,7 @@ Attributes::Attributes(const Attributes& attrs)
 }
 
 
-Attributes::~Attributes()
-{
-}
+Attributes::~Attributes() = default;
 
 
 Attributes& Attributes::operator = (const Attributes& attrs)

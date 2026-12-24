@@ -76,6 +76,9 @@ public:
 		///
 		/// The class will close the given scmHandle on destruction
 
+	WinService(const WinService&) = delete;
+	WinService& operator = (const WinService&) = delete;
+
 	~WinService();
 		/// Destroys the WinService.
 
@@ -160,13 +163,9 @@ private:
 	void close() const;
 	[[nodiscard]] POCO_LPQUERY_SERVICE_CONFIG config() const;
 
-	WinService();
-	WinService(const WinService&);
-	WinService& operator = (const WinService&);
-
 	std::string       _name;
 	SC_HANDLE         _scmHandle;
-	mutable SC_HANDLE _svcHandle;
+	mutable SC_HANDLE _svcHandle = nullptr;
 };
 
 

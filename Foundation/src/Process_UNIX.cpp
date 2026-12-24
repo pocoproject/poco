@@ -53,9 +53,7 @@ ProcessHandleImpl::ProcessHandleImpl(pid_t pid):
 }
 
 
-ProcessHandleImpl::~ProcessHandleImpl()
-{
-}
+ProcessHandleImpl::~ProcessHandleImpl() = default;
 
 
 pid_t ProcessHandleImpl::id() const

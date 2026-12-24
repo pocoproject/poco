@@ -92,7 +92,7 @@ private:
 	std::size_t _size;
 	bool        _isBinary;
 	std::string _stringVersionRepresentation;
-	void*       _pNonStringVersionRepresentation;
+	void*       _pNonStringVersionRepresentation = nullptr;
 };
 
 
@@ -139,11 +139,9 @@ class PQConnectionInfoOptionsFree
 {
 public:
 	explicit PQConnectionInfoOptionsFree(PQconninfoOption* aConnectionInfoOptionPtr);
-	~PQConnectionInfoOptionsFree();
-
-private:
 	PQConnectionInfoOptionsFree(const PQConnectionInfoOptionsFree&) = delete;
 	PQConnectionInfoOptionsFree& operator = (const PQConnectionInfoOptionsFree&) = delete;
+	~PQConnectionInfoOptionsFree();
 
 private:
 	PQconninfoOption* _pConnectionInfoOption;
@@ -155,11 +153,9 @@ class PQResultClear
 {
 public:
 	explicit PQResultClear(PGresult* aPQResultPtr);
-	~PQResultClear();
-
-private:
 	PQResultClear(const PQResultClear&) = delete;
 	PQResultClear& operator = (const PQResultClear&) = delete;
+	~PQResultClear();
 
 private:
 	PGresult* _pPQResult;
@@ -171,11 +167,9 @@ class PGCancelFree
 {
 public:
 	explicit PGCancelFree(PGcancel* aStatementCancelPtr);
-	~PGCancelFree();
-
-private:
 	PGCancelFree(const PGCancelFree&) = delete;
 	PGCancelFree& operator = (const PGCancelFree&) = delete;
+	~PGCancelFree();
 
 private:
 	PGcancel* _pPGCancel;
@@ -191,8 +185,7 @@ inline InputParameter::InputParameter(Poco::Data::MetaColumn::ColumnDataType fie
 	_fieldType(fieldType),
 	_pData(aDataPtr),
 	_size(theSize),
-	_isBinary(Poco::Data::MetaColumn::FDT_BLOB == _fieldType || Poco::Data::MetaColumn::FDT_CLOB == _fieldType),
-	_pNonStringVersionRepresentation(nullptr)
+	_isBinary(Poco::Data::MetaColumn::FDT_BLOB == _fieldType || Poco::Data::MetaColumn::FDT_CLOB == _fieldType)
 {
 }
 
@@ -200,15 +193,12 @@ inline InputParameter::InputParameter(Poco::Data::MetaColumn::ColumnDataType fie
 inline InputParameter::InputParameter(): _fieldType(Poco::Data::MetaColumn::FDT_UNKNOWN),
 	_pData(nullptr),
 	_size(0),
-	_isBinary(false),
-	_pNonStringVersionRepresentation(nullptr)
+	_isBinary(false)
 {
 }
 
 
-inline InputParameter::~InputParameter()
-{
-}
+inline InputParameter::~InputParameter() = default;
 
 
 inline const void* InputParameter::pData() const
@@ -311,9 +301,7 @@ inline OutputParameter::OutputParameter():
 }
 
 
-inline OutputParameter::~OutputParameter()
-{
-}
+inline OutputParameter::~OutputParameter() = default;
 
 
 inline void OutputParameter::setValues(Poco::Data::MetaColumn::ColumnDataType aFieldType,

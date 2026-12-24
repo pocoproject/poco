@@ -226,10 +226,7 @@ public:
 
 	using enum Script;
 
-	enum
-	{
-		UCP_MAX_CODEPOINT = 0x10FFFF
-	};
+	static constexpr int UCP_MAX_CODEPOINT = 0x10FFFF;
 
 	struct CharacterProperties
 		/// This structure holds the character properties

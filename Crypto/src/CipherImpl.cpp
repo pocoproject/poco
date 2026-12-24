@@ -61,9 +61,9 @@ namespace
 
 		~CryptoTransformImpl() override;
 
-		std::size_t blockSize() const override;
+		[[nodiscard]] std::size_t blockSize() const override;
 		int setPadding(int padding) override;
-		std::string getTag(std::size_t tagSize) override;
+		[[nodiscard]] std::string getTag(std::size_t tagSize) override;
 		void setTag(const std::string& tag) override;
 
 		std::streamsize transform(
@@ -217,9 +217,7 @@ CipherImpl::CipherImpl(const CipherKey& key):
 }
 
 
-CipherImpl::~CipherImpl()
-{
-}
+CipherImpl::~CipherImpl() = default;
 
 
 CryptoTransform::Ptr CipherImpl::createEncryptor()

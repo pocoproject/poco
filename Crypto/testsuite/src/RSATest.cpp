@@ -88,9 +88,7 @@ RSATest::RSATest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-RSATest::~RSATest()
-{
-}
+RSATest::~RSATest() = default;
 
 
 void RSATest::testNewKeys()

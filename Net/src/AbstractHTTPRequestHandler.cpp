@@ -26,12 +26,7 @@ using Poco::NumberFormatter;
 namespace Poco::Net {
 
 
-AbstractHTTPRequestHandler::AbstractHTTPRequestHandler():
-	_pRequest(nullptr),
-	_pResponse(nullptr),
-	_pForm(nullptr)
-{
-}
+AbstractHTTPRequestHandler::AbstractHTTPRequestHandler() = default;
 
 
 AbstractHTTPRequestHandler::~AbstractHTTPRequestHandler()

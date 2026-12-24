@@ -24,8 +24,7 @@ namespace Poco {
 DeflatingStreamBuf::DeflatingStreamBuf(std::istream& istr, StreamType type, int level):
 	BufferedStreamBuf(STREAM_BUFFER_SIZE, std::ios::in),
 	_pIstr(&istr),
-	_pOstr(nullptr),
-	_eof(false)
+	_pOstr(nullptr)
 {
 	std::unique_ptr<char[]> buffer(new char[DEFLATE_BUFFER_SIZE]);
 
@@ -44,8 +43,7 @@ DeflatingStreamBuf::DeflatingStreamBuf(std::istream& istr, StreamType type, int 
 DeflatingStreamBuf::DeflatingStreamBuf(std::istream& istr, int windowBits, int level):
 	BufferedStreamBuf(STREAM_BUFFER_SIZE, std::ios::in),
 	_pIstr(&istr),
-	_pOstr(nullptr),
-	_eof(false)
+	_pOstr(nullptr)
 {
 	std::unique_ptr<char[]> buffer(new char[DEFLATE_BUFFER_SIZE]);
 
@@ -64,8 +62,7 @@ DeflatingStreamBuf::DeflatingStreamBuf(std::istream& istr, int windowBits, int l
 DeflatingStreamBuf::DeflatingStreamBuf(std::ostream& ostr, StreamType type, int level):
 	BufferedStreamBuf(STREAM_BUFFER_SIZE, std::ios::out),
 	_pIstr(nullptr),
-	_pOstr(&ostr),
-	_eof(false)
+	_pOstr(&ostr)
 {
 	std::unique_ptr<char[]> buffer(new char[DEFLATE_BUFFER_SIZE]);
 
@@ -84,8 +81,7 @@ DeflatingStreamBuf::DeflatingStreamBuf(std::ostream& ostr, StreamType type, int 
 DeflatingStreamBuf::DeflatingStreamBuf(std::ostream& ostr, int windowBits, int level):
 	BufferedStreamBuf(STREAM_BUFFER_SIZE, std::ios::out),
 	_pIstr(nullptr),
-	_pOstr(&ostr),
-	_eof(false)
+	_pOstr(&ostr)
 {
 	std::unique_ptr<char[]> buffer(new char[DEFLATE_BUFFER_SIZE]);
 
@@ -302,9 +298,7 @@ DeflatingIOS::DeflatingIOS(std::istream& istr, int windowBits, int level):
 }
 
 
-DeflatingIOS::~DeflatingIOS()
-{
-}
+DeflatingIOS::~DeflatingIOS() = default;
 
 
 DeflatingStreamBuf* DeflatingIOS::rdbuf()
@@ -327,9 +321,7 @@ DeflatingOutputStream::DeflatingOutputStream(std::ostream& ostr, int windowBits,
 }
 
 
-DeflatingOutputStream::~DeflatingOutputStream()
-{
-}
+DeflatingOutputStream::~DeflatingOutputStream() = default;
 
 
 int DeflatingOutputStream::close()
@@ -358,9 +350,7 @@ DeflatingInputStream::DeflatingInputStream(std::istream& istr, int windowBits, i
 }
 
 
-DeflatingInputStream::~DeflatingInputStream()
-{
-}
+DeflatingInputStream::~DeflatingInputStream() = default;
 
 
 } // namespace Poco

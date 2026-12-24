@@ -36,13 +36,12 @@ class Foundation_API SHA1Engine: public DigestEngine
 	/// (FIPS 180-1, see http://www.itl.nist.gov/fipspubs/fip180-1.htm)
 {
 public:
-	enum
-	{
-		BLOCK_SIZE  = 64,
-		DIGEST_SIZE = 20
-	};
+	static constexpr int BLOCK_SIZE  = 64;
+	static constexpr int DIGEST_SIZE = 20;
 
 	SHA1Engine();
+	SHA1Engine(const SHA1Engine&) = delete;
+	SHA1Engine& operator = (const SHA1Engine&) = delete;
 	~SHA1Engine() override;
 
 	[[nodiscard]] std::size_t digestLength() const override;
@@ -69,9 +68,6 @@ private:
 
 	Context _context;
 	DigestEngine::Digest _digest;
-
-	SHA1Engine(const SHA1Engine&);
-	SHA1Engine& operator = (const SHA1Engine&);
 };
 
 

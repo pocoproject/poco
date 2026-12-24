@@ -41,9 +41,7 @@ public:
 		_istr.exceptions(std::ios::badbit);
 	}
 
-	~FTPSStreamBuf() override
-	{
-	}
+	~FTPSStreamBuf() override = default;
 
 private:
 	int readFromDevice() override
@@ -64,9 +62,7 @@ public:
 		poco_ios_init(&_buf);
 	}
 
-	~FTPSIOS() override
-	{
-	}
+	~FTPSIOS() override = default;
 
 	FTPSStreamBuf* rdbuf()
 	{
@@ -98,14 +94,10 @@ private:
 };
 
 
-FTPSStreamFactory::FTPSStreamFactory()
-{
-}
+FTPSStreamFactory::FTPSStreamFactory() = default;
 
 
-FTPSStreamFactory::~FTPSStreamFactory()
-{
-}
+FTPSStreamFactory::~FTPSStreamFactory() = default;
 
 
 std::istream* FTPSStreamFactory::open(const URI& uri)

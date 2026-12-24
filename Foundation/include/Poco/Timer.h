@@ -71,6 +71,9 @@ public:
 		/// startInterval expires.
 		/// To start the timer, call the Start() method.
 
+	Timer(const Timer&) = delete;
+	Timer& operator = (const Timer&) = delete;
+
 	~Timer() override;
 		/// Stops and destroys the timer.
 
@@ -145,13 +148,10 @@ private:
 	long _periodicInterval;
 	Event         _wakeUp;
 	Event         _done;
-	long          _skipped;
-	AbstractTimerCallback* _pCallback;
+	long          _skipped = 0;
+	AbstractTimerCallback* _pCallback = nullptr;
 	Clock                  _nextInvocation;
 	mutable FastMutex      _mutex;
-
-	Timer(const Timer&);
-	Timer& operator = (const Timer&);
 };
 
 

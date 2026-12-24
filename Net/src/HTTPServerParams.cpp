@@ -20,20 +20,13 @@ namespace Poco::Net {
 
 HTTPServerParams::HTTPServerParams():
 	_timeout(60000000),
-	_keepAlive(true),
-	_maxKeepAliveRequests(0),
 	_keepAliveTimeout(15000000),
-	_requestHeaderTimeout(30000000),
-	_autoDecodeHeaders(false),
-	_handlerThreads(0),
-	_maxQueuedRequests(0)
+	_requestHeaderTimeout(30000000)
 {
 }
 
 
-HTTPServerParams::~HTTPServerParams()
-{
-}
+HTTPServerParams::~HTTPServerParams() = default;
 
 
 void HTTPServerParams::setServerName(const std::string& serverName)

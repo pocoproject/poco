@@ -48,7 +48,7 @@ public:
 		/// registers that handler with the given uri
 
 private:
-	typedef std::map<std::string, Poco::Net::HTTPRequestHandlerFactory*> RequestHandlerFactories;
+	using RequestHandlerFactories = std::map<std::string, Poco::Net::HTTPRequestHandlerFactory*>;
 
 	[[nodiscard]] Poco::Net::HTTPRequestHandlerFactory* findFactory(const std::string& path) const;
 		/// Returns the factory with the longest matching path, or

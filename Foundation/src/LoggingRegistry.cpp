@@ -18,14 +18,10 @@
 namespace Poco {
 
 
-LoggingRegistry::LoggingRegistry()
-{
-}
+LoggingRegistry::LoggingRegistry() = default;
 
 
-LoggingRegistry::~LoggingRegistry()
-{
-}
+LoggingRegistry::~LoggingRegistry() = default;
 
 
 Channel::Ptr LoggingRegistry::channelForName(const std::string& name) const

@@ -663,9 +663,7 @@ SocketTest::SocketTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-SocketTest::~SocketTest()
-{
-}
+SocketTest::~SocketTest() = default;
 
 
 void SocketTest::testEcho()

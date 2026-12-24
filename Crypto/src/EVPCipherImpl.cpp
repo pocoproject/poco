@@ -70,9 +70,7 @@ namespace
 	public:
 		explicit EVPEncryptImpl(const EVP_PKEY* pEVP):
 			_pEVP(pEVP),
-			_pCtx(_pEVP),
-			_pos(0),
-			_pBuf(nullptr)
+			_pCtx(_pEVP)
 		{
 			std::string fmt = "EVPEncryptImpl():%s()";
 			poco_check_ptr(_pEVP);
@@ -94,12 +92,12 @@ namespace
 			delete [] _pBuf;
 		}
 
-		std::size_t blockSize() const override
+		[[nodiscard]] std::size_t blockSize() const override
 		{
 			return _blockSize;
 		}
 
-		std::string getTag(std::size_t) override
+		[[nodiscard]] std::string getTag(std::size_t) override
 		{
 			return "";
 		}
@@ -176,8 +174,8 @@ namespace
 		const EVP_PKEY* _pEVP;
 		EVPPKeyContext  _pCtx;
 		int             _blockSize;
-		std::streamsize _pos;
-		unsigned char*  _pBuf;
+		std::streamsize _pos = 0;
+		unsigned char*  _pBuf = nullptr;
 	};
 
 
@@ -186,9 +184,7 @@ namespace
 	public:
 		explicit EVPDecryptImpl(const EVP_PKEY* pEVP):
 			_pEVP(pEVP),
-			_pCtx(_pEVP),
-			_pos(0),
-			_pBuf(nullptr)
+			_pCtx(_pEVP)
 		{
 			std::string fmt = "EVPDecryptImpl():%s()";
 			poco_check_ptr(_pEVP);
@@ -207,12 +203,12 @@ namespace
 			delete [] _pBuf;
 		}
 
-		std::size_t blockSize() const override
+		[[nodiscard]] std::size_t blockSize() const override
 		{
 			return _blockSize;
 		}
 
-		std::string getTag(std::size_t) override
+		[[nodiscard]] std::string getTag(std::size_t) override
 		{
 			return "";
 		}
@@ -277,8 +273,8 @@ namespace
 		const EVP_PKEY* _pEVP;
 		EVPPKeyContext  _pCtx;
 		int             _blockSize;
-		std::streamsize _pos;
-		unsigned char*  _pBuf;
+		std::streamsize _pos = 0;
+		unsigned char*  _pBuf = nullptr;
 	};
 }
 
@@ -289,9 +285,7 @@ EVPCipherImpl::EVPCipherImpl(const EVPPKey& key):
 }
 
 
-EVPCipherImpl::~EVPCipherImpl()
-{
-}
+EVPCipherImpl::~EVPCipherImpl() = default;
 
 
 CryptoTransform::Ptr EVPCipherImpl::createEncryptor()

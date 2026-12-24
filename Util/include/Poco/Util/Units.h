@@ -65,7 +65,7 @@ struct Power;
 	/// Constructs a Unit equivalent to U^(Num/Den)
 
 
-typedef Power<Internal::None, 0> Unit;
+using Unit = Power<Internal::None, 0>;
 	/// A unit which is effectively no units at all.
 
 
@@ -76,7 +76,7 @@ class Value
 	///   - U is the unit of the Value
 	///
 	/// This class is usually not used directly;
-	/// client code should use the typedef'd
+	/// client code should use the aliases for
 	/// instantiations defined in the Values and
 	/// Constants namespace.
 	///
@@ -96,8 +96,8 @@ class Value
 	///   h = days(4); // Ok: h is 96 hours
 {
 public:
-	typedef V ValueType;
-	typedef U Unit;
+	using ValueType = V;
+	using Unit = U;
 
 	Value(): _rep()
 	{
@@ -115,7 +115,7 @@ public:
 	{
 	}
 
-	const ValueType& get() const
+	[[nodiscard]] const ValueType& get() const
 	{
 		return _rep;
 	}
@@ -443,7 +443,7 @@ namespace Internal
 	struct CountTerms<Term, Scale<U, N, D> >
 		// CountTerms ignores scaling factors - that is taken care of by ScalingFactor.
 	{
-		typedef CountTerms<Term, U> result;
+		using result = CountTerms<Term, U>;
 		static constexpr int num = result::num;
 		static constexpr int den = result::den;
 	};
@@ -452,7 +452,7 @@ namespace Internal
 	struct CountTerms<Term, Translate<U, N, D> >
 		// CountTerms ignores translation.
 	{
-		typedef CountTerms<Term, U> result;
+		using result = CountTerms<Term, U>;
 		static constexpr int num = result::num;
 		static constexpr int den = result::den;
 	};
@@ -461,8 +461,8 @@ namespace Internal
 	struct CountTerms<Term, Compose<T1,T2> >
 		// Addition of fractions.
 	{
-		typedef CountTerms<Term, T1> result1;
-		typedef CountTerms<Term, T2> result2;
+		using result1 = CountTerms<Term, T1>;
+		using result2 = CountTerms<Term, T2>;
 		static constexpr int num = result1::num * result2::den + result1::den * result2::num;
 		static constexpr int den = result1::den * result2::den;
 	};
@@ -471,7 +471,7 @@ namespace Internal
 	struct CountTerms<Term, Power<U, N, D> >
 		// Multiplication of fractions.
 	{
-		typedef CountTerms<Term, U> result;
+		using result = CountTerms<Term, U>;
 		static constexpr int num = N * result::num;
 		static constexpr int den = D * result::den;
 	};
@@ -483,8 +483,8 @@ namespace Internal
 		/// Does a depth-first search of the Unit "Term",
 		/// or counts the terms in the default case.
 	{
-		typedef CountTerms<Term, T1> count1;
-		typedef CountTerms<Term, T2> count2;
+		using count1 = CountTerms<Term, T1>;
+		using count2 = CountTerms<Term, T2>;
 
 		static constexpr bool Value =
 			count1::num * count2::den ==
@@ -785,7 +785,7 @@ Str& operator << (Str& os, const Value<V, U>& value)
 
 namespace Units
 {
-	typedef Poco::Util::Units::Unit Unit;
+	using Unit = Poco::Util::Units::Unit;
 
 	// SI base Units:
 
@@ -811,27 +811,27 @@ UNIT_DISPLAY_NAME(Units::cd,  "cd");
 namespace Units
 {
 	// SI derived Units:
-	typedef Compose<m, Power<m, -1> > rad;
-	typedef Compose<Power<m, 2>, Power<m, -2> > sr;
-	typedef Power<s, -1> Hz;
-	typedef Compose<m, Compose<kg, Power<s, -2> > > N;
-	typedef Compose<N, Power<m, -2> > Pa;
-	typedef Compose<N, m> J;
-	typedef Compose<J, Power<s, -1> > W;
-	typedef Compose<s, A> C;
-	typedef Compose<W, Power<A, -1> > V;
-	typedef Compose<C, Power<V, -1> > F;
-	typedef Compose<V, Power<A, -1> > Ohm;
-	typedef Compose<A, Power<V, -1> > S;
-	typedef Compose<V, s> Wb;
-	typedef Compose<Wb, Power<m, -2> > T;
-	typedef Compose<Wb, Power<A, -1> > H;
-	typedef cd lm;
-	typedef Compose<lm, Power<m, -2> > lx;
-	typedef Power<s, -1> Bq;
-	typedef Compose<J, Power<kg, -1> > Gy;
-	typedef Gy Sv;
-	typedef Compose<Power<s, -1>,mol> kat;
+	using rad = Compose<m, Power<m, -1> >;
+	using sr = Compose<Power<m, 2>, Power<m, -2> >;
+	using Hz = Power<s, -1>;
+	using N = Compose<m, Compose<kg, Power<s, -2> > >;
+	using Pa = Compose<N, Power<m, -2> >;
+	using J = Compose<N, m>;
+	using W = Compose<J, Power<s, -1> >;
+	using C = Compose<s, A>;
+	using V = Compose<W, Power<A, -1> >;
+	using F = Compose<C, Power<V, -1> >;
+	using Ohm = Compose<V, Power<A, -1> >;
+	using S = Compose<A, Power<V, -1> >;
+	using Wb = Compose<V, s>;
+	using T = Compose<Wb, Power<m, -2> >;
+	using H = Compose<Wb, Power<A, -1> >;
+	using lm = cd;
+	using lx = Compose<lm, Power<m, -2> >;
+	using Bq = Power<s, -1>;
+	using Gy = Compose<J, Power<kg, -1> >;
+	using Sv = Gy;
+	using kat = Compose<Power<s, -1>,mol>;
 }
 
 
@@ -858,36 +858,36 @@ UNIT_DISPLAY_NAME(Units::kat,  "kat");
 namespace Units
 {
 	// SI prefixes:
-	template <typename U> struct deca { typedef Scale<U, 1, 10> type; };
-	template <typename U> struct hecto { typedef Scale<U, 1, 100> type; };
-	template <typename U> struct kilo { typedef Scale<U, 1, 1000> type; };
-	template <typename U> struct mega { typedef Scale<typename kilo<U>::type, 1, 1000> type; };
-	template <typename U> struct giga { typedef Scale<typename mega<U>::type, 1, 1000> type; };
-	template <typename U> struct tera { typedef Scale<typename giga<U>::type, 1, 1000> type; };
-	template <typename U> struct peta { typedef Scale<typename tera<U>::type, 1, 1000> type; };
-	template <typename U> struct exa { typedef Scale<typename peta<U>::type, 1, 1000> type; };
-	template <typename U> struct zetta { typedef Scale<typename exa<U>::type, 1, 1000> type; };
-	template <typename U> struct yotta { typedef Scale<typename zetta<U>::type, 1, 1000> type; };
+	template <typename U> struct deca { using type = Scale<U, 1, 10>; };
+	template <typename U> struct hecto { using type = Scale<U, 1, 100>; };
+	template <typename U> struct kilo { using type = Scale<U, 1, 1000>; };
+	template <typename U> struct mega { using type = Scale<typename kilo<U>::type, 1, 1000>; };
+	template <typename U> struct giga { using type = Scale<typename mega<U>::type, 1, 1000>; };
+	template <typename U> struct tera { using type = Scale<typename giga<U>::type, 1, 1000>; };
+	template <typename U> struct peta { using type = Scale<typename tera<U>::type, 1, 1000>; };
+	template <typename U> struct exa { using type = Scale<typename peta<U>::type, 1, 1000>; };
+	template <typename U> struct zetta { using type = Scale<typename exa<U>::type, 1, 1000>; };
+	template <typename U> struct yotta { using type = Scale<typename zetta<U>::type, 1, 1000>; };
 
-	template <typename U> struct deci { typedef Scale<U, 10> type; };
-	template <typename U> struct centi { typedef Scale<U, 100> type; };
-	template <typename U> struct milli { typedef Scale<U, 1000> type; };
-	template <typename U> struct micro { typedef Scale<typename milli<U>::type, 1000> type; };
-	template <typename U> struct nano { typedef Scale<typename micro<U>::type, 1000> type; };
-	template <typename U> struct pico { typedef Scale<typename nano<U>::type, 1000> type; };
-	template <typename U> struct femto { typedef Scale<typename pico<U>::type, 1000> type; };
-	template <typename U> struct atto { typedef Scale<typename femto<U>::type, 1000> type; };
-	template <typename U> struct zepto { typedef Scale<typename atto<U>::type, 1000> type; };
-	template <typename U> struct yocto { typedef Scale<typename zepto<U>::type, 1000> type; };
+	template <typename U> struct deci { using type = Scale<U, 10>; };
+	template <typename U> struct centi { using type = Scale<U, 100>; };
+	template <typename U> struct milli { using type = Scale<U, 1000>; };
+	template <typename U> struct micro { using type = Scale<typename milli<U>::type, 1000>; };
+	template <typename U> struct nano { using type = Scale<typename micro<U>::type, 1000>; };
+	template <typename U> struct pico { using type = Scale<typename nano<U>::type, 1000>; };
+	template <typename U> struct femto { using type = Scale<typename pico<U>::type, 1000>; };
+	template <typename U> struct atto { using type = Scale<typename femto<U>::type, 1000>; };
+	template <typename U> struct zepto { using type = Scale<typename atto<U>::type, 1000>; };
+	template <typename U> struct yocto { using type = Scale<typename zepto<U>::type, 1000>; };
 
 
 	// Some prefixed SI Units:
-	typedef centi<m>::type cm;
-	typedef milli<m>::type mm;
-	typedef kilo<m>::type km;
-	typedef milli<kg>::type g;
-	typedef milli<g>::type mg;
-	typedef milli<s>::type ms;
+	using cm = centi<m>::type;
+	using mm = milli<m>::type;
+	using km = kilo<m>::type;
+	using g = milli<kg>::type;
+	using mg = milli<g>::type;
+	using ms = milli<s>::type;
 
 
 	class Prefix
@@ -904,7 +904,7 @@ namespace Units
 		{
 		}
 
-		double value() const
+		[[nodiscard]] double value() const
 		{
 			return _pHolder->get() * _multiplier;
 		}
@@ -920,26 +920,24 @@ namespace Units
 		}
 
 	private:
-		Prefix();
-
 		class Placeholder
 		{
 		public:
-			virtual ~Placeholder() { }
-			virtual double get() const = 0;
+			virtual ~Placeholder() = default;
+			[[nodiscard]] virtual double get() const = 0;
 			virtual void appendUnit(std::ostream& os) const = 0;
 		};
 
 		template <typename U>
 		struct Holder : public Placeholder
 		{
-			typedef Value<typename U::ValueType, typename U::Unit> ValueType;
+			using ValueType = Value<typename U::ValueType, typename U::Unit>;
 
 			explicit Holder (const U& val): _val(ValueType(val))
 			{
 			}
 
-			double get() const override
+			[[nodiscard]] double get() const override
 			{
 				return _val.get();
 			}
@@ -988,70 +986,70 @@ UNIT_DISPLAY_NAME(Units::ms, "ms");
 namespace Units
 {
 	// Non-SI mass
-	typedef Scale<kg, 22046223, 10000000> lb;
-	typedef Scale<lb, 16> oz;
-	typedef Scale<kg, 1, 1000> tonne;
+	using lb = Scale<kg, 22046223, 10000000>;
+	using oz = Scale<lb, 16>;
+	using tonne = Scale<kg, 1, 1000>;
 
 	// Non-SI temperature
-	typedef Translate<K, -27315, 100> Celsius;
-	typedef Translate<Scale<Celsius, 9, 5>, 32> Fahrenheit;
+	using Celsius = Translate<K, -27315, 100>;
+	using Fahrenheit = Translate<Scale<Celsius, 9, 5>, 32>;
 
 	// Non-SI time
-	typedef Scale<s, 1, 60> minute;
-	typedef Scale<minute, 1, 60> hour;
-	typedef Scale<hour, 1, 24> day;
-	typedef Scale<day, 1, 7> week;
+	using minute = Scale<s, 1, 60>;
+	using hour = Scale<minute, 1, 60>;
+	using day = Scale<hour, 1, 24>;
+	using week = Scale<day, 1, 7>;
 	struct month;	// No fixed ratio with week
-	typedef Scale<month, 1, 12> year;
-	typedef Scale<year, 1, 100> century;
-	typedef Scale<year, 1, 1000> millennium;
+	using year = Scale<month, 1, 12>;
+	using century = Scale<year, 1, 100>;
+	using millennium = Scale<year, 1, 1000>;
 
 	// Non-SI length
-	typedef Scale<cm, 100, 254> inch;
-	typedef Scale<inch, 1, 12> foot;
-	typedef Scale<inch, 1, 36> yard;
-	typedef Scale<yard, 1, 1760> mile;
-	typedef Scale<m, 1, 1852> nautical_mile;
+	using inch = Scale<cm, 100, 254>;
+	using foot = Scale<inch, 1, 12>;
+	using yard = Scale<inch, 1, 36>;
+	using mile = Scale<yard, 1, 1760>;
+	using nautical_mile = Scale<m, 1, 1852>;
 
 	// Non-SI area
-	typedef Power<m, 2> m2;
-	typedef Power<mm, 2> mm2;
-	typedef Scale<m2, 1, 10000> hectare;
-	typedef Scale<m2, 1, 100> are;
-	typedef Power<inch, 2> inch2;
-	typedef Scale<hectare, 24710538, 10000000> acre;
+	using m2 = Power<m, 2>;
+	using mm2 = Power<mm, 2>;
+	using hectare = Scale<m2, 1, 10000>;
+	using are = Scale<m2, 1, 100>;
+	using inch2 = Power<inch, 2>;
+	using acre = Scale<hectare, 24710538, 10000000>;
 
 	// Non-SI volume
-	typedef Power<cm, 3> cm3;
-	typedef cm3 ml;
-	typedef Scale<ml, 1, 1000> liter;
-	typedef Scale<liter, 10> dl;
-	typedef Scale<liter, 100> cl;
-	typedef Power<m, 3> m3;
+	using cm3 = Power<cm, 3>;
+	using ml = cm3;
+	using liter = Scale<ml, 1, 1000>;
+	using dl = Scale<liter, 10>;
+	using cl = Scale<liter, 100>;
+	using m3 = Power<m, 3>;
 
 	// Non-SI velocity
-	typedef Compose<mile, Power<hour, -1> > mph;
-	typedef Compose<km, Power<hour, -1> > kph;
-	typedef Compose<m, Power<s, -1> > meters_per_second;
-	typedef Compose<nautical_mile, Power<hour, -1> > knot;
-	typedef Scale<meters_per_second, 100, 34029> mach;
+	using mph = Compose<mile, Power<hour, -1> >;
+	using kph = Compose<km, Power<hour, -1> >;
+	using meters_per_second = Compose<m, Power<s, -1> >;
+	using knot = Compose<nautical_mile, Power<hour, -1> >;
+	using mach = Scale<meters_per_second, 100, 34029>;
 
 	// Angles
-	typedef Scale<rad, 180000000, 3141593> degree;
-	typedef Scale<rad, 200000000, 3141593> grad;
-	typedef Scale< degree, 60 > degree_minute;
-	typedef Scale< degree_minute, 60 > degree_second;
+	using degree = Scale<rad, 180000000, 3141593>;
+	using grad = Scale<rad, 200000000, 3141593>;
+	using degree_minute = Scale< degree, 60 >;
+	using degree_second = Scale< degree_minute, 60 >;
 
 	// Pressure
-	typedef Scale<Pa, 1, 1000> kPa;
-	typedef Scale<kPa, 1450377, 10000000> psi;
-	typedef Scale<kPa, 10> millibar;
+	using kPa = Scale<Pa, 1, 1000>;
+	using psi = Scale<kPa, 1450377, 10000000>;
+	using millibar = Scale<kPa, 10>;
 
 	// Other
-	typedef Scale<Hz, 60> rpm;
-	typedef Scale<Unit, 100> percent;
-	typedef Scale<Unit, 1, 12> dozen;
-	typedef Scale<Unit, 1, 13> bakers_dozen;
+	using rpm = Scale<Hz, 60>;
+	using percent = Scale<Unit, 100>;
+	using dozen = Scale<Unit, 1, 12>;
+	using bakers_dozen = Scale<Unit, 1, 13>;
 }
 
 
@@ -1099,104 +1097,104 @@ UNIT_DISPLAY_NAME(Units::bakers_dozen,  "bakers dozen");
 
 namespace Values
 {
-	typedef Value<double, Units::Unit> Unit;
+	using Unit = Value<double, Units::Unit>;
 
 	// SI Units
-	typedef Value<double, Units::m> m;
-	typedef Value<double, Units::kg> kg;
-	typedef Value<double, Units::s> s;
-	typedef Value<double, Units::K> K;
-	typedef Value<double, Units::A> A;
-	typedef Value<double, Units::mol> mol;
-	typedef Value<double, Units::cd> cd;
+	using m = Value<double, Units::m>;
+	using kg = Value<double, Units::kg>;
+	using s = Value<double, Units::s>;
+	using K = Value<double, Units::K>;
+	using A = Value<double, Units::A>;
+	using mol = Value<double, Units::mol>;
+	using cd = Value<double, Units::cd>;
 
 	// SI derived
-	typedef Value<double, Units::rad> rad;
-	typedef Value<double, Units::sr> sr;
-	typedef Value<double, Units::Hz> Hz;
-	typedef Value<double, Units::N> N;
-	typedef Value<double, Units::Pa> Pa;
-	typedef Value<double, Units::J> J;
-	typedef Value<double, Units::W> W;
-	typedef Value<double, Units::C> C;
-	typedef Value<double, Units::V> V;
-	typedef Value<double, Units::F> F;
-	typedef Value<double, Units::Ohm> Ohm;
-	typedef Value<double, Units::S> S;
-	typedef Value<double, Units::Wb> Wb;
-	typedef Value<double, Units::T> T;
-	typedef Value<double, Units::H> H;
-	typedef Value<double, Units::lm> lm;
-	typedef Value<double, Units::lx> lx;
-	typedef Value<double, Units::Bq> Bq;
-	typedef Value<double, Units::Gy> Gy;
-	typedef Value<double, Units::Sv> Sv;
-	typedef Value<double, Units::kat> kat;
+	using rad = Value<double, Units::rad>;
+	using sr = Value<double, Units::sr>;
+	using Hz = Value<double, Units::Hz>;
+	using N = Value<double, Units::N>;
+	using Pa = Value<double, Units::Pa>;
+	using J = Value<double, Units::J>;
+	using W = Value<double, Units::W>;
+	using C = Value<double, Units::C>;
+	using V = Value<double, Units::V>;
+	using F = Value<double, Units::F>;
+	using Ohm = Value<double, Units::Ohm>;
+	using S = Value<double, Units::S>;
+	using Wb = Value<double, Units::Wb>;
+	using T = Value<double, Units::T>;
+	using H = Value<double, Units::H>;
+	using lm = Value<double, Units::lm>;
+	using lx = Value<double, Units::lx>;
+	using Bq = Value<double, Units::Bq>;
+	using Gy = Value<double, Units::Gy>;
+	using Sv = Value<double, Units::Sv>;
+	using kat = Value<double, Units::kat>;
 
 	// Prefixed Units
-	typedef Value<double, Units::cm> cm;
-	typedef Value<double, Units::mm> mm;
-	typedef Value<double, Units::km> km;
-	typedef Value<double, Units::g> g;
-	typedef Value<double, Units::mg> mg;
-	typedef Value<double, Units::ms> ms;
+	using cm = Value<double, Units::cm>;
+	using mm = Value<double, Units::mm>;
+	using km = Value<double, Units::km>;
+	using g = Value<double, Units::g>;
+	using mg = Value<double, Units::mg>;
+	using ms = Value<double, Units::ms>;
 
 	// Non-SI
-	typedef Value<double, Units::lb> lb;
-	typedef Value<double, Units::oz> oz;
-	typedef Value<double, Units::tonne> tonne;
+	using lb = Value<double, Units::lb>;
+	using oz = Value<double, Units::oz>;
+	using tonne = Value<double, Units::tonne>;
 
-	typedef Value<double, Units::Celsius> Celsius;
-	typedef Value<double, Units::Fahrenheit> Fahrenheit;
+	using Celsius = Value<double, Units::Celsius>;
+	using Fahrenheit = Value<double, Units::Fahrenheit>;
 
-	typedef Value<double, Units::minute> minute;
-	typedef Value<double, Units::hour> hour;
-	typedef Value<double, Units::day> day;
-	typedef Value<double, Units::week> week;
-	typedef Value<double, Units::month> month;
-	typedef Value<double, Units::year> year;
-	typedef Value<double, Units::century> century;
-	typedef Value<double, Units::millennium> millennium;
+	using minute = Value<double, Units::minute>;
+	using hour = Value<double, Units::hour>;
+	using day = Value<double, Units::day>;
+	using week = Value<double, Units::week>;
+	using month = Value<double, Units::month>;
+	using year = Value<double, Units::year>;
+	using century = Value<double, Units::century>;
+	using millennium = Value<double, Units::millennium>;
 
-	typedef Value<double, Units::inch> inch;
-	typedef Value<double, Units::foot> foot;
-	typedef Value<double, Units::yard> yard;
-	typedef Value<double, Units::mile> mile;
-	typedef Value<double, Units::nautical_mile> nautical_mile;
+	using inch = Value<double, Units::inch>;
+	using foot = Value<double, Units::foot>;
+	using yard = Value<double, Units::yard>;
+	using mile = Value<double, Units::mile>;
+	using nautical_mile = Value<double, Units::nautical_mile>;
 
-	typedef Value<double, Units::m2> m2;
-	typedef Value<double, Units::mm2> mm2;
-	typedef Value<double, Units::hectare> hectare;
-	typedef Value<double, Units::are> are;
-	typedef Value<double, Units::inch2> inch2;
-	typedef Value<double, Units::acre> acre;
+	using m2 = Value<double, Units::m2>;
+	using mm2 = Value<double, Units::mm2>;
+	using hectare = Value<double, Units::hectare>;
+	using are = Value<double, Units::are>;
+	using inch2 = Value<double, Units::inch2>;
+	using acre = Value<double, Units::acre>;
 
-	typedef Value<double, Units::cm3> cm3;
-	typedef Value<double, Units::ml> ml;
-	typedef Value<double, Units::cl> cl;
-	typedef Value<double, Units::liter> liter;
-	typedef Value<double, Units::dl> dl;
-	typedef Value<double, Units::m3> m3;
+	using cm3 = Value<double, Units::cm3>;
+	using ml = Value<double, Units::ml>;
+	using cl = Value<double, Units::cl>;
+	using liter = Value<double, Units::liter>;
+	using dl = Value<double, Units::dl>;
+	using m3 = Value<double, Units::m3>;
 
-	typedef Value<double, Units::mph> mph;
-	typedef Value<double, Units::kph> kph;
-	typedef Value<double, Units::meters_per_second> meters_per_second;
-	typedef Value<double, Units::knot> knot;
-	typedef Value<double, Units::mach> mach;
+	using mph = Value<double, Units::mph>;
+	using kph = Value<double, Units::kph>;
+	using meters_per_second = Value<double, Units::meters_per_second>;
+	using knot = Value<double, Units::knot>;
+	using mach = Value<double, Units::mach>;
 
-	typedef Value<double, Units::degree> degree;
-	typedef Value<double, Units::grad> grad;
-	typedef Value<double, Units::degree_minute> degree_minute;
-	typedef Value<double, Units::degree_second> degree_second;
+	using degree = Value<double, Units::degree>;
+	using grad = Value<double, Units::grad>;
+	using degree_minute = Value<double, Units::degree_minute>;
+	using degree_second = Value<double, Units::degree_second>;
 
-	typedef Value<double, Units::kPa> kPa;
-	typedef Value<double, Units::psi> psi;
-	typedef Value<double, Units::millibar> millibar;
+	using kPa = Value<double, Units::kPa>;
+	using psi = Value<double, Units::psi>;
+	using millibar = Value<double, Units::millibar>;
 
-	typedef Value<double, Units::percent> percent;
-	typedef Value<double, Units::rpm> rpm;
-	typedef Value<double, Units::dozen> dozen;
-	typedef Value<double, Units::bakers_dozen> bakers_dozen;
+	using percent = Value<double, Units::percent>;
+	using rpm = Value<double, Units::rpm>;
+	using dozen = Value<double, Units::dozen>;
+	using bakers_dozen = Value<double, Units::bakers_dozen>;
 
 	#define DEFINE_PREFIX_CLASS(name, scale, prefix) \
 		struct name: public Units::Prefix \

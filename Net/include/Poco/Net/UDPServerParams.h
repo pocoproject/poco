@@ -64,8 +64,6 @@ public:
 		/// if notifySender() is true.
 
 private:
-	UDPServerParams();
-
 	Poco::Net::SocketAddress _sa;
 	int                      _nSockets;
 	Poco::Timespan           _timeout;

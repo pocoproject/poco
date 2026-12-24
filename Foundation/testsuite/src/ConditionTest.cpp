@@ -31,7 +31,6 @@ namespace
 	{
 	public:
 		WaitRunnable(Condition& cond, Mutex& mutex):
-			_ran(false),
 			_cond(cond),
 			_mutex(mutex)
 		{
@@ -51,7 +50,7 @@ namespace
 		}
 
 	private:
-		bool _ran;
+		bool _ran = false;
 		Condition& _cond;
 		Mutex& _mutex;
 	};
@@ -60,7 +59,6 @@ namespace
 	{
 	public:
 		TryWaitRunnable(Condition& cond, Mutex& mutex):
-			_ran(false),
 			_cond(cond),
 			_mutex(mutex)
 		{
@@ -82,7 +80,7 @@ namespace
 		}
 
 	private:
-		bool _ran;
+		bool _ran = false;
 		Condition& _cond;
 		Mutex& _mutex;
 	};
@@ -95,9 +93,7 @@ ConditionTest::ConditionTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ConditionTest::~ConditionTest()
-{
-}
+ConditionTest::~ConditionTest() = default;
 
 
 void ConditionTest::testSignal()

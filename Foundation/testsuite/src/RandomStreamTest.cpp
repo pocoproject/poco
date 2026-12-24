@@ -56,9 +56,7 @@ RandomStreamTest::RandomStreamTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-RandomStreamTest::~RandomStreamTest()
-{
-}
+RandomStreamTest::~RandomStreamTest() = default;
 
 
 void RandomStreamTest::testStream()

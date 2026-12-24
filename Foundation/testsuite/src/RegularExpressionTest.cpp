@@ -24,9 +24,7 @@ RegularExpressionTest::RegularExpressionTest(const std::string& name): CppUnit::
 }
 
 
-RegularExpressionTest::~RegularExpressionTest()
-{
-}
+RegularExpressionTest::~RegularExpressionTest() = default;
 
 
 void RegularExpressionTest::testIndex()

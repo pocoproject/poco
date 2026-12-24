@@ -20,10 +20,7 @@
 namespace Poco::MongoDB {
 
 
-Array::Array():
-	Document()
-{
-}
+Array::Array() = default;
 
 
 Array::Array(std::shared_ptr<const Poco::Buffer<char>> buffer, Poco::UInt32 offset, int depthBound):

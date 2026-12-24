@@ -149,15 +149,13 @@ public:
 	using Args = TArgs;
 
 	AbstractEvent():
-		_executeAsync(this, &AbstractEvent::executeAsyncImpl),
-		_enabled(true)
+		_executeAsync(this, &AbstractEvent::executeAsyncImpl)
 	{
 	}
 
 	explicit AbstractEvent(const TStrategy& strat):
 		_executeAsync(this, &AbstractEvent::executeAsyncImpl),
-		_strategy(strat),
-		_enabled(true)
+		_strategy(strat)
 	{
 	}
 
@@ -339,9 +337,9 @@ protected:
 		SharedPtr<TStrategy> ptrStrat;
 		const void* pSender;
 		TArgs       args;
-		bool        enabled;
+		bool        enabled = true;
 
-		NotifyAsyncParams(const void* pSend, const TArgs& a):ptrStrat(), pSender(pSend), args(a), enabled(true)
+		NotifyAsyncParams(const void* pSend, const TArgs& a): pSender(pSend), args(a)
 			/// Default constructor reduces the need for TArgs to have an empty constructor, only copy constructor is needed.
 		{
 		}
@@ -362,7 +360,7 @@ protected:
 	}
 
 	TStrategy _strategy; /// The strategy used to notify observers.
-	bool      _enabled;  /// Stores if an event is enabled. Notifies on disabled events have no effect
+	bool      _enabled = true;  /// Stores if an event is enabled. Notifies on disabled events have no effect
 						 /// but it is possible to change the observers.
 	mutable TMutex _mutex;
 };
@@ -375,15 +373,13 @@ public:
 	using DelegateHandle = TDelegate *;
 
 	AbstractEvent():
-		_executeAsync(this, &AbstractEvent::executeAsyncImpl),
-		_enabled(true)
+		_executeAsync(this, &AbstractEvent::executeAsyncImpl)
 	{
 	}
 
 	explicit AbstractEvent(const TStrategy& strat):
 		_executeAsync(this, &AbstractEvent::executeAsyncImpl),
-		_strategy(strat),
-		_enabled(true)
+		_strategy(strat)
 	{
 	}
 
@@ -554,9 +550,9 @@ protected:
 	{
 		SharedPtr<TStrategy> ptrStrat;
 		const void* pSender;
-		bool        enabled;
+		bool        enabled = true;
 
-		explicit NotifyAsyncParams(const void* pSend):ptrStrat(), pSender(pSend), enabled(true)
+		explicit NotifyAsyncParams(const void* pSend): pSender(pSend)
 			/// Default constructor reduces the need for TArgs to have an empty constructor, only copy constructor is needed.
 		{
 		}
@@ -577,7 +573,7 @@ protected:
 	}
 
 	TStrategy _strategy; /// The strategy used to notify observers.
-	bool      _enabled;  /// Stores if an event is enabled. Notifies on disabled events have no effect
+	bool      _enabled = true;  /// Stores if an event is enabled. Notifies on disabled events have no effect
 						 /// but it is possible to change the observers.
 	mutable TMutex _mutex;
 };

@@ -40,23 +40,15 @@ namespace Poco::Net {
 
 
 Context::Params::Params(KeyDHGroup dhBits):
-	verificationMode(VERIFY_RELAXED),
-	verificationDepth(9),
-	loadDefaultCAs(false),
-	ocspStaplingVerification(false),
 	cipherList(DEFAULT_CIPHER_LIST),
-	dhGroup(dhBits),
-	securityLevel(SECURITY_LEVEL_DEFAULT)
+	dhGroup(dhBits)
 {
 }
 
 
 Context::Context(Usage usage, const Params& params):
 	_usage(usage),
-	_mode(params.verificationMode),
-	_pSSLContext(nullptr),
-	_extendedCertificateVerification(true),
-	_ocspStaplingResponseVerification(false)
+	_mode(params.verificationMode)
 {
 	init(params);
 }
@@ -72,10 +64,7 @@ Context::Context(
 	bool loadDefaultCAs,
 	const std::string& cipherList):
 	_usage(usage),
-	_mode(verificationMode),
-	_pSSLContext(nullptr),
-	_extendedCertificateVerification(true),
-	_ocspStaplingResponseVerification(false)
+	_mode(verificationMode)
 {
 	Params params;
 	params.privateKeyFile = privateKeyFile;
@@ -97,10 +86,7 @@ Context::Context(
 	bool loadDefaultCAs,
 	const std::string& cipherList):
 	_usage(usage),
-	_mode(verificationMode),
-	_pSSLContext(nullptr),
-	_extendedCertificateVerification(true),
-	_ocspStaplingResponseVerification(false)
+	_mode(verificationMode)
 {
 	Params params;
 	params.caLocation = caLocation;

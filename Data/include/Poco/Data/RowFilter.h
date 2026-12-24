@@ -70,7 +70,7 @@ public:
 
 	using enum LogicOperator;
 
-	typedef bool (*CompT)(const Poco::Dynamic::Var&, const Poco::Dynamic::Var&);
+	using CompT = bool (*)(const Poco::Dynamic::Var&, const Poco::Dynamic::Var&);
 	using Ptr = AutoPtr<RowFilter>;
 	using Comparisons = std::map<std::string, Comparison>;
 	using ComparisonEntry = Tuple<Poco::Dynamic::Var, Comparison, LogicOperator>;
@@ -84,6 +84,9 @@ public:
 
 	explicit RowFilter(Ptr pParent, LogicOperator op = OP_OR);
 		/// Creates child RowFilter and associates it with the parent filter.
+
+	RowFilter(const RowFilter&) = delete;
+	RowFilter& operator=(const RowFilter&) = delete;
 
 	~RowFilter() override;
 		/// Destroys the RowFilter.
@@ -148,10 +151,6 @@ public:
 		/// Returns true if name is known to this row filter.
 
 private:
-	RowFilter();
-	RowFilter(const RowFilter&);
-	RowFilter& operator=(const RowFilter&);
-
 	void init();
 
 	[[nodiscard]] static bool equal(const Poco::Dynamic::Var& p1, const Poco::Dynamic::Var& p2);
@@ -189,7 +188,7 @@ private:
 	mutable RecordSet* _pRecordSet;
 	Ptr                _pParent;
 	FilterMap          _filterMap;
-	bool               _not;
+	bool               _not = false;
 
 	friend class RecordSet;
 };

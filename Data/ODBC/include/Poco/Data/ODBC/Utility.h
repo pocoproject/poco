@@ -53,8 +53,8 @@ class ODBC_API Utility
 public:
 	inline static const std::string MS_SQL_SERVER_DBMS_NAME = "Microsoft SQL Server"s;
 
-	typedef std::map<std::string, std::string> DSNMap;
-	typedef DSNMap DriverMap;
+	using DSNMap = std::map<std::string, std::string>;
+	using DriverMap = DSNMap;
 
 	[[nodiscard]] static bool isError(SQLRETURN rc);
 		/// Returns true if return code is error
@@ -77,7 +77,7 @@ public:
 		}
 		else
 		{
-			typedef typename MapType::value_type MVT;
+			using MVT = typename MapType::value_type;
 			return m.insert(lb, MVT(k,v));
 		}
 	}

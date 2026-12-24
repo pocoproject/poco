@@ -161,10 +161,10 @@ public:
 private:
 	bool _secure;
 	Poco::SharedPtr<Poco::Net::HTTPServer> _pHTTPServer;
-	bool _logServiceExceptions;
-	bool _enableChunkedTransferEncoding;
-	bool _enableCompression;
-	bool _enableCORS;
+	bool _logServiceExceptions = false;
+	bool _enableChunkedTransferEncoding = false;
+	bool _enableCompression = true;
+	bool _enableCORS = false;
 	std::string _corsAllowedOrigin;
 	std::string _corsAllowedHeaders;
 };

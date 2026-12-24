@@ -27,7 +27,6 @@ namespace Poco::Zip {
 
 
 ZipArchiveInfo::ZipArchiveInfo(std::istream& in, bool assumeHeaderRead):
-	_rawInfo(),
 	_startPos(in.tellg()),
 	_comment()
 {
@@ -38,7 +37,6 @@ ZipArchiveInfo::ZipArchiveInfo(std::istream& in, bool assumeHeaderRead):
 
 
 ZipArchiveInfo::ZipArchiveInfo():
-	_rawInfo(),
 	_startPos(0),
 	_comment()
 {
@@ -47,9 +45,7 @@ ZipArchiveInfo::ZipArchiveInfo():
 }
 
 
-ZipArchiveInfo::~ZipArchiveInfo()
-{
-}
+ZipArchiveInfo::~ZipArchiveInfo() = default;
 
 
 void ZipArchiveInfo::parse(std::istream& inp, bool assumeHeaderRead)
@@ -105,7 +101,6 @@ void ZipArchiveInfo::setZipComment(const std::string& comment)
 
 
 ZipArchiveInfo64::ZipArchiveInfo64(std::istream& in, bool assumeHeaderRead):
-	_rawInfo(),
 	_startPos(in.tellg())
 {
 	if (assumeHeaderRead)
@@ -115,7 +110,6 @@ ZipArchiveInfo64::ZipArchiveInfo64(std::istream& in, bool assumeHeaderRead):
 
 
 ZipArchiveInfo64::ZipArchiveInfo64():
-	_rawInfo(),
 	_startPos(0)
 {
 	std::memset(_rawInfo, 0, FULL_HEADER_SIZE);
@@ -127,9 +121,7 @@ ZipArchiveInfo64::ZipArchiveInfo64():
 }
 
 
-ZipArchiveInfo64::~ZipArchiveInfo64()
-{
-}
+ZipArchiveInfo64::~ZipArchiveInfo64() = default;
 
 
 void ZipArchiveInfo64::parse(std::istream& inp, bool assumeHeaderRead)

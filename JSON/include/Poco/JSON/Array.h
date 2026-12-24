@@ -405,7 +405,7 @@ public:
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	const JSON::Array::Ptr& value() const
+	[[nodiscard]] const JSON::Array::Ptr& value() const
 	{
 		return _val;
 	}

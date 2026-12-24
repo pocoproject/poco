@@ -34,9 +34,7 @@ NTPEventArgs::NTPEventArgs(const SocketAddress& address):
 }
 
 
-NTPEventArgs::~NTPEventArgs()
-{
-}
+NTPEventArgs::~NTPEventArgs() = default;
 
 
 std::string NTPEventArgs::hostName() const

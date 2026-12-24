@@ -92,16 +92,8 @@ Context::Context(Usage usage,
 	_usage(usage),
 	_mode(verMode),
 	_options(options),
-	_disabledProtocols(0),
-	_protocolsBelowMinimum(0),
-	_extendedCertificateVerification(true),
 	_certInfoOrPath(certificateInfoOrPath),
 	_certStoreName(certStore),
-	_hMemCertStore(nullptr),
-	_hCollectionCertStore(nullptr),
-	_hRootCertStore(nullptr),
-	_hCertStore(nullptr),
-	_pCert(nullptr),
 	_securityFunctions(SSLManager::instance().securityFunctions())
 {
 	init();

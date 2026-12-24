@@ -136,7 +136,7 @@ class HTTPTimeServer: public Poco::Util::ServerApplication
 	/// To test the TimeServer you can use any web browser (http://localhost:9980/).
 {
 public:
-	HTTPTimeServer(): _helpRequested(false)
+	HTTPTimeServer()
 	{
 		Poco::DNSSD::initializeDNSSD();
 	}
@@ -237,7 +237,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 };
 
 

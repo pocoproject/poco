@@ -42,10 +42,7 @@ public:
 	[[nodiscard]] static std::string expandImpl(const std::string& path);
 	static void listRootsImpl(std::vector<std::string>& roots);
 
-	enum
-	{
-		MAX_PATH_LEN = 32767
-	};
+	static constexpr int MAX_PATH_LEN = 32767;
 };
 
 

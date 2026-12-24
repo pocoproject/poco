@@ -45,7 +45,10 @@ public:
 		/// Not supported: pass AutoPtr(p) for a new object, or
 		/// AutoPtr(p, true) for the implementation of an existing socket.
 
-	SocketImpl* acceptConnection(SocketAddress& clientAddr) override;
+	SecureStreamSocketImpl(const SecureStreamSocketImpl&) = delete;
+	SecureStreamSocketImpl& operator = (const SecureStreamSocketImpl&) = delete;
+
+	[[nodiscard]] SocketImpl* acceptConnection(SocketAddress& clientAddr) override;
 		/// Not supported by a SecureStreamSocket.
 		///
 		/// Throws a Poco::InvalidAccessException.
@@ -269,7 +272,7 @@ public:
 	void setBlocking(bool flag) override;
 	[[nodiscard]] bool getBlocking() const override;
 	void setRawOption(int level, int option, const void* value, poco_socklen_t length) override;
-	[[nodiscard]] void getRawOption(int level, int option, void* value, poco_socklen_t& length) override;
+	void getRawOption(int level, int option, void* value, poco_socklen_t& length) override;
 	
 protected:
 	void acceptSSL();
@@ -288,11 +291,8 @@ protected:
 	static void error(int code, const std::string& arg);
 
 private:
-	SecureStreamSocketImpl(const SecureStreamSocketImpl&);
-	SecureStreamSocketImpl& operator = (const SecureStreamSocketImpl&);
-
 	SecureSocketImpl _impl;
-	bool             _lazyHandshake;
+	bool             _lazyHandshake = false;
 
 	friend class SecureSocketImpl;
 	friend class SecureStreamSocket;

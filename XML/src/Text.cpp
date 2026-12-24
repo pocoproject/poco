@@ -35,9 +35,7 @@ Text::Text(Document* pOwnerDocument, const Text& text):
 }
 
 
-Text::~Text()
-{
-}
+Text::~Text() = default;
 
 
 Text* Text::splitText(unsigned long offset)

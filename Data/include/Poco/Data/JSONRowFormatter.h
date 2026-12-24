@@ -119,7 +119,7 @@ private:
 
 	NameVecPtr _pNames;
 	int        _mode;
-	bool       _firstTime;
+	bool       _firstTime = true;
 };
 
 

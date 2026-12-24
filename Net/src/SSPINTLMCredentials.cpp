@@ -31,14 +31,13 @@ namespace Poco::Net {
 
 struct NTLMContextImpl
 {
-	NTLMContextImpl():
-		maxTokenSize(0)
+	NTLMContextImpl()
 	{
 		SecInvalidateHandle(&credentials);
 		SecInvalidateHandle(&context);
 	}
 
-	std::size_t  maxTokenSize;
+	std::size_t  maxTokenSize = 0;
 	CredHandle   credentials;
 	CtxtHandle   context;
 	std::wstring spn;
@@ -49,8 +48,7 @@ class SSPINTLMProvider
 {
 public:
 	SSPINTLMProvider():
-		_securityLib("security.dll"),
-		_pSecFunTable(nullptr)
+		_securityLib("security.dll")
 	{
 		InitSecurityInterfaceW pInitSecurityInterface = reinterpret_cast<InitSecurityInterfaceW>(_securityLib.getSymbol("InitSecurityInterfaceW"));
 		if (pInitSecurityInterface)
@@ -60,9 +58,7 @@ public:
 		if (!_pSecFunTable) throw Poco::SystemException("Failed to initialize SSPI");
 	}
 
-	~SSPINTLMProvider()
-	{
-	}
+	~SSPINTLMProvider() = default;
 
 	bool available()
 	{
@@ -77,7 +73,7 @@ public:
 		else return false;
 	}
 
-	Poco::SharedPtr<NTLMContext> createNTLMContext(const std::string& host, const std::string& service)
+	[[nodiscard]] Poco::SharedPtr<NTLMContext> createNTLMContext(const std::string& host, const std::string& service)
 	{
 		PSecPkgInfoW pSecPkgInfo;
 		::SEC_WCHAR package[] = L"NTLM";
@@ -219,10 +215,10 @@ public:
 	static SSPINTLMProvider& instance();
 
 private:
-	typedef PSecurityFunctionTableW(APIENTRY *InitSecurityInterfaceW)(VOID);
+	using InitSecurityInterfaceW = PSecurityFunctionTableW (APIENTRY *)(VOID);
 
 	Poco::SharedLibrary _securityLib;
-	PSecurityFunctionTableW _pSecFunTable;
+	PSecurityFunctionTableW _pSecFunTable = nullptr;
 };
 
 

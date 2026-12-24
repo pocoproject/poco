@@ -40,8 +40,6 @@ protected:
 	~ChildNodesList() override;
 
 private:
-	ChildNodesList();
-
 	const Node* _pParent;
 
 	friend class AbstractNode;

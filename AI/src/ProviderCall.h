@@ -172,7 +172,7 @@ private:
 	Poco::Net::HTTPResponse _response;
 	Poco::FastMutex _abortMutex;
 	Poco::AutoPtr<Poco::Net::SocketImpl> _pSocket;
-	bool _aborted;
+	bool _aborted = false;
 	std::unique_ptr<Cancellation::Request> _pAbort;
 	std::optional<Poco::Clock> _deadline;
 	std::unique_ptr<Poco::AI::MCP::HTTP::Impl::Watchdog> _pWatchdog;

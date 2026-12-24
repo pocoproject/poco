@@ -39,11 +39,8 @@ class HMACEngine: public DigestEngine
 	/// a HMAC for a stream.
 {
 public:
-	enum
-	{
-		BLOCK_SIZE  = Engine::BLOCK_SIZE,
-		DIGEST_SIZE = Engine::DIGEST_SIZE
-	};
+	static constexpr int BLOCK_SIZE  = Engine::BLOCK_SIZE;
+	static constexpr int DIGEST_SIZE = Engine::DIGEST_SIZE;
 
 	explicit HMACEngine(const std::string& passphrase)
 	{

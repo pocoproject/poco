@@ -144,7 +144,7 @@ public:
 		/// Assigns a Julian day in the time zone denoted by the
 		/// time zone differential in tzd.
 
-	void swap(LocalDateTime& dateTime);
+	void swap(LocalDateTime& dateTime) noexcept;
 		/// Swaps the LocalDateTime with another one.
 
 	[[nodiscard]] int year() const;

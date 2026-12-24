@@ -55,22 +55,13 @@ RSAKey::RSAKey(std::istream* pPublicKeyStream, std::istream* pPrivateKeyStream, 
 }
 
 
-RSAKey::RSAKey(const RSAKey& other) noexcept:
-	KeyPair(other)
-{
-}
+RSAKey::RSAKey(const RSAKey& other) noexcept = default;
 
 
-RSAKey::~RSAKey()
-{
-}
+RSAKey::~RSAKey() = default;
 
 
-RSAKey& RSAKey::operator = (const RSAKey& other) noexcept
-{
-	KeyPair::operator = (other);
-	return *this;
-}
+RSAKey& RSAKey::operator = (const RSAKey& other) noexcept = default;
 
 
 RSAKeyImpl::ByteVec RSAKey::modulus() const

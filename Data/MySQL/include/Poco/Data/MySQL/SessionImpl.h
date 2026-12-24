@@ -211,12 +211,12 @@ private:
 
 	std::string           _connector;
 	mutable SessionHandle _handle;
-	bool                  _reset;
-	bool                  _connected;
-	bool                  _inTransaction;
-	bool                  _failIfInnoReadOnly;
-	std::size_t           _timeout;
-	mutable int           _lastError;
+	bool                  _reset = false;
+	bool                  _connected = false;
+	bool                  _inTransaction = false;
+	bool                  _failIfInnoReadOnly = false;
+	std::size_t           _timeout = CONNECTION_TIMEOUT_DEFAULT;
+	mutable int           _lastError = 0;
 	Poco::FastMutex       _mutex;
 };
 

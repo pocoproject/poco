@@ -34,7 +34,7 @@ class MySQL_API Binder: public Poco::Data::AbstractBinder
 public:
 	using AbstractBinder::bind;
 
-	typedef SharedPtr<Binder> Ptr;
+	using Ptr = SharedPtr<Binder>;
 
 	Binder();
 		/// Creates the Binder.

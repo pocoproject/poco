@@ -23,9 +23,7 @@ namespace Poco {
 
 Timer::Timer(long startInterval, long periodicInterval):
 	_startInterval(startInterval),
-	_periodicInterval(periodicInterval),
-	_skipped(0),
-	_pCallback(nullptr)
+	_periodicInterval(periodicInterval)
 {
 	poco_assert (startInterval >= 0 && periodicInterval >= 0);
 }
@@ -223,25 +221,16 @@ long Timer::skipped() const
 }
 
 
-AbstractTimerCallback::AbstractTimerCallback()
-{
-}
+AbstractTimerCallback::AbstractTimerCallback() = default;
 
 
-AbstractTimerCallback::AbstractTimerCallback(const AbstractTimerCallback& callback)
-{
-}
+AbstractTimerCallback::AbstractTimerCallback(const AbstractTimerCallback& callback) = default;
 
 
-AbstractTimerCallback::~AbstractTimerCallback()
-{
-}
+AbstractTimerCallback::~AbstractTimerCallback() = default;
 
 
-AbstractTimerCallback& AbstractTimerCallback::operator = (const AbstractTimerCallback& callback)
-{
-	return *this;
-}
+AbstractTimerCallback& AbstractTimerCallback::operator = (const AbstractTimerCallback& callback) = default;
 
 
 } // namespace Poco

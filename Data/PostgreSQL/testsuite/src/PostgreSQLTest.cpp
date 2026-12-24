@@ -1328,7 +1328,7 @@ void PostgreSQLTest::testTupleWithNullable()
 
 	recreateNullableStringTable();
 
-	typedef Poco::Tuple<Int32, Nullable<std::string>, Nullable<Int32> > Info;
+	using Info = Poco::Tuple<Int32, Nullable<std::string>, Nullable<Int32> >;
 
 	Info info(0, std::string("Address"), 10);
 	*_pSession << "INSERT INTO NullableStringTest VALUES($1, $2, $3)", use(info), now;

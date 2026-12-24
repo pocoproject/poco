@@ -37,9 +37,7 @@ Tokenizer::Tokenizer(std::istream& istr):
 }
 
 
-Tokenizer::~Tokenizer()
-{
-}
+Tokenizer::~Tokenizer() = default;
 
 
 } // namespace Poco::CppParser

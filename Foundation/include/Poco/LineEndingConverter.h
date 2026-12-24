@@ -85,7 +85,7 @@ private:
 	std::ostream*               _pOstr;
 	std::string                 _newLine;
 	std::string::const_iterator _it;
-	char                        _lastChar;
+	char                        _lastChar = 0;
 };
 
 

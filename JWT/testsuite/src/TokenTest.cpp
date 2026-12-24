@@ -25,9 +25,7 @@ TokenTest::TokenTest(const std::string& name):
 }
 
 
-TokenTest::~TokenTest()
-{
-}
+TokenTest::~TokenTest() = default;
 
 
 void TokenTest::setUp()

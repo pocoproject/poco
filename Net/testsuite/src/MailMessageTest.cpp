@@ -95,9 +95,7 @@ MailMessageTest::MailMessageTest(const std::string& name): CppUnit::TestCase(nam
 }
 
 
-MailMessageTest::~MailMessageTest()
-{
-}
+MailMessageTest::~MailMessageTest() = default;
 
 
 void MailMessageTest::testWriteQP()

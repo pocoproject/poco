@@ -62,10 +62,7 @@ class PBKDF2Engine: public DigestEngine
 	///     DigestEngine::Digest d = pbkdf2.digest();
 {
 public:
-	enum
-	{
-		PRF_DIGEST_SIZE = PRF::DIGEST_SIZE
-	};
+	static constexpr int PRF_DIGEST_SIZE = PRF::DIGEST_SIZE;
 
 	explicit PBKDF2Engine(const std::string& salt, unsigned c = 4096, Poco::UInt32 dkLen = PRF_DIGEST_SIZE):
 		_s(salt),

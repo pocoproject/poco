@@ -29,9 +29,7 @@ UTF8StringTest::UTF8StringTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-UTF8StringTest::~UTF8StringTest()
-{
-}
+UTF8StringTest::~UTF8StringTest() = default;
 
 
 void UTF8StringTest::testCompare()

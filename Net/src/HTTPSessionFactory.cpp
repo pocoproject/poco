@@ -25,9 +25,7 @@ using Poco::ExistsException;
 namespace Poco::Net {
 
 
-HTTPSessionFactory::HTTPSessionFactory()
-{
-}
+HTTPSessionFactory::HTTPSessionFactory() = default;
 
 
 HTTPSessionFactory::HTTPSessionFactory(const std::string& proxyHost, Poco::UInt16 proxyPort)
@@ -142,7 +140,7 @@ HTTPSessionFactory& HTTPSessionFactory::defaultFactory()
 }
 
 
-HTTPSessionFactory::InstantiatorInfo::InstantiatorInfo(HTTPSessionInstantiator* pInst): pIn(pInst), cnt(1)
+HTTPSessionFactory::InstantiatorInfo::InstantiatorInfo(HTTPSessionInstantiator* pInst): pIn(pInst)
 {
 	poco_check_ptr (pIn);
 }

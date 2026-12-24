@@ -169,9 +169,7 @@ UDPServerTest::UDPServerTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-UDPServerTest::~UDPServerTest()
-{
-}
+UDPServerTest::~UDPServerTest() = default;
 
 
 void UDPServerTest::testServer()

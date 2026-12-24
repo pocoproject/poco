@@ -273,11 +273,11 @@ private:
 	Deserializer _deserializer;
 	std::string _endPoint;
 	Poco::URI _endPointURI;
-	bool _keepAlive;
-	bool _chunkedTransferEncoding;
-	bool _compression;
-	bool _mtom;
-	AuthMode _authMode;
+	bool _keepAlive = false;
+	bool _chunkedTransferEncoding = true;
+	bool _compression = false;
+	bool _mtom = false;
+	AuthMode _authMode = AUTH_NONE;
 	std::string _userAgent;
 	std::map<std::string, std::string> _customHeaders;
 	Poco::SharedPtr<std::stringstream> _pStream;

@@ -133,7 +133,7 @@ public:
 		/// is waited for.
 		/// Must not be called from a request handler.
 
-	int port() const { return _tcpReactorServer.port(); }
+	[[nodiscard]] int port() const { return _tcpReactorServer.port(); }
 
 	[[nodiscard]] int queuedRequests() const;
 		/// Returns the number of requests that wait for a handler thread, see

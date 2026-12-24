@@ -161,8 +161,7 @@ inline bool Time::operator > (const Time& time) const
 //
 
 
-namespace Poco {
-namespace Dynamic {
+namespace Poco::Dynamic {
 
 
 template <>
@@ -199,12 +198,12 @@ public:
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	bool isTime() const override
+	[[nodiscard]] bool isTime() const override
 	{
 		return true;
 	}
 
-	const Poco::Data::Time& value() const
+	[[nodiscard]] const Poco::Data::Time& value() const
 	{
 		return _val;
 	}
@@ -220,7 +219,7 @@ private:
 };
 
 
-} } // namespace Poco::Dynamic
+} // namespace Poco::Dynamic
 
 
 #endif // Data_Time_INCLUDED

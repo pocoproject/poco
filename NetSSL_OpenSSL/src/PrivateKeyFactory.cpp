@@ -19,14 +19,10 @@
 namespace Poco::Net {
 
 
-PrivateKeyFactory::PrivateKeyFactory()
-{
-}
+PrivateKeyFactory::PrivateKeyFactory() = default;
 
 
-PrivateKeyFactory::~PrivateKeyFactory()
-{
-}
+PrivateKeyFactory::~PrivateKeyFactory() = default;
 
 
 PrivateKeyFactoryRegistrar::PrivateKeyFactoryRegistrar(const std::string& name, PrivateKeyFactory* pFactory)
@@ -35,9 +31,7 @@ PrivateKeyFactoryRegistrar::PrivateKeyFactoryRegistrar(const std::string& name, 
 }
 
 
-PrivateKeyFactoryRegistrar::~PrivateKeyFactoryRegistrar()
-{
-}
+PrivateKeyFactoryRegistrar::~PrivateKeyFactoryRegistrar() = default;
 
 
 } // namespace Poco::Net

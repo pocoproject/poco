@@ -159,8 +159,7 @@ namespace
 
 ProviderCall::ProviderCall(const LLMProvider::SessionFactory& sessionFactory, const Poco::URI& uri, const std::string& method, std::chrono::milliseconds timeout, const Poco::Net::NameValueCollection& headers):
 	_pSession(Poco::AI::MCP::HTTP::Impl::newSession(sessionFactory, uri)),
-	_request(method, uri.getPathAndQuery().empty() ? std::string("/") : uri.getPathAndQuery(), Poco::Net::HTTPMessage::HTTP_1_1),
-	_aborted(false)
+	_request(method, uri.getPathAndQuery().empty() ? std::string("/") : uri.getPathAndQuery(), Poco::Net::HTTPMessage::HTTP_1_1)
 {
 	if (timeout > std::chrono::milliseconds::zero())
 	{

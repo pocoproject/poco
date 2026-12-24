@@ -23,10 +23,10 @@ using CppUnit::waitForCondition;
 
 
 // Cache item expiration time in milliseconds
-#define EXPIRE_TIME 500
+constexpr int EXPIRE_TIME = 500;
 
 // Maximum time to wait for a condition (must be > EXPIRE_TIME)
-#define MAX_WAIT_TIME 5000
+constexpr int MAX_WAIT_TIME = 5000;
 
 
 ExpireCacheTest::ExpireCacheTest(const std::string& name): CppUnit::TestCase(name)
@@ -34,9 +34,7 @@ ExpireCacheTest::ExpireCacheTest(const std::string& name): CppUnit::TestCase(nam
 }
 
 
-ExpireCacheTest::~ExpireCacheTest()
-{
-}
+ExpireCacheTest::~ExpireCacheTest() = default;
 
 
 void ExpireCacheTest::testClear()

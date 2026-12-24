@@ -33,9 +33,7 @@ NamedMutex::NamedMutex(const std::string& name):
 }
 
 
-NamedMutex::~NamedMutex()
-{
-}
+NamedMutex::~NamedMutex() = default;
 
 
 } // namespace Poco

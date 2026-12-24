@@ -42,12 +42,7 @@ const std::string ODBCStatementImpl::INVALID_CURSOR_STATE = "24000";
 ODBCStatementImpl::ODBCStatementImpl(SessionImpl& rSession):
 	Poco::Data::StatementImpl(rSession),
 	_rConnection(rSession.dbc()),
-	_stmt(rSession.dbc()),
-	_stepCalled(false),
-	_nextResponse(0),
-	_prepared(false),
-	_affectedRowCount(0),
-	_canCompile(true)
+	_stmt(rSession.dbc())
 {
 	int queryTimeout = rSession.queryTimeout();
 	int rc = 0;

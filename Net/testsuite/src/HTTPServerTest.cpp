@@ -692,9 +692,7 @@ HTTPServerTest::HTTPServerTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-HTTPServerTest::~HTTPServerTest()
-{
-}
+HTTPServerTest::~HTTPServerTest() = default;
 
 
 void HTTPServerTest::testIdentityRequest()

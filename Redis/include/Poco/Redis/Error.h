@@ -68,7 +68,7 @@ inline void Error::setMessage(const std::string& message)
 template <>
 struct RedisTypeTraits<Error>
 {
-	enum { TypeId = RedisType::REDIS_ERROR };
+	static constexpr int TypeId = RedisType::REDIS_ERROR;
 
 	static constexpr char marker = '-';
 

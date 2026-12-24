@@ -55,6 +55,9 @@ public:
 	explicit Task(const std::string& name);
 		/// Creates the Task.
 
+	Task(const Task&) = delete;
+	Task& operator = (const Task&) = delete;
+
 	[[nodiscard]] const std::string& name() const;
 		/// Returns the task's name.
 
@@ -150,10 +153,6 @@ protected:
 		/// Destroys the Task.
 
 private:
-	Task();
-	Task(const Task&);
-	Task& operator = (const Task&);
-
 	std::string               _name;
 	std::atomic<TaskManager*> _pOwner;
 	std::atomic<float>        _progress;

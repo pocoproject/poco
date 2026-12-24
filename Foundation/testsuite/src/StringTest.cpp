@@ -93,9 +93,7 @@ StringTest::StringTest(const std::string& rName): CppUnit::TestCase(rName)
 }
 
 
-StringTest::~StringTest()
-{
-}
+StringTest::~StringTest() = default;
 
 
 void StringTest::testTrimLeft()
@@ -350,7 +348,7 @@ void StringTest::testIcompare()
 
 void StringTest::testCILessThan()
 {
-	typedef std::map<std::string, int, CILess> CIMapType;
+	using CIMapType = std::map<std::string, int, CILess>;
 	CIMapType ciMap;
 
 	ciMap["z"] = 1;
@@ -365,7 +363,7 @@ void StringTest::testCILessThan()
 	assertTrue (it->first == "z");
 	assertTrue (it->second == 4);
 
-	typedef std::set<std::string, CILess> CISetType;
+	using CISetType = std::set<std::string, CILess>;
 
 	CISetType ciSet;
 	ciSet.insert("z");

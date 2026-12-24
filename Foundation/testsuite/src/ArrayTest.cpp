@@ -21,9 +21,7 @@ ArrayTest::ArrayTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ArrayTest::~ArrayTest()
-{
-}
+ArrayTest::~ArrayTest() = default;
 
 struct Element
 {
@@ -34,7 +32,7 @@ void ArrayTest::testConstruction()
 {
 
 	// fundamental type
-	typedef Poco::Array<float,6> FloatArray;
+	using FloatArray = Poco::Array<float,6>;
 	FloatArray a = { { 42.f } };
 
 	for (unsigned i=1; i<a.size(); ++i) {
@@ -47,15 +45,15 @@ void ArrayTest::testConstruction()
 	c = a;
 	assertTrue (a==b && a==c);
 
-	typedef Poco::Array<double,6> DArray;
-	typedef Poco::Array<int,6> IArray;
+	using DArray = Poco::Array<double,6>;
+	using IArray = Poco::Array<int,6>;
 	IArray ia = {{1, 2, 3, 4, 5, 6 }};
 	DArray da;
 	da = ia;
 	da.assign(42);
 
 	// user-defined type
-	typedef Poco::Array<Element,10> ElementArray;
+	using ElementArray = Poco::Array<Element,10>;
 	ElementArray g;
 
 	for (std::size_t i=0; i<g.size(); ++i)
@@ -73,7 +71,7 @@ void ArrayTest::testConstruction()
 void ArrayTest::testOperations()
 {
 	const int SIZE = 6;
-	typedef Poco::Array<int,SIZE> Array;
+	using Array = Poco::Array<int,SIZE>;
 	Array a = { { 1 } };
 
 	// use some common STL container operations
@@ -108,12 +106,12 @@ void ArrayTest::testOperations()
 void ArrayTest::testContainer()
 {
 	const int SIZE = 2;
-	typedef Poco::Array<int,SIZE> Array;
+	using Array = Poco::Array<int,SIZE>;
 	Array a = {{1, 2}};
 	assertTrue (a[0] == 1);
 	assertTrue (a[1] == 2);
 
-	typedef std::vector<Array> ArrayVec;
+	using ArrayVec = std::vector<Array>;
 	ArrayVec container;
 	container.push_back(a);
 	container.push_back(a);
@@ -150,7 +148,7 @@ void ArrayTest::testAlgorithm()
 {
 	// create and initialize array
 	const int SIZE = 10;
-	typedef Poco::Array<int,SIZE> IArray;
+	using IArray = Poco::Array<int,SIZE>;
 	IArray a = { { 1, 2, 3, 4, 5 } };
 	IArray b(a);
 
@@ -191,8 +189,8 @@ void ArrayTest::testAlgorithm()
 void ArrayTest::testMultiLevelArray()
 {
 	const int SIZE = 2;
-	typedef Poco::Array<int,SIZE> IArray;
-	typedef Poco::Array<IArray,SIZE> MultiArray;
+	using IArray = Poco::Array<int,SIZE>;
+	using MultiArray = Poco::Array<IArray,SIZE>;
 
 	MultiArray a;
 	a[0][0] = 1;

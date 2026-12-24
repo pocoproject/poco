@@ -37,9 +37,7 @@ using Poco::NumberFormatter;
 class File2PageApp: public Application
 {
 public:
-	File2PageApp(): _helpRequested(false)
-	{
-	}
+	File2PageApp() = default;
 
 protected:
 	void initialize(Application& self) override
@@ -281,7 +279,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 	std::string _contentType;
 	std::string _contentLang;
 	std::string _clazz;

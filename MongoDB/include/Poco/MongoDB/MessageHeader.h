@@ -87,9 +87,9 @@ private:
 	void setMessageLength(Int32 length);
 		/// Sets the message length.
 
-	Int32 _messageLength;
-	Int32 _requestID;
-	Int32 _responseTo;
+	Int32 _messageLength = 0;
+	Int32 _requestID = 0;
+	Int32 _responseTo = 0;
 	OpCode _opCode;
 
 	friend class Message;

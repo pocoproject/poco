@@ -65,16 +65,12 @@ public:
 	  _uri(uri),
 	  _verbose(verbose),
 	  _cookies(cookies),
-	  _repetitions(repetitions),
-	  _usec(0),
-	  _success(0)
+	  _repetitions(repetitions)
 	{
 		_gRepetitions += _repetitions;
 	}
 
-	~HTTPClient() override
-	{
-	}
+	~HTTPClient() override = default;
 
 	void run() override
 	{
@@ -145,14 +141,12 @@ public:
 	static int totalSuccessCount();
 
 private:
-	HTTPClient();
-
 	URI _uri;
 	bool _verbose;
 	bool _cookies;
 	int _repetitions;
-	Poco::UInt64 _usec;
-	int _success;
+	Poco::UInt64 _usec = 0;
+	int _success = 0;
 	static int _gRepetitions;
 	static Poco::UInt64 _gUsec;
 	static int _gSuccess;
@@ -201,14 +195,7 @@ class HTTPLoadTest: public Application
 	/// more information.
 {
 public:
-	HTTPLoadTest():
-		_helpRequested(false),
-		_verbose(false),
-		_cookies(false),
-		_repetitions(1),
-		_threads(1)
-	{
-	}
+	HTTPLoadTest() = default;
 
 protected:
 	void initialize(Application& self) override
@@ -347,12 +334,12 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
-	bool _verbose;
-	bool _cookies;
+	bool _helpRequested = false;
+	bool _verbose = false;
+	bool _cookies = false;
 	std::string _uri;
-	int _repetitions;
-	int _threads;
+	int _repetitions = 1;
+	int _threads = 1;
 };
 
 

@@ -73,7 +73,7 @@ private:
 		cacheLocaltimeStat();
 	}
 
-	bool tzChanged() const
+	[[nodiscard]] bool tzChanged() const
 	{
 		const char* tz = std::getenv("TZ");
 		std::string currentTZ = tz ? tz : "";
@@ -96,7 +96,7 @@ private:
 		}
 	}
 
-	bool localtimeStatChanged() const
+	[[nodiscard]] bool localtimeStatChanged() const
 	{
 		struct stat st{};
 		if (::stat("/etc/localtime", &st) == 0)

@@ -80,9 +80,7 @@ WebSocket::WebSocket(const WebSocket& socket) noexcept = default;
 WebSocket::WebSocket(WebSocket&& socket) noexcept = default;
 
 
-WebSocket::~WebSocket()
-{
-}
+WebSocket::~WebSocket() = default;
 
 
 WebSocket& WebSocket::operator = (const Socket& socket)

@@ -24,9 +24,7 @@ ULIDGeneratorTest::ULIDGeneratorTest(const std::string& name): CppUnit::TestCase
 }
 
 
-ULIDGeneratorTest::~ULIDGeneratorTest()
-{
-}
+ULIDGeneratorTest::~ULIDGeneratorTest() = default;
 
 
 void ULIDGeneratorTest::testCreate()

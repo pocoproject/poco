@@ -22,7 +22,7 @@
 namespace Poco::Data::ODBC {
 
 
-EnvironmentHandle::EnvironmentHandle(): _henv(POCO_ODBC_NULL_HENV)
+EnvironmentHandle::EnvironmentHandle()
 {
 	SQLRETURN rc = SQLAllocHandle(SQL_HANDLE_ENV, POCO_ODBC_NULL_HANDLE, &_henv);
 	if (Utility::isError(rc))

@@ -32,7 +32,7 @@ public:
 	{
 	}
 	
-	Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest& request) override
+	[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest& request) override
 	{
 		if (request.getMethod() == Poco::Net::HTTPRequest::HTTP_POST)
 			return new SOAPRequestHandler(_listener);
@@ -48,22 +48,14 @@ private:
 
 Listener::Listener(const std::string& endPoint, Protocol proto):
 	Poco::RemotingNG::Listener(endPoint),
-	_secure(proto == PROTO_HTTPS),
-	_enableChunkedTransferEncoding(true),
-	_enableCompression(true),
-	_enableMTOM(false),
-	_enableWSSE(false)
+	_secure(proto == PROTO_HTTPS)
 {
 }
 
 
 Listener::Listener(const std::string& endPoint, const std::string& wsdlPath, Poco::Net::HTTPServerParams::Ptr pParams):
 	Poco::RemotingNG::Listener(endPoint),
-	_secure(false),
-	_enableChunkedTransferEncoding(true),
-	_enableCompression(true),
-	_enableMTOM(false),
-	_enableWSSE(false)
+	_secure(false)
 {
 	Poco::Net::SocketAddress addr(endPoint);
 	Poco::Net::ServerSocket socket(addr);
@@ -73,11 +65,7 @@ Listener::Listener(const std::string& endPoint, const std::string& wsdlPath, Poc
 
 Listener::Listener(const std::string& endPoint, const std::string& wsdlPath, const Poco::Net::ServerSocket& socket, Poco::Net::HTTPServerParams::Ptr pParams):
 	Poco::RemotingNG::Listener(endPoint),
-	_secure(socket.secure()),
-	_enableChunkedTransferEncoding(true),
-	_enableCompression(true),
-	_enableMTOM(false),
-	_enableWSSE(false)
+	_secure(socket.secure())
 {
 	_pHTTPServer = new Poco::Net::HTTPServer(new SOAPRequestHandlerFactory(*this, wsdlPath), socket, pParams);
 }

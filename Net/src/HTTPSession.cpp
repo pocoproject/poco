@@ -26,39 +26,30 @@ namespace Poco::Net {
 
 
 HTTPSession::HTTPSession():
-	_pCurrent(nullptr),
-	_pEnd(nullptr),
 	_keepAlive(false),
 	_connectionTimeout(HTTP_DEFAULT_CONNECTION_TIMEOUT),
 	_receiveTimeout(HTTP_DEFAULT_TIMEOUT),
-	_sendTimeout(HTTP_DEFAULT_TIMEOUT),
-	_pException(nullptr)
+	_sendTimeout(HTTP_DEFAULT_TIMEOUT)
 {
 }
 
 
 HTTPSession::HTTPSession(const StreamSocket& socket):
 	_socket(socket),
-	_pCurrent(nullptr),
-	_pEnd(nullptr),
 	_keepAlive(false),
 	_connectionTimeout(HTTP_DEFAULT_CONNECTION_TIMEOUT),
 	_receiveTimeout(HTTP_DEFAULT_TIMEOUT),
-	_sendTimeout(HTTP_DEFAULT_TIMEOUT),
-	_pException(nullptr)
+	_sendTimeout(HTTP_DEFAULT_TIMEOUT)
 {
 }
 
 
 HTTPSession::HTTPSession(const StreamSocket& socket, bool keepAlive):
 	_socket(socket),
-	_pCurrent(nullptr),
-	_pEnd(nullptr),
 	_keepAlive(keepAlive),
 	_connectionTimeout(HTTP_DEFAULT_CONNECTION_TIMEOUT),
 	_receiveTimeout(HTTP_DEFAULT_TIMEOUT),
-	_sendTimeout(HTTP_DEFAULT_TIMEOUT),
-	_pException(nullptr)
+	_sendTimeout(HTTP_DEFAULT_TIMEOUT)
 {
 }
 

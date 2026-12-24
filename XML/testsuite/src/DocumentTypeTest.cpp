@@ -34,9 +34,7 @@ DocumentTypeTest::DocumentTypeTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-DocumentTypeTest::~DocumentTypeTest()
-{
-}
+DocumentTypeTest::~DocumentTypeTest() = default;
 
 
 void DocumentTypeTest::testDocumentType()

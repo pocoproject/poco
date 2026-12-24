@@ -78,7 +78,7 @@ public:
 		/// otherwise.
 
 private:
-	bool _keep;
+	bool _keep = false;
 };
 
 

@@ -28,7 +28,6 @@ namespace Poco::CppParser {
 
 Function::Function(const std::string& decl, NameSpace* pNameSpace):
 	Decl(decl, pNameSpace),
-	_flags(0),
 	_retParam()
 {
 	if (hasAttr(decl, "static"))

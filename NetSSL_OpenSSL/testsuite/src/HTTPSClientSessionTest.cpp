@@ -66,9 +66,7 @@ class TestRequestHandler: public HTTPRequestHandler
 	/// Return a HTML document with the current date and time.
 {
 public:
-	TestRequestHandler()
-	{
-	}
+	TestRequestHandler() = default;
 
 	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 	{
@@ -84,9 +82,7 @@ public:
 class TestRequestHandlerFactory: public HTTPRequestHandlerFactory
 {
 public:
-	TestRequestHandlerFactory()
-	{
-	}
+	TestRequestHandlerFactory() = default;
 
 	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 	{
@@ -435,9 +431,7 @@ HTTPSClientSessionTest::HTTPSClientSessionTest(const std::string& name): CppUnit
 }
 
 
-HTTPSClientSessionTest::~HTTPSClientSessionTest()
-{
-}
+HTTPSClientSessionTest::~HTTPSClientSessionTest() = default;
 
 
 void HTTPSClientSessionTest::testFromSocket()

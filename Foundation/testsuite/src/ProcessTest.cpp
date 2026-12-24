@@ -51,9 +51,7 @@ ProcessTest::ProcessTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ProcessTest::~ProcessTest()
-{
-}
+ProcessTest::~ProcessTest() = default;
 
 
 void ProcessTest::testEscapeArgs()

@@ -79,7 +79,7 @@ private:
 	std::istream* _pIstr;
 	std::ostream* _pOstr;
 	std::string   _buffer;
-	State         _state;
+	State         _state = ST_CR_LF;
 };
 
 

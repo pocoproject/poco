@@ -62,14 +62,8 @@ const std::string DocWriter::DATABASE_NAME("docs.db");
 DocWriter::DocWriter(const NameSpace::SymbolTable& symbols, const std::string& path, bool prettifyCode, bool noFrames, bool searchIndex):
 	_prettifyCode(prettifyCode),
 	_noFrames(noFrames),
-	_htmlMode(false),
-	_literalMode(false),
 	_symbols(symbols),
 	_path(path),
-	_pNameSpace(nullptr),
-	_pendingLine(false),
-	_indent(0),
-	_titleId(0),
 	_searchIndex(searchIndex)
 {
 	_pLogger = &Poco::Logger::get("DocWriter");
@@ -84,9 +78,7 @@ DocWriter::DocWriter(const NameSpace::SymbolTable& symbols, const std::string& p
 }
 
 
-DocWriter::~DocWriter()
-{
-}
+DocWriter::~DocWriter() = default;
 
 
 void DocWriter::initDatabase()

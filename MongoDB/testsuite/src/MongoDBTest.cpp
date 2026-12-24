@@ -78,9 +78,7 @@ MongoDBTest::MongoDBTest(const std::string& name):
 }
 
 
-MongoDBTest::~MongoDBTest()
-{
-}
+MongoDBTest::~MongoDBTest() = default;
 
 
 void MongoDBTest::setUp()

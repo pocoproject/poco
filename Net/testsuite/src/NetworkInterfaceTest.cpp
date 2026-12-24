@@ -32,9 +32,7 @@ NetworkInterfaceTest::NetworkInterfaceTest(const std::string& name): CppUnit::Te
 }
 
 
-NetworkInterfaceTest::~NetworkInterfaceTest()
-{
-}
+NetworkInterfaceTest::~NetworkInterfaceTest() = default;
 
 
 void NetworkInterfaceTest::testMap()
@@ -56,7 +54,7 @@ void NetworkInterfaceTest::testMap()
 			if (!mac.empty() && (it->second.type() != NetworkInterface::NI_TYPE_SOFTWARE_LOOPBACK))
 				std::cout << "MAC Address: (" << static_cast<int>(it->second.type()) << ") " << mac << std::endl;
 
-			typedef NetworkInterface::AddressList List;
+			using List = NetworkInterface::AddressList;
 			const List& ipList = it->second.addressList();
 			List::const_iterator ipIt = ipList.begin();
 			List::const_iterator ipEnd = ipList.end();
@@ -103,7 +101,7 @@ void NetworkInterfaceTest::testList()
 			if (!mac.empty() && (it->type() != NetworkInterface::NI_TYPE_SOFTWARE_LOOPBACK))
 				std::cout << "MAC Address: (" << static_cast<int>(it->type()) << ") " << mac << std::endl;
 
-			typedef NetworkInterface::AddressList AddrList;
+			using AddrList = NetworkInterface::AddressList;
 			const AddrList& ipList = it->addressList();
 			AddrList::const_iterator ipIt = ipList.begin();
 			AddrList::const_iterator ipEnd = ipList.end();
@@ -276,7 +274,7 @@ void NetworkInterfaceTest::testListMapConformance()
 		{
 			NetworkInterface::MACAddress mac(mapIt->second.macAddress());
 
-			typedef NetworkInterface::AddressList List;
+			using List = NetworkInterface::AddressList;
 			const List& ipList = mapIt->second.addressList();
 			if (ipList.size() > 0)
 			{

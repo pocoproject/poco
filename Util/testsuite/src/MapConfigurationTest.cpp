@@ -80,9 +80,7 @@ MapConfigurationTest::MapConfigurationTest(const std::string& name): AbstractCon
 }
 
 
-MapConfigurationTest::~MapConfigurationTest()
-{
-}
+MapConfigurationTest::~MapConfigurationTest() = default;
 
 
 void MapConfigurationTest::testClear()

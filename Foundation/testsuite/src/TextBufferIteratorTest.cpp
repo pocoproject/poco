@@ -44,9 +44,7 @@ TextBufferIteratorTest::TextBufferIteratorTest(const std::string& name): CppUnit
 }
 
 
-TextBufferIteratorTest::~TextBufferIteratorTest()
-{
-}
+TextBufferIteratorTest::~TextBufferIteratorTest() = default;
 
 
 void TextBufferIteratorTest::testEmptyLatin1()

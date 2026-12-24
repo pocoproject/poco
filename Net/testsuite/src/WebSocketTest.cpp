@@ -345,9 +345,7 @@ WebSocketTest::WebSocketTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-WebSocketTest::~WebSocketTest()
-{
-}
+WebSocketTest::~WebSocketTest() = default;
 
 
 void WebSocketTest::testWebSocket()

@@ -47,9 +47,7 @@ AbstractConfigurationTest::AbstractConfigurationTest(const std::string& name): C
 }
 
 
-AbstractConfigurationTest::~AbstractConfigurationTest()
-{
-}
+AbstractConfigurationTest::~AbstractConfigurationTest() = default;
 
 
 void AbstractConfigurationTest::testHasProperty()

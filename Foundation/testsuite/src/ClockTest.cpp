@@ -26,9 +26,7 @@ ClockTest::ClockTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ClockTest::~ClockTest()
-{
-}
+ClockTest::~ClockTest() = default;
 
 
 void ClockTest::testClock()

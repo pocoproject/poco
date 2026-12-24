@@ -35,7 +35,7 @@ public:
 
 	~CharVectorPartSource() override = default;
 
-	std::istream& stream() override
+	[[nodiscard]] std::istream& stream() override
 	{
 		return _stream;
 	}

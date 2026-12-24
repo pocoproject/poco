@@ -103,9 +103,7 @@ ECTest::ECTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ECTest::~ECTest()
-{
-}
+ECTest::~ECTest() = default;
 
 #if defined(POCO_TEST_DEPRECATED)
 

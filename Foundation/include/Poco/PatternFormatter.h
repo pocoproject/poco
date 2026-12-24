@@ -137,12 +137,10 @@ protected:
 private:
 	struct PatternAction
 	{
-		PatternAction(): key(0), length(0)
-		{
-		}
+		PatternAction() = default;
 
-		char key;
-		std::size_t length;
+		char key = 0;
+		std::size_t length = 0;
 		std::string property;
 		std::string prepend;
 	};
@@ -160,8 +158,8 @@ private:
 	static const std::string DEFAULT_PRIORITY_NAMES;
 
 	std::vector<PatternAction> _patternActions;
-	bool _localTime;
-	bool _localTimeSet;
+	bool _localTime = false;
+	bool _localTimeSet = false;
 	std::string _pattern;
 	std::string _priorityNames;
 	std::string _priorities[9];

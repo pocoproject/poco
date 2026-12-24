@@ -22,9 +22,7 @@ using Poco::StringTokenizer;
 using Poco::FastMutex;
 
 
-ApacheRequestHandlerFactory::ApacheRequestHandlerFactory()
-{
-}
+ApacheRequestHandlerFactory::ApacheRequestHandlerFactory() = default;
 
 
 Poco::Net::HTTPRequestHandler* ApacheRequestHandlerFactory::createRequestHandler(const std::string& path, const Poco::Net::HTTPServerRequest& request)

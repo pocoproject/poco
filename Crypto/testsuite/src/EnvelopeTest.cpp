@@ -25,9 +25,7 @@ EnvelopeTest::EnvelopeTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-EnvelopeTest::~EnvelopeTest()
-{
-}
+EnvelopeTest::~EnvelopeTest() = default;
 
 
 void EnvelopeTest::testOneKeyRSA()

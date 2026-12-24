@@ -107,8 +107,8 @@ protected:
 
 private:
 	ParserEngine* _engine;
-	bool _namespaces;
-	bool _namespacePrefixes;
+	bool _namespaces = true;
+	bool _namespacePrefixes = false;
 };
 
 

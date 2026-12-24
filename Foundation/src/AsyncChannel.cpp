@@ -47,9 +47,7 @@ public:
 	{
 	}
 
-	~MessageNotification() override
-	{
-	}
+	~MessageNotification() override = default;
 
 	const Message& message() const
 	{

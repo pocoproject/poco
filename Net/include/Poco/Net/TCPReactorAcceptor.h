@@ -20,6 +20,9 @@ public:
 	TCPReactorAcceptor(
 		Poco::Net::ServerSocket& socket, Poco::Net::SocketReactor& reactor, TCPServerParams::Ptr pParams);
 
+	TCPReactorAcceptor(const TCPReactorAcceptor&) = delete;
+	TCPReactorAcceptor& operator = (const TCPReactorAcceptor&) = delete;
+
 	~TCPReactorAcceptor() override;
 	
 	[[nodiscard]] SocketReactor& reactor();
@@ -68,15 +71,13 @@ private:
 	using ConnectionWatchPtr = std::shared_ptr<TCPReactorServerConnection::ConnectionWatch>;
 	class WorkerReactor;
 
-	TCPReactorServerConnection* createServiceHandler(Poco::Net::StreamSocket& socket) override;
+	[[nodiscard]] TCPReactorServerConnection* createServiceHandler(Poco::Net::StreamSocket& socket) override;
 
 	[[nodiscard]] std::pair<SocketReactor&, ConnectionWatchPtr> nextReactor();
 		/// Chooses the reactor of the next connection, round-robin among the
 		/// worker reactors if there are any, and returns it with its connection watch.
 
 private:
-	TCPReactorAcceptor(const TCPReactorAcceptor&) = delete;
-	TCPReactorAcceptor&                         operator=(const TCPReactorAcceptor&) = delete;
 	std::vector<std::shared_ptr<WorkerReactor>> _workerReactors;
 	ConnectionWatchPtr                          _pSelfWatch;
 	SocketReactor&                              _selfReactor;

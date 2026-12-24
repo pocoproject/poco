@@ -22,9 +22,7 @@ using Poco::InvalidArgumentException;
 namespace Poco::Net {
 
 
-DatagramSocketImpl::DatagramSocketImpl()
-{
-}
+DatagramSocketImpl::DatagramSocketImpl() = default;
 
 
 DatagramSocketImpl::DatagramSocketImpl(SocketAddress::Family family)
@@ -47,9 +45,7 @@ DatagramSocketImpl::DatagramSocketImpl(poco_socket_t sockfd): SocketImpl(sockfd)
 }
 
 
-DatagramSocketImpl::~DatagramSocketImpl()
-{
-}
+DatagramSocketImpl::~DatagramSocketImpl() = default;
 
 
 void DatagramSocketImpl::init(int af)

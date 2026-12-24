@@ -70,6 +70,9 @@ public:
 		/// from the given path, using the given flags.
 		/// See the Flags enumeration for valid values.
 
+	SharedLibrary(const SharedLibrary&) = delete;
+	SharedLibrary& operator = (const SharedLibrary&) = delete;
+
 	virtual ~SharedLibrary();
 		/// Destroys the SharedLibrary. The actual library
 		/// remains loaded.
@@ -142,10 +145,6 @@ public:
 		///
 		/// Returns an empty vector if the file cannot be parsed or
 		/// on unsupported platforms.
-
-private:
-	SharedLibrary(const SharedLibrary&);
-	SharedLibrary& operator = (const SharedLibrary&);
 };
 
 

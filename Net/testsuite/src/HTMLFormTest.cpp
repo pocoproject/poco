@@ -37,9 +37,7 @@ namespace
 	class StringPartHandler: public PartHandler
 	{
 	public:
-		StringPartHandler()
-		{
-		}
+		StringPartHandler() = default;
 
 		void handlePart(const MessageHeader& header, std::istream& stream) override
 		{
@@ -81,9 +79,7 @@ HTMLFormTest::HTMLFormTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-HTMLFormTest::~HTMLFormTest()
-{
-}
+HTMLFormTest::~HTMLFormTest() = default;
 
 
 void HTMLFormTest::testWriteUrl()

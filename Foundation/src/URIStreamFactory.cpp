@@ -19,14 +19,10 @@
 namespace Poco {
 
 
-URIStreamFactory::URIStreamFactory()
-{
-}
+URIStreamFactory::URIStreamFactory() = default;
 
 
-URIStreamFactory::~URIStreamFactory()
-{
-}
+URIStreamFactory::~URIStreamFactory() = default;
 
 
 URIRedirection::URIRedirection(const std::string& uri):
@@ -35,10 +31,7 @@ URIRedirection::URIRedirection(const std::string& uri):
 }
 
 
-URIRedirection::URIRedirection(const URIRedirection& redir):
-	_uri(redir._uri)
-{
-}
+URIRedirection::URIRedirection(const URIRedirection& redir) = default;
 
 
 URIRedirection& URIRedirection::operator = (const URIRedirection& redir)

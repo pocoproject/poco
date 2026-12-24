@@ -74,7 +74,7 @@ public:
 		///   * host:    same as host.
 		///   * logfile: The name of the log file. The default is "Application".
 
-	std::string getProperty(const std::string& name) const override;
+	[[nodiscard]] std::string getProperty(const std::string& name) const override;
 		/// Returns the value of the given property.
 
 	static const std::string PROP_NAME;
@@ -92,8 +92,8 @@ protected:
 private:
 	std::string _name;
 	std::string _host;
-	std::string _logFile;
-	HANDLE      _h;
+	std::string _logFile = "Application";
+	HANDLE      _h = nullptr;
 };
 
 

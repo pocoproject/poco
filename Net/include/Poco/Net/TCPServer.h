@@ -145,6 +145,9 @@ public:
 		///
 		/// New threads are taken from the given thread pool.
 
+	TCPServer(const TCPServer&) = delete;
+	TCPServer& operator = (const TCPServer&) = delete;
+
 	~TCPServer() override;
 		/// Destroys the TCPServer and its TCPServerConnectionFactory.
 
@@ -204,7 +207,7 @@ public:
 		/// the filter after start() has been called will trigger
 		/// an assertion.
 
-	TCPServerConnectionFilter::Ptr getConnectionFilter() const;
+	[[nodiscard]] TCPServerConnectionFilter::Ptr getConnectionFilter() const;
 		/// Returns the TCPServerConnectionFilter set with setConnectionFilter(),
 		/// or null pointer if no filter has been set.
 
@@ -224,10 +227,6 @@ protected:
 		/// Returns a thread name for the server thread.
 
 private:
-	TCPServer();
-	TCPServer(const TCPServer&);
-	TCPServer& operator = (const TCPServer&);
-
 	ServerSocket _socket;
 	TCPServerDispatcher* _pDispatcher;
 	TCPServerConnectionFilter::Ptr _pConnectionFilter;

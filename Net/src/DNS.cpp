@@ -44,16 +44,13 @@ using Poco::IOException;
 namespace Poco::Net {
 
 
-typedef Poco::UInt32 punycode_uint;
+using punycode_uint = Poco::UInt32;
 
 
-enum
-{
-	punycode_success = 0,
-	punycode_overflow = -1,
-	punycode_big_output = -2,
-	punycode_bad_input = -3
-};
+constexpr int punycode_success = 0;
+constexpr int punycode_overflow = -1;
+constexpr int punycode_big_output = -2;
+constexpr int punycode_bad_input = -3;
 
 
 static int punycode_encode(size_t input_length, const punycode_uint input[], size_t* output_length, char output[]);

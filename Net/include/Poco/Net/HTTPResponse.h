@@ -283,12 +283,9 @@ public:
 	static const std::string SET_COOKIE;
 
 private:
-	enum Limits
-	{
-		MAX_VERSION_LENGTH = 8,
-		MAX_STATUS_LENGTH  = 3,
-		MAX_REASON_LENGTH  = 512
-	};
+	static constexpr int MAX_VERSION_LENGTH = 8;
+	static constexpr int MAX_STATUS_LENGTH  = 3;
+	static constexpr int MAX_REASON_LENGTH  = 512;
 
 	HTTPStatus  _status;
 	std::string _reason;

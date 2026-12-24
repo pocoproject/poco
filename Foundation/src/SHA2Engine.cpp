@@ -27,7 +27,7 @@
 namespace Poco {
 
 
-typedef struct
+struct HASHCONTEXT
 {
 	union
 	{
@@ -42,7 +42,7 @@ typedef struct
 	} state;
 
 	unsigned char buffer[128];
-} HASHCONTEXT;
+};
 
 
 static constexpr Poco::UInt32 K32[] =
@@ -197,7 +197,6 @@ do {                                              \
 
 
 SHA2Engine::SHA2Engine(ALGORITHM algorithm):
-	_context(nullptr),
 	_algorithm(algorithm)
 {
 	_digest.reserve(digestLength());

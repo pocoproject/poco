@@ -21,9 +21,7 @@ namespace Poco::Util {
 Validator::Validator() = default;
 
 
-Validator::~Validator()
-{
-}
+Validator::~Validator() = default;
 
 
 } // namespace Poco::Util

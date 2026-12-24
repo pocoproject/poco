@@ -34,9 +34,7 @@ LinearHashTableTest::LinearHashTableTest(const std::string& name): CppUnit::Test
 }
 
 
-LinearHashTableTest::~LinearHashTableTest()
-{
-}
+LinearHashTableTest::~LinearHashTableTest() = default;
 
 
 void LinearHashTableTest::testInsert()

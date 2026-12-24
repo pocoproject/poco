@@ -58,6 +58,9 @@ public:
 	Mutex();
 		/// creates the Mutex.
 
+	Mutex(const Mutex&) = delete;
+	Mutex& operator = (const Mutex&) = delete;
+
 	~Mutex();
 		/// destroys the Mutex.
 
@@ -91,10 +94,6 @@ public:
 	void unlock();
 		/// Unlocks the mutex so that it can be acquired by
 		/// other threads.
-
-private:
-	Mutex(const Mutex&);
-	Mutex& operator = (const Mutex&);
 };
 
 
@@ -113,6 +112,9 @@ public:
 
 	FastMutex();
 		/// creates the Mutex.
+
+	FastMutex(const FastMutex&) = delete;
+	FastMutex& operator = (const FastMutex&) = delete;
 
 	~FastMutex();
 		/// destroys the Mutex.
@@ -147,10 +149,6 @@ public:
 	void unlock();
 		/// Unlocks the mutex so that it can be acquired by
 		/// other threads.
-
-private:
-	FastMutex(const FastMutex&);
-	FastMutex& operator = (const FastMutex&);
 };
 
 

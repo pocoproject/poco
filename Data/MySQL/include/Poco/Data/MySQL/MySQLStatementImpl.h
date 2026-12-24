@@ -79,12 +79,14 @@ protected:
 		/// Returns the concrete binder used by the statement.
 
 private:
-	enum
+	enum class NextState
 	{
 		NEXT_DONTKNOW,
 		NEXT_TRUE,
 		NEXT_FALSE
 	};
+
+	using enum NextState;
 
 	void checkConnection() const;
 		/// Throws NotConnectedException if the connection on which the
@@ -95,7 +97,7 @@ private:
 	ResultMetadata    _metadata;
 	Binder::Ptr       _pBinder;
 	Extractor::Ptr    _pExtractor;
-	int               _hasNext;
+	NextState         _hasNext = NEXT_DONTKNOW;
 };
 
 

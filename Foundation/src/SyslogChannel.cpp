@@ -28,8 +28,7 @@ const std::string SyslogChannel::PROP_OPTIONS  = "options";
 
 SyslogChannel::SyslogChannel():
 	_options(SYSLOG_CONS),
-	_facility(SYSLOG_USER),
-	_open(false)
+	_facility(SYSLOG_USER)
 {
 }
 
@@ -37,8 +36,7 @@ SyslogChannel::SyslogChannel():
 SyslogChannel::SyslogChannel(const std::string& name, int options, int facility):
 	_name(name),
 	_options(options),
-	_facility(facility),
-	_open(false)
+	_facility(facility)
 {
 }
 

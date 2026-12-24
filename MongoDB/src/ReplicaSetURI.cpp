@@ -99,9 +99,7 @@ namespace
 }
 
 
-ReplicaSetURI::ReplicaSetURI()
-{
-}
+ReplicaSetURI::ReplicaSetURI() = default;
 
 
 ReplicaSetURI::ReplicaSetURI(const std::string& uri)
@@ -110,9 +108,7 @@ ReplicaSetURI::ReplicaSetURI(const std::string& uri)
 }
 
 
-ReplicaSetURI::~ReplicaSetURI()
-{
-}
+ReplicaSetURI::~ReplicaSetURI() = default;
 
 
 const std::vector<std::string>& ReplicaSetURI::servers() const

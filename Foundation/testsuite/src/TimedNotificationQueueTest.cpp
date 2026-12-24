@@ -33,9 +33,7 @@ namespace
 		explicit QTestNotification(const std::string& data): _data(data)
 		{
 		}
-		~QTestNotification() override
-		{
-		}
+		~QTestNotification() override = default;
 		const std::string& data() const
 		{
 			return _data;
@@ -52,9 +50,7 @@ TimedNotificationQueueTest::TimedNotificationQueueTest(const std::string& name):
 }
 
 
-TimedNotificationQueueTest::~TimedNotificationQueueTest()
-{
-}
+TimedNotificationQueueTest::~TimedNotificationQueueTest() = default;
 
 
 void TimedNotificationQueueTest::testDequeue()

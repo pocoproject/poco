@@ -116,7 +116,7 @@ private:
 	void initApacheOutputStream();
 		/// Initializes the ApacheOutputStram
 
-	ApacheOutputStream* _pStream;
+	ApacheOutputStream* _pStream = nullptr;
 	ApacheRequestRec*   _pApacheRequest;
 	bool _complete = false;
 };

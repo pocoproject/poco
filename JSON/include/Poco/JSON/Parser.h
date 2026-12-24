@@ -68,6 +68,9 @@ public:
 	explicit Parser(const Handler::Ptr& pHandler = new ParseHandler);
 		/// Creates JSON Parser, using the given Handler and buffer size.
 
+	Parser(const Parser&) = delete;
+	Parser& operator = (const Parser&) = delete;
+
 	~Parser() override;
 		/// Destroys JSON Parser.
 
@@ -143,10 +146,6 @@ public:
 
 	[[nodiscard]] Dynamic::Var result() const;
 		/// Returns the result of parsing as Dynamic::Var
-
-private:
-	Parser(const Parser&);
-	Parser& operator = (const Parser&);
 };
 
 

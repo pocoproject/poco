@@ -167,9 +167,7 @@ FastMutexImpl::FastMutexImpl(): MutexImpl(true)
 }
 
 
-FastMutexImpl::~FastMutexImpl()
-{
-}
+FastMutexImpl::~FastMutexImpl() = default;
 
 
 } // namespace Poco

@@ -35,7 +35,7 @@ class WorkNotification: public Notification
 	// The notification sent to worker threads.
 {
 public:
-	typedef AutoPtr<WorkNotification> Ptr;
+	using Ptr = AutoPtr<WorkNotification>;
 
 	explicit WorkNotification(int data):
 		_data(data)

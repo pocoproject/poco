@@ -150,11 +150,7 @@ namespace
 
 Client::Client():
 	_clientInfo(Implementation::library()),
-	_timeout(DEFAULT_TIMEOUT),
-	_maxPages(DEFAULT_MAX_PAGES),
-	_maxListValues(DEFAULT_MAX_LIST_VALUES),
-	_maxInputRounds(DEFAULT_MAX_INPUT_ROUNDS),
-	_nextId(1)
+	_timeout(DEFAULT_TIMEOUT)
 {
 }
 

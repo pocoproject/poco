@@ -45,9 +45,7 @@ VarJSONTest::VarJSONTest(const std::string& rName): CppUnit::TestCase(rName)
 }
 
 
-VarJSONTest::~VarJSONTest()
-{
-}
+VarJSONTest::~VarJSONTest() = default;
 
 
 void VarJSONTest::testArrayToString()

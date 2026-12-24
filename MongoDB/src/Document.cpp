@@ -143,9 +143,7 @@ void writeName(std::ostream& ostr, const std::string& name)
 } // namespace
 
 
-Document::Document()
-{
-}
+Document::Document() = default;
 
 
 Document::Document(const Document& other):
@@ -198,9 +196,7 @@ Document::Document(std::shared_ptr<const Poco::Buffer<char>> buffer, Poco::UInt3
 }
 
 
-Document::~Document()
-{
-}
+Document::~Document() = default;
 
 
 Document& Document::operator = (const Document& other)

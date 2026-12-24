@@ -33,6 +33,11 @@ public:
 	GaugeSample();
 		/// Creates the GaugeSample.
 
+	GaugeSample(const GaugeSample&) = delete;
+	GaugeSample(GaugeSample&&) = delete;
+	GaugeSample& operator = (const GaugeSample&) = delete;
+	GaugeSample& operator = (GaugeSample&&) = delete;
+
 	~GaugeSample();
 		/// Destroys the GaugeSample.
 
@@ -62,11 +67,6 @@ public:
 
 private:
 	AtomicFloat<double> _value;
-
-	GaugeSample(const GaugeSample&) = delete;
-	GaugeSample(GaugeSample&&) = delete;
-	GaugeSample& operator = (const GaugeSample&) = delete;
-	GaugeSample& operator = (GaugeSample&&) = delete;
 };
 
 
@@ -170,7 +170,7 @@ public:
 
 protected:
 	// LabeledMetricImpl
-	std::unique_ptr<GaugeSample> createSample() const override;
+	[[nodiscard]] std::unique_ptr<GaugeSample> createSample() const override;
 	void writeSample(Exporter& exporter, const std::vector<std::string>& labelValues, const GaugeSample& sample) const override;
 
 private:

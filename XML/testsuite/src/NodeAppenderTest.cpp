@@ -31,9 +31,7 @@ NodeAppenderTest::NodeAppenderTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-NodeAppenderTest::~NodeAppenderTest()
-{
-}
+NodeAppenderTest::~NodeAppenderTest() = default;
 
 
 void NodeAppenderTest::testAppendNode()

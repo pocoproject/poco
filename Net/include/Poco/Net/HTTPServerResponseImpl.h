@@ -111,8 +111,8 @@ protected:
 
 private:
 	HTTPSession& _session;
-	HTTPServerRequestImpl* _pRequest;
-	std::ostream*      _pStream;
+	HTTPServerRequestImpl* _pRequest = nullptr;
+	std::ostream*      _pStream = nullptr;
 
 	friend class HTTPServerRequestImpl;
 };

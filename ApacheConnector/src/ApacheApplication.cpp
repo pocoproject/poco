@@ -18,8 +18,7 @@ using Poco::Logger;
 using Poco::FastMutex;
 
 
-ApacheApplication::ApacheApplication():
-	_ready(false)
+ApacheApplication::ApacheApplication()
 {
 	Logger::root().setChannel(new ApacheChannel);
 }

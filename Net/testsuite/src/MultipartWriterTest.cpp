@@ -25,9 +25,7 @@ MultipartWriterTest::MultipartWriterTest(const std::string& name): CppUnit::Test
 }
 
 
-MultipartWriterTest::~MultipartWriterTest()
-{
-}
+MultipartWriterTest::~MultipartWriterTest() = default;
 
 
 void MultipartWriterTest::testWriteOnePart()

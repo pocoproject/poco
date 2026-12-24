@@ -28,8 +28,6 @@ Variable::Variable(const std::string& decl, NameSpace* pNameSpace):
 
 Variable::Variable(const std::string& decl, std::size_t declaratorLength, NameSpace* pNameSpace):
 	Decl(decl, declaratorLength, pNameSpace),
-	_flags(0),
-	_isPointer(false),
 	_type()
 {
 	const std::string declarator = decl.substr(0, declaratorLength);
@@ -68,9 +66,7 @@ Variable::Variable(const std::string& decl, std::size_t declaratorLength, NameSp
 }
 
 
-Variable::~Variable()
-{
-}
+Variable::~Variable() = default;
 
 
 Symbol::Kind Variable::kind() const

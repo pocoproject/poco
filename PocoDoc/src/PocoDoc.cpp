@@ -111,17 +111,12 @@ private:
 class PocoDocApp: public Application
 {
 public:
-	PocoDocApp():
-		_helpRequested(false),
-		_writeEclipseTOC(false),
-		_searchIndexEnabled(false)
+	PocoDocApp()
 	{
 		std::setlocale(LC_ALL, "");
 	}
 
-	~PocoDocApp() override
-	{
-	}
+	~PocoDocApp() override = default;
 
 protected:
 	void initialize(Application& self) override
@@ -563,9 +558,9 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
-	bool _writeEclipseTOC;
-	bool _searchIndexEnabled;
+	bool _helpRequested = false;
+	bool _writeEclipseTOC = false;
+	bool _searchIndexEnabled = false;
 	Poco::CppParser::NameSpace::SymbolTable _gst;
 };
 

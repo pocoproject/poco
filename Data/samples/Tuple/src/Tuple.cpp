@@ -25,8 +25,8 @@ using Poco::Data::Statement;
 
 int main(int argc, char** argv)
 {
-	typedef Poco::Tuple<std::string, std::string, int> Person;
-	typedef std::vector<Person> People;
+	using Person = Poco::Tuple<std::string, std::string, int>;
+	using People = std::vector<Person>;
 
 	// register SQLite connector
 	Poco::Data::SQLite::Connector::registerConnector();

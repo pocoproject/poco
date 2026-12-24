@@ -48,6 +48,9 @@ public:
 		/// Creates the TCPServerConnection using the given
 		/// stream socket.
 
+	TCPServerConnection(const TCPServerConnection&) = delete;
+	TCPServerConnection& operator = (const TCPServerConnection&) = delete;
+
 	~TCPServerConnection() override;
 		/// Destroys the TCPServerConnection.
 
@@ -60,10 +63,6 @@ protected:
 		/// might be thrown by run().
 
 private:
-	TCPServerConnection();
-	TCPServerConnection(const TCPServerConnection&);
-	TCPServerConnection& operator = (const TCPServerConnection&);
-
 	StreamSocket _socket;
 
 	friend class TCPServerDispatcher;

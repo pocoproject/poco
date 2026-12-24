@@ -56,7 +56,7 @@ public:
 		/// (TCPReactorServerConnection::holdBuffer()) must have finished before
 		/// the server is destroyed.
 
-	int port() const { return _port; }
+	[[nodiscard]] int port() const { return _port; }
 
 	void setRecvMessageCallback(const RecvMessageCallback& cb);
 

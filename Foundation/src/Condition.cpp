@@ -18,13 +18,9 @@
 namespace Poco {
 
 
-Condition::Condition()
-{
-}
+Condition::Condition() = default;
 
-Condition::~Condition()
-{
-}
+Condition::~Condition() = default;
 
 
 void Condition::signal()

@@ -25,9 +25,7 @@ AttributesParserTest::AttributesParserTest(const std::string& name): CppUnit::Te
 }
 
 
-AttributesParserTest::~AttributesParserTest()
-{
-}
+AttributesParserTest::~AttributesParserTest() = default;
 
 
 void AttributesParserTest::testParser1()

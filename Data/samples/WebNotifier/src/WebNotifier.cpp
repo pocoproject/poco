@@ -63,7 +63,7 @@ using Poco::Data::RecordSet;
 using Poco::Data::SQLite::Notifier;
 
 
-#define PROMPT "sql>"
+constexpr const char* PROMPT = "sql>";
 
 
 class PageRequestHandler: public HTTPRequestHandler
@@ -88,9 +88,7 @@ class WebSocketRequestHandler: public HTTPRequestHandler
 	/// Handler for the WebSocket connection.
 {
 public:
-	WebSocketRequestHandler() : _pWS(nullptr), _flags(0)
-	{
-	}
+	WebSocketRequestHandler() = default;
 
 	~WebSocketRequestHandler() override
 	{
@@ -156,8 +154,8 @@ public:
 	}
 
 public:
-	WebSocket* _pWS;
-	int        _flags;
+	WebSocket* _pWS = nullptr;
+	int        _flags = 0;
 };
 
 
@@ -165,9 +163,7 @@ class RequestHandlerFactory: public HTTPRequestHandlerFactory
 	/// Web request handler factory.
 {
 public:
-	RequestHandlerFactory() : _pHandler(nullptr)
-	{
-	}
+	RequestHandlerFactory() = default;
 
 	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 	{
@@ -195,7 +191,7 @@ public:
 	}
 
 private:
-	WebSocketRequestHandler* _pHandler;
+	WebSocketRequestHandler* _pHandler = nullptr;
 };
 
 

@@ -35,9 +35,7 @@ CDATASection::CDATASection(Document* pOwnerDocument, const CDATASection& sec):
 }
 
 
-CDATASection::~CDATASection()
-{
-}
+CDATASection::~CDATASection() = default;
 
 
 Text* CDATASection::splitText(unsigned long offset)

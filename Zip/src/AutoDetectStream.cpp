@@ -27,21 +27,16 @@ namespace Poco::Zip {
 AutoDetectStreamBuf::AutoDetectStreamBuf(std::istream& in, const std::string& pre, const std::string& post, bool reposition, std::streamoff start, bool needsZip64):
 	Poco::BufferedStreamBuf(STREAM_BUFFER_SIZE, std::ios::in),
 	_pIstr(&in),
-	_eofDetected(false),
-	_matchCnt(0),
 	_prefix(pre),
 	_postfix(post),
 	_reposition(reposition),
 	_start(start),
-	_needsZip64(needsZip64),
-	_length(0)
+	_needsZip64(needsZip64)
 {
 }
 
 
-AutoDetectStreamBuf::~AutoDetectStreamBuf()
-{
-}
+AutoDetectStreamBuf::~AutoDetectStreamBuf() = default;
 
 
 std::streamsize AutoDetectStreamBuf::readFromDevice(char* buffer, std::streamsize length)
@@ -202,9 +197,7 @@ AutoDetectIOS::AutoDetectIOS(std::istream& istr, const std::string& pre, const s
 }
 
 
-AutoDetectIOS::~AutoDetectIOS()
-{
-}
+AutoDetectIOS::~AutoDetectIOS() = default;
 
 
 AutoDetectStreamBuf* AutoDetectIOS::rdbuf()
@@ -220,9 +213,7 @@ AutoDetectInputStream::AutoDetectInputStream(std::istream& istr, const std::stri
 }
 
 
-AutoDetectInputStream::~AutoDetectInputStream()
-{
-}
+AutoDetectInputStream::~AutoDetectInputStream() = default;
 
 
 } // namespace Poco::Zip

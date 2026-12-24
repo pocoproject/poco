@@ -133,8 +133,6 @@ protected:
 	void parse(const std::string& mediaType);
 
 private:
-	MediaType();
-
 	std::string         _type;
 	std::string         _subType;
 	NameValueCollection _parameters;

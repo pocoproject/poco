@@ -198,7 +198,7 @@ public:
 		///     * times      Whether timestamps in SQL statements written to the file
 		///                  are in UTC ("UTC", default) or local time ("local").
 
-	std::string getProperty(const std::string& name) const override;
+	[[nodiscard]] std::string getProperty(const std::string& name) const override;
 		/// Returns the value of the property with the given name.
 
 	void stop();

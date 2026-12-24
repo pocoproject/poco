@@ -24,10 +24,7 @@ StreamConverterBuf::StreamConverterBuf(std::istream& istr, const TextEncoding& i
 	_pOstr(nullptr),
 	_inEncoding(inEncoding),
 	_outEncoding(outEncoding),
-	_defaultChar(defaultChar),
-	_sequenceLength(0),
-	_pos(0),
-	_errors(0)
+	_defaultChar(defaultChar)
 {
 }
 
@@ -37,17 +34,12 @@ StreamConverterBuf::StreamConverterBuf(std::ostream& ostr, const TextEncoding& i
 	_pOstr(&ostr),
 	_inEncoding(inEncoding),
 	_outEncoding(outEncoding),
-	_defaultChar(defaultChar),
-	_sequenceLength(0),
-	_pos(0),
-	_errors(0)
+	_defaultChar(defaultChar)
 {
 }
 
 
-StreamConverterBuf::~StreamConverterBuf()
-{
-}
+StreamConverterBuf::~StreamConverterBuf() = default;
 
 
 int StreamConverterBuf::readFromDevice()
@@ -149,9 +141,7 @@ StreamConverterIOS::StreamConverterIOS(std::ostream& ostr, const TextEncoding& i
 }
 
 
-StreamConverterIOS::~StreamConverterIOS()
-{
-}
+StreamConverterIOS::~StreamConverterIOS() = default;
 
 
 StreamConverterBuf* StreamConverterIOS::rdbuf()
@@ -173,9 +163,7 @@ InputStreamConverter::InputStreamConverter(std::istream& istr, const TextEncodin
 }
 
 
-InputStreamConverter::~InputStreamConverter()
-{
-}
+InputStreamConverter::~InputStreamConverter() = default;
 
 
 OutputStreamConverter::OutputStreamConverter(std::ostream& ostr, const TextEncoding& inEncoding, const TextEncoding& outEncoding, int defaultChar):
@@ -185,9 +173,7 @@ OutputStreamConverter::OutputStreamConverter(std::ostream& ostr, const TextEncod
 }
 
 
-OutputStreamConverter::~OutputStreamConverter()
-{
-}
+OutputStreamConverter::~OutputStreamConverter() = default;
 
 
 } // namespace Poco

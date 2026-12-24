@@ -262,9 +262,7 @@ AutoPtrTest::AutoPtrTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-AutoPtrTest::~AutoPtrTest()
-{
-}
+AutoPtrTest::~AutoPtrTest() = default;
 
 
 void AutoPtrTest::testAutoPtr()

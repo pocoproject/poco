@@ -456,9 +456,7 @@ ZipTest::ZipTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ZipTest::~ZipTest()
-{
-}
+ZipTest::~ZipTest() = default;
 
 
 void ZipTest::testSkipSingleFile()

@@ -29,9 +29,7 @@ ConfigurationMapperTest::ConfigurationMapperTest(const std::string& name): Abstr
 }
 
 
-ConfigurationMapperTest::~ConfigurationMapperTest()
-{
-}
+ConfigurationMapperTest::~ConfigurationMapperTest() = default;
 
 
 void ConfigurationMapperTest::testMapper1()

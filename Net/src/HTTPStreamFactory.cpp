@@ -60,9 +60,7 @@ HTTPStreamFactory::HTTPStreamFactory(const std::string& proxyHost, Poco::UInt16 
 }
 
 
-HTTPStreamFactory::~HTTPStreamFactory()
-{
-}
+HTTPStreamFactory::~HTTPStreamFactory() = default;
 
 
 std::istream* HTTPStreamFactory::open(const URI& uri)

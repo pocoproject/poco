@@ -33,7 +33,7 @@ using MinKey = Poco::BSON::MinKey;
 template<>
 struct ElementTraits<MinKey>
 {
-	enum { TypeId = 0xFF };
+	static constexpr int TypeId = 0xFF;
 
 	static std::string toString(const MinKey& /*value*/, int /*indent*/ = 0)
 	{

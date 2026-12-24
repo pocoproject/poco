@@ -115,9 +115,7 @@ ODBCTest::ODBCTest(const std::string& name,
 }
 
 
-ODBCTest::~ODBCTest()
-{
-}
+ODBCTest::~ODBCTest() = default;
 
 
 void ODBCTest::testConnection()

@@ -32,7 +32,6 @@ CryptoStreamBuf::CryptoStreamBuf(std::istream& istr, CryptoTransform::Ptr pTrans
 	_pTransform(pTransform),
 	_pIstr(&istr),
 	_pOstr(nullptr),
-	_eof(false),
 	_buffer(static_cast<std::size_t>(bufferSize))
 {
 	poco_check_ptr (pTransform);
@@ -45,7 +44,6 @@ CryptoStreamBuf::CryptoStreamBuf(std::ostream& ostr, CryptoTransform::Ptr pTrans
 	_pTransform(pTransform),
 	_pIstr(nullptr),
 	_pOstr(&ostr),
-	_eof(false),
 	_buffer(static_cast<std::size_t>(bufferSize))
 {
 	poco_check_ptr (pTransform);
@@ -201,9 +199,7 @@ CryptoIOS::CryptoIOS(std::ostream& ostr, CryptoTransform::Ptr pTransform, std::s
 }
 
 
-CryptoIOS::~CryptoIOS()
-{
-}
+CryptoIOS::~CryptoIOS() = default;
 
 
 CryptoStreamBuf* CryptoIOS::rdbuf()
@@ -231,9 +227,7 @@ CryptoInputStream::CryptoInputStream(std::istream& istr, Cipher& cipher, std::st
 }
 
 
-CryptoInputStream::~CryptoInputStream()
-{
-}
+CryptoInputStream::~CryptoInputStream() = default;
 
 
 //
@@ -255,9 +249,7 @@ CryptoOutputStream::CryptoOutputStream(std::ostream& ostr, Cipher& cipher, std::
 }
 
 
-CryptoOutputStream::~CryptoOutputStream()
-{
-}
+CryptoOutputStream::~CryptoOutputStream() = default;
 
 
 void CryptoOutputStream::close()
@@ -278,9 +270,7 @@ EncryptingInputStream::EncryptingInputStream(std::istream& istr, Cipher& cipher,
 }
 
 
-EncryptingInputStream::~EncryptingInputStream()
-{
-}
+EncryptingInputStream::~EncryptingInputStream() = default;
 
 
 //
@@ -295,9 +285,7 @@ EncryptingOutputStream::EncryptingOutputStream(std::ostream& ostr, Cipher& ciphe
 }
 
 
-EncryptingOutputStream::~EncryptingOutputStream()
-{
-}
+EncryptingOutputStream::~EncryptingOutputStream() = default;
 
 
 void EncryptingOutputStream::close()
@@ -318,9 +306,7 @@ DecryptingInputStream::DecryptingInputStream(std::istream& istr, Cipher& cipher,
 }
 
 
-DecryptingInputStream::~DecryptingInputStream()
-{
-}
+DecryptingInputStream::~DecryptingInputStream() = default;
 
 
 //
@@ -335,9 +321,7 @@ DecryptingOutputStream::DecryptingOutputStream(std::ostream& ostr, Cipher& ciphe
 }
 
 
-DecryptingOutputStream::~DecryptingOutputStream()
-{
-}
+DecryptingOutputStream::~DecryptingOutputStream() = default;
 
 
 void DecryptingOutputStream::close()

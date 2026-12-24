@@ -31,7 +31,7 @@ class DNSSD_API Service
 	/// Service holds information for a registered or resolved service.
 {
 public:
-	typedef Poco::Net::NameValueCollection Properties;
+	using Properties = Poco::Net::NameValueCollection;
 		/// The Properties of a resolved service contains the
 		/// contents of the associated TXT record.
 		///

@@ -37,9 +37,7 @@ SystemConfigurationTest::SystemConfigurationTest(const std::string& name): CppUn
 }
 
 
-SystemConfigurationTest::~SystemConfigurationTest()
-{
-}
+SystemConfigurationTest::~SystemConfigurationTest() = default;
 
 
 void SystemConfigurationTest::testProperties()

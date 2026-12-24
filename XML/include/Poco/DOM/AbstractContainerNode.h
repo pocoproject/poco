@@ -65,7 +65,7 @@ protected:
 	static const XMLString WILDCARD;
 
 private:
-	AbstractNode* _pFirstChild;
+	AbstractNode* _pFirstChild = nullptr;
 
 	friend class AbstractNode;
 	friend class NodeAppender;

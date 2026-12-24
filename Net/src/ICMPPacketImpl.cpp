@@ -51,7 +51,6 @@ void checkDataSize(int dataSize)
 
 
 ICMPPacketImpl::ICMPPacketImpl(int dataSize):
-	_seq(0),
 	_pPacket(std::make_unique<UInt8[]>(MAX_PACKET_SIZE)),
 	_dataSize(dataSize)
 {

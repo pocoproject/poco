@@ -21,9 +21,7 @@ OrderCollection::OrderCollection():
 }
 
 	
-OrderCollection::~OrderCollection()
-{
-}
+OrderCollection::~OrderCollection() = default;
 
 	
 Order OrderCollection::add(const Order& order)

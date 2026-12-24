@@ -29,7 +29,7 @@
 namespace Poco::Crypto {
 
 
-PKCS12Container::PKCS12Container(std::istream& istr, const std::string& password) : _pKey(nullptr)
+PKCS12Container::PKCS12Container(std::istream& istr, const std::string& password)
 {
 	std::ostringstream ostr;
 	Poco::StreamCopier::copyStream(istr, ostr);
@@ -51,7 +51,7 @@ PKCS12Container::PKCS12Container(std::istream& istr, const std::string& password
 }
 
 
-PKCS12Container::PKCS12Container(const std::string& path, const std::string& password) : _pKey(nullptr)
+PKCS12Container::PKCS12Container(const std::string& path, const std::string& password)
 {
 	ERR_set_mark();
 	std::unique_ptr<BIO, decltype(&BIO_free)> pBIO(BIO_new_file(path.c_str(), "rb"), &BIO_free);
@@ -71,7 +71,6 @@ PKCS12Container::PKCS12Container(const std::string& path, const std::string& pas
 
 
 PKCS12Container::PKCS12Container(const PKCS12Container& other):
-	_pKey(nullptr),
 	_pX509Cert(other._pX509Cert != nullptr ? std::make_unique<X509Certificate>(*other._pX509Cert) : nullptr),
 	_caCertList(other._caCertList),
 	_caCertNames(other._caCertNames),

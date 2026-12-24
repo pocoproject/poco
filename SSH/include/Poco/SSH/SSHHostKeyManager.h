@@ -22,8 +22,7 @@
 #include <string>
 
 
-namespace Poco {
-namespace SSH {
+namespace Poco::SSH {
 
 
 class SSH_API SSHHostKeyManager
@@ -46,7 +45,7 @@ public:
 };
 
 
-} } // namespace Poco::SSH
+} // namespace Poco::SSH
 
 
 #endif // SSH_SSHHostKeyManager_INCLUDED

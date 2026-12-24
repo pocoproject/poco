@@ -315,9 +315,7 @@ namespace
 	{
 	public:
 		FailConnector(SocketAddress& address, SocketReactor& reactor):
-			SocketConnector<ClientServiceHandler>(address, reactor),
-			_failed(false),
-			_shutdown(false)
+			SocketConnector<ClientServiceHandler>(address, reactor)
 		{
 			reactor.addEventHandler(socket(), NObserver<FailConnector, TimeoutNotification>(*this, &FailConnector::onTimeout));
 			reactor.addEventHandler(socket(), NObserver<FailConnector, ShutdownNotification>(*this, &FailConnector::onShutdown));
@@ -368,8 +366,8 @@ namespace
 		}
 
 	private:
-		bool _failed;
-		bool _shutdown;
+		bool _failed = false;
+		bool _shutdown = false;
 	};
 
 	class DataServiceHandler
@@ -379,8 +377,7 @@ namespace
 
 		DataServiceHandler(StreamSocket& socket, SocketReactor& reactor):
 				_socket(socket),
-				_reactor(reactor),
-				_pos(0)
+				_reactor(reactor)
 		{
 			_data.resize(1);
 			_reactor.addEventHandler(_socket, NObserver<DataServiceHandler, ReadableNotification>(*this, &DataServiceHandler::onReadable));
@@ -440,7 +437,7 @@ namespace
 	private:
 		StreamSocket   _socket;
 		SocketReactor& _reactor;
-		int            _pos;
+		int            _pos = 0;
 	};
 
 	DataServiceHandler::Data DataServiceHandler::_data;
@@ -529,8 +526,7 @@ namespace
 		ConcurrentRemovalHandler(StreamSocket& sock, SocketReactor& r, std::atomic<int>& callCount):
 			_socket(sock), _reactor(r), _callCount(callCount),
 			_or(*this, &ConcurrentRemovalHandler::onReadable),
-			_ow(*this, &ConcurrentRemovalHandler::onWritable),
-			_removeCount(0)
+			_ow(*this, &ConcurrentRemovalHandler::onWritable)
 		{
 			_reactor.addEventHandler(_socket, _or);
 			_reactor.addEventHandler(_socket, _ow);
@@ -581,7 +577,7 @@ namespace
 		std::atomic<int>& _callCount;
 		NObserver<ConcurrentRemovalHandler, ReadableNotification> _or;
 		NObserver<ConcurrentRemovalHandler, WritableNotification> _ow;
-		int _removeCount;
+		int _removeCount = 0;
 	};
 
 	template <class Base>

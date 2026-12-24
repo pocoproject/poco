@@ -51,8 +51,6 @@ protected:
 	~DTDMap() override;
 
 private:
-	DTDMap();
-
 	const DocumentType* _pDocumentType;
 	unsigned short _type;
 

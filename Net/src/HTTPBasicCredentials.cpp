@@ -32,9 +32,7 @@ namespace Poco::Net {
 const std::string HTTPBasicCredentials::SCHEME = "Basic";
 
 
-HTTPBasicCredentials::HTTPBasicCredentials()
-{
-}
+HTTPBasicCredentials::HTTPBasicCredentials() = default;
 
 
 HTTPBasicCredentials::HTTPBasicCredentials(const std::string& username, const std::string& password):

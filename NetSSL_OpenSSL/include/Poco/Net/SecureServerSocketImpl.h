@@ -38,7 +38,10 @@ public:
 		/// Creates the SecureServerSocketImpl using the
 		/// given SSL context object.
 
-	SocketImpl* acceptConnection(SocketAddress& clientAddr) override;
+	SecureServerSocketImpl(const SecureServerSocketImpl&) = delete;
+	SecureServerSocketImpl& operator = (const SecureServerSocketImpl&) = delete;
+
+	[[nodiscard]] SocketImpl* acceptConnection(SocketAddress& clientAddr) override;
 		/// Get the next completed connection from the
 		/// socket's completed connection queue.
 		///
@@ -172,10 +175,6 @@ public:
 protected:
 	~SecureServerSocketImpl() override;
 		/// Destroys the SecureServerSocketImpl.
-
-private:
-	SecureServerSocketImpl(const SecureServerSocketImpl&);
-	SecureServerSocketImpl& operator = (const SecureServerSocketImpl&);
 
 private:
 	SecureSocketImpl _impl;

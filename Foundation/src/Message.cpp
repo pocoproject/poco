@@ -211,7 +211,7 @@ Message& Message::operator = (Message&& msg) noexcept
 }
 
 
-void Message::swap(Message& msg)
+void Message::swap(Message& msg) noexcept
 {
 	using std::swap;
 	swap(_source, msg._source);

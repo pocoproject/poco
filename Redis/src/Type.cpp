@@ -22,14 +22,10 @@
 namespace Poco::Redis {
 
 
-RedisType::RedisType()
-{
-}
+RedisType::RedisType() = default;
 
 
-RedisType::~RedisType()
-{
-}
+RedisType::~RedisType() = default;
 
 
 RedisType::Ptr RedisType::createRedisType(char marker)

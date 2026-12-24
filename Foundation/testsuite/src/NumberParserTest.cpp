@@ -101,9 +101,7 @@ NumberParserTest::NumberParserTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-NumberParserTest::~NumberParserTest()
-{
-}
+NumberParserTest::~NumberParserTest() = default;
 
 
 void NumberParserTest::testParse()

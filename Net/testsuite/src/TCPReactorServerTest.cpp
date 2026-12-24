@@ -1345,9 +1345,7 @@ TCPReactorServerTest::TCPReactorServerTest(const std::string& name): CppUnit::Te
 }
 
 
-TCPReactorServerTest::~TCPReactorServerTest()
-{
-}
+TCPReactorServerTest::~TCPReactorServerTest() = default;
 
 
 void TCPReactorServerTest::testSuppliedSocket()

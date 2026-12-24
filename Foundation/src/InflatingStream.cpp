@@ -48,11 +48,7 @@ InflatingStreamBuf::InflatingStreamBuf(std::istream& istr, StreamType type):
 	BufferedStreamBuf(STREAM_BUFFER_SIZE, std::ios::in),
 	_pIstr(&istr),
 	_pOstr(nullptr),
-	_pHeader(nullptr),
-	_eof(false),
-	_check(type != STREAM_ZIP),
-	_failed(false),
-	_inputEnded(false)
+	_check(type != STREAM_ZIP)
 {
 	std::unique_ptr<char[]> buffer(new char[INFLATE_BUFFER_SIZE]);
 	std::unique_ptr<gz_header> pHeader = std::make_unique<gz_header>(gz_header{});
@@ -75,11 +71,7 @@ InflatingStreamBuf::InflatingStreamBuf(std::istream& istr, int windowBits):
 	BufferedStreamBuf(STREAM_BUFFER_SIZE, std::ios::in),
 	_pIstr(&istr),
 	_pOstr(nullptr),
-	_pHeader(nullptr),
-	_eof(false),
-	_check(false),
-	_failed(false),
-	_inputEnded(false)
+	_check(false)
 {
 	std::unique_ptr<char[]> buffer(new char[INFLATE_BUFFER_SIZE]);
 	std::unique_ptr<gz_header> pHeader = std::make_unique<gz_header>(gz_header{});
@@ -102,11 +94,7 @@ InflatingStreamBuf::InflatingStreamBuf(std::ostream& ostr, StreamType type):
 	BufferedStreamBuf(STREAM_BUFFER_SIZE, std::ios::out),
 	_pIstr(nullptr),
 	_pOstr(&ostr),
-	_pHeader(nullptr),
-	_eof(false),
-	_check(type != STREAM_ZIP),
-	_failed(false),
-	_inputEnded(false)
+	_check(type != STREAM_ZIP)
 {
 	std::unique_ptr<char[]> buffer(new char[INFLATE_BUFFER_SIZE]);
 
@@ -126,11 +114,7 @@ InflatingStreamBuf::InflatingStreamBuf(std::ostream& ostr, int windowBits):
 	BufferedStreamBuf(STREAM_BUFFER_SIZE, std::ios::out),
 	_pIstr(nullptr),
 	_pOstr(&ostr),
-	_pHeader(nullptr),
-	_eof(false),
-	_check(false),
-	_failed(false),
-	_inputEnded(false)
+	_check(false)
 {
 	std::unique_ptr<char[]> buffer(new char[INFLATE_BUFFER_SIZE]);
 
@@ -428,9 +412,7 @@ InflatingIOS::InflatingIOS(std::istream& istr, int windowBits):
 }
 
 
-InflatingIOS::~InflatingIOS()
-{
-}
+InflatingIOS::~InflatingIOS() = default;
 
 
 InflatingStreamBuf* InflatingIOS::rdbuf()
@@ -453,9 +435,7 @@ InflatingOutputStream::InflatingOutputStream(std::ostream& ostr, int windowBits)
 }
 
 
-InflatingOutputStream::~InflatingOutputStream()
-{
-}
+InflatingOutputStream::~InflatingOutputStream() = default;
 
 
 int InflatingOutputStream::close()
@@ -478,9 +458,7 @@ InflatingInputStream::InflatingInputStream(std::istream& istr, int windowBits):
 }
 
 
-InflatingInputStream::~InflatingInputStream()
-{
-}
+InflatingInputStream::~InflatingInputStream() = default;
 
 
 int InflatingInputStream::close()

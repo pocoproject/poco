@@ -546,8 +546,8 @@ private:
 	std::string internalExpand(const std::string& value) const;
 	void uncheckedExpand(std::string::const_iterator it, std::string::const_iterator end, std::string& result, Expansion& expansion) const;
 
-	mutable int _depth;
-	bool        _eventsEnabled;
+	mutable int _depth = 0;
+	bool        _eventsEnabled = true;
 	mutable Poco::Mutex _mutex;
 
 	friend class LayeredConfiguration;

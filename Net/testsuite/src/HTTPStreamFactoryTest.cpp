@@ -90,9 +90,7 @@ HTTPStreamFactoryTest::HTTPStreamFactoryTest(const std::string& name): CppUnit::
 }
 
 
-HTTPStreamFactoryTest::~HTTPStreamFactoryTest()
-{
-}
+HTTPStreamFactoryTest::~HTTPStreamFactoryTest() = default;
 
 
 void HTTPStreamFactoryTest::testNoRedirect()

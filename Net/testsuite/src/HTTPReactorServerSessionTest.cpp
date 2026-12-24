@@ -130,9 +130,7 @@ HTTPReactorServerSessionTest::HTTPReactorServerSessionTest(const std::string& na
 {
 }
 
-HTTPReactorServerSessionTest::~HTTPReactorServerSessionTest()
-{
-}
+HTTPReactorServerSessionTest::~HTTPReactorServerSessionTest() = default;
 
 void HTTPReactorServerSessionTest::setUp()
 {
