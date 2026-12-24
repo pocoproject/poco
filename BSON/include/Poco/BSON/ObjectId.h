@@ -119,4 +119,28 @@ inline std::span<const unsigned char, ObjectId::SIZE> ObjectId::bytes() const no
 } // namespace Poco::BSON
 
 
+//
+// VarHolderImpl<ObjectId>
+//
+
+
+namespace Poco::Dynamic {
+
+
+template <typename T>
+class VarHolderImpl;
+
+
+template <>
+class VarHolderImpl<Poco::BSON::ObjectId>;
+	// Defined in Poco/BSON/VarHolder.h. Without this declaration, code that puts a ObjectId
+	// into a Var without including that header would compile the generic holder of
+	// Foundation: the program would contain two different classes VarHolderImpl<ObjectId>,
+	// and the linker would pick one of their convert() functions. With it, such code
+	// fails to compile with an incomplete type.
+
+
+} // namespace Poco::Dynamic
+
+
 #endif // BSON_ObjectId_INCLUDED

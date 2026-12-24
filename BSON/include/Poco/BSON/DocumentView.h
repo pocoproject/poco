@@ -903,9 +903,6 @@ struct ValueTraits<RegularExpressionValue>
 
 	[[nodiscard]] static std::size_t size(const RegularExpressionValue& value);
 	static char* store(char* target, const RegularExpressionValue& value) noexcept;
-
-private:
-	static constexpr std::size_t INSERTION_SORT_LIMIT = 16;
 };
 
 
@@ -2051,22 +2048,7 @@ inline char* ValueTraits<RegularExpressionValue>::store(char* target, const Regu
 	*target++ = '\0';
 	char* const pOptions = target;
 	target = storeBytes(target, value.options.data(), value.options.size());
-	// Sorted as unsigned bytes, so that the order does not depend on the signedness of char.
-	// An insertion sort for the usual few options, as std::ranges::sort is not inlined.
-	const auto unsignedByte = [](char option) { return static_cast<unsigned char>(option); };
-	if (value.options.size() > INSERTION_SORT_LIMIT)
-		std::ranges::sort(pOptions, target, {}, unsignedByte);
-	else
-	{
-		for (char* pNext = pOptions + 1; pNext < target; ++pNext)
-		{
-			const char option = *pNext;
-			char* pHole = pNext;
-			for (; pHole > pOptions && unsignedByte(pHole[-1]) > unsignedByte(option); --pHole)
-				*pHole = pHole[-1];
-			*pHole = option;
-		}
-	}
+	sortRegexOptions(std::span<char>(pOptions, target));
 	*target++ = '\0';
 	return target;
 }

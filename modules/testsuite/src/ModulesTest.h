@@ -37,6 +37,7 @@ public:
 	void testODBC();
 	void testMySQL();
 	void testPostgreSQL();
+	void testBSON();
 	void testMongoDB();
 	void testRedis();
 	void testPrometheus();

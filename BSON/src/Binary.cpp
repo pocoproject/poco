@@ -13,6 +13,7 @@
 
 
 #include "Poco/BSON/Binary.h"
+#include "Poco/BSON/Format.h"
 #include "Poco/Base64Encoder.h"
 #include "Poco/Exception.h"
 #include "Poco/MemoryStream.h"
@@ -68,6 +69,18 @@ void reorderUUIDBytes(unsigned char* bytes, Binary::UUIDRepresentation represent
 
 
 } // namespace
+
+
+std::string Impl::base64Of(const Buffer<unsigned char>& buffer)
+{
+	std::ostringstream oss;
+	Base64Encoder encoder(oss);
+	encoder.rdbuf()->setLineLength(0);
+	MemoryInputStream mis(reinterpret_cast<const char*>(buffer.begin()), buffer.size());
+	StreamCopier::copyStream(mis, encoder);
+	encoder.close();
+	return oss.str();
+}
 
 
 Binary::Binary():
@@ -140,16 +153,7 @@ std::string Binary::toString(int) const
 		}
 	}
 
-	// Default: Base64 encode the binary data
-	std::ostringstream oss;
-	oss << '"';
-	Base64Encoder encoder(oss);
-	encoder.rdbuf()->setLineLength(0);
-	MemoryInputStream mis(reinterpret_cast<const char*>(_buffer.begin()), _buffer.size());
-	StreamCopier::copyStream(mis, encoder);
-	encoder.close();
-	oss << '"';
-	return oss.str();
+	return '"' + Impl::base64Of(_buffer) + '"';
 }
 
 
