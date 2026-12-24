@@ -68,6 +68,8 @@ public:
 	void testPurgeByCountSameTime();
 		/// Checks that of files with the same time the highest numbers are purged.
 	void testRotateAtTimeInvalid();
+	void testRotateAtTimeTypes();
+		/// Checks which time and clock types the strategy takes.
 	void testRotateByStrategy();
 	void testArchive();
 	void testArchiveByStrategy();

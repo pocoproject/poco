@@ -18,6 +18,8 @@
 #include <sstream>
 
 
+using Poco::BasicMemoryBinaryReader;
+using Poco::BasicMemoryBinaryWriter;
 using Poco::BinaryWriter;
 using Poco::MemoryBinaryWriter;
 using Poco::BinaryReader;
@@ -27,6 +29,22 @@ using Poco::Int32;
 using Poco::UInt32;
 using Poco::Int64;
 using Poco::UInt64;
+
+
+namespace
+{
+	template <typename T>
+	concept IsReadFromMemory = requires { typename BasicMemoryBinaryReader<T>; };
+
+	static_assert(IsReadFromMemory<char>);
+	static_assert(!IsReadFromMemory<int>);
+
+	template <typename T>
+	concept IsWrittenToMemory = requires { typename BasicMemoryBinaryWriter<T>; };
+
+	static_assert(IsWrittenToMemory<char>);
+	static_assert(!IsWrittenToMemory<int>);
+}
 
 
 BinaryReaderWriterTest::BinaryReaderWriterTest(const std::string& name): CppUnit::TestCase(name)

@@ -31,6 +31,7 @@
 #include "Poco/ValueTypeId.h"
 #include "Poco/Dynamic/VarTypeIds.h"
 #include "Poco/Exception.h"
+#include <concepts>
 #include <vector>
 #include <list>
 #include <deque>
@@ -138,29 +139,18 @@ void appendJSONMember(std::string& val, const K& name, const Var& value, bool wr
 
 
 template <typename T>
-concept NumericValue = std::is_arithmetic_v<T> && !std::is_same_v<T, bool> && !std::is_same_v<T, char> &&
-	!std::is_same_v<T, wchar_t> &&
+concept IsNumericValue = std::is_arithmetic_v<T> && !std::same_as<T, bool> && !std::same_as<T, char> &&
+	!std::same_as<T, wchar_t> &&
 #ifdef __cpp_char8_t
-	!std::is_same_v<T, char8_t> &&
+	!std::same_as<T, char8_t> &&
 #endif
-	!std::is_same_v<T, char16_t> && !std::is_same_v<T, char32_t>;
+	!std::same_as<T, char16_t> && !std::same_as<T, char32_t>;
 	/// The arithmetic types that the generic VarHolderImpl holds as numbers: all but bool
 	/// and the character types. char has its own VarHolderImpl, which holds it as a number.
 
 
 template <typename T>
-concept EnumValue = std::is_enum_v<T>;
-	/// The enumeration types, which VarHolderImpl converts as their underlying type.
-
-
-template <typename T>
-concept SequenceValue = std::is_same_v<T, std::vector<typename T::value_type>> ||
-	std::is_same_v<T, std::list<typename T::value_type>> || std::is_same_v<T, std::deque<typename T::value_type>>;
-	/// std::vector, std::list and std::deque, which VarHolderImpl holds as arrays.
-
-
-template <typename T>
-concept TimeValue = std::is_same_v<T, DateTime> || std::is_same_v<T, LocalDateTime> || std::is_same_v<T, Timestamp>;
+concept IsTimeValue = std::same_as<T, DateTime> || std::same_as<T, LocalDateTime> || std::same_as<T, Timestamp>;
 	/// The date and time values, which VarHolderImpl converts through their UTC time.
 
 
@@ -334,7 +324,7 @@ template <typename To>
 	/// Throws a SyntaxException if str is not a number, and a RangeException
 	/// if the number does not fit into To.
 {
-	static_assert(NumericValue<To>, "parseNumber() requires a numeric type");
+	static_assert(IsNumericValue<To>, "parseNumber() requires a numeric type");
 
 	if constexpr (std::is_same_v<To, float>)
 	{
@@ -1041,14 +1031,14 @@ namespace Impl {
 
 
 template <typename T>
-concept ConversionTarget = requires (const VarHolder& holder, T& value) { holder.convert(value); };
+concept ConvertsFromVar = requires (const VarHolder& holder, T& value) { holder.convert(value); };
 	/// A type to which VarHolder::convert() converts.
 
 
 } // namespace Impl
 
 
-template <Impl::NumericValue T>
+template <Impl::IsNumericValue T>
 class VarHolderImpl<T>: public VarHolder
 	/// The VarHolder for the arithmetic types other than bool and the character types.
 	/// It converts to the other arithmetic types with Impl::convertNumber().
@@ -1226,7 +1216,8 @@ private:
 };
 
 
-template <Impl::EnumValue T>
+template <typename T>
+	requires std::is_enum_v<T>
 class VarHolderImpl<T>: public VarHolder
 	/// The VarHolder for enumeration types. It converts the value as its
 	/// underlying type, with Impl::convertNumber().
@@ -1932,7 +1923,8 @@ private:
 // to the members of a partial specialization whose arguments repeat those of another one (the number
 // holder), so Foundation could not export their explicit instantiations.
 template <template <typename, typename> class S, typename E, typename A>
-	requires Impl::SequenceValue<S<E, A>>
+	requires (std::same_as<S<E, A>, std::vector<E>> || std::same_as<S<E, A>, std::list<E>> ||
+		std::same_as<S<E, A>, std::deque<E>>)
 class VarHolderImpl<S<E, A>>: public VarHolder
 	/// The VarHolder for std::vector, std::list and std::deque. Var accesses
 	/// and iterates over their elements if they are Var.
@@ -2067,7 +2059,7 @@ private:
 namespace Impl {
 
 
-template <TimeValue T>
+template <IsTimeValue T>
 class TimeVarHolder: public VarHolder
 	/// The implementation of VarHolderImpl for DateTime, LocalDateTime and Timestamp.
 {
@@ -2145,7 +2137,7 @@ private:
 // The members are in the primary template Impl::TimeVarHolder, which Foundation instantiates: Clang 16
 // rejects out-of-line member definitions of a partial specialization with the arguments of the primary
 // template, and GCC 12 would not export them (see the sequence holder).
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 class VarHolderImpl<T>: public Impl::TimeVarHolder<T>
 	/// The VarHolder for DateTime, LocalDateTime and Timestamp. It converts
 	/// the value through its UTC time, to integers as microseconds since the epoch.

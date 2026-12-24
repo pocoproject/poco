@@ -76,6 +76,38 @@ namespace
 	private:
 		AtomicCounter& _counter;
 	};
+
+	struct Point
+	{
+		int x;
+		int y;
+	};
+
+	class NotCopyable
+	{
+	public:
+		NotCopyable() = default;
+		NotCopyable(const NotCopyable&) = delete;
+		NotCopyable(NotCopyable&&) = delete;
+		~NotCopyable() = default;
+
+		NotCopyable& operator = (const NotCopyable&) = delete;
+		NotCopyable& operator = (NotCopyable&&) = delete;
+	};
+
+	template <typename T>
+	concept IsBufferElement = requires { typename Buffer<T>; };
+
+	static_assert(IsBufferElement<char> && IsBufferElement<Point>);
+	static_assert(!IsBufferElement<std::string>);
+	static_assert(!IsBufferElement<NotCopyable>);
+
+	template <typename T>
+	concept IsFIFOBufferElement = requires { typename BasicFIFOBuffer<T>; };
+
+	static_assert(IsFIFOBufferElement<char> && IsFIFOBufferElement<Point>);
+	static_assert(!IsFIFOBufferElement<std::string>);
+	static_assert(!IsFIFOBufferElement<NotCopyable>);
 }
 
 
@@ -495,6 +527,24 @@ void CoreTest::testBufferEmpty()
 	assertTrue ( !std::memcmp(e.begin(), "ab", 2) );
 	e.clear();
 	assertTrue (e[0] == 0 && e[1] == 0);
+}
+
+
+void CoreTest::testBufferOfStruct()
+{
+	const Point points[] = {{1, 2}, {3, 4}};
+	Buffer<Point> buffer(points, 2);
+	buffer.append(Point{5, 6});
+	buffer.append(points, 2);
+	assertTrue (buffer.size() == 5);
+
+	buffer.resize(100);
+	assertTrue (buffer.size() == 100);
+	assertTrue (buffer[0].x == 1 && buffer[0].y == 2);
+	assertTrue (buffer[1].x == 3 && buffer[1].y == 4);
+	assertTrue (buffer[2].x == 5 && buffer[2].y == 6);
+	assertTrue (buffer[3].x == 1 && buffer[3].y == 2);
+	assertTrue (buffer[4].x == 3 && buffer[4].y == 4);
 }
 
 
@@ -1457,6 +1507,7 @@ CppUnit::Test* CoreTest::suite()
 	CppUnit_addTest(pSuite, CoreTest, testEnvironmentMultiThread);
 	CppUnit_addTest(pSuite, CoreTest, testBuffer);
 	CppUnit_addTest(pSuite, CoreTest, testBufferEmpty);
+	CppUnit_addTest(pSuite, CoreTest, testBufferOfStruct);
 	CppUnit_addTest(pSuite, CoreTest, testFIFOBufferChar);
 	CppUnit_addTest(pSuite, CoreTest, testFIFOBufferInt);
 	CppUnit_addTest(pSuite, CoreTest, testFIFOBufferEOFAndError);

@@ -21,6 +21,7 @@
 #include "Poco/Foundation.h"
 #include "Poco/Buffer.h"
 #include "Poco/MemoryStream.h"
+#include <concepts>
 #include <vector>
 #include <istream>
 #include <memory>
@@ -172,7 +173,7 @@ private:
 };
 
 
-template <typename T>
+template <std::same_as<char> T>
 class BasicMemoryBinaryReader : public BinaryReader
 	/// A convenient wrapper for using Buffer and MemoryStream with BinaryReader.
 {

@@ -13,11 +13,13 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/Manifest.h"
 #include "Poco/MetaObject.h"
+#include <memory>
 #include <set>
 
 
 using Poco::Manifest;
 using Poco::MetaObject;
+using Poco::MetaSingleton;
 
 
 class MfTestBase
@@ -30,6 +32,30 @@ class MfTestObject: public MfTestBase
 };
 
 
+namespace
+{
+	class PrivateClass: public MfTestBase
+		/// Only its MetaObject creates it. The class is incomplete where it
+		/// names and instantiates the MetaObject.
+	{
+		friend class MetaObject<PrivateClass, MfTestBase>;
+
+	public:
+		static inline const MetaObject<PrivateClass, MfTestBase> metaObject{"PrivateClass"};
+
+	private:
+		PrivateClass() = default;
+	};
+
+	class SingletonClass: public MfTestBase
+		/// The class is incomplete where it instantiates its MetaSingleton.
+	{
+	public:
+		static inline const MetaSingleton<SingletonClass, MfTestBase> metaObject{"SingletonClass"};
+	};
+}
+
+
 ManifestTest::ManifestTest(const std::string& name): CppUnit::TestCase(name)
 {
 }
@@ -37,6 +63,15 @@ ManifestTest::ManifestTest(const std::string& name): CppUnit::TestCase(name)
 
 ManifestTest::~ManifestTest()
 {
+}
+
+
+void ManifestTest::testMetaObjectInClass()
+{
+	std::unique_ptr<PrivateClass> pObject(static_cast<PrivateClass*>(PrivateClass::metaObject.create()));
+	assertTrue (pObject != nullptr);
+
+	assertTrue (&SingletonClass::metaObject.instance() == &SingletonClass::metaObject.instance());
 }
 
 
@@ -108,6 +143,7 @@ CppUnit::Test* ManifestTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("ManifestTest");
 
+	CppUnit_addTest(pSuite, ManifestTest, testMetaObjectInClass);
 	CppUnit_addTest(pSuite, ManifestTest, testManifest);
 
 	return pSuite;

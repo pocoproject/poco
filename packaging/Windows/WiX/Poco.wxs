@@ -1124,7 +1124,6 @@
                                 <File Id="MEMORYSTREAM.H" Name="MemoryStream.h" Source="$(var.POCO)\Foundation\include\Poco\MemoryStream.h" />
                                 <File Id="MESSAGE.H" Name="Message.h" Source="$(var.POCO)\Foundation\include\Poco\Message.h" />
                                 <File Id="METAOBJECT.H" Name="MetaObject.h" Source="$(var.POCO)\Foundation\include\Poco\MetaObject.h" />
-                                <File Id="METAPROGRAMMING.H" Name="MetaProgramming.h" Source="$(var.POCO)\Foundation\include\Poco\MetaProgramming.h" />
                                 <File Id="MUTEX.H" Name="Mutex.h" Source="$(var.POCO)\Foundation\include\Poco\Mutex.h" />
                                 <File Id="MUTEX_WIN32.H" Name="Mutex_WIN32.h" Source="$(var.POCO)\Foundation\include\Poco\Mutex_WIN32.h" />
                                 <File Id="NAMEDEVENT.H" Name="NamedEvent.h" Source="$(var.POCO)\Foundation\include\Poco\NamedEvent.h" />
@@ -2883,8 +2882,6 @@
                             <File Id="POCO.INVALIDARGUMENTEXCEPTION.HTML" Name="Poco.InvalidArgumentException.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.InvalidArgumentException.html" />
                             <File Id="POCO.INVALIDTOKEN.HTML" Name="Poco.InvalidToken.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.InvalidToken.html" />
                             <File Id="POCO.IOEXCEPTION.HTML" Name="Poco.IOException.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.IOException.html" />
-                            <File Id="POCO.ISCONST.HTML" Name="Poco.IsConst.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.IsConst.html" />
-                            <File Id="POCO.ISREFERENCE.HTML" Name="Poco.IsReference.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.IsReference.html" />
                             <File Id="POCO.I_CHAR_TRAITS.HTML" Name="Poco.i_char_traits.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.i_char_traits.html" />
                             <File Id="POCO.KEYVALUEARGS.HTML" Name="Poco.KeyValueArgs.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.KeyValueArgs.html" />
                             <File Id="POCO.LATIN1ENCODING.HTML" Name="Poco.Latin1Encoding.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.Latin1Encoding.html" />
@@ -3079,7 +3076,6 @@
                             <File Id="POCO.TUPLE.HTML" Name="Poco.Tuple.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.Tuple.html" />
                             <File Id="POCO.TYPELIST.HTML" Name="Poco.TypeList.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.TypeList.html" />
                             <File Id="POCO.TYPELISTTYPE.HTML" Name="Poco.TypeListType.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.TypeListType.html" />
-                            <File Id="POCO.TYPEWRAPPER.HTML" Name="Poco.TypeWrapper.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.TypeWrapper.html" />
                             <File Id="POCO.UNHANDLEDEXCEPTION.HTML" Name="Poco.UnhandledException.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.UnhandledException.html" />
                             <File Id="POCO.UNICODE.CHARACTERPROPERTIES.HTML" Name="Poco.Unicode.CharacterProperties.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.Unicode.CharacterProperties.html" />
                             <File Id="POCO.UNICODE.HTML" Name="Poco.Unicode.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.Unicode.html" />
@@ -3112,7 +3108,6 @@
                             <File Id="POCO.WINDOWSCOLORCONSOLECHANNEL.HTML" Name="Poco.WindowsColorConsoleChannel.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.WindowsColorConsoleChannel.html" />
                             <File Id="POCO.WINDOWSCONSOLECHANNEL.HTML" Name="Poco.WindowsConsoleChannel.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.WindowsConsoleChannel.html" />
                             <File Id="POCO.WRITEFILEEXCEPTION.HTML" Name="Poco.WriteFileException.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.WriteFileException.html" />
-                            <File Id="POCO_STATIC_ASSERT_TEST.HTML" Name="poco_static_assert_test.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\poco_static_assert_test.html" />
                         </Component>
                         <Component Win64="$(var.Win64)" Id="STD.HTML" DiskId="1" Guid="41D4CDE7-E023-4E90-AC4E-62E6085F5FFE">
                             <File Id="STD.HTML" Name="std.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\std.html" />

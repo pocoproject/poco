@@ -29,7 +29,7 @@
 namespace Poco {
 
 
-template <class T>
+template <Impl::IsBufferElement T>
 class BasicFIFOBuffer
 	/// A simple buffer class with support for re-entrant,
 	/// FIFO-style read/write operations, as well as (optional)
@@ -47,6 +47,8 @@ class BasicFIFOBuffer
 	///
 	/// This class is useful anywhere where a FIFO functionality
 	/// is needed.
+	///
+	/// T must be copyable and trivially copyable, as for Buffer.
 {
 public:
 	using Type = T;

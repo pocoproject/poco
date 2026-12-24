@@ -186,6 +186,11 @@ namespace
 	private:
 		std::shared_ptr<State> _pState;
 	};
+
+
+	template <typename DT, typename Now>
+	concept HasRotateAtTimeStrategy = requires { typename Poco::RotateAtTimeStrategy<DT, Now>; };
+		/// True if RotateAtTimeStrategy takes the time type DT and the clock type Now.
 }
 
 
@@ -1235,6 +1240,16 @@ private:
 };
 
 
+void FileChannelTest::testRotateAtTimeTypes()
+{
+	static_assert(HasRotateAtTimeStrategy<DateTime, Timestamp>, "RotateAtTimeStrategy must take DateTime");
+	static_assert(HasRotateAtTimeStrategy<LocalDateTime, Timestamp>, "RotateAtTimeStrategy must take LocalDateTime");
+	static_assert(HasRotateAtTimeStrategy<DateTime, RotationTestClock>, "RotateAtTimeStrategy must take a subclass of Timestamp");
+	static_assert(!HasRotateAtTimeStrategy<int, Timestamp>, "RotateAtTimeStrategy must reject a type that no DateTime converts to");
+	static_assert(!HasRotateAtTimeStrategy<DateTime, int>, "RotateAtTimeStrategy must reject a clock that is no Timestamp");
+}
+
+
 void FileChannelTest::testRotateByStrategy()
 {
 	std::string name = filename();
@@ -1817,6 +1832,7 @@ CppUnit::Test* FileChannelTest::suite()
 	CppUnit_addTest(pSuite, FileChannelTest, testPurgeByCountByTimestampAfterClockJumpBack);
 	CppUnit_addTest(pSuite, FileChannelTest, testPurgeByCountSameTime);
 	CppUnit_addTest(pSuite, FileChannelTest, testRotateAtTimeInvalid);
+	CppUnit_addTest(pSuite, FileChannelTest, testRotateAtTimeTypes);
 	CppUnit_addTest(pSuite, FileChannelTest, testRotateByStrategy);
 	CppUnit_addTest(pSuite, FileChannelTest, testArchive);
 	CppUnit_addTest(pSuite, FileChannelTest, testArchiveByStrategy);

@@ -22,7 +22,6 @@
 #include "Poco/Net/SocketImpl.h"
 #include "Poco/Exception.h"
 #include <concepts>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -463,13 +462,13 @@ protected:
 	[[nodiscard]] poco_socket_t sockfd() const;
 		/// Returns the socket descriptor for this socket.
 
-	template <typename Impl>
+	template <std::derived_from<SocketImpl> Impl>
 	static void checkImpl(const Socket& socket);
 		/// Throws an InvalidArgumentException if the SocketImpl of
 		/// socket is not an Impl. A socket without a SocketImpl
 		/// passes the check.
 
-	template <typename Impl>
+	template <std::derived_from<SocketImpl> Impl>
 	[[nodiscard]] static Socket&& moveChecked(Socket&& socket);
 		/// Checks socket with checkImpl<Impl>() and returns it.
 		/// A constructor from Socket&& passes the result to
@@ -515,17 +514,15 @@ inline void swap(Socket& s1, Socket& s2) noexcept
 }
 
 
-template <typename Impl>
+template <std::derived_from<SocketImpl> Impl>
 void Socket::checkImpl(const Socket& socket)
 {
-	static_assert(std::is_base_of_v<SocketImpl, Impl>, "checkImpl() requires a SocketImpl subclass");
-
 	if (socket._pImpl != nullptr && dynamic_cast<const Impl*>(socket._pImpl) == nullptr)
 		throw InvalidArgumentException("Cannot assign incompatible socket");
 }
 
 
-template <typename Impl>
+template <std::derived_from<SocketImpl> Impl>
 Socket&& Socket::moveChecked(Socket&& socket)
 {
 	checkImpl<Impl>(socket);

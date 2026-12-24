@@ -68,7 +68,7 @@ class Foundation_API Visitor
 {
 public:
 	template <typename T, typename F>
-		requires std::invocable<F&, const T&>
+		requires std::invocable<F&, const T&> && std::copy_constructible<F>
 	[[nodiscard]] bool addHandler(F handler)
 		/// Add handler for specific type T which holds in Var.
 		/// The handler is anything that can be invoked with a const T&:
@@ -78,7 +78,6 @@ public:
 		///
 		/// Throws an InvalidArgumentException if handler is a null pointer or an empty std::function.
 	{
-		static_assert(std::copy_constructible<F>, "addHandler() requires a copy constructible handler");
 		if constexpr (std::is_pointer_v<F> || std::is_member_pointer_v<F> || Details::IS_STD_FUNCTION<F>)
 		{
 			if (handler == nullptr) throw InvalidArgumentException("Can not add a null handler.");

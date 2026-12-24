@@ -21,6 +21,7 @@
 #include "Poco/Foundation.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <concepts>
 #include <cstddef>
 
 
@@ -86,6 +87,7 @@ public:
 	}
 
 	template <class Other>
+		requires std::convertible_to<Other*, C*>
 	AutoPtr(const AutoPtr<Other>& ptr): _ptr(const_cast<Other*>(ptr.get()))
 	{
 		if (_ptr) _ptr->duplicate();
@@ -123,6 +125,7 @@ public:
 	}
 
 	template <class Other>
+		requires std::convertible_to<Other*, C*>
 	AutoPtr& assign(const AutoPtr<Other>& ptr)
 	{
 		C* nptr = const_cast<Other*>(ptr.get());
@@ -154,6 +157,7 @@ public:
 	}
 
 	template <class Other>
+		requires std::convertible_to<Other*, C*>
 	void reset(const AutoPtr<Other>& ptr)
 	{
 		assign<Other>(ptr);
@@ -177,6 +181,7 @@ public:
 	}
 
 	template <class Other>
+		requires std::convertible_to<Other*, C*>
 	AutoPtr& operator = (const AutoPtr<Other>& ptr)
 	{
 		return assign<Other>(ptr);

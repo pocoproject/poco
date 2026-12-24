@@ -26,6 +26,16 @@ using Poco::SHA2Engine512;
 using Poco::DigestEngine;
 
 
+namespace
+{
+	template <typename T>
+	concept IsHMACDigest = requires { typename HMACEngine<T>; };
+
+	static_assert(IsHMACDigest<MD5Engine>);
+	static_assert(!IsHMACDigest<std::string>);
+}
+
+
 HMACEngineTest::HMACEngineTest(const std::string& name): CppUnit::TestCase(name)
 {
 }

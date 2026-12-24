@@ -20,20 +20,36 @@
 
 #include "Poco/Foundation.h"
 #include "Poco/Exception.h"
+#include <concepts>
 #include <cstring>
 #include <cstddef>
+#include <type_traits>
 
 
 namespace Poco {
 
 
-template <class T>
+namespace Impl {
+
+
+template <typename T>
+concept IsBufferElement = std::copyable<T> && std::is_trivially_copyable_v<T>;
+	/// The type of the elements of Buffer and BasicFIFOBuffer, which copy them as bytes.
+
+
+} // namespace Impl
+
+
+template <Impl::IsBufferElement T>
 class Buffer
 	/// A buffer class that allocates a buffer of a given type and size
 	/// in the constructor and deallocates the buffer in the destructor.
 	///
 	/// This class is useful everywhere where a temporary buffer
 	/// is needed.
+	///
+	/// T must be copyable and trivially copyable, because the elements
+	/// are copied as bytes. For other types, use std::vector.
 	///
 	/// Note: A Buffer has both a size and a capacity, similar to
 	/// std::vector and std::string. However, upon creation of the

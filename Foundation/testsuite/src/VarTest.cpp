@@ -40,6 +40,7 @@
 #include <compare>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -268,6 +269,27 @@ void visitString(const std::string& value)
 {
 	visitedValue = value;
 }
+
+
+struct MoveOnlyHandler
+	/// A handler of int values that cannot be copied.
+{
+	void operator () (const int&) const
+	{
+	}
+
+	std::unique_ptr<int> pState;
+};
+
+
+template <typename F>
+concept IsIntHandler = requires (Visitor& visitor, F handler) { visitor.addHandler<int>(std::move(handler)); };
+	/// True if addHandler<int>() takes an F.
+
+
+template <typename T>
+concept IsEmplacedInVar = requires (Var& var) { var.emplace<T>(); };
+	/// True if a Var constructs a T in place.
 
 }
 
@@ -1216,6 +1238,17 @@ void VarTest::testEmplace()
 	}
 	assertTrue (var.type() == typeid(int));
 	assertTrue (var.extract<int>() == 42);
+}
+
+
+void VarTest::testEmplaceTypes()
+{
+	static_assert(IsEmplacedInVar<std::string>, "emplace() must take a class type");
+	static_assert(!IsEmplacedInVar<int&>, "emplace() must reject a reference");
+	static_assert(!IsEmplacedInVar<const int>, "emplace() must reject a const type");
+	static_assert(!IsEmplacedInVar<int*>, "emplace() must reject a pointer");
+	static_assert(!IsEmplacedInVar<int[2]>, "emplace() must reject an array");
+	static_assert(!IsEmplacedInVar<Var>, "emplace() must reject a Var");
 }
 
 
@@ -2513,6 +2546,13 @@ void VarTest::testVisitorRejectsNullHandler()
 }
 
 
+void VarTest::testVisitorRejectsMoveOnlyHandler()
+{
+	static_assert(IsIntHandler<void (*)(const int&)>, "addHandler() must take a copyable handler");
+	static_assert(!IsIntHandler<MoveOnlyHandler>, "addHandler() must reject a handler that cannot be copied");
+}
+
+
 void VarTest::testContainerAssignmentKeepsStorage()
 {
 #ifdef POCO_NO_SOO
@@ -2752,6 +2792,7 @@ CppUnit::Test* VarTest::suite()
 	CppUnit_addTest(pSuite, VarTest, testVarVisitor);
 	CppUnit_addTest(pSuite, VarTest, testAssignFromOwnContent);
 	CppUnit_addTest(pSuite, VarTest, testEmplace);
+	CppUnit_addTest(pSuite, VarTest, testEmplaceTypes);
 	CppUnit_addTest(pSuite, VarTest, testExtractMutable);
 	CppUnit_addTest(pSuite, VarTest, testSwap);
 	CppUnit_addTest(pSuite, VarTest, testOverAlignedValue);
@@ -2798,6 +2839,7 @@ CppUnit::Test* VarTest::suite()
 	CppUnit_addTest(pSuite, VarTest, testAssignEmptyBracesEmpties);
 	CppUnit_addTest(pSuite, VarTest, testVisitorAcceptsAnyInvocable);
 	CppUnit_addTest(pSuite, VarTest, testVisitorRejectsNullHandler);
+	CppUnit_addTest(pSuite, VarTest, testVisitorRejectsMoveOnlyHandler);
 	CppUnit_addTest(pSuite, VarTest, testContainerAssignmentKeepsStorage);
 	CppUnit_addTest(pSuite, VarTest, testContainerAssignmentFromOwnContent);
 	CppUnit_addTest(pSuite, VarTest, testContainerAssignmentWithForeignHolder);

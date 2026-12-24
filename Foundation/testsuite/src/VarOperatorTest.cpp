@@ -346,7 +346,7 @@ template <typename T>
 
 
 template <typename T>
-concept CompoundAssignableFromVar = requires (T& left, const Var& right) { left += right; };
+concept IsCompoundAssignableFromVar = requires (T& left, const Var& right) { left += right; };
 	/// True if a T is a left operand of += with a Var right operand.
 
 
@@ -364,32 +364,32 @@ concept HasArithmeticWithVar =
 
 
 template <typename T>
-concept AddableToVar = requires (Var var, const T& value) { var + value; };
+concept IsAddableToVar = requires (Var var, const T& value) { var + value; };
 	/// True if a T is a right operand of + with a Var left operand.
 
 
 template <typename T>
-concept SubtractableFromVar = requires (Var var, const T& value) { var - value; };
+concept IsSubtractableFromVar = requires (Var var, const T& value) { var - value; };
 	/// True if a T is a right operand of - with a Var left operand.
 
 
 template <typename T>
-concept MultipliableWithVar = requires (Var var, const T& value) { var * value; };
+concept IsMultipliableWithVar = requires (Var var, const T& value) { var * value; };
 	/// True if a T is a right operand of * with a Var left operand.
 
 
 template <typename T>
-concept AddAssignableToVar = requires (Var var, const T& value) { var += value; };
+concept IsAddAssignableToVar = requires (Var var, const T& value) { var += value; };
 	/// True if a T is a right operand of += with a Var left operand.
 
 
 template <typename T>
-concept ComparableWithVar = requires (const Var& var, const T& value) { var == value; value < var; };
+concept IsComparableWithVar = requires (const Var& var, const T& value) { var == value; value < var; };
 	/// True if a Var and a T compare.
 
 
 template <typename T>
-concept ComparableWithNullptr = requires (const T& value) { value == nullptr; } ||
+concept IsComparableWithNullptr = requires (const T& value) { value == nullptr; } ||
 	requires (const T& value) { nullptr == value; } || requires (const T& value) { value != nullptr; };
 	/// True if a T compares with nullptr in either order.
 
@@ -1155,7 +1155,7 @@ void VarOperatorTest::testNullptrIsNotAValue()
 	constexpr bool CONSTRUCTIBLE = std::is_constructible_v<Var, std::nullptr_t>;
 	constexpr bool CONVERTIBLE = std::is_convertible_v<std::nullptr_t, Var>;
 	constexpr bool ASSIGNABLE = std::is_assignable_v<Var&, std::nullptr_t>;
-	constexpr bool COMPARABLE = ComparableWithNullptr<Var>;
+	constexpr bool COMPARABLE = IsComparableWithNullptr<Var>;
 	assertTrue (!CONSTRUCTIBLE);
 	assertTrue (!CONVERTIBLE);
 	assertTrue (!ASSIGNABLE);
@@ -1317,7 +1317,7 @@ void VarOperatorTest::testArithmeticWithScopedEnumeration()
 	assertFalse (HasArithmeticWithVar<Number>);
 	assertTrue (HasArithmeticWithVar<Count>);
 	assertTrue (HasArithmeticWithVar<int>);
-	assertTrue (ComparableWithVar<Mode>);
+	assertTrue (IsComparableWithVar<Mode>);
 
 	const Var mode(Mode::WRITE);
 	const Var sum = mode + 1;
@@ -1392,9 +1392,9 @@ void VarOperatorTest::testCharIsANumberInOperators()
 	char builtin = 'a';
 	builtin += Var(2);
 	assertTrue (builtin == 'c');
-	assertTrue (CompoundAssignableFromVar<char>);
-	assertTrue (CompoundAssignableFromVar<signed char>);
-	assertTrue (CompoundAssignableFromVar<unsigned char>);
+	assertTrue (IsCompoundAssignableFromVar<char>);
+	assertTrue (IsCompoundAssignableFromVar<signed char>);
+	assertTrue (IsCompoundAssignableFromVar<unsigned char>);
 
 	assertTrue (Var(std::string("abc")) + Var('!') == "abc!");
 	assertTrue (Var('a') + "bc" == "abc");
@@ -1964,12 +1964,12 @@ void VarOperatorTest::testArithmeticWithValueOperand()
 {
 	// A value other than a number, an enumeration or a string computes with the operation of its
 	// type in C++ on the converted Var, and is not an operand where C++ does not define it.
-	static_assert(SubtractableFromVar<Timestamp>);
-	static_assert(SubtractableFromVar<DateTime>);
-	static_assert(!SubtractableFromVar<std::vector<Var>>);
-	static_assert(!AddableToVar<Timestamp>);
-	static_assert(!MultipliableWithVar<UUID>);
-	static_assert(!AddAssignableToVar<Timestamp>);
+	static_assert(IsSubtractableFromVar<Timestamp>);
+	static_assert(IsSubtractableFromVar<DateTime>);
+	static_assert(!IsSubtractableFromVar<std::vector<Var>>);
+	static_assert(!IsAddableToVar<Timestamp>);
+	static_assert(!IsMultipliableWithVar<UUID>);
+	static_assert(!IsAddAssignableToVar<Timestamp>);
 
 	const Var difference = Var(Timestamp(2000000)) - Timestamp(500000);
 	assertTrue (difference.type() == typeid(Poco::Int64));
@@ -1991,19 +1991,19 @@ void VarOperatorTest::testValueOperandNeedsConversionAndOperation()
 {
 	// A value other than a number, an enumeration or a string is an operand only if the Var
 	// converts to its type and C++ defines the operation for its type.
-	static_assert(!AddableToVar<Timespan>);
-	static_assert(!SubtractableFromVar<Timespan>);
-	static_assert(!MultipliableWithVar<Timespan>);
-	static_assert(!AddAssignableToVar<Timespan>);
-	static_assert(SubtractableFromVar<LocalDateTime>);
-	static_assert(!AddableToVar<UUID>);
-	static_assert(!AddableToVar<std::vector<Var>>);
-	static_assert(!AddableToVar<DynamicStruct>);
-	static_assert(!AddableToVar<SharedPtr<int>>);
-	static_assert(AddableToVar<UTF16String>);
-	static_assert(!SubtractableFromVar<UTF16String>);
-	static_assert(AddableToVar<std::string>);
-	static_assert(AddableToVar<char[2]>);
+	static_assert(!IsAddableToVar<Timespan>);
+	static_assert(!IsSubtractableFromVar<Timespan>);
+	static_assert(!IsMultipliableWithVar<Timespan>);
+	static_assert(!IsAddAssignableToVar<Timespan>);
+	static_assert(IsSubtractableFromVar<LocalDateTime>);
+	static_assert(!IsAddableToVar<UUID>);
+	static_assert(!IsAddableToVar<std::vector<Var>>);
+	static_assert(!IsAddableToVar<DynamicStruct>);
+	static_assert(!IsAddableToVar<SharedPtr<int>>);
+	static_assert(IsAddableToVar<UTF16String>);
+	static_assert(!IsSubtractableFromVar<UTF16String>);
+	static_assert(IsAddableToVar<std::string>);
+	static_assert(IsAddableToVar<char[2]>);
 
 	const Var localSpan = Var(LocalDateTime(2026, 1, 2)) - LocalDateTime(2026, 1, 1);
 	assertTrue (localSpan.extract<Timespan>() == Timespan(1, 0, 0, 0, 0));

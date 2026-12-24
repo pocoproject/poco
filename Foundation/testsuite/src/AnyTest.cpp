@@ -69,6 +69,11 @@ struct ThrowingMove
 };
 
 
+template <typename T, typename A>
+concept IsTestedForNullPtr = requires (A any) { AnyHoldsNullPtr<T>(any); };
+	/// True if AnyHoldsNullPtr<T>() takes an A.
+
+
 }
 
 
@@ -475,6 +480,22 @@ void AnyTest::testAnyPointer()
 	catch(const Poco::BadCastException&) {}
 
 	assertFalse (AnyHoldsNullPtr<MP>(memPtr));
+}
+
+
+void AnyTest::testNullPtrTypes()
+{
+	static_assert(IsTestedForNullPtr<int*, const Any&>, "AnyHoldsNullPtr() must take a pointer type");
+	static_assert(IsTestedForNullPtr<int Any::*, const Any&>, "AnyHoldsNullPtr() must take a pointer to a member");
+	static_assert(IsTestedForNullPtr<std::nullptr_t, const Any&>, "AnyHoldsNullPtr() must take std::nullptr_t");
+	static_assert(!IsTestedForNullPtr<int, const Any&>, "AnyHoldsNullPtr() must reject a number type");
+	static_assert(!IsTestedForNullPtr<std::string, const Any&>, "AnyHoldsNullPtr() must reject a class type");
+
+	static_assert(IsTestedForNullPtr<int*, const Any*>, "AnyHoldsNullPtr() must take a pointer type");
+	static_assert(IsTestedForNullPtr<int Any::*, const Any*>, "AnyHoldsNullPtr() must take a pointer to a member");
+	static_assert(IsTestedForNullPtr<std::nullptr_t, const Any*>, "AnyHoldsNullPtr() must take std::nullptr_t");
+	static_assert(!IsTestedForNullPtr<int, const Any*>, "AnyHoldsNullPtr() must reject a number type");
+	static_assert(!IsTestedForNullPtr<std::string, const Any*>, "AnyHoldsNullPtr() must reject a class type");
 }
 
 
@@ -1183,6 +1204,7 @@ CppUnit::Test* AnyTest::suite()
 	CppUnit_addTest(pSuite, AnyTest, testAnyEmptyCopy);
 	CppUnit_addTest(pSuite, AnyTest, testAnyCastToReference);
 	CppUnit_addTest(pSuite, AnyTest, testAnyPointer);
+	CppUnit_addTest(pSuite, AnyTest, testNullPtrTypes);
 	CppUnit_addTest(pSuite, AnyTest, testAnyInt);
 	CppUnit_addTest(pSuite, AnyTest, testAnyComplexType);
 	CppUnit_addTest(pSuite, AnyTest, testAnyVector);

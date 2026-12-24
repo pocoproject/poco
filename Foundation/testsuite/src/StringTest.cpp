@@ -85,7 +85,7 @@ using Poco::FPEnvironment;
 
 
 template <typename... Args>
-concept ICompareAccepts = requires(const Args&... args) { Poco::icompare(args...); };
+concept IsAcceptedByICompare = requires(const Args&... args) { Poco::icompare(args...); };
 
 
 StringTest::StringTest(const std::string& rName): CppUnit::TestCase(rName)
@@ -343,8 +343,8 @@ void StringTest::testIcompare()
 	assertTrue (icompare(ss2, 1, 4, ss2, 1, std::string::npos) == 0);
 	assertTrue (icompare(ss1, 2, std::string::npos, ss4, 1) == 0);
 
-	static_assert(ICompareAccepts<std::string, std::string::size_type, std::string::size_type, const char*>);
-	static_assert(!ICompareAccepts<std::string, std::string::size_type, const char*>);
+	static_assert(IsAcceptedByICompare<std::string, std::string::size_type, std::string::size_type, const char*>);
+	static_assert(!IsAcceptedByICompare<std::string, std::string::size_type, const char*>);
 }
 
 

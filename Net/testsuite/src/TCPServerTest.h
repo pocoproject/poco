@@ -24,6 +24,7 @@ public:
 	TCPServerTest(const std::string& name);
 	~TCPServerTest() override;
 
+	void testFactoryInClass();
 	void testOneConnection();
 	void testTwoConnections();
 	void testMultiConnections();

@@ -62,6 +62,7 @@
 #include <iomanip>
 #include <set>
 #include <vector>
+#include <concepts>
 #include <type_traits>
 #include <utility>
 #include <array>
@@ -93,6 +94,33 @@ namespace
 		setPrefix(prefix);
 		setPostfix(postfix);
 	}
+
+
+	template <typename T>
+	concept IsTakenByUse = requires (T& t) { use(t); };
+		/// True if use() takes an lvalue of type T.
+
+
+	template <typename T>
+	concept IsTakenByIn = requires (T& t) { in(t); };
+		/// True if in() takes an lvalue of type T.
+
+
+	template <typename T>
+	concept IsTakenByOut = requires (T& t) { out(t); };
+		/// True if out() takes an lvalue of type T.
+
+
+	template <typename T>
+	concept IsTakenByIO = requires (T& t) { io(t); };
+		/// True if io() takes an lvalue of type T.
+
+
+	template <typename T>
+	concept IsFormatArgument = requires (const T& formatter) { Keywords::format(formatter); };
+
+	static_assert(IsFormatArgument<SimpleRowFormatter>);
+	static_assert(!IsFormatArgument<std::string>);
 }
 
 
@@ -636,6 +664,20 @@ void DataTest::testLOBVarMove()
 	movedClob = std::move(clobVar);
 	assertTrue (clobVar.isEmpty());
 	assertTrue (movedClob.extract<CLOB>() == clob);
+}
+
+
+void DataTest::testLOBFromString()
+{
+	static_assert(std::convertible_to<std::string, CLOB>, "a std::string must convert to a CLOB");
+	static_assert(std::constructible_from<CLOB, const char*>, "a CLOB must be constructible from a C string");
+	static_assert(!std::constructible_from<CLOB, std::wstring>, "a CLOB must not be constructible from a std::wstring");
+	static_assert(std::convertible_to<std::wstring, LOB<wchar_t>>, "a std::wstring must convert to a LOB of wchar_t");
+	static_assert(!std::constructible_from<LOB<wchar_t>, std::string>, "a LOB of wchar_t must not be constructible from a std::string");
+	static_assert(!std::constructible_from<BLOB, std::string>, "a BLOB must not be constructible from a std::string");
+
+	const CLOB clob({'a', 'b'});
+	assertTrue (clob == CLOB("ab"s));
 }
 
 
@@ -3513,6 +3555,18 @@ void DataTest::testBulkBindingReset()
 }
 
 
+void DataTest::testBindingRejectsConst()
+{
+	static_assert(IsTakenByUse<int> && !IsTakenByUse<const int>, "use() must reject a const value");
+	static_assert(IsTakenByIn<int> && !IsTakenByIn<const int>, "in() must reject a const value");
+	static_assert(IsTakenByOut<int> && !IsTakenByOut<const int>, "out() must reject a const value");
+	static_assert(IsTakenByIO<int> && !IsTakenByIO<const int>, "io() must reject a const value");
+	static_assert(IsTakenByUse<const NullData> && IsTakenByIn<const NullData>, "use() and in() must take a NullData constant");
+	static_assert(!IsTakenByUse<const Poco::Nullable<int>> && !IsTakenByIn<const Poco::Nullable<int>>, "a const Nullable must not be stored as null");
+	static_assert(!IsTakenByUse<const Poco::Dynamic::Var> && !IsTakenByIn<const Poco::Dynamic::Var>, "a const Var must not be stored as null");
+}
+
+
 void DataTest::testDateAndTimeAsJSON()
 {
 	assertEqual ("\"2026/11/26\"", Var::toString(Var(Date(2026, 11, 26))));
@@ -3618,6 +3672,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testCLOB);
 	CppUnit_addTest(pSuite, DataTest, testCLOBStreams);
 	CppUnit_addTest(pSuite, DataTest, testLOBVarMove);
+	CppUnit_addTest(pSuite, DataTest, testLOBFromString);
 	CppUnit_addTest(pSuite, DataTest, testColumnVector);
 	CppUnit_addTest(pSuite, DataTest, testColumnVectorBool);
 	CppUnit_addTest(pSuite, DataTest, testColumnDeque);
@@ -3672,6 +3727,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testArchiveStrategyOpenReleasesStatements);
 	CppUnit_addTest(pSuite, DataTest, testBulkModeMixing);
 	CppUnit_addTest(pSuite, DataTest, testBulkBindingReset);
+	CppUnit_addTest(pSuite, DataTest, testBindingRejectsConst);
 	CppUnit_addTest(pSuite, DataTest, testVarExtractByTypeId);
 	CppUnit_addTest(pSuite, DataTest, testDateAndTimeAsJSON);
 

@@ -15,6 +15,8 @@
 #include "Poco/RefCountedObject.h"
 #include "Poco/Exception.h"
 #include <atomic>
+#include <concepts>
+#include <type_traits>
 #include <utility>
 
 
@@ -133,6 +135,124 @@ namespace
 	int Node::count()
 	{
 		return _count;
+	}
+
+	class Base: public Poco::RefCountedObject
+		/// Counts the live objects.
+	{
+	public:
+		Base();
+
+		[[nodiscard]] static int count();
+
+	protected:
+		~Base() override;
+
+	private:
+		static int _count;
+	};
+
+	int Base::_count = 0;
+
+
+	Base::Base()
+	{
+		++_count;
+	}
+
+
+	Base::~Base()
+	{
+		--_count;
+	}
+
+
+	int Base::count()
+	{
+		return _count;
+	}
+
+
+	class Derived: public Base
+	{
+	};
+
+	class OtherBase
+	{
+	public:
+		virtual ~OtherBase() = default;
+	};
+
+	class DerivedFromTwo: public OtherBase, public Base
+		/// Its Base does not begin at the address of the object.
+	{
+	};
+
+	class PrivatelyDerived: private Base
+	{
+	};
+
+	class Unrelated: public Poco::RefCountedObject
+	{
+	};
+
+	class ForwardDeclared;
+
+	class ForwardOwner
+		/// Has a member that points to a class that is not defined yet.
+	{
+	public:
+		ForwardOwner();
+		ForwardOwner(const ForwardOwner&) = delete;
+		ForwardOwner(ForwardOwner&&) = delete;
+		~ForwardOwner();
+
+		ForwardOwner& operator = (const ForwardOwner&) = delete;
+		ForwardOwner& operator = (ForwardOwner&&) = delete;
+
+		[[nodiscard]] const AutoPtr<ForwardDeclared>& object() const;
+
+	private:
+		AutoPtr<ForwardDeclared> _pObject;
+	};
+
+	class ForwardDeclared: public Base
+	{
+	};
+
+
+	ForwardOwner::ForwardOwner(): _pObject(new ForwardDeclared)
+	{
+	}
+
+
+	ForwardOwner::~ForwardOwner() = default;
+
+
+	const AutoPtr<ForwardDeclared>& ForwardOwner::object() const
+	{
+		return _pObject;
+	}
+
+
+	template <typename P, typename Q>
+	concept AcceptsInAssign = requires (P& target, const Q& source) { target.assign(source); };
+		/// The member function assign() of P accepts a Q.
+
+	template <typename P, typename Q>
+	concept AcceptsInReset = requires (P& target, const Q& source) { target.reset(source); };
+		/// The member function reset() of P accepts a Q.
+
+
+	[[nodiscard]] bool selectsBase(AutoPtr<Base>)
+	{
+		return true;
+	}
+
+
+	[[nodiscard]] bool selectsBase(AutoPtr<Unrelated>)
+	{
+		return false;
 	}
 }
 
@@ -292,6 +412,134 @@ void AutoPtrTest::testMoveAssignFromOwnedPointer()
 }
 
 
+void AutoPtrTest::testConvertsFromDerivedOnly()
+{
+	static_assert(std::convertible_to<AutoPtr<Derived>, AutoPtr<Base>>);
+	static_assert(std::convertible_to<AutoPtr<DerivedFromTwo>, AutoPtr<Base>>);
+	static_assert(!std::convertible_to<AutoPtr<Unrelated>, AutoPtr<Base>>);
+	static_assert(!std::convertible_to<AutoPtr<PrivatelyDerived>, AutoPtr<Base>>);
+	static_assert(!std::convertible_to<AutoPtr<Base>, AutoPtr<Derived>>);
+
+	// std::assignable_from is false also without the constraint: it requires a common reference.
+	static_assert(std::is_assignable_v<AutoPtr<Base>&, AutoPtr<Derived>>);
+	static_assert(!std::is_assignable_v<AutoPtr<Base>&, AutoPtr<Unrelated>>);
+	static_assert(!std::is_assignable_v<AutoPtr<Base>&, AutoPtr<PrivatelyDerived>>);
+
+	static_assert(AcceptsInAssign<AutoPtr<Base>, AutoPtr<Derived>>);
+	static_assert(!AcceptsInAssign<AutoPtr<Base>, AutoPtr<Unrelated>>);
+	static_assert(!AcceptsInAssign<AutoPtr<Base>, AutoPtr<PrivatelyDerived>>);
+
+	static_assert(AcceptsInReset<AutoPtr<Base>, AutoPtr<Derived>>);
+	static_assert(!AcceptsInReset<AutoPtr<Base>, AutoPtr<Unrelated>>);
+	static_assert(!AcceptsInReset<AutoPtr<Base>, AutoPtr<PrivatelyDerived>>);
+
+	assertTrue (selectsBase(AutoPtr<Derived>(new Derived)));
+	assertTrue (!selectsBase(AutoPtr<Unrelated>(new Unrelated)));
+	assertTrue (Base::count() == 0);
+}
+
+
+void AutoPtrTest::testDerivedToBase()
+{
+	{
+		const AutoPtr<Derived> derived = new Derived;
+		const AutoPtr<Base> constructed = derived;
+		assertTrue (constructed == derived.get());
+		assertTrue (constructed != nullptr);
+		assertTrue (derived->referenceCount() == 2);
+
+		AutoPtr<Base> assigned = new Base;
+		assigned = derived;
+		assertTrue (assigned == constructed);
+		assertTrue (derived->referenceCount() == 3);
+
+		AutoPtr<Base> other = new Base;
+		other.assign(derived);
+		assertTrue (other == derived.get());
+		assertTrue (derived->referenceCount() == 4);
+
+		other = new Base;
+		assertTrue (other != derived.get());
+		assertTrue (other->referenceCount() == 1);
+		assertTrue (derived->referenceCount() == 3);
+
+		other.reset(derived);
+		assertTrue (other == derived.get());
+		assertTrue (derived->referenceCount() == 4);
+		assertTrue (Base::count() == 1);
+
+		other = nullptr;
+		assertTrue (other.isNull());
+		assertTrue (derived->referenceCount() == 3);
+
+		other = AutoPtr<Derived>(new Derived);
+		assertTrue (other->referenceCount() == 1);
+		assertTrue (Base::count() == 2);
+
+		const AutoPtr<Base> fromTemporary = AutoPtr<Derived>(new Derived);
+		assertTrue (fromTemporary->referenceCount() == 1);
+
+		const AutoPtr<Base> fromEmpty = AutoPtr<Derived>();
+		assertTrue (fromEmpty.isNull());
+	}
+	assertTrue (Base::count() == 0);
+}
+
+
+void AutoPtrTest::testDerivedToSecondBase()
+{
+	{
+		AutoPtr<DerivedFromTwo> derived = new DerivedFromTwo;
+		const AutoPtr<Base> constructed = derived;
+		AutoPtr<Base> assigned;
+		assigned = derived;
+		assertTrue (static_cast<const void*>(constructed.get()) != static_cast<const void*>(derived.get()));
+		assertTrue (constructed == derived.get());
+		assertTrue (assigned == derived.get());
+		assertTrue (constructed->referenceCount() == 3);
+
+		derived = nullptr;
+		assigned = nullptr;
+		assertTrue (constructed->referenceCount() == 1);
+		assertTrue (Base::count() == 1);
+	}
+	assertTrue (Base::count() == 0);
+}
+
+
+void AutoPtrTest::testCast()
+{
+	{
+		AutoPtr<Base> base = new Derived;
+		const AutoPtr<Derived> derived = base.cast<Derived>();
+		assertTrue (base == derived.get());
+		assertTrue (base->referenceCount() == 2);
+
+		const AutoPtr<Derived> unsafe = base.unsafeCast<Derived>();
+		assertTrue (base == unsafe.get());
+		assertTrue (base->referenceCount() == 3);
+
+		base = new Base;
+		assertTrue (base.cast<Derived>().isNull());
+		assertTrue (base->referenceCount() == 1);
+		assertTrue (derived->referenceCount() == 2);
+	}
+	assertTrue (Base::count() == 0);
+}
+
+
+void AutoPtrTest::testForwardDeclared()
+{
+	{
+		const ForwardOwner owner;
+		assertTrue (owner.object()->referenceCount() == 1);
+		const AutoPtr<Base> base = owner.object();
+		assertTrue (base->referenceCount() == 2);
+	}
+	assertTrue (Base::count() == 0);
+}
+
+
 void AutoPtrTest::setUp()
 {
 }
@@ -311,6 +559,11 @@ CppUnit::Test* AutoPtrTest::suite()
 	CppUnit_addTest(pSuite, AutoPtrTest, testMakeAuto);
 	CppUnit_addTest(pSuite, AutoPtrTest, testSelfMoveAssign);
 	CppUnit_addTest(pSuite, AutoPtrTest, testMoveAssignFromOwnedPointer);
+	CppUnit_addTest(pSuite, AutoPtrTest, testConvertsFromDerivedOnly);
+	CppUnit_addTest(pSuite, AutoPtrTest, testDerivedToBase);
+	CppUnit_addTest(pSuite, AutoPtrTest, testDerivedToSecondBase);
+	CppUnit_addTest(pSuite, AutoPtrTest, testCast);
+	CppUnit_addTest(pSuite, AutoPtrTest, testForwardDeclared);
 
 	return pSuite;
 }

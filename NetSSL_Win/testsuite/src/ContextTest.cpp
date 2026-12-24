@@ -11,18 +11,29 @@
 #include "ContextTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "Poco/Net/CertificateHandlerFactory.h"
 #include "Poco/Net/Context.h"
+#include "Poco/Net/KeyFileHandler.h"
+#include "Poco/Net/PrivateKeyFactory.h"
 #include "Poco/Net/PrivateKeyPassphraseHandler.h"
+#include "Poco/Net/RejectCertificateHandler.h"
 #include "Poco/Net/SSLException.h"
 #include "Poco/Net/SSLManager.h"
 #include "Poco/Net/X509Certificate.h"
 #include "Poco/Util/Application.h"
 #include "Poco/AutoPtr.h"
 #include "Poco/Delegate.h"
+#include <memory>
 #include <string>
 
 
+using Poco::Net::CertificateHandlerFactoryImpl;
 using Poco::Net::Context;
+using Poco::Net::InvalidCertificateHandler;
+using Poco::Net::KeyFileHandler;
+using Poco::Net::PrivateKeyFactoryImpl;
+using Poco::Net::PrivateKeyPassphraseHandler;
+using Poco::Net::RejectCertificateHandler;
 using Poco::Net::SSLContextException;
 using Poco::Net::SSLManager;
 using Poco::Util::Application;
@@ -55,6 +66,41 @@ namespace
 		Context(usage, "")
 	{
 	}
+
+
+	class PrivateCertificateHandler: public RejectCertificateHandler
+		/// Only its factory creates it. The class is incomplete where it
+		/// names and instantiates the factory.
+	{
+		friend class CertificateHandlerFactoryImpl<PrivateCertificateHandler>;
+
+	public:
+		class Factory: public CertificateHandlerFactoryImpl<PrivateCertificateHandler>
+		{
+		};
+
+	private:
+		explicit PrivateCertificateHandler(bool server): RejectCertificateHandler(server)
+		{
+		}
+	};
+
+	class PrivatePassphraseHandler: public KeyFileHandler
+		/// Only its factory creates it. The class is incomplete where it
+		/// names and instantiates the factory.
+	{
+		friend class PrivateKeyFactoryImpl<PrivatePassphraseHandler>;
+
+	public:
+		class Factory: public PrivateKeyFactoryImpl<PrivatePassphraseHandler>
+		{
+		};
+
+	private:
+		explicit PrivatePassphraseHandler(bool server): KeyFileHandler(server)
+		{
+		}
+	};
 }
 
 
@@ -64,6 +110,18 @@ ContextTest::ContextTest(const std::string& name): CppUnit::TestCase(name)
 
 
 ContextTest::~ContextTest() = default;
+
+
+void ContextTest::testHandlerFactoriesInClass()
+{
+	const PrivateCertificateHandler::Factory certificateHandlerFactory;
+	std::unique_ptr<InvalidCertificateHandler> pCertificateHandler(certificateHandlerFactory.create(false));
+	assertTrue (pCertificateHandler != nullptr);
+
+	const PrivatePassphraseHandler::Factory passphraseHandlerFactory;
+	std::unique_ptr<PrivateKeyPassphraseHandler> pPassphraseHandler(passphraseHandlerFactory.create(false));
+	assertTrue (pPassphraseHandler != nullptr);
+}
 
 
 void ContextTest::testImportPKCS12FileWithChain()
@@ -169,6 +227,7 @@ CppUnit::Test* ContextTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("ContextTest");
 
+	CppUnit_addTest(pSuite, ContextTest, testHandlerFactoriesInClass);
 	CppUnit_addTest(pSuite, ContextTest, testImportPKCS12FileWithChain);
 	CppUnit_addTest(pSuite, ContextTest, testImportPKCS12FileWithNonASCIIPassword);
 	CppUnit_addTest(pSuite, ContextTest, testDisableProtocolsKeepsMinimum);

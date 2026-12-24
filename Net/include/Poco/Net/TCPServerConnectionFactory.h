@@ -21,6 +21,7 @@
 #include "Poco/Net/Net.h"
 #include "Poco/Net/TCPServerConnection.h"
 #include "Poco/SharedPtr.h"
+#include <concepts>
 
 
 namespace Poco::Net {
@@ -115,6 +116,8 @@ public:
 
 	TCPServerConnection* createConnection(const StreamSocket& socket) override
 	{
+		static_assert(std::derived_from<S, TCPServerConnection>,
+			"TCPServerConnectionFactoryImpl requires a class that derives publicly from TCPServerConnection");
 		if (!isStopped())
 			return new S(socket);
 

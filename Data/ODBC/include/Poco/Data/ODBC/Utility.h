@@ -23,7 +23,9 @@
 #include "Poco/Data/Date.h"
 #include "Poco/Data/Time.h"
 #include "Poco/DateTime.h"
+#include "Poco/UUID.h"
 #include <sqltypes.h>
+#include <concepts>
 #include <map>
 
 
@@ -31,6 +33,18 @@ namespace Poco::Data::ODBC {
 
 
 class ConnectionHandle;
+
+
+namespace Impl {
+
+
+template <typename T>
+concept IsFixedSizeValue = std::same_as<T, Date> || std::same_as<T, Time> || std::same_as<T, DateTime> ||
+	std::same_as<T, UUID>;
+	/// The date, time and UUID values, for which Utility::sizeOf() returns the size of the ODBC value.
+
+
+} // namespace Impl
 
 
 class ODBC_API Utility
@@ -205,29 +219,25 @@ public:
 		/// Returns the driver ODBC standard version.
 		/// Throws NullPointerException if db has no connection handle.
 
-	template <typename T>
+	template <Impl::IsFixedSizeValue T>
 	[[nodiscard]] static constexpr SQLINTEGER sizeOf()
 		/// Returns size of the data type.
 	{
-		static_assert (
-			(std::is_same_v<T, Date>) ||
-			(std::is_same_v<T, Time>) ||
-			(std::is_same_v<T, DateTime>) ||
-			(std::is_same_v<T, UUID>), "Utility::sizeOf(): Unsupported type"
-		);
-
-		if constexpr(std::is_same_v<T, Date    >) return sizeof(SQL_DATE_STRUCT);
-		if constexpr(std::is_same_v<T, Time    >) return sizeof(SQL_TIME_STRUCT);
-		if constexpr(std::is_same_v<T, DateTime>) return sizeof(SQL_TIMESTAMP_STRUCT);
-		if constexpr(std::is_same_v<T, UUID    >) return 16;
-		return 0;
+		if constexpr (std::same_as<T, Date>) return sizeof(SQL_DATE_STRUCT);
+		else if constexpr (std::same_as<T, Time>) return sizeof(SQL_TIME_STRUCT);
+		else if constexpr (std::same_as<T, DateTime>) return sizeof(SQL_TIMESTAMP_STRUCT);
+		else
+		{
+			static_assert(std::same_as<T, UUID>, "sizeOf() must handle every type of IsFixedSizeValue");
+			return 16;
+		}
 	}
 
-	template <typename T>
+	template <Impl::IsFixedSizeValue T>
 	[[nodiscard]] static constexpr SQLINTEGER sizeOf(const T&)
 		/// Returns size of the data type.
 	{
-		return sizeOf<std::remove_const_t<std::remove_reference_t<T>>>();
+		return sizeOf<T>();
 	}
 
 	[[nodiscard]] static std::size_t arraySize(std::size_t rows, std::size_t rowLength, std::size_t elementSize);

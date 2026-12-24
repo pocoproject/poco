@@ -32,6 +32,7 @@ public:
 	void testEnvironmentMultiThread();
 	void testBuffer();
 	void testBufferEmpty();
+	void testBufferOfStruct();
 	void testFIFOBufferChar();
 	void testFIFOBufferInt();
 	void testFIFOBufferEOFAndError();

@@ -75,6 +75,21 @@ using Poco::DateTime;
 using Poco::NotFoundException;
 
 
+namespace {
+
+
+template <typename T>
+concept HasSizeOf = requires (const T& value) { Utility::sizeOf<T>(); Utility::sizeOf(value); };
+	/// True if both forms of Utility::sizeOf() take a T.
+
+
+static_assert(HasSizeOf<Poco::Data::Date> && HasSizeOf<Poco::Data::Time> && HasSizeOf<DateTime> && HasSizeOf<Poco::UUID>);
+static_assert(!HasSizeOf<int>);
+
+
+} // namespace
+
+
 ODBCTest::Drivers ODBCTest::_drivers;
 
 

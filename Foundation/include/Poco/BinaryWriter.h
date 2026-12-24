@@ -21,6 +21,7 @@
 #include "Poco/Foundation.h"
 #include "Poco/Buffer.h"
 #include "Poco/MemoryStream.h"
+#include <concepts>
 #include <vector>
 #include <ostream>
 #include <memory>
@@ -173,7 +174,7 @@ private:
 };
 
 
-template <typename T>
+template <std::same_as<char> T>
 class BasicMemoryBinaryWriter: public BinaryWriter
 	/// A convenient wrapper for using Buffer and MemoryStream with BinarWriter.
 {

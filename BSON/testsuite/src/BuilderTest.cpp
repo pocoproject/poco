@@ -472,6 +472,55 @@ static_assert(IsDocumentSource<decltype(filtered(std::declval<const DocumentView
 static_assert(!IsDocumentSource<std::optional<std::optional<DocumentView>>> && !IsDocumentSource<std::optional<int>>);
 static_assert(IsLazyValue<decltype([] { return std::map<std::string, int>(); })>);
 
+
+template <typename... S>
+[[nodiscard]] consteval bool exceptTakes()
+	// Returns true if except() takes names of the types S.
+{
+	return requires (const S&... names) { except(names...); };
+}
+
+static_assert(exceptTakes<std::string, const char*>());
+static_assert(!exceptTakes<std::string, int>());
+static_assert(!exceptTakes<>());
+
+
+template <typename... S>
+[[nodiscard]] consteval bool onlyTakes()
+	// Returns true if only() takes names of the types S.
+{
+	return requires (const S&... names) { only(names...); };
+}
+
+static_assert(onlyTakes<std::string, const char*>());
+static_assert(!onlyTakes<std::string, int>());
+static_assert(!onlyTakes<>());
+
+
+template <typename R, typename P>
+[[nodiscard]] consteval bool arrayOfTakes()
+	// Returns true if arrayOf() takes a range R and a projection P.
+{
+	return requires (R& range, P projection) { arrayOf(range, projection); };
+}
+
+static_assert(arrayOfTakes<std::vector<Item>, int Item::*>());
+static_assert(!arrayOfTakes<std::vector<Item>, int Point::*>());
+static_assert(!arrayOfTakes<int, int Item::*>());
+
+
+template <typename... F>
+[[nodiscard]] consteval bool fieldsTakes()
+	// Returns true if fields() takes a table of the types F.
+{
+	return requires (F... table) { Poco::BSON::fields(table...); };
+}
+
+static_assert(fieldsTakes<Poco::BSON::Field<Item, int>, Poco::BSON::Field<Item, std::string>>());
+static_assert(!fieldsTakes<Poco::BSON::Field<Item, int>, int>());
+static_assert(!fieldsTakes<>());
+
+
 // Sizes and element types of values.
 static_assert(fixedValueSize<short>() == 4 && fixedValueSize<unsigned>() == 8 && fixedValueSize<Poco::DateTime>() == 8);
 static_assert(fixedValueSize<BSONTimestamp>() == 8 && fixedValueSize<Poco::UUID>() == 21 && fixedValueSize<std::monostate>() == 0);

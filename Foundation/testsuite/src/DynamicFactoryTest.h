@@ -24,6 +24,7 @@ public:
 	DynamicFactoryTest(const std::string& name);
 	~DynamicFactoryTest() override;
 
+	void testInstantiatorInClass();
 	void testDynamicFactory();
 
 	void setUp() override;

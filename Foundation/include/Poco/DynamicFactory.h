@@ -22,6 +22,7 @@
 #include "Poco/Instantiator.h"
 #include "Poco/Exception.h"
 #include "Poco/Mutex.h"
+#include <concepts>
 #include <map>
 #include <memory>
 
@@ -67,7 +68,7 @@ public:
 			throw NotFoundException(className);
 	}
 
-	template <class C>
+	template <std::derived_from<Base> C>
 	void registerClass(const std::string& className)
 		/// Registers the instantiator for the given class with the DynamicFactory.
 		/// The DynamicFactory takes ownership of the instantiator and deletes

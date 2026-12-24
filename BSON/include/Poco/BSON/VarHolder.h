@@ -144,7 +144,7 @@ public:
 	}
 
 protected:
-	static_assert(std::is_nothrow_move_constructible_v<Poco::BSON::BSONTimestamp>, "moveTo() is noexcept");
+	static_assert(std::is_nothrow_move_constructible_v<Poco::BSON::BSONTimestamp>, "the move constructor of BSONTimestamp must not throw");
 
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
 	{
@@ -206,7 +206,7 @@ public:
 	}
 
 protected:
-	static_assert(std::is_nothrow_move_constructible_v<Poco::BSON::Decimal128>, "moveTo() is noexcept");
+	static_assert(std::is_nothrow_move_constructible_v<Poco::BSON::Decimal128>, "the move constructor of Decimal128 must not throw");
 
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
 	{
@@ -329,7 +329,7 @@ public:
 	}
 
 protected:
-	static_assert(std::is_nothrow_move_constructible_v<Poco::BSON::MaxKey>, "moveTo() is noexcept");
+	static_assert(std::is_nothrow_move_constructible_v<Poco::BSON::MaxKey>, "the move constructor of MaxKey must not throw");
 
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
 	{
@@ -391,7 +391,7 @@ public:
 	}
 
 protected:
-	static_assert(std::is_nothrow_move_constructible_v<Poco::BSON::MinKey>, "moveTo() is noexcept");
+	static_assert(std::is_nothrow_move_constructible_v<Poco::BSON::MinKey>, "the move constructor of MinKey must not throw");
 
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
 	{
@@ -453,7 +453,7 @@ public:
 	}
 
 protected:
-	static_assert(std::is_nothrow_move_constructible_v<Poco::BSON::ObjectId>, "moveTo() is noexcept");
+	static_assert(std::is_nothrow_move_constructible_v<Poco::BSON::ObjectId>, "the move constructor of ObjectId must not throw");
 
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
 	{
@@ -516,7 +516,7 @@ public:
 	}
 
 protected:
-	static_assert(std::is_nothrow_move_constructible_v<Poco::BSON::RegularExpression>, "moveTo() is noexcept");
+	static_assert(std::is_nothrow_move_constructible_v<Poco::BSON::RegularExpression>, "the move constructor of RegularExpression must not throw");
 
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
 	{

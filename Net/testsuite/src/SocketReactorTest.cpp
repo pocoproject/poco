@@ -19,6 +19,7 @@
 #include "Poco/Net/SocketConnector.h"
 #include "Poco/Net/SocketAcceptor.h"
 #include "Poco/Net/ParallelSocketAcceptor.h"
+#include "Poco/Net/ParallelSocketReactor.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/StreamSocketImpl.h"
 #include "Poco/Net/ServerSocket.h"
@@ -48,6 +49,7 @@ using Poco::Net::ScopedSocketReactor;
 using Poco::Net::SocketConnector;
 using Poco::Net::SocketAcceptor;
 using Poco::Net::ParallelSocketAcceptor;
+using Poco::Net::ParallelSocketReactor;
 using Poco::Net::Socket;
 using Poco::Net::StreamSocket;
 using Poco::Net::StreamSocketImpl;
@@ -72,6 +74,18 @@ namespace
 	int DATA_SIZE = 1024;
 	int REACTORS_COUNT = 8;
 	int MAX_DATA_SIZE = DATA_SIZE * REACTORS_COUNT;
+
+	template <typename T>
+	concept IsReactorClass = requires { typename ParallelSocketReactor<T>; };
+
+	static_assert(IsReactorClass<SocketReactor>);
+	static_assert(!IsReactorClass<StreamSocket>);
+
+	template <typename T>
+	concept IsAcceptorReactor = requires { typename ParallelSocketAcceptor<StreamSocket, T>; };
+
+	static_assert(IsAcceptorReactor<SocketReactor>);
+	static_assert(!IsAcceptorReactor<StreamSocket>);
 
 	class EchoServiceHandler
 	{

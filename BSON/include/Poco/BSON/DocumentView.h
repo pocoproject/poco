@@ -35,6 +35,7 @@
 #include "Poco/UUID.h"
 #include <algorithm>
 #include <bit>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -223,6 +224,20 @@ private:
 };
 
 
+namespace Impl {
+
+
+template <typename F>
+concept IsElementVisitor = std::invocable<F&, const ElementView&> &&
+	(std::is_void_v<std::invoke_result_t<F&, const ElementView&>> ||
+	std::same_as<std::invoke_result_t<F&, const ElementView&>, bool>);
+	/// The visitor of DocumentView::forEach() and ArrayView::forEach(): a function that takes a
+	/// const ElementView& and returns void or bool.
+
+
+} // namespace Impl
+
+
 template <typename H>
 concept IsDocumentHandler = requires (
 	H& handler,
@@ -342,7 +357,7 @@ public:
 		/// Returns true if there is an element with the name and ElementView::isType<T>() is true
 		/// for the first one.
 
-	template <typename F>
+	template <Impl::IsElementVisitor F>
 	void forEach(F&& visit) const;
 		/// Calls visit(const ElementView&), which returns void or bool, for every element, in order.
 		/// A visit that returns bool ends the traversal when it returns false.
@@ -484,7 +499,7 @@ public:
 		/// Returns true if there is an element at the position and ElementView::isType<T>()
 		/// is true for it.
 
-	template <typename F>
+	template <Impl::IsElementVisitor F>
 	void forEach(F&& visit) const;
 		/// Calls visit(const ElementView&), which returns void or bool, for every element, in order.
 		/// A visit that returns bool ends the traversal when it returns false.
@@ -1222,12 +1237,10 @@ bool DocumentView::isType(std::string_view name) const
 }
 
 
-template <typename F>
+template <Impl::IsElementVisitor F>
 void DocumentView::forEach(F&& visit) const
 {
-	static_assert(std::is_invocable_v<F&, const ElementView&>, "forEach() requires a function that takes a const ElementView&");
 	using Result = std::invoke_result_t<F&, const ElementView&>;
-	static_assert(std::is_void_v<Result> || std::is_same_v<Result, bool>, "forEach() requires a function that returns void or bool");
 	// A copy, so that a visitor that assigns to this view does not change the traversal.
 	const DocumentView document(*this);
 	std::size_t offset = FIRST_ELEMENT;
@@ -1530,7 +1543,7 @@ bool ArrayView::isType(std::size_t position) const
 }
 
 
-template <typename F>
+template <Impl::IsElementVisitor F>
 void ArrayView::forEach(F&& visit) const
 {
 	_document.forEach(std::forward<F>(visit));

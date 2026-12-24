@@ -40,6 +40,7 @@ public:
 	void testVarVisitor();
 	void testAssignFromOwnContent();
 	void testEmplace();
+	void testEmplaceTypes();
 	void testExtractMutable();
 	void testSwap();
 	void testOverAlignedValue();
@@ -86,6 +87,7 @@ public:
 	void testAssignEmptyBracesEmpties();
 	void testVisitorAcceptsAnyInvocable();
 	void testVisitorRejectsNullHandler();
+	void testVisitorRejectsMoveOnlyHandler();
 	void testContainerAssignmentKeepsStorage();
 	void testContainerAssignmentFromOwnContent();
 	void testContainerAssignmentWithForeignHolder();
