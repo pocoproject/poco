@@ -7,6 +7,10 @@ Release 2.0.0 (unreleased)
 
 Breaking Changes:
 
+- GH #4876 Poco::NamedMutex on Unix no longer removes its System V semaphore when the creating
+  process closes it. Other processes keep a working mutex; the semaphore stays until it is removed
+  with ipcrm or by a reboot.
+
 - GH #5752 Poco::Dynamic::Var, Struct and Poco::Any: one set of rules for conversions,
   arithmetic, comparisons, element access, iteration and JSON; Poco::NumberParser and Var accept
   an f suffix only at the end of a floating-point number and thousands separators only between
