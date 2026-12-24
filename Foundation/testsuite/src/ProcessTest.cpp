@@ -1059,6 +1059,24 @@ void ProcessTest::testKillAfterExitWithCodeStillActive()
 }
 
 
+void ProcessTest::testIsRunningAfterExitWithCodeStillActive()
+{
+	// On Windows, a running process has the exit code 259 (STILL_ACTIVE).
+	// One that has ended with it does not run.
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	Pipe inPipe;
+	const ProcessHandle ph = Process::launch(getFullName("TestApp"), {"-count"}, &inPipe, nullptr, nullptr);
+	PipeOutputStream ostr(inPipe);
+	ostr << std::string(STILL_ACTIVE, 'x');
+	ostr.close();
+	(void) ph.wait();
+	assertFalse (Process::isRunning(ph));
+	assertFalse (Process::isRunning(ph.id()));
+	assertEqual (static_cast<int>(STILL_ACTIVE), ph.tryWait());
+#endif
+}
+
+
 namespace
 {
 	std::string testApp()
@@ -1282,6 +1300,7 @@ CppUnit::Test* ProcessTest::suite()
 	CppUnit_addTest(pSuite, ProcessTest, testWaitAfterKill);
 	CppUnit_addTest(pSuite, ProcessTest, testKillAfterExit);
 	CppUnit_addTest(pSuite, ProcessTest, testKillAfterExitWithCodeStillActive);
+	CppUnit_addTest(pSuite, ProcessTest, testIsRunningAfterExitWithCodeStillActive);
 	CppUnit_addTest(pSuite, ProcessTest, testRequestTerminationOfNewGroup);
 	CppUnit_addTest(pSuite, ProcessTest, testRequestTerminationSigintIgnored);
 	CppUnit_addTest(pSuite, ProcessTest, testRequestTerminationWithoutConsole);

@@ -299,10 +299,13 @@ BOOL WINAPI breakHandler(DWORD ctrlType)
 #endif
 
 
-int waitForBreak(const std::string& readyPath)
-	/// Exits with 42 when a CTRL_BREAK_EVENT (Windows) or SIGINT (POSIX)
-	/// arrives, the request to end a console program understands. The ready
-	/// file is written once that request is waited for.
+constexpr int BREAK_EXIT_CODE = 42;
+
+
+int waitForBreak(const std::string& readyPath, int exitCode)
+	/// Exits with the given code when a CTRL_BREAK_EVENT (Windows) or SIGINT
+	/// (POSIX) arrives, the request to end a console program understands.
+	/// The ready file is written once that request is waited for.
 {
 #if defined(POCO_OS_FAMILY_WINDOWS)
 	SetConsoleCtrlHandler(breakHandler, TRUE);
@@ -310,7 +313,7 @@ int waitForBreak(const std::string& readyPath)
 		std::ofstream ready(readyPath);
 		ready << "ready";
 	}
-	return breakArrived.tryWait(60000) ? 42 : 1;
+	return breakArrived.tryWait(60000) ? exitCode : 1;
 #elif defined(POCO_OS_FAMILY_UNIX)
 	// Reset SIGINT to default disposition so sigwait() receives it even when
 	// the parent process (e.g. a non-interactive shell or nohup) ignored it.
@@ -330,7 +333,7 @@ int waitForBreak(const std::string& readyPath)
 	}
 	int sig = 0;
 	sigwait(&sset, &sig);
-	return sig == SIGINT ? 42 : 1;
+	return sig == SIGINT ? exitCode : 1;
 #else
 	return 1;
 #endif
@@ -644,7 +647,7 @@ int main(int argc, char** argv)
 		}
 		else if (arg == "-wait-break" && argc > 2)
 		{
-			return waitForBreak(argv[2]);
+			return waitForBreak(argv[2], argc > 3 ? Poco::NumberParser::parse(argv[3]) : BREAK_EXIT_CODE);
 		}
 		else if (arg == "-break-own-child" && argc > 2)
 		{

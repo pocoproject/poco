@@ -187,13 +187,7 @@ int ProcessHandleImpl::wait() const
 
 int ProcessHandleImpl::tryWait() const
 {
-	DWORD exitCode;
-	if (GetExitCodeProcess(_hProcess, &exitCode) == 0)
-		throw SystemException("Cannot get exit code for process", NumberFormatter::format(_pid));
-	if (exitCode == STILL_ACTIVE)
-		return -1;
-	else
-		return exitCode;
+	return WaitForSingleObject(_hProcess, 0) == WAIT_TIMEOUT ? -1 : wait();
 }
 
 
@@ -517,28 +511,19 @@ void ProcessImpl::killImpl(PIDImpl pid)
 
 bool ProcessImpl::isRunningImpl(const ProcessHandleImpl& handle)
 {
-	bool result = true;
-	DWORD exitCode;
-	BOOL rc = GetExitCodeProcess(handle.process(), &exitCode);
-	if (!rc || exitCode != STILL_ACTIVE) result = false;
-	return result;
+	// The exit code does not tell: a process can end with STILL_ACTIVE (259).
+	return WaitForSingleObject(handle.process(), 0) == WAIT_TIMEOUT;
 }
 
 
 bool ProcessImpl::isRunningImpl(PIDImpl pid)
 {
-	HANDLE hProc = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, pid);
-	bool result = true;
+	HANDLE hProc = OpenProcess(SYNCHRONIZE, FALSE, pid);
+	bool result = false;
 	if (hProc)
 	{
-		DWORD exitCode;
-		BOOL rc = GetExitCodeProcess(hProc, &exitCode);
-		if (!rc || exitCode != STILL_ACTIVE) result = false;
+		result = WaitForSingleObject(hProc, 0) == WAIT_TIMEOUT;
 		CloseHandle(hProc);
-	}
-	else
-	{
-		result = false;
 	}
 	return result;
 }

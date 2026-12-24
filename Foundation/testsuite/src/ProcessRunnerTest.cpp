@@ -20,6 +20,7 @@
 #include "Poco/ProcessOptions.h"
 #include "Poco/Process.h"
 #include "Poco/Environment.h"
+#include "Poco/Event.h"
 #include "Poco/TemporaryFile.h"
 #include "Poco/Timespan.h"
 #if defined(POCO_OS_FAMILY_WINDOWS)
@@ -35,6 +36,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <memory>
 #include <vector>
 
 
@@ -1043,6 +1045,82 @@ void ProcessRunnerTest::testShortRun()
 }
 
 
+void ProcessRunnerTest::testStopKillsAfterTimeout()
+{
+#if POCO_OS != POCO_OS_ANDROID
+	// The process does not react to the request to end.
+	for (const int options: {ProcessRunner::NO_OUT, ProcessRunner::NO_OUT | PROCESS_KILL_TREE})
+	{
+		const TemporaryFile ready;
+#if defined(POCO_OS_FAMILY_WINDOWS)
+		ProcessRunner pr(testApp(), {"-wait-break", ready.path()}, "", options, 1, false, {});
+#else
+		// With PROCESS_KILL_TREE, there is a second process to kill.
+		const std::string wait = (options & PROCESS_KILL_TREE) ? "sleep 60 & echo > \"$0\"; wait" : "echo > \"$0\"; exec sleep 60";
+		ProcessRunner pr("/bin/sh", {"-c", "trap '' INT; " + wait, ready.path()}, "", options, 1, false, {});
+#endif
+		pr.start();
+		assertTrue (CppUnit::waitForCondition([&ready] { return ready.exists(); }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS));
+		const ProcessRunner::PID pid = pr.pid();
+		pr.stop();
+		assertFalse (Process::isRunning(pid));
+		assertEqual (KILLED, pr.result());
+	}
+#endif
+}
+
+
+void ProcessRunnerTest::testStopAfterExitWithCodeStillActive()
+{
+	// On Windows, a running process has the exit code 259 (STILL_ACTIVE), and
+	// so has one that ended with it, as long as a handle of it is open.
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	const TemporaryFile ready;
+	ProcessRunner pr(testApp(), {"-wait-break", ready.path(), std::to_string(STILL_ACTIVE)}, "", ProcessRunner::NO_OUT | PROCESS_NEW_GROUP, 10, false, {});
+	pr.start();
+	assertTrue (CppUnit::waitForCondition([&ready] { return ready.exists(); }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS));
+	const std::unique_ptr<void, decltype(&::CloseHandle)> pProcess(::OpenProcess(SYNCHRONIZE, FALSE, pr.pid()), &::CloseHandle);
+	assertTrue (pProcess != nullptr);
+	pr.stop();
+	assertEqual (static_cast<int>(STILL_ACTIVE), pr.result());
+#endif
+}
+
+
+void ProcessRunnerTest::testStopWhileProcessIsEnding()
+{
+	// On Windows, a process that is just ending cannot be killed. Here, a
+	// debugger keeps it in this state beyond the timeout of stop().
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	constexpr int EXIT_CODE = 3;
+	constexpr long ENDING_MS = 4000;
+
+	const TemporaryFile ready;
+	ProcessRunner pr(testApp(), {"-wait-break", ready.path(), std::to_string(EXIT_CODE)}, "", ProcessRunner::NO_OUT | PROCESS_NEW_GROUP, 1, false, {});
+	pr.start();
+	assertTrue (CppUnit::waitForCondition([&ready] { return ready.exists(); }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS));
+	Event attached;
+	Thread debugger;
+	debugger.startFunc([&attached, pid = pr.pid()]
+	{
+		if (::DebugActiveProcess(pid)) attached.set();
+		DEBUG_EVENT event{};
+		while (event.dwDebugEventCode != EXIT_PROCESS_DEBUG_EVENT && ::WaitForDebugEvent(&event, WAIT_TIMEOUT_MS))
+		{
+			if (event.dwDebugEventCode == CREATE_PROCESS_DEBUG_EVENT) ::CloseHandle(event.u.CreateProcessInfo.hFile);
+			if (event.dwDebugEventCode == LOAD_DLL_DEBUG_EVENT) ::CloseHandle(event.u.LoadDll.hFile);
+			if (event.dwDebugEventCode == EXIT_PROCESS_DEBUG_EVENT) Thread::sleep(ENDING_MS);
+			::ContinueDebugEvent(event.dwProcessId, event.dwThreadId, DBG_EXCEPTION_NOT_HANDLED);
+		}
+	});
+	attached.wait(WAIT_TIMEOUT_MS);
+	pr.stop();
+	debugger.join();
+	assertEqual (EXIT_CODE, pr.result());
+#endif
+}
+
+
 void ProcessRunnerTest::setUp()
 {
 }
@@ -1078,6 +1156,9 @@ CppUnit::Test* ProcessRunnerTest::suite()
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testSlowLaunchOfTree);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testStartAfterFailedLaunch);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testShortRun);
+	CppUnit_addTest(pSuite, ProcessRunnerTest, testStopKillsAfterTimeout);
+	CppUnit_addTest(pSuite, ProcessRunnerTest, testStopAfterExitWithCodeStillActive);
+	CppUnit_addTest(pSuite, ProcessRunnerTest, testStopWhileProcessIsEnding);
 
 	return pSuite;
 }
