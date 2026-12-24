@@ -30,7 +30,7 @@ off with a status message. Check the `Building: <component>` lines of the config
 | Data/MySQL | `ENABLE_DATA_MYSQL` | `libmysqlclient-dev` |
 | Data/PostgreSQL | `ENABLE_DATA_POSTGRESQL` | `libpq-dev` |
 | Data/ODBC | `ENABLE_DATA_ODBC` | `unixodbc-dev` |
-| ApacheConnector | `ENABLE_APACHECONNECTOR` | `apache2-dev`, `libapr1-dev`, `libaprutil1-dev` |
+| ApacheConnector | `ENABLE_APACHECONNECTOR` | `apache2-dev`, `libapr1-dev`, `libaprutil1-dev`; `apache2-bin` for the tests |
 | SSH | `ENABLE_SSH` | `libssh-dev` |
 | DNSSD | `ENABLE_DNSSD` with `ENABLE_DNSSD_AVAHI`, `ENABLE_DNSSD_BONJOUR` or `ENABLE_DNSSD_DEFAULT` (Bonjour on Apple platforms, Avahi on all others) | `libavahi-client-dev` (Avahi) |
 | XSD validator | `ENABLE_XSD_VALIDATOR` | `libxml2-dev` |
@@ -41,7 +41,7 @@ NOTE: An option that CMake switched off is stored as OFF in the cache. After ins
 The union of the packages that the Linux CI jobs in `.github/workflows/ci.yml` install:
 
 ```bash
-sudo apt install cmake ninja-build libssl-dev libssh-dev libltdl-dev apache2-dev libapr1-dev libaprutil1-dev libavahi-client-dev libsqlite3-dev libxml2-dev unixodbc-dev libmysqlclient-dev libpq-dev redis-server
+sudo apt install cmake ninja-build libssl-dev libssh-dev libltdl-dev apache2-dev apache2-bin libapr1-dev libaprutil1-dev libavahi-client-dev libsqlite3-dev libxml2-dev unixodbc-dev libmysqlclient-dev libpq-dev redis-server
 ```
 
 On macOS, point CMake at a non-system OpenSSL with `-DOPENSSL_ROOT_DIR=<openssl-prefix>`.
