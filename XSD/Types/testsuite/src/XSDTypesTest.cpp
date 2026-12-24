@@ -56,7 +56,7 @@ void XSDTypesTest::testSequenceIterator()
 	const std::set<std::string>& nexts = it.validNexts();
 	assert (nexts.size() == 1);
 	assert (it.validNext("elem1"));
-	assert (nexts.find("elem1") != nexts.end());
+	assert (nexts.contains("elem1"));
 	ElementTypeRef::Ptr pE2 = it.next("elem1").cast<ElementTypeRef>();
 	assert (pE2.get() == pE1.get());
 	const std::set<std::string>& nexts2 = it.validNexts();
@@ -77,7 +77,7 @@ void XSDTypesTest::testSequenceIterator2()
 	const std::set<std::string>& nexts = it.validNexts();
 	assert (nexts.size() == 1);
 	assert (it.validNext("elem1"));
-	assert (nexts.find("elem1") != nexts.end());
+	assert (nexts.contains("elem1"));
 	ElementTypeRef::Ptr pE2 = it.next("elem1").cast<ElementTypeRef>();
 	assert (pE2.get() == pE1.get());
 	const std::set<std::string>& nexts2 = it.validNexts();
@@ -157,13 +157,13 @@ void XSDTypesTest::testSequenceIterator6()
 	const std::set<std::string>& nexts = it.validNexts();
 	assert (nexts.size() == 1);
 	assert (it.validNext("elem1"));
-	assert (nexts.find("elem1") != nexts.end());
+	assert (nexts.contains("elem1"));
 	ElementTypeRef::Ptr pR1 = it.next("elem1").cast<ElementTypeRef>();
 	assert (pR1.get() == pE1.get());
 	const std::set<std::string>& nexts2 = it.validNexts();
 	assert (nexts2.size() == 1);
 	assert (it.validNext("elem2"));
-	assert (nexts2.find("elem2") != nexts2.end());
+	assert (nexts2.contains("elem2"));
 	ElementTypeRef::Ptr pR2 = it.next("elem2").cast<ElementTypeRef>();
 	assert (pR2.get() == pE2.get());
 	assert (it.validNexts().empty());
@@ -321,7 +321,7 @@ void XSDTypesTest::testChoiceIterator()
 	const std::set<std::string>& nexts = it.validNexts();
 	assert (nexts.size() == 1);
 	assert (it.validNext("elem1"));
-	assert (nexts.find("elem1") != nexts.end());
+	assert (nexts.contains("elem1"));
 	ElementTypeRef::Ptr pE2 = it.next("elem1").cast<ElementTypeRef>();
 	assert (pE2.get() == pE1.get());
 	const std::set<std::string>& nexts2 = it.validNexts();
@@ -342,7 +342,7 @@ void XSDTypesTest::testChoiceIterator2()
 	const std::set<std::string>& nexts = it.validNexts();
 	assert (nexts.size() == 1);
 	assert (it.validNext("elem1"));
-	assert (nexts.find("elem1") != nexts.end());
+	assert (nexts.contains("elem1"));
 	assert (it.canClose());
 	it.close();
 	assert (it.end());
@@ -360,7 +360,7 @@ void XSDTypesTest::testChoiceIterator3()
 	const std::set<std::string>& nexts = it.validNexts();
 	assert (nexts.size() == 1);
 	assert (it.validNext("elem1"));
-	assert (nexts.find("elem1") != nexts.end());
+	assert (nexts.contains("elem1"));
 	assert (it.canClose());
 	it.next("elem1");
 	assert (!it.canClose());
@@ -384,7 +384,7 @@ void XSDTypesTest::testChoiceIterator4()
 	const std::set<std::string>& nexts = it.validNexts();
 	assert (nexts.size() == 1);
 	assert (it.validNext("elem1"));
-	assert (nexts.find("elem1") != nexts.end());
+	assert (nexts.contains("elem1"));
 	assert (!it.canClose());
 	it.next("elem1");
 	assert (!it.canClose());
@@ -677,7 +677,7 @@ void XSDTypesTest::testAllIterator()
 	const std::set<std::string>& nexts = it.validNexts();
 	assert (nexts.size() == 1);
 	assert (it.validNext("elem1"));
-	assert (nexts.find("elem1") != nexts.end());
+	assert (nexts.contains("elem1"));
 	ElementTypeRef::Ptr pE2 = it.next("elem1").cast<ElementTypeRef>();
 	assert (pE2.get() == pE1.get());
 	const std::set<std::string>& nexts2 = it.validNexts();
@@ -699,7 +699,7 @@ void XSDTypesTest::testAllIterator2()
 	const std::set<std::string>& nexts = it.validNexts();
 	assert (nexts.size() == 1);
 	assert (it.validNext("elem1"));
-	assert (nexts.find("elem1") != nexts.end());
+	assert (nexts.contains("elem1"));
 	ElementTypeRef::Ptr pE2 = it.next("elem1").cast<ElementTypeRef>();
 	assert (pE2.get() == pE1.get());
 	const std::set<std::string>& nexts2 = it.validNexts();
@@ -721,7 +721,7 @@ void XSDTypesTest::testAllIterator3()
 	const std::set<std::string>& nexts = it.validNexts();
 	assert (nexts.size() == 1);
 	assert (it.validNext("elem1"));
-	assert (nexts.find("elem1") != nexts.end());
+	assert (nexts.contains("elem1"));
 	ElementTypeRef::Ptr pE2 = it.next("elem1").cast<ElementTypeRef>();
 	assert (pE2.get() == pE1.get());
 	assert (!it.validNexts().empty());

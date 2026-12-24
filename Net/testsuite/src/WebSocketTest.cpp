@@ -96,7 +96,7 @@ namespace
 				{
 				case WebSocket::WS_ERR_HANDSHAKE_UNSUPPORTED_VERSION:
 					response.set("Sec-WebSocket-Version", WebSocket::WEBSOCKET_VERSION);
-					// fallthrough
+					[[fallthrough]];
 				case WebSocket::WS_ERR_NO_HANDSHAKE:
 				case WebSocket::WS_ERR_HANDSHAKE_NO_VERSION:
 				case WebSocket::WS_ERR_HANDSHAKE_NO_KEY:
@@ -415,7 +415,7 @@ void WebSocketTest::testWebSocket()
 	assertTrue (other.isNull()); // NOLINT(bugprone-use-after-move)
 
 	std::string payload("x");
-	ws.sendFrame(payload.data(), (int) payload.size());
+	ws.sendFrame(payload.data(), static_cast<int>(payload.size()));
 	char buffer[1024] = {};
 	int flags;
 	int n = ws.receiveFrame(buffer, sizeof(buffer), flags);
@@ -426,13 +426,13 @@ void WebSocketTest::testWebSocket()
 	for (int i = 2; i < 20; i++)
 	{
 		payload.assign(i, 'x');
-		ws.sendFrame(payload.data(), (int) payload.size());
+		ws.sendFrame(payload.data(), static_cast<int>(payload.size()));
 		n = ws.receiveFrame(buffer, sizeof(buffer), flags);
 		assertTrue (n == payload.size());
 		assertTrue (payload.compare(0, payload.size(), buffer, n) == 0);
 		assertTrue (flags == WebSocket::FRAME_TEXT);
 
-		ws.sendFrame(payload.data(), (int) payload.size());
+		ws.sendFrame(payload.data(), static_cast<int>(payload.size()));
 		Poco::Buffer<char> pocobuffer(0);
 		assertTrue(0 == pocobuffer.size());
 		n = ws.receiveFrame(pocobuffer, flags);
@@ -445,13 +445,13 @@ void WebSocketTest::testWebSocket()
 	for (int i = 125; i < 129; i++)
 	{
 		payload.assign(i, 'x');
-		ws.sendFrame(payload.data(), (int) payload.size());
+		ws.sendFrame(payload.data(), static_cast<int>(payload.size()));
 		n = ws.receiveFrame(buffer, sizeof(buffer), flags);
 		assertTrue (n == payload.size());
 		assertTrue (payload.compare(0, payload.size(), buffer, n) == 0);
 		assertTrue (flags == WebSocket::FRAME_TEXT);
 
-		ws.sendFrame(payload.data(), (int) payload.size());
+		ws.sendFrame(payload.data(), static_cast<int>(payload.size()));
 		Poco::Buffer<char> pocobuffer(0);
 		n = ws.receiveFrame(pocobuffer, flags);
 		assertTrue (n == payload.size());
@@ -460,14 +460,14 @@ void WebSocketTest::testWebSocket()
 	}
 
 	payload = "Hello, world!";
-	ws.sendFrame(payload.data(), (int) payload.size());
+	ws.sendFrame(payload.data(), static_cast<int>(payload.size()));
 	n = ws.receiveFrame(buffer, sizeof(buffer), flags);
 	assertTrue (n == payload.size());
 	assertTrue (payload.compare(0, payload.size(), buffer, n) == 0);
 	assertTrue (flags == WebSocket::FRAME_TEXT);
 
 	payload = "Hello, universe!";
-	ws.sendFrame(payload.data(), (int) payload.size(), WebSocket::FRAME_BINARY);
+	ws.sendFrame(payload.data(), static_cast<int>(payload.size()), WebSocket::FRAME_BINARY);
 	n = ws.receiveFrame(buffer, sizeof(buffer), flags);
 	assertTrue (n == payload.size());
 	assertTrue (payload.compare(0, payload.size(), buffer, n) == 0);
@@ -515,7 +515,7 @@ void WebSocketTest::testBufVecOverloadsRefused()
 
 	// the echo arrives intact only if the refused calls did not touch the connection
 	std::string payload("Hello, world!");
-	ws.sendFrame(payload.data(), (int) payload.size());
+	ws.sendFrame(payload.data(), static_cast<int>(payload.size()));
 	char buffer[1024] = {};
 	int flags;
 	int n = ws.receiveFrame(buffer, sizeof(buffer), flags);
@@ -877,7 +877,7 @@ void WebSocketTest::peerCloseAfterPartialHeader(bool blocking)
 		// state is reference counted, so a reader that stays stuck through
 		// this keeps what it writes to alive.
 		Poco::FastMutex::ScopedLock lock(pState->mutex);
-		if (pState->pWebSocket) pState->pWebSocket->close();
+		if (pState->pWebSocket != nullptr) pState->pWebSocket->close();
 		pState->done.tryWait(10000);
 	}
 	assertTrue (returned);
@@ -909,7 +909,7 @@ void WebSocketTest::testWebSocketNB()
 	assertTrue (n < 0);
 
 	std::string payload("x");
-	n = ws.sendFrame(payload.data(), (int) payload.size());
+	n = ws.sendFrame(payload.data(), static_cast<int>(payload.size()));
 	assertTrue (n > 0);
 	n = receiveFrameNB(ws, [&] { return ws.receiveFrame(buffer, sizeof(buffer), flags); });
 	assertTrue (n == payload.size());
@@ -920,7 +920,7 @@ void WebSocketTest::testWebSocketNB()
 	ws.setReceiveBufferSize(256*1024);
 
 	payload.assign(256000, 'z');
-	n = ws.sendFrame(payload.data(), (int) payload.size());
+	n = ws.sendFrame(payload.data(), static_cast<int>(payload.size()));
 	assertTrue (n > 0);
 	n = receiveFrameNB(ws, [&] { return ws.receiveFrame(buffer, sizeof(buffer), flags); });
 	assertTrue (n == payload.size());

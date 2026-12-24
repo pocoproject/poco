@@ -359,7 +359,7 @@ namespace
 		{
 			if (_joined) return;
 			_joined = true;
-			if (_release) _release();
+			if (_release != nullptr) _release();
 			_thread.join();
 		}
 
@@ -841,24 +841,24 @@ namespace
 		// No :: prefix: macOS defines these functions as macros.
 		sigemptyset(&_signals);
 		sigaddset(&_signals, SIGPIPE);
-		(void) ::pthread_sigmask(SIG_BLOCK, &_signals, &_previous);
+		::pthread_sigmask(SIG_BLOCK, &_signals, &_previous);
 	}
 
 
 	BlockedPipeSignal::~BlockedPipeSignal()
 	{
-		(void) raised();
-		(void) ::pthread_sigmask(SIG_SETMASK, &_previous, nullptr);
+		static_cast<void>(raised());
+		::pthread_sigmask(SIG_SETMASK, &_previous, nullptr);
 	}
 
 
 	bool BlockedPipeSignal::raised()
 	{
 		sigset_t pending{};
-		(void) ::sigpending(&pending);
+		::sigpending(&pending);
 		if (sigismember(&pending, SIGPIPE) == 0) return false;
 		int signal = 0;
-		(void) ::sigwait(&_signals, &signal);
+		::sigwait(&_signals, &signal);
 		return true;
 	}
 #endif
@@ -1074,7 +1074,7 @@ void SecureStreamSocketTest::testMoveConversion()
 	const StreamSocket taken(std::move(stream));
 	try
 	{
-		(void) SecureStreamSocket::attach(stream); // NOLINT(bugprone-use-after-move)
+		static_cast<void>(SecureStreamSocket::attach(stream)); // NOLINT(bugprone-use-after-move)
 		fail("must throw");
 	}
 	catch (Poco::Net::InvalidSocketException&)
@@ -1146,7 +1146,7 @@ void SecureStreamSocketTest::testAttachWithoutContext()
 	assertEqual (2, pImpl->referenceCount());
 	try
 	{
-		(void) SecureStreamSocket::attach(socket, Poco::Net::Context::Ptr());
+		static_cast<void>(SecureStreamSocket::attach(socket, Poco::Net::Context::Ptr()));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)

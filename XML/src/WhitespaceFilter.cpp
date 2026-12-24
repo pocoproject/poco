@@ -111,7 +111,7 @@ void WhitespaceFilter::characters(const XMLChar ch[], int start, int length)
 		}
 		if (!ws)
 		{
-			XMLFilterImpl::characters(_data.data(), 0, (int) _data.length());
+			XMLFilterImpl::characters(_data.data(), 0, static_cast<int>(_data.length()));
 			_filter = false;
 			_data.clear();
 		}
@@ -137,21 +137,21 @@ void WhitespaceFilter::processingInstruction(const XMLString& target, const XMLS
 
 void WhitespaceFilter::startDTD(const XMLString& name, const XMLString& publicId, const XMLString& systemId)
 {
-	if (_pLexicalHandler)
+	if (_pLexicalHandler != nullptr)
 		_pLexicalHandler->startDTD(name, publicId, systemId);
 }
 
 
 void WhitespaceFilter::endDTD()
 {
-	if (_pLexicalHandler)
+	if (_pLexicalHandler != nullptr)
 		_pLexicalHandler->endDTD();
 }
 
 
 void WhitespaceFilter::startEntity(const XMLString& name)
 {
-	if (_pLexicalHandler)
+	if (_pLexicalHandler != nullptr)
 		_pLexicalHandler->startEntity(name);
 	_filter = true;
 	_data.clear();
@@ -160,7 +160,7 @@ void WhitespaceFilter::startEntity(const XMLString& name)
 
 void WhitespaceFilter::endEntity(const XMLString& name)
 {
-	if (_pLexicalHandler)
+	if (_pLexicalHandler != nullptr)
 		_pLexicalHandler->endEntity(name);
 	_filter = true;
 	_data.clear();
@@ -169,7 +169,7 @@ void WhitespaceFilter::endEntity(const XMLString& name)
 
 void WhitespaceFilter::startCDATA()
 {
-	if (_pLexicalHandler)
+	if (_pLexicalHandler != nullptr)
 		_pLexicalHandler->startCDATA();
 	_filter = false;
 	_data.clear();
@@ -178,7 +178,7 @@ void WhitespaceFilter::startCDATA()
 
 void WhitespaceFilter::endCDATA()
 {
-	if (_pLexicalHandler)
+	if (_pLexicalHandler != nullptr)
 		_pLexicalHandler->endCDATA();
 	_filter = true;
 	_data.clear();
@@ -188,7 +188,7 @@ void WhitespaceFilter::endCDATA()
 // CodeQL [cpp/raw-array-interface]: SAX specification API
 void WhitespaceFilter::comment(const XMLChar ch[], int start, int length)
 {
-	if (_pLexicalHandler)
+	if (_pLexicalHandler != nullptr)
 		_pLexicalHandler->comment(ch, start, length);
 	_filter = true;
 	_data.clear();

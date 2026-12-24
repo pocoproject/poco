@@ -67,11 +67,11 @@ void CryptoStreamBuf::close()
 {
 	sync();
 
-	if (_pIstr)
+	if (_pIstr != nullptr)
 	{
 		_pIstr = nullptr;
 	}
-	else if (_pOstr)
+	else if (_pOstr != nullptr)
 	{
 		// Close can be called multiple times. By zeroing the pointer we make
 		// sure that we call finalize() only once, even if an exception is
@@ -94,7 +94,7 @@ void CryptoStreamBuf::close()
 
 std::streamsize CryptoStreamBuf::readFromDevice(char* buffer, std::streamsize length)
 {
-	if (!_pIstr)
+	if (_pIstr == nullptr)
 		return 0;
 
 	std::streamsize count = 0;
@@ -143,7 +143,7 @@ std::streamsize CryptoStreamBuf::readFromDevice(char* buffer, std::streamsize le
 
 std::streamsize CryptoStreamBuf::writeToDevice(const char* buffer, std::streamsize length)
 {
-	if (!_pOstr)
+	if (_pOstr == nullptr)
 		return 0;
 
 	std::size_t maxChunkSize = _buffer.size()/2;

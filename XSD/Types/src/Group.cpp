@@ -31,7 +31,7 @@ Group::~Group() = default;
 
 void Group::fixup()
 {
-	if (_pChild)
+	if (_pChild != nullptr)
 	{
 		_pChild->fixup();
 	}

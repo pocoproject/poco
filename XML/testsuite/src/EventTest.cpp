@@ -75,7 +75,7 @@ public:
 		_log.append(evt->cancelable() ? "C" : "-");
 
 		MutationEvent* pME = dynamic_cast<MutationEvent*>(evt);
-		if (pME)
+		if (pME != nullptr)
 		{
 			XMLString attrChange;
 			switch (pME->attrChange())
@@ -89,7 +89,7 @@ public:
 			}
 			XMLString relatedNode;
 			Node* pRelatedNode = pME->relatedNode();
-			if (pRelatedNode) relatedNode = pRelatedNode->nodeName();
+			if (pRelatedNode != nullptr) relatedNode = pRelatedNode->nodeName();
 
 			_log.append(":");
 			_log.append(attrChange);

@@ -109,11 +109,11 @@ void* SharedLibraryImpl::findSymbolImpl(const std::string& name)
 	FastMutex::ScopedLock lock(_mutex);
 
 	MODULE_INFO mi;
-	if (!moduleInfoGet(_moduleId, &mi)) return 0;
+	if (!moduleInfoGet(_moduleId, &mi)) return nullptr;
 	SymLookup symLookup;
 	symLookup.name  = name.c_str();
 	symLookup.group = mi.group;
-	symLookup.addr  = 0;
+	symLookup.addr  = nullptr;
 	symEach(sysSymTbl, reinterpret_cast<FUNCPTR>(lookupFunc), reinterpret_cast<int>(&symLookup));
 	return symLookup.addr;
 }

@@ -141,7 +141,7 @@ void WhitespaceToken::finish(std::istream& istr)
 	while (Ascii::isSpace(c))
 	{
 		istr.get();
-		_value += (char) c;
+		_value += static_cast<char>(c);
 		c = istr.peek();
 	}
 }

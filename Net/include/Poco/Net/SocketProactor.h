@@ -484,7 +484,7 @@ inline void SocketProactor::removeSocket(const Socket& sock)
 
 inline void SocketProactor::enqueueIONotification(Callback&& onCompletion, int n, int err)
 {
-	if (onCompletion)
+	if (onCompletion != nullptr)
 	{
 		_ioCompletion.enqueue(new IONotification(
 				std::move(onCompletion), n,

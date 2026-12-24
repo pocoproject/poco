@@ -272,7 +272,7 @@ void SMTPClientSession::loginUsingNTLM(const std::string& username, const std::s
 		std::vector<unsigned char> authenticateBuf;
 		std::vector<unsigned char> buffer = NTLMCredentials::fromBase64(response.substr(4));
 		if (buffer.empty()) throw SMTPException("Invalid NTLM challenge");
-		if (pNTLMContext)
+		if (pNTLMContext != nullptr)
 		{
 			authenticateBuf = SSPINTLMCredentials::authenticate(*pNTLMContext, buffer);
 		}
@@ -421,7 +421,7 @@ void SMTPClientSession::sendCommands(const MailMessage& message, const Recipient
 	if (!isPositiveCompletion(status)) throw SMTPException("Cannot send message", response, status);
 
 	std::ostringstream recipient;
-	if (pRecipients)
+	if (pRecipients != nullptr)
 	{
 		if (pRecipients->empty()) throw Poco::InvalidArgumentException("attempting to send message with empty recipients list");
 		for (const auto& rec: *pRecipients)

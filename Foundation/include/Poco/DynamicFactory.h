@@ -120,7 +120,7 @@ public:
 	{
 		FastMutex::ScopedLock lock(_mutex);
 
-		return _map.find(className) != _map.end();
+		return _map.contains(className);
 	}
 
 private:

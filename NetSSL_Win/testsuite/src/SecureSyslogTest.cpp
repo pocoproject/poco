@@ -49,7 +49,7 @@ namespace
 		void log(const Poco::Message& msg) override
 		{
 			{
-				std::lock_guard<std::mutex> lock(_mutex);
+				std::scoped_lock lock(_mutex);
 				_messages.push_back(msg);
 			}
 			_arrived.notify_all();
@@ -59,20 +59,20 @@ namespace
 			/// Waits until count messages have arrived.
 			/// Returns false if they have not within the given time.
 		{
-			std::unique_lock<std::mutex> lock(_mutex);
+			std::unique_lock lock(_mutex);
 			return _arrived.wait_for(lock, std::chrono::milliseconds(milliseconds), [this, count] { return _messages.size() >= count; });
 		}
 
 		std::vector<Poco::Message> messages() const
 		{
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			return _messages;
 		}
 
 		std::vector<std::string> texts() const
 			/// Returns the texts of the messages in the order of their arrival.
 		{
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			std::vector<std::string> result;
 			for (const auto& msg: _messages) result.push_back(msg.getText());
 			return result;
@@ -177,7 +177,7 @@ namespace
 		// was reset may not take one any more.
 		try
 		{
-			if (!socket.poll(Poco::Timespan(Poco::Timespan::TimeDiff(milliseconds)*1000), Poco::Net::Socket::SELECT_READ)) return false;
+			if (!socket.poll(Poco::Timespan(static_cast<Poco::Timespan::TimeDiff>(milliseconds)*1000), Poco::Net::Socket::SELECT_READ)) return false;
 			char buffer[256];
 			return socket.receiveBytes(buffer, sizeof(buffer)) == 0;
 		}
@@ -671,7 +671,7 @@ void SecureSyslogTest::testBlockingReactorConnection()
 	server.setRecvMessageCallback([&](const TcpReactorConnectionPtr& pConnection)
 	{
 		{
-			std::lock_guard<std::mutex> lock(mutex);
+			std::scoped_lock lock(mutex);
 			received += pConnection->buffer();
 		}
 		pConnection->buffer().clear();
@@ -684,7 +684,7 @@ void SecureSyslogTest::testBlockingReactorConnection()
 	send(client, data);
 	bool whole = false;
 	{
-		std::unique_lock<std::mutex> lock(mutex);
+		std::unique_lock lock(mutex);
 		whole = arrived.wait_for(lock, std::chrono::seconds(10), [&] { return received.size() >= data.size(); });
 	}
 	client.close();

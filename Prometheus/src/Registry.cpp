@@ -46,8 +46,7 @@ void Registry::registerCollector(Collector* pCollector)
 
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	const auto it = _collectors.find(pCollector->name());
-	if (it == _collectors.end())
+	if (!_collectors.contains(pCollector->name()))
 	{
 		Registry* pRegistry = nullptr;
 		if (!pCollector->_pRegistry.compare_exchange_strong(pRegistry, this))

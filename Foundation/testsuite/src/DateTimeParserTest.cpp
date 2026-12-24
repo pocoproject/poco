@@ -593,7 +593,7 @@ void DateTimeParserTest::testCustom()
 
 	try
 	{
-		(void) DateTimeParser::parse("%h:%M %a", "", tzd);
+		static_cast<void>(DateTimeParser::parse("%h:%M %a", "", tzd));
 		fail ("must fail");
 	}
 	catch (SyntaxException&)
@@ -602,7 +602,7 @@ void DateTimeParserTest::testCustom()
 
 	try
 	{
-		(void) DateTimeParser::parse("", "12:30 PM", tzd);
+		static_cast<void>(DateTimeParser::parse("", "12:30 PM", tzd));
 		fail ("must fail");
 	}
 	catch (SyntaxException&)
@@ -611,7 +611,7 @@ void DateTimeParserTest::testCustom()
 
 	try
 	{
-		(void) DateTimeParser::parse("", "", tzd);
+		static_cast<void>(DateTimeParser::parse("", "", tzd));
 		fail ("must fail");
 	}
 	catch (SyntaxException&)

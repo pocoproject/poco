@@ -75,7 +75,7 @@ bool AbstractHTTPRequestHandler::authenticate()
 
 HTMLForm& AbstractHTTPRequestHandler::form()
 {
-	if (!_pForm)
+	if (_pForm == nullptr)
 		_pForm = new HTMLForm(request(), request().stream());
 
 	return *_pForm;

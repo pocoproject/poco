@@ -31,12 +31,12 @@ namespace
 	protected:
 		pos_type seekoff(off_type, std::ios_base::seekdir, std::ios_base::openmode) override
 		{
-			return pos_type(off_type(-1));
+			return pos_type(static_cast<off_type>(-1));
 		}
 
 		pos_type seekpos(pos_type, std::ios_base::openmode) override
 		{
-			return pos_type(off_type(-1));
+			return pos_type(static_cast<off_type>(-1));
 		}
 	};
 }
@@ -54,7 +54,7 @@ void StreamCopierTest::testBufferedCopy()
 {
 	{
 		std::string src;
-		for (int i = 0; i < 255; ++i) src += char(i);
+		for (int i = 0; i < 255; ++i) src += static_cast<char>(i);
 		std::istringstream istr(src);
 		std::ostringstream ostr;
 		std::streamsize n = StreamCopier::copyStream(istr, ostr);
@@ -63,7 +63,7 @@ void StreamCopierTest::testBufferedCopy()
 	}
 	{
 		std::string src;
-		for (int i = 0; i < 512; ++i) src += char(i % 256);
+		for (int i = 0; i < 512; ++i) src += static_cast<char>(i % 256);
 		std::istringstream istr(src);
 		std::ostringstream ostr;
 		std::streamsize n = StreamCopier::copyStream(istr, ostr, 100);
@@ -72,7 +72,7 @@ void StreamCopierTest::testBufferedCopy()
 	}
 	{
 		std::string src;
-		for (int i = 0; i < 512; ++i) src += char(i % 256);
+		for (int i = 0; i < 512; ++i) src += static_cast<char>(i % 256);
 		std::istringstream istr(src);
 		std::ostringstream ostr;
 		std::streamsize n = StreamCopier::copyStream(istr, ostr, 128);
@@ -81,7 +81,7 @@ void StreamCopierTest::testBufferedCopy()
 	}
 	{
 		std::string src;
-		for (int i = 0; i < 512; ++i) src += char(i % 256);
+		for (int i = 0; i < 512; ++i) src += static_cast<char>(i % 256);
 		std::istringstream istr(src);
 		std::ostringstream ostr;
 		std::streamsize n = StreamCopier::copyStream(istr, ostr, 512);
@@ -129,7 +129,7 @@ void StreamCopierTest::testBufferedCopyN()
 void StreamCopierTest::testUnbufferedCopy()
 {
 	std::string src;
-	for (int i = 0; i < 255; ++i) src += char(i);
+	for (int i = 0; i < 255; ++i) src += static_cast<char>(i);
 	std::istringstream istr(src);
 	std::ostringstream ostr;
 	std::streamsize n = StreamCopier::copyStreamUnbuffered(istr, ostr);
@@ -141,7 +141,7 @@ void StreamCopierTest::testUnbufferedCopy()
 void StreamCopierTest::testCopyToString()
 {
 	std::string src;
-	for (int i = 0; i < 512; ++i) src += char(i % 256);
+	for (int i = 0; i < 512; ++i) src += static_cast<char>(i % 256);
 	std::istringstream istr(src);
 	std::string dest;
 	std::streamsize n = StreamCopier::copyToString(istr, dest, 100);
@@ -154,7 +154,7 @@ void StreamCopierTest::testBufferedCopyRange()
 {
 	{
 		std::string src;
-		for (int i = 0; i < 512; ++i) src += char(i % 256);
+		for (int i = 0; i < 512; ++i) src += static_cast<char>(i % 256);
 		std::istringstream istr(src);
 		std::ostringstream ostr;
 		std::streampos rangeStart = 100;
@@ -166,7 +166,7 @@ void StreamCopierTest::testBufferedCopyRange()
 	}
 	{
 		std::string src;
-		for (int i = 0; i < 512; ++i) src += char(i % 256);
+		for (int i = 0; i < 512; ++i) src += static_cast<char>(i % 256);
 		std::istringstream istr(src);
 		std::ostringstream ostr;
 		std::streampos rangeStart = 100;
@@ -178,7 +178,7 @@ void StreamCopierTest::testBufferedCopyRange()
 	}
 	{
 		std::string src;
-		for (int i = 0; i < 512; ++i) src += char(i % 256);
+		for (int i = 0; i < 512; ++i) src += static_cast<char>(i % 256);
 		std::istringstream istr(src);
 		std::ostringstream ostr;
 		std::streampos rangeStart = 100;
@@ -190,7 +190,7 @@ void StreamCopierTest::testBufferedCopyRange()
 	}
 	{
 		std::string src;
-		for (int i = 0; i < 512; ++i) src += char(i % 256);
+		for (int i = 0; i < 512; ++i) src += static_cast<char>(i % 256);
 		std::istringstream istr(src);
 		std::ostringstream ostr;
 		std::streampos rangeStart = 100;
@@ -206,7 +206,7 @@ void StreamCopierTest::testBufferedCopyRange()
 void StreamCopierTest::testUnbufferedCopyRange()
 {
 	std::string src;
-	for (int i = 0; i < 255; ++i) src += char(i);
+	for (int i = 0; i < 255; ++i) src += static_cast<char>(i);
 	std::istringstream istr(src);
 	std::ostringstream ostr;
 	std::streampos rangeStart = 100;
@@ -223,7 +223,7 @@ void StreamCopierTest::testBufferedCopy64()
 {
 	{
 		std::string src;
-		for (int i = 0; i < 255; ++i) src += char(i);
+		for (int i = 0; i < 255; ++i) src += static_cast<char>(i);
 		std::istringstream istr(src);
 		std::ostringstream ostr;
 		Poco::UInt64 n = StreamCopier::copyStream64(istr, ostr);
@@ -232,7 +232,7 @@ void StreamCopierTest::testBufferedCopy64()
 	}
 	{
 		std::string src;
-		for (int i = 0; i < 512; ++i) src += char(i % 256);
+		for (int i = 0; i < 512; ++i) src += static_cast<char>(i % 256);
 		std::istringstream istr(src);
 		std::ostringstream ostr;
 		Poco::UInt64 n = StreamCopier::copyStream64(istr, ostr, 100);
@@ -241,7 +241,7 @@ void StreamCopierTest::testBufferedCopy64()
 	}
 	{
 		std::string src;
-		for (int i = 0; i < 512; ++i) src += char(i % 256);
+		for (int i = 0; i < 512; ++i) src += static_cast<char>(i % 256);
 		std::istringstream istr(src);
 		std::ostringstream ostr;
 		Poco::UInt64 n = StreamCopier::copyStream64(istr, ostr, 128);
@@ -250,7 +250,7 @@ void StreamCopierTest::testBufferedCopy64()
 	}
 	{
 		std::string src;
-		for (int i = 0; i < 512; ++i) src += char(i % 256);
+		for (int i = 0; i < 512; ++i) src += static_cast<char>(i % 256);
 		std::istringstream istr(src);
 		std::ostringstream ostr;
 		Poco::UInt64 n = StreamCopier::copyStream64(istr, ostr, 512);
@@ -275,7 +275,7 @@ void StreamCopierTest::testBufferedCopyN64()
 void StreamCopierTest::testUnbufferedCopy64()
 {
 	std::string src;
-	for (int i = 0; i < 255; ++i) src += char(i);
+	for (int i = 0; i < 255; ++i) src += static_cast<char>(i);
 	std::istringstream istr(src);
 	std::ostringstream ostr;
 	Poco::UInt64 n = StreamCopier::copyStreamUnbuffered64(istr, ostr);
@@ -287,7 +287,7 @@ void StreamCopierTest::testUnbufferedCopy64()
 void StreamCopierTest::testCopyToString64()
 {
 	std::string src;
-	for (int i = 0; i < 512; ++i) src += char(i % 256);
+	for (int i = 0; i < 512; ++i) src += static_cast<char>(i % 256);
 	std::istringstream istr(src);
 	std::string dest;
 	Poco::UInt64 n = StreamCopier::copyToString64(istr, dest, 100);
@@ -300,7 +300,7 @@ void StreamCopierTest::testBufferedCopyRange64()
 {
 	{
 		std::string src;
-		for (int i = 0; i < 512; ++i) src += char(i % 256);
+		for (int i = 0; i < 512; ++i) src += static_cast<char>(i % 256);
 		std::istringstream istr(src);
 		std::ostringstream ostr;
 		std::streampos rangeStart = 100;
@@ -312,7 +312,7 @@ void StreamCopierTest::testBufferedCopyRange64()
 	}
 	{
 		std::string src;
-		for (int i = 0; i < 512; ++i) src += char(i % 256);
+		for (int i = 0; i < 512; ++i) src += static_cast<char>(i % 256);
 		std::istringstream istr(src);
 		std::ostringstream ostr;
 		std::streampos rangeStart = 100;
@@ -324,7 +324,7 @@ void StreamCopierTest::testBufferedCopyRange64()
 	}
 	{
 		std::string src;
-		for (int i = 0; i < 512; ++i) src += char(i % 256);
+		for (int i = 0; i < 512; ++i) src += static_cast<char>(i % 256);
 		std::istringstream istr(src);
 		std::ostringstream ostr;
 		std::streampos rangeStart = 100;
@@ -336,7 +336,7 @@ void StreamCopierTest::testBufferedCopyRange64()
 	}
 	{
 		std::string src;
-		for (int i = 0; i < 512; ++i) src += char(i % 256);
+		for (int i = 0; i < 512; ++i) src += static_cast<char>(i % 256);
 		std::istringstream istr(src);
 		std::ostringstream ostr;
 		std::streampos rangeStart = 100;
@@ -352,7 +352,7 @@ void StreamCopierTest::testBufferedCopyRange64()
 void StreamCopierTest::testUnbufferedCopyRange64()
 {
 	std::string src;
-	for (int i = 0; i < 255; ++i) src += char(i);
+	for (int i = 0; i < 255; ++i) src += static_cast<char>(i);
 	std::istringstream istr(src);
 	std::ostringstream ostr;
 	std::streampos rangeStart = 100;

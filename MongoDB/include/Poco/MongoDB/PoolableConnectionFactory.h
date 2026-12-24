@@ -70,7 +70,7 @@ public:
 
 	[[nodiscard]] MongoDB::Connection::Ptr createObject()
 	{
-		if (_pSocketFactory)
+		if (_pSocketFactory != nullptr)
 		{
 			return new MongoDB::Connection(_uri, *_pSocketFactory);
 		}
@@ -127,7 +127,7 @@ public:
 	{
 		try
 		{
-			if (_connection)
+			if (_connection != nullptr)
 			{
 				_pool->returnObject(_connection);
 			}

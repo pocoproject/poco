@@ -35,7 +35,7 @@ public:
 
 	int utcOffset()
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 
 		if (tzChanged())
 			reloadNoLock();
@@ -44,7 +44,7 @@ public:
 
 	void reload()
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		reloadNoLock();
 	}
 
@@ -60,13 +60,13 @@ private:
 	void cacheTZ()
 	{
 		const char* tz = std::getenv("TZ");
-		_cachedTZ = tz ? tz : "";
+		_cachedTZ = tz != nullptr ? tz : "";
 	}
 
 	[[nodiscard]] bool tzChanged() const
 	{
 		const char* tz = std::getenv("TZ");
-		std::string currentTZ = tz ? tz : "";
+		std::string currentTZ = tz != nullptr ? tz : "";
 		return currentTZ != _cachedTZ;
 	}
 
@@ -130,7 +130,7 @@ std::string Timezone::standardName()
 {
 	std::string result;
 	TIME_ZONE_INFORMATION tzInfo = {};
-	(void) GetTimeZoneInformation(&tzInfo);
+	static_cast<void>(GetTimeZoneInformation(&tzInfo));
 	WCHAR* ptr = tzInfo.StandardName;
 	UnicodeConverter::toUTF8(ptr, result);
 	return result;
@@ -141,7 +141,7 @@ std::string Timezone::dstName()
 {
 	std::string result;
 	TIME_ZONE_INFORMATION tzInfo = {};
-	(void) GetTimeZoneInformation(&tzInfo);
+	static_cast<void>(GetTimeZoneInformation(&tzInfo));
 	WCHAR* ptr = tzInfo.DaylightName;
 	UnicodeConverter::toUTF8(ptr, result);
 	return result;

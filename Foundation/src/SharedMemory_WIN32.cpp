@@ -31,7 +31,7 @@ SharedMemoryImpl::SharedMemoryImpl(const std::string& name, std::size_t size, Sh
 	_fileHandle(INVALID_HANDLE_VALUE),
 	_size(size),
 	_mode(PAGE_READONLY),
-	_address(0)
+	_address(nullptr)
 {
 	if (mode == SharedMemory::AM_WRITE)
 		_mode = PAGE_READWRITE;
@@ -81,7 +81,7 @@ SharedMemoryImpl::SharedMemoryImpl(const Poco::File& file, SharedMemory::AccessM
 	_fileHandle(INVALID_HANDLE_VALUE),
 	_size(0),
 	_mode(PAGE_READONLY),
-	_address(0)
+	_address(nullptr)
 {
 	if (!file.exists() || !file.isFile())
 		throw FileNotFoundException(_name);
@@ -105,12 +105,12 @@ SharedMemoryImpl::SharedMemoryImpl(const Poco::File& file, SharedMemory::AccessM
 		throw OpenFileException("Cannot open memory mapped file", _name);
 
 	_memHandle = CreateFileMapping(_fileHandle, nullptr, _mode, 0, 0, nullptr);
-	if (!_memHandle)
+	if (_memHandle == nullptr)
 	{
 		DWORD dwRetVal = GetLastError();
 		CloseHandle(_fileHandle);
 		_fileHandle = INVALID_HANDLE_VALUE;
-		throw SystemException(format("Cannot map file into shared memory %s [Error %d: %s]", _name, (int)dwRetVal, Error::getMessage(dwRetVal)));
+		throw SystemException(format("Cannot map file into shared memory %s [Error %d: %s]", _name, static_cast<int>(dwRetVal), Error::getMessage(dwRetVal)));
 	}
 	map();
 }
@@ -132,7 +132,7 @@ void SharedMemoryImpl::map()
 	if (addr == nullptr)
 	{
 		DWORD dwRetVal = GetLastError();
-		throw SystemException(format("Cannot map shared memory object %s [Error %d: %s]", _name, (int)dwRetVal, Error::getMessage(dwRetVal)));
+		throw SystemException(format("Cannot map shared memory object %s [Error %d: %s]", _name, static_cast<int>(dwRetVal), Error::getMessage(dwRetVal)));
 	}
 
 	_address = static_cast<char*>(addr);
@@ -141,10 +141,10 @@ void SharedMemoryImpl::map()
 
 void SharedMemoryImpl::unmap()
 {
-	if (_address)
+	if (_address != nullptr)
 	{
 		UnmapViewOfFile(_address);
-		_address = 0;
+		_address = nullptr;
 		return;
 	}
 }

@@ -65,7 +65,7 @@ void MultipartWriterTest::testBoundary()
 	std::ostringstream ostr;
 	MultipartWriter w(ostr);
 	std::string boundary = w.boundary();
-	assertTrue (boundary.substr(0, 14) == "MIME_boundary_");
+	assertTrue (boundary.starts_with("MIME_boundary_"));
 	assertTrue (boundary.length() == 14 + 16);
 }
 

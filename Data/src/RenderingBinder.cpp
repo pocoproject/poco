@@ -129,7 +129,7 @@ void RenderingBinder::bind(std::size_t pos, const char* const& pVal, Direction d
 	if (dir == PD_OUT)
 		_values[pos] = { outSentinel() };
 	else
-		_values[pos] = { Utility::renderValue(std::string(pVal ? pVal : "")) };
+		_values[pos] = { Utility::renderValue(std::string(pVal != nullptr ? pVal : "")) };
 }
 
 
@@ -184,7 +184,7 @@ const std::vector<std::string>& RenderingBinder::renderedAt(std::size_t pos) con
 
 bool RenderingBinder::hasPosition(std::size_t pos) const
 {
-	return _values.find(pos) != _values.end();
+	return _values.contains(pos);
 }
 
 

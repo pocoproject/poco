@@ -154,7 +154,7 @@ std::string& JSONRowFormatter::formatNames(const NameVecPtr pNames, std::string&
 	if (isFull())
 	{
 		// names are used in formatValues
-		if (pNames && !_pNames) _pNames = pNames;
+		if (pNames != nullptr && _pNames == nullptr) _pNames = pNames;
 		return formattedNames = "";
 	}
 	else if (printColumnNames())

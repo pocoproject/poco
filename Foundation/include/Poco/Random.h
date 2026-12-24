@@ -134,7 +134,7 @@ inline UInt32 Random::next(UInt32 n)
 
 inline char Random::nextChar()
 {
-	return char((next() >> 3) & 0xFF);
+	return static_cast<char>((next() >> 3) & 0xFF);
 }
 
 

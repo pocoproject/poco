@@ -50,68 +50,38 @@ Binder::~Binder()
 
 void Binder::freeMemory()
 {
-	LengthPtrVec::iterator itLen = _lengthIndicator.begin();
-	LengthPtrVec::iterator itLenEnd = _lengthIndicator.end();
-	for(; itLen != itLenEnd; ++itLen) delete *itLen;
+	for (auto* pLength: _lengthIndicator) delete pLength;
 
-	LengthVecVec::iterator itVecLen = _vecLengthIndicator.begin();
-	LengthVecVec::iterator itVecLenEnd = _vecLengthIndicator.end();
-	for (; itVecLen != itVecLenEnd; ++itVecLen) delete *itVecLen;
+	for (auto* pLengths: _vecLengthIndicator) delete pLengths;
 
-	TimeMap::iterator itT = _times.begin();
-	TimeMap::iterator itTEnd = _times.end();
-	for(; itT != itTEnd; ++itT) delete itT->first;
+	for (const auto& entry: _times) delete entry.first;
 
-	DateMap::iterator itD = _dates.begin();
-	DateMap::iterator itDEnd = _dates.end();
-	for(; itD != itDEnd; ++itD) delete itD->first;
+	for (const auto& entry: _dates) delete entry.first;
 
-	TimestampMap::iterator itTS = _timestamps.begin();
-	TimestampMap::iterator itTSEnd = _timestamps.end();
-	for(; itTS != itTSEnd; ++itTS) delete itTS->first;
+	for (const auto& entry: _timestamps) delete entry.first;
 
-	StringMap::iterator itStr = _strings.begin();
-	StringMap::iterator itStrEnd = _strings.end();
-	for(; itStr != itStrEnd; ++itStr) std::free(itStr->first);
+	for (const auto& entry: _strings) std::free(entry.first);
 
-	UTF16StringMap::iterator itUTF16Str = _utf16Strings.begin();
-	UTF16StringMap::iterator itUTF16StrEnd = _utf16Strings.end();
-	for (; itUTF16Str != itUTF16StrEnd; ++itUTF16Str) std::free(itUTF16Str->first);
+	for (const auto& entry: _utf16Strings) std::free(entry.first);
 
-	CharPtrVec::iterator itChr = _charPtrs.begin();
-	CharPtrVec::iterator endChr = _charPtrs.end();
-	for (; itChr != endChr; ++itChr) std::free(*itChr);
+	for (auto* pBuffer: _charPtrs) std::free(pBuffer);
 
-	UTF16CharPtrVec::iterator itUTF16Chr = _utf16CharPtrs.begin();
-	UTF16CharPtrVec::iterator endUTF16Chr = _utf16CharPtrs.end();
-	for (; itUTF16Chr != endUTF16Chr; ++itUTF16Chr) std::free(*itUTF16Chr);
+	for (auto* pBuffer: _utf16CharPtrs) std::free(pBuffer);
 
-	UUIDMap::iterator itUUID = _uuids.begin();
-	UUIDMap::iterator itUUIDEnd = _uuids.end();
-	for(; itUUID != itUUIDEnd; ++itUUID) delete [] itUUID->first;
+	for (const auto& entry: _uuids) delete [] entry.first;
 
-	BoolPtrVec::iterator itBool = _boolPtrs.begin();
-	BoolPtrVec::iterator endBool = _boolPtrs.end();
-	for (; itBool != endBool; ++itBool) delete [] *itBool;
+	for (auto* pBools: _boolPtrs) delete [] pBools;
 
-	DateVecVec::iterator itDateVec = _dateVecVec.begin();
-	DateVecVec::iterator itDateVecEnd = _dateVecVec.end();
-	for (; itDateVec != itDateVecEnd; ++itDateVec) delete *itDateVec;
+	for (auto* pDates: _dateVecVec) delete pDates;
 
-	TimeVecVec::iterator itTimeVec = _timeVecVec.begin();
-	TimeVecVec::iterator itTimeVecEnd = _timeVecVec.end();
-	for (; itTimeVec != itTimeVecEnd; ++itTimeVec) delete *itTimeVec;
+	for (auto* pTimes: _timeVecVec) delete pTimes;
 
-	DateTimeVecVec::iterator itDateTimeVec = _dateTimeVecVec.begin();
-	DateTimeVecVec::iterator itDateTimeVecEnd = _dateTimeVecVec.end();
-	for (; itDateTimeVec != itDateTimeVecEnd; ++itDateTimeVec) delete *itDateTimeVec;
+	for (auto* pDateTimes: _dateTimeVecVec) delete pDateTimes;
 
 	// Free only the transcoded copies the binder allocated. The _inParams keys
 	// can be memory the caller owns (a LOB's content, a UTF16String's buffer),
 	// so they must not be freed here.
-	CharPtrVec::iterator itTC = _transcodedStrings.begin();
-	CharPtrVec::iterator endTC = _transcodedStrings.end();
-	for (; itTC != endTC; ++itTC) std::free(*itTC);
+	for (auto* pString: _transcodedStrings) std::free(pString);
 }
 
 
@@ -158,7 +128,7 @@ void Binder::bind(std::size_t pos, const std::string& val, Direction dir)
 		// sized in advance keeps its length.
 		const std::size_t valueLength = (pTCVal != nullptr) ? static_cast<std::size_t>(size) : val.size();
 		getColumnOrParameterSize(pos, size);
-		std::size_t bufferLength = (size > 0) ? static_cast<std::size_t>(size) : std::size_t(0);
+		std::size_t bufferLength = (size > 0) ? static_cast<std::size_t>(size) : static_cast<std::size_t>(0);
 		if (bufferLength < valueLength) bufferLength = valueLength;
 		++bufferLength;
 		if (bufferLength > static_cast<std::size_t>(std::numeric_limits<SQLINTEGER>::max()))
@@ -175,14 +145,14 @@ void Binder::bind(std::size_t pos, const std::string& val, Direction dir)
 	}
 	else if (isInBound(dir))
 	{
-		if (!pTCVal)
+		if (pTCVal == nullptr)
 		{
-			pVal = (SQLPOINTER)val.c_str();
+			pVal = const_cast<char*>(val.c_str());
 			_inParams.insert(ParamMap::value_type(pVal, size));
 		}
 		else
 		{
-			pVal = (SQLPOINTER)pTCVal;
+			pVal = static_cast<SQLPOINTER>(pTCVal);
 			_inParams.insert(ParamMap::value_type(pVal, size));
 		}
 	}
@@ -193,14 +163,14 @@ void Binder::bind(std::size_t pos, const std::string& val, Direction dir)
 		*pLenIn = SQL_LEN_DATA_AT_EXEC(static_cast<SQLLEN>(parameterSize(pVal)));
 
 	int rc = SQLBindParameter(_rStmt,
-		(SQLUSMALLINT)pos + 1,
+		static_cast<SQLUSMALLINT>(pos) + 1,
 		toODBCDirection(dir),
 		SQL_C_CHAR,
 		TypeInfo::sqlDataType<SQL_C_CHAR>(),
 		getStringColSize(colSize),
 		0,
 		pVal,
-		(SQLINTEGER)size,
+		static_cast<SQLINTEGER>(size),
 		_lengthIndicator.back());
 
 	if (Utility::isError(rc))
@@ -232,7 +202,7 @@ void Binder::bind(std::size_t pos, const UTF16String& val, Direction dir)
 		// as for std::string, but in characters, as the size the driver reports
 		SQLINTEGER chars = 0;
 		getColumnOrParameterSize(pos, chars);
-		std::size_t bufferChars = (chars > 0) ? static_cast<std::size_t>(chars) : std::size_t(0);
+		std::size_t bufferChars = (chars > 0) ? static_cast<std::size_t>(chars) : static_cast<std::size_t>(0);
 		if (bufferChars < val.size()) bufferChars = val.size();
 		++bufferChars;
 		if (bufferChars > static_cast<std::size_t>(std::numeric_limits<SQLINTEGER>::max()) / sizeof(CharT))
@@ -242,7 +212,7 @@ void Binder::bind(std::size_t pos, const UTF16String& val, Direction dir)
 			OutString<UTF16String>{const_cast<UTF16String*>(&val), static_cast<SQLLEN>(bufferChars * sizeof(CharT)), pLenIn}));
 		if (isInBound(dir))
 			std::memcpy(pChar, val.data(), val.size() * sizeof(CharT));
-		pVal = (SQLPOINTER)pChar;
+		pVal = static_cast<SQLPOINTER>(pChar);
 		const SQLLEN valueLength = static_cast<SQLLEN>(val.size() * sizeof(CharT));
 		size = static_cast<SQLINTEGER>(bufferChars * sizeof(CharT));
 		// SQLPutData() sends the value of io(), not the whole buffer
@@ -250,7 +220,7 @@ void Binder::bind(std::size_t pos, const UTF16String& val, Direction dir)
 	}
 	else if (isInBound(dir))
 	{
-		pVal = (SQLPOINTER)val.c_str();
+		pVal = const_cast<CharT*>(val.c_str());
 		_inParams.insert(ParamMap::value_type(pVal, size));
 	}
 	else
@@ -262,14 +232,14 @@ void Binder::bind(std::size_t pos, const UTF16String& val, Direction dir)
 	}
 
 	if (Utility::isError(SQLBindParameter(_rStmt,
-		(SQLUSMALLINT)pos + 1,
+		static_cast<SQLUSMALLINT>(pos) + 1,
 		toODBCDirection(dir),
 		SQL_C_WCHAR,
 		TypeInfo::sqlDataType<SQL_C_WCHAR>(),
 		getStringColSize(colSize),
 		0,
 		pVal,
-		(SQLINTEGER)size,
+		static_cast<SQLINTEGER>(size),
 		_lengthIndicator.back())))
 	{
 		throw StatementException(_rStmt, "ODBC::Binder::bind(UTF16String):SQLBindParameter(std::string)");
@@ -296,13 +266,13 @@ void Binder::bind(std::size_t pos, const Date& val, Direction dir)
 	getColSizeAndPrecision(pos, SQL_TYPE_DATE, colSize, decDigits);
 
 	if (Utility::isError(SQLBindParameter(_rStmt,
-		(SQLUSMALLINT) pos + 1,
+		static_cast<SQLUSMALLINT>(pos) + 1,
 		toODBCDirection(dir),
 		SQL_C_TYPE_DATE,
 		TypeInfo::sqlDataType<SQL_C_TYPE_DATE>(),
 		colSize,
 		decDigits,
-		(SQLPOINTER) pDS,
+		static_cast<SQLPOINTER>(pDS),
 		0,
 		_lengthIndicator.back())))
 	{
@@ -330,13 +300,13 @@ void Binder::bind(std::size_t pos, const Time& val, Direction dir)
 	getColSizeAndPrecision(pos, SQL_TYPE_TIME, colSize, decDigits);
 
 	if (Utility::isError(SQLBindParameter(_rStmt,
-		(SQLUSMALLINT) pos + 1,
+		static_cast<SQLUSMALLINT>(pos) + 1,
 		toODBCDirection(dir),
 		SQL_C_TYPE_TIME,
 		TypeInfo::sqlDataType<SQL_C_TYPE_TIME>(),
 		colSize,
 		decDigits,
-		(SQLPOINTER) pTS,
+		static_cast<SQLPOINTER>(pTS),
 		0,
 		_lengthIndicator.back())))
 	{
@@ -364,13 +334,13 @@ void Binder::bind(std::size_t pos, const Poco::DateTime& val, Direction dir)
 	getColSizeAndPrecision(pos, SQL_TYPE_TIMESTAMP, colSize, decDigits);
 
 	if (Utility::isError(SQLBindParameter(_rStmt,
-		(SQLUSMALLINT) pos + 1,
+		static_cast<SQLUSMALLINT>(pos) + 1,
 		toODBCDirection(dir),
 		SQL_C_TYPE_TIMESTAMP,
 		TypeInfo::sqlDataType<SQL_C_TYPE_TIMESTAMP>(),
 		colSize,
 		decDigits,
-		(SQLPOINTER) pTS,
+		static_cast<SQLPOINTER>(pTS),
 		0,
 		_lengthIndicator.back())))
 	{
@@ -397,13 +367,13 @@ void Binder::bind(std::size_t pos, const UUID& val, Direction dir)
 	SQLSMALLINT decDigits = 0;
 
 	if (Utility::isError(SQLBindParameter(_rStmt,
-		(SQLUSMALLINT) pos + 1,
+		static_cast<SQLUSMALLINT>(pos) + 1,
 		toODBCDirection(dir),
 		SQL_C_BINARY,
 		SQL_GUID,
 		colSize,
 		decDigits,
-		(SQLPOINTER) pUUID,
+		static_cast<SQLPOINTER>(pUUID),
 		0,
 		_lengthIndicator.back())))
 	{
@@ -418,7 +388,7 @@ void Binder::bind(std::size_t pos, const NullData& val, Direction dir)
 	if (isOutBound(dir) || !isInBound(dir))
 		throw NotImplementedException("NULL parameter type can only be inbound.");
 
-	_inParams.insert(ParamMap::value_type(SQLPOINTER(nullptr), SQLINTEGER(0)));
+	_inParams.insert(ParamMap::value_type(static_cast<SQLPOINTER>(nullptr), static_cast<SQLINTEGER>(0)));
 
 	SQLLEN* pLenIn = new SQLLEN;
 	*pLenIn  = SQL_NULL_DATA;
@@ -430,7 +400,7 @@ void Binder::bind(std::size_t pos, const NullData& val, Direction dir)
 	getColSizeAndPrecision(pos, SQL_C_CHAR, colSize, decDigits);
 
 	if (Utility::isError(SQLBindParameter(_rStmt,
-		(SQLUSMALLINT) pos + 1,
+		static_cast<SQLUSMALLINT>(pos) + 1,
 		SQL_PARAM_INPUT,
 		SQL_C_CHAR,
 		TypeInfo::sqlDataType<SQL_C_CHAR>(),
@@ -511,57 +481,43 @@ void Binder::synchronize()
 {
 	if (_dates.size())
 	{
-		DateMap::iterator it = _dates.begin();
-		DateMap::iterator end = _dates.end();
-		for(; it != end; ++it)
-			Utility::dateSync(*it->second, *it->first);
+		for (const auto& [pStruct, pDate]: _dates)
+			Utility::dateSync(*pDate, *pStruct);
 	}
 
 	if (_times.size())
 	{
-		TimeMap::iterator it = _times.begin();
-		TimeMap::iterator end = _times.end();
-		for(; it != end; ++it)
-			Utility::timeSync(*it->second, *it->first);
+		for (const auto& [pStruct, pTime]: _times)
+			Utility::timeSync(*pTime, *pStruct);
 	}
 
 	if (_timestamps.size())
 	{
-		TimestampMap::iterator it = _timestamps.begin();
-		TimestampMap::iterator end = _timestamps.end();
-		for(; it != end; ++it)
-			Utility::dateTimeSync(*it->second, *it->first);
+		for (const auto& [pStruct, pDateTime]: _timestamps)
+			Utility::dateTimeSync(*pDateTime, *pStruct);
 	}
 
 	// a value that did not fit is reported once every output parameter is transferred
 	bool truncated = false;
 
-	StringMap::iterator itStr = _strings.begin();
-	StringMap::iterator itStrEnd = _strings.end();
-	for (; itStr != itStrEnd; ++itStr)
+	for (const auto& [pBuffer, out]: _strings)
 	{
-		const OutString<std::string>& out = itStr->second;
-		const std::size_t length = outputLength(itStr->first, out.bufferLength, *out.pLength, truncated);
+		const std::size_t length = outputLength(pBuffer, out.bufferLength, *out.pLength, truncated);
 		if (!transcodeRequired())
-			out.pValue->assign(itStr->first, length);
+			out.pValue->assign(pBuffer, length);
 		else
-			reverseTranscode(std::string(itStr->first, length), *out.pValue);
+			reverseTranscode(std::string(pBuffer, length), *out.pValue);
 	}
 
-	UTF16StringMap::iterator itUTF16Str = _utf16Strings.begin();
-	UTF16StringMap::iterator itUTF16StrEnd = _utf16Strings.end();
-	for (; itUTF16Str != itUTF16StrEnd; ++itUTF16Str)
+	for (const auto& [pBuffer, out]: _utf16Strings)
 	{
-		const OutString<UTF16String>& out = itUTF16Str->second;
-		out.pValue->assign(itUTF16Str->first, outputLength(itUTF16Str->first, out.bufferLength, *out.pLength, truncated));
+		out.pValue->assign(pBuffer, outputLength(pBuffer, out.bufferLength, *out.pLength, truncated));
 	}
 
 	if (_uuids.size())
 	{
-		UUIDMap::iterator it = _uuids.begin();
-		UUIDMap::iterator end = _uuids.end();
-		for(; it != end; ++it)
-			it->second->copyFrom(it->first);
+		for (const auto& [pBuffer, pUUID]: _uuids)
+			pUUID->copyFrom(pBuffer);
 	}
 
 	if (truncated)
@@ -643,7 +599,7 @@ void Binder::getColSizeAndPrecision(std::size_t pos,
 
 	// Not all drivers are equally willing to cooperate in this matter.
 	// Hence the funky flow control.
-	if (_pTypeInfo)
+	if (_pTypeInfo != nullptr)
 	{
 		Dynamic::Var tmp;
 		bool foundSize(false);
@@ -691,8 +647,8 @@ void Binder::getColSizeAndPrecision(std::size_t pos,
 	try
 	{
 		Parameter p(_rStmt, pos);
-		colSize = (SQLINTEGER)p.columnSize();
-		decDigits = (SQLSMALLINT)p.decimalDigits();
+		colSize = static_cast<SQLINTEGER>(p.columnSize());
+		decDigits = static_cast<SQLSMALLINT>(p.decimalDigits());
 		return;
 	}
 	catch (StatementException&)
@@ -702,8 +658,8 @@ void Binder::getColSizeAndPrecision(std::size_t pos,
 	try
 	{
 		ODBCMetaColumn c(_rStmt, pos);
-		colSize = (SQLINTEGER)c.length();
-		decDigits = (SQLSMALLINT)c.precision();
+		colSize = static_cast<SQLINTEGER>(c.length());
+		decDigits = static_cast<SQLSMALLINT>(c.precision());
 		return;
 	}
 	catch (StatementException&)
@@ -726,11 +682,12 @@ std::size_t Binder::getParamSizeDirect(std::size_t pos)
 	std::size_t size = 0;
 //On Linux, PostgreSQL driver segfaults on SQLGetDescField, so this is disabled for now
 #ifdef POCO_OS_FAMILY_WINDOWS
-	SQLHDESC hIPD = 0;
-	if (!Utility::isError(SQLGetStmtAttr(_rStmt, SQL_ATTR_IMP_PARAM_DESC, &hIPD, SQL_IS_POINTER, 0)))
+	SQLHDESC hIPD = nullptr;
+	if (!Utility::isError(SQLGetStmtAttr(_rStmt, SQL_ATTR_IMP_PARAM_DESC, &hIPD, SQL_IS_POINTER, nullptr)))
 	{
 		SQLULEN sz = 0;
-		if (!Utility::isError(SQLGetDescField(hIPD, (SQLSMALLINT)pos + 1, SQL_DESC_LENGTH, &sz, SQL_IS_UINTEGER, 0)) &&
+		if (!Utility::isError(SQLGetDescField(hIPD, static_cast<SQLSMALLINT>(pos) + 1, SQL_DESC_LENGTH, &sz,
+			SQL_IS_UINTEGER, nullptr)) &&
 			sz > 0)
 		{
 			size = static_cast<std::size_t>(sz);

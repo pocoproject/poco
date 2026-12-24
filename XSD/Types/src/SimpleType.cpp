@@ -36,7 +36,7 @@ SimpleType::~SimpleType() = default;
 
 void SimpleType::fixup()
 {
-	if (_pContent)
+	if (_pContent != nullptr)
 	{
 		_pContent->fixup();
 	}
@@ -49,7 +49,7 @@ void SimpleType::fixup()
 
 const std::vector<const Type*>& SimpleType::parents() const
 {
-	if (_pContent)
+	if (_pContent != nullptr)
 		return _pContent->types();
 
 	return NOPARENTS;

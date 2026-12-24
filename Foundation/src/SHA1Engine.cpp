@@ -57,13 +57,13 @@ inline void SHA1Engine::byteReverse(UInt32* buffer, int byteCount)
 
 void SHA1Engine::updateImpl(const void* buffer_, std::size_t count)
 {
-	const BYTE* buffer = (const BYTE*) buffer_;
-	BYTE* db = (BYTE*) &_context.data[0];
+	const BYTE* buffer = static_cast<const BYTE*>(buffer_);
+	BYTE* db = reinterpret_cast<BYTE*>(&_context.data[0]);
 
 	/* Update bitcount */
-	if ((_context.countLo + ((UInt32) count << 3)) < _context.countLo)
+	if ((_context.countLo + (static_cast<UInt32>(count) << 3)) < _context.countLo)
 		_context.countHi++; /* Carry from low to high bitCount */
-	_context.countLo += ((UInt32) count << 3);
+	_context.countLo += (static_cast<UInt32>(count) << 3);
 	_context.countHi += static_cast<UInt32>(count >> 29);
 
 	/* Process data in BLOCK_SIZE chunks */
@@ -121,17 +121,17 @@ const DigestEngine::Digest& SHA1Engine::digest()
 	UInt32 highBitcount = _context.countHi;
 
 	/* Compute number of bytes mod 64 */
-	count = (int) ((_context.countLo >> 3) & 0x3F);
+	count = static_cast<int>((_context.countLo >> 3) & 0x3F);
 
 	/* Set the first char of padding to 0x80.  This is safe since there is
 		always at least one byte free */
-	((BYTE*) _context.data)[count++] = 0x80;
+	reinterpret_cast<BYTE*>(_context.data)[count++] = 0x80;
 
 	/* Pad out to 56 mod 64 */
 	if (count > 56)
 	{
 		/* Two lots of padding:  Pad the first block to 64 bytes */
-		std::memset((BYTE*) &_context.data + count, 0, 64 - count);
+		std::memset(reinterpret_cast<BYTE*>(&_context.data) + count, 0, 64 - count);
 		SHA1_BYTE_REVERSE(_context.data, BLOCK_SIZE);
 		transform();
 
@@ -141,7 +141,7 @@ const DigestEngine::Digest& SHA1Engine::digest()
 	else
 	{
 		/* Pad block to 56 bytes */
-		std::memset((BYTE*) &_context.data + count, 0, 56 - count);
+		std::memset(reinterpret_cast<BYTE*>(&_context.data) + count, 0, 56 - count);
 	}
 	SHA1_BYTE_REVERSE(_context.data, BLOCK_SIZE);
 
@@ -154,7 +154,7 @@ const DigestEngine::Digest& SHA1Engine::digest()
 
 	unsigned char hash[DIGEST_SIZE];
 	for (count = 0; count < DIGEST_SIZE; count++)
-		hash[count] = (BYTE) ((_context.digest[count>>2]) >> (8*(3-(count & 0x3)))) & 0xff;
+		hash[count] = static_cast<BYTE>((_context.digest[count>>2]) >> (8*(3-(count & 0x3)))) & 0xff;
 	_digest.clear();
 #if defined(POCO_COMPILER_GCC)
 	#pragma GCC diagnostic push
@@ -188,7 +188,7 @@ constexpr UInt32 K4 = 0xCA62C1D6; // Rounds 60-79
 using UL = UInt32; // to save space
 
 
-#define S(n,X)  ( ( ((UL)X) << n ) | ( ((UL)X) >> ( 32 - n ) ) )
+#define S(n,X)  ( ( static_cast<UL>(X) << n ) | ( static_cast<UL>(X) >> ( 32 - n ) ) )
 
 
 /* The initial expanding function */

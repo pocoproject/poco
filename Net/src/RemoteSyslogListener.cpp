@@ -388,7 +388,8 @@ void RemoteTCPListener::sweep(Server& server)
 	{
 		if (it->second.lastData.isElapsed(timeout))
 		{
-			if (TcpReactorConnectionPtr pConnection = it->first.lock()) idle.push_back(pConnection);
+			if (TcpReactorConnectionPtr pConnection = it->first.lock(); pConnection != nullptr)
+				idle.push_back(pConnection);
 			it = server.connections.erase(it);
 			--_connections;
 			++_closedIdle;
@@ -630,12 +631,12 @@ void SyslogParser::run()
 		try
 		{
 			Poco::AutoPtr<Poco::Notification> pNf(_queue.waitDequeueNotification(WAITTIME_MILLISEC));
-			if (pNf)
+			if (pNf != nullptr)
 			{
 				_room.set();
 				Poco::AutoPtr<MessageNotification> pMsgNf = pNf.cast<MessageNotification>();
 				// anything else was enqueued to end the wait
-				if (!pMsgNf) continue;
+				if (pMsgNf == nullptr) continue;
 				Poco::Message message;
 				parse(pMsgNf->message(), message);
 				message["addr"] =pMsgNf->sourceAddress().host().toString();
@@ -733,7 +734,7 @@ void SyslogParser::parseNew(const std::string& line, RemoteSyslogChannel::Severi
 	if (parseTimestamp(timeStr, time))
 		logEntry.setTime(time);
 	int lval(0);
-	(void) Poco::NumberParser::tryParse(procId, lval);
+	static_cast<void>(Poco::NumberParser::tryParse(procId, lval));
 	logEntry.setPid(lval);
 	message.swap(logEntry);
 }
@@ -1234,7 +1235,7 @@ void RemoteSyslogListener::createServerSockets(std::vector<ServerSocket>& socket
 
 void RemoteSyslogListener::open()
 {
-	if (_pParser) return;
+	if (_pParser != nullptr) return;
 
 	SplitterChannel::open();
 	_closing = false;
@@ -1260,11 +1261,11 @@ void RemoteSyslogListener::open()
 		{
 			_threadPool.start(*_pParser);
 		}
-		if (_pListener)
+		if (_pListener != nullptr)
 		{
 			_threadPool.start(*_pListener);
 		}
-		if (_pTCPListener)
+		if (_pTCPListener != nullptr)
 		{
 			_pTCPListener->start();
 		}
@@ -1291,21 +1292,21 @@ void RemoteSyslogListener::stop()
 	// a thread that waits for room in the queue is let go first
 	_closing = true;
 	_queueRoom.set();
-	if (_pTCPListener)
+	if (_pTCPListener != nullptr)
 	{
 		_pTCPListener->stop();
 	}
-	if (_pListener)
+	if (_pListener != nullptr)
 	{
 		_pListener->safeStop();
 	}
-	if (_pParser)
+	if (_pParser != nullptr)
 	{
 		_pParser->safeStop();
 	}
 	_queue.clear();
 	// one for every parser thread, so that none of them waits out its timeout
-	for (int i = 0; _pParser && i < _threads; i++)
+	for (int i = 0; _pParser != nullptr && i < _threads; i++)
 	{
 		_queue.enqueueNotification(new Poco::Notification);
 	}

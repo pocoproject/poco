@@ -300,7 +300,7 @@ void TaskManagerTest::testFinish()
 	tm.addObserver(NObserver<TaskObserver, TaskProgressNotification>(to, &TaskObserver::taskProgress));
 	AutoPtr<TestTask> pTT = new TestTask;
 	TaskGuard guard(tm, *pTT);
-	(void) tm.start(pTT.duplicate());
+	static_cast<void>(tm.start(pTT.duplicate()));
 	assertTrue (waitForCondition([&]{ return pTT->state() >= Task::TASK_RUNNING; }, 5000));
 	assertTrue (pTT->progress() == 0);
 	Thread::sleep(200);
@@ -322,7 +322,7 @@ void TaskManagerTest::testFinish()
 	assertTrue (waitForCondition([&]{ return tm.count() == 0; }, 5000));
 	list = tm.taskList();
 	assertTrue (list.empty());
-	assertTrue (!to.error());
+	assertTrue (to.error() == nullptr);
 	tm.cancelAll();
 	tm.joinAll();
 	tm.removeObserver(NObserver<TaskObserver, TaskStartedNotification>(to, &TaskObserver::taskStarted));
@@ -344,7 +344,7 @@ void TaskManagerTest::testCancel()
 	tm.addObserver(NObserver<TaskObserver, TaskProgressNotification>(to, &TaskObserver::taskProgress));
 	AutoPtr<TestTask> pTT = new TestTask;
 	TaskGuard guard(tm, *pTT);
-	(void) tm.start(pTT.duplicate());
+	static_cast<void>(tm.start(pTT.duplicate()));
 	assertTrue (waitForCondition([&]{ return pTT->state() >= Task::TASK_RUNNING; }, 5000));
 	assertTrue (pTT->progress() == 0);
 	Thread::sleep(200);
@@ -368,7 +368,7 @@ void TaskManagerTest::testCancel()
 	assertTrue (waitForCondition([&]{ return tm.count() == 0; }, 5000));
 	list = tm.taskList();
 	assertTrue (list.empty());
-	assertTrue (!to.error());
+	assertTrue (to.error() == nullptr);
 	tm.cancelAll();
 	tm.joinAll();
 	tm.removeObserver(NObserver<TaskObserver, TaskStartedNotification>(to, &TaskObserver::taskStarted));
@@ -465,7 +465,7 @@ void TaskManagerTest::testCustom()
 			(ti, &CustomTaskObserver<int>::taskCustom));
 
 	AutoPtr<CustomNotificationTask<int> > pCNT1 = new CustomNotificationTask<int>(0);
-	(void) tm.start(pCNT1.duplicate());
+	static_cast<void>(tm.start(pCNT1.duplicate()));
 	assertTrue (ti.custom() == 0);
 
 	for (int i = 1; i < 10; ++i)
@@ -480,7 +480,7 @@ void TaskManagerTest::testCustom()
 			(ts, &CustomTaskObserver<std::string>::taskCustom));
 
 	AutoPtr<CustomNotificationTask<std::string> > pCNT2 = new CustomNotificationTask<std::string>("");
-	(void) tm.start(pCNT2.duplicate());
+	static_cast<void>(tm.start(pCNT2.duplicate()));
 	assertTrue (tm.taskList().size() == 2);
 	assertTrue (ts.custom() == "");
 	std::string str("notify me");
@@ -498,7 +498,7 @@ void TaskManagerTest::testCustom()
 			(ptst, &CustomTaskObserver<S*>::taskCustom));
 
 	AutoPtr<CustomNotificationTask<S*> > pCNT3 = new CustomNotificationTask<S*>(&s);
-	(void) tm.start(pCNT3.duplicate());
+	static_cast<void>(tm.start(pCNT3.duplicate()));
 	assertTrue (tm.taskList().size() == 3);
 	assertTrue (ptst.custom()->i == 0);
 	assertTrue (ptst.custom()->str == "");
@@ -518,7 +518,7 @@ void TaskManagerTest::testCustom()
 			(tst, &CustomTaskObserver<S>::taskCustom));
 
 	AutoPtr<CustomNotificationTask<S> > pCNT4 = new CustomNotificationTask<S>(s);
-	(void) tm.start(pCNT4.duplicate());
+	static_cast<void>(tm.start(pCNT4.duplicate()));
 	assertTrue (tm.taskList().size() == 4);
 	assertTrue (tst.custom().i == 0);
 	assertTrue (tst.custom().str == "");
@@ -529,7 +529,7 @@ void TaskManagerTest::testCustom()
 	assertTrue (tst.custom().str == "123");
 
 	AutoPtr<SimpleTask> pST = new SimpleTask;
-	(void) tm.start(pST.duplicate());
+	static_cast<void>(tm.start(pST.duplicate()));
 	assertTrue (tm.taskList().size() == 5);
 
 	tm.cancelAll();
@@ -571,9 +571,9 @@ void TaskManagerTest::testMultiTasks()
 	AutoPtr<SimpleTask> pTT2 = new SimpleTask;
 	AutoPtr<SimpleTask> pTT3 = new SimpleTask;
 
-	(void) tm.start(pTT1.duplicate());
-	(void) tm.start(pTT2.duplicate());
-	(void) tm.start(pTT3.duplicate());
+	static_cast<void>(tm.start(pTT1.duplicate()));
+	static_cast<void>(tm.start(pTT2.duplicate()));
+	static_cast<void>(tm.start(pTT3.duplicate()));
 
 	assertTrue (pTT1->hasOwner());
 	assertTrue (pTT2->hasOwner());
@@ -604,7 +604,7 @@ void TaskManagerTest::testCustomThreadPool()
 	// fill up the thread pool
 	for (int i=0; i < tp.capacity(); ++i)
 	{
-		(void) tm.start(new SimpleTask);
+		static_cast<void>(tm.start(new SimpleTask));
 	}
 	assertTrue (tp.allocated() == tp.capacity());
 	assertTrue (tm.count() == tp.allocated());
@@ -612,7 +612,7 @@ void TaskManagerTest::testCustomThreadPool()
 	// the next one should fail
 	try
 	{
-		(void) tm.start(new SimpleTask);
+		static_cast<void>(tm.start(new SimpleTask));
 		failmsg("thread pool exhausted - must throw exception");
 	}
 	catch (NoThreadAvailableException const&)

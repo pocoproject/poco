@@ -185,7 +185,7 @@ void* SAXParser::getProperty(const XMLString& propertyId) const
 
 void SAXParser::parse(InputSource* pInputSource)
 {
-	if (pInputSource->getByteStream() || pInputSource->getCharacterStream())
+	if (pInputSource->getByteStream() != nullptr || pInputSource->getCharacterStream() != nullptr)
 	{
 		setupParse();
 		_engine->parse(pInputSource);
@@ -200,7 +200,7 @@ void SAXParser::parse(const XMLString& systemId)
 	setupParse();
 	EntityResolverImpl entityResolver;
 	InputSource* pInputSource = entityResolver.resolveEntity(nullptr, systemId);
-	if (pInputSource)
+	if (pInputSource != nullptr)
 	{
 		try
 		{

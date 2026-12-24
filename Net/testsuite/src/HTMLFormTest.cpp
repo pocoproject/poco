@@ -46,7 +46,7 @@ namespace
 			int ch = stream.get();
 			while (ch > 0)
 			{
-				_data += (char) ch;
+				_data += static_cast<char>(ch);
 				ch = stream.get();
 			}
 		}

@@ -430,7 +430,7 @@ void OpMsgMessage::setCommandName(const std::string& command, const std::string&
 	{
 		// Collection is not specified. It is assumed that this particular command does
 		// not need it.
-		_body.add(_commandName, Int32(1));
+		_body.add(_commandName, static_cast<Int32>(1));
 	}
 	else
 	{

@@ -144,7 +144,7 @@ void ArchiveStrategy::moveFile(const std::string& oldPath, const std::string& ne
 		const auto logfile { Path(newPath).getFileName() };
 		const auto compressPath = logdir.append(compressFilePrefix + logfile).toString();
 		f.renameTo(compressPath);
-		if (!_pCompressor)
+		if (_pCompressor == nullptr)
 			_pCompressor = new ArchiveCompressor;
 
 		_pCompressor.load()->compress( {this, compressPath} );
@@ -271,7 +271,7 @@ void ArchiveStrategy::compressFile(const std::string& path)
 	if (_compressingCount < 1)
 	{
 		_compressingComplete.broadcast();
-		if (_purgeCallback)
+		if (_purgeCallback != nullptr)
 			_purgeCallback();
 	}
 }
@@ -331,7 +331,7 @@ LogFile* ArchiveByNumberStrategy::archive(LogFile* pFile)
 
 	// If no compression was started, invoke purge callback now.
 	// Otherwise, it will be invoked when compression completes.
-	if (_compressingCount == 0 && _purgeCallback)
+	if (_compressingCount == 0 && _purgeCallback != nullptr)
 		_purgeCallback();
 
 	return new LogFile(basePath);

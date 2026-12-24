@@ -38,7 +38,7 @@ void Sequence::accept(Visitor& v) const
 
 void Sequence::add(OrderContent::Ptr pChild)
 {
-	if (!pChild)
+	if (pChild == nullptr)
 		throw NullTypeException("Cannot add null child to Sequence");
 	_content.push_back(pChild);
 }

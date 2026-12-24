@@ -382,7 +382,7 @@ inline void TestHTTPHost::Handler::handleRequest(Poco::Net::HTTPServerRequest& r
 		_state.lastHeaders.clear();
 		for (const auto& header: request) _state.lastHeaders.add(header.first, header.second);
 	}
-	if (_state.interceptor && _state.interceptor(request, response)) return;
+	if (_state.interceptor != nullptr && _state.interceptor(request, response)) return;
 
 	std::string body;
 	Poco::StreamCopier::copyToString(request.stream(), body);
@@ -524,11 +524,11 @@ inline void TestHTTPHost::Handler::handleRequest(Poco::Net::HTTPServerRequest& r
 		return;
 	case FAULT_STREAM_STAYS:
 		sendEventChunk(request, text, "");
-		(void) _state.stopping.tryWait(STALL_MILLISECONDS);
+		_state.stopping.tryWait(STALL_MILLISECONDS);
 		return;
 	case FAULT_STREAM_HALF_ENDS:
 		sendEventChunk(request, text, "0\r\n");
-		(void) _state.stopping.tryWait(STALL_MILLISECONDS);
+		_state.stopping.tryWait(STALL_MILLISECONDS);
 		return;
 	default:
 		break;
@@ -609,7 +609,7 @@ inline void TestHTTPHost::Handler::stallBody(Poco::Net::HTTPServerResponse& resp
 	std::ostream& out = response.send();
 	out << text.substr(0, text.size() / 2);
 	out.flush();
-	(void) stopping.tryWait(STALL_MILLISECONDS);
+	stopping.tryWait(STALL_MILLISECONDS);
 }
 
 
@@ -690,7 +690,7 @@ inline void TestHTTPHost::Handler::stallHead(Poco::Net::HTTPServerRequest& reque
 	try
 	{
 		socket.sendBytes(begin.data(), static_cast<int>(begin.size()));
-		(void) stopping.tryWait(STALL_MILLISECONDS);
+		stopping.tryWait(STALL_MILLISECONDS);
 	}
 	catch (const Poco::Exception&)
 	{
@@ -736,7 +736,7 @@ inline void TestHTTPHost::Handler::streamAndStay(Poco::Net::HTTPServerResponse& 
 	std::ostream& out = response.send();
 	out << events;
 	out.flush();
-	(void) stopping.tryWait(STALL_MILLISECONDS);
+	stopping.tryWait(STALL_MILLISECONDS);
 }
 
 

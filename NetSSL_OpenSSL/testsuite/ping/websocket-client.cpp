@@ -57,7 +57,7 @@ public:
 		while (true)
 		{
 			std::cout << "Sending: " << payload << std::endl;
-			ws.sendFrame(payload.data(), (int) payload.size());
+			ws.sendFrame(payload.data(), static_cast<int>(payload.size()));
 			int n = ws.receiveFrame(buffer, sizeof(buffer), flags);
 			std::string response(buffer, n);
 			std::cout << "Received: " << response << std::endl;

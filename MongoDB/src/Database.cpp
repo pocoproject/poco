@@ -439,13 +439,13 @@ Int64 Database::count(Connection& connection, const std::string& collectionName)
 	// aggregate returns a cursor; the first batch holds { n: <Int64> }.
 	const auto& body = response.body();
 	Document::Ptr cursor = body.get<Document::Ptr>("cursor", Document::Ptr());
-	if (!cursor) return -1;
+	if (cursor == nullptr) return -1;
 
 	Array::Ptr firstBatch = cursor->get<Array::Ptr>("firstBatch", Array::Ptr());
-	if (!firstBatch || firstBatch->size() == 0) return 0;
+	if (firstBatch == nullptr || firstBatch->size() == 0) return 0;
 
 	Document::Ptr first = firstBatch->get<Document::Ptr>(0, Document::Ptr());
-	if (!first || !first->exists("n")) return 0;
+	if (first == nullptr || !first->exists("n")) return 0;
 	return first->getInteger("n");
 }
 
@@ -502,14 +502,14 @@ Poco::MongoDB::Document::Ptr Database::createIndex(
 		index->add("v"s, static_cast<Poco::Int32>(version));
 	}
 
-	if (extraOptions)
+	if (extraOptions != nullptr)
 	{
 		std::vector<std::string> names;
 		extraOptions->elementNames(names);
 		for (const auto& name: names)
 		{
 			Element::Ptr element = extraOptions->get(name);
-			if (element) index->addElement(element);
+			if (element != nullptr) index->addElement(element);
 		}
 	}
 

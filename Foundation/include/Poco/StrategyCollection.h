@@ -58,11 +58,9 @@ public:
 		/// Adds the key to the strategy.
 		/// If for the key already an entry exists, it will be overwritten.
 	{
-		Iterator it = _strategies.begin();
-		Iterator endIt = _strategies.end();
-		for (; it != endIt; ++it)
+		for (auto& pStrategy: _strategies)
 		{
-			(*it)->onAdd(pSender, key);
+			pStrategy->onAdd(pSender, key);
 		}
 	}
 
@@ -70,31 +68,25 @@ public:
 		/// Removes an entry from the strategy. If the entry is not found
 		/// the remove is ignored.
 	{
-		Iterator it = _strategies.begin();
-		Iterator endIt = _strategies.end();
-		for (; it != endIt; ++it)
+		for (auto& pStrategy: _strategies)
 		{
-			(*it)->onRemove(pSender, key);
+			pStrategy->onRemove(pSender, key);
 		}
 	}
 
 	void onGet(const void* pSender, const TKey& key) override
 	{
-		Iterator it = _strategies.begin();
-		Iterator endIt = _strategies.end();
-		for (; it != endIt; ++it)
+		for (auto& pStrategy: _strategies)
 		{
-			(*it)->onGet(pSender, key);
+			pStrategy->onGet(pSender, key);
 		}
 	}
 
 	void onClear(const void* pSender, const EventArgs& args) override
 	{
-		Iterator it = _strategies.begin();
-		Iterator endIt = _strategies.end();
-		for (; it != endIt; ++it)
+		for (auto& pStrategy: _strategies)
 		{
-			(*it)->onClear(pSender, args);
+			pStrategy->onClear(pSender, args);
 		}
 	}
 
@@ -110,11 +102,9 @@ public:
 
 	void onReplace(const void* pSender, std::set<TKey>& elemsToRemove) override
 	{
-		Iterator it = _strategies.begin();
-		Iterator endIt = _strategies.end();
-		for (; it != endIt; ++it)
+		for (auto& pStrategy: _strategies)
 		{
-			(*it)->onReplace(pSender, elemsToRemove);
+			pStrategy->onReplace(pSender, elemsToRemove);
 		}
 	}
 

@@ -163,9 +163,9 @@ void PriorityNotificationQueueTest::testThreads()
 	t3.join();
 	assertTrue (queueEmptied);
 	assertTrue (_handled.size() == NOTIFICATION_COUNT);
-	assertTrue (_handled.count("thread1") > 0);
-	assertTrue (_handled.count("thread2") > 0);
-	assertTrue (_handled.count("thread3") > 0);
+	assertTrue (_handled.contains("thread1"));
+	assertTrue (_handled.contains("thread2"));
+	assertTrue (_handled.contains("thread3"));
 }
 
 
@@ -257,7 +257,7 @@ void PriorityNotificationQueueTest::work()
 	Poco::Random rnd;
 	Thread::sleep(50);
 	Notification* pNf = _queue.waitDequeueNotification();
-	while (pNf)
+	while (pNf != nullptr)
 	{
 		pNf->release();
 		_mutex.lock();

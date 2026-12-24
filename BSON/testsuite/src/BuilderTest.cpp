@@ -627,7 +627,7 @@ void BuilderTest::testScalarValues()
 
 	const std::string bytes = documentOf([&](SubDocument& members)
 	{
-		members.add("b", true).add("i", -7).add("l", Poco::Int64(std::numeric_limits<Poco::Int32>::max()) + 1).add("d", 2.5).add("f", 1.5F)
+		members.add("b", true).add("i", -7).add("l", static_cast<Poco::Int64>(std::numeric_limits<Poco::Int32>::max()) + 1).add("d", 2.5).add("f", 1.5F)
 			.add("s", text).add("v", std::string_view("view")).add("c", pPointer).add("m", pMutable).add("a", "literal")
 			.add("t", timestamp).add("dt", dateTime).add("tp", timePoint).add("u", uuid).add("n", nullptr).add("ms", std::monostate())
 			.add("o", objectId).add("bin", binary).add("dec", decimal).add("re", regex).add("js", code).add("ts", bsonTimestamp)
@@ -638,7 +638,7 @@ void BuilderTest::testScalarValues()
 	{
 		writer.appendBool("b", true);
 		writer.appendInt32("i", -7);
-		writer.appendInt64("l", Poco::Int64(std::numeric_limits<Poco::Int32>::max()) + 1);
+		writer.appendInt64("l", static_cast<Poco::Int64>(std::numeric_limits<Poco::Int32>::max()) + 1);
 		writer.appendDouble("d", 2.5);
 		writer.appendDouble("f", 1.5);
 		writer.appendString("s", "text");
@@ -670,8 +670,9 @@ void BuilderTest::testIntegerWidths()
 {
 	const std::string bytes = documentOf([](SubDocument& members)
 	{
-		members.add("i8", Poco::Int8(-8)).add("u8", Poco::UInt8(200)).add("i16", Poco::Int16(-16))
-			.add("u16", Poco::UInt16(65535)).add("i32", std::numeric_limits<Poco::Int32>::min())
+		members.add("i8", static_cast<Poco::Int8>(-8)).add("u8", static_cast<Poco::UInt8>(200))
+			.add("i16", static_cast<Poco::Int16>(-16))
+			.add("u16", static_cast<Poco::UInt16>(65535)).add("i32", std::numeric_limits<Poco::Int32>::min())
 			.add("u32", std::numeric_limits<Poco::UInt32>::max()).add("i64", std::numeric_limits<Poco::Int64>::min())
 			.add("u64", static_cast<Poco::UInt64>(std::numeric_limits<Poco::Int64>::max()));
 	});

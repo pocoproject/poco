@@ -327,7 +327,7 @@ void ExtractTest::testScalarTargets()
 	const BSONTimestamp bsonTimestamp{Poco::Timestamp(1700000000LL * Poco::Timestamp::resolution()), 7};
 	const std::string source = documentOf(R"({"b": true, "i": 7, "l": ?, "d": 2.5, "s": "text", "t": ?, "u": ?, "o": ?,
 		"bin": ?, "dec": ?, "re": ?, "js": ?, "ts": ?, "min": ?, "max": ?, "doc": {"x": 1}, "arr": [1, 2], "n": null})"_bson(
-		Poco::Int64(1) << 40, timestamp, uuid, objectId, binary, decimal, regex, code, bsonTimestamp, MinKey(), MaxKey()));
+		static_cast<Poco::Int64>(1) << 40, timestamp, uuid, objectId, binary, decimal, regex, code, bsonTimestamp, MinKey(), MaxKey()));
 	const DocumentView view = viewOf(source);
 
 	bool b = false;
@@ -364,9 +364,9 @@ void ExtractTest::testScalarTargets()
 	assertTrue(b);
 	assertEqual(7, i);
 	assertEqual(7, small);
-	assertEqual(Poco::Int64(1) << 40, l);
-	assertEqual(Poco::Int64(1) << 40, wide);
-	assertEqual(Poco::UInt64(1) << 40, unsignedWide);
+	assertEqual(static_cast<Poco::Int64>(1) << 40, l);
+	assertEqual(static_cast<Poco::Int64>(1) << 40, wide);
+	assertEqual(static_cast<Poco::UInt64>(1) << 40, unsignedWide);
 	assertEqual(2.5, d);
 	assertEqual(2.5F, f);
 	assertEqual("text"s, s);
@@ -393,7 +393,7 @@ void ExtractTest::testScalarTargets()
 
 void ExtractTest::testIntegerTargets()
 {
-	const std::string source = documentOf(R"({"i": 300, "l": ?, "n": -1, "d": 3.7, "whole": 4.0, "b": true})"_bson(Poco::Int64(1) << 40));
+	const std::string source = documentOf(R"({"i": 300, "l": ?, "n": -1, "d": 3.7, "whole": 4.0, "b": true})"_bson(static_cast<Poco::Int64>(1) << 40));
 	const DocumentView view = viewOf(source);
 
 	Poco::Int64 l = 0;
@@ -423,7 +423,7 @@ void ExtractTest::testIntegerTargets()
 
 void ExtractTest::testFloatingPointTargets()
 {
-	constexpr Poco::Int64 EXACT = Poco::Int64(1) << 53;
+	constexpr Poco::Int64 EXACT = static_cast<Poco::Int64>(1) << 53;
 	const std::string source = documentOf(R"({"i": 7, "exact": ?, "inexact": ?, "large": 1e39, "fine": 16777217, "s": "1.5"})"_bson(
 		EXACT, EXACT + 1));
 	const DocumentView view = viewOf(source);

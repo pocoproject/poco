@@ -234,7 +234,7 @@ private:
 		}
 		testColWidth += 2;  // Padding
 
-		size_t baselineColWidth = std::max(baselineImpl.length(), size_t(12)) + 2;
+		size_t baselineColWidth = std::max(baselineImpl.length(), static_cast<size_t>(12)) + 2;
 		size_t implColWidth = 12;
 		for (const auto& impl : otherImpls)
 		{
@@ -534,7 +534,7 @@ protected:
 		// Check for unprocessed args that look like -- options (common mistake on Windows)
 		for (const auto& arg : args)
 		{
-			if (arg.substr(0, 2) == "--")
+			if (arg.starts_with("--"))
 			{
 				std::cerr << "Error: Unknown option '" << arg << "'\n"
 				          << "Note: On Windows, use '/' prefix (e.g., /filter) or single dash (e.g., -f).\n"

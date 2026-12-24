@@ -104,7 +104,7 @@ inline std::string SkeletonGenerator::newClassName(const Poco::CppParser::Struct
 
 inline const Poco::CppParser::Function* SkeletonGenerator::getCurrentFct() const
 {
-	poco_assert (_pCurrent);
+	poco_assert (_pCurrent != nullptr);
 	return _pCurrent;
 }
 

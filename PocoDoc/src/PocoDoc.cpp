@@ -228,23 +228,23 @@ protected:
 		std::string includes = config().getString("PocoDoc.files.include", "");
 		std::string excludes = config().getString("PocoDoc.files.exclude", "");
 		StringTokenizer incTokenizer(includes, ",\n", StringTokenizer::TOK_IGNORE_EMPTY | StringTokenizer::TOK_TRIM);
-		for (StringTokenizer::Iterator it = incTokenizer.begin(); it != incTokenizer.end(); ++it)
+		for (const auto& pattern: incTokenizer)
 		{
-			Glob::glob(*it, temp);
+			Glob::glob(pattern, temp);
 		}
 		StringTokenizer excTokenizer(excludes, ",\n", StringTokenizer::TOK_IGNORE_EMPTY | StringTokenizer::TOK_TRIM);
-		for (std::set<std::string>::const_iterator it = temp.begin(); it != temp.end(); ++it)
+		for (const auto& file: temp)
 		{
-			Path p(*it);
+			Path p(file);
 			bool include = true;
-			for (StringTokenizer::Iterator itg = excTokenizer.begin(); itg != excTokenizer.end(); ++itg)
+			for (const auto& pattern: excTokenizer)
 			{
-				Glob glob(*itg);
+				Glob glob(pattern);
 				if (glob.match(p.getFileName()) || glob.match(p.toString()))
 					include = false;
 			}
 			if (include)
-				files.insert(*it);
+				files.insert(file);
 		}
 	}
 
@@ -266,12 +266,12 @@ protected:
 		bool usePipe = config().getBool(platformComp + ".usePipe", config().getBool(comp + ".usePipe", false));
 
 		std::string popts;
-		for (std::string::const_iterator it = opts.begin(); it != opts.end(); ++it)
+		for (char c: opts)
 		{
-			if (*it == '%')
+			if (c == '%')
 				popts += pp.getBaseName();
 			else
-				popts += *it;
+				popts += c;
 		}
 		StringTokenizer tokenizer(popts, ",\n", StringTokenizer::TOK_IGNORE_EMPTY | StringTokenizer::TOK_TRIM);
 		std::vector<std::string> args(tokenizer.begin(), tokenizer.end());
@@ -330,11 +330,11 @@ protected:
 		int errors = 0;
 		std::set<std::string> files;
 		buildFileList(files);
-		for (std::set<std::string>::const_iterator it = files.begin(); it != files.end(); ++it)
+		for (const auto& file: files)
 		{
 			try
 			{
-				parse(*it);
+				parse(file);
 			}
 			catch (Exception& exc)
 			{
@@ -348,10 +348,10 @@ protected:
 	void fixup()
 	{
 		logger().information("Fixing-up class hierarchies");
-		for (Poco::CppParser::NameSpace::SymbolTable::iterator it = _gst.begin(); it != _gst.end(); ++it)
+		for (const auto& symbol: _gst)
 		{
-			Poco::CppParser::Struct* pStruct = dynamic_cast<Poco::CppParser::Struct*>(it->second);
-			if (pStruct)
+			Poco::CppParser::Struct* pStruct = dynamic_cast<Poco::CppParser::Struct*>(symbol.second);
+			if (pStruct != nullptr)
 			{
 				pStruct->fixupBases();
 			}
@@ -387,13 +387,13 @@ protected:
 			std::string pages = config().getString("PocoDoc.pages");
 			StringTokenizer tokenizer(pages, ",\n", StringTokenizer::TOK_IGNORE_EMPTY | StringTokenizer::TOK_TRIM);
 			std::set<std::string> pageSet;
-			for (StringTokenizer::Iterator it = tokenizer.begin(); it != tokenizer.end(); ++it)
+			for (const auto& pattern: tokenizer)
 			{
-				Glob::glob(*it, pageSet);
+				Glob::glob(pattern, pageSet);
 			}
-			for (std::set<std::string>::const_iterator it = pageSet.begin(); it != pageSet.end(); ++it)
+			for (const auto& page: pageSet)
 			{
-				writer.addPage(*it);
+				writer.addPage(page);
 			}
 		}
 		writer.write();
@@ -414,15 +414,15 @@ protected:
 			std::string pages = config().getString("PocoDoc.resources");
 			StringTokenizer tokenizer(pages, ",\n", StringTokenizer::TOK_IGNORE_EMPTY | StringTokenizer::TOK_TRIM);
 			std::set<std::string> pageSet;
-			for (StringTokenizer::Iterator it = tokenizer.begin(); it != tokenizer.end(); ++it)
+			for (const auto& pattern: tokenizer)
 			{
-				Glob::glob(*it, pageSet);
+				Glob::glob(pattern, pageSet);
 			}
-			for (std::set<std::string>::const_iterator it = pageSet.begin(); it != pageSet.end(); ++it)
+			for (const auto& resource: pageSet)
 			{
 				try
 				{
-					copyResource(Path(*it), path);
+					copyResource(Path(resource), path);
 				}
 				catch (Poco::Exception& exc)
 				{

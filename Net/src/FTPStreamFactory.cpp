@@ -191,7 +191,7 @@ void FTPStreamFactory::getUserInfo(const URI& uri, std::string& username, std::s
 	}
 	else if (password.empty())
 	{
-		if (_pPasswordProvider)
+		if (_pPasswordProvider != nullptr)
 			password = _pPasswordProvider->password(username, uri.getHost());
 		else
 			throw FTPException(std::string("Password required for ") + username + "@" + uri.getHost());

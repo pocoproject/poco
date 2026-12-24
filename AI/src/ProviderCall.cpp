@@ -285,7 +285,7 @@ std::istream* ProviderCall::receiveEarly()
 		auto pAnswer = std::make_unique<EarlyAnswerSession>(_pSession->socket());
 		std::istream& stream = pAnswer->receiveAnswer(_request, _response);
 		pAnswer->setReceiveTimeout(timeout);
-		(void) _pSession->detachSocket();
+		static_cast<void>(_pSession->detachSocket());
 		_pSession = std::move(pAnswer);
 		return &stream;
 	}
@@ -501,7 +501,7 @@ void reportFailure(const LLMProvider::ContentEventCallback& onEvent, FailureCode
 		event.retryAfter = retryAfterOf(*pResponse);
 		event.requestId = pResponse->get("request-id", pResponse->get("x-request-id", ""));
 	}
-	if (onEvent) onEvent(event);
+	if (onEvent != nullptr) onEvent(event);
 }
 
 

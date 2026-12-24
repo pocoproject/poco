@@ -174,7 +174,7 @@ void DOMSerializer::parseMemoryNP(const char* xml, std::size_t size)
 
 void DOMSerializer::iterate(const Node* pNode) const
 {
-	while (pNode)
+	while (pNode != nullptr)
 	{
 		handleNode(pNode);
 		pNode = pNode->nextSibling();
@@ -222,7 +222,7 @@ void DOMSerializer::handleNode(const Node* pNode) const
 
 void DOMSerializer::handleElement(const Element* pElement) const
 {
-	if (_pContentHandler)
+	if (_pContentHandler != nullptr)
 	{
 		AutoPtr<NamedNodeMap> pAttrs = pElement->attributes();
 		AttributesImpl saxAttrs;
@@ -234,60 +234,60 @@ void DOMSerializer::handleElement(const Element* pElement) const
 		_pContentHandler->startElement(pElement->namespaceURI(), pElement->localName(), pElement->tagName(), saxAttrs);
 	}
 	iterate(pElement->firstChild());
-	if (_pContentHandler)
+	if (_pContentHandler != nullptr)
 		_pContentHandler->endElement(pElement->namespaceURI(), pElement->localName(), pElement->tagName());
 }
 
 
 void DOMSerializer::handleCharacterData(const Text* pText) const
 {
-	if (_pContentHandler)
+	if (_pContentHandler != nullptr)
 	{
 		const XMLString& data = pText->data();
-		_pContentHandler->characters(data.c_str(), 0, (int) data.length());
+		_pContentHandler->characters(data.c_str(), 0, static_cast<int>(data.length()));
 	}
 }
 
 
 void DOMSerializer::handleComment(const Comment* pComment) const
 {
-	if (_pLexicalHandler)
+	if (_pLexicalHandler != nullptr)
 	{
 		const XMLString& data = pComment->data();
-		_pLexicalHandler->comment(data.c_str(), 0, (int) data.length());
+		_pLexicalHandler->comment(data.c_str(), 0, static_cast<int>(data.length()));
 	}
 }
 
 
 void DOMSerializer::handlePI(const ProcessingInstruction* pPI) const
 {
-	if (_pContentHandler) _pContentHandler->processingInstruction(pPI->target(), pPI->data());
+	if (_pContentHandler != nullptr) _pContentHandler->processingInstruction(pPI->target(), pPI->data());
 }
 
 
 void DOMSerializer::handleCDATASection(const CDATASection* pCDATA) const
 {
-	if (_pLexicalHandler) _pLexicalHandler->startCDATA();
+	if (_pLexicalHandler != nullptr) _pLexicalHandler->startCDATA();
 	handleCharacterData(pCDATA);
-	if (_pLexicalHandler) _pLexicalHandler->endCDATA();
+	if (_pLexicalHandler != nullptr) _pLexicalHandler->endCDATA();
 }
 
 
 void DOMSerializer::handleDocument(const Document* pDocument) const
 {
-	if (_pContentHandler) _pContentHandler->startDocument();
+	if (_pContentHandler != nullptr) _pContentHandler->startDocument();
 	const DocumentType* pDoctype = pDocument->doctype();
-	if (pDoctype) handleDocumentType(pDoctype);
+	if (pDoctype != nullptr) handleDocumentType(pDoctype);
 	iterate(pDocument->firstChild());
-	if (_pContentHandler) _pContentHandler->endDocument();
+	if (_pContentHandler != nullptr) _pContentHandler->endDocument();
 }
 
 
 void DOMSerializer::handleDocumentType(const DocumentType* pDocumentType) const
 {
-	if (_pLexicalHandler) _pLexicalHandler->startDTD(pDocumentType->name(), pDocumentType->publicId(), pDocumentType->systemId());
+	if (_pLexicalHandler != nullptr) _pLexicalHandler->startDTD(pDocumentType->name(), pDocumentType->publicId(), pDocumentType->systemId());
 	iterate(pDocumentType->firstChild());
-	if (_pLexicalHandler) _pLexicalHandler->endDTD();
+	if (_pLexicalHandler != nullptr) _pLexicalHandler->endDTD();
 }
 
 
@@ -299,13 +299,14 @@ void DOMSerializer::handleFragment(const DocumentFragment* pFragment) const
 
 void DOMSerializer::handleNotation(const Notation* pNotation) const
 {
-	if (_pDTDHandler) _pDTDHandler->notationDecl(pNotation->nodeName(), &pNotation->publicId(), &pNotation->systemId());
+	if (_pDTDHandler != nullptr)
+		_pDTDHandler->notationDecl(pNotation->nodeName(), &pNotation->publicId(), &pNotation->systemId());
 }
 
 
 void DOMSerializer::handleEntity(const Entity* pEntity) const
 {
-	if (_pDTDHandler) _pDTDHandler->unparsedEntityDecl(pEntity->nodeName(), &pEntity->publicId(), pEntity->systemId(), pEntity->notationName());
+	if (_pDTDHandler != nullptr) _pDTDHandler->unparsedEntityDecl(pEntity->nodeName(), &pEntity->publicId(), pEntity->systemId(), pEntity->notationName());
 }
 
 

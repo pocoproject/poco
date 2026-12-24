@@ -13,6 +13,7 @@
 
 
 #include "Poco/Windows950Encoding.h"
+#include <iterator>
 
 
 namespace Poco {
@@ -3450,7 +3451,7 @@ const DoubleByteEncoding::Mapping Windows950Encoding::_reverseMappingTable[] = {
 
 
 Windows950Encoding::Windows950Encoding():
-	DoubleByteEncoding(_names, _charMap, _mappingTable, sizeof(_mappingTable)/sizeof(Mapping), _reverseMappingTable, sizeof(_reverseMappingTable)/sizeof(Mapping))
+	DoubleByteEncoding(_names, _charMap, _mappingTable, std::size(_mappingTable), _reverseMappingTable, std::size(_reverseMappingTable))
 {
 }
 

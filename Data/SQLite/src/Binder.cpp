@@ -51,14 +51,14 @@ int Binder::bindBlobStatic(sqlite3_stmt* pStmt, int pos, const void* pData, int 
 
 void Binder::bind(std::size_t pos, const Poco::Int32 &val, Direction dir)
 {
-	int rc = sqlite3_bind_int(_pStmt, (int) pos, val);
+	int rc = sqlite3_bind_int(_pStmt, static_cast<int>(pos), val);
 	checkReturn(rc);
 }
 
 
 void Binder::bind(std::size_t pos, const Poco::Int64 &val, Direction dir)
 {
-	int rc = sqlite3_bind_int64(_pStmt, (int) pos, val);
+	int rc = sqlite3_bind_int64(_pStmt, static_cast<int>(pos), val);
 	checkReturn(rc);
 }
 
@@ -67,14 +67,14 @@ void Binder::bind(std::size_t pos, const Poco::Int64 &val, Direction dir)
 void Binder::bind(std::size_t pos, const long &val, Direction dir)
 {
 	long tmp = static_cast<long>(val);
-	int rc = sqlite3_bind_int(_pStmt, (int) pos, tmp);
+	int rc = sqlite3_bind_int(_pStmt, static_cast<int>(pos), tmp);
 	checkReturn(rc);
 }
 
 void Binder::bind(std::size_t pos, const unsigned long &val, Direction dir)
 {
 	long tmp = static_cast<long>(val);
-	int rc = sqlite3_bind_int(_pStmt, (int) pos, tmp);
+	int rc = sqlite3_bind_int(_pStmt, static_cast<int>(pos), tmp);
 	checkReturn(rc);
 }
 #endif
@@ -82,14 +82,15 @@ void Binder::bind(std::size_t pos, const unsigned long &val, Direction dir)
 
 void Binder::bind(std::size_t pos, const double &val, Direction dir)
 {
-	int rc = sqlite3_bind_double(_pStmt, (int) pos, val);
+	int rc = sqlite3_bind_double(_pStmt, static_cast<int>(pos), val);
 	checkReturn(rc);
 }
 
 
 void Binder::bind(std::size_t pos, const std::string& val, Direction dir)
 {
-	int rc = sqlite3_bind_text(_pStmt, (int) pos, val.c_str(), (int) val.size()*sizeof(char), SQLITE_TRANSIENT);
+	int rc = sqlite3_bind_text(_pStmt, static_cast<int>(pos), val.c_str(),
+		static_cast<int>(val.size())*sizeof(char), SQLITE_TRANSIENT);
 	checkReturn(rc);
 }
 

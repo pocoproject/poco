@@ -59,7 +59,7 @@ void SimpleFileChannel::open()
 {
 	FastMutex::ScopedLock lock(_mutex);
 
-	if (!_pFile)
+	if (_pFile == nullptr)
 	{
 		File primary(_path);
 		File secondary(_secondaryPath);

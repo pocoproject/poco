@@ -149,8 +149,8 @@ void PollSetTest::testAddUpdate()
 	// ss1 must be writable, if polled for
 	ps.add(ss1, PollSet::POLL_WRITE);
 	PollSet::SocketModeMap sm = ps.poll(timeout);
-	assertTrue (sm.find(ss1) != sm.end());
-	assertTrue (sm.find(ss2) == sm.end());
+	assertTrue (sm.contains(ss1));
+	assertTrue (!sm.contains(ss2));
 	assertTrue (sm.find(ss1)->second & PollSet::POLL_WRITE);
 	assertTrue (sw.elapsed() < 1100000);
 
@@ -162,8 +162,8 @@ void PollSetTest::testAddUpdate()
 		Poco::Thread::sleep(10);
 	sw.restart();
 	sm = ps.poll(timeout);
-	assertTrue (sm.find(ss1) != sm.end());
-	assertTrue (sm.find(ss2) == sm.end());
+	assertTrue (sm.contains(ss1));
+	assertTrue (!sm.contains(ss2));
 	assertTrue (sm.find(ss1)->second & PollSet::POLL_READ);
 	assertTrue (sw.elapsed() < 1100000);
 
@@ -177,8 +177,8 @@ void PollSetTest::testAddUpdate()
 	sw.restart();
 	ps.remove(ss1);
 	sm = ps.poll(timeout);
-	assertTrue (sm.find(ss1) == sm.end());
-	assertTrue (sm.find(ss2) != sm.end());
+	assertTrue (!sm.contains(ss1));
+	assertTrue (sm.contains(ss2));
 	assertTrue (sm.find(ss2)->second & PollSet::POLL_READ);
 	assertTrue (sw.elapsed() < 1100000);
 
@@ -256,7 +256,7 @@ void PollSetTest::testPollNB()
 	Timespan timeout(1000000);
 	PollSet::SocketModeMap sm;
 	while (sm.empty()) sm = ps.poll(timeout);
-	assertTrue(sm.find(ss1) != sm.end());
+	assertTrue(sm.contains(ss1));
 	assertTrue(sm.find(ss1)->second & PollSet::POLL_WRITE);
 
 	ss1.setBlocking(true);
@@ -265,7 +265,7 @@ void PollSetTest::testPollNB()
 		Poco::Thread::sleep(10);
 	char buffer[256];
 	sm = ps.poll(timeout);
-	assertTrue(sm.find(ss1) != sm.end());
+	assertTrue(sm.contains(ss1));
 	assertTrue(sm.find(ss1)->second & PollSet::POLL_READ);
 
 	int n = ss1.receiveBytes(buffer, sizeof(buffer));
@@ -307,8 +307,8 @@ void PollSetTest::testPoll()
 	// ss1 must be writable, if polled for
 	ps.update(ss1, PollSet::POLL_READ | PollSet::POLL_WRITE);
 	PollSet::SocketModeMap sm = ps.poll(timeout);
-	assertTrue (sm.find(ss1) != sm.end());
-	assertTrue (sm.find(ss2) == sm.end());
+	assertTrue (sm.contains(ss1));
+	assertTrue (!sm.contains(ss2));
 	assertTrue (sm.find(ss1)->second | PollSet::POLL_WRITE);
 	assertTrue (sw.elapsed() < 1100000);
 
@@ -321,8 +321,8 @@ void PollSetTest::testPoll()
 	char buffer[256];
 	sw.restart();
 	sm = ps.poll(timeout);
-	assertTrue (sm.find(ss1) != sm.end());
-	assertTrue (sm.find(ss2) == sm.end());
+	assertTrue (sm.contains(ss1));
+	assertTrue (!sm.contains(ss2));
 	assertTrue (sm.find(ss1)->second & PollSet::POLL_READ);
 	assertTrue (sw.elapsed() < 1100000);
 
@@ -336,8 +336,8 @@ void PollSetTest::testPoll()
 		Poco::Thread::sleep(10);
 	sw.restart();
 	sm = ps.poll(timeout);
-	assertTrue (sm.find(ss1) == sm.end());
-	assertTrue (sm.find(ss2) != sm.end());
+	assertTrue (!sm.contains(ss1));
+	assertTrue (sm.contains(ss2));
 	assertTrue (sm.find(ss2)->second & PollSet::POLL_READ);
 	assertTrue (sw.elapsed() < 1100000);
 
@@ -641,7 +641,7 @@ void PollSetTest::testClosedSocketIsNotReported()
 	peer2.sendBytes("hello", 5);
 	sm = ps.poll(timeout);
 	assertTrue (sm.size() == 1);
-	assertTrue (sm.find(ss2) != sm.end());
+	assertTrue (sm.contains(ss2));
 
 	ss2.close();
 	sw.restart();
@@ -701,7 +701,7 @@ void PollSetTest::testReusedDescriptorGetsNewMode()
 		otherPeer.sendBytes("hello", 5);
 		PollSet::SocketModeMap sm = ps.poll(Timespan(1000000));
 		assertTrue (sm.size() == 1);
-		assertTrue (sm.find(other) != sm.end());
+		assertTrue (sm.contains(other));
 		assertTrue (sm.find(other)->second == PollSet::POLL_READ);
 	}
 }
@@ -756,7 +756,7 @@ void PollSetTest::testAddReopenedSocket()
 	newPeer.sendBytes("hello", 5);
 	PollSet::SocketModeMap sm = ps.poll(Timespan(1, 0));
 	assertTrue (sm.size() == 1);
-	assertTrue (sm.find(ss) != sm.end());
+	assertTrue (sm.contains(ss));
 	assertTrue (sm.find(ss)->second == PollSet::POLL_READ);
 }
 
@@ -815,7 +815,7 @@ void PollSetTest::testRemoveSocketWithSharedDescriptor()
 	peer.sendBytes("hello", 5);
 	PollSet::SocketModeMap sm = ps.poll(Timespan(1, 0));
 	assertTrue (sm.size() == 1);
-	assertTrue (sm.find(second) != sm.end());
+	assertTrue (sm.contains(second));
 	assertTrue (sm.find(second)->second == PollSet::POLL_READ);
 }
 
@@ -870,7 +870,7 @@ void PollSetTest::testUpdateReopenedSocketWithReusedDescriptor()
 
 		PollSet::SocketModeMap sm = ps.poll(Timespan(1, 0));
 		assertTrue (sm.size() == 1);
-		assertTrue (sm.find(ss) != sm.end());
+		assertTrue (sm.contains(ss));
 		assertTrue (sm.find(ss)->second == PollSet::POLL_WRITE);
 	}
 #else
@@ -907,7 +907,7 @@ void PollSetTest::testUpdateWhilePolling()
 
 	PollSet::SocketModeMap sm = ps.poll(Timespan(1000000));
 	assertTrue (sm.size() == 1);
-	assertTrue (sm.find(ss) != sm.end());
+	assertTrue (sm.contains(ss));
 	assertTrue (sm.find(ss)->second == PollSet::POLL_WRITE);
 }
 
@@ -987,7 +987,7 @@ void PollSetTest::testUpdateBeforePoll()
 	peer.sendBytes("hello", 5);
 	PollSet::SocketModeMap sm = ps.poll(Timespan(1000000));
 	assertTrue (sm.size() == 1);
-	assertTrue (sm.find(ss) != sm.end());
+	assertTrue (sm.contains(ss));
 	assertTrue (sm.find(ss)->second == PollSet::POLL_READ);
 }
 
@@ -1060,7 +1060,7 @@ void PollSetTest::testReplacedSocketGetsNoEventOfPredecessor()
 	{
 		while (!stop)
 		{
-			(void) ps.size();
+			static_cast<void>(ps.size());
 		}
 	});
 
@@ -1144,7 +1144,7 @@ void PollSetTest::testPollInterruptedNoTimeout()
 
 	if (!pollError.empty()) failmsg(pollError);
 	// the signal does not end a poll without a timeout
-	assertTrue (sm.find(ss) != sm.end());
+	assertTrue (sm.contains(ss));
 	assertTrue (Timespan(sw.elapsed()).totalMilliseconds() >= MIN_ELAPSED_MS);
 #endif
 }
@@ -1193,7 +1193,7 @@ void PollSetTest::testPollNegativeTimeoutBelowOneMillisecond()
 
 	if (!pollError.empty()) failmsg(pollError);
 	// a negative timeout of less than one millisecond also waits without limit
-	assertTrue (sm.find(ss) != sm.end());
+	assertTrue (sm.contains(ss));
 	assertTrue (Timespan(sw.elapsed()).totalMilliseconds() >= MIN_ELAPSED_MS);
 }
 
@@ -1202,7 +1202,7 @@ void PollSetTest::testPollTimeoutBeyondIntMilliseconds()
 {
 #if defined(POCO_HAVE_FD_EPOLL) || defined (POCO_HAVE_FD_POLL)
 	// 2^32 milliseconds, which is 0 when it is converted to int without a limit
-	static constexpr Timespan::TimeDiff TIMEOUT = (Timespan::TimeDiff(1) << 32) * Timespan::MILLISECONDS;
+	static constexpr Timespan::TimeDiff TIMEOUT = (static_cast<Timespan::TimeDiff>(1) << 32) * Timespan::MILLISECONDS;
 	static constexpr long WAKE_UP_AFTER_MS = 200;
 	static constexpr long MIN_ELAPSED_MS = 150;
 
@@ -1537,7 +1537,7 @@ void PollSetTest::testReadableAndWritableIsOneEntry()
 	ps.add(ss, PollSet::POLL_READ | PollSet::POLL_WRITE);
 	PollSet::SocketModeMap sm = ps.poll(Timespan(1, 0));
 	assertTrue (sm.size() == 1);
-	assertTrue (sm.find(ss) != sm.end());
+	assertTrue (sm.contains(ss));
 	assertTrue (sm.find(ss)->second == (PollSet::POLL_READ | PollSet::POLL_WRITE));
 #else // TODO: other implementations
 	std::cout << "not implemented";
@@ -1561,7 +1561,7 @@ void PollSetTest::testRemoveDeletesBothFilters()
 	ps.add(ss, PollSet::POLL_WRITE);
 	PollSet::SocketModeMap sm = ps.poll(Timespan(1, 0));
 	assertTrue (sm.size() == 1);
-	assertTrue (sm.find(ss) != sm.end());
+	assertTrue (sm.contains(ss));
 	assertTrue (sm.find(ss)->second == PollSet::POLL_WRITE);
 #else // TODO: other implementations
 	std::cout << "not implemented";

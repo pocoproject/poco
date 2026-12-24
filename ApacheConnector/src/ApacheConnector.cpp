@@ -174,7 +174,7 @@ void ApacheRequestRec::setStatus(int status)
 void ApacheRequestRec::copyHeaders(ApacheServerRequest& request)
 {
 	const apr_array_header_t* arr = apr_table_elts(_pRec->headers_in);
-	const apr_table_entry_t* elts = (const apr_table_entry_t *)arr->elts;
+	const apr_table_entry_t* elts = reinterpret_cast<const apr_table_entry_t*>(arr->elts);
 
 	request.setMethod(_pRec->method);
 	request.setURI(_pRec->unparsed_uri);
@@ -229,12 +229,12 @@ extern "C" int ApacheConnector_handler(request_rec *r)
 				const char* clientIp = r->connection->client_ip;
 				apr_port_t clientPort = r->connection->client_addr->port;
 #endif
-				std::unique_ptr<ApacheServerRequest> pRequest(new ApacheServerRequest(
+				auto pRequest = std::make_unique<ApacheServerRequest>(
 						&rec,
 						r->connection->local_ip,
 						r->connection->local_addr->port,
 						clientIp,
-						clientPort));
+						clientPort);
 
 		// add header information to request
 		rec.copyHeaders(*pRequest);
@@ -246,7 +246,7 @@ extern "C" int ApacheConnector_handler(request_rec *r)
 
 			std::unique_ptr<HTTPRequestHandler> pHandler(app.factory().createRequestHandler(r->uri, *pRequest));
 
-			if (pHandler.get())
+			if (pHandler.get() != nullptr)
 			{
 				pHandler->handleRequest(*pRequest, *pResponse);
 			}
@@ -300,7 +300,7 @@ extern "C" const char* ApacheConnector_uris(cmd_parms *cmd, void *in_dconf, cons
 	{
 		ApacheConnector::log(__FILE__, __LINE__, ApacheConnector::PRIO_ERROR, 0, "Unknown exception");
 	}
-	return 0;
+	return nullptr;
 }
 
 
@@ -318,7 +318,7 @@ extern "C" const char* ApacheConnector_config(cmd_parms *cmd, void *in_dconf, co
 	{
 		ApacheConnector::log(__FILE__, __LINE__, ApacheConnector::PRIO_ERROR, 0, "Unknown exception");
 	}
-	return 0;
+	return nullptr;
 }
 
 

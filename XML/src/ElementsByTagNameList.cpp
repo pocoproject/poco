@@ -60,11 +60,11 @@ namespace
 
 Node* ElementsByTagNameList::find(const Node* pParent, unsigned long index) const
 {
-	if (!pParent) return nullptr;
+	if (pParent == nullptr) return nullptr;
 
 	// preorder search
 	Node* pCur = pParent->firstChild();
-	while (pCur)
+	while (pCur != nullptr)
 	{
 		if (pCur->nodeType() == Node::ELEMENT_NODE && (_name == asterisk || pCur->nodeName() == _name))
 		{
@@ -72,7 +72,7 @@ Node* ElementsByTagNameList::find(const Node* pParent, unsigned long index) cons
 			_count++;
 		}
 		Node* pNode = find(pCur, index);
-		if (pNode) return pNode;
+		if (pNode != nullptr) return pNode;
 		pCur = pCur->nextSibling();
 	}
 	return nullptr;
@@ -122,11 +122,11 @@ unsigned long ElementsByTagNameListNS::length() const
 
 Node* ElementsByTagNameListNS::find(const Node* pParent, unsigned long index) const
 {
-	if (!pParent) return nullptr;
+	if (pParent == nullptr) return nullptr;
 
 	// preorder search
 	Node* pCur = pParent->firstChild();
-	while (pCur)
+	while (pCur != nullptr)
 	{
 		if (pCur->nodeType() == Node::ELEMENT_NODE && (_localName == asterisk || pCur->localName() == _localName) && (_namespaceURI == asterisk || pCur->namespaceURI() == _namespaceURI))
 		{
@@ -134,7 +134,7 @@ Node* ElementsByTagNameListNS::find(const Node* pParent, unsigned long index) co
 			_count++;
 		}
 		Node* pNode = find(pCur, index);
-		if (pNode) return pNode;
+		if (pNode != nullptr) return pNode;
 		pCur = pCur->nextSibling();
 	}
 	return nullptr;

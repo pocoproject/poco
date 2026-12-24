@@ -226,7 +226,7 @@ void EventDispatcherTest::testTryUnsubscribe()
 
 	try
 	{
-		(void) pDispatcher->tryUnsubscribe("subscriber1");
+		static_cast<void>(pDispatcher->tryUnsubscribe("subscriber1"));
 		fail("a subscription that does not exist must be reported");
 	}
 	catch (Poco::NotFoundException&)

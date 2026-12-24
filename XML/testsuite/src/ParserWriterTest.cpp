@@ -145,7 +145,7 @@ void ParserWriterTest::testParseWriteSimple()
 
 	unsigned int numChildren = 0;
 	Poco::XML::Node* child = pDoc->documentElement()->firstChild();
-	while (child) {
+	while (child != nullptr) {
 		numChildren++;
 		child = child->nextSibling();
 	}

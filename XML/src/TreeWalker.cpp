@@ -56,12 +56,12 @@ void TreeWalker::setCurrentNode(Node* pNode)
 
 Node* TreeWalker::parentNode()
 {
-	if (!_pCurrent || _pCurrent == _pRoot) return nullptr;
+	if (_pCurrent == nullptr || _pCurrent == _pRoot) return nullptr;
 
 	Node* pParent = _pCurrent->parentNode();
-	while (pParent && pParent != _pRoot && accept(pParent) != NodeFilter::FILTER_ACCEPT)
+	while (pParent != nullptr && pParent != _pRoot && accept(pParent) != NodeFilter::FILTER_ACCEPT)
 		pParent = pParent->parentNode();
-	if (pParent && accept(pParent) == NodeFilter::FILTER_ACCEPT)
+	if (pParent != nullptr && accept(pParent) == NodeFilter::FILTER_ACCEPT)
 		_pCurrent = pParent;
 	else
 		pParent = nullptr;
@@ -71,12 +71,12 @@ Node* TreeWalker::parentNode()
 
 Node* TreeWalker::firstChild()
 {
-	if (!_pCurrent) return nullptr;
+	if (_pCurrent == nullptr) return nullptr;
 
 	Node* pNode = accept(_pCurrent) != NodeFilter::FILTER_REJECT ? _pCurrent->firstChild() : nullptr;
-	while (pNode && accept(pNode) != NodeFilter::FILTER_ACCEPT)
+	while (pNode != nullptr && accept(pNode) != NodeFilter::FILTER_ACCEPT)
 		pNode = pNode->nextSibling();
-	if (pNode)
+	if (pNode != nullptr)
 		_pCurrent = pNode;
 	return pNode;
 }
@@ -84,12 +84,12 @@ Node* TreeWalker::firstChild()
 
 Node* TreeWalker::lastChild()
 {
-	if (!_pCurrent) return nullptr;
+	if (_pCurrent == nullptr) return nullptr;
 
 	Node* pNode = accept(_pCurrent) != NodeFilter::FILTER_REJECT ? _pCurrent->lastChild() : nullptr;
-	while (pNode && accept(pNode) != NodeFilter::FILTER_ACCEPT)
+	while (pNode != nullptr && accept(pNode) != NodeFilter::FILTER_ACCEPT)
 		pNode = pNode->previousSibling();
-	if (pNode)
+	if (pNode != nullptr)
 		_pCurrent = pNode;
 	return pNode;
 }
@@ -97,12 +97,12 @@ Node* TreeWalker::lastChild()
 
 Node* TreeWalker::previousSibling()
 {
-	if (!_pCurrent) return nullptr;
+	if (_pCurrent == nullptr) return nullptr;
 
 	Node* pNode = _pCurrent->previousSibling();
-	while (pNode && accept(pNode) != NodeFilter::FILTER_ACCEPT)
+	while (pNode != nullptr && accept(pNode) != NodeFilter::FILTER_ACCEPT)
 		pNode = pNode->previousSibling();
-	if (pNode)
+	if (pNode != nullptr)
 		_pCurrent = pNode;
 	return pNode;
 }
@@ -110,12 +110,12 @@ Node* TreeWalker::previousSibling()
 
 Node* TreeWalker::nextSibling()
 {
-	if (!_pCurrent) return nullptr;
+	if (_pCurrent == nullptr) return nullptr;
 
 	Node* pNode = _pCurrent->nextSibling();
-	while (pNode && accept(pNode) != NodeFilter::FILTER_ACCEPT)
+	while (pNode != nullptr && accept(pNode) != NodeFilter::FILTER_ACCEPT)
 		pNode = pNode->nextSibling();
-	if (pNode)
+	if (pNode != nullptr)
 		_pCurrent = pNode;
 	return pNode;
 }
@@ -123,12 +123,12 @@ Node* TreeWalker::nextSibling()
 
 Node* TreeWalker::previousNode()
 {
-	if (!_pCurrent) return nullptr;
+	if (_pCurrent == nullptr) return nullptr;
 
 	Node* pPrev = previous(_pCurrent);
-	while (pPrev && accept(pPrev) != NodeFilter::FILTER_ACCEPT)
+	while (pPrev != nullptr && accept(pPrev) != NodeFilter::FILTER_ACCEPT)
 		pPrev = previous(pPrev);
-	if (pPrev)
+	if (pPrev != nullptr)
 		_pCurrent = pPrev;
 	return pPrev;
 }
@@ -136,12 +136,12 @@ Node* TreeWalker::previousNode()
 
 Node* TreeWalker::nextNode()
 {
-	if (!_pCurrent) return nullptr;
+	if (_pCurrent == nullptr) return nullptr;
 
 	Node* pNext = next(_pCurrent);
-	while (pNext && accept(pNext) != NodeFilter::FILTER_ACCEPT)
+	while (pNext != nullptr && accept(pNext) != NodeFilter::FILTER_ACCEPT)
 		pNext = next(pNext);
-	if (pNext)
+	if (pNext != nullptr)
 		_pCurrent = pNext;
 	return pNext;
 }
@@ -177,7 +177,7 @@ int TreeWalker::accept(Node* pNode) const
 	case Node::NOTATION_NODE:
 		accept = (_whatToShow & NodeFilter::SHOW_NOTATION) != 0; break;
 	}
-	if (accept && _pFilter)
+	if (accept && _pFilter != nullptr)
 		return _pFilter->acceptNode(pNode);
 	else
 		return accept ? NodeFilter::FILTER_ACCEPT : NodeFilter::FILTER_REJECT;
@@ -187,12 +187,12 @@ int TreeWalker::accept(Node* pNode) const
 Node* TreeWalker::next(Node* pNode) const
 {
 	Node* pNext = accept(pNode) != NodeFilter::FILTER_REJECT ? pNode->firstChild() : nullptr;
-	if (pNext) return pNext;
+	if (pNext != nullptr) return pNext;
 	pNext = pNode;
-	while (pNext && pNext != _pRoot)
+	while (pNext != nullptr && pNext != _pRoot)
 	{
 		Node* pSibling = pNext->nextSibling();
-		if (pSibling) return pSibling;
+		if (pSibling != nullptr) return pSibling;
 		pNext = pNext->parentNode();
 	}
 	return nullptr;
@@ -203,10 +203,10 @@ Node* TreeWalker::previous(Node* pNode) const
 {
 	if (pNode == _pRoot) return nullptr;
 	Node* pPrev = pNode->previousSibling();
-	while (pPrev)
+	while (pPrev != nullptr)
 	{
 		Node* pLastChild = accept(pPrev) != NodeFilter::FILTER_REJECT ? pPrev->lastChild() : nullptr;
-		if (pLastChild)
+		if (pLastChild != nullptr)
 			pPrev = pLastChild;
 		else
 			return pPrev;

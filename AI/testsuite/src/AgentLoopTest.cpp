@@ -579,7 +579,7 @@ void AgentLoopTest::testToolResultCutAtCharacter()
 	auto pShort = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"long"}), text("ok")});
 	AgentLoop wide(pShort, registry);
 	wide.setMaxToolResultSize(30000);
-	assertEqual(std::size_t(30000), wide.getMaxToolResultSize());
+	assertEqual(static_cast<std::size_t>(30000), wide.getMaxToolResultSize());
 	Array other = userTurn("go");
 	Recorder wideRecorder;
 	wide.run(other, "", wideRecorder.callback());
@@ -841,7 +841,7 @@ void AgentLoopTest::testMalformedToolCalls()
 	loop.run(conversation, "", recorder.callback());
 
 	assertEqual(1, runs);
-	assertEqual(std::size_t(2), pProvider->requests.size());
+	assertEqual(static_cast<std::size_t>(2), pProvider->requests.size());
 	assertEqual(2, recorder.count(AgentEvent::Type::FAILURE));
 	assertTrue(recorder.event(AgentEvent::Type::FAILURE).code == FailureCode::MALFORMED_TOOL_INPUT);
 	assertEqual(0, recorder.count(AgentEvent::Type::TEXT));
@@ -991,7 +991,7 @@ void AgentLoopTest::testCallbackThrows()
 	{
 	}
 	assertEqual(1, runs);
-	assertEqual(std::size_t(3), sizeAtResult);
+	assertEqual(static_cast<std::size_t>(3), sizeAtResult);
 	assertEqual(4u, static_cast<unsigned>(conversation.size()));
 	assertTrue(!conversation.getObject(2)->getValue<bool>("error"));
 	assertTrue(conversation.getObject(3)->getValue<bool>("error"));
@@ -1064,7 +1064,7 @@ void AgentLoopTest::testCallbackThrowsDuringCall()
 	assertEqual(std::string("first"), seen[0].content);
 	assertTrue(seen[1].type == AgentEvent::Type::DONE);
 	assertTrue(seen[1].stopReason == StopReason::TOOL_USE);
-	assertEqual(Poco::UInt64(5), seen[1].usage.outputTokens);
+	assertEqual(static_cast<Poco::UInt64>(5), seen[1].usage.outputTokens);
 	assertEqual(0, runs);
 	assertEqual(1u, static_cast<unsigned>(conversation.size()));
 	assertEqual(1u, static_cast<unsigned>(pProvider->requests.size()));
@@ -1150,7 +1150,7 @@ void AgentLoopTest::testResultLimits()
 	registry.registerTool(big);
 	AgentLoop loop(pProvider, registry);
 	loop.setMaxImageSize(50);
-	assertEqual(std::size_t(50), loop.getMaxImageSize());
+	assertEqual(static_cast<std::size_t>(50), loop.getMaxImageSize());
 	loop.setMaxToolResultSize(400);
 	Array conversation = userTurn("go");
 	loop.run(conversation, "", AgentLoop::EventCallback());
@@ -1450,9 +1450,9 @@ void AgentLoopTest::testDoneCarriesTheOutcome()
 	assertTrue(done.stopReason == StopReason::END_TURN);
 	assertEqual(std::string("end_turn"), done.stopDetail);
 	assertEqual(std::string("finished"), done.explanation);
-	assertEqual(Poco::UInt64(30), done.usage.inputTokens);
-	assertEqual(Poco::UInt64(5), done.usage.outputTokens);
-	assertEqual(Poco::UInt64(16), done.usage.cachedInputTokens);
+	assertEqual(static_cast<Poco::UInt64>(30), done.usage.inputTokens);
+	assertEqual(static_cast<Poco::UInt64>(5), done.usage.outputTokens);
+	assertEqual(static_cast<Poco::UInt64>(16), done.usage.cachedInputTokens);
 
 	// A call that reaches no server has no stop value: DONE does not give that
 	// of the call before.

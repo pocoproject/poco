@@ -305,8 +305,8 @@ void NotificationCenterTest::testNotificationCenter3()
 	assertTrue (nc.countObservers() == 2);
 	nc.postNotification(new Notification);
 	assertTrue (_set.size() == 2);
-	assertTrue (_set.find("handle1") != _set.end());
-	assertTrue (_set.find("handle2") != _set.end());
+	assertTrue (_set.contains("handle1"));
+	assertTrue (_set.contains("handle2"));
 	assertTrue (nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1)));
 	assertTrue (!nc.hasObserver(o1));
 	assertTrue (!nc.removeObserver(o1));
@@ -328,8 +328,8 @@ void NotificationCenterTest::testNotificationCenter4()
 	assertTrue (nc.hasObserver(o2));
 	nc.postNotification(new Notification);
 	assertTrue (_set.size() == 2);
-	assertTrue (_set.find("handle1") != _set.end());
-	assertTrue (_set.find("handle2") != _set.end());
+	assertTrue (_set.contains("handle1"));
+	assertTrue (_set.contains("handle2"));
 	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
 	assertTrue (!nc.hasObserver(o1));
 	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle2));
@@ -342,7 +342,7 @@ void NotificationCenterTest::testNotificationCenter4()
 	assertTrue (nc.hasObserver(o3));
 	nc.postNotification(new Notification);
 	assertTrue (_set.size() == 1);
-	assertTrue (_set.find("handle3") != _set.end());
+	assertTrue (_set.contains("handle3"));
 	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle3));
 	assertTrue (!nc.hasObserver(o3));
 }
@@ -355,12 +355,12 @@ void NotificationCenterTest::testNotificationCenter5()
 	nc.addObserver(NObserver<NotificationCenterTest, TestNotification>(*this, &NotificationCenterTest::handleTest));
 	nc.postNotification(new Notification);
 	assertTrue (_set.size() == 1);
-	assertTrue (_set.find("handle1") != _set.end());
+	assertTrue (_set.contains("handle1"));
 	_set.clear();
 	nc.postNotification(new TestNotification);
 	assertTrue (_set.size() == 2);
-	assertTrue (_set.find("handle1") != _set.end());
-	assertTrue (_set.find("handleTest") != _set.end());
+	assertTrue (_set.contains("handle1"));
+	assertTrue (_set.contains("handleTest"));
 	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
 	nc.removeObserver(NObserver<NotificationCenterTest, TestNotification>(*this, &NotificationCenterTest::handleTest));
 }
@@ -372,7 +372,7 @@ void NotificationCenterTest::testNotificationCenterAuto()
 	nc.addObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handleAuto));
 	nc.postNotification(new Notification);
 	assertTrue (_set.size() == 1);
-	assertTrue (_set.find("handleAuto") != _set.end());
+	assertTrue (_set.contains("handleAuto"));
 	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handleAuto));
 }
 
@@ -400,7 +400,7 @@ void NotificationCenterTest::testDefaultNotificationCenter()
 	nc.addObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
 	nc.postNotification(new Notification);
 	assertTrue (_set.size() == 1);
-	assertTrue (_set.find("handle1") != _set.end());
+	assertTrue (_set.contains("handle1"));
 	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
 }
 
@@ -457,17 +457,15 @@ void NotificationCenterTest::handleDeadlock(const AutoPtr<Notification>& pNf)
 	// Exercise all NotificationCenter methods that acquire locks while handler
 	// is holding Observer mutex. This simulates real-world usage where handlers
 	// query and modify the NC.
-	if (_pNC)
+	if (_pNC != nullptr)
 	{
 		NObserver<NotificationCenterTest, Notification> obs(*this, &NotificationCenterTest::handleDeadlock);
 
 		// Test read operations - acquire read lock while holding Observer mutex
-		(void) _pNC->hasObserver(obs);
-		(void) _pNC->hasObservers();
-		std::size_t count = _pNC->countObservers();
-		(void)count;
-		int backlog = _pNC->backlog();
-		(void)backlog;
+		static_cast<void>(_pNC->hasObserver(obs));
+		static_cast<void>(_pNC->hasObservers());
+		static_cast<void>(_pNC->countObservers());
+		static_cast<void>(_pNC->backlog());
 
 		// Every 3rd call, remove an observer from within the handler
 		// This tests the write path: handler holds Observer mutex,

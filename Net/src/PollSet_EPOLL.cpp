@@ -63,7 +63,7 @@ public:
 	{
 		int err = addFD(_eventfd, PollSet::POLL_READ, EPOLL_CTL_ADD);
 #ifdef WEPOLL_H_
-		if ((err) || !_epollfd)
+		if ((err) || _epollfd == nullptr)
 #else
 		if ((err) || (_epollfd < 0))
 #endif
@@ -79,7 +79,7 @@ public:
 		// writes to _events).
 		_pollLock.markClosed();
 #ifdef WEPOLL_H_
-		if (_epollfd) close(_epollfd);
+		if (_epollfd != nullptr) close(_epollfd);
 #else
 		if (_eventfd > 0) close(_eventfd.exchange(0));
 		if (_epollfd >= 0) close(_epollfd);
@@ -194,7 +194,7 @@ public:
 			else if (_events[i].events & EPOLLIN) // eventfd signaled
 			{
 #ifdef WEPOLL_H_
-				if (_pEventSocket)
+				if (_pEventSocket != nullptr)
 				{
 					char val;
 					Poco::Net::SocketAddress sa;
@@ -284,9 +284,9 @@ private:
 	int eventfd(int, int)
 	{
 		static const SocketAddress eventSA("127.0.0.238"s, 0);
-		if (!_pEventSocket)
+		if (_pEventSocket == nullptr)
 		{
-			_pEventSocket.reset(new DatagramSocket(eventSA, true));
+			_pEventSocket = std::make_unique<DatagramSocket>(eventSA, true);
 			_pEventSocket->setBlocking(false);
 		}
 		return static_cast<int>(_pEventSocket->impl()->sockfd());

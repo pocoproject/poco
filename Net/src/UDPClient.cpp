@@ -39,7 +39,7 @@ UDPClient::UDPClient(const std::string& address, Poco::UInt16 port, bool listen)
 UDPClient::~UDPClient()
 {
 	_stop = true;
-	if (_pThread)
+	if (_pThread != nullptr)
 	{
 		_pThread->join();
 		delete _pThread;

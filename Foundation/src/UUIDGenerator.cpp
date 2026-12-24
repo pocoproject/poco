@@ -55,10 +55,10 @@ UUID UUIDGenerator::create()
 		_haveNode = true;
 	}
 	Timestamp::UtcTimeVal tv = timeStamp();
-	UInt32 timeLow = UInt32(tv & 0xFFFFFFFF);
-	UInt16 timeMid = UInt16((tv >> 32) & 0xFFFF);
+	UInt32 timeLow = static_cast<UInt32>(tv & 0xFFFFFFFF);
+	UInt16 timeMid = static_cast<UInt16>((tv >> 32) & 0xFFFF);
 	UInt16 timeHiAndVersion = static_cast<UInt16>((tv >> 48) & 0x0FFF) + (static_cast<int>(UUID::UUID_TIME_BASED) << 12);
-	UInt16 clockSeq = (UInt16(_random.next() >> 4) & 0x3FFF) | 0x8000;
+	UInt16 clockSeq = (static_cast<UInt16>(_random.next() >> 4) & 0x3FFF) | 0x8000;
 	return UUID(timeLow, timeMid, timeHiAndVersion, clockSeq, _node);
 }
 
@@ -73,7 +73,7 @@ UUID UUIDGenerator::createFromName(const UUID& nsid, const std::string& name)
 UUID UUIDGenerator::createFromName(const UUID& nsid, const std::string& name, DigestEngine& de)
 {
 	UUID::Version version = UUID::UUID_NAME_BASED;
-	if (dynamic_cast<SHA1Engine*>(&de)) version = UUID::UUID_NAME_BASED_SHA1;
+	if (dynamic_cast<SHA1Engine*>(&de) != nullptr) version = UUID::UUID_NAME_BASED_SHA1;
 	return createFromName(nsid, name, de, version);
 }
 
@@ -151,10 +151,10 @@ UUID UUIDGenerator::createV6()
 		}
 	}
 	Timestamp::UtcTimeVal tv = timeStamp();
-	UInt32 timeHigh = UInt32((tv >> 28) & 0xFFFFFFFF);
-	UInt16 timeMid = UInt16((tv >> 12) & 0xFFFF);
+	UInt32 timeHigh = static_cast<UInt32>((tv >> 28) & 0xFFFFFFFF);
+	UInt16 timeMid = static_cast<UInt16>((tv >> 12) & 0xFFFF);
 	UInt16 timeLoAndVersion = static_cast<UInt16>(tv & 0x0FFF) + (static_cast<int>(UUID::UUID_TIME_BASED_V6) << 12);
-	UInt16 clockSeq = (UInt16(_random.next() >> 4) & 0x3FFF) | 0x8000;
+	UInt16 clockSeq = (static_cast<UInt16>(_random.next() >> 4) & 0x3FFF) | 0x8000;
 	return UUID(timeHigh, timeMid, timeLoAndVersion, clockSeq, _node);
 }
 
@@ -184,8 +184,8 @@ UUID UUIDGenerator::createV7()
 	if (_counter == 0) _counter = static_cast<Poco::UInt16>(_random.next(4096));
 
 	Timestamp::TimeVal tv = Poco::Timestamp().epochMicroseconds()/1000;
-	UInt32 timeHigh = UInt32((tv >> 16) & 0xFFFFFFFF);
-	UInt16 timeMid = UInt16(tv & 0xFFFF);
+	UInt32 timeHigh = static_cast<UInt32>((tv >> 16) & 0xFFFFFFFF);
+	UInt16 timeMid = static_cast<UInt16>(tv & 0xFFFF);
 	UInt16 randAVersion = (_counter++ & 0x0FFF) + (static_cast<int>(UUID::UUID_TIME_BASED_V7) << 12);
 	UInt16 randBHiVar = static_cast<UInt16>((((randB[0] << 8) | randB[1]) & 0x3FFF) | 0x8000);
 	return UUID(timeHigh, timeMid, randAVersion, randBHiVar, randB + 2);

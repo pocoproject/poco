@@ -230,7 +230,7 @@ protected:
 		else
 		{
 			// get parameters from configuration file
-			unsigned short port = (unsigned short) config().getInt("EchoServer.port", 9977);
+			unsigned short port = static_cast<unsigned short>(config().getInt("EchoServer.port", 9977));
 
 			// set-up a server socket
 			ServerSocket svs(port);

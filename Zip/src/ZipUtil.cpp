@@ -80,10 +80,10 @@ std::string ZipUtil::fakeZLibInitString(ZipCommon::CompressionLevel cl)
 	else
 		init[1] = '\xc0';
 	// now set the last 5 bits
-	Poco::UInt16 tmpVal = ((Poco::UInt16)init[0])*256+((unsigned char)init[1]);
-	char checkBits = (31 - (char)(tmpVal%31));
+	Poco::UInt16 tmpVal = static_cast<Poco::UInt16>(init[0])*256+static_cast<unsigned char>(init[1]);
+	char checkBits = (31 - static_cast<char>(tmpVal%31));
 	init[1] |= checkBits; // set the lower 5 bits
-	tmpVal = ((Poco::UInt16)init[0])*256+((unsigned char)init[1]);
+	tmpVal = static_cast<Poco::UInt16>(init[0])*256+static_cast<unsigned char>(init[1]);
 	poco_assert_dbg ((tmpVal % 31) == 0);
 	return init;
 }

@@ -80,7 +80,7 @@ double readProcStatusKb(std::string_view field)
 	std::string line;
 	while (std::getline(in, line))
 	{
-		if (line.compare(0, field.size(), field.data()) == 0)
+		if (line.starts_with(field))
 		{
 			// Line format: "VmRSS:    12345 kB"
 			if (line.size() <= field.size()) return 0.0;

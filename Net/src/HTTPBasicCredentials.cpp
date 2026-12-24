@@ -117,13 +117,13 @@ void HTTPBasicCredentials::parseAuthInfo(const std::string& authInfo)
 	int ch = decoder.get();
 	while (ch != eof && ch != ':')
 	{
-		_username += (char) ch;
+		_username += static_cast<char>(ch);
 		ch = decoder.get();
 	}
 	if (ch == ':') ch = decoder.get();
 	while (ch != eof)
 	{
-		_password += (char) ch;
+		_password += static_cast<char>(ch);
 		ch = decoder.get();
 	}
 }

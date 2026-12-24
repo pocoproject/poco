@@ -273,7 +273,7 @@ void ActivePooledThread::run()
 			break;
 		}
 
-		if (!_pool.allThreads.count(ActivePooledThread::Ptr{ this, true }))
+		if (!_pool.allThreads.contains(ActivePooledThread::Ptr{ this, true }))
 		{
 			registerThreadInactive();
 			break;

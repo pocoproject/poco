@@ -97,7 +97,7 @@ public:
 
 	void shutdown()
 	{
-		if (_pWS)
+		if (_pWS != nullptr)
 		{
 			_pWS->shutdown();
 			delete _pWS;
@@ -108,7 +108,7 @@ public:
 		/// Pushes data to web client.
 	{
 		std::cout << "Sending data: " << buffer << std::endl;
-		_pWS->sendFrame(buffer.data(), (int) buffer.size(), _flags);
+		_pWS->sendFrame(buffer.data(), static_cast<int>(buffer.size()), _flags);
 	}
 
 	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
@@ -116,7 +116,7 @@ public:
 	{
 		try
 		{
-			if (!_pWS)
+			if (_pWS == nullptr)
 			{
 				_pWS = new WebSocket(request, response);
 				Timespan ts(600, 0);
@@ -141,7 +141,7 @@ public:
 			{
 			case WebSocket::WS_ERR_HANDSHAKE_UNSUPPORTED_VERSION:
 				response.set("Sec-WebSocket-Version", WebSocket::WEBSOCKET_VERSION);
-				// fallthrough
+				[[fallthrough]];
 			case WebSocket::WS_ERR_NO_HANDSHAKE:
 			case WebSocket::WS_ERR_HANDSHAKE_NO_VERSION:
 			case WebSocket::WS_ERR_HANDSHAKE_NO_KEY:
@@ -174,7 +174,7 @@ public:
 		}
 		else if (uri == "/ws")
 		{
-			if (!_pHandler) _pHandler = new WebSocketRequestHandler;
+			if (_pHandler == nullptr) _pHandler = new WebSocketRequestHandler;
 			return _pHandler;
 		}
 
@@ -186,7 +186,7 @@ public:
 
 	WebSocketRequestHandler& handler()
 	{
-		if (!_pHandler) throw NullPointerException("WebSocket not connected.");
+		if (_pHandler == nullptr) throw NullPointerException("WebSocket not connected.");
 		return *_pHandler;
 	}
 

@@ -111,7 +111,7 @@ XMLStreamParser::XMLStreamParser(const void* data, std::size_t size, const std::
 
 XMLStreamParser::~XMLStreamParser()
 {
-	if (_parser) XML_ParserFree(_parser);
+	if (_parser != nullptr) XML_ParserFree(_parser);
 }
 
 
@@ -138,7 +138,7 @@ void XMLStreamParser::init()
 	// Allocate the XMLStreamParser. Make sure nothing else can throw after
 	// this call since otherwise we will leak it.
 	//
-	_parser = XML_ParserCreateNS(nullptr, XML_Char(' '));
+	_parser = XML_ParserCreateNS(nullptr, static_cast<XML_Char>(' '));
 
 	if (_parser == nullptr)
 		throw std::bad_alloc();
@@ -251,7 +251,7 @@ XMLStreamParser::EventType XMLStreamParser::next()
 
 const std::string& XMLStreamParser::attribute(const QName& qn) const
 {
-	if (const ElementEntry* e = getElement())
+	if (const ElementEntry* e = getElement(); e != nullptr)
 	{
 		AttributeMapType::const_iterator i(e->attributeMap.find(qn));
 
@@ -272,7 +272,7 @@ const std::string& XMLStreamParser::attribute(const QName& qn) const
 
 std::string XMLStreamParser::attribute(const QName& qn, const std::string& dv) const
 {
-	if (const ElementEntry* e = getElement())
+	if (const ElementEntry* e = getElement(); e != nullptr)
 	{
 		AttributeMapType::const_iterator i(e->attributeMap.find(qn));
 
@@ -293,7 +293,7 @@ std::string XMLStreamParser::attribute(const QName& qn, const std::string& dv) c
 
 bool XMLStreamParser::attributePresent(const QName& qn) const
 {
-	if (const ElementEntry* e = getElement())
+	if (const ElementEntry* e = getElement(); e != nullptr)
 	{
 		AttributeMapType::const_iterator i(e->attributeMap.find(qn));
 
@@ -435,7 +435,7 @@ XMLStreamParser::EventType XMLStreamParser::nextImpl(bool peek)
 	}
 	case EV_START_ELEMENT:
 	{
-		if (const ElementEntry* pEntry = getElement())
+		if (const ElementEntry* pEntry = getElement(); pEntry != nullptr)
 		{
 			switch (pEntry->content)
 			{

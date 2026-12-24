@@ -86,8 +86,8 @@ void Struct::fixupBases()
 	for (auto& base : _bases)
 	{
 		auto* pSym = lookup(base.name);
-		base.pClass = (pSym && pSym->kind() == Symbol::SYM_STRUCT) ? static_cast<Struct*>(pSym) : nullptr;
-		if (base.pClass)
+		base.pClass = (pSym != nullptr && pSym->kind() == Symbol::SYM_STRUCT) ? static_cast<Struct*>(pSym) : nullptr;
+		if (base.pClass != nullptr)
 			base.pClass->addDerived(this);
 	}
 }
@@ -138,7 +138,7 @@ void Struct::bases(std::set<std::string>& bases) const
 {
 	for (const auto& base : _bases)
 	{
-		if (base.pClass)
+		if (base.pClass != nullptr)
 		{
 			bases.insert(base.pClass->fullName());
 			base.pClass->bases(bases);
@@ -234,10 +234,10 @@ Function* Struct::findFunction(const std::string& signature) const
 	}
 	for (const auto& base : _bases)
 	{
-		if (base.pClass)
+		if (base.pClass != nullptr)
 		{
 			auto* pFunc = base.pClass->findFunction(signature);
-			if (pFunc) return pFunc;
+			if (pFunc != nullptr) return pFunc;
 		}
 	}
 	return nullptr;
@@ -251,7 +251,7 @@ bool Struct::hasVirtualDestructor() const
 		return true;
 	for (const auto& base : _bases)
 	{
-		if (base.pClass && base.pClass->hasVirtualDestructor())
+		if (base.pClass != nullptr && base.pClass->hasVirtualDestructor())
 			return true;
 	}
 	return false;
@@ -275,16 +275,16 @@ std::string Struct::toString() const
 Symbol* Struct::lookup(const std::string& name) const
 {
 	auto* pSymbol = NameSpace::lookup(name);
-	if (!pSymbol)
+	if (pSymbol == nullptr)
 	{
 		for (const auto& base : _bases)
 		{
 			if (base.access != Symbol::ACC_PRIVATE)
 			{
-				if (base.pClass)
+				if (base.pClass != nullptr)
 				{
 					pSymbol = base.pClass->lookup(name);
-					if (pSymbol)
+					if (pSymbol != nullptr)
 					{
 						return pSymbol;
 					}

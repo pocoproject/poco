@@ -26,8 +26,8 @@ namespace Poco::ActiveRecord {
 
 void ActiveRecordBase::attach(Context::Ptr pContext)
 {
-	if (_pContext) throw Poco::IllegalStateException("ActiveRecord already has a Context");
-	if (!pContext) throw Poco::InvalidArgumentException("Cannot attach to a null Context");
+	if (_pContext != nullptr) throw Poco::IllegalStateException("ActiveRecord already has a Context");
+	if (pContext == nullptr) throw Poco::InvalidArgumentException("Cannot attach to a null Context");
 
 	_pContext = pContext;
 }

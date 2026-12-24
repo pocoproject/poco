@@ -57,7 +57,7 @@ Schema::~Schema() = default;
 
 void Schema::addType(TypePtr pType)
 {
-	if (!pType)
+	if (pType == nullptr)
 		throw NullTypeException("Cannot add a null type to schema");
 
 	const std::string& name = pType->name();
@@ -81,7 +81,7 @@ const Type* Schema::getType(const std::string& name) const
 
 void Schema::addElement(ElementPtr pElement)
 {
-	if (!pElement)
+	if (pElement == nullptr)
 		throw NullElementException("Cannot add a null element to schema");
 
 	const std::string& name = pElement->name();
@@ -105,7 +105,7 @@ const Element* Schema::getElement(const std::string& name) const
 
 void Schema::addAttribute(AbstractAttribute::Ptr pAttr)
 {
-	if (!pAttr)
+	if (pAttr == nullptr)
 		throw NullTypeException("Cannot add a null attribute to schema");
 
 	const std::string& name = pAttr->name();
@@ -129,7 +129,7 @@ const AbstractAttribute* Schema::getAttribute(const std::string& name) const
 
 void Schema::addAttributeGroup(AbstractAttributeGroup::Ptr pAttr)
 {
-	if (!pAttr)
+	if (pAttr == nullptr)
 		throw NullTypeException("Cannot add a null attribute group to schema");
 
 	const std::string& name = pAttr->name();
@@ -153,7 +153,7 @@ const AbstractAttributeGroup* Schema::getAttributeGroup(const std::string& name)
 
 void Schema::addGroup(Group::Ptr pAttr)
 {
-	if (!pAttr)
+	if (pAttr == nullptr)
 		throw NullTypeException("Cannot add a null group to schema");
 
 	const std::string& name = pAttr->name();
@@ -177,7 +177,7 @@ const Group* Schema::getGroup(const std::string& name) const
 
 void Schema::addNotation(Notation::Ptr ptr)
 {
-	if (!ptr)
+	if (ptr == nullptr)
 		throw NullTypeException("Cannot add a null Notation to schema");
 
 	const std::string& name = ptr->name();

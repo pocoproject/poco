@@ -153,7 +153,7 @@ void HTTPStreamFactoryTest::testRedirectCredentials()
 	uri = URI("http://user:secret@127.0.0.1/authRedirect?to=http://127.0.0.1:" + std::to_string(otherServer.port()) + "/auth");
 	uri.setPort(server.port());
 	pStr.reset(opener.open(uri));
-	assertTrue (otherServer.lastRequest().substr(0, 9) == "GET /auth");
+	assertTrue (otherServer.lastRequest().starts_with("GET /auth"));
 	assertTrue (otherServer.lastRequest().find("dXNlcjpzZWNyZXQ=") == std::string::npos);
 }
 

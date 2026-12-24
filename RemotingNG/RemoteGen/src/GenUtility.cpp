@@ -53,7 +53,7 @@ bool GenUtility::isRemoteEvent(const Poco::CppParser::Variable* pVar, const Poco
 	if (pVar->isPublic() && !pVar->isStatic())
 	{
 		const std::string& varType = pVar->declType();
-		if (varType.find("Poco::BasicEvent") == 0)
+		if (varType.starts_with("Poco::BasicEvent"))
 		{
 			bool remote = false;
 			return (Poco::CodeGeneration::GeneratorEngine::getBoolProperty(properties, Poco::CodeGeneration::Utility::REMOTE, remote) && remote);
@@ -326,7 +326,7 @@ bool GenUtility::isVectorType(const std::string& resolvedType)
 	if (resolvedType == "std::vector < char >") return false;
 	for (const auto& key: KEYS_VECTOR)
 	{
-		if (resolvedType.find(key) == 0) return true;
+		if (resolvedType.starts_with(key)) return true;
 	}
 	return false;
 }
@@ -336,7 +336,7 @@ bool GenUtility::isUniqueVectorType(const std::string& resolvedType)
 {
 	for (const auto& key: KEYS_UNIQUE_VECTOR)
 	{
-		if (resolvedType.find(key) == 0) return true;
+		if (resolvedType.starts_with(key)) return true;
 	}
 	return false;
 }
@@ -351,7 +351,7 @@ bool GenUtility::isArrayType(const Poco::CppParser::NameSpace* pNS, const Poco::
 
 bool GenUtility::isArrayType(const std::string& resolvedType)
 {
-	return resolvedType.compare(0, 11, "Poco::Array") == 0 || resolvedType.compare(0, 10, "std::array") == 0;
+	return resolvedType.starts_with("Poco::Array") || resolvedType.starts_with("std::array");
 }
 
 
@@ -397,22 +397,22 @@ bool GenUtility::isPtrType(const std::string& type)
 
 bool GenUtility::isNullableType(const std::string& type)
 {
-	return type.compare(0, 8, "Nullable") == 0
-	    || type.compare(0, 14, "Poco::Nullable") == 0;
+	return type.starts_with("Nullable")
+	    || type.starts_with("Poco::Nullable");
 }
 
 
 bool GenUtility::isOptionalType(const std::string& type)
 {
-	return type.compare(0, 8, "Optional") == 0
-	    || type.compare(0, 14, "Poco::Optional") == 0
-		|| type.compare(0, 13, "std::optional") == 0;
+	return type.starts_with("Optional")
+	    || type.starts_with("Poco::Optional")
+		|| type.starts_with("std::optional");
 }
 
 
 bool GenUtility::isStdOptionalType(const std::string& type)
 {
-	return type.compare(0, 13, "std::optional") == 0;
+	return type.starts_with("std::optional");
 }
 
 
@@ -429,9 +429,8 @@ std::vector<std::string> GenUtility::getInnerTemplateTypes(const std::string& ty
 	//a typical template def std::map<int, std::pair<int,int> >
 	int lvl = 0;
 	std::string temp;
-	for (std::size_t i = 0; i < typeDecl.size(); ++i)
+	for (char c: typeDecl)
 	{
-		char c = typeDecl[i];
 		if (c == '<')
 		{
 			++lvl;
@@ -483,7 +482,7 @@ bool GenUtility::mustBeSerializable(const std::string& name)
 
 bool GenUtility::hasEvents(const Poco::CppParser::Struct* pStruct)
 {
-	if (!pStruct)
+	if (pStruct == nullptr)
 		return false;
 
 	return hasRemoteEvents(pStruct) || parentsHaveEvents(pStruct);
@@ -492,7 +491,7 @@ bool GenUtility::hasEvents(const Poco::CppParser::Struct* pStruct)
 
 bool GenUtility::parentsHaveEvents(const Poco::CppParser::Struct* pStruct)
 {
-	if (!pStruct)
+	if (pStruct == nullptr)
 		return false;
 
 	// check parents
@@ -517,7 +516,7 @@ bool GenUtility::hasAnyRemoteParent(const Poco::CppParser::Struct* pStruct)
 	Poco::CppParser::Struct::BaseIterator itBEnd = pStruct->baseEnd();
 	for (; itB != itBEnd; ++itB)
 	{
-		if (itB->pClass)
+		if (itB->pClass != nullptr)
 			hasAnyRemote |= Poco::CodeGeneration::Utility::hasAnyRemoteProperty(itB->pClass);
 	}
 	return hasAnyRemote;
@@ -539,13 +538,13 @@ Poco::UInt64 GenUtility::parseExpireTime(const std::string& expireTimeStr)
 	Poco::toLowerInPlace(tmp);
 	Poco::trimInPlace(tmp);
 	// convert to microsec
-	if (tmp == "ms" || (tmp.find("milli") == 0))
+	if (tmp == "ms" || tmp.starts_with("milli"))
 		expireTime *= 1000;
-	else if (tmp == "s" || (tmp.find("sec") == 0))
+	else if (tmp == "s" || tmp.starts_with("sec"))
 		expireTime *= (1000*1000);
-	else if (tmp == "m" || (tmp.find("min") == 0))
+	else if (tmp == "m" || tmp.starts_with("min"))
 		expireTime *= (1000*1000*60);
-	else if (tmp == "h" || (tmp.find("hour") == 0))
+	else if (tmp == "h" || tmp.starts_with("hour"))
 	{
 		expireTime *= (1000*1000*60);
 		expireTime *= 60;
@@ -559,11 +558,9 @@ Poco::UInt64 GenUtility::parseExpireTime(const std::string& expireTimeStr)
 
 void GenUtility::checkFunctionParams(const Poco::CppParser::Function* pFunc)
 {
-	Poco::CppParser::Function::Iterator it = pFunc->begin();
-	Poco::CppParser::Function::Iterator itEnd = pFunc->end();
-	for (; it != itEnd; ++it)
+	for (const auto* pParam: *pFunc)
 	{
-		if ((*it)->name() == (*it)->declType())
+		if (pParam->name() == pParam->declType())
 			throw CodeGenerationException("Unnamed function parameters are not allowed", pFunc->fullName() + "()");
 	}
 }

@@ -192,7 +192,7 @@ void FileStreamTest::testOpenModeIn()
 	{
 	}
 
-	(void) f.createFile();
+	assertTrue (f.createFile());
 	Poco::FileInputStream istr("nonexistent.txt");
 	assertTrue (istr.good());
 }

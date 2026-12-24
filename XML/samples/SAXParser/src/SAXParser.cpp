@@ -143,7 +143,7 @@ protected:
 	void where(const std::string& meth)
 	{
 		std::cout << "*** " << meth;
-		if (_pLocator)
+		if (_pLocator != nullptr)
 		{
 			std::cout << " in "
 			          << _pLocator->getSystemId()

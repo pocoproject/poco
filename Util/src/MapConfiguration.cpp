@@ -70,7 +70,7 @@ void MapConfiguration::enumerate(const std::string& key, Keys& range) const
 	std::string::size_type psize = prefix.size();
 	for (const auto& p: _map)
 	{
-		if (p.first.compare(0, psize, prefix) == 0)
+		if (p.first.starts_with(prefix))
 		{
 			std::string subKey;
 			std::string::size_type end = p.first.find('.', psize);
@@ -78,7 +78,7 @@ void MapConfiguration::enumerate(const std::string& key, Keys& range) const
 				subKey = p.first.substr(psize);
 			else
 				subKey = p.first.substr(psize, end - psize);
-			if (keys.find(subKey) == keys.end())
+			if (!keys.contains(subKey))
 			{
 				range.push_back(subKey);
 				keys.insert(subKey);
@@ -92,10 +92,9 @@ void MapConfiguration::removeRaw(const std::string& key)
 {
 	std::string prefix = key;
 	if (!prefix.empty()) prefix += '.';
-	std::string::size_type psize = prefix.size();
 	for (auto it = _map.begin(); it != _map.end(); )
 	{
-		if ((it->first == key) || (it->first.compare(0, psize, prefix) == 0))
+		if ((it->first == key) || it->first.starts_with(prefix))
 		{
 			it = _map.erase(it);
 		}

@@ -268,7 +268,7 @@ bool operator == (const Struct4& s1, const Struct4& s2)
 		if (!(s1.vec[i] == s2.vec[i])) return false;
 	}
 	if (s1.ptr.isNull() != s2.ptr.isNull()) return false;
-	if (s1.ptr && s2.ptr && !(*s1.ptr == *s2.ptr)) return false;
+	if (s1.ptr != nullptr && s2.ptr != nullptr && !(*s1.ptr == *s2.ptr)) return false;
 	return true;
 }
 
@@ -677,7 +677,7 @@ void RemotingTest::testWSSEInterceptor()
 		void interceptHeader(const Poco::RemotingNG::SOAP::XMLElement& header) override
 		{
 			const Poco::RemotingNG::SOAP::XMLElement* pSecurityElem = header.findChild("Security"s, Serializer::WSSENAMESPACE);
-			if (pSecurityElem)
+			if (pSecurityElem != nullptr)
 			{
 				_securityElem = *pSecurityElem;
 			}

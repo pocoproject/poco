@@ -44,7 +44,7 @@ namespace
 		EVPPKeyContext() = delete;
 		explicit EVPPKeyContext(const EVP_PKEY* pEVP) : _pCtx(EVP_PKEY_CTX_new(const_cast<EVP_PKEY*>(pEVP), nullptr))
 		{
-			if (!_pCtx)
+			if (_pCtx == nullptr)
 			{
 				std::string fmt = "EVPPKeyContext():%s()";
 				throwError(Poco::format(fmt, std::string("EVP_PKEY_CTX_new")));
@@ -75,7 +75,7 @@ namespace
 			std::string fmt = "EVPEncryptImpl():%s()";
 			poco_check_ptr(_pEVP);
 
-			if (!_pCtx)
+			if (_pCtx == nullptr)
 				throwError(Poco::format(fmt, std::string("EVP_PKEY_CTX_new")));
 
 			if (EVP_PKEY_encrypt_init(_pCtx) <= 0)

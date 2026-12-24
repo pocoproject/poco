@@ -144,7 +144,7 @@ ZipStreamBuf::~ZipStreamBuf()
 
 std::streamsize ZipStreamBuf::readFromDevice(char* buffer, std::streamsize length)
 {
-	if (!_ptrBuf) return 0; // directory entry
+	if (_ptrBuf == nullptr) return 0; // directory entry
 	_ptrBuf->read(buffer, length);
 	std::streamsize cnt = _ptrBuf->gcount();
 	if (cnt > 0)
@@ -178,7 +178,7 @@ std::streamsize ZipStreamBuf::readFromDevice(char* buffer, std::streamsize lengt
 
 std::streamsize ZipStreamBuf::writeToDevice(const char* buffer, std::streamsize length)
 {
-	if (!_ptrOBuf) return 0; // directory entry
+	if (_ptrOBuf == nullptr) return 0; // directory entry
 	if (length == 0)
 		return 0;
 	_bytesWritten += length;
@@ -191,13 +191,13 @@ std::streamsize ZipStreamBuf::writeToDevice(const char* buffer, std::streamsize 
 void ZipStreamBuf::close(Poco::UInt64& extraDataSize)
 {
 	extraDataSize = 0;
-	if (_ptrOBuf && _pHeader)
+	if (_ptrOBuf != nullptr && _pHeader != nullptr)
 	{
 		_ptrOBuf->flush();
 		DeflatingOutputStream* pDO = dynamic_cast<DeflatingOutputStream*>(_ptrOBuf.get());
-		if (pDO)
+		if (pDO != nullptr)
 			pDO->close();
-		if (_ptrOHelper)
+		if (_ptrOHelper != nullptr)
 		{
 			_ptrOHelper->flush();
 			_ptrOHelper->close();
@@ -260,7 +260,7 @@ void ZipStreamBuf::close(Poco::UInt64& extraDataSize)
 
 bool ZipStreamBuf::crcValid() const
 {
-	if (!_ptrBuf) return true; // directory entry
+	if (_ptrBuf == nullptr) return true; // directory entry
 	return _crc32.checksum() == _expectedCrc32;
 }
 

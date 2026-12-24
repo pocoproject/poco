@@ -125,7 +125,7 @@ Transport::~Transport()
 {
 	try
 	{
-		if (_pConnection && _channel != 0)
+		if (_pConnection != nullptr && _channel != 0)
 		{
 			_pConnection->releaseChannel(_channel);
 		}
@@ -271,7 +271,7 @@ void Transport::sendMessage(const Poco::RemotingNG::Identifiable::ObjectId& /*oi
 {
 	if (_logger.debug()) _logger.debug("Completing one-way request."s);
 
-	if (_pDeflatingStream)
+	if (_pDeflatingStream != nullptr)
 	{
 		_pDeflatingStream->close();
 		_pDeflatingStream = nullptr;
@@ -322,7 +322,7 @@ Poco::RemotingNG::Deserializer& Transport::sendRequest(const Poco::RemotingNG::I
 
 	_pReplyStream = new ChannelInputStream(_pConnection, frameType, _channel, _timeout);
 
-	if (_pDeflatingStream)
+	if (_pDeflatingStream != nullptr)
 	{
 		_pDeflatingStream->close();
 		_pDeflatingStream = nullptr;
@@ -426,9 +426,9 @@ namespace
 
 		writer << static_cast<Poco::UInt8>(creds.countAttributes());
 		std::vector<std::string> keys = creds.enumerateAttributes();
-		for (std::vector<std::string>::const_iterator it = keys.begin(); it != keys.end(); ++it)
+		for (const auto& key: keys)
 		{
-			writer << *it << creds.getAttribute(*it);
+			writer << key << creds.getAttribute(key);
 		}
 	}
 }

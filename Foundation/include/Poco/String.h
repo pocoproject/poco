@@ -426,21 +426,18 @@ template <class S>
 {
 	S result;
 	result.reserve(str.size());
-	typename S::const_iterator it  = str.begin();
-	typename S::const_iterator end = str.end();
 	typename S::size_type toSize = to.size();
-	while (it != end)
+	for (const auto ch: str)
 	{
-		typename S::size_type pos = from.find(*it);
+		typename S::size_type pos = from.find(ch);
 		if (pos == S::npos)
 		{
-			result += *it;
+			result += ch;
 		}
 		else
 		{
 			if (pos < toSize) result += to[pos];
 		}
-		++it;
 	}
 	return result;
 }
@@ -714,7 +711,7 @@ struct i_char_traits : public std::char_traits<charT>
 
 	static int compare(const charT* s1, const charT* s2, std::size_t n)
 	{
-		for (std::size_t i = 0; i < n && s1 && s2; ++i, ++s1, ++s2)
+		for (std::size_t i = 0; i < n && s1 != nullptr && s2 != nullptr; ++i, ++s1, ++s2)
 		{
 			if (Ascii::toLower(*s1) == Ascii::toLower(*s2)) continue;
 			else if (Ascii::toLower(*s1) < Ascii::toLower(*s2)) return -1;

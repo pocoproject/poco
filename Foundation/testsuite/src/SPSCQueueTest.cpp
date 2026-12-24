@@ -328,7 +328,7 @@ void SPSCQueueTest::testHighThroughput()
 	sw.stop();
 
 	// Verify sum
-	long long expectedSum = (long long)(COUNT - 1) * COUNT / 2;
+	long long expectedSum = static_cast<long long>(COUNT - 1) * COUNT / 2;
 	assertTrue(sum.load() == expectedSum);
 
 	// Just for info - throughput

@@ -394,7 +394,7 @@ void DatagramSocketTest::testBroadcast()
 #if (POCO_OS == POCO_OS_FREE_BSD)
 	int opt = 1;
 	poco_socklen_t len = sizeof(opt);
-	ss.impl()->setRawOption(IPPROTO_IP, IP_ONESBCAST, (const char*) &opt, len);
+	ss.impl()->setRawOption(IPPROTO_IP, IP_ONESBCAST, &opt, len);
 	ss.impl()->getRawOption(IPPROTO_IP, IP_ONESBCAST, &opt, len);
 	assertTrue (opt == 1);
 #endif
@@ -617,9 +617,9 @@ void DatagramSocketTest::testGatherScatterVariableWin()
 	assertTrue (n == 19);
 
 	std::vector<char*> strIn(3);
-	strIn[0] = (char*) calloc(4, 1);
-	strIn[1] = (char*) calloc(7, 1);
-	strIn[2] = (char*) calloc(11, 1);
+	strIn[0] = static_cast<char*>(calloc(4, 1));
+	strIn[1] = static_cast<char*>(calloc(7, 1));
+	strIn[2] = static_cast<char*>(calloc(11, 1));
 	std::memcpy(strIn[0], "321", 3);
 	std::memcpy(strIn[1], "fedcba", 6);
 	std::memcpy(strIn[2], "dlrowolleh", 10);

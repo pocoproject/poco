@@ -48,7 +48,7 @@ NamedMutexImpl::NamedMutexImpl(const std::string& name):
 	std::string fileName = getFileName();
 #if defined(sun) || defined(__APPLE__) || defined(__QNX__) || defined(_AIX) || defined(__GNU__)
 	_sem = sem_open(fileName.c_str(), O_CREAT, S_IRWXU | S_IRWXG | S_IRWXO, 1);
-	if ((long) _sem == (long) SEM_FAILED)
+	if (_sem == SEM_FAILED)
 		throw SystemException(Poco::format("cannot create named mutex %s (sem_open() failed, errno=%d)", fileName, errno), _name);
 #else
 	int fd = open(fileName.c_str(), O_RDONLY, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);

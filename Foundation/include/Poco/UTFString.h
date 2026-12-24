@@ -65,7 +65,7 @@ struct UTF16CharTraits
 	[[nodiscard]] static std::size_t length(const char_type* s)
 	{
 		std::size_t len = 0;
-		for (; !eq(*s, char_type(0)); ++s)
+		for (; !eq(*s, static_cast<char_type>(0)); ++s)
 			++len;
 		return len;
 	}
@@ -123,12 +123,12 @@ struct UTF16CharTraits
 
 	[[nodiscard]] static char_type to_char_type(int_type c)
 	{
-		return char_type(c);
+		return static_cast<char_type>(c);
 	}
 
 	[[nodiscard]] static int_type to_int_type(char_type c)
 	{
-		return int_type(c);
+		return static_cast<int_type>(c);
 	}
 
 	[[nodiscard]] static bool eq_int_type(int_type c1, int_type c2)
@@ -138,7 +138,7 @@ struct UTF16CharTraits
 
 	[[nodiscard]] static int_type eof()
 	{
-		return int_type(0xDFFF);
+		return static_cast<int_type>(0xDFFF);
 	}
 };
 
@@ -182,7 +182,7 @@ struct UTF32CharTraits
 	[[nodiscard]] static std::size_t length(const char_type* s)
 	{
 		std::size_t len = 0;
-		for (; !eq(*s, char_type(0)); ++s)
+		for (; !eq(*s, static_cast<char_type>(0)); ++s)
 			++len;
 		return len;
 	}
@@ -240,12 +240,12 @@ struct UTF32CharTraits
 
 	[[nodiscard]] static char_type to_char_type(int_type c)
 	{
-		return char_type(c);
+		return static_cast<char_type>(c);
 	}
 
 	[[nodiscard]] static int_type to_int_type(char_type c)
 	{
-		return int_type(c);
+		return static_cast<int_type>(c);
 	}
 
 	[[nodiscard]] static bool eq_int_type(int_type c1, int_type c2)
@@ -255,7 +255,7 @@ struct UTF32CharTraits
 
 	[[nodiscard]] static int_type eof()
 	{
-		return int_type(0xDFFF);
+		return static_cast<int_type>(0xDFFF);
 	}
 };
 

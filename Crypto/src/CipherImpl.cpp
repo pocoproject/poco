@@ -95,7 +95,7 @@ namespace
 		_iv(iv)
 	{
 		_pContext = EVP_CIPHER_CTX_new();
-		if (!_pContext) throwError();
+		if (_pContext == nullptr) throwError();
 		try
 		{
 			const int enc = (dir == DIR_ENCRYPT) ? 1 : 0;

@@ -158,7 +158,7 @@ public:
 	void assignRaw(const T* ptr, std::size_t count)
 		/// Assigns raw content to internal storage.
 	{
-		poco_assert_dbg (ptr);
+		poco_assert_dbg (ptr != nullptr);
 		LOB tmp(ptr, count);
 		swap(tmp);
 	}
@@ -166,7 +166,7 @@ public:
 	void appendRaw(const T* pChar, std::size_t count)
 		/// Assigns raw content to internal storage.
 	{
-		poco_assert_dbg (pChar);
+		poco_assert_dbg (pChar != nullptr);
 		_pContent->insert(_pContent->end(), pChar, pChar+count);
 	}
 

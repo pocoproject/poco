@@ -36,12 +36,12 @@ PKCS12Container::PKCS12Container(std::istream& istr, const std::string& password
 	const std::string& cont = ostr.str();
 
 	BIO *pBIO = BIO_new_mem_buf(const_cast<char*>(cont.data()), static_cast<int>(cont.size()));
-	if (pBIO)
+	if (pBIO != nullptr)
 	{
 		PKCS12* pPKCS12 = nullptr;
 		d2i_PKCS12_bio(pBIO, &pPKCS12);
 		BIO_free(pBIO);
-		if (!pPKCS12) throw OpenSSLException("PKCS12Container(istream&, const string&)");
+		if (pPKCS12 == nullptr) throw OpenSSLException("PKCS12Container(istream&, const string&)");
 		load(pPKCS12, password);
 	}
 	else
@@ -59,7 +59,7 @@ PKCS12Container::PKCS12Container(const std::string& path, const std::string& pas
 	{
 		ERR_clear_last_mark();
 		PKCS12* pPKCS12 = d2i_PKCS12_bio(pBIO.get(), nullptr);
-		if (!pPKCS12) throw OpenSSLException("PKCS12Container(const string&, const string&)");
+		if (pPKCS12 == nullptr) throw OpenSSLException("PKCS12Container(const string&, const string&)");
 		load(pPKCS12, password);
 	}
 	else
@@ -128,18 +128,18 @@ void PKCS12Container::swap(PKCS12Container& cont) noexcept
 
 PKCS12Container::~PKCS12Container()
 {
-	if (_pKey) EVP_PKEY_free(_pKey);
+	if (_pKey != nullptr) EVP_PKEY_free(_pKey);
 }
 
 
 std::string PKCS12Container::extractFriendlyName(X509* pCert)
 {
 	std::string friendlyName;
-	if(pCert)
+	if(pCert != nullptr)
 	{
 		int length = 0;
 		auto pBuffer = reinterpret_cast<const char*>(X509_alias_get0(pCert, &length));
-		if (pBuffer)
+		if (pBuffer != nullptr)
 		{
 			friendlyName.append(pBuffer, length);
 		}
@@ -152,7 +152,7 @@ std::string PKCS12Container::extractFriendlyName(X509* pCert)
 
 void PKCS12Container::load(PKCS12* pPKCS12, const std::string& password)
 {
-	if (pPKCS12)
+	if (pPKCS12 != nullptr)
 	{
 		const std::unique_ptr<PKCS12, decltype(&PKCS12_free)> pPKCS12Owner(pPKCS12, &PKCS12_free);
 		EVP_PKEY* pKey = nullptr;
@@ -165,16 +165,16 @@ void PKCS12Container::load(PKCS12* pPKCS12, const std::string& password)
 			const std::unique_ptr<X509, decltype(&X509_free)> pCertOwner(pCert, &X509_free);
 			auto freeCAStack = [](STACK_OF(X509)* pStack) { sk_X509_pop_free(pStack, X509_free); };
 			const std::unique_ptr<STACK_OF(X509), decltype(freeCAStack)> pCAOwner(pCA, freeCAStack);
-			if (pCert)
+			if (pCert != nullptr)
 			{
-				_pX509Cert.reset(new X509Certificate(pCert, true));
+				_pX509Cert = std::make_unique<X509Certificate>(pCert, true);
 				_pkcsFriendlyName = extractFriendlyName(pCert);
 			}
 			else _pX509Cert.reset();
 
 			_caCertList.clear();
 			_caCertNames.clear();
-			if (pCA)
+			if (pCA != nullptr)
 			{
 				int certCount = sk_X509_num(pCA);
 				for (int i = 0; i < certCount; ++i)
@@ -188,7 +188,7 @@ void PKCS12Container::load(PKCS12* pPKCS12, const std::string& password)
 					// https://github.com/jeroen/openssl/commit/f5eb85eb0fd432406a24abda6511c449eaee6162
 					X509* pX509 = sk_X509_value(pCA, (certCount - i - 1));
 #endif
-					if (pX509)
+					if (pX509 != nullptr)
 					{
 						_caCertList.push_back(X509Certificate(pX509, true));
 						_caCertNames.push_back(extractFriendlyName(pX509));

@@ -159,7 +159,7 @@ Var::operator Date () const
 {
 	VarHolder* pHolder = content();
 
-	if (!pHolder)
+	if (pHolder == nullptr)
 		throw InvalidAccessException("Can not convert empty value.");
 
 	if (typeid(Date) == pHolder->type())

@@ -42,9 +42,9 @@ HostEntry::HostEntry(struct hostent* entry)
 
 	_name = entry->h_name;
 	char** alias = entry->h_aliases;
-	if (alias)
+	if (alias != nullptr)
 	{
-		while (*alias)
+		while (*alias != nullptr)
 		{
 			_aliases.push_back(std::string(*alias));
 			++alias;
@@ -53,9 +53,9 @@ HostEntry::HostEntry(struct hostent* entry)
 	removeDuplicates(_aliases);
 
 	char** address = entry->h_addr_list;
-	if (address)
+	if (address != nullptr)
 	{
-		while (*address)
+		while (*address != nullptr)
 		{
 			_addresses.push_back(IPAddress(*address, entry->h_length));
 			++address;
@@ -69,13 +69,13 @@ HostEntry::HostEntry(struct addrinfo* ainfo)
 {
 	poco_check_ptr (ainfo);
 
-	for (struct addrinfo* ai = ainfo; ai; ai = ai->ai_next)
+	for (struct addrinfo* ai = ainfo; ai != nullptr; ai = ai->ai_next)
 	{
-		if (ai->ai_canonname)
+		if (ai->ai_canonname != nullptr)
 		{
 			_name.assign(ai->ai_canonname);
 		}
-		if (ai->ai_addrlen && ai->ai_addr)
+		if (ai->ai_addrlen && ai->ai_addr != nullptr)
 		{
 			switch (ai->ai_addr->sa_family)
 			{

@@ -112,7 +112,7 @@ const ZipLocalFileHeader& ZipManipulator::getForChange(const std::string& zipPat
 	if (it == _in->headerEnd())
 		throw ZipManipulationException("Entry not found: " + zipPath);
 
-	if (_changes.find(zipPath) != _changes.end())
+	if (_changes.contains(zipPath))
 		throw ZipManipulationException("A change request exists already for entry " + zipPath);
 
 	return it->second;
@@ -184,10 +184,9 @@ ZipArchive ZipManipulator::compress(std::istream& in, std::ostream& out)
 		}
 	}
 	//Remaining files are add operations!
-	Changes::iterator itC = _changes.begin();
-	for (; itC != _changes.end(); ++itC)
+	for (auto& change: _changes)
 	{
-		itC->second->execute(c, in);
+		change.second->execute(c, in);
 	}
 	_changes.clear();
 	c.EDone -= Poco::Delegate<ZipManipulator, const ZipLocalFileHeader>(this, &ZipManipulator::onEDone);

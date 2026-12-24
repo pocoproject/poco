@@ -49,7 +49,7 @@ NamedEventImpl::NamedEventImpl(const std::string& name):
 	std::string fileName = getFileName();
 #if POCO_NAMED_EVENT_USE_POSIX_SEMAPHORES
 	_sem = ::sem_open(fileName.c_str(), O_CREAT, S_IRWXU | S_IRWXG | S_IRWXO, 0);
-	if ((long) _sem == (long) SEM_FAILED)
+	if (_sem == SEM_FAILED)
 		throw SystemException(Poco::format("cannot create named event %s (sem_open() failed, errno=%d)", fileName, errno), _name);
 #else
 	_createdId = false;

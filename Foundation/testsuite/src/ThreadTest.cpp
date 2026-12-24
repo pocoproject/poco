@@ -42,7 +42,7 @@ public:
 	void run() override
 	{
 		Thread* pThread = Thread::current();
-		if (pThread)
+		if (pThread != nullptr)
 		{
 			_threadName = pThread->name();
 #ifndef POCO_NO_THREADNAME

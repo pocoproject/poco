@@ -141,7 +141,7 @@ std::string HTTPNTLMCredentials::createNTLMMessage(const std::string& responseAu
 		std::vector<unsigned char> buffer = NTLMCredentials::fromBase64(responseAuthParams);
 		if (buffer.empty()) throw HTTPException("Invalid NTLM challenge");
 		std::vector<unsigned char> authenticateBuf;
-		if (useSSPINTLM() && _pNTLMContext)
+		if (useSSPINTLM() && _pNTLMContext != nullptr)
 		{
 			authenticateBuf = SSPINTLMCredentials::authenticate(*_pNTLMContext, buffer);
 		}

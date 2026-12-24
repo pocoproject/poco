@@ -118,7 +118,7 @@ void Thread::setPriority(Priority prio)
 
 Thread::Priority Thread::getPriority() const
 {
-	return Priority(getPriorityImpl());
+	return static_cast<Priority>(getPriorityImpl());
 }
 
 
@@ -205,7 +205,7 @@ void Thread::clearInterrupt()
 
 ThreadLocalStorage& Thread::tls()
 {
-	if (!_pTLS)
+	if (_pTLS == nullptr)
 		_pTLS = new ThreadLocalStorage;
 	return *_pTLS;
 }
@@ -213,7 +213,7 @@ ThreadLocalStorage& Thread::tls()
 
 void Thread::clearTLS()
 {
-	if (_pTLS)
+	if (_pTLS != nullptr)
 	{
 		delete _pTLS;
 		_pTLS = nullptr;

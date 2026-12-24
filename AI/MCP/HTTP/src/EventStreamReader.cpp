@@ -46,7 +46,7 @@ void EventStreamReader::setReadGuard(ReadGuard guard)
 
 void EventStreamReader::beforeRead() const
 {
-	if (_guard) _guard();
+	if (_guard != nullptr) _guard();
 }
 
 

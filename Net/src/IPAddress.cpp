@@ -513,7 +513,7 @@ IPAddress IPAddress::broadcast()
 IPAddress::RawIPv4 IPAddress::toV4Bytes() const
 {
 	if (family() != IPv4)
-		throw Poco::InvalidAccessException(Poco::format("IPAddress::toV4Bytes(%d)", (int)family()));
+		throw Poco::InvalidAccessException(Poco::format("IPAddress::toV4Bytes(%d)", static_cast<int>(family())));
 
 	RawIPv4 bytes;
 	std::memcpy(&bytes[0], addr(), IPv4Size);
@@ -524,7 +524,7 @@ IPAddress::RawIPv4 IPAddress::toV4Bytes() const
 IPAddress::RawIPv6 IPAddress::toV6Bytes() const
 {
 	if (family() != IPv6)
-		throw Poco::InvalidAccessException(Poco::format("IPAddress::toV6Bytes(%d)", (int)family()));
+		throw Poco::InvalidAccessException(Poco::format("IPAddress::toV6Bytes(%d)", static_cast<int>(family())));
 
 	RawIPv6 bytes;
 	std::memcpy(&bytes[0], addr(), IPv6Size);
@@ -548,7 +548,7 @@ std::vector<unsigned char> IPAddress::toBytes() const
 			ptr = addr();
 			break;
 		default:
-			throw Poco::IllegalStateException(Poco::format("IPAddress::toBytes(%d)", (int)family()));
+			throw Poco::IllegalStateException(Poco::format("IPAddress::toBytes(%d)", static_cast<int>(family())));
 	}
 	bytes.resize(sz);
 	std::memcpy(&bytes[0], ptr, sz);

@@ -31,7 +31,7 @@ FastMutex SharedLibraryImpl::_mutex;
 
 SharedLibraryImpl::SharedLibraryImpl()
 {
-	_handle = 0;
+	_handle = nullptr;
 }
 
 
@@ -42,7 +42,7 @@ void SharedLibraryImpl::loadImpl(const std::string& path, int /*flags*/)
 {
 	FastMutex::ScopedLock lock(_mutex);
 
-	if (_handle) throw LibraryAlreadyLoadedException(_path);
+	if (_handle != nullptr) throw LibraryAlreadyLoadedException(_path);
 	DWORD flags(0);
 
 	Path p(path);
@@ -50,8 +50,8 @@ void SharedLibraryImpl::loadImpl(const std::string& path, int /*flags*/)
 
 	std::wstring upath;
 	UnicodeConverter::toUTF16(path, upath);
-	_handle = LoadLibraryExW(upath.c_str(), 0, flags);
-	if (!_handle)
+	_handle = LoadLibraryExW(upath.c_str(), nullptr, flags);
+	if (_handle == nullptr)
 	{
 		DWORD errn = Error::last();
 		std::string err;
@@ -79,10 +79,10 @@ void SharedLibraryImpl::unloadImpl()
 {
 	FastMutex::ScopedLock lock(_mutex);
 
-	if (_handle)
+	if (_handle != nullptr)
 	{
-		FreeLibrary((HMODULE) _handle);
-		_handle = 0;
+		FreeLibrary(static_cast<HMODULE>(_handle));
+		_handle = nullptr;
 	}
 	_path.clear();
 }
@@ -91,7 +91,7 @@ void SharedLibraryImpl::unloadImpl()
 bool SharedLibraryImpl::isLoadedImpl() const
 {
 	FastMutex::ScopedLock lock(_mutex);
-	return _handle != 0;
+	return _handle != nullptr;
 }
 
 
@@ -99,11 +99,11 @@ void* SharedLibraryImpl::findSymbolImpl(const std::string& name)
 {
 	FastMutex::ScopedLock lock(_mutex);
 
-	if (_handle)
+	if (_handle != nullptr)
 	{
-		return (void*) GetProcAddress((HMODULE) _handle, name.c_str());
+		return reinterpret_cast<void*>(GetProcAddress(static_cast<HMODULE>(_handle), name.c_str()));
 	}
-	else return 0;
+	else return nullptr;
 }
 
 
@@ -138,22 +138,22 @@ std::vector<std::string> SharedLibraryImpl::findMissingDependenciesImpl(const st
 	std::wstring wpath;
 	UnicodeConverter::toUTF16(path, wpath);
 
-	HANDLE hFile = CreateFileW(wpath.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	HANDLE hFile = CreateFileW(wpath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
 	if (hFile == INVALID_HANDLE_VALUE)
 	{
 		missingDeps.push_back(path);
 		return missingDeps;
 	}
 
-	HANDLE hMapping = CreateFileMappingW(hFile, NULL, PAGE_READONLY, 0, 0, NULL);
-	if (!hMapping)
+	HANDLE hMapping = CreateFileMappingW(hFile, nullptr, PAGE_READONLY, 0, 0, nullptr);
+	if (hMapping == nullptr)
 	{
 		CloseHandle(hFile);
 		return missingDeps;
 	}
 
 	LPVOID pBase = MapViewOfFile(hMapping, FILE_MAP_READ, 0, 0, 0);
-	if (!pBase)
+	if (pBase == nullptr)
 	{
 		CloseHandle(hMapping);
 		CloseHandle(hFile);
@@ -253,15 +253,15 @@ std::vector<std::string> SharedLibraryImpl::findMissingDependenciesImpl(const st
 				UnicodeConverter::toUTF16(std::string(dllName), wDllName);
 
 				// Try to find the DLL using the standard search order
-				HMODULE hMod = LoadLibraryExW(wDllName.c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-				if (!hMod)
+				HMODULE hMod = LoadLibraryExW(wDllName.c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+				if (hMod == nullptr)
 				{
 					// Try in the same directory as the original DLL
 					std::wstring fullPath = wdllDir + wDllName;
-					hMod = LoadLibraryExW(fullPath.c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE);
+					hMod = LoadLibraryExW(fullPath.c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE);
 				}
 
-				if (!hMod)
+				if (hMod == nullptr)
 				{
 					missingDeps.push_back(dllName);
 				}

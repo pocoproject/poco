@@ -42,7 +42,7 @@ std::vector<std::string> getPathDirectories()
 	static std::string cachedPath;
 	static std::vector<std::string> cachedDirs;
 
-	std::lock_guard<std::mutex> lock(mutex);
+	std::scoped_lock lock(mutex);
 
 	const std::string currentPath = Environment::get("PATH", "");
 
@@ -451,7 +451,7 @@ void File::createDirectories()
 			dir.pushDirectory(p.directory(i));
 			try
 			{
-				(void) File(dir).createDirectory();
+				static_cast<void>(File(dir).createDirectory());
 			}
 			catch (FileExistsException&)
 			{

@@ -100,7 +100,7 @@ void OptionSetTest::testOptionSet()
 
 	try
 	{
-		(void) set.getOption("in");
+		static_cast<void>(set.getOption("in"));
 		fail("ambiguous - must throw");
 	}
 	catch (Poco::Util::AmbiguousOptionException&)
@@ -109,7 +109,7 @@ void OptionSetTest::testOptionSet()
 
 	try
 	{
-		(void) set.getOption("he");
+		static_cast<void>(set.getOption("he"));
 		fail("ambiguous - must throw");
 	}
 	catch (Poco::Util::AmbiguousOptionException&)
@@ -118,7 +118,7 @@ void OptionSetTest::testOptionSet()
 
 	try
 	{
-		(void) set.getOption("i");
+		static_cast<void>(set.getOption("i"));
 		fail("ambiguous - must throw");
 	}
 	catch (Poco::Util::AmbiguousOptionException&)

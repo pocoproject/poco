@@ -127,7 +127,7 @@ private:
 //
 inline bool ApacheServerResponse::sent() const
 {
-	return _pStream != 0;
+	return _pStream != nullptr;
 }
 
 

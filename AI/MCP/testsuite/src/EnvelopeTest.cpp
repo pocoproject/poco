@@ -60,7 +60,7 @@ namespace
 	{
 		try
 		{
-			(void) Poco::AI::MCP::readMessage(in, maxSize);
+			static_cast<void>(Poco::AI::MCP::readMessage(in, maxSize));
 		}
 		catch (const MCPException& exc)
 		{
@@ -75,7 +75,7 @@ namespace
 	{
 		try
 		{
-			(void) Poco::AI::MCP::parseMessage(text);
+			static_cast<void>(Poco::AI::MCP::parseMessage(text));
 		}
 		catch (const MCPException& exc)
 		{
@@ -229,7 +229,7 @@ void EnvelopeTest::testValidIds()
 {
 	using Poco::AI::MCP::isValidId;
 	assertTrue(isValidId(Id(1)));
-	assertTrue(isValidId(Id(Poco::Int64(-5))));
+	assertTrue(isValidId(Id(static_cast<Poco::Int64>(-5))));
 	assertTrue(isValidId(Id(std::string("a"))));
 	assertTrue(isValidId(Id(std::string())));
 	assertTrue(!isValidId(Id()));
@@ -245,7 +245,7 @@ void EnvelopeTest::testIsResponseTo()
 	using Poco::AI::MCP::isResponseTo;
 	const Object::Ptr pResult = roundTrip(Response::result(Id(7), Object::Ptr(new Object)));
 	assertTrue(isResponseTo(pResult, Id(7)));
-	assertTrue(isResponseTo(pResult, Id(Poco::Int64(7))));
+	assertTrue(isResponseTo(pResult, Id(static_cast<Poco::Int64>(7))));
 	assertTrue(!isResponseTo(pResult, Id(8)));
 	// A string id and a number id never match.
 	assertTrue(!isResponseTo(pResult, Id(std::string("7"))));
@@ -293,7 +293,7 @@ void EnvelopeTest::testReadMessageLimit()
 	std::istringstream over(std::string("{\"k\":\"") + std::string(57, 'x') + "\"}\n{\"after\":1}\n");
 	try
 	{
-		(void) Poco::AI::MCP::readMessage(over, 64);
+		static_cast<void>(Poco::AI::MCP::readMessage(over, 64));
 		fail("a line one byte over the limit must be refused");
 	}
 	catch (const Poco::AI::MCP::MessageTooLargeException& exc)
@@ -337,7 +337,7 @@ void EnvelopeTest::testUnreadableMessage()
 		std::istringstream in(line + "\n{\"ok\":true}\n");
 		try
 		{
-			(void) Poco::AI::MCP::readMessage(in);
+			static_cast<void>(Poco::AI::MCP::readMessage(in));
 			fail("a broken message must throw: " + line);
 		}
 		catch (const UnreadableMessageException& exc)
@@ -358,7 +358,7 @@ void EnvelopeTest::testUnreadableMessage()
 		std::istringstream in(line + "\n");
 		try
 		{
-			(void) Poco::AI::MCP::readMessage(in);
+			static_cast<void>(Poco::AI::MCP::readMessage(in));
 			fail("a line that is not JSON must throw: " + line);
 		}
 		catch (const UnreadableMessageException&)
@@ -377,10 +377,11 @@ void EnvelopeTest::testValueLimit()
 {
 	// Three objects or arrays, the version, the id and three numbers.
 	const std::string message("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"list\":[1,2,3]}}");
-	assertEqual(std::size_t(3), Poco::AI::MCP::parseMessage(message, 8)->getObject("result")->getArray("list")->size());
+	assertEqual(static_cast<std::size_t>(3),
+		Poco::AI::MCP::parseMessage(message, 8)->getObject("result")->getArray("list")->size());
 	try
 	{
-		(void) Poco::AI::MCP::parseMessage(message, 7);
+		static_cast<void>(Poco::AI::MCP::parseMessage(message, 7));
 		fail("a message with more values than the limit must throw");
 	}
 	catch (const UnreadableMessageException& exc)
@@ -395,7 +396,7 @@ void EnvelopeTest::testValueLimit()
 	{
 		try
 		{
-			(void) Poco::AI::MCP::readMessage(in, 1024, 7);
+			static_cast<void>(Poco::AI::MCP::readMessage(in, 1024, 7));
 			fail("what is no message within the limits must throw");
 		}
 		catch (const MCPException& exc)

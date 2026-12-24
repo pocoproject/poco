@@ -360,7 +360,7 @@ void VarConversionTest::testInt8()
 
 	try
 	{
-		(void) a1.extract<Int16>();
+		static_cast<void>(a1.extract<Int16>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -454,7 +454,7 @@ void VarConversionTest::testInt16()
 
 	try
 	{
-		(void) a1.extract<Int32>();
+		static_cast<void>(a1.extract<Int32>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -548,7 +548,7 @@ void VarConversionTest::testInt32()
 
 	try
 	{
-		(void) a1.extract<Int16>();
+		static_cast<void>(a1.extract<Int16>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -642,7 +642,7 @@ void VarConversionTest::testInt64()
 
 	try
 	{
-		(void) a1.extract<Int16>();
+		static_cast<void>(a1.extract<Int16>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -744,7 +744,7 @@ void VarConversionTest::testUInt8()
 
 	try
 	{
-		(void) a1.extract<Int16>();
+		static_cast<void>(a1.extract<Int16>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -838,7 +838,7 @@ void VarConversionTest::testUInt16()
 
 	try
 	{
-		(void) a1.extract<Int16>();
+		static_cast<void>(a1.extract<Int16>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -932,7 +932,7 @@ void VarConversionTest::testUInt32()
 
 	try
 	{
-		(void) a1.extract<Int16>();
+		static_cast<void>(a1.extract<Int16>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -1026,7 +1026,7 @@ void VarConversionTest::testUInt64()
 
 	try
 	{
-		(void) a1.extract<Int16>();
+		static_cast<void>(a1.extract<Int16>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -1120,7 +1120,7 @@ void VarConversionTest::testBool()
 
 	try
 	{
-		(void) a1.extract<Int16>();
+		static_cast<void>(a1.extract<Int16>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -1197,7 +1197,7 @@ void VarConversionTest::testChar()
 
 	try
 	{
-		(void) a1.extract<Int16>();
+		static_cast<void>(a1.extract<Int16>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -1209,7 +1209,7 @@ void VarConversionTest::testChar()
 void VarConversionTest::testFloat()
 {
 	const Var any("0");
-	(void) static_cast<float>(any);
+	static_cast<void>(static_cast<float>(any));
 
 	constexpr float src = 32.0F;
 	Var a1 = src;
@@ -1277,7 +1277,7 @@ void VarConversionTest::testFloat()
 
 	try
 	{
-		(void) a1.extract<Int16>();
+		static_cast<void>(a1.extract<Int16>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -1307,7 +1307,7 @@ void VarConversionTest::testDouble()
 {
 	constexpr double d = 0;
 	const Var v(d);
-	(void) static_cast<float>(v);
+	static_cast<void>(static_cast<float>(v));
 
 	constexpr double src = 32.0;
 	Var a1 = src;
@@ -1375,7 +1375,7 @@ void VarConversionTest::testDouble()
 
 	try
 	{
-		(void) a1.extract<Int16>();
+		static_cast<void>(a1.extract<Int16>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -1465,7 +1465,7 @@ void VarConversionTest::testString()
 
 	try
 	{
-		(void) a1.extract<Int16>();
+		static_cast<void>(a1.extract<Int16>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -1560,7 +1560,7 @@ void VarConversionTest::testLong()
 
 	try
 	{
-		(void) a1.extract<Int16>();
+		static_cast<void>(a1.extract<Int16>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -1654,7 +1654,7 @@ void VarConversionTest::testULong()
 
 	try
 	{
-		(void) a1.extract<Int16>();
+		static_cast<void>(a1.extract<Int16>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -1747,7 +1747,7 @@ void VarConversionTest::testLongLong()
 
 	try
 	{
-		(void) a1.extract<Int16>();
+		static_cast<void>(a1.extract<Int16>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -1841,7 +1841,7 @@ void VarConversionTest::testULongLong()
 
 	try
 	{
-		(void) a1.extract<Int16>();
+		static_cast<void>(a1.extract<Int16>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -1938,7 +1938,7 @@ void VarConversionTest::testEnumType()
 
 	try
 	{
-		(void) a1.extract<Int16>();
+		static_cast<void>(a1.extract<Int16>());
 		fail("bad cast - must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -2076,15 +2076,15 @@ void VarConversionTest::testLimitsFloat()
 
 	int64_t i = std::numeric_limits<int>::max();
 	Var anyInt = i;
-	try { (void) anyInt.convert<float>(); fail("must throw", __LINE__, __FILE__); }
+	try { static_cast<void>(anyInt.convert<float>()); fail("must throw", __LINE__, __FILE__); }
 	catch (RangeException&) {}
 
 	Var anyFloat = 1.0f;
 	anyFloat = i;
-	(void) anyFloat.convert<int>();
+	static_cast<void>(anyFloat.convert<int>());
 	assertTrue (anyFloat.convert<int64_t>() == i);
 
-	try { (void) static_cast<float>(anyFloat); fail("must throw", __LINE__, __FILE__); }
+	try { static_cast<void>(static_cast<float>(anyFloat)); fail("must throw", __LINE__, __FILE__); }
 	catch (Poco::RangeException&) {}
 
 	i = std::numeric_limits<int64_t>::max();
@@ -2109,7 +2109,7 @@ void VarConversionTest::testLongConvertsAtItsWidth()
 	if constexpr (sizeof(long) == sizeof(Poco::Int64))
 	{
 		const long big = std::numeric_limits<long>::max();
-		try { (void) Var(big).convert<Poco::Int32>(); fail("must throw"); }
+		try { static_cast<void>(Var(big).convert<Poco::Int32>()); fail("must throw"); }
 		catch (RangeException&) {}
 		long converted = 0;
 		Var(big).convert(converted);
@@ -2122,9 +2122,9 @@ void VarConversionTest::testLongConvertsAtItsWidth()
 	}
 	else
 	{
-		try { (void) Var(Poco::Int64(5000000000LL)).convert<long>(); fail("must throw"); }
+		try { static_cast<void>(Var(static_cast<Poco::Int64>(5000000000LL)).convert<long>()); fail("must throw"); }
 		catch (RangeException&) {}
-		assertTrue (Var(Poco::Int64(-7)).convert<long>() == -7);
+		assertTrue (Var(static_cast<Poco::Int64>(-7)).convert<long>() == -7);
 	}
 	assertTrue (Var(1700000000000000LL).convert<Timestamp>() == Timestamp(1700000000000000LL));
 	assertTrue (Var(1700000000000000ULL).convert<DateTime>() == DateTime(Timestamp(1700000000000000LL)));
@@ -2133,19 +2133,19 @@ void VarConversionTest::testLongConvertsAtItsWidth()
 
 void VarConversionTest::testIntegerToFloatingPointIsExact()
 {
-	try { (void) Var(Poco::Int32(16777217)).convert<float>(); fail("must throw"); }
+	try { static_cast<void>(Var(static_cast<Poco::Int32>(16777217)).convert<float>()); fail("must throw"); }
 	catch (RangeException&) {}
-	try { (void) Var(Poco::Int64(9007199254740993LL)).convert<double>(); fail("must throw"); }
+	try { static_cast<void>(Var(static_cast<Poco::Int64>(9007199254740993LL)).convert<double>()); fail("must throw"); }
 	catch (RangeException&) {}
-	try { (void) Var(std::numeric_limits<Poco::Int64>::max()).convert<double>(); fail("must throw"); }
+	try { static_cast<void>(Var(std::numeric_limits<Poco::Int64>::max()).convert<double>()); fail("must throw"); }
 	catch (RangeException&) {}
-	try { (void) Var(std::numeric_limits<Poco::UInt64>::max()).convert<float>(); fail("must throw"); }
+	try { static_cast<void>(Var(std::numeric_limits<Poco::UInt64>::max()).convert<float>()); fail("must throw"); }
 	catch (RangeException&) {}
 
-	assertTrue (Var(Poco::Int32(1 << 30)).convert<float>() == 1073741824.0f);
-	assertTrue (Var(Poco::Int64(1000000000000000000LL)).convert<double>() == 1e18);
+	assertTrue (Var(static_cast<Poco::Int32>(1 << 30)).convert<float>() == 1073741824.0f);
+	assertTrue (Var(static_cast<Poco::Int64>(1000000000000000000LL)).convert<double>() == 1e18);
 	assertTrue (Var(std::numeric_limits<Poco::Int64>::min()).convert<double>() == -9223372036854775808.0);
-	assertTrue (Var(Poco::UInt32(16777216)).convert<float>() == 16777216.0f);
+	assertTrue (Var(static_cast<Poco::UInt32>(16777216)).convert<float>() == 16777216.0f);
 }
 
 
@@ -2185,30 +2185,31 @@ void VarConversionTest::testEpochMicrosecondsOutsideDateTimeRange()
 	const DateTime laterDateTime(2000, 1, 1);
 	assertTrue (Var(laterDateTime.timestamp().epochMicroseconds()).convert<LocalDateTime>().utc() == laterDateTime);
 
-	for (const Poco::Int64 outside: {first - 1, last + 1, Poco::Int64(400000000000000000LL),
+	for (const Poco::Int64 outside: {first - 1, last + 1, static_cast<Poco::Int64>(400000000000000000LL),
 		std::numeric_limits<Poco::Int64>::max(), std::numeric_limits<Poco::Int64>::min()})
 	{
-		try { (void) Var(outside).convert<DateTime>(); fail("must throw"); }
+		try { static_cast<void>(Var(outside).convert<DateTime>()); fail("must throw"); }
 		catch (RangeException&) {}
-		try { (void) Var(outside).convert<LocalDateTime>(); fail("must throw"); }
+		try { static_cast<void>(Var(outside).convert<LocalDateTime>()); fail("must throw"); }
 		catch (RangeException&) {}
 	}
 
 	assertTrue (Var(std::numeric_limits<Poco::Int64>::max()).convert<Timestamp>() == Timestamp(std::numeric_limits<Poco::Int64>::max()));
-	try { (void) Var(std::numeric_limits<Poco::UInt64>::max()).convert<Timestamp>(); fail("must throw"); }
+	try { static_cast<void>(Var(std::numeric_limits<Poco::UInt64>::max()).convert<Timestamp>()); fail("must throw"); }
 	catch (RangeException&) {}
 }
 
 
 void VarConversionTest::testEveryIntegerTypeConvertsToTimeValues()
 {
-	assertTrue (Var(Poco::Int8(-5)).convert<Timestamp>() == Timestamp(-5));
-	assertTrue (Var(Poco::UInt8(200)).convert<Timestamp>() == Timestamp(200));
-	assertTrue (Var(Poco::Int16(-1000)).convert<Timestamp>() == Timestamp(-1000));
-	assertTrue (Var(Poco::UInt16(60000)).convert<DateTime>() == DateTime(Timestamp(60000)));
-	assertTrue (Var(Poco::Int32(-2000000000)).convert<DateTime>() == DateTime(Timestamp(-2000000000)));
-	assertTrue (Var(Poco::UInt32(4000000000U)).convert<Timestamp>() == Timestamp(4000000000LL));
-	assertTrue (Var(Poco::UInt32(4000000000U)).convert<LocalDateTime>().utc() == DateTime(Timestamp(4000000000LL)));
+	assertTrue (Var(static_cast<Poco::Int8>(-5)).convert<Timestamp>() == Timestamp(-5));
+	assertTrue (Var(static_cast<Poco::UInt8>(200)).convert<Timestamp>() == Timestamp(200));
+	assertTrue (Var(static_cast<Poco::Int16>(-1000)).convert<Timestamp>() == Timestamp(-1000));
+	assertTrue (Var(static_cast<Poco::UInt16>(60000)).convert<DateTime>() == DateTime(Timestamp(60000)));
+	assertTrue (Var(static_cast<Poco::Int32>(-2000000000)).convert<DateTime>() == DateTime(Timestamp(-2000000000)));
+	assertTrue (Var(static_cast<Poco::UInt32>(4000000000U)).convert<Timestamp>() == Timestamp(4000000000LL));
+	assertTrue (Var(static_cast<Poco::UInt32>(4000000000U)).convert<LocalDateTime>().utc() ==
+		DateTime(Timestamp(4000000000LL)));
 	assertTrue (Var(static_cast<short>(7)).convert<Timestamp>() == Timestamp(7));
 	assertTrue (Var(7U).convert<Timestamp>() == Timestamp(7));
 	assertTrue (Var(7L).convert<DateTime>() == DateTime(Timestamp(7)));
@@ -2223,11 +2224,15 @@ void VarConversionTest::testEveryIntegerTypeConvertsToTimeValues()
 
 void VarConversionTest::testNegativeEpochToUnsigned()
 {
-	try { (void) Var(Timestamp(-1)).convert<Poco::UInt64>(); fail("must throw"); }
+	try { static_cast<void>(Var(Timestamp(-1)).convert<Poco::UInt64>()); fail("must throw"); }
 	catch (RangeException&) {}
-	try { (void) Var(DateTime(1969, 12, 31)).convert<Poco::UInt64>(); fail("must throw"); }
+	try { static_cast<void>(Var(DateTime(1969, 12, 31)).convert<Poco::UInt64>()); fail("must throw"); }
 	catch (RangeException&) {}
-	try { (void) Var(LocalDateTime(0, DateTime(1969, 12, 31))).convert<unsigned long long>(); fail("must throw"); }
+	try
+	{
+		static_cast<void>(Var(LocalDateTime(0, DateTime(1969, 12, 31))).convert<unsigned long long>());
+		fail("must throw");
+	}
 	catch (RangeException&) {}
 
 	assertTrue (Var(Timestamp(-1)).convert<Poco::Int64>() == -1);
@@ -2256,20 +2261,20 @@ void VarConversionTest::testCharConvertsAsUnsignedByte()
 	assertTrue (high.convert<unsigned long long>() == 255);
 	assertTrue (high.convert<float>() == 255.0f);
 	assertTrue (high.convert<double>() == 255.0);
-	try { (void) high.convert<Poco::Int8>(); fail("must throw"); }
+	try { static_cast<void>(high.convert<Poco::Int8>()); fail("must throw"); }
 	catch (RangeException&) {}
 
 	assertTrue (Var(255).convert<char>() == '\xff');
-	assertTrue (Var(Poco::UInt8(200)).convert<char>() == '\xc8');
+	assertTrue (Var(static_cast<Poco::UInt8>(200)).convert<char>() == '\xc8');
 	assertTrue (Var(255.5).convert<char>() == '\xff');
-	try { (void) Var(Poco::Int8(-1)).convert<char>(); fail("must throw"); }
+	try { static_cast<void>(Var(static_cast<Poco::Int8>(-1)).convert<char>()); fail("must throw"); }
 	catch (RangeException&) {}
-	try { (void) Var(Poco::Int16(-1)).convert<char>(); fail("must throw"); }
+	try { static_cast<void>(Var(static_cast<Poco::Int16>(-1)).convert<char>()); fail("must throw"); }
 	catch (RangeException&) {}
-	try { (void) Var(256).convert<char>(); fail("must throw"); }
+	try { static_cast<void>(Var(256).convert<char>()); fail("must throw"); }
 	catch (RangeException&) {}
 	assertTrue (Var(-0.5).convert<char>() == '\0');
-	try { (void) Var(-1.0).convert<char>(); fail("must throw"); }
+	try { static_cast<void>(Var(-1.0).convert<char>()); fail("must throw"); }
 	catch (RangeException&) {}
 }
 
@@ -2278,9 +2283,9 @@ void VarConversionTest::testNumbersConvertToUTF16String()
 {
 	const UTF16String expected = UnicodeConverter::to<UTF16String>(std::string("42"));
 	assertTrue (Var(42).convert<UTF16String>() == expected);
-	assertTrue (Var(Poco::UInt8(42)).convert<UTF16String>() == expected);
-	assertTrue (Var(Poco::Int64(42)).convert<UTF16String>() == expected);
-	assertTrue (Var(Poco::UInt64(42)).convert<UTF16String>() == expected);
+	assertTrue (Var(static_cast<Poco::UInt8>(42)).convert<UTF16String>() == expected);
+	assertTrue (Var(static_cast<Poco::Int64>(42)).convert<UTF16String>() == expected);
+	assertTrue (Var(static_cast<Poco::UInt64>(42)).convert<UTF16String>() == expected);
 	assertTrue (Var(42L).convert<UTF16String>() == expected);
 	assertTrue (Var(42.0).convert<UTF16String>() == expected);
 	assertTrue (Var(1.5f).convert<UTF16String>() == UnicodeConverter::to<UTF16String>(std::string("1.5")));
@@ -2359,10 +2364,10 @@ void VarConversionTest::testStringToNumberIsConsistent()
 	assertTrue (big.convert<double>() == 5e9);
 	if constexpr (sizeof(long) == sizeof(Poco::Int64))
 	{
-		assertTrue (Poco::Int64(big.convert<long>()) == 5000000000LL);
-		assertTrue (Poco::UInt64(big.convert<unsigned long>()) == 5000000000ULL);
+		assertTrue (static_cast<Poco::Int64>(big.convert<long>()) == 5000000000LL);
+		assertTrue (static_cast<Poco::UInt64>(big.convert<unsigned long>()) == 5000000000ULL);
 	}
-	try { (void) Var(std::string("300")).convert<Poco::Int8>(); fail("must throw"); }
+	try { static_cast<void>(Var(std::string("300")).convert<Poco::Int8>()); fail("must throw"); }
 	catch (RangeException&) {}
 
 	// As NumberParser, white space is skipped before a number, after a number only if it is floating-point.
@@ -2433,7 +2438,7 @@ void VarConversionTest::testInfinityConvertsToFloat()
 	assertTrue (Var(-inf).convert<float>() == -std::numeric_limits<float>::infinity());
 	assertTrue (std::isnan(Var(std::numeric_limits<double>::quiet_NaN()).convert<float>()));
 	assertTrue (Var(std::numeric_limits<long double>::infinity()).convert<double>() == inf);
-	try { (void) Var(std::numeric_limits<double>::max()).convert<float>(); fail("must throw"); }
+	try { static_cast<void>(Var(std::numeric_limits<double>::max()).convert<float>()); fail("must throw"); }
 	catch (RangeException&) {}
 }
 
@@ -2441,9 +2446,9 @@ void VarConversionTest::testInfinityConvertsToFloat()
 void VarConversionTest::testEnumConvertsAsUnderlyingType()
 {
 	const Var big(Number::BIG);
-	try { (void) big.convert<char>(); fail("must throw"); }
+	try { static_cast<void>(big.convert<char>()); fail("must throw"); }
 	catch (RangeException&) {}
-	try { (void) big.convert<Poco::Int8>(); fail("must throw"); }
+	try { static_cast<void>(big.convert<Poco::Int8>()); fail("must throw"); }
 	catch (RangeException&) {}
 	assertTrue (big.convert<Poco::Int16>() == 300);
 	assertTrue (big.convert<float>() == 300.0f);
@@ -2451,7 +2456,7 @@ void VarConversionTest::testEnumConvertsAsUnderlyingType()
 	assertTrue (big.isInteger());
 	assertTrue (big.isSigned());
 
-	try { (void) Var(Number::INEXACT_IN_FLOAT).convert<float>(); fail("must throw"); }
+	try { static_cast<void>(Var(Number::INEXACT_IN_FLOAT).convert<float>()); fail("must throw"); }
 	catch (RangeException&) {}
 	assertTrue (Var(Number::INEXACT_IN_FLOAT).convert<double>() == 16777217.0);
 
@@ -2476,7 +2481,7 @@ void VarConversionTest::testLongDouble()
 	assertEqual (std::string("1.5"), value.convert<std::string>());
 	if constexpr (std::numeric_limits<long double>::max_exponent > std::numeric_limits<double>::max_exponent)
 	{
-		try { (void) Var(std::numeric_limits<long double>::max()).convert<double>(); fail("must throw"); }
+		try { static_cast<void>(Var(std::numeric_limits<long double>::max()).convert<double>()); fail("must throw"); }
 		catch (RangeException&) {}
 	}
 }
@@ -2613,7 +2618,7 @@ void VarConversionTest::testRangeExceptionMessages()
 	{
 		try
 		{
-			(void) conversion();
+			conversion();
 		}
 		catch (RangeException& exc)
 		{

@@ -107,7 +107,7 @@ public:
 	void append(const std::string& name, const T& val)
 		/// Appends the value to the row.
 	{
-		if (!_pNames) _pNames = new NameVec;
+		if (_pNames == nullptr) _pNames = new NameVec;
 		_values.push_back(val);
 		_pNames->push_back(name);
 		if (1 == _values.size()) addSortField(0);

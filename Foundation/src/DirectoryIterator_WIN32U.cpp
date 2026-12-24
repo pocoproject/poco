@@ -41,7 +41,7 @@ DirectoryIteratorImpl::DirectoryIteratorImpl(const std::string& path)
 	{
 		UnicodeConverter::toUTF8(_fd.cFileName, _current);
 		if (_current == "." || _current == "..")
-			(void) next();
+			static_cast<void>(next());
 	}
 }
 

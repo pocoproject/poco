@@ -36,10 +36,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 
 	for (const auto& format : formats)
 	{
-		(void) DateTimeParser::tryParse(format, input, dt, tzd);
+		static_cast<void>(DateTimeParser::tryParse(format, input, dt, tzd));
 		try
 		{
-			(void) DateTimeFormatter::format(dt.timestamp(), format, tzd);
+			static_cast<void>(DateTimeFormatter::format(dt.timestamp(), format, tzd));
 		}
 		catch (const InvalidArgumentException&)
 		{

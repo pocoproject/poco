@@ -67,7 +67,7 @@ TCPServerDispatcher::TCPServerDispatcher(TCPServerConnectionFactory::Ptr pFactor
 {
 	poco_check_ptr (pFactory);
 
-	if (!_pParams)
+	if (_pParams == nullptr)
 		_pParams = new TCPServerParams;
 
 	if (_pParams->getMaxThreads() == 0)
@@ -94,20 +94,20 @@ void TCPServerDispatcher::run()
 {
 	AutoPtr<TCPServerDispatcher> guard(this); // ensure _rc is decreased when function exits; it was incremented in enqueue()
 
-	int idleTime = (int) _pParams->getThreadIdleTime().totalMilliseconds();
+	int idleTime = static_cast<int>(_pParams->getThreadIdleTime().totalMilliseconds());
 
 	while (true)
 	{
 		try
 		{
 			AutoPtr<Notification> pNf = _queue.waitDequeueNotification(idleTime);
-			if (pNf)
+			if (pNf != nullptr)
 			{
 				TCPConnectionNotification* pCNf = dynamic_cast<TCPConnectionNotification*>(pNf.get());
-				if (pCNf)
+				if (pCNf != nullptr)
 				{
 					std::unique_ptr<TCPServerConnection> pConnection(_pConnectionFactory->createConnection(pCNf->socket()));
-					if (pConnection)
+					if (pConnection != nullptr)
 					{
 						beginConnection();
 						// The connection object is destroyed before endConnection(), so that currentConnections()

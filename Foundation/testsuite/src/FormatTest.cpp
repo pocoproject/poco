@@ -402,7 +402,7 @@ void FormatTest::testFloatFix()
 {
 	double d = 1.5;
 	std::string s(format("%f", d));
-	assertTrue (s.find("1.50") == 0);
+	assertTrue (s.starts_with("1.50"));
 
 	s = format("%10f", d);
 	assertTrue (s.find(" 1.50") != std::string::npos);
@@ -422,7 +422,7 @@ void FormatTest::testFloatFix()
 
 	float f = 1.5;
 	s = format("%hf", f);
-	assertTrue (s.find("1.50") == 0);
+	assertTrue (s.starts_with("1.50"));
 
 	s = format("%.0f", 1.0);
 	assertTrue (s == "1");
@@ -436,7 +436,7 @@ void FormatTest::testFloatSci()
 {
 	double d = 1.5;
 	std::string s(format("%e", d));
-	assertTrue (s.find("1.50") == 0);
+	assertTrue (s.starts_with("1.50"));
 	assertTrue (s.find("0e+0") != std::string::npos);
 
 	s = format("%20e", d);
@@ -565,12 +565,12 @@ void FormatTest::testAny()
 
 	a = 42.;
 	s = format("%f", a);
-	assertTrue (s.find("42.0") == 0);
+	assertTrue (s.starts_with("42.0"));
 
 	s.clear();
 	std::vector<Any> av{ 42, std::string("42"), 42. };
 	Poco::format(s, "%d '%s' %f", av);
-	assertTrue (s.find("42 '42' 42.0") == 0);
+	assertTrue (s.starts_with("42 '42' 42.0"));
 }
 
 

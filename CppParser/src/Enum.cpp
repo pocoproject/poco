@@ -99,9 +99,9 @@ std::string Enum::toString() const
 	ostr << name();
 	if (!_baseType.empty()) ostr << ": " << _baseType;
 	ostr << "\n{\n";
-	for (Iterator it = begin(); it != end(); ++it)
+	for (const auto* pValue: *this)
 	{
-		ostr << "\t" << (*it)->toString() << "\n";
+		ostr << "\t" << pValue->toString() << "\n";
 	}
 	ostr << "};";
 	return ostr.str();

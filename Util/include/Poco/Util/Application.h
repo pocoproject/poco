@@ -466,7 +466,7 @@ template <class C> C& Application::getSubsystem() const
 	{
 		const Subsystem* pSS(pSub.get());
 		const C* pC = dynamic_cast<const C*>(pSS);
-		if (pC) return *const_cast<C*>(pC);
+		if (pC != nullptr) return *const_cast<C*>(pC);
 	}
 	throw Poco::NotFoundException("The subsystem has not been registered", typeid(C).name());
 }

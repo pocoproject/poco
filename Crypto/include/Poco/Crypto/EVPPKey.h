@@ -94,7 +94,7 @@ public:
 		/// Constructs EVPPKey from a "native" OpenSSL (RSA or EC_KEY),
 		/// or a Poco wrapper (RSAKey, ECKey) key pointer.
 	{
-		if (!_pEVPPKey) throw OpenSSLException();
+		if (_pEVPPKey == nullptr) throw OpenSSLException();
 		setKey(pKey);
 	}
 #endif
@@ -215,43 +215,43 @@ private:
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 		// Native key extraction is only compiled for OpenSSL < 3.0; the RSA and
 		// EC_KEY types are not even declared when deprecated APIs are disabled.
-		poco_assert_dbg ((std::is_same_v<K, EVP_PKEY> && !getFunc));
+		poco_assert_dbg ((std::is_same_v<K, EVP_PKEY> && getFunc == nullptr));
 #else
-		poco_assert_dbg (((std::is_same_v<K, RSA> || std::is_same_v<K, EC_KEY>) && getFunc) ||
-						(std::is_same_v<K, EVP_PKEY> && !getFunc));
+		poco_assert_dbg (((std::is_same_v<K, RSA> || std::is_same_v<K, EC_KEY>) && getFunc != nullptr) ||
+						(std::is_same_v<K, EVP_PKEY> && getFunc == nullptr));
 #endif
 		poco_check_ptr (ppKey);
-		poco_assert_dbg (!*ppKey);
+		poco_assert_dbg (*ppKey == nullptr);
 
 		std::unique_ptr<BIO, decltype(&BIO_free)> pBIO(nullptr, &BIO_free);
 		if (!keyFile.empty())
 		{
-			if (!getFunc) *ppKey = (K*)EVP_PKEY_new();
-			EVP_PKEY* pKey = getFunc ? EVP_PKEY_new() : (EVP_PKEY*)*ppKey;
-			if (pKey)
+			if (getFunc == nullptr) *ppKey = reinterpret_cast<K*>(EVP_PKEY_new());
+			EVP_PKEY* pKey = getFunc != nullptr ? EVP_PKEY_new() : reinterpret_cast<EVP_PKEY*>(*ppKey);
+			if (pKey != nullptr)
 			{
 				pBIO.reset(BIO_new_file(keyFile.c_str(), "rb"));
 				if (pBIO != nullptr)
 				{
 					pem_password_cb* pCB = &passCB;
 					void* pPassword = const_cast<char*>(pass.c_str());
-					if (readFunc(pBIO.get(), &pKey, pCB, pPassword))
+					if (readFunc(pBIO.get(), &pKey, pCB, pPassword) != nullptr)
 					{
-						if(getFunc)
+						if(getFunc != nullptr)
 						{
-							*ppKey = (K*)getFunc(pKey);
+							*ppKey = static_cast<K*>(getFunc(pKey));
 							EVP_PKEY_free(pKey);
 						}
 						else
 						{
 							poco_assert_dbg ((std::is_same_v<K, EVP_PKEY>));
-							*ppKey = (K*)pKey;
+							*ppKey = reinterpret_cast<K*>(pKey);
 						}
-						if (!*ppKey) goto error;
+						if (*ppKey == nullptr) goto error;
 						return true;
 					}
 					EVP_PKEY_free(pKey);
-					if (!getFunc) *ppKey = nullptr;
+					if (getFunc == nullptr) *ppKey = nullptr;
 					goto error;
 				}
 				else
@@ -259,7 +259,7 @@ private:
 					std::string msg = Poco::format("EVPPKey::loadKey('%s')\n", keyFile);
 					getError(msg);
 					EVP_PKEY_free(pKey);
-					if (!getFunc) *ppKey = nullptr;
+					if (getFunc == nullptr) *ppKey = nullptr;
 					throw IOException(msg);
 				}
 			}
@@ -283,47 +283,47 @@ private:
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 		// Native key extraction is only compiled for OpenSSL < 3.0; the RSA and
 		// EC_KEY types are not even declared when deprecated APIs are disabled.
-		poco_assert_dbg ((std::is_same_v<K, EVP_PKEY> && !getFunc));
+		poco_assert_dbg ((std::is_same_v<K, EVP_PKEY> && getFunc == nullptr));
 #else
-		poco_assert_dbg (((std::is_same_v<K, RSA> || std::is_same_v<K, EC_KEY>) && getFunc) ||
-						(std::is_same_v<K, EVP_PKEY> && !getFunc));
+		poco_assert_dbg (((std::is_same_v<K, RSA> || std::is_same_v<K, EC_KEY>) && getFunc != nullptr) ||
+						(std::is_same_v<K, EVP_PKEY> && getFunc == nullptr));
 #endif
 		poco_check_ptr(ppKey);
-		poco_assert_dbg(!*ppKey);
+		poco_assert_dbg(*ppKey == nullptr);
 
 		BIO* pBIO = nullptr;
-		if (pIstr)
+		if (pIstr != nullptr)
 		{
 			std::ostringstream ostr;
 			Poco::StreamCopier::copyStream(*pIstr, ostr);
 			std::string key = ostr.str();
 			pBIO = BIO_new_mem_buf(const_cast<char*>(key.data()), static_cast<int>(key.size()));
-			if (pBIO)
+			if (pBIO != nullptr)
 			{
-				if (!getFunc) *ppKey = (K*)EVP_PKEY_new();
-				EVP_PKEY* pKey = getFunc ? EVP_PKEY_new() : (EVP_PKEY*)*ppKey;
-				if (pKey)
+				if (getFunc == nullptr) *ppKey = reinterpret_cast<K*>(EVP_PKEY_new());
+				EVP_PKEY* pKey = getFunc != nullptr ? EVP_PKEY_new() : reinterpret_cast<EVP_PKEY*>(*ppKey);
+				if (pKey != nullptr)
 				{
 					pem_password_cb* pCB = &passCB;
 					void* pPassword = const_cast<char*>(pass.c_str());
-					if (readFunc(pBIO, &pKey, pCB, pPassword))
+					if (readFunc(pBIO, &pKey, pCB, pPassword) != nullptr)
 					{
 						BIO_free(pBIO); pBIO = nullptr;
-						if (getFunc)
+						if (getFunc != nullptr)
 						{
-							*ppKey = (K*)getFunc(pKey);
+							*ppKey = static_cast<K*>(getFunc(pKey));
 							EVP_PKEY_free(pKey);
 						}
 						else
 						{
 							poco_assert_dbg ((std::is_same_v<K, EVP_PKEY>));
-							*ppKey = (K*)pKey;
+							*ppKey = reinterpret_cast<K*>(pKey);
 						}
-						if (!*ppKey) goto error;
+						if (*ppKey == nullptr) goto error;
 						return true;
 					}
 					EVP_PKEY_free(pKey);
-					if (!getFunc) *ppKey = nullptr;
+					if (getFunc == nullptr) *ppKey = nullptr;
 					goto error;
 				}
 				else goto error;
@@ -335,7 +335,7 @@ private:
 	error:
 		std::string msg = "EVPPKey::loadKey(istream)\n";
 		getError(msg);
-		if (pBIO) BIO_free(pBIO);
+		if (pBIO != nullptr) BIO_free(pBIO);
 		throw OpenSSLException(msg);
 	}
 
@@ -382,7 +382,7 @@ inline bool EVPPKey::operator != (const EVPPKey& other) const
 
 inline int EVPPKey::type(const EVP_PKEY* pEVPPKey)
 {
-	if (!pEVPPKey) return NID_undef;
+	if (pEVPPKey == nullptr) return NID_undef;
 
 	return EVP_PKEY_type(EVP_PKEY_base_id(pEVPPKey));
 }

@@ -98,7 +98,7 @@ void SharedLibraryTest::testSharedLibrary2()
 	assertTrue (sl.getPath() == libraryPath);
 	assertTrue (sl.isLoaded());
 
-	GimmeFiveFunc gimmeFive = (GimmeFiveFunc) sl.getSymbol("gimmeFive");
+	GimmeFiveFunc gimmeFive = reinterpret_cast<GimmeFiveFunc>(sl.getSymbol("gimmeFive"));
 	assertTrue (gimmeFive() == 5);
 
 	sl.unload();

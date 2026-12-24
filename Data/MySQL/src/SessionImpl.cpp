@@ -288,17 +288,17 @@ Poco::UInt32 SessionImpl::getTransactionIsolation() const
 
 	if (serverInfo.find(MARIADB_SERVERINFO) != std::string::npos) //MariaDB
 	{
-		(void)getSetting("tx_isolation", isolation);
+		static_cast<void>(getSetting("tx_isolation", isolation));
 	}
 	else //MySQL
 	{
 		if (version >= 80000)
 		{
-			(void)getSetting("transaction_isolation", isolation);
+			static_cast<void>(getSetting("transaction_isolation", isolation));
 		}
 		else
 		{
-			(void)getSetting("tx_isolation", isolation);
+			static_cast<void>(getSetting("tx_isolation", isolation));
 		}
 	}
 	Poco::replaceInPlace(isolation, "-", " ");

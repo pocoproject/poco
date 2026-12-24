@@ -126,7 +126,7 @@ inline void ParserImpl::resetImpl()
 	// currently, json stream is opened and closed on every parse request
 	// (perhaps there is some optimization room?)
 	//json_reset(&_json);
-	if (_pHandler) _pHandler->reset();
+	if (_pHandler != nullptr) _pHandler->reset();
 }
 
 
@@ -198,7 +198,7 @@ inline Dynamic::Var ParserImpl::resultImpl() const
 
 inline Dynamic::Var ParserImpl::asVarImpl() const
 {
-	if (_pHandler) return _pHandler->asVar();
+	if (_pHandler != nullptr) return _pHandler->asVar();
 
 	return {};
 }

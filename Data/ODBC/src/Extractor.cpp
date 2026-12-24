@@ -116,7 +116,7 @@ bool Extractor::extractBoundImpl<UTF16String>(std::size_t pos, UTF16String& val)
 		// the length indicator counts bytes
 		dataSize = boundDataSize(pos, POCO_DATA_INVALID_ROW, sizeof(CharT)) / sizeof(CharT);
 		sp = AnyCast<CharT*>(_pPreparator->at(pos));
-		len = std::find(sp, sp + bufferSize / sizeof(CharT), CharT(0)) - sp;
+		len = std::find(sp, sp + bufferSize / sizeof(CharT), static_cast<CharT>(0)) - sp;
 	}
 	else if (ti == typeid(char*))
 	{
@@ -343,7 +343,7 @@ bool Extractor::extractManualImpl<std::string>(std::size_t pos, std::string& val
 		std::memset(pChar, 0, CHUNK_SIZE);
 		len = 0;
 		rc = SQLGetData(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			cType, //C data type
 			pChar, //returned value
 			CHUNK_SIZE, //buffer length
@@ -393,7 +393,7 @@ bool Extractor::extractManualImpl<UTF16String>(std::size_t pos, UTF16String& val
 		std::memset(pChar, 0, CHUNK_SIZE);
 		len = 0;
 		rc = SQLGetData(_rStmt,
-			(SQLUSMALLINT)pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			cType, //C data type
 			pChar, //returned value
 			CHUNK_SIZE, //buffer length
@@ -449,7 +449,7 @@ bool Extractor::extractManualImplLOB(std::size_t pos,
 		std::memset(pChar, 0, bufSize);
 		len = 0;
 		rc = SQLGetData(_rStmt,
-			(SQLUSMALLINT)pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			cType, //C data type
 			pChar, //returned value
 			bufSize, //buffer length
@@ -491,7 +491,7 @@ bool Extractor::extractManualImpl<Poco::Data::Date>(std::size_t pos,
 	resizeLengths(pos);
 
 	SQLRETURN rc = SQLGetData(_rStmt,
-		(SQLUSMALLINT) pos + 1,
+		static_cast<SQLUSMALLINT>(pos) + 1,
 		cType, //C data type
 		&ds, //returned value
 		sizeof(ds), //buffer length
@@ -518,7 +518,7 @@ bool Extractor::extractManualImpl<Poco::Data::Time>(std::size_t pos,
 	resizeLengths(pos);
 
 	SQLRETURN rc = SQLGetData(_rStmt,
-		(SQLUSMALLINT) pos + 1,
+		static_cast<SQLUSMALLINT>(pos) + 1,
 		cType, //C data type
 		&ts, //returned value
 		sizeof(ts), //buffer length
@@ -545,7 +545,7 @@ bool Extractor::extractManualImpl<Poco::DateTime>(std::size_t pos,
 	resizeLengths(pos);
 
 	SQLRETURN rc = SQLGetData(_rStmt,
-		(SQLUSMALLINT) pos + 1,
+		static_cast<SQLUSMALLINT>(pos) + 1,
 		cType, //C data type
 		&ts, //returned value
 		sizeof(ts), //buffer length
@@ -572,7 +572,7 @@ bool Extractor::extractManualImpl<Poco::UUID>(std::size_t pos,
 	resizeLengths(pos);
 
 	SQLRETURN rc = SQLGetData(_rStmt,
-		(SQLUSMALLINT) pos + 1,
+		static_cast<SQLUSMALLINT>(pos) + 1,
 		cType, //C data type
 		&buffer, //returned value
 		sizeof(buffer), //buffer length

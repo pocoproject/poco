@@ -29,7 +29,7 @@ class FileHandle
 public:
 	FileHandle(const std::string& path, const std::wstring& upath, DWORD access, DWORD share, DWORD disp)
 	{
-		_h = ::CreateFileW(upath.c_str(), access, share, 0, disp, 0, 0);
+		_h = ::CreateFileW(upath.c_str(), access, share, nullptr, disp, 0, nullptr);
 		if (_h == INVALID_HANDLE_VALUE)
 		{
 			FileImpl::handleLastErrorImpl(path);
@@ -125,7 +125,7 @@ std::string FileImpl::getExecutablePathImpl() const
 	{
 		static constexpr std::size_t INITIAL_BUF_LEN {256};
 		std::vector<WCHAR> buf(INITIAL_BUF_LEN);
-		DWORD len = ::SearchPathW(NULL, uname.c_str(), ext, buf.size(), buf.data(), NULL);
+		DWORD len = ::SearchPathW(nullptr, uname.c_str(), ext, buf.size(), buf.data(), nullptr);
 		if (len == 0)
 		{
 			// Not found
@@ -135,7 +135,7 @@ std::string FileImpl::getExecutablePathImpl() const
 		{
 			// Buffer too small, resize and retry
 			buf.resize(len);
-			len = ::SearchPathW(NULL, uname.c_str(), ext, buf.size(), buf.data(), NULL);
+			len = ::SearchPathW(nullptr, uname.c_str(), ext, buf.size(), buf.data(), nullptr);
 		}
 		if (len == 0)
 		{
@@ -148,7 +148,7 @@ std::string FileImpl::getExecutablePathImpl() const
 	};
 
 	// First, try the filename as-is (validate executability to reject non-executable matches)
-	std::string result = searchPath(NULL);
+	std::string result = searchPath(nullptr);
 	if (!result.empty() && canExecuteImpl(result))
 		return result;
 
@@ -319,7 +319,7 @@ bool FileImpl::isLinkImpl() const
 bool FileImpl::isDeviceImpl() const
 {
 	return
-		_path.compare(0, 4, "\\\\.\\") == 0 ||
+		_path.starts_with("\\\\.\\") ||
 		icompare(_path, "CON") == 0 ||
 		icompare(_path, "PRN") == 0 ||
 		icompare(_path, "AUX") == 0 ||
@@ -386,7 +386,7 @@ void FileImpl::setLastModifiedImpl(const Timestamp& ts)
 	ft.dwLowDateTime  = low;
 	ft.dwHighDateTime = high;
 	FileHandle fh(_path, _upath, FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, OPEN_EXISTING);
-	if (::SetFileTime(fh.get(), 0, &ft, &ft) == 0)
+	if (::SetFileTime(fh.get(), nullptr, &ft, &ft) == 0)
 		handleLastErrorImpl(_path);
 }
 
@@ -519,7 +519,7 @@ bool FileImpl::createFileImpl(bool createDirectories)
 		p.makeDirectory();
 	}
 
-	HANDLE hFile = ::CreateFileW(_upath.c_str(), GENERIC_WRITE, 0, 0, CREATE_NEW, 0, 0);
+	HANDLE hFile = ::CreateFileW(_upath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
 	if (hFile != INVALID_HANDLE_VALUE)
 	{
 		::CloseHandle(hFile);
@@ -539,7 +539,7 @@ bool FileImpl::createDirectoryImpl()
 
 	if (existsImpl() && isDirectoryImpl())
 		return false;
-	if (::CreateDirectoryW(_upath.c_str(), 0) == 0)
+	if (::CreateDirectoryW(_upath.c_str(), nullptr) == 0)
 	{
 		// Saved before isDirectoryImpl() calls GetFileAttributesW(), which overwrites it.
 		const DWORD err = ::GetLastError();
@@ -674,11 +674,11 @@ void FileImpl::convertPath(const std::string& utf8Path, std::wstring& utf16Path)
 		}
 		if (utf16Path[0] == '\\' || utf16Path[1] == ':')
 		{
-			if (utf16Path.compare(0, 4, L"\\\\?\\", 4) != 0)
+			if (!utf16Path.starts_with(L"\\\\?\\"))
 			{
 				// A device path ("\\.\") addresses the same namespace as "\\?\",
 				// which also lifts the MAX_PATH limit.
-				if (utf16Path.compare(0, 4, L"\\\\.\\", 4) == 0)
+				if (utf16Path.starts_with(L"\\\\.\\"))
 					utf16Path[2] = L'?';
 				// The prefix replaces the leading "\\" of a UNC path.
 				else if (utf16Path[1] == '\\')

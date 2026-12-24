@@ -94,7 +94,7 @@ private:
 
 inline const Exception& RedisErrorNotification::error() const
 {
-	if (_pError)
+	if (_pError != nullptr)
 		return *_pError;
 	else
 		throw InvalidAccessException("No exception available");

@@ -378,7 +378,7 @@ public:
 		_lowerThreshold(lowerThreshold),
 		_upperThreshold(upperThreshold)
 	{
-		(void) accept(currentValue);
+		static_cast<void>(accept(currentValue));
 	}
 
 	// EventFilter

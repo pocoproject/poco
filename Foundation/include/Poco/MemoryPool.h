@@ -315,7 +315,7 @@ public:
 		/// Releasing of null pointers is silently ignored.
 		/// Destructor is called for the returned pointer.
 	{
-		if (!ptr) return;
+		if (ptr == nullptr) return;
 		reinterpret_cast<P*>(ptr)->~P();
 		ScopedLock l(_mutex);
 		++_available;
@@ -363,9 +363,7 @@ private:
 
 	void clear()
 	{
-		typename BucketVec::iterator it = _buckets.begin();
-		typename BucketVec::iterator end = _buckets.end();
-		for (; it != end; ++it) delete[] *it;
+		for (auto* pBucket: _buckets) delete[] pBucket;
 	}
 
 	using Counter = Poco::AtomicCounter;
@@ -399,7 +397,7 @@ inline int MemoryPool::allocated() const
 inline int MemoryPool::available() const
 {
 	FastMutex::ScopedLock lock(_mutex);
-	return (int) _blocks.size();
+	return static_cast<int>(_blocks.size());
 }
 
 

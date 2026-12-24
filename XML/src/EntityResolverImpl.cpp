@@ -50,7 +50,7 @@ InputSource* EntityResolverImpl::resolveEntity(const XMLString* publicId, const 
 {
 	std::istream* pIstr = resolveSystemId(systemId);
 	InputSource* pInputSource = new InputSource(systemId);
-	if (publicId) pInputSource->setPublicId(*publicId);
+	if (publicId != nullptr) pInputSource->setPublicId(*publicId);
 	pInputSource->setByteStream(*pIstr);
 	return pInputSource;
 }

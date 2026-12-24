@@ -38,7 +38,7 @@ void ListTypeRef::fixup()
 	{
 		// find the element, throw exception if not found
 		const Type* pBaseType = TypesManager::instance().getType(_itemType);
-		if (!pBaseType)
+		if (pBaseType == nullptr)
 			throw NullTypeException("Failed to resolve type reference " + _itemType.name());
 		_baseType.push_back(pBaseType);
 	}

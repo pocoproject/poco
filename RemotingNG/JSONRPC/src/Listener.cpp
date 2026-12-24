@@ -76,13 +76,13 @@ void Listener::setCORSAllowedOrigin(const std::string& origin)
 
 void Listener::start()
 {
-	if (_pHTTPServer) _pHTTPServer->start();
+	if (_pHTTPServer != nullptr) _pHTTPServer->start();
 }
 
 
 void Listener::stop()
 {
-	if (_pHTTPServer) _pHTTPServer->stop();
+	if (_pHTTPServer != nullptr) _pHTTPServer->stop();
 }
 
 

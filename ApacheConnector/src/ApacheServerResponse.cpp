@@ -33,7 +33,7 @@ ApacheServerResponse::~ApacheServerResponse()
 
 void ApacheServerResponse::initApacheOutputStream()
 {
-	poco_assert (!_pStream);
+	poco_assert (_pStream == nullptr);
 
 	_pApacheRequest->setContentType(getContentType());
 
@@ -43,9 +43,9 @@ void ApacheServerResponse::initApacheOutputStream()
 	// Apache selects the transfer encoding and encodes the body.
 	setChunkedTransferEncoding(false);
 
-	for (Poco::Net::NameValueCollection::ConstIterator it = begin(); it != end(); ++it)
+	for (const auto& [name, value]: *this)
 	{
-		_pApacheRequest->addHeader(it->first, it->second);
+		_pApacheRequest->addHeader(name, value);
 	}
 
 	_pStream = new ApacheOutputStream(_pApacheRequest);
@@ -60,7 +60,7 @@ void ApacheServerResponse::sendContinue()
 
 std::ostream& ApacheServerResponse::send()
 {
-	poco_assert (!_pStream);
+	poco_assert (_pStream == nullptr);
 
 	// Apache does not check a large body against a length that the handler has set.
 	if (hasContentLength()) setKeepAlive(false);
@@ -73,7 +73,7 @@ std::ostream& ApacheServerResponse::send()
 
 void ApacheServerResponse::sendFile(const std::string& path, const std::string& mediaType)
 {
-	poco_assert (!_pStream);
+	poco_assert (_pStream == nullptr);
 
 	// If this fails, the handler can still send another response.
 	apr_file_t* pFile = _pApacheRequest->openFile(path);
@@ -87,7 +87,7 @@ void ApacheServerResponse::sendFile(const std::string& path, const std::string& 
 
 void ApacheServerResponse::sendBuffer(const void* pBuffer, std::size_t length)
 {
-	poco_assert (!_pStream);
+	poco_assert (_pStream == nullptr);
 
 	// setContentLength() replaces only the first header, and the handler may have added more.
 	erase(CONTENT_LENGTH);
@@ -102,7 +102,7 @@ void ApacheServerResponse::sendBuffer(const void* pBuffer, std::size_t length)
 
 void ApacheServerResponse::redirect(const std::string& uri, HTTPStatus status)
 {
-	poco_assert (!_pStream);
+	poco_assert (_pStream == nullptr);
 
 	setStatusAndReason(status);
 	set("Location", uri);
@@ -121,7 +121,7 @@ void ApacheServerResponse::sendErrorResponse(int status)
 
 void ApacheServerResponse::abort()
 {
-	poco_assert (_pStream);
+	poco_assert (_pStream != nullptr);
 
 	if (_complete) return;
 
@@ -134,7 +134,7 @@ void ApacheServerResponse::abort()
 
 void ApacheServerResponse::requireAuthentication(const std::string& realm)
 {
-	poco_assert (!_pStream);
+	poco_assert (_pStream == nullptr);
 
 	setStatusAndReason(HTTP_UNAUTHORIZED);
 	std::ostringstream auth;

@@ -121,7 +121,7 @@ Symbol* NameSpace::lookup(const std::string& name, std::set<const NameSpace*>& a
 	if (name.empty())
 		return pSymbol;
 
-	if (alreadyVisited.find(this) != alreadyVisited.end())
+	if (alreadyVisited.contains(this))
 		return pSymbol;
 	
 	std::string head;
@@ -172,9 +172,9 @@ Symbol* NameSpace::lookup(const std::string& name, std::set<const NameSpace*>& a
 			pSymbol = lookupImportedEnumerator(head);
 			for (const auto& ns : _importedNameSpaces)
 			{
-				if (pSymbol) break;
+				if (pSymbol != nullptr) break;
 				auto* pNS = lookup(ns, alreadyVisited);
-				if (pNS && pNS->kind() == Symbol::SYM_NAMESPACE)
+				if (pNS != nullptr && pNS->kind() == Symbol::SYM_NAMESPACE)
 				{
 					pSymbol = static_cast<NameSpace*>(pNS)->lookup(name, alreadyVisited);
 				}

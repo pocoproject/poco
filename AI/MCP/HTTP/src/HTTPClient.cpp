@@ -220,7 +220,7 @@ namespace
 			if (!pSession->socket().poll(Poco::Timespan(0), Poco::Net::Socket::SELECT_READ)) return nullptr;
 			auto pAnswer = std::make_unique<EarlyAnswerSession>(pSession->socket());
 			std::istream& stream = pAnswer->receiveAnswer(request, response);
-			(void) pSession->detachSocket();
+			static_cast<void>(pSession->detachSocket());
 			pSession = std::move(pAnswer);
 			return &stream;
 		}
@@ -500,7 +500,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 		attempt.maxSize = _maxResponseSize;
 		attempt.maxValues = _maxResponseValues;
 	}
-	if (hook) hook(httpRequest);
+	if (hook != nullptr) hook(httpRequest);
 
 	prepareSession(attempt);
 	try
@@ -527,7 +527,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	{
 		dropSession(attempt);
 		// A step whose own timeout comes before the watchdog is late too.
-		(void) left(deadline, attempt.method, attempt.sent);
+		static_cast<void>(left(deadline, attempt.method, attempt.sent));
 		throw;
 	}
 	_sessionUsed = true;

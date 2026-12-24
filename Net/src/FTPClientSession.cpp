@@ -143,7 +143,7 @@ void FTPClientSession::open(const std::string& host,
 	}
 	else
 	{
-		if (!_pControlSocket)
+		if (_pControlSocket == nullptr)
 		{
 			_pControlSocket = new DialogSocket(SocketAddress(_host, _port));
 			_pControlSocket->setReceiveTimeout(_timeout);
@@ -175,7 +175,7 @@ void FTPClientSession::login(const std::string& username, const std::string& pas
 
 	int status = FTP_POSITIVE_COMPLETION * 100;
 	std::string response;
-	if (!_pControlSocket)
+	if (_pControlSocket == nullptr)
 	{
 		_pControlSocket = new DialogSocket(SocketAddress(_host, _port));
 		_pControlSocket->setReceiveTimeout(_timeout);
@@ -224,7 +224,7 @@ void FTPClientSession::close()
 	{
 	}
 	_serverReady = false;
-	if (_pControlSocket)
+	if (_pControlSocket != nullptr)
 	{
 		_pControlSocket->close();
 		delete _pControlSocket;
@@ -617,7 +617,7 @@ void FTPClientSession::parseExtAddress(const std::string& str, SocketAddress& ad
 
 void FTPClientSession::endTransfer()
 {
-	if (_pDataStream)
+	if (_pDataStream != nullptr)
 	{
 		delete _pDataStream;
 		_pDataStream = nullptr;

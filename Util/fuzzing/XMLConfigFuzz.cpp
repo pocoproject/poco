@@ -38,8 +38,8 @@ namespace
 		/// sibling and its id attribute, whose values are bounded separately.
 	{
 		if (!queryOne(cfg, key, maxValueSize)) return false;
-		(void) queryOne(cfg, key + "[1]", maxValueSize);
-		(void) queryOne(cfg, key + "[@id]", maxValueSize);
+		queryOne(cfg, key + "[1]", maxValueSize);
+		queryOne(cfg, key + "[@id]", maxValueSize);
 		return true;
 	}
 

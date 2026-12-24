@@ -310,7 +310,7 @@ public:
 		try { uri = Poco::URI(request.getURI()); } catch (...) { uri = Poco::URI("/"); }
 		const std::string& path = uri.getPath();
 
-		if (path.rfind("/api/", 0) == 0) return new ApiHandler(_store, path);
+		if (path.starts_with("/api/")) return new ApiHandler(_store, path);
 		return new StaticFileHandler(_webroot, path == "/" ? "/index.html" : path);
 	}
 

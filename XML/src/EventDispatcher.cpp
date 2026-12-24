@@ -67,7 +67,7 @@ void EventDispatcher::removeEventListener(const XMLString& type, EventListener* 
 		{
 			it->pListener = nullptr;
 		}
-		if (!_inDispatch && !it->pListener)
+		if (!_inDispatch && it->pListener == nullptr)
 		{
 			EventListenerList::iterator del = it++;
 			_listeners.erase(del);
@@ -83,7 +83,7 @@ void EventDispatcher::dispatchEvent(Event* evt)
 	EventListenerList::iterator it = _listeners.begin();
 	while (it != _listeners.end())
 	{
-		if (it->pListener && it->type == evt->type())
+		if (it->pListener != nullptr && it->type == evt->type())
 		{
 			it->pListener->handleEvent(evt);
 		}
@@ -99,7 +99,7 @@ void EventDispatcher::captureEvent(Event* evt)
 	EventListenerList::iterator it = _listeners.begin();
 	while (it != _listeners.end())
 	{
-		if (it->pListener && it->useCapture && it->type == evt->type())
+		if (it->pListener != nullptr && it->useCapture && it->type == evt->type())
 		{
 			it->pListener->handleEvent(evt);
 		}
@@ -115,7 +115,7 @@ void EventDispatcher::bubbleEvent(Event* evt)
 	EventListenerList::iterator it = _listeners.begin();
 	while (it != _listeners.end())
 	{
-		if (it->pListener && !it->useCapture && it->type == evt->type())
+		if (it->pListener != nullptr && !it->useCapture && it->type == evt->type())
 		{
 			it->pListener->handleEvent(evt);
 		}
@@ -132,7 +132,7 @@ void EventDispatcher::removeDeadListeners()
 		EventListenerList::iterator it = _listeners.begin();
 		while (it != _listeners.end())
 		{
-			if (!it->pListener)
+			if (it->pListener == nullptr)
 			{
 				EventListenerList::iterator del = it++;
 				_listeners.erase(del);

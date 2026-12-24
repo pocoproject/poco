@@ -73,9 +73,9 @@ void PatternFormatter::format(const Message& msg, std::string& text)
 		{
 		case 's': text.append(msg.getSource()); break;
 		case 't': text.append(msg.getText()); break;
-		case 'l': NumberFormatter::append(text, (int) msg.getPriority()); break;
-		case 'p': text.append(getPriorityName((int) msg.getPriority())); break;
-		case 'q': text += getPriorityName((int) msg.getPriority()).at(0); break;
+		case 'l': NumberFormatter::append(text, static_cast<int>(msg.getPriority())); break;
+		case 'p': text.append(getPriorityName(static_cast<int>(msg.getPriority()))); break;
+		case 'q': text += getPriorityName(static_cast<int>(msg.getPriority())).at(0); break;
 		case 'P': NumberFormatter::append(text, msg.getPid()); break;
 		case 'T': text.append(msg.getThread()); break;
 		case 'I': NumberFormatter::append(text, msg.getTid()); break;
@@ -85,7 +85,7 @@ void PatternFormatter::format(const Message& msg, std::string& text)
 				_cachedNodeName = Environment::nodeName();
 			text.append(_cachedNodeName);
 			break;
-		case 'U': text.append(msg.getSourceFile() ? msg.getSourceFile() : ""); break;
+		case 'U': text.append(msg.getSourceFile() != nullptr ? msg.getSourceFile() : ""); break;
 		case 'O': text.append(extractBasename(msg.getSourceFile())); break;
 		case 'u': NumberFormatter::append(text, msg.getSourceLine()); break;
 		case 'w': text.append(weekdayName(dateTime), 0, 3); break;
@@ -269,7 +269,7 @@ const std::string& PatternFormatter::getPriorityName(int prio)
 
 const char* PatternFormatter::extractBasename(const char* path)
 {
-	if (!path || !*path) return "";
+	if (path == nullptr || !*path) return "";
 
 	const char sep = Path::separator();
 	const char* basename = path;

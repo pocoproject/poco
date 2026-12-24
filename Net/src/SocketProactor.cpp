@@ -92,10 +92,9 @@ public:
 	{
 		int cnt = 0;
 		ScopedLock lock(_mutex);
-		WorkList::iterator it = _funcList.begin();
-		for (; it != _funcList.end(); ++it)
+		for (const auto& [work, expiration]: _funcList)
 		{
-			if (!isPermanent(it->second)) ++cnt;
+			if (!isPermanent(expiration)) ++cnt;
 		}
 		return cnt;
 	}
@@ -111,10 +110,9 @@ public:
 	{
 		int cnt = 0;
 		ScopedLock lock(_mutex);
-		WorkList::iterator it = _funcList.begin();
-		for (; it != _funcList.end(); ++it)
+		for (const auto& [work, expiration]: _funcList)
 		{
-			if (isPermanent(it->second))
+			if (isPermanent(expiration))
 				++cnt;
 		}
 		return cnt;
@@ -149,18 +147,18 @@ public:
 					bool isExpired = !alwaysRun && (Timestamp() >= it->second);
 					if (isExpired)
 					{
-						pCH.reset(new Work(std::move(it->first)));
+						pCH = std::make_unique<Work>(std::move(it->first));
 						it = _funcList.erase(it);
 					}
 					else if (alwaysRun)
 					{
-						pCH.reset(new Work(it->first));
+						pCH = std::make_unique<Work>(it->first);
 						++it;
 					}
 					else ++it;
 					prevSize = _funcList.size();
 
-					if (pCH)
+					if (pCH != nullptr)
 					{
 						(*pCH)();
 						pCH.reset();
@@ -240,7 +238,7 @@ SocketProactor::SocketProactor(bool worker):
 	_maxTimeout(DEFAULT_MAX_TIMEOUT_MS),
 	_requestedTimeout(DEFAULT_MAX_TIMEOUT_MS*Poco::Timespan::MILLISECONDS),
 	_ioCompletion(_maxTimeout),
-	_pWorker(worker ? new Worker : nullptr)
+	_pWorker(worker ? std::make_unique<Worker>() : nullptr)
 {
 }
 
@@ -251,7 +249,7 @@ SocketProactor::SocketProactor(const Poco::Timespan& timeout, bool worker):
 	_maxTimeout(wholeMilliseconds(timeout)),
 	_requestedTimeout(timeout),
 	_ioCompletion(_maxTimeout),
-	_pWorker(worker ? new Worker : nullptr)
+	_pWorker(worker ? std::make_unique<Worker>() : nullptr)
 {
 }
 
@@ -287,35 +285,33 @@ int SocketProactor::poll(int* pHandled)
 	PollSet::SocketModeMap sm = _pollSet.poll(_timeout.load());
 	if (sm.size() > 0)
 	{
-		auto it = sm.begin();
-		auto end = sm.end();
-		for (; it != end; ++it)
+		for (const auto& [socket, mode]: sm)
 		{
-			if (it->second & PollSet::POLL_ERROR)
+			if (mode & PollSet::POLL_ERROR)
 			{
-				Socket sock = it->first;
+				Socket sock = socket;
 				handled += error(sock);
 			}
-			if (it->second & PollSet::POLL_READ)
+			if (mode & PollSet::POLL_READ)
 			{
-				Socket sock = it->first;
+				Socket sock = socket;
 				handled += receive(sock);
 			}
-			if (it->second & PollSet::POLL_WRITE)
+			if (mode & PollSet::POLL_WRITE)
 			{
-				Socket sock = it->first;
+				Socket sock = socket;
 				handled += send(sock);
 			}
 		}
 	}
 
-	if (_pWorker)
+	if (_pWorker != nullptr)
 	{
 		if (hasSocketHandlers() && handled) worked = doWork();
 		else worked = doWork(false, true);
 	}
 
-	if (pHandled) *pHandled = handled;
+	if (pHandled != nullptr) *pHandled = handled;
 	return worked;
 }
 
@@ -324,7 +320,7 @@ void SocketProactor::addReceiveFrom(Socket sock, Buffer& buf, Poco::Net::SocketA
 {
 	if (!sock.isDatagram())
 		throw Poco::InvalidArgumentException("SocketProactor::addSend(): UDP socket required");
-	std::unique_ptr<Handler> pHandler(new Handler);
+	auto pHandler = std::make_unique<Handler>();
 	pHandler->_pAddr = std::addressof(addr);
 	pHandler->_pBuf = std::addressof(buf);
 	pHandler->_onCompletion = std::move(onCompletion);
@@ -381,7 +377,7 @@ void SocketProactor::addReceive(Socket sock, Buffer& buf, Callback&& onCompletio
 {
 	if (!sock.isStream())
 		throw Poco::InvalidArgumentException("SocketProactor::addSend(): TCP socket required");
-	std::unique_ptr<Handler> pHandler(new Handler);
+	auto pHandler = std::make_unique<Handler>();
 	pHandler->_pAddr = nullptr;
 	pHandler->_pBuf = std::addressof(buf);
 	pHandler->_onCompletion = std::move(onCompletion);
@@ -444,7 +440,7 @@ void SocketProactor::addSend(Socket sock, Buffer* pMessage, SocketAddress* pAddr
 		}
 		throw;
 	}
-	std::unique_ptr<Handler> pHandler(new Handler);
+	auto pHandler = std::make_unique<Handler>();
 	pHandler->_pAddr = pAddr;
 	pHandler->_pBuf = pMessage;
 	pHandler->_onCompletion = std::move(onCompletion);
@@ -500,7 +496,7 @@ int SocketProactor::send(Socket& sock)
 void SocketProactor::sendTo(SocketImpl& sock, IOHandlerIt& it)
 {
 	Buffer* pBuf = (*it)->_pBuf;
-	if (pBuf && pBuf->size())
+	if (pBuf != nullptr && pBuf->size())
 	{
 		SocketAddress *pAddr = (*it)->_pAddr;
 		int n = 0, err = 0;
@@ -516,7 +512,7 @@ void SocketProactor::sendTo(SocketImpl& sock, IOHandlerIt& it)
 	}
 	else
 	{
-		if (!pBuf)
+		if (pBuf == nullptr)
 			throw Poco::NullPointerException("SocketProactor::sendTo(): null buffer");
 		else if (pBuf->empty())
 			throw Poco::InvalidArgumentException("SocketProactor::sendTo(): empty buffer");
@@ -529,7 +525,7 @@ void SocketProactor::sendTo(SocketImpl& sock, IOHandlerIt& it)
 void SocketProactor::send(SocketImpl& sock, IOHandlerIt& it)
 {
 	Buffer* pBuf = (*it)->_pBuf;
-	if (pBuf && pBuf->size())
+	if (pBuf != nullptr && pBuf->size())
 	{
 		int n = 0, err = 0;
 		try
@@ -553,7 +549,7 @@ void SocketProactor::send(SocketImpl& sock, IOHandlerIt& it)
 	}
 	else
 	{
-		if (!pBuf)
+		if (pBuf == nullptr)
 			throw Poco::NullPointerException("SocketProactor::sendTo(): null buffer");
 		else if (pBuf->empty())
 			throw Poco::InvalidArgumentException("SocketProactor::sendTo(): empty buffer");
@@ -724,7 +720,7 @@ void SocketProactor::stop()
 
 void SocketProactor::wakeUp()
 {
-	if (_pThread) _pThread->wakeUp();
+	if (_pThread != nullptr) _pThread->wakeUp();
 }
 
 
@@ -818,12 +814,12 @@ void SocketProactor::deleteHandler(IOHandlerList& handlers, IOHandlerList::itera
 {
 	if ((*it)->_owner)
 	{
-		if ((*it)->_pBuf)
+		if ((*it)->_pBuf != nullptr)
 		{
 			delete (*it)->_pBuf;
 			(*it)->_pBuf = nullptr;
 		}
-		if ((*it)->_pAddr)
+		if ((*it)->_pAddr != nullptr)
 		{
 			delete (*it)->_pAddr;
 			(*it)->_pAddr = nullptr;

@@ -1404,7 +1404,7 @@ void HTTPReactorServerTest::testBodyWithContentLength()
 	HTTPClientSession cs("127.0.0.1", port);
 	std::string body("Hello World");
 	HTTPRequest request("POST", "/", HTTPMessage::HTTP_1_1);
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	request.setContentType("text/plain");
 	cs.sendRequest(request) << body;
 	HTTPResponse response;
@@ -1460,7 +1460,7 @@ void HTTPReactorServerTest::testBodyReadTwice()
 	HTTPClientSession cs("127.0.0.1", port);
 	std::string body("Testing body twice");
 	HTTPRequest request("POST", "/", HTTPMessage::HTTP_1_1);
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	request.setContentType("text/plain");
 	cs.sendRequest(request) << body;
 	HTTPResponse response;
@@ -1497,7 +1497,7 @@ void HTTPReactorServerTest::testMultipleRequests()
 		HTTPClientSession cs("127.0.0.1", port);
 		std::string body("Request " + std::to_string(i + 1));
 		HTTPRequest request("POST", "/", HTTPMessage::HTTP_1_1);
-		request.setContentLength((int) body.length());
+		request.setContentLength(static_cast<int>(body.length()));
 		cs.sendRequest(request) << body;
 		HTTPResponse response;
 		std::string rbody;
@@ -1528,7 +1528,7 @@ void HTTPReactorServerTest::testKeepAliveRequests()
 	{
 		std::string body("KA " + std::to_string(i + 1));
 		HTTPRequest request("POST", "/", HTTPMessage::HTTP_1_1);
-		request.setContentLength((int) body.length());
+		request.setContentLength(static_cast<int>(body.length()));
 		cs.sendRequest(request) << body;
 		HTTPResponse response;
 		std::string rbody;
@@ -1540,7 +1540,7 @@ void HTTPReactorServerTest::testKeepAliveRequests()
 	cs.setKeepAlive(false);
 	std::string body("Final");
 	HTTPRequest request("POST", "/", HTTPMessage::HTTP_1_1);
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	cs.sendRequest(request) << body;
 	HTTPResponse response;
 	std::string rbody;
@@ -1566,7 +1566,7 @@ void HTTPReactorServerTest::testStickyBufferWithBody()
 	HTTPClientSession cs("127.0.0.1", port);
 	std::string body(5000, 'x');
 	HTTPRequest request("POST", "/", HTTPMessage::HTTP_1_1);
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	cs.sendRequest(request) << body;
 	HTTPResponse response;
 	std::string rbody;
@@ -1616,7 +1616,7 @@ void HTTPReactorServerTest::testLargeBody()
 	HTTPClientSession cs("127.0.0.1", port);
 	std::string body(50000, 'A');
 	HTTPRequest request("POST", "/", HTTPMessage::HTTP_1_1);
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	cs.sendRequest(request) << body;
 	HTTPResponse response;
 	std::string rbody;
@@ -1669,7 +1669,7 @@ void HTTPReactorServerTest::testMixedRequests()
 
 	std::string body1("First");
 	HTTPRequest request1("POST", "/", HTTPMessage::HTTP_1_1);
-	request1.setContentLength((int) body1.length());
+	request1.setContentLength(static_cast<int>(body1.length()));
 	cs.sendRequest(request1) << body1;
 	HTTPResponse response1;
 	std::string rbody1;
@@ -1758,7 +1758,7 @@ void HTTPReactorServerTest::testConcurrentRequests()
 		HTTPClientSession cs("127.0.0.1", port);
 		std::string body("Req " + std::to_string(i));
 		HTTPRequest request("POST", "/", HTTPMessage::HTTP_1_1);
-		request.setContentLength((int) body.length());
+		request.setContentLength(static_cast<int>(body.length()));
 		cs.sendRequest(request) << body;
 		HTTPResponse response;
 		std::string rbody;
@@ -1784,7 +1784,7 @@ void HTTPReactorServerTest::testUseSelfReactor()
 	HTTPClientSession cs("127.0.0.1", port);
 	std::string body("Test SelfReactor");
 	HTTPRequest request("POST", "/", HTTPMessage::HTTP_1_1);
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	cs.sendRequest(request) << body;
 	HTTPResponse response;
 	std::string rbody;
@@ -1874,7 +1874,7 @@ void HTTPReactorServerTest::testClientAbortKeepsServerAlive()
 	cs.setTimeout(Poco::Timespan(10, 0));   // fail fast if a regression wedges the server
 	std::string body("still alive");
 	HTTPRequest request("POST", "/", HTTPMessage::HTTP_1_1);
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	cs.sendRequest(request) << body;
 	HTTPResponse response;
 	std::string rbody;
@@ -1920,7 +1920,7 @@ void HTTPReactorServerTest::testHandlerExceptionKeepsServerAlive()
 	cs.setTimeout(Poco::Timespan(10, 0));
 	std::string body("still serving");
 	HTTPRequest request("POST", "/", HTTPMessage::HTTP_1_1);
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	cs.sendRequest(request) << body;
 	HTTPResponse response;
 	std::string rbody;
@@ -2833,7 +2833,7 @@ void HTTPReactorServerTest::defaultSendTimeoutFreesReactor(int handlerThreads)
 	std::string answer;
 	if (!exchangeWithin(srv.port(), "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", Poco::Timespan(15, 0), answer))
 		fail("second client not answered while a send to the first one waits");
-	assertTrue (answer.find("HTTP/1.1 200") == 0);
+	assertTrue (answer.starts_with("HTTP/1.1 200"));
 
 	bool closed = false;
 	try

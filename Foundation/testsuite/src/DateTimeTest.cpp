@@ -23,6 +23,7 @@
 #include <climits>
 #include <concepts>
 #include <ctime>
+#include <iterator>
 #include <limits>
 
 
@@ -108,21 +109,20 @@ void DateTimeTest::testTimestampTimeOfDay()
 		{ __LINE__,  9999,    12,  31,   23,     59,     59, 999, 999 },
 	};
 
-	constexpr int num_data = sizeof data / sizeof *data;
-	for (int di = 0; di < num_data; ++di)
+	for (const auto& row: data)
 	{
-		const int line = data[di].d_lineNum;
-		const DateTime orig(data[di].d_year, data[di].d_month, data[di].d_day, data[di].d_hour,
-			data[di].d_minute, data[di].d_second, data[di].d_millisecond, data[di].d_microsecond);
+		const int line = row.d_lineNum;
+		const DateTime orig(row.d_year, row.d_month, row.d_day, row.d_hour,
+			row.d_minute, row.d_second, row.d_millisecond, row.d_microsecond);
 		const DateTime fromTimestamp(orig.timestamp());
-		loop_1_assert (line, fromTimestamp.year() == data[di].d_year);
-		loop_1_assert (line, fromTimestamp.month() == data[di].d_month);
-		loop_1_assert (line, fromTimestamp.day() == data[di].d_day);
-		loop_1_assert (line, fromTimestamp.hour() == data[di].d_hour);
-		loop_1_assert (line, fromTimestamp.minute() == data[di].d_minute);
-		loop_1_assert (line, fromTimestamp.second() == data[di].d_second);
-		loop_1_assert (line, fromTimestamp.millisecond() == data[di].d_millisecond);
-		loop_1_assert (line, fromTimestamp.microsecond() == data[di].d_microsecond);
+		loop_1_assert (line, fromTimestamp.year() == row.d_year);
+		loop_1_assert (line, fromTimestamp.month() == row.d_month);
+		loop_1_assert (line, fromTimestamp.day() == row.d_day);
+		loop_1_assert (line, fromTimestamp.hour() == row.d_hour);
+		loop_1_assert (line, fromTimestamp.minute() == row.d_minute);
+		loop_1_assert (line, fromTimestamp.second() == row.d_second);
+		loop_1_assert (line, fromTimestamp.millisecond() == row.d_millisecond);
+		loop_1_assert (line, fromTimestamp.microsecond() == row.d_microsecond);
 	}
 }
 
@@ -424,7 +424,7 @@ void DateTimeTest::testRelational()
 		{ 2004,  9,  4 },
 	};
 
-	const int num_values = sizeof values / sizeof *values;
+	const int num_values = static_cast<int>(std::size(values));
 	for (int i = 0; i < num_values; ++i)
 	{
 		DateTime v;
@@ -492,17 +492,16 @@ void DateTimeTest::testArithmetics()
 		{ __LINE__,    2002,     2,    28,  -1096,   1999,     2,    28 },
 	};
 
-	const int num_data = sizeof data / sizeof *data;
-	for (int di = 0; di < num_data; ++di)
+	for (const auto& row: data)
 	{
-		const Poco::LineNumber line	 = data[di].lineNum;
-		const int num_days = data[di].numDays;
-		DateTime x = DateTime(data[di].year1, data[di].month1, data[di].day1);
+		const Poco::LineNumber line	 = row.lineNum;
+		const int num_days = row.numDays;
+		DateTime x = DateTime(row.year1, row.month1, row.day1);
 		const DateTime& X = x;
 		x += Timespan(num_days, 0, 0, 0, 0);
-		loop_1_assert (line, data[di].year2 == X.year());
-		loop_1_assert (line, data[di].month2 == X.month());
-		loop_1_assert (line, data[di].day2 == X.day());
+		loop_1_assert (line, row.year2 == X.year());
+		loop_1_assert (line, row.month2 == X.month());
+		loop_1_assert (line, row.day2 == X.day());
 	}
 
 	DateTime edgeTime(2014, 9, 16, 0, 0, 0, 0, 10);
@@ -567,82 +566,78 @@ void DateTimeTest::testIncrementDecrement()
 		{ __LINE__,    2400,     2,    28,    2400,     2,    29 },
 	};
 
-	const int num_data = sizeof data / sizeof *data;
-	int di;
-
-	for (di = 0; di < num_data; ++di)
+	for (const auto& row: data)
 	{
-		const Poco::LineNumber line = data[di].lineNum;
-		DateTime x = DateTime(data[di].year1, data[di].month1,
-							  data[di].day1);
+		const Poco::LineNumber line = row.lineNum;
+		DateTime x = DateTime(row.year1, row.month1, row.day1);
 		// Would do pre-increment of x here.
 		const DateTime& X = x;
 		x = x + Timespan(1,0,0,0,0);
 		DateTime y = x; const DateTime& Y = y;
 
-		loop_1_assert (line, data[di].year2  == X.year());
-		loop_1_assert (line, data[di].month2 == X.month());
-		loop_1_assert (line, data[di].day2   == X.day());
+		loop_1_assert (line, row.year2  == X.year());
+		loop_1_assert (line, row.month2 == X.month());
+		loop_1_assert (line, row.day2   == X.day());
 
-		loop_1_assert (line, data[di].year2  == Y.year());
-		loop_1_assert (line, data[di].month2 == Y.month());
-		loop_1_assert (line, data[di].day2   == Y.day());
+		loop_1_assert (line, row.year2  == Y.year());
+		loop_1_assert (line, row.month2 == Y.month());
+		loop_1_assert (line, row.day2   == Y.day());
 	}
 
-	for (di = 0; di < num_data; ++di)
+	for (const auto& row: data)
 	{
-		const Poco::LineNumber line = data[di].lineNum;
-		DateTime x = DateTime(data[di].year1, data[di].month1, data[di].day1);
-		DateTime x1 = DateTime(data[di].year1, data[di].month1, data[di].day1);
-		DateTime x2 = DateTime(data[di].year2, data[di].month2, data[di].day2);
+		const Poco::LineNumber line = row.lineNum;
+		DateTime x = DateTime(row.year1, row.month1, row.day1);
+		DateTime x1 = DateTime(row.year1, row.month1, row.day1);
+		DateTime x2 = DateTime(row.year2, row.month2, row.day2);
 		DateTime y = x; const DateTime& Y = y;
 
 		// Would do post increment of x here.
 		const DateTime& X = x;
 		x = x + Timespan(1,0,0,0,0);
 
-		loop_1_assert (line, data[di].year2  == X.year());
-		loop_1_assert (line, data[di].month2 == X.month());
-		loop_1_assert (line, data[di].day2   == X.day());
-		loop_1_assert (line, data[di].year1  == Y.year());
-		loop_1_assert (line, data[di].month1 == Y.month());
-		loop_1_assert (line, data[di].day1   == Y.day());
+		loop_1_assert (line, row.year2  == X.year());
+		loop_1_assert (line, row.month2 == X.month());
+		loop_1_assert (line, row.day2   == X.day());
+		loop_1_assert (line, row.year1  == Y.year());
+		loop_1_assert (line, row.month1 == Y.month());
+		loop_1_assert (line, row.day1   == Y.day());
 	}
 
-	for (di = 0; di < num_data; ++di)
+	for (const auto& row: data)
 	{
-		const Poco::LineNumber line = data[di].lineNum;
-		DateTime x = DateTime(data[di].year2, data[di].month2, data[di].day2);
+		const Poco::LineNumber line = row.lineNum;
+		DateTime x = DateTime(row.year2, row.month2, row.day2);
 		const DateTime& X = x;
 		x = x - Timespan(1,0,0,0,0);
 		DateTime y = x; DateTime Y = y;
 
-		loop_1_assert (line, data[di].year1  == X.year());
-		loop_1_assert (line, data[di].month1 == X.month());
-		loop_1_assert (line, data[di].day1   == X.day());
+		loop_1_assert (line, row.year1  == X.year());
+		loop_1_assert (line, row.month1 == X.month());
+		loop_1_assert (line, row.day1   == X.day());
 
-		loop_1_assert (line, data[di].year1  == Y.year());
-		loop_1_assert (line, data[di].month1 == Y.month());
-		loop_1_assert (line, data[di].day1   == Y.day());
+		loop_1_assert (line, row.year1  == Y.year());
+		loop_1_assert (line, row.month1 == Y.month());
+		loop_1_assert (line, row.day1   == Y.day());
 	}
 
-	for (di = 0; di < num_data; ++di)
+	for (const auto& row: data)
 	{
-		const Poco::LineNumber line = data[di].lineNum;
-		DateTime x1 = DateTime(data[di].year1, data[di].month1, data[di].day1);
-		DateTime x = DateTime(data[di].year2, data[di].month2, data[di].day2);
+		const Poco::LineNumber line = row.lineNum;
+		DateTime x1 = DateTime(row.year1, row.month1, row.day1);
+		DateTime x = DateTime(row.year2, row.month2, row.day2);
 		DateTime y = x; DateTime Y = y;
 		const DateTime& X = x;
 		// would post-decrement x here.
 		x = x - Timespan(1,0,0,0,0);
 
-		loop_1_assert (line, data[di].year1  == X.year());
-		loop_1_assert (line, data[di].month1 == X.month());
-		loop_1_assert (line, data[di].day1   == X.day());
+		loop_1_assert (line, row.year1  == X.year());
+		loop_1_assert (line, row.month1 == X.month());
+		loop_1_assert (line, row.day1   == X.day());
 
-		loop_1_assert (line, data[di].year2  == Y.year());
-		loop_1_assert (line, data[di].month2 == Y.month());
-		loop_1_assert (line, data[di].day2   == Y.day());
+		loop_1_assert (line, row.year2  == Y.year());
+		loop_1_assert (line, row.month2 == Y.month());
+		loop_1_assert (line, row.day2   == Y.day());
 	}
 }
 
@@ -704,15 +699,14 @@ void DateTimeTest::testSetYearDay()
 		{ __LINE__,       1996,     366,         12,        31 }
 	};
 
-	const int num_data = sizeof data / sizeof *data;
-	for (int di = 0; di < num_data; ++di)
+	for (const auto& row: data)
 	{
-		const int line = data[di].d_lineNum;
-		const int year = data[di].d_year;
-		const unsigned int day = data[di].d_day;
+		const int line = row.d_lineNum;
+		const int year = row.d_year;
+		const unsigned int day = row.d_day;
 
-		const int exp_month = data[di].d_expMonth;
-		const unsigned int exp_day   = data[di].d_expDay;
+		const int exp_month = row.d_expMonth;
+		const unsigned int exp_day   = row.d_expDay;
 		const DateTime r(year, exp_month, exp_day);
 
 		// DateTime cannot be set from (year, day-of-year) directly;
@@ -750,13 +744,12 @@ void DateTimeTest::testSetYearDay()
 		{ __LINE__,       1996,     367,          0 },
 	};
 
-	const int num_data2 = sizeof data2 / sizeof *data2;
-	for (int di = 0; di < num_data2; ++di)
+	for (const auto& row: data2)
 	{
-		const int line = data2[di].d_lineNum;
-		const int year = data2[di].d_year;
-		const int day  = data2[di].d_day;
-		const int exp  = data2[di].d_exp;
+		const int line = row.d_lineNum;
+		const int year = row.d_year;
+		const int day  = row.d_day;
+		const int exp  = row.d_exp;
 
 		// A (year, day-of-year) pair is representable iff the year is within
 		// the supported range and the day fits the year's length.
@@ -814,14 +807,13 @@ void DateTimeTest::testIsValid()
 		{ __LINE__, 2100,     2,    29,      false },
 	};
 
-	const int num_data = sizeof data / sizeof *data;
-	for (int di = 0; di < num_data; ++di)
+	for (const auto& row: data)
 	{
-		const int  line  = data[di].d_lineNum;
-		const int  year  = data[di].d_year;
-		const int  month = data[di].d_month;
-		const int  day   = data[di].d_day;
-		const bool exp   = data[di].d_exp;
+		const int  line  = row.d_lineNum;
+		const int  year  = row.d_year;
+		const int  month = row.d_month;
+		const int  day   = row.d_day;
+		const bool exp   = row.d_exp;
 
 		bool isValid = DateTime::isValid(year, month, day);
 		loop_1_assert (line, exp == isValid);
@@ -883,13 +875,12 @@ void DateTimeTest::testDayOfWeek()
 		{ __LINE__,  2000,   1,       4,   DateTime::TUESDAY   },
 	};
 
-	const int num_data = sizeof data / sizeof *data;
-	for (int di = 0; di < num_data ; ++di)
+	for (const auto& row: data)
 	{
-		const Poco::LineNumber line = data[di].d_lineNum;
-		DateTime x = DateTime(data[di].d_year, data[di].d_month, data[di].d_day);
+		const Poco::LineNumber line = row.d_lineNum;
+		DateTime x = DateTime(row.d_year, row.d_month, row.d_day);
 		const DateTime& X = x;
-		loop_1_assert (line, data[di].d_expDay == X.dayOfWeek());
+		loop_1_assert (line, row.d_expDay == X.dayOfWeek());
 	}
 
 	// -4713-01-01 is a Wednesday, the first Monday of the year is January 6
@@ -1077,14 +1068,13 @@ void DateTimeTest::testInvalid()
 		{ __LINE__,         2024,          1,          1,     0,      0,      0,     0, 65536 },
 	};
 
-	const int num_data = sizeof data / sizeof *data;
-	for (int di = 0; di < num_data; ++di)
+	for (const auto& row: data)
 	{
-		const int line = data[di].d_lineNum;
+		const int line = row.d_lineNum;
 		try
 		{
-			DateTime dt(data[di].d_year, data[di].d_month, data[di].d_day, data[di].d_hour,
-				data[di].d_minute, data[di].d_second, data[di].d_millisecond, data[di].d_microsecond);
+			DateTime dt(row.d_year, row.d_month, row.d_day, row.d_hour,
+				row.d_minute, row.d_second, row.d_millisecond, row.d_microsecond);
 			fail("Invalid date time, must throw", line, __FILE__);
 		}
 		catch(const Poco::InvalidArgumentException&) { }
@@ -1266,15 +1256,14 @@ void DateTimeTest::testInvalidAssign()
 
 	const DateTime orig(2024, 5, 17, 10, 20, 30, 400, 500);
 
-	const int num_data = sizeof data / sizeof *data;
-	for (int di = 0; di < num_data; ++di)
+	for (const auto& row: data)
 	{
-		const int line = data[di].d_lineNum;
+		const int line = row.d_lineNum;
 		DateTime dt(orig);
 		try
 		{
-			dt.assign(data[di].d_year, data[di].d_month, data[di].d_day, data[di].d_hour,
-				data[di].d_minute, data[di].d_second, data[di].d_millisecond, data[di].d_microsecond);
+			dt.assign(row.d_year, row.d_month, row.d_day, row.d_hour,
+				row.d_minute, row.d_second, row.d_millisecond, row.d_microsecond);
 			fail("Invalid date time, must throw", line, __FILE__);
 		}
 		catch(const Poco::InvalidArgumentException&) { }

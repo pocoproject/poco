@@ -310,7 +310,7 @@ void DialogSocketTest::testMovedFromThrows()
 	char buffer[1] = {};
 	try
 	{
-		(void) a.get(); // NOLINT(bugprone-use-after-move)
+		static_cast<void>(a.get()); // NOLINT(bugprone-use-after-move)
 		fail("get() - must throw");
 	}
 	catch (InvalidSocketException&)
@@ -319,7 +319,7 @@ void DialogSocketTest::testMovedFromThrows()
 
 	try
 	{
-		(void) a.peek();
+		static_cast<void>(a.peek());
 		fail("peek() - must throw");
 	}
 	catch (InvalidSocketException&)
@@ -445,7 +445,7 @@ void DialogSocketTest::testBaseMovedOut()
 	char buffer[1] = {};
 	try
 	{
-		(void) a.get(); // NOLINT(bugprone-use-after-move)
+		static_cast<void>(a.get()); // NOLINT(bugprone-use-after-move)
 		fail("get() - must throw");
 	}
 	catch (InvalidSocketException&)
@@ -454,7 +454,7 @@ void DialogSocketTest::testBaseMovedOut()
 
 	try
 	{
-		(void) a.peek();
+		static_cast<void>(a.peek());
 		fail("peek() - must throw");
 	}
 	catch (InvalidSocketException&)

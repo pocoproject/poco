@@ -227,13 +227,13 @@ inline Timestamp& Timestamp::operator -= (Timestamp::TimeDiff d)
 
 inline std::time_t Timestamp::epochTime() const
 {
-	return std::time_t(_ts/resolution());
+	return static_cast<std::time_t>(_ts/resolution());
 }
 
 
 inline Timestamp::UtcTimeVal Timestamp::utcTime() const
 {
-	return _ts*10 + (TimeDiff(0x01b21dd2) << 32) + 0x13814000;
+	return _ts*10 + (static_cast<TimeDiff>(0x01b21dd2) << 32) + 0x13814000;
 }
 
 

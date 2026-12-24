@@ -57,7 +57,7 @@ public:
 
 	struct CallbackData: public RefCountedObject
 	{
-		CallbackData(): callback(0), pData(0)
+		CallbackData(): callback(nullptr), pData(nullptr)
 		{
 		}
 
@@ -84,7 +84,7 @@ public:
 	void setStackSizeImpl(int size);
 	[[nodiscard]] int getStackSizeImpl() const;
 	void startImpl(Runnable& target);
-	void startImpl(Callable target, void* pData = 0);
+	void startImpl(Callable target, void* pData = nullptr);
 
 	void joinImpl();
 	bool joinImpl(long milliseconds);
@@ -105,8 +105,8 @@ protected:
 	struct ThreadData: public RefCountedObject
 	{
 		ThreadData():
-			pRunnableTarget(0),
-			pCallbackTarget(0),
+			pRunnableTarget(nullptr),
+			pCallbackTarget(nullptr),
 			task(0),
 			prio(PRIO_NORMAL_IMPL),
 			osPrio(127),
@@ -148,8 +148,8 @@ inline int ThreadImpl::getOSPriorityImpl() const
 
 inline bool ThreadImpl::isRunningImpl() const
 {
-	return _pData->pRunnableTarget != 0 ||
-		(_pData->pCallbackTarget.get() != 0 && _pData->pCallbackTarget->callback != 0);
+	return _pData->pRunnableTarget != nullptr ||
+		(_pData->pCallbackTarget.get() != nullptr && _pData->pCallbackTarget->callback != nullptr);
 }
 
 

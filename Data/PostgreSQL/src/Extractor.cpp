@@ -157,7 +157,7 @@ bool Extractor::extract(std::size_t pos, long& val)
 	{
 		return false;
 	}
-	val = (long)tempVal;
+	val = static_cast<long>(tempVal);
 
 	return true;
 }
@@ -172,7 +172,7 @@ bool Extractor::extract(std::size_t pos, unsigned long& val)
 	{
 		return false;
 	}
-	val = (unsigned long)tempVal;
+	val = static_cast<unsigned long>(tempVal);
 
 	return true;
 }

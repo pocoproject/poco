@@ -123,7 +123,7 @@ inline Collector::Collector(const std::string& name):
 inline Collector::Collector(const std::string& name, Registry* pRegistry):
 	_name(validateName(name))
 {
-	if (pRegistry) pRegistry->registerCollector(this);
+	if (pRegistry != nullptr) pRegistry->registerCollector(this);
 }
 
 

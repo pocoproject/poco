@@ -267,19 +267,19 @@ public:
 
 	void onSlowHandler(const void* /*pSender*/, const AsyncNotificationCenter::HandlerEvent& event)
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		_events.push_back(event);
 	}
 
 	[[nodiscard]] std::size_t count() const
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		return _events.size();
 	}
 
 	[[nodiscard]] AsyncNotificationCenter::HandlerEvent lastEvent() const
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		poco_assert (!_events.empty());
 		return _events.back();
 	}
@@ -385,7 +385,7 @@ public:
 	bool equals(const Poco::AbstractObserver& abstractObserver) const override
 	{
 		const SyncNObserver* pObs = dynamic_cast<const SyncNObserver*>(&abstractObserver);
-		return pObs && pObs->_pObject == _pObject && pObs->_callback == _callback;
+		return pObs != nullptr && pObs->_pObject == _pObject && pObs->_callback == _callback;
 	}
 
 	bool accepts(const Poco::Notification::Ptr& pNf) const override
@@ -438,8 +438,8 @@ void AsyncNotificationCenterTest::testAsyncObserver()
 
 	Poco::Mutex::ScopedLock l(_mutex);
 	assertEqual(2u, _set.size());
-	assertTrue(_set.find("handleAsync1") != _set.end());
-	assertTrue(_set.find("handleAsync2") != _set.end());
+	assertTrue(_set.contains("handleAsync1"));
+	assertTrue(_set.contains("handleAsync2"));
 }
 
 
@@ -461,8 +461,8 @@ void AsyncNotificationCenterTest::testAsyncNotificationCenter()
 
 	Poco::Mutex::ScopedLock l(_mutex);
 	assertEqual(2u, _set.size());
-	assertTrue(_set.find("handleAsync1") != _set.end());
-	assertTrue(_set.find("handleAsync2") != _set.end());
+	assertTrue(_set.contains("handleAsync1"));
+	assertTrue(_set.contains("handleAsync2"));
 }
 
 
@@ -474,7 +474,7 @@ void AsyncNotificationCenterTest::testAsyncNotificationCenterModes()
 		nc.addNObserver(*this, &AsyncNotificationCenterTest::handleAuto);
 		nc.postNotification(new Notification);
 		assertTrue(waitForCondition([&]{ return _handleAuto1Done.load(); }, 5000));
-		assertTrue(_set.find("handleAuto") != _set.end());
+		assertTrue(_set.contains("handleAuto"));
 		nc.removeNObserver(*this, &AsyncNotificationCenterTest::handleAuto);
 	}
 
@@ -487,7 +487,7 @@ void AsyncNotificationCenterTest::testAsyncNotificationCenterModes()
 		nc.addNObserver(*this, &AsyncNotificationCenterTest::handleAuto);
 		nc.postNotification(new Notification);
 		assertTrue(waitForCondition([&]{ return _handleAuto1Done.load(); }, 5000));
-		assertTrue(_set.find("handleAuto") != _set.end());
+		assertTrue(_set.contains("handleAuto"));
 		nc.removeNObserver(*this, &AsyncNotificationCenterTest::handleAuto);
 	}
 
@@ -500,7 +500,7 @@ void AsyncNotificationCenterTest::testAsyncNotificationCenterModes()
 		nc.addNObserver(*this, &AsyncNotificationCenterTest::handleAuto);
 		nc.postNotification(new Notification);
 		assertTrue(waitForCondition([&]{ return _handleAuto1Done.load(); }, 5000));
-		assertTrue(_set.find("handleAuto") != _set.end());
+		assertTrue(_set.contains("handleAuto"));
 		nc.removeNObserver(*this, &AsyncNotificationCenterTest::handleAuto);
 	}
 }
@@ -976,11 +976,11 @@ void AsyncNotificationCenterTest::testObserversServedInTurn()
 	std::mutex callsMutex;
 	std::vector<std::string> calls;
 	const auto record = [&](const std::string& call) {
-		std::lock_guard<std::mutex> lock(callsMutex);
+		std::scoped_lock lock(callsMutex);
 		calls.push_back(call);
 	};
 	const auto callCount = [&] {
-		std::lock_guard<std::mutex> lock(callsMutex);
+		std::scoped_lock lock(callsMutex);
 		return calls.size();
 	};
 	FunctionObserver<NumberedNotification> observerA([&](const AutoPtr<NumberedNotification>& pNf) {
@@ -1005,7 +1005,7 @@ void AsyncNotificationCenterTest::testObserversServedInTurn()
 	gate.set();
 	assertTrue(waitForCondition([&]{ return callCount() == 4; }, 5000));
 
-	std::lock_guard<std::mutex> lock(callsMutex);
+	std::scoped_lock lock(callsMutex);
 	assertTrue((calls == std::vector<std::string> {"A1", "B1", "A2", "A3"}));
 }
 
@@ -1017,11 +1017,11 @@ void AsyncNotificationCenterTest::testSlowObserverYieldsWorker()
 	std::mutex callsMutex;
 	std::vector<std::string> calls;
 	const auto record = [&](const std::string& call) {
-		std::lock_guard<std::mutex> lock(callsMutex);
+		std::scoped_lock lock(callsMutex);
 		calls.push_back(call);
 	};
 	const auto callCount = [&] {
-		std::lock_guard<std::mutex> lock(callsMutex);
+		std::scoped_lock lock(callsMutex);
 		return calls.size();
 	};
 	FunctionObserver<NumberedNotification> slowObserver([&](const AutoPtr<NumberedNotification>& pNf) {
@@ -1052,7 +1052,7 @@ void AsyncNotificationCenterTest::testSlowObserverYieldsWorker()
 	secondGate.set();
 	assertTrue(waitForCondition([&]{ return callCount() == 4; }, 5000));
 
-	std::lock_guard<std::mutex> lock(callsMutex);
+	std::scoped_lock lock(callsMutex);
 	assertTrue((calls == std::vector<std::string> {"A1", "A2", "B1", "A3"}));
 }
 
@@ -1761,7 +1761,7 @@ void AsyncNotificationCenterTest::workerCount(AsyncMode mode)
 	nc.addNObserver(*this, &AsyncNotificationCenterTest::handleAuto);
 	nc.postNotification(new Notification);
 	assertTrue(waitForCondition([&]{ return _handleAuto1Done.load(); }, 5000));
-	assertTrue(_set.find("handleAuto") != _set.end());
+	assertTrue(_set.contains("handleAuto"));
 	nc.removeNObserver(*this, &AsyncNotificationCenterTest::handleAuto);
 }
 
@@ -1875,9 +1875,9 @@ void AsyncNotificationCenterTest::mixedNObserversAndAsyncObservers(AsyncMode mod
 
 	Poco::Mutex::ScopedLock l(_mutex);
 	assertEqual(3u, _set.size());
-	assertTrue (_set.find("handleNObs") != _set.end());
-	assertTrue (_set.find("handleAuto") != _set.end());
-	assertTrue (_set.find("handleAsync1") != _set.end());
+	assertTrue (_set.contains("handleNObs"));
+	assertTrue (_set.contains("handleAuto"));
+	assertTrue (_set.contains("handleAsync1"));
 }
 
 
@@ -2021,7 +2021,7 @@ void AsyncNotificationCenterTest::handlerPostsToOwnCenter(AsyncMode mode)
 		if (++active > 1)
 			++overlaps;
 		{
-			std::lock_guard<std::mutex> lock(orderMutex);
+			std::scoped_lock lock(orderMutex);
 			order.push_back(pNf->number());
 		}
 		if (pNf->number() == 1)
@@ -2035,7 +2035,7 @@ void AsyncNotificationCenterTest::handlerPostsToOwnCenter(AsyncMode mode)
 	assertTrue(waitForCondition([&]{ return calls == 2; }, 5000));
 
 	assertEqual(0, overlaps.load());
-	std::lock_guard<std::mutex> lock(orderMutex);
+	std::scoped_lock lock(orderMutex);
 	assertTrue((order == std::vector<int> {1, 2}));
 }
 
@@ -2160,7 +2160,7 @@ void AsyncNotificationCenterTest::handleThreadSafe(const AutoPtr<Notification>& 
 
 bool AsyncNotificationCenterTest::matchAsync(const std::string& name) const
 {
-	return name.find("asyncNotification") == 0;
+	return name.starts_with("asyncNotification");
 }
 
 

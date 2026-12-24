@@ -538,7 +538,7 @@ void VarJSONTest::testJSONParseNumbers()
 	assertTrue (minSigned == std::numeric_limits<Poco::Int64>::min());
 	const Var aboveSigned = Var::parse("9223372036854775808");
 	assertTrue (aboveSigned.type() == typeid(Poco::UInt64));
-	assertTrue (aboveSigned == Poco::UInt64(9223372036854775808ULL));
+	assertTrue (aboveSigned == static_cast<Poco::UInt64>(9223372036854775808ULL));
 	const std::string outOfRange[] = { "18446744073709551616", "-9223372036854775809", "[100000000000000000000000]",
 		"1e400", "-1e400", "1.8e308", "{\"a\":-2E+999}" };
 	for (const std::string& json: outOfRange)
@@ -600,7 +600,7 @@ void VarJSONTest::testJSONParseQuotesPartOfLongNumber()
 	{
 		try
 		{
-			(void) Var::parse(json);
+			static_cast<void>(Var::parse(json));
 		}
 		catch (DataFormatException& exc)
 		{

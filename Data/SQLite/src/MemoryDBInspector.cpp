@@ -395,7 +395,7 @@ std::vector<MemoryDBInspector::TableInfo> MemoryDBInspector::schemaObjects(
 		const auto isShadowName = [&vtabNames](const std::string& n)
 		{
 			for (const auto& v: vtabNames)
-				if (n.size() > v.size() && n[v.size()] == '_' && n.compare(0, v.size(), v) == 0)
+				if (n.size() > v.size() && n[v.size()] == '_' && n.starts_with(v))
 					return true;
 			return false;
 		};
@@ -486,7 +486,7 @@ void MemoryDBInspector::checkSQLAllowed(const std::string& sql)
 		// this is" is "assume it changes something".
 		throw Poco::InvalidAccessException(std::string("read-only: cannot parse this "
 			"statement, so it is treated as a write: ") +
-			(result.errorMsg() ? result.errorMsg() : "parse error"));
+			(result.errorMsg() != nullptr ? result.errorMsg() : "parse error"));
 	}
 
 	if (result.size() == 0)

@@ -918,7 +918,7 @@ void SQLParserTest::testPerThreadStringBuffer()
 			{ threadError = "expected 1 statement on new thread"; return; }
 		const SelectStatement* sel =
 			static_cast<const SelectStatement*>(result.getStatement(0));
-		if (!sel->selectList || sel->selectList->empty())
+		if (sel->selectList == nullptr || sel->selectList->empty())
 			{ threadError = "empty select list on new thread"; return; }
 		const Expr* e = sel->selectList->at(0);
 		if (e->type != kExprLiteralString)

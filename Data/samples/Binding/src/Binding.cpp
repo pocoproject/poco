@@ -84,9 +84,9 @@ int main(int argc, char** argv)
 		into(names),
 		now;
 
-	for (std::vector<std::string>::const_iterator it = names.begin(); it != names.end(); ++it)
+	for (const auto& name: names)
 	{
-		std::cout << *it << std::endl;
+		std::cout << name << std::endl;
 	}
 
 	return 0;

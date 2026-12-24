@@ -193,7 +193,7 @@ void XMLStreamParserTest::testParser()
 		std::istringstream is("<root a='abc'/>");
 		XMLStreamParser p(is, "test");
 		p.nextExpect(XMLStreamParser::EV_START_ELEMENT, "root");
-		(void) p.attribute<int>("a");
+		static_cast<void>(p.attribute<int>("a"));
 		assertTrue (false);
 	}
 	catch (const Poco::Exception&)

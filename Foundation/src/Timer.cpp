@@ -67,7 +67,7 @@ void Timer::start(const AbstractTimerCallback& method, Thread::Priority priority
 
 	FastMutex::ScopedLock lock(_mutex);
 
-	if (_pCallback)
+	if (_pCallback != nullptr)
 	{
 		throw Poco::IllegalStateException("Timer already running");
 	}
@@ -91,7 +91,7 @@ void Timer::start(const AbstractTimerCallback& method, Thread::Priority priority
 void Timer::stop()
 {
 	FastMutex::ScopedLock lock(_mutex);
-	if (_pCallback)
+	if (_pCallback != nullptr)
 	{
 		_periodicInterval = 0;
 		_mutex.unlock();
@@ -107,7 +107,7 @@ void Timer::stop()
 void Timer::restart()
 {
 	FastMutex::ScopedLock lock(_mutex);
-	if (_pCallback)
+	if (_pCallback != nullptr)
 	{
 		_wakeUp.set();
 	}
@@ -118,7 +118,7 @@ void Timer::restart(long milliseconds)
 {
 	poco_assert (milliseconds >= 0);
 	FastMutex::ScopedLock lock(_mutex);
-	if (_pCallback)
+	if (_pCallback != nullptr)
 	{
 		_periodicInterval = milliseconds;
 		_wakeUp.set();

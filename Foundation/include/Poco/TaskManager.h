@@ -142,7 +142,7 @@ inline int TaskManager::count() const
 {
 	ScopedLockT lock(_mutex);
 
-	return (int) _taskList.size();
+	return static_cast<int>(_taskList.size());
 }
 
 

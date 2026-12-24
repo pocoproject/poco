@@ -56,7 +56,7 @@ public:
 		/// Adds the given object to the AutoReleasePool.
 		/// The object's reference count is not modified
 	{
-		if (pObject)
+		if (pObject != nullptr)
 			_list.push_back(pObject);
 	}
 

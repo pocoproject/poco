@@ -36,7 +36,7 @@ std::string EnvironmentImpl::getImpl(const std::string& name)
 	FastMutex::ScopedLock lock(_mutex);
 
 	const char* val = getenv(name.c_str());
-	if (val)
+	if (val != nullptr)
 		return std::string(val);
 	else
 		throw NotFoundException(name);
@@ -147,14 +147,14 @@ void EnvironmentImpl::nodeIdImpl(NodeId& id)
 	int rc = getifaddrs(&ifaphead);
 	if (rc) return;
 
-	for (struct ifaddrs* ifap = ifaphead; ifap; ifap = ifap->ifa_next)
+	for (struct ifaddrs* ifap = ifaphead; ifap != nullptr; ifap = ifap->ifa_next)
 	{
-		if (ifap->ifa_addr && ifap->ifa_addr->sa_family == AF_LINK)
+		if (ifap->ifa_addr != nullptr && ifap->ifa_addr->sa_family == AF_LINK)
 		{
 			struct sockaddr_dl* sdl = reinterpret_cast<struct sockaddr_dl*>(ifap->ifa_addr);
 			caddr_t ap = LLADDR(sdl);
 			int alen = sdl->sdl_alen;
-			if (ap && alen > 0)
+			if (ap != nullptr && alen > 0)
 			{
 				std::memcpy(&id, ap, sizeof(id));
 				break;
@@ -397,7 +397,7 @@ void EnvironmentImpl::nodeIdImpl(NodeId& id)
 		throw SystemException("unable to get hostname");
 
 	struct hostent* pHost = gethostbyname(name);
-	if (!pHost) throw SystemException("unable to get host");
+	if (pHost == nullptr) throw SystemException("unable to get host");
 
 	int s = socket(PF_INET, SOCK_DGRAM, IPPROTO_UDP);
 	if (s == -1) throw SystemException("unable to open socket");

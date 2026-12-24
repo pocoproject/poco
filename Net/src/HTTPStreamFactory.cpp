@@ -80,7 +80,7 @@ std::istream* HTTPStreamFactory::open(const URI& uri)
 	{
 		do
 		{
-			if (!pSession)
+			if (pSession == nullptr)
 			{
 				pSession = new HTTPClientSession(resolvedURI.getHost(), resolvedURI.getPort());
 

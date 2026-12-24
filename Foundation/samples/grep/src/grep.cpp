@@ -46,7 +46,7 @@ int main(int argc, char** argv)
 		std::string line;
 		while (c != -1 && c != '\n')
 		{
-			line += (char) c;
+			line += static_cast<char>(c);
 			c = std::cin.get();
 		}
 

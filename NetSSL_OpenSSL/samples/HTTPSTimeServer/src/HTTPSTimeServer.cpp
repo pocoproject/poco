@@ -119,7 +119,7 @@ public:
 		if (request.getURI() == "/")
 			return new TimeRequestHandler(_format);
 		else
-			return 0;
+			return nullptr;
 	}
 
 private:
@@ -205,7 +205,7 @@ protected:
 		else
 		{
 			// get parameters from configuration file
-			unsigned short port = (unsigned short) config().getInt("HTTPSTimeServer.port", 9443);
+			unsigned short port = static_cast<unsigned short>(config().getInt("HTTPSTimeServer.port", 9443));
 			std::string format(config().getString("HTTPSTimeServer.format", DateTimeFormat::SORTABLE_FORMAT));
 
 			// set-up a server socket

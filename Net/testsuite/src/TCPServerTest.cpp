@@ -325,7 +325,7 @@ void TCPServerTest::testOneConnection()
 	SocketAddress sa("127.0.0.1", srv.socket().address().port());
 	StreamSocket ss1(sa);
 	std::string data("hello, world");
-	ss1.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
 	char buffer[256];
 	int n = ss1.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
@@ -353,8 +353,8 @@ void TCPServerTest::testTwoConnections()
 	StreamSocket ss1(sa);
 	StreamSocket ss2(sa);
 	std::string data("hello, world");
-	ss1.sendBytes(data.data(), (int) data.size());
-	ss2.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss2.sendBytes(data.data(), static_cast<int>(data.size()));
 
 	char buffer[256];
 	int n = ss1.receiveBytes(buffer, sizeof(buffer));
@@ -403,10 +403,10 @@ void TCPServerTest::testMultiConnections()
 	StreamSocket ss3(sa);
 	StreamSocket ss4(sa);
 	std::string data("hello, world");
-	ss1.sendBytes(data.data(), (int) data.size());
-	ss2.sendBytes(data.data(), (int) data.size());
-	ss3.sendBytes(data.data(), (int) data.size());
-	ss4.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss2.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss3.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss4.sendBytes(data.data(), static_cast<int>(data.size()));
 
 	char buffer[256];
 	int n = ss1.receiveBytes(buffer, sizeof(buffer));

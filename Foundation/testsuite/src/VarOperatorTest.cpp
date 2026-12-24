@@ -219,8 +219,9 @@ template <typename L, typename R>
 	return {
 		{Var(-INF), 0}, {Var(-std::numeric_limits<float>::infinity()), 0}, {Var(-std::numeric_limits<long double>::infinity()), 0},
 		{Var(std::numeric_limits<Poco::Int64>::min()), 1},
-		{Var(-0.0), 2}, {Var(0.0), 2}, {Var(-0.0f), 2}, {Var(0.0L), 2}, {Var(0), 2}, {Var(Poco::UInt8(0)), 2},
-		{Var(6), 3}, {Var(6.0), 3}, {Var(Poco::UInt64(6)), 3},
+		{Var(-0.0), 2}, {Var(0.0), 2}, {Var(-0.0f), 2}, {Var(0.0L), 2}, {Var(0), 2},
+		{Var(static_cast<Poco::UInt8>(0)), 2},
+		{Var(6), 3}, {Var(6.0), 3}, {Var(static_cast<Poco::UInt64>(6)), 3},
 		{Var(std::numeric_limits<Poco::UInt64>::max()), 4},
 		{Var(INF), 5}, {Var(std::numeric_limits<float>::infinity()), 5}, {Var(std::numeric_limits<long double>::infinity()), 5},
 		{Var(NAN_VALUE), 6}, {Var(-NAN_VALUE), 6}, {Var(std::numeric_limits<float>::quiet_NaN()), 6},
@@ -699,7 +700,8 @@ void VarOperatorTest::testArithmeticTable()
 						continue;
 					}
 					// A number or a bool parses the digit in a string as an Int64.
-					const Var rightNumber = (right.kind == OperandKind::STRING) ? Var(Poco::Int64(3)) : right.value;
+					const Var rightNumber = (right.kind == OperandKind::STRING) ?
+						Var(static_cast<Poco::Int64>(3)) : right.value;
 					std::pair<const std::type_info*, Var> expected;
 					visitHeld(left.value, [&](auto leftValue)
 						{
@@ -854,7 +856,7 @@ void VarOperatorTest::testArithmeticOfMixedVars()
 	assertTrue (difference.type() == typeid(Poco::Int64));
 	assertTrue (difference == -2);
 
-	const Var bytes = Var(Poco::UInt8(97)) - Var(Poco::UInt8(100));
+	const Var bytes = Var(static_cast<Poco::UInt8>(97)) - Var(static_cast<Poco::UInt8>(100));
 	assertTrue (bytes.type() == typeid(int));
 	assertTrue (bytes == -3);
 	const Var parsedString = Var(1) + Var(std::string("2"));
@@ -876,37 +878,38 @@ void VarOperatorTest::testIntegerArithmeticIsChecked()
 	// A result outside the range of Int64 is a UInt64 if it fits.
 	const Var aboveMax = Var(MAX) + 1;
 	assertTrue (aboveMax.type() == typeid(Poco::UInt64));
-	assertTrue (aboveMax == Poco::UInt64(1) << 63);
-	assertTrue ((Var(MAX) + Var(Poco::Int64(1))).type() == typeid(Poco::UInt64));
+	assertTrue (aboveMax == static_cast<Poco::UInt64>(1) << 63);
+	assertTrue ((Var(MAX) + Var(static_cast<Poco::Int64>(1))).type() == typeid(Poco::UInt64));
 	assertTrue (throws<RangeException>([] { return Var(MIN) - 1; }));
 	assertTrue (Var(MAX) * 2 == UMAX - 1);
 	assertTrue ((Var(MIN) * -1).type() == typeid(Poco::UInt64));
-	assertTrue (Var(MIN) * -1 == Poco::UInt64(1) << 63);
-	assertTrue (Var(MIN) / -1 == Poco::UInt64(1) << 63);
+	assertTrue (Var(MIN) * -1 == static_cast<Poco::UInt64>(1) << 63);
+	assertTrue (Var(MIN) / -1 == static_cast<Poco::UInt64>(1) << 63);
 	assertTrue (Var(MIN) + MAX == -1);
 	assertTrue (Var(MAX) - MAX == 0);
 	assertTrue (Var(MIN) / 1 == MIN);
 	assertTrue (Var(MIN + 1) + Var(-1) == MIN);
 	assertTrue (throws<RangeException>([] { return Var(MIN) + Var(-1); }));
 	assertTrue ((Var(MAX) - Var(-1)).type() == typeid(Poco::UInt64));
-	assertTrue (Var(0) - Var(MIN) == Poco::UInt64(1) << 63);
+	assertTrue (Var(0) - Var(MIN) == static_cast<Poco::UInt64>(1) << 63);
 	assertTrue ((Var(MIN / 2) * 2).type() == typeid(Poco::Int64));
 	assertTrue (Var(MIN / 2) * 2 == MIN);
 	assertTrue (throws<RangeException>([] { return Var(MIN) * 2; }));
 
-	assertTrue (throws<RangeException>([] { return Var(UMAX) + Var(Poco::UInt64(1)); }));
+	assertTrue (throws<RangeException>([] { return Var(UMAX) + Var(static_cast<Poco::UInt64>(1)); }));
 	assertTrue (throws<RangeException>([] { return Var(UMAX) + Var(1); }));
 	// A negative result of unsigned operands is an Int64.
-	const Var belowZero = Var(Poco::UInt64(3)) - Var(Poco::UInt64(5));
+	const Var belowZero = Var(static_cast<Poco::UInt64>(3)) - Var(static_cast<Poco::UInt64>(5));
 	assertTrue (belowZero.type() == typeid(Poco::Int64));
 	assertTrue (belowZero == -2);
-	assertTrue (throws<RangeException>([] { return Var(Poco::UInt64(1) << 32) * Var(Poco::UInt64(1) << 32); }));
-	assertTrue (Var(UMAX) * Var(Poco::UInt64(1)) == UMAX);
+	assertTrue (throws<RangeException>(
+		[] { return Var(static_cast<Poco::UInt64>(1) << 32) * Var(static_cast<Poco::UInt64>(1) << 32); }));
+	assertTrue (Var(UMAX) * Var(static_cast<Poco::UInt64>(1)) == UMAX);
 
 	const Var unsignedSum = Var(UMAX) + Var(-1);
 	assertTrue (unsignedSum.type() == typeid(Poco::UInt64));
 	assertTrue (unsignedSum == UMAX - 1);
-	const Var mixed = Var(Poco::Int64(-2)) + Var(Poco::UInt64(5));
+	const Var mixed = Var(static_cast<Poco::Int64>(-2)) + Var(static_cast<Poco::UInt64>(5));
 	assertTrue (mixed.type() == typeid(Poco::UInt64));
 	assertTrue (mixed == 3);
 
@@ -920,7 +923,8 @@ void VarOperatorTest::testIntegerArithmeticIsChecked()
 void VarOperatorTest::testDivisionByZero()
 {
 	assertTrue (throws<InvalidArgumentException>([] { return Var(1) / Var(0); }));
-	assertTrue (throws<InvalidArgumentException>([] { return Var(Poco::UInt8(1)) / Var(Poco::UInt8(0)); }));
+	assertTrue (throws<InvalidArgumentException>(
+		[] { return Var(static_cast<Poco::UInt8>(1)) / Var(static_cast<Poco::UInt8>(0)); }));
 	assertTrue (throws<InvalidArgumentException>([] { return 1 / Var(0); }));
 	Var value = 1;
 	assertTrue (throws<InvalidArgumentException>([&value] { return value /= 0; }));
@@ -942,7 +946,8 @@ void VarOperatorTest::testModuloOperator()
 	assertTrue (Var(-7) % 3 == -1);
 	assertTrue (Var(std::numeric_limits<Poco::Int64>::min()) % -1 == 0);
 	assertTrue (throws<InvalidArgumentException>([] { return Var(7) % Var(0); }));
-	assertTrue (throws<InvalidArgumentException>([] { return Var(Poco::UInt64(7)) % Var(Poco::UInt64(0)); }));
+	assertTrue (throws<InvalidArgumentException>(
+		[] { return Var(static_cast<Poco::UInt64>(7)) % Var(static_cast<Poco::UInt64>(0)); }));
 
 	const Var remainder = Var(7.5) % 2;
 	assertTrue (remainder.type() == typeid(double));
@@ -961,10 +966,10 @@ void VarOperatorTest::testModuloOperator()
 
 void VarOperatorTest::testIncrementAndDecrement()
 {
-	Var big = Poco::Int64(3000000000);
+	Var big = static_cast<Poco::Int64>(3000000000);
 	++big;
 	assertTrue (big.type() == typeid(Poco::Int64));
-	assertTrue (big == Poco::Int64(3000000001));
+	assertTrue (big == static_cast<Poco::Int64>(3000000001));
 
 	Var number = 5;
 	const Var previous = number++;
@@ -976,18 +981,18 @@ void VarOperatorTest::testIncrementAndDecrement()
 	assertTrue (number.type() == typeid(int));
 
 	// A small integer type promotes to int, as in C++.
-	Var byte = Poco::UInt8(255);
+	Var byte = static_cast<Poco::UInt8>(255);
 	++byte;
 	assertTrue (byte.type() == typeid(int));
 	assertTrue (byte == 256);
-	Var lowest = Poco::Int8(-128);
+	Var lowest = static_cast<Poco::Int8>(-128);
 	lowest--;
 	assertTrue (lowest.type() == typeid(int));
 	assertTrue (lowest == -129);
-	Var aboveSigned = Poco::UInt64(1) << 63;
+	Var aboveSigned = static_cast<Poco::UInt64>(1) << 63;
 	++aboveSigned;
 	assertTrue (aboveSigned.type() == typeid(Poco::UInt64));
-	assertTrue (aboveSigned == (Poco::UInt64(1) << 63) + 1);
+	assertTrue (aboveSigned == (static_cast<Poco::UInt64>(1) << 63) + 1);
 
 	Var fraction = 2.5;
 	++fraction;
@@ -998,7 +1003,7 @@ void VarOperatorTest::testIncrementAndDecrement()
 	assertTrue (throws<RangeException>([&top] { return ++top; }));
 	assertTrue (top.type() == typeid(Poco::UInt64));
 	assertTrue (top == std::numeric_limits<Poco::UInt64>::max());
-	Var zero = Poco::UInt64(0);
+	Var zero = static_cast<Poco::UInt64>(0);
 	zero--;
 	assertTrue (zero.type() == typeid(Poco::Int64));
 	assertTrue (zero == -1);
@@ -1034,11 +1039,11 @@ void VarOperatorTest::testComparisonOrder()
 	assertTrue (Var(2) == Var(2.0));
 	assertTrue (Var(1.5f) == Var(1.5L));
 	assertTrue (Var(-0.0) == Var(0));
-	assertTrue (Var(Poco::Int8(-1)) < Var(Poco::UInt64(0)));
-	assertTrue (Var(std::numeric_limits<Poco::UInt64>::max()) > Var(Poco::Int64(-1)));
+	assertTrue (Var(static_cast<Poco::Int8>(-1)) < Var(static_cast<Poco::UInt64>(0)));
+	assertTrue (Var(std::numeric_limits<Poco::UInt64>::max()) > Var(static_cast<Poco::Int64>(-1)));
 	assertTrue (Var(1e300) > Var(std::numeric_limits<Poco::UInt64>::max()));
-	assertTrue (Var(Poco::Int64(9007199254740993)) > Var(9007199254740992.0));
-	assertTrue (Var(Poco::UInt64(9007199254740992)) == Var(9007199254740992.0));
+	assertTrue (Var(static_cast<Poco::Int64>(9007199254740993)) > Var(9007199254740992.0));
+	assertTrue (Var(static_cast<Poco::UInt64>(9007199254740992)) == Var(9007199254740992.0));
 	assertTrue (Var(-2.5) < Var(-2));
 
 	// A NaN follows every other number and equals every NaN, also with a built-in operand.
@@ -1085,13 +1090,15 @@ void VarOperatorTest::testSortMixedValues()
 	constexpr double INF = std::numeric_limits<double>::infinity();
 	constexpr double NAN_VALUE = std::numeric_limits<double>::quiet_NaN();
 	std::vector<Var> values{Var(std::string("b")), Var(NAN_VALUE), Var(3), Var(), Var(true), Var(uuid), Var(2.5),
-		Var(DateTime(2026, 1, 2)), Var(false), Var(INF), Var(Poco::Int8(-1)), Var(std::string("10")),
-		Var(Poco::UInt64(9007199254740992)), Var(9007199254740992.0), Var(std::numeric_limits<float>::quiet_NaN()),
-		Var(Poco::Int64(9007199254740993)), Var(Timestamp(0)), Var('a'), Var(-INF), Var(std::string()), Var(),
+		Var(DateTime(2026, 1, 2)), Var(false), Var(INF), Var(static_cast<Poco::Int8>(-1)), Var(std::string("10")),
+		Var(static_cast<Poco::UInt64>(9007199254740992)), Var(9007199254740992.0),
+		Var(std::numeric_limits<float>::quiet_NaN()),
+		Var(static_cast<Poco::Int64>(9007199254740993)), Var(Timestamp(0)), Var('a'), Var(-INF), Var(std::string()),
+		Var(),
 		Var(-0.0), Var(0), Var(0.0), Var(1.5L)};
 	const std::vector<Var> expected{Var(), Var(), Var(false), Var(true), Var(-INF), Var(-1), Var(0), Var(0), Var(0),
 		Var(1.5), Var(2.5), Var(3), Var(10), Var('a'), Var(9007199254740992.0), Var(9007199254740992.0),
-		Var(Poco::Int64(9007199254740993)), Var(INF), Var(NAN_VALUE), Var(NAN_VALUE), Var(std::string()),
+		Var(static_cast<Poco::Int64>(9007199254740993)), Var(INF), Var(NAN_VALUE), Var(NAN_VALUE), Var(std::string()),
 		Var(std::string("b")), Var(Timestamp(0)), Var(DateTime(2026, 1, 2)), Var(uuid)};
 
 	std::ranges::sort(values);
@@ -1348,8 +1355,8 @@ void VarOperatorTest::testCharIsANumberInOperators()
 	assertTrue (letter < Var(100));
 	assertTrue (Var('a') < Var('b'));
 	// The bytes are unsigned on every platform.
-	assertTrue (Var(char(200)) == 200);
-	assertFalse (Var(char(200)) < 'a');
+	assertTrue (Var(static_cast<char>(200)) == 200);
+	assertFalse (Var(static_cast<char>(200)) < 'a');
 	assertTrue (Var('\xff') > Var('a'));
 	assertTrue (Var('\xff') > 'a');
 
@@ -1370,7 +1377,7 @@ void VarOperatorTest::testCharIsANumberInOperators()
 	const Var letters = Var('a') + Var('b');
 	assertTrue (letters.type() == typeid(int));
 	assertTrue (letters == 195);
-	assertTrue (Var(char(200)) + Var(1) == 201);
+	assertTrue (Var(static_cast<char>(200)) + Var(1) == 201);
 	const Var difference = Var('a') - 'b';
 	assertTrue (difference.type() == typeid(int));
 	assertTrue (difference == -1);
@@ -1383,7 +1390,7 @@ void VarOperatorTest::testCharIsANumberInOperators()
 	Var lastByte('\xff');
 	++lastByte;
 	assertTrue (lastByte == 256);
-	Var zero(char(0));
+	Var zero(static_cast<char>(0));
 	zero -= 1;
 	assertTrue (zero.type() == typeid(int));
 	assertTrue (zero == -1);
@@ -1428,10 +1435,10 @@ void VarOperatorTest::testCompoundAssignmentAssignsResult()
 	assertTrue (other.type() == typeid(double));
 	assertTrue (other == 10.0);
 	other = 5;
-	other *= Var(Poco::UInt64(3));
+	other *= Var(static_cast<Poco::UInt64>(3));
 	assertTrue (other.type() == typeid(Poco::UInt64));
 	assertTrue (other == 15);
-	Var unsignedZero = Poco::UInt32(0);
+	Var unsignedZero = static_cast<Poco::UInt32>(0);
 	unsignedZero -= 1;
 	assertTrue (unsignedZero.type() == typeid(Poco::Int64));
 	assertTrue (unsignedZero == -1);
@@ -1525,8 +1532,8 @@ void VarOperatorTest::testComparisonConvertsOtherOperand()
 	assertTrue (Var("0.1") == 0.1f);
 	assertTrue (Var(0.1) == 0.1f);
 
-	assertTrue (comparesAs(Var("300"), Poco::Int8(44), GREATER));
-	assertTrue (Var("7") == Poco::UInt8(7));
+	assertTrue (comparesAs(Var("300"), static_cast<Poco::Int8>(44), GREATER));
+	assertTrue (Var("7") == static_cast<Poco::UInt8>(7));
 	assertTrue (Var("1.5") == 1.5);
 	assertTrue (Var("1.5") == 1.5L);
 
@@ -1577,7 +1584,7 @@ void VarOperatorTest::testOrderOfNumericStrings()
 	assertTrue (Var(UTF16String(1, u'3')) == Var(3));
 
 	// Numbers of different types compare by value, not by their texts.
-	assertTrue (Var(Poco::Int64(10000000000000000)) == Var(1e16));
+	assertTrue (Var(static_cast<Poco::Int64>(10000000000000000)) == Var(1e16));
 	assertTrue (Var("10000000000000000") == Var(1e16));
 	if constexpr (std::numeric_limits<long double>::digits > std::numeric_limits<double>::digits)
 		assertTrue (Var(0.1L) != Var("0.1"));
@@ -1649,7 +1656,7 @@ void VarOperatorTest::testOrderOfDecimalTexts()
 		std::string greaterText;
 	};
 	const std::vector<NumberText> numberTexts{
-		{"1000000000000000000", Var(Poco::Int64(1000000000000000000)), "999999999999999999", ""},
+		{"1000000000000000000", Var(static_cast<Poco::Int64>(1000000000000000000)), "999999999999999999", ""},
 		{"9223372036854775807", Var(std::numeric_limits<Poco::Int64>::max()), "999999999999999999", ""},
 		{"18446744073709551615", Var(std::numeric_limits<Poco::UInt64>::max()), "999999999999999999", ""},
 		{"0.000000000000001", Var(1e-15), "0", "0.00000000000001"},
@@ -1725,7 +1732,7 @@ void VarOperatorTest::testOrderOfKinds()
 
 	// Values of different kinds are not equal, also where one converts to the other.
 	assertTrue (Var(epoch) == Var(Timestamp(0)));
-	assertTrue (Var(epoch) != Var(Poco::Int64(0)));
+	assertTrue (Var(epoch) != Var(static_cast<Poco::Int64>(0)));
 	assertTrue (Var(epoch) != Var(Var(epoch).toString()));
 	assertTrue (Var(uuid) != Var(uuid.toString()));
 	assertTrue (Var(std::vector<Var>{1, 2}) == Var(std::vector<Var>{1, 2}));
@@ -1758,7 +1765,7 @@ void VarOperatorTest::testOrderAsSetAndMapKey()
 	++counts[Var("true")];
 	++counts[Var()];
 	assertTrue (counts.size() == 3);
-	assertEqual (3, counts[Var(Poco::UInt8(1))]);
+	assertEqual (3, counts[Var(static_cast<Poco::UInt8>(1))]);
 	assertEqual (2, counts[Var(true)]);
 	assertTrue (counts.begin()->first.isEmpty());
 }
@@ -1868,10 +1875,13 @@ void VarOperatorTest::testNumberParsesStringOperand()
 	builtin += Var("3");
 	assertEqual (4, builtin);
 	const std::vector<std::pair<Var, Var>> results{
-		{Var(5) + Var("3"), Poco::Int64(8)}, {Var("3") + 5, Poco::Int64(8)}, {5 + Var("3"), Poco::Int64(8)},
-		{Var("3") * 2, Poco::Int64(6)}, {Var("3") - 1, Poco::Int64(2)}, {Var(5) + Var(utf16), Poco::Int64(8)},
-		{Var(Poco::UInt64(1)) + Var("18446744073709551614"), std::numeric_limits<Poco::UInt64>::max()},
-		{Var(5) + Var("3.5"), 8.5}, {Var(1) + Var("1,000"), Poco::Int64(1001)}, {Var(true) + Var("2"), Poco::Int64(3)},
+		{Var(5) + Var("3"), static_cast<Poco::Int64>(8)}, {Var("3") + 5, static_cast<Poco::Int64>(8)},
+		{5 + Var("3"), static_cast<Poco::Int64>(8)},
+		{Var("3") * 2, static_cast<Poco::Int64>(6)}, {Var("3") - 1, static_cast<Poco::Int64>(2)},
+		{Var(5) + Var(utf16), static_cast<Poco::Int64>(8)},
+		{Var(static_cast<Poco::UInt64>(1)) + Var("18446744073709551614"), std::numeric_limits<Poco::UInt64>::max()},
+		{Var(5) + Var("3.5"), 8.5}, {Var(1) + Var("1,000"), static_cast<Poco::Int64>(1001)},
+		{Var(true) + Var("2"), static_cast<Poco::Int64>(3)},
 		{Var("inf") + 1, std::numeric_limits<double>::infinity()},
 		{1.0 + Var("inf"), std::numeric_limits<double>::infinity()},
 		{Var(1) - Var("-inf"), std::numeric_limits<double>::infinity()}
@@ -1894,10 +1904,13 @@ void VarOperatorTest::testNumberParsesStringOperand()
 void VarOperatorTest::testResultHasTypeOfCpp()
 {
 	const std::vector<std::pair<Var, Var>> results{
-		{Var(5) + Var(3), 8}, {Var(Poco::Int8(100)) + Var(Poco::Int8(100)), 200}, {Var(1.5f) + 1, 2.5f},
-		{Var(Poco::UInt32(3)) + Var(Poco::UInt32(2)), 5u}, {Var(true) + Var(true), 2}, {Var(true) + 1, 2},
+		{Var(5) + Var(3), 8}, {Var(static_cast<Poco::Int8>(100)) + Var(static_cast<Poco::Int8>(100)), 200},
+		{Var(1.5f) + 1, 2.5f},
+		{Var(static_cast<Poco::UInt32>(3)) + Var(static_cast<Poco::UInt32>(2)), 5u}, {Var(true) + Var(true), 2},
+		{Var(true) + 1, 2},
 		{Var(false) - Var(true), -1}, {Var('a') + 1, 98}, {Var(1) + 2.5, 3.5}, {Var(7) / Var(2), 3},
-		{Var(Poco::Int16(7)) * Var(Poco::UInt16(3)), 21}, {Var(Poco::UInt64(7)) / 2, Poco::UInt64(3)},
+		{Var(static_cast<Poco::Int16>(7)) * Var(static_cast<Poco::UInt16>(3)), 21},
+		{Var(static_cast<Poco::UInt64>(7)) / 2, static_cast<Poco::UInt64>(3)},
 		{Var(16777217) + 1.0f, 16777216.0f}, {Var(1.5f) * Var(2.0), 3.0}, {Var(1.5f) + Var(1), 2.5f},
 		{Var(1) + Var(1.5L), 2.5L}
 	};
@@ -1915,14 +1928,16 @@ void VarOperatorTest::testIntegerResultHasExactValue()
 	static constexpr Poco::UInt64 UMAX = std::numeric_limits<Poco::UInt64>::max();
 
 	const std::vector<std::pair<Var, Var>> results{
-		{Var(Poco::UInt32(1)) - Var(Poco::UInt32(2)), Poco::Int64(-1)},
-		{Var(~Poco::UInt64(0)) / Var(2), Poco::UInt64(9223372036854775807ULL)},
-		{Var(MIN) / Var(-1), Poco::UInt64(1) << 63}, {Var(MIN) % Var(-1), Poco::Int64(0)},
-		{Var(Poco::Int64(-7)) / Var(Poco::UInt64(2)), Poco::Int64(-3)},
-		{Var(Poco::Int64(-7)) % Var(Poco::UInt64(2)), Poco::Int64(-1)},
-		{Var(UMAX) % Var(-3), Poco::UInt64(0)}, {Var(65536) * Var(65536), Poco::Int64(1) << 32},
-		{Var(std::numeric_limits<int>::max()) + Var(1), Poco::Int64(1) << 31},
-		{Var(Poco::UInt32(65536)) * Var(Poco::UInt32(65536)), Poco::UInt64(1) << 32}
+		{Var(static_cast<Poco::UInt32>(1)) - Var(static_cast<Poco::UInt32>(2)), static_cast<Poco::Int64>(-1)},
+		{Var(~static_cast<Poco::UInt64>(0)) / Var(2), static_cast<Poco::UInt64>(9223372036854775807ULL)},
+		{Var(MIN) / Var(-1), static_cast<Poco::UInt64>(1) << 63}, {Var(MIN) % Var(-1), static_cast<Poco::Int64>(0)},
+		{Var(static_cast<Poco::Int64>(-7)) / Var(static_cast<Poco::UInt64>(2)), static_cast<Poco::Int64>(-3)},
+		{Var(static_cast<Poco::Int64>(-7)) % Var(static_cast<Poco::UInt64>(2)), static_cast<Poco::Int64>(-1)},
+		{Var(UMAX) % Var(-3), static_cast<Poco::UInt64>(0)},
+		{Var(65536) * Var(65536), static_cast<Poco::Int64>(1) << 32},
+		{Var(std::numeric_limits<int>::max()) + Var(1), static_cast<Poco::Int64>(1) << 31},
+		{Var(static_cast<Poco::UInt32>(65536)) * Var(static_cast<Poco::UInt32>(65536)),
+			static_cast<Poco::UInt64>(1) << 32}
 	};
 	for (const auto& [result, expected]: results)
 	{
@@ -1938,7 +1953,8 @@ void VarOperatorTest::testOtherValueOperand()
 {
 	// A number driving converts a time value to its microseconds since the epoch.
 	const std::vector<std::pair<Var, Var>> results{
-		{Var(1) + Var(Timestamp(1000000)), Poco::Int64(1000001)}, {Var(Timestamp(1000000)) + 1, Poco::Int64(1000001)}
+		{Var(1) + Var(Timestamp(1000000)), static_cast<Poco::Int64>(1000001)},
+		{Var(Timestamp(1000000)) + 1, static_cast<Poco::Int64>(1000001)}
 	};
 	for (const auto& [result, expected]: results)
 	{
@@ -1971,7 +1987,7 @@ void VarOperatorTest::testArithmeticWithValueOperand()
 
 	const Var difference = Var(Timestamp(2000000)) - Timestamp(500000);
 	assertTrue (difference.type() == typeid(Poco::Int64));
-	assertTrue (difference == Poco::Int64(1500000));
+	assertTrue (difference == static_cast<Poco::Int64>(1500000));
 
 	const Var span = Var(DateTime(2026, 1, 2)) - DateTime(2026, 1, 1);
 	assertTrue (span.extract<Timespan>() == Timespan(1, 0, 0, 0, 0));
@@ -1981,7 +1997,7 @@ void VarOperatorTest::testArithmeticWithValueOperand()
 	Var time = Timestamp(2000000);
 	time -= Timestamp(500000);
 	assertTrue (time.type() == typeid(Poco::Int64));
-	assertTrue (time == Poco::Int64(1500000));
+	assertTrue (time == static_cast<Poco::Int64>(1500000));
 }
 
 
@@ -2108,8 +2124,8 @@ void VarOperatorTest::testOrderOfTextsThatStartLikeNumbers()
 	assertTrue (Var("123") == Var(123));
 	assertTrue (Var("0") < Var("1"));
 	assertTrue (Var("9999999999999999999") < Var("10000000000000000000"));
-	assertTrue (Var("10000000000000000000") == Var(Poco::UInt64(10000000000000000000ULL)));
-	assertTrue (Var("9999999999999999999") == Var(Poco::UInt64(9999999999999999999ULL)));
+	assertTrue (Var("10000000000000000000") == Var(static_cast<Poco::UInt64>(10000000000000000000ULL)));
+	assertTrue (Var("9999999999999999999") == Var(static_cast<Poco::UInt64>(9999999999999999999ULL)));
 	assertTrue (Var("-5") < Var("-3"));
 	assertTrue (Var("-3") < Var("0"));
 	assertTrue (Var("-3") != Var("3"));
@@ -2127,8 +2143,9 @@ void VarOperatorTest::testEqualityAgreesWithOrder()
 	constexpr double NAN_VALUE = std::numeric_limits<double>::quiet_NaN();
 	const std::vector<Var> values{Var(std::string("b")), Var(NAN_VALUE), Var(3), Var(), Var(true),
 		Var(UUID("f81d4fae-7dec-11d0-a765-00a0c91e6bf6")), Var(2.5), Var(DateTime(2026, 1, 2)), Var(false), Var(INF),
-		Var(Poco::Int8(-1)), Var(Poco::UInt64(9007199254740992)), Var(9007199254740992.0),
-		Var(std::numeric_limits<float>::quiet_NaN()), Var(Poco::Int64(9007199254740993)), Var(Timestamp(0)), Var('a'),
+		Var(static_cast<Poco::Int8>(-1)), Var(static_cast<Poco::UInt64>(9007199254740992)), Var(9007199254740992.0),
+		Var(std::numeric_limits<float>::quiet_NaN()), Var(static_cast<Poco::Int64>(9007199254740993)),
+		Var(Timestamp(0)), Var('a'),
 		Var(-INF), Var(std::string()), Var(-0.0), Var(0), Var(0.0), Var(1.5L), Var(0.1), Var(0.1f), Var(0.5f),
 		Var(3.0f), Var("0.1"), Var("0.5"), Var("3"), Var("03"), Var("10"), Var("9"), Var("-3"), Var("123"),
 		Var("true"), Var("false"), Var("nan"), Var("-nan"), Var("inf"), Var("-inf"), Var("1e+7"), Var("1e7"),

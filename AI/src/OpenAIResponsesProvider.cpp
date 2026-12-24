@@ -132,7 +132,7 @@ namespace
 					continue;
 				}
 				result.toolCalls.push_back(toolCall);
-				if (onEvent)
+				if (onEvent != nullptr)
 				{
 					ContentEvent toolEvent;
 					toolEvent.type = ContentEvent::Type::TOOL_USE;
@@ -158,7 +158,7 @@ namespace
 		if (!answer.result.text.empty() && index != answer.message) text.insert(0, "\n\n");
 		answer.message = index;
 		answer.result.text += text;
-		if (onEvent)
+		if (onEvent != nullptr)
 		{
 			ContentEvent textEvent;
 			textEvent.text = text;

@@ -46,7 +46,7 @@ Attributes& Attributes::operator = (const Attributes& attrs)
 
 bool Attributes::has(const std::string& name) const
 {
-	return _map.find(name) != _map.end();
+	return _map.contains(name);
 }
 
 

@@ -151,7 +151,7 @@ public:
 
 	Poco::DigestEngine::Digest sign(const Signer& signer, const std::string& header, const std::string& payload) override
 	{
-		if (!signer.getRSAKey()) throw SignatureGenerationException("No RSA key available");
+		if (signer.getRSAKey() == nullptr) throw SignatureGenerationException("No RSA key available");
 
 		Poco::Crypto::RSADigestEngine rsa(*signer.getRSAKey(), _digestType);
 		rsa.update(header);
@@ -163,7 +163,7 @@ public:
 
 	bool verify(const Signer& signer, const std::string& header, const std::string& payload, const Poco::DigestEngine::Digest& signature) override
 	{
-		if (!signer.getRSAKey()) throw SignatureVerificationException("No RSA key available");
+		if (signer.getRSAKey() == nullptr) throw SignatureVerificationException("No RSA key available");
 
 		Poco::Crypto::RSADigestEngine rsa(*signer.getRSAKey(), _digestType);
 		rsa.update(header);
@@ -217,7 +217,7 @@ public:
 
 	Poco::DigestEngine::Digest sign(const Signer& signer, const std::string& header, const std::string& payload) override
 	{
-		if (!signer.getECKey()) throw SignatureGenerationException("No EC key available");
+		if (signer.getECKey() == nullptr) throw SignatureGenerationException("No EC key available");
 
 		Poco::Crypto::ECDSADigestEngine ecdsa(*signer.getECKey(), _digestType);
 		ecdsa.update(header);
@@ -237,7 +237,7 @@ public:
 
 	bool verify(const Signer& signer, const std::string& header, const std::string& payload, const Poco::DigestEngine::Digest& signature) override
 	{
-		if (!signer.getECKey()) throw SignatureVerificationException("No EC key available");
+		if (signer.getECKey() == nullptr) throw SignatureVerificationException("No EC key available");
 
 		// RFC 7518, section 3.4: r and s, each in the byte size of the curve order.
 		const std::size_t n = coordinateSize(*signer.getECKey());
@@ -465,7 +465,7 @@ bool Signer::tryVerify(const std::string& jwt, Token& token) const
 	token.assign(parts[0], parts[1], parts[2]);
 	std::string algorithm = token.getAlgorithm();
 
-	if (_algorithms.find(algorithm) == _algorithms.end()) throw UnallowedAlgorithmException(algorithm);
+	if (!_algorithms.contains(algorithm)) throw UnallowedAlgorithmException(algorithm);
 
 	AlgorithmFactory factory;
 	if (!factory.isClass(algorithm)) throw UnsupportedAlgorithmException(algorithm);

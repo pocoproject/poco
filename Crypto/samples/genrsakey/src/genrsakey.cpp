@@ -128,7 +128,7 @@ protected:
 	{
 		int keyLen = Poco::NumberParser::parse(value);
 		if (keyLen == 512 || keyLen == 1024 || keyLen == 2048 || keyLen == 4096)
-			_length = (RSAKey::KeyLength)keyLen;
+			_length = static_cast<RSAKey::KeyLength>(keyLen);
 		else
 			throw Poco::Util::IncompatibleOptionsException("Illegal key length value");
 	}
@@ -166,7 +166,8 @@ protected:
 	{
 		if (!_helpRequested)
 		{
-			logger().information("Generating key with length " + Poco::NumberFormatter::format((int)_length));
+			logger().information("Generating key with length "
+				+ Poco::NumberFormatter::format(static_cast<int>(_length)));
 			logger().information(std::string("Exponent is ") + ((_exp == RSAKey::EXP_SMALL)?"small":"large"));
 			logger().information("Generating key");
 			RSAKey key(_length, _exp);

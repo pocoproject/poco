@@ -115,14 +115,13 @@ void CppGenerator::writeNameSpaceBegin(const std::string& nameSpace, bool toHead
 	if (!nameSpace.empty())
 	{
 		Poco::StringTokenizer aTok(nameSpace, ":", Poco::StringTokenizer::TOK_IGNORE_EMPTY | Poco::StringTokenizer::TOK_TRIM);
-		int nsCnt = static_cast<int>(aTok.count());
 		if (!_isTemplate && !toHeaderOnly)
 		{
 			_cppOut << "\n\n";
 		}
-		for (int i = 0; i < nsCnt; ++i)
+		for (const auto& name: aTok)
 		{
-			std::string nsDecl("namespace " + aTok[i] + " {\n");
+			std::string nsDecl("namespace " + name + " {\n");
 			_hOut << nsDecl;
 			if (!_isTemplate && !toHeaderOnly)
 			{
@@ -148,22 +147,20 @@ void CppGenerator::writeFwdDecls(const CodeGenerator::FwdDecls& decl)
 	std::string lastNS;
 	bool nsOpen = false;
 	bool firstDecl = true;
-	CodeGenerator::FwdDecls::const_iterator itFwd = decl.begin();
-	CodeGenerator::FwdDecls::const_iterator itFwdEnd = decl.end();
-	for (; itFwd != itFwdEnd; ++itFwd)
+	for (const auto& fwdDecl: decl)
 	{
 		// only write fwd decl if the file is not yet included
-		if (includes().find(itFwd->includeFile) == includes().end() &&
-			systemIncludes().find(itFwd->includeFile) == systemIncludes().end())
+		if (!includes().contains(fwdDecl.includeFile) &&
+			!systemIncludes().contains(fwdDecl.includeFile))
 		{
 			if (_isTemplate)
 			{
 				// fwd decl in template? not always possible/meaningful
-				_hOut << "#include \"" << itFwd->includeFile << "\"\n";
+				_hOut << "#include \"" << fwdDecl.includeFile << "\"\n";
 			}
 			else
 			{
-				if (lastNS != itFwd->fullNameSpace)
+				if (lastNS != fwdDecl.fullNameSpace)
 				{
 					// a new namespace
 					if (nsOpen)
@@ -175,16 +172,16 @@ void CppGenerator::writeFwdDecls(const CodeGenerator::FwdDecls& decl)
 					{
 						_hOut << "\n\n";
 					}
-					writeNameSpaceBegin(itFwd->fullNameSpace, true);
-					lastNS = itFwd->fullNameSpace;
+					writeNameSpaceBegin(fwdDecl.fullNameSpace, true);
+					lastNS = fwdDecl.fullNameSpace;
 					nsOpen = true;
 				}
 				else if (firstDecl)
 				{
 					_hOut << "\n\n";
 				}
-				_hOut << "class " << itFwd->className << ";\n";
-				_cppOut << "#include \"" << itFwd->includeFile << "\"\n";
+				_hOut << "class " << fwdDecl.className << ";\n";
+				_cppOut << "#include \"" << fwdDecl.includeFile << "\"\n";
 				firstDecl = false;
 			}
 		}
@@ -248,18 +245,14 @@ void CppGenerator::structEnd()
 
 	out << "};\n\n\n";
 	// now write the inline methods
-	std::vector<InlineFunctionInfo>::const_iterator it = _inlineFunctions.begin();
-	std::vector<InlineFunctionInfo>::const_iterator itEnd = _inlineFunctions.end();
-	for (; it != itEnd; ++it)
+	for (const auto& info: _inlineFunctions)
 	{
-		writeMethodStartCpp(it->pFunc, it->props, out);
-		std::vector<std::string>::const_iterator itCode = it->codeLines.begin();
-		std::vector<std::string>::const_iterator itCodeEnd = it->codeLines.end();
-		for (; itCode != itCodeEnd; ++itCode)
+		writeMethodStartCpp(info.pFunc, info.props, out);
+		for (const auto& codeLine: info.codeLines)
 		{
-			writeMethodImplementationImpl(*itCode, out);
+			writeMethodImplementationImpl(codeLine, out);
 		}
-		methodEndImpl(it->pFunc, it->props, out);
+		methodEndImpl(info.pFunc, info.props, out);
 	}
 	_className.clear();
 	_inlineFunctions.clear();
@@ -442,7 +435,7 @@ void CppGenerator::writeMethodStartTemplate(const Poco::CppParser::Function* pFu
 
 void CppGenerator::writeMethodImplementation(const std::string& code)
 {
-	poco_assert (_pFunc);
+	poco_assert (_pFunc != nullptr);
 	if(_inPureVirtualFct)
 		return;
 	if (_inDefaultedFct)
@@ -536,7 +529,7 @@ void CppGenerator::variablesEnd()
 
 void CppGenerator::writeTypeDef(const Poco::CppParser::TypeDef* pType)
 {
-	if (!pType)
+	if (pType == nullptr)
 	{
 		_hOut << std::endl;
 		return;
@@ -548,7 +541,7 @@ void CppGenerator::writeTypeDef(const Poco::CppParser::TypeDef* pType)
 
 void CppGenerator::writeUsing(const Poco::CppParser::TypeAlias* pType)
 {
-	if (!pType)
+	if (pType == nullptr)
 	{
 		_hOut << std::endl;
 		return;
@@ -600,27 +593,23 @@ void CppGenerator::handleAccessChange(Poco::CppParser::Symbol::Access newAcc)
 
 void CppGenerator::handleMemberInitInConstructor(const Poco::CppParser::Function* pFunc, std::ostream& out)
 {
-	poco_assert_dbg(_pStruct);
+	poco_assert_dbg(_pStruct != nullptr);
 	// the question is: do we have any member variables that we can initialize?
 	Poco::CppParser::NameSpace::SymbolTable varsAll;
 	_pStruct->variables(varsAll);
 	// remove static vars! and store the remaining in vars
 	Poco::CppParser::NameSpace::SymbolTable vars;
-	Poco::CppParser::NameSpace::SymbolTable::iterator it = varsAll.begin();
-	Poco::CppParser::NameSpace::SymbolTable::iterator itEnd = varsAll.end();
-	for (; it != itEnd; ++it)
+	for (const auto& [name, pSymbol]: varsAll)
 	{
-		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(it->second);
+		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(pSymbol);
 		if ((pVar->flags() & Poco::CppParser::Variable::VAR_STATIC) == 0)
-			vars.insert(std::make_pair(it->first, it->second));
+			vars.insert(std::make_pair(name, pSymbol));
 	}
 
 	Poco::CppParser::Struct::BaseIterator itB = _pStruct->baseBegin();
 	Poco::CppParser::Struct::BaseIterator itBEnd = _pStruct->baseEnd();
 
-	it = vars.begin();
-	itEnd = vars.end();
-	if (itB != itBEnd || it != itEnd)
+	if (itB != itBEnd || !vars.empty())
 		out << ":\n";
 	for (; itB != itBEnd; ++itB)
 	{
@@ -635,7 +624,7 @@ void CppGenerator::handleMemberInitInConstructor(const Poco::CppParser::Function
 		// now do parameter magic
 		// take the decl of the super class constructor, use it. if we find more than one, guess.
 		// when using virtual inheritance always take the default constructor!
-		if (itB->pClass && !itB->isVirtual)
+		if (itB->pClass != nullptr && !itB->isVirtual)
 		{
 			Poco::CppParser::Struct* pParent = itB->pClass;
 			Poco::CppParser::Struct::Functions fct;
@@ -647,13 +636,11 @@ void CppGenerator::handleMemberInitInConstructor(const Poco::CppParser::Function
 			for (; itF != itFEnd; ++itF)
 			{
 				const Poco::CppParser::Function* pParentConstr = *itF;
-				Poco::CppParser::Function::Iterator itP = pFunc->begin();
-				Poco::CppParser::Function::Iterator itPEnd = pFunc->end();
 				int cnt = 0;
-				for (; itP != itPEnd; ++itP)
+				for (const auto* pParam: *pFunc)
 				{
 					// only compare parameter decl!
-					if (findMatchingDecl(pParentConstr, (*itP)))
+					if (findMatchingDecl(pParentConstr, pParam))
 						cnt++;
 				}
 				if (cnt > bestMatchCnt)
@@ -691,13 +678,13 @@ void CppGenerator::handleMemberInitInConstructor(const Poco::CppParser::Function
 	// now search for each member in pFunc, the matching member in vars
 
 	bool first = true;
-	for (; it != itEnd; ++it)
+	for (const auto& [name, pSymbol]: vars)
 	{
 		if (!first)
 		{
 			out << ",\n";
 		}
-		const Poco::CppParser::Variable* pVar = static_cast<const Poco::CppParser::Variable*>(it->second);
+		const Poco::CppParser::Variable* pVar = static_cast<const Poco::CppParser::Variable*>(pSymbol);
 
 		out << "\t" << pVar->name() << "(";
 		// is there a matching member in pFunc?
@@ -724,7 +711,7 @@ void CppGenerator::handleMemberInitInConstructor(const Poco::CppParser::Function
 			std::string expectedParamName(pVar->name().substr(1));
 			// if we find the parameter init with the paramname, otherwise init empty
 			const Poco::CppParser::Parameter* pParam = findParameter(pFunc, expectedParamName);
-			if (pParam)
+			if (pParam != nullptr)
 			{
 				out << pParam->name();
 			}
@@ -742,13 +729,10 @@ void CppGenerator::handleMemberInitInConstructor(const Poco::CppParser::Function
 
 const Poco::CppParser::Parameter* CppGenerator::findParameter(const Poco::CppParser::Function* pFunc, const std::string& paramName)
 {
-	Poco::CppParser::Function::Iterator it = pFunc->begin();
-	Poco::CppParser::Function::Iterator itEnd = pFunc->end();
-
-	for (; it != itEnd; ++it)
+	for (const auto* pParam: *pFunc)
 	{
-		if ((*it)->name() == paramName)
-			return *it;
+		if (pParam->name() == paramName)
+			return pParam;
 	}
 	return nullptr;
 }
@@ -758,13 +742,11 @@ bool CppGenerator::findMatchingDecl(const Poco::CppParser::Function* pParentFunc
 {
 	const std::string& dN = pParam->name();
 	std::string resDT(Utility::resolveType(_pStruct->nameSpace(), pParam->declType()));
-	Poco::CppParser::Function::Iterator it = pParentFunc->begin();
-	Poco::CppParser::Function::Iterator itEnd = pParentFunc->end();
 
-	for (; it != itEnd; ++it)
+	for (const auto* pParentParam: *pParentFunc)
 	{
-		std::string res(Utility::resolveType(_pStruct, (*it)->declType()));
-		if (res == resDT && (*it)->name() == dN)
+		std::string res(Utility::resolveType(_pStruct, pParentParam->declType()));
+		if (res == resDT && pParentParam->name() == dN)
 			return true;
 	}
 

@@ -60,7 +60,8 @@ std::string& SimpleRowFormatter::formatNames(const NameVecPtr pNames, std::strin
 	_rowCount = 0;
 
 	std::ostringstream str;
-	std::string line(std::string::size_type(pNames->size()*_colWidth + (pNames->size() - 1)*_spacing), '-');
+	std::string line(static_cast<std::string::size_type>(pNames->size()*_colWidth + (pNames->size() - 1)*_spacing),
+		'-');
 	std::string space(_spacing, ' ');
 	NameVec::const_iterator it = pNames->begin();
 	NameVec::const_iterator end = pNames->end();

@@ -41,21 +41,21 @@ void NetworkInterfaceTest::testMap()
 	{
 		NetworkInterface::Map m = NetworkInterface::map(false, false);
 		assertTrue (!m.empty());
-		for (NetworkInterface::Map::const_iterator it = m.begin(); it != m.end(); ++it)
+		for (const auto& entry: m)
 		{
 			std::cout << std::endl << "=============" << std::endl;
 
-			std::cout << "Index:       " << it->second.index() << std::endl;
-			std::cout << "Name:        " << it->second.name() << std::endl;
-			std::cout << "DisplayName: " << it->second.displayName() << std::endl;
-			std::cout << "Status:      " << (it->second.isUp() ? "Up" : "Down") << std::endl;
+			std::cout << "Index:       " << entry.second.index() << std::endl;
+			std::cout << "Name:        " << entry.second.name() << std::endl;
+			std::cout << "DisplayName: " << entry.second.displayName() << std::endl;
+			std::cout << "Status:      " << (entry.second.isUp() ? "Up" : "Down") << std::endl;
 
-			NetworkInterface::MACAddress mac(it->second.macAddress());
-			if (!mac.empty() && (it->second.type() != NetworkInterface::NI_TYPE_SOFTWARE_LOOPBACK))
-				std::cout << "MAC Address: (" << static_cast<int>(it->second.type()) << ") " << mac << std::endl;
+			NetworkInterface::MACAddress mac(entry.second.macAddress());
+			if (!mac.empty() && (entry.second.type() != NetworkInterface::NI_TYPE_SOFTWARE_LOOPBACK))
+				std::cout << "MAC Address: (" << static_cast<int>(entry.second.type()) << ") " << mac << std::endl;
 
 			using List = NetworkInterface::AddressList;
-			const List& ipList = it->second.addressList();
+			const List& ipList = entry.second.addressList();
 			List::const_iterator ipIt = ipList.begin();
 			List::const_iterator ipEnd = ipList.end();
 			for (int counter = 0; ipIt != ipEnd; ++ipIt, ++counter)
@@ -88,21 +88,21 @@ void NetworkInterfaceTest::testList()
 	{
 		NetworkInterface::List list = NetworkInterface::list(false, false);
 		assertTrue (!list.empty());
-		for (NetworkInterface::List::const_iterator it = list.begin(); it != list.end(); ++it)
+		for (const auto& intf: list)
 		{
 			std::cout << std::endl << "==============" << std::endl;
 
-			std::cout << "Index:       " << it->index() << std::endl;
-			std::cout << "Name:        " << it->name() << std::endl;
-			std::cout << "DisplayName: " << it->displayName() << std::endl;
-			std::cout << "Status:      " << (it->isUp() ? "Up" : "Down") << std::endl;
+			std::cout << "Index:       " << intf.index() << std::endl;
+			std::cout << "Name:        " << intf.name() << std::endl;
+			std::cout << "DisplayName: " << intf.displayName() << std::endl;
+			std::cout << "Status:      " << (intf.isUp() ? "Up" : "Down") << std::endl;
 
-			NetworkInterface::MACAddress mac(it->macAddress());
-			if (!mac.empty() && (it->type() != NetworkInterface::NI_TYPE_SOFTWARE_LOOPBACK))
-				std::cout << "MAC Address: (" << static_cast<int>(it->type()) << ") " << mac << std::endl;
+			NetworkInterface::MACAddress mac(intf.macAddress());
+			if (!mac.empty() && (intf.type() != NetworkInterface::NI_TYPE_SOFTWARE_LOOPBACK))
+				std::cout << "MAC Address: (" << static_cast<int>(intf.type()) << ") " << mac << std::endl;
 
 			using AddrList = NetworkInterface::AddressList;
-			const AddrList& ipList = it->addressList();
+			const AddrList& ipList = intf.addressList();
 			AddrList::const_iterator ipIt = ipList.begin();
 			AddrList::const_iterator ipEnd = ipList.end();
 			for (int counter = 0; ipIt != ipEnd; ++ipIt, ++counter)
@@ -131,10 +131,10 @@ void NetworkInterfaceTest::testForName()
 	try
 	{
 		NetworkInterface::Map map = NetworkInterface::map();
-		for (NetworkInterface::Map::const_iterator it = map.begin(); it != map.end(); ++it)
+		for (const auto& entry: map)
 		{
-			NetworkInterface ifc = NetworkInterface::forName(it->second.name());
-			assertTrue (ifc.name() == it->second.name());
+			NetworkInterface ifc = NetworkInterface::forName(entry.second.name());
+			assertTrue (ifc.name() == entry.second.name());
 		}
 	}
 	catch (Poco::NotImplementedException&)
@@ -151,33 +151,33 @@ void NetworkInterfaceTest::testForAddress()
 	try
 	{
 		NetworkInterface::Map map = NetworkInterface::map();
-		for (NetworkInterface::Map::const_iterator it = map.begin(); it != map.end(); ++it)
+		for (const auto& entry: map)
 		{
 			// not all interfaces have IP configured
-			if (it->second.addressList().empty()) continue;
+			if (entry.second.addressList().empty()) continue;
 
-			if (it->second.supportsIPv4())
+			if (entry.second.supportsIPv4())
 			{
-				NetworkInterface ifc = NetworkInterface::forAddress(it->second.firstAddress(IPAddress::IPv4));
-				assertTrue (ifc.firstAddress(IPAddress::IPv4) == it->second.firstAddress(IPAddress::IPv4));
+				NetworkInterface ifc = NetworkInterface::forAddress(entry.second.firstAddress(IPAddress::IPv4));
+				assertTrue (ifc.firstAddress(IPAddress::IPv4) == entry.second.firstAddress(IPAddress::IPv4));
 
 				IPAddress addr(IPAddress::IPv4);
 				assertTrue (addr.isWildcard());
-				it->second.firstAddress(addr, IPAddress::IPv4);
+				entry.second.firstAddress(addr, IPAddress::IPv4);
 				assertTrue (!addr.isWildcard());
 			}
 			else
 			{
 				try
 				{
-					(void) it->second.firstAddress(IPAddress::IPv4);
+					static_cast<void>(entry.second.firstAddress(IPAddress::IPv4));
 					fail ("must throw");
 				}
 				catch (NotFoundException&) { }
 
 				IPAddress addr(IPAddress::IPv4);
 				assertTrue (addr.isWildcard());
-				it->second.firstAddress(addr, IPAddress::IPv4);
+				entry.second.firstAddress(addr, IPAddress::IPv4);
 				assertTrue (addr.isWildcard());
 			}
 		}
@@ -196,10 +196,10 @@ void NetworkInterfaceTest::testForIndex()
 	try
 	{
 		NetworkInterface::Map map = NetworkInterface::map();
-		for (NetworkInterface::Map::const_iterator it = map.begin(); it != map.end(); ++it)
+		for (const auto& entry: map)
 		{
-			NetworkInterface ifc = NetworkInterface::forIndex(it->second.index());
-			assertTrue (ifc.index() == it->second.index());
+			NetworkInterface ifc = NetworkInterface::forIndex(entry.second.index());
+			assertTrue (ifc.index() == entry.second.index());
 		}
 	}
 	catch (Poco::NotImplementedException&)
@@ -219,13 +219,13 @@ void NetworkInterfaceTest::testMapIpOnly()
 		assertTrue (!m.empty());
 
 		std::cout << std::endl;
-		for (NetworkInterface::Map::const_iterator it = m.begin(); it != m.end(); ++it)
+		for (const auto& entry: m)
 		{
-			assertTrue (it->second.supportsIPv4() || it->second.supportsIPv6());
-			std::cout << "Interface: (" << it->second.index() << ")" << std::endl;
-			std::cout << "Address:    " << it->second.address() << std::endl;
-			NetworkInterface::MACAddress mac(it->second.macAddress());
-			if (!mac.empty() && (it->second.type() != NetworkInterface::NI_TYPE_SOFTWARE_LOOPBACK))
+			assertTrue (entry.second.supportsIPv4() || entry.second.supportsIPv6());
+			std::cout << "Interface: (" << entry.second.index() << ")" << std::endl;
+			std::cout << "Address:    " << entry.second.address() << std::endl;
+			NetworkInterface::MACAddress mac(entry.second.macAddress());
+			if (!mac.empty() && (entry.second.type() != NetworkInterface::NI_TYPE_SOFTWARE_LOOPBACK))
 				std::cout << "MAC Address:" << mac << std::endl;
 		}
 	}
@@ -244,9 +244,9 @@ void NetworkInterfaceTest::testMapUpOnly()
 	{
 		NetworkInterface::Map m = NetworkInterface::map(false, true);
 		assertTrue (!m.empty());
-		for (NetworkInterface::Map::const_iterator it = m.begin(); it != m.end(); ++it)
+		for (const auto& entry: m)
 		{
-			assertTrue (it->second.isUp());
+			assertTrue (entry.second.isUp());
 		}
 	}
 	catch (Poco::NotImplementedException&)
@@ -268,14 +268,13 @@ void NetworkInterfaceTest::testListMapConformance()
 		assertTrue (!l.empty());
 
 		int counter = 0;
-		NetworkInterface::Map::const_iterator mapIt = m.begin();
 		NetworkInterface::List::const_iterator listIt = l.begin();
-		for (; mapIt != m.end(); ++mapIt)
+		for (const auto& entry: m)
 		{
-			NetworkInterface::MACAddress mac(mapIt->second.macAddress());
+			NetworkInterface::MACAddress mac(entry.second.macAddress());
 
 			using List = NetworkInterface::AddressList;
-			const List& ipList = mapIt->second.addressList();
+			const List& ipList = entry.second.addressList();
 			if (ipList.size() > 0)
 			{
 				List::const_iterator ipIt = ipList.begin();

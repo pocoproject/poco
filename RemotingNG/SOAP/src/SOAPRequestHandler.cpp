@@ -71,7 +71,7 @@ public:
 	[[nodiscard]] bool authenticate(const std::string& /*method*/) override
 	{
 		Authenticator::Ptr pAuth = _listener.getAuthenticator();
-		if (pAuth)
+		if (pAuth != nullptr)
 		{
 			return pAuth->authenticate(_credentials).done();
 		}
@@ -81,7 +81,7 @@ public:
 	[[nodiscard]] bool authorize(const std::string& method, const std::string& permission) override
 	{
 		Authorizer::Ptr pAuth = _listener.getAuthorizer();
-		if (pAuth)
+		if (pAuth != nullptr)
 		{
 			return pAuth->authorize(method, permission);
 		}
@@ -120,18 +120,18 @@ private:
 void WSSEAuthRequestHeaderInterceptor::interceptHeader(const XMLElement& header)
 {
 	const Poco::RemotingNG::SOAP::XMLElement* pSecurityElem = header.findChild("Security"s, Serializer::WSSENAMESPACE);
-	if (pSecurityElem)
+	if (pSecurityElem != nullptr)
 	{
 		const Poco::RemotingNG::SOAP::XMLElement* pUsernameTokenElem = pSecurityElem->findChild("UsernameToken", Serializer::WSSENAMESPACE);
-		if (pUsernameTokenElem)
+		if (pUsernameTokenElem != nullptr)
 		{	
 			Credentials& credentials = _transport.credentials();
 	
 			const Poco::RemotingNG::SOAP::XMLElement* pUsernameElem = pUsernameTokenElem->findChild("Username"s, Serializer::WSSENAMESPACE);
-			if (pUsernameElem) credentials.setAttribute(Credentials::ATTR_USERNAME, pUsernameElem->value());
+			if (pUsernameElem != nullptr) credentials.setAttribute(Credentials::ATTR_USERNAME, pUsernameElem->value());
 
 			const Poco::RemotingNG::SOAP::XMLElement* pPasswordElem = pUsernameTokenElem->findChild("Password"s, Serializer::WSSENAMESPACE);
-			if (pPasswordElem) 
+			if (pPasswordElem != nullptr)
 			{
 				credentials.setAttribute(Credentials::ATTR_PASSWORD, pPasswordElem->value());
 				const std::string& type = pPasswordElem->attributes().getValue(""s, "Type"s);
@@ -142,10 +142,10 @@ void WSSEAuthRequestHeaderInterceptor::interceptHeader(const XMLElement& header)
 			}
 
 			const Poco::RemotingNG::SOAP::XMLElement* pNonceElem = pUsernameTokenElem->findChild("Nonce"s, Serializer::WSSENAMESPACE);
-			if (pNonceElem) credentials.setAttribute(Credentials::ATTR_NONCE, pNonceElem->value());
+			if (pNonceElem != nullptr) credentials.setAttribute(Credentials::ATTR_NONCE, pNonceElem->value());
 
 			const Poco::RemotingNG::SOAP::XMLElement* pCreatedElem = pUsernameTokenElem->findChild("Created"s, Serializer::WSUNAMESPACE);
-			if (pCreatedElem) credentials.setAttribute(Credentials::ATTR_CREATED, pCreatedElem->value());
+			if (pCreatedElem != nullptr) credentials.setAttribute(Credentials::ATTR_CREATED, pCreatedElem->value());
 
 			Poco::RemotingNG::ScopedContext scopedContext;
 			scopedContext.context()->setCredentials(credentials);

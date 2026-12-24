@@ -112,7 +112,7 @@ inline std::string EventSubscriberGenerator::newClassName(const Poco::CppParser:
 
 inline const Poco::CppParser::Function* EventSubscriberGenerator::getCurrentFct() const
 {
-	poco_assert (_pCurrent);
+	poco_assert (_pCurrent != nullptr);
 	return _pCurrent;
 }
 

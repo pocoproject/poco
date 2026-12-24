@@ -204,7 +204,7 @@ inline bool UUID::operator >= (const UUID& uuid) const
 
 inline UUID::Version UUID::version() const
 {
-	return Version(_timeHiAndVersion >> 12);
+	return static_cast<Version>(_timeHiAndVersion >> 12);
 }
 
 

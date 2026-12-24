@@ -55,7 +55,7 @@ std::ostream& operator << (std::ostream& os, const Poco::Net::NetworkInterface::
 	for (unsigned i = 0; i < mac.size(); ++i)
 	{
 		if (i > 0) os << Poco::Net::NetworkInterface::MAC_SEPARATOR;
-		os << std::hex << std::setw(2) << std::setfill('0') << (unsigned) mac[i];
+		os << std::hex << std::setw(2) << std::setfill('0') << static_cast<unsigned>(mac[i]);
 	}
 	os.copyfmt(state);
 	return os;
@@ -173,7 +173,7 @@ NetworkInterfaceImpl::NetworkInterfaceImpl(const std::string& name, const std::s
 {
 	_addressList.push_back(AddressTuple(address, IPAddress(), IPAddress()));
 	setPhyParams();
-	if (pMACAddress) setMACAddress(*pMACAddress);
+	if (pMACAddress != nullptr) setMACAddress(*pMACAddress);
 }
 
 
@@ -184,7 +184,7 @@ NetworkInterfaceImpl::NetworkInterfaceImpl(const std::string& name, const std::s
 	_index(index)
 {
 	setPhyParams();
-	if (pMACAddress) setMACAddress(*pMACAddress);
+	if (pMACAddress != nullptr) setMACAddress(*pMACAddress);
 }
 
 
@@ -203,7 +203,7 @@ NetworkInterfaceImpl::NetworkInterfaceImpl(const std::string& name,
 {
 	_addressList.push_back(AddressTuple(address, subnetMask, broadcastAddress));
 	setPhyParams();
-	if (pMACAddress) setMACAddress(*pMACAddress);
+	if (pMACAddress != nullptr) setMACAddress(*pMACAddress);
 }
 
 
@@ -232,11 +232,9 @@ NetworkInterfaceImpl::~NetworkInterfaceImpl() = default;
 
 bool NetworkInterfaceImpl::supportsIPv4() const
 {
-	AddressList::const_iterator it = _addressList.begin();
-	AddressList::const_iterator end = _addressList.end();
-	for (; it != end; ++it)
+	for (const auto& addressTuple: _addressList)
 	{
-		if (IPAddress::IPv4 == it->get<NetworkInterface::IP_ADDRESS>().family())
+		if (IPAddress::IPv4 == addressTuple.get<NetworkInterface::IP_ADDRESS>().family())
 			return true;
 	}
 
@@ -246,11 +244,9 @@ bool NetworkInterfaceImpl::supportsIPv4() const
 
 bool NetworkInterfaceImpl::supportsIPv6() const
 {
-	AddressList::const_iterator it = _addressList.begin();
-	AddressList::const_iterator end = _addressList.end();
-	for (; it != end; ++it)
+	for (const auto& addressTuple: _addressList)
 	{
-		if (IPAddress::IPv6 == it->get<NetworkInterface::IP_ADDRESS>().family())
+		if (IPAddress::IPv6 == addressTuple.get<NetworkInterface::IP_ADDRESS>().family())
 			return true;
 	}
 	return false;
@@ -283,11 +279,9 @@ inline const std::string& NetworkInterfaceImpl::adapterName() const
 
 const IPAddress& NetworkInterfaceImpl::firstAddress(IPAddress::Family family) const
 {
-	AddressList::const_iterator it = _addressList.begin();
-	AddressList::const_iterator end = _addressList.end();
-	for (;it != end; ++it)
+	for (const auto& addressTuple: _addressList)
 	{
-		const IPAddress& addr = it->get<NetworkInterface::IP_ADDRESS>();
+		const IPAddress& addr = addressTuple.get<NetworkInterface::IP_ADDRESS>();
 		if (addr.family() == family) return addr;
 	}
 
@@ -303,11 +297,9 @@ inline void NetworkInterfaceImpl::addAddress(const AddressTuple& address)
 
 bool NetworkInterfaceImpl::hasAddress(const IPAddress& address) const
 {
-	NetworkInterface::ConstAddressIterator it = _addressList.begin();
-	NetworkInterface::ConstAddressIterator end = _addressList.end();
-	for (; it != end; ++it)
+	for (const auto& addressTuple: _addressList)
 	{
-		if (it->get<NetworkInterface::IP_ADDRESS>() == address)
+		if (addressTuple.get<NetworkInterface::IP_ADDRESS>() == address)
 			return true;
 	}
 	return false;
@@ -776,19 +768,17 @@ NetworkInterface NetworkInterface::forName(const std::string& name, bool require
 NetworkInterface NetworkInterface::forName(const std::string& name, IPVersion ipVersion)
 {
 	Map map = NetworkInterface::map(false, false);
-	Map::const_iterator it = map.begin();
-	Map::const_iterator end = map.end();
 
-	for (; it != end; ++it)
+	for (const auto& entry: map)
 	{
-		if (it->second.name() == name)
+		if (entry.second.name() == name)
 		{
-			if (ipVersion == IPv4_ONLY && it->second.supportsIPv4())
-				return it->second;
-			else if (ipVersion == IPv6_ONLY && it->second.supportsIPv6())
-				return it->second;
+			if (ipVersion == IPv4_ONLY && entry.second.supportsIPv4())
+				return entry.second;
+			else if (ipVersion == IPv6_ONLY && entry.second.supportsIPv6())
+				return entry.second;
 			else if (ipVersion == IPv4_OR_IPv6)
-				return it->second;
+				return entry.second;
 		}
 	}
 	throw InterfaceNotFoundException(name);
@@ -798,16 +788,14 @@ NetworkInterface NetworkInterface::forName(const std::string& name, IPVersion ip
 NetworkInterface NetworkInterface::forAddress(const IPAddress& addr)
 {
 	Map map = NetworkInterface::map(true, false);
-	Map::const_iterator it = map.begin();
-	Map::const_iterator end = map.end();
 
-	for (; it != end; ++it)
+	for (const auto& entry: map)
 	{
-		const std::size_t count = it->second.addressList().size();
+		const std::size_t count = entry.second.addressList().size();
 		for (std::size_t i = 0; i < count; ++i)
 		{
-			if (it->second.address(i) == addr)
-				return it->second;
+			if (entry.second.address(i) == addr)
+				return entry.second;
 		}
 	}
 	throw InterfaceNotFoundException(addr.toString());
@@ -833,26 +821,22 @@ NetworkInterface::List NetworkInterface::list(bool ipOnly, bool upOnly)
 {
 	List list;
 	Map m = map(ipOnly, upOnly);
-	NetworkInterface::Map::const_iterator it = m.begin();
-	NetworkInterface::Map::const_iterator end = m.end();
-	for (; it != end; ++it)
+	for (const auto& entry: m)
 	{
-		int index = it->second.index();
-		std::string name = it->second.name();
-		std::string displayName = it->second.displayName();
-		std::string adapterName = it->second.adapterName();
-		NetworkInterface::MACAddress mac = it->second.macAddress();
+		int index = entry.second.index();
+		std::string name = entry.second.name();
+		std::string displayName = entry.second.displayName();
+		std::string adapterName = entry.second.adapterName();
+		NetworkInterface::MACAddress mac = entry.second.macAddress();
 
 		using List = NetworkInterface::AddressList;
-		const List& ipList = it->second.addressList();
+		const List& ipList = entry.second.addressList();
 		if (ipList.size() > 0)
 		{
-			List::const_iterator ipIt = ipList.begin();
-			List::const_iterator ipEnd = ipList.end();
-			for(; ipIt != ipEnd; ++ipIt)
+			for (const auto& addressTuple: ipList)
 			{
-				IPAddress addr = ipIt->get<NetworkInterface::IP_ADDRESS>();
-				IPAddress mask = ipIt->get<NetworkInterface::SUBNET_MASK>();
+				IPAddress addr = addressTuple.get<NetworkInterface::IP_ADDRESS>();
+				IPAddress mask = addressTuple.get<NetworkInterface::SUBNET_MASK>();
 				NetworkInterface ni;
 				if(mask.isWildcard())
 				{
@@ -860,18 +844,18 @@ NetworkInterface::List NetworkInterface::list(bool ipOnly, bool upOnly)
 				}
 				else
 				{
-					IPAddress broadcast = ipIt->get<NetworkInterface::BROADCAST_ADDRESS>();
+					IPAddress broadcast = addressTuple.get<NetworkInterface::BROADCAST_ADDRESS>();
 					ni = NetworkInterface(name, displayName, adapterName, addr, mask, broadcast, index, &mac);
 				}
 
-				ni._pImpl->_broadcast = it->second._pImpl->_broadcast;
-				ni._pImpl->_loopback = it->second._pImpl->_loopback;
-				ni._pImpl->_multicast = it->second._pImpl->_multicast;
-				ni._pImpl->_pointToPoint = it->second._pImpl->_pointToPoint;
-				ni._pImpl->_up = it->second._pImpl->_up;
-				ni._pImpl->_running = it->second._pImpl->_running;
-				ni._pImpl->_mtu = it->second._pImpl->_mtu;
-				ni._pImpl->_type = it->second._pImpl->_type;
+				ni._pImpl->_broadcast = entry.second._pImpl->_broadcast;
+				ni._pImpl->_loopback = entry.second._pImpl->_loopback;
+				ni._pImpl->_multicast = entry.second._pImpl->_multicast;
+				ni._pImpl->_pointToPoint = entry.second._pImpl->_pointToPoint;
+				ni._pImpl->_up = entry.second._pImpl->_up;
+				ni._pImpl->_running = entry.second._pImpl->_running;
+				ni._pImpl->_mtu = entry.second._pImpl->_mtu;
+				ni._pImpl->_type = entry.second._pImpl->_type;
 
 				list.push_back(ni);
 			}
@@ -922,7 +906,7 @@ IPAddress getBroadcastAddress(PIP_ADAPTER_PREFIX pPrefix, const IPAddress& addr,
 	/// returns prefix through pprefix argument.
 {
 	PIP_ADAPTER_PREFIX pPrev = nullptr;
-	for (int i = 0; pPrefix; pPrefix = pPrefix->Next, ++i)
+	for (int i = 0; pPrefix != nullptr; pPrefix = pPrefix->Next, ++i)
 	{
 		ADDRESS_FAMILY family = pPrefix->Address.lpSockaddr->sa_family;
 		if ((family == AF_INET) && (addr == IPAddress(pPrefix->Address)))
@@ -930,13 +914,13 @@ IPAddress getBroadcastAddress(PIP_ADAPTER_PREFIX pPrefix, const IPAddress& addr,
 		pPrev = pPrefix;
 	}
 
-	if (pPrefix && pPrefix->Next && pPrev)
+	if (pPrefix != nullptr && pPrefix->Next != nullptr && pPrev != nullptr)
 	{
 		IPAddress ipPrefix(pPrev->PrefixLength, IPAddress::IPv4);
 		IPAddress mask(pPrefix->Next->Address);
 		if ((ipPrefix & mask) == (ipPrefix & addr))
 		{
-			if (pprefix) *pprefix = pPrefix->PrefixLength;
+			if (pprefix != nullptr) *pprefix = pPrefix->PrefixLength;
 			return IPAddress(pPrefix->Next->Address);
 		}
 	}
@@ -981,9 +965,11 @@ IPAddress subnetMaskForInterface(const std::string& name, bool isLoopback)
 			return IPAddress();
 		wchar_t unetmask[16];
 		DWORD size = sizeof(unetmask);
-		if (RegQueryValueExW(hKey, L"DhcpSubnetMask", nullptr, nullptr, (LPBYTE)&unetmask, &size) != ERROR_SUCCESS)
+		if (RegQueryValueExW(hKey, L"DhcpSubnetMask", nullptr, nullptr,
+			reinterpret_cast<LPBYTE>(&unetmask), &size) != ERROR_SUCCESS)
 		{
-			if (RegQueryValueExW(hKey, L"SubnetMask", nullptr, nullptr, (LPBYTE)&unetmask, &size) != ERROR_SUCCESS)
+			if (RegQueryValueExW(hKey, L"SubnetMask", nullptr, nullptr,
+				reinterpret_cast<LPBYTE>(&unetmask), &size) != ERROR_SUCCESS)
 			{
 				RegCloseKey(hKey);
 				return IPAddress();
@@ -1034,7 +1020,7 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 	while ((ERROR_BUFFER_OVERFLOW == dwRetVal) && (++iterations <= 2));
 
 	poco_assert (NO_ERROR == dwRetVal);
-	for (; pAddress; pAddress = pAddress->Next)
+	for (; pAddress != nullptr; pAddress = pAddress->Next)
 	{
 		IPAddress address;
 		IPAddress subnetMask;
@@ -1119,7 +1105,7 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 				ifIt->second.impl().setMACAddress(pAddress->PhysicalAddress, pAddress->PhysicalAddressLength);
 
 			for (PIP_ADAPTER_UNICAST_ADDRESS pUniAddr = pAddress->FirstUnicastAddress;
-				pUniAddr;
+				pUniAddr != nullptr;
 				pUniAddr = pUniAddr->Next)
 			{
 				address = IPAddress(pUniAddr->Address);
@@ -1246,7 +1232,7 @@ void setInterfaceParams(struct ifaddrs* iface, NetworkInterfaceImpl& impl)
 
 	if (iface->ifa_addr->sa_family == AF_LINK)
 	{
-		struct sockaddr_dl* sdl = (struct sockaddr_dl*) iface->ifa_addr;
+		struct sockaddr_dl* sdl = reinterpret_cast<struct sockaddr_dl*>(iface->ifa_addr);
 		impl.setMACAddress(LLADDR(sdl), sdl->sdl_alen);
 		impl.setType(fromNative(sdl->sdl_type));
 	}
@@ -1274,7 +1260,7 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 	{
 		try
 		{
-			if (!currIface->ifa_addr) continue;
+			if (currIface->ifa_addr == nullptr) continue;
 
 			IPAddress address, subnetMask, broadcastAddress;
 			unsigned family = currIface->ifa_addr->sa_family;
@@ -1283,11 +1269,11 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 #if defined(POCO_OS_FAMILY_BSD)
 			case AF_LINK:
 			{
-				struct sockaddr_dl* sdl = (struct sockaddr_dl*) currIface->ifa_addr;
+				struct sockaddr_dl* sdl = reinterpret_cast<struct sockaddr_dl*>(currIface->ifa_addr);
 				ifIndex = sdl->sdl_index;
 				intf = NetworkInterface(ifIndex);
 				setInterfaceParams(currIface, intf.impl());
-				if ((result.find(ifIndex) == result.end()) && ((upOnly && intf.isUp()) || !upOnly))
+				if (!result.contains(ifIndex) && ((upOnly && intf.isUp()) || !upOnly))
 					ifIt = result.insert(Map::value_type(ifIndex, intf)).first;
 				break;
 			}
@@ -1302,12 +1288,12 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 
 				address = IPAddress(*(currIface->ifa_addr));
 
-				if (( currIface->ifa_flags & IFF_LOOPBACK ) == 0 && currIface->ifa_netmask)
+				if (( currIface->ifa_flags & IFF_LOOPBACK ) == 0 && currIface->ifa_netmask != nullptr)
 					subnetMask = IPAddress(*(currIface->ifa_netmask));
 
-				if (currIface->ifa_flags & IFF_BROADCAST && currIface->ifa_broadaddr)
+				if (currIface->ifa_flags & IFF_BROADCAST && currIface->ifa_broadaddr != nullptr)
 					broadcastAddress = IPAddress(*(currIface->ifa_broadaddr));
-				else if (currIface->ifa_flags & IFF_POINTOPOINT && currIface->ifa_dstaddr)
+				else if (currIface->ifa_flags & IFF_POINTOPOINT && currIface->ifa_dstaddr != nullptr)
 					broadcastAddress = IPAddress(*(currIface->ifa_dstaddr));
 				else
 					broadcastAddress = IPAddress();
@@ -1343,11 +1329,11 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 		}
 		catch (...)
 		{
-			if (ifaces) freeifaddrs(ifaces);
+			if (ifaces != nullptr) freeifaddrs(ifaces);
 			throw;
 		}
 	}
-	if (ifaces) freeifaddrs(ifaces);
+	if (ifaces != nullptr) freeifaddrs(ifaces);
 
 	if (ipOnly)
 	{
@@ -1421,7 +1407,7 @@ void setInterfaceParams(struct ifaddrs* iface, NetworkInterfaceImpl& impl)
 #if !defined(POCO_NO_LINUX_IF_PACKET_H)
 	if (iface->ifa_addr->sa_family == AF_PACKET)
 	{
-		struct sockaddr_ll* sdl = (struct sockaddr_ll*) iface->ifa_addr;
+		struct sockaddr_ll* sdl = reinterpret_cast<struct sockaddr_ll*>(iface->ifa_addr);
 		impl.setMACAddress(sdl->sll_addr, sdl->sll_halen);
 		impl.setType(fromNative(sdl->sll_hatype));
 	}
@@ -1439,9 +1425,9 @@ void setInterfaceParams(struct ifaddrs* iface, NetworkInterfaceImpl& impl)
 		std::getline(addrStream, addr);
 		Poco::StringTokenizer tok(addr, ":");
 		std::vector<unsigned char> mac;
-		for (Poco::StringTokenizer::Iterator it = tok.begin(); it != tok.end(); ++it)
+		for (const auto& octet: tok)
 		{
-			mac.push_back(static_cast<unsigned char>(Poco::NumberParser::parseHex(*it)));
+			mac.push_back(static_cast<unsigned char>(Poco::NumberParser::parseHex(octet)));
 		}
 		impl.setMACAddress(&mac[0], mac.size());
 		addrStream.close();
@@ -1481,11 +1467,11 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 	if (getifaddrs(&ifaces) < 0)
 		throw NetException("cannot get network adapter list");
 
-	for (iface = ifaces; iface; iface = iface->ifa_next)
+	for (iface = ifaces; iface != nullptr; iface = iface->ifa_next)
 	{
 		try
 		{
-			if (!iface->ifa_addr) continue;
+			if (iface->ifa_addr == nullptr) continue;
 
 			IPAddress address, subnetMask, broadcastAddress;
 			unsigned family = iface->ifa_addr->sa_family;
@@ -1494,12 +1480,12 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 #ifndef POCO_NO_LINUX_IF_PACKET_H
 			case AF_PACKET:
 			{
-				struct sockaddr_ll* sll = (struct sockaddr_ll*)iface->ifa_addr;
+				struct sockaddr_ll* sll = reinterpret_cast<struct sockaddr_ll*>(iface->ifa_addr);
 				ifIndex = sll->sll_ifindex;
 				intf = NetworkInterface(ifIndex);
 				setInterfaceParams(iface, intf.impl());
 
-				if ((result.find(ifIndex) == result.end()) && ((upOnly && intf.isUp()) || !upOnly))
+				if (!result.contains(ifIndex) && ((upOnly && intf.isUp()) || !upOnly))
 					ifIt = result.insert(Map::value_type(ifIndex, intf)).first;
 
 				break;
@@ -1517,9 +1503,9 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 				address = IPAddress(*(iface->ifa_addr));
 				subnetMask = IPAddress(*(iface->ifa_netmask));
 
-				if (iface->ifa_flags & IFF_BROADCAST && iface->ifa_broadaddr)
+				if (iface->ifa_flags & IFF_BROADCAST && iface->ifa_broadaddr != nullptr)
 					broadcastAddress = IPAddress(*(iface->ifa_broadaddr));
-				else if (iface->ifa_flags & IFF_POINTOPOINT && iface->ifa_dstaddr)
+				else if (iface->ifa_flags & IFF_POINTOPOINT && iface->ifa_dstaddr != nullptr)
 					broadcastAddress = IPAddress(*(iface->ifa_dstaddr));
 				else
 					broadcastAddress = IPAddress();
@@ -1558,12 +1544,12 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 		}
 		catch (...)
 		{
-			if (ifaces) freeifaddrs(ifaces);
+			if (ifaces != nullptr) freeifaddrs(ifaces);
 			throw;
 		}
 	} // for interface
 
-	if (ifaces) freeifaddrs(ifaces);
+	if (ifaces != nullptr) freeifaddrs(ifaces);
 
 	if (ipOnly)
 	{

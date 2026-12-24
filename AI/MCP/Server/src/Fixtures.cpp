@@ -543,7 +543,7 @@ void registerPrompts(Poco::AI::MCP::Server& server)
 		std::vector<std::string> values;
 		for (const std::string candidate: {"test", "testing", "tested", "hello", "world"})
 		{
-			if (candidate.compare(0, value.size(), value) == 0) values.push_back(candidate);
+			if (candidate.starts_with(value)) values.push_back(candidate);
 		}
 		return values;
 	});

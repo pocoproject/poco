@@ -49,14 +49,14 @@ SharedMemory::SharedMemory(const Poco::File& file, AccessMode mode, const void* 
 SharedMemory::SharedMemory(const SharedMemory& other):
 	_pImpl(other._pImpl)
 {
-	if (_pImpl)
+	if (_pImpl != nullptr)
 		_pImpl->duplicate();
 }
 
 
 SharedMemory::~SharedMemory()
 {
-	if (_pImpl)
+	if (_pImpl != nullptr)
 		_pImpl->release();
 }
 
@@ -71,7 +71,7 @@ SharedMemory& SharedMemory::operator = (const SharedMemory& other)
 
 char* SharedMemory::begin() const
 {
-	if (_pImpl)
+	if (_pImpl != nullptr)
 		return _pImpl->begin();
 	else
 		return nullptr;
@@ -80,7 +80,7 @@ char* SharedMemory::begin() const
 
 char* SharedMemory::end() const
 {
-	if (_pImpl)
+	if (_pImpl != nullptr)
 		return _pImpl->end();
 	else
 		return nullptr;

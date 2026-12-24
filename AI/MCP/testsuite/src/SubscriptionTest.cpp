@@ -215,7 +215,7 @@ void SubscriptionTest::testListen()
 	Server server;
 	buildServer(server);
 	Inbox inbox;
-	assertEqual(std::size_t(0), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(0), server.subscriptionCount());
 
 	// The request stays open: no reply, and the acknowledgement as the first
 	// message of the subscription, which carries the id of the request and
@@ -228,9 +228,9 @@ void SubscriptionTest::testListen()
 	const Server::SubscriptionHandle subscription = result.subscription;
 	assertTrue(subscription != 0);
 	assertTrue(server.subscribed(subscription));
-	assertEqual(std::size_t(1), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(1), server.subscriptionCount());
 
-	assertEqual(std::size_t(1), inbox.size());
+	assertEqual(static_cast<std::size_t>(1), inbox.size());
 	const Object::Ptr pAcknowledged = inbox.messages()[0];
 	assertEqual(std::string("notifications/subscriptions/acknowledged"), pAcknowledged->getValue<std::string>("method"));
 	assertTrue(!pAcknowledged->has("id"));
@@ -240,7 +240,7 @@ void SubscriptionTest::testListen()
 	assertTrue(pHonored->getValue<bool>("toolsListChanged"));
 	assertTrue(!pHonored->has("promptsListChanged"));
 	assertTrue(!pHonored->has("resourcesListChanged"));
-	assertEqual(std::size_t(1), pHonored->getArray("resourceSubscriptions")->size());
+	assertEqual(static_cast<std::size_t>(1), pHonored->getArray("resourceSubscriptions")->size());
 	assertEqual(std::string("test://readme"), pHonored->getArray("resourceSubscriptions")->getElement<std::string>(0));
 
 	// A string id stays a string, and every subscription has its own handle.
@@ -248,8 +248,9 @@ void SubscriptionTest::testListen()
 	const Server::SubscriptionHandle second = listen(server, other, Id(std::string("7")), "{}");
 	assertTrue(second != subscription);
 	assertTrue(subscriptionId(other.messages()[0]).isString());
-	assertEqual(std::size_t(0), other.messages()[0]->getObject("params")->getObject("notifications")->size());
-	assertEqual(std::size_t(2), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(0),
+		other.messages()[0]->getObject("params")->getObject("notifications")->size());
+	assertEqual(static_cast<std::size_t>(2), server.subscriptionCount());
 
 	server.unsubscribe(subscription);
 	server.unsubscribe(second);
@@ -269,7 +270,7 @@ void SubscriptionTest::testListChanges()
 
 	// A subscription is told of what it asked for, and of nothing else.
 	addTool(server, "second");
-	assertEqual(std::size_t(2), tools.size());
+	assertEqual(static_cast<std::size_t>(2), tools.size());
 	assertEqual(std::string("notifications/tools/list_changed"), tools.method(1));
 	assertEqual(1, subscriptionId(tools.messages()[1]).convert<int>());
 	assertTrue(!tools.messages()[1]->has("id"));
@@ -277,7 +278,7 @@ void SubscriptionTest::testListChanges()
 	assertEqual(std::string("all"), subscriptionId(all.messages()[1]).convert<std::string>());
 
 	addPrompt(server, "second");
-	assertEqual(std::size_t(2), tools.size());
+	assertEqual(static_cast<std::size_t>(2), tools.size());
 	assertEqual(std::string("notifications/prompts/list_changed"), all.method(2));
 
 	addResource(server, "test://second");
@@ -287,15 +288,15 @@ void SubscriptionTest::testListChanges()
 	resourceTemplate.name = "files";
 	server.registerResourceTemplate(resourceTemplate, [](const std::string&, const std::map<std::string, std::string>&, const RequestContext&) { return ResourceContents(); });
 	assertEqual(std::string("notifications/resources/list_changed"), all.method(4));
-	assertEqual(std::size_t(5), all.size());
+	assertEqual(static_cast<std::size_t>(5), all.size());
 
 	// Registering a tool again, in place of the one of its name, changes
 	// the list as well.
 	addTool(server, "second");
-	assertEqual(std::size_t(3), tools.size());
-	assertEqual(std::size_t(6), all.size());
+	assertEqual(static_cast<std::size_t>(3), tools.size());
+	assertEqual(static_cast<std::size_t>(6), all.size());
 
-	assertEqual(std::size_t(1), none.size());
+	assertEqual(static_cast<std::size_t>(1), none.size());
 	server.unsubscribe(toolsOnly);
 	server.unsubscribe(everything);
 	server.unsubscribe(nothing);
@@ -315,22 +316,22 @@ void SubscriptionTest::testResourceUpdates()
 
 	// The update of a resource goes to the subscriptions that named it.
 	server.notifyResourceUpdated("test://readme");
-	assertEqual(std::size_t(2), readme.size());
+	assertEqual(static_cast<std::size_t>(2), readme.size());
 	assertEqual(std::string("notifications/resources/updated"), readme.method(1));
 	assertEqual(std::string("test://readme"), readme.messages()[1]->getObject("params")->getValue<std::string>("uri"));
 	assertEqual(1, subscriptionId(readme.messages()[1]).convert<int>());
-	assertEqual(std::size_t(2), both.size());
+	assertEqual(static_cast<std::size_t>(2), both.size());
 
 	server.notifyResourceUpdated("test://other");
-	assertEqual(std::size_t(2), readme.size());
-	assertEqual(std::size_t(3), both.size());
+	assertEqual(static_cast<std::size_t>(2), readme.size());
+	assertEqual(static_cast<std::size_t>(3), both.size());
 	assertEqual(std::string("test://other"), both.messages()[2]->getObject("params")->getValue<std::string>("uri"));
 
 	// A resource nobody named, and a subscription to the list alone.
 	server.notifyResourceUpdated("test://unknown");
-	assertEqual(std::size_t(2), readme.size());
-	assertEqual(std::size_t(3), both.size());
-	assertEqual(std::size_t(1), lists.size());
+	assertEqual(static_cast<std::size_t>(2), readme.size());
+	assertEqual(static_cast<std::size_t>(3), both.size());
+	assertEqual(static_cast<std::size_t>(1), lists.size());
 
 	server.unsubscribe(first);
 	server.unsubscribe(second);
@@ -348,16 +349,16 @@ void SubscriptionTest::testAcknowledgedSubset()
 	const Server::SubscriptionHandle subscription = listen(server, inbox, Id(1),
 		"{\"toolsListChanged\":true,\"promptsListChanged\":true,\"resourcesListChanged\":true,\"resourceSubscriptions\":[\"test://readme\"]}");
 	const Object::Ptr pHonored = inbox.messages()[0]->getObject("params")->getObject("notifications");
-	assertEqual(std::size_t(1), pHonored->size());
+	assertEqual(static_cast<std::size_t>(1), pHonored->size());
 	assertTrue(pHonored->getValue<bool>("toolsListChanged"));
 
 	// What was left out is not sent, also once the server has it.
 	addPrompt(server, "greet");
 	addResource(server, "test://readme");
 	server.notifyResourceUpdated("test://readme");
-	assertEqual(std::size_t(1), inbox.size());
+	assertEqual(static_cast<std::size_t>(1), inbox.size());
 	addTool(server, "second");
-	assertEqual(std::size_t(2), inbox.size());
+	assertEqual(static_cast<std::size_t>(2), inbox.size());
 	server.unsubscribe(subscription);
 }
 
@@ -373,9 +374,9 @@ void SubscriptionTest::testUnsubscribe()
 	// sent, the result of the request included.
 	server.unsubscribe(subscription);
 	assertTrue(!server.subscribed(subscription));
-	assertEqual(std::size_t(0), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(0), server.subscriptionCount());
 	addTool(server, "second");
-	assertEqual(std::size_t(1), inbox.size());
+	assertEqual(static_cast<std::size_t>(1), inbox.size());
 
 	// Ending it again, or ending none, does nothing.
 	server.unsubscribe(subscription);
@@ -392,14 +393,14 @@ void SubscriptionTest::testCloseSubscriptions()
 	Inbox first;
 	Inbox second;
 	const Server::SubscriptionHandle subscription = listen(server, first, Id(1), "{\"toolsListChanged\":true}");
-	(void) listen(server, second, Id(std::string("two")), "{}");
+	static_cast<void>(listen(server, second, Id(std::string("two")), "{}"));
 
 	// The server ends its subscriptions in good order: each gets the result
 	// of its request, which names the subscription.
 	server.closeSubscriptions();
-	assertEqual(std::size_t(0), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(0), server.subscriptionCount());
 	assertTrue(!server.subscribed(subscription));
-	assertEqual(std::size_t(2), first.size());
+	assertEqual(static_cast<std::size_t>(2), first.size());
 	Object::Ptr pClosing = first.messages()[1];
 	assertEqual(1, pClosing->getValue<int>("id"));
 	assertEqual(std::string("complete"), result(pClosing)->getValue<std::string>("resultType"));
@@ -412,8 +413,8 @@ void SubscriptionTest::testCloseSubscriptions()
 	// Nothing after it, and closing again closes nothing.
 	addTool(server, "second");
 	server.closeSubscriptions();
-	assertEqual(std::size_t(2), first.size());
-	assertEqual(std::size_t(2), second.size());
+	assertEqual(static_cast<std::size_t>(2), first.size());
+	assertEqual(static_cast<std::size_t>(2), second.size());
 }
 
 
@@ -449,7 +450,7 @@ void SubscriptionTest::testSubscriptionLastsUntilClosed()
 	assertEqual(3, closing.load());
 	// The first sees none gone, the second one, the third two.
 	assertEqual(3, gone.load());
-	assertEqual(std::size_t(0), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(0), server.subscriptionCount());
 }
 
 
@@ -491,7 +492,7 @@ void SubscriptionTest::testNoChangeMissedAfterAcknowledgement()
 	changer.join();
 	assertTrue(result.reply == nullptr);
 	assertTrue(foundInTime);
-	assertEqual(std::size_t(2), inbox.size());
+	assertEqual(static_cast<std::size_t>(2), inbox.size());
 	assertEqual(std::string("notifications/subscriptions/acknowledged"), inbox.method(0));
 	assertEqual(std::string("notifications/tools/list_changed"), inbox.method(1));
 	server.unsubscribe(older.subscription);
@@ -515,8 +516,8 @@ void SubscriptionTest::testSubscriptionLimit()
 	assertEqual(3, beyond.reply->getValue<int>("id"));
 	assertTrue(beyond.subscription == 0);
 	assertTrue(beyond.full);
-	assertEqual(std::size_t(2), inbox.size());
-	assertEqual(std::size_t(2), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(2), inbox.size());
+	assertEqual(static_cast<std::size_t>(2), server.subscriptionCount());
 
 	// One that ends makes room, and a transport without a limit has none.
 	server.unsubscribe(first.subscription);
@@ -524,7 +525,7 @@ void SubscriptionTest::testSubscriptionLimit()
 	assertTrue(third.reply == nullptr);
 	assertTrue(third.subscription != 0);
 	assertTrue(server.listen(listenRequest(Id(5), "{}"), RequestContext(), inbox.sink()).reply == nullptr);
-	assertEqual(std::size_t(3), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(3), server.subscriptionCount());
 
 	// The limit holds for requests that come at once.
 	server.closeSubscriptions();
@@ -540,7 +541,7 @@ void SubscriptionTest::testSubscriptionLimit()
 	}
 	for (std::thread& client: clients) client.join();
 	assertEqual(3, taken.load());
-	assertEqual(std::size_t(3), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(3), server.subscriptionCount());
 	server.closeSubscriptions();
 
 	// A stream takes no more subscriptions than a client has any use for.
@@ -561,7 +562,7 @@ void SubscriptionTest::testSubscriptionLimit()
 	}
 	assertEqual(64, acknowledged);
 	assertEqual(1, refused);
-	assertEqual(std::size_t(0), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(0), server.subscriptionCount());
 }
 
 
@@ -624,8 +625,8 @@ void SubscriptionTest::testListenRefused()
 	assertEqual(code(ErrorCode::METHOD_NOT_FOUND), errorCode(outcome.reply));
 	assertTrue(outcome.subscription == 0);
 
-	assertEqual(std::size_t(0), inbox.size());
-	assertEqual(std::size_t(0), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(0), inbox.size());
+	assertEqual(static_cast<std::size_t>(0), server.subscriptionCount());
 }
 
 
@@ -646,9 +647,9 @@ void SubscriptionTest::testDiscoverAdvertises()
 
 	// Over any other it does not.
 	pCapabilities = result(server.handle(request(Id(2), "server/discover")))->getObject("capabilities");
-	assertEqual(std::size_t(0), pCapabilities->getObject("tools")->size());
-	assertEqual(std::size_t(0), pCapabilities->getObject("prompts")->size());
-	assertEqual(std::size_t(0), pCapabilities->getObject("resources")->size());
+	assertEqual(static_cast<std::size_t>(0), pCapabilities->getObject("tools")->size());
+	assertEqual(static_cast<std::size_t>(0), pCapabilities->getObject("prompts")->size());
+	assertEqual(static_cast<std::size_t>(0), pCapabilities->getObject("resources")->size());
 
 	// What the server does not have is not advertised either way.
 	Server toolsOnly;
@@ -711,7 +712,7 @@ void SubscriptionTest::testServe()
 	// the request without a reply to it, and sends the notifications of the
 	// subscription ahead of the reply to the call that caused them, until the
 	// client cancels the request.
-	assertEqual(std::size_t(7), messages.size());
+	assertEqual(static_cast<std::size_t>(7), messages.size());
 	assertTrue(result(messages[0])->getObject("capabilities")->getObject("tools")->getValue<bool>("listChanged"));
 	assertEqual(std::string("notifications/subscriptions/acknowledged"), messages[1]->getValue<std::string>("method"));
 	assertEqual(std::string("sub"), subscriptionId(messages[1]).convert<std::string>());
@@ -721,7 +722,7 @@ void SubscriptionTest::testServe()
 	assertEqual(std::string("notifications/tools/list_changed"), messages[4]->getValue<std::string>("method"));
 	assertEqual(3, messages[5]->getValue<int>("id"));
 	assertEqual(4, messages[6]->getValue<int>("id"));
-	assertEqual(std::size_t(0), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(0), server.subscriptionCount());
 }
 
 
@@ -739,20 +740,21 @@ void SubscriptionTest::testServeEndsSubscriptions()
 		+ Poco::AI::MCP::serialize(listenRequest(Id(3), "{\"toolsListChanged\":1}")) + "\n");
 	std::ostringstream out;
 	server.serve(in, out);
-	assertEqual(std::size_t(0), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(0), server.subscriptionCount());
 
 	std::vector<Object::Ptr> messages;
 	std::istringstream lines(out.str());
 	std::string line;
 	while (std::getline(lines, line)) messages.push_back(parse(line));
-	assertEqual(std::size_t(4), messages.size());
+	assertEqual(static_cast<std::size_t>(4), messages.size());
 	assertEqual(std::string("notifications/subscriptions/acknowledged"), messages[2]->getValue<std::string>("method"));
 	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(messages[3]));
 
 	// Nothing reaches the stream once it has ended.
 	addTool(server, "second");
 	const std::string written = out.str();
-	assertEqual(std::size_t(4), static_cast<std::size_t>(std::count(written.begin(), written.end(), '\n')));
+	assertEqual(static_cast<std::size_t>(4),
+		static_cast<std::size_t>(std::count(written.begin(), written.end(), '\n')));
 }
 
 
@@ -795,7 +797,7 @@ void SubscriptionTest::testConcurrentSubscriptions()
 	stop = true;
 	changer.join();
 
-	assertEqual(std::size_t(0), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(0), server.subscriptionCount());
 	// Every subscription got its acknowledgement, at the least.
 	assertTrue(received.load() >= 800);
 }
@@ -823,7 +825,7 @@ void SubscriptionTest::testCloseWhilePublishing()
 	int id = 0;
 	while (publishing > 0)
 	{
-		for (int i = 0; i < 20; ++i) (void) listen(server, inboxes.emplace_back(), Id(++id), "{\"resourceSubscriptions\":[\"test://readme\"]}");
+		for (int i = 0; i < 20; ++i) static_cast<void>(listen(server, inboxes.emplace_back(), Id(++id), "{\"resourceSubscriptions\":[\"test://readme\"]}"));
 		server.closeSubscriptions();
 	}
 	for (std::thread& publisher: publishers) publisher.join();
@@ -841,7 +843,7 @@ void SubscriptionTest::testCloseSubscriptionsTwice()
 	for (int round = 0; round < 20; ++round)
 	{
 		std::list<Inbox> inboxes;
-		for (int i = 0; i < 200; ++i) (void) listen(server, inboxes.emplace_back(), Id(i + 1), "{}");
+		for (int i = 0; i < 200; ++i) static_cast<void>(listen(server, inboxes.emplace_back(), Id(i + 1), "{}"));
 		// Both threads begin at once.
 		std::atomic<int> ready(0);
 		std::vector<std::thread> closers;
@@ -855,7 +857,7 @@ void SubscriptionTest::testCloseSubscriptionsTwice()
 			});
 		}
 		for (std::thread& closer: closers) closer.join();
-		assertEqual(std::size_t(0), server.subscriptionCount());
+		assertEqual(static_cast<std::size_t>(0), server.subscriptionCount());
 		for (const Inbox& inbox: inboxes) assertTrue(endsWithItsResult(inbox));
 	}
 }
@@ -884,7 +886,7 @@ void SubscriptionTest::testClosedSubscriptionsLeaveRoom()
 	}
 	const std::vector<Object::Ptr> messages = served(server, input);
 	// The acknowledgement, the result and the reply to the call.
-	assertEqual(std::size_t(3 * SUBSCRIPTIONS), messages.size());
+	assertEqual(static_cast<std::size_t>(3 * SUBSCRIPTIONS), messages.size());
 	for (const Object::Ptr& pMessage: messages) assertTrue(!pMessage->has("error"));
 }
 
@@ -900,14 +902,14 @@ void SubscriptionTest::testInvalidListenKeepsSubscription()
 		Poco::AI::MCP::serialize(listenRequest(Id(1), "{\"toolsListChanged\":true}")) + "\n"
 		+ Poco::AI::MCP::serialize(listenRequest(Id(1), "{\"toolsListChanged\":1}")) + "\n"
 		+ Poco::AI::MCP::serialize(request(Id(2), "tools/call", parse("{\"name\":\"grow\",\"arguments\":{\"name\":\"second\"}}"))) + "\n");
-	assertEqual(std::size_t(4), messages.size());
+	assertEqual(static_cast<std::size_t>(4), messages.size());
 	assertEqual(std::string("notifications/subscriptions/acknowledged"), messages[0]->getValue<std::string>("method"));
 	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(messages[1]));
 	assertEqual(1, messages[1]->getValue<int>("id"));
 	assertEqual(std::string("notifications/tools/list_changed"), messages[2]->getValue<std::string>("method"));
 	assertEqual(1, subscriptionId(messages[2]).convert<int>());
 	assertEqual(2, messages[3]->getValue<int>("id"));
-	assertEqual(std::size_t(0), server.subscriptionCount());
+	assertEqual(static_cast<std::size_t>(0), server.subscriptionCount());
 }
 
 
@@ -988,7 +990,7 @@ void SubscriptionTest::testServeWithConcurrentWriters()
 	assertEqual(2, methods["notifications/subscriptions/acknowledged"]);
 	assertEqual(2 * CHANGERS * CHANGES, methods["notifications/resources/updated"]);
 	assertEqual(STEPS, methods["notifications/progress"]);
-	assertEqual(std::size_t(2 + 2 * CHANGERS * CHANGES + STEPS + 1), messages.size());
+	assertEqual(static_cast<std::size_t>(2 + 2 * CHANGERS * CHANGES + STEPS + 1), messages.size());
 	assertEqual(3, messages.back()->getValue<int>("id"));
 }
 

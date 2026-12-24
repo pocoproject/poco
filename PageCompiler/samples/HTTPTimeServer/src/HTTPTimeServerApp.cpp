@@ -125,7 +125,7 @@ protected:
 		else
 		{
 			// get parameters from configuration file
-			unsigned short port = (unsigned short) config().getInt("HTTPTimeServer.port", 9980);
+			unsigned short port = static_cast<unsigned short>(config().getInt("HTTPTimeServer.port", 9980));
 
 			// set-up a server socket
 			ServerSocket svs(port);

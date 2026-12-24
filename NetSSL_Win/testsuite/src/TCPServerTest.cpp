@@ -111,7 +111,7 @@ void TCPServerTest::testOneConnection()
 	SocketAddress sa("127.0.0.1", svs.address().port());
 	SecureStreamSocket ss1(sa);
 	std::string data("hello, world");
-	ss1.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
 	char buffer[256];
 	int n = ss1.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
@@ -140,8 +140,8 @@ void TCPServerTest::testTwoConnections()
 	SecureStreamSocket ss1(sa);
 	SecureStreamSocket ss2(sa);
 	std::string data("hello, world");
-	ss1.sendBytes(data.data(), (int) data.size());
-	ss2.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss2.sendBytes(data.data(), static_cast<int>(data.size()));
 
 	char buffer[256];
 	int n = ss1.receiveBytes(buffer, sizeof(buffer));
@@ -189,10 +189,10 @@ void TCPServerTest::testMultiConnections()
 	SecureStreamSocket ss3(sa);
 	SecureStreamSocket ss4(sa);
 	std::string data("hello, world");
-	ss1.sendBytes(data.data(), (int) data.size());
-	ss2.sendBytes(data.data(), (int) data.size());
-	ss3.sendBytes(data.data(), (int) data.size());
-	ss4.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss2.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss3.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss4.sendBytes(data.data(), static_cast<int>(data.size()));
 
 	char buffer[256];
 	int n = ss1.receiveBytes(buffer, sizeof(buffer));
@@ -275,7 +275,7 @@ void TCPServerTest::testReuseSocket()
 	SocketAddress sa("127.0.0.1", svs.address().port());
 	SecureStreamSocket ss1(sa);
 	std::string data("hello, world");
-	ss1.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
 	char buffer[256];
 	int n = ss1.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
@@ -289,7 +289,7 @@ void TCPServerTest::testReuseSocket()
 	assertTrue (srv.currentConnections() == 0);
 
 	ss1.connect(sa);
-	ss1.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
 	n = ss1.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
 	assertTrue (std::string(buffer, n) == data);
@@ -333,7 +333,7 @@ void TCPServerTest::testReuseSession()
 	SecureStreamSocket ss1(sa, pClientContext);
 	assertTrue (!ss1.sessionWasReused());
 	std::string data("hello, world");
-	ss1.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
 	char buffer[256];
 	int n = ss1.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
@@ -353,7 +353,7 @@ void TCPServerTest::testReuseSession()
 	ss1.connect(sa);
 	assertTrue (ss1.sessionWasReused());
 	assertTrue (ss1.currentSession() == pSession);
-	ss1.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
 	n = ss1.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
 	assertTrue (std::string(buffer, n) == data);
@@ -371,7 +371,7 @@ void TCPServerTest::testReuseSession()
 	ss1.connect(sa);
 	assertTrue (!ss1.sessionWasReused());
 	assertTrue (ss1.currentSession() != pSession);
-	ss1.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
 	n = ss1.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
 	assertTrue (std::string(buffer, n) == data);

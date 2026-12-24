@@ -156,7 +156,7 @@ public:
 
 		// If no compression was started, invoke purge callback now.
 		// Otherwise, it will be invoked when compression completes.
-		if (_compressingCount == 0 && _purgeCallback)
+		if (_compressingCount == 0 && _purgeCallback != nullptr)
 			_purgeCallback();
 
 		return new LogFile(path);

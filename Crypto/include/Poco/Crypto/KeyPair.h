@@ -131,7 +131,7 @@ inline KeyPairImpl::Ptr KeyPair::impl() const
 
 inline KeyPair::Type KeyPair::type() const
 {
-	return (KeyPair::Type)impl()->type();
+	return static_cast<KeyPair::Type>(impl()->type());
 }
 
 

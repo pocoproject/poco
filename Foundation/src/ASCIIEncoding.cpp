@@ -62,7 +62,7 @@ const char* ASCIIEncoding::canonicalName() const
 
 bool ASCIIEncoding::isA(const std::string& encodingName) const
 {
-	for (const char** name = _names; *name; ++name)
+	for (const char** name = _names; *name != nullptr; ++name)
 	{
 		if (Poco::icompare(encodingName, *name) == 0)
 			return true;
@@ -87,8 +87,8 @@ int ASCIIEncoding::convert(int ch, unsigned char* bytes, int length) const
 {
 	if (ch >= 0 && ch <= 127)
 	{
-		if (bytes && length >= 1)
-			*bytes = (unsigned char) ch;
+		if (bytes != nullptr && length >= 1)
+			*bytes = static_cast<unsigned char>(ch);
 		return 1;
 	}
 	else return 0;

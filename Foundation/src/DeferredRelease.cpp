@@ -132,7 +132,7 @@ namespace
 			/// Returns a record for the calling thread: one that a thread
 			/// has given back, or a new one. Records are never destroyed.
 		{
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			for (auto& record: _records)
 			{
 				if (!record.taken)
@@ -148,7 +148,7 @@ namespace
 
 		void giveBack(ThreadRecord& record)
 		{
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			record.taken = false;
 		}
 
@@ -277,7 +277,7 @@ namespace
 
 	void Domain::release(DeferredRelease::Ptr* pObjects, std::size_t count, const RefCountedObject* pOwner)
 	{
-		std::unique_lock<std::mutex> lock(_mutex);
+		std::unique_lock lock(_mutex);
 		retire(pObjects, count, pOwner);
 		reclaim(lock, pOwner != nullptr);
 	}
@@ -285,14 +285,14 @@ namespace
 
 	void Domain::reclaim(bool background)
 	{
-		std::unique_lock<std::mutex> lock(_mutex);
+		std::unique_lock lock(_mutex);
 		reclaim(lock, background);
 	}
 
 
 	bool Domain::releaseAll(DeferredRelease::Ptr* pObjects, std::size_t count)
 	{
-		std::unique_lock<std::mutex> lock(_mutex);
+		std::unique_lock lock(_mutex);
 		const Poco::UInt64 stamp = retire(pObjects, count);
 		++_waiting;
 		_awaited = std::max(_awaited, stamp);
@@ -315,7 +315,7 @@ namespace
 
 	void Domain::releaseAtExit(DeferredRelease::Ptr* pObjects, std::size_t count, bool waitForReleasing)
 	{
-		std::unique_lock<std::mutex> lock(_mutex);
+		std::unique_lock lock(_mutex);
 		const Poco::UInt64 stamp = retire(pObjects, count);
 		++_waiting;
 		// The others leave these objects to this thread: the program would end
@@ -324,7 +324,7 @@ namespace
 		// keep the program from ending.
 		_awaited = std::max(_awaited, stamp);
 		const auto isUsed = [this](const Retired& retired) { return isLoaded(retired); };
-		(void) _changed.wait_for(lock, READER_TIMEOUT, [this, &lock, &isUsed, stamp, waitForReleasing]
+		_changed.wait_for(lock, READER_TIMEOUT, [this, &lock, &isUsed, stamp, waitForReleasing]
 		{
 			// Again after a release: a reader may have gone meanwhile.
 			bool released = true;
@@ -344,7 +344,7 @@ namespace
 
 	void Domain::keep(const ThreadRecord& record)
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		keepIf([&record](const Retired& retired) { return record.mayHaveLoaded(retired.pObject.get()); });
 	}
 
@@ -404,7 +404,7 @@ namespace
 			{
 				// There is no room to note the object. It is left alone
 				// for good rather than released under a reader.
-				(void) pObjects[i].duplicate();
+				static_cast<void>(pObjects[i].duplicate());
 				pObjects[i].reset();
 				continue;
 			}
@@ -583,7 +583,6 @@ private:
 			// Constructed with the first reader of a thread, and so
 			// destroyed when the thread ends.
 			thread_local AtThreadEnd atThreadEnd;
-			(void) atThreadEnd;
 		}
 	}
 
@@ -613,7 +612,7 @@ private:
 			return;
 		}
 		_ended = true;
-		if (_depth == 0 && _pRecord) giveRecordBack();
+		if (_depth == 0 && _pRecord != nullptr) giveRecordBack();
 	}
 
 	void leaveWithWork() noexcept
@@ -705,7 +704,7 @@ DeferredRelease::Reader::~Reader()
 
 void DeferredRelease::releaseObject(Ptr pObject)
 {
-	if (!pObject) return;
+	if (pObject == nullptr) return;
 
 	Domain::instance().release(&pObject, 1, Reader::ThreadState::current().owner());
 }

@@ -158,7 +158,7 @@ void MongoDBTest::testOpCmdFind()
 			const auto& birthDateTimestamp = doc->get<Poco::Timestamp>("birthdate");
 			Poco::DateTime birthDate(birthDateTimestamp);
 			assertTrue (birthDate.year() == 1969 && birthDate.month() == 3 && birthDate.day() == 9);
-			(void) doc->get<Poco::Timestamp>("lastupdated");
+			doc->get<Poco::Timestamp>("lastupdated");
 			assertTrue (doc->isType<NullValue>("unknown"));
 			bool active = doc->get<bool>("active");
 			assertEquals (false, active);
@@ -438,7 +438,7 @@ void MongoDBTest::testOpCmdConnectionPool()
 
 	OpMsgMessage response;
 
-	((Connection::Ptr) pooledConnection)->sendRequest(*request, response);
+	static_cast<Connection::Ptr>(pooledConnection)->sendRequest(*request, response);
 	assertTrue(response.responseOk());
 
 	const auto& doc = response.body();

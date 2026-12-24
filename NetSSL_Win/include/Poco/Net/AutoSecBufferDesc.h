@@ -76,7 +76,7 @@ public:
 		{
 			for (int i = 0; i < numBufs; ++i)
 			{
-				if (_buffers[i].pvBuffer)
+				if (_buffers[i].pvBuffer != nullptr)
 				{
 					_pSec->FreeContextBuffer(_buffers[i].pvBuffer);
 				}
@@ -129,10 +129,10 @@ public:
 private:
 	void release(int idx, bool force)
 	{
-		if (force && _buffers[idx].pvBuffer)
+		if (force && _buffers[idx].pvBuffer != nullptr)
 			_pSec->FreeContextBuffer(_buffers[idx].pvBuffer);
 
-		_buffers[idx].pvBuffer   = 0;
+		_buffers[idx].pvBuffer   = nullptr;
 		_buffers[idx].cbBuffer   = 0;
 		_buffers[idx].BufferType = SECBUFFER_EMPTY;
 	}
@@ -141,7 +141,7 @@ private:
 	{
 		for (int i = 0; i < numBufs; ++i)
 		{
-			_buffers[i].pvBuffer   = 0;
+			_buffers[i].pvBuffer   = nullptr;
 			_buffers[i].cbBuffer   = 0;
 			_buffers[i].BufferType = SECBUFFER_EMPTY;
 		}

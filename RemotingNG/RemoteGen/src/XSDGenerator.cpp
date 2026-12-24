@@ -121,35 +121,31 @@ void XSDGenerator::structEnd()
 
 void XSDGenerator::exportElements()
 {
-	ExportedTypes::const_iterator it = _exportElementTypes.begin();
-	ExportedTypes::const_iterator itEnd = _exportElementTypes.end();
-	for (; it != itEnd; ++it)
+	for (const auto& [elemName, typeName]: _exportElementTypes)
 	{
 		//<element name="xy" type = "prefix:xy"/>
 		AttributesImpl attr;
-		attr.addAttribute(EMPTYSTRING, NAME, NAME, EMPTYSTRING, it->first);
-		attr.addAttribute(EMPTYSTRING, TYPE, TYPE, EMPTYSTRING, WSDLGenerator::TYPE_PREFIX+":"+ it->second);
+		attr.addAttribute(EMPTYSTRING, NAME, NAME, EMPTYSTRING, elemName);
+		attr.addAttribute(EMPTYSTRING, TYPE, TYPE, EMPTYSTRING, WSDLGenerator::TYPE_PREFIX+":"+ typeName);
 		_xsdOut.startElement(SCHEMA_NS, ELEMENT, ELEMENT, attr);
 		_xsdOut.endElement(SCHEMA_NS, ELEMENT, ELEMENT);
 	}
 	_exportElementTypes.clear();
 
-	SoapHeaderTypes::const_iterator itS = _exportSoapHeaderTypes.begin();
-	SoapHeaderTypes::const_iterator itSEnd = _exportSoapHeaderTypes.end();
-	for (; itS != itSEnd; ++itS)
+	for (const auto& [elemName, typeName]: _exportSoapHeaderTypes)
 	{
 		//<element name="xy" type = "prefix:xy"/>
 		AttributesImpl attr;
-		attr.addAttribute(EMPTYSTRING, NAME, NAME, EMPTYSTRING, itS->first);
-		std::string type = resolveType(itS->second);
-		if (AbstractGenerator::BUILTIN_TYPES.find(type) != AbstractGenerator::BUILTIN_TYPES.end())
+		attr.addAttribute(EMPTYSTRING, NAME, NAME, EMPTYSTRING, elemName);
+		std::string type = resolveType(typeName);
+		if (AbstractGenerator::BUILTIN_TYPES.contains(type))
 		{
 			type = mapToSchemaType(type);
 			attr.addAttribute(EMPTYSTRING, TYPE, TYPE, EMPTYSTRING, XSDGenerator::SCHEMA_PREFIX+":"+ type);
 		}
 		else
 		{
-			attr.addAttribute(EMPTYSTRING, TYPE, TYPE, EMPTYSTRING, WSDLGenerator::TYPE_PREFIX+":"+ itS->second);
+			attr.addAttribute(EMPTYSTRING, TYPE, TYPE, EMPTYSTRING, WSDLGenerator::TYPE_PREFIX+":"+ typeName);
 		}
 		_xsdOut.startElement(SCHEMA_NS, ELEMENT, ELEMENT, attr);
 		_xsdOut.endElement(SCHEMA_NS, ELEMENT, ELEMENT);
@@ -193,11 +189,8 @@ void XSDGenerator::detectTypes(const Poco::CppParser::Function* pFuncOld, std::v
 	if (pFuncOld->isConstructor() || pFuncOld->isDestructor())
 		return;
 	detectedTypes.clear();
-	Poco::CppParser::Function::Iterator it = pFuncOld->begin();
-	Poco::CppParser::Function::Iterator itEnd = pFuncOld->end();
-	for (; it != itEnd; ++it)
+	for (const auto* pParam: *pFuncOld)
 	{
-		const Poco::CppParser::Parameter* pParam = *it;
 		std::string aType = resolveType(pParam->declType());
 		Poco::trimInPlace(aType);
 		if (GenUtility::isPtrType(aType))
@@ -223,20 +216,20 @@ void XSDGenerator::detectTypes(const Poco::CppParser::Function* pFuncOld, std::v
 			else
 			{
 				type = resolveType(type);
-				if (type.find("std::") != 0)
+				if (!type.starts_with("std::"))
 				{
-					if (AbstractGenerator::BUILTIN_TYPES.find(type) == AbstractGenerator::BUILTIN_TYPES.end())
+					if (!AbstractGenerator::BUILTIN_TYPES.contains(type))
 					{
 						// we need a schema for the type! first find the class!
 						const Poco::CppParser::Symbol* pSym = Poco::CppParser::NameSpace::root()->lookup(type);
 						const Poco::CppParser::Struct* pType = dynamic_cast<const Poco::CppParser::Struct*>(pSym);
-						if (!pSym)
+						if (pSym == nullptr)
 						{
 							throw CodeGenerationException("Missing type info: " + type);
 						}
 						if (pType == nullptr)
 						{
-							if (!pSym || pSym->kind() != Poco::CppParser::Symbol::SYM_ENUM) // treat enum as builtin type
+							if (pSym == nullptr || pSym->kind() != Poco::CppParser::Symbol::SYM_ENUM) // treat enum as builtin type
 								throw CodeGenerationException("Missing class", type);
 						}
 						else detectedTypes.push_back(pType);
@@ -252,11 +245,8 @@ void XSDGenerator::detectOutParams(const Poco::CppParser::Function* pFuncOld, st
 {
 	// we don't return soapHeader params
 	outParams.clear();
-	Poco::CppParser::Function::Iterator it = pFuncOld->begin();
-	Poco::CppParser::Function::Iterator itEnd = pFuncOld->end();
-	for (; it != itEnd; ++it)
+	for (const auto* pParam: *pFuncOld)
 	{
-		const Poco::CppParser::Parameter* pParam = *it;
 		if (isOutParameter(pParam) && !GenUtility::getIsInHeader(pFuncOld, pParam))
 		{
 			outParams.push_back(pParam);
@@ -314,14 +304,14 @@ Poco::CppParser::Struct* XSDGenerator::convertToStruct(const Poco::CppParser::Fu
 			{
 				throw Poco::LogicException(pFunc->fullName() + ": For an inlined data type maxOccurs must be 1! No vector/set/multiset allowed");
 			}
-			if (AbstractGenerator::BUILTIN_TYPES.find(resType) != AbstractGenerator::BUILTIN_TYPES.end())
+			if (AbstractGenerator::BUILTIN_TYPES.contains(resType))
 			{
 				throw Poco::LogicException(pFunc->fullName() + ": Only complex data types can be inlined!");
 			}
 
 			// now get the class definition for that file
 			Poco::CppParser::Symbol* pSym = pFunc->nameSpace()->lookup(resType);
-			if (pSym && pSym->kind() == Poco::CppParser::Symbol::SYM_STRUCT)
+			if (pSym != nullptr && pSym->kind() == Poco::CppParser::Symbol::SYM_STRUCT)
 			{
 				Poco::CppParser::Struct* pRetStruct = static_cast<Poco::CppParser::Struct*>(pSym);
 				// deep copy members pRetStruct
@@ -344,15 +334,13 @@ Poco::CppParser::Struct* XSDGenerator::convertToStruct(const Poco::CppParser::Fu
 			createSetFct(&p, pStruct);
 		}
 	}
-	Poco::CppParser::Function::Iterator it = pFunc->begin();
-	Poco::CppParser::Function::Iterator itEnd = pFunc->end();
 	Poco::UInt32 unknownOrderOffset = 0xffff0000;
 	CodeGenerator::Properties funcProps;
 	GeneratorEngine::parseProperties(pFunc, funcProps);
-	for (; it != itEnd; ++it)
+	for (const auto* pParam: *pFunc)
 	{
 		std::string direction;
-		CodeGenerator::Properties::iterator itProp = funcProps.find("$" + (*it)->name());
+		CodeGenerator::Properties::iterator itProp = funcProps.find("$" + pParam->name());
 		if (itProp != funcProps.end())
 		{
 			CodeGenerator::Properties paramProps; // we need direction
@@ -361,18 +349,17 @@ Poco::CppParser::Struct* XSDGenerator::convertToStruct(const Poco::CppParser::Fu
 		}
 
 		//isOutParam excludes soapheader already, do the same for replies
-		bool inSoapHeader = GenUtility::getIsInHeader(pFunc, *it);
-		if ( (isResponse && isOutParameter(*it) && direction != "in") || (!isResponse && !inSoapHeader && direction != "out"))
+		bool inSoapHeader = GenUtility::getIsInHeader(pFunc, pParam);
+		if ( (isResponse && isOutParameter(pParam) && direction != "in") || (!isResponse && !inSoapHeader && direction != "out"))
 		{
-			Poco::CppParser::Variable* pVar = createVariable(*it, pStruct);
-			addVarDocu(pVar, pFunc, (*it)->name(), unknownOrderOffset++);
-			createGetFct(*it, pStruct);
-			createSetFct(*it, pStruct);
+			Poco::CppParser::Variable* pVar = createVariable(pParam, pStruct);
+			addVarDocu(pVar, pFunc, pParam->name(), unknownOrderOffset++);
+			createGetFct(pParam, pStruct);
+			createSetFct(pParam, pStruct);
 		}
 		else if (inSoapHeader)
 		{
 			// Note: we must export for each soapHeader an element that has the same name as the parameter!
-			Poco::CppParser::Parameter* pParam = *it;
 			const std::string& declType = pParam->declType();
 			std::string name = GenUtility::getParameterName(pFunc, pParam);
 			std::string aType = Poco::CodeGeneration::Utility::resolveType(pFunc->nameSpace(), declType);
@@ -383,7 +370,7 @@ Poco::CppParser::Struct* XSDGenerator::convertToStruct(const Poco::CppParser::Fu
 			else
 			{
 				Poco::CppParser::Symbol* pSym = pFunc->nameSpace()->lookup(aType);
-				poco_assert (pSym);
+				poco_assert (pSym != nullptr);
 				_exportSoapHeaderTypes.insert (std::make_pair(name, pSym->name()));
 			}
 		}
@@ -399,17 +386,15 @@ void XSDGenerator::deepCopyMembers(const Poco::CppParser::Struct* pIn, Poco::Cpp
 	Poco::CppParser::Struct::BaseIterator itBEnd = pIn->baseEnd();
 	for (; itB!= itBEnd; ++itB)
 	{
-		if (itB->pClass)
+		if (itB->pClass != nullptr)
 			deepCopyMembers(itB->pClass, pOut);
 	}
 	// handle members
 	Poco::CppParser::NameSpace::SymbolTable members;
 	pIn->variables(members);
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator it = members.begin();
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator itEnd = members.end();
-	for (; it != itEnd; ++it)
+	for (const auto& [name, pSymbol]: members)
 	{
-		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(it->second);
+		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(pSymbol);
 		Poco::CppParser::Variable* pCpyVar = new Poco::CppParser::Variable(pVar->declaration(), pOut);
 		pCpyVar->setAccess(pVar->getAccess());
 		pCpyVar->setAttributes(pVar->getAttributes());
@@ -418,11 +403,8 @@ void XSDGenerator::deepCopyMembers(const Poco::CppParser::Struct* pIn, Poco::Cpp
 	members.clear();
 	Poco::CppParser::Struct::Functions fcts;
 	pIn->methods(Poco::CppParser::Symbol::ACC_PUBLIC, fcts);
-	Poco::CppParser::Struct::Functions::const_iterator itt = fcts.begin();
-	Poco::CppParser::Struct::Functions::const_iterator ittEnd = fcts.end();
-	for (; itt != ittEnd; ++itt)
+	for (const auto* pFct: fcts)
 	{
-		Poco::CppParser::Function* pFct = static_cast<Poco::CppParser::Function*>(*itt);
 		if (!pFct->isConstructor() && ! pFct->isDestructor())
 		{
 			Poco::CppParser::Function* pCpyFct = new Poco::CppParser::Function(pFct->declaration(), pOut);
@@ -432,18 +414,15 @@ void XSDGenerator::deepCopyMembers(const Poco::CppParser::Struct* pIn, Poco::Cpp
 			if (pFct->isConst())
 				pCpyFct->makeConst();
 
-			Poco::CppParser::Function::Iterator itF = pFct->begin();
-			Poco::CppParser::Function::Iterator itFEnd = pFct->end();
-
-			for (; itF != itFEnd; ++itF)
+			for (const auto* pParamOld: *pFct)
 			{
-				std::string decl = Poco::CodeGeneration::Utility::resolveParamDecl(pIn, *itF);
-				if ((*itF)->hasDefaultValue())
+				std::string decl = Poco::CodeGeneration::Utility::resolveParamDecl(pIn, pParamOld);
+				if (pParamOld->hasDefaultValue())
 				{
 					decl.append(" = ");
-					decl.append(Poco::CodeGeneration::Utility::resolveType(_pStructIn, (*itF)->declType()));
+					decl.append(Poco::CodeGeneration::Utility::resolveType(_pStructIn, pParamOld->declType()));
 					decl.append("(");
-					decl.append((*itF)->defaultValue());
+					decl.append(pParamOld->defaultValue());
 					decl.append(")");
 				}
 
@@ -464,12 +443,10 @@ void XSDGenerator::addVarDocu(Poco::CppParser::Variable* pVar, const Poco::CppPa
 	Poco::CodeGeneration::GeneratorEngine::getStringProperty(funcProps, "$" + paramName, elemVal);
 	Poco::CodeGeneration::CodeGenerator::Properties varProps;
 	Poco::CodeGeneration::GeneratorEngine::parseElementProperties(elemVal, varProps);
-	Poco::CodeGeneration::CodeGenerator::Properties::const_iterator it = varProps.begin();
-	Poco::CodeGeneration::CodeGenerator::Properties::const_iterator itEnd = varProps.end();
 	Poco::CppParser::Attributes attr;
-	for (; it != itEnd; ++it)
+	for (const auto& [name, value]: varProps)
 	{
-		attr[it->first] = it->second;
+		attr[name] = value;
 	}
 	if (!attr.has(Utility::ORDER))
 	{
@@ -494,7 +471,7 @@ std::string XSDGenerator::createParameterTypeDecl(const std::string& typeDecl)
 {
 	std::string aType = resolveType(typeDecl);
 	std::string decl;
-	if (AbstractGenerator::BUILTIN_TYPES.find(aType) != AbstractGenerator::BUILTIN_TYPES.end())
+	if (AbstractGenerator::BUILTIN_TYPES.contains(aType))
 	{
 		// simply use declType
 		decl = typeDecl + " ";
@@ -564,10 +541,8 @@ Poco::CppParser::Function* XSDGenerator::createSetFct(const Poco::CppParser::Par
 
 void XSDGenerator::generateTypes(const std::vector<const Poco::CppParser::Struct*>& detectedTypes)
 {
-	std::vector<const Poco::CppParser::Struct*>::const_iterator itT = detectedTypes.begin();
-	std::vector<const Poco::CppParser::Struct*>::const_iterator itTEnd = detectedTypes.end();
-	for (; itT != itTEnd; ++itT)
-		generateComplexType(*itT);
+	for (const auto* pType: detectedTypes)
+		generateComplexType(pType);
 }
 
 
@@ -591,13 +566,13 @@ std::vector<std::string> XSDGenerator::newBaseClasses(const Poco::CppParser::Str
 
 std::string XSDGenerator::generateComplexTypeName(const Poco::CppParser::Struct* pStruct)
 {
-	poco_assert_dbg (pStruct);
+	poco_assert_dbg (pStruct != nullptr);
 	std::string newClassName(pStruct->name());
 	Poco::CppParser::NameSpace* pNS = pStruct->nameSpace();
-	while (pNS)
+	while (pNS != nullptr)
 	{
 		Poco::CppParser::Struct* pOuter = dynamic_cast<Poco::CppParser::Struct*>(pNS);
-		if (pOuter)
+		if (pOuter != nullptr)
 		{
 			newClassName = pOuter->name() + newClassName;
 			pNS = pOuter->nameSpace();
@@ -614,7 +589,7 @@ std::string XSDGenerator::generateComplexType(const Poco::CppParser::Struct* pTy
 {
 	std::string fullName = pType->fullName();
 	std::string complexName = generateComplexTypeName(pType);
-	if (_handledTypes.find(fullName) != _handledTypes.end())
+	if (_handledTypes.contains(fullName))
 		return complexName;
 	_handledTypes.insert(fullName);
 
@@ -646,7 +621,7 @@ std::string XSDGenerator::generateComplexType(const Poco::CppParser::Struct* pTy
 		const Poco::CppParser::Struct::Base& b = *itB;
 		if (GenUtility::mustBeSerializable(b.name))
 		{
-			if (!b.pClass)
+			if (b.pClass == nullptr)
 				throw CodeGenerationException("Missing class", b.name);
 			detectedTypes.push_back(b.pClass);
 			usesInheritance = true;
@@ -664,9 +639,7 @@ std::string XSDGenerator::generateComplexType(const Poco::CppParser::Struct* pTy
 	std::vector<Poco::XML::AttributesImpl> soapHeaderElements;
 	std::vector<Poco::XML::AttributesImpl> soapBodyElements;
 
-	SerializerGenerator::OrderedVars::const_iterator itElems = elems.begin();
-	SerializerGenerator::OrderedVars::const_iterator itElemsEnd = elems.end();
-	for (; itElems != itElemsEnd; ++itElems)
+	for (const auto& [order, it]: elems)
 	{
 		std::string elemName;
 		bool isVector = false;
@@ -675,8 +648,8 @@ std::string XSDGenerator::generateComplexType(const Poco::CppParser::Struct* pTy
 		std::string resolvedType;
 		std::string soapHeader;
 		Poco::CodeGeneration::CodeGenerator::Properties varProps;
-		Poco::CodeGeneration::GeneratorEngine::parseProperties(itElems->second->second.first, varProps);
-		detectProperties(itElems->second->second.first, isVector, isMandatory, isNullable, elemName, resolvedType);
+		Poco::CodeGeneration::GeneratorEngine::parseProperties(it->second.first, varProps);
+		detectProperties(it->second.first, isVector, isMandatory, isNullable, elemName, resolvedType);
 		const Poco::CppParser::Symbol* pSym = Poco::CppParser::NameSpace::root()->lookup(resolvedType);
 		if (pSym == nullptr)
 		{
@@ -691,7 +664,7 @@ std::string XSDGenerator::generateComplexType(const Poco::CppParser::Struct* pTy
 			{
 				resolvedType = tt[tt.size() - 1];
 				pSym = pType->lookup(resolvedType);
-				if (!pSym)
+				if (pSym == nullptr)
 					pSym = Poco::CppParser::NameSpace::root()->lookup(resolvedType);
 			}
 			else if (tt.size() > 0)
@@ -715,7 +688,7 @@ std::string XSDGenerator::generateComplexType(const Poco::CppParser::Struct* pTy
 			throw CodeGenerationException("A collection of collections is not supported with an XML schema. Create a class that holds the inner collection, and then create a collection of that class.");
 		}
 
-		if (resolvedType.find("std::") == 0 || AbstractGenerator::BUILTIN_TYPES.find(resolvedType) != AbstractGenerator::BUILTIN_TYPES.end())
+		if (resolvedType.starts_with("std::") || AbstractGenerator::BUILTIN_TYPES.contains(resolvedType))
 		{
 			const std::string& xsdType = mapToSchemaType(resolvedType);
 			elemAttrs.addAttribute(EMPTYSTRING, TYPE, TYPE, EMPTYSTRING, SCHEMA_PREFIX+":"+xsdType);
@@ -725,7 +698,7 @@ std::string XSDGenerator::generateComplexType(const Poco::CppParser::Struct* pTy
 			const Poco::CppParser::Struct* pResType = dynamic_cast<const Poco::CppParser::Struct*>(pSym);
 			if (pResType == nullptr)
 			{
-				if (pSym && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
+				if (pSym != nullptr && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
 				{
 					// map to integer
 					std::string enumBaseType = static_cast<const Poco::CppParser::Enum*>(pSym)->baseType();
@@ -748,27 +721,23 @@ std::string XSDGenerator::generateComplexType(const Poco::CppParser::Struct* pTy
 	if (!soapBodyElements.empty())
 	{
 		_xsdOut.startElement(SCHEMA_NS, SEQUENCE, SEQUENCE, emptyAttr);
-		std::vector<Poco::XML::AttributesImpl>::const_iterator it = soapBodyElements.begin();
-		std::vector<Poco::XML::AttributesImpl>::const_iterator itEnd = soapBodyElements.end();
-		for (; it != itEnd; ++it)
+		for (const auto& bodyElement: soapBodyElements)
 		{
-			_xsdOut.startElement(SCHEMA_NS, ELEMENT, ELEMENT, *it);
+			_xsdOut.startElement(SCHEMA_NS, ELEMENT, ELEMENT, bodyElement);
 			_xsdOut.endElement(SCHEMA_NS, ELEMENT, ELEMENT);
 		}
 		_xsdOut.endElement(SCHEMA_NS, SEQUENCE, SEQUENCE);
 	}
 
 	// attrs
-	SerializerGenerator::OrderedVars::const_iterator itAttrs = attrs.begin();
-	SerializerGenerator::OrderedVars::const_iterator itAttrsEnd = attrs.end();
-	for (; itAttrs != itAttrsEnd; ++itAttrs)
+	for (const auto& [order, it]: attrs)
 	{
 		std::string attrName;
 		bool isVector = false;
 		bool isMandatory = true;
 		bool isNullable = false;
 		std::string resolvedType;
-		detectProperties(itAttrs->second->second.first, isVector, isMandatory, isNullable, attrName, resolvedType);
+		detectProperties(it->second.first, isVector, isMandatory, isNullable, attrName, resolvedType);
 		if (isVector)
 			throw CodeGenerationException("A vector cannot be serialized as an attribute.");
 		if (isNullable)
@@ -787,7 +756,7 @@ std::string XSDGenerator::generateComplexType(const Poco::CppParser::Struct* pTy
 			attrAttrs.addAttribute(EMPTYSTRING, USE, USE, EMPTYSTRING, REQUIRED);
 		Poco::replaceInPlace(resolvedType, "mutable", "");
 		Poco::trimInPlace(resolvedType);
-		if (resolvedType.find("std::") == 0 || AbstractGenerator::BUILTIN_TYPES.find(resolvedType) != AbstractGenerator::BUILTIN_TYPES.end())
+		if (resolvedType.starts_with("std::") || AbstractGenerator::BUILTIN_TYPES.contains(resolvedType))
 		{
 			// a simple type
 			const std::string& xsdType = mapToSchemaType(resolvedType);
@@ -795,7 +764,7 @@ std::string XSDGenerator::generateComplexType(const Poco::CppParser::Struct* pTy
 		}
 		else
 		{
-			if (pSym && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
+			if (pSym != nullptr && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
 			{
 				// map to integer
 				const std::string xsdType = mapToSchemaType("int");
@@ -825,7 +794,7 @@ const std::string& XSDGenerator::mapToSchemaType(const std::string& type)
 	static std::map<std::string, std::string> typeMap(initTypeMapping());
 	std::string aType = Poco::trim(type);
 
-	if (aType.find("std::") == 0)
+	if (aType.starts_with("std::"))
 		aType = aType.substr(5);
 
 	std::map<std::string, std::string>::const_iterator it = typeMap.find(aType);

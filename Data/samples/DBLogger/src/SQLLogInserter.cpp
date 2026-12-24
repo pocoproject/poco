@@ -53,7 +53,7 @@ void SQLLogInserter::stop()
 	_underflowCondition.notify_all();
 
 	{
-		std::unique_lock<std::mutex> l(_workMutex);
+		std::unique_lock l(_workMutex);
 		while (!_workSet.empty() || !_processingSet.empty())
 		{
 			_completedCondition.wait_for(l, std::chrono::milliseconds(5000));
@@ -79,7 +79,7 @@ void SQLLogInserter::stop()
 
 std::size_t SQLLogInserter::insertEntries(std::vector<std::string>& entries)
 {
-	std::unique_lock<std::mutex> l(_workMutex);
+	std::unique_lock l(_workMutex);
 
 	while (_workSet.size() > MAX_WORKSET_SIZE && _active)
 	{
@@ -94,7 +94,7 @@ std::size_t SQLLogInserter::insertEntries(std::vector<std::string>& entries)
 			entries.begin(),
 			entries.end(),
 			[this](const std::string& e) {
-				return this->_processingSet.find(e) != this->_processingSet.end();
+				return this->_processingSet.contains(e);
 			}
 		),
 		entries.end()
@@ -108,7 +108,7 @@ std::size_t SQLLogInserter::insertEntries(std::vector<std::string>& entries)
 
 std::string SQLLogInserter::popEntry()
 {
-	std::unique_lock<std::mutex> l(_workMutex);
+	std::unique_lock l(_workMutex);
 	while (_workSet.empty() && !_doneProcessing)
 	{
 		_workCondition.wait_for(l, std::chrono::milliseconds(200));
@@ -131,7 +131,7 @@ std::string SQLLogInserter::popEntry()
 
 void SQLLogInserter::removeEntry(const std::string& entry)
 {
-	std::unique_lock<std::mutex> l(_workMutex);
+	std::unique_lock l(_workMutex);
 	auto i = _processingSet.find(entry);
 	if (i != _processingSet.end())
 	{
@@ -232,7 +232,7 @@ void SQLLogInserter::runDirectoryScan()
 		if (!_active && !_doneProcessing)
 		{
 			// Last scan directory to clean up
-			(void)scanDirectory();
+			scanDirectory();
 			_doneProcessing = true;
 			_workCondition.notify_all();
 			break;

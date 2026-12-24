@@ -64,7 +64,7 @@ void PatternFormatterTest::testPatternFormatter()
 	result.clear();
 	fmt.setProperty("pattern", "%Y-%m-%d %H:%M:%S [%N:%P:%s]%l-%t");
 	fmt.format(msg, result);
-	assertTrue (result.find("2005-01-01 14:30:15 [") == 0);
+	assertTrue (result.starts_with("2005-01-01 14:30:15 ["));
 	assertTrue (result.find(":TestSource]3-Test message text") != std::string::npos);
 
 	result.clear();
@@ -75,7 +75,7 @@ void PatternFormatterTest::testPatternFormatter()
 	// fails wherever the local offset pushes the message past midnight.
 	Timestamp localTime = msg.getTime();
 	localTime += (Timezone::utcOffset() + Timezone::dst()) * Timestamp::resolution();
-	assertTrue (result.find(DateTimeFormatter::format(localTime, "%Y-%m-%d %H:%M:%S [")) == 0);
+	assertTrue (result.starts_with(DateTimeFormatter::format(localTime, "%Y-%m-%d %H:%M:%S [")));
 	assertTrue (result.find(":TestSource]3-Test message text") != std::string::npos);
 
 	result.clear();

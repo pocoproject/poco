@@ -21,7 +21,7 @@
 
 
 #include "Poco/SHA2Engine.h"
-#include <string.h>
+#include <cstring>
 
 
 namespace Poco {
@@ -151,47 +151,47 @@ static constexpr unsigned char padding[128] = { 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	d += temp1; h = temp1 + temp2;             \
 }
 #ifndef GET_UINT32
-#define GET_UINT32(n,b,i)                        \
-do {                                             \
-	(n) = ( (Poco::UInt32) (b)[(i)    ] << 24 )  \
-		| ( (Poco::UInt32) (b)[(i) + 1] << 16 )  \
-		| ( (Poco::UInt32) (b)[(i) + 2] <<  8 )  \
-		| ( (Poco::UInt32) (b)[(i) + 3]       ); \
+#define GET_UINT32(n,b,i)                                    \
+do {                                                         \
+	(n) = ( static_cast<Poco::UInt32>((b)[(i)    ]) << 24 )  \
+		| ( static_cast<Poco::UInt32>((b)[(i) + 1]) << 16 )  \
+		| ( static_cast<Poco::UInt32>((b)[(i) + 2]) <<  8 )  \
+		| ( static_cast<Poco::UInt32>((b)[(i) + 3])       ); \
 } while( 0 )
 #endif
 #ifndef PUT_UINT32
-#define PUT_UINT32(n,b,i)                         \
-do {                                              \
-	(b)[(i)    ] = (unsigned char) ( (n) >> 24 ); \
-	(b)[(i) + 1] = (unsigned char) ( (n) >> 16 ); \
-	(b)[(i) + 2] = (unsigned char) ( (n) >>  8 ); \
-	(b)[(i) + 3] = (unsigned char) ( (n)       ); \
+#define PUT_UINT32(n,b,i)                                   \
+do {                                                        \
+	(b)[(i)    ] = static_cast<unsigned char>( (n) >> 24 ); \
+	(b)[(i) + 1] = static_cast<unsigned char>( (n) >> 16 ); \
+	(b)[(i) + 2] = static_cast<unsigned char>( (n) >>  8 ); \
+	(b)[(i) + 3] = static_cast<unsigned char>( (n)       ); \
 } while( 0 )
 #endif
 #ifndef GET_UINT64
-#define GET_UINT64(n,b,i)                        \
-{                                                \
-	(n) = ( (Poco::UInt64) (b)[(i)    ] << 56 )  \
-		| ( (Poco::UInt64) (b)[(i) + 1] << 48 )  \
-		| ( (Poco::UInt64) (b)[(i) + 2] << 40 )  \
-		| ( (Poco::UInt64) (b)[(i) + 3] << 32 )  \
-		| ( (Poco::UInt64) (b)[(i) + 4] << 24 )  \
-		| ( (Poco::UInt64) (b)[(i) + 5] << 16 )  \
-		| ( (Poco::UInt64) (b)[(i) + 6] <<  8 )  \
-		| ( (Poco::UInt64) (b)[(i) + 7]       ); \
+#define GET_UINT64(n,b,i)                                    \
+{                                                            \
+	(n) = ( static_cast<Poco::UInt64>((b)[(i)    ]) << 56 )  \
+		| ( static_cast<Poco::UInt64>((b)[(i) + 1]) << 48 )  \
+		| ( static_cast<Poco::UInt64>((b)[(i) + 2]) << 40 )  \
+		| ( static_cast<Poco::UInt64>((b)[(i) + 3]) << 32 )  \
+		| ( static_cast<Poco::UInt64>((b)[(i) + 4]) << 24 )  \
+		| ( static_cast<Poco::UInt64>((b)[(i) + 5]) << 16 )  \
+		| ( static_cast<Poco::UInt64>((b)[(i) + 6]) <<  8 )  \
+		| ( static_cast<Poco::UInt64>((b)[(i) + 7])       ); \
 }
 #endif
 #ifndef PUT_UINT64
-#define PUT_UINT64(n,b,i)                         \
-{                                                 \
-	(b)[(i)    ] = (unsigned char) ( (n) >> 56 ); \
-	(b)[(i) + 1] = (unsigned char) ( (n) >> 48 ); \
-	(b)[(i) + 2] = (unsigned char) ( (n) >> 40 ); \
-	(b)[(i) + 3] = (unsigned char) ( (n) >> 32 ); \
-	(b)[(i) + 4] = (unsigned char) ( (n) >> 24 ); \
-	(b)[(i) + 5] = (unsigned char) ( (n) >> 16 ); \
-	(b)[(i) + 6] = (unsigned char) ( (n) >>  8 ); \
-	(b)[(i) + 7] = (unsigned char) ( (n)       ); \
+#define PUT_UINT64(n,b,i)                                   \
+{                                                           \
+	(b)[(i)    ] = static_cast<unsigned char>( (n) >> 56 ); \
+	(b)[(i) + 1] = static_cast<unsigned char>( (n) >> 48 ); \
+	(b)[(i) + 2] = static_cast<unsigned char>( (n) >> 40 ); \
+	(b)[(i) + 3] = static_cast<unsigned char>( (n) >> 32 ); \
+	(b)[(i) + 4] = static_cast<unsigned char>( (n) >> 24 ); \
+	(b)[(i) + 5] = static_cast<unsigned char>( (n) >> 16 ); \
+	(b)[(i) + 6] = static_cast<unsigned char>( (n) >>  8 ); \
+	(b)[(i) + 7] = static_cast<unsigned char>( (n)       ); \
 }
 #endif
 
@@ -270,17 +270,17 @@ void SHA2Engine::updateImpl(const void* buffer_, std::size_t count)
 {
 	if (_context == nullptr || buffer_ == nullptr || count == 0) return;
 	Poco::UInt32 left = 0;
-	HASHCONTEXT* pContext = (HASHCONTEXT*)_context;
-	unsigned char* data = (unsigned char*)buffer_;
+	HASHCONTEXT* pContext = static_cast<HASHCONTEXT*>(_context);
+	const unsigned char* data = static_cast<const unsigned char*>(buffer_);
 	if (_algorithm > SHA_256)
 	{
-		left = (Poco::UInt32)(pContext->total.total64[0] & 0x7F);
+		left = static_cast<Poco::UInt32>(pContext->total.total64[0] & 0x7F);
 		size_t fill = 128 - left;
-		pContext->total.total64[0] += (Poco::UInt64)count;
-		if (pContext->total.total64[0] < (Poco::UInt64)count)	pContext->total.total64[1]++;
+		pContext->total.total64[0] += static_cast<Poco::UInt64>(count);
+		if (pContext->total.total64[0] < static_cast<Poco::UInt64>(count))	pContext->total.total64[1]++;
 		if (left && count >= fill)
 		{
-			memcpy((void *)(pContext->buffer + left), data, fill);
+			std::memcpy(static_cast<void*>(pContext->buffer + left), data, fill);
 			_sha512_process(pContext, pContext->buffer);
 			data += fill;
 			count -= fill;
@@ -295,15 +295,15 @@ void SHA2Engine::updateImpl(const void* buffer_, std::size_t count)
 	}
 	else
 	{
-		left = (Poco::UInt32)(pContext->total.total32[0] & 0x3F);
+		left = static_cast<Poco::UInt32>(pContext->total.total32[0] & 0x3F);
 		size_t fill = 64 - left;
-		pContext->total.total32[0] += (Poco::UInt32)count;
+		pContext->total.total32[0] += static_cast<Poco::UInt32>(count);
 		pContext->total.total32[0] &= 0xFFFFFFFF;
-		if (pContext->total.total32[0] < (Poco::UInt32)count) pContext->total.total32[1]++;
+		if (pContext->total.total32[0] < static_cast<Poco::UInt32>(count)) pContext->total.total32[1]++;
 		pContext->total.total32[1] += static_cast<Poco::UInt32>(static_cast<Poco::UInt64>(count) >> 32);
 		if (left && count >= fill)
 		{
-			memcpy((void *)(pContext->buffer + left), data, fill);
+			std::memcpy(static_cast<void*>(pContext->buffer + left), data, fill);
 			_sha256_process(pContext, pContext->buffer);
 			data += fill;
 			count -= fill;
@@ -316,7 +316,7 @@ void SHA2Engine::updateImpl(const void* buffer_, std::size_t count)
 			count -= 64;
 		}
 	}
-	if (count > 0) memcpy((void *)(pContext->buffer + left), data, count);
+	if (count > 0) std::memcpy(static_cast<void*>(pContext->buffer + left), data, count);
 }
 
 
@@ -354,7 +354,7 @@ void SHA2Engine::reset()
 {
 	free(_context);
 	_context = calloc(1, sizeof(HASHCONTEXT));
-	HASHCONTEXT* pContext = (HASHCONTEXT*)_context;
+	HASHCONTEXT* pContext = static_cast<HASHCONTEXT*>(_context);
 	if (_algorithm == SHA_224)
 	{
 		pContext->state.state32[0] = 0xC1059ED8;
@@ -427,10 +427,10 @@ const DigestEngine::Digest& SHA2Engine::digest()
 {
 	_digest.clear();
 	if (_context == nullptr) return _digest;
-	HASHCONTEXT* pContext = (HASHCONTEXT*)_context;
+	HASHCONTEXT* pContext = static_cast<HASHCONTEXT*>(_context);
 	size_t last, padn;
 	unsigned char hash[64];
-	memset(hash, 0, 64);
+	std::memset(hash, 0, 64);
 
 	if (_algorithm > SHA_256)
 	{
@@ -439,7 +439,7 @@ const DigestEngine::Digest& SHA2Engine::digest()
 		Poco::UInt64 low = (pContext->total.total64[0] << 3);
 		PUT_UINT64(high, msglen, 0);
 		PUT_UINT64(low, msglen, 8);
-		last = (size_t)(pContext->total.total64[0] & 0x7F);
+		last = static_cast<size_t>(pContext->total.total64[0] & 0x7F);
 		padn = (last < 112) ? (112 - last) : (240 - last);
 		updateImpl(padding, padn);
 		updateImpl(msglen, 16);

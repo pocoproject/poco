@@ -91,7 +91,7 @@ inline void Stopwatch::stop()
 
 inline int Stopwatch::elapsedSeconds() const
 {
-	return int(elapsed()/resolution());
+	return static_cast<int>(elapsed()/resolution());
 }
 
 

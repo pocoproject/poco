@@ -30,7 +30,7 @@ namespace
 
 		~ResultMetadataHandle()
 		{
-			if (h)
+			if (h != nullptr)
 			{
 				mysql_free_result(h);
 			}
@@ -175,7 +175,7 @@ void ResultMetadata::init(MYSQL_STMT* stmt)
 {
 	ResultMetadataHandle h(stmt);
 
-	if (!h)
+	if (h == nullptr)
 	{
 		// some queries (eg. INSERT) don't have result
 		reset();
@@ -211,7 +211,7 @@ void ResultMetadata::init(MYSQL_STMT* stmt)
 	{
 		std::memset(&_row[i], 0, sizeof(MYSQL_BIND));
 		unsigned int len = static_cast<unsigned int>(_columns[i].length());
-		_buffer[i] = (char*) std::calloc(len, sizeof(char));
+		_buffer[i] = static_cast<char*>(std::calloc(len, sizeof(char)));
 		_row[i].buffer_type   = fields[i].type;
 		_row[i].buffer_length = len;
 		_row[i].buffer        = _buffer[i];

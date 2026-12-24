@@ -63,7 +63,7 @@ void FormSerializerTest::testPostMultipartRequest()
 	serializer.close();
 	assert (request.getURI() == "/");
 	std::string str = ostr.str();
-	assert (str.substr(0, 16) == "--MIME_boundary_");
+	assert (str.starts_with("--MIME_boundary_"));
 	assert (str.find("Content-Disposition: form-data; name=\"id\"\r\n") != std::string::npos);
 	assert (str.find("1234\r\n") != std::string::npos);
 	assert (str.find("Content-Disposition: form-data; name=\"childId\"\r\n") != std::string::npos);
@@ -85,7 +85,7 @@ void FormSerializerTest::testPostMultipartCharVectorRequest()
 	serializer.close();
 	assert (request.getURI() == "/");
 	std::string str = ostr.str();
-	assert (str.substr(0, 16) == "--MIME_boundary_");
+	assert (str.starts_with("--MIME_boundary_"));
 	assert (str.find("Content-Disposition: form-data; name=\"id\"\r\n") != std::string::npos);
 	assert (str.find("1234\r\n") != std::string::npos);
 	assert (str.find("Content-Disposition: form-data; name=\"data\"; filename=\"data\"\r\n") != std::string::npos);
@@ -110,7 +110,7 @@ void FormSerializerTest::testPostMultipartCharVectorRequestWithContentType()
 	serializer.close();
 	assert (request.getURI() == "/");
 	std::string str = ostr.str();
-	assert (str.substr(0, 16) == "--MIME_boundary_");
+	assert (str.starts_with("--MIME_boundary_"));
 	assert (str.find("Content-Disposition: form-data; name=\"id\"\r\n") != std::string::npos);
 	assert (str.find("1234\r\n") != std::string::npos);
 	assert (str.find("Content-Disposition: form-data; name=\"data\"; filename=\"data\"\r\n") != std::string::npos);

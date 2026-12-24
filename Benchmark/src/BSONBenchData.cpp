@@ -60,10 +60,10 @@ S flat()
 		switch (k % FLAT_TYPE_COUNT)
 		{
 		case 0:
-			value[name] = Poco::Int32(k * 1000 + 7);
+			value[name] = static_cast<Poco::Int32>(k * 1000 + 7);
 			break;
 		case 1:
-			value[name] = (Poco::Int64(k) << 33) | 5;
+			value[name] = (static_cast<Poco::Int64>(k) << 33) | 5;
 			break;
 		case 2:
 			value[name] = k * 1.25 + 0.5;
@@ -96,7 +96,7 @@ template <typename S>
 S level(int depth)
 {
 	S value;
-	value["level"] = Poco::Int32(depth);
+	value["level"] = static_cast<Poco::Int32>(depth);
 	value["name"] = stringAt(depth, 16);
 	value["weight"] = depth + 0.25;
 	value["flag"] = (depth % 2 == 0);
@@ -110,23 +110,23 @@ template <typename S>
 S record(int i)
 {
 	S value;
-	value["_id"] = Poco::Int64(1000000 + i);
+	value["_id"] = static_cast<Poco::Int64>(1000000 + i);
 	value["name"] = stringAt(i, 16);
 	value["email"] = stringAt(i + 1, 24);
-	value["age"] = Poco::Int32(20 + i % 50);
+	value["age"] = static_cast<Poco::Int32>(20 + i % 50);
 	value["score"] = i * 0.5 + 0.125;
 	value["active"] = (i % 2 == 0);
 	value["created"] = timestampAt(i);
 	value["updated"] = timestampAt(i + 1);
 	value["uuid"] = uuidAt(i);
 	value["rating"] = i % 5 + 0.5;
-	value["level"] = Poco::Int32(i % 10);
-	value["balance"] = Poco::Int64(i) * 1000003;
+	value["level"] = static_cast<Poco::Int32>(i % 10);
+	value["balance"] = static_cast<Poco::Int64>(i) * 1000003;
 	value["country"] = stringAt(i, 2);
 	value["city"] = stringAt(i + 2, 12);
 	value["notes"] = stringAt(i + 3, 64);
 	value["verified"] = (i % 3 == 0);
-	value["visits"] = Poco::Int32(i * 7);
+	value["visits"] = static_cast<Poco::Int32>(i * 7);
 	value["lastLogin"] = timestampAt(i + 2);
 
 	S address;
@@ -144,7 +144,7 @@ S record(int i)
 	{
 		S item;
 		item["sku"] = stringAt(i + j, 8);
-		item["qty"] = Poco::Int32(j + 1);
+		item["qty"] = static_cast<Poco::Int32>(j + 1);
 		item["price"] = j * 2.5 + 0.99;
 		item["description"] = stringAt(i + j, 24);
 		items.emplace_back(item);
@@ -168,10 +168,10 @@ template <typename S>
 S item(int j)
 {
 	S value;
-	value["_id"] = Poco::Int64(j);
+	value["_id"] = static_cast<Poco::Int64>(j);
 	value["name"] = stringAt(j, 20);
 	value["value"] = j * 0.01;
-	value["count"] = Poco::Int32(j % 1000);
+	value["count"] = static_cast<Poco::Int32>(j % 1000);
 	value["active"] = (j % 3 != 0);
 	return value;
 }
@@ -342,7 +342,7 @@ const char* shapeName(Shape shape)
 
 Poco::Timestamp timestampAt(int i)
 {
-	return Poco::Timestamp(BASE_TIME + Poco::Timestamp::TimeVal(i) * 1000);
+	return Poco::Timestamp(BASE_TIME + static_cast<Poco::Timestamp::TimeVal>(i) * 1000);
 }
 
 
@@ -475,7 +475,7 @@ const std::string& findResponseMessage()
 		batch.reserve(ITEM_COUNT);
 		for (std::size_t j = 0; j < ITEM_COUNT; ++j)
 			batch.add(toDocument(item<Poco::OrderedDynamicStruct>(static_cast<int>(j))));
-		cursor.add("id", Poco::Int64(0));
+		cursor.add("id", static_cast<Poco::Int64>(0));
 		cursor.add("ns", std::string(DATABASE_NAME) + "." + COLLECTION_NAME);
 		response.body().add("ok", 1.0);
 		return messageBytes(response);

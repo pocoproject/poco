@@ -107,7 +107,7 @@ public:
 			Poco::UInt64 authToken = 0;
 			Authenticator::Ptr pAuthenticator = _pListener->getAuthenticator();
 			AuthenticateResult authResult;
-			if (pAuthenticator)
+			if (pAuthenticator != nullptr)
 			{
 				try
 				{
@@ -178,9 +178,9 @@ public:
 			writer << static_cast<Poco::UInt8>(authResult.credentials().countAttributes());
 
 			std::vector<std::string> keys = authResult.credentials().enumerateAttributes();
-			for (std::vector<std::string>::const_iterator it = keys.begin(); it != keys.end(); ++it)
+			for (const auto& key: keys)
 			{
-				writer << *it << authResult.credentials().getAttribute(*it);
+				writer << key << authResult.credentials().getAttribute(key);
 			}
 		}
 		else
@@ -444,7 +444,7 @@ public:
 			}
 		}
 		pSelf.reset();
-		if (pLastRequest) pLastRequest->run();
+		if (pLastRequest != nullptr) pLastRequest->run();
 	}
 
 	static void begin(Listener& listener, ServerTransport::Ptr pServerTransport)

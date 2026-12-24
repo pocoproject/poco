@@ -96,7 +96,7 @@ void FTPSClientSession::afterCreateControlSocket()
 		// Server support FTPS
 		try
 		{
-			if (!_pContext) _pContext = Poco::Net::SSLManager::instance().defaultClientContext();
+			if (_pContext == nullptr) _pContext = Poco::Net::SSLManager::instance().defaultClientContext();
 			Poco::Net::SecureStreamSocket sss(Poco::Net::SecureStreamSocket::attach(*_pControlSocket, getHost(), _pContext));
 			*_pControlSocket = sss;
 		}

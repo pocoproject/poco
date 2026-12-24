@@ -251,13 +251,13 @@ void PageReader::parseAttributes()
 	std::istringstream istr(_attrs);
 	int ch = istr.get();
 	while (ch != eof && Poco::Ascii::isSpace(ch)) ch = istr.get();
-	while (ch != eof && Poco::Ascii::isAlphaNumeric(ch)) { basename += (char) ch; ch = istr.get(); }
+	while (ch != eof && Poco::Ascii::isAlphaNumeric(ch)) { basename += static_cast<char>(ch); ch = istr.get(); }
 	while (ch != eof && Poco::Ascii::isSpace(ch)) ch = istr.get();
 	while (ch != eof)
 	{
 		std::string name(basename + ".");
 		std::string value;
-		while (ch != eof && Poco::Ascii::isAlphaNumeric(ch)) { name += (char) ch; ch = istr.get(); }
+		while (ch != eof && Poco::Ascii::isAlphaNumeric(ch)) { name += static_cast<char>(ch); ch = istr.get(); }
 		while (ch != eof && Poco::Ascii::isSpace(ch)) ch = istr.get();
 		if (ch != '=') throw Poco::SyntaxException("bad attribute syntax: '=' expected", where());
 		ch = istr.get();
@@ -265,13 +265,13 @@ void PageReader::parseAttributes()
 		if (ch == '"')
 		{
 			ch = istr.get();
-			while (ch != eof && ch != '"') { value += (char) ch; ch = istr.get(); }
+			while (ch != eof && ch != '"') { value += static_cast<char>(ch); ch = istr.get(); }
 			if (ch != '"') throw Poco::SyntaxException("bad attribute syntax: '\"' expected", where());
 		}
 		else if (ch == '\'')
 		{
 			ch = istr.get();
-			while (ch != eof && ch != '\'') { value += (char) ch; ch = istr.get(); }
+			while (ch != eof && ch != '\'') { value += static_cast<char>(ch); ch = istr.get(); }
 			if (ch != '\'') throw Poco::SyntaxException("bad attribute syntax: ''' expected", where());
 		}
 		else throw Poco::SyntaxException("bad attribute syntax: '\"' or ''' expected", where());
@@ -299,24 +299,24 @@ void PageReader::nextToken(std::istream& istr, std::string& token)
 			case '@':
 			case '=':
 				ch = istr.get();
-				token += (char) ch;
+				token += static_cast<char>(ch);
 				break;
 			case '!':
 				ch = istr.get();
-				token += (char) ch;
+				token += static_cast<char>(ch);
 				if (istr.peek() == '!')
 				{
 					ch = istr.get();
-					token += (char) ch;
+					token += static_cast<char>(ch);
 				}
 				break;
 			case '-':
 				ch = istr.get();
-				token += (char) ch;
+				token += static_cast<char>(ch);
 				if (istr.peek() == '-')
 				{
 					ch = istr.get();
-					token += (char) ch;
+					token += static_cast<char>(ch);
 				}
 				break;
 			}
@@ -326,7 +326,7 @@ void PageReader::nextToken(std::istream& istr, std::string& token)
 			token += "%>";
 			istr.get();
 		}
-		else token += (char) ch;
+		else token += static_cast<char>(ch);
 	}
 }
 
@@ -382,7 +382,7 @@ std::string PageReader::where() const
 	std::stringstream result;
 	result << "in file '" << _path << "', line " << _line;
 	const PageReader* pParent = _pParent;
-	while (pParent)
+	while (pParent != nullptr)
 	{
 		result << "\n\tincluded from file '"<<  pParent->_path << "', line " << pParent->_line;
 		pParent = pParent->_pParent;
@@ -399,12 +399,12 @@ void PageReader::generateLineDirective(std::ostream& ostr)
 		p.makeAbsolute();
 		std::string absPath = p.toString();
 		ostr << "#line " << _line << " \"";
-		for (std::string::const_iterator it = absPath.begin(); it != absPath.end(); ++it)
+		for (char c: absPath)
 		{
-			if (*it == '\\')
+			if (c == '\\')
 				ostr << "\\\\";
 			else
-				ostr << *it;
+				ostr << c;
 		}
 		ostr << "\"\n";
 	}

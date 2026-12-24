@@ -131,12 +131,12 @@ std::string MediaType::toString() const
 	result.append(_type);
 	result.append("/");
 	result.append(_subType);
-	for (NameValueCollection::ConstIterator it = _parameters.begin(); it != _parameters.end(); ++it)
+	for (const auto& [name, value]: _parameters)
 	{
 		result.append("; ");
-		result.append(it->first);
+		result.append(name);
 		result.append("=");
-		MessageHeader::quote(it->second, result);
+		MessageHeader::quote(value, result);
 	}
 	return result;
 }

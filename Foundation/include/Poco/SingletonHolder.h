@@ -50,7 +50,7 @@ public:
 		/// to get will create the singleton.
 	{
 		FastMutex::ScopedLock lock(_m);
-		if (!_pS) _pS = new S;
+		if (_pS == nullptr) _pS = new S;
 		return _pS;
 	}
 
@@ -59,7 +59,7 @@ public:
 	{
 		FastMutex::ScopedLock lock(_m);
 		delete _pS;
-		_pS = 0;
+		_pS = nullptr;
 	}
 
 private:

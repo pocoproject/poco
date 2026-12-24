@@ -381,7 +381,7 @@ void HTTPClientSessionTest::testPostSmallIdentity()
 	HTTPClientSession s("127.0.0.1", srv.port());
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/echo");
 	std::string body("this is a random request body\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	s.sendRequest(request) << body;
 	HTTPResponse response;
 	std::istream& rs = s.receiveResponse(response);
@@ -399,7 +399,7 @@ void HTTPClientSessionTest::testPostLargeIdentity()
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/echo");
 	std::string body(8000, 'x');
 	body.append("\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	s.sendRequest(request) << body;
 	HTTPResponse response;
 	std::istream& rs = s.receiveResponse(response);
@@ -591,7 +591,7 @@ void HTTPClientSessionTest::testExpectContinue()
 	HTTPClientSession s("127.0.0.1", srv.port());
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/expect");
 	std::string body("this is a random request body\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	request.setExpectContinue(true);
 	s.sendRequest(request) << body;
 	HTTPResponse response;
@@ -612,7 +612,7 @@ void HTTPClientSessionTest::testExpectContinueFail()
 	HTTPClientSession s("127.0.0.1", srv.port());
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/fail");
 	std::string body("this is a random request body\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	request.setExpectContinue(true);
 	s.sendRequest(request) << body;
 	HTTPResponse response;
@@ -888,7 +888,7 @@ void HTTPClientSessionTest::testGlobalProxyTunnel()
 	}
 	HTTPClientSession::setGlobalProxyConfig(ProxyConfig());
 	const std::string connectLine("CONNECT www.somehost.com:443 HTTP/1.1\r\n");
-	assertTrue (received.get().compare(0, connectLine.size(), connectLine) == 0);
+	assertTrue (received.get().starts_with(connectLine));
 }
 
 
@@ -1063,7 +1063,7 @@ void HTTPClientSessionTest::testInvalidRequestKeepsConnection()
 	cs.sendRequest(request).flush();
 	const int n = connection.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
-	assertTrue (std::string(buffer, n).compare(0, 15, "GET / HTTP/1.1\r") == 0);
+	assertTrue (std::string(buffer, n).starts_with("GET / HTTP/1.1\r"));
 }
 
 
@@ -1354,7 +1354,7 @@ void HTTPClientSessionTest::testProxyTunnelIgnoresPreviousResponse()
 	char buffer[1024];
 	const int n = tunnel.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
-	assertTrue (std::string(buffer, n).compare(0, 4, "GET ") == 0);
+	assertTrue (std::string(buffer, n).starts_with("GET "));
 }
 
 
@@ -2253,7 +2253,7 @@ void HTTPClientSessionTest::testProxyTunnelIgnoresServerKeepAliveTimeout()
 
 	cs.sendRequest(request).flush();
 	assertTrue (!proxy.poll(Poco::Timespan(), Socket::SELECT_READ));
-	assertTrue (receiveHeader(tunnel).compare(0, GET_REQUEST_START.size(), GET_REQUEST_START) == 0);
+	assertTrue (receiveHeader(tunnel).starts_with(GET_REQUEST_START));
 }
 
 
@@ -2475,7 +2475,7 @@ std::string HTTPClientSessionTest::sendWithShortWrite(const std::string& body)
 	assertTrue (received.size() == static_cast<std::size_t>(cs.shortWriteLength()));
 	const std::size_t headerEnd = received.find("\r\n\r\n");
 	assertTrue (headerEnd != std::string::npos);
-	assertTrue (received.compare(0, 6, "POST /") == 0);
+	assertTrue (received.starts_with("POST /"));
 	assertTrue (received.find("POST /", 1) == std::string::npos);
 	return received.substr(headerEnd + 4);
 }

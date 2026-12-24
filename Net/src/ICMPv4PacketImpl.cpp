@@ -117,7 +117,7 @@ void ICMPv4PacketImpl::initPacket()
 {
 	if (_seq >= MAX_SEQ_VALUE) resetSequence();
 
-	Header* icp = (Header*) packet(false);
+	Header* icp = const_cast<Header*>(reinterpret_cast<const Header*>(packet(false)));
 	icp->type     = ECHO_REQUEST;
 	icp->code     = 0;
 	icp->checksum = 0;
@@ -131,7 +131,7 @@ void ICMPv4PacketImpl::initPacket()
 	const struct timeval now = time();
 	std::memcpy(icp + 1, &now, sizeof(now));
 
-	icp->checksum = checksum((UInt16*) icp, getDataSize() + sizeof(Header));
+	icp->checksum = checksum(reinterpret_cast<UInt16*>(icp), getDataSize() + sizeof(Header));
 }
 
 
@@ -142,8 +142,8 @@ struct timeval ICMPv4PacketImpl::time(Poco::UInt8* buffer, int length) const
 	if (nullptr == buffer || 0 == length)
 	{
 		Timespan value(Timestamp().epochMicroseconds());
-		tv.tv_sec  = (long) value.totalSeconds();
-		tv.tv_usec = (long) value.useconds();
+		tv.tv_sec  = static_cast<long>(value.totalSeconds());
+		tv.tv_usec = static_cast<long>(value.useconds());
 	}
 	else
 	{
@@ -193,7 +193,7 @@ std::string ICMPv4PacketImpl::errorDescription(unsigned char* buffer, int length
 {
 	Header *icp = header(buffer, length);
 
-	if (!icp) return "Invalid header.";
+	if (icp == nullptr) return "Invalid header.";
 	if (ECHO_REPLY == icp->type || ECHO_REQUEST == icp->type) return std::string(); // not an error
 
 	UInt8 pointer = 0;

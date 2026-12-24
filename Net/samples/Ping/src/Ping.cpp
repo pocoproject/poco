@@ -127,7 +127,7 @@ protected:
 		if (_helpRequested)
 			displayHelp();
 		else
-			_icmpClient.ping(_target, _repetitions);
+			static_cast<void>(_icmpClient.ping(_target, _repetitions));
 
 		return Application::EXIT_OK;
 	}

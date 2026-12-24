@@ -21,13 +21,11 @@ namespace CppUnit {
 // Destroys a test result
 TestResult::~TestResult()
 {
-	std::vector<TestFailure*>::iterator it;
+	for (TestFailure* pError: _errors)
+		delete pError;
 
-	for (it = _errors.begin(); it != _errors.end(); ++it)
-		delete *it;
-
-	for (it = _failures.begin(); it != _failures.end(); ++it)
-		delete *it;
+	for (TestFailure* pFailure: _failures)
+		delete pFailure;
 
 	delete _syncObject;
 }
@@ -39,7 +37,7 @@ std::string TestResult::demangle(const char* typeName)
 #ifdef HAVE_CXXABI_H
 	int status;
 	char* demangled = abi::__cxa_demangle(typeName, nullptr, nullptr, &status);
-	if (demangled)
+	if (demangled != nullptr)
 	{
 		result = demangled;
 		std::free(demangled);

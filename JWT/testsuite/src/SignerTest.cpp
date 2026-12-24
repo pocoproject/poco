@@ -455,7 +455,7 @@ void SignerTest::testVerifyES256ShortSignature()
 	{
 		try
 		{
-			(void) signer.verify(headerAndPayload + signature);
+			static_cast<void>(signer.verify(headerAndPayload + signature));
 			fail("Verification must fail");
 		}
 		catch (SignatureVerificationException&)
@@ -482,7 +482,7 @@ void SignerTest::testVerifyES256PaddedSignature()
 	signer.addAlgorithm(Signer::ALGO_ES256);
 	try
 	{
-		(void) signer.verify(headerAndPayload + encodeSignature(sig));
+		static_cast<void>(signer.verify(headerAndPayload + encodeSignature(sig)));
 		fail("Verification must fail");
 	}
 	catch (SignatureVerificationException&)

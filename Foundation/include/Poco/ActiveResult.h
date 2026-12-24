@@ -97,7 +97,7 @@ public:
 		/// of the exception is returned. An empty string is returned if the
 		/// active method completed successfully.
 	{
-		if (_pExc)
+		if (_pExc != nullptr)
 			return _pExc->message();
 		else
 			return std::string();
@@ -189,7 +189,7 @@ public:
 		/// of the exception is returned. An empty string is returned if the
 		/// active method completed successfully.
 	{
-		if (_pExc)
+		if (_pExc != nullptr)
 			return _pExc->message();
 		else
 			return std::string();

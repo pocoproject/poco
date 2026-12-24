@@ -126,22 +126,18 @@ public:
 		ostr << "<h2>Request</h2><p>\n";
 		ostr << "Method: " << request.getMethod() << "<br>\n";
 		ostr << "URI: " << request.getURI() << "<br>\n";
-		NameValueCollection::ConstIterator it = request.begin();
-		NameValueCollection::ConstIterator end = request.end();
-		for (; it != end; ++it)
+		for (const auto& [name, value]: request)
 		{
-			ostr << it->first << ": " << it->second << "<br>\n";
+			ostr << name << ": " << value << "<br>\n";
 		}
 		ostr << "</p>";
 
 		if (!form.empty())
 		{
 			ostr << "<h2>Form</h2><p>\n";
-			it = form.begin();
-			end = form.end();
-			for (; it != end; ++it)
+			for (const auto& [name, value]: form)
 			{
-				ostr << it->first << ": " << it->second << "<br>\n";
+				ostr << name << ": " << value << "<br>\n";
 			}
 			ostr << "</p>";
 		}

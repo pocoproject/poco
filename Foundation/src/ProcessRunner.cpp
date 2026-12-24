@@ -125,7 +125,7 @@ ProcessRunner::ProcessRunner(const std::string& cmd,
 				if (pos == 0)
 				{
 					_pidFile = a.substr(fmt.length());
-					(void) PIDFile::getFileName(_pidFile);
+					PIDFile::getFileName(_pidFile);
 					break;
 				}
 			}
@@ -210,7 +210,7 @@ void ProcessRunner::run()
 			{
 				HANDLE hProc = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE,
 					FALSE, static_cast<DWORD>(pPH->id()));
-				if (hProc)
+				if (hProc != nullptr)
 				{
 					if (!AssignProcessToJobObject(_hJob.handle(), hProc))
 					{
@@ -251,7 +251,7 @@ void ProcessRunner::run()
 #endif
 			Poco::format(_error, "ProcessRunner::run() error; "
 				"handle=%?d (%d:%s); pid=%?d (%d:%s); return=%d (%d:%s)",
-				(pPH ? pPH->id() : 0), errHandle, Error::getMessage(errHandle),
+				(pPH != nullptr ? pPH->id() : 0), errHandle, Error::getMessage(errHandle),
 				_pid.load(), errPID, Error::getMessage(errPID),
 				_rc.load(), errRC, Error::getMessage(errRC));
 		}
@@ -285,7 +285,7 @@ void ProcessRunner::stop()
 	{
 		PID pid;
 		_sw.restart();
-		if (_pPH.exchange(nullptr) && ((pid = _pid.exchange(INVALID_PID))) != INVALID_PID)
+		if (_pPH.exchange(nullptr) != nullptr && ((pid = _pid.exchange(INVALID_PID))) != INVALID_PID)
 		{
 			// Join the monitor thread on every exit from this block, even if the
 			// termination logic below throws (e.g. the process will not die, or a
@@ -323,7 +323,7 @@ void ProcessRunner::stop()
 				// macOS reports EPERM for a group whose only process is ending or
 				// was not waited for yet, although that process can be signalled.
 				if (::kill(-pid, SIGINT) != 0 && errno != ESRCH && ::kill(pid, 0) != 0 && errno != ESRCH)
-					throw Poco::SystemException(Poco::format("Cannot signal process group %d", (int)pid));
+					throw Poco::SystemException(Poco::format("Cannot signal process group %d", static_cast<int>(pid)));
 			}
 			else
 				signalIfRunning(_t, [&] { Process::requestTermination(pid); });

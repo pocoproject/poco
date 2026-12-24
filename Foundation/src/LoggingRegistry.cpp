@@ -51,14 +51,14 @@ Formatter::Ptr LoggingRegistry::formatterForName(const std::string& name) const
 bool LoggingRegistry::hasChannel(const std::string& name) const
 {
 	FastMutex::ScopedLock lock(_mutex);
-	return _channelMap.find(name) != _channelMap.end();
+	return _channelMap.contains(name);
 }
 
 
 bool LoggingRegistry::hasFormatter(const std::string& name) const
 {
 	FastMutex::ScopedLock lock(_mutex);
-	return _formatterMap.find(name) != _formatterMap.end();
+	return _formatterMap.contains(name);
 }
 
 

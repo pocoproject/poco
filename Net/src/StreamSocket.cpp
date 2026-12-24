@@ -151,7 +151,7 @@ int StreamSocket::sendBytes(FIFOBuffer& fifoBuf)
 {
 	ScopedLock<Mutex> l(fifoBuf.mutex());
 
-	int ret = impl()->sendBytes(fifoBuf.begin(), (int) fifoBuf.used());
+	int ret = impl()->sendBytes(fifoBuf.begin(), static_cast<int>(fifoBuf.used()));
 	if (ret > 0) fifoBuf.drain(ret);
 	return ret;
 }
@@ -179,7 +179,7 @@ int StreamSocket::receiveBytes(FIFOBuffer& fifoBuf)
 {
 	ScopedLock<Mutex> l(fifoBuf.mutex());
 
-	int ret = impl()->receiveBytes(fifoBuf.next(), (int)fifoBuf.available());
+	int ret = impl()->receiveBytes(fifoBuf.next(), static_cast<int>(fifoBuf.available()));
 	if (ret > 0) fifoBuf.advance(ret);
 	return ret;
 }

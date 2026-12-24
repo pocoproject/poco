@@ -92,7 +92,7 @@ private:
 inline bool SessionPoolContainer::has(const std::string& name) const
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	return _sessionPools.find(name) != _sessionPools.end();
+	return _sessionPools.contains(name);
 }
 
 

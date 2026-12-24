@@ -109,7 +109,7 @@ void StatementExecutor::execute()
 	_state = STMT_EXECUTED;
 
 	my_ulonglong affectedRows = mysql_stmt_affected_rows(_pHandle);
-	if (affectedRows != ((my_ulonglong) - 1))
+	if (affectedRows != static_cast<my_ulonglong>(-1))
 		_affectedRowCount = static_cast<std::size_t>(affectedRows); //Was really a DELETE, UPDATE or INSERT statement
 }
 

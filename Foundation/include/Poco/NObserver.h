@@ -154,7 +154,7 @@ public:
 	[[nodiscard]] bool equals(const AbstractObserver& abstractObserver) const override
 	{
 		const auto* pObs = dynamic_cast<const NObserver*>(&abstractObserver);
-		return pObs && pObs->_pObject == _pObject && pObs->_handler == _handler;
+		return pObs != nullptr && pObs->_pObject == _pObject && pObs->_handler == _handler;
 	}
 
 	[[nodiscard]] bool accepts(const Notification::Ptr& pNf) const override
@@ -214,10 +214,10 @@ protected:
 		if (pObject == nullptr)
 			return false;
 
-		if (_matcher)
+		if (_matcher != nullptr)
 			return (pObject->*_matcher)(ptr->name());
 
-		if (_matcherFunc)
+		if (_matcherFunc != nullptr)
 			return _matcherFunc(ptr->name());
 
 		return false;

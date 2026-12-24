@@ -62,7 +62,7 @@ void FPEnvironmentImpl::setRoundingModeImpl(RoundingModeImpl mode)
 
 FPEnvironmentImpl::RoundingModeImpl FPEnvironmentImpl::getRoundingModeImpl()
 {
-	return RoundingModeImpl(_controlfp(0, 0) & _MCW_RC);
+	return static_cast<RoundingModeImpl>(_controlfp(0, 0) & _MCW_RC);
 }
 
 

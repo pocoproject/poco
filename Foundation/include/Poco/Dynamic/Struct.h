@@ -484,9 +484,7 @@ public:
 		/// Returns a sorted collection containing all member names
 	{
 		NameSet keys;
-		ConstIterator it = begin();
-		ConstIterator itEnd = end();
-		for (; it != itEnd; ++it) keys.insert(it->first);
+		for (const auto& member: _data) keys.insert(member.first);
 		return keys;
 	}
 
@@ -530,11 +528,7 @@ private:
 	template <typename T>
 	void assignMap(const T& map)
 	{
-		using MapConstIterator = typename T::const_iterator;
-
-		MapConstIterator it = map.begin();
-		MapConstIterator end = map.end();
-		for (; it != end; ++it) _data.insert(ValueType(it->first, Var(it->second)));
+		for (const auto& [key, value]: map) _data.insert(ValueType(key, Var(value)));
 	}
 
 	[[nodiscard]] static decltype(auto) keyOf(LookupKey name) noexcept

@@ -468,16 +468,10 @@ void ZipTest::testSkipSingleFile()
 	ZipLocalFileHeader hdr(inp, false, skip);
 	assertTrue (ZipCommon::HS_FAT == hdr.getHostSystem());
 	int major = hdr.getMajorVersionNumber();
-	(void) hdr.getMinorVersionNumber();
 	assertTrue (major <= 2);
 	std::size_t hdrSize = hdr.getHeaderSize();
 	assertTrue (hdrSize > 30);
-	(void) hdr.getCompressionMethod();
 	assertTrue (!hdr.isEncrypted());
-	(void) hdr.lastModifiedAt();
-	(void) hdr.getCompressedSize();
-	(void) hdr.getUncompressedSize();
-	(void) hdr.getFileName();
 }
 
 

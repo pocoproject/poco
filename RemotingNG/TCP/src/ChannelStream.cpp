@@ -45,7 +45,7 @@ ChannelStreamBuf::~ChannelStreamBuf()
 {
 	try
 	{
-		if (_pQueue)
+		if (_pQueue != nullptr)
 		{
 			_pConnection->popFrameHandler(_pQueue);
 		}
@@ -59,10 +59,10 @@ ChannelStreamBuf::~ChannelStreamBuf()
 
 void ChannelStreamBuf::close()
 {
-	if (!_pFrame) return;
+	if (_pFrame == nullptr) return;
 
 	_pFrame->updateFlags(_pFrame->flags() | Frame::FRAME_FLAG_EOM);
-	if (pptr() && pptr() > pbase())
+	if (pptr() != nullptr && pptr() > pbase())
 	{
 		sync();
 	}
@@ -89,10 +89,10 @@ Connection::Ptr ChannelStreamBuf::connection()
 
 std::streamsize ChannelStreamBuf::readFromDevice(char* buffer, std::streamsize length)
 {
-	if (_pQueue)
+	if (_pQueue != nullptr)
 	{
 		Frame::Ptr pFrame = _pQueue->dequeueFrame(_timeout);
-		if (pFrame)
+		if (pFrame != nullptr)
 		{
 			poco_assert (length >= pFrame->getPayloadSize());
 			std::memcpy(buffer, pFrame->payloadBegin(), pFrame->getPayloadSize());

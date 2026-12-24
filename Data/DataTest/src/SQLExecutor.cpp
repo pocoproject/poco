@@ -402,10 +402,18 @@ void SQLExecutor::sessionPool(const std::string& connector, const std::string& c
 	{
 		SessionPool pool(connector, connectString, 1, 4, 2, 10);
 
-		try { (void) pool.getFeature("g1"); fail ("getting an unsuported feature must fail", __LINE__, __FILE__); }
+		try
+		{
+			static_cast<void>(pool.getFeature("g1"));
+			fail ("getting an unsuported feature must fail", __LINE__, __FILE__);
+		}
 		catch ( Poco::NotFoundException& ) { }
 
-		try { (void) pool.getProperty("r1"); fail ("getting an unsuported property must fail", __LINE__, __FILE__); }
+		try
+		{
+			static_cast<void>(pool.getProperty("r1"));
+			fail ("getting an unsuported property must fail", __LINE__, __FILE__);
+		}
 		catch ( Poco::NotFoundException& ) { }
 
 		assertTrue (pool.capacity() == 4);
@@ -2987,20 +2995,20 @@ void SQLExecutor::internalExtraction()
 		s = rset.value("cnt", 0).convert<std::string>();
 		assertTrue ("4" == s);
 
-		try { (void) rset.column<std::deque<int> >(100); fail ("must fail"); }
+		try { static_cast<void>(rset.column<std::deque<int> >(100)); fail ("must fail"); }
 		catch (RangeException&) { }
 
 		const MetaColumn::ColumnDataType countType = rset.columnType(0);
 		if (countType != MetaColumn::FDT_STRING && countType != MetaColumn::FDT_WSTRING)
 		{
-			try	{ (void) rset.value<std::string>(0,0); fail ("must fail"); }
+			try	{ static_cast<void>(rset.value<std::string>(0,0)); fail ("must fail"); }
 			catch (BadCastException&) {	}
 		}
 
 		stmt = (session() << "DELETE FROM Vectors", now);
 		rset = stmt;
 
-		try { (void) rset.column<std::deque<int> >(0); fail ("must fail"); }
+		try { static_cast<void>(rset.column<std::deque<int> >(0)); fail ("must fail"); }
 		catch (RangeException&) { }
 	}
 	catch(DataException& ce)
@@ -3180,7 +3188,7 @@ void SQLExecutor::nullBulk(const std::string& blobPlaceholder)
 				address[i] = ostr.str();
 				ostr.str(""s);
 				ostr << "jkl" << i;
-				blob[i] = BLOB((unsigned char*)ostr.str().data(), ostr.str().length());
+				blob[i] = BLOB(reinterpret_cast<unsigned char*>(ostr.str().data()), ostr.str().length());
 			}
 		}
 
@@ -3241,7 +3249,8 @@ void SQLExecutor::nullBulk(const std::string& blobPlaceholder)
 				assertFalse(blob[i].isNull());
 				ostr.str(""s);
 				ostr << "jkl" << i;
-				assertTrue(BLOB((unsigned char*)ostr.str().data(), ostr.str().length()) == blob[i].value());
+				assertTrue(BLOB(reinterpret_cast<unsigned char*>(ostr.str().data()), ostr.str().length()) ==
+					blob[i].value());
 			}
 			else
 			{
@@ -3402,12 +3411,9 @@ void SQLExecutor::internalStorageType()
 
 	try
 	{
-		std::vector<Statement::Manipulator>::iterator it = manips.begin();
-		std::vector<Statement::Manipulator>::iterator end = manips.end();
-
-		for (; it != end; ++it)
+		for (const auto& manip: manips)
 		{
-			Statement stmt = (session() << "SELECT * FROM Vectors", *it, now);
+			Statement stmt = (session() << "SELECT * FROM Vectors", manip, now);
 			RecordSet rset(stmt);
 
 			assertTrue (3 == rset.columnCount());
@@ -3427,21 +3433,21 @@ void SQLExecutor::internalStorageType()
 
 			try
 			{
-				stmt = (session() << "SELECT * FROM Vectors", now, *it);
+				stmt = (session() << "SELECT * FROM Vectors", now, manip);
 				fail ("must fail");
 			}
 			catch(InvalidAccessException&){}
 
 			try
 			{
-				stmt = (session() << "SELECT * FROM Vectors", into(v), now, *it);
+				stmt = (session() << "SELECT * FROM Vectors", into(v), now, manip);
 				fail ("must fail");
 			}
 			catch(InvalidAccessException&){}
 
 			try
 			{
-				stmt = (session() << "SELECT * FROM Vectors", into(v), *it, now);
+				stmt = (session() << "SELECT * FROM Vectors", into(v), manip, now);
 				fail ("must fail");
 			}
 			catch(InvalidAccessException&){}
@@ -3694,11 +3700,9 @@ void SQLExecutor::stdVectorBool()
 	session() << "SELECT * FROM BoolTest", into(v), now;
 
 	assertTrue (4 == v.size());
-	std::vector<bool>::iterator it = v.begin();
-	std::vector<bool>::iterator end = v.end();
 	int t = 0;
-	for (; it != end; ++it)
-		t += *it ? 1 : 0;
+	for (const bool value: v)
+		t += value ? 1 : 0;
 	assertTrue (2 == t);
 
 	try { session() << formatSQL("SELECT * FROM BoolTest WHERE b = ?"), out(v), now; fail("must fail"); }	catch (BindingException&) { }
@@ -4574,7 +4578,7 @@ void SQLExecutor::reconnect()
 void SQLExecutor::unicode(const std::string& dbConnString)
 {
 	const unsigned char supp[] = { 0x41, 0x42, 0xf0, 0x90, 0x82, 0xa4, 0xf0, 0xaf, 0xa6, 0xa0, 0xf0, 0xaf, 0xa8, 0x9d, 0x00 };
-	std::string text((const char*) supp);
+	std::string text(reinterpret_cast<const char*>(supp));
 
 	UTF16String wtext;
 	Poco::UnicodeConverter::convert(text, wtext);
@@ -4583,7 +4587,7 @@ void SQLExecutor::unicode(const std::string& dbConnString)
 	text.clear();
 	session() << "SELECT str FROM UnicodeTable", into(wtext), now;
 	Poco::UnicodeConverter::convert(wtext, text);
-	assertTrue (text == std::string((const char*)supp));
+	assertTrue (text == std::string(reinterpret_cast<const char*>(supp)));
 }
 
 
@@ -4593,8 +4597,8 @@ void SQLExecutor::encoding(const std::string& dbConnString)
 	{
 		const unsigned char latinChars[] = { 'g', 252, 'n', 't', 'e', 'r', 0 };
 		const unsigned char utf8Chars[] = { 'g', 195, 188, 'n', 't', 'e', 'r', 0 };
-		std::string latinText((const char*)latinChars);
-		std::string utf8TextIn((const char*)utf8Chars);
+		std::string latinText(reinterpret_cast<const char*>(latinChars));
+		std::string utf8TextIn(reinterpret_cast<const char*>(utf8Chars));
 
 		session(true) << formatSQL("INSERT INTO Latin1Table VALUES (?)"), use(utf8TextIn), now;
 
@@ -4608,8 +4612,8 @@ void SQLExecutor::encoding(const std::string& dbConnString)
 
 		const unsigned char latinChars2[] = { 'G', 220, 'N', 'T', 'E', 'R', 0 };
 		const unsigned char utf8Chars2[] = { 'G', 195, 156, 'N', 'T', 'E', 'R', 0 };
-		std::string latinText2 = (const char*)latinChars2;
-		std::string utf8TextIn2 = (const char*)utf8Chars2;
+		std::string latinText2 = reinterpret_cast<const char*>(latinChars2);
+		std::string utf8TextIn2 = reinterpret_cast<const char*>(utf8Chars2);
 
 		session(true) << formatSQL("INSERT INTO Latin1Table VALUES (?)"), use(utf8TextIn2), now;
 

@@ -49,9 +49,9 @@ public:
 	TextEncodingCompiler():
 		_pVars(new Poco::Util::MapConfiguration)
 	{
-		for (int i = 0; i < 256; i++)
+		for (int& entry: _characterMap)
 		{
-			_characterMap[i] = -1;
+			entry = -1;
 		}
 	}
 
@@ -170,19 +170,19 @@ protected:
 
 	void reverseMapping()
 	{
-		for (std::map<int, int>::const_iterator it = _mapping.begin(); it != _mapping.end(); ++it)
+		for (const auto& [from, to]: _mapping)
 		{
-			_reverseMapping[it->second] = it->first;
+			_reverseMapping[to] = from;
 		}
 	}
 
 	void defineEncodingNames()
 	{
 		std::string names;
-		for (std::vector<std::string>::const_iterator it = _encodingNames.begin(); it != _encodingNames.end(); ++it)
+		for (const auto& encodingName: _encodingNames)
 		{
 			names += "\t\"";
-			names += *it;
+			names += encodingName;
 			names += "\",\n";
 		}
 		_pVars->setString("ENCODING_NAMES", names);
@@ -213,15 +213,15 @@ protected:
 	{
 		std::string table = "\t";
 		int n = 0;
-		for (std::map<int, int>::const_iterator it = map.begin(); it != map.end(); ++it)
+		for (const auto& [from, to]: map)
 		{
-			if (it->first >= start)
+			if (from >= start)
 			{
 				if (n % 8 == 0 && n > 0) table += "\n\t";
 				table += "{ 0x";
-				table += NumberFormatter::formatHex(it->first, 4);
+				table += NumberFormatter::formatHex(from, 4);
 				table += ", 0x";
-				table += NumberFormatter::formatHex(it->second, 4);
+				table += NumberFormatter::formatHex(to, 4);
 				table += " }, ";
 				n++;
 			}
@@ -357,6 +357,7 @@ const std::string TextEncodingCompiler::IMPL_TEMPLATE(
 	"\n"
 	"\n"
 	"#include \"Poco/${CLASS}.h\"\n"
+	"#include <iterator>\n"
 	"\n"
 	"\n"
 	"namespace Poco {\n"
@@ -386,7 +387,7 @@ const std::string TextEncodingCompiler::IMPL_TEMPLATE(
 	"\n"
 	"\n"
 	"${CLASS}::${CLASS}():\n"
-	"	DoubleByteEncoding(_names, _charMap, _mappingTable, sizeof(_mappingTable)/sizeof(Mapping), _reverseMappingTable, sizeof(_reverseMappingTable)/sizeof(Mapping))\n"
+	"	DoubleByteEncoding(_names, _charMap, _mappingTable, std::size(_mappingTable), _reverseMappingTable, std::size(_reverseMappingTable))\n"
 	"{\n"
 	"}\n"
 	"\n"

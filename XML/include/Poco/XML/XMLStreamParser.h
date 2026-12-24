@@ -490,7 +490,7 @@ inline bool XMLStreamParser::attributePresent(const std::string& n) const
 
 inline const XMLStreamParser::AttributeMapType& XMLStreamParser::attributeMap() const
 {
-	if (const ElementEntry* e = getElement())
+	if (const ElementEntry* e = getElement(); e != nullptr)
 	{
 		e->attributesUnhandled = 0; // Assume all handled.
 		return e->attributeMap;
@@ -612,7 +612,7 @@ inline const XMLStreamParser::ElementEntry* XMLStreamParser::getElement() const
 template <typename T>
 T XMLStreamParser::attribute(const QName& qn, const T& dv) const
 {
-	if (const ElementEntry* e = getElement())
+	if (const ElementEntry* e = getElement(); e != nullptr)
 	{
 		AttributeMapType::const_iterator i(e->attributeMap.find(qn));
 

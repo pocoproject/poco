@@ -225,28 +225,28 @@ std::string MongoDBTestServer::hostAndPort() const
 
 void MongoDBTestServer::setPrimary(bool primary)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	_primary = primary;
 }
 
 
 void MongoDBTestServer::setSetName(const std::string& setName)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	_setName = setName;
 }
 
 
 void MongoDBTestServer::setHosts(const std::vector<std::string>& hosts)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	_hosts = hosts;
 }
 
 
 void MongoDBTestServer::setMe(const std::string& me)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	_me = me;
 }
 
@@ -261,14 +261,14 @@ void MongoDBTestServer::addUser(const std::string& name, const std::string& pass
 		credentials[mechanism] = Credentials{SCRAM_SALT, scramHash(mechanism, clientKey), scramHMAC(mechanism, salted, "Server Key"s)};
 	}
 
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	_users[name] = credentials;
 }
 
 
 void MongoDBTestServer::addBehaviour(const std::string& command, const Behaviour& behaviour, int times)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	auto& queue = _scripts[command];
 	for (int i = 0; i < times; ++i)
 		queue.push_back(behaviour);
@@ -277,14 +277,14 @@ void MongoDBTestServer::addBehaviour(const std::string& command, const Behaviour
 
 void MongoDBTestServer::setDefaultBehaviour(const std::string& command, const Behaviour& behaviour)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	_defaults[command] = behaviour;
 }
 
 
 int MongoDBTestServer::commandCount(const std::string& command) const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	auto it = _commandCounts.find(command);
 	return it != _commandCounts.end() ? it->second : 0;
 }
@@ -292,7 +292,7 @@ int MongoDBTestServer::commandCount(const std::string& command) const
 
 Document::Ptr MongoDBTestServer::lastRequest(const std::string& command) const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	auto it = _lastRequests.find(command);
 	return it != _lastRequests.end() ? it->second : Document::Ptr();
 }
@@ -300,7 +300,7 @@ Document::Ptr MongoDBTestServer::lastRequest(const std::string& command) const
 
 Document::Vector MongoDBTestServer::lastDocuments(const std::string& command) const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	auto it = _lastDocuments.find(command);
 	return it != _lastDocuments.end() ? it->second : Document::Vector();
 }
@@ -308,21 +308,21 @@ Document::Vector MongoDBTestServer::lastDocuments(const std::string& command) co
 
 int MongoDBTestServer::totalConnections() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return _totalConnections;
 }
 
 
 int MongoDBTestServer::errorCount() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return _errorCount;
 }
 
 
 std::string MongoDBTestServer::lastError() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return _lastError;
 }
 
@@ -330,7 +330,7 @@ std::string MongoDBTestServer::lastError() const
 void MongoDBTestServer::recordError(const std::string& where)
 {
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		++_errorCount;
 		_lastError = where;
 	}
@@ -340,7 +340,7 @@ void MongoDBTestServer::recordError(const std::string& where)
 
 void MongoDBTestServer::stopListening()
 {
-	std::unique_lock<std::mutex> lock(_mutex);
+	std::unique_lock lock(_mutex);
 	_stopListeningRequested = true;
 	_controlDone.wait(lock, [this]() { return !_stopListeningRequested; });
 }
@@ -348,7 +348,7 @@ void MongoDBTestServer::stopListening()
 
 void MongoDBTestServer::closeConnections()
 {
-	std::unique_lock<std::mutex> lock(_mutex);
+	std::unique_lock lock(_mutex);
 	_closeConnectionsRequested = true;
 	_controlDone.wait(lock, [this]() { return !_closeConnectionsRequested; });
 }
@@ -509,7 +509,7 @@ void MongoDBTestServer::acceptClient()
 		// Polled before it is known as a client, so that a failure here leaves no client that is never read.
 		_pollSet.add(socket, PollSet::POLL_READ);
 		_clients.emplace(socket, Client{socket, std::string(), std::nullopt});
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		++_totalConnections;
 	}
 	catch (const std::exception& e)
@@ -590,7 +590,7 @@ bool MongoDBTestServer::dispatch(Client& client, const OpMsgMessage& request)
 
 	{
 		// A copy, because the request is parsed again for the next message; the elements are shared.
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		_lastRequests[command] = new Document(request.body());
 		_lastDocuments[command] = request.documents();
 	}
@@ -601,7 +601,7 @@ bool MongoDBTestServer::dispatch(Client& client, const OpMsgMessage& request)
 	case Action::Reply:
 		{
 			OpMsgMessage response;
-			if (behaviour.replyFor)
+			if (behaviour.replyFor != nullptr)
 				response.body() = *behaviour.replyFor(request.body());
 			else if (behaviour.reply.isNull())
 				response.body().add("ok"s, 1.0);
@@ -681,7 +681,7 @@ void MongoDBTestServer::closeStalledClients()
 
 void MongoDBTestServer::processControlRequests()
 {
-	std::unique_lock<std::mutex> lock(_mutex);
+	std::unique_lock lock(_mutex);
 	const bool stopListening = _stopListeningRequested;
 	const bool closeConnections = _closeConnectionsRequested;
 	if (!stopListening && !closeConnections)
@@ -734,7 +734,7 @@ void MongoDBTestServer::processControlRequests()
 
 MongoDBTestServer::Behaviour MongoDBTestServer::nextBehaviour(const std::string& command, const Document& request)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	++_commandCounts[command];
 
 	auto script = _scripts.find(command);

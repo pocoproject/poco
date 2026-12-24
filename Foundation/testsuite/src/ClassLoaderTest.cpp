@@ -59,7 +59,7 @@ void ClassLoaderTest::testClassLoader1()
 
 	try
 	{
-		(void) cl.classFor("PluginA");
+		static_cast<void>(cl.classFor("PluginA"));
 		fail("not found - must throw exception");
 	}
 	catch (NotFoundException&)
@@ -72,7 +72,7 @@ void ClassLoaderTest::testClassLoader1()
 
 	try
 	{
-		(void) cl.manifestFor(libraryPath);
+		static_cast<void>(cl.manifestFor(libraryPath));
 		fail("not found - must throw exception");
 	}
 	catch (NotFoundException&)
@@ -133,7 +133,7 @@ void ClassLoaderTest::testClassLoader2()
 
 	try
 	{
-		(void) cl.instance("PluginB");
+		static_cast<void>(cl.instance("PluginB"));
 		fail("not a singleton - must throw");
 	}
 	catch (const Poco::InvalidAccessException&)
@@ -142,7 +142,7 @@ void ClassLoaderTest::testClassLoader2()
 
 	try
 	{
-		(void) cl.create("PluginC");
+		static_cast<void>(cl.create("PluginC"));
 		fail("cannot create a singleton - must throw");
 	}
 	catch (const Poco::InvalidAccessException&)

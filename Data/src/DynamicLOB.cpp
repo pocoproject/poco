@@ -32,7 +32,7 @@ Var::operator CLOB () const
 {
 	VarHolder* pHolder = content();
 
-	if (!pHolder)
+	if (pHolder == nullptr)
 		throw InvalidAccessException("Can not convert empty value.");
 
 	if (typeid(CLOB) == pHolder->type())
@@ -51,7 +51,7 @@ Var::operator BLOB () const
 {
 	VarHolder* pHolder = content();
 
-	if (!pHolder)
+	if (pHolder == nullptr)
 		throw InvalidAccessException("Can not convert empty value.");
 
 	if (typeid(BLOB) == pHolder->type())

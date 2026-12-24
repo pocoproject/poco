@@ -368,7 +368,7 @@ void OpenAIProviderTest::testRequestBody()
 	request.tools.push_back(weatherTool());
 	request.toolChoice = ChatRequest::ToolChoice::NONE;
 	Cancellation cancellation;
-	(void) provider.chat(request, ContentEventCallback(), cancellation);
+	static_cast<void>(provider.chat(request, ContentEventCallback(), cancellation));
 
 	assertEqual(std::string("/v1/chat/completions"), server.path());
 	assertEqual(std::string("Bearer sk-test"), server.header("Authorization"));
@@ -391,7 +391,7 @@ void OpenAIProviderTest::testRequestBody()
 	settings.maxTokensField = "max_tokens";
 	settings.streamUsage = false;
 	OpenAIProvider older(settings);
-	(void) older.chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+	static_cast<void>(older.chat(userRequest("Hi"), ContentEventCallback(), cancellation));
 	Object::Ptr pOlder = parse(server.request());
 	assertEqual(50, pOlder->getValue<int>("max_tokens"));
 	assertTrue(!pOlder->has("max_completion_tokens"));
@@ -407,7 +407,7 @@ void OpenAIProviderTest::testRequestMembersAndHeaders()
 	settings.headers.set("OpenAI-Organization", "org-test");
 	OpenAIProvider provider(settings);
 	Cancellation cancellation;
-	(void) provider.chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+	static_cast<void>(provider.chat(userRequest("Hi"), ContentEventCallback(), cancellation));
 	Object::Ptr pBody = parse(server.request());
 	assertEqual(std::string("low"), pBody->getValue<std::string>("reasoning_effort"));
 	assertTrue(!pBody->getValue<bool>("parallel_tool_calls"));
@@ -441,7 +441,7 @@ void OpenAIProviderTest::testRequestIsWellFormed()
 	OpenAIProvider provider(params(server.baseUrl()));
 	Events events;
 	Cancellation cancellation;
-	(void) provider.chat(userRequest("cannot open /tmp/caf\xE9"), events.callback(), cancellation);
+	static_cast<void>(provider.chat(userRequest("cannot open /tmp/caf\xE9"), events.callback(), cancellation));
 	const Object::Ptr pMessage = parse(server.request())->getArray("messages")->getObject(0);
 	assertEqual(std::string("cannot open /tmp/caf\xEF\xBF\xBD"), pMessage->getValue<std::string>("content"));
 }
@@ -458,7 +458,7 @@ void OpenAIProviderTest::testNoTools()
 	ChatRequest request = userRequest("Hi");
 	request.tools.push_back(weatherTool());
 	Cancellation cancellation;
-	(void) provider.chat(request, ContentEventCallback(), cancellation);
+	static_cast<void>(provider.chat(request, ContentEventCallback(), cancellation));
 	Object::Ptr pBody = parse(server.request());
 	assertTrue(!pBody->has("tools"));
 	assertTrue(!pBody->has("tool_choice"));
@@ -546,9 +546,9 @@ void OpenAIProviderTest::testStreamedText()
 	assertTrue(events.firstError() == nullptr);
 	assertTrue(result.stopReason == StopReason::END_TURN);
 	assertEqual(std::string("stop"), result.stopDetail);
-	assertEqual(Poco::UInt64(11), result.usage.inputTokens);
-	assertEqual(Poco::UInt64(2), result.usage.outputTokens);
-	assertEqual(Poco::UInt64(3), result.usage.cachedInputTokens);
+	assertEqual(static_cast<Poco::UInt64>(11), result.usage.inputTokens);
+	assertEqual(static_cast<Poco::UInt64>(2), result.usage.outputTokens);
+	assertEqual(static_cast<Poco::UInt64>(3), result.usage.cachedInputTokens);
 	assertEqual(std::string("Hello"), result.assistantMessage->getValue<std::string>("content"));
 	assertTrue(!result.assistantMessage->has("tool_calls"));
 }
@@ -748,7 +748,7 @@ void OpenAIProviderTest::testHttpErrors()
 	OpenAIProvider longWaitProvider(params(longWaitServer.baseUrl()));
 	Events longWaitEvents;
 	Cancellation longWaitCancellation;
-	(void) longWaitProvider.chat(userRequest("Hi"), longWaitEvents.callback(), longWaitCancellation);
+	static_cast<void>(longWaitProvider.chat(userRequest("Hi"), longWaitEvents.callback(), longWaitCancellation));
 	assertTrue(longWaitEvents.error().retryAfter == 24h);
 
 	// A 429 for a used-up quota is no rate limit: waiting does not help.
@@ -756,7 +756,7 @@ void OpenAIProviderTest::testHttpErrors()
 	OpenAIProvider quotaProvider(params(quota.baseUrl()));
 	Events quotaEvents;
 	Cancellation cancellation;
-	(void) quotaProvider.chat(userRequest("Hi"), quotaEvents.callback(), cancellation);
+	static_cast<void>(quotaProvider.chat(userRequest("Hi"), quotaEvents.callback(), cancellation));
 	assertTrue(quotaEvents.error().code == FailureCode::QUOTA_EXCEEDED);
 }
 
@@ -830,12 +830,12 @@ void OpenAIProviderTest::testReasoningGoesBack()
 		// A turn without a tool call has it as well.
 		request.messages.add(answer.assistantMessage);
 		request.messages.add(userRequest("And tomorrow?").messages.getObject(0));
-		(void) provider.chat(request, events.callback(), cancellation);
+		static_cast<void>(provider.chat(request, events.callback(), cancellation));
 		assertEqual(3, server.requests());
 		assertTrue(events.firstError() == nullptr);
 
 		// Only the member that came goes back.
-		assertEqual(std::size_t(3), answer.assistantMessage->size());
+		assertEqual(static_cast<std::size_t>(3), answer.assistantMessage->size());
 	}
 }
 
@@ -857,7 +857,7 @@ void OpenAIProviderTest::testReasoningDetailsGoBack()
 	const ChatResult call = provider.chat(request, events.callback(), cancellation);
 	request.messages.add(call.assistantMessage);
 	provider.appendToolResult(request.messages, call.toolCalls[0].id, Poco::AI::MCP::ToolResult().addText("sunny"));
-	(void) provider.chat(request, events.callback(), cancellation);
+	static_cast<void>(provider.chat(request, events.callback(), cancellation));
 	const Object::Ptr pTurn = parse(server.request())->getArray("messages")->getObject(1);
 	std::ostringstream details;
 	pTurn->getArray("reasoning_details")->stringify(details);
@@ -899,7 +899,7 @@ void OpenAIProviderTest::testToolCallMembersGoBack()
 	assertTrue(events.firstError() == nullptr);
 
 	// A call has only what came with it.
-	assertEqual(std::size_t(3), calls.assistantMessage->getArray("tool_calls")->getObject(1)->size());
+	assertEqual(static_cast<std::size_t>(3), calls.assistantMessage->getArray("tool_calls")->getObject(1)->size());
 }
 
 
@@ -1031,7 +1031,7 @@ void OpenAIProviderTest::testListModels()
 	OpenAIProvider down(params(failing.baseUrl()));
 	try
 	{
-		(void) down.listModels(cancellation);
+		static_cast<void>(down.listModels(cancellation));
 		fail("a failed listing must throw");
 	}
 	catch (const Poco::Net::HTTPException& exc)
@@ -1043,7 +1043,7 @@ void OpenAIProviderTest::testListModels()
 	OpenAIProvider broken(params(malformed.baseUrl()));
 	try
 	{
-		(void) broken.listModels(cancellation);
+		static_cast<void>(broken.listModels(cancellation));
 		fail("a malformed listing must throw");
 	}
 	catch (const Poco::DataFormatException&)
@@ -1057,7 +1057,7 @@ void OpenAIProviderTest::testListModels()
 		OpenAIProvider unlisted(params(without.baseUrl()));
 		try
 		{
-			(void) unlisted.listModels(cancellation);
+			static_cast<void>(unlisted.listModels(cancellation));
 			fail("a server without a listing lists no models");
 		}
 		catch (const Poco::NotImplementedException& exc)
@@ -1102,7 +1102,7 @@ void OpenAIProviderTest::testMalformedEmbeddings()
 		OpenAIProvider provider(params(server.baseUrl()));
 		try
 		{
-			(void) provider.embed({"a", "b"}, "m");
+			static_cast<void>(provider.embed({"a", "b"}, "m"));
 			fail(std::string("must be refused: ") + body);
 		}
 		catch (const Poco::DataFormatException&)
@@ -1113,7 +1113,7 @@ void OpenAIProviderTest::testMalformedEmbeddings()
 	OpenAIProvider provider(params(failing.baseUrl()));
 	try
 	{
-		(void) provider.embed({"a"}, "m");
+		static_cast<void>(provider.embed({"a"}, "m"));
 		fail("an error status must throw");
 	}
 	catch (const Poco::Net::HTTPException&)
@@ -1133,7 +1133,7 @@ void OpenAIProviderTest::testManyValues()
 	CannedServer embedding("application/json", "{\"data\":[{\"index\":0,\"embedding\":" + zeros + "}]}");
 	OpenAIProvider embeddingProvider(params(embedding.baseUrl()));
 	const std::vector<std::vector<float>> vectors = embeddingProvider.embed({"text"}, "embed-model");
-	assertEqual(std::size_t(1), vectors.size());
+	assertEqual(static_cast<std::size_t>(1), vectors.size());
 	assertEqual(Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES + 1, vectors[0].size());
 
 	Cancellation cancellation;
@@ -1141,7 +1141,7 @@ void OpenAIProviderTest::testManyValues()
 	OpenAIProvider listingProvider(params(listing.baseUrl()));
 	try
 	{
-		(void) listingProvider.listModels(cancellation);
+		static_cast<void>(listingProvider.listModels(cancellation));
 		fail("a listing with too many values must throw");
 	}
 	catch (const Poco::DataFormatException&)
@@ -1273,7 +1273,7 @@ void OpenAIProviderTest::testCancelDuringErrorText()
 		cancellation.cancel();
 		try
 		{
-			(void) listing.get();
+			static_cast<void>(listing.get());
 			fail("a cancelled listing must throw");
 		}
 		catch (const Poco::Exception&)
@@ -1298,7 +1298,7 @@ void OpenAIProviderTest::testCutErrorText()
 			Events events;
 			Cancellation cancellation;
 			assertTrue(provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason == StopReason::FAILURE);
-			assertEqual(std::size_t(1), events.events.size());
+			assertEqual(static_cast<std::size_t>(1), events.events.size());
 			const ContentEvent& failure = events.events[0];
 			assertTrue(failure.code == code);
 			assertEqual("OpenAI API error " + std::to_string(status) + ": " + CannedServer::CUT_TEXT, failure.text);
@@ -1306,8 +1306,8 @@ void OpenAIProviderTest::testCutErrorText()
 			assertEqual(std::string("req_123"), failure.requestId);
 
 			const std::pair<std::string, std::function<void ()>> questions[] = {
-				{"OpenAI", [&provider, &cancellation]() { (void) provider.listModels(cancellation); }},
-				{"embeddings", [&provider]() { (void) provider.embed({"text"}, "embed-model"); }}
+				{"OpenAI", [&provider, &cancellation]() { static_cast<void>(provider.listModels(cancellation)); }},
+				{"embeddings", [&provider]() { static_cast<void>(provider.embed({"text"}, "embed-model")); }}
 			};
 			for (const auto& [name, ask]: questions)
 			{

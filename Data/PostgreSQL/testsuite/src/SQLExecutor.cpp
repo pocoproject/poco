@@ -309,7 +309,7 @@ void SQLExecutor::barebonePostgreSQLTest(std::string host, std::string user, std
 	PQclear(pResult);
 
 	std::string str[3] = { "111", "222", "333" };
-	int fourth = ByteOrder::toNetwork((Poco::UInt32) 4);
+	int fourth = ByteOrder::toNetwork(static_cast<Poco::UInt32>(4));
 	float fifth = 1.5;
 
 	const char *paramValues[5] = { nullptr };
@@ -433,8 +433,8 @@ void SQLExecutor::barebonePostgreSQLTest(std::string host, std::string user, std
  * we'd better coerce to the local byte order.
 */
 
-	fourth = ByteOrder::fromNetwork(*((Poco::UInt32 *) pSelectResult[ 3 ]));
-	fifth = *((float *) pSelectResult[ 4 ]);
+	fourth = ByteOrder::fromNetwork(*reinterpret_cast<Poco::UInt32*>(pSelectResult[ 3 ]));
+	fifth = *reinterpret_cast<float*>(pSelectResult[ 4 ]);
 
 	assertTrue (0 == std::strncmp("111", pSelectResult[0], 3));
 	assertTrue (0 == std::strncmp("222", pSelectResult[1], 3));
@@ -892,9 +892,9 @@ unsigned char BLOBData[ 10 ] = { 254,253,252,251,4,5,6,7,14,15 };
 
 	Poco::Data::BLOB big;
 	std::vector<unsigned char> v(bigSize, 250);
-	big.assignRaw(&v[0], (std::size_t) v.size());
+	big.assignRaw(&v[0], static_cast<std::size_t>(v.size()));
 
-	assertTrue (big.size() == (std::size_t) bigSize);
+	assertTrue (big.size() == static_cast<std::size_t>(bigSize));
 
 	try { *_pSession << "DELETE FROM Person", now; }
 	catch(ConnectionException& ce){ std::cout << ce.displayText() << std::endl; fail (funct); }
@@ -1030,7 +1030,7 @@ void SQLExecutor::internalExtraction()
 	const Column<IntDeq>& col = rset.column<IntDeq>(0);
 	assertTrue (col[0] == 1);
 
-	try { (void) rset.column<IntDeq>(100); fail("must fail"); }
+	try { static_cast<void>(rset.column<IntDeq>(100)); fail("must fail"); }
 	catch (Poco::RangeException&) {}
 
 	const Column<IntDeq>& col1 = rset.column<IntDeq>(0);
@@ -1055,7 +1055,7 @@ void SQLExecutor::internalExtraction()
 	stmt = (*_pSession << "DELETE FROM Vectors", now);
 	rset = stmt;
 
-	try { (void) rset.column<IntDeq>(0); fail("must fail"); }
+	try { static_cast<void>(rset.column<IntDeq>(0)); fail("must fail"); }
 	catch (RangeException&) {}
 }
 

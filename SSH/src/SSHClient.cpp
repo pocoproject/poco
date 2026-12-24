@@ -25,7 +25,7 @@ namespace Poco::SSH {
 SSHClient::SSHClient():
 	_session(ssh_new())
 {
-	if (!_session)
+	if (_session == nullptr)
 		throw SSHException("Failed to create SSH session");
 }
 
@@ -33,7 +33,7 @@ SSHClient::SSHClient():
 SSHClient::~SSHClient()
 {
 	disconnect();
-	if (_session)
+	if (_session != nullptr)
 	{
 		ssh_free(_session);
 		_session = nullptr;
@@ -127,7 +127,7 @@ void SSHClient::verifyHostKey(const std::string& host)
 	try
 	{
 		readServerHostKey(hostKey);
-		accepted = _hostKeyVerifier && _hostKeyVerifier(hostKey);
+		accepted = _hostKeyVerifier != nullptr && _hostKeyVerifier(hostKey);
 	}
 	catch (...)
 	{
@@ -216,7 +216,7 @@ ssh_channel SSHClient::openShellChannel()
 		throw SSHConnectionException("Not connected");
 
 	ssh_channel channel = ssh_channel_new(_session);
-	if (!channel)
+	if (channel == nullptr)
 		return nullptr;
 
 	if (ssh_channel_open_session(channel) != SSH_OK)

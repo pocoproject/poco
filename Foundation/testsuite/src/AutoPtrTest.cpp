@@ -357,9 +357,11 @@ void AutoPtrTest::testOps()
 	assertTrue (ptr4 == ptr2);
 	assertTrue (!(ptr4 != ptr2));
 
-	assertTrue (!(!ptr1));
+	assertTrue (!(ptr1 == nullptr));
+	assertTrue (!(!ptr1));	// operator !
 	ptr1 = nullptr;
-	assertTrue (!ptr1);
+	assertTrue (ptr1 == nullptr);
+	assertTrue (!ptr1);	// operator !
 
 	assertTrue (ptr1 == nullptr);
 	assertTrue (ptr2 != nullptr);

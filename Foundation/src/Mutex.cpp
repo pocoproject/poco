@@ -112,7 +112,7 @@ void SpinlockMutex::lock(long milliseconds)
 		return;
 
 	Timestamp now;
-	Timestamp::TimeDiff diff(Timestamp::TimeDiff(milliseconds)*1000);
+	Timestamp::TimeDiff diff(static_cast<Timestamp::TimeDiff>(milliseconds)*1000);
 
 	// Spin phase
 	for (int i = 0; i < SPIN_COUNT; ++i)
@@ -149,7 +149,7 @@ bool SpinlockMutex::tryLock(long milliseconds)
 		return true;
 
 	Timestamp now;
-	Timestamp::TimeDiff diff(Timestamp::TimeDiff(milliseconds)*1000);
+	Timestamp::TimeDiff diff(static_cast<Timestamp::TimeDiff>(milliseconds)*1000);
 
 	// Spin phase
 	for (int i = 0; i < SPIN_COUNT; ++i)

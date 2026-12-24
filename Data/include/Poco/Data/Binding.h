@@ -95,7 +95,7 @@ public:
 	{
 		_bound = false;
 		AbstractBinder::Ptr pBinder = getBinder();
-		if (pBinder) pBinder->reset();
+		if (pBinder != nullptr) pBinder->reset();
 	}
 
 private:
@@ -161,7 +161,7 @@ public:
 	{
 		_bound = false;
 		AbstractBinder::Ptr pBinder = getBinder();
-		if (pBinder) pBinder->reset();
+		if (pBinder != nullptr) pBinder->reset();
 	}
 
 private:
@@ -184,7 +184,7 @@ public:
 		const std::string& name = "",
 		Direction direction = PD_IN):
 		AbstractBinding(name, direction),
-		_val(pVal ? pVal : throw NullPointerException() )
+		_val(pVal != nullptr ? pVal : throw NullPointerException() )
 		/// Creates the Binding by copying the passed string.
 	{
 	}
@@ -218,7 +218,7 @@ public:
 	{
 		_bound = false;
 		AbstractBinder::Ptr pBinder = getBinder();
-		if (pBinder) pBinder->reset();
+		if (pBinder != nullptr) pBinder->reset();
 	}
 
 private:
@@ -242,7 +242,7 @@ public:
 		const std::string& name = "",
 		Direction direction = PD_IN):
 		AbstractBinding(name, direction),
-		_val(pVal ? pVal : throw NullPointerException() )
+		_val(pVal != nullptr ? pVal : throw NullPointerException() )
 		/// Creates the Binding by copying the passed string.
 	{
 	}
@@ -276,7 +276,7 @@ public:
 	{
 		_bound = false;
 		AbstractBinder::Ptr pBinder = getBinder();
-		if (pBinder) pBinder->reset();
+		if (pBinder != nullptr) pBinder->reset();
 	}
 
 private:

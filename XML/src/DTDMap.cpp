@@ -35,7 +35,7 @@ DTDMap::~DTDMap() = default;
 Node* DTDMap::getNamedItem(const XMLString& name) const
 {
 	Node* pCur = _pDocumentType->firstChild();
-	while (pCur)
+	while (pCur != nullptr)
 	{
 		if (pCur->nodeType() == _type && pCur->nodeName() == name)
 			return pCur;
@@ -61,7 +61,7 @@ Node* DTDMap::item(unsigned long index) const
 {
 	unsigned long n = 0;
 	Node* pCur = _pDocumentType->firstChild();
-	while (pCur)
+	while (pCur != nullptr)
 	{
 		if (pCur->nodeType() == _type)
 		{
@@ -78,7 +78,7 @@ unsigned long DTDMap::length() const
 {
 	unsigned long n = 0;
 	Node* pCur = _pDocumentType->firstChild();
-	while (pCur)
+	while (pCur != nullptr)
 	{
 		if (pCur->nodeType() == _type) ++n;
 		pCur = pCur->nextSibling();

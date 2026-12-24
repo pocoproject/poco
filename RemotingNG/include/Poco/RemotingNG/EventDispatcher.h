@@ -147,7 +147,7 @@ public:
 		///
 		/// If pFilter is null, removes the filter.
 	{
-		if (pFilter)
+		if (pFilter != nullptr)
 			setEventFilterImpl(subscriberURI, event, pFilter);
 		else
 			removeEventFilter(subscriberURI, event);

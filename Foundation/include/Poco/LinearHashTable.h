@@ -437,12 +437,12 @@ protected:
 		_buckets.push_back(tmp);
 		_buckets[_split].swap(tmp);
 		++_split;
-		for (BucketIterator it = tmp.begin(); it != tmp.end(); ++it)
+		for (auto&& value: tmp)
 		{
 			using std::swap;
-			std::size_t addr = bucketAddress(*it);
+			std::size_t addr = bucketAddress(value);
 			_buckets[addr].push_back(Value());
-			swap(*it, _buckets[addr].back());
+			swap(value, _buckets[addr].back());
 		}
 	}
 
@@ -457,12 +457,12 @@ protected:
 		Bucket tmp;
 		tmp.swap(_buckets.back());
 		_buckets.pop_back();
-		for (BucketIterator it = tmp.begin(); it != tmp.end(); ++it)
+		for (auto&& value: tmp)
 		{
 			using std::swap;
-			std::size_t addr = bucketAddress(*it);
+			std::size_t addr = bucketAddress(value);
 			_buckets[addr].push_back(Value());
-			swap(*it, _buckets[addr].back());
+			swap(value, _buckets[addr].back());
 		}
 	}
 

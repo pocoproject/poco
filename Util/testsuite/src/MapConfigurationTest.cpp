@@ -102,7 +102,7 @@ void MapConfigurationTest::testReentrantGetRaw()
 	pConf->setString("loop", "${reentrant.loop}");
 	try
 	{
-		(void) pConf->getString("loop");
+		static_cast<void>(pConf->getString("loop"));
 		fail("circular reference - must throw");
 	}
 	catch (CircularReferenceException&)
@@ -120,7 +120,7 @@ void MapConfigurationTest::testReentrantGetRaw()
 	assertTrue (pConf->getString("chain" + std::to_string(MAX_REFERENCE_DEPTH - 1)) == "x");
 	try
 	{
-		(void) pConf->getString("chain" + std::to_string(MAX_REFERENCE_DEPTH));
+		static_cast<void>(pConf->getString("chain" + std::to_string(MAX_REFERENCE_DEPTH)));
 		fail("too many nested references - must throw");
 	}
 	catch (CircularReferenceException&)

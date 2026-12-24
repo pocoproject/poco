@@ -27,7 +27,7 @@ DNSSDResponderImplFactory* DNSSDResponder::_pImplFactory(nullptr);
 
 DNSSDResponder::DNSSDResponder()
 {
-	if (_pImplFactory)
+	if (_pImplFactory != nullptr)
 	{
 		_pImpl = _pImplFactory->createResponderImpl(*this);
 	}

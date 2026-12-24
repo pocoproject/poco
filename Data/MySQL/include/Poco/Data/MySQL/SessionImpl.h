@@ -181,7 +181,7 @@ private:
 	template <typename T>
 	[[nodiscard]] static inline T& getValue(MYSQL_BIND* pResult, T& val)
 	{
-		return val = *((T*) pResult->buffer);
+		return val = *static_cast<T*>(pResult->buffer);
 	}
 
 	template <typename T>
@@ -237,7 +237,7 @@ inline void SessionImpl::setInsertId(const std::string&, const Poco::Any&)
 
 inline Poco::Any SessionImpl::getInsertId(const std::string&) const
 {
-	return Poco::Any(Poco::UInt64(mysql_insert_id(_handle)));
+	return Poco::Any(static_cast<Poco::UInt64>(mysql_insert_id(_handle)));
 }
 
 
@@ -298,7 +298,7 @@ inline std::size_t SessionImpl::getConnectionTimeout() const
 template <>
 inline std::string& SessionImpl::getValue(MYSQL_BIND* pResult, std::string& val)
 {
-	val.assign((char*) pResult->buffer, std::min(*pResult->length, pResult->buffer_length));
+	val.assign(static_cast<char*>(pResult->buffer), std::min(*pResult->length, pResult->buffer_length));
 	return val;
 }
 

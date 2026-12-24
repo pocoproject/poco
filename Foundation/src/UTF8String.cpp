@@ -203,7 +203,7 @@ std::string UTF8::escape(const std::string::const_iterator& begin, const std::st
 		do
 		{
 			ch <<= 6;
-			ch += (unsigned char)*it++;
+			ch += static_cast<unsigned char>(*it++);
 			sz++;
 		}
 		while (it != end && (*it & 0xC0) == 0x80 && sz < 6);
@@ -223,24 +223,25 @@ std::string UTF8::escape(const std::string::const_iterator& begin, const std::st
 		else if (ch < 32 || ch == 0x7f)
 		{
 			result += "\\u";
-			NumberFormatter::appendHex(result, (unsigned short) ch, 4, lowerCaseHex);
+			NumberFormatter::appendHex(result, static_cast<unsigned short>(ch), 4, lowerCaseHex);
 		}
 		else if (ch > 0xFFFF)
 		{
 			ch -= 0x10000;
 			result += "\\u";
-			NumberFormatter::appendHex(result, (unsigned short) (( ch >> 10 ) & 0x03ff ) + 0xd800, 4, lowerCaseHex);
+			NumberFormatter::appendHex(result, static_cast<unsigned short>(( ch >> 10 ) & 0x03ff ) + 0xd800, 4,
+				lowerCaseHex);
 			result += "\\u";
-			NumberFormatter::appendHex(result, (unsigned short) (ch & 0x03ff ) + 0xdc00, 4, lowerCaseHex);
+			NumberFormatter::appendHex(result, static_cast<unsigned short>(ch & 0x03ff ) + 0xdc00, 4, lowerCaseHex);
 		}
 		else if (ch >= 0x80)
 		{
 			result += "\\u";
-			NumberFormatter::appendHex(result, (unsigned short) ch, 4, lowerCaseHex);
+			NumberFormatter::appendHex(result, static_cast<unsigned short>(ch), 4, lowerCaseHex);
 		}
 		else
 		{
-			result += (char) ch;
+			result += static_cast<char>(ch);
 		}
 	}
 	return result;
@@ -261,7 +262,7 @@ std::string UTF8::unescape(const std::string::const_iterator& begin, const std::
 
 	while (it != end)
 	{
-		Poco::UInt32 ch = (Poco::UInt32) *it++;
+		Poco::UInt32 ch = static_cast<Poco::UInt32>(*it++);
 
 		if (ch == '\\' && it != end)
 		{
@@ -391,7 +392,7 @@ std::string UTF8::unescape(const std::string::const_iterator& begin, const std::
 		unsigned char utf8[4];
 		UTF8Encoding encoding;
 		int sz = encoding.convert(ch, utf8, 4);
-		result.append((char*) utf8, sz);
+		result.append(reinterpret_cast<char*>(utf8), sz);
 	}
 
 	return result;

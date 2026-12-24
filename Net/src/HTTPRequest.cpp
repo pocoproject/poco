@@ -267,15 +267,27 @@ void HTTPRequest::read(std::istream& istr)
 	if (ch == eof) throw NoMessageException();
 	while (Poco::Ascii::isSpace(ch)) ch = skip(ch);
 	if (ch == eof) throw MessageException("No HTTP request header");
-	while (!Poco::Ascii::isSpace(ch) && ch != eof && method.length() < MAX_METHOD_LENGTH) { method += (char) ch; ch = istr.get(); }
+	while (!Poco::Ascii::isSpace(ch) && ch != eof && method.length() < MAX_METHOD_LENGTH)
+	{
+		method += static_cast<char>(ch);
+		ch = istr.get();
+	}
 	if (!Poco::Ascii::isSpace(ch)) throw MessageException("HTTP request method invalid or too long");
 	if (std::any_of(method.begin(), method.end(), isSpaceOrControl)) throw MessageException("HTTP request method contains control characters");
 	while (isBlank(ch)) ch = skip(ch);
-	while (!Poco::Ascii::isSpace(ch) && ch != eof && uri.length() < MAX_URI_LENGTH) { uri += (char) ch; ch = istr.get(); }
+	while (!Poco::Ascii::isSpace(ch) && ch != eof && uri.length() < MAX_URI_LENGTH)
+	{
+		uri += static_cast<char>(ch);
+		ch = istr.get();
+	}
 	if (uri.empty() || !Poco::Ascii::isSpace(ch)) throw MessageException("HTTP request URI invalid or too long");
 	if (std::any_of(uri.begin(), uri.end(), isSpaceOrControl)) throw MessageException("HTTP request URI contains control characters");
 	while (isBlank(ch)) ch = skip(ch);
-	while (!Poco::Ascii::isSpace(ch) && ch != eof && version.length() < MAX_VERSION_LENGTH) { version += (char) ch; ch = istr.get(); }
+	while (!Poco::Ascii::isSpace(ch) && ch != eof && version.length() < MAX_VERSION_LENGTH)
+	{
+		version += static_cast<char>(ch);
+		ch = istr.get();
+	}
 	if (version.empty() || !Poco::Ascii::isSpace(ch)) throw MessageException("Invalid HTTP version string");
 	if (std::any_of(version.begin(), version.end(), isSpaceOrControl)) throw MessageException("HTTP version contains control characters");
 	while (ch != '\n' && ch != eof) { ch = skip(ch); }

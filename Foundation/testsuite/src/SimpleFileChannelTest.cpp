@@ -243,17 +243,17 @@ void SimpleFileChannelTest::remove(const std::string& baseName)
 	std::vector<std::string> files;
 	while (it != end)
 	{
-		if (it.name().find(baseName) == 0)
+		if (it.name().starts_with(baseName))
 		{
 			files.push_back(it.name());
 		}
 		++it;
 	}
-	for (std::vector<std::string>::iterator it = files.begin(); it != files.end(); ++it)
+	for (const auto& file: files)
 	{
 		try
 		{
-			File f(*it);
+			File f(file);
 			f.remove();
 		}
 		catch (...)

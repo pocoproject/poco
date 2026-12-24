@@ -43,13 +43,13 @@ DeserializerGenerator::~DeserializerGenerator() = default;
 
 std::string DeserializerGenerator::generateClassName(const Poco::CppParser::Struct* pStruct)
 {
-	poco_assert_dbg (pStruct);
+	poco_assert_dbg (pStruct != nullptr);
 	std::string newClassName(pStruct->name());
 	Poco::CppParser::NameSpace* pNS = pStruct->nameSpace();
-	while (pNS)
+	while (pNS != nullptr)
 	{
 		Poco::CppParser::Struct* pOuter = dynamic_cast<Poco::CppParser::Struct*>(pNS);
-		if (pOuter)
+		if (pOuter != nullptr)
 		{
 			newClassName = pOuter->name() + newClassName;
 			pNS = pOuter->nameSpace();
@@ -79,7 +79,7 @@ void DeserializerGenerator::structStart(const Poco::CppParser::Struct* pStruct, 
 	Poco::CppParser::Struct::BaseIterator itBEnd = pStruct->baseEnd();
 	for (; itB != itBEnd; ++itB)
 	{
-		if (!itB->pClass)
+		if (itB->pClass == nullptr)
 		{
 			if (GenUtility::mustBeSerializable(itB->name))
 			{
@@ -131,17 +131,15 @@ void DeserializerGenerator::structStart(const Poco::CppParser::Struct* pStruct, 
 	// now include typeserializers for variables (public)
 	Poco::CppParser::NameSpace::SymbolTable tbl;
 	pStruct->variables(tbl);
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator it = tbl.begin();
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator itEnd = tbl.end();
-	for (; it != itEnd; ++it)
+	for (const auto& [name, pSymbol]: tbl)
 	{
-		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(it->second);
+		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(pSymbol);
 		// just a precaution: only include serializers for public types
 		if (pVar->getAccess() == Poco::CppParser::Variable::ACC_PUBLIC)
 		{
 			std::string varType = Utility::resolveType(pVar->nameSpace(), pVar->declType());
 			Poco::CppParser::Symbol* pS = pVar->nameSpace()->lookup(varType);
-			if (pS)
+			if (pS != nullptr)
 			{
 				if (pS->kind() != Poco::CppParser::Symbol::SYM_ENUM)
 					handleIncludeTypeSerializers(pVar, true, false);
@@ -152,9 +150,9 @@ void DeserializerGenerator::structStart(const Poco::CppParser::Struct* pStruct, 
 
 	SerializerGenerator::VarGet matches;
 	matchVarsWithFunctionsRecursive(pStruct, matches);
-	for (SerializerGenerator::VarGet::iterator it = matches.begin(); it != matches.end(); ++it)
+	for (const auto& match: matches)
 	{
-		handleIncludeTypeSerializers(it->second.first, true, false);
+		handleIncludeTypeSerializers(match.second.first, true, false);
 	}
 }
 
@@ -219,7 +217,7 @@ void DeserializerGenerator::deserializeCodeGen(const Poco::CppParser::Function* 
 		return;
 
 	const Poco::CppParser::Struct* pDataType = pDeser->_pStructIn; // returns the data type for which pStruct was generated
-	poco_assert(pDataType);
+	poco_assert(pDataType != nullptr);
 
 	gen.writeMethodImplementation("using namespace std::string_literals;\n");
 
@@ -269,7 +267,7 @@ void DeserializerGenerator::deserializeImplCodeGen(const Poco::CppParser::Functi
 		return;
 
 	const Poco::CppParser::Struct* pDataType = pSer->_pStructIn; // returns the data type for which pStruct was generated
-	poco_assert(pDataType);
+	poco_assert(pDataType != nullptr);
 
 	// now seach for each variable a matching function
 	// if we don't find one assume that this is deliberate and the user doesn't want to send that member
@@ -302,13 +300,11 @@ void DeserializerGenerator::deserializeImplCodeGenImpl(const Poco::CppParser::St
 		int curNamesPos = 0;
 		int retUsage(0);
 
-		SerializerGenerator::OrderedVars::const_iterator itElem = elems.begin();
-		SerializerGenerator::OrderedVars::const_iterator itElemEnd = elems.end();
-		for (; itElem != itElemEnd; ++itElem, ++curNamesPos)
+		for (const auto& [order, it]: elems)
 		{
-			SerializerGenerator::appendStaticVarName(SerializerGenerator::getVariableName(itElem->second), staticVarNames);
-			SerializerGenerator::VarGet::const_iterator it = itElem->second;
+			SerializerGenerator::appendStaticVarName(SerializerGenerator::getVariableName(it), staticVarNames);
 			generateTypeDeserializerLines(pDataType, it, curNamesPos, suffix, elemCodeLines, retUsage);
+			++curNamesPos;
 		}
 
 		poco_assert_dbg (staticVarNames[staticVarNames.size() -1] == ',');
@@ -337,7 +333,7 @@ void DeserializerGenerator::prepareDeserializeAttributesCodeGen(const Poco::CppP
 		return;
 
 	const Poco::CppParser::Struct* pDataType = pSer->_pStructIn; // returns the data type for which pStruct was generated
-	poco_assert(pDataType);
+	poco_assert(pDataType != nullptr);
 
 	// now seach for each variable a matching function
 	// if we don't find one assume that this is deliberate and the user doesn't want to send that member
@@ -375,14 +371,11 @@ void DeserializerGenerator::prepareDeserializeAttributesCodeGenImpl(const Poco::
 		// after the names will be all used namespaces
 		int firstNSPos = static_cast<int>(attrs.size());
 		int curNamesPos = 0;
-		SerializerGenerator::OrderedVars::const_iterator itAttr = attrs.begin();
-		SerializerGenerator::OrderedVars::const_iterator itAttrEnd = attrs.end();
-		for (; itAttr != itAttrEnd; ++itAttr, ++curNamesPos)
+		for (const auto& [order, it]: attrs)
 		{
-			SerializerGenerator::appendStaticVarName(SerializerGenerator::getVariableName(itAttr->second), staticVarNames);
+			SerializerGenerator::appendStaticVarName(SerializerGenerator::getVariableName(it), staticVarNames);
 			// for each attr we need a ser.pushAttribute(ns, name) followed by a serialize
 			// check if the attr has a namespace attribute
-			SerializerGenerator::VarGet::const_iterator it = itAttr->second;
 			CodeGenerator::Properties attrProps(structProps);
 			GeneratorEngine::parseProperties(it->second.first, attrProps);
 			std::string ns;
@@ -409,14 +402,13 @@ void DeserializerGenerator::prepareDeserializeAttributesCodeGenImpl(const Poco::
 			pushLine.append(");");
 
 			attrCodeLines.push_back(pushLine);
+			++curNamesPos;
 		}
 
 		// append the namespaces
-		std::vector<std::string>::const_iterator itNS = namespaces.begin();
-		std::vector<std::string>::const_iterator itNSEnd = namespaces.end();
-		for (; itNS != itNSEnd; ++itNS)
+		for (const auto& nameSpace: namespaces)
 		{
-			SerializerGenerator::appendStaticVarName(*itNS, staticVarNames);
+			SerializerGenerator::appendStaticVarName(nameSpace, staticVarNames);
 		}
 		poco_assert_dbg (staticVarNames[staticVarNames.size() -1] == ',');
 		staticVarNames[staticVarNames.size() -1] = '}';
@@ -439,7 +431,7 @@ void DeserializerGenerator::deserializeAttributesCodeGen(const Poco::CppParser::
 		return;
 
 	const Poco::CppParser::Struct* pDataType = pSer->_pStructIn; // returns the data type for which pStruct was generated
-	poco_assert(pDataType);
+	poco_assert(pDataType != nullptr);
 
 	// now seach for each variable a matching function
 	// if we don't find one assume that this is deliberate and the user doesn't want to send that member
@@ -468,15 +460,13 @@ void DeserializerGenerator::deserializeAttributesCodeGenImpl(const Poco::CppPars
 		std::string staticVarNames(Poco::format("static const std::string REMOTING__NAMES%s[] = {", suffix));
 		int curNamesPos = 0;
 		int retUsage(0);
-		SerializerGenerator::OrderedVars::const_iterator itAttr = attrs.begin();
-		SerializerGenerator::OrderedVars::const_iterator itAttrEnd = attrs.end();
-		for (; itAttr != itAttrEnd; ++itAttr, ++curNamesPos)
+		for (const auto& [order, it]: attrs)
 		{
-			SerializerGenerator::appendStaticVarName(SerializerGenerator::getVariableName(itAttr->second), staticVarNames);
+			SerializerGenerator::appendStaticVarName(SerializerGenerator::getVariableName(it), staticVarNames);
 			// for each attr we need a ser.pushAttribute(ns, name) followed by a serialize
 			// check if the attr has a namespace attribute
-			SerializerGenerator::VarGet::const_iterator it = itAttr->second;
 			generateTypeDeserializerLines(pDataType, it, curNamesPos, suffix, attrCodeLines, retUsage);
+			++curNamesPos;
 		}
 
 		poco_assert_dbg (staticVarNames[staticVarNames.size() -1] == ',');
@@ -503,7 +493,7 @@ void DeserializerGenerator::handleSuperClassCalls(const Poco::CppParser::Struct*
 	Poco::CppParser::Struct::BaseIterator itBEnd = pClass->baseEnd();
 	for (; itB != itBEnd; ++itB)
 	{
-		if (!itB->pClass)
+		if (itB->pClass == nullptr)
 		{
 			if (GenUtility::mustBeSerializable(itB->name))
 			{
@@ -560,7 +550,7 @@ void DeserializerGenerator::matchVarsWithFunctions(const Poco::CppParser::Struct
 		}
 		// filter out public members! for those we don't need set and get
 		Poco::CppParser::Variable* pSO = dynamic_cast<Poco::CppParser::Variable*>(itO->second);
-		if (pSO)
+		if (pSO != nullptr)
 		{
 			if (pSO->getAccess() == Poco::CppParser::Symbol::ACC_PUBLIC)
 			{
@@ -581,14 +571,12 @@ void DeserializerGenerator::matchVarsWithFunctions(const Poco::CppParser::Struct
 	// if we don't find one assume that this is deliberate and the user doesn't want to send that member
 
 
-	Poco::CppParser::Struct::Functions::const_iterator it = functs.begin();
-	Poco::CppParser::Struct::Functions::const_iterator itEnd = functs.end();
-	for (; it != itEnd; ++it)
+	for (auto* pFunc: functs)
 	{
-		std::string fctName = Poco::toLower((*it)->name());
-		if ( !(*it)->isConst() &&
-			(*it)->countParameters() == 1 &&
-			(*it)->getReturnParameter() == Poco::CodeGeneration::Utility::TYPE_VOID)
+		std::string fctName = Poco::toLower(pFunc->name());
+		if ( !pFunc->isConst() &&
+			pFunc->countParameters() == 1 &&
+			pFunc->getReturnParameter() == Poco::CodeGeneration::Utility::TYPE_VOID)
 		{
 			std::set<std::string> possibleNames;
 
@@ -634,7 +622,7 @@ void DeserializerGenerator::matchVarsWithFunctions(const Poco::CppParser::Struct
 				{
 					// now check if the argument type of the function matches the type of the variable!
 					Poco::CppParser::Variable* pFoundVar = static_cast<Poco::CppParser::Variable*>(itVar->second->second);
-					Poco::CppParser::Function* pFoundFct = *it;
+					Poco::CppParser::Function* pFoundFct = pFunc;
 					Poco::CppParser::Function::Iterator it = pFoundFct->begin();
 					if (it != pFoundFct->end())
 					{
@@ -660,11 +648,9 @@ void DeserializerGenerator::matchVarsWithFunctions(const Poco::CppParser::Struct
 			}
 		}
 	}
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator itV = varsCopy.begin();
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator itVEnd = varsCopy.end();
-	for (; itV != itVEnd; ++itV)
+	for (const auto& [name, pSymbol]: varsCopy)
 	{
-		EError.notify(nullptr, "Warning: Failed to find setter method for " + itV->second->nameSpace()->fullName() + ":" + itV->first);
+		EError.notify(nullptr, "Warning: Failed to find setter method for " + pSymbol->nameSpace()->fullName() + ":" + name);
 	}
 }
 
@@ -686,7 +672,7 @@ bool DeserializerGenerator::hasAttributes(const Poco::CppParser::Struct* pClass)
 	Poco::CppParser::Struct::BaseIterator itBEnd = pClass->baseEnd();
 	for (; itB != itBEnd; ++itB)
 	{
-		if (!itB->pClass)
+		if (itB->pClass == nullptr)
 		{
 			if (GenUtility::mustBeSerializable(itB->name))
 			{
@@ -742,7 +728,7 @@ void DeserializerGenerator::generateTypeDeserializerLines(const Poco::CppParser:
 	Poco::CppParser::Symbol* pSym = pDataType->lookup(declType);
 	bool enumMode = false;
 	std::string enumBaseType;
-	if (pSym && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
+	if (pSym != nullptr && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
 	{
 		enumMode = true;
 		enumBaseType = static_cast<Poco::CppParser::Enum*>(pSym)->baseType();

@@ -51,35 +51,35 @@ BinaryReader::~BinaryReader() = default;
 
 BinaryReader& BinaryReader::operator >> (bool& value)
 {
-	_istr.read((char*) &value, sizeof(value));
+	_istr.read(reinterpret_cast<char*>(&value), sizeof(value));
 	return *this;
 }
 
 
 BinaryReader& BinaryReader::operator >> (char& value)
 {
-	_istr.read((char*) &value, sizeof(value));
+	_istr.read(&value, sizeof(value));
 	return *this;
 }
 
 
 BinaryReader& BinaryReader::operator >> (unsigned char& value)
 {
-	_istr.read((char*) &value, sizeof(value));
+	_istr.read(reinterpret_cast<char*>(&value), sizeof(value));
 	return *this;
 }
 
 
 BinaryReader& BinaryReader::operator >> (signed char& value)
 {
-	_istr.read((char*) &value, sizeof(value));
+	_istr.read(reinterpret_cast<char*>(&value), sizeof(value));
 	return *this;
 }
 
 
 BinaryReader& BinaryReader::operator >> (short& value)
 {
-	_istr.read((char*) &value, sizeof(value));
+	_istr.read(reinterpret_cast<char*>(&value), sizeof(value));
 	if (_flipBytes) value = ByteOrder::flipBytes(value);
 	return *this;
 }
@@ -87,7 +87,7 @@ BinaryReader& BinaryReader::operator >> (short& value)
 
 BinaryReader& BinaryReader::operator >> (unsigned short& value)
 {
-	_istr.read((char*) &value, sizeof(value));
+	_istr.read(reinterpret_cast<char*>(&value), sizeof(value));
 	if (_flipBytes) value = ByteOrder::flipBytes(value);
 	return *this;
 }
@@ -95,7 +95,7 @@ BinaryReader& BinaryReader::operator >> (unsigned short& value)
 
 BinaryReader& BinaryReader::operator >> (int& value)
 {
-	_istr.read((char*) &value, sizeof(value));
+	_istr.read(reinterpret_cast<char*>(&value), sizeof(value));
 	if (_flipBytes) value = ByteOrder::flipBytes(value);
 	return *this;
 }
@@ -103,7 +103,7 @@ BinaryReader& BinaryReader::operator >> (int& value)
 
 BinaryReader& BinaryReader::operator >> (unsigned int& value)
 {
-	_istr.read((char*) &value, sizeof(value));
+	_istr.read(reinterpret_cast<char*>(&value), sizeof(value));
 	if (_flipBytes) value = ByteOrder::flipBytes(value);
 	return *this;
 }
@@ -111,11 +111,11 @@ BinaryReader& BinaryReader::operator >> (unsigned int& value)
 
 BinaryReader& BinaryReader::operator >> (long& value)
 {
-	_istr.read((char*) &value, sizeof(value));
+	_istr.read(reinterpret_cast<char*>(&value), sizeof(value));
 #if defined(POCO_LONG_IS_64_BIT)
-	if (_flipBytes) value = ByteOrder::flipBytes((Int64) value);
+	if (_flipBytes) value = ByteOrder::flipBytes(static_cast<Int64>(value));
 #else
-	if (_flipBytes) value = ByteOrder::flipBytes((Int32) value);
+	if (_flipBytes) value = ByteOrder::flipBytes(static_cast<Int32>(value));
 #endif
 	return *this;
 }
@@ -123,11 +123,11 @@ BinaryReader& BinaryReader::operator >> (long& value)
 
 BinaryReader& BinaryReader::operator >> (unsigned long& value)
 {
-	_istr.read((char*) &value, sizeof(value));
+	_istr.read(reinterpret_cast<char*>(&value), sizeof(value));
 #if defined(POCO_LONG_IS_64_BIT)
-	if (_flipBytes) value = ByteOrder::flipBytes((UInt64) value);
+	if (_flipBytes) value = ByteOrder::flipBytes(static_cast<UInt64>(value));
 #else
-	if (_flipBytes) value = ByteOrder::flipBytes((UInt32) value);
+	if (_flipBytes) value = ByteOrder::flipBytes(static_cast<UInt32>(value));
 #endif
 	return *this;
 }
@@ -137,14 +137,14 @@ BinaryReader& BinaryReader::operator >> (float& value)
 {
 	if (_flipBytes)
 	{
-		char* ptr = (char*) &value;
+		char* ptr = reinterpret_cast<char*>(&value);
 		ptr += sizeof(value);
 		for (unsigned i = 0; i < sizeof(value); ++i)
 			_istr.read(--ptr, 1);
 	}
 	else
 	{
-		_istr.read((char*) &value, sizeof(value));
+		_istr.read(reinterpret_cast<char*>(&value), sizeof(value));
 	}
 	return *this;
 }
@@ -154,14 +154,14 @@ BinaryReader& BinaryReader::operator >> (double& value)
 {
 	if (_flipBytes)
 	{
-		char* ptr = (char*) &value;
+		char* ptr = reinterpret_cast<char*>(&value);
 		ptr += sizeof(value);
 		for (unsigned i = 0; i < sizeof(value); ++i)
 			_istr.read(--ptr, 1);
 	}
 	else
 	{
-		_istr.read((char*) &value, sizeof(value));
+		_istr.read(reinterpret_cast<char*>(&value), sizeof(value));
 	}
 	return *this;
 }
@@ -172,7 +172,7 @@ BinaryReader& BinaryReader::operator >> (double& value)
 
 BinaryReader& BinaryReader::operator >> (long long& value)
 {
-	_istr.read((char*) &value, sizeof(value));
+	_istr.read(reinterpret_cast<char*>(&value), sizeof(value));
 	if (_flipBytes) value = ByteOrder::flipBytes(static_cast<Poco::Int64>(value));
 	return *this;
 }
@@ -180,7 +180,7 @@ BinaryReader& BinaryReader::operator >> (long long& value)
 
 BinaryReader& BinaryReader::operator >> (unsigned long long& value)
 {
-	_istr.read((char*) &value, sizeof(value));
+	_istr.read(reinterpret_cast<char*>(&value), sizeof(value));
 	if (_flipBytes) value = ByteOrder::flipBytes(static_cast<Poco::UInt64>(value));
 	return *this;
 }
@@ -202,7 +202,7 @@ BinaryReader& BinaryReader::operator >> (std::string& value)
 		if (!_istr.read(&c, 1).good()) break;
 		value += c;
 	}
-	if (_pTextConverter)
+	if (_pTextConverter != nullptr)
 	{
 		std::string converted;
 		_pTextConverter->convert(value, converted);
@@ -327,7 +327,7 @@ void BinaryReader::readCString(std::string& value, std::streamsize maxLength)
 void BinaryReader::readBOM()
 {
 	UInt16 bom;
-	_istr.read((char*) &bom, sizeof(bom));
+	_istr.read(reinterpret_cast<char*>(&bom), sizeof(bom));
 	_flipBytes = bom != 0xFEFF;
 }
 

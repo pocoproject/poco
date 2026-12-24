@@ -317,7 +317,7 @@ private:
 
 inline double DateTime::toJulianDay(Timestamp::UtcTimeVal utcTime)
 {
-	double utcDays = double(utcTime)/864000000000.0;
+	double utcDays = static_cast<double>(utcTime)/864000000000.0;
 	return utcDays + 2299160.5; // first day of Gregorian reform (Oct 15 1582)
 }
 

@@ -435,7 +435,7 @@ private:
 		const std::string& n38 = "M1",
 		const std::string& n39 = "N1")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -885,7 +885,7 @@ private:
 		const std::string& n37 = "L1",
 		const std::string& n38 = "M1")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -1327,7 +1327,7 @@ private:
 		const std::string& n36 = "K1",
 		const std::string& n37 = "L1")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -1761,7 +1761,7 @@ private:
 		const std::string& n35 = "J1",
 		const std::string& n36 = "K1")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -2187,7 +2187,7 @@ private:
 		const std::string& n34 = "I1",
 		const std::string& n35 = "J1")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -2605,7 +2605,7 @@ private:
 		const std::string& n33 = "H1",
 		const std::string& n34 = "I1")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -3015,7 +3015,7 @@ private:
 		const std::string& n32 = "G1",
 		const std::string& n33 = "H1")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -3417,7 +3417,7 @@ private:
 		const std::string& n31 = "F1",
 		const std::string& n32 = "G1")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -3811,7 +3811,7 @@ private:
 		const std::string& n30 = "E1",
 		const std::string& n31 = "F1")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -4197,7 +4197,7 @@ private:
 		const std::string& n29 = "D1",
 		const std::string& n30 = "E1")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -4575,7 +4575,7 @@ private:
 		const std::string& n28 = "C1",
 		const std::string& n29 = "D1")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -4945,7 +4945,7 @@ private:
 		const std::string& n27 = "B1",
 		const std::string& n28 = "C1")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -5307,7 +5307,7 @@ private:
 		const std::string& n26 = "A1",
 		const std::string& n27 = "B1")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -5661,7 +5661,7 @@ private:
 		const std::string& n25 = "Z",
 		const std::string& n26 = "A1")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -6007,7 +6007,7 @@ private:
 		const std::string& n24 = "Y",
 		const std::string& n25 = "Z")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -6345,7 +6345,7 @@ private:
 		const std::string& n23 = "X",
 		const std::string& n24 = "Y")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -6675,7 +6675,7 @@ private:
 		const std::string& n22 = "W",
 		const std::string& n23 = "X")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -6997,7 +6997,7 @@ private:
 		const std::string& n21 = "V",
 		const std::string& n22 = "W")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -7311,7 +7311,7 @@ private:
 		const std::string& n20 = "U",
 		const std::string& n21 = "V")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -7617,7 +7617,7 @@ private:
 		const std::string& n19 = "T",
 		const std::string& n20 = "U")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -7915,7 +7915,7 @@ private:
 		const std::string& n18 = "S",
 		const std::string& n19 = "T")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -8205,7 +8205,7 @@ private:
 		const std::string& n17 = "R",
 		const std::string& n18 = "S")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -8487,7 +8487,7 @@ private:
 		const std::string& n16 = "Q",
 		const std::string& n17 = "R")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -8761,7 +8761,7 @@ private:
 		const std::string& n15 = "P",
 		const std::string& n16 = "Q")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -9028,7 +9028,7 @@ private:
 		const std::string& n14 = "O",
 		const std::string& n15 = "P")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -9287,7 +9287,7 @@ private:
 		const std::string& n13 = "N",
 		const std::string& n14 = "O")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -9538,7 +9538,7 @@ private:
 		const std::string& n12 = "M",
 		const std::string& n13 = "N")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -9780,7 +9780,7 @@ private:
 		const std::string& n11 = "L",
 		const std::string& n12 = "M")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -10015,7 +10015,7 @@ private:
 		const std::string& n10 = "K",
 		const std::string& n11 = "L")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -10241,7 +10241,7 @@ private:
 		const std::string& n9 = "J",
 		const std::string& n10 = "K")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -10460,7 +10460,7 @@ private:
 		const std::string& n8 = "I",
 		const std::string& n9 = "J")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -10671,7 +10671,7 @@ private:
 		const std::string& n7 = "H",
 		const std::string& n8 = "I")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -10874,7 +10874,7 @@ private:
 		const std::string& n6 = "G",
 		const std::string& n7 = "H")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -11067,7 +11067,7 @@ private:
 		const std::string& n5 = "F",
 		const std::string& n6 = "G")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -11252,7 +11252,7 @@ private:
 		const std::string& n4 = "E",
 		const std::string& n5 = "F")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -11431,7 +11431,7 @@ private:
 		const std::string& n3 = "D",
 		const std::string& n4 = "E")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -11601,7 +11601,7 @@ private:
 		const std::string& n2 = "C",
 		const std::string& n3 = "D")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -11764,7 +11764,7 @@ private:
 		const std::string& n1 = "B",
 		const std::string& n2 = "C")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -11919,7 +11919,7 @@ private:
 	void init(const std::string& n0 = "A",
 		const std::string& n1 = "B")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);
@@ -12065,7 +12065,7 @@ struct NamedTuple<T0,NullTypeList>:
 private:
 	void init(const std::string& n0 = "A")
 	{
-		if (!_pNames)
+		if (_pNames == nullptr)
 		{
 			_pNames = new NameVec;
 			_pNames->push_back(n0);

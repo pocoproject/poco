@@ -126,7 +126,7 @@ void HashSetTest::testIterator()
 	HashSet<int, Hash<int> >::Iterator it = hs.begin();
 	while (it != hs.end())
 	{
-		assertTrue (values.find(*it) == values.end());
+		assertTrue (!values.contains(*it));
 		values.insert(*it);
 		++it;
 	}
@@ -150,7 +150,7 @@ void HashSetTest::testConstIterator()
 	HashSet<int, Hash<int> >::ConstIterator it = hs.begin();
 	while (it != hs.end())
 	{
-		assertTrue (values.find(*it) == values.end());
+		assertTrue (!values.contains(*it));
 		values.insert(*it);
 		++it;
 	}

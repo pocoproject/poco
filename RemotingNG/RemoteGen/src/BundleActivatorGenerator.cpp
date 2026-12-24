@@ -250,24 +250,23 @@ void BundleActivatorGenerator::structStart(const Poco::CppParser::Struct* pStruc
 	// src includes
 	
 	// we need to register the proxyfactories for all structs
-	std::vector<BundleService>::const_iterator it = _services.begin();
 	Poco::CppParser::NameSpace* pRoot = Poco::CppParser::NameSpace::root();
-	for (; it != _services.end(); ++it)
+	for (const auto& service: _services)
 	{
-		if (it->clientCode)
+		if (service.clientCode)
 		{
-			std::string fullName = ProxyFactoryGenerator::generateQualifiedClassName(nameSpace(), it->pStruct);
+			std::string fullName = ProxyFactoryGenerator::generateQualifiedClassName(nameSpace(), service.pStruct);
 			const Poco::CppParser::Struct* pF = dynamic_cast <const Poco::CppParser::Struct*>(pRoot->lookup(fullName));
-			if (!pF)
-				throw Poco::NotFoundException("didn't find proxyfactory for class " + it->pStruct->fullName());
+			if (pF == nullptr)
+				throw Poco::NotFoundException("didn't find proxyfactory for class " + service.pStruct->fullName());
 			Poco::CodeGeneration::Utility::handleSrcInclude(pF, _cppGen);
 		}
-		if (it->serverCode)
+		if (service.serverCode)
 		{
-			std::string fullName = SkeletonGenerator::generateQualifiedClassName(nameSpace(), it->pStruct);
+			std::string fullName = SkeletonGenerator::generateQualifiedClassName(nameSpace(), service.pStruct);
 			const Poco::CppParser::Struct* pF = dynamic_cast <const Poco::CppParser::Struct*>(pRoot->lookup(fullName));
-			if (!pF)
-				throw Poco::NotFoundException("didn't find skeleton for class " + it->pStruct->fullName());
+			if (pF == nullptr)
+				throw Poco::NotFoundException("didn't find skeleton for class " + service.pStruct->fullName());
 			Poco::CodeGeneration::Utility::handleSrcInclude(pF, _cppGen);
 		}
 	}
@@ -352,7 +351,7 @@ void BundleActivatorGenerator::stopCodeGen(const Poco::CppParser::Function* /*pF
 
 void BundleActivatorGenerator::registerRemoteServiceCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	BundleActivatorGenerator* pGen = dynamic_cast<BundleActivatorGenerator*>(pAGen);
 	poco_check_ptr (pGen);
@@ -380,7 +379,7 @@ void BundleActivatorGenerator::registerRemoteServiceCodeGen(const Poco::CppParse
 	gen.writeMethodImplementation("return std::make_pair(uri, pRef);");
 
 	CppGenerator* pCppGen = dynamic_cast<CppGenerator*>(&gen);
-	if (pCppGen)
+	if (pCppGen != nullptr)
 	{
 		pCppGen->writeToHeader("\tvirtual void startImpl(Poco::OSP::BundleContext::Ptr pContext);");
 		pCppGen->writeToHeader("\t\t/// Implement this method in the Impl file to create all the services/listeners and register them via registerService");
@@ -394,7 +393,7 @@ void BundleActivatorGenerator::registerRemoteServiceCodeGen(const Poco::CppParse
 
 void BundleActivatorGenerator::unregisterRemoteServiceCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	BundleActivatorGenerator* pGen = dynamic_cast<BundleActivatorGenerator*>(pAGen);
 	poco_check_ptr (pGen);
@@ -406,7 +405,7 @@ void BundleActivatorGenerator::unregisterRemoteServiceCodeGen(const Poco::CppPar
 
 void BundleActivatorGenerator::registerRemoteObjectCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	BundleActivatorGenerator* pGen = dynamic_cast<BundleActivatorGenerator*>(pAGen);
 	poco_check_ptr (pGen);
@@ -459,7 +458,7 @@ void BundleActivatorGenerator::unregisterListenerCodeGen(const Poco::CppParser::
 
 void BundleActivatorGenerator::unregisterAllCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	BundleActivatorGenerator* pGen = dynamic_cast<BundleActivatorGenerator*>(pAGen);
 	poco_check_ptr (pGen);
@@ -506,11 +505,11 @@ void BundleActivatorGenerator::unregisterAllCodeGen(const Poco::CppParser::Funct
 
 void BundleActivatorGenerator::createServicesCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	BundleActivatorGenerator* pGen = dynamic_cast<BundleActivatorGenerator*>(pAGen);
 	poco_check_ptr (pGen);
-	if (pGen->_pImplOut)
+	if (pGen->_pImplOut != nullptr)
 	{
 		std::string incl = Poco::CodeGeneration::Utility::createInclude(pGen->_pStruct, gen.usePocoIncludeStyle());
 		
@@ -547,7 +546,7 @@ void BundleActivatorGenerator::orbCodeGen(const Poco::CppParser::Function* /*pFu
 
 void BundleActivatorGenerator::setupRemotingOSPCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	BundleActivatorGenerator* pGen = dynamic_cast<BundleActivatorGenerator*>(pAGen);
 	poco_check_ptr (pGen);
@@ -555,13 +554,12 @@ void BundleActivatorGenerator::setupRemotingOSPCodeGen(const Poco::CppParser::Fu
 	// in clientMode we register ProxyFactories
 	// in serverMode we register skeletons
 
-	std::vector<BundleService>::const_iterator it = pGen->_services.begin();
-	for (; it != pGen->_services.end(); ++it)
+	for (const auto& service: pGen->_services)
 	{
-		const Poco::CppParser::Struct* pStructIn = it->pStruct;
+		const Poco::CppParser::Struct* pStructIn = service.pStruct;
 		Poco::CodeGeneration::CodeGenerator::Properties props;
 		Poco::CodeGeneration::GeneratorEngine::parseProperties(pStructIn, props);
-		if (it->clientCode)
+		if (service.clientCode)
 		{
 			// simply call ORB::instance().registerProxyFactory(className, new ProxyFactory());
 			std::string codeLine("_pORB->registerProxyFactory(\"");
@@ -571,7 +569,7 @@ void BundleActivatorGenerator::setupRemotingOSPCodeGen(const Poco::CppParser::Fu
 			codeLine.append("());");
 			gen.writeMethodImplementation(codeLine);
 		}
-		if (it->serverCode)
+		if (service.serverCode)
 		{
 			std::string codeLine("_pORB->registerSkeleton(\"");
 			codeLine.append(pStructIn->name());
@@ -586,7 +584,7 @@ void BundleActivatorGenerator::setupRemotingOSPCodeGen(const Poco::CppParser::Fu
 
 void BundleActivatorGenerator::shutdownRemotingOSPCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	BundleActivatorGenerator* pGen = dynamic_cast<BundleActivatorGenerator*>(pAGen);
 	poco_check_ptr (pGen);
@@ -595,12 +593,11 @@ void BundleActivatorGenerator::shutdownRemotingOSPCodeGen(const Poco::CppParser:
 	// in clientMode we unregister ProxyFactories
 	// in serverMode we unregister skeletons
 
-	std::vector<BundleService>::const_iterator it = pGen->_services.begin();
-	for (; it != pGen->_services.end(); ++it)
+	for (const auto& service: pGen->_services)
 	{
-		const Poco::CppParser::Struct* pStructIn = it->pStruct;
+		const Poco::CppParser::Struct* pStructIn = service.pStruct;
 		
-		if (it->clientCode)
+		if (service.clientCode)
 		{
 			// simply call ORB::instance().registerProxyFactory(className, new ProxyFactory());
 			std::string codeLine("_pORB->unregisterProxyFactory(\"");
@@ -608,7 +605,7 @@ void BundleActivatorGenerator::shutdownRemotingOSPCodeGen(const Poco::CppParser:
 			codeLine.append("\");");
 			gen.writeMethodImplementation(codeLine);
 		}
-		if (it->serverCode)
+		if (service.serverCode)
 		{
 			std::string codeLine("_pORB->unregisterSkeleton(\"");
 			codeLine.append(pStructIn->name());

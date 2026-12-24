@@ -259,7 +259,7 @@ namespace
 		{
 			const std::string name = Poco::toLower(field.first);
 			const bool mcp = name == Poco::toLower(PROTOCOL_VERSION_HEADER) || name == Poco::toLower(METHOD_HEADER) || name == Poco::toLower(NAME_HEADER)
-				|| name.compare(0, PARAM_HEADER_PREFIX.size(), Poco::toLower(PARAM_HEADER_PREFIX)) == 0;
+				|| name.starts_with(Poco::toLower(PARAM_HEADER_PREFIX));
 			if (mcp && !seen.insert(name).second) return field.first;
 		}
 		return std::string();
@@ -779,7 +779,7 @@ std::deque<Poco::JSON::Object::Ptr> ServerTransport::Listening::take()
 
 void ServerTransport::Listening::awaitMessage()
 {
-	(void) _arrived.tryWait(SUBSCRIPTION_POLL_MILLISECONDS);
+	_arrived.tryWait(SUBSCRIPTION_POLL_MILLISECONDS);
 }
 
 
@@ -920,11 +920,14 @@ void ServerTransport::handle(Server& server, Poco::Net::HTTPServerRequest& reque
 	const bool streams = acceptsEventStream(request);
 	const bool subscribes = streams && _params.maxSubscriptions > 0;
 	streaming.subscriptions = subscribes;
-	if (streams && !streaming.notify)
+	if (streams && streaming.notify == nullptr)
 	{
 		streaming.notify = [&stream](const Poco::JSON::Object::Ptr& pNotification) { stream.send(pNotification); };
 		// Over TLS nothing else shows that the client has gone.
-		streaming.cancelled = [given = context.cancelled, &stream]() { return (given && given()) || stream.failed(); };
+		streaming.cancelled = [given = context.cancelled, &stream]()
+		{
+			return (given != nullptr && given()) || stream.failed();
+		};
 	}
 	Reply reply = answerRequest(server, request, streaming, subscribes ? &listening : nullptr);
 	if (listening.subscription() != 0)
@@ -1094,7 +1097,7 @@ ServerTransport::Reply ServerTransport::dispatchMessage(Server& server, const Po
 	// A handler learns from isCancelled() that the client has gone, besides
 	// what the context of the host tells.
 	RequestContext handled(context);
-	handled.cancelled = [given = context.cancelled, gone = clientGone(request)]() { return (given && given()) || gone(); };
+	handled.cancelled = [given = context.cancelled, gone = clientGone(request)]() { return (given != nullptr && given()) || gone(); };
 	Reply reply;
 	const Poco::Dynamic::Var method = pMessage->get("method");
 	const Poco::Dynamic::Var requestId = pMessage->get("id");

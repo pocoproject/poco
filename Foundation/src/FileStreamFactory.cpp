@@ -34,7 +34,7 @@ std::istream* FileStreamFactory::open(const URI& uri)
 	poco_assert (uri.isRelative() || uri.getScheme() == "file");
 
 	std::string uriPath = uri.getPath();
-	if (uriPath.substr(0, 2) == "./")
+	if (uriPath.starts_with("./"))
 		uriPath.erase(0, 2);
 	Path p(uriPath, Path::PATH_UNIX);
 	p.setNode(uri.getHost());

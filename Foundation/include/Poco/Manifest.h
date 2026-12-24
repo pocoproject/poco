@@ -148,7 +148,7 @@ public:
 	[[nodiscard]] int size() const
 		/// Returns the number of MetaObjects in the Manifest.
 	{
-		return int(_metaMap.size());
+		return static_cast<int>(_metaMap.size());
 	}
 
 	[[nodiscard]] bool empty() const

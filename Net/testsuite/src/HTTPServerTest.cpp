@@ -115,7 +115,7 @@ namespace
 		{
 			std::ostringstream osstr;
 			request.write(osstr);
-			int n = (int) osstr.str().length();
+			int n = static_cast<int>(osstr.str().length());
 			response.setContentLength(n);
 			std::ostream& ostr = response.send();
 			if (request.getMethod() != HTTPRequest::HTTP_HEAD)
@@ -706,7 +706,7 @@ void HTTPServerTest::testIdentityRequest()
 	HTTPClientSession cs("127.0.0.1", svs.address().port());
 	std::string body(5000, 'x');
 	HTTPRequest request("POST", "/echoBody");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	request.setContentType("text/plain");
 	cs.sendRequest(request) << body;
 	HTTPResponse response;
@@ -729,7 +729,7 @@ void HTTPServerTest::testPutIdentityRequest()
 	HTTPClientSession cs("127.0.0.1", svs.address().port());
 	std::string body(5000, 'x');
 	HTTPRequest request("PUT", "/echoBody");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	request.setContentType("text/plain");
 	cs.sendRequest(request) << body;
 	HTTPResponse response;
@@ -774,7 +774,7 @@ void HTTPServerTest::testIdentityRequestKeepAlive()
 	cs.setKeepAlive(true);
 	std::string body(5000, 'x');
 	HTTPRequest request("POST", "/echoBody", HTTPMessage::HTTP_1_1);
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	request.setContentType("text/plain");
 	cs.sendRequest(request) << body;
 	HTTPResponse response;
@@ -786,7 +786,7 @@ void HTTPServerTest::testIdentityRequestKeepAlive()
 	assertTrue (rbody == body);
 
 	body.assign(1000, 'y');
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	request.setKeepAlive(false);
 	cs.sendRequest(request) << body;
 	cs.receiveResponse(response) >> rbody;
@@ -940,7 +940,7 @@ void HTTPServerTest::test100Continue()
 	HTTPClientSession cs("127.0.0.1", svs.address().port());
 	std::string body(5000, 'x');
 	HTTPRequest request("POST", "/echoBody");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	request.setContentType("text/plain");
 	request.set("Expect", "100-Continue");
 	cs.sendRequest(request) << body;
@@ -1402,25 +1402,25 @@ void HTTPServerTest::testFramingConflicts()
 	// Both framing headers present: the length is ambiguous.
 	std::string response = sendRaw(port, head +
 		"Transfer-Encoding: chunked\r\nContent-Length: 2\r\n\r\n");
-	assertTrue (response.compare(0, 12, "HTTP/1.1 400") == 0);
+	assertTrue (response.starts_with("HTTP/1.1 400"));
 
 	response = sendRaw(port, head + "Content-Length: 2\r\nContent-Length: 3\r\n\r\nhi");
-	assertTrue (response.compare(0, 12, "HTTP/1.1 400") == 0);
+	assertTrue (response.starts_with("HTTP/1.1 400"));
 
 	// A thousands separator must not turn 5 into 55.
 	response = sendRaw(port, head + "Content-Length: 5,5\r\n\r\nhello");
-	assertTrue (response.compare(0, 12, "HTTP/1.1 400") == 0);
+	assertTrue (response.starts_with("HTTP/1.1 400"));
 
 	response = sendRaw(port, head + "Content-Length: 99999999999999999999\r\n\r\nhello");
-	assertTrue (response.compare(0, 12, "HTTP/1.1 400") == 0);
+	assertTrue (response.starts_with("HTTP/1.1 400"));
 
 	// A transfer coding other than chunked does not frame the body.
 	response = sendRaw(port, head + "Transfer-Encoding: gzip, chunked\r\n\r\n");
-	assertTrue (response.compare(0, 12, "HTTP/1.1 400") == 0);
+	assertTrue (response.starts_with("HTTP/1.1 400"));
 
 	// The unambiguous case must still be served.
 	response = sendRaw(port, head + "Content-Length: 2\r\n\r\nhi");
-	assertTrue (response.compare(0, 12, "HTTP/1.1 200") == 0);
+	assertTrue (response.starts_with("HTTP/1.1 200"));
 
 	srv.stop();
 }
@@ -1747,7 +1747,7 @@ void HTTPServerTest::testSlowUnreadRequestBody()
 		if (n <= 0) failmsg("server closed the connection before the response");
 		response.append(buffer, n);
 	}
-	assertTrue (response.compare(0, 12, "HTTP/1.1 200") == 0);
+	assertTrue (response.starts_with("HTTP/1.1 200"));
 	if (!trickleUntilClosed(ss)) failmsg("server did not close a connection whose unread request body exceeded the timeout");
 
 	srv.stop();

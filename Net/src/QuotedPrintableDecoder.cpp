@@ -48,11 +48,11 @@ int QuotedPrintableDecoderBuf::readFromDevice()
 		else if (Poco::Ascii::isHexDigit(ch))
 		{
 			std::string hex = "0x";
-			hex += (char) ch;
+			hex += static_cast<char>(ch);
 			ch = _buf.sbumpc();
 			if (Poco::Ascii::isHexDigit(ch))
 			{
-				hex += (char) ch;
+				hex += static_cast<char>(ch);
 				return NumberParser::parseHex(hex);
 			}
 			throw DataFormatException("Incomplete hex number in quoted-printable encoded stream");

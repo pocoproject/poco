@@ -396,9 +396,9 @@ void FileChannelTest::testConcurrentOpenClose()
 			{
 				try
 				{
-					(void) pChannel->size();
-					(void) pChannel->creationDate();
-					(void) pChannel->getProperty(FileChannel::PROP_PATH);
+					static_cast<void>(pChannel->size());
+					static_cast<void>(pChannel->creationDate());
+					static_cast<void>(pChannel->getProperty(FileChannel::PROP_PATH));
 					pChannel->setRotationStrategy(new Poco::NullRotateStrategy);
 				}
 				catch (...)
@@ -1432,7 +1432,7 @@ void FileChannelTest::testCompressedRotation()
 	if (logsDir.exists())
 		logsDir.remove(true);
 
-	(void) logsDir.createDirectory();
+	assertTrue (logsDir.createDirectory());
 	logsPath.append("test.log");
 
 	Poco::AutoPtr<Poco::FileChannel> fileChannel = new Poco::FileChannel("ABC");
@@ -1730,17 +1730,17 @@ void FileChannelTest::remove(const std::string& baseName)
 	std::vector<std::string> files;
 	while (it != end)
 	{
-		if (it.name().find(baseName) == 0)
+		if (it.name().starts_with(baseName))
 		{
 			files.push_back(it.name());
 		}
 		++it;
 	}
-	for (std::vector<std::string>::iterator it = files.begin(); it != files.end(); ++it)
+	for (const auto& file: files)
 	{
 		try
 		{
-			File f(*it);
+			File f(file);
 			f.remove();
 		} catch (...)
 		{

@@ -38,24 +38,24 @@ ByteOrderTest::~ByteOrderTest() = default;
 void ByteOrderTest::testByteOrderFlip()
 {
 	{
-		Int8 norm = (Int8) 0xAB;
+		Int8 norm = static_cast<Int8>(0xAB);
 		Int8 flip = ByteOrder::flipBytes(norm);
 		assertTrue (norm == flip);
 	}
 	{
-		UInt8 norm = (UInt8) 0xAB;
+		UInt8 norm = static_cast<UInt8>(0xAB);
 		UInt8 flip = ByteOrder::flipBytes(norm);
 		assertTrue (norm == flip);
 	}
 	{
-		Int16 norm = (Int16) 0xAABB;
+		Int16 norm = static_cast<Int16>(0xAABB);
 		Int16 flip = ByteOrder::flipBytes(norm);
-		assertTrue (UInt16(flip) == 0xBBAA);
+		assertTrue (static_cast<UInt16>(flip) == 0xBBAA);
 		flip = ByteOrder::flipBytes(flip);
 		assertTrue (flip == norm);
 	}
 	{
-		UInt16 norm = (UInt16) 0xAABB;
+		UInt16 norm = static_cast<UInt16>(0xAABB);
 		UInt16 flip = ByteOrder::flipBytes(norm);
 		assertTrue (flip == 0xBBAA);
 		flip = ByteOrder::flipBytes(flip);
@@ -64,7 +64,7 @@ void ByteOrderTest::testByteOrderFlip()
 	{
 		Int32 norm = 0xAABBCCDD;
 		Int32 flip = ByteOrder::flipBytes(norm);
-		assertTrue (UInt32(flip) == 0xDDCCBBAA);
+		assertTrue (static_cast<UInt32>(flip) == 0xDDCCBBAA);
 		flip = ByteOrder::flipBytes(flip);
 		assertTrue (flip == norm);
 	}
@@ -77,16 +77,16 @@ void ByteOrderTest::testByteOrderFlip()
 	}
 	#if defined(POCO_HAVE_INT64)
 	{
-		Int64 norm = (Int64(0x8899AABB) << 32) + 0xCCDDEEFF;
+		Int64 norm = (static_cast<Int64>(0x8899AABB) << 32) + 0xCCDDEEFF;
 		Int64 flip = ByteOrder::flipBytes(norm);
-		assertTrue (flip == (Int64(0xFFEEDDCC) << 32) + 0xBBAA9988);
+		assertTrue (flip == (static_cast<Int64>(0xFFEEDDCC) << 32) + 0xBBAA9988);
 		flip = ByteOrder::flipBytes(flip);
 		assertTrue (flip == norm);
 	}
 	{
-		UInt64 norm = (UInt64(0x8899AABB) << 32) + 0xCCDDEEFF;
+		UInt64 norm = (static_cast<UInt64>(0x8899AABB) << 32) + 0xCCDDEEFF;
 		UInt64 flip = ByteOrder::flipBytes(norm);
-		assertTrue (flip == (UInt64(0xFFEEDDCC) << 32) + 0xBBAA9988);
+		assertTrue (flip == (static_cast<UInt64>(0xFFEEDDCC) << 32) + 0xBBAA9988);
 		flip = ByteOrder::flipBytes(flip);
 		assertTrue (flip == norm);
 	}

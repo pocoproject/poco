@@ -111,8 +111,8 @@ std::string headerValue(const std::string& value)
 bool decodeHeaderValue(const std::string& received, std::string& value)
 {
 	if (received.size() < SENTINEL_PREFIX.size() + SENTINEL_SUFFIX.size()
-		|| received.compare(0, SENTINEL_PREFIX.size(), SENTINEL_PREFIX) != 0
-		|| received.compare(received.size() - SENTINEL_SUFFIX.size(), SENTINEL_SUFFIX.size(), SENTINEL_SUFFIX) != 0)
+		|| !received.starts_with(SENTINEL_PREFIX)
+		|| !received.ends_with(SENTINEL_SUFFIX))
 	{
 		if (!isHeaderText(received)) return false;
 		value = received;

@@ -531,16 +531,16 @@ void IPAddressTest::testClassification6()
 	assertTrue (!ip10.isGlobalMC());
 
 	NetworkInterface::Map m = NetworkInterface::map(false, false);
-	for (auto it = m.begin(); it != m.end(); ++it)
+	for (const auto& entry: m)
 	{
 #if defined(_WIN32)
 		IPAddress ip11(Poco::format("fe80::1592:96a0:88bf:d2d7%%%u",
-			it->second.index())); // link local unicast scoped
+			entry.second.index())); // link local unicast scoped
 #else
 		IPAddress ip11(Poco::format("fe80::1592:96a0:88bf:d2d7%%%s",
-			it->second.adapterName())); // link local unicast scoped
+			entry.second.adapterName())); // link local unicast scoped
 #endif
-		assertEqual (ip11.scope(), it->second.index());
+		assertEqual (ip11.scope(), entry.second.index());
 		assertTrue (!ip11.isWildcard());
 		assertTrue (!ip11.isBroadcast());
 		assertTrue (!ip11.isLoopback());
@@ -557,12 +557,12 @@ void IPAddressTest::testClassification6()
 
 #if defined(_WIN32)
 		IPAddress ip12(Poco::format("fe80::1592:96a0:88bf:d2d7%%%u",
-			it->second.index())); // link local unicast scoped
+			entry.second.index())); // link local unicast scoped
 #else
 		IPAddress ip12(Poco::format("fe80::1592:96a0:88bf:d2d7%%%s",
-			it->second.adapterName())); // link local unicast scoped
+			entry.second.adapterName())); // link local unicast scoped
 #endif
-		assertEqual (ip12.scope(), it->second.index());
+		assertEqual (ip12.scope(), entry.second.index());
 		assertTrue (!ip12.isWildcard());
 		assertTrue (!ip12.isBroadcast());
 		assertTrue (!ip12.isLoopback());
@@ -857,16 +857,14 @@ void IPAddressTest::testScoped()
 	IPAddress ip;
 	assertFalse (IPAddress::tryParse("fe80::1592:96a0:88bf:d2d7%xyzabc123", ip));
 
-	auto it = m.begin();
-	auto end = m.end();
-	for (; it != end; ++it)
+	for (const auto& entry: m)
 	{
 #if defined(_WIN32)
-		unsigned scope = it->second.index();
+		unsigned scope = entry.second.index();
 		assertTrue(IPAddress::tryParse(Poco::format("[fe80::1592:96a0:88bf:d2d7%%%u]", scope), ip));
 		assertTrue(IPAddress::tryParse(Poco::format("fe80::1592:96a0:88bf:d2d7%%%u", scope), ip));
 #else
-		std::string scope = it->second.adapterName();
+		std::string scope = entry.second.adapterName();
 		assertTrue (IPAddress::tryParse(Poco::format("[fe80::1592:96a0:88bf:d2d7%%%s]", scope), ip));
 		assertTrue (IPAddress::tryParse(Poco::format("fe80::1592:96a0:88bf:d2d7%%%s", scope), ip));
 #endif
@@ -990,7 +988,8 @@ void IPAddressTest::testBinarySerialization()
 		assertTrue (ip == addr);
 	}
 
-	for (const Poco::UInt8 length: {Poco::UInt8(0), Poco::UInt8(5), Poco::UInt8(17), Poco::UInt8(255)})
+	for (const Poco::UInt8 length: {static_cast<Poco::UInt8>(0), static_cast<Poco::UInt8>(5),
+		static_cast<Poco::UInt8>(17), static_cast<Poco::UInt8>(255)})
 	{
 		std::stringstream sstr;
 		Poco::BinaryWriter writer(sstr);

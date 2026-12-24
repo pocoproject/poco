@@ -305,7 +305,7 @@ void ICMPSocketTest::testMove()
 	assertTrue (source.isNull());
 	try
 	{
-		(void) source.dataSize(); // NOLINT(bugprone-use-after-move)
+		static_cast<void>(source.dataSize()); // NOLINT(bugprone-use-after-move)
 		fail("must throw");
 	}
 	catch (InvalidSocketException&)

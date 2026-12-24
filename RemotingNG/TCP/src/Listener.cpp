@@ -306,11 +306,11 @@ Poco::RemotingNG::EventSubscriber::Ptr Listener::findEventSubscriber(const std::
 
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	for (EventSubscriptionsMap::const_iterator it = _eventSubscriptions.begin(); it != _eventSubscriptions.end(); ++it)
+	for (const auto& [pSubscriber, pSubscription]: _eventSubscriptions)
 	{
-		if (it->second->path() == path)
+		if (pSubscription->path() == path)
 		{
-			return it->first;
+			return pSubscriber;
 		}
 	}
 	return Poco::RemotingNG::EventSubscriber::Ptr();
@@ -319,13 +319,13 @@ Poco::RemotingNG::EventSubscriber::Ptr Listener::findEventSubscriber(const std::
 
 void Listener::start()
 {
-	if (_pTCPServer) _pTCPServer->start();
+	if (_pTCPServer != nullptr) _pTCPServer->start();
 }
 
 
 void Listener::stop()
 {
-	if (_pTCPServer) _pTCPServer->stop();
+	if (_pTCPServer != nullptr) _pTCPServer->stop();
 	_pTCPServer = nullptr;
 }
 
@@ -341,7 +341,7 @@ std::string Listener::createURI(const Poco::RemotingNG::Identifiable::TypeId& ty
 	std::string uri;
 	std::string endp = endPoint();
 
-	if (endp.compare(0, 3, "%2f") == 0 || endp.compare(0, 3, "%2F") == 0)
+	if (endp.starts_with("%2f") || endp.starts_with("%2F"))
 		uri = "remoting.unix://";
 	else if (_secure)
 		uri = "remoting.tcps://";
@@ -459,7 +459,7 @@ std::string Listener::encodeEndPoint(const std::string& endPoint)
 Listener::Ptr Listener::defaultListener()
 {
 	Poco::FastMutex::ScopedLock lock(_staticMutex);
-	if (!_pDefaultListener)
+	if (_pDefaultListener == nullptr)
 	{
 		_pDefaultListener = new Listener;
 	}
@@ -470,7 +470,7 @@ Listener::Ptr Listener::defaultListener()
 Listener::Ptr Listener::defaultListener(ConnectionManager& cm)
 {
 	Poco::FastMutex::ScopedLock lock(_staticMutex);
-	if (!_pDefaultListener)
+	if (_pDefaultListener == nullptr)
 	{
 		_pDefaultListener = new Listener(cm);
 	}
@@ -485,7 +485,7 @@ Listener::Ptr Listener::defaultListener(ConnectionManager& cm)
 void Listener::makeDefaultListener()
 {
 	Poco::FastMutex::ScopedLock lock(_staticMutex);
-	if (!_pDefaultListener)
+	if (_pDefaultListener == nullptr)
 	{
 		_pDefaultListener.assign(this, true);
 	}

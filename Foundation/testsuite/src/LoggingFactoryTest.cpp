@@ -143,7 +143,7 @@ void LoggingFactoryTest::testBuiltins()
 
 void LoggingFactoryTest::testCustom()
 {
-	std::unique_ptr<LoggingFactory> fact(new LoggingFactory);
+	std::unique_ptr<LoggingFactory> fact = std::make_unique<LoggingFactory>();
 
 	fact->registerChannelClass("CustomChannel", new Instantiator<CustomChannel, Channel>);
 	fact->registerFormatterClass("CustomFormatter", new Instantiator<CustomFormatter, Formatter>);

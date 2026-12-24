@@ -258,9 +258,9 @@ void RSATest::testRSACipherLarge()
 	sizes.push_back (16385);
 
 	Cipher::Ptr pCipher = CipherFactory::defaultFactory().createCipher(RSAKey(RSAKey::KL_1024, RSAKey::EXP_SMALL));
-	for (std::vector<std::size_t>::const_iterator it = sizes.begin(); it != sizes.end(); ++it)
+	for (const auto size: sizes)
 	{
-		std::string val(*it, 'x');
+		std::string val(size, 'x');
 		std::string enc = pCipher->encryptString(val);
 		std::string dec = pCipher->decryptString(enc);
 		assertTrue (dec == val);

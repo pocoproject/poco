@@ -81,7 +81,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 			form.write(htmlStream);
 
 			OAuth10Credentials oauth10(request);
-			(void) oauth10.verify(request, URI(request.getURI()), form);
+			static_cast<void>(oauth10.verify(request, URI(request.getURI()), form));
 			// Fixed nonce and timestamp, so that the signature does not depend on random values or the clock.
 			oauth10.nonceAndTimestampForTesting("fuzz", "0");
 			oauth10.authenticate(request, URI(request.getURI()), form,

@@ -51,7 +51,7 @@ ODBCAccessTest::~ODBCAccessTest() = default;
 
 void ODBCAccessTest::testSimpleAccess()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	std::string lastName = "lastName";
 	int age = 133132;
@@ -92,10 +92,9 @@ void ODBCAccessTest::dropTable(const std::string& tableName)
 	{
 		bool ignoreError = false;
 		const StatementDiagnostics::FieldVec& flds = ex.diagnostics().fields();
-		StatementDiagnostics::Iterator it = flds.begin();
-		for (; it != flds.end(); ++it)
+		for (const auto& field: flds)
 		{
-			if (-1305 == it->_nativeError)//MS Access -1305 (table does not exist)
+			if (-1305 == field._nativeError)//MS Access -1305 (table does not exist)
 			{
 				ignoreError = true;
 				break;
@@ -134,14 +133,13 @@ bool ODBCAccessTest::canConnect(const std::string& driver, const std::string& ds
 	}
 
 	Utility::DSNMap dataSources;
-	(void) Utility::dataSources(dataSources);
-	Utility::DSNMap::iterator itDSN = dataSources.begin();
-	for (; itDSN != dataSources.end(); ++itDSN)
+	static_cast<void>(Utility::dataSources(dataSources));
+	for (const auto& [sourceName, sourceDriver]: dataSources)
 	{
-		if (itDSN->first == dsn && itDSN->second == driver)
+		if (sourceName == dsn && sourceDriver == driver)
 		{
-			std::cout << "DSN found: " << itDSN->first
-				<< " (" << itDSN->second << ')' << std::endl;
+			std::cout << "DSN found: " << sourceName
+				<< " (" << sourceDriver << ')' << std::endl;
 			format(_dbConnString, "DSN=%s", dsn);
 			return true;
 		}
@@ -177,7 +175,7 @@ void ODBCAccessTest::tearDown()
 
 bool ODBCAccessTest::init(const std::string& driver, const std::string& dsn)
 {
-	(void) Utility::drivers(_drivers);
+	static_cast<void>(Utility::drivers(_drivers));
 	if (!canConnect(driver, dsn)) return false;
 
 	try

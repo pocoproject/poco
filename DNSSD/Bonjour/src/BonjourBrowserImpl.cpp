@@ -66,7 +66,7 @@ extern "C" void DNSSD_API onResolveReply(
 	try
 	{
 		BonjourBrowserImpl* pBrowser = reinterpret_cast<BonjourBrowserImpl*>(context);
-		pBrowser->onResolveReply(sdRef, flags, interfaceIndex, errorCode, fullName, host, port, txtLen, (const unsigned char*) txtRecord);
+		pBrowser->onResolveReply(sdRef, flags, interfaceIndex, errorCode, fullName, host, port, txtLen, reinterpret_cast<const unsigned char*>(txtRecord));
 	}
 	catch (...)
 	{
@@ -471,7 +471,8 @@ void BonjourBrowserImpl::parseTXTRecord(Poco::UInt16 length, const void* data, S
 		strKey.assign(key);
 		if (!strKey.empty()) // An empty TXT record will contain one key with an empty name.
 		{
-			properties.add(strKey, std::string(value ? reinterpret_cast<const char*>(value) : "", valueLength));
+			properties.add(strKey,
+				std::string(value != nullptr ? reinterpret_cast<const char*>(value) : "", valueLength));
 		}
 	}
 }

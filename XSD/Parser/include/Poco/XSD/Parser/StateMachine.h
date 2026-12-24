@@ -252,7 +252,7 @@ inline bool StateMachine::StateInfo::isValidSuccessor(const std::string& uri, co
 	if (_containsAnySuccessor)
 		return true;
 	else
-		return _successors.find(cat(uri, localName)) != _successors.end();
+		return _successors.contains(cat(uri, localName));
 }
 
 

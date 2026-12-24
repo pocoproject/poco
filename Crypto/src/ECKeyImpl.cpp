@@ -42,7 +42,7 @@ namespace Poco::Crypto {
 ECKeyImpl::ECKeyImpl(const EVPPKey& key):
 	KeyPairImpl("ec", KT_EC_IMPL)
 {
-	EVPPKey::duplicate(const_cast<EVP_PKEY*>((const EVP_PKEY*)key), &_pEVPPKey);
+	EVPPKey::duplicate(static_cast<const EVP_PKEY*>(key), &_pEVPPKey);
 	safeCheckEC("ECKeyImpl(const EVPPKey&)", "EVP_PKEY_dup()");
 }
 
@@ -129,7 +129,7 @@ ECKeyImpl::ECKeyImpl(std::istream* pPublicKeyStream,
 	const std::string& privateKeyPassphrase): KeyPairImpl("ec", KT_EC_IMPL)
 {
 	EVP_PKEY* pKey = nullptr;
-	if (EVPPKey::loadKey(&pKey, PEM_read_bio_PrivateKey, (EVPPKey::EVP_PKEY_get_Key_fn) nullptr, pPrivateKeyStream, privateKeyPassphrase))
+	if (EVPPKey::loadKey(&pKey, PEM_read_bio_PrivateKey, static_cast<EVPPKey::EVP_PKEY_get_Key_fn>(nullptr), pPrivateKeyStream, privateKeyPassphrase))
 	{
 		_pEVPPKey = pKey;
 		safeCheckEC(Poco::format("ECKeyImpl(stream, stream, %s)",
@@ -138,7 +138,8 @@ ECKeyImpl::ECKeyImpl(std::istream* pPublicKeyStream,
 		return;
 	}
 
-	if (!EVPPKey::loadKey(&pKey, PEM_read_bio_PUBKEY, (EVPPKey::EVP_PKEY_get_Key_fn) nullptr, pPublicKeyStream))
+	if (!EVPPKey::loadKey(&pKey, PEM_read_bio_PUBKEY,
+		static_cast<EVPPKey::EVP_PKEY_get_Key_fn>(nullptr), pPublicKeyStream))
 	{
 		throw OpenSSLException("ECKeyImpl(istream*, istream*, const string&");
 	}
@@ -264,7 +265,7 @@ const EC_KEY* ECKeyImpl::getECKey() const
 
 ECKeyImpl::ECKeyImpl(const EVPPKey& key):
 	KeyPairImpl("ec", KT_EC_IMPL),
-	_pEC(EVP_PKEY_get1_EC_KEY(const_cast<EVP_PKEY*>((const EVP_PKEY*)key)))
+	_pEC(EVP_PKEY_get1_EC_KEY(const_cast<EVP_PKEY*>(static_cast<const EVP_PKEY*>(key))))
 {
 	checkEC("ECKeyImpl(const EVPPKey&)", "EVP_PKEY_get1_EC_KEY()");
 }
@@ -275,10 +276,10 @@ ECKeyImpl::ECKeyImpl(const X509Certificate& cert):
 	_pEC(nullptr)
 {
 	const X509* pCert = cert.certificate();
-	if (pCert)
+	if (pCert != nullptr)
 	{
 		EVP_PKEY* pKey = X509_get_pubkey(const_cast<X509*>(pCert));
-		if (pKey)
+		if (pKey != nullptr)
 		{
 			_pEC = EVP_PKEY_get1_EC_KEY(pKey);
 			EVP_PKEY_free(pKey);
@@ -365,7 +366,7 @@ ECKeyImpl::~ECKeyImpl()
 
 void ECKeyImpl::checkEC(const std::string& method, const std::string& func) const
 {
-	if (!_pEC) throw OpenSSLException(Poco::format("%s: %s", method, func));
+	if (_pEC == nullptr) throw OpenSSLException(Poco::format("%s: %s", method, func));
 	if (!EC_KEY_check_key(_pEC))
 		throw OpenSSLException(Poco::format("%s: EC_KEY_check_key()", method));
 }
@@ -373,7 +374,7 @@ void ECKeyImpl::checkEC(const std::string& method, const std::string& func) cons
 
 void ECKeyImpl::freeEC()
 {
-	if (_pEC)
+	if (_pEC != nullptr)
 	{
 		EC_KEY_free(_pEC);
 		_pEC = nullptr;
@@ -385,7 +386,7 @@ int ECKeyImpl::size() const
 {
 	int sz = -1;
 	EVP_PKEY* pKey = EVP_PKEY_new();
-	if (pKey && EVP_PKEY_set1_EC_KEY(pKey, _pEC))
+	if (pKey != nullptr && EVP_PKEY_set1_EC_KEY(pKey, _pEC))
 	{
 		sz = EVP_PKEY_bits(pKey);
 		EVP_PKEY_free(pKey);
@@ -397,10 +398,10 @@ int ECKeyImpl::size() const
 
 int ECKeyImpl::groupId() const
 {
-	if (_pEC)
+	if (_pEC != nullptr)
 	{
 		const EC_GROUP* ecGroup = EC_KEY_get0_group(_pEC);
-		if (ecGroup)
+		if (ecGroup != nullptr)
 		{
 			return EC_GROUP_get_curve_name(ecGroup);
 		}
@@ -424,8 +425,8 @@ std::string ECKeyImpl::getCurveName(int nid)
 	std::string curveName;
 	size_t len = EC_get_builtin_curves(nullptr, 0);
 	EC_builtin_curve* pCurves =
-			(EC_builtin_curve*) OPENSSL_malloc(sizeof(EC_builtin_curve) * len);
-	if (!pCurves) return curveName;
+			static_cast<EC_builtin_curve*>(OPENSSL_malloc(sizeof(EC_builtin_curve) * len));
+	if (pCurves == nullptr) return curveName;
 
 	if (!EC_get_builtin_curves(pCurves, len))
 	{
@@ -455,8 +456,8 @@ int ECKeyImpl::getCurveNID(std::string& name)
 	std::string curveName;
 	size_t len = EC_get_builtin_curves(nullptr, 0);
 	EC_builtin_curve* pCurves =
-		(EC_builtin_curve*)OPENSSL_malloc(static_cast<int>(sizeof(EC_builtin_curve) * len));
-	if (!pCurves) return -1;
+		static_cast<EC_builtin_curve*>(OPENSSL_malloc(static_cast<int>(sizeof(EC_builtin_curve) * len)));
+	if (pCurves == nullptr) return -1;
 
 	if (!EC_get_builtin_curves(pCurves, len))
 	{

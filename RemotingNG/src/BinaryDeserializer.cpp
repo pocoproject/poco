@@ -298,7 +298,7 @@ void BinaryDeserializer::resetImpl()
 
 void BinaryDeserializer::setupImpl(std::istream& istr)
 {
-	_pReader.reset(new Poco::BinaryReader(istr));
+	_pReader = std::make_unique<Poco::BinaryReader>(istr);
 	_pReader->readBOM();
 }
 

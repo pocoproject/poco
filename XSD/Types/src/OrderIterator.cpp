@@ -50,7 +50,7 @@ bool OrderIterator::validNext(const std::string& name) const
 
 bool OrderIterator::end() const
 {
-	if (_pImpl)
+	if (_pImpl != nullptr)
 		return _pImpl->end();
 
 	return true;

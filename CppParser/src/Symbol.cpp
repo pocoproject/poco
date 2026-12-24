@@ -413,7 +413,7 @@ Symbol::Symbol(const std::string& name, NameSpace* pNameSpace):
 	_name(name),
 	_pNameSpace(pNameSpace)
 {
-	if (_pNameSpace)
+	if (_pNameSpace != nullptr)
 		_pNameSpace->addSymbol(this);
 }
 
@@ -486,7 +486,7 @@ void Symbol::setOrder(std::size_t order)
 std::string Symbol::fullName() const
 {
 	std::string fullName;
-	if (_pNameSpace)
+	if (_pNameSpace != nullptr)
 	{
 		fullName = _pNameSpace->fullName();
 		if (!fullName.empty()) fullName.append("::");

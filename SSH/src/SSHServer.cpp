@@ -135,7 +135,7 @@ SSHServer::~SSHServer()
 void SSHServer::start()
 {
 	_sshBind = ssh_bind_new();
-	if (!_sshBind)
+	if (_sshBind == nullptr)
 		throw SSHException("Failed to create SSH bind");
 
 	int bindPort = _config.port;
@@ -224,7 +224,7 @@ void SSHServer::stop(std::chrono::milliseconds timeout)
 	_threadPool.joinAll();
 
 	// 6. Free the bind (safe - no threads reference it)
-	if (_sshBind)
+	if (_sshBind != nullptr)
 	{
 		ssh_bind_free(_sshBind);
 		_sshBind = nullptr;
@@ -311,7 +311,7 @@ void SSHServer::acceptLoop()
 			break;
 
 		ssh_session session = ssh_new();
-		if (!session)
+		if (session == nullptr)
 		{
 			if (!_stopped)
 				_logger.error("Failed to create SSH session");

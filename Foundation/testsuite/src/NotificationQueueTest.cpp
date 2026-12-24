@@ -201,9 +201,9 @@ void NotificationQueueTest::testThreads()
 	t3.join();
 	assertTrue (queueEmptied);
 	assertTrue (_handled.size() == NOTIFICATION_COUNT);
-	assertTrue (_handled.count("thread1") > 0);
-	assertTrue (_handled.count("thread2") > 0);
-	assertTrue (_handled.count("thread3") > 0);
+	assertTrue (_handled.contains("thread1"));
+	assertTrue (_handled.contains("thread2"));
+	assertTrue (_handled.contains("thread3"));
 }
 
 
@@ -231,7 +231,7 @@ void NotificationQueueTest::work()
 	Poco::Random rnd;
 	Thread::sleep(50);
 	Notification* pNf = _queue.waitDequeueNotification();
-	while (pNf)
+	while (pNf != nullptr)
 	{
 		pNf->release();
 		_mutex.lock();
@@ -260,7 +260,7 @@ void NotificationQueueTest::testWakeUpAllBeforeWait()
 	auto worker = [&queue, &exited]()
 	{
 		Notification* pNf = queue.waitDequeueNotification();
-		if (!pNf) ++exited;
+		if (pNf == nullptr) ++exited;
 	};
 
 	std::vector<Thread*> threads;
@@ -315,10 +315,10 @@ void NotificationQueueTest::testWakeUpAllBeforeWait()
 	auto reusableWorker = [&queue, &gotNotification, &receivedData]()
 	{
 		Notification* pNf = queue.waitDequeueNotification(5000);
-		if (pNf)
+		if (pNf != nullptr)
 		{
 			QTestNotification* pTNf = dynamic_cast<QTestNotification*>(pNf);
-			if (pTNf) receivedData = pTNf->data();
+			if (pTNf != nullptr) receivedData = pTNf->data();
 			pNf->release();
 			gotNotification = true;
 		}
@@ -338,7 +338,7 @@ void NotificationQueueTest::testWakeUpAllBeforeWait()
 	auto timeoutWorker = [&queue, &timedOut]()
 	{
 		Notification* pNf = queue.waitDequeueNotification(100);
-		if (!pNf) timedOut = true;
+		if (pNf == nullptr) timedOut = true;
 	};
 	LambdaRunnable timeoutRun(timeoutWorker);
 	t2.start(timeoutRun);

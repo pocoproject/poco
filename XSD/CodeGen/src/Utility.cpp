@@ -214,7 +214,7 @@ bool Utility::isReservedName(const std::string& name)
 		nullptr
 	};
 
-	for (const char* const* p = &reserved[0]; *p; p++)
+	for (const char* const* p = &reserved[0]; *p != nullptr; p++)
 	{
 		if (name == *p)
 			return true;

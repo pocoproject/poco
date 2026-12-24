@@ -50,7 +50,7 @@ TLSAbstractSlot*& ThreadLocalStorage::get(const void* key)
 ThreadLocalStorage& ThreadLocalStorage::current()
 {
 	Thread* pThread = Thread::current();
-	if (pThread)
+	if (pThread != nullptr)
 	{
 		return pThread->tls();
 	}
@@ -65,7 +65,7 @@ ThreadLocalStorage& ThreadLocalStorage::current()
 void ThreadLocalStorage::clear()
 {
 	Thread* pThread = Thread::current();
-	if (pThread)
+	if (pThread != nullptr)
 		pThread->clearTLS();
 }
 

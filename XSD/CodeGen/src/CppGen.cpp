@@ -79,7 +79,7 @@ void CppGen::visit(const Poco::XSD::Types::ElementImpl& val)
 	poco_assert (!_classes.empty());
 	std::string cppVarName = Utility::xsdNameToVarName(val.name());
 	std::string tns;
-	if (val.type().getSchema())
+	if (val.type().getSchema() != nullptr)
 		tns = val.type().getSchema()->targetNamespace();
 	else
 		tns = _lastSchemaNamespace;
@@ -114,7 +114,7 @@ void CppGen::visit(const Poco::XSD::Types::ElementRef& val)
 
 	poco_assert (!_classes.empty());
 
-	if (!val.type().getSchema())
+	if (val.type().getSchema() == nullptr)
 	{
 		_elements.push(val.name());
 		val.type().accept(*this);
@@ -160,7 +160,7 @@ void CppGen::prepare(const Poco::XSD::Types::Schema& s)
 	for (const auto& [name, pDeclaredType]: allTypes)
 	{
 		const auto* pType = dynamic_cast<const ComplexType*>(pDeclaredType.get());
-		if (pType)
+		if (pType != nullptr)
 		{
 			prepare(*pType);
 		}
@@ -215,7 +215,7 @@ void CppGen::visit(const Poco::XSD::Types::SimpleType& val)
 	_logger.debug("visiting simple type " + val.name());
 
 	std::string tns;
-	if (val.getSchema())
+	if (val.getSchema() != nullptr)
 		tns = val.getSchema()->targetNamespace();
 	else
 		tns = _lastSchemaNamespace;
@@ -233,7 +233,7 @@ void CppGen::visit(const Poco::XSD::Types::SimpleType& val)
 	const Type* pParent = val.parents()[0];
 	poco_check_ptr (pParent);
 
-	while (!pParent->getSchema() || (pParent->getSchema() && !Utility::isBuiltinNamespace(pParent->getSchema()->targetNamespace())))
+	while (pParent->getSchema() == nullptr || (pParent->getSchema() != nullptr && !Utility::isBuiltinNamespace(pParent->getSchema()->targetNamespace())))
 	{
 		poco_assert (!pParent->parents().empty());
 		pParent = pParent->parents()[0];
@@ -269,7 +269,7 @@ bool CppGen::extendsFromSimpleType(const Poco::XSD::Types::Type& val, bool& pare
 	bool isList = false;
 	poco_assert_dbg (!val.parents().empty());
 	const auto* pParent = dynamic_cast<const SimpleType*>(val.parents()[0]);
-	if (!pParent)
+	if (pParent == nullptr)
 	{
 		assertClassInfoExists(static_cast<const ComplexType*>(val.parents()[0]));
 		// a complex parent class
@@ -279,16 +279,16 @@ bool CppGen::extendsFromSimpleType(const Poco::XSD::Types::Type& val, bool& pare
 		return false;
 	}
 
-	if (pParent->getContent())
+	if (pParent->getContent() != nullptr)
 		isList |= pParent->getContent()->isList();
-	while (!pParent->getSchema() || (pParent->getSchema() && !Utility::isBuiltinNamespace(pParent->getSchema()->targetNamespace())))
+	while (pParent->getSchema() == nullptr || (pParent->getSchema() != nullptr && !Utility::isBuiltinNamespace(pParent->getSchema()->targetNamespace())))
 	{
-		if (pParent->getSchema())
+		if (pParent->getSchema() != nullptr)
 			assertClassInfoExists(pParent);
 		poco_assert (!pParent->parents().empty());
 		pParent = static_cast<const SimpleType*>(pParent->parents()[0]);
 		poco_check_ptr (pParent);
-		if (pParent->getContent())
+		if (pParent->getContent() != nullptr)
 			isList |= pParent->getContent()->isList();
 	}
 
@@ -298,7 +298,7 @@ bool CppGen::extendsFromSimpleType(const Poco::XSD::Types::Type& val, bool& pare
 	TypeInfo ti = createTypeInfo(pParent);
 	std::string name(ti.name());
 	std::string nameSpace;
-	if (val.getSchema())
+	if (val.getSchema() != nullptr)
 		nameSpace = val.getSchema()->targetNamespace();
 	else
 		nameSpace = ti.getSchemaNameSpace();
@@ -314,7 +314,7 @@ bool CppGen::extendsFromSimpleType(const Poco::XSD::Types::Type& val, bool& pare
 		ci.insert("inline", "");
 		if (!val.parents()[0]->name().empty())
 			schema(nameSpace).try_emplace(Utility::xsdNameToClassName(val.parents()[0]->name()), ci);
-		if (pSimple)
+		if (pSimple != nullptr)
 		{
 			// a simple type parent
 			if (!Utility::isBuiltinNamespace(nameSpace))
@@ -323,7 +323,7 @@ bool CppGen::extendsFromSimpleType(const Poco::XSD::Types::Type& val, bool& pare
 	}
 	else
 	{
-		if (pSimple)
+		if (pSimple != nullptr)
 		{
 			// a simple type parent: check if the subclass itself is a list type
 			isList |= pSimple->getContent()->isList();
@@ -389,7 +389,7 @@ void CppGen::visit(const Poco::XSD::Types::ComplexType& val)
 
 	{
 		std::string nameSpace;
-		if (val.getSchema())
+		if (val.getSchema() != nullptr)
 		{
 			nameSpace = val.getSchema()->targetNamespace();
 			ClassInfo ci = classInfo(nameSpace, className);
@@ -423,7 +423,7 @@ void CppGen::visit(const Poco::XSD::Types::ComplexType& val)
 		}
 	}
 
-	if (!val.getParent() || !val.getParent()->getRestriction())
+	if (val.getParent() == nullptr || !val.getParent()->getRestriction())
 	{
 		if (_classes.top().getVariables().empty()) // we may be visited more than once - only add variables at first visit
 		{
@@ -434,13 +434,13 @@ void CppGen::visit(const Poco::XSD::Types::ComplexType& val)
 				pAttribute->accept(*this);
 			}
 
-			if (val.getContent())
+			if (val.getContent() != nullptr)
 				val.getContent()->accept(*this);
 		}
 	}
 
 	poco_assert_dbg (_classes.top().name() == className);
-	if (val.getSchema())
+	if (val.getSchema() != nullptr)
 	{
 		Classes& theSchema = schema(val.getSchema()->targetNamespace());
 		auto itClass = theSchema.find(className);
@@ -470,7 +470,7 @@ void CppGen::visit(const Poco::XSD::Types::Attribute& val)
 	bool noParent = true;
 	Poco::SharedPtr<TypeInfo> pParent;
 	const std::string& defValue = (val.hasFixed() ? val.fixedValue() : val.defaultValue());
-	if (val.type())
+	if (val.type() != nullptr)
 	{
 		_elements.push(val.name());
 		extendsFromSimpleType(*val.type(), parentIsListType, noParent, pParent);
@@ -635,14 +635,14 @@ void CppGen::visit(const Poco::XSD::Types::AttributeGroupRef& val)
 
 void CppGen::visit(const Poco::XSD::Types::Group& val)
 {
-	if (val.getChild())
+	if (val.getChild() != nullptr)
 		val.getChild()->accept(*this);
 }
 
 
 void CppGen::visit(const Poco::XSD::Types::GroupRef& val)
 {
-	if (val.getChild())
+	if (val.getChild() != nullptr)
 		val.getChild()->accept(*this);
 }
 
@@ -696,7 +696,7 @@ void CppGen::visit(const Poco::XSD::Types::Union& /*val*/)
 
 void CppGen::visit(const Poco::XSD::Types::InheritanceInfo& val)
 {
-	if (val.type())
+	if (val.type() != nullptr)
 		val.type()->accept(*this);
 }
 
@@ -1095,7 +1095,7 @@ std::string CppGen::createWrappedParameters(MethodInfo& mi, const Poco::XML::Nam
 		Poco::XSD::Types::TypesManager& tm = Poco::XSD::Types::TypesManager::instance();
 		Poco::XSD::Types::QName qname(elemName.localName(), elemName.namespaceURI());
 		const Poco::XSD::Types::Element* pElem = tm.getElement(qname);
-		if (!pElem) throw Poco::NotFoundException("element", qname.name());
+		if (pElem == nullptr) throw Poco::NotFoundException("element", qname.name());
 		const Poco::XSD::Types::Type& type = pElem->type();
 		result = elemName.localName();
 
@@ -1187,7 +1187,7 @@ void CppGen::createParameters(MethodInfo& mi, const Poco::XML::Name& messageName
 		{
 			Poco::XSD::Types::QName qname(elemName.localName(), elemName.namespaceURI());
 			const Poco::XSD::Types::Element* pElem = tm.getElement(qname);
-			if (!pElem) throw Poco::NotFoundException("element", qname.name());
+			if (pElem == nullptr) throw Poco::NotFoundException("element", qname.name());
 			pType = &pElem->type();
 			paramName = elemName.localName();
 			cppParamName = Utility::xsdNameToParamName(paramName);
@@ -1204,7 +1204,7 @@ void CppGen::createParameters(MethodInfo& mi, const Poco::XML::Name& messageName
 		{
 			Poco::XSD::Types::QName qname(typeName.localName(), typeName.namespaceURI());
 			pType = tm.getType(qname);
-			if (!pType) throw Poco::NotFoundException("type", qname.name());
+			if (pType == nullptr) throw Poco::NotFoundException("type", qname.name());
 			paramName = partName;
 			cppParamName = Utility::xsdNameToParamName(paramName);
 			typeInfo = createTypeInfo(pType);
@@ -1313,27 +1313,27 @@ const ClassInfo& CppGen::classInfo(const std::string& ns, const std::string& nam
 
 void CppGen::assertClassInfoExists(const Poco::XSD::Types::ComplexType* pVal)
 {
-	if (!pVal)
+	if (pVal == nullptr)
 		return;
 
-	poco_assert_dbg (pVal->getSchema());
+	poco_assert_dbg (pVal->getSchema() != nullptr);
 	const CppGen::Classes& classes = schema(pVal->getSchema()->targetNamespace());
-	if (classes.find(Utility::xsdNameToClassName(pVal->name())) == classes.end())
+	if (!classes.contains(Utility::xsdNameToClassName(pVal->name())))
 		prepare(*pVal);
 }
 
 
 void CppGen::assertClassInfoExists(const Poco::XSD::Types::SimpleType* pVal)
 {
-	if (!pVal)
+	if (pVal == nullptr)
 		return;
 
 	if (Utility::isBuiltinNamespace(pVal->getSchema()->targetNamespace()))
 		return;
 
-	poco_assert_dbg (pVal->getSchema());
+	poco_assert_dbg (pVal->getSchema() != nullptr);
 	const CppGen::Classes& classes = schema(pVal->getSchema()->targetNamespace());
-	if (classes.find(Utility::xsdNameToClassName(pVal->name())) == classes.end())
+	if (!classes.contains(Utility::xsdNameToClassName(pVal->name())))
 		prepare(*pVal);
 }
 
@@ -1359,9 +1359,9 @@ std::string CppGen::genInnerClassName()
 TypeInfo CppGen::createTypeInfo(const Poco::XSD::Types::Type* pType)
 {
 	static BuiltinTypes& xsdTypes = BuiltinTypes::instance();
-	poco_assert_dbg (pType);
+	poco_assert_dbg (pType != nullptr);
 
-	if (pType->getSchema())
+	if (pType->getSchema() != nullptr)
 	{
 		if (Utility::isBuiltinNamespace(pType->getSchema()->targetNamespace()))
 		{
@@ -1389,13 +1389,11 @@ void CppGen::postProcess()
 {
 	// iterate over all schemas, addFullConstructor
 
-	auto it = _schemas.begin();
-	for (; it != _schemas.end(); ++it)
+	for (auto& schema: _schemas)
 	{
-		auto itC = it->second.begin();
-		for (; itC != it->second.end(); ++itC)
+		for (auto& entry: schema.second)
 		{
-			addFullConstructor(itC->second);
+			addFullConstructor(entry.second);
 		}
 	}
 }
@@ -1418,7 +1416,6 @@ void CppGen::addFullConstructor(ClassInfo& ci)
 	int totCnt = static_cast<int>(vars.size());
 	int parentVars = totCnt - varCnt;
 	Constructor c(ci, Utility::AC_PUBLIC);
-	std::vector<const Variable*>::const_iterator it = vars.begin();
 	int cnt(0);
 
 	std::string parentCall;
@@ -1427,17 +1424,17 @@ void CppGen::addFullConstructor(ClassInfo& ci)
 		parentCall = par.getNameSpace() + "::";
 	parentCall += par.name() + "(";
 	bool writeColon = false;
-	for (; it != vars.end(); ++it, ++cnt)
+	for (const auto* pVar: vars)
 	{
 		int modMethod = Variable::V_ISVALUE;
-		if (!(*it)->getType().isScalar())
+		if (!pVar->getType().isScalar())
 			modMethod = Variable::V_ISCONSTREF;
-		if ((*it)->getType().isVector())
+		if (pVar->getType().isVector())
 			modMethod |= Variable::V_ISCONSTREFVECTOR;
-		if ((*it)->isPointer())
+		if (pVar->isPointer())
 			modMethod |= Variable::V_ISPOINTER;
-		std::string paramName = Utility::varNameToParamName((*it)->getName());
-		Parameter param(paramName, (*it)->getType(), cnt, static_cast<Variable::Modifiers>(modMethod), (*it)->isOptional(), false, (*it)->isNillable());
+		std::string paramName = Utility::varNameToParamName(pVar->getName());
+		Parameter param(paramName, pVar->getType(), cnt, static_cast<Variable::Modifiers>(modMethod), pVar->isOptional(), false, pVar->isNillable());
 		c.addParameter(param);
 		if (cnt < parentVars)
 		{
@@ -1455,8 +1452,9 @@ void CppGen::addFullConstructor(ClassInfo& ci)
 		else
 		{
 			// add constructor initializer to c
-			c.addInitializationCode((*it)->getName()+"("+paramName+")");
+			c.addInitializationCode(pVar->getName()+"("+paramName+")");
 		}
+		++cnt;
 	}
 	ci.addConstructor(c);
 }

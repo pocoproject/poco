@@ -106,7 +106,7 @@ public:
 	~RecursiveDirectoryIterator()
 		/// Destroys the DirectoryIterator.
 	{
-		if (_pImpl)
+		if (_pImpl != nullptr)
 			_pImpl->release();
 	}
 
@@ -155,10 +155,10 @@ public:
 		// Duplicate first: on self-assignment, releasing first could delete the shared state.
 		if (it._pImpl != nullptr)
 			it._pImpl->duplicate();
-		if (_pImpl)
+		if (_pImpl != nullptr)
 			_pImpl->release();
 		_pImpl = it._pImpl;
-		if (_pImpl)
+		if (_pImpl != nullptr)
 		{
 			_path = it._path;
 			_file = _path;
@@ -169,7 +169,7 @@ public:
 	MyType& operator = (const File& file)
 	{
 		ImplType* pImpl = new ImplType(file.path());
-		if (_pImpl)
+		if (_pImpl != nullptr)
 			_pImpl->release();
 		_pImpl = pImpl;
 		_path = Path(_pImpl->get());
@@ -181,7 +181,7 @@ public:
 	MyType& operator = (const Path& path)
 	{
 		ImplType* pImpl = new ImplType(path.toString());
-		if (_pImpl)
+		if (_pImpl != nullptr)
 			_pImpl->release();
 		_pImpl = pImpl;
 		_path = Path(_pImpl->get());
@@ -192,7 +192,7 @@ public:
 	MyType& operator = (const std::string& path)
 	{
 		ImplType* pImpl = new ImplType(path);
-		if (_pImpl)
+		if (_pImpl != nullptr)
 			_pImpl->release();
 		_pImpl = pImpl;
 		_path = Path(_pImpl->get());
@@ -202,7 +202,7 @@ public:
 
 	MyType& operator ++ ()
 	{
-		if (_pImpl)
+		if (_pImpl != nullptr)
 		{
 			_path = Path(_pImpl->next());
 			_file = _path;

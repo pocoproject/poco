@@ -286,9 +286,9 @@ protected:
 			<< "  Port:      " << args.service.port() << "\n"
 			<< "  Properties: \n";
 
-		for (Poco::DNSSD::Service::Properties::ConstIterator it = args.service.properties().begin(); it != args.service.properties().end(); ++it)
+		for (const auto& [name, value]: args.service.properties())
 		{
-			std::cout << "    " << it->first << ": " << it->second << "\n";
+			std::cout << "    " << name << ": " << value << "\n";
 		}
 		std::cout << std::endl;
 
@@ -361,9 +361,9 @@ protected:
 			dnssdResponder.browser().hostResolved              += Poco::delegate(this, &DNSSDBrowserApp::onHostResolved);
 
 			std::vector<BrowseHandle> browseHandles;
-			for (std::set<std::string>::const_iterator it = _browseTypes.begin(); it != _browseTypes.end(); ++it)
+			for (const auto& type: _browseTypes)
 			{
-				browseHandles.push_back(dnssdResponder.browser().browse(*it, _domain, 0, _interface));
+				browseHandles.push_back(dnssdResponder.browser().browse(type, _domain, 0, _interface));
 			}
 
 			if (_enumerateDomains)
@@ -388,9 +388,9 @@ protected:
 				Poco::Thread::sleep(2500); // allow time for delivery of remove event
 			}
 
-			for (std::vector<BrowseHandle>::iterator it = browseHandles.begin(); it != browseHandles.end(); ++it)
+			for (auto& browseHandle: browseHandles)
 			{
-				dnssdResponder.browser().cancel(*it);
+				dnssdResponder.browser().cancel(browseHandle);
 			}
 
 			dnssdResponder.stop();
