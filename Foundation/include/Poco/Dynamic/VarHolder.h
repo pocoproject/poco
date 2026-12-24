@@ -530,7 +530,7 @@ class Foundation_API VarHolder
 	///
 	/// POCO provides the holders, specializations of VarHolderImpl, for the C++
 	/// arithmetic types, std::string, UTF16String, DateTime, LocalDateTime, Timestamp,
-	/// UUID, the sequences of Var, Struct and Pair; the JSON and Data libraries
+	/// UUID, the sequences of Var, Struct and Pair; the JSON, Data and BSON libraries
 	/// provide the holders of their value types. A holder written outside POCO is
 	/// usually a specialization VarHolderImpl<V> for a value type V. It implements type(),
 	/// clone() and "const V& value() const", which Var::extract() returns, and overrides

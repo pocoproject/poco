@@ -267,9 +267,9 @@ struct Poco::BSON::Converter<std::filesystem::path>
 
 
 template <>
-struct Poco::BSON::Converter<Dynamic>
+struct Poco::BSON::Converter<::Dynamic>
 {
-	static void write(ValueWriter& writer, const Dynamic& dynamic)
+	static void write(ValueWriter& writer, const ::Dynamic& dynamic)
 	{
 		if (dynamic.value < 0)
 			writer.write("negative");

@@ -157,4 +157,28 @@ inline std::string Binary::toRawString() const
 } // namespace Poco::BSON
 
 
+//
+// VarHolderImpl<Binary>
+//
+
+
+namespace Poco::Dynamic {
+
+
+template <typename T>
+class VarHolderImpl;
+
+
+template <>
+class VarHolderImpl<Poco::BSON::Binary>;
+	// Defined in Poco/BSON/VarHolder.h. Without this declaration, code that puts a Binary
+	// into a Var without including that header would compile the generic holder of
+	// Foundation: the program would contain two different classes VarHolderImpl<Binary>,
+	// and the linker would pick one of their convert() functions. With it, such code
+	// fails to compile with an incomplete type.
+
+
+} // namespace Poco::Dynamic
+
+
 #endif // BSON_Binary_INCLUDED

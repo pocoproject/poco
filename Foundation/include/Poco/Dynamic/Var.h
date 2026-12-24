@@ -101,8 +101,8 @@ template <typename T>
 concept HasOperandTypeId = HasVarTypeId<T> &&
 	!(VarHolder::holderTypeId<VarHolderImpl<T>, T>() >= static_cast<unsigned char>(Poco::Impl::ValueTypeId::BSON_OBJECT_ID) &&
 	VarHolder::holderTypeId<VarHolderImpl<T>, T>() <= static_cast<unsigned char>(Poco::Impl::ValueTypeId::BSON_MAX_KEY));
-	/// A type that Var recognizes by a type id and converts: not a BSON value class,
-	/// which Var holds without conversions.
+	/// A type that Var recognizes by a type id and takes as an operand: not a BSON value
+	/// class, which converts only to its Extended JSON text, so that var == id would compare texts.
 
 
 template <typename T>
