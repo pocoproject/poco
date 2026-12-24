@@ -28,8 +28,11 @@
 #include "Poco/MongoDB/RegularExpression.h"
 #include "Poco/MongoDB/ServerDescription.h"
 #include "Poco/MongoDB/JavaScriptCode.h"
+#include "Poco/BSON/Decode.h"
 #include "Poco/BSON/DocumentView.h"
+#include "Poco/BSON/Encode.h"
 #include "Poco/BSON/Writer.h"
+#include "Poco/Dynamic/Struct.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/BinaryReader.h"
@@ -58,6 +61,7 @@
 
 
 using namespace Poco::MongoDB;
+using namespace Poco::BSON::Literals;
 using namespace std::string_literals;
 
 
@@ -5034,6 +5038,44 @@ void BSONTest::testDocumentOwnBytesOfReplacedDocument()
 }
 
 
+void BSONTest::testDynamicDocuments()
+{
+	// The examples of the MongoDB guide, section Dynamic Documents.
+	Poco::OrderedDynamicStruct order;
+	order["customer"] = "Carla";
+	order["status"] = "open";
+	order["quantity"] = 5;
+
+	Poco::BSON::Writer writer;
+	Poco::BSON::writeDocument(writer, order);
+
+	OpMsgMessage insert("shop", "orders");
+	insert.setCommandName(OpMsgMessage::CMD_INSERT);
+	insert.addDocument(Poco::BSON::DocumentView(writer.bytes()));
+	Poco::BSON::Writer inserted;
+	Poco::BSON::writeDocument(inserted, R"({"customer": "Carla", "status": "open", "quantity": 5})"_bson);
+	assertEqual(std::string(inserted.bytes().data(), inserted.bytes().size()), std::string(writer.bytes().data(), writer.bytes().size()));
+
+	// The reply of a find, with the _id that the server adds first.
+	Poco::BSON::Writer body;
+	Poco::BSON::writeDocument(body, R"({"cursor": {"firstBatch": [{"_id": ?, ?}], "id": ?, "ns": "shop.orders"}, "ok": 1.0})"_bson(
+		ObjectId("507f1f77bcf86cd799439011"), order, Poco::Int64{0}));
+	OpMsgMessage batch;
+	readFromString(batch, opMsg(bodySection(std::string(body.bytes().data(), body.bytes().size()))));
+	assertEqual(1, static_cast<int>(batch.documentViews().size()));
+
+	for (const Poco::BSON::DocumentView& document: batch.documentViews())
+	{
+		Poco::OrderedDynamicStruct decoded;
+		Poco::BSON::decode(document, decoded);
+		const ObjectId id = decoded["_id"].extract<ObjectId>();
+		assertEqual("507f1f77bcf86cd799439011"s, id.toString());
+		assertEqual(R"({ "_id": { "$oid": "507f1f77bcf86cd799439011" }, "customer": "Carla", "status": "open", "quantity": 5 })"s,
+			decoded.toString());
+	}
+}
+
+
 CppUnit::Test* BSONTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("BSONTest");
@@ -5208,6 +5250,7 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testDocumentOwnBytesHandedOut);
 	CppUnit_addTest(pSuite, BSONTest, testDocumentOwnBytesSharedWithHandedOut);
 	CppUnit_addTest(pSuite, BSONTest, testDocumentOwnBytesOfReplacedDocument);
+	CppUnit_addTest(pSuite, BSONTest, testDynamicDocuments);
 
 	return pSuite;
 }

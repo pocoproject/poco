@@ -201,6 +201,7 @@ public:
 	void testDocumentOwnBytesHandedOut();
 	void testDocumentOwnBytesSharedWithHandedOut();
 	void testDocumentOwnBytesOfReplacedDocument();
+	void testDynamicDocuments();
 
 	static CppUnit::Test* suite();
 };

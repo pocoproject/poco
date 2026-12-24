@@ -412,6 +412,48 @@ returns; the views are copied out of it:
         response.documentViews().end());         // valid as long as bytes exists
 
 
+!!Dynamic Documents
+
+A document whose members are known only at run time is a <[Poco::DynamicStruct]>, or a
+<[Poco::OrderedDynamicStruct]>, which keeps the order of its members. "Dynamic Values" on the
+[[00200-BSONBuilder.html BSON Literals]] page describes how the values of a <[Poco::Dynamic::Var]>
+are written and read. A struct is written as a document:
+
+    Poco::OrderedDynamicStruct order;
+    order["customer"] = "Carla";
+    order["status"] = "open";
+    order["quantity"] = 5;
+
+    Writer writer;
+    writeDocument(writer, order);
+
+    OpMsgMessage insert("shop", "orders");
+    insert.setCommandName(OpMsgMessage::CMD_INSERT);
+    insert.addDocument(DocumentView(writer.bytes()));
+
+<[decode()]> copies the members of a document of the reply into a struct. A nested document
+becomes a struct, an array a <[std::vector<Poco::Dynamic::Var>]>, and a value of a BSON value class,
+such as the <[ObjectId]> of <*_id*>, a <[Var]> that holds it:
+
+    for (const DocumentView& document: batch.documentViews())
+    {
+        Poco::OrderedDynamicStruct order;
+        decode(document, order);
+        ObjectId id = order["_id"].extract<ObjectId>();
+        std::cout << order.toString() << '\n';
+    }
+
+<[toString()]> writes the document as JSON, with a BSON value class as its type wrapper:
+
+    { "_id": { "$oid": "507f1f77bcf86cd799439011" }, "customer": "Carla", "status": "open", "quantity": 5 }
+
+Note: The JSON text is a BSON literal with the same values for the BSON value classes, strings,
+booleans, null and finite numbers. A DATE_TIME becomes an ISO 8601 string, clamped to the years 0
+to 9999, a UUID a string, a NaN or an infinite DOUBLE null, a DOUBLE without a fractional part, also
+-0.0, an integer that a literal reads back as INT32 or INT64, and an INT64 in the range of INT32 an
+INT32.
+
+
 !!!Updates and Deletes
 
 The statements of [[https://www.mongodb.com/docs/manual/reference/command/update/ update]] and
