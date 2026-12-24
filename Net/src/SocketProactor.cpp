@@ -262,7 +262,6 @@ SocketProactor::~SocketProactor()
 {
 	// What the handlers refer to may be gone already.
 	_ioCompletion.abandon();
-	wait();
 	for (auto& pS : _writeHandlers)
 	{
 		for (auto& pH : pS.second)

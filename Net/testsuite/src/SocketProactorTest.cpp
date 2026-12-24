@@ -21,6 +21,7 @@
 #include "Poco/Event.h"
 #include "Poco/Exception.h"
 #include "Poco/Process.h"
+#include "Poco/ThreadPool.h"
 #include "Poco/Timespan.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Stopwatch.h"
@@ -51,8 +52,23 @@ namespace
 	constexpr long WAIT_TIMEOUT_MS = 10000;
 	constexpr long POLL_INTERVAL_MS = 1;
 
+	// run() can start a second one before the first is back in the pool
+	constexpr int THREADS_PER_PROACTOR = 2;
+
 	using Clock = std::chrono::steady_clock;
 	using std::chrono::nanoseconds;
+
+
+	[[nodiscard]] bool waitForPoolThreads()
+		/// Waits until the default thread pool has threads for another
+		/// proactor: a proactor does not wait until its own ones are back
+		/// there. Returns false if that takes too long.
+	{
+		return CppUnit::waitForCondition([]
+		{
+			return Poco::ThreadPool::defaultPool().available() >= THREADS_PER_PROACTOR;
+		}, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS);
+	}
 
 
 	[[nodiscard]] bool pollUntilHandled(SocketProactor& proactor)
@@ -445,6 +461,7 @@ void SocketProactorTest::testStopLosesNoCompletion()
 	DatagramSocket sender(SocketAddress("127.0.0.1", 0), false);
 	for (int i = 0; i < ROUNDS; ++i)
 	{
+		assertTrue (waitForPoolThreads());
 		std::atomic<bool> called(false);
 		SocketProactor proactor;
 		// The proactor does this work right after the I/O. run() then ends while the
@@ -460,38 +477,51 @@ void SocketProactorTest::testStopLosesNoCompletion()
 
 void SocketProactorTest::testDestructorCallsNoHandler()
 {
-	constexpr int MAX_ROUNDS = 2000;
-	constexpr int MAX_PENDING = 50;
+	constexpr int UNCALLED = 2;
 
 	DatagramSocket receiver(SocketAddress("127.0.0.1", 0), false);
 	DatagramSocket sender(SocketAddress("127.0.0.1", 0), false);
-	int pending = 0;
-	int calledLate = 0;
-	for (int i = 0; i < MAX_ROUNDS && pending < MAX_PENDING; ++i)
+	const auto pHeld = std::make_shared<int>(0);
+	Poco::Event nextQueued;
+	Poco::Event pausing;
+	Poco::Event restQueued;
+	std::atomic<bool> restTaken(false);
+	std::atomic<bool> restKept(false);
+	std::atomic<int> called(0);
 	{
-		std::atomic<int> completed(0);
-		bool isPending = false;
+		SocketProactor proactor(false);
+		const auto addUncalled = [&]
 		{
-			SocketProactor proactor(false);
-			const auto send = [&]
-			{
-				proactor.addSendTo(sender, SocketProactor::Buffer(1, 0), receiver.address(),
-					[&completed](std::error_code, int) { ++completed; });
-				return pollUntilHandled(proactor);
-			};
-			assertTrue (send());
-			assertTrue (CppUnit::waitForCondition([&completed] { return completed == 1; }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS));
-			assertTrue (send());
-			isPending = completed == 1;
-		}
-		if (isPending)
+			proactor.addSendTo(sender, SocketProactor::Buffer(1, 0), receiver.address(), [&called, pHeld](std::error_code, int) { ++called; });
+			return pollUntilHandled(proactor);
+		};
+
+		// The thread that calls the handlers releases a completion after it has taken
+		// the next one out of the queue. What the first handler holds makes it pause
+		// there until the destructor has taken the rest, but not released it yet.
+		std::shared_ptr<void> pPause(nullptr, [&](void*)
 		{
-			++pending;
-			if (completed > 1) ++calledLate;
-		}
+			pausing.set();
+			if (!restQueued.tryWait(WAIT_TIMEOUT_MS)) return;
+			restTaken = CppUnit::waitForCondition([&proactor] { return !proactor.ioCompletionInProgress(); }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS);
+			restKept = pHeld.use_count() > UNCALLED; // the test itself holds it, too
+		});
+		proactor.addSendTo(sender, SocketProactor::Buffer(1, 0), receiver.address(),
+			[&nextQueued, pPause = std::move(pPause)](std::error_code, int) { nextQueued.tryWait(WAIT_TIMEOUT_MS); });
+		assertTrue (pollUntilHandled(proactor));
+		assertTrue (addUncalled());
+		nextQueued.set();
+		assertTrue (pausing.tryWait(WAIT_TIMEOUT_MS));
+		const bool nextTaken = !proactor.ioCompletionInProgress();
+		const bool restAdded = addUncalled();
+		restQueued.set();
+		assertTrue (nextTaken);
+		assertTrue (restAdded);
 	}
-	// A handler that began just before the destructor counts, too.
-	assertTrue (calledLate <= pending/2);
+	assertTrue (restTaken);
+	assertTrue (restKept);
+	assertEqual (0, called.load());
+	assertEqual (1L, pHeld.use_count());
 }
 
 
@@ -546,6 +576,39 @@ void SocketProactorTest::testStopWhileStopping()
 	assertTrue (called);
 	assertTrue (ends);
 	assertTrue (startedAgain);
+}
+
+
+void SocketProactorTest::testNoCompletionWithoutIO()
+{
+	constexpr int ROUNDS = 100;
+	constexpr int LOOKS = 1000;
+	const Timespan timeout(Timespan::MILLISECONDS);
+
+	int reports = 0;
+	for (int i = 0; i < ROUNDS; ++i)
+	{
+		assertTrue (waitForPoolThreads());
+		SocketProactor proactor(timeout, false);
+		const auto look = [&proactor, &reports] { if (proactor.ioCompletionInProgress()) ++reports; };
+		for (int l = 0; l < LOOKS; ++l) look();
+
+		// The first run() ends the thread that the constructor has started to
+		// call the handlers. The second one starts it again.
+		proactor.stop();
+		assertTrue (runEndsAtOnce(proactor));
+		Thread runner;
+		runner.start(proactor);
+		const bool started = CppUnit::waitForCondition([&look, &proactor]
+		{
+			look();
+			return proactor.isRunning();
+		}, WAIT_TIMEOUT_MS, 0);
+		proactor.stop();
+		runner.join();
+		assertTrue (started);
+	}
+	assertEqual (0, reports);
 }
 
 
@@ -797,6 +860,7 @@ CppUnit::Test* SocketProactorTest::suite()
 	CppUnit_addTest(pSuite, SocketProactorTest, testDestructorCallsNoHandler);
 	CppUnit_addTest(pSuite, SocketProactorTest, testRunsAgainAfterStop);
 	CppUnit_addTest(pSuite, SocketProactorTest, testStopWhileStopping);
+	CppUnit_addTest(pSuite, SocketProactorTest, testNoCompletionWithoutIO);
 	CppUnit_addTest(pSuite, SocketProactorTest, testIdleAfterCompletion);
 	CppUnit_addTest(pSuite, SocketProactorTest, testIdleWhileRunning);
 	CppUnit_addTest(pSuite, SocketProactorTest, testReleasesUnsentDatagram);
