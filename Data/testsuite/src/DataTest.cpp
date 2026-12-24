@@ -42,6 +42,7 @@
 #include "Poco/Data/DynamicLOB.h"
 #include "Poco/Data/DynamicDateTime.h"
 #include "Poco/Latin1Encoding.h"
+#include "Poco/Event.h"
 #include "Poco/Exception.h"
 #include "Poco/DirectoryIterator.h"
 #include "Poco/Glob.h"
@@ -3345,6 +3346,96 @@ void DataTest::testSQLChannelDrainRejected()
 }
 
 
+namespace
+{
+	class HoldingChannel: public Poco::Channel
+		/// Holds every message until the test lets the messages go.
+	{
+	public:
+		using Ptr = Poco::AutoPtr<HoldingChannel>;
+
+		HoldingChannel() = default;
+
+		void log(const Message&) override;
+
+		[[nodiscard]] bool waitForMessage();
+			/// Waits until a message is held. Returns false after TIMEOUT.
+
+		void letGo();
+			/// Lets the held message go, and does not hold others.
+
+	protected:
+		~HoldingChannel() override = default;
+
+	private:
+		static constexpr long TIMEOUT = 10000;
+
+		Poco::Event _held;
+		Poco::Event _goOn{Poco::Event::EVENT_MANUALRESET};
+	};
+
+
+	void HoldingChannel::log(const Message&)
+	{
+		_held.set();
+		_goOn.tryWait(TIMEOUT);
+	}
+
+
+	bool HoldingChannel::waitForMessage()
+	{
+		return _held.tryWait(TIMEOUT);
+	}
+
+
+	void HoldingChannel::letGo()
+	{
+		_goOn.set();
+	}
+}
+
+
+void DataTest::testSQLChannelReplacedWhileItLogs()
+{
+	// The logging thread of the channel logs to the logger "SQLChannel". If
+	// the channel is replaced in its own logger while the thread does so, it
+	// has written the entries and is destroyed when the call returns.
+	Path dir(TemporaryFile::tempName());
+	dir.makeDirectory();
+
+	HoldingChannel::Ptr pHolding = new HoldingChannel;
+	Logger& threadLogger = Logger::get("SQLChannel");
+	threadLogger.setChannel(pHolding);
+
+	Logger& logger = Logger::get("DataTest.SQLChannelReplaced");
+	AutoPtr<SQLChannel> pChannel = new SQLChannel("test", Poco::Data::Test::Connector::REJECTING, "TestSQLChannel");
+	pChannel->setProperty("directory", dir.toString());
+	logger.setChannel(pChannel);
+	pChannel = nullptr;
+	const bool held = pHolding->waitForMessage();
+	for (int i = 0; i < 3; ++i) logger.information("replaced entry %d", i);
+
+	// The call waits for the thread: it is let go after a while.
+	Poco::Event returned;
+	Thread lettingGo;
+	lettingGo.startFunc([&returned, pHolding]() mutable
+	{
+		returned.tryWait(100);
+		pHolding->letGo();
+	});
+	logger.setChannel(nullptr);
+	const std::string content = contentOf(dir);
+	returned.set();
+	lettingGo.join();
+	threadLogger.setChannel(nullptr);
+	File(dir).remove(true);
+
+	assertTrue (held);
+	for (int i = 0; i < 3; ++i)
+		assertTrue (content.find(Poco::format("replaced entry %d", i)) != std::string::npos);
+}
+
+
 void DataTest::testArchiveStrategyOpenReleasesStatements()
 {
 	// open() lets the statements of the previous session go: a strategy that
@@ -3577,6 +3668,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testSQLChannelArchiveNotConnected);
 	CppUnit_addTest(pSuite, DataTest, testSQLChannelDrainFallback);
 	CppUnit_addTest(pSuite, DataTest, testSQLChannelDrainRejected);
+	CppUnit_addTest(pSuite, DataTest, testSQLChannelReplacedWhileItLogs);
 	CppUnit_addTest(pSuite, DataTest, testArchiveStrategyOpenReleasesStatements);
 	CppUnit_addTest(pSuite, DataTest, testBulkModeMixing);
 	CppUnit_addTest(pSuite, DataTest, testBulkBindingReset);

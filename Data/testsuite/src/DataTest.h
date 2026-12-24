@@ -88,6 +88,7 @@ public:
 	void testSQLChannelArchiveNotConnected();
 	void testSQLChannelDrainFallback();
 	void testSQLChannelDrainRejected();
+	void testSQLChannelReplacedWhileItLogs();
 	void testArchiveStrategyOpenReleasesStatements();
 	void testBulkModeMixing();
 	void testBulkBindingReset();
