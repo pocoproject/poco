@@ -1207,6 +1207,9 @@ void SQLExecutor::closedSession(const std::string& connectString, int timeout)
 
 	s.open();
 	assertTrue (s.isConnected());
+	const auto cursorUse = AnyCast<Poco::Data::ODBC::SessionImpl::CursorUse>(pImpl->getCursorUse(""));
+	// iODBC leaves the answer to the driver
+	assertTrue (Poco::Data::ODBC::SessionImpl::ODBC_CURSOR_USE_NEVER == cursorUse || Poco::Data::ODBC::SessionImpl::ODBC_CURSOR_USE_IF_NEEDED == cursorUse);
 	try
 	{
 		stmt.execute();

@@ -615,6 +615,25 @@ void MySQLTest::testTransaction()
 }
 
 
+void MySQLTest::testSettingWithoutRow()
+{
+	if (_pSession == nullptr) fail ("Test not available.");
+
+	Session session(MySQL::Connector::KEY, _dbConnString + ";fail-readonly=true");
+
+	// after an error, isGood() asks the server whether it is read-only
+	try { session << "SELECT * FROM NoSuchTable", now; fail ("must fail"); }
+	catch (StatementException&) { }
+	assertTrue (session.isGood());
+
+	// with this limit the server answers without a row
+	session << "SET SESSION sql_select_limit = 0", now;
+	try { session << "SELECT * FROM NoSuchTable", now; fail ("must fail"); }
+	catch (StatementException&) { }
+	assertTrue (!session.isGood());
+}
+
+
 void MySQLTest::testReconnect()
 {
 	if (!_pSession) fail ("Test not available.");
@@ -1266,6 +1285,7 @@ CppUnit::Test* MySQLTest::suite()
 	CppUnit_addTest(pSuite, MySQLTest, testStdTupleWithOptional);
 	CppUnit_addTest(pSuite, MySQLTest, testSessionTransaction);
 	CppUnit_addTest(pSuite, MySQLTest, testTransaction);
+	CppUnit_addTest(pSuite, MySQLTest, testSettingWithoutRow);
 	CppUnit_addTest(pSuite, MySQLTest, testReconnect);
 	CppUnit_addTest(pSuite, MySQLTest, testClosedSession);
 	CppUnit_addTest(pSuite, MySQLTest, testOpenConnectedSession);

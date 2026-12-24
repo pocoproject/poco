@@ -25,6 +25,7 @@
 #include "Poco/Data/MySQL/ResultMetadata.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Mutex.h"
+#include <algorithm>
 
 
 namespace Poco::Data::MySQL {
@@ -200,7 +201,8 @@ private:
 			throw InvalidArgumentException("No data returned.");
 
 		ex.execute();
-		(void) ex.fetch();
+		if (!ex.fetch())
+			throw InvalidArgumentException("No data returned.");
 		MYSQL_BIND* pResult = metadata.row();
 		return getValue<T>(pResult, val);
 	}
@@ -296,7 +298,7 @@ inline std::size_t SessionImpl::getConnectionTimeout() const
 template <>
 inline std::string& SessionImpl::getValue(MYSQL_BIND* pResult, std::string& val)
 {
-	val.assign((char*) pResult->buffer, pResult->buffer_length);
+	val.assign((char*) pResult->buffer, std::min(*pResult->length, pResult->buffer_length));
 	return val;
 }
 

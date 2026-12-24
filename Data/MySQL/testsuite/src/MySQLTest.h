@@ -109,6 +109,7 @@ public:
 
 	void testSessionTransaction();
 	void testTransaction();
+	void testSettingWithoutRow();
 
 	void testReconnect();
 	void testClosedSession();

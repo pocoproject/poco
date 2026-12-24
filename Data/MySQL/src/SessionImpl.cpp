@@ -295,14 +295,12 @@ Poco::UInt32 SessionImpl::getTransactionIsolation() const
 	if (serverInfo.find(MARIADB_SERVERINFO) != std::string::npos) //MariaDB
 	{
 		(void)getSetting("tx_isolation", isolation);
-		isolation = isolation.c_str();
 	}
 	else //MySQL
 	{
 		if (version >= 80000)
 		{
 			(void)getSetting("transaction_isolation", isolation);
-			isolation = isolation.c_str();
 		}
 		else
 		{

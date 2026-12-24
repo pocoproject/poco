@@ -192,9 +192,10 @@ Poco::Any SessionImpl::getCursorUse(const std::string&) const
 #if POCO_OS == POCO_OS_WINDOWS_NT
 #pragma warning (disable : 4995) // ignore marked as deprecated
 #endif
-	SQLUINTEGER curUse = 0;
+	SQLULEN curUse = 0;
 	poco_check_ptr (_db.handle());
-	(void)Poco::Data::ODBC::SQLGetConnectAttr(_db, SQL_ATTR_ODBC_CURSORS, &curUse, SQL_IS_UINTEGER, nullptr);
+	checkError(Poco::Data::ODBC::SQLGetConnectAttr(_db, SQL_ATTR_ODBC_CURSORS, &curUse, SQL_IS_UINTEGER, nullptr),
+		"Failed to get cursor use.");
 	switch (curUse)
 	{
 	case SQL_CUR_USE_ODBC:
@@ -205,7 +206,7 @@ Poco::Any SessionImpl::getCursorUse(const std::string&) const
 		return ODBC_CURSOR_USE_NEVER;
 	default: break;
 	}
-	throw Poco::InvalidArgumentException(Poco::format("SessionImpl::getCursorUse(%u)", curUse));
+	throw Poco::InvalidArgumentException(Poco::format("SessionImpl::getCursorUse(%?u)", curUse));
 #if POCO_OS == POCO_OS_WINDOWS_NT
 #pragma warning (default : 4995)
 #endif
@@ -362,7 +363,7 @@ Poco::UInt32 SessionImpl::transactionIsolation(SQLULEN isolation)
 		ret |= Session::TRANSACTION_SERIALIZABLE;
 
 	if (0 == ret)
-		throw InvalidArgumentException(Poco::format("transactionIsolation(%u)", isolation));
+		throw InvalidArgumentException(Poco::format("transactionIsolation(%?u)", isolation));
 
 	return ret;
 }
