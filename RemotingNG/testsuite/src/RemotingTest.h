@@ -53,6 +53,8 @@ public:
 	void testVoidEvent();
 	void testFilteredEvent();
 	void testPermissions();
+	void testCharVector();
+	void testCharVectorTruncated();
 
 	void setUp() override;
 	void tearDown() override;

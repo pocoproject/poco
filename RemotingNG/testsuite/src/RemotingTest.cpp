@@ -721,6 +721,54 @@ void RemotingTest::testPermissions()
 }
 
 
+void RemotingTest::testCharVector()
+{
+	for (std::size_t size: {0, 1, 65535, 65536, 65537, 200000})
+	{
+		std::vector<char> data(size);
+		for (std::size_t i = 0; i < size; ++i) data[i] = static_cast<char>(i % 251);
+
+		std::stringstream stream;
+		Poco::RemotingNG::BinarySerializer serializer;
+		serializer.setup(stream);
+		serializer.serialize("data", data);
+		serializer.serialize("next", Poco::Int32(42));
+
+		Poco::RemotingNG::BinaryDeserializer deserializer;
+		deserializer.setup(stream);
+		std::vector<char> result(10, 'x');
+		assertTrue (deserializer.deserialize("data", true, result));
+		assertTrue (result == data);
+		Poco::Int32 next = 0;
+		assertTrue (deserializer.deserialize("next", true, next));
+		assertEqual (42, next);
+	}
+}
+
+
+void RemotingTest::testCharVectorTruncated()
+{
+	std::stringstream stream;
+	Poco::RemotingNG::BinarySerializer serializer;
+	serializer.setup(stream);
+	serializer.serialize("data", std::vector<char>(16*1024*1024));
+
+	std::istringstream truncated(stream.str().substr(0, 1000));
+	Poco::RemotingNG::BinaryDeserializer deserializer;
+	deserializer.setup(truncated);
+	std::vector<char> result;
+	try
+	{
+		deserializer.deserialize("data", true, result);
+		fail("truncated data - must throw");
+	}
+	catch (Poco::RemotingNG::DeserializerException&)
+	{
+	}
+	assertTrue (result.capacity() < 1024*1024);
+}
+
+
 void RemotingTest::testInt(ITester::Ptr pTester)
 {
 	int i = pTester->testInt1(42);
@@ -1196,6 +1244,8 @@ CppUnit::Test* RemotingTest::suite()
 	CppUnit_addTest(pSuite, RemotingTest, testVoidEvent);
 	CppUnit_addTest(pSuite, RemotingTest, testFilteredEvent);
 	CppUnit_addTest(pSuite, RemotingTest, testPermissions);
+	CppUnit_addTest(pSuite, RemotingTest, testCharVector);
+	CppUnit_addTest(pSuite, RemotingTest, testCharVectorTruncated);
 
 	return pSuite;
 }
