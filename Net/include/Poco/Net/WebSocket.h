@@ -167,6 +167,12 @@ public:
 		/// (such as Origin or Sec-WebSocket-Protocol) can be given
 		/// in the request object.
 		///
+		/// A Sec-WebSocket-Key header in the request object is sent as
+		/// it is. It must be the Base64 encoding of 16 bytes (24
+		/// characters), otherwise a WebSocketException is thrown. Without
+		/// it, a key is generated for the handshake and removed from the
+		/// request object afterwards.
+		///
 		/// The result of the handshake can be obtained from the response
 		/// object.
 		///
@@ -184,6 +190,12 @@ public:
 		/// Additional HTTP headers for the initial handshake request
 		/// (such as Origin or Sec-WebSocket-Protocol) can be given
 		/// in the request object.
+		///
+		/// A Sec-WebSocket-Key header in the request object is sent as
+		/// it is. It must be the Base64 encoding of 16 bytes (24
+		/// characters), otherwise a WebSocketException is thrown. Without
+		/// it, a key is generated for the handshake and removed from the
+		/// request object afterwards.
 		///
 		/// The result of the handshake can be obtained from the response
 		/// object.
@@ -433,6 +445,9 @@ protected:
 	static WebSocketImpl* connect(HTTPClientSession& cs, HTTPRequest& request, HTTPResponse& response, HTTPCredentials& credentials);
 	static WebSocketImpl* completeHandshake(HTTPClientSession& cs, HTTPResponse& response, const std::string& key);
 	static std::string computeAccept(const std::string& key);
+	static bool isValidKey(const std::string& key);
+		/// Returns true if key is the Base64 encoding of 16 bytes.
+
 	static std::string createKey();
 
 private:
