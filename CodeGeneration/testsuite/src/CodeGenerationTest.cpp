@@ -225,6 +225,50 @@ void CodeGenerationTest::testExplicitConstructor()
 }
 
 
+void CodeGenerationTest::testBaseClassConstructor()
+{
+	NameSpace* pNameSpace = new NameSpace("BaseLib", NameSpace::root());
+	Struct* pBase = new Struct("class Base", true, pNameSpace);
+	Function* pBaseConstr1 = new Function("explicit Base", pBase);
+	pBaseConstr1->addParameter(new Parameter("int a", pBaseConstr1));
+	Function* pBaseConstr2 = new Function("Base", pBase);
+	pBaseConstr2->addParameter(new Parameter("int a", pBaseConstr2));
+	pBaseConstr2->addParameter(new Parameter("int b", pBaseConstr2));
+	Function* pBaseConstr3 = new Function("Base", pBase);
+	pBaseConstr3->addParameter(new Parameter("int a", pBaseConstr3));
+	pBaseConstr3->addParameter(new Parameter("int c", pBaseConstr3));
+	pBaseConstr3->addParameter(new Parameter("int d", pBaseConstr3));
+
+	Struct* pStruct = new Struct("class Bar", true, pNameSpace);
+	pStruct->setLibrary("BaseLib");
+	pStruct->setPackage("BasePackage");
+	pStruct->setFile("include/BaseLib/Bar.h");
+	pStruct->addBase("Base", Symbol::ACC_PUBLIC, false);
+	pStruct->fixupBases();
+
+	Function* pConstr1 = new Function("explicit Bar", pStruct);
+	pConstr1->setAccess(Symbol::ACC_PUBLIC);
+	pConstr1->addParameter(new Parameter("int a", pConstr1));
+	Function* pConstr2 = new Function("Bar", pStruct);
+	pConstr2->setAccess(Symbol::ACC_PUBLIC);
+	pConstr2->addParameter(new Parameter("int a", pConstr2));
+	pConstr2->addParameter(new Parameter("int b", pConstr2));
+
+	std::ostringstream hOut;
+	std::ostringstream cppOut;
+	CppGenerator gen("BaseLib", "BaseLib", true, "Copyright (c) 2026, Test", hOut, cppOut);
+	gen.enableTimestamps(false);
+	GeneratorEngine engine;
+	engine.generate(pStruct, gen);
+
+	// Of the base class constructors with the most matching parameters, the one with
+	// the fewest parameters is called.
+	const std::string source = cppOut.str();
+	assertTrue (source.find("Bar::Bar(int a):\n\tBase(a)\n") != std::string::npos);
+	assertTrue (source.find("Bar::Bar(int a, int b):\n\tBase(a, b)\n") != std::string::npos);
+}
+
+
 void CodeGenerationTest::testStdHeader()
 {
 	std::ostringstream ostr;
@@ -282,6 +326,7 @@ CppUnit::Test* CodeGenerationTest::suite()
 	CppUnit_addTest(pSuite, CodeGenerationTest, testDefaultedDestructor);
 	CppUnit_addTest(pSuite, CodeGenerationTest, testFinalClass);
 	CppUnit_addTest(pSuite, CodeGenerationTest, testExplicitConstructor);
+	CppUnit_addTest(pSuite, CodeGenerationTest, testBaseClassConstructor);
 	CppUnit_addTest(pSuite, CodeGenerationTest, testStdHeader);
 	CppUnit_addTest(pSuite, CodeGenerationTest, testCreateInclude);
 	CppUnit_addTest(pSuite, CodeGenerationTest, testIncludeOfUnknownParentClass);

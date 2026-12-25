@@ -31,6 +31,7 @@ public:
 	void testDefaultedDestructor();
 	void testFinalClass();
 	void testExplicitConstructor();
+	void testBaseClassConstructor();
 	void testStdHeader();
 	void testCreateInclude();
 	void testIncludeOfUnknownParentClass();
