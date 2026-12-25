@@ -30,6 +30,8 @@ public:
 	void testStart();
 	void testListenerThreadPool();
 	void testListenerReleasesResetConnection();
+	void testAuthenticationEndsEarly();
+	void testAuthenticationWrongSignature();
 	void testTruncatedAuthenticationResponse();
 	void testTruncatedAuthenticationRequest();
 

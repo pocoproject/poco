@@ -92,7 +92,8 @@ public:
 		///
 		/// May be called from another thread than the one that makes requests.
 		///
-		/// Throws what a request throws if the server refuses the credentials.
+		/// Throws what a request throws if the server refuses the credentials,
+		/// or ends the authentication before the ClientAuthenticator is complete.
 	
 	// Poco::RemotingNG::Transport
 	[[nodiscard]] const std::string& endPoint() const override;
@@ -116,7 +117,8 @@ private:
 		/// authentication token. The caller has locked _authMutex.
 		///
 		/// Throws an AuthenticationFailedException if the server refuses the
-		/// credentials.
+		/// credentials, or ends the authentication before the
+		/// ClientAuthenticator is complete.
 
 	static constexpr long DEFAULT_TIMEOUT = 30; // Seconds
 	

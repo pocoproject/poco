@@ -1715,6 +1715,7 @@ void RemotingTest::testSCRAMConversationOtherConnection()
 	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD, "s3cr3t");
 	std::string mechanism = clientAuth.startAuthentication(creds);
 	assert (mechanism == Poco::RemotingNG::TCP::SCRAMClientAuthenticator::SCRAM_SHA1);
+	assertFalse (clientAuth.isComplete());
 
 	Poco::RemotingNG::AuthenticateResult result;
 	{
@@ -1727,6 +1728,7 @@ void RemotingTest::testSCRAMConversationOtherConnection()
 
 	Poco::RemotingNG::Credentials clientCreds;
 	assert (clientAuth.continueAuthentication(result.credentials(), clientCreds));
+	assertFalse (clientAuth.isComplete());
 
 	// A wrong proof sent on another connection does not end the conversation.
 	Poco::RemotingNG::Credentials wrongCreds(clientCreds);
@@ -1744,6 +1746,11 @@ void RemotingTest::testSCRAMConversationOtherConnection()
 		result = pAuth->authenticate(clientCreds, conversationID);
 	}
 	assert (result.cont());
+	clientCreds.clearAttributes();
+	assertTrue (clientAuth.continueAuthentication(result.credentials(), clientCreds));
+	assertTrue (clientAuth.isComplete());
+	mechanism = clientAuth.startAuthentication(creds);
+	assertFalse (clientAuth.isComplete());
 
 	// A conversation can only be completed on the connection that started it.
 	{
