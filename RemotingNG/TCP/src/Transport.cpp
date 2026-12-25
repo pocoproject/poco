@@ -527,6 +527,7 @@ Poco::UInt64 Transport::exchangeCredentials(Connection::Ptr pConnection, Poco::U
 
 			if (response.result.done())
 			{
+				if (!_pClientAuthenticator->isComplete()) throw AuthenticationFailedException("The server ended the authentication before it was verified");
 				authToken = response.token;
 				if (_logger.debug())
 				{

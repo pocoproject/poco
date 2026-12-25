@@ -562,6 +562,60 @@ void ConnectionTest::testListenerReleasesResetConnection()
 }
 
 
+void ConnectionTest::testAuthenticationEndsEarly()
+{
+	const auto done = [](Connection& connection, const Frame& frame)
+	{
+		connection.sendFrame(authenticationResponse(frame.channel(), AuthenticateResult::AUTH_DONE));
+	};
+	AuthenticatingClient scramClient(new SCRAMClientAuthenticator, done);
+	assertFalse (scramClient.authenticate());
+	// PLAIN has a single step, and the client has nothing to verify.
+	AuthenticatingClient plainClient(new PlainClientAuthenticator, done);
+	assertTrue (plainClient.authenticate());
+
+	AuthenticatingClient challengedClient(new SCRAMClientAuthenticator, [&done](Connection& connection, const Frame& frame)
+	{
+		if (frame.type() == Frame::FRAME_TYPE_AUTH)
+		{
+			connection.sendFrame(challenge(frame.channel()));
+		}
+		else
+		{
+			done(connection, frame);
+		}
+	});
+	assertFalse (challengedClient.authenticate());
+}
+
+
+void ConnectionTest::testAuthenticationWrongSignature()
+{
+	// Whether the second response comes in before the client has looked at
+	// the first one is a matter of timing.
+	constexpr int ROUNDS = 5;
+
+	const auto wrongSignature = [](Connection& connection, const Frame& frame)
+	{
+		if (frame.type() == Frame::FRAME_TYPE_AUTH)
+		{
+			connection.sendFrame(challenge(frame.channel()));
+		}
+		else
+		{
+			connection.sendFrame(authenticationResponse(frame.channel(), AuthenticateResult::AUTH_CONTINUE, {{Credentials::ATTR_SIGNATURE, "wrong"}}));
+			connection.sendFrame(authenticationResponse(frame.channel(), AuthenticateResult::AUTH_DONE));
+		}
+	};
+	for (int i = 0; i < ROUNDS; ++i)
+	{
+		// A connection of its own, so that no response is left over from the previous round.
+		AuthenticatingClient client(new SCRAMClientAuthenticator, wrongSignature);
+		loop_1_assert (i, !client.authenticate());
+	}
+}
+
+
 void ConnectionTest::testTruncatedAuthenticationResponse()
 {
 	std::atomic<Poco::UInt16> size{0};
@@ -662,6 +716,8 @@ CppUnit::Test* ConnectionTest::suite()
 	CppUnit_addTest(pSuite, ConnectionTest, testStart);
 	CppUnit_addTest(pSuite, ConnectionTest, testListenerThreadPool);
 	CppUnit_addTest(pSuite, ConnectionTest, testListenerReleasesResetConnection);
+	CppUnit_addTest(pSuite, ConnectionTest, testAuthenticationEndsEarly);
+	CppUnit_addTest(pSuite, ConnectionTest, testAuthenticationWrongSignature);
 	CppUnit_addTest(pSuite, ConnectionTest, testTruncatedAuthenticationResponse);
 	CppUnit_addTest(pSuite, ConnectionTest, testTruncatedAuthenticationRequest);
 
