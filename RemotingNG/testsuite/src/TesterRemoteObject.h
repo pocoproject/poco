@@ -68,6 +68,12 @@ public:
 
 	void testEnum23(Struct1::Enum2 e1, Struct1::Enum2& e2) override;
 
+	ScopedEnum testEnum31(ScopedEnum e1) override;
+
+	void testEnum32(ScopedEnum& e1) override;
+
+	void testEnum33(ScopedEnum e1, ScopedEnum& e2) override;
+
 	int testInt1(int i) override;
 
 	void testInt2(int& i) override;
@@ -253,6 +259,24 @@ inline void TesterRemoteObject::testEnum22(Struct1::Enum2& e1)
 inline void TesterRemoteObject::testEnum23(Struct1::Enum2 e1, Struct1::Enum2& e2)
 {
 	_pServiceObject->testEnum23(e1, e2);
+}
+
+
+inline ScopedEnum TesterRemoteObject::testEnum31(ScopedEnum e1)
+{
+	return _pServiceObject->testEnum31(e1);
+}
+
+
+inline void TesterRemoteObject::testEnum32(ScopedEnum& e1)
+{
+	_pServiceObject->testEnum32(e1);
+}
+
+
+inline void TesterRemoteObject::testEnum33(ScopedEnum e1, ScopedEnum& e2)
+{
+	_pServiceObject->testEnum33(e1, e2);
 }
 
 

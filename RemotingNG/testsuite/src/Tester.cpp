@@ -69,6 +69,24 @@ void Tester::testEnum23(Struct1::Enum2 e1, Struct1::Enum2& e2)
 }
 
 
+ScopedEnum Tester::testEnum31(ScopedEnum e1)
+{
+	return e1;
+}
+
+
+void Tester::testEnum32(ScopedEnum& e1)
+{
+	e1 = ScopedEnum::VALUE_B;
+}
+
+
+void Tester::testEnum33(ScopedEnum e1, ScopedEnum& e2)
+{
+	e2 = e1;
+}
+
+
 Struct1 Tester::testStruct11(const Struct1& s1)
 {
 	return s1;
