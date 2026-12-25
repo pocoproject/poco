@@ -663,9 +663,10 @@ Foundation_API void floatToFixedStr(char* buffer,
 	int bufferSize,
 	float value,
 	int precision);
-	/// Converts a float value to string. Converted string must be shorter than bufferSize.
-	/// Computes a decimal representation with a fixed number of digits after the
-	/// decimal point.
+	/// Converts a float value to string with precision digits after the decimal point. The value is
+	/// rounded half away from zero as it is written in decimal notation; a negative precision is
+	/// taken as 0.
+	/// The string is empty if it would have bufferSize or more characters.
 
 
 Foundation_API std::string& floatToStr(std::string& str,
@@ -678,6 +679,10 @@ Foundation_API std::string& floatToStr(std::string& str,
 	/// This function calls floatToStr(char*, int, float, int, int) and formats the result according to
 	/// precision (total number of digits after the decimal point, -1 means ignore precision argument)
 	/// and width (total length of formatted string).
+	/// The value is rounded half away from zero: with precision 0 to an integer, in scientific notation to
+	/// precision digits after the decimal point of the mantissa.
+	/// The string is empty if the number would have POCO_MAX_FLT_STRING_LEN or more characters, not counting
+	/// separators and padding.
 
 
 Foundation_API std::string& floatToFixedStr(std::string& str,
@@ -689,6 +694,8 @@ Foundation_API std::string& floatToFixedStr(std::string& str,
 	/// Converts a float value, assigns it to the supplied string and returns the reference.
 	/// This function calls floatToFixedStr(char*, int, float, int) and formats the result according to
 	/// precision (total number of digits after the decimal point) and width (total length of formatted string).
+	/// The string is empty if the number would have POCO_MAX_FLT_STRING_LEN or more characters, not counting
+	/// separators and padding.
 
 
 Foundation_API void doubleToStr(char* buffer,
@@ -706,9 +713,10 @@ Foundation_API void doubleToFixedStr(char* buffer,
 	int bufferSize,
 	double value,
 	int precision);
-	/// Converts a double value to string. Converted string must be shorter than bufferSize.
-	/// Computes a decimal representation with a fixed number of digits after the
-	/// decimal point.
+	/// Converts a double value to string with precision digits after the decimal point. The value is
+	/// rounded half away from zero as it is written in decimal notation; a negative precision is
+	/// taken as 0.
+	/// The string is empty if it would have bufferSize or more characters.
 
 
 Foundation_API std::string& doubleToStr(std::string& str,
@@ -721,6 +729,10 @@ Foundation_API std::string& doubleToStr(std::string& str,
 	/// This function calls doubleToStr(char*, int, double, int, int) and formats the result according to
 	/// precision (total number of digits after the decimal point, -1 means ignore precision argument)
 	/// and width (total length of formatted string).
+	/// The value is rounded half away from zero: with precision 0 to an integer, in scientific notation to
+	/// precision digits after the decimal point of the mantissa.
+	/// The string is empty if the number would have POCO_MAX_FLT_STRING_LEN or more characters, not counting
+	/// separators and padding.
 
 
 Foundation_API std::string& doubleToFixedStr(std::string& str,
@@ -732,6 +744,8 @@ Foundation_API std::string& doubleToFixedStr(std::string& str,
 	/// Converts a double value, assigns it to the supplied string and returns the reference.
 	/// This function calls doubleToFixedStr(char*, int, double, int) and formats the result according to
 	/// precision (total number of digits after the decimal point) and width (total length of formatted string).
+	/// The string is empty if the number would have POCO_MAX_FLT_STRING_LEN or more characters, not counting
+	/// separators and padding.
 
 
 #ifdef POCO_HAVE_LONG_DOUBLE_CHARCONV

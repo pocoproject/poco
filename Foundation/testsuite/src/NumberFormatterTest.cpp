@@ -12,7 +12,9 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/NumberFormatter.h"
+#include <limits>
 #include <sstream>
+#include <string>
 
 
 using Poco::NumberFormatter;
@@ -349,6 +351,73 @@ void NumberFormatterTest::testFormatFloat()
 }
 
 
+void NumberFormatterTest::testFormatFloatRounding()
+{
+	// The binary value of each tie is slightly closer to zero, for example 1.00499999999999989 for 1.005.
+	assertEqual ("1.01", NumberFormatter::format(1.005, 2));
+	assertEqual ("2.68", NumberFormatter::format(2.675, 2));
+	assertEqual ("0.29", NumberFormatter::format(0.285, 2));
+	assertEqual ("-1.01", NumberFormatter::format(-1.005, 2));
+	assertEqual ("1.01", NumberFormatter::format(1.005f, 2));
+	assertEqual ("2.68", NumberFormatter::format(2.675f, 2));
+	assertEqual ("-1.01", NumberFormatter::format(-1.005f, 2));
+	assertEqual ("1.00", NumberFormatter::format(1.00499, 2));
+
+	assertEqual ("10.00", NumberFormatter::format(9.995, 2));
+	assertEqual ("-10.00", NumberFormatter::format(-9.995, 2));
+	assertEqual ("1.00", NumberFormatter::format(0.995, 2));
+	assertEqual ("1.00", NumberFormatter::format(0.995f, 2));
+	assertEqual ("1.10", NumberFormatter::format(1.095, 2));
+
+	assertEqual ("1", NumberFormatter::format(0.5, 0));
+	assertEqual ("3", NumberFormatter::format(2.5, 0));
+	assertEqual ("-3", NumberFormatter::format(-2.5f, 0));
+	assertEqual ("10", NumberFormatter::format(9.5, 0));
+	assertEqual ("0", NumberFormatter::format(0.49999999999999994, 0));
+
+	assertEqual ("0.1000000000", NumberFormatter::format(0.1f, 10));
+	assertEqual ("0.10000000000000000000", NumberFormatter::format(0.1, 20));
+
+	assertEqual ("    1.01", NumberFormatter::format(1.005, 8, 2));
+	assertEqual ("  -10.00", NumberFormatter::format(-9.995f, 8, 2));
+	assertEqual ("    3", NumberFormatter::format(2.7, 5, 0));
+	assertEqual ("   -3", NumberFormatter::format(-2.5f, 5, 0));
+	assertEqual ("    2", NumberFormatter::format(2.4, 5, 0));
+
+	std::string s;
+	NumberFormatter::append(s, 1.005, 2);
+	NumberFormatter::append(s, 2.675f, 2);
+	NumberFormatter::append(s, 0.285, 6, 2);
+	NumberFormatter::append(s, 9.995f, 6, 2);
+	NumberFormatter::append(s, 9.5, 3, 0);
+	assertEqual ("1.012.68  0.29 10.00 10", s);
+}
+
+
+void NumberFormatterTest::testFormatFloatLength()
+{
+	constexpr int MAX_LENGTH = NumberFormatter::NF_MAX_FLT_STRING_LEN - 1;
+	const std::string longest = "1.5" + std::string(MAX_LENGTH - 3, '0');
+	assertEqual (longest, NumberFormatter::format(1.5, MAX_LENGTH - 2));
+	assertEqual (longest, NumberFormatter::format(1.5f, MAX_LENGTH - 2));
+	assertEqual ("-" + longest.substr(0, MAX_LENGTH - 1), NumberFormatter::format(-1.5, MAX_LENGTH - 3));
+	assertEqual ("2." + std::string(MAX_LENGTH - 2, '0'), NumberFormatter::format(2.0, MAX_LENGTH - 2));
+
+	for (const int precision: {MAX_LENGTH - 1, MAX_LENGTH, MAX_LENGTH + 1, MAX_LENGTH + 2, std::numeric_limits<int>::max()})
+	{
+		assertEqual ("", NumberFormatter::format(1.5, precision));
+		assertEqual ("", NumberFormatter::format(2.0f, precision));
+		assertEqual ("", NumberFormatter::format(1.5, 5, precision));
+		std::string s;
+		NumberFormatter::append(s, 1.5, precision);
+		NumberFormatter::append(s, 1.5f, 5, precision);
+		assertEqual ("", s);
+	}
+	assertEqual ("", NumberFormatter::format(-1.5, MAX_LENGTH - 2));
+	assertEqual ("", NumberFormatter::format(9.96, MAX_LENGTH - 1));
+}
+
+
 void NumberFormatterTest::testAppend()
 {
 	std::string s;
@@ -417,6 +486,8 @@ CppUnit::Test* NumberFormatterTest::suite()
 	CppUnit_addTest(pSuite, NumberFormatterTest, testFormatBool);
 	CppUnit_addTest(pSuite, NumberFormatterTest, testFormatHex);
 	CppUnit_addTest(pSuite, NumberFormatterTest, testFormatFloat);
+	CppUnit_addTest(pSuite, NumberFormatterTest, testFormatFloatRounding);
+	CppUnit_addTest(pSuite, NumberFormatterTest, testFormatFloatLength);
 	CppUnit_addTest(pSuite, NumberFormatterTest, testAppend);
 
 	return pSuite;

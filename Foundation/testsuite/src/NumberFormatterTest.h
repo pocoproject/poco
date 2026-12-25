@@ -29,6 +29,8 @@ public:
 	void testFormatBool();
 	void testFormatHex();
 	void testFormatFloat();
+	void testFormatFloatRounding();
+	void testFormatFloatLength();
 	void testAppend();
 
 	void setUp() override;
