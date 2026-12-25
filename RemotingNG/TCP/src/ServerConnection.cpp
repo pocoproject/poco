@@ -125,7 +125,7 @@ public:
 						reader >> conversationID;
 					}
 
-					Poco::UInt8 size;
+					Poco::UInt8 size = 0;
 					reader >> size;
 					Credentials creds;
 					if (!mechanism.empty())
@@ -139,6 +139,7 @@ public:
 						reader >> key >> value;
 						creds.setAttribute(key, value);
 					}
+					if (!reader.good()) throw ProtocolException(Poco::format("Truncated authentication frame received from %s"s, pConnection->remoteAddress().toString()));
 
 					Poco::RemotingNG::ScopedContext scopedContext;
 					Context::Ptr pContext = scopedContext.context();

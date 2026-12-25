@@ -11,13 +11,25 @@
 #include "ConnectionTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "Poco/RemotingNG/TCP/ClientAuthenticator.h"
 #include "Poco/RemotingNG/TCP/Connection.h"
 #include "Poco/RemotingNG/TCP/ConnectionManager.h"
+#include "Poco/RemotingNG/TCP/Frame.h"
+#include "Poco/RemotingNG/TCP/FrameHandler.h"
 #include "Poco/RemotingNG/TCP/Listener.h"
+#include "Poco/RemotingNG/TCP/PlainClientAuthenticator.h"
+#include "Poco/RemotingNG/TCP/SCRAMClientAuthenticator.h"
+#include "Poco/RemotingNG/TCP/Transport.h"
+#include "Poco/RemotingNG/Authenticator.h"
+#include "Poco/RemotingNG/Credentials.h"
+#include "Poco/RemotingNG/RemotingException.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/TCPServerParams.h"
+#include "Poco/AutoPtr.h"
+#include "Poco/BinaryWriter.h"
+#include "Poco/MemoryStream.h"
 #include "Poco/ThreadPool.h"
 #include "Poco/Stopwatch.h"
 #include "Poco/Timespan.h"
@@ -27,12 +39,25 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <string>
 #include <thread>
+#include <utility>
+#include <vector>
 
 
+using Poco::RemotingNG::AuthenticateResult;
+using Poco::RemotingNG::AuthenticationFailedException;
+using Poco::RemotingNG::Authenticator;
+using Poco::RemotingNG::Credentials;
+using Poco::RemotingNG::TCP::ClientAuthenticator;
 using Poco::RemotingNG::TCP::Connection;
 using Poco::RemotingNG::TCP::ConnectionManager;
+using Poco::RemotingNG::TCP::Frame;
+using Poco::RemotingNG::TCP::FrameHandler;
 using Poco::RemotingNG::TCP::Listener;
+using Poco::RemotingNG::TCP::PlainClientAuthenticator;
+using Poco::RemotingNG::TCP::SCRAMClientAuthenticator;
+using Poco::RemotingNG::TCP::Transport;
 using Poco::Net::ServerSocket;
 using Poco::Net::SocketAddress;
 using Poco::Net::StreamSocket;
@@ -121,12 +146,13 @@ namespace
 		/// its threads joined when it goes out of scope.
 	{
 	public:
-		Endpoint():
+		explicit Endpoint(Authenticator::Ptr pAuthenticator = nullptr):
 			_pool("endpoint", 1, 8),
 			_manager(_pool),
 			_socket(SocketAddress("127.0.0.1", 0)),
 			_pListener(new Listener(_socket.address().toString(), _socket, new Poco::Net::TCPServerParams, _manager))
 		{
+			_pListener->setAuthenticator(pAuthenticator);
 			_pListener->start();
 		}
 
@@ -181,6 +207,149 @@ namespace
 		Poco::ThreadPool _pool;
 		ConnectionManager _manager;
 	};
+
+
+	class AuthenticationHandler: public FrameHandler
+		/// Passes the authentication frames of a connection to a function
+		/// and leaves all other frames to the other handlers.
+	{
+	public:
+		using Function = std::function<void(Connection&, const Frame&)>;
+
+		explicit AuthenticationHandler(Function function):
+			_function(std::move(function))
+		{
+		}
+
+		bool handleFrame(Connection::Ptr pConnection, Frame::Ptr pFrame) override
+		{
+			if (pFrame->type() != Frame::FRAME_TYPE_AUTH && pFrame->type() != Frame::FRAME_TYPE_AUTC && pFrame->type() != Frame::FRAME_TYPE_AUTR) return false;
+
+			_function(*pConnection, *pFrame);
+			pConnection->returnFrame(pFrame);
+			return true;
+		}
+
+	private:
+		Function _function;
+	};
+
+
+	class CountingAuthenticator: public Authenticator
+		/// Accepts all credentials and counts its calls.
+	{
+	public:
+		AuthenticateResult authenticate(const Credentials&, Poco::UInt32) override
+		{
+			++_calls;
+			return AuthenticateResult(AuthenticateResult::AUTH_DONE);
+		}
+
+		[[nodiscard]] int calls() const
+		{
+			return _calls;
+		}
+
+	private:
+		std::atomic<int> _calls{0};
+	};
+
+
+	class AuthenticatingClient
+		/// A Transport that authenticates its connection to a server, which
+		/// passes the authentication frames to the given function.
+	{
+	public:
+		AuthenticatingClient(ClientAuthenticator::Ptr pAuthenticator, const AuthenticationHandler::Function& server):
+			_peer([server](StreamSocket& socket)
+			{
+				Poco::ThreadPool pool("peer", 1, 2);
+				Connection::Ptr pConnection = new Connection(socket, Connection::MODE_SERVER);
+				pConnection->pushFrameHandler(new AuthenticationHandler(server));
+				pConnection->start(pool);
+				pool.joinAll();
+			}),
+			_pTransport(new Transport(_client.manager()))
+		{
+			Credentials credentials;
+			credentials.setAttribute(Credentials::ATTR_USERNAME, "user");
+			credentials.setAttribute(Credentials::ATTR_PASSWORD, "password");
+			_pTransport->setCredentials(credentials);
+			_pTransport->setTimeout(Timespan(10, 0));
+			_pTransport->setAuthenticator(pAuthenticator);
+		}
+
+		[[nodiscard]] bool authenticate()
+			/// Returns true if the authentication has succeeded, and false
+			/// if it has ended with an AuthenticationFailedException.
+		{
+			try
+			{
+				_pTransport->authenticateConnection(_client.manager().getConnection(_peer.uri()));
+				return true;
+			}
+			catch (AuthenticationFailedException&)
+			{
+				return false;
+			}
+		}
+
+	private:
+		// The Client is destroyed before the Peer: closing the connection ends the server.
+		Peer _peer;
+		Client _client;
+		Poco::AutoPtr<Transport> _pTransport;
+	};
+
+
+	constexpr Poco::UInt32 CONVERSATION_ID = 7;
+
+
+	using Attributes = std::vector<std::pair<std::string, std::string>>;
+
+
+	void writeAttributes(Poco::BinaryWriter& writer, const Attributes& attributes)
+	{
+		writer << static_cast<Poco::UInt8>(attributes.size());
+		for (const auto& [key, value]: attributes)
+		{
+			writer << key << value;
+		}
+	}
+
+
+	[[nodiscard]] Frame::Ptr authenticationFrame(Poco::UInt32 type, Poco::UInt32 channel, const std::function<void(Poco::BinaryWriter&)>& writePayload)
+	{
+		Frame::Ptr pFrame = new Frame(type, channel, Frame::FRAME_FLAG_EOM, Frame::FRAME_MAX_SIZE);
+		Poco::MemoryOutputStream ostr(pFrame->payloadBegin(), pFrame->maxPayloadSize());
+		Poco::BinaryWriter writer(ostr, Poco::BinaryWriter::NETWORK_BYTE_ORDER);
+		writePayload(writer);
+		pFrame->setPayloadSize(static_cast<Poco::UInt16>(ostr.charsWritten()));
+		return pFrame;
+	}
+
+
+	[[nodiscard]] Frame::Ptr authenticationResponse(Poco::UInt32 channel, AuthenticateResult::State state, const Attributes& attributes = {})
+	{
+		constexpr Poco::UInt64 TOKEN = 42;
+
+		return authenticationFrame(Frame::FRAME_TYPE_AUTR, channel, [&](Poco::BinaryWriter& writer)
+		{
+			writer << static_cast<Poco::UInt8>(state) << CONVERSATION_ID;
+			writeAttributes(writer, attributes);
+			if (state == AuthenticateResult::AUTH_DONE) writer << TOKEN;
+		});
+	}
+
+
+	[[nodiscard]] Frame::Ptr challenge(Poco::UInt32 channel)
+		/// Returns the first response of a server to a SCRAMClientAuthenticator.
+	{
+		return authenticationResponse(channel, AuthenticateResult::AUTH_CONTINUE, {
+			{Credentials::ATTR_NONCE, "nonce"},
+			{Credentials::ATTR_SALT, "salt"},
+			{Credentials::ATTR_ITERATIONS, "4096"}});
+	}
 }
 
 
@@ -393,6 +562,86 @@ void ConnectionTest::testListenerReleasesResetConnection()
 }
 
 
+void ConnectionTest::testTruncatedAuthenticationResponse()
+{
+	std::atomic<Poco::UInt16> size{0};
+	const auto sendTruncated = [&size](Connection& connection, Frame::Ptr pFrame)
+	{
+		pFrame->setPayloadSize(size);
+		connection.sendFrame(pFrame);
+	};
+
+	AuthenticatingClient plainClient(new PlainClientAuthenticator, [&sendTruncated](Connection& connection, const Frame& frame)
+	{
+		sendTruncated(connection, authenticationResponse(frame.channel(), AuthenticateResult::AUTH_DONE));
+	});
+	const Poco::UInt16 doneSize = authenticationResponse(0, AuthenticateResult::AUTH_DONE)->getPayloadSize();
+	for (size = 0; size < doneSize; ++size)
+	{
+		loop_1_assert (size, !plainClient.authenticate());
+	}
+	assertTrue (plainClient.authenticate());
+
+	AuthenticatingClient scramClient(new SCRAMClientAuthenticator, [&sendTruncated](Connection& connection, const Frame& frame)
+	{
+		sendTruncated(connection, challenge(frame.channel()));
+	});
+	const Poco::UInt16 challengeSize = challenge(0)->getPayloadSize();
+	for (size = 0; size < challengeSize; ++size)
+	{
+		loop_1_assert (size, !scramClient.authenticate());
+	}
+}
+
+
+void ConnectionTest::testTruncatedAuthenticationRequest()
+{
+	constexpr long ANSWER_TIMEOUT = 10000; // milliseconds
+
+	Poco::AutoPtr<CountingAuthenticator> pAuthenticator = new CountingAuthenticator;
+	Endpoint endpoint(pAuthenticator);
+	std::atomic<int> state{0};
+	Poco::Event answered;
+	Client client;
+	Connection::Ptr pConnection = client.manager().getConnection(endpoint.uri());
+	pConnection->pushFrameHandler(new AuthenticationHandler([&state, &answered](Connection&, const Frame& frame)
+	{
+		state = static_cast<Poco::UInt8>(*frame.payloadBegin());
+		answered.set();
+	}));
+
+	const Attributes attributes{{Credentials::ATTR_USERNAME, "user"}, {Credentials::ATTR_PASSWORD, "password"}};
+	const Poco::UInt32 channel = pConnection->allocChannel();
+	const std::vector<Frame::Ptr> frames{
+		authenticationFrame(Frame::FRAME_TYPE_AUTH, channel, [&attributes](Poco::BinaryWriter& writer)
+		{
+			writer << PlainClientAuthenticator::PLAIN;
+			writeAttributes(writer, attributes);
+		}),
+		authenticationFrame(Frame::FRAME_TYPE_AUTC, channel, [&attributes](Poco::BinaryWriter& writer)
+		{
+			writer << CONVERSATION_ID;
+			writeAttributes(writer, attributes);
+		})};
+
+	int calls = 0;
+	for (Frame::Ptr pFrame: frames)
+	{
+		const Poco::UInt16 completeSize = pFrame->getPayloadSize();
+		for (Poco::UInt16 size = 0; size <= completeSize; ++size)
+		{
+			const bool complete = size == completeSize;
+			if (complete) ++calls;
+			pFrame->setPayloadSize(size);
+			pConnection->sendFrame(pFrame);
+			loop_1_assert (size, answered.tryWait(ANSWER_TIMEOUT));
+			loop_1_assert (size, state == (complete ? AuthenticateResult::AUTH_DONE : AuthenticateResult::AUTH_FAILED));
+			loop_1_assert (size, pAuthenticator->calls() == calls);
+		}
+	}
+}
+
+
 void ConnectionTest::setUp()
 {
 }
@@ -413,6 +662,8 @@ CppUnit::Test* ConnectionTest::suite()
 	CppUnit_addTest(pSuite, ConnectionTest, testStart);
 	CppUnit_addTest(pSuite, ConnectionTest, testListenerThreadPool);
 	CppUnit_addTest(pSuite, ConnectionTest, testListenerReleasesResetConnection);
+	CppUnit_addTest(pSuite, ConnectionTest, testTruncatedAuthenticationResponse);
+	CppUnit_addTest(pSuite, ConnectionTest, testTruncatedAuthenticationRequest);
 
 	return pSuite;
 }
