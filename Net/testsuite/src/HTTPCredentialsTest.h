@@ -30,6 +30,8 @@ public:
 	void testBasicCredentialsNoPadding();
 	void testAuthenticationParams();
 	void testAuthenticationParamsMultipleHeaders();
+	void testAuthenticationParamsQuoting();
+	void testDigestCredentialsQuotedChallenge();
 	void testDigestCredentials();
 	void testDigestCredentialsQoP();
 	void testDigestCredentialsQoPSHA256();

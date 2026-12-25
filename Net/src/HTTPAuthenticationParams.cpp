@@ -17,9 +17,12 @@
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/NetException.h"
+#include "HeaderField.h"
 #include "Poco/String.h"
 #include "Poco/Ascii.h"
 #include "Poco/Exception.h"
+#include <algorithm>
+#include <string_view>
 
 
 using Poco::icompare;
@@ -43,20 +46,25 @@ namespace
 	}
 
 
+	bool isToken(const std::string& value)
+	{
+		static constexpr std::string_view TOKEN_PUNCT("!#$%&'*+-.^_`|~");
+		return !value.empty() && std::all_of(value.begin(), value.end(),
+			[](char c) { return Ascii::isAlphaNumeric(c) || TOKEN_PUNCT.find(c) != std::string_view::npos; });
+	}
+
+
 	void formatParameter(std::string& result, const std::string& name, const std::string& value)
 	{
+		// A value that is not a token goes into a quoted-string, in which a quote
+		// and a backslash are written as quoted-pairs (RFC 9110, section 5.6.4),
+		// so that parse() gives the value back.
 		result += name;
 		result += '=';
-		if (mustBeQuoted(name))
-		{
-			result += '"';
-			result += value;
-			result += '"';
-		}
+		if (mustBeQuoted(name) || !isToken(value))
+			Poco::Net::HeaderField::appendQuotedString(value, result);
 		else
-		{
 			result += value;
-		}
 	}
 }
 
