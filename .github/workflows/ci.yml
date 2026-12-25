@@ -8,6 +8,9 @@ name: Compile and Testrun
 on:
   pull_request:
   push:
+    # A pull request has its own run; without this filter its branch runs all jobs twice.
+    branches:
+      - 'poco-*'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -528,18 +531,22 @@ jobs:
             PWD=`pwd`
             ctest --output-on-failure -E "(DataMySQL)|(DataODBC)|(PostgreSQL)|(MongoDB)|(Redis)"
 
+  # Homebrew builds no new binary packages for Intel macOS since September 2026
+  # (https://docs.brew.sh/Support-Tiers#future-macos-support) and compiles from source.
+  # The jobs on macos-15-intel therefore install nothing and use what the runner image
+  # has: OpenSSL 3, unixODBC and libpq. The arm64 jobs build Data/MySQL.
   macos-clang-cmake-openssl3-visibility-hidden-intel:
     runs-on: macos-15-intel
     # macos-15-intel runs on Intel CPU
     steps:
       - uses: actions/checkout@v4
-      - run: brew install openssl@3 mysql-client unixodbc libpq
+      - run: brew list --versions openssl@3 unixodbc libpq
       - run: >-
           cmake -S. -Bcmake-build -DCMAKE_CXX_VISIBILITY_PRESET=hidden -DENABLE_TESTS=ON
           -DENABLE_PDF=ON -DENABLE_ENCODINGS_COMPILER=ON
           -DENABLE_SEVENZIP=ON -DENABLE_CPPPARSER=ON
-          -DENABLE_DATA_ODBC=ON -DENABLE_DATA_POSTGRESQL=ON -DENABLE_DATA_MYSQL=ON
-          -DOPENSSL_ROOT_DIR=/usr/local/opt/openssl@3 -DMYSQL_ROOT_DIR=/usr/local/opt/mysql-client/
+          -DENABLE_DATA_ODBC=ON -DENABLE_DATA_POSTGRESQL=ON -DENABLE_DATA_MYSQL=OFF
+          -DOPENSSL_ROOT_DIR=/usr/local/opt/openssl@3
           -DPostgreSQL_ROOT=/usr/local/opt/libpq
       - run: cmake --build cmake-build --target all --parallel 4
       - uses: ./.github/actions/retry-action
@@ -559,7 +566,7 @@ jobs:
       TSAN_OPTIONS: "suppressions=${{ github.workspace }}/tsan.suppress,second_deadlock_stack=1"
     steps:
       - uses: actions/checkout@v4
-      - run: brew install openssl@3
+      - run: brew list --versions openssl@3
       - run: >-
           cmake -S. -Bcmake-build -DCMAKE_CXX_VISIBILITY_PRESET=hidden
           -DPOCO_SANITIZEFLAGS="-fsanitize=thread" -DENABLE_TESTS=ON
@@ -570,6 +577,7 @@ jobs:
           -DENABLE_PAGECOMPILER=ON -DENABLE_POCODOC=ON -DENABLE_PAGECOMPILER_FILE2PAGE=ON
           -DENABLE_REDIS=OFF -DENABLE_MONGODB=OFF
           -DENABLE_DATA=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_MYSQL=OFF
+          -DOPENSSL_ROOT_DIR=/usr/local/opt/openssl@3
       - run: cmake --build cmake-build --target all --parallel 4
       - uses: ./.github/actions/retry-action
         with:
@@ -587,7 +595,7 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
-      - run: brew install openssl@3
+      - run: brew list --versions openssl@3
       - run: >-
           cmake -S. -Bcmake-build -DCMAKE_CXX_VISIBILITY_PRESET=hidden
           -DPOCO_SANITIZEFLAGS="-fsanitize=address" -DENABLE_TESTS=ON
@@ -598,6 +606,7 @@ jobs:
           -DENABLE_PAGECOMPILER=ON -DENABLE_POCODOC=ON -DENABLE_PAGECOMPILER_FILE2PAGE=ON
           -DENABLE_REDIS=OFF -DENABLE_MONGODB=OFF
           -DENABLE_DATA=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_MYSQL=OFF
+          -DOPENSSL_ROOT_DIR=/usr/local/opt/openssl@3
       - run: cmake --build cmake-build --target all --parallel 4
       - uses: ./.github/actions/retry-action
         with:
@@ -614,7 +623,7 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
-      - run: brew install openssl@3
+      - run: brew list --versions openssl@3
       # Foundation tests do not link with vptr sanitizer. Disable it.
       - run: >-
           cmake -S. -Bcmake-build -DCMAKE_CXX_VISIBILITY_PRESET=hidden
@@ -626,6 +635,7 @@ jobs:
           -DENABLE_PAGECOMPILER=ON -DENABLE_POCODOC=ON -DENABLE_PAGECOMPILER_FILE2PAGE=ON
           -DENABLE_REDIS=OFF -DENABLE_MONGODB=OFF
           -DENABLE_DATA=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_MYSQL=OFF
+          -DOPENSSL_ROOT_DIR=/usr/local/opt/openssl@3
       - run: cmake --build cmake-build --target all --parallel 4
       - uses: ./.github/actions/retry-action
         with:
@@ -721,7 +731,7 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
-      - run: brew install openssl@3
+      - run: brew list --versions openssl@3
       - run: >-
           cmake -S. -Bcmake-build -DPOCO_SANITIZEFLAGS="-fsanitize=address" -DENABLE_TESTS=ON
           -DENABLE_ACTIVERECORD=ON -DENABLE_ACTIVERECORD_COMPILER=ON -DENABLE_APACHECONNECTOR=OFF
@@ -731,6 +741,7 @@ jobs:
           -DENABLE_PAGECOMPILER=ON -DENABLE_POCODOC=ON -DENABLE_PAGECOMPILER_FILE2PAGE=ON
           -DENABLE_REDIS=OFF -DENABLE_MONGODB=OFF
           -DENABLE_DATA=OFF -DENABLE_DATA_ODBC=OFF -DENABLE_DATA_POSTGRESQL=OFF -DENABLE_DATA_MYSQL=OFF
+          -DOPENSSL_ROOT_DIR=/usr/local/opt/openssl@3
       - run: cmake --build cmake-build --target all --parallel 4
       - uses: ./.github/actions/retry-action
         with:
@@ -789,9 +800,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ilammy/msvc-dev-cmd@v1
+      # The clang-cl of Visual Studio, which matches its standard library; the separate
+      # LLVM installation of the image can be older than the library requires.
       - run: >-
           cmake -S. -Bcmake-build -G Ninja
-          -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl
+          -DCMAKE_C_COMPILER="$env:VCINSTALLDIR/Tools/Llvm/x64/bin/clang-cl.exe"
+          -DCMAKE_CXX_COMPILER="$env:VCINSTALLDIR/Tools/Llvm/x64/bin/clang-cl.exe"
           -DCMAKE_BUILD_TYPE=Release
           -DENABLE_NETSSL_WIN=ON -DENABLE_NETSSL=OFF
           -DENABLE_CRYPTO=OFF -DENABLE_JWT=OFF -DENABLE_DATA=ON -DENABLE_DATA_ODBC=ON
@@ -981,7 +995,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt -y update && sudo apt -y install libssl-dev
       - run: |
-          curl -fsSL https://packages.redis.io/gpg | sudo gpg --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg
+          curl -fsSL https://packages.redis.io/keys/deb | sudo gpg --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg
           echo "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/redis.list
           sudo apt-get -y update
           sudo apt-get -y install redis
