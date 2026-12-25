@@ -40,6 +40,12 @@ class AuthResponseFrameHandler: public FrameHandler
 public:
 	using Ptr = Poco::AutoPtr<AuthResponseFrameHandler>;
 
+	struct Response
+	{
+		AuthenticateResult result;
+		Poco::UInt64 token = 0;
+	};
+
 	explicit AuthResponseFrameHandler(Poco::UInt32 channel):
 		_channel(channel)
 	{
@@ -51,11 +57,11 @@ public:
 		{
 			Poco::MemoryInputStream istr(pFrame->payloadBegin(), pFrame->getPayloadSize());
 			Poco::BinaryReader reader(istr, Poco::BinaryReader::NETWORK_BYTE_ORDER);
-			Poco::UInt8 state;
+			Poco::UInt8 state = AuthenticateResult::AUTH_FAILED;
 			reader >> state;
-			Poco::UInt32 conversationID;
+			Poco::UInt32 conversationID = 0;
 			reader >> conversationID;
-			Poco::UInt8 size;
+			Poco::UInt8 size = 0;
 			reader >> size;
 			Credentials creds;
 			for (Poco::UInt8 i = 0; i < size; i++)
@@ -65,40 +71,41 @@ public:
 				reader >> key >> value;
 				creds.setAttribute(key, value);
 			}
-			_authResult = AuthenticateResult(static_cast<AuthenticateResult::State>(state), creds, conversationID);
-
+			Poco::UInt64 token = 0;
 			if (state == AuthenticateResult::AUTH_DONE)
 			{
-				reader >> _authToken;
+				reader >> token;
 			}
 
+			// A truncated frame counts as AUTH_FAILED, the state of an empty Response.
+			Response response;
+			if (reader.good())
+			{
+				response = {AuthenticateResult(static_cast<AuthenticateResult::State>(state), creds, conversationID), token};
+			}
+			{
+				Poco::FastMutex::ScopedLock lock(_mutex);
+				_response = response;
+			}
 			_received.set();
 			return true;
 		}
 		else return false;
 	}
 
-	[[nodiscard]] Poco::UInt64 token() const
-	{
-		return _authToken;
-	}
-
-	[[nodiscard]] const AuthenticateResult& result() const
-	{
-		return _authResult;
-	}
-
-	void wait(long timeout)
+	[[nodiscard]] Response wait(long timeout)
+		/// Returns a copy, as the next frame replaces the response at any time.
 	{
 		_received.wait(timeout);
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		return _response;
 	}
 
 private:
 	Poco::UInt32 _channel;
 	Poco::Event _received;
-
-	AuthenticateResult _authResult;
-	Poco::UInt64 _authToken = 0;
+	Response _response;
+	Poco::FastMutex _mutex;
 };
 
 
@@ -482,20 +489,21 @@ Poco::UInt64 Transport::exchangeCredentials(Connection::Ptr pConnection, Poco::U
 				_logger.debug("Waiting for authentication response..."s);
 			}
 
+			AuthResponseFrameHandler::Response response;
 			bool cont = true;
 			while (cont)
 			{
 				cont = false;
-				pAuthResponseFrameHandler->wait(static_cast<long>(_timeout.totalMilliseconds()));
+				response = pAuthResponseFrameHandler->wait(static_cast<long>(_timeout.totalMilliseconds()));
 				if (_logger.debug())
 				{
 					_logger.debug("Authentication response received."s);
 				}
 
-				if (pAuthResponseFrameHandler->result().cont())
+				if (response.result.cont())
 				{
 					clientCreds.clearAttributes();
-					if (_pClientAuthenticator->continueAuthentication(pAuthResponseFrameHandler->result().credentials(), clientCreds))
+					if (_pClientAuthenticator->continueAuthentication(response.result.credentials(), clientCreds))
 					{
 						if (_logger.debug())
 						{
@@ -507,7 +515,7 @@ Poco::UInt64 Transport::exchangeCredentials(Connection::Ptr pConnection, Poco::U
 						Poco::MemoryOutputStream continueStream(pContinueFrame->payloadBegin(), pContinueFrame->maxPayloadSize());
 						Poco::BinaryWriter continueWriter(continueStream, Poco::BinaryWriter::NETWORK_BYTE_ORDER);
 
-						continueWriter << pAuthResponseFrameHandler->result().conversationID();
+						continueWriter << response.result.conversationID();
 						serializeCredentials(clientCreds, continueWriter);
 						pContinueFrame->setPayloadSize(static_cast<Poco::UInt16>(continueStream.charsWritten()));
 						pConnection->sendFrame(pContinueFrame);
@@ -517,9 +525,9 @@ Poco::UInt64 Transport::exchangeCredentials(Connection::Ptr pConnection, Poco::U
 				}
 			}
 
-			if (pAuthResponseFrameHandler->result().done())
+			if (response.result.done())
 			{
-				authToken = pAuthResponseFrameHandler->token();
+				authToken = response.token;
 				if (_logger.debug())
 				{
 					_logger.debug("Authentication done."s);

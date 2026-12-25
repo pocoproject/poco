@@ -30,6 +30,8 @@ public:
 	void testStart();
 	void testListenerThreadPool();
 	void testListenerReleasesResetConnection();
+	void testTruncatedAuthenticationResponse();
+	void testTruncatedAuthenticationRequest();
 
 	void setUp() override;
 	void tearDown() override;
