@@ -644,7 +644,10 @@ void CppGenerator::handleMemberInitInConstructor(const Poco::CppParser::Function
 						cnt++;
 				}
 				if (cnt > bestMatchCnt)
+				{
+					bestMatchCnt = cnt;
 					itBestMatch = itF;
+				}
 			}
 			if (itBestMatch != fct.end())
 			{
