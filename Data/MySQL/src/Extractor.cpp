@@ -134,14 +134,12 @@ bool Extractor::extract(std::size_t pos, std::string& val)
 	if (columnType != Poco::Data::MetaColumn::FDT_STRING && columnType != Poco::Data::MetaColumn::FDT_BLOB)
 #endif
 		throw MySQLException("Extractor: not a string");
-#ifdef POCO_MYSQL_JSON
-	if (columnType == Poco::Data::MetaColumn::FDT_JSON && !extractJSON(pos))
-		return false;
-#endif
-	if (columnType == Poco::Data::MetaColumn::FDT_BLOB && !extractLongLOB(pos))
-		return false;
 
-	val.assign(reinterpret_cast<const char*>(_metadata.rawData(pos)), _metadata.length(pos));
+	std::vector<char> buffer;
+	const auto data = columnData(pos, buffer);
+	if (!data.has_value()) return false;
+
+	val.assign(*data);
 	return true;
 }
 
@@ -157,10 +155,11 @@ bool Extractor::extract(std::size_t pos, Poco::Data::BLOB& val)
 	if (_metadata.metaColumn(static_cast<Poco::UInt32>(pos)).type() != Poco::Data::MetaColumn::FDT_BLOB)
 		throw MySQLException("Extractor: not a blob");
 
-	if (_metadata.metaColumn(static_cast<Poco::UInt32>(pos)).length() == 0 && !extractLongLOB(pos))
-		return false;
+	std::vector<char> buffer;
+	const auto data = columnData(pos, buffer);
+	if (!data.has_value()) return false;
 
-	val.assignRaw(_metadata.rawData(pos), _metadata.length(pos));
+	val.assignRaw(reinterpret_cast<const unsigned char*>(data->data()), data->size());
 	return true;
 }
 
@@ -176,10 +175,11 @@ bool Extractor::extract(std::size_t pos, Poco::Data::CLOB& val)
 	if (_metadata.metaColumn(static_cast<Poco::UInt32>(pos)).type() != Poco::Data::MetaColumn::FDT_BLOB)
 		throw MySQLException("Extractor: not a blob");
 
-	if (_metadata.metaColumn(static_cast<Poco::UInt32>(pos)).length() == 0 && !extractLongLOB(pos))
-		return false;
+	std::vector<char> buffer;
+	const auto data = columnData(pos, buffer);
+	if (!data.has_value()) return false;
 
-	val.assignRaw(reinterpret_cast<const char*>(_metadata.rawData(pos)), _metadata.length(pos));
+	val.assignRaw(data->data(), data->size());
 	return true;
 }
 
@@ -281,39 +281,24 @@ bool Extractor::realExtractFixed(std::size_t pos, enum_field_types type, void* b
 }
 
 
-bool Extractor::extractLongLOB(std::size_t pos)
+std::optional<std::string_view> Extractor::columnData(std::size_t pos, std::vector<char>& buffer)
 {
-	// Large LOBs (LONGBLOB and LONGTEXT) are fetched
-	// with a zero-length buffer to avoid allocating
-	// huge amounts of memory. Therefore, when extracting
-	// the buffers need to be adjusted.
+	const std::size_t length = _metadata.length(pos);
+	if (length <= _metadata.metaColumn(static_cast<Poco::UInt32>(pos)).length())
+		return std::string_view(reinterpret_cast<const char*>(_metadata.rawData(pos)), length);
 
-	_metadata.adjustColumnSizeToFit(pos);
+	// The value does not fit into the buffer bound to the column: a column of up to
+	// 4 GB is bound without one, and a column can be widened after the statement was
+	// compiled. MySQL keeps writing to the bound buffer, so the value gets its own.
+	buffer.resize(length);
+	MYSQL_BIND bind = _metadata.row()[pos];
+	bind.buffer = buffer.data();
+	bind.buffer_length = static_cast<unsigned long>(length);
+	if (!_stmt.fetchColumn(pos, &bind)) return std::nullopt;
 
-	MYSQL_BIND* row = _metadata.row();
-	if (!_stmt.fetchColumn(pos, &row[pos]))
-		return false;
-
-	return true;
+	return std::string_view(buffer.data(), length);
 }
 
-#ifdef POCO_MYSQL_JSON
-bool Extractor::extractJSON(std::size_t pos)
-{
-	// JSON columns are fetched with a zero-length
-	// buffer to avoid allocating huge amounts of memory.
-	// Therefore, when extracting the buffers need to be adjusted.
-
-	_metadata.adjustColumnSizeToFit(pos);
-
-	MYSQL_BIND* row = _metadata.row();
-	row->buffer_type = MYSQL_TYPE_JSON;
-	if (!_stmt.fetchColumn(pos, &row[pos]))
-		return false;
-
-	return true;
-}
-#endif
 
 //////////////
 // Nullable

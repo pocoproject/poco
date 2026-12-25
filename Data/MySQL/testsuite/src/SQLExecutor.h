@@ -87,6 +87,12 @@ public:
 	void timestamp();
 	void longBlob();
 	void longText();
+	void textVector();
+
+	template <typename T>
+	void widenedColumn();
+		/// Executes a compiled SELECT again after its column was widened.
+
 #ifdef POCO_MYSQL_JSON
 	void json();
 #endif
