@@ -8,6 +8,9 @@ name: Compile and Testrun
 on:
   pull_request:
   push:
+    # A pull request has its own run; without this filter its branch runs all jobs twice.
+    branches:
+      - 'poco-*'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
