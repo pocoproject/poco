@@ -138,8 +138,8 @@ public:
 
 	[[nodiscard]] LogFile* archive(LogFile* pFile) override
 	/// Archives the file by appending the current timestamp to the
-	/// file name. If the new file name exists, additionally a monotonic
-	/// increasing number is appended to the log file name.
+	/// file name. If an archive of that name exists, a monotonic
+	/// increasing number is first appended to the name of that archive.
 	{
 		FastMutex::ScopedLock l(_rotateMutex);
 
@@ -154,7 +154,7 @@ public:
 		DateTimeFormatter::append(archPath, DT().timestamp(), "%Y%m%d%H%M%S%i");
 
 		if (exists(archPath)) archiveByNumber(archPath);
-		else moveFile(path, archPath);
+		moveFile(path, archPath);
 
 		// If no compression was started, invoke purge callback now.
 		// Otherwise, it will be invoked when compression completes.
@@ -166,9 +166,10 @@ public:
 
 private:
 	void archiveByNumber(const std::string& basePath)
-		/// A monotonic increasing number is appended to the
-		/// log file name. The most recent archived file
-		/// always has the number zero.
+		/// Appends a monotonic increasing number to the name of
+		/// the archive at basePath, so that basePath is free. The
+		/// most recent of the numbered archives always has the
+		/// number zero.
 	{
 		int n = -1;
 		std::string path;
