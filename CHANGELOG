@@ -459,8 +459,8 @@ Breaking Changes:
   the version in one line, and a LF after every CR. See the release notes.
 - GH #5973 Poco::Redis::PooledConnection cannot be copied; it has a move constructor. A copy
   returned the client to the pool a second time, and two borrowers then got the same connection.
-- Poco::Net::WebSocket accepts a handshake request with an Origin header only from a page of the
-  host that the request is sent to, and throws a WebSocketException with the new code
+- PR #5987 Poco::Net::WebSocket accepts a handshake request with an Origin header only from a page
+  of the host that the request is sent to, and throws a WebSocketException with the new code
   WS_ERR_ORIGIN_NOT_ALLOWED for any other. A new constructor takes the origins of other hosts that
   are allowed. See the release notes.
 

@@ -774,12 +774,12 @@ members are removed. The breaking changes below say what to write instead.
   - GH #5903 <*Poco::Net::HTTPRequest::read()*> requires the method, the URI and the version in
     one line, and a LF after every CR in and before that line. <*HTTPRequest::read()*> and
     <*HTTPResponse::read()*> refuse a header that ends with a CR and another character.
-  - The server-side constructor of <*Poco::Net::WebSocket*> throws a <*WebSocketException*> with
-    the code <*WS_ERR_ORIGIN_NOT_ALLOWED*> if the request comes from a page of another host. Pass
-    the origins of such pages to the new constructor with <*allowedOrigins*>, also behind a proxy
-    that replaces the <*Host*> header. Clients that are not browsers send no <*Origin*> header and
-    are not affected. A handler that answers the other codes with status 400 answers this one with
-    status 403.
+  - PR #5987 The server-side constructor of <*Poco::Net::WebSocket*> throws a
+    <*WebSocketException*> with the code <*WS_ERR_ORIGIN_NOT_ALLOWED*> if the request comes from a
+    page of another host. Pass the origins of such pages to the new constructor with
+    <*allowedOrigins*>, also behind a proxy that replaces the <*Host*> header. Clients that are not
+    browsers send no <*Origin*> header and are not affected. A handler that answers the other codes
+    with status 400 answers this one with status 403.
 
 !!Bug Fixes and Improvements
 
