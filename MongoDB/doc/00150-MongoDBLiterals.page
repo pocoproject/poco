@@ -210,6 +210,52 @@ The server limits the number of documents and the size of a message; see
 [[https://www.mongodb.com/docs/manual/reference/limits/ MongoDB Limits and Thresholds]].
 
 
+!!Dynamic Documents
+
+A document whose members are known only at run time is a <[Poco::DynamicStruct]>, or a
+<[Poco::OrderedDynamicStruct]>, which keeps the order of its members. "Dynamic Values" on the
+[[00200-BSONBuilder.html BSON Literals]] page describes how the values of a <[Poco::Dynamic::Var]>
+are written. A struct is written as a document:
+
+    Poco::OrderedDynamicStruct order;
+    order["customer"] = "Carla";
+    order["status"] = "open";
+    order["quantity"] = 5;
+
+    Writer writer;
+    writeDocument(writer, order);
+
+    OpMsgMessage insert("shop", "orders");
+    insert.setCommandName(OpMsgMessage::CMD_INSERT);
+    insert.addDocument(DocumentView(writer.bytes()));
+
+A literal adds members to those of the struct:
+
+    writer.clear();
+    writeDocument(writer, R"({"_id": ?, ?, "source": "web"})"_bson(id, order));
+
+<[Poco::JSON::Object::makeOrderedStruct()]> makes a struct of a JSON object, with a struct for
+each nested object and a <[std::vector<Poco::Dynamic::Var>]> for each array. A
+<[Poco::JSON::ParseHandler]> made with <*true*> keeps the order of the members of the text:
+
+    #include "Poco/JSON/Object.h"
+    #include "Poco/JSON/ParseHandler.h"
+    #include "Poco/JSON/Parser.h"
+
+    Poco::JSON::Parser parser(new Poco::JSON::ParseHandler(true));
+    Poco::JSON::Object::Ptr object = parser.parse(text).extract<Poco::JSON::Object::Ptr>();
+    Poco::OrderedDynamicStruct document = Poco::JSON::Object::makeOrderedStruct(object);
+
+    writer.clear();
+    writeDocument(writer, document);
+    insert.addDocument(DocumentView(writer.bytes()));
+
+Note: The values of such a struct are those of JSON: strings, numbers, booleans and null. A date in
+the text stays a string, and an Extended JSON wrapper such as <*{"$oid": "..."}*> stays a document
+with the member <*$oid*>. A <[Var]> that holds a <[Poco::JSON::Object::Ptr]> or a
+<[Poco::JSON::Array::Ptr]> is not written: it throws <[Poco::BadCastException]>.
+
+
 !!!Queries
 
 The members of [[https://www.mongodb.com/docs/manual/reference/command/find/ find]] are the members
@@ -238,7 +284,7 @@ of the literal. A vector is the list of <*$in*>:
 A string argument stays a string: JSON text or the name of an operator in it does not change a
 filter. In an aggregation expression, the server reads a string that starts with <*$*> as a field;
 [[https://www.mongodb.com/docs/manual/reference/operator/aggregation/literal/ $literal]] prevents
-this. The names in a map are written as they are and must not come from the input.
+this. The names in a map or a struct are written as they are and must not come from the input.
 
 Note: <[OpMsgCursor::setBatchSize()]> applies to all batches. It writes the member <*batchSize*> of
 <*find*> or <*cursor*> of <*aggregate*>, and the server rejects a command in which the literal has the
@@ -342,6 +388,69 @@ The function is called by a lambda in the place of the filter:
         [&](SubDocument& filter) { addConditions(filter, search); }));
 
 
+!!Dynamic Conditions
+
+A struct is a document where a literal takes a value, and a source of members in the place of
+members. Conditions that are chosen at run time are the members of a struct:
+
+    std::string status = "open";
+    double minTotal = 100;
+
+    Poco::OrderedDynamicStruct filter;
+    filter["status"] = status;
+    if (minTotal > 0)
+    {
+        Poco::OrderedDynamicStruct range;
+        range["$gte"] = minTotal;
+        filter["total"] = range;
+    }
+
+    Writer writer;
+    writeDocument(writer, R"({"filter": ?, "limit": 10})"_bson(filter));
+    // {"filter": {"status": "open", "total": {"$gte": 100.0}}, "limit": 10}
+
+The members of a struct follow fixed conditions in a member placeholder:
+
+    writer.clear();
+    writeDocument(writer, R"({"filter": {"customer": ?, ?}})"_bson("Anna", filter));
+
+The changes of an update are a struct in the same way:
+
+    Poco::OrderedDynamicStruct changes;
+    changes["status"] = "paid";
+    changes["paid"] = Poco::Timestamp();
+
+    writer.clear();
+    writeDocument(writer, R"({"q": {"_id": ?}, "u": {"$set": ?}})"_bson(id, changes));
+
+Note: A <[Var]> that holds a struct is written as a document, and the names of a struct are written
+as they are. A value or a struct made from input, such as a JSON request, can therefore hold
+operators: the condition <*{"$ne": null}*> matches every document, and <*$where*> runs JavaScript
+on the server. A value from the input is converted to the type that the condition expects, for
+example with <[convert<std::string>()]>, and the names of the conditions come from the program.
+
+The documents of the result are read into structs with <[decode()]>, as "Results in Dynamic
+Structs" under "Reading Results" describes:
+
+    writer.clear();
+    writeDocument(writer, R"({"filter": ?, "sort": {"total": -1}})"_bson(filter));
+
+    OpMsgCursor cursor("shop", "orders");
+    cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+    cursor.query().appendBody(DocumentView(writer.bytes()));
+
+    std::vector<Poco::OrderedDynamicStruct> orders;
+    do
+    {
+        const OpMsgMessage& batch = cursor.next(connection);
+        checkReply(batch);
+
+        for (const DocumentView& document: batch.documentViews())
+            decode(document, orders.emplace_back());
+    }
+    while (cursor.cursorID() != 0);
+
+
 !!!Reading Results
 
 Each document of a batch is a <[DocumentView]>. <[extract()]> reads it into an object of a type
@@ -412,28 +521,12 @@ returns; the views are copied out of it:
         response.documentViews().end());         // valid as long as bytes exists
 
 
-!!Dynamic Documents
+!!Results in Dynamic Structs
 
-A document whose members are known only at run time is a <[Poco::DynamicStruct]>, or a
-<[Poco::OrderedDynamicStruct]>, which keeps the order of its members. "Dynamic Values" on the
-[[00200-BSONBuilder.html BSON Literals]] page describes how the values of a <[Poco::Dynamic::Var]>
-are written and read. A struct is written as a document:
-
-    Poco::OrderedDynamicStruct order;
-    order["customer"] = "Carla";
-    order["status"] = "open";
-    order["quantity"] = 5;
-
-    Writer writer;
-    writeDocument(writer, order);
-
-    OpMsgMessage insert("shop", "orders");
-    insert.setCommandName(OpMsgMessage::CMD_INSERT);
-    insert.addDocument(DocumentView(writer.bytes()));
-
-<[decode()]> copies the members of a document of the reply into a struct. A nested document
-becomes a struct, an array a <[std::vector<Poco::Dynamic::Var>]>, and a value of a BSON value class,
-such as the <[ObjectId]> of <*_id*>, a <[Var]> that holds it:
+<[decode()]> copies the members of a document of the reply into a struct (see "Dynamic Documents"
+under "Inserting Documents", and "Dynamic Values" on the [[00200-BSONBuilder.html BSON Literals]]
+page). A nested document becomes a struct, an array a <[std::vector<Poco::Dynamic::Var>]>, and a
+value of a BSON value class, such as the <[ObjectId]> of <*_id*>, a <[Var]> that holds it:
 
     for (const DocumentView& document: batch.documentViews())
     {

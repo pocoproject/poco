@@ -33,7 +33,10 @@ documents in contiguous byte buffers:
     in-place callables with <[Poco::BSON::SubDocument]> and <[Poco::BSON::SubArray]>: write a
     document given as JSON text in the code, checked by the compiler, or built in steps;
     <[Poco::BSON::extract()]> reads several members of a document into variables in one pass;
-    see the [[00200-BSONBuilder.html BSON Literals]] page.
+    see the [[00200-BSONBuilder.html BSON Literals]] page,
+  - <[Poco::Dynamic::Var]>, <[Poco::DynamicStruct]> and <[Poco::OrderedDynamicStruct]> as values
+    and documents, and <[Poco::BSON::decode()]>, which reads a document into a struct; see
+    "Dynamic Values" on the [[00200-BSONBuilder.html BSON Literals]] page.
 
 "Element Types" below lists the types that the library reads and writes, and "Limits" the limits
 that it applies.
@@ -60,7 +63,8 @@ Dependencies: Foundation.
 
 <*Poco/BSON/Encode.h*> includes the headers for writing: the literals, <[writeDocument()]> and
 <[Writer]>. <*Poco/BSON/Decode.h*> includes those for reading: the views, <[validate()]> and
-<[extract()]>. The examples on this page and on the
+<[extract()]>. Both include <*Poco/BSON/DynamicValue.h*>, with <[decode()]> and the writing of
+<[Poco::Dynamic::Var]>. The examples on this page and on the
 [[00200-BSONBuilder.html BSON Literals]] page include these two headers and
 assume <*using namespace Poco::BSON;*>.
 
@@ -349,7 +353,7 @@ document and the nesting depth are checked when the nested document is first rea
   - <[MAX_SIZE]> (2 GiB - 1) is the largest size that a BSON length field states; a larger
     document, string or binary value throws <[Poco::RangeException]> where it is written.
   - <[MAX_DEPTH]> (512) is the deepest nesting that <[DocumentView::parse()]>,
-    <[validate()]>, <[writeDocument()]> and <[extract()]> accept; <[extract()]>
+    <[validate()]>, <[writeDocument()]>, <[extract()]> and <[decode()]> accept; <[extract()]>
     recurses into nested read patterns, vectors and types with <[Fields]> and throws
     <[Poco::DataFormatException]> above the limit.
     <[get()]>, <[find()]>, <[forEach()]> and the iterators do not recurse.
