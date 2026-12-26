@@ -31,10 +31,10 @@ public:
 	~TimeServiceEventSubscriber() override = default;
 		/// Destroys the TimeServiceEventSubscriber.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	[[nodiscard]] virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
 
 private:
-	void event__wakeUp(const Services::WakeUpEvent& data);
+	void event__wakeUp(const Services::WakeUpEvent&);
 
 public:
 	static const std::string DEFAULT_NS;

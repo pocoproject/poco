@@ -35,12 +35,13 @@
 class TesterEvent__testEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	explicit TesterEvent__testEventMethodHandler(TesterProxy* pProxy)
+	explicit TesterEvent__testEventMethodHandler(TesterProxy* pProxy):
+		Poco::RemotingNG::MethodHandler(),
+		_pProxy(pProxy)
 	{
-		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr) override
 	{
 		using namespace std::string_literals;
 		
@@ -78,12 +79,13 @@ private:
 class TesterEvent__testOneWayEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	explicit TesterEvent__testOneWayEventMethodHandler(TesterProxy* pProxy)
+	explicit TesterEvent__testOneWayEventMethodHandler(TesterProxy* pProxy):
+		Poco::RemotingNG::MethodHandler(),
+		_pProxy(pProxy)
 	{
-		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
+	void invoke(Poco::RemotingNG::ServerTransport&, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr) override
 	{
 		using namespace std::string_literals;
 		
@@ -109,12 +111,13 @@ private:
 class TesterEvent__testVoidEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	explicit TesterEvent__testVoidEventMethodHandler(TesterProxy* pProxy)
+	explicit TesterEvent__testVoidEventMethodHandler(TesterProxy* pProxy):
+		Poco::RemotingNG::MethodHandler(),
+		_pProxy(pProxy)
 	{
-		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
+	void invoke(Poco::RemotingNG::ServerTransport&, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr) override
 	{
 		using namespace std::string_literals;
 		
@@ -147,12 +150,12 @@ TesterEventSubscriber::TesterEventSubscriber(const std::string& uri, TesterProxy
 }
 
 
-void TesterEventSubscriber::event__testEvent(std::string& data)
+void TesterEventSubscriber::event__testEvent(std::string&)
 {
 }
 
 
-void TesterEventSubscriber::event__testOneWayEvent(std::string& data)
+void TesterEventSubscriber::event__testOneWayEvent(std::string&)
 {
 }
 

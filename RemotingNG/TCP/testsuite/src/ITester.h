@@ -37,7 +37,7 @@ public:
 
 	virtual void fireTestVoidEvent() = 0;
 
-	virtual std::string remoting__enableEvents(Poco::RemotingNG::Listener::Ptr pListener, bool enable = bool(true)) = 0;
+	virtual std::string remoting__enableEvents(Poco::RemotingNG::Listener::Ptr pListener, bool enable = true) = 0;
 		/// Enable or disable delivery of remote events.
 		///
 		/// The given Listener instance must implement the Poco::RemotingNG::EventListener
@@ -46,7 +46,7 @@ public:
 		/// This method is only used with Proxy objects; calling this method on a
 		/// RemoteObject will do nothing.
 
-	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
+	[[nodiscard]] static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
 		/// Returns the TypeId of the class.
 
 	virtual void testAuthenticated() = 0;

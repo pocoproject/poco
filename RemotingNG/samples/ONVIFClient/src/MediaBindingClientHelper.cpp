@@ -14,8 +14,7 @@
 #include "Poco/SingletonHolder.h"
 
 
-namespace ONVIF {
-namespace Media {
+namespace ONVIF::Media {
 
 
 namespace
@@ -25,9 +24,8 @@ namespace
 
 
 MediaBindingClientHelper::MediaBindingClientHelper():
-	_pORB(nullptr)
+	_pORB(&Poco::RemotingNG::ORB::instance())
 {
-	_pORB = &Poco::RemotingNG::ORB::instance();
 	_pORB->registerProxyFactory("ONVIF.Media.MediaBinding", new MediaBindingProxyFactory);
 }
 
@@ -52,6 +50,5 @@ MediaBindingClientHelper& MediaBindingClientHelper::instance()
 }
 
 
-} // namespace Media
-} // namespace ONVIF
+} // namespace ONVIF::Media
 

@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/TypeSerializer.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -38,7 +37,7 @@ public:
 		ser.serializeStructEnd(name);
 	}
 
-	static void serializeImpl(const OASIS::WSRF::BF2::FaultCause& value, Serializer& ser)
+	static void serializeImpl(const OASIS::WSRF::BF2::FaultCause&, Serializer&)
 	{
 		using namespace std::string_literals;
 		
@@ -47,8 +46,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeSerializer_OASIS_WSRF_BF2_FaultCause_INCLUDED

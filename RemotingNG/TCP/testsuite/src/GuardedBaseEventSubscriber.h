@@ -27,10 +27,10 @@ public:
 	~GuardedBaseEventSubscriber() override = default;
 		/// Destroys the GuardedBaseEventSubscriber.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	[[nodiscard]] virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
 
 private:
-	void event__baseEvent(std::string& data);
+	void event__baseEvent(std::string&);
 
 public:
 	static const std::string DEFAULT_NS;

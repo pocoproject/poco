@@ -44,7 +44,7 @@ public:
 	Pizzeria::Order patch(int orderNumber, const Pizzeria::Order& order) override;
 		/// Changes the given order.
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	Poco::SharedPtr<Pizzeria::OrderEndpoint> _pServiceObject;

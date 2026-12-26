@@ -12,8 +12,7 @@
 #include "ONVIF/DeviceIO/IDeviceIOBinding.h"
 
 
-namespace ONVIF {
-namespace DeviceIO {
+namespace ONVIF::DeviceIO {
 
 
 IDeviceIOBinding::IDeviceIOBinding():
@@ -30,6 +29,5 @@ const Poco::RemotingNG::Identifiable::TypeId& IDeviceIOBinding::remoting__typeId
 }
 
 
-} // namespace DeviceIO
-} // namespace ONVIF
+} // namespace ONVIF::DeviceIO
 

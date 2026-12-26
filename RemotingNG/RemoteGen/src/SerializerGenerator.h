@@ -77,6 +77,10 @@ public:
 	[[nodiscard]] static bool hasAttributes(const Poco::CppParser::Struct* pClass);
 		/// Returns true if the class or any parent has attributes!
 
+	[[nodiscard]] static bool hasElements(const Poco::CppParser::Struct* pClass, void (*matchVars)(const Poco::CppParser::Struct*, VarGet&));
+		/// Returns true if the class or any parent has elements, among the
+		/// members that matchVars matches with their accessor functions.
+
 	void handleSuperClassCalls(const Poco::CppParser::Struct* pClass, void (SerializerGenerator::*generate)(const Poco::CppParser::Struct*, CodeGenerator&, const std::string&), bool dependsOnAttributes, CodeGenerator& gen);
 
 	static void writeAll(const std::vector<std::string>& codeLines, CodeGenerator& gen);

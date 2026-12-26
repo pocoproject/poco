@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/TypeSerializer.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -38,7 +37,7 @@ public:
 		ser.serializeStructEnd(name);
 	}
 
-	static void serializeImpl(const ONVIF::Device::StartSystemRestore& value, Serializer& ser)
+	static void serializeImpl(const ONVIF::Device::StartSystemRestore&, Serializer&)
 	{
 		using namespace std::string_literals;
 		
@@ -47,8 +46,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeSerializer_ONVIF_Device_StartSystemRestore_INCLUDED

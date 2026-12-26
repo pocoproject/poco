@@ -43,11 +43,6 @@ PizzaDeliveryServiceProxy::PizzaDeliveryServiceProxy(const Poco::RemotingNG::Ide
 }
 
 
-PizzaDeliveryServiceProxy::~PizzaDeliveryServiceProxy()
-{
-}
-
-
 const Pizzeria::Pizza& PizzaDeliveryServiceProxy::getAnyPizza() const
 {
 	using namespace std::string_literals;

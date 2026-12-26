@@ -25,10 +25,10 @@ public:
 	explicit TesterProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a TesterProxy.
 
-	~TesterProxy() override;
+	~TesterProxy() override = default;
 		/// Destroys the TesterProxy.
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 	void setCookie() override;
 

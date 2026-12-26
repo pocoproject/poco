@@ -22,6 +22,7 @@
 #include "Poco/CodeGeneration/CodeGenerator.h"
 #include "Poco/CppParser/Parameter.h"
 #include <ostream>
+#include <set>
 
 
 namespace Poco::CodeGeneration {
@@ -50,6 +51,11 @@ public:
 	void registerConstructorHint(const Poco::CppParser::Variable* pVar, const std::string& val);
 		/// Register a hint which tells us which constant value should be used to init
 		/// a given member variable.
+
+	void omitParameterName(const Poco::CppParser::Parameter* pParam);
+		/// Makes the generator write pParam without its name, in the declaration and in
+		/// the definition, for a parameter that the generated function does not use.
+		/// pParam must stay valid while the generator is used.
 
 	void writeDefaultHeader(const Poco::CppParser::Struct* pStruct, const std::string& className, const std::string& libraryName, const std::string& package) override;
 		/// Writes the default header, plus include guard
@@ -104,11 +110,20 @@ private:
 	void writeParameter(const Poco::CppParser::Parameter* pParam, bool inHFile, std::ostream& out);
 		///Writes a single parameter to h and cpp file
 
+	[[nodiscard]] std::string parameterDeclaration(const Poco::CppParser::Parameter* pParam) const;
+		/// Returns the declaration of the parameter, without its name if omitParameterName()
+		/// was called for it.
+
+	[[nodiscard]] std::string defaultValueDeclaration(const Poco::CppParser::Parameter* pParam) const;
+		/// Returns the default value of the parameter: a plain value as declared,
+		/// otherwise a construction of the resolved parameter type.
+
 	void handleAccessChange(Poco::CppParser::Symbol::Access newAcc);
 		/// Handles access change in h file.
 
-	void handleMemberInitInConstructor(const Poco::CppParser::Function* pFunc, std::ostream& out);
+	void handleMemberInitInConstructor(const Poco::CppParser::Function* pFunc, const std::string& indent, std::ostream& out);
 		/// Magically initializes the member variables with the correct constructor parameter.
+		/// Each initializer is written on its own line, after indent.
 
 	void writeMethodStartCpp(const Poco::CppParser::Function* pFunc, const CodeGenerator::Properties& properties, std::ostream& out);
 		/// Writes method implementation header to the defined output stream.
@@ -159,6 +174,7 @@ private:
 	std::vector<InlineFunctionInfo> _inlineFunctions;
 	ConstructorMapping        _constrMapping;
 	SimpleConstructorMapping  _simpleConstrMapping;
+	std::set<const Poco::CppParser::Parameter*> _unnamedParams;
 	std::string               _includeGuard;
 	bool                      _attributesEnabled = false;
 	bool                      _timestampsEnabled = true;
@@ -174,6 +190,12 @@ inline void CppGenerator::registerConstructorHint(const Poco::CppParser::Variabl
 inline void CppGenerator::registerConstructorHint(const Poco::CppParser::Variable* pVar, const std::string& val)
 {
 	_simpleConstrMapping.insert(std::make_pair (pVar, val));
+}
+
+
+inline void CppGenerator::omitParameterName(const Poco::CppParser::Parameter* pParam)
+{
+	_unnamedParams.insert(pParam);
 }
 
 

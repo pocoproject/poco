@@ -178,6 +178,9 @@ void EventDispatcher::addSubscriber(const std::string& subscriberURI, const std:
 		if (pOwner != nullptr)
 		{
 			checkOwner(subscriberURI, it->second->expireTime, it->second->pOwner, *pOwner);
+			// The Transport of the previous owner is replaced at its next use, not here:
+			// creating the new owner's can fail, and a change of the subscription must not.
+			if (it->second->pOwner != pOwner && it->second->pTransport != nullptr) it->second->staleTransport = true;
 			it->second->pOwner = pOwner;
 		}
 		if (it->second->endpoint != endpointURI)
@@ -186,7 +189,7 @@ void EventDispatcher::addSubscriber(const std::string& subscriberURI, const std:
 			// for example over a new connection. The Transport keeps the
 			// attributes of the subscriber.
 			it->second->endpoint = endpointURI;
-			if (it->second->pTransport)
+			if (it->second->pTransport != nullptr && !it->second->staleTransport)
 			{
 				it->second->pTransport->disconnect();
 				it->second->pTransport->connect(endpointURI);
@@ -234,6 +237,38 @@ void EventDispatcher::removeEventFilter(const std::string& subscriberURI, const 
 }
 
 
+void EventDispatcher::setAttribute(const std::string& subscriberURI, const std::string& name, const std::string& value)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+
+	transportForSubscriber(subscriberURI).setAttribute(name, value);
+}
+
+
+std::string EventDispatcher::getAttribute(const std::string& subscriberURI, const std::string& name, const std::string& deflt)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+
+	return transportForSubscriber(subscriberURI).getAttribute(name, deflt);
+}
+
+
+bool EventDispatcher::hasAttribute(const std::string& subscriberURI, const std::string& name)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+
+	return transportForSubscriber(subscriberURI).hasAttribute(name);
+}
+
+
+void EventDispatcher::removeAttribute(const std::string& subscriberURI, const std::string& name)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+
+	transportForSubscriber(subscriberURI).removeAttribute(name);
+}
+
+
 Transport& EventDispatcher::transportForSubscriber(const std::string& subscriberURI)
 {
 	// Note: the mutex will have already been locked by the caller
@@ -245,9 +280,15 @@ Transport& EventDispatcher::transportForSubscriber(const std::string& subscriber
 	{
 		// Events go to the address of the subscriber, which may belong to someone else once its owner is gone.
 		if (it->second->pOwner != nullptr && it->second->pOwner->gone()) throw Poco::NotFoundException("event subscriber", subscriberURI);
-		if (!it->second->pTransport)
+		if (it->second->pTransport == nullptr || it->second->staleTransport)
 		{
-			it->second->pTransport = tfm.createTransport(_protocol, it->second->endpoint);
+			Transport::Ptr pTransport;
+			if (it->second->pOwner != nullptr) pTransport = it->second->pOwner->createEventTransport(it->second->endpoint);
+			if (pTransport == nullptr) pTransport = tfm.createTransport(_protocol, it->second->endpoint);
+			// The attributes belong to the subscriber, not to the Transport of an owner.
+			if (it->second->pTransport != nullptr) static_cast<AttributedObject&>(*pTransport) = *it->second->pTransport;
+			it->second->pTransport = pTransport;
+			it->second->staleTransport = false;
 		}
 		return *it->second->pTransport;
 	}

@@ -110,6 +110,7 @@ void SkeletonGenerator::structStart(const Poco::CppParser::Struct* pStruct, cons
 	// add a method virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const
 	Poco::CppParser::Function* pTypeId = new Poco::CppParser::Function("virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId", _pStruct);
 	pTypeId->makeConst();
+	pTypeId->setAttributeList("[[nodiscard]]");
 	pTypeId->makeInline();
 
 	// add a member: static const std::string DEFAULT_NS;
@@ -206,6 +207,10 @@ void SkeletonGenerator::methodStart(const Poco::CppParser::Function* pFuncOld, c
 	GeneratorEngine::parseProperties(pFuncOld, funcProps);
 	std::string aName(pFuncOld->name());
 	GeneratorEngine::getStringProperty(funcProps, Utility::NAME, aName);
+	CodeGenerator::Properties structProps;
+	GeneratorEngine::parseProperties(pFuncOld->nameSpace(), structProps);
+	if (isOneWayMethod(pFuncOld, _currentFctOneWayProperty) && !requiresAuthentication(structProps, funcProps))
+		_cppGen.omitParameterName(pParam1);
 	_methodHandlers.insert(std::make_pair(aName, pStruct));
 	Poco::CodeGeneration::GeneratorEngine e;
 	e.registerCallback("invoke", &SkeletonGenerator::invokeCodeGen);
@@ -280,7 +285,7 @@ void SkeletonGenerator::invokeCodeGen(const Poco::CppParser::Function* /*pFuncNe
 
 	Poco::CppParser::Parameter retParam(pFunc->getReturnParameter() + " dummy", nullptr);
 	bool hasReturnParam = pFunc->getReturnParameter() != Poco::CodeGeneration::Utility::TYPE_VOID && !pFunc->getReturnParameter().empty();
-	bool isOneWay = outParams.empty() && !hasReturnParam && pGen->currentFctHasOneWayProperty();
+	bool isOneWay = isOneWayMethod(pFunc, pGen->currentFctHasOneWayProperty());
 	std::string indentation;
 	if (!isOneWay)
 	{
@@ -413,21 +418,8 @@ void SkeletonGenerator::invokeCodeGen(const Poco::CppParser::Function* /*pFuncNe
 		gen.writeMethodImplementation(indentation + "remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);");
 	}
 
-	bool authenticated = false;
-	std::string structPermission;
-	GeneratorEngine::getStringProperty(structProps, Utility::PERMISSION, structPermission);
-	std::string funcPermission(structPermission);
-	GeneratorEngine::getStringProperty(funcProps, Utility::PERMISSION, funcPermission);
-
-	if (funcPermission.empty())
-	{
-		GeneratorEngine::getBoolProperty(structProps, Utility::AUTHENTICATED, authenticated);
-		GeneratorEngine::getBoolProperty(funcProps, Utility::AUTHENTICATED, authenticated);
-	}
-	else
-	{
-		authenticated = true;
-	}
+	std::string funcPermission = requiredPermission(structProps, funcProps);
+	bool authenticated = requiresAuthentication(structProps, funcProps);
 
 	if (authenticated)
 	{
@@ -697,6 +689,33 @@ void SkeletonGenerator::invokeCodeGen(const Poco::CppParser::Function* /*pFuncNe
 		gen.writeMethodImplementation(indentation + "}");
 		gen.writeMethodImplementation("}");
 	}
+}
+
+
+bool SkeletonGenerator::isOneWayMethod(const Poco::CppParser::Function* pFunc, bool hasOneWayProperty)
+{
+	return hasOneWayProperty && !ProxyGenerator::hasAnyOutParams(pFunc);
+}
+
+
+std::string SkeletonGenerator::requiredPermission(const CodeGenerator::Properties& structProps, const CodeGenerator::Properties& funcProps)
+{
+	std::string permission;
+	GeneratorEngine::getStringProperty(structProps, Utility::PERMISSION, permission);
+	GeneratorEngine::getStringProperty(funcProps, Utility::PERMISSION, permission);
+	return permission;
+}
+
+
+bool SkeletonGenerator::requiresAuthentication(const CodeGenerator::Properties& structProps, const CodeGenerator::Properties& funcProps)
+{
+	if (!requiredPermission(structProps, funcProps).empty())
+		return true;
+
+	bool authenticated = false;
+	GeneratorEngine::getBoolProperty(structProps, Utility::AUTHENTICATED, authenticated);
+	GeneratorEngine::getBoolProperty(funcProps, Utility::AUTHENTICATED, authenticated);
+	return authenticated;
 }
 
 

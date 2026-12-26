@@ -27,6 +27,7 @@
 #include "Poco/BinaryReader.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/NumberFormatter.h"
+#include <utility>
 
 
 using namespace std::string_literals;
@@ -113,7 +114,21 @@ const std::string Transport::PROTOCOL("tcp");
 
 
 Transport::Transport(ConnectionManager& connectionManager):
-	_connectionManager(connectionManager),
+	Transport(&connectionManager, nullptr)
+{
+}
+
+
+Transport::Transport(Connection::Ptr pConnection):
+	Transport(nullptr, std::move(pConnection))
+{
+	poco_check_ptr (_pBoundConnection);
+}
+
+
+Transport::Transport(ConnectionManager* pConnectionManager, Connection::Ptr pConnection):
+	_pConnectionManager(pConnectionManager),
+	_pBoundConnection(std::move(pConnection)),
 	_timeout(DEFAULT_TIMEOUT, 0),
 	_compression(false),
 	_channel(0),
@@ -262,7 +277,7 @@ Poco::RemotingNG::Serializer& Transport::beginMessage(const Poco::RemotingNG::Id
 	{
 		_logger.debug("Beginning one-way request '%s' to %s."s, messageName, _endPoint);
 	}
-	_pConnection = _connectionManager.getConnection(_endPointURI);
+	_pConnection = connection();
 	_channel = _pConnection->allocChannel();
 	authenticate();
 	setupSerializer(oid, tid, messageType, Frame::FRAME_FLAG_ONEWAY);
@@ -292,7 +307,7 @@ Poco::RemotingNG::Serializer& Transport::beginRequest(const Poco::RemotingNG::Id
 	{
 		_logger.debug("Beginning request '%s' to %s."s, messageName, _endPoint);
 	}
-	_pConnection = _connectionManager.getConnection(_endPointURI);
+	_pConnection = connection();
 	_channel = _pConnection->allocChannel();
 	authenticate();
 	setupSerializer(oid, tid, messageType, 0);
@@ -370,6 +385,18 @@ void Transport::endRequest()
 	_pConnection->releaseChannel(_channel);
 	_channel = 0;
 	_pConnection = nullptr;
+}
+
+
+Connection::Ptr Transport::connection()
+{
+	if (_pBoundConnection == nullptr) return _pConnectionManager->getConnection(_endPointURI);
+
+	if (_pBoundConnection->state() != Connection::STATE_ESTABLISHED)
+	{
+		throw TransportException(Poco::format("Connection to %s is no longer established"s, _endPoint));
+	}
+	return _pBoundConnection;
 }
 
 

@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/TypeDeserializer.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -42,7 +41,7 @@ public:
 		return ret;
 	}
 
-	static void deserializeImpl(Deserializer& deser, ONVIF::IPv6ConfigurationExtension& value)
+	static void deserializeImpl(Deserializer&, ONVIF::IPv6ConfigurationExtension&)
 	{
 		using namespace std::string_literals;
 		
@@ -51,8 +50,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeDeserializer_ONVIF_IPv6ConfigurationExtension_INCLUDED

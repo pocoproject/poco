@@ -23,12 +23,13 @@
 class GuardedTesterEvent__testOneWayEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	explicit GuardedTesterEvent__testOneWayEventMethodHandler(GuardedTesterProxy* pProxy)
+	explicit GuardedTesterEvent__testOneWayEventMethodHandler(GuardedTesterProxy* pProxy):
+		Poco::RemotingNG::MethodHandler(),
+		_pProxy(pProxy)
 	{
-		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
+	void invoke(Poco::RemotingNG::ServerTransport&, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr) override
 	{
 		using namespace std::string_literals;
 		
@@ -61,7 +62,7 @@ GuardedTesterEventSubscriber::GuardedTesterEventSubscriber(const std::string& ur
 }
 
 
-void GuardedTesterEventSubscriber::event__testOneWayEvent(std::string& data)
+void GuardedTesterEventSubscriber::event__testOneWayEvent(std::string&)
 {
 }
 

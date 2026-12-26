@@ -225,6 +225,148 @@ void CodeGenerationTest::testExplicitConstructor()
 }
 
 
+void CodeGenerationTest::testNestedNameSpace()
+{
+	NameSpace* pOuter = new NameSpace("NestedLib", NameSpace::root());
+	NameSpace* pInner = new NameSpace("Impl", pOuter);
+	Struct* pStruct = new Struct("class Bar", true, pInner);
+	pStruct->setLibrary("NestedLib");
+	pStruct->setPackage("NestedPackage");
+	pStruct->setFile("include/NestedLib/Impl/Bar.h");
+
+	std::ostringstream hOut;
+	std::ostringstream cppOut;
+	CppGenerator gen("NestedLib::Impl", "NestedLib", true, "Copyright (c) 2026, Test", hOut, cppOut);
+	gen.enableTimestamps(false);
+	GeneratorEngine engine;
+	engine.generate(pStruct, gen);
+
+	const std::string header = hOut.str();
+	assertTrue (header.find("namespace NestedLib::Impl {\n") != std::string::npos);
+	assertTrue (header.find("} // namespace NestedLib::Impl\n") != std::string::npos);
+	assertTrue (header.find("namespace NestedLib {") == std::string::npos);
+
+	const std::string source = cppOut.str();
+	assertTrue (source.find("namespace NestedLib::Impl {\n") != std::string::npos);
+	assertTrue (source.find("} // namespace NestedLib::Impl\n") != std::string::npos);
+	assertTrue (source.find("namespace NestedLib {") == std::string::npos);
+}
+
+
+void CodeGenerationTest::testAttributeList()
+{
+	NameSpace* pNameSpace = new NameSpace("AttributeLib", NameSpace::root());
+	Struct* pStruct = new Struct("class Bar", true, pNameSpace);
+	pStruct->setLibrary("AttributeLib");
+	pStruct->setPackage("AttributePackage");
+	pStruct->setFile("include/AttributeLib/Bar.h");
+
+	Function* pValue = new Function("int value", pStruct);
+	pValue->setAccess(Symbol::ACC_PUBLIC);
+	pValue->makeConst();
+	pValue->setAttributeList("[[nodiscard]]");
+
+	std::ostringstream hOut;
+	std::ostringstream cppOut;
+	CppGenerator gen("AttributeLib", "AttributeLib", true, "Copyright (c) 2026, Test", hOut, cppOut);
+	gen.enableTimestamps(false);
+	GeneratorEngine engine;
+	engine.generate(pStruct, gen);
+
+	assertTrue (hOut.str().find("\t[[nodiscard]] int value() const;") != std::string::npos);
+
+	const std::string source = cppOut.str();
+	assertTrue (source.find("int Bar::value() const\n") != std::string::npos);
+	assertTrue (source.find("[[nodiscard]]") == std::string::npos);
+}
+
+
+void CodeGenerationTest::testUnnamedParameter()
+{
+	NameSpace* pNameSpace = new NameSpace("UnnamedLib", NameSpace::root());
+	Struct* pStruct = new Struct("class Bar", true, pNameSpace);
+	pStruct->setLibrary("UnnamedLib");
+	pStruct->setPackage("UnnamedPackage");
+	pStruct->setFile("include/UnnamedLib/Bar.h");
+
+	Function* pRun = new Function("void run", pStruct);
+	pRun->setAccess(Symbol::ACC_PUBLIC);
+	Parameter* pCount = new Parameter("int count", pRun);
+	pRun->addParameter(pCount);
+	Parameter* pValues = new Parameter("int values[4]", pRun);
+	pRun->addParameter(pValues);
+
+	std::ostringstream hOut;
+	std::ostringstream cppOut;
+	CppGenerator gen("UnnamedLib", "UnnamedLib", true, "Copyright (c) 2026, Test", hOut, cppOut);
+	gen.enableTimestamps(false);
+	gen.omitParameterName(pCount);
+	gen.omitParameterName(pValues);
+	GeneratorEngine engine;
+	engine.generate(pStruct, gen);
+
+	assertTrue (hOut.str().find("\tvoid run(int, int[4]);") != std::string::npos);
+	assertTrue (cppOut.str().find("void Bar::run(int, int[4])\n") != std::string::npos);
+}
+
+
+void CodeGenerationTest::testPlainDefaultValue()
+{
+	NameSpace* pNameSpace = new NameSpace("DefaultValueLib", NameSpace::root());
+	Struct* pStruct = new Struct("class Bar", true, pNameSpace);
+	pStruct->setLibrary("DefaultValueLib");
+	pStruct->setPackage("DefaultValuePackage");
+	pStruct->setFile("include/DefaultValueLib/Bar.h");
+
+	Function* pEnable = new Function("void enable", pStruct);
+	pEnable->setAccess(Symbol::ACC_PUBLIC);
+	pEnable->addParameter(new Parameter("bool enable = true", pEnable));
+	pEnable->addParameter(new Parameter("const std::string& name = std::string(\"default\")", pEnable));
+
+	std::ostringstream hOut;
+	std::ostringstream cppOut;
+	CppGenerator gen("DefaultValueLib", "DefaultValueLib", true, "Copyright (c) 2026, Test", hOut, cppOut);
+	gen.enableTimestamps(false);
+	GeneratorEngine engine;
+	engine.generate(pStruct, gen);
+
+	const std::string header = hOut.str();
+	assertTrue (header.find("\tvoid enable(bool enable = true, const std::string& name = std::string(\"default\"));") != std::string::npos);
+	assertTrue (header.find("bool(true)") == std::string::npos);
+	assertTrue (cppOut.str().find("void Bar::enable(bool enable, const std::string& name)\n") != std::string::npos);
+}
+
+
+void CodeGenerationTest::testInlineConstructorInitializer()
+{
+	NameSpace* pNameSpace = new NameSpace("InlineLib", NameSpace::root());
+	Struct* pStruct = new Struct("class Bar", true, pNameSpace);
+	pStruct->setLibrary("InlineLib");
+	pStruct->setPackage("InlinePackage");
+	pStruct->setFile("include/InlineLib/Bar.h");
+	pStruct->makeInline();
+
+	Function* pConstr = new Function("explicit Bar", pStruct);
+	pConstr->setAccess(Symbol::ACC_PUBLIC);
+	pConstr->addParameter(new Parameter("int* pValue", pConstr));
+
+	Variable* pVar = new Variable("int* _pValue", pStruct);
+	pVar->setAccess(Symbol::ACC_PRIVATE);
+
+	std::ostringstream hOut;
+	std::ostringstream cppOut;
+	CppGenerator gen("InlineLib", "InlineLib", true, "Copyright (c) 2026, Test", hOut, cppOut);
+	gen.enableTimestamps(false);
+	gen.registerConstructorHint(pVar, "pValue");
+	GeneratorEngine engine;
+	engine.generate(pStruct, gen);
+
+	const std::string source = cppOut.str();
+	assertTrue (source.find("\texplicit Bar(int* pValue):\n\t\t_pValue(pValue)\n\t{\n") != std::string::npos);
+	assertTrue (source.find("_pValue = pValue;") == std::string::npos);
+}
+
+
 void CodeGenerationTest::testStdHeader()
 {
 	std::ostringstream ostr;
@@ -282,6 +424,11 @@ CppUnit::Test* CodeGenerationTest::suite()
 	CppUnit_addTest(pSuite, CodeGenerationTest, testDefaultedDestructor);
 	CppUnit_addTest(pSuite, CodeGenerationTest, testFinalClass);
 	CppUnit_addTest(pSuite, CodeGenerationTest, testExplicitConstructor);
+	CppUnit_addTest(pSuite, CodeGenerationTest, testNestedNameSpace);
+	CppUnit_addTest(pSuite, CodeGenerationTest, testAttributeList);
+	CppUnit_addTest(pSuite, CodeGenerationTest, testUnnamedParameter);
+	CppUnit_addTest(pSuite, CodeGenerationTest, testPlainDefaultValue);
+	CppUnit_addTest(pSuite, CodeGenerationTest, testInlineConstructorInitializer);
 	CppUnit_addTest(pSuite, CodeGenerationTest, testStdHeader);
 	CppUnit_addTest(pSuite, CodeGenerationTest, testCreateInclude);
 	CppUnit_addTest(pSuite, CodeGenerationTest, testIncludeOfUnknownParentClass);

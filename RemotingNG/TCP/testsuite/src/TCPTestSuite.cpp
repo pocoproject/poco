@@ -11,6 +11,7 @@
 #include "TCPTestSuite.h"
 #include "RemotingTest.h"
 #include "ConnectionTest.h"
+#include "EventDeliveryTest.h"
 
 
 CppUnit::Test* TCPTestSuite::suite()
@@ -20,6 +21,7 @@ CppUnit::Test* TCPTestSuite::suite()
 	pSuite->addTest(RemotingTest::suite());
 	pSuite->addTest(RemotingTestCompressed::suite());
 	pSuite->addTest(ConnectionTest::suite());
+	pSuite->addTest(EventDeliveryTest::suite());
 
 	return pSuite;
 }

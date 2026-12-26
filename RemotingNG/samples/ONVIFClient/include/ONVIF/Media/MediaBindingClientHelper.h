@@ -18,8 +18,7 @@
 #include "Poco/RemotingNG/ORB.h"
 
 
-namespace ONVIF {
-namespace Media {
+namespace ONVIF::Media {
 
 
 class MediaBindingClientHelper
@@ -70,8 +69,7 @@ inline IMediaBinding::Ptr MediaBindingClientHelper::find(const std::string& uri,
 }
 
 
-} // namespace Media
-} // namespace ONVIF
+} // namespace ONVIF::Media
 
 
 #endif // MediaBindingClientHelper_INCLUDED

@@ -26,9 +26,8 @@ namespace
 
 
 PizzaPickupServiceClientHelper::PizzaPickupServiceClientHelper():
-	_pORB(nullptr)
+	_pORB(&Poco::RemotingNG::ORB::instance())
 {
-	_pORB = &Poco::RemotingNG::ORB::instance();
 	_pORB->registerProxyFactory("Pizzeria.PizzaPickupService", new PizzaPickupServiceProxyFactory);
 }
 

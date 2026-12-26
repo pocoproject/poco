@@ -32,11 +32,6 @@ ToppingCollectionEndpointProxy::ToppingCollectionEndpointProxy(const Poco::Remot
 }
 
 
-ToppingCollectionEndpointProxy::~ToppingCollectionEndpointProxy()
-{
-}
-
-
 std::vector < Pizzeria::ExtTopping > ToppingCollectionEndpointProxy::get() const
 {
 	using namespace std::string_literals;

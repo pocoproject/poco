@@ -63,9 +63,11 @@ private:
 	[[nodiscard]] const Poco::CppParser::Function* getCurrentFct() const;
 	[[nodiscard]] bool currentFctHasOneWayProperty() const;
 
+	[[nodiscard]] static bool isOneWayMethod(const Poco::CppParser::Function* pFunc, bool hasOneWayProperty);
+		/// Returns true if the method handler for pFunc sends no reply.
+
 	static void constructorCodeGen(const Poco::CppParser::Function* pFunc, const Poco::CppParser::Struct* pStruct, CodeGenerator& gen, void* addParam);
 	static void invokeCodeGen(const Poco::CppParser::Function* pFunc, const Poco::CppParser::Struct* pStruct, CodeGenerator& gen, void* addParam);
-	static void mhctorCodeGen(const Poco::CppParser::Function* pFunc, const Poco::CppParser::Struct* pStruct, CodeGenerator& gen, void* addParam);
 
 	static void staticMembersInitializer(const Poco::CppParser::Function* pFunc, const Poco::CppParser::Struct* pStruct, CodeGenerator& gen, void* addParam);
 	static void writePrepareAttribute(EventSubscriberGenerator* pGen, const ProxyGenerator::OrderedParameters& attrs, const std::string& indentation, CodeGenerator& gen);

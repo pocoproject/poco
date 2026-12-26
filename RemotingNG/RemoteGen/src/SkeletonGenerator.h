@@ -59,6 +59,16 @@ private:
 	[[nodiscard]] const Poco::CppParser::Function* getCurrentFct() const;
 	[[nodiscard]] bool currentFctHasOneWayProperty() const;
 
+	[[nodiscard]] static bool isOneWayMethod(const Poco::CppParser::Function* pFunc, bool hasOneWayProperty);
+		/// Returns true if the method handler for pFunc sends no reply.
+
+	[[nodiscard]] static std::string requiredPermission(const CodeGenerator::Properties& structProps, const CodeGenerator::Properties& funcProps);
+		/// Returns the permission that the method requires, or an empty string.
+
+	[[nodiscard]] static bool requiresAuthentication(const CodeGenerator::Properties& structProps, const CodeGenerator::Properties& funcProps);
+		/// Returns true if the method requires an authenticated caller.
+		/// A required permission implies authentication.
+
 	static void constructorCodeGen(const Poco::CppParser::Function* pFunc, const Poco::CppParser::Struct* pStruct, CodeGenerator& gen, void* addParam);
 	static void invokeCodeGen(const Poco::CppParser::Function* pFunc, const Poco::CppParser::Struct* pStruct, CodeGenerator& gen, void* addParam);
 	static void staticMembersInitializer(const Poco::CppParser::Function* pFunc, const Poco::CppParser::Struct* pStruct, CodeGenerator& gen, void* addParam);

@@ -56,6 +56,15 @@ class RemotingNG_API EventDispatcher: public Poco::RefCountedObject
 	/// the EventDispatcher's delegate will dispatch the event to
 	/// all registered event subscribers, using a Transport. This works
 	/// in a very similar way to a Proxy.
+	///
+	/// Each subscriber has attributes: name-value pairs kept in the Transport
+	/// for its events, which stay with the subscription when it changes its
+	/// owner. The member functions for the attributes create that Transport
+	/// if needed, and throw what its creation throws; they throw a
+	/// Poco::NotFoundException if the subscriber is not known, or if the
+	/// owner of its subscription is gone. They wait while an event is
+	/// delivered, so an EventFilter, an EventSubscriptionOwner or a Transport
+	/// must not call them during a delivery.
 {
 public:
 	using Ptr = Poco::AutoPtr<EventDispatcher>;
@@ -82,7 +91,10 @@ public:
 		///
 		/// If a subscription with the given subscriberURI already exists,
 		/// the expireTime of the existing subscription will be updated,
-		/// and events go to the given endpoint from then on.
+		/// and events go to the given endpoint from then on. If the owner
+		/// of the subscription sends its events over a connection of its
+		/// own, the endpoint only names the subscriber: the events stay on
+		/// the owner's connection.
 
 	void unsubscribe(const std::string& subscriberURI);
 		/// Unregisters the remote EventSubscriber identified
@@ -114,6 +126,10 @@ public:
 		/// A subscription that has not expired and belongs to another owner is
 		/// changed only if that owner yields to pOwner; otherwise nothing is
 		/// changed and a NoPermissionException is thrown.
+		///
+		/// A subscription that changes its owner gets a new Transport at its
+		/// next event, from the new owner, with the attributes of the previous
+		/// one.
 
 	void unsubscribe(const std::string& subscriberURI, EventSubscriptionOwner::Ptr pOwner);
 		/// Does what unsubscribe() without an owner does, for the given owner,
@@ -160,13 +176,19 @@ public:
 		/// Returns the protocol to be used for delivering
 		/// event messages to subscribers.
 
-	[[nodiscard]] AttributedObject& attributes(const std::string& subscriberURI);
-		/// Returns the attributes for the subscriber identified
-		/// by the given URI. The attributes are stored in the
-		/// Transport object.
-		///
-		/// Throws a Poco::NotFoundException if the subscriber is not known,
-		/// or if the owner of its subscription is gone.
+	void setAttribute(const std::string& subscriberURI, const std::string& name, const std::string& value);
+		/// Adds or modifies the attribute with the given name of the subscriber.
+
+	[[nodiscard]] std::string getAttribute(const std::string& subscriberURI, const std::string& name, const std::string& deflt);
+		/// Returns the value of the attribute with the given name of the subscriber,
+		/// or the given default value if the subscriber has no such attribute.
+
+	[[nodiscard]] bool hasAttribute(const std::string& subscriberURI, const std::string& name);
+		/// Returns true if the subscriber has an attribute with the given name.
+
+	void removeAttribute(const std::string& subscriberURI, const std::string& name);
+		/// Removes the attribute with the given name of the subscriber.
+		/// Does nothing if the subscriber has no such attribute.
 		
 protected:	
 	[[nodiscard]] Transport& transportForSubscriber(const std::string& subscriberURI);
@@ -218,6 +240,7 @@ protected:
 		Poco::Clock     expireTime;
 		FilterMap       filters;
 		EventSubscriptionOwner::Ptr pOwner;
+		bool            staleTransport = false; // pTransport was made for a previous owner
 	};
 	using SubscriberMap = std::map<std::string, SubscriberInfo::Ptr>;
 
@@ -273,14 +296,6 @@ inline bool EventDispatcher::authenticationRequired() const
 inline const std::string& EventDispatcher::permission() const
 {
 	return _permission;
-}
-
-
-inline AttributedObject& EventDispatcher::attributes(const std::string& subscriberURI)
-{
-	Poco::FastMutex::ScopedLock lock(_mutex);
-
-	return transportForSubscriber(subscriberURI);
 }
 
 

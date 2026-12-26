@@ -19,8 +19,7 @@
 #include "Poco/RemotingNG/Identifiable.h"
 
 
-namespace ONVIF {
-namespace Media {
+namespace ONVIF::Media {
 
 
 class IMediaBinding: public virtual Poco::RefCountedObject
@@ -148,7 +147,7 @@ public:
 
 	virtual void getVideoSources(std::vector<ONVIF::VideoSource>& videoSources) = 0;
 
-	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
+	[[nodiscard]] static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
 		/// Returns the TypeId of the class.
 
 	virtual void removeAudioDecoderConfiguration(const std::string& profileToken) = 0;
@@ -198,8 +197,7 @@ public:
 };
 
 
-} // namespace Media
-} // namespace ONVIF
+} // namespace ONVIF::Media
 
 
 #endif // IMediaBinding_INCLUDED

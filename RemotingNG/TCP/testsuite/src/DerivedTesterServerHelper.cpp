@@ -10,6 +10,7 @@
 
 
 #include "DerivedTesterServerHelper.h"
+#include "DerivedTesterEventDispatcher.h"
 #include "DerivedTesterSkeleton.h"
 #include "Poco/RemotingNG/URIUtility.h"
 #include "Poco/SingletonHolder.h"
@@ -22,9 +23,8 @@ namespace
 
 
 DerivedTesterServerHelper::DerivedTesterServerHelper():
-	_pORB(nullptr)
+	_pORB(&Poco::RemotingNG::ORB::instance())
 {
-	_pORB = &Poco::RemotingNG::ORB::instance();
 	registerSkeleton();
 }
 
@@ -39,6 +39,18 @@ void DerivedTesterServerHelper::shutdown()
 Poco::AutoPtr<DerivedTesterRemoteObject> DerivedTesterServerHelper::createRemoteObjectImpl(Poco::SharedPtr<DerivedTester> pServiceObject, const Poco::RemotingNG::Identifiable::ObjectId& oid)
 {
 	return new DerivedTesterRemoteObject(oid, pServiceObject);
+}
+
+
+void DerivedTesterServerHelper::enableEventsImpl(const std::string& uri, const std::string& protocol)
+{
+	Poco::RemotingNG::Identifiable::Ptr pIdentifiable = _pORB->findObject(uri);
+	Poco::AutoPtr<DerivedTesterRemoteObject> pRemoteObject = pIdentifiable.cast<DerivedTesterRemoteObject>();
+	if (pRemoteObject)
+	{
+		pRemoteObject->remoting__enableRemoteEvents(protocol);
+	}
+	else throw Poco::NotFoundException("remote object", uri);
 }
 
 

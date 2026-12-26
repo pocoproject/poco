@@ -34,11 +34,6 @@ WeatherProxy::WeatherProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid):
 }
 
 
-WeatherProxy::~WeatherProxy()
-{
-}
-
-
 void WeatherProxy::getCityForecastByZIP(const Poco::Optional<std::string>& zIP, Poco::Optional<WeatherWS::ForecastReturn>& getCityForecastByZIPResult)
 {
 	using namespace std::string_literals;

@@ -21,9 +21,8 @@ namespace
 
 
 GuardedBaseClientHelper::GuardedBaseClientHelper():
-	_pORB(nullptr)
+	_pORB(&Poco::RemotingNG::ORB::instance())
 {
-	_pORB = &Poco::RemotingNG::ORB::instance();
 	_pORB->registerProxyFactory("GuardedBase", new GuardedBaseProxyFactory);
 }
 

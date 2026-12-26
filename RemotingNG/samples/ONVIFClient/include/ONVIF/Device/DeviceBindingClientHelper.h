@@ -18,8 +18,7 @@
 #include "Poco/RemotingNG/ORB.h"
 
 
-namespace ONVIF {
-namespace Device {
+namespace ONVIF::Device {
 
 
 class DeviceBindingClientHelper
@@ -70,8 +69,7 @@ inline IDeviceBinding::Ptr DeviceBindingClientHelper::find(const std::string& ur
 }
 
 
-} // namespace Device
-} // namespace ONVIF
+} // namespace ONVIF::Device
 
 
 #endif // DeviceBindingClientHelper_INCLUDED

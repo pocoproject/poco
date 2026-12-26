@@ -28,11 +28,6 @@ CheckVatServiceProxy::CheckVatServiceProxy(const Poco::RemotingNG::Identifiable:
 }
 
 
-CheckVatServiceProxy::~CheckVatServiceProxy()
-{
-}
-
-
 void CheckVatServiceProxy::checkVat(const std::string& countryCode, const std::string& vatNumber, std::string& countryCode2, std::string& vatNumber2, Poco::DateTime& requestDate, bool& valid, Poco::Nullable<std::string>& name, Poco::Nullable<std::string>& address)
 {
 	using namespace std::string_literals;

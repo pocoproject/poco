@@ -21,9 +21,13 @@
 #include "Poco/RemotingNG/RemotingNG.h"
 #include "Poco/RefCountedObject.h"
 #include "Poco/AutoPtr.h"
+#include <string>
 
 
 namespace Poco::RemotingNG {
+
+
+class Transport;
 
 
 class RemotingNG_API EventSubscriptionOwner: public Poco::RefCountedObject
@@ -51,6 +55,17 @@ public:
 		/// Returns true if the owner no longer exists, for example because its
 		/// connection is closed. A subscription of an owner that is gone gets
 		/// no events.
+		///
+		/// Called with the mutex of the EventDispatcher locked: it must not
+		/// block and must not call the EventDispatcher.
+
+	[[nodiscard]] virtual Poco::AutoPtr<Transport> createEventTransport(const std::string& endpointURI) const;
+		/// Returns a new Transport for the protocol of the EventDispatcher, connected
+		/// to endpointURI, for the events of a subscription of this owner, or a null
+		/// pointer if the EventDispatcher creates the Transport for the endpoint with
+		/// the TransportFactoryManager. The default returns a null pointer.
+		///
+		/// May throw a Poco::NotFoundException if the owner is gone.
 		///
 		/// Called with the mutex of the EventDispatcher locked: it must not
 		/// block and must not call the EventDispatcher.

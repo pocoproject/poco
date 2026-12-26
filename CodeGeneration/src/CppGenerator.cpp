@@ -17,7 +17,6 @@
 #include "Poco/CppParser/Function.h"
 #include "Poco/CppParser/Utility.h"
 #include "Poco/String.h"
-#include "Poco/StringTokenizer.h"
 #include "Poco/Path.h"
 
 
@@ -114,24 +113,15 @@ void CppGenerator::writeNameSpaceBegin(const std::string& nameSpace, bool toHead
 
 	if (!nameSpace.empty())
 	{
-		Poco::StringTokenizer aTok(nameSpace, ":", Poco::StringTokenizer::TOK_IGNORE_EMPTY | Poco::StringTokenizer::TOK_TRIM);
-		int nsCnt = static_cast<int>(aTok.count());
 		if (!_isTemplate && !toHeaderOnly)
 		{
 			_cppOut << "\n\n";
 		}
-		for (int i = 0; i < nsCnt; ++i)
-		{
-			std::string nsDecl("namespace " + aTok[i] + " {\n");
-			_hOut << nsDecl;
-			if (!_isTemplate && !toHeaderOnly)
-			{
-				_cppOut << nsDecl;
-			}
-		}
+		Utility::writeNameSpaceBegin(_hOut, nameSpace);
 		_hOut << "\n\n";
 		if (!_isTemplate && !toHeaderOnly)
 		{
+			Utility::writeNameSpaceBegin(_cppOut, nameSpace);
 			_cppOut << "\n\n";
 		}
 	}
@@ -207,19 +197,11 @@ void CppGenerator::writeNameSpaceEnd(const std::string& nameSpace, bool toHeader
 {
 	if (!nameSpace.empty())
 	{
-		Poco::StringTokenizer aTok(nameSpace, ":", Poco::StringTokenizer::TOK_IGNORE_EMPTY | Poco::StringTokenizer::TOK_TRIM);
-		int nsCnt = static_cast<int>(aTok.count());
-		for (int i = 0; i < nsCnt; ++i)
-		{
-			_hOut << "} // namespace " << aTok[nsCnt-1-i] << "\n";
-			if (!_isTemplate && !toHeaderOnly)
-			{
-				_cppOut << "} // namespace " << aTok[nsCnt-1-i] << "\n";
-			}
-		}
+		Utility::writeNameSpaceEnd(_hOut, nameSpace);
 		_hOut << "\n\n";
 		if (!_isTemplate && !toHeaderOnly)
 		{
+			Utility::writeNameSpaceEnd(_cppOut, nameSpace);
 			_cppOut << "\n";
 		}
 	}
@@ -328,7 +310,7 @@ void CppGenerator::writeMethodStartCpp(const Poco::CppParser::Function* pFunc, c
 	if (pFunc->isConstructor())
 	{
 		out << ")";
-		handleMemberInitInConstructor(pFunc, out);
+		handleMemberInitInConstructor(pFunc, "\t", out);
 		out << "\n{\n";
 	}
 	else
@@ -372,6 +354,9 @@ void CppGenerator::writeFunctionHeader(const Poco::CppParser::Function* pFunc, b
 			Utility::writeAttributes(out, pFunc->attrs(), 1);
 		}
 		out << "\t"; //indentation
+		if (!pFunc->getAttributeList().empty())
+			out << pFunc->getAttributeList() << " ";
+
 		if (((pFunc->flags() & Poco::CppParser::Function::FN_VIRTUAL) || _inPureVirtualFct) && (pFunc->flags() & Poco::CppParser::Function::FN_OVERRIDE) == 0)
 			out << Utility::VIRTUAL << " ";
 
@@ -430,6 +415,8 @@ void CppGenerator::writeMethodStartTemplate(const Poco::CppParser::Function* pFu
 {
 	std::ostream& out = _pStruct->isInline()? _cppOut : _hOut;
 	writeFunctionHeader(pFunc, true, out);
+	if (pFunc->isConstructor())
+		handleMemberInitInConstructor(pFunc, "\t\t", out);
 	out << "\n";
 	if (!pFunc->getDocumentation().empty())
 	{
@@ -562,27 +549,49 @@ void CppGenerator::writeParameter(const Poco::CppParser::Parameter* pParam)
 {
 	if (!_pStruct->isInline())
 	{
-		_hOut << Poco::trim(pParam->declaration());
+		_hOut << Poco::trim(parameterDeclaration(pParam));
 		if (pParam->hasDefaultValue())
-			_hOut << " = " << Utility::resolveType(_pStruct, pParam->declType()) << "(" << pParam->defaultValue() << ")";
+			_hOut << " = " << defaultValueDeclaration(pParam);
 	}
-	_cppOut << Poco::trim(pParam->declaration());
+	_cppOut << Poco::trim(parameterDeclaration(pParam));
 	if (_pStruct->isInline())
 	{
 		if (pParam->hasDefaultValue())
-			_cppOut << " = " << Utility::resolveType(_pStruct, pParam->declType()) << "(" << pParam->defaultValue() << ")";
+			_cppOut << " = " << defaultValueDeclaration(pParam);
 	}
 }
 
 
 void CppGenerator::writeParameter(const Poco::CppParser::Parameter* pParam, bool inHFile, std::ostream& out)
 {
-	out << pParam->declaration();
+	out << parameterDeclaration(pParam);
 	if (_pStruct->isInline() || inHFile)
 	{
 		if (pParam->hasDefaultValue())
-			out << " = " << Utility::resolveType(_pStruct, pParam->declType()) << "(" << pParam->defaultValue() << ")";
+			out << " = " << defaultValueDeclaration(pParam);
 	}
+}
+
+
+std::string CppGenerator::parameterDeclaration(const Poco::CppParser::Parameter* pParam) const
+{
+	const std::string& decl = pParam->declaration();
+	if (!_unnamedParams.contains(pParam))
+		return decl;
+
+	// What follows the name, such as an array bound, stays.
+	const std::string& name = pParam->name();
+	const std::string::size_type pos = decl.rfind(name);
+	return Poco::trimRight(decl.substr(0, pos)) + decl.substr(pos + name.size());
+}
+
+
+std::string CppGenerator::defaultValueDeclaration(const Poco::CppParser::Parameter* pParam) const
+{
+	if (pParam->defaultDecl().find('(') == std::string::npos)
+		return pParam->defaultDecl();
+	else
+		return Utility::resolveType(_pStruct, pParam->declType()) + "(" + pParam->defaultValue() + ")";
 }
 
 
@@ -598,7 +607,7 @@ void CppGenerator::handleAccessChange(Poco::CppParser::Symbol::Access newAcc)
 }
 
 
-void CppGenerator::handleMemberInitInConstructor(const Poco::CppParser::Function* pFunc, std::ostream& out)
+void CppGenerator::handleMemberInitInConstructor(const Poco::CppParser::Function* pFunc, const std::string& indent, std::ostream& out)
 {
 	poco_assert_dbg(_pStruct);
 	// the question is: do we have any member variables that we can initialize?
@@ -629,7 +638,7 @@ void CppGenerator::handleMemberInitInConstructor(const Poco::CppParser::Function
 		// in the super class, so basically it CAN work, but there is NO guarantee
 		// that it will always work...
 
-		out << "\t" << itB->name << "(";
+		out << indent << itB->name << "(";
 		Poco::CppParser::Struct::BaseIterator itBBeforeEnd = _pStruct->baseEnd();
 		--itBBeforeEnd;
 		// now do parameter magic
@@ -699,7 +708,7 @@ void CppGenerator::handleMemberInitInConstructor(const Poco::CppParser::Function
 		}
 		const Poco::CppParser::Variable* pVar = static_cast<const Poco::CppParser::Variable*>(it->second);
 
-		out << "\t" << pVar->name() << "(";
+		out << indent << pVar->name() << "(";
 		// is there a matching member in pFunc?
 		// we assume that the only difference between member vars and init vars name is a "_"
 		// remove the "_" from the var name if there is one

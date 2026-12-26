@@ -30,11 +30,6 @@ TimeServiceProxy::TimeServiceProxy(const Poco::RemotingNG::Identifiable::ObjectI
 }
 
 
-TimeServiceProxy::~TimeServiceProxy()
-{
-}
-
-
 Poco::DateTime TimeServiceProxy::currentTime() const
 {
 	using namespace std::string_literals;
