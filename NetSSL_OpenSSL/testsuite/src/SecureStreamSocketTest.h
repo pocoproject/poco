@@ -46,6 +46,9 @@ public:
 	void testSendFileNonBlockingRefused();
 	void testShutdownBidirectional();
 	void testPeerHostNameTooLong();
+	void testServerNameEncodesIDN();
+	void testServerNameEncodesIDNNB();
+	void testServerNameRejectsInvalidIDN();
 	void testStaleErrorQueue();
 	void testHandshakeTimeout();
 	void testDefaultCipherListRefusesAnonymousServer();
@@ -97,6 +100,10 @@ public:
 	static CppUnit::Test* suite();
 
 private:
+	void checkServerName(const std::string& hostName, const std::string& expected, bool nonBlocking);
+		/// Connects to a loopback server with the given peer host name and
+		/// verifies the server name received in the TLS SNI extension.
+
 	void bindAndConnect(const Poco::Net::SocketAddress& loopback, bool reuseAddress);
 		/// Binds a client socket to the given loopback address, connects it
 		/// to an echo server listening on that address and checks that the

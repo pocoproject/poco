@@ -22,6 +22,8 @@
 #include "Poco/Net/SecureStreamSocketImpl.h"
 #include "Poco/Net/StreamSocketImpl.h"
 #include "Poco/Net/StreamSocket.h"
+#include "Poco/Net/DNS.h"
+#include "Poco/Net/NetException.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/Format.h"
 #include "Poco/String.h"
@@ -262,7 +264,21 @@ void SecureSocketImpl::connectSSL(bool performHandshake)
 
 		if (!_peerHostName.empty())
 		{
-			if (1 != SSL_set_tlsext_host_name(_pSSL, _peerHostName.c_str()))
+			const char* pHostName = _peerHostName.c_str();
+			std::string encodedHostName;
+			if (DNS::isIDN(_peerHostName))
+			{
+				try
+				{
+					encodedHostName = DNS::encodeIDN(_peerHostName);
+					pHostName = encodedHostName.c_str();
+				}
+				catch (const DNSException& exc)
+				{
+					throw SSLException("Cannot set the peer host name for SNI", exc.message());
+				}
+			}
+			if (1 != SSL_set_tlsext_host_name(_pSSL, pHostName))
 				throw SSLException("Cannot set the peer host name for SNI", Utility::getLastError());
 		}
 

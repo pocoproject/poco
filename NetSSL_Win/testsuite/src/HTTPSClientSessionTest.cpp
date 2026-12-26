@@ -27,6 +27,7 @@
 #include "Poco/Net/SocketStream.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Net/SSLException.h"
 #include "Poco/Net/Context.h"
 #include "Poco/Net/Session.h"
 #include "Poco/Net/SSLManager.h"
@@ -583,6 +584,37 @@ void HTTPSClientSessionTest::testServerNameFollowsHost()
 }
 
 
+void HTTPSClientSessionTest::testServerNameEncodesIDN()
+{
+	ClientHelloRecorder recorder(1);
+	SecureStreamSocket socket;
+	socket.setPeerHostName("b\xC3\xBC" "cher.example");
+	HTTPSClientSession s(socket);
+	s.setHost("127.0.0.1");
+	s.setPort(recorder.port());
+	s.setTimeout(Poco::Timespan(10, 0));
+	sendClientHello(s);
+	const std::vector<std::string>& clientHellos = recorder.join();
+	assertEqual (std::string(), recorder.failure());
+	assertTrue (clientHellos.size() == 1);
+	assertTrue (clientHellos[0].find("xn--bcher-kva.example") != std::string::npos);
+	assertTrue (clientHellos[0].find("b\xC3\xBC" "cher.example") == std::string::npos);
+
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	SecureStreamSocket invalidSocket;
+	invalidSocket.setPeerHostName("\xFF.example");
+	try
+	{
+		invalidSocket.connect(server.address(), Poco::Timespan(10, 0));
+		fail("invalid UTF-8 host name for SNI - must throw");
+	}
+	catch (const SSLException& exc)
+	{
+		assertTrue (exc.message().find("Cannot set the peer host name for SNI") == 0);
+	}
+}
+
+
 void HTTPSClientSessionTest::testReconnectKeepsSocketPeerHostName()
 {
 	ClientHelloRecorder recorder(2);
@@ -708,6 +740,7 @@ CppUnit::Test* HTTPSClientSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testInterop);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testProxy);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testServerNameFollowsHost);
+	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testServerNameEncodesIDN);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testReconnectKeepsSocketPeerHostName);
 	//CppUnit_addTest(pSuite, HTTPSClientSessionTest, testCachedSession);
 
