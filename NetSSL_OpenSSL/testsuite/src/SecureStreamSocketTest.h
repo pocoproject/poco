@@ -34,6 +34,15 @@ public:
 	void testShutdownBidirectional();
 	void testStaleErrorQueue();
 	void testHandshakeTimeout();
+	void testReceiveAfterCloseNotifyStaleError();
+	void testSendAfterShutdownStaleError();
+	void testHandshakeAfterErrorStaleError();
+	void testSendAfterHandshakeErrorNB();
+#if defined(POCO_OS_FAMILY_UNIX)
+	void testHandshakeInterruptedNoTimeout();
+	void testConnectInterruptedNoTimeout();
+	void testConnectInterruptedWithTimeout();
+#endif
 
 	void setUp();
 	void tearDown();
