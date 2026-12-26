@@ -489,6 +489,10 @@ Breaking Changes:
 - GH #5943 Poco::Buffer and Poco::BasicFIFOBuffer accept only trivially copyable element types;
   use std::vector for others. The class given to HMACEngine, PBKDF2Engine and
   ParallelSocketReactor must be complete and derive publicly from the required base class.
+- Poco::Net::WebSocket accepts a handshake request with an Origin header only from a page of the
+  host that the request is sent to, and throws a WebSocketException with the new code
+  WS_ERR_ORIGIN_NOT_ALLOWED for any other. A new constructor takes the origins of other hosts that
+  are allowed. See the release notes.
 
 Security Fixes:
 

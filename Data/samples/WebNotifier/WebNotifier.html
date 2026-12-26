@@ -13,7 +13,7 @@
     {
       if ("WebSocket" in window)
       {
-        ws = new WebSocket("ws://localhost:9980/ws");
+        ws = new WebSocket("ws://" + window.location.host + "/ws");
 
         ws.onopen = function()
         {

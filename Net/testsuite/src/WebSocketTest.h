@@ -61,6 +61,8 @@ public:
 	void testMalformedFrameControlPing127Rejected();
 	void testMalformedFrameClientRejectsMaskedServerFrame();
 	void testMaskingKeyDiffersPerConnection();
+	void testOrigin();
+	void testAllowedOrigins();
 
 	void setUp() override;
 	void tearDown() override;
