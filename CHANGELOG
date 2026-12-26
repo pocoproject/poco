@@ -759,6 +759,10 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- GH #5919 Poco::PurgeByCountStrategy and PurgeByAgeStrategy delete only the archives of the log
+  file: <log>.<number> and <log>.<timestamp>, each optionally followed by .<number> and .gz. For
+  a log file app they also deleted app.conf. PurgeStrategy::list() does not list files that an
+  ArchiveStrategy subclass names differently.
 - Poco::Crypto::Cipher: encrypt(), encryptString(), decrypt() and decryptString() throw if the
   cipher, the decoding of Base64 or BinHex text, the source or the sink fails. They returned an
   empty or truncated result, for example encryptString() without padding when the size is not a

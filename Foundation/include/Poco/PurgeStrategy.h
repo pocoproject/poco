@@ -40,7 +40,7 @@ public:
 		/// current "hot" log file is given.
 		/// To find archived log files, look for files
 		/// with a name consisting of the given path
-		/// plus any suffix (e.g., .1, .20050929081500, .1.gz).
+		/// plus the suffix of an archive (e.g., .1, .20050929081500, .1.gz).
 		/// A list of archived files can be obtained by calling
 		/// the list() method.
 
@@ -51,8 +51,12 @@ protected:
 		/// given in path.
 		///
 		/// All files with the same name as the one given in path,
-		/// plus some suffix (e.g., .1, .20050929081500, .1.gz) are
-		/// considered archived files.
+		/// plus a number or a timestamp, optionally followed by
+		/// another number and by .gz (e.g., .1, .20050929081500,
+		/// .1.gz), are considered archived files. These are the names
+		/// that ArchiveByNumberStrategy and ArchiveByTimestampStrategy
+		/// give. Files that another ArchiveStrategy names differently
+		/// are not listed.
 
 private:
 	PurgeStrategy(const PurgeStrategy&);

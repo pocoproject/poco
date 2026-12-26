@@ -17,6 +17,7 @@
 #include "Poco/DirectoryIterator.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Exception.h"
+#include "Poco/Ascii.h"
 #include "ArchivedFiles.h"
 #include <algorithm>
 #include <string_view>
@@ -24,6 +25,28 @@
 
 
 namespace Poco {
+
+
+namespace
+{
+	[[nodiscard]] bool isNumber(std::string_view text)
+	{
+		return !text.empty() && std::ranges::all_of(text, [](char ch) { return Ascii::isDigit(ch); });
+	}
+
+
+	[[nodiscard]] bool isArchiveSuffix(std::string_view suffix)
+		/// Returns true if the archive strategies append suffix, without its
+		/// leading dot, to the name of a log file.
+	{
+		static constexpr std::string_view GZ(".gz");
+
+		if (suffix.ends_with(GZ)) suffix.remove_suffix(GZ.size());
+		const std::size_t dotPos = suffix.find('.');
+		if (dotPos == std::string_view::npos) return isNumber(suffix);
+		return isNumber(suffix.substr(0, dotPos)) && isNumber(suffix.substr(dotPos + 1));
+	}
+}
 
 
 //
@@ -53,7 +76,8 @@ void listArchivedFiles(const std::string& path, std::vector<File>& files)
 	DirectoryIterator end;
 	while (it != end)
 	{
-		if (it.name().compare(0, baseName.size(), baseName) == 0)
+		const std::string_view name(it.name());
+		if (name.starts_with(baseName) && isArchiveSuffix(name.substr(baseName.size())))
 		{
 			files.push_back(*it);
 		}

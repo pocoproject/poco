@@ -23,7 +23,6 @@
 #include "Poco/ActiveMethod.h"
 #include "Poco/Void.h"
 #include "Poco/FileStream.h"
-#include "Poco/Ascii.h"
 #include "ArchivedFiles.h"
 
 #include <algorithm>
@@ -182,14 +181,12 @@ void ArchiveStrategy::limitModificationTimes(const std::string& path)
 		if (lastLogTime.has_value() && *lastLogTime <= logTime)
 			return;
 
-		const std::size_t suffixPos = Path(path).getFileName().size() + 1;
 		std::vector<File> files;
 		listArchivedFiles(path, files);
 		std::vector<std::pair<File, Timestamp>> archives;
 		for (const auto& f: files)
 		{
-			const std::string name = Path(f.path()).getFileName();
-			if (name.size() > suffixPos && Ascii::isDigit(name[suffixPos]) && !f.isLink())
+			if (!f.isLink())
 				archives.emplace_back(f, f.getLastModified());
 		}
 		if (archives.empty())

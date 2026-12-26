@@ -28,7 +28,9 @@ namespace Poco {
 
 
 void listArchivedFiles(const std::string& path, std::vector<File>& files);
-	/// Appends the files named <path>.* to files.
+	/// Appends the archives of the log file at path to files: the files named
+	/// <path>.<number> or <path>.<timestamp>, each optionally followed by
+	/// .<number> and .gz.
 
 
 } // namespace Poco
