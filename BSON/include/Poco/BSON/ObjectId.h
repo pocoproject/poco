@@ -86,10 +86,10 @@ public:
 	[[nodiscard]] std::span<const unsigned char, SIZE> bytes() const noexcept;
 		/// Returns the 12 bytes of the id, in the order of the BSON wire format.
 
-private:
-	static constexpr int fromHex(char c) noexcept;
-	static constexpr char fromHex(const char* c) noexcept;
+	[[nodiscard]] bool operator == (const ObjectId& other) const noexcept = default;
+		/// Returns true if both ids have the same bytes.
 
+private:
 	unsigned char _id[SIZE];
 };
 
@@ -116,25 +116,31 @@ inline std::span<const unsigned char, ObjectId::SIZE> ObjectId::bytes() const no
 }
 
 
-constexpr inline int ObjectId::fromHex(char c) noexcept
-{
-	if ( '0' <= c && c <= '9' )
-		return c - '0';
-	if ( 'a' <= c && c <= 'f' )
-		return c - 'a' + 10;
-	if ( 'A' <= c && c <= 'F' )
-		return c - 'A' + 10;
-	return 0xff;
-}
-
-
-constexpr inline char ObjectId::fromHex(const char* c) noexcept
-{
-	return static_cast<char>((fromHex(c[0]) << 4) | fromHex(c[1]));
-}
-
-
 } // namespace Poco::BSON
+
+
+//
+// VarHolderImpl<ObjectId>
+//
+
+
+namespace Poco::Dynamic {
+
+
+template <typename T>
+class VarHolderImpl;
+
+
+template <>
+class VarHolderImpl<Poco::BSON::ObjectId>;
+	// Defined in Poco/BSON/VarHolder.h. Without this declaration, code that puts a ObjectId
+	// into a Var without including that header would compile the generic holder of
+	// Foundation: the program would contain two different classes VarHolderImpl<ObjectId>,
+	// and the linker would pick one of their convert() functions. With it, such code
+	// fails to compile with an incomplete type.
+
+
+} // namespace Poco::Dynamic
 
 
 #endif // BSON_ObjectId_INCLUDED

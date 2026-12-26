@@ -32,6 +32,8 @@
 #include "Poco/Format.h"
 #include "Poco/Optional.h"
 #include <algorithm>
+#include <concepts>
+#include <type_traits>
 
 #ifndef POCO_DATA_NO_SQL_PARSER
 
@@ -96,7 +98,7 @@ class Data_API Statement
 	///
 {
 public:
-	typedef void (*Manipulator)(Statement&);
+	using Manipulator = void (*)(Statement&);
 
 	using Result = ActiveResult<std::size_t>;
 	using ResultPtr = SharedPtr<Result>;
@@ -106,15 +108,17 @@ public:
 
 	static constexpr int WAIT_FOREVER = -1;
 
-	enum Storage
+	enum class Storage
 	{
-		STORAGE_DEQUE   = StatementImpl::STORAGE_DEQUE_IMPL,
-		STORAGE_VECTOR  = StatementImpl::STORAGE_VECTOR_IMPL,
-		STORAGE_LIST    = StatementImpl::STORAGE_LIST_IMPL,
-		STORAGE_UNKNOWN = StatementImpl::STORAGE_UNKNOWN_IMPL
+		STORAGE_DEQUE   = static_cast<int>(StatementImpl::STORAGE_DEQUE_IMPL),
+		STORAGE_VECTOR  = static_cast<int>(StatementImpl::STORAGE_VECTOR_IMPL),
+		STORAGE_LIST    = static_cast<int>(StatementImpl::STORAGE_LIST_IMPL),
+		STORAGE_UNKNOWN = static_cast<int>(StatementImpl::STORAGE_UNKNOWN_IMPL)
 	};
 
-	Statement(StatementImpl::Ptr pImpl);
+	using enum Storage;
+
+	explicit Statement(StatementImpl::Ptr pImpl);
 		/// Creates the Statement.
 
 	explicit Statement(Session& session);
@@ -220,9 +224,7 @@ public:
 		/// Registers extraction container with the Statement.
 	{
 		if (reset) _pImpl->resetExtraction();
-		typename C::iterator it = val.begin();
-		typename C::iterator end = val.end();
-		for (; it != end; ++it) addExtract(*it);
+		for (const auto& pExtraction: val) addExtract(pExtraction);
 		return *this;
 	}
 
@@ -231,9 +233,7 @@ public:
 		/// Registers container of extraction containers with the Statement.
 	{
 		_pImpl->resetExtraction();
-		typename C::iterator it = val.begin();
-		typename C::iterator end = val.end();
-		for (; it != end; ++it) addExtraction(*it, false);
+		for (auto& extractionVec: val) addExtraction(extractionVec, false);
 		return *this;
 	}
 
@@ -318,6 +318,13 @@ public:
 
 	Statement& operator , (const char* value);
 		/// Adds the value to the list of values to be supplied to the SQL string formatting function.
+
+	template <typename E>
+		requires (std::is_enum_v<E> && !std::convertible_to<E, int>)
+	Statement& operator , (E value) = delete;
+		/// A scoped enumerator does not convert to a number: cast it to int.
+		/// Without this overload the built-in comma operator would discard it and
+		/// everything that follows, and the statement would not be executed.
 
 	[[nodiscard]] const std::string& toString() const;
 		/// Creates a string from the accumulated SQL statement.
@@ -640,7 +647,7 @@ private:
 	StatementImpl::Ptr _pImpl;
 
 	// asynchronous execution related members
-	bool                _async;
+	bool                _async = false;
 	mutable ResultPtr   _pResult;
 	Mutex               _mutex;
 	std::vector<Any>    _arguments;
@@ -1034,7 +1041,7 @@ inline void Statement::setRowFormatter(RowFormatter::Ptr pRowFormatter)
 
 inline const RowFormatter::Ptr& Statement::getRowFormatter()
 {
-	if (!_pRowFormatter) _pRowFormatter = new SimpleRowFormatter;
+	if (_pRowFormatter == nullptr) _pRowFormatter = new SimpleRowFormatter;
 	return _pRowFormatter;
 }
 

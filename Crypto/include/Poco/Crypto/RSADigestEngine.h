@@ -44,14 +44,15 @@ class Crypto_API RSADigestEngine: public Poco::DigestEngine
 	/// hash with the actual hash of the data.
 {
 public:
-	enum DigestType
+	enum class DigestType
 	{
 		DIGEST_MD5,
 		DIGEST_SHA1
 	};
 
-	//[[deprecated]] RSADigestEngine(const RSAKey& key, DigestType digestType = DIGEST_SHA1);
-	RSADigestEngine(const RSAKey& key, DigestType digestType = DIGEST_SHA1);
+	using enum DigestType;
+
+	explicit RSADigestEngine(const RSAKey& key, DigestType digestType = DIGEST_SHA1);
 		/// Creates the RSADigestEngine with the given RSA key,
 		/// using the MD5 or SHA-1 hash algorithm.
 		/// Kept for backward compatibility
@@ -74,7 +75,7 @@ public:
 		/// Resets the engine so that a new
 		/// digest can be computed.
 
-	const DigestEngine::Digest& digest() override;
+	[[nodiscard]] const DigestEngine::Digest& digest() override;
 		/// Finishes the computation of the digest
 		/// (the first time it's called) and
 		/// returns the message digest.

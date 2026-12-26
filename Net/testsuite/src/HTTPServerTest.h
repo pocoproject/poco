@@ -21,7 +21,7 @@
 class HTTPServerTest: public CppUnit::TestCase
 {
 public:
-	HTTPServerTest(const std::string& name);
+	explicit HTTPServerTest(const std::string& name);
 	~HTTPServerTest() override;
 
 	void testIdentityRequest();
@@ -44,11 +44,15 @@ public:
 	void testEmptyFileKeepAlive();
 	void testChunkedTrailer();
 	void testChunkedFramingError();
+	void testHeaderEndWithoutLF();
+	void testIncompleteHeader();
 	void testUnreadRequestBody();
 	void testUnreadChunkedRequestBody();
 	void testLargeUnreadRequestBody();
 	void testResponseBeforeUnreadRequestBody();
 	void testNonBlockingHandlerClosesConnection();
+	void testSendFileOnNonBlockingSocket();
+	void testFailedSendFileIsNetworkException();
 	void testHandlerNonBlockingReadThenBlocking();
 	void testIncompleteFixedLengthRequest();
 	void testSocketTimeouts();
@@ -63,13 +67,29 @@ public:
 	void testParallelKeepAliveSessions();
 	void testDestroyRunningSubclass();
 	void testStopEndsIdleKeepAliveConnection();
+	void testStopKeepsIdleConnectionOfOtherServer();
+	void testStopKeepsRequestOfOtherServer();
+	void testFactoryStopsConnectionWithoutServer();
 	void testSocketMovedOut();
 	void testSocketMovedOutThrows();
 	void testSocketDetachedThrows();
 	void testSocketDetachedThrowsMessageException();
 	void testHandlerMessageExceptionOneResponse();
 	void testHandlerMessageExceptionAfterResponse();
+	void testHandlerNoMessageExceptionReported();
+	void testExceptionLeavesChunkedBodyIncomplete();
 	void testHandlerKeepAliveDoesNotOverrideClose();
+	void testHeaderLineBufferBoundary();
+	void testRequestLineBufferBoundary();
+	void testLeadingBareLFBeforeRequestLine();
+	void testStdExceptionGets500();
+	void testExceptionAfterCutOffChunkedBody();
+	void testSwitchingProtocolsWithoutDetachEndsConnection();
+	void testResponseBeforeDiscardedInput();
+	void testDiscardEndsWhileClientSends();
+	void testResponseBeforeFurtherRequest();
+	void testOpenClientHoldsNoThread();
+	void testStopEndsDiscard();
 
 	void setUp() override;
 	void tearDown() override;

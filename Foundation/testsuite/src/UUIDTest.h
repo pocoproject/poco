@@ -21,7 +21,7 @@
 class UUIDTest: public CppUnit::TestCase
 {
 public:
-	UUIDTest(const std::string& name);
+	explicit UUIDTest(const std::string& name);
 	~UUIDTest() override;
 
 	void testParse();

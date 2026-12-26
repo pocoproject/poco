@@ -42,7 +42,7 @@ class Net_API HTTPServerResponseImpl: public HTTPServerResponse
 	/// as necessary, and provide a message body.
 {
 public:
-	HTTPServerResponseImpl(HTTPSession& session);
+	explicit HTTPServerResponseImpl(HTTPSession& session);
 		/// Creates the HTTPServerResponseImpl.
 
 	~HTTPServerResponseImpl() override;
@@ -111,8 +111,8 @@ protected:
 
 private:
 	HTTPSession& _session;
-	HTTPServerRequestImpl* _pRequest;
-	std::ostream*      _pStream;
+	HTTPServerRequestImpl* _pRequest = nullptr;
+	std::ostream*      _pStream = nullptr;
 
 	friend class HTTPServerRequestImpl;
 };

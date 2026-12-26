@@ -21,6 +21,7 @@
 #include "Poco/Net/Net.h"
 #include "Poco/Net/TCPServerConnection.h"
 #include "Poco/SharedPtr.h"
+#include <concepts>
 
 
 namespace Poco::Net {
@@ -58,7 +59,7 @@ public:
 	virtual ~TCPServerConnectionFactory();
 		/// Destroys the TCPServerConnectionFactory.
 
-	virtual TCPServerConnection* createConnection(const StreamSocket& socket) = 0;
+	[[nodiscard]] virtual TCPServerConnection* createConnection(const StreamSocket& socket) = 0;
 		/// Creates an instance of a subclass of TCPServerConnection,
 		/// using the given StreamSocket.
 		/// This function is allowed to return nullptr, in which case an accepted
@@ -105,16 +106,14 @@ class TCPServerConnectionFactoryImpl: public TCPServerConnectionFactory
 	/// TCPServerConnectionFactory.
 {
 public:
-	TCPServerConnectionFactoryImpl()
-	{
-	}
+	TCPServerConnectionFactoryImpl() = default;
 
-	~TCPServerConnectionFactoryImpl() override
-	{
-	}
+	~TCPServerConnectionFactoryImpl() override = default;
 
-	TCPServerConnection* createConnection(const StreamSocket& socket) override
+	[[nodiscard]] TCPServerConnection* createConnection(const StreamSocket& socket) override
 	{
+		static_assert(std::derived_from<S, TCPServerConnection>,
+			"TCPServerConnectionFactoryImpl requires a class that derives publicly from TCPServerConnection");
 		if (!isStopped())
 			return new S(socket);
 

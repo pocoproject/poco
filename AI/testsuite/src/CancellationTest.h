@@ -1,6 +1,8 @@
 //
 // CancellationTest.h
 //
+// Definition of the CancellationTest class, the tests of Cancellation.
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -13,12 +15,14 @@
 
 
 #include "CppUnit/TestCase.h"
+#include <string>
 
 
 class CancellationTest: public CppUnit::TestCase
 {
 public:
-	CancellationTest(const std::string& name);
+	CancellationTest() = delete;
+	explicit CancellationTest(const std::string& name);
 	~CancellationTest() override;
 
 	void testCancelCallsEveryAbort();

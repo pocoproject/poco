@@ -33,6 +33,7 @@ namespace Poco::Net {
 
 
 template <int numBufs>
+	requires (numBufs > 0)
 class AutoSecBufferDesc: public SecBufferDesc
 	/// AutoSecBufferDesc is a helper class for automatic initialization and release of SecBuffer objects.
 {
@@ -43,13 +44,15 @@ public:
 		_autoRelease(autoRelease)
 	{
 		poco_check_ptr (_pSec);
-		poco_static_assert (numBufs > 0);
 
 		initBuffers();
 		cBuffers = numBufs;
 		pBuffers = _buffers;
 		ulVersion = SECBUFFER_VERSION;
 	}
+
+	AutoSecBufferDesc(const AutoSecBufferDesc& desc) = delete;
+	AutoSecBufferDesc& operator = (const AutoSecBufferDesc& desc) = delete;
 
 	~AutoSecBufferDesc()
 		/// Destroys the AutoSecBufferDesc
@@ -73,7 +76,7 @@ public:
 		{
 			for (int i = 0; i < numBufs; ++i)
 			{
-				if (_buffers[i].pvBuffer)
+				if (_buffers[i].pvBuffer != nullptr)
 				{
 					_pSec->FreeContextBuffer(_buffers[i].pvBuffer);
 				}
@@ -124,15 +127,12 @@ public:
 	}
 
 private:
-	AutoSecBufferDesc(const AutoSecBufferDesc& desc);
-	AutoSecBufferDesc& operator = (const AutoSecBufferDesc& desc);
-
 	void release(int idx, bool force)
 	{
-		if (force && _buffers[idx].pvBuffer)
+		if (force && _buffers[idx].pvBuffer != nullptr)
 			_pSec->FreeContextBuffer(_buffers[idx].pvBuffer);
 
-		_buffers[idx].pvBuffer   = 0;
+		_buffers[idx].pvBuffer   = nullptr;
 		_buffers[idx].cbBuffer   = 0;
 		_buffers[idx].BufferType = SECBUFFER_EMPTY;
 	}
@@ -141,7 +141,7 @@ private:
 	{
 		for (int i = 0; i < numBufs; ++i)
 		{
-			_buffers[i].pvBuffer   = 0;
+			_buffers[i].pvBuffer   = nullptr;
 			_buffers[i].cbBuffer   = 0;
 			_buffers[i].BufferType = SECBUFFER_EMPTY;
 		}

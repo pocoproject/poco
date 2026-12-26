@@ -24,7 +24,7 @@
 class UnicodeConverterTest: public CppUnit::TestCase
 {
 public:
-	UnicodeConverterTest(const std::string& name);
+	explicit UnicodeConverterTest(const std::string& name);
 	~UnicodeConverterTest() override;
 
 	void testUTF16();
@@ -40,7 +40,7 @@ private:
 	void runTests()
 	{
 		const unsigned char supp[] = {0x41, 0x42, 0xf0, 0x90, 0x82, 0xa4, 0xf0, 0xaf, 0xa6, 0xa0, 0xf0, 0xaf, 0xa8, 0x9d, 0x00};
-		std::string text((const char*) supp);
+		std::string text(reinterpret_cast<const char*>(supp));
 
 		// Convert from UTF-8 to wide
 		T wtext, wtext2, wtext3;
@@ -49,8 +49,9 @@ private:
 			assertTrue (Poco::UnicodeConverter::UTFStrlen(wtext.data()) == 8);
 		else if (sizeof(typename T::value_type) == 4)
 			assertTrue (Poco::UnicodeConverter::UTFStrlen(wtext.data()) == 5);
-		Poco::UnicodeConverter::convert((const char*) supp, strlen((const char*) supp), wtext2);
-		Poco::UnicodeConverter::convert((const char*)supp, wtext3);
+		Poco::UnicodeConverter::convert(reinterpret_cast<const char*>(supp),
+			strlen(reinterpret_cast<const char*>(supp)), wtext2);
+		Poco::UnicodeConverter::convert(reinterpret_cast<const char*>(supp), wtext3);
 		assertTrue (wtext == wtext2);
 		assertTrue (wtext == wtext3);
 

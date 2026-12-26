@@ -135,7 +135,7 @@ bool MutexImpl::tryLockImpl(long milliseconds)
 #else
 	constexpr int sleepMillis = 5;
 	Timestamp now;
-	Timestamp::TimeDiff diff(Timestamp::TimeDiff(milliseconds)*1000);
+	Timestamp::TimeDiff diff(static_cast<Timestamp::TimeDiff>(milliseconds)*1000);
 	do
 	{
 		int rc = pthread_mutex_trylock(&_mutex);
@@ -167,9 +167,7 @@ FastMutexImpl::FastMutexImpl(): MutexImpl(true)
 }
 
 
-FastMutexImpl::~FastMutexImpl()
-{
-}
+FastMutexImpl::~FastMutexImpl() = default;
 
 
 } // namespace Poco

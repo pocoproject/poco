@@ -46,6 +46,7 @@ public:
 	// ClientAuthenticator
 	[[nodiscard]] std::string startAuthentication(Credentials& clientCredentials) override;
 	[[nodiscard]] bool continueAuthentication(const Credentials& serverCredentials, Credentials& clientCredentials) override;
+	[[nodiscard]] bool isComplete() const override;
 };
 
 

@@ -9,6 +9,7 @@
 
 
 #include "FileChannelTest.h"
+#include "TimezoneGuard.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/FileChannel.h"
@@ -32,6 +33,11 @@
 #include "Poco/PurgeStrategy.h"
 #include "Poco/Event.h"
 #include "Poco/FileStream.h"
+#include "Poco/LogFile.h"
+#include "Poco/Clock.h"
+#include "Poco/DateTimeParser.h"
+#include "Poco/String.h"
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <future>
@@ -62,38 +68,68 @@ using Poco::InvalidArgumentException;
 
 namespace
 {
-	template <class DT>
-	class RotationTestTime final: public DT
+	class RotationTestClock final: public Timestamp
 		/// Takes its default value from the clock set by the test.
 	{
 	public:
-		RotationTestTime();
+		RotationTestClock();
 			/// Samples the current test time.
 
-		~RotationTestTime() = default;
-
-		static void set(const DT& now);
+		static void set(const Timestamp& now);
 			/// Sets the time returned by subsequent samples.
 
 	private:
-		static DT _now;
+		static Timestamp _now;
 	};
 
 
-	template <class DT>
-	DT RotationTestTime<DT>::_now;
+	Timestamp RotationTestClock::_now;
 
 
-	template <class DT>
-	RotationTestTime<DT>::RotationTestTime(): DT(_now)
+	RotationTestClock::RotationTestClock(): Timestamp(_now)
 	{
 	}
 
 
-	template <class DT>
-	void RotationTestTime<DT>::set(const DT& now)
+	void RotationTestClock::set(const Timestamp& now)
 	{
 		_now = now;
+	}
+
+
+	template <class DT>
+	[[nodiscard]] Timestamp instant(const DT& time)
+		/// Returns the instant of the given DateTime or LocalDateTime.
+	{
+		return Timestamp::fromUtcTime(time.utcTime());
+	}
+
+
+	void writeFile(const std::string& path, const std::string& text, const Timestamp& modified)
+		/// Writes text into the file at path and sets its modification time.
+	{
+		Poco::FileOutputStream ostr(path);
+		ostr << text << '\n';
+		ostr.close();
+		File(path).setLastModified(modified);
+	}
+
+
+	[[nodiscard]] std::string firstLine(const std::string& path)
+		/// Returns the first line of the file at path, without the line end.
+	{
+		FileInputStream istr(path);
+		std::string line;
+		std::getline(istr, line);
+		return Poco::trimRight(line);
+	}
+
+
+	[[nodiscard]] std::unique_ptr<Poco::LogFile> archiveLogFile(Poco::ArchiveStrategy& strategy, const std::string& path)
+		/// Opens the log file at path, archives it and returns the new log file.
+	{
+		auto pFile = std::make_unique<Poco::LogFile>(path);
+		return std::unique_ptr<Poco::LogFile>(strategy.archive(pFile.release()));
 	}
 
 
@@ -150,6 +186,11 @@ namespace
 	private:
 		std::shared_ptr<State> _pState;
 	};
+
+
+	template <typename DT, typename Now>
+	concept HasRotateAtTimeStrategy = requires { typename Poco::RotateAtTimeStrategy<DT, Now>; };
+		/// True if RotateAtTimeStrategy takes the time type DT and the clock type Now.
 }
 
 
@@ -158,9 +199,7 @@ FileChannelTest::FileChannelTest(const std::string& name): CppUnit::TestCase(nam
 }
 
 
-FileChannelTest::~FileChannelTest()
-{
-}
+FileChannelTest::~FileChannelTest() = default;
 
 
 void FileChannelTest::testRotateNever()
@@ -357,9 +396,9 @@ void FileChannelTest::testConcurrentOpenClose()
 			{
 				try
 				{
-					(void) pChannel->size();
-					(void) pChannel->creationDate();
-					(void) pChannel->getProperty(FileChannel::PROP_PATH);
+					static_cast<void>(pChannel->size());
+					static_cast<void>(pChannel->creationDate());
+					static_cast<void>(pChannel->getProperty(FileChannel::PROP_PATH));
 					pChannel->setRotationStrategy(new Poco::NullRotateStrategy);
 				}
 				catch (...)
@@ -741,12 +780,11 @@ void FileChannelTest::testRotateAtTimeMinLocal()
 
 void FileChannelTest::testRotateAtTimeDaily()
 {
-	using Clock = RotationTestTime<DateTime>;
-	Clock::set(DateTime(2024, 1, 1, 9));
-	Poco::RotateAtTimeStrategy<Clock> strategy("09:00");
-	Clock::set(DateTime(2024, 1, 2, 8, 59));
+	RotationTestClock::set(instant(DateTime(2024, 1, 1, 9)));
+	Poco::RotateAtTimeStrategy<DateTime, RotationTestClock> strategy("09:00");
+	RotationTestClock::set(instant(DateTime(2024, 1, 2, 8, 59)));
 	assertFalse (strategy.mustRotate(nullptr));
-	Clock::set(DateTime(2024, 1, 2, 9));
+	RotationTestClock::set(instant(DateTime(2024, 1, 2, 9)));
 	assertTrue (strategy.mustRotate(nullptr));
 	assertFalse (strategy.mustRotate(nullptr));
 }
@@ -755,20 +793,19 @@ void FileChannelTest::testRotateAtTimeDaily()
 template <class DT>
 void FileChannelTest::checkRotateAtTimeAfterClockJump()
 {
-	using Clock = RotationTestTime<DT>;
 	const auto check = [this](const std::string& rotation, const DT& jump, const DT& deadline)
 	{
-		Clock::set(DT(2024, 1, 1, 9));
-		Poco::RotateAtTimeStrategy<Clock> strategy(rotation);
-		Clock::set(jump);
+		RotationTestClock::set(instant(DT(2024, 1, 1, 9)));
+		Poco::RotateAtTimeStrategy<DT, RotationTestClock> strategy(rotation);
+		RotationTestClock::set(instant(jump));
 		assertTrue (strategy.mustRotate(nullptr));
 		assertFalse (strategy.mustRotate(nullptr));
 
 		// Miss one more rotation and catch up one millisecond before the following deadline.
-		Clock::set(deadline - Poco::Timespan(Poco::Timespan::MILLISECONDS));
+		RotationTestClock::set(instant(deadline - Poco::Timespan(Poco::Timespan::MILLISECONDS)));
 		assertTrue (strategy.mustRotate(nullptr));
 		assertFalse (strategy.mustRotate(nullptr));
-		Clock::set(deadline);
+		RotationTestClock::set(instant(deadline));
 		assertTrue (strategy.mustRotate(nullptr));
 		assertFalse (strategy.mustRotate(nullptr));
 	};
@@ -783,6 +820,352 @@ void FileChannelTest::testRotateAtTimeAfterClockJump()
 {
 	checkRotateAtTimeAfterClockJump<DateTime>();
 	checkRotateAtTimeAfterClockJump<LocalDateTime>();
+}
+
+
+template <class DT>
+void FileChannelTest::checkRotateAtTimeAfterClockJumpBack()
+{
+	const auto check = [this](const std::string& rotation, const DT& jump, const DT& deadline)
+	{
+		RotationTestClock::set(instant(DT(2024, 1, 1, 9)));
+		Poco::RotateAtTimeStrategy<DT, RotationTestClock> strategy(rotation);
+		RotationTestClock::set(instant(jump));
+		assertFalse (strategy.mustRotate(nullptr));
+		RotationTestClock::set(instant(deadline - Poco::Timespan(Poco::Timespan::MILLISECONDS)));
+		assertFalse (strategy.mustRotate(nullptr));
+		RotationTestClock::set(instant(deadline));
+		assertTrue (strategy.mustRotate(nullptr));
+		assertFalse (strategy.mustRotate(nullptr));
+	};
+
+	check(":15", DT(2021, 6, 1, 9, 20), DT(2021, 6, 1, 10, 15));
+	check("09:00", DT(2021, 6, 1, 10), DT(2021, 6, 2, 9));
+	check("Mon,09:00", DT(2021, 6, 1, 10), DT(2021, 6, 7, 9));
+
+	// A step back that passes no rotation time keeps the next rotation time.
+	RotationTestClock::set(instant(DT(2024, 1, 1, 9)));
+	Poco::RotateAtTimeStrategy<DT, RotationTestClock> strategy("09:00");
+	RotationTestClock::set(instant(DT(2024, 1, 2, 9, 0, 5)));
+	assertTrue (strategy.mustRotate(nullptr));
+	RotationTestClock::set(instant(DT(2024, 1, 2, 9, 0, 1)));
+	assertFalse (strategy.mustRotate(nullptr));
+	RotationTestClock::set(instant(DT(2024, 1, 3, 9) - Poco::Timespan(Poco::Timespan::MILLISECONDS)));
+	assertFalse (strategy.mustRotate(nullptr));
+	RotationTestClock::set(instant(DT(2024, 1, 3, 9)));
+	assertTrue (strategy.mustRotate(nullptr));
+
+	// A step back across the rotation time just passed rotates again at that time.
+	RotationTestClock::set(instant(DT(2024, 1, 3, 8, 59, 59)));
+	assertFalse (strategy.mustRotate(nullptr));
+	RotationTestClock::set(instant(DT(2024, 1, 3, 9)));
+	assertTrue (strategy.mustRotate(nullptr));
+}
+
+
+void FileChannelTest::testRotateAtTimeAfterClockJumpBack()
+{
+	checkRotateAtTimeAfterClockJumpBack<DateTime>();
+	checkRotateAtTimeAfterClockJumpBack<LocalDateTime>();
+}
+
+
+void FileChannelTest::testRotateAtTimeAcrossOffsetChange()
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	// CET: forward on 2024-03-31, back on 2024-10-27, both at 01:00 UTC.
+	TimezoneGuard guard("CET-1CEST,M3.5.0,M10.5.0/3");
+	const auto check = [this](const std::string& rotation, const DateTime& start, const DateTime& deadline)
+	{
+		RotationTestClock::set(instant(start));
+		Poco::RotateAtTimeStrategy<LocalDateTime, RotationTestClock> strategy(rotation);
+		RotationTestClock::set(instant(deadline - Poco::Timespan(Poco::Timespan::MILLISECONDS)));
+		assertFalse (strategy.mustRotate(nullptr));
+		RotationTestClock::set(instant(deadline));
+		assertTrue (strategy.mustRotate(nullptr));
+		assertFalse (strategy.mustRotate(nullptr));
+	};
+
+	check("09:00", DateTime(2024, 3, 30, 11), DateTime(2024, 3, 31, 7));
+	// 02:30 local time does not exist on 2024-03-31.
+	check("02:30", DateTime(2024, 3, 30, 11), DateTime(2024, 4, 1, 0, 30));
+	check(":30", DateTime(2024, 3, 31, 0, 45), DateTime(2024, 3, 31, 1, 30));
+	// 02:30 local time occurs twice on 2024-10-27, at 00:30 and 01:30 UTC.
+	check(":30", DateTime(2024, 10, 27, 0, 15), DateTime(2024, 10, 27, 0, 30));
+	check(":30", DateTime(2024, 10, 27, 0, 45), DateTime(2024, 10, 27, 1, 30));
+	// A daily rotation time in the repeated hour is taken once.
+	check("02:30", DateTime(2024, 10, 26, 11), DateTime(2024, 10, 27, 0, 30));
+	check("02:30", DateTime(2024, 10, 27, 0, 30), DateTime(2024, 10, 28, 1, 30));
+	check("02:30", DateTime(2024, 10, 27, 0, 45), DateTime(2024, 10, 28, 1, 30));
+#endif
+}
+
+
+void FileChannelTest::testRotateByAgeAfterClockJumpBack()
+{
+	// A creation date in the future simulates the clock going back.
+	const std::string name = filename();
+	try
+	{
+		{
+			Poco::LogFile logFile(name);
+			logFile.write("# Log file created/rotated " + DateTimeFormatter::format(DateTime(2060, 1, 1), DateTimeFormat::RFC1036_FORMAT));
+		}
+		// The second channel reads the creation date of the new file.
+		for (int i = 0; i < 2; ++i)
+		{
+			AutoPtr<FileChannel> pChannel = new FileChannel(name);
+			pChannel->setProperty(FileChannel::PROP_ROTATION, "daily");
+			pChannel->log(Message("source", "message", Message::PRIO_INFORMATION));
+			assertTrue (File(name + ".0").exists());
+			assertFalse (File(name + ".1").exists());
+		}
+	}
+	catch (...)
+	{
+		remove(name);
+		throw;
+	}
+	remove(name);
+}
+
+
+void FileChannelTest::testPurgeByAgeAfterClockJumpBack()
+{
+	// A modification time in the future simulates the clock going back.
+	const std::string name = filename();
+	try
+	{
+		const Timestamp nextYear = Timestamp() + 365*Poco::Timespan::DAYS;
+		Poco::File archive(name + ".0");
+		assertTrue (archive.createFile());
+		archive.setLastModified(nextYear);
+		// The target of a link keeps its time.
+		Poco::File target(name + "-target");
+		assertTrue (target.createFile());
+		target.setLastModified(nextYear);
+#if defined(POCO_OS_FAMILY_UNIX)
+		target.linkTo(name + ".1");
+#endif
+		const Poco::Timespan age(Poco::Timespan::MILLISECONDS);
+		Poco::PurgeByAgeStrategy strategy(age);
+		strategy.purge(name);
+		assertTrue (archive.exists());
+		const Poco::Clock start;
+		while (archive.exists())
+		{
+			assertFalse (start.isElapsed(Poco::Timespan::SECONDS));
+			strategy.purge(name);
+		}
+		assertTrue (target.getLastModified() > nextYear - Poco::Timespan::DAYS);
+	}
+	catch (...)
+	{
+		remove(name);
+		throw;
+	}
+	remove(name);
+}
+
+
+void FileChannelTest::testRotateByAgeCreationDate()
+{
+	const std::string name = filename();
+	const std::string note("# Log file created/rotated ");
+	const Poco::Timespan interval(Poco::Timespan::DAYS);
+	const auto rotates = [&](const std::string& path, const std::string& created)
+	{
+		Poco::LogFile logFile(path);
+		logFile.write(note + created);
+		Poco::RotateByIntervalStrategy strategy(interval);
+		return strategy.mustRotate(&logFile);
+	};
+	try
+	{
+		{
+			Poco::LogFile logFile(name);
+			Poco::RotateByIntervalStrategy strategy(interval);
+			assertFalse (strategy.mustRotate(&logFile));
+		}
+		const std::string line = firstLine(name);
+		assertEqual (note, line.substr(0, note.size()));
+		int tzd = 0;
+		const Poco::Timespan age = DateTime() - Poco::DateTimeParser::parse(DateTimeFormat::ISO8601_FORMAT, line.substr(note.size()), tzd);
+		assertTrue (age >= 0 && age < Poco::Timespan::MINUTES);
+
+		assertFalse (rotates(name + ".1", DateTimeFormatter::format(DateTime(), DateTimeFormat::ISO8601_FORMAT)));
+		// A date with a two-digit year is read as before.
+		assertTrue (rotates(name + ".2", DateTimeFormatter::format(DateTime(2020, 1, 1), DateTimeFormat::RFC1036_FORMAT)));
+	}
+	catch (...)
+	{
+		remove(name);
+		throw;
+	}
+	remove(name);
+}
+
+
+void FileChannelTest::testPurgeByCountAfterClockJumpBack()
+{
+	// Modification times in the future simulate the clock going back.
+	const std::string name = filename();
+	const Timestamp now;
+	const Timestamp nextYear = now + 365*Poco::Timespan::DAYS;
+	try
+	{
+		// Restart after a step back larger than the span of the archives.
+		for (const bool compress: {false, true})
+		{
+			writeFile(name + ".0", "archive 0", nextYear);
+			writeFile(name + ".1", "archive 1", nextYear - Poco::Timespan::HOURS);
+			writeFile(name + ".2", "archive 2", nextYear - 2*Poco::Timespan::HOURS);
+			writeFile(name, "log", now);
+			{
+				Poco::PurgeByCountStrategy purge(3);
+				Poco::ArchiveByNumberStrategy strategy;
+				strategy.compress(compress);
+				strategy.setPurgeCallback([&]() { purge.purge(name); });
+				const auto pLogFile = archiveLogFile(strategy, name);
+				strategy.close();
+			}
+			if (compress)
+			{
+				assertTrue (File(name + ".0.gz").exists());
+				assertTrue (File(name + ".1.gz").exists());
+				assertTrue (File(name + ".2.gz").exists());
+				assertFalse (File(name + ".3.gz").exists());
+			}
+			else
+			{
+				assertEqual ("log", firstLine(name + ".0"));
+				assertEqual ("archive 0", firstLine(name + ".1"));
+				assertEqual ("archive 1", firstLine(name + ".2"));
+				assertFalse (File(name + ".3").exists());
+			}
+			remove(name);
+		}
+
+		// Step back smaller than the span of the archives.
+		writeFile(name + ".0", "archive 0", now + Poco::Timespan::HOURS);
+		writeFile(name + ".1", "archive 1", now + Poco::Timespan::HOURS - Poco::Timespan::MINUTES);
+		writeFile(name + ".2", "archive 2", now - Poco::Timespan::DAYS);
+		writeFile(name, "first", now);
+		{
+			Poco::PurgeByCountStrategy purge(3);
+			Poco::ArchiveByNumberStrategy strategy;
+			strategy.setPurgeCallback([&]() { purge.purge(name); });
+			auto pLogFile = archiveLogFile(strategy, name);
+			pLogFile->write("second");
+			pLogFile.reset(strategy.archive(pLogFile.release()));
+		}
+		assertEqual ("second", firstLine(name + ".0"));
+		assertEqual ("first", firstLine(name + ".1"));
+		assertEqual ("archive 0", firstLine(name + ".2"));
+		assertFalse (File(name + ".3").exists());
+		remove(name);
+
+		// The clock goes back between two rotations.
+		writeFile(name, "first", nextYear);
+		{
+			Poco::PurgeByCountStrategy purge(1);
+			Poco::ArchiveByNumberStrategy strategy;
+			strategy.setPurgeCallback([&]() { purge.purge(name); });
+			auto pLogFile = archiveLogFile(strategy, name);
+			pLogFile->write("second");
+			pLogFile.reset(strategy.archive(pLogFile.release()));
+		}
+		assertEqual ("second", firstLine(name + ".0"));
+		assertFalse (File(name + ".1").exists());
+		remove(name);
+
+		// Other files and the targets of links keep their time.
+		writeFile(name + ".0", "archive 0", nextYear);
+		writeFile(name + ".txt", "other", nextYear);
+		writeFile(name + "-target", "target", nextYear);
+#if defined(POCO_OS_FAMILY_UNIX)
+		File(name + "-target").linkTo(name + ".2");
+#endif
+		writeFile(name, "log", now);
+		{
+			Poco::ArchiveByNumberStrategy strategy;
+			const auto pLogFile = archiveLogFile(strategy, name);
+		}
+		assertTrue (File(name + ".1").getLastModified() < nextYear - Poco::Timespan::DAYS);
+		assertTrue (File(name + ".txt").getLastModified() > nextYear - Poco::Timespan::DAYS);
+		assertTrue (File(name + "-target").getLastModified() > nextYear - Poco::Timespan::DAYS);
+	}
+	catch (...)
+	{
+		remove(name);
+		throw;
+	}
+	remove(name);
+}
+
+
+void FileChannelTest::testPurgeByCountByTimestampAfterClockJumpBack()
+{
+	// Archive names and times in the future simulate the clock going back.
+	const std::string name = filename();
+	const Timestamp now;
+	const Timestamp nextYear = now + 365*Poco::Timespan::DAYS;
+	try
+	{
+		for (int i = 0; i < 3; ++i)
+		{
+			const Timestamp modified = nextYear + i*Poco::Timespan::HOURS;
+			writeFile(name + "." + DateTimeFormatter::format(modified, "%Y%m%d%H%M%S%i"), "archive " + NumberFormatter::format(i), modified);
+		}
+		writeFile(name, "log", now);
+		{
+			Poco::PurgeByCountStrategy purge(3);
+			Poco::ArchiveByTimestampStrategy<DateTime> strategy;
+			strategy.setPurgeCallback([&]() { purge.purge(name); });
+			const auto pLogFile = archiveLogFile(strategy, name);
+		}
+		std::vector<std::string> texts;
+		for (DirectoryIterator it(Path::current()); it != DirectoryIterator(); ++it)
+		{
+			if (it.name().starts_with(name + "."))
+				texts.push_back(firstLine(it.name()));
+		}
+		std::ranges::sort(texts);
+		assertTrue (texts == std::vector<std::string>({"archive 1", "archive 2", "log"}));
+	}
+	catch (...)
+	{
+		remove(name);
+		throw;
+	}
+	remove(name);
+}
+
+
+void FileChannelTest::testPurgeByCountSameTime()
+{
+	const std::string name = filename();
+	try
+	{
+		const Timestamp modified;
+		for (int i = 0; i < 12; ++i)
+		{
+			writeFile(name + "." + NumberFormatter::format(i), NumberFormatter::format(i), modified);
+		}
+		Poco::PurgeByCountStrategy(10).purge(name);
+		for (int i = 0; i < 10; ++i)
+		{
+			assertTrue (File(name + "." + NumberFormatter::format(i)).exists());
+		}
+		assertFalse (File(name + ".10").exists());
+		assertFalse (File(name + ".11").exists());
+	}
+	catch (...)
+	{
+		remove(name);
+		throw;
+	}
+	remove(name);
 }
 
 
@@ -853,6 +1236,16 @@ public:
 
 private:
 };
+
+
+void FileChannelTest::testRotateAtTimeTypes()
+{
+	static_assert(HasRotateAtTimeStrategy<DateTime, Timestamp>, "RotateAtTimeStrategy must take DateTime");
+	static_assert(HasRotateAtTimeStrategy<LocalDateTime, Timestamp>, "RotateAtTimeStrategy must take LocalDateTime");
+	static_assert(HasRotateAtTimeStrategy<DateTime, RotationTestClock>, "RotateAtTimeStrategy must take a subclass of Timestamp");
+	static_assert(!HasRotateAtTimeStrategy<int, Timestamp>, "RotateAtTimeStrategy must reject a type that no DateTime converts to");
+	static_assert(!HasRotateAtTimeStrategy<DateTime, int>, "RotateAtTimeStrategy must reject a clock that is no Timestamp");
+}
 
 
 void FileChannelTest::testRotateByStrategy()
@@ -1039,7 +1432,7 @@ void FileChannelTest::testCompressedRotation()
 	if (logsDir.exists())
 		logsDir.remove(true);
 
-	(void) logsDir.createDirectory();
+	assertTrue (logsDir.createDirectory());
 	logsPath.append("test.log");
 
 	Poco::AutoPtr<Poco::FileChannel> fileChannel = new Poco::FileChannel("ABC");
@@ -1337,17 +1730,17 @@ void FileChannelTest::remove(const std::string& baseName)
 	std::vector<std::string> files;
 	while (it != end)
 	{
-		if (it.name().find(baseName) == 0)
+		if (it.name().starts_with(baseName))
 		{
 			files.push_back(it.name());
 		}
 		++it;
 	}
-	for (std::vector<std::string>::iterator it = files.begin(); it != files.end(); ++it)
+	for (const auto& file: files)
 	{
 		try
 		{
-			File f(*it);
+			File f(file);
 			f.remove();
 		} catch (...)
 		{
@@ -1428,7 +1821,16 @@ CppUnit::Test* FileChannelTest::suite()
 	CppUnit_addLongTest(pSuite, FileChannelTest, testRotateAtTimeMinLocal);
 	CppUnit_addTest(pSuite, FileChannelTest, testRotateAtTimeDaily);
 	CppUnit_addTest(pSuite, FileChannelTest, testRotateAtTimeAfterClockJump);
+	CppUnit_addTest(pSuite, FileChannelTest, testRotateAtTimeAfterClockJumpBack);
+	CppUnit_addTest(pSuite, FileChannelTest, testRotateAtTimeAcrossOffsetChange);
+	CppUnit_addTest(pSuite, FileChannelTest, testRotateByAgeAfterClockJumpBack);
+	CppUnit_addTest(pSuite, FileChannelTest, testPurgeByAgeAfterClockJumpBack);
+	CppUnit_addTest(pSuite, FileChannelTest, testRotateByAgeCreationDate);
+	CppUnit_addTest(pSuite, FileChannelTest, testPurgeByCountAfterClockJumpBack);
+	CppUnit_addTest(pSuite, FileChannelTest, testPurgeByCountByTimestampAfterClockJumpBack);
+	CppUnit_addTest(pSuite, FileChannelTest, testPurgeByCountSameTime);
 	CppUnit_addTest(pSuite, FileChannelTest, testRotateAtTimeInvalid);
+	CppUnit_addTest(pSuite, FileChannelTest, testRotateAtTimeTypes);
 	CppUnit_addTest(pSuite, FileChannelTest, testRotateByStrategy);
 	CppUnit_addTest(pSuite, FileChannelTest, testArchive);
 	CppUnit_addTest(pSuite, FileChannelTest, testArchiveByStrategy);

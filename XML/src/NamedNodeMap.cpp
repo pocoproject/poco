@@ -18,9 +18,7 @@
 namespace Poco::XML {
 
 
-NamedNodeMap::~NamedNodeMap()
-{
-}
+NamedNodeMap::~NamedNodeMap() = default;
 
 
 } // namespace Poco::XML

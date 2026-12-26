@@ -37,7 +37,9 @@ class Foundation_API Base64DecoderBuf: public UnbufferedStreamBuf
 	/// its streambuf.
 {
 public:
-	Base64DecoderBuf(std::istream& istr, int options = 0);
+	explicit Base64DecoderBuf(std::istream& istr, int options = 0);
+	Base64DecoderBuf(const Base64DecoderBuf&) = delete;
+	Base64DecoderBuf& operator = (const Base64DecoderBuf&) = delete;
 	~Base64DecoderBuf() override;
 
 private:
@@ -46,15 +48,11 @@ private:
 
 	int             _options;
 	unsigned char   _group[3];
-	int             _groupLength;
-	int             _groupIndex;
-	std::streamoff  _pos;
+	int             _groupLength = 0;
+	int             _groupIndex = 0;
+	std::streamoff  _pos = 0;
 	std::streambuf& _buf;
 	const unsigned char* _pInEncoding;
-
-private:
-	Base64DecoderBuf(const Base64DecoderBuf&);
-	Base64DecoderBuf& operator = (const Base64DecoderBuf&);
 };
 
 
@@ -65,16 +63,14 @@ class Foundation_API Base64DecoderIOS: public virtual std::ios
 	/// order of the stream buffer and base classes.
 {
 public:
-	Base64DecoderIOS(std::istream& istr, int options = 0);
+	explicit Base64DecoderIOS(std::istream& istr, int options = 0);
+	Base64DecoderIOS(const Base64DecoderIOS&) = delete;
+	Base64DecoderIOS& operator = (const Base64DecoderIOS&) = delete;
 	~Base64DecoderIOS() override;
 	[[nodiscard]] Base64DecoderBuf* rdbuf();
 
 protected:
 	Base64DecoderBuf _buf;
-
-private:
-	Base64DecoderIOS(const Base64DecoderIOS&);
-	Base64DecoderIOS& operator = (const Base64DecoderIOS&);
 };
 
 
@@ -91,12 +87,10 @@ class Foundation_API Base64Decoder: public Base64DecoderIOS, public std::istream
 	/// its streambuf.
 {
 public:
-	Base64Decoder(std::istream& istr, int options = 0);
+	explicit Base64Decoder(std::istream& istr, int options = 0);
+	Base64Decoder(const Base64Decoder&) = delete;
+	Base64Decoder& operator = (const Base64Decoder&) = delete;
 	~Base64Decoder() override;
-
-private:
-	Base64Decoder(const Base64Decoder&);
-	Base64Decoder& operator = (const Base64Decoder&);
 };
 
 

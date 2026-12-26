@@ -33,7 +33,6 @@ export module Poco:AI.MCP;
 export namespace Poco::AI::MCP {
 	#ifdef ENABLE_AI_MCP
 	using Poco::AI::MCP::Client;
-	using Poco::AI::MCP::ErrorCode;
 	using Poco::AI::MCP::Identity;
 	using Poco::AI::MCP::Implementation;
 	using Poco::AI::MCP::InputRequests;
@@ -57,16 +56,10 @@ export namespace Poco::AI::MCP {
 	using Poco::AI::MCP::StreamClient;
 	using Poco::AI::MCP::Tool;
 	using Poco::AI::MCP::ToolResult;
-
-	using Poco::AI::MCP::Completer;
-	using Poco::AI::MCP::ContextToolHandler;
-	using Poco::AI::MCP::Id;
-	using Poco::AI::MCP::PromptRenderer;
-	using Poco::AI::MCP::ResourceReader;
-	using Poco::AI::MCP::ResourceTemplateReader;
-	using Poco::AI::MCP::ToolHandler;
+	using Poco::AI::MCP::UnreadableMessageException;
 
 	using Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE;
+	using Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES;
 	using Poco::AI::MCP::JSONRPC_VERSION;
 	using Poco::AI::MCP::META_CLIENT_CAPABILITIES;
 	using Poco::AI::MCP::META_CLIENT_INFO;

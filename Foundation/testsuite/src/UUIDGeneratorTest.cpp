@@ -25,9 +25,7 @@ UUIDGeneratorTest::UUIDGeneratorTest(const std::string& name): CppUnit::TestCase
 }
 
 
-UUIDGeneratorTest::~UUIDGeneratorTest()
-{
-}
+UUIDGeneratorTest::~UUIDGeneratorTest() = default;
 
 
 void UUIDGeneratorTest::testTimeBased()
@@ -39,7 +37,7 @@ void UUIDGeneratorTest::testTimeBased()
 	{
 		Poco::UUID uuid = gen.create();
 		assertTrue (uuid.version() == Poco::UUID::UUID_TIME_BASED);
-		assertTrue (uuids.find(uuid) == uuids.end());
+		assertTrue (!uuids.contains(uuid));
 		uuids.insert(uuid);
 	}
 }
@@ -54,7 +52,7 @@ void UUIDGeneratorTest::testRandom()
 	{
 		Poco::UUID uuid = gen.createRandom();
 		assertTrue (uuid.version() == Poco::UUID::UUID_RANDOM);
-		assertTrue (uuids.find(uuid) == uuids.end());
+		assertTrue (!uuids.contains(uuid));
 		uuids.insert(uuid);
 	}
 }

@@ -38,12 +38,14 @@ class Foundation_API InflatingStreamBuf: public BufferedStreamBuf
 	/// proper completion of decompression.
 {
 public:
-	enum StreamType
+	enum class StreamType
 	{
 		STREAM_ZLIB, /// Expect a zlib header, use Adler-32 checksum.
 		STREAM_GZIP, /// Expect a gzip header, use CRC-32 checksum.
 		STREAM_ZIP   /// STREAM_ZIP is handled as STREAM_ZLIB, except that we do not check the ADLER32 value (must be checked by caller)
 	};
+
+	using enum StreamType;
 
 	InflatingStreamBuf(std::istream& istr, StreamType type);
 		/// Creates an InflatingStreamBuf for expanding the compressed data read from
@@ -129,22 +131,19 @@ private:
 	void rewindUnusedInput();
 	void finishOutput();
 
-	enum
-	{
-		STREAM_BUFFER_SIZE  = 1024,
-		INFLATE_BUFFER_SIZE = 32768
-	};
+	static constexpr int STREAM_BUFFER_SIZE  = 1024;
+	static constexpr int INFLATE_BUFFER_SIZE = 32768;
 
 	std::istream*	_pIstr;
 	std::ostream*	_pOstr;
 	char*			_buffer;
 	z_stream_s*		_pZstr;
-	gz_header_s*	_pHeader;
+	gz_header_s*	_pHeader = nullptr;
 	bool			_multipleMembers = false;
-	bool			_eof;
+	bool			_eof = false;
 	bool			_check;
-	bool			_failed;
-	bool			_inputEnded; // the underlying input stream ended before the end of the current stream
+	bool			_failed = false;
+	bool			_inputEnded = false; // the underlying input stream ended before the end of the current stream
 };
 
 
@@ -155,7 +154,7 @@ class Foundation_API InflatingIOS: public virtual std::ios
 	/// order of the stream buffer and base classes.
 {
 public:
-	InflatingIOS(std::ostream& ostr, InflatingStreamBuf::StreamType type = InflatingStreamBuf::STREAM_ZLIB);
+	explicit InflatingIOS(std::ostream& ostr, InflatingStreamBuf::StreamType type = InflatingStreamBuf::STREAM_ZLIB);
 		/// Creates an InflatingIOS for expanding the compressed data passed through
 		/// and forwarding it to the given output stream.
 
@@ -166,7 +165,7 @@ public:
 		/// Please refer to the zlib documentation of inflateInit2() for a description
 		/// of the windowBits parameter.
 
-	InflatingIOS(std::istream& istr, InflatingStreamBuf::StreamType type = InflatingStreamBuf::STREAM_ZLIB);
+	explicit InflatingIOS(std::istream& istr, InflatingStreamBuf::StreamType type = InflatingStreamBuf::STREAM_ZLIB);
 		/// Creates an InflatingIOS for expanding the compressed data read from
 		/// the given input stream.
 
@@ -196,7 +195,7 @@ class Foundation_API InflatingOutputStream: public std::ostream, public Inflatin
 	/// must be called to ensure completion of decompression.
 {
 public:
-	InflatingOutputStream(std::ostream& ostr, InflatingStreamBuf::StreamType type = InflatingStreamBuf::STREAM_ZLIB);
+	explicit InflatingOutputStream(std::ostream& ostr, InflatingStreamBuf::StreamType type = InflatingStreamBuf::STREAM_ZLIB);
 		/// Creates an InflatingOutputStream for expanding the compressed data passed through
 		/// and forwarding it to the given output stream.
 
@@ -241,7 +240,7 @@ class Foundation_API InflatingInputStream: public std::istream, public Inflating
 	/// On non-seekable inputs, any bytes read ahead are buffered for reset().
 {
 public:
-	InflatingInputStream(std::istream& istr, InflatingStreamBuf::StreamType type = InflatingStreamBuf::STREAM_ZLIB);
+	explicit InflatingInputStream(std::istream& istr, InflatingStreamBuf::StreamType type = InflatingStreamBuf::STREAM_ZLIB);
 		/// Creates an InflatingInputStream for expanding the compressed data read from
 		/// the given input stream.
 

@@ -23,13 +23,9 @@ namespace Poco::XML {
 class NamePoolItem
 {
 public:
-	NamePoolItem(): _used(false)
-	{
-	}
+	NamePoolItem() = default;
 
-	~NamePoolItem()
-	{
-	}
+	~NamePoolItem() = default;
 
 	bool set(const XMLString& qname, const XMLString& namespaceURI, const XMLString& localName)
 	{
@@ -42,26 +38,24 @@ public:
 		else return _name.equals(qname, namespaceURI, localName);
 	}
 
-	const Name& get() const
+	[[nodiscard]] const Name& get() const
 	{
 		return _name;
 	}
 
-	bool used() const
+	[[nodiscard]] bool used() const
 	{
 		return _used;
 	}
 
 private:
 	Name _name;
-	bool _used;
+	bool _used = false;
 };
 
 
 NamePool::NamePool(unsigned long size):
-	_size(size),
-	_salt(0),
-	_rc(1)
+	_size(size)
 {
 	poco_assert (size > 1);
 
@@ -115,15 +109,9 @@ const Name& NamePool::insert(const Name& name)
 unsigned long NamePool::hash(const XMLString& qname, const XMLString& namespaceURI, const XMLString& localName)
 {
 	unsigned long h = 0;
-	XMLString::const_iterator it  = qname.begin();
-	XMLString::const_iterator end = qname.end();
-	while (it != end) h = (h << 5) + h + (unsigned long) *it++;
-	it =  namespaceURI.begin();
-	end = namespaceURI.end();
-	while (it != end) h = (h << 5) + h + (unsigned long) *it++;
-	it  = localName.begin();
-	end = localName.end();
-	while (it != end) h = (h << 5) + h + (unsigned long) *it++;
+	for (const XMLChar c: qname) h = (h << 5) + h + static_cast<unsigned long>(c);
+	for (const XMLChar c: namespaceURI) h = (h << 5) + h + static_cast<unsigned long>(c);
+	for (const XMLChar c: localName) h = (h << 5) + h + static_cast<unsigned long>(c);
 	return h;
 }
 

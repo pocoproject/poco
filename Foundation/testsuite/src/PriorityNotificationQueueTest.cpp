@@ -11,6 +11,7 @@
 #include "PriorityNotificationQueueTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "ReleaseProbe.h"
 #include "Poco/PriorityNotificationQueue.h"
 #include "Poco/Notification.h"
 #include "Poco/Thread.h"
@@ -33,12 +34,10 @@ namespace
 	class QTestNotification: public Notification
 	{
 	public:
-		QTestNotification(const std::string& data): _data(data)
+		explicit QTestNotification(const std::string& data): _data(data)
 		{
 		}
-		~QTestNotification() override
-		{
-		}
+		~QTestNotification() override = default;
 		const std::string& data() const
 		{
 			return _data;
@@ -55,9 +54,7 @@ PriorityNotificationQueueTest::PriorityNotificationQueueTest(const std::string& 
 }
 
 
-PriorityNotificationQueueTest::~PriorityNotificationQueueTest()
-{
-}
+PriorityNotificationQueueTest::~PriorityNotificationQueueTest() = default;
 
 
 void PriorityNotificationQueueTest::testQueueDequeue()
@@ -166,9 +163,9 @@ void PriorityNotificationQueueTest::testThreads()
 	t3.join();
 	assertTrue (queueEmptied);
 	assertTrue (_handled.size() == NOTIFICATION_COUNT);
-	assertTrue (_handled.count("thread1") > 0);
-	assertTrue (_handled.count("thread2") > 0);
-	assertTrue (_handled.count("thread3") > 0);
+	assertTrue (_handled.contains("thread1"));
+	assertTrue (_handled.contains("thread2"));
+	assertTrue (_handled.contains("thread3"));
 }
 
 
@@ -232,6 +229,18 @@ void PriorityNotificationQueueTest::testWakeUpAllBeforeWait()
 }
 
 
+void PriorityNotificationQueueTest::testClearReleasesOutsideLock()
+{
+	PriorityNotificationQueue queue;
+	Poco::Thread thread;
+	bool used = false;
+	queue.enqueueNotification(new ReleaseProbe([&queue] { static_cast<void>(queue.size()); }, thread, used), 1);
+	queue.clear();
+	thread.join();
+	assertTrue (used);
+}
+
+
 void PriorityNotificationQueueTest::setUp()
 {
 	_handled.clear();
@@ -248,7 +257,7 @@ void PriorityNotificationQueueTest::work()
 	Poco::Random rnd;
 	Thread::sleep(50);
 	Notification* pNf = _queue.waitDequeueNotification();
-	while (pNf)
+	while (pNf != nullptr)
 	{
 		pNf->release();
 		_mutex.lock();
@@ -269,6 +278,7 @@ CppUnit::Test* PriorityNotificationQueueTest::suite()
 	CppUnit_addTest(pSuite, PriorityNotificationQueueTest, testThreads);
 	CppUnit_addTest(pSuite, PriorityNotificationQueueTest, testDefaultQueue);
 	CppUnit_addTest(pSuite, PriorityNotificationQueueTest, testWakeUpAllBeforeWait);
+	CppUnit_addTest(pSuite, PriorityNotificationQueueTest, testClearReleasesOutsideLock);
 
 	return pSuite;
 }

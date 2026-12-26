@@ -23,7 +23,7 @@
 class NTPClientTest: public CppUnit::TestCase
 {
 public:
-	NTPClientTest(const std::string& name);
+	explicit NTPClientTest(const std::string& name);
 	~NTPClientTest() override;
 
 	void testTimeSync();

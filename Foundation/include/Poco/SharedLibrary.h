@@ -61,7 +61,7 @@ public:
 	SharedLibrary();
 		/// Creates a SharedLibrary object.
 
-	SharedLibrary(const std::string& path);
+	explicit SharedLibrary(const std::string& path);
 		/// Creates a SharedLibrary object and loads a library
 		/// from the given path.
 
@@ -69,6 +69,9 @@ public:
 		/// Creates a SharedLibrary object and loads a library
 		/// from the given path, using the given flags.
 		/// See the Flags enumeration for valid values.
+
+	SharedLibrary(const SharedLibrary&) = delete;
+	SharedLibrary& operator = (const SharedLibrary&) = delete;
 
 	virtual ~SharedLibrary();
 		/// Destroys the SharedLibrary. The actual library
@@ -142,10 +145,6 @@ public:
 		///
 		/// Returns an empty vector if the file cannot be parsed or
 		/// on unsupported platforms.
-
-private:
-	SharedLibrary(const SharedLibrary&);
-	SharedLibrary& operator = (const SharedLibrary&);
 };
 
 

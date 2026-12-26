@@ -5,7 +5,8 @@
 // Package: BSON
 // Module:  DocumentView
 //
-// Definition of the DocumentView, ArrayView, ElementView and ElementIterator classes.
+// Definition of the DocumentView, ArrayView, ElementView and ElementIterator classes,
+// and of the value traits that read and write the values of elements.
 //
 // Copyright (c) 2026, Applied Informatics Software Engineering GmbH.
 // and Contributors.
@@ -34,6 +35,7 @@
 #include "Poco/UUID.h"
 #include <algorithm>
 #include <bit>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -155,17 +157,12 @@ private:
 		// Returns the value of a number element, of type F, converted to the arithmetic type T.
 
 	void checkType(ElementType expected, const char* description) const;
-	[[noreturn]] void throwBadCast(const char* description) const;
-	[[noreturn]] void throwOutOfRange(Poco::Int64 value) const;
-	[[noreturn]] void throwOutOfRange(double value) const;
-	[[noreturn]] void throwPrecisionLost(Poco::Int64 value) const;
 
 	ElementType _type;
 	std::string_view _name;
 	std::span<const char> _value;
 
 	friend class DocumentView;
-	friend class ElementIterator;
 };
 
 
@@ -216,23 +213,33 @@ private:
 	ElementIterator(const char* data, std::size_t size) noexcept;
 		// Creates the iterator at the terminator of the document, which end() returns.
 
-	void read(std::size_t offset);
-		// Reads the element at offset and moves the iterator to it.
-
 	const char* _data = nullptr;
 	std::size_t _size = 0;
+	// Offsets only: operator * rebuilds the element, which is cheaper than copying a stored one.
 	std::size_t _offset = 0;
+	std::size_t _valueOffset = 0;
 	std::size_t _next = 0;
-	ElementType _type = ElementType::NULL_VALUE;
-	std::string_view _name;
-	std::span<const char> _value;
 
 	friend class DocumentView;
 };
 
 
+namespace Impl {
+
+
+template <typename F>
+concept IsElementVisitor = std::invocable<F&, const ElementView&> &&
+	(std::is_void_v<std::invoke_result_t<F&, const ElementView&>> ||
+	std::same_as<std::invoke_result_t<F&, const ElementView&>, bool>);
+	/// The visitor of DocumentView::forEach() and ArrayView::forEach(): a function that takes a
+	/// const ElementView& and returns void or bool.
+
+
+} // namespace Impl
+
+
 template <typename H>
-concept DocumentHandler = requires (
+concept IsDocumentHandler = requires (
 	H& handler,
 	std::string_view name,
 	const DocumentView& document,
@@ -350,14 +357,15 @@ public:
 		/// Returns true if there is an element with the name and ElementView::isType<T>() is true
 		/// for the first one.
 
-	template <typename F>
+	template <Impl::IsElementVisitor F>
 	void forEach(F&& visit) const;
-		/// Calls visit(const ElementView&) for every element, in order.
+		/// Calls visit(const ElementView&), which returns void or bool, for every element, in order.
+		/// A visit that returns bool ends the traversal when it returns false.
 
-	template <DocumentHandler H>
+	template <IsDocumentHandler H>
 	void parse(H& handler) const;
 		/// Calls the handler for every element, in order, nested documents and arrays included,
-		/// as DocumentHandler describes. Calls are resolved at compile time.
+		/// as IsDocumentHandler describes. Calls are resolved at compile time.
 		///
 		/// Throws Poco::DataFormatException if documents are nested deeper than MAX_DEPTH.
 
@@ -376,6 +384,9 @@ private:
 	[[nodiscard]] static ElementView readElement(const char* data, std::size_t size, std::size_t& offset);
 		// Checks the element at offset of the document of size bytes at data, returns it
 		// and advances offset to the next one.
+
+	[[nodiscard]] static ElementView elementAt(const char* data, std::size_t offset, std::size_t valueOffset, std::size_t end) noexcept;
+		// Returns the element at offset of the document at data, whose value reaches from valueOffset to end.
 
 	[[nodiscard]] static std::size_t valueSize(ElementType type, std::string_view name, const char* value, std::size_t left);
 		// Checks the value at value, with left bytes before the terminator of the document,
@@ -407,10 +418,10 @@ private:
 	static std::size_t need(std::string_view name, std::size_t size, std::size_t left);
 		// Returns size if it fits in the left bytes.
 
-	template <DocumentHandler H>
+	template <IsDocumentHandler H>
 	void parseLevel(H& handler, int depth) const;
 
-	template <DocumentHandler H>
+	template <IsDocumentHandler H>
 	static void dispatch(H& handler, const ElementView& element, int depth);
 
 	[[noreturn]] static void throwTooShort(std::size_t available);
@@ -422,11 +433,9 @@ private:
 	[[noreturn]] static void throwInvalidLength(std::string_view name, Poco::Int32 length);
 	[[noreturn]] static void throwValueNotTerminated(std::string_view name);
 	[[noreturn]] static void throwUnsupportedType(std::string_view name, ElementType type);
-	[[noreturn]] static void throwTooDeep();
-	[[noreturn]] static void throwNotFound(std::string_view name);
 
 	const char* _data;
-	std::size_t _size;
+	std::size_t _size = 0;
 
 	friend class ElementIterator;
 };
@@ -490,9 +499,10 @@ public:
 		/// Returns true if there is an element at the position and ElementView::isType<T>()
 		/// is true for it.
 
-	template <typename F>
+	template <Impl::IsElementVisitor F>
 	void forEach(F&& visit) const;
-		/// Calls visit(const ElementView&) for every element, in order.
+		/// Calls visit(const ElementView&), which returns void or bool, for every element, in order.
+		/// A visit that returns bool ends the traversal when it returns false.
 
 	[[nodiscard]] ConstIterator begin() const;
 		/// Returns the iterator at the first element, which it reads and checks.
@@ -513,12 +523,41 @@ private:
 namespace Impl {
 
 
+[[noreturn]] PocoBSON_API void throwBadCast(const ElementView& element, const char* description);
+	/// Throws the Poco::BadCastException of an element that is not of the type description names.
+
+[[noreturn]] PocoBSON_API void throwOutOfRange(const ElementView& element, Poco::Int64 value);
+	/// Throws the Poco::RangeException of an element whose value the requested type cannot hold.
+
+[[noreturn]] PocoBSON_API void throwOutOfRange(const ElementView& element, double value);
+	/// Throws the Poco::RangeException of an element whose value the requested type cannot hold.
+
+[[noreturn]] PocoBSON_API void throwPrecisionLost(const ElementView& element, Poco::Int64 value);
+	/// Throws the Poco::RangeException of an element whose value the requested floating-point type cannot hold exactly.
+
+[[noreturn]] PocoBSON_API void throwTooDeep();
+	/// Throws the Poco::DataFormatException of documents nested deeper than MAX_DEPTH.
+
+[[nodiscard]] int nestedDepth(int depth);
+	/// Returns the nesting level of a document or array that is an element of a document at depth.
+	/// Calls throwTooDeep() above MAX_DEPTH.
+
+[[noreturn]] PocoBSON_API void throwNotFound(std::string_view name);
+	/// Throws the Poco::NotFoundException of a document without an element name.
+
+
 template <typename T>
 struct ValueTraits
-	/// The element types from which ElementView::extract<T>() returns a T. Specialized
-	/// for every supported T: DESCRIPTION names the expected type in the message of a
-	/// Poco::BadCastException, matches() checks the element and load() returns the
-	/// value of an element that matches.
+	/// The table of a value type T, specialized for every supported T, with a read half,
+	/// a write half or both.
+	///
+	/// The read half gives the element types from which ElementView::extract<T>() returns
+	/// a T: DESCRIPTION names the expected type in the message of a Poco::BadCastException,
+	/// matches() checks the element and load() returns the value of an element that matches.
+	///
+	/// The write half gives the element TYPE that Writer writes a T as; size() returns the
+	/// size of the value after every check, FIXED_SIZE where all values have one size;
+	/// store() writes size() bytes without a check and returns the end.
 {
 };
 
@@ -527,21 +566,67 @@ template <typename T>
 inline constexpr bool HAS_VALUE_TRAITS = requires { ValueTraits<T>::DESCRIPTION; };
 	/// True if ElementView::extract<T>() supports T.
 
+template <typename T>
+inline constexpr bool HAS_WRITE_TRAITS = requires { ValueTraits<T>::TYPE; };
+	/// True if the traits of T have the write half.
+
+template <typename T>
+inline constexpr bool HAS_FIXED_SIZE = requires { ValueTraits<T>::FIXED_SIZE; };
+	/// True if every value of T is written with FIXED_SIZE bytes.
+
+
+struct BinaryValue
+	/// The value of a BINARY element, for writing. Subtype Binary::SUBTYPE_BINARY_OLD
+	/// is written with its inner length field.
+{
+	BinaryValue() = delete;
+
+	BinaryValue(std::span<const unsigned char> binaryData, unsigned char binarySubtype) noexcept;
+		/// Creates the value of binaryData with binarySubtype and computes its length field.
+
+	const std::span<const unsigned char> data;
+	const unsigned char subtype;
+	const std::size_t length;
+		/// The value of the length field, which counts the inner length field of the old subtype.
+};
+
+
+struct RegularExpressionValue
+	/// The value of a REGEX element, for writing. A null character in either part throws;
+	/// the options are written in alphabetical order.
+{
+	std::string_view pattern;
+	std::string_view options;
+};
+
+
+struct JavaScriptCodeValue
+	/// The value of a JAVASCRIPT element, for writing.
+{
+	std::string_view code;
+};
+
+
+struct EncodedTimestamp
+	/// The value of a TIMESTAMP element, for writing, as encodeTimestamp() returns it.
+{
+	Poco::UInt64 value;
+};
+
 
 template <>
 struct ValueTraits<double>
 {
 	static constexpr const char* DESCRIPTION = "a double";
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return element.type() == ElementType::DOUBLE;
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static double load(const ElementView& element) noexcept;
 
-	[[nodiscard]] static double load(const ElementView& element) noexcept
-	{
-		return loadDouble(element.value().data());
-	}
+	static constexpr ElementType TYPE = ElementType::DOUBLE;
+	static constexpr std::size_t FIXED_SIZE = INT64_SIZE;
+
+	[[nodiscard]] static std::size_t size(const double&) noexcept;
+	static char* store(char* target, const double& value) noexcept;
 };
 
 
@@ -550,15 +635,14 @@ struct ValueTraits<Poco::Int32>
 {
 	static constexpr const char* DESCRIPTION = "an Int32";
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return element.type() == ElementType::INT32;
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static Poco::Int32 load(const ElementView& element) noexcept;
 
-	[[nodiscard]] static Poco::Int32 load(const ElementView& element) noexcept
-	{
-		return loadInt32(element.value().data());
-	}
+	static constexpr ElementType TYPE = ElementType::INT32;
+	static constexpr std::size_t FIXED_SIZE = INT32_SIZE;
+
+	[[nodiscard]] static std::size_t size(const Poco::Int32&) noexcept;
+	static char* store(char* target, const Poco::Int32& value) noexcept;
 };
 
 
@@ -567,15 +651,14 @@ struct ValueTraits<Poco::Int64>
 {
 	static constexpr const char* DESCRIPTION = "an Int64";
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return element.type() == ElementType::INT64;
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static Poco::Int64 load(const ElementView& element) noexcept;
 
-	[[nodiscard]] static Poco::Int64 load(const ElementView& element) noexcept
-	{
-		return loadInt64(element.value().data());
-	}
+	static constexpr ElementType TYPE = ElementType::INT64;
+	static constexpr std::size_t FIXED_SIZE = INT64_SIZE;
+
+	[[nodiscard]] static std::size_t size(const Poco::Int64&) noexcept;
+	static char* store(char* target, const Poco::Int64& value) noexcept;
 };
 
 
@@ -584,15 +667,14 @@ struct ValueTraits<bool>
 {
 	static constexpr const char* DESCRIPTION = "a boolean";
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return element.type() == ElementType::BOOLEAN;
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static bool load(const ElementView& element) noexcept;
 
-	[[nodiscard]] static bool load(const ElementView& element) noexcept
-	{
-		return element.value()[0] != '\0';
-	}
+	static constexpr ElementType TYPE = ElementType::BOOLEAN;
+	static constexpr std::size_t FIXED_SIZE = BOOLEAN_SIZE;
+
+	[[nodiscard]] static std::size_t size(const bool&) noexcept;
+	static char* store(char* target, const bool& value) noexcept;
 };
 
 
@@ -601,16 +683,13 @@ struct ValueTraits<std::string_view>
 {
 	static constexpr const char* DESCRIPTION = "a string";
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return element.type() == ElementType::STRING;
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static std::string_view load(const ElementView& element) noexcept;
 
-	[[nodiscard]] static std::string_view load(const ElementView& element) noexcept
-	{
-		const std::span<const char> value = element.value();
-		return {value.data() + INT32_SIZE, value.size() - STRING_OVERHEAD};
-	}
+	static constexpr ElementType TYPE = ElementType::STRING;
+
+	[[nodiscard]] static std::size_t size(const std::string_view& value);
+	static char* store(char* target, const std::string_view& value) noexcept;
 };
 
 
@@ -619,15 +698,8 @@ struct ValueTraits<std::string>
 {
 	static constexpr const char* DESCRIPTION = ValueTraits<std::string_view>::DESCRIPTION;
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return ValueTraits<std::string_view>::matches(element);
-	}
-
-	[[nodiscard]] static std::string load(const ElementView& element)
-	{
-		return std::string(ValueTraits<std::string_view>::load(element));
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static std::string load(const ElementView& element);
 };
 
 
@@ -636,15 +708,14 @@ struct ValueTraits<Poco::Timestamp>
 {
 	static constexpr const char* DESCRIPTION = "a datetime";
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return element.type() == ElementType::DATE_TIME;
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static Poco::Timestamp load(const ElementView& element) noexcept;
 
-	[[nodiscard]] static Poco::Timestamp load(const ElementView& element) noexcept
-	{
-		return timestampFromMilliseconds(loadInt64(element.value().data()));
-	}
+	static constexpr ElementType TYPE = ElementType::DATE_TIME;
+	static constexpr std::size_t FIXED_SIZE = INT64_SIZE;
+
+	[[nodiscard]] static std::size_t size(const Poco::Timestamp&) noexcept;
+	static char* store(char* target, const Poco::Timestamp& value) noexcept;
 };
 
 
@@ -653,15 +724,14 @@ struct ValueTraits<ObjectId>
 {
 	static constexpr const char* DESCRIPTION = "an ObjectId";
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return element.type() == ElementType::OBJECT_ID;
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static ObjectId load(const ElementView& element) noexcept;
 
-	[[nodiscard]] static ObjectId load(const ElementView& element) noexcept
-	{
-		return ObjectId(std::span<const unsigned char, ObjectId::SIZE>(reinterpret_cast<const unsigned char*>(element.value().data()), ObjectId::SIZE));
-	}
+	static constexpr ElementType TYPE = ElementType::OBJECT_ID;
+	static constexpr std::size_t FIXED_SIZE = ObjectId::SIZE;
+
+	[[nodiscard]] static std::size_t size(const ObjectId&) noexcept;
+	static char* store(char* target, const ObjectId& value) noexcept;
 };
 
 
@@ -670,16 +740,14 @@ struct ValueTraits<Decimal128>
 {
 	static constexpr const char* DESCRIPTION = "a Decimal128";
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return element.type() == ElementType::DECIMAL128;
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static Decimal128 load(const ElementView& element);
 
-	[[nodiscard]] static Decimal128 load(const ElementView& element)
-	{
-		const char* pValue = element.value().data();
-		return Decimal128(loadUInt64(pValue), loadUInt64(pValue + INT64_SIZE));
-	}
+	static constexpr ElementType TYPE = ElementType::DECIMAL128;
+	static constexpr std::size_t FIXED_SIZE = DECIMAL128_SIZE;
+
+	[[nodiscard]] static std::size_t size(const Decimal128&) noexcept;
+	static char* store(char* target, const Decimal128& value) noexcept;
 };
 
 
@@ -688,15 +756,8 @@ struct ValueTraits<BSONTimestamp>
 {
 	static constexpr const char* DESCRIPTION = "a timestamp";
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return element.type() == ElementType::TIMESTAMP;
-	}
-
-	[[nodiscard]] static BSONTimestamp load(const ElementView& element) noexcept
-	{
-		return decodeTimestamp(loadUInt64(element.value().data()));
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static BSONTimestamp load(const ElementView& element) noexcept;
 };
 
 
@@ -705,19 +766,8 @@ struct ValueTraits<std::span<const unsigned char>>
 {
 	static constexpr const char* DESCRIPTION = "binary data";
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return element.type() == ElementType::BINARY;
-	}
-
-	[[nodiscard]] static std::span<const unsigned char> load(const ElementView& element) noexcept
-	{
-		const std::span<const char> value = element.value();
-		const std::size_t offset = static_cast<unsigned char>(value[INT32_SIZE]) == Binary::SUBTYPE_BINARY_OLD
-			? BINARY_OVERHEAD + INT32_SIZE
-			: BINARY_OVERHEAD;
-		return {reinterpret_cast<const unsigned char*>(value.data() + offset), value.size() - offset};
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static std::span<const unsigned char> load(const ElementView& element) noexcept;
 };
 
 
@@ -726,16 +776,8 @@ struct ValueTraits<Binary>
 {
 	static constexpr const char* DESCRIPTION = ValueTraits<std::span<const unsigned char>>::DESCRIPTION;
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return ValueTraits<std::span<const unsigned char>>::matches(element);
-	}
-
-	[[nodiscard]] static Binary load(const ElementView& element)
-	{
-		const std::span<const unsigned char> data = ValueTraits<std::span<const unsigned char>>::load(element);
-		return Binary(data.data(), static_cast<Poco::Int32>(data.size()), static_cast<unsigned char>(element.value()[INT32_SIZE]));
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static Binary load(const ElementView& element);
 };
 
 
@@ -744,20 +786,14 @@ struct ValueTraits<Poco::UUID>
 {
 	static constexpr const char* DESCRIPTION = "a UUID";
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		const std::span<const char> value = element.value();
-		return element.type() == ElementType::BINARY &&
-			static_cast<unsigned char>(value[INT32_SIZE]) == Binary::SUBTYPE_UUID &&
-			value.size() == BINARY_OVERHEAD + UUID_SIZE;
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static Poco::UUID load(const ElementView& element);
 
-	[[nodiscard]] static Poco::UUID load(const ElementView& element)
-	{
-		Poco::UUID uuid;
-		uuid.copyFrom(element.value().data() + BINARY_OVERHEAD);
-		return uuid;
-	}
+	static constexpr ElementType TYPE = ElementType::BINARY;
+	static constexpr std::size_t FIXED_SIZE = BINARY_OVERHEAD + UUID_SIZE;
+
+	[[nodiscard]] static std::size_t size(const Poco::UUID&) noexcept;
+	static char* store(char* target, const Poco::UUID& value);
 };
 
 
@@ -766,15 +802,13 @@ struct ValueTraits<DocumentView>
 {
 	static constexpr const char* DESCRIPTION = "a document or an array";
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return element.type() == ElementType::DOCUMENT || element.type() == ElementType::ARRAY;
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static DocumentView load(const ElementView& element);
 
-	[[nodiscard]] static DocumentView load(const ElementView& element)
-	{
-		return DocumentView(element.value());
-	}
+	static constexpr ElementType TYPE = ElementType::DOCUMENT;
+
+	[[nodiscard]] static std::size_t size(const DocumentView& value) noexcept;
+	static char* store(char* target, const DocumentView& value) noexcept;
 };
 
 
@@ -783,15 +817,13 @@ struct ValueTraits<ArrayView>
 {
 	static constexpr const char* DESCRIPTION = "an array";
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return element.type() == ElementType::ARRAY;
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static ArrayView load(const ElementView& element);
 
-	[[nodiscard]] static ArrayView load(const ElementView& element)
-	{
-		return ArrayView(DocumentView(element.value()));
-	}
+	static constexpr ElementType TYPE = ElementType::ARRAY;
+
+	[[nodiscard]] static std::size_t size(const ArrayView& value) noexcept;
+	static char* store(char* target, const ArrayView& value) noexcept;
 };
 
 
@@ -800,15 +832,8 @@ struct ValueTraits<RegularExpression>
 {
 	static constexpr const char* DESCRIPTION = "a regular expression";
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return element.type() == ElementType::REGEX;
-	}
-
-	[[nodiscard]] static RegularExpression load(const ElementView& element)
-	{
-		return RegularExpression(std::string(element.regexPattern()), std::string(element.regexOptions()));
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static RegularExpression load(const ElementView& element);
 };
 
 
@@ -817,18 +842,8 @@ struct ValueTraits<JavaScriptCode>
 {
 	static constexpr const char* DESCRIPTION = "JavaScript code";
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return element.type() == ElementType::JAVASCRIPT;
-	}
-
-	[[nodiscard]] static JavaScriptCode load(const ElementView& element)
-	{
-		const std::span<const char> value = element.value();
-		JavaScriptCode code;
-		code.setCode(std::string(value.data() + INT32_SIZE, value.size() - STRING_OVERHEAD));
-		return code;
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static JavaScriptCode load(const ElementView& element);
 };
 
 
@@ -837,15 +852,14 @@ struct ValueTraits<MinKey>
 {
 	static constexpr const char* DESCRIPTION = "a MinKey";
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return element.type() == ElementType::MIN_KEY;
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static MinKey load(const ElementView&) noexcept;
 
-	[[nodiscard]] static MinKey load(const ElementView&) noexcept
-	{
-		return {};
-	}
+	static constexpr ElementType TYPE = ElementType::MIN_KEY;
+	static constexpr std::size_t FIXED_SIZE = 0;
+
+	[[nodiscard]] static std::size_t size(const MinKey&) noexcept;
+	static char* store(char* target, const MinKey&) noexcept;
 };
 
 
@@ -854,15 +868,66 @@ struct ValueTraits<MaxKey>
 {
 	static constexpr const char* DESCRIPTION = "a MaxKey";
 
-	[[nodiscard]] static bool matches(const ElementView& element) noexcept
-	{
-		return element.type() == ElementType::MAX_KEY;
-	}
+	[[nodiscard]] static bool matches(const ElementView& element) noexcept;
+	[[nodiscard]] static MaxKey load(const ElementView&) noexcept;
 
-	[[nodiscard]] static MaxKey load(const ElementView&) noexcept
-	{
-		return {};
-	}
+	static constexpr ElementType TYPE = ElementType::MAX_KEY;
+	static constexpr std::size_t FIXED_SIZE = 0;
+
+	[[nodiscard]] static std::size_t size(const MaxKey&) noexcept;
+	static char* store(char* target, const MaxKey&) noexcept;
+};
+
+
+template <>
+struct ValueTraits<std::nullptr_t>
+{
+	static constexpr ElementType TYPE = ElementType::NULL_VALUE;
+	static constexpr std::size_t FIXED_SIZE = 0;
+
+	[[nodiscard]] static std::size_t size(const std::nullptr_t&) noexcept;
+	static char* store(char* target, const std::nullptr_t&) noexcept;
+};
+
+
+template <>
+struct ValueTraits<EncodedTimestamp>
+{
+	static constexpr ElementType TYPE = ElementType::TIMESTAMP;
+	static constexpr std::size_t FIXED_SIZE = INT64_SIZE;
+
+	[[nodiscard]] static std::size_t size(const EncodedTimestamp&) noexcept;
+	static char* store(char* target, const EncodedTimestamp& value) noexcept;
+};
+
+
+template <>
+struct ValueTraits<BinaryValue>
+{
+	static constexpr ElementType TYPE = ElementType::BINARY;
+
+	[[nodiscard]] static std::size_t size(const BinaryValue& value);
+	static char* store(char* target, const BinaryValue& value) noexcept;
+};
+
+
+template <>
+struct ValueTraits<RegularExpressionValue>
+{
+	static constexpr ElementType TYPE = ElementType::REGEX;
+
+	[[nodiscard]] static std::size_t size(const RegularExpressionValue& value);
+	static char* store(char* target, const RegularExpressionValue& value) noexcept;
+};
+
+
+template <>
+struct ValueTraits<JavaScriptCodeValue>
+{
+	static constexpr ElementType TYPE = ElementType::JAVASCRIPT;
+
+	[[nodiscard]] static std::size_t size(const JavaScriptCodeValue& value);
+	static char* store(char* target, const JavaScriptCodeValue& value) noexcept;
 };
 
 
@@ -913,7 +978,7 @@ T ElementView::extract() const
 	static_assert(Impl::HAS_VALUE_TRAITS<T>, "extract<T>() requires a type T that ElementView::extract<T>() supports");
 	using Traits = Impl::ValueTraits<T>;
 	if (!Traits::matches(*this))
-		throwBadCast(Traits::DESCRIPTION);
+		Impl::throwBadCast(*this, Traits::DESCRIPTION);
 	return Traits::load(*this);
 }
 
@@ -943,7 +1008,7 @@ T ElementView::convert() const
 		case ElementType::DOUBLE:
 			return convertNumber<T>(Impl::loadDouble(_value.data()));
 		default:
-			throwBadCast("a number");
+			Impl::throwBadCast(*this, "a number");
 		}
 	}
 }
@@ -960,21 +1025,21 @@ T ElementView::convertNumber(F value) const
 		constexpr F MAX = static_cast<F>(std::numeric_limits<T>::max());
 		constexpr F UPPER = static_cast<F>(std::uintmax_t{1} << (std::numeric_limits<T>::digits - 1)) * 2;
 		if (!(value >= LOWER && value <= MAX && value < UPPER))
-			throwOutOfRange(value);
+			Impl::throwOutOfRange(*this, value);
 	}
 	else if constexpr (std::is_floating_point_v<F>)
 	{
 		if constexpr (std::numeric_limits<T>::max() < std::numeric_limits<F>::max())
 		{
 			if (value < std::numeric_limits<T>::lowest() || value > std::numeric_limits<T>::max())
-				throwOutOfRange(value);
+				Impl::throwOutOfRange(*this, value);
 		}
 	}
 	else if constexpr (std::is_integral_v<T>)
 	{
 		// Unary plus promotes character types, which std::cmp_less() does not accept.
 		if (std::cmp_less(value, +std::numeric_limits<T>::lowest()) || std::cmp_greater(value, +std::numeric_limits<T>::max()))
-			throwOutOfRange(Poco::Int64{value});
+			Impl::throwOutOfRange(*this, Poco::Int64{value});
 	}
 	else if constexpr (std::numeric_limits<F>::digits > std::numeric_limits<T>::digits)
 	{
@@ -982,7 +1047,7 @@ T ElementView::convertNumber(F value) const
 		// Unsigned arithmetic, so that the magnitude of the lowest value does not overflow.
 		const Magnitude magnitude = value < 0 ? Magnitude{0} - static_cast<Magnitude>(value) : static_cast<Magnitude>(value);
 		if (static_cast<int>(std::bit_width(magnitude)) - std::countr_zero(magnitude) > std::numeric_limits<T>::digits)
-			throwPrecisionLost(Poco::Int64{value});
+			Impl::throwPrecisionLost(*this, Poco::Int64{value});
 	}
 	return static_cast<T>(value);
 }
@@ -1012,7 +1077,7 @@ inline std::string_view ElementView::regexOptions() const
 inline void ElementView::checkType(ElementType expected, const char* description) const
 {
 	if (_type != expected)
-		throwBadCast(description);
+		Impl::throwBadCast(*this, description);
 }
 
 
@@ -1022,9 +1087,9 @@ inline ElementIterator::ElementIterator(const char* data, std::size_t size, std:
 	_offset(offset),
 	_next(offset)
 {
-	// Inline, as it runs for every traversal of a document.
+	// Inline and with a body of its own instead of ++*this, as it runs for every traversal of a document.
 	if (_offset < _size - 1)
-		read(_offset);
+		_valueOffset = static_cast<std::size_t>(DocumentView::readElement(_data, _size, _next).value().data() - _data);
 }
 
 
@@ -1039,16 +1104,17 @@ inline ElementIterator::ElementIterator(const char* data, std::size_t size) noex
 
 inline ElementView ElementIterator::operator * () const noexcept
 {
-	return ElementView(_type, _name, _value);
+	return DocumentView::elementAt(_data, _offset, _valueOffset, _next);
 }
 
 
 inline ElementIterator& ElementIterator::operator ++ ()
 {
-	if (_next < _size - 1)
-		read(_next);
-	else
-		_offset = _next;
+	std::size_t next = _next;
+	if (next < _size - 1)
+		_valueOffset = static_cast<std::size_t>(DocumentView::readElement(_data, _size, next).value().data() - _data);
+	_offset = _next;
+	_next = next;
 	return *this;
 }
 
@@ -1067,21 +1133,8 @@ inline bool ElementIterator::operator == (const ElementIterator& other) const no
 }
 
 
-inline void ElementIterator::read(std::size_t offset)
-{
-	std::size_t next = offset;
-	const ElementView element = DocumentView::readElement(_data, _size, next);
-	_offset = offset;
-	_next = next;
-	_type = element._type;
-	_name = element._name;
-	_value = element._value;
-}
-
-
 inline DocumentView::DocumentView(const char* data, std::size_t available):
-	_data(data),
-	_size(0)
+	_data(data)
 {
 	// Inline, as it runs for every nested document that is read.
 	if (available < MIN_DOCUMENT_SIZE)
@@ -1144,9 +1197,12 @@ inline std::optional<ElementView> DocumentView::find(std::string_view name) cons
 	std::size_t offset = FIRST_ELEMENT;
 	while (offset < _size - 1)
 	{
-		const ElementView element = readElement(_data, _size, offset);
-		if (element.name() == name)
-			return element;
+		const std::size_t start = offset;
+		if (readElement(_data, _size, offset).name() == name)
+		{
+			// Rebuilt from offsets rather than copied from readElement().
+			return elementAt(_data, start, start + name.size() + 2, offset);
+		}
 	}
 	return std::nullopt;
 }
@@ -1157,7 +1213,7 @@ T DocumentView::get(std::string_view name) const
 {
 	const std::optional<ElementView> element = find(name);
 	if (!element.has_value())
-		throwNotFound(name);
+		Impl::throwNotFound(name);
 	return element->extract<T>();
 }
 
@@ -1180,22 +1236,30 @@ bool DocumentView::isType(std::string_view name) const
 }
 
 
-template <typename F>
+template <Impl::IsElementVisitor F>
 void DocumentView::forEach(F&& visit) const
 {
-	static_assert(std::is_invocable_v<F&, const ElementView&>, "forEach() requires a function that takes a const ElementView&");
+	using Result = std::invoke_result_t<F&, const ElementView&>;
 	// A copy, so that a visitor that assigns to this view does not change the traversal.
 	const DocumentView document(*this);
 	std::size_t offset = FIRST_ELEMENT;
 	while (offset < document._size - 1)
 	{
 		const ElementView element = readElement(document._data, document._size, offset);
-		visit(element);
+		if constexpr (std::is_same_v<Result, bool>)
+		{
+			if (!visit(element))
+				return;
+		}
+		else
+		{
+			visit(element);
+		}
 	}
 }
 
 
-template <DocumentHandler H>
+template <IsDocumentHandler H>
 void DocumentView::parse(H& handler) const
 {
 	parseLevel(handler, 0);
@@ -1236,6 +1300,14 @@ inline ElementView DocumentView::readElement(const char* data, std::size_t size,
 	const std::size_t valueBytes = valueSize(type, name, data + valueOffset, end - valueOffset);
 	offset = valueOffset + valueBytes;
 	return ElementView(type, name, std::span<const char>(data + valueOffset, valueBytes));
+}
+
+
+inline ElementView DocumentView::elementAt(const char* data, std::size_t offset, std::size_t valueOffset, std::size_t end) noexcept
+{
+	const auto type = static_cast<ElementType>(static_cast<unsigned char>(data[offset]));
+	const std::string_view name(data + offset + 1, valueOffset - offset - 2);
+	return ElementView(type, name, std::span<const char>(data + valueOffset, end - valueOffset));
 }
 
 
@@ -1341,14 +1413,14 @@ inline std::size_t DocumentView::binarySize(std::string_view name, const char* v
 }
 
 
-template <DocumentHandler H>
+template <IsDocumentHandler H>
 void DocumentView::parseLevel(H& handler, int depth) const
 {
 	forEach([&handler, depth](const ElementView& element) { dispatch(handler, element, depth); });
 }
 
 
-template <DocumentHandler H>
+template <IsDocumentHandler H>
 void DocumentView::dispatch(H& handler, const ElementView& element, int depth)
 {
 	const std::string_view name = element.name();
@@ -1362,21 +1434,19 @@ void DocumentView::dispatch(H& handler, const ElementView& element, int depth)
 		break;
 	case ElementType::DOCUMENT:
 		{
-			if (depth >= MAX_DEPTH)
-				throwTooDeep();
+			const int level = Impl::nestedDepth(depth);
 			const DocumentView document = element.extract<DocumentView>();
 			auto&& child = handler.beginDocument(name, document);
-			document.parseLevel(child, depth + 1);
+			document.parseLevel(child, level);
 			handler.endDocument(name, child);
 		}
 		break;
 	case ElementType::ARRAY:
 		{
-			if (depth >= MAX_DEPTH)
-				throwTooDeep();
+			const int level = Impl::nestedDepth(depth);
 			const ArrayView array = element.extract<ArrayView>();
 			auto&& child = handler.beginArray(name, array);
-			array.document().parseLevel(child, depth + 1);
+			array.document().parseLevel(child, level);
 			handler.endArray(name, child);
 		}
 		break;
@@ -1472,7 +1542,7 @@ bool ArrayView::isType(std::size_t position) const
 }
 
 
-template <typename F>
+template <Impl::IsElementVisitor F>
 void ArrayView::forEach(F&& visit) const
 {
 	_document.forEach(std::forward<F>(visit));
@@ -1497,9 +1567,518 @@ inline bool ArrayView::operator == (const ArrayView& other) const noexcept
 }
 
 
+inline Impl::BinaryValue::BinaryValue(std::span<const unsigned char> binaryData, unsigned char binarySubtype) noexcept:
+	data(binaryData),
+	subtype(binarySubtype),
+	length((binarySubtype == Binary::SUBTYPE_BINARY_OLD ? INT32_SIZE : 0) + binaryData.size())
+{
+	// Inline, as it runs for every binary value written. The length computed here keeps
+	// size() and store() small enough to be inlined into the appends.
+}
+
+
 static_assert(std::forward_iterator<ElementIterator>, "ElementIterator must be a forward iterator");
 static_assert(std::ranges::forward_range<DocumentView>, "DocumentView must be a forward range");
 static_assert(std::ranges::forward_range<ArrayView>, "ArrayView must be a forward range");
+
+
+namespace Impl {
+
+
+inline int nestedDepth(int depth)
+{
+	if (depth >= MAX_DEPTH)
+		throwTooDeep();
+	return depth + 1;
+}
+
+
+inline bool ValueTraits<double>::matches(const ElementView& element) noexcept
+{
+	return element.type() == ElementType::DOUBLE;
+}
+
+
+inline double ValueTraits<double>::load(const ElementView& element) noexcept
+{
+	return loadDouble(element.value().data());
+}
+
+
+inline std::size_t ValueTraits<double>::size(const double&) noexcept
+{
+	return FIXED_SIZE;
+}
+
+
+inline char* ValueTraits<double>::store(char* target, const double& value) noexcept
+{
+	return storeDouble(target, value);
+}
+
+
+inline bool ValueTraits<Poco::Int32>::matches(const ElementView& element) noexcept
+{
+	return element.type() == ElementType::INT32;
+}
+
+
+inline Poco::Int32 ValueTraits<Poco::Int32>::load(const ElementView& element) noexcept
+{
+	return loadInt32(element.value().data());
+}
+
+
+inline std::size_t ValueTraits<Poco::Int32>::size(const Poco::Int32&) noexcept
+{
+	return FIXED_SIZE;
+}
+
+
+inline char* ValueTraits<Poco::Int32>::store(char* target, const Poco::Int32& value) noexcept
+{
+	return storeLittleEndian(target, value);
+}
+
+
+inline bool ValueTraits<Poco::Int64>::matches(const ElementView& element) noexcept
+{
+	return element.type() == ElementType::INT64;
+}
+
+
+inline Poco::Int64 ValueTraits<Poco::Int64>::load(const ElementView& element) noexcept
+{
+	return loadInt64(element.value().data());
+}
+
+
+inline std::size_t ValueTraits<Poco::Int64>::size(const Poco::Int64&) noexcept
+{
+	return FIXED_SIZE;
+}
+
+
+inline char* ValueTraits<Poco::Int64>::store(char* target, const Poco::Int64& value) noexcept
+{
+	return storeLittleEndian(target, value);
+}
+
+
+inline bool ValueTraits<bool>::matches(const ElementView& element) noexcept
+{
+	return element.type() == ElementType::BOOLEAN;
+}
+
+
+inline bool ValueTraits<bool>::load(const ElementView& element) noexcept
+{
+	return element.value()[0] != '\0';
+}
+
+
+inline std::size_t ValueTraits<bool>::size(const bool&) noexcept
+{
+	return FIXED_SIZE;
+}
+
+
+inline char* ValueTraits<bool>::store(char* target, const bool& value) noexcept
+{
+	*target++ = value ? '\1' : '\0';
+	return target;
+}
+
+
+inline bool ValueTraits<std::string_view>::matches(const ElementView& element) noexcept
+{
+	return element.type() == ElementType::STRING;
+}
+
+
+inline std::string_view ValueTraits<std::string_view>::load(const ElementView& element) noexcept
+{
+	const std::span<const char> value = element.value();
+	return {value.data() + INT32_SIZE, value.size() - STRING_OVERHEAD};
+}
+
+
+inline std::size_t ValueTraits<std::string_view>::size(const std::string_view& value)
+{
+	// The length field counts the terminator.
+	if (value.size() >= MAX_SIZE)
+		throwTooLarge(value.size());
+	return STRING_OVERHEAD + value.size();
+}
+
+
+inline char* ValueTraits<std::string_view>::store(char* target, const std::string_view& value) noexcept
+{
+	target = storeLittleEndian(target, static_cast<Poco::Int32>(value.size() + 1));
+	target = storeBytes(target, value.data(), value.size());
+	*target++ = '\0';
+	return target;
+}
+
+
+inline bool ValueTraits<std::string>::matches(const ElementView& element) noexcept
+{
+	return ValueTraits<std::string_view>::matches(element);
+}
+
+
+inline std::string ValueTraits<std::string>::load(const ElementView& element)
+{
+	return std::string(ValueTraits<std::string_view>::load(element));
+}
+
+
+inline bool ValueTraits<Poco::Timestamp>::matches(const ElementView& element) noexcept
+{
+	return element.type() == ElementType::DATE_TIME;
+}
+
+
+inline Poco::Timestamp ValueTraits<Poco::Timestamp>::load(const ElementView& element) noexcept
+{
+	return timestampFromMilliseconds(loadInt64(element.value().data()));
+}
+
+
+inline std::size_t ValueTraits<Poco::Timestamp>::size(const Poco::Timestamp&) noexcept
+{
+	return FIXED_SIZE;
+}
+
+
+inline char* ValueTraits<Poco::Timestamp>::store(char* target, const Poco::Timestamp& value) noexcept
+{
+	return storeLittleEndian(target, millisecondsFromTimestamp(value));
+}
+
+
+inline bool ValueTraits<ObjectId>::matches(const ElementView& element) noexcept
+{
+	return element.type() == ElementType::OBJECT_ID;
+}
+
+
+inline ObjectId ValueTraits<ObjectId>::load(const ElementView& element) noexcept
+{
+	return ObjectId(std::span<const unsigned char, ObjectId::SIZE>(reinterpret_cast<const unsigned char*>(element.value().data()), ObjectId::SIZE));
+}
+
+
+inline std::size_t ValueTraits<ObjectId>::size(const ObjectId&) noexcept
+{
+	return FIXED_SIZE;
+}
+
+
+inline char* ValueTraits<ObjectId>::store(char* target, const ObjectId& value) noexcept
+{
+	return storeBytes(target, value.bytes().data(), ObjectId::SIZE);
+}
+
+
+inline bool ValueTraits<Decimal128>::matches(const ElementView& element) noexcept
+{
+	return element.type() == ElementType::DECIMAL128;
+}
+
+
+inline Decimal128 ValueTraits<Decimal128>::load(const ElementView& element)
+{
+	const char* pValue = element.value().data();
+	return Decimal128(loadUInt64(pValue), loadUInt64(pValue + INT64_SIZE));
+}
+
+
+inline std::size_t ValueTraits<Decimal128>::size(const Decimal128&) noexcept
+{
+	return FIXED_SIZE;
+}
+
+
+inline char* ValueTraits<Decimal128>::store(char* target, const Decimal128& value) noexcept
+{
+	target = storeLittleEndian(target, value.low());
+	return storeLittleEndian(target, value.high());
+}
+
+
+inline bool ValueTraits<BSONTimestamp>::matches(const ElementView& element) noexcept
+{
+	return element.type() == ElementType::TIMESTAMP;
+}
+
+
+inline BSONTimestamp ValueTraits<BSONTimestamp>::load(const ElementView& element) noexcept
+{
+	return decodeTimestamp(loadUInt64(element.value().data()));
+}
+
+
+inline bool ValueTraits<std::span<const unsigned char>>::matches(const ElementView& element) noexcept
+{
+	return element.type() == ElementType::BINARY;
+}
+
+
+inline std::span<const unsigned char> ValueTraits<std::span<const unsigned char>>::load(const ElementView& element) noexcept
+{
+	const std::span<const char> value = element.value();
+	const std::size_t offset = static_cast<unsigned char>(value[INT32_SIZE]) == Binary::SUBTYPE_BINARY_OLD
+		? BINARY_OVERHEAD + INT32_SIZE
+		: BINARY_OVERHEAD;
+	return {reinterpret_cast<const unsigned char*>(value.data() + offset), value.size() - offset};
+}
+
+
+inline bool ValueTraits<Binary>::matches(const ElementView& element) noexcept
+{
+	return ValueTraits<std::span<const unsigned char>>::matches(element);
+}
+
+
+inline Binary ValueTraits<Binary>::load(const ElementView& element)
+{
+	const std::span<const unsigned char> data = ValueTraits<std::span<const unsigned char>>::load(element);
+	return Binary(data.data(), static_cast<Poco::Int32>(data.size()), static_cast<unsigned char>(element.value()[INT32_SIZE]));
+}
+
+
+inline bool ValueTraits<Poco::UUID>::matches(const ElementView& element) noexcept
+{
+	const std::span<const char> value = element.value();
+	return element.type() == ElementType::BINARY &&
+		static_cast<unsigned char>(value[INT32_SIZE]) == Binary::SUBTYPE_UUID &&
+		value.size() == BINARY_OVERHEAD + UUID_SIZE;
+}
+
+
+inline Poco::UUID ValueTraits<Poco::UUID>::load(const ElementView& element)
+{
+	Poco::UUID uuid;
+	uuid.copyFrom(element.value().data() + BINARY_OVERHEAD);
+	return uuid;
+}
+
+
+inline std::size_t ValueTraits<Poco::UUID>::size(const Poco::UUID&) noexcept
+{
+	return FIXED_SIZE;
+}
+
+
+inline char* ValueTraits<Poco::UUID>::store(char* target, const Poco::UUID& value)
+{
+	// Not noexcept: UUID::copyTo() is not declared so, although it only copies.
+	target = storeLittleEndian(target, static_cast<Poco::Int32>(UUID_SIZE));
+	*target++ = static_cast<char>(Binary::SUBTYPE_UUID);
+	value.copyTo(target);
+	return target + UUID_SIZE;
+}
+
+
+inline bool ValueTraits<DocumentView>::matches(const ElementView& element) noexcept
+{
+	return element.type() == ElementType::DOCUMENT || element.type() == ElementType::ARRAY;
+}
+
+
+inline DocumentView ValueTraits<DocumentView>::load(const ElementView& element)
+{
+	return DocumentView(element.value());
+}
+
+
+inline std::size_t ValueTraits<DocumentView>::size(const DocumentView& value) noexcept
+{
+	return value.size();
+}
+
+
+inline char* ValueTraits<DocumentView>::store(char* target, const DocumentView& value) noexcept
+{
+	return storeBytes(target, value.data(), value.size());
+}
+
+
+inline bool ValueTraits<ArrayView>::matches(const ElementView& element) noexcept
+{
+	return element.type() == ElementType::ARRAY;
+}
+
+
+inline ArrayView ValueTraits<ArrayView>::load(const ElementView& element)
+{
+	return ArrayView(DocumentView(element.value()));
+}
+
+
+inline std::size_t ValueTraits<ArrayView>::size(const ArrayView& value) noexcept
+{
+	return value.document().size();
+}
+
+
+inline char* ValueTraits<ArrayView>::store(char* target, const ArrayView& value) noexcept
+{
+	return storeBytes(target, value.document().data(), value.document().size());
+}
+
+
+inline bool ValueTraits<RegularExpression>::matches(const ElementView& element) noexcept
+{
+	return element.type() == ElementType::REGEX;
+}
+
+
+inline RegularExpression ValueTraits<RegularExpression>::load(const ElementView& element)
+{
+	return RegularExpression(std::string(element.regexPattern()), std::string(element.regexOptions()));
+}
+
+
+inline bool ValueTraits<JavaScriptCode>::matches(const ElementView& element) noexcept
+{
+	return element.type() == ElementType::JAVASCRIPT;
+}
+
+
+inline JavaScriptCode ValueTraits<JavaScriptCode>::load(const ElementView& element)
+{
+	const std::span<const char> value = element.value();
+	JavaScriptCode code;
+	code.setCode(std::string(value.data() + INT32_SIZE, value.size() - STRING_OVERHEAD));
+	return code;
+}
+
+
+inline bool ValueTraits<MinKey>::matches(const ElementView& element) noexcept
+{
+	return element.type() == ElementType::MIN_KEY;
+}
+
+
+inline MinKey ValueTraits<MinKey>::load(const ElementView&) noexcept
+{
+	return {};
+}
+
+
+inline std::size_t ValueTraits<MinKey>::size(const MinKey&) noexcept
+{
+	return FIXED_SIZE;
+}
+
+
+inline char* ValueTraits<MinKey>::store(char* target, const MinKey&) noexcept
+{
+	return target;
+}
+
+
+inline bool ValueTraits<MaxKey>::matches(const ElementView& element) noexcept
+{
+	return element.type() == ElementType::MAX_KEY;
+}
+
+
+inline MaxKey ValueTraits<MaxKey>::load(const ElementView&) noexcept
+{
+	return {};
+}
+
+
+inline std::size_t ValueTraits<MaxKey>::size(const MaxKey&) noexcept
+{
+	return FIXED_SIZE;
+}
+
+
+inline char* ValueTraits<MaxKey>::store(char* target, const MaxKey&) noexcept
+{
+	return target;
+}
+
+
+inline std::size_t ValueTraits<std::nullptr_t>::size(const std::nullptr_t&) noexcept
+{
+	return FIXED_SIZE;
+}
+
+
+inline char* ValueTraits<std::nullptr_t>::store(char* target, const std::nullptr_t&) noexcept
+{
+	return target;
+}
+
+
+inline std::size_t ValueTraits<EncodedTimestamp>::size(const EncodedTimestamp&) noexcept
+{
+	return FIXED_SIZE;
+}
+
+
+inline char* ValueTraits<EncodedTimestamp>::store(char* target, const EncodedTimestamp& value) noexcept
+{
+	return storeLittleEndian(target, value.value);
+}
+
+
+inline std::size_t ValueTraits<BinaryValue>::size(const BinaryValue& value)
+{
+	if (value.length > MAX_SIZE)
+		throwTooLarge(value.length);
+	return BINARY_OVERHEAD + value.length;
+}
+
+
+inline char* ValueTraits<BinaryValue>::store(char* target, const BinaryValue& value) noexcept
+{
+	target = storeLittleEndian(target, static_cast<Poco::Int32>(value.length));
+	*target++ = static_cast<char>(value.subtype);
+	if (value.subtype == Binary::SUBTYPE_BINARY_OLD)
+		target = storeLittleEndian(target, static_cast<Poco::Int32>(value.data.size()));
+	return storeBytes(target, value.data.data(), value.data.size());
+}
+
+
+inline std::size_t ValueTraits<RegularExpressionValue>::size(const RegularExpressionValue& value)
+{
+	if (value.pattern.find('\0') != std::string_view::npos || value.options.find('\0') != std::string_view::npos)
+		throwNullCharacterInRegex();
+	return value.pattern.size() + 1 + value.options.size() + 1;
+}
+
+
+inline char* ValueTraits<RegularExpressionValue>::store(char* target, const RegularExpressionValue& value) noexcept
+{
+	target = storeBytes(target, value.pattern.data(), value.pattern.size());
+	*target++ = '\0';
+	char* const pOptions = target;
+	target = storeBytes(target, value.options.data(), value.options.size());
+	sortRegexOptions(std::span<char>(pOptions, target));
+	*target++ = '\0';
+	return target;
+}
+
+
+inline std::size_t ValueTraits<JavaScriptCodeValue>::size(const JavaScriptCodeValue& value)
+{
+	return ValueTraits<std::string_view>::size(value.code);
+}
+
+
+inline char* ValueTraits<JavaScriptCodeValue>::store(char* target, const JavaScriptCodeValue& value) noexcept
+{
+	return ValueTraits<std::string_view>::store(target, value.code);
+}
+
+
+} // namespace Impl
 
 
 } // namespace Poco::BSON

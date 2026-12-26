@@ -52,9 +52,7 @@ Base32Test::Base32Test(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-Base32Test::~Base32Test()
-{
-}
+Base32Test::~Base32Test() = default;
 
 
 void Base32Test::testEncoder()
@@ -387,20 +385,20 @@ void Base32Test::testEncodeDecode()
 		Base32Decoder decoder(str);
 		std::string s;
 		int c = decoder.get();
-		while (c != -1) { s += char(c); c = decoder.get(); }
+		while (c != -1) { s += static_cast<char>(c); c = decoder.get(); }
 		assertTrue (s == "The quick brown fox jumped over the lazy dog.");
 	}
 	{
 		std::string src;
-		for (int i = 0; i < 255; ++i) src += char(i);
+		for (int i = 0; i < 255; ++i) src += static_cast<char>(i);
 		std::stringstream str;
 		Base32Encoder encoder(str);
-		encoder.write(src.data(), (std::streamsize) src.size());
+		encoder.write(src.data(), static_cast<std::streamsize>(src.size()));
 		encoder.close();
 		Base32Decoder decoder(str);
 		std::string s;
 		int c = decoder.get();
-		while (c != -1) { s += char(c); c = decoder.get(); }
+		while (c != -1) { s += static_cast<char>(c); c = decoder.get(); }
 		assertTrue (s == src);
 	}
 }
@@ -417,20 +415,20 @@ void Base32Test::testEncodeDecodeHex()
 		Base32Decoder decoder(str, Poco::BASE32_USE_HEX_ALPHABET);
 		std::string s;
 		int c = decoder.get();
-		while (c != -1) { s += char(c); c = decoder.get(); }
+		while (c != -1) { s += static_cast<char>(c); c = decoder.get(); }
 		assertTrue (s == "The quick brown fox jumped over the lazy dog.");
 	}
 	{
 		std::string src;
-		for (int i = 0; i < 255; ++i) src += char(i);
+		for (int i = 0; i < 255; ++i) src += static_cast<char>(i);
 		std::stringstream str;
 		Base32Encoder encoder(str, Poco::BASE32_USE_HEX_ALPHABET);
-		encoder.write(src.data(), (std::streamsize) src.size());
+		encoder.write(src.data(), static_cast<std::streamsize>(src.size()));
 		encoder.close();
 		Base32Decoder decoder(str, Poco::BASE32_USE_HEX_ALPHABET);
 		std::string s;
 		int c = decoder.get();
-		while (c != -1) { s += char(c); c = decoder.get(); }
+		while (c != -1) { s += static_cast<char>(c); c = decoder.get(); }
 		assertTrue (s == src);
 	}
 }
@@ -447,20 +445,20 @@ void Base32Test::testEncodeDecodeCrockford()
 		Base32Decoder decoder(str, Poco::BASE32_USE_CROCKFORD_ALPHABET);
 		std::string s;
 		int c = decoder.get();
-		while (c != -1) { s += char(c); c = decoder.get(); }
+		while (c != -1) { s += static_cast<char>(c); c = decoder.get(); }
 		assertTrue (s == "The quick brown fox jumped over the lazy dog.");
 	}
 	{
 		std::string src;
-		for (int i = 0; i < 255; ++i) src += char(i);
+		for (int i = 0; i < 255; ++i) src += static_cast<char>(i);
 		std::stringstream str;
 		Base32Encoder encoder(str, Poco::BASE32_USE_CROCKFORD_ALPHABET);
-		encoder.write(src.data(), (std::streamsize) src.size());
+		encoder.write(src.data(), static_cast<std::streamsize>(src.size()));
 		encoder.close();
 		Base32Decoder decoder(str, Poco::BASE32_USE_CROCKFORD_ALPHABET);
 		std::string s;
 		int c = decoder.get();
-		while (c != -1) { s += char(c); c = decoder.get(); }
+		while (c != -1) { s += static_cast<char>(c); c = decoder.get(); }
 		assertTrue (s == src);
 	}
 }

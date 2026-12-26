@@ -28,6 +28,7 @@
 #include <vector>
 #include <deque>
 #include <list>
+#include <memory>
 #include <cstddef>
 
 
@@ -46,7 +47,7 @@ public:
 	using ExtractorPtr = SharedPtr<AbstractExtractor>;
 	using PreparatorPtr = SharedPtr<AbstractPreparator>;
 
-	AbstractExtraction(Poco::UInt32 limit = Limit::LIMIT_UNLIMITED,
+	explicit AbstractExtraction(Poco::UInt32 limit = Limit::LIMIT_UNLIMITED,
 		Poco::UInt32 position = 0, bool bulk = false);
 		/// Creates the AbstractExtraction. A limit value equal to EXTRACT_UNLIMITED (0xffffffffu)
 		/// means that we extract as much data as possible during one execute.
@@ -163,7 +164,7 @@ public:
 		/// Useful for dynamic_cast failure diagnostics.
 	{
 		std::string held;
-		if (_pHeldType) held = *_pHeldType;
+		if (_pHeldType != nullptr) held = *_pHeldType;
 		return held;
 	}
 
@@ -171,7 +172,7 @@ protected:
 	template<typename T>
 	void setHeldType()
 	{
-		_pHeldType.reset(new std::string(Poco::demangle<T>()));
+		_pHeldType = std::make_unique<std::string>(Poco::demangle<T>());
 	}
 
 private:
@@ -190,8 +191,8 @@ private:
 	Poco::UInt32 _limit;
 	Poco::UInt32 _position;
 	bool         _bulk;
-	bool         _emptyStringIsNull;
-	bool         _forceEmptyString;
+	bool         _emptyStringIsNull = false;
+	bool         _forceEmptyString = false;
 	std::unique_ptr<std::string> _pHeldType;
 };
 

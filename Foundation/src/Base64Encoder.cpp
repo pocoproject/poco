@@ -46,8 +46,6 @@ const unsigned char Base64EncoderBuf::OUT_ENCODING_URL[64] =
 
 Base64EncoderBuf::Base64EncoderBuf(std::ostream& ostr, int options):
 	_options(options),
-	_groupLength(0),
-	_pos(0),
 	_lineLength((options & BASE64_URL_ENCODING) ? 0 : 72),
 	_buf(*ostr.rdbuf()),
 	_pOutEncoding((options & BASE64_URL_ENCODING) ? OUT_ENCODING_URL : OUT_ENCODING)
@@ -83,7 +81,7 @@ int Base64EncoderBuf::writeToDevice(char c)
 {
 	static constexpr int eof = std::char_traits<char>::eof();
 
-	_group[_groupLength++] = (unsigned char) c;
+	_group[_groupLength++] = static_cast<unsigned char>(c);
 	if (_groupLength == 3)
 	{
 		unsigned char idx;
@@ -153,9 +151,7 @@ Base64EncoderIOS::Base64EncoderIOS(std::ostream& ostr, int options): _buf(ostr, 
 }
 
 
-Base64EncoderIOS::~Base64EncoderIOS()
-{
-}
+Base64EncoderIOS::~Base64EncoderIOS() = default;
 
 
 int Base64EncoderIOS::close()
@@ -175,9 +171,7 @@ Base64Encoder::Base64Encoder(std::ostream& ostr, int options): Base64EncoderIOS(
 }
 
 
-Base64Encoder::~Base64Encoder()
-{
-}
+Base64Encoder::~Base64Encoder() = default;
 
 
 } // namespace Poco

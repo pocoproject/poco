@@ -38,7 +38,7 @@ RemoteBridgeGenerator::~RemoteBridgeGenerator() = default;
 
 std::string RemoteBridgeGenerator::generateClassName(const Poco::CppParser::Struct* pStruct)
 {
-	poco_assert_dbg (pStruct);
+	poco_assert_dbg (pStruct != nullptr);
 	std::string newClassName(pStruct->name());
 	newClassName.append("RemoteBridge");
 	return newClassName;
@@ -128,19 +128,15 @@ void RemoteBridgeGenerator::registerCallbacks(Poco::CodeGeneration::GeneratorEng
 		e.registerCallback("remoting__enableRemoteEvents", &RemoteBridgeGenerator::enableRemoteEventsCodeGen);
 	}
 
-	std::vector<std::string>::const_iterator itE = _events.begin();
-	for (; itE != _events.end(); ++itE)
+	for (const auto& event: _events)
 	{
-		e.registerCallback(RemoteBridgeGenerator::generateEventFunctionName(*itE), &RemoteBridgeGenerator::eventCodeGen);
+		e.registerCallback(RemoteBridgeGenerator::generateEventFunctionName(event), &RemoteBridgeGenerator::eventCodeGen);
 	}
 
 	// now register others
-	std::map<std::string, Poco::CodeGeneration::GeneratorEngine::MethodGenerator>::const_iterator it = _codeInjectors.begin();
-	std::map<std::string, Poco::CodeGeneration::GeneratorEngine::MethodGenerator>::const_iterator itEnd = _codeInjectors.end();
-
-	for (; it != itEnd; ++it)
+	for (const auto& [name, generator]: _codeInjectors)
 	{
-		e.registerCallback(it->first, it->second);
+		e.registerCallback(name, generator);
 	}
 	_codeInjectors.clear();
 }
@@ -148,7 +144,7 @@ void RemoteBridgeGenerator::registerCallbacks(Poco::CodeGeneration::GeneratorEng
 
 void RemoteBridgeGenerator::methodStart(const Poco::CppParser::Function* pFuncOld, const CodeGenerator::Properties& properties)
 {
-	if (_functions.find(pFuncOld->name()) != _functions.end())
+	if (_functions.contains(pFuncOld->name()))
 		return;
 
 	if (GenUtility::isRemoteMethod(pFuncOld, properties))
@@ -224,7 +220,7 @@ void RemoteBridgeGenerator::checkForEventMembers(const Poco::CppParser::Struct* 
 	for (; itB != itBEnd; ++itB)
 	{
 		const Poco::CppParser::Struct* pParent = itB->pClass;
-		if (pParent && Utility::hasAnyRemoteProperty(pParent))
+		if (pParent != nullptr && Utility::hasAnyRemoteProperty(pParent))
 		{
 			Poco::CodeGeneration::CodeGenerator::Properties parentProperties;
 			Poco::CodeGeneration::GeneratorEngine::parseProperties(pParent, parentProperties);
@@ -238,11 +234,9 @@ void RemoteBridgeGenerator::checkForEventMembersImpl(const Poco::CppParser::Stru
 {
 	Poco::CppParser::NameSpace::SymbolTable tbl;
 	pStruct->variables(tbl);
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator it = tbl.begin();
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator itEnd = tbl.end();
-	for (; it != itEnd; ++it)
+	for (const auto& [name, pSymbol]: tbl)
 	{
-		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(it->second);
+		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(pSymbol);
 		Poco::CodeGeneration::CodeGenerator::Properties eventProperties(properties);
 		Poco::CodeGeneration::GeneratorEngine::parseProperties(pVar, eventProperties);
 		if (GenUtility::isRemoteEvent(pVar, eventProperties))
@@ -293,16 +287,15 @@ void RemoteBridgeGenerator::constructorCodeGen(const Poco::CppParser::Function* 
 
 	const Poco::CppParser::Struct* pDataType = pProxy->_pStructIn; // returns the data type for which pStruct was generated
 	const std::vector<std::string>& events = pProxy->_events;
-	std::vector<std::string>::const_iterator it = events.begin();
-	for (; it != events.end(); ++it)
+	for (const auto& event: events)
 	{
 		std::string line("_pInterface->");
-		line.append(*it);
+		line.append(event);
 		line.append(" += ");
 		line.append("Poco::delegate(this, &");
 		line.append(RemoteBridgeGenerator::generateClassName(pDataType));
 		line.append("::");
-		line.append(RemoteBridgeGenerator::generateEventFunctionName(*it));
+		line.append(RemoteBridgeGenerator::generateEventFunctionName(event));
 		line.append(");");
 		gen.writeMethodImplementation(line);
 	}
@@ -321,16 +314,15 @@ void RemoteBridgeGenerator::destructorCodeGen(const Poco::CppParser::Function* /
 	gen.writeMethodImplementation("{");
 	const Poco::CppParser::Struct* pDataType = pProxy->_pStructIn; // returns the data type for which pStruct was generated
 	const std::vector<std::string>& events = pProxy->_events;
-	std::vector<std::string>::const_iterator it = events.begin();
-	for (; it != events.end(); ++it)
+	for (const auto& event: events)
 	{
 		std::string line("\t_pInterface->");
-		line.append(*it);
+		line.append(event);
 		line.append(" -= ");
 		line.append("Poco::delegate(this, &");
 		line.append(RemoteBridgeGenerator::generateClassName(pDataType));
 		line.append("::");
-		line.append(RemoteBridgeGenerator::generateEventFunctionName(*it));
+		line.append(RemoteBridgeGenerator::generateEventFunctionName(event));
 		line.append(");");
 		gen.writeMethodImplementation(line);
 	}
@@ -352,17 +344,16 @@ void RemoteBridgeGenerator::eventCodeGen(const Poco::CppParser::Function* pFunc,
 
 	const std::vector<std::string>& events = pProxy->_events;
 
-	std::vector<std::string>::const_iterator it = events.begin();
-	for (; it != events.end(); ++it)
+	for (const auto& event: events)
 	{
-		std::string name = RemoteBridgeGenerator::generateEventFunctionName(*it);
+		std::string name = RemoteBridgeGenerator::generateEventFunctionName(event);
 		if (name == pFunc->name())
 		{
 			// jep, we found the value
 			if (pFunc->countParameters() == 0) // void event
-				gen.writeMethodImplementation(*it + "(this);");
+				gen.writeMethodImplementation(event + "(this);");
 			else
-				gen.writeMethodImplementation(*it + "(this, data);");
+				gen.writeMethodImplementation(event + "(this, data);");
 			return;
 		}
 	}
@@ -383,7 +374,7 @@ void RemoteBridgeGenerator::enableEventsCodeGen(const Poco::CppParser::Function*
 
 void RemoteBridgeGenerator::enableRemoteEventsCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	RemoteBridgeGenerator* pGen = dynamic_cast<RemoteBridgeGenerator*>(pAGen);
 	poco_check_ptr (pGen);

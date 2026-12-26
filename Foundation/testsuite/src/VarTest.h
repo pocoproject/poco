@@ -28,7 +28,7 @@ POCO_CHECK_MINMAX_MACROS
 class VarTest: public CppUnit::TestCase
 {
 public:
-	VarTest(const std::string& name);
+	explicit VarTest(const std::string& name);
 	~VarTest() override;
 
 	void testUDT();
@@ -40,6 +40,7 @@ public:
 	void testVarVisitor();
 	void testAssignFromOwnContent();
 	void testEmplace();
+	void testEmplaceTypes();
 	void testExtractMutable();
 	void testSwap();
 	void testOverAlignedValue();
@@ -66,6 +67,7 @@ public:
 	void testExtractPredefinedTypes();
 	void testExtractRejectsSimilarTypes();
 	void testExtractTypeWithoutTypeId();
+	void testExtractIf();
 	void testDerivedHolderHasNoTypeId();
 	void testPlaceholderTypeId();
 	void testTypeIdsAreDistinct();
@@ -85,6 +87,7 @@ public:
 	void testAssignEmptyBracesEmpties();
 	void testVisitorAcceptsAnyInvocable();
 	void testVisitorRejectsNullHandler();
+	void testVisitorRejectsMoveOnlyHandler();
 	void testContainerAssignmentKeepsStorage();
 	void testContainerAssignmentFromOwnContent();
 	void testContainerAssignmentWithForeignHolder();
@@ -93,6 +96,7 @@ public:
 	void testQueriesDoNotThrow();
 	void testIsString();
 	void testHolderConstructorsAreExplicit();
+	void testPairAndStructConversions();
 
 	void setUp() override;
 	void tearDown() override;
@@ -156,7 +160,7 @@ private:
 	{
 		try
 		{
-			(void) var.extract<T>();
+			static_cast<void>(var.extract<T>());
 			fail ("extract of a different type must throw");
 		}
 		catch (Poco::BadCastException&)

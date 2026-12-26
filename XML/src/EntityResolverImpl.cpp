@@ -43,16 +43,14 @@ EntityResolverImpl::EntityResolverImpl(const URIStreamOpener& opener):
 }
 
 
-EntityResolverImpl::~EntityResolverImpl()
-{
-}
+EntityResolverImpl::~EntityResolverImpl() = default;
 
 
 InputSource* EntityResolverImpl::resolveEntity(const XMLString* publicId, const XMLString& systemId)
 {
 	std::istream* pIstr = resolveSystemId(systemId);
 	InputSource* pInputSource = new InputSource(systemId);
-	if (publicId) pInputSource->setPublicId(*publicId);
+	if (publicId != nullptr) pInputSource->setPublicId(*publicId);
 	pInputSource->setByteStream(*pIstr);
 	return pInputSource;
 }

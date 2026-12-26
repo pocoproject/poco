@@ -40,7 +40,7 @@ public:
 
 	static Poco::BasicEvent<const std::string> EError;
 
-	AbstractGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
+	explicit AbstractGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
 		/// Creates the AbstractGenerator.
 
 	~AbstractGenerator() override;

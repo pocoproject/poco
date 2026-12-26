@@ -27,8 +27,7 @@
 #include <utility>
 
 
-namespace Poco {
-namespace SSH {
+namespace Poco::SSH {
 
 
 namespace {
@@ -247,4 +246,4 @@ bool sshReadLine(ssh_channel channel, std::string& line, std::size_t maxLength, 
 }
 
 
-} } // namespace Poco::SSH
+} // namespace Poco::SSH

@@ -47,7 +47,7 @@ class Foundation_API Checksum
 
 {
 public:
-	enum Type
+	enum class Type
 	{
 		TYPE_ADLER32 = 0,
 		TYPE_CRC32,
@@ -55,10 +55,12 @@ public:
 		TYPE_CRC64_ECMA182 /// CRC-64/ECMA-182: not reflected, initial value and final XOR zero
 	};
 
+	using enum Type;
+
 	Checksum();
 		/// Creates a CRC-32 checksum initialized to 0.
 
-	Checksum(Type t);
+	explicit Checksum(Type t);
 		/// Creates the Checksum, using the given type.
 
 	~Checksum();

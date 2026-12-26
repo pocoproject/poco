@@ -38,7 +38,7 @@ public:
 		/// The socket will be created for the
 		/// given address family.
 
-	DatagramSocketImpl(poco_socket_t sockfd);
+	explicit DatagramSocketImpl(poco_socket_t sockfd);
 		/// Creates a StreamSocketImpl using the given native socket.
 
 protected:

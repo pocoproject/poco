@@ -23,7 +23,7 @@ class ClientHelperGenerator: public AbstractGenerator
 {
 public:
 
-	ClientHelperGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
+	explicit ClientHelperGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
 		/// Creates the ClientHelperGenerator.
 
 	~ClientHelperGenerator() override;

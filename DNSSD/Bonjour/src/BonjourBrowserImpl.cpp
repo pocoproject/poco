@@ -66,7 +66,7 @@ extern "C" void DNSSD_API onResolveReply(
 	try
 	{
 		BonjourBrowserImpl* pBrowser = reinterpret_cast<BonjourBrowserImpl*>(context);
-		pBrowser->onResolveReply(sdRef, flags, interfaceIndex, errorCode, fullName, host, port, txtLen, (const unsigned char*) txtRecord);
+		pBrowser->onResolveReply(sdRef, flags, interfaceIndex, errorCode, fullName, host, port, txtLen, reinterpret_cast<const unsigned char*>(txtRecord));
 	}
 	catch (...)
 	{
@@ -163,9 +163,7 @@ BonjourBrowserImpl::BonjourBrowserImpl(EventLoop& eventLoop):
 }
 
 
-BonjourBrowserImpl::~BonjourBrowserImpl()
-{
-}
+BonjourBrowserImpl::~BonjourBrowserImpl() = default;
 
 
 BrowseHandle BonjourBrowserImpl::browse(const std::string& regType, const std::string& domain, int options, Poco::Int32 networkInterface)
@@ -442,11 +440,9 @@ void BonjourBrowserImpl::onResolveHostReply(DNSServiceRef sdRef, DNSServiceFlags
 		case AF_INET:
 			addr = Poco::Net::IPAddress(&reinterpret_cast<const struct sockaddr_in*>(address)->sin_addr, sizeof(in_addr));
 			break;
-#if defined(POCO_HAVE_IPv6)
 		case AF_INET6:
 			addr = Poco::Net::IPAddress(&reinterpret_cast<const struct sockaddr_in6*>(address)->sin6_addr, sizeof(in6_addr));
 			break;
-#endif
 		}
 		int eventFlags((flags & kDNSServiceFlagsMoreComing) ? BROWSE_MORE_COMING : 0);
 		std::string host(hostname);
@@ -475,7 +471,8 @@ void BonjourBrowserImpl::parseTXTRecord(Poco::UInt16 length, const void* data, S
 		strKey.assign(key);
 		if (!strKey.empty()) // An empty TXT record will contain one key with an empty name.
 		{
-			properties.add(strKey, std::string(value ? reinterpret_cast<const char*>(value) : "", valueLength));
+			properties.add(strKey,
+				std::string(value != nullptr ? reinterpret_cast<const char*>(value) : "", valueLength));
 		}
 	}
 }

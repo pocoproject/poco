@@ -133,7 +133,7 @@ struct AIMCP_API RequestContext
 //
 inline bool RequestContext::isCancelled() const
 {
-	return cancelled && cancelled();
+	return cancelled != nullptr && cancelled();
 }
 
 

@@ -39,7 +39,7 @@ public:
 		push(target);
 	}
 
-	int priority() const
+	[[nodiscard]] int priority() const
 	{
 		return _priority;
 	}
@@ -56,7 +56,7 @@ public:
 		return r;
 	}
 
-	bool empty() const
+	[[nodiscard]] bool empty() const
 	{
 		return _runnables.empty();
 	}
@@ -108,7 +108,7 @@ public:
 		return r;
 	}
 
-	bool empty() const
+	[[nodiscard]] bool empty() const
 	{
 		return _queues.empty();
 	}
@@ -273,7 +273,7 @@ void ActivePooledThread::run()
 			break;
 		}
 
-		if (!_pool.allThreads.count(ActivePooledThread::Ptr{ this, true }))
+		if (!_pool.allThreads.contains(ActivePooledThread::Ptr{ this, true }))
 		{
 			registerThreadInactive();
 			break;
@@ -433,9 +433,7 @@ ActiveThreadPool::ActiveThreadPool(const std::string& name, int capacity, int st
 }
 
 
-ActiveThreadPool::~ActiveThreadPool()
-{
-}
+ActiveThreadPool::~ActiveThreadPool() = default;
 
 
 int ActiveThreadPool::capacity() const

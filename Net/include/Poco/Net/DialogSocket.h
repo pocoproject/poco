@@ -64,18 +64,17 @@ public:
 		/// Creates a stream socket and connects it to
 		/// the socket specified by address.
 
-	DialogSocket(const Socket& socket);
+	explicit DialogSocket(const Socket& socket);
 		/// Creates the DialogSocket with the SocketImpl
 		/// from another socket. The SocketImpl must be
 		/// a StreamSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
-	DialogSocket(Socket&& socket);
+	explicit DialogSocket(Socket&& socket);
 		/// Creates the DialogSocket with the SocketImpl taken
 		/// from another socket. The SocketImpl must be
 		/// a StreamSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown and socket keeps its SocketImpl.
-		/// The conversion is implicit.
 
 	DialogSocket(const DialogSocket& socket);
 		/// Creates the DialogSocket as copy of another dialog socket.
@@ -237,16 +236,13 @@ private:
 		/// Attaches the SocketImpl of the socket and discards
 		/// the buffered data.
 
-	enum
-	{
-		RECEIVE_BUFFER_SIZE = 1024,
-		MAX_LINE_LENGTH     = 4096,
-		EOF_CHAR            = -1
-	};
+	static constexpr int RECEIVE_BUFFER_SIZE = 1024;
+	static constexpr int MAX_LINE_LENGTH     = 4096;
+	static constexpr int EOF_CHAR            = -1;
 
-	char* _pBuffer;
-	char* _pNext;
-	char* _pEnd;
+	char* _pBuffer = nullptr;
+	char* _pNext = nullptr;
+	char* _pEnd = nullptr;
 };
 
 

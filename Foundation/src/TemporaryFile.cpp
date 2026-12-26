@@ -32,9 +32,7 @@ namespace Poco {
 class TempFileCollector
 {
 public:
-	TempFileCollector()
-	{
-	}
+	TempFileCollector() = default;
 
 	~TempFileCollector()
 	{
@@ -74,15 +72,13 @@ private:
 
 
 TemporaryFile::TemporaryFile():
-	File(tempName()),
-	_keep(false)
+	File(tempName())
 {
 }
 
 
 TemporaryFile::TemporaryFile(const std::string& tempDir):
-	File(tempName(tempDir)),
-	_keep(false)
+	File(tempName(tempDir))
 {
 }
 

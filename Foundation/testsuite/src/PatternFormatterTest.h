@@ -21,7 +21,7 @@
 class PatternFormatterTest: public CppUnit::TestCase
 {
 public:
-	PatternFormatterTest(const std::string& name);
+	explicit PatternFormatterTest(const std::string& name);
 	~PatternFormatterTest() override;
 
 	void testPatternFormatter();

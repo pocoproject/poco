@@ -33,12 +33,14 @@ class XML_API MutationEvent: public Event
 	/// information associated with Mutation events.
 {
 public:
-	enum AttrChangeType
+	enum class AttrChangeType
 	{
 		MODIFICATION = 1, /// The Attr was modified in place.
 		ADDITION     = 2, /// The Attr was just added.
 		REMOVAL      = 3  /// The Attr was just removed.
 	};
+
+	using enum AttrChangeType;
 
 	Node* relatedNode() const;
 		/// relatedNode is used to identify a secondary node related to a mutation

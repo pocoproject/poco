@@ -60,7 +60,7 @@ public:
 	static const std::string DATABASE_NAME;
 
 protected:
-	enum TextState
+	enum class TextState
 	{
 		TEXT_PARAGRAPH,
 		TEXT_LIST,
@@ -68,6 +68,8 @@ protected:
 		TEXT_LITERAL,
 		TEXT_WHITESPACE
 	};
+
+	using enum TextState;
 
 	struct Page
 	{
@@ -77,12 +79,9 @@ protected:
 		std::string category;
 	};
 
-	enum
-	{
-		MAX_TITLE_LEVEL = 3,
-		PAGE_INDEX_COLUMNS = 2,
-		NAMESPACE_INDEX_COLUMNS = 4
-	};
+	static constexpr int MAX_TITLE_LEVEL = 3;
+	static constexpr int PAGE_INDEX_COLUMNS = 2;
+	static constexpr int NAMESPACE_INDEX_COLUMNS = 4;
 
 	enum
 	{
@@ -97,10 +96,10 @@ protected:
 		int id;
 	};
 
-	typedef std::vector<TOCEntry> TOC;
-	typedef std::map<std::string, Poco::CppParser::Function*> MethodMap;
-	typedef std::map<std::string, std::string> StringMap;
-	typedef std::map<std::string, Page> PageMap;
+	using TOC = std::vector<TOCEntry>;
+	using MethodMap = std::map<std::string, Poco::CppParser::Function*>;
+	using StringMap = std::map<std::string, std::string>;
+	using PageMap = std::map<std::string, Page>;
 
 	using SymbolExtractor = void (Poco::CppParser::NameSpace::*)(Poco::CppParser::NameSpace::SymbolTable&) const;
 		/// A NameSpace member function that fills a symbol table with the symbols of one kind.
@@ -196,7 +195,7 @@ protected:
 	void libraries(std::set<std::string>& libs);
 	void packages(const std::string& lib, std::set<std::string>& packages);
 
-	Poco::CppParser::NameSpace* rootNameSpace() const;
+	[[nodiscard]] Poco::CppParser::NameSpace* rootNameSpace() const;
 
 	static const std::string& tr(const std::string& id);
 	static void loadStrings(const std::string& language);
@@ -211,15 +210,15 @@ protected:
 private:
 	bool _prettifyCode;
 	bool _noFrames;
-	bool _htmlMode;
-	bool _literalMode;
+	bool _htmlMode = false;
+	bool _literalMode = false;
 	const Poco::CppParser::NameSpace::SymbolTable& _symbols;
 	std::string _path;
-	const Poco::CppParser::NameSpace* _pNameSpace;
+	const Poco::CppParser::NameSpace* _pNameSpace = nullptr;
 	PageMap _pages;
-	bool _pendingLine;
-	int  _indent;
-	int  _titleId;
+	bool _pendingLine = false;
+	int  _indent = 0;
+	int  _titleId = 0;
 	bool _searchIndex;
 
 	static std::string _language;

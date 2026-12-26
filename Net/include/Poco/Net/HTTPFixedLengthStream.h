@@ -64,7 +64,7 @@ protected:
 private:
 	HTTPSession&    _session;
 	ContentLength _length;
-	ContentLength _count;
+	ContentLength _count = 0;
 	bool _writeFailed = false;
 };
 

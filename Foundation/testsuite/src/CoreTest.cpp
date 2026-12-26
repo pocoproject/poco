@@ -19,6 +19,7 @@
 #include "Poco/Buffer.h"
 #include "Poco/FIFOBuffer.h"
 #include "Poco/AtomicCounter.h"
+#include "Poco/AtomicFlag.h"
 #include "Poco/Nullable.h"
 #include "Poco/Ascii.h"
 #include "Poco/BasicEvent.h"
@@ -26,11 +27,14 @@
 #include "Poco/Debugger.h"
 #include "Poco/Types.h"
 #include <atomic>
+#include <concepts>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <optional>
 #include <sstream>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 using namespace std::string_literals;
@@ -44,6 +48,7 @@ using Poco::Buffer;
 using Poco::BasicFIFOBuffer;
 using Poco::FIFOBuffer;
 using Poco::AtomicCounter;
+using Poco::AtomicFlag;
 using Poco::Nullable;
 using Poco::Ascii;
 using Poco::BasicEvent;
@@ -57,7 +62,7 @@ namespace
 	class ACTRunnable: public Poco::Runnable
 	{
 	public:
-		ACTRunnable(AtomicCounter& counter):
+		explicit ACTRunnable(AtomicCounter& counter):
 			_counter(counter)
 		{
 		}
@@ -76,6 +81,38 @@ namespace
 	private:
 		AtomicCounter& _counter;
 	};
+
+	struct Point
+	{
+		int x;
+		int y;
+	};
+
+	class NotCopyable
+	{
+	public:
+		NotCopyable() = default;
+		NotCopyable(const NotCopyable&) = delete;
+		NotCopyable(NotCopyable&&) = delete;
+		~NotCopyable() = default;
+
+		NotCopyable& operator = (const NotCopyable&) = delete;
+		NotCopyable& operator = (NotCopyable&&) = delete;
+	};
+
+	template <typename T>
+	concept IsBufferElement = requires { typename Buffer<T>; };
+
+	static_assert(IsBufferElement<char> && IsBufferElement<Point>);
+	static_assert(!IsBufferElement<std::string>);
+	static_assert(!IsBufferElement<NotCopyable>);
+
+	template <typename T>
+	concept IsFIFOBufferElement = requires { typename BasicFIFOBuffer<T>; };
+
+	static_assert(IsFIFOBufferElement<char> && IsFIFOBufferElement<Point>);
+	static_assert(!IsFIFOBufferElement<std::string>);
+	static_assert(!IsFIFOBufferElement<NotCopyable>);
 }
 
 
@@ -104,9 +141,11 @@ struct Medium : public Parent
 
 struct Large
 {
-	Large() : i(1), j(2), k(3), l(4) { }
-	long i,j,k;
-	const long l;
+	Large() = default;
+	long i = 1;
+	long j = 2;
+	long k = 3;
+	const long l = 4;
 };
 
 
@@ -136,9 +175,7 @@ CoreTest::CoreTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-CoreTest::~CoreTest()
-{
-}
+CoreTest::~CoreTest() = default;
 
 
 void CoreTest::testPlatform()
@@ -498,9 +535,27 @@ void CoreTest::testBufferEmpty()
 }
 
 
+void CoreTest::testBufferOfStruct()
+{
+	const Point points[] = {{1, 2}, {3, 4}};
+	Buffer<Point> buffer(points, 2);
+	buffer.append(Point{5, 6});
+	buffer.append(points, 2);
+	assertTrue (buffer.size() == 5);
+
+	buffer.resize(100);
+	assertTrue (buffer.size() == 100);
+	assertTrue (buffer[0].x == 1 && buffer[0].y == 2);
+	assertTrue (buffer[1].x == 3 && buffer[1].y == 4);
+	assertTrue (buffer[2].x == 5 && buffer[2].y == 6);
+	assertTrue (buffer[3].x == 1 && buffer[3].y == 2);
+	assertTrue (buffer[4].x == 3 && buffer[4].y == 4);
+}
+
+
 void CoreTest::testFIFOBufferEOFAndError()
 {
-	typedef FIFOBuffer::Type T;
+	using T = FIFOBuffer::Type;
 
 	FIFOBuffer f(20, true);
 
@@ -606,7 +661,7 @@ void CoreTest::testFIFOBufferEOFAndError()
 
 void CoreTest::testFIFOBufferChar()
 {
-	typedef FIFOBuffer::Type T;
+	using T = FIFOBuffer::Type;
 
 	FIFOBuffer f(20, true);
 
@@ -652,7 +707,7 @@ void CoreTest::testFIFOBufferChar()
 	assertTrue ('7' == f[2]);
 	assertTrue ('8' == f[3]);
 	assertTrue ('9' == f[4]);
-	try { (void) f[10]; fail ("must fail"); }
+	try { static_cast<void>(f[10]); fail ("must fail"); }
 	catch (InvalidAccessException&) { }
 
 	v.clear();
@@ -680,7 +735,7 @@ void CoreTest::testFIFOBufferChar()
 	assertTrue ('h' == f[12]);
 	assertTrue ('i' == f[13]);
 	assertTrue ('j' == f[14]);
-	try { (void) f[15]; fail ("must fail"); }
+	try { static_cast<void>(f[15]); fail ("must fail"); }
 	catch (InvalidAccessException&) { }
 
 	f.read(b, 10);
@@ -692,7 +747,7 @@ void CoreTest::testFIFOBufferChar()
 	assertTrue ('h' == f[2]);
 	assertTrue ('i' == f[3]);
 	assertTrue ('j' == f[4]);
-	try { (void) f[5]; fail ("must fail"); }
+	try { static_cast<void>(f[5]); fail ("must fail"); }
 	catch (InvalidAccessException&) { }
 
 	assertTrue (1 == _notToReadable);
@@ -708,7 +763,7 @@ void CoreTest::testFIFOBufferChar()
 	assertTrue (5 == b.size());
 	assertTrue (20 == f.size());
 	assertTrue (0 == f.used());
-	try { (void) f[0]; fail ("must fail"); }
+	try { static_cast<void>(f[0]); fail ("must fail"); }
 	catch (InvalidAccessException&) { }
 	assertTrue (f.isEmpty());
 
@@ -944,7 +999,7 @@ void CoreTest::testFIFOBufferChar()
 
 void CoreTest::testFIFOBufferInt()
 {
-	typedef int T;
+	using T = int;
 
 	BasicFIFOBuffer<T> f(20);
 	Buffer<T> b(10);
@@ -979,7 +1034,7 @@ void CoreTest::testFIFOBufferInt()
 	assertTrue (7 == f[2]);
 	assertTrue (8 == f[3]);
 	assertTrue (9 == f[4]);
-	try { (void) f[10]; fail ("must fail"); }
+	try { static_cast<void>(f[10]); fail ("must fail"); }
 	catch (InvalidAccessException&) { }
 
 	v.clear();
@@ -1007,7 +1062,7 @@ void CoreTest::testFIFOBufferInt()
 	assertTrue (17 == f[12]);
 	assertTrue (18 == f[13]);
 	assertTrue (19 == f[14]);
-	try { (void) f[15]; fail ("must fail"); }
+	try { static_cast<void>(f[15]); fail ("must fail"); }
 	catch (InvalidAccessException&) { }
 
 	f.read(b, 10);
@@ -1019,14 +1074,14 @@ void CoreTest::testFIFOBufferInt()
 	assertTrue (17 == f[2]);
 	assertTrue (18 == f[3]);
 	assertTrue (19 == f[4]);
-	try { (void) f[5]; fail ("must fail"); }
+	try { static_cast<void>(f[5]); fail ("must fail"); }
 	catch (InvalidAccessException&) { }
 
 	f.read(b, 6);
 	assertTrue (5 == b.size());
 	assertTrue (20 == f.size());
 	assertTrue (0 == f.used());
-	try { (void) f[0]; fail ("must fail"); }
+	try { static_cast<void>(f[0]); fail ("must fail"); }
 	catch (InvalidAccessException&) { }
 
 	assertTrue (f.isEmpty());
@@ -1176,6 +1231,19 @@ void CoreTest::testAtomicCounter()
 }
 
 
+void CoreTest::testAtomicFlag()
+{
+	static_assert(!std::convertible_to<AtomicFlag&, bool>);
+
+	AtomicFlag flag;
+	assertFalse (flag.set());
+	assertTrue (flag.set());
+	flag.reset();
+	assertFalse (static_cast<bool>(flag));
+	assertTrue (static_cast<bool>(flag));
+}
+
+
 void CoreTest::testNullable()
 {
 	Nullable<int> i;
@@ -1218,7 +1286,7 @@ void CoreTest::testNullable()
 
 	try
 	{
-		(void) n1.value();
+		static_cast<void>(n1.value());
 		fail("null value, must throw");
 	}
 	catch (Poco::NullValueException&)
@@ -1271,6 +1339,24 @@ void CoreTest::testNullable()
 	n1.clear();
 	assertTrue (n1 == nd);
 	assertTrue (nd == n1);
+}
+
+
+void CoreTest::testNullableConversions()
+{
+	static_assert(std::convertible_to<int, Nullable<int>>);
+	static_assert(std::convertible_to<NullType, Nullable<int>>);
+	static_assert(!std::convertible_to<Nullable<int>, NullType>);
+	static_assert(!std::constructible_from<Nullable<int>, Nullable<short>>);
+	// std::assignable_from is false in any case: it requires a common reference.
+	static_assert(!std::is_assignable_v<Nullable<int>&, Nullable<short>>);
+	static_assert(!std::is_assignable_v<std::optional<int>&, Nullable<int>>);
+
+	Nullable<int> n = 1;
+	assertTrue (n != std::nullopt);
+	n = std::nullopt;
+	assertTrue (n == std::nullopt);
+	assertTrue (std::nullopt == n);
 }
 
 
@@ -1432,6 +1518,14 @@ void CoreTest::onWritable(bool& b)
 }
 
 
+void CoreTest::testExceptionConversionsAreExplicit()
+{
+	static_assert(std::constructible_from<Exception, std::string> && !std::convertible_to<std::string, Exception>);
+	static_assert(std::constructible_from<InvalidAccessException, std::string> && !std::convertible_to<std::string, InvalidAccessException>);
+	static_assert(std::constructible_from<InvalidAccessException, int> && !std::convertible_to<int, InvalidAccessException>);
+}
+
+
 void CoreTest::setUp()
 {
 	_readableToNot = 0;
@@ -1457,18 +1551,22 @@ CppUnit::Test* CoreTest::suite()
 	CppUnit_addTest(pSuite, CoreTest, testEnvironmentMultiThread);
 	CppUnit_addTest(pSuite, CoreTest, testBuffer);
 	CppUnit_addTest(pSuite, CoreTest, testBufferEmpty);
+	CppUnit_addTest(pSuite, CoreTest, testBufferOfStruct);
 	CppUnit_addTest(pSuite, CoreTest, testFIFOBufferChar);
 	CppUnit_addTest(pSuite, CoreTest, testFIFOBufferInt);
 	CppUnit_addTest(pSuite, CoreTest, testFIFOBufferEOFAndError);
 	CppUnit_addTest(pSuite, CoreTest, testFIFOBufferNextWrite);
 	CppUnit_addTest(pSuite, CoreTest, testFIFOBufferAdvanceAfterDrain);
 	CppUnit_addTest(pSuite, CoreTest, testAtomicCounter);
+	CppUnit_addTest(pSuite, CoreTest, testAtomicFlag);
 	CppUnit_addTest(pSuite, CoreTest, testNullable);
+	CppUnit_addTest(pSuite, CoreTest, testNullableConversions);
 	CppUnit_addTest(pSuite, CoreTest, testAscii);
 	CppUnit_addTest(pSuite, CoreTest, testSrcLoc);
 	CppUnit_addTest(pSuite, CoreTest, testDemangle);
 	CppUnit_addTest(pSuite, CoreTest, testDemangleDot);
 	CppUnit_addTest(pSuite, CoreTest, testWarnMsg);
+	CppUnit_addTest(pSuite, CoreTest, testExceptionConversionsAreExplicit);
 
 	return pSuite;
 }

@@ -40,41 +40,39 @@ class MongoDB_API ReadPreference
 	/// - PrimaryPreferred: Read from primary, fallback to secondary
 	/// - Secondary: Read from secondary only (distributes load)
 	/// - SecondaryPreferred: Read from secondary, fallback to primary
-	/// - Nearest: Read from any available member (primary or secondary)
+	/// - Nearest: Read from a member (primary or secondary) with a low round-trip time
+	///
+	/// The read preference selects a server. A connection of a ReplicaSet sends it
+	/// with every request, as the element $readPreference of the body, unless the mode
+	/// is Primary or the server is a standalone server.
 	///
 	/// Additional constraints:
 	/// - Tag sets: Target specific replica set members by tags
 	/// - Max staleness: Limit how stale secondary data can be
 	///
-	/// LIMITATIONS:
-	/// The Nearest mode does NOT measure actual network round-trip time (RTT).
-	/// It simply allows selection of any available member. True latency-based
-	/// server selection is not implemented.
+	/// Nearest selects among the members whose round-trip time is at most 15 ms
+	/// above the lowest one. The time is that of the last hello command.
 	///
-	/// Examples:
-	///   ReadPreference primary(ReadPreference::Primary);
-	///   ReadPreference secondary(ReadPreference::Secondary);
-	///   ReadPreference nearest(ReadPreference::Nearest);
-	///
-	///   // With tag set (e.g., datacenter-aware routing)
-	///   Document tags;
-	///   tags.add("dc", "east");
-	///   tags.add("rack", "1");
-	///   ReadPreference geoPreference(ReadPreference::Nearest, tags);
+	/// See the page "MongoDB Replica Sets" of the user guide for examples.
 	///
 	/// THREAD SAFETY:
-	/// This class is immutable after construction and therefore thread-safe.
+	/// An object is not changed after construction. Without tags it can be used by
+	/// several threads at the same time. With tags, several threads can pass it to the
+	/// functions of one ReplicaSet at the same time; any other use of the object by
+	/// several threads, a copy included, is not safe, as for a Document.
 {
 public:
-	enum Mode
+	enum class Mode
 		/// Read preference mode enumeration
 	{
 		Primary,              /// Read from primary only
 		PrimaryPreferred,     /// Read from primary, fallback to secondary
 		Secondary,            /// Read from secondary only
 		SecondaryPreferred,   /// Read from secondary, fallback to primary
-		Nearest               /// Read from any available member (no RTT measurement)
+		Nearest               /// Read from a member with a low round-trip time
 	};
+
+	using enum Mode;
 
 	static constexpr Poco::Int64 NO_MAX_STALENESS = -1;
 		/// Constant indicating no max staleness constraint
@@ -124,27 +122,27 @@ public:
 	[[nodiscard]] std::string toString() const;
 		/// Returns a string representation of the read preference.
 
-	static ReadPreference primary();
+	[[nodiscard]] static ReadPreference primary();
 		/// Factory method for Primary read preference.
 
-	static ReadPreference primaryPreferred();
+	[[nodiscard]] static ReadPreference primaryPreferred();
 		/// Factory method for PrimaryPreferred read preference.
 
-	static ReadPreference secondary();
+	[[nodiscard]] static ReadPreference secondary();
 		/// Factory method for Secondary read preference.
 
-	static ReadPreference secondaryPreferred();
+	[[nodiscard]] static ReadPreference secondaryPreferred();
 		/// Factory method for SecondaryPreferred read preference.
 
-	static ReadPreference nearest();
+	[[nodiscard]] static ReadPreference nearest();
 		/// Factory method for Nearest read preference.
 
 private:
-	bool matchesTags(const ServerDescription& server) const;
-	std::vector<ServerDescription> filterByTags(const std::vector<ServerDescription>& servers) const;
-	std::vector<ServerDescription> filterByMaxStaleness(const std::vector<ServerDescription>& servers,
+	[[nodiscard]] bool matchesTags(const ServerDescription& server) const;
+	[[nodiscard]] std::vector<ServerDescription> filterByTags(const std::vector<ServerDescription>& servers) const;
+	[[nodiscard]] std::vector<ServerDescription> filterByMaxStaleness(const std::vector<ServerDescription>& servers,
 		const ServerDescription& primary, Poco::Int64 heartbeatFrequencyUs) const;
-	std::vector<ServerDescription> selectByNearest(const std::vector<ServerDescription>& servers) const;
+	[[nodiscard]] std::vector<ServerDescription> selectByNearest(const std::vector<ServerDescription>& servers) const;
 
 	Mode _mode{Primary};
 	Document _tags;

@@ -35,9 +35,7 @@ IniFileConfigurationTest::IniFileConfigurationTest(const std::string& name): Abs
 }
 
 
-IniFileConfigurationTest::~IniFileConfigurationTest()
-{
-}
+IniFileConfigurationTest::~IniFileConfigurationTest() = default;
 
 
 void IniFileConfigurationTest::testLoad()

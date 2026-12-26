@@ -16,13 +16,15 @@
 #include "InputMethods.h"
 #include "TemplateMatcher.h"
 #include "Poco/AI/MCP/InputRequests.h"
+#include "Poco/AI/MCP/Logging.h"
 #include "Poco/AI/MCP/MCPException.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/Exception.h"
-#include "Poco/Logger.h"
+#include "Poco/JSONString.h"
+#include "Poco/Message.h"
 #include "Poco/String.h"
 #include <algorithm>
-#include <exception>
+#include <chrono>
 #include <istream>
 #include <map>
 #include <memory>
@@ -38,13 +40,21 @@ namespace Poco::AI::MCP {
 
 namespace
 {
-	Poco::JSON::Object::Ptr invalidParams(const Id& id, const std::string& message, const Poco::JSON::Object::Ptr& pData = nullptr)
+	using Id = Request::Id;
+	using ErrorCode = Response::ErrorCode;
+
+	constexpr Poco::Int64 MAX_TTL_MILLISECONDS = 9007199254740991;
+		/// The longest time a client may keep a result: a larger number is
+		/// outside the safe range of JavaScript, and a client may refuse it.
+
+
+	[[nodiscard]] Poco::JSON::Object::Ptr invalidParams(const Id& id, const std::string& message, const Poco::JSON::Object::Ptr& pData = nullptr)
 	{
 		return Response::error(id, ErrorCode::INVALID_PARAMS, message, pData);
 	}
 
 
-	Poco::JSON::Object::Ptr unsupportedVersion(const Id& id, const Poco::Dynamic::Var& requested)
+	[[nodiscard]] Poco::JSON::Object::Ptr unsupportedVersion(const Id& id, const Poco::Dynamic::Var& requested)
 		/// The error that names the supported revision, in its message and in
 		/// its data, and the one the request asked for: empty when it named
 		/// none.
@@ -58,20 +68,20 @@ namespace
 	}
 
 
-	bool hasCursor(const Poco::JSON::Object::Ptr& pParams)
+	[[nodiscard]] bool hasCursor(const Poco::JSON::Object::Ptr& pParams)
 	{
 		return pParams != nullptr && pParams->has("cursor");
 	}
 
 
-	Poco::JSON::Object::Ptr invalidCursor(const Id& id)
+	[[nodiscard]] Poco::JSON::Object::Ptr invalidCursor(const Id& id)
 		/// Every list comes in one page, so no cursor is valid.
 	{
 		return invalidParams(id, "Invalid cursor");
 	}
 
 
-	Poco::JSON::Object::Ptr missingCapabilities(const Id& id, const Poco::JSON::Object::Ptr& pRequired)
+	[[nodiscard]] Poco::JSON::Object::Ptr missingCapabilities(const Id& id, const Poco::JSON::Object::Ptr& pRequired)
 		/// The error that carries, in its data, the capabilities the client
 		/// did not declare.
 	{
@@ -83,7 +93,7 @@ namespace
 	}
 
 
-	Poco::JSON::Object::Ptr missingCapability(const Id& id, const std::string& capability)
+	[[nodiscard]] Poco::JSON::Object::Ptr missingCapability(const Id& id, const std::string& capability)
 	{
 		Poco::JSON::Object::Ptr pRequired = new Poco::JSON::Object;
 		pRequired->set(capability, Poco::JSON::Object::Ptr(new Poco::JSON::Object));
@@ -91,7 +101,7 @@ namespace
 	}
 
 
-	Poco::JSON::Object::Ptr subscriptionMeta(const Id& id)
+	[[nodiscard]] Poco::JSON::Object::Ptr subscriptionMeta(const Id& id)
 		/// The _meta object of a message of a subscription, which names the
 		/// subscription by the id of its request.
 	{
@@ -101,7 +111,17 @@ namespace
 	}
 
 
-	bool flag(const Poco::JSON::Object::Ptr& pFilter, const std::string& name, bool& value)
+	[[nodiscard]] bool readObject(const Poco::JSON::Object::Ptr& pObject, const std::string& name, Poco::JSON::Object::Ptr& pMember)
+		/// Sets pMember to the member of that name, null without it, and
+		/// returns true; false for any other value, an object held by value
+		/// included.
+	{
+		pMember = pObject->getObject(name);
+		return pMember != nullptr || !pObject->has(name);
+	}
+
+
+	[[nodiscard]] bool flag(const Poco::JSON::Object::Ptr& pFilter, const std::string& name, bool& value)
 		/// Sets value to a boolean member of a notification filter, false
 		/// without the member, and returns true; false for a member that is
 		/// no boolean.
@@ -115,7 +135,7 @@ namespace
 	}
 
 
-	bool stringMembers(const Poco::JSON::Object::Ptr& pObject, std::map<std::string, std::string>& values)
+	[[nodiscard]] bool stringMembers(const Poco::JSON::Object::Ptr& pObject, std::map<std::string, std::string>& values)
 		/// Sets values to the members of the object and returns true, if all
 		/// of them are strings.
 	{
@@ -147,6 +167,12 @@ namespace
 		static const std::string PROGRESS_TOKEN("progressToken");
 
 		const Poco::JSON::Object::Ptr pMeta = pParams != nullptr ? pParams->getObject(META) : Poco::JSON::Object::Ptr();
+		if (pMeta == nullptr && pParams != nullptr && pParams->isObject(META))
+		{
+			// An object held by value. Taken as missing, it would make an
+			// initialize that of a client of an earlier revision.
+			return invalidParams(id, "The _meta must be an object");
+		}
 		const Poco::Dynamic::Var version = pMeta != nullptr ? pMeta->get(VERSION) : Poco::Dynamic::Var();
 		if (method == "initialize" && !version.isString())
 		{
@@ -167,14 +193,21 @@ namespace
 			return unsupportedVersion(id, version);
 		}
 		const Poco::JSON::Object::Ptr pCapabilities = pMeta->getObject(CAPABILITIES);
-		if (pCapabilities == nullptr && !pMeta->isObject(CAPABILITIES))
+		if (pCapabilities == nullptr)
 		{
 			return invalidParams(id, std::string("The _meta object has no ") + META_CLIENT_CAPABILITIES);
+		}
+		const Poco::JSON::Object::Ptr pClientInfo = pMeta->getObject(CLIENT_INFO);
+		if (pClientInfo == nullptr && pMeta->isObject(CLIENT_INFO))
+		{
+			// An object held by value. What is no object at all counts as no
+			// client info, which is for display only.
+			return invalidParams(id, std::string("The ") + META_CLIENT_INFO + " must be an object");
 		}
 
 		context.protocolVersion = version.extract<std::string>();
 		context.clientCapabilities = pCapabilities;
-		context.clientInfo = Implementation::fromObject(pMeta->getObject(CLIENT_INFO));
+		context.clientInfo = Implementation::fromObject(pClientInfo);
 		// A progress token is a string or an integer, as an id is.
 		const Poco::Dynamic::Var progressToken = pMeta->get(PROGRESS_TOKEN);
 		context.progressToken = isValidId(progressToken) ? progressToken : Poco::Dynamic::Var();
@@ -190,10 +223,8 @@ namespace
 	{
 		static const std::string ARGUMENTS("arguments");
 
-		pArguments = pParams->getObject(ARGUMENTS);
-		if (pArguments != nullptr) return Poco::JSON::Object::Ptr();
-		if (pParams->has(ARGUMENTS)) return invalidParams(id, invalid);
-		pArguments = new Poco::JSON::Object;
+		if (!readObject(pParams, ARGUMENTS, pArguments)) return invalidParams(id, invalid);
+		if (pArguments == nullptr) pArguments = new Poco::JSON::Object;
 		return Poco::JSON::Object::Ptr();
 	}
 
@@ -350,7 +381,7 @@ public:
 		/// Ends the subscription; waits for a message on its way to the sink.
 
 private:
-	void call(const Poco::JSON::Object::Ptr& pMessage);
+	void call(const Poco::JSON::Object::Ptr& pMessage) const;
 		/// Hands a message to the sink, with the mutex held. What the sink
 		/// throws against its contract is dropped: a subscription is no
 		/// reason for the change that caused the message to fail.
@@ -373,11 +404,11 @@ Server::Subscription::Subscription(const Id& id, const Filter& filter, const Not
 
 std::string Server::Subscription::readFilter(const Poco::JSON::Object::Ptr& params, Filter& filter)
 {
-	if (!params->isObject("notifications"))
+	const Poco::JSON::Object::Ptr pFilter = params->getObject("notifications");
+	if (pFilter == nullptr)
 	{
 		return "A subscriptions/listen request needs a notifications object";
 	}
-	const Poco::JSON::Object::Ptr pFilter = params->getObject("notifications");
 	if (!flag(pFilter, "toolsListChanged", filter.tools)
 		|| !flag(pFilter, "promptsListChanged", filter.prompts)
 		|| !flag(pFilter, "resourcesListChanged", filter.resources))
@@ -386,11 +417,12 @@ std::string Server::Subscription::readFilter(const Poco::JSON::Object::Ptr& para
 	}
 	if (pFilter->has("resourceSubscriptions"))
 	{
-		if (!pFilter->isArray("resourceSubscriptions"))
+		const Poco::JSON::Array::Ptr pURIs = pFilter->getArray("resourceSubscriptions");
+		if (pURIs == nullptr)
 		{
 			return "The resourceSubscriptions of a notification filter must be an array of strings";
 		}
-		for (const Poco::Dynamic::Var& uri: *pFilter->getArray("resourceSubscriptions"))
+		for (const Poco::Dynamic::Var& uri: *pURIs)
 		{
 			if (!uri.isString())
 			{
@@ -470,7 +502,7 @@ void Server::Subscription::end()
 }
 
 
-void Server::Subscription::call(const Poco::JSON::Object::Ptr& pMessage)
+void Server::Subscription::call(const Poco::JSON::Object::Ptr& pMessage) const
 {
 	try
 	{
@@ -489,9 +521,7 @@ Server::Server()
 }
 
 
-Server::~Server()
-{
-}
+Server::~Server() = default;
 
 
 void Server::registerTool(const Tool& tool)
@@ -500,7 +530,7 @@ void Server::registerTool(const Tool& tool)
 	{
 		throw Poco::InvalidArgumentException("A tool needs a name");
 	}
-	if (!tool.handler)
+	if (tool.handler == nullptr)
 	{
 		throw Poco::InvalidArgumentException("A tool needs a handler", tool.name);
 	}
@@ -513,7 +543,7 @@ void Server::registerTool(const Tool& tool)
 		}
 		try
 		{
-			(void) tool.headerAnnotations();
+			static_cast<void>(tool.headerAnnotations());
 		}
 		catch (const Poco::DataFormatException& exc)
 		{
@@ -521,17 +551,20 @@ void Server::registerTool(const Tool& tool)
 			throw Poco::InvalidArgumentException("The input schema of the tool " + tool.name + " has an x-mcp-header annotation that is not valid", exc.message());
 		}
 	}
+	// A handler that is replaced ends after the lock: it may hold what takes
+	// its time to end, such as the client of another server.
+	Tool entry(tool);
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		_tools[tool.name] = tool;
+		std::swap(_tools[tool.name], entry);
 	}
 	publish(Change::TOOLS);
 }
 
 
-void Server::registerTool(const std::string& name, const std::string& description, const Poco::JSON::Object::Ptr& inputSchema, ToolHandler handler)
+void Server::registerTool(const std::string& name, const std::string& description, const Poco::JSON::Object::Ptr& inputSchema, Tool::Handler handler)
 {
-	if (!handler)
+	if (handler == nullptr)
 	{
 		throw Poco::InvalidArgumentException("A tool needs a handler", name);
 	}
@@ -556,31 +589,32 @@ std::optional<Tool> Server::findTool(const std::string& name) const
 }
 
 
-void Server::registerResource(const Resource& resource, ResourceReader reader)
+void Server::registerResource(const Resource& resource, Resource::Reader reader)
 {
 	if (resource.uri.empty())
 	{
 		throw Poco::InvalidArgumentException("A resource needs a URI");
 	}
-	if (!reader)
+	if (reader == nullptr)
 	{
 		throw Poco::InvalidArgumentException("A resource needs a reader", resource.uri);
 	}
+	ResourceEntry entry{resource, std::move(reader)};
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		_resources[resource.uri] = ResourceEntry{resource, std::move(reader)};
+		std::swap(_resources[resource.uri], entry);
 	}
 	publish(Change::RESOURCES);
 }
 
 
-void Server::registerResourceTemplate(const ResourceTemplate& resourceTemplate, ResourceTemplateReader reader)
+void Server::registerResourceTemplate(const ResourceTemplate& resourceTemplate, ResourceTemplate::Reader reader)
 {
 	if (resourceTemplate.uriTemplate.empty())
 	{
 		throw Poco::InvalidArgumentException("A resource template needs a URI template");
 	}
-	if (!reader)
+	if (reader == nullptr)
 	{
 		throw Poco::InvalidArgumentException("A resource template needs a reader", resourceTemplate.uriTemplate);
 	}
@@ -594,6 +628,7 @@ void Server::registerResourceTemplate(const ResourceTemplate& resourceTemplate, 
 		throw Poco::InvalidArgumentException("The URI template " + resourceTemplate.uriTemplate + " is not valid", exc.message());
 	}
 	TemplateEntry entry{resourceTemplate, std::move(pMatcher), std::move(reader)};
+	std::shared_ptr<const std::vector<TemplateEntry>> pReplaced;
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		auto pTemplates = std::make_shared<std::vector<TemplateEntry>>(*_pTemplates);
@@ -606,25 +641,26 @@ void Server::registerResourceTemplate(const ResourceTemplate& resourceTemplate, 
 		{
 			pTemplates->insert(it, std::move(entry));
 		}
-		_pTemplates = std::move(pTemplates);
+		pReplaced = std::exchange(_pTemplates, std::move(pTemplates));
 	}
 	publish(Change::RESOURCES);
 }
 
 
-void Server::registerPrompt(const Prompt& prompt, PromptRenderer renderer)
+void Server::registerPrompt(const Prompt& prompt, Prompt::Renderer renderer)
 {
 	if (prompt.name.empty())
 	{
 		throw Poco::InvalidArgumentException("A prompt needs a name");
 	}
-	if (!renderer)
+	if (renderer == nullptr)
 	{
 		throw Poco::InvalidArgumentException("A prompt needs a renderer", prompt.name);
 	}
+	PromptEntry entry{prompt, std::move(renderer)};
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		_prompts[prompt.name] = PromptEntry{prompt, std::move(renderer)};
+		std::swap(_prompts[prompt.name], entry);
 	}
 	publish(Change::PROMPTS);
 }
@@ -636,12 +672,12 @@ void Server::registerPromptCompleter(const std::string& promptName, Completer co
 	{
 		throw Poco::InvalidArgumentException("A prompt completer needs the name of its prompt");
 	}
-	if (!completer)
+	if (completer == nullptr)
 	{
 		throw Poco::InvalidArgumentException("A prompt completer must not be empty", promptName);
 	}
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	_promptCompleters[promptName] = std::move(completer);
+	std::swap(_promptCompleters[promptName], completer);
 }
 
 
@@ -651,12 +687,12 @@ void Server::registerResourceCompleter(const std::string& uriTemplate, Completer
 	{
 		throw Poco::InvalidArgumentException("A resource completer needs the URI template of its resources");
 	}
-	if (!completer)
+	if (completer == nullptr)
 	{
 		throw Poco::InvalidArgumentException("A resource completer must not be empty", uriTemplate);
 	}
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	_resourceCompleters[uriTemplate] = std::move(completer);
+	std::swap(_resourceCompleters[uriTemplate], completer);
 }
 
 
@@ -674,7 +710,7 @@ void Server::setInstructions(const std::string& instructions)
 }
 
 
-void Server::setCacheHints(const Poco::Timespan& ttl, CacheScope scope)
+void Server::setCacheHints(std::chrono::milliseconds ttl, CacheScope scope)
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	_settings.ttl = ttl;
@@ -755,8 +791,8 @@ Poco::JSON::Object::Ptr Server::answer(const Poco::JSON::Object::Ptr& message, c
 	}
 	const std::string& name = method.extract<std::string>();
 
-	const Poco::JSON::Object::Ptr pParams = message->getObject(PARAMS);
-	if (pParams == nullptr && message->has(PARAMS) && !message->isObject(PARAMS))
+	Poco::JSON::Object::Ptr pParams;
+	if (!readObject(message, PARAMS, pParams))
 	{
 		return invalidParams(id, "The params must be an object");
 	}
@@ -771,7 +807,7 @@ Poco::JSON::Object::Ptr Server::answer(const Poco::JSON::Object::Ptr& message, c
 	{
 		// A request to listen is one for a transport that keeps it open;
 		// any other transport has no such method.
-		if (name == "subscriptions/listen" && pSink != nullptr && *pSink && pResult != nullptr)
+		if (name == "subscriptions/listen" && pSink != nullptr && *pSink != nullptr && pResult != nullptr)
 		{
 			return onListen(id, pParams, *pSink, *pResult, maxSubscriptions);
 		}
@@ -796,22 +832,15 @@ Poco::JSON::Object::Ptr Server::exceptionReply(const Id& id, const std::string& 
 	{
 		return missingCapability(id, exc.capability());
 	}
-	catch (const MCPException& exc)
+	catch (const RequestRefusedException& exc)
 	{
-		// An error a handler meant for the client.
+		// The only text of a handler that is meant for the client: another
+		// MCPException may be the error of a server the handler asked.
 		return Response::error(id, exc.code() != 0 ? static_cast<ErrorCode>(exc.code()) : ErrorCode::INTERNAL_ERROR, exc.message());
-	}
-	catch (const Poco::Exception& exc)
-	{
-		return failed(id, method, exc.displayText());
-	}
-	catch (const std::exception& exc)
-	{
-		return failed(id, method, exc.what());
 	}
 	catch (...)
 	{
-		return failed(id, method, "unknown exception");
+		return failed(id, method, Impl::caughtText());
 	}
 }
 
@@ -820,10 +849,16 @@ Poco::JSON::Object::Ptr Server::failed(const Id& id, const std::string& method, 
 	/// The reply to a request that failed for a reason the client has no
 	/// business to know: the reason goes to the log.
 {
-	Poco::Logger& logger = Poco::Logger::get(settings().loggerName);
-	if (logger.error())
+	try
 	{
-		logger.error("MCP request %s failed: %s", method, what);
+		// The reason may quote the client, or another server: escaped, it stays
+		// one entry of the log.
+		Impl::log(settings().loggerName, Poco::Message::PRIO_ERROR, "MCP request %s failed: %s", method, Poco::toJSON(what, 0));
+	}
+	catch (...)
+	{
+		// The request is answered also when there is no memory to escape the
+		// reason, which may be long.
 	}
 	return Response::error(id, ErrorCode::INTERNAL_ERROR, "Internal error");
 }
@@ -875,16 +910,17 @@ Poco::JSON::Object::Ptr Server::dispatchWithInput(const Id& id, const std::strin
 	// What the client answers to the input requests of an earlier round, and
 	// the request state of that round: a map of objects and a string, else
 	// the request is refused before its handler reads them.
-	if (params->has(INPUT_RESPONSES))
+	Poco::JSON::Object::Ptr pResponses;
+	if (!readObject(params, INPUT_RESPONSES, pResponses))
 	{
-		if (!params->isObject(INPUT_RESPONSES))
+		return invalidParams(id, "The inputResponses must be an object");
+	}
+	if (pResponses != nullptr)
+	{
+		context.inputResponses = pResponses;
+		for (const std::string& key: pResponses->getNames())
 		{
-			return invalidParams(id, "The inputResponses must be an object");
-		}
-		context.inputResponses = params->getObject(INPUT_RESPONSES);
-		for (const std::string& key: context.inputResponses->getNames())
-		{
-			if (!context.inputResponses->isObject(key))
+			if (pResponses->getObject(key) == nullptr)
 			{
 				return invalidParams(id, "The input response " + key + " must be an object");
 			}
@@ -937,7 +973,7 @@ Poco::JSON::Object::Ptr Server::complete(const Id& id, Poco::JSON::Object::Ptr r
 	const Settings current = settings();
 	if (cacheable)
 	{
-		result->set("ttlMs", std::max<Poco::Timespan::TimeDiff>(0, current.ttl.totalMilliseconds()));
+		result->set("ttlMs", std::clamp<Poco::Int64>(current.ttl.count(), 0, MAX_TTL_MILLISECONDS));
 		result->set("cacheScope", current.scope == CacheScope::PUBLIC ? "public" : "private");
 	}
 	return finish(id, result, "complete", current);
@@ -1024,7 +1060,7 @@ Poco::JSON::Object::Ptr Server::onToolsCall(const Id& id, const Poco::JSON::Obje
 	}
 	const std::string& toolName = name.extract<std::string>();
 
-	ContextToolHandler handler;
+	Tool::ContextHandler handler;
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		const auto it = _tools.find(toolName);
@@ -1053,13 +1089,9 @@ Poco::JSON::Object::Ptr Server::onToolsCall(const Id& id, const Poco::JSON::Obje
 	{
 		throw;
 	}
-	catch (const Poco::Exception& exc)
+	catch (...)
 	{
-		result = ToolResult::error(exc.displayText());
-	}
-	catch (const std::exception& exc)
-	{
-		result = ToolResult::error(exc.what());
+		result = ToolResult::error(Impl::caughtText());
 	}
 	return complete(id, result.toObject(), false);
 }
@@ -1111,7 +1143,7 @@ Poco::JSON::Object::Ptr Server::onResourcesRead(const Id& id, const Poco::JSON::
 	}
 	const std::string& resourceURI = uri.extract<std::string>();
 
-	ResourceReader reader;
+	Resource::Reader reader;
 	std::string mimeType;
 	std::shared_ptr<const std::vector<TemplateEntry>> pTemplates;
 	{
@@ -1128,7 +1160,7 @@ Poco::JSON::Object::Ptr Server::onResourcesRead(const Id& id, const Poco::JSON::
 		}
 	}
 	std::optional<ResourceContents> contents;
-	if (reader)
+	if (reader != nullptr)
 	{
 		contents = reader(resourceURI, context);
 	}
@@ -1140,7 +1172,7 @@ Poco::JSON::Object::Ptr Server::onResourcesRead(const Id& id, const Poco::JSON::
 			if (const auto values = entry.pMatcher->match(resourceURI); values.has_value())
 			{
 				// A copy: the snapshot is shared, and a reader may keep state.
-				const ResourceTemplateReader templateReader = entry.reader;
+				const ResourceTemplate::Reader templateReader = entry.reader;
 				contents = templateReader(resourceURI, *values, context);
 				mimeType = entry.resourceTemplate.mimeType;
 				break;
@@ -1200,7 +1232,7 @@ Poco::JSON::Object::Ptr Server::onPromptsGet(const Id& id, const Poco::JSON::Obj
 	const std::string& promptName = name.extract<std::string>();
 
 	Prompt prompt;
-	PromptRenderer renderer;
+	Prompt::Renderer renderer;
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		const auto it = _prompts.find(promptName);
@@ -1237,30 +1269,28 @@ Poco::JSON::Object::Ptr Server::onPromptsGet(const Id& id, const Poco::JSON::Obj
 
 Poco::JSON::Object::Ptr Server::onComplete(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const
 {
-	if (!params->isObject("ref") || !params->isObject("argument"))
+	const Poco::JSON::Object::Ptr pRef = params->getObject("ref");
+	const Poco::JSON::Object::Ptr pArgument = params->getObject("argument");
+	if (pRef == nullptr || pArgument == nullptr)
 	{
 		return invalidParams(id, "A completion request needs a ref object and an argument object");
 	}
-	const Poco::JSON::Object::Ptr pRef = params->getObject("ref");
-	const Poco::JSON::Object::Ptr pArgument = params->getObject("argument");
 	const Poco::Dynamic::Var argumentName = pArgument->get("name");
 	const Poco::Dynamic::Var argumentValue = pArgument->get("value");
 	if (!argumentName.isString() || !argumentValue.isString())
 	{
 		return invalidParams(id, "The argument of a completion request needs a string name and a string value");
 	}
-	std::map<std::string, std::string> resolved;
-	if (params->has("context"))
+	Poco::JSON::Object::Ptr pContext;
+	if (!readObject(params, "context", pContext))
 	{
-		if (!params->isObject("context"))
-		{
-			return invalidParams(id, "The context of a completion request must be an object");
-		}
-		const Poco::JSON::Object::Ptr pContext = params->getObject("context");
-		if (pContext->has("arguments") && (!pContext->isObject("arguments") || !stringMembers(pContext->getObject("arguments"), resolved)))
-		{
-			return invalidParams(id, "The arguments of the context of a completion request must be an object of strings");
-		}
+		return invalidParams(id, "The context of a completion request must be an object");
+	}
+	std::map<std::string, std::string> resolved;
+	Poco::JSON::Object::Ptr pResolved;
+	if (pContext != nullptr && (!readObject(pContext, "arguments", pResolved) || (pResolved != nullptr && !stringMembers(pResolved, resolved))))
+	{
+		return invalidParams(id, "The arguments of the context of a completion request must be an object of strings");
 	}
 
 	Completer completer;
@@ -1270,7 +1300,7 @@ Poco::JSON::Object::Ptr Server::onComplete(const Id& id, const Poco::JSON::Objec
 	}
 
 	std::vector<std::string> values;
-	if (completer)
+	if (completer != nullptr)
 	{
 		values = completer(argumentName.extract<std::string>(), argumentValue.extract<std::string>(), resolved, context);
 	}
@@ -1428,7 +1458,7 @@ void Server::closeSubscriptions()
 }
 
 
-void Server::notifyResourceUpdated(const std::string& uri)
+void Server::notifyResourceUpdated(const std::string& uri) const
 {
 	publish(Change::RESOURCE, uri);
 }
@@ -1473,18 +1503,22 @@ void Server::publish(Change change, const std::string& uri) const
 }
 
 
-void Server::serve(std::istream& in, std::ostream& out, std::size_t maxMessageSize)
+void Server::serve(std::istream& in, std::ostream& out, std::size_t maxMessageSize, std::size_t maxMessageValues)
 {
 	// The output takes the replies and the notifications of a handler from
 	// the thread that serves the stream, and the messages of subscriptions
 	// from the threads that change what the server offers.
 	Poco::FastMutex outMutex;
-	const NotificationSink sink = [&out, &outMutex](const Poco::JSON::Object::Ptr& pMessage)
+	const auto write = [&out, &outMutex](const Poco::JSON::Object::Ptr& pMessage)
 	{
 		Poco::FastMutex::ScopedLock lock(outMutex);
+		writeMessage(out, pMessage);
+	};
+	const NotificationSink sink = [&write](const Poco::JSON::Object::Ptr& pMessage)
+	{
 		try
 		{
-			writeMessage(out, pMessage);
+			write(pMessage);
 		}
 		catch (const Poco::Exception&)
 		{
@@ -1500,19 +1534,21 @@ void Server::serve(std::istream& in, std::ostream& out, std::size_t maxMessageSi
 	for (;;)
 	{
 		Poco::JSON::Object::Ptr pReply;
+		std::string method;
 		try
 		{
-			const Poco::JSON::Object::Ptr pMessage = readMessage(in, maxMessageSize);
+			const Poco::JSON::Object::Ptr pMessage = readMessage(in, maxMessageSize, maxMessageValues);
 			if (pMessage == nullptr) break;
-			const Poco::Dynamic::Var method = pMessage->get("method");
+			const Poco::Dynamic::Var name = pMessage->get("method");
+			if (name.isString()) method = name.extract<std::string>();
 			const Poco::Dynamic::Var id = pMessage->get("id");
-			if (method.isString() && method.extract<std::string>() == "subscriptions/listen" && isValidId(id))
+			if (method == "subscriptions/listen" && isValidId(id))
 			{
 				pReply = subscriptions.listen(pMessage, id, context, sink);
 			}
 			else
 			{
-				if (method.isString() && method.extract<std::string>() == "notifications/cancelled" && pMessage->isObject("params"))
+				if (method == "notifications/cancelled" && pMessage->isObject("params"))
 				{
 					// The client ends a subscription by cancelling its request.
 					subscriptions.cancel(pMessage->getObject("params")->get("requestId"));
@@ -1524,10 +1560,20 @@ void Server::serve(std::istream& in, std::ostream& out, std::size_t maxMessageSi
 		{
 			pReply = Response::error(Id(), static_cast<ErrorCode>(exc.code()), exc.message());
 		}
-		if (pReply != nullptr)
+		if (pReply == nullptr) continue;
+		try
 		{
-			Poco::FastMutex::ScopedLock lock(outMutex);
-			writeMessage(out, pReply);
+			write(pReply);
+		}
+		catch (const Poco::WriteFileException&)
+		{
+			// The client has gone away.
+			throw;
+		}
+		catch (...)
+		{
+			// Nothing of a reply that has no JSON form was written.
+			write(failed(pReply->get("id"), method, "The reply has no JSON form: " + Impl::caughtText()));
 		}
 	}
 }

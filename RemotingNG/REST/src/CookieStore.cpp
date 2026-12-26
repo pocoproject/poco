@@ -30,11 +30,11 @@ void CookieStore::addCookies(Poco::Net::HTTPRequest& request)
 
 	Poco::Timestamp now;
 	Poco::Net::NameValueCollection cookies;
-	for (CookieMap::const_iterator it = _cookies.begin(); it != _cookies.end(); ++it)
+	for (const auto& entry: _cookies)
 	{
-		if (it->second.expireTime == 0 || now <= it->second.expireTime)
+		if (entry.second.expireTime == Poco::Timestamp(0) || now <= entry.second.expireTime)
 		{
-			cookies.add(it->second.cookie.getName(), it->second.cookie.getValue());
+			cookies.add(entry.second.cookie.getName(), entry.second.cookie.getValue());
 		}
 	}
 	if (!cookies.empty())
@@ -51,25 +51,25 @@ void CookieStore::updateCookies(const Poco::Net::HTTPResponse& response)
 	std::vector<Poco::Net::HTTPCookie> cookies;
 	response.getCookies(cookies);
 	Poco::Timestamp now;
-	for (std::vector<Poco::Net::HTTPCookie>::const_iterator it = cookies.begin(); it != cookies.end(); ++it)
+	for (const auto& cookie: cookies)
 	{
-		if (it->getMaxAge() == -1)
+		if (cookie.getMaxAge() == -1)
 		{
 			CookieInfo ci;
-			ci.cookie = *it;
+			ci.cookie = cookie;
 			ci.expireTime = 0;
-			_cookies[it->getName()] = ci;
+			_cookies[cookie.getName()] = ci;
 		}
-		else if (it->getMaxAge() == 0)
+		else if (cookie.getMaxAge() == 0)
 		{
-			_cookies.erase(it->getName());
+			_cookies.erase(cookie.getName());
 		}
 		else
 		{
 			CookieInfo ci;
-			ci.cookie = *it;
-			ci.expireTime += it->getMaxAge()*Poco::Timestamp::resolution();
-			_cookies[it->getName()] = ci;
+			ci.cookie = cookie;
+			ci.expireTime += cookie.getMaxAge()*Poco::Timestamp::resolution();
+			_cookies[cookie.getName()] = ci;
 		}	
 	}
 }

@@ -54,14 +54,7 @@ using Poco::OutputLineEndingConverter;
 class CompilerApp: public Application
 {
 public:
-	CompilerApp():
-		_helpRequested(false),
-		_generateOSPCode(false),
-		_generateApacheCode(false),
-		_emitLineDirectives(true),
-		_escape(false)
-	{
-	}
+	CompilerApp() = default;
 
 protected:
 	void initialize(Application& self) override
@@ -253,9 +246,9 @@ protected:
 			return Application::EXIT_OK;
 		}
 
-		for (std::vector<std::string>::const_iterator it = args.begin(); it != args.end(); ++it)
+		for (const auto& arg: args)
 		{
-			compile(*it);
+			compile(arg);
 		}
 
 		return Application::EXIT_OK;
@@ -364,7 +357,7 @@ protected:
 		}
 	}
 
-	CodeWriter* createCodeWriter(const Page& page, const std::string& clazz)
+	[[nodiscard]] CodeWriter* createCodeWriter(const Page& page, const std::string& clazz)
 	{
 		if (_generateOSPCode)
 			return new OSPCodeWriter(page, clazz);
@@ -375,11 +368,11 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
-	bool _generateOSPCode;
-	bool _generateApacheCode;
-	bool _emitLineDirectives;
-	bool _escape;
+	bool _helpRequested = false;
+	bool _generateOSPCode = false;
+	bool _generateApacheCode = false;
+	bool _emitLineDirectives = true;
+	bool _escape = false;
 	std::string _outputDir;
 	std::string _headerOutputDir;
 	std::string _headerPrefix;

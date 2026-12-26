@@ -48,15 +48,12 @@ namespace Poco {
 // ProcessHandleImpl
 //
 ProcessHandleImpl::ProcessHandleImpl(pid_t pid):
-	_pid(pid),
-	_event(Event::EVENT_MANUALRESET)
+	_pid(pid)
 {
 }
 
 
-ProcessHandleImpl::~ProcessHandleImpl()
-{
-}
+ProcessHandleImpl::~ProcessHandleImpl() = default;
 
 
 pid_t ProcessHandleImpl::id() const
@@ -89,6 +86,18 @@ int ProcessHandleImpl::wait() const
 int ProcessHandleImpl::wait(int options) const
 {
 	if (_hasStatus.load()) return _pid;
+
+	// The system hands out the status of a process only once. One thread at
+	// a time therefore collects the process, and the threads after it find
+	// the status it has stored.
+	std::unique_lock lock(_mutex, std::defer_lock);
+	if ((options & WNOHANG) == 0)
+		lock.lock();
+	else if (!lock.try_lock())
+		return 0; // another thread waits for the process, or is about to store its status
+
+	if (_hasStatus.load()) return _pid;
+
 	int status;
 	int rc;
 	do
@@ -100,31 +109,6 @@ int ProcessHandleImpl::wait(int options) const
 	{
 		_status.store(status);
 		_hasStatus.store(true);
-		// N.B. _hasStatus must be stored before _event.set()
-		// because the ECHILD/WNOHANG path checks tryWait(0) && _hasStatus
-		_event.set();
-	}
-	else if (rc < 0 && errno == ECHILD)
-	{
-		// Another thread reaped the process; synchronize with its status update.
-		// Preserve the requested wait semantics:
-		//  - blocking waits block until the status has been published
-		//  - WNOHANG waits remain non-blocking
-		if (options & WNOHANG)
-		{
-			if (_event.tryWait(0) && _hasStatus.load())
-				rc = _pid;
-			else
-				rc = 0;
-		}
-		else
-		{
-			_event.wait();
-			if (_hasStatus.load())
-				rc = _pid;
-			else
-				throw SystemException("Lost process status (internal error)", NumberFormatter::format(_pid));
-		}
 	}
 
 	return rc;
@@ -144,12 +128,11 @@ int ProcessHandleImpl::tryWait() const
 
 bool ProcessHandleImpl::isRunning() const
 {
-	if (_hasStatus.load())
-		return false;
-	// Note: concurrent calls may briefly return true after the process
-	// exits (transient false-positive) until the reaping thread publishes
-	// status. Self-correcting on the next call.
-	return wait(WNOHANG) == 0;
+	const int rc = wait(WNOHANG);
+	// Without a status, the process was collected elsewhere, or it is not a
+	// child of this process, which may be a copy made with fork().
+	if (rc < 0) return ProcessImpl::isRunningImpl(_pid);
+	return rc == 0;
 }
 
 
@@ -186,6 +169,28 @@ namespace
 			::close(null);
 		}
 		if (rc < 0) ::close(fd);
+	}
+}
+#endif
+
+
+#if defined(__QNX__) || !defined(POCO_NO_FORK_EXEC)
+namespace
+{
+	[[nodiscard]] sigset_t launchedSignalMask()
+		/// Returns the signal mask for a process launched by the calling
+		/// thread: that of the thread, without the signals that Poco::Thread
+		/// blocks in its threads. A program keeps the mask it is started
+		/// with, and would not end when it is sent one of these signals.
+	{
+		sigset_t signals;
+		// No :: prefix for the sig...set() functions: macOS defines them as macros.
+		sigemptyset(&signals);
+		::pthread_sigmask(SIG_BLOCK, nullptr, &signals);
+		sigdelset(&signals, SIGTERM);
+		sigdelset(&signals, SIGQUIT);
+		sigdelset(&signals, SIGPIPE);
+		return signals;
 	}
 }
 #endif
@@ -232,7 +237,8 @@ ProcessHandleImpl* ProcessImpl::launchImpl(const std::string& command, const Arg
 		argv[i] = nullptr;
 		struct inheritance inherit;
 		std::memset(&inherit, 0, sizeof(inherit));
-		inherit.flags = SPAWN_ALIGN_DEFAULT | SPAWN_CHECK_SCRIPT | SPAWN_SEARCH_PATH;
+		inherit.flags = SPAWN_ALIGN_DEFAULT | SPAWN_CHECK_SCRIPT | SPAWN_SEARCH_PATH | SPAWN_SETSIGMASK;
+		inherit.sigmask = launchedSignalMask();
 		if (options & (PROCESS_KILL_TREE | PROCESS_NEW_GROUP))
 		{
 			inherit.flags |= SPAWN_SETGROUP;
@@ -321,6 +327,7 @@ ProcessHandleImpl* ProcessImpl::launchByForkExecImpl(const std::string& command,
 		argv[i] = nullptr;
 
 		const char* pInitialDirectory = initialDirectory.empty() ? nullptr : initialDirectory.c_str();
+		const sigset_t signalMask = launchedSignalMask();
 
 		int pid = ::fork();
 		if (pid < 0)
@@ -329,7 +336,7 @@ ProcessHandleImpl* ProcessImpl::launchByForkExecImpl(const std::string& command,
 		}
 		else if (pid == 0)
 		{
-			if (pInitialDirectory)
+			if (pInitialDirectory != nullptr)
 			{
 				if (::chdir(pInitialDirectory) != 0)
 				{
@@ -355,7 +362,7 @@ ProcessHandleImpl* ProcessImpl::launchByForkExecImpl(const std::string& command,
 			}
 
 			// setup redirection
-			if (inPipe)
+			if (inPipe != nullptr)
 			{
 				::dup2(inPipe->readHandle(), STDIN_FILENO);
 				inPipe->close(Pipe::CLOSE_BOTH);
@@ -363,11 +370,11 @@ ProcessHandleImpl* ProcessImpl::launchByForkExecImpl(const std::string& command,
 			if (options & PROCESS_CLOSE_STDIN) closeStandardStream(STDIN_FILENO);
 
 			// outPipe and errPipe may be the same, so we dup first and close later
-			if (outPipe) ::dup2(outPipe->writeHandle(), STDOUT_FILENO);
-			if (errPipe) ::dup2(errPipe->writeHandle(), STDERR_FILENO);
-			if (outPipe) outPipe->close(Pipe::CLOSE_BOTH);
+			if (outPipe != nullptr) ::dup2(outPipe->writeHandle(), STDOUT_FILENO);
+			if (errPipe != nullptr) ::dup2(errPipe->writeHandle(), STDERR_FILENO);
+			if (outPipe != nullptr) outPipe->close(Pipe::CLOSE_BOTH);
 			if (options & PROCESS_CLOSE_STDOUT) closeStandardStream(STDOUT_FILENO);
-			if (errPipe) errPipe->close(Pipe::CLOSE_BOTH);
+			if (errPipe != nullptr) errPipe->close(Pipe::CLOSE_BOTH);
 			if (options & PROCESS_CLOSE_STDERR) closeStandardStream(STDERR_FILENO);
 			// close all open file descriptors other than stdin, stdout, stderr
 			long fdMax = ::sysconf(_SC_OPEN_MAX);
@@ -386,6 +393,7 @@ ProcessHandleImpl* ProcessImpl::launchByForkExecImpl(const std::string& command,
 					_exit(PROCESS_EXIT_SETPGID_FAILED);
 			}
 
+			::sigprocmask(SIG_SETMASK, &signalMask, nullptr);
 			::execvp(argv[0], &argv[0]);
 			break;
 		}
@@ -397,9 +405,9 @@ ProcessHandleImpl* ProcessImpl::launchByForkExecImpl(const std::string& command,
 		if (options & (PROCESS_KILL_TREE | PROCESS_NEW_GROUP))
 			setpgid(pid, pid);
 
-		if (inPipe)  inPipe->close(Pipe::CLOSE_READ);
-		if (outPipe) outPipe->close(Pipe::CLOSE_WRITE);
-		if (errPipe) errPipe->close(Pipe::CLOSE_WRITE);
+		if (inPipe != nullptr)  inPipe->close(Pipe::CLOSE_READ);
+		if (outPipe != nullptr) outPipe->close(Pipe::CLOSE_WRITE);
+		if (errPipe != nullptr) errPipe->close(Pipe::CLOSE_WRITE);
 		return new ProcessHandleImpl(pid);
 	}
 	while (false);

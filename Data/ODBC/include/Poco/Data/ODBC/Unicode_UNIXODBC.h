@@ -32,7 +32,7 @@ void makeUTF16(SQLCHAR* pSQLChar, SQLINTEGER length, std::string& target);
 inline void makeUTF16(SQLCHAR* pSQLChar, SQLSMALLINT length, std::string& target)
 	/// Utility function for conversion from UTF-8 to UTF-16.
 {
-	makeUTF16(pSQLChar, (SQLINTEGER) length, target);
+	makeUTF16(pSQLChar, static_cast<SQLINTEGER>(length), target);
 }
 
 
@@ -44,7 +44,7 @@ ODBC_API void makeUTF8(Poco::Buffer<SQLWCHAR>& buffer, SQLINTEGER length, SQLPOI
 inline void makeUTF8(Poco::Buffer<SQLWCHAR>& buffer, int length, SQLPOINTER pTarget, SQLSMALLINT targetLength)
 	/// Utility function for conversion from UTF-16 to UTF-8.
 {
-	makeUTF8(buffer, length, pTarget, (SQLINTEGER) targetLength);
+	makeUTF8(buffer, length, pTarget, static_cast<SQLINTEGER>(targetLength));
 }
 
 

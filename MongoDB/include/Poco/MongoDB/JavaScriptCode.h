@@ -19,8 +19,6 @@
 
 
 #include "Poco/MongoDB/MongoDB.h"
-#include "Poco/MongoDB/BSONReader.h"
-#include "Poco/MongoDB/BSONWriter.h"
 #include "Poco/MongoDB/Element.h"
 #include "Poco/BSON/JavaScriptCode.h"
 
@@ -37,32 +35,19 @@ using JavaScriptCode = Poco::BSON::JavaScriptCode;
 template<>
 struct ElementTraits<JavaScriptCode::Ptr>
 {
-	enum { TypeId = 0x0D };
+	static constexpr int TypeId = 0x0D;
 
 	static std::string toString(const JavaScriptCode::Ptr& value, int indent = 0)
 	{
 		if (value.isNull()) return R"("<null>")";
 		return ElementTraits<std::string>::toString(value->getCode(), indent);
 	}
+
+	static void append(BSON::Writer& writer, const std::string& name, const JavaScriptCode::Ptr& value, int /*depth*/)
+	{
+		writer.appendJavaScriptCode(name, value->getCode());
+	}
 };
-
-
-template<>
-inline void BSONReader::read<JavaScriptCode::Ptr>(JavaScriptCode::Ptr& to)
-{
-	Int32 available = MAX_MESSAGE_SIZE_BYTES;
-	const std::string code = readString(available);
-	to = new JavaScriptCode();
-	to->setCode(code);
-}
-
-
-template<>
-inline void BSONWriter::write<JavaScriptCode::Ptr>(const JavaScriptCode::Ptr& from)
-{
-	std::string code = from->getCode();
-	BSONWriter(_writer).write(code);
-}
 
 
 } // namespace Poco::MongoDB

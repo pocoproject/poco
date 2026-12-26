@@ -48,7 +48,7 @@ class Data_API RowFilter: public RefCountedObject
 	/// by rewinding them to the first position.
 {
 public:
-	enum Comparison
+	enum class Comparison
 	{
 		VALUE_LESS_THAN,
 		VALUE_LESS_THAN_OR_EQUAL,
@@ -59,27 +59,34 @@ public:
 		VALUE_IS_NULL
 	};
 
-	enum LogicOperator
+	using enum Comparison;
+
+	enum class LogicOperator
 	{
 		OP_AND,
 		OP_OR,
 		OP_NOT
 	};
 
-	typedef bool (*CompT)(const Poco::Dynamic::Var&, const Poco::Dynamic::Var&);
+	using enum LogicOperator;
+
+	using CompT = bool (*)(const Poco::Dynamic::Var&, const Poco::Dynamic::Var&);
 	using Ptr = AutoPtr<RowFilter>;
 	using Comparisons = std::map<std::string, Comparison>;
 	using ComparisonEntry = Tuple<Poco::Dynamic::Var, Comparison, LogicOperator>;
 	using ComparisonMap = std::multimap<std::string, ComparisonEntry>;
 	using FilterMap = std::map<AutoPtr<RowFilter>, LogicOperator>;
 
-	RowFilter(RecordSet* pRecordSet);
+	explicit RowFilter(RecordSet* pRecordSet);
 		/// Creates the top-level RowFilter and associates it with the recordset.
 		/// It replaces the filter the recordset had, which is then no longer
 		/// associated with the recordset.
 
-	RowFilter(Ptr pParent, LogicOperator op = OP_OR);
+	explicit RowFilter(Ptr pParent, LogicOperator op = OP_OR);
 		/// Creates child RowFilter and associates it with the parent filter.
+
+	RowFilter(const RowFilter&) = delete;
+	RowFilter& operator=(const RowFilter&) = delete;
 
 	~RowFilter() override;
 		/// Destroys the RowFilter.
@@ -144,10 +151,6 @@ public:
 		/// Returns true if name is known to this row filter.
 
 private:
-	RowFilter();
-	RowFilter(const RowFilter&);
-	RowFilter& operator=(const RowFilter&);
-
 	void init();
 
 	[[nodiscard]] static bool equal(const Poco::Dynamic::Var& p1, const Poco::Dynamic::Var& p2);
@@ -185,7 +188,7 @@ private:
 	mutable RecordSet* _pRecordSet;
 	Ptr                _pParent;
 	FilterMap          _filterMap;
-	bool               _not;
+	bool               _not = false;
 
 	friend class RecordSet;
 };
@@ -198,7 +201,7 @@ private:
 
 inline bool RowFilter::has(Ptr pFilter) const
 {
-	return _filterMap.find(pFilter) != _filterMap.end();
+	return _filterMap.contains(pFilter);
 }
 
 
@@ -210,7 +213,7 @@ inline bool RowFilter::isEmpty() const
 
 inline bool RowFilter::exists(const std::string& name) const
 {
-	return _comparisonMap.find(name) != _comparisonMap.end();
+	return _comparisonMap.contains(name);
 }
 
 

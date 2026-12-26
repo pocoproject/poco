@@ -28,13 +28,9 @@ using Poco::Ascii;
 class IdentifierToken: public Token
 {
 public:
-	IdentifierToken()
-	{
-	}
+	IdentifierToken() = default;
 
-	~IdentifierToken() override
-	{
-	}
+	~IdentifierToken() override = default;
 
 	Class tokenClass() const override
 	{
@@ -43,7 +39,7 @@ public:
 
 	bool start(char c, std::istream& istr) override
 	{
-		if ((int)c != -1 && Ascii::isAlpha(c))
+		if (static_cast<int>(c) != -1 && Ascii::isAlpha(c))
 		{
 			_value = c;
 			return true;
@@ -54,7 +50,7 @@ public:
 	void finish(std::istream& istr) override
 	{
 		int c = istr.peek();
-		while ((int)c != -1 && Ascii::isAlphaNumeric(c))
+		while (static_cast<int>(c) != -1 && Ascii::isAlphaNumeric(c))
 		{
 			istr.get();
 			_value += c;
@@ -67,13 +63,9 @@ public:
 class IntLiteralToken: public Token
 {
 public:
-	IntLiteralToken()
-	{
-	}
+	IntLiteralToken() = default;
 
-	~IntLiteralToken() override
-	{
-	}
+	~IntLiteralToken() override = default;
 
 	Class tokenClass() const override
 	{
@@ -82,7 +74,7 @@ public:
 
 	bool start(char c, std::istream& istr) override
 	{
-		if ((int)c != -1 && Ascii::isDigit(c))
+		if (static_cast<int>(c) != -1 && Ascii::isDigit(c))
 		{
 			_value = c;
 			return true;
@@ -93,7 +85,7 @@ public:
 	void finish(std::istream& istr) override
 	{
 		int c = istr.peek();
-		while ((int)c != -1 && Ascii::isDigit(c))
+		while (static_cast<int>(c) != -1 && Ascii::isDigit(c))
 		{
 			istr.get();
 			_value += c;
@@ -108,9 +100,7 @@ StreamTokenizerTest::StreamTokenizerTest(const std::string& name): CppUnit::Test
 }
 
 
-StreamTokenizerTest::~StreamTokenizerTest()
-{
-}
+StreamTokenizerTest::~StreamTokenizerTest() = default;
 
 
 void StreamTokenizerTest::testTokenizer1()

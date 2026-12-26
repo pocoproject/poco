@@ -29,7 +29,7 @@ class ODBCOracleTest: public ODBCTest
 	/// 11.02.00.02 | Oracle XE Release 11.2.0.2.0	| MS Windows 7  Professional x64 v.2009/SP1
 {
 public:
-	ODBCOracleTest(const std::string& name);
+	explicit ODBCOracleTest(const std::string& name);
 	~ODBCOracleTest() override;
 
 	void testBareboneODBC() override;

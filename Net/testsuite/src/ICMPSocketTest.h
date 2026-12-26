@@ -21,7 +21,7 @@
 class ICMPSocketTest: public CppUnit::TestCase
 {
 public:
-	ICMPSocketTest(const std::string& name);
+	explicit ICMPSocketTest(const std::string& name);
 	~ICMPSocketTest() override;
 
 	void testValidReply();

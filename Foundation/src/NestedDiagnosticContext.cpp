@@ -19,20 +19,13 @@
 namespace Poco {
 
 
-NestedDiagnosticContext::NestedDiagnosticContext()
-{
-}
+NestedDiagnosticContext::NestedDiagnosticContext() = default;
 
 
-NestedDiagnosticContext::NestedDiagnosticContext(const NestedDiagnosticContext& ctx)
-{
-	_stack = ctx._stack;
-}
+NestedDiagnosticContext::NestedDiagnosticContext(const NestedDiagnosticContext& ctx) = default;
 
 
-NestedDiagnosticContext::~NestedDiagnosticContext()
-{
-}
+NestedDiagnosticContext::~NestedDiagnosticContext() = default;
 
 
 NestedDiagnosticContext& NestedDiagnosticContext::operator = (const NestedDiagnosticContext& ctx)
@@ -72,7 +65,7 @@ void NestedDiagnosticContext::pop()
 
 int NestedDiagnosticContext::depth() const
 {
-	return int(_stack.size());
+	return static_cast<int>(_stack.size());
 }
 
 
@@ -104,7 +97,7 @@ void NestedDiagnosticContext::dump(std::ostream& ostr, const std::string& delimi
 			ostr << delimiter;
 		}
 
-		std::string file = it->file ? it->file : "";
+		std::string file = it->file != nullptr ? it->file : "";
 		if (nameOnly && !file.empty())
 		{
 			file = Path(file).getFileName();

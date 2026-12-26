@@ -18,6 +18,10 @@
 #include <iostream>
 #include <fstream>
 #include <cstdlib>
+#include <functional>
+#include <memory>
+#include <thread>
+#include <utility>
 #include <vector>
 #include <signal.h>
 
@@ -30,11 +34,14 @@
 #include "Poco/Exception.h"
 #include "Poco/File.h"
 #include "Poco/Logger.h"
+#include "Poco/LoggingRegistry.h"
 #include "Poco/Message.h"
+#include "Poco/NullChannel.h"
 #include "Poco/NumberParser.h"
 #include "Poco/PatternFormatter.h"
 #include "Poco/Process.h"
 #include "Poco/ProcessOptions.h"
+#include "Poco/SplitterChannel.h"
 #include "Poco/Stopwatch.h"
 #include "Poco/Thread.h"
 
@@ -73,14 +80,12 @@ using namespace Poco;
 class MyRunnable: public Runnable
 {
 public:
-	MyRunnable(): _ran(false)
-	{
-	}
+	MyRunnable() = default;
 
 	void run() override
 	{
 		Thread* pThread = Thread::current();
-		if (pThread)
+		if (pThread != nullptr)
 		{
 			_threadName = pThread->name();
 		}
@@ -93,7 +98,7 @@ public:
 	}
 
 private:
-	bool _ran;
+	bool _ran = false;
 	std::string _threadName;
 };
 #endif
@@ -113,7 +118,7 @@ public:
 #endif
 	}
 
-	~MyApp() {}
+	~MyApp() = default;
 
 	std::unique_ptr<PIDFile> _pPIDFile;
 #if defined(POCO_OS_FAMILY_WINDOWS)
@@ -150,7 +155,7 @@ public:
 
 	int runWithChild(std::string pidPath, const std::string& childPidPath, const std::string& exePath)
 	{
-		_pPIDFile.reset(new PIDFile(pidPath, true));
+		_pPIDFile = std::make_unique<PIDFile>(pidPath, true);
 		// Launch a child TestApp with its own PID file.
 		// The child auto-joins the Job Object created by ProcessRunner
 		// (PROCESS_KILL_TREE), so closing the Job handle kills both.
@@ -173,7 +178,7 @@ public:
 	{
 		sigset_t sset;
 		sigemptyset(&sset);
-		if (!std::getenv("POCO_ENABLE_DEBUGGER"))
+		if (std::getenv("POCO_ENABLE_DEBUGGER") == nullptr)
 		{
 			sigaddset(&sset, SIGINT);
 		}
@@ -191,7 +196,7 @@ public:
 
 	int runThreads(std::string pidPath)
 	{
-		_pPIDFile.reset(new PIDFile(pidPath, true));
+		_pPIDFile = std::make_unique<PIDFile>(pidPath, true);
 
 		uint32_t sigMask = 4; // Block SIGINT
 
@@ -243,7 +248,7 @@ public:
 		else if (child > 0)
 		{
 			// Parent process
-			_pPIDFile.reset(new PIDFile(pidPath, true));
+			_pPIDFile = std::make_unique<PIDFile>(pidPath, true);
 			waitForTerminationRequest();
 			// Reap child
 			int status = 0;
@@ -259,7 +264,7 @@ public:
 
 	int run(std::string pidPath)
 	{
-		_pPIDFile.reset(new PIDFile(pidPath, true));
+		_pPIDFile = std::make_unique<PIDFile>(pidPath, true);
 		waitForTerminationRequest();
 		return 0;
 	}
@@ -299,10 +304,13 @@ BOOL WINAPI breakHandler(DWORD ctrlType)
 #endif
 
 
-int waitForBreak(const std::string& readyPath)
-	/// Exits with 42 when a CTRL_BREAK_EVENT (Windows) or SIGINT (POSIX)
-	/// arrives, the request to end a console program understands. The ready
-	/// file is written once that request is waited for.
+constexpr int BREAK_EXIT_CODE = 42;
+
+
+int waitForBreak(const std::string& readyPath, int exitCode)
+	/// Exits with the given code when a CTRL_BREAK_EVENT (Windows) or SIGINT
+	/// (POSIX) arrives, the request to end a console program understands.
+	/// The ready file is written once that request is waited for.
 {
 #if defined(POCO_OS_FAMILY_WINDOWS)
 	SetConsoleCtrlHandler(breakHandler, TRUE);
@@ -310,7 +318,7 @@ int waitForBreak(const std::string& readyPath)
 		std::ofstream ready(readyPath);
 		ready << "ready";
 	}
-	return breakArrived.tryWait(60000) ? 42 : 1;
+	return breakArrived.tryWait(60000) ? exitCode : 1;
 #elif defined(POCO_OS_FAMILY_UNIX)
 	// Reset SIGINT to default disposition so sigwait() receives it even when
 	// the parent process (e.g. a non-interactive shell or nohup) ignored it.
@@ -330,7 +338,7 @@ int waitForBreak(const std::string& readyPath)
 	}
 	int sig = 0;
 	sigwait(&sset, &sig);
-	return sig == SIGINT ? 42 : 1;
+	return sig == SIGINT ? exitCode : 1;
 #else
 	return 1;
 #endif
@@ -365,7 +373,7 @@ int breakOwnChild(const std::string& self, const std::string& readyPath)
 		if (sw.elapsedSeconds() > 30)
 		{
 			Poco::Process::kill(child);
-			(void) child.wait();
+			child.wait();
 			return 2;
 		}
 		Poco::Thread::sleep(10);
@@ -378,7 +386,7 @@ int breakOwnChild(const std::string& self, const std::string& readyPath)
 		if (sw.elapsedSeconds() > 30)
 		{
 			Poco::Process::kill(child);
-			(void) child.wait();
+			child.wait();
 			rc = 5;
 			break;
 		}
@@ -545,20 +553,27 @@ class ReleaseLoggingChannel: public Poco::Channel
 public:
 	ReleaseLoggingChannel() = delete;
 
-	explicit ReleaseLoggingChannel(Poco::Channel::Ptr pChannel);
+	ReleaseLoggingChannel(Poco::Channel::Ptr pChannel, long delay);
+		/// The delay is the time in milliseconds that a message takes.
 
 	void log(const Poco::Message& msg) override;
+
+	void waitForMessage();
+		/// Returns when a message is on its way.
 
 protected:
 	~ReleaseLoggingChannel() override;
 
 private:
 	Poco::Channel::Ptr _pChannel;
+	long _delay;
+	Poco::Event _arrived;
 };
 
 
-ReleaseLoggingChannel::ReleaseLoggingChannel(Poco::Channel::Ptr pChannel):
-	_pChannel(pChannel)
+ReleaseLoggingChannel::ReleaseLoggingChannel(Poco::Channel::Ptr pChannel, long delay):
+	_pChannel(pChannel),
+	_delay(delay)
 {
 }
 
@@ -578,26 +593,426 @@ ReleaseLoggingChannel::~ReleaseLoggingChannel()
 
 void ReleaseLoggingChannel::log(const Poco::Message& msg)
 {
-	// Keeps the AsyncChannel's worker within the FormattingChannel, which
-	// reads its parts with a DeferredRelease reader, when main() returns.
-	Poco::Thread::sleep(1);
+	// Keeps the thread that logs within the channel in front of this one,
+	// where it is a DeferredRelease reader, when main() returns.
+	_arrived.set();
+	Poco::Thread::sleep(_delay);
 	_pChannel->log(msg);
 }
 
 
-void logAsync(const std::string& path, int count)
+void ReleaseLoggingChannel::waitForMessage()
+{
+	_arrived.wait();
+}
+
+
+class CallingChannel: public Poco::Channel
+	/// Calls one function for every message, and another one when it is
+	/// destroyed.
+{
+public:
+	CallingChannel() = delete;
+
+	CallingChannel(std::function<void()> logCall, std::function<void()> lastCall);
+
+	void log(const Poco::Message&) override;
+
+protected:
+	~CallingChannel() override;
+
+private:
+	std::function<void()> _logCall;
+	std::function<void()> _lastCall;
+};
+
+
+CallingChannel::CallingChannel(std::function<void()> logCall, std::function<void()> lastCall):
+	_logCall(std::move(logCall)),
+	_lastCall(std::move(lastCall))
+{
+}
+
+
+CallingChannel::~CallingChannel()
+{
+	if (_lastCall != nullptr) _lastCall();
+}
+
+
+void CallingChannel::log(const Poco::Message&)
+{
+	if (_logCall != nullptr) _logCall();
+}
+
+
+void logAsync(const std::string& path, int count, bool replaced)
 	/// Logs count numbered messages to the file at path through an
 	/// AsyncChannel and a FormattingChannel and returns without
 	/// Logger::shutdown(). The last line, "released", is written only if
-	/// the AsyncChannel is destroyed at exit.
+	/// the AsyncChannel is destroyed at exit. If replaced is true, another
+	/// channel is in front of the AsyncChannel, and the logger lets go of
+	/// it after the last message.
 {
 	Poco::Logger& root = Poco::Logger::root();
-	Poco::Channel::Ptr pFormatting = new Poco::FormattingChannel(new Poco::PatternFormatter("%t"), new ReleaseLoggingChannel(new Poco::FileChannel(path)));
-	root.setChannel(new Poco::AsyncChannel(pFormatting));
+	Poco::Channel::Ptr pFormatting = new Poco::FormattingChannel(new Poco::PatternFormatter("%t"), new ReleaseLoggingChannel(new Poco::FileChannel(path), 1));
+	Poco::Channel::Ptr pChannel = new Poco::AsyncChannel(pFormatting);
+	if (replaced) pChannel = new Poco::FormattingChannel(nullptr, pChannel);
+	root.setChannel(pChannel);
 	for (int i = 0; i < count; ++i)
 	{
 		root.information("message %d", i);
 	}
+	if (replaced) root.setChannel(new Poco::NullChannel);
+}
+
+
+void logAsyncToLogger(const std::string& path, int count)
+	/// Logs count numbered messages to the file at path through an
+	/// AsyncChannel with a logger behind it, and returns without
+	/// Logger::shutdown(). The last line, "released", is written when the
+	/// channel of that logger is destroyed.
+{
+	Poco::Logger& target = Poco::Logger::get("Target");
+	target.setChannel(new ReleaseLoggingChannel(new Poco::FileChannel(path), 1));
+	Poco::Logger& root = Poco::Logger::root();
+	root.setChannel(new Poco::AsyncChannel(Poco::Channel::Ptr(&target, true)));
+	for (int i = 0; i < count; ++i)
+	{
+		root.information("message %d", i);
+	}
+}
+
+
+void logAsyncWhileStuck(const std::string& path, int count)
+	/// Does the same as logAsync(), and returns while three other threads are
+	/// in the middle of messages:
+	///   - Those of the first two have passed a FormattingChannel, and get
+	///     through only when the last loggers let go of their channels at exit.
+	///     The second FormattingChannel has let go of the channel behind it
+	///     before. The channels of both messages write another line "released" if
+	///     they are destroyed.
+	///   - That of the third one is in front of the AsyncChannel, whose logger is
+	///     one of the last. It gets through a little later.
+{
+	constexpr long WHILE = 200;
+
+	struct Shared
+	{
+		Poco::Event arrived;
+		Poco::Event lastOnes{Poco::Event::EVENT_MANUALRESET};
+		std::vector<std::thread> threads;
+		std::vector<Poco::Channel::Ptr> loggers;
+	};
+	// Never destroyed: the threads use it at exit.
+	static Shared& shared = *new Shared;
+
+	logAsync(path, count, false);
+	for (const bool replaced: {false, true})
+	{
+		Poco::Logger& stuck = Poco::Logger::get(replaced ? "StuckReplaced" : "Stuck");
+		Poco::Channel::Ptr pFile = new Poco::FileChannel(path);
+		Poco::AutoPtr<Poco::FormattingChannel> pFormatting = new Poco::FormattingChannel(nullptr, new CallingChannel([]
+		{
+			shared.arrived.set();
+			shared.lastOnes.wait();
+		}, [pFile]() mutable
+		{
+			pFile->log(Poco::Message("TestApp", "released", Poco::Message::PRIO_INFORMATION));
+		}));
+		stuck.setChannel(pFormatting);
+		shared.threads.emplace_back([&stuck, replaced]
+		{
+			// Two ways through the logger and the FormattingChannel.
+			const Poco::Message message("TestApp", "message", Poco::Message::PRIO_INFORMATION);
+			if (replaced) stuck.information("message");
+			else stuck.log(message);
+		});
+		shared.arrived.wait();
+		if (replaced) pFormatting->setChannel(nullptr);
+	}
+
+	// The last loggers are those that something has a reference to.
+	Poco::Logger& root = Poco::Logger::root();
+	Poco::Logger& last = Poco::Logger::get("Last");
+	shared.loggers = {Poco::Channel::Ptr(&root, true), Poco::Channel::Ptr(&last, true)};
+	root.setChannel(new CallingChannel([pAsync = root.getChannel()]
+	{
+		shared.arrived.set();
+		shared.lastOnes.wait();
+		Poco::Thread::sleep(WHILE);
+	}, nullptr));
+	std::thread([&root] { root.information("message"); }).detach();
+	shared.arrived.wait();
+	last.setChannel(new CallingChannel(nullptr, []
+	{
+		shared.lastOnes.set();
+		for (auto& thread: shared.threads) thread.join();
+	}));
+}
+
+
+void logAsyncWhileReplacing(const std::string& path, int count)
+	/// Does the same as logAsync(), and returns while another thread goes on
+	/// replacing the channel of a logger. That is faster than destroying these
+	/// channels.
+{
+	constexpr int REPLACED = 5;
+
+	// Never destroyed: the thread uses it at exit.
+	static Poco::Event& replacing = *new Poco::Event;
+
+	logAsync(path, count, false);
+	std::thread([&logger = Poco::Logger::get("Replacing")]
+	{
+		while (true)
+		{
+			for (int i = 0; i < REPLACED; ++i) logger.setChannel(new CallingChannel(nullptr, [] { Poco::Thread::sleep(1); }));
+			replacing.set();
+			Poco::Thread::sleep(1);
+		}
+	}).detach();
+	replacing.wait();
+}
+
+
+void logAsyncAndDetachLate(const std::string& path, int count)
+	/// Does the same as logAsync(), but the background thread of another
+	/// AsyncChannel has the channel and lets go of it, through the logger, when
+	/// the last loggers let go of their channels at exit.
+{
+	struct Shared
+	{
+		Poco::Event lastOnes;
+		Poco::Event detached;
+		Poco::Channel::Ptr pLogger;
+	};
+	// Never destroyed: the thread uses it at exit.
+	static Shared& shared = *new Shared;
+
+	logAsync(path, count, false);
+	Poco::Logger& root = Poco::Logger::root();
+	Poco::Channel::Ptr pOther = new Poco::AsyncChannel(new CallingChannel([&root, pAsync = root.getChannel()]() mutable
+	{
+		shared.lastOnes.wait();
+		root.setChannel(std::move(pAsync));
+		root.setChannel(nullptr);
+		shared.detached.set();
+	}, nullptr));
+	root.setChannel(nullptr);
+	pOther->log(Poco::Message("TestApp", "message", Poco::Message::PRIO_INFORMATION));
+
+	// The last loggers are those that something has a reference to.
+	Poco::Logger& last = Poco::Logger::get("Last");
+	shared.pLogger = Poco::Channel::Ptr(&last, true);
+	last.setChannel(new CallingChannel(nullptr, [pOther]
+	{
+		shared.lastOnes.set();
+		shared.detached.wait();
+	}));
+}
+
+
+void logAsyncAndExit(const std::string& path, int count, const std::string& option)
+	/// Does the same as logAsync(), and then a channel of another logger ends
+	/// the program. The option tells where that channel is:
+	///   -log-async-exit-splitter    in a SplitterChannel. The channel detaches
+	///                               it from the logger before it calls exit().
+	///   -log-async-exit-async       behind an AsyncChannel.
+	///   -log-async-exit-formatting  behind an AsyncChannel, with a
+	///                               FormattingChannel in front of each of the
+	///                               two. The channel detaches the first one
+	///                               before it calls exit().
+	///   -log-async-exit-registered  behind an AsyncChannel, which the logger
+	///                               has let go of, but not the registry.
+{
+	constexpr long FOREVER = 60000;
+
+	logAsync(path, count, false);
+	Poco::Logger& logger = Poco::Logger::get("Exiting");
+	const bool detaching = option == "-log-async-exit-splitter" || option == "-log-async-exit-formatting";
+	Poco::Event mayExit;
+	Poco::Channel::Ptr pChannel = new CallingChannel([&logger, &mayExit, detaching]
+	{
+		mayExit.wait();
+		if (detaching) logger.setChannel(nullptr);
+		std::exit(0);
+	}, nullptr);
+
+	if (option == "-log-async-exit-splitter")
+	{
+		Poco::AutoPtr<Poco::SplitterChannel> pSplitter = new Poco::SplitterChannel;
+		pSplitter->addChannel(pChannel);
+		pChannel = pSplitter;
+		// This thread is the one that ends the program.
+		mayExit.set();
+	}
+	else if (option == "-log-async-exit-formatting")
+	{
+		pChannel = new Poco::AsyncChannel(new Poco::FormattingChannel(nullptr, pChannel));
+		pChannel = new Poco::FormattingChannel(nullptr, pChannel);
+	}
+	else pChannel = new Poco::AsyncChannel(pChannel);
+
+	const bool registered = option == "-log-async-exit-registered";
+	if (registered) Poco::LoggingRegistry::defaultRegistry().registerChannel("Exiting", pChannel);
+	logger.setChannel(pChannel);
+	pChannel = nullptr;
+	logger.fatal("exit");
+	if (registered) logger.setChannel(nullptr);
+	mayExit.set();
+	Poco::Thread::sleep(FOREVER);
+}
+
+
+void logAsyncAndExitWhileJoined(const std::string& path, int count)
+	/// Does the same as logAsync(), and then a channel behind an AsyncChannel
+	/// and a FormattingChannel ends the program. Before that it detaches the
+	/// AsyncChannel, and another thread that logs gets through with its message.
+	/// A static object waits for the end of that thread.
+{
+	constexpr long FOREVER = 60000;
+	constexpr long WHILE = 200;
+
+	struct Shared
+	{
+		Poco::Event logging;
+		Poco::Event detached;
+	};
+	static Shared& shared = *new Shared;
+
+	logAsync(path, count, false);
+	Poco::Logger& other = Poco::Logger::get("Other");
+	other.setChannel(new CallingChannel([]
+	{
+		shared.logging.set();
+		shared.detached.wait();
+	}, nullptr));
+	static const std::shared_ptr<std::thread> joined(new std::thread([&other] { other.information("message"); }), [](std::thread* pThread)
+	{
+		pThread->join();
+		delete pThread;
+	});
+	shared.logging.wait();
+
+	Poco::Logger& logger = Poco::Logger::get("Exiting");
+	logger.setChannel(new Poco::AsyncChannel(new Poco::FormattingChannel(nullptr, new CallingChannel([&logger]
+	{
+		logger.setChannel(nullptr);
+		shared.detached.set();
+		Poco::Thread::sleep(WHILE);
+		std::exit(0);
+	}, nullptr))));
+	logger.fatal("exit");
+	Poco::Thread::sleep(FOREVER);
+}
+
+
+void logWhileExiting(const std::string& path)
+	/// Returns while another thread is in the middle of a message to the file
+	/// at path. The last line, "released", is written when the channel is
+	/// destroyed.
+{
+	Poco::Logger& root = Poco::Logger::root();
+	Poco::AutoPtr<ReleaseLoggingChannel> pChannel = new ReleaseLoggingChannel(new Poco::FileChannel(path), 200);
+	root.setChannel(pChannel);
+	std::thread([&root] { root.information("message"); }).detach();
+	pChannel->waitForMessage();
+}
+
+
+void logWhileChannelExits(const std::string& path)
+	/// Does the same as logWhileExiting(), but the background thread of an
+	/// AsyncChannel ends the program.
+{
+	constexpr long FOREVER = 60000;
+
+	logWhileExiting(path);
+	Poco::Logger& logger = Poco::Logger::get("Exiting");
+	logger.setChannel(new Poco::AsyncChannel(new CallingChannel([] { std::exit(0); }, nullptr)));
+	logger.fatal("exit");
+	Poco::Thread::sleep(FOREVER);
+}
+
+
+void exitWhileReleasing(const std::string& path)
+	/// Logs a message to the file at path, and then a channel ends the program
+	/// while another thread is releasing a channel. That takes a while, and
+	/// writes the last line, "released", at the end.
+{
+	constexpr long WHILE = 200;
+
+	// Never destroyed: the other thread uses it at exit.
+	static Poco::Event& releasing = *new Poco::Event;
+
+	Poco::Channel::Ptr pFile = new Poco::FileChannel(path);
+	pFile->log(Poco::Message("TestApp", "message", Poco::Message::PRIO_INFORMATION));
+	Poco::Logger& root = Poco::Logger::root();
+	root.setChannel(new CallingChannel(nullptr, [pFile]() mutable
+	{
+		releasing.set();
+		Poco::Thread::sleep(WHILE);
+		pFile->log(Poco::Message("TestApp", "released", Poco::Message::PRIO_INFORMATION));
+	}));
+	std::thread([&root] { root.setChannel(nullptr); }).detach();
+	releasing.wait();
+	root.setChannel(new CallingChannel([] { std::exit(0); }, nullptr));
+	root.fatal("exit");
+}
+
+
+void releaseWhileExiting(const std::string& path)
+	/// Logs a message to the file at path and ends the program. Another thread
+	/// is in the middle of a message then, which gets through while the channel
+	/// of the first logger is released. The channel of the second logger takes a
+	/// while to be destroyed, and writes the last line, "released", at the end.
+{
+	constexpr long TIMEOUT = 10000;
+	constexpr long WHILE = 200;
+
+	struct Shared
+	{
+		Poco::Event logging;
+		Poco::Event exiting;
+		Poco::Event releasing;
+		Poco::Channel::Ptr pOther;
+	};
+	// Never destroyed: the thread and the channels use it at exit.
+	static Shared& shared = *new Shared;
+
+	Poco::Channel::Ptr pFile = new Poco::FileChannel(path);
+	pFile->log(Poco::Message("TestApp", "message", Poco::Message::PRIO_INFORMATION));
+
+	Poco::Logger::get("First").setChannel(new CallingChannel(nullptr, []
+	{
+		shared.exiting.set();
+		shared.releasing.tryWait(WHILE);
+	}));
+	Poco::Logger::get("Second").setChannel(new CallingChannel(nullptr, [pFile]() mutable
+	{
+		shared.releasing.set();
+		Poco::Thread::sleep(WHILE);
+		pFile->log(Poco::Message("TestApp", "released", Poco::Message::PRIO_INFORMATION));
+	}));
+	Poco::Logger& other = Poco::Logger::get("Other");
+	shared.pOther = new CallingChannel([]
+	{
+		shared.logging.set();
+		shared.exiting.tryWait(TIMEOUT);
+	}, nullptr);
+	other.setChannel(shared.pOther);
+
+	// The program ends in the destructor of a channel: the thread that ends it is
+	// releasing that channel then. If it waited for that, the program would end a
+	// few seconds later.
+	Poco::Logger& root = Poco::Logger::root();
+	root.setChannel(new CallingChannel(nullptr, [&other]
+	{
+		std::thread([&other] { other.information("message"); }).detach();
+		shared.logging.wait();
+		std::exit(0);
+	}));
+	root.setChannel(nullptr);
 }
 
 
@@ -644,7 +1059,7 @@ int main(int argc, char** argv)
 		}
 		else if (arg == "-wait-break" && argc > 2)
 		{
-			return waitForBreak(argv[2]);
+			return waitForBreak(argv[2], argc > 3 ? Poco::NumberParser::parse(argv[3]) : BREAK_EXIT_CODE);
 		}
 		else if (arg == "-break-own-child" && argc > 2)
 		{
@@ -658,10 +1073,84 @@ int main(int argc, char** argv)
 		{
 			return signalInvalidPids();
 		}
-		else if (arg == "-log-async" && argc > 3)
+		else if ((arg == "-log-async" || arg == "-log-async-replaced") && argc > 3)
 		{
-			logAsync(argv[2], Poco::NumberParser::parse(argv[3]));
+			logAsync(argv[2], Poco::NumberParser::parse(argv[3]), arg == "-log-async-replaced");
 			return 0;
+		}
+		else if (arg == "-log-async-logger" && argc > 3)
+		{
+			logAsyncToLogger(argv[2], Poco::NumberParser::parse(argv[3]));
+			return 0;
+		}
+		else if (arg == "-log-async-exit" && argc > 3)
+		{
+			// The channel lets all loggers let go of their channels before it ends
+			// the program.
+			logAsync(argv[2], Poco::NumberParser::parse(argv[3]), false);
+			Poco::Logger& logger = Poco::Logger::get("Exiting");
+			logger.setChannel(new CallingChannel([]
+			{
+				Poco::Logger::setChannel("", nullptr);
+				std::exit(0);
+			}, nullptr));
+			logger.fatal("exit");
+			return 1;
+		}
+		else if (arg == "-log-async-stuck" && argc > 3)
+		{
+			logAsyncWhileStuck(argv[2], Poco::NumberParser::parse(argv[3]));
+			return 0;
+		}
+		else if (arg == "-log-async-replacing" && argc > 3)
+		{
+			logAsyncWhileReplacing(argv[2], Poco::NumberParser::parse(argv[3]));
+			return 0;
+		}
+		else if (arg == "-log-async-late" && argc > 3)
+		{
+			logAsyncAndDetachLate(argv[2], Poco::NumberParser::parse(argv[3]));
+			return 0;
+		}
+		else if (arg == "-log-async-exit-front" && argc > 3)
+		{
+			// The channel has the last reference to the AsyncChannel, as if it
+			// were in front of it.
+			logAsync(argv[2], Poco::NumberParser::parse(argv[3]), false);
+			Poco::Logger& root = Poco::Logger::root();
+			root.setChannel(new CallingChannel([pAsync = root.getChannel()] { std::exit(0); }, nullptr));
+			root.fatal("exit");
+			return 1;
+		}
+		else if (arg == "-log-async-exit-joined" && argc > 3)
+		{
+			logAsyncAndExitWhileJoined(argv[2], Poco::NumberParser::parse(argv[3]));
+			return 1;
+		}
+		else if (arg.starts_with("-log-async-exit-") && argc > 3)
+		{
+			logAsyncAndExit(argv[2], Poco::NumberParser::parse(argv[3]), arg);
+			return 1;
+		}
+		else if (arg == "-log-while-exiting" && argc > 2)
+		{
+			logWhileExiting(argv[2]);
+			return 0;
+		}
+		else if (arg == "-log-while-channel-exits" && argc > 2)
+		{
+			logWhileChannelExits(argv[2]);
+			return 1;
+		}
+		else if (arg == "-exit-while-releasing" && argc > 2)
+		{
+			exitWhileReleasing(argv[2]);
+			return 1;
+		}
+		else if (arg == "-release-while-exiting" && argc > 2)
+		{
+			releaseWhileExiting(argv[2]);
+			return 1;
 		}
 		else if (arg == "-echo-args")
 		{
@@ -706,7 +1195,7 @@ int main(int argc, char** argv)
 		}
 #endif
 #if POCO_OS != POCO_OS_ANDROID
-		else if (argc > 2 && arg.find("--pidfile") != std::string::npos && std::string(argv[2]).find("--spawn-child=") == 0)
+		else if (argc > 2 && arg.find("--pidfile") != std::string::npos && std::string(argv[2]).starts_with("--spawn-child="))
 		{
 			size_t equals_pos = arg.find('=');
 			if (equals_pos != std::string::npos)
@@ -765,7 +1254,7 @@ int main(int argc, char** argv)
 				{
 					lock.readLock();
 					fs.seekg(0, std::ios::beg);
-					fs.read((char *)&counter, sizeof(counter));
+					fs.read(reinterpret_cast<char*>(&counter), sizeof(counter));
 					lastCount = counter;
 					for (int k = 0; k < 100; ++k)
 					{
@@ -777,26 +1266,26 @@ int main(int argc, char** argv)
 					{
 						counter = 0;
 						fs.seekg(0, std::ios::beg);
-						fs.read((char *)&counter, sizeof(counter));
+						fs.read(reinterpret_cast<char*>(&counter), sizeof(counter));
 						--counter;
 						fs.seekp(0, std::ios::beg);
-						fs.write((char *)&counter, sizeof(counter));
+						fs.write(reinterpret_cast<char*>(&counter), sizeof(counter));
 						fs.flushToDisk();
 					}
 					for (int k = 0; k < 100; ++k)
 					{
 						fs.seekg(0, std::ios::beg);
-						fs.read((char *)&counter, sizeof(counter));
+						fs.read(reinterpret_cast<char*>(&counter), sizeof(counter));
 						++counter;
 						fs.seekp(0, std::ios::beg);
-						fs.write((char *)&counter, sizeof(counter));
+						fs.write(reinterpret_cast<char*>(&counter), sizeof(counter));
 						fs.flushToDisk();
 					}
 					fs.seekg(0, std::ios::beg);
-					fs.read((char *)&counter, sizeof(counter));
+					fs.read(reinterpret_cast<char*>(&counter), sizeof(counter));
 					++counter;
 					fs.seekp(0, std::ios::beg);
-					fs.write((char *)&counter, sizeof(counter));
+					fs.write(reinterpret_cast<char*>(&counter), sizeof(counter));
 					fs.flushToDisk();
 					if (counter <= lastCount) ok = -1;
 					lock.unlock();
@@ -837,7 +1326,7 @@ int main(int argc, char** argv)
 				{
 					while (!lock.tryReadLock()) Thread::yield();
 					fs.seekg(0, std::ios::beg);
-					fs.read((char *)&counter, sizeof(counter));
+					fs.read(reinterpret_cast<char*>(&counter), sizeof(counter));
 					lastCount = counter;
 					for (int k = 0; k < 100; ++k)
 					{
@@ -850,28 +1339,28 @@ int main(int argc, char** argv)
 					{
 						counter = 0;
 						fs.seekg(0, std::ios::beg);
-						fs.read((char *)&counter, sizeof(counter));
+						fs.read(reinterpret_cast<char*>(&counter), sizeof(counter));
 						--counter;
 						fs.seekp(0, std::ios::beg);
-						fs.write((char *)&counter, sizeof(counter));
+						fs.write(reinterpret_cast<char*>(&counter), sizeof(counter));
 						fs.flushToDisk();
 						Thread::yield();
 					}
 					for (int k = 0; k < 100; ++k)
 					{
 						fs.seekg(0, std::ios::beg);
-						fs.read((char *)&counter, sizeof(counter));
+						fs.read(reinterpret_cast<char*>(&counter), sizeof(counter));
 						++counter;
 						fs.seekp(0, std::ios::beg);
-						fs.write((char *)&counter, sizeof(counter));
+						fs.write(reinterpret_cast<char*>(&counter), sizeof(counter));
 						fs.flushToDisk();
 						Thread::yield();
 					}
 					fs.seekg(0, std::ios::beg);
-					fs.read((char *)&counter, sizeof(counter));
+					fs.read(reinterpret_cast<char*>(&counter), sizeof(counter));
 					++counter;
 					fs.seekp(0, std::ios::beg);
-					fs.write((char *)&counter, sizeof(counter));
+					fs.write(reinterpret_cast<char*>(&counter), sizeof(counter));
 					fs.flushToDisk();
 					if (counter <= lastCount) ok = -1;
 					lock.unlock();

@@ -48,7 +48,7 @@ public:
 		ST_ARRAY_FIRST
 	};
 
-	JSONSerializer(std::ostream& stream);
+	explicit JSONSerializer(std::ostream& stream);
 		/// Creates the JSONSerializer.
 
 	~JSONSerializer() override;

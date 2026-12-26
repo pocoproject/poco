@@ -25,13 +25,11 @@ TypeInfo::TypeInfo(SQLHDBC* pHDBC): _pHDBC(pHDBC)
 {
 	fillCTypes();
 	fillSQLTypes();
-	if (_pHDBC) fillTypeInfo(_pHDBC);
+	if (_pHDBC != nullptr) fillTypeInfo(_pHDBC);
 }
 
 
-TypeInfo::~TypeInfo()
-{
-}
+TypeInfo::~TypeInfo() = default;
 
 
 void TypeInfo::reset()
@@ -94,7 +92,7 @@ void TypeInfo::fillTypeInfo(const SQLHDBC* pHDBC)
 {
 	_pHDBC = pHDBC;
 
-	if (_typeInfo.empty() && _pHDBC)
+	if (_typeInfo.empty() && _pHDBC != nullptr)
 	{
 		const static int stringSize = 512;
 		TypeInfoVec().swap(_typeInfo);
@@ -174,12 +172,10 @@ void TypeInfo::fillTypeInfo(const SQLHDBC* pHDBC)
 
 Dynamic::Var TypeInfo::getInfo(SQLSMALLINT type, const std::string& param) const
 {
-	TypeInfoVec::const_iterator it = _typeInfo.begin();
-	TypeInfoVec::const_iterator end = _typeInfo.end();
-	for (; it != end; ++it)
+	for (const auto& typeInfo: _typeInfo)
 	{
-		if (type == it->get<1>())
-			return (*it)[param];
+		if (type == typeInfo.get<1>())
+			return typeInfo[param];
 	}
 
 	throw NotFoundException(param);
@@ -188,13 +184,11 @@ Dynamic::Var TypeInfo::getInfo(SQLSMALLINT type, const std::string& param) const
 
 bool TypeInfo::tryGetInfo(SQLSMALLINT type, const std::string& param, Dynamic::Var& result) const
 {
-	TypeInfoVec::const_iterator it = _typeInfo.begin();
-	TypeInfoVec::const_iterator end = _typeInfo.end();
-	for (; it != end; ++it)
+	for (const auto& typeInfo: _typeInfo)
 	{
-		if (type == it->get<1>())
+		if (type == typeInfo.get<1>())
 		{
-			result = (*it)[param];
+			result = typeInfo[param];
 			return true;
 		}
 	}
@@ -233,37 +227,32 @@ void TypeInfo::print(std::ostream& ostr)
 		return;
 	}
 
-	TypeInfoTup::NameVec::const_iterator nIt = (*_typeInfo[0].names()).begin();
-	TypeInfoTup::NameVec::const_iterator nItEnd = (*_typeInfo[0].names()).end();
-	for (; nIt != nItEnd; ++nIt)
-		ostr << *nIt << "\t";
+	for (const auto& name: *_typeInfo[0].names())
+		ostr << name << "\t";
 
 	ostr << std::endl;
 
-	TypeInfoVec::const_iterator it = _typeInfo.begin();
-	TypeInfoVec::const_iterator end = _typeInfo.end();
-
-	for (; it != end; ++it)
+	for (const auto& typeInfo: _typeInfo)
 	{
-		ostr << it->get<0>() << "\t"
-			<< it->get<1>() << "\t"
-			<< it->get<2>() << "\t"
-			<< it->get<3>() << "\t"
-			<< it->get<4>() << "\t"
-			<< it->get<5>() << "\t"
-			<< it->get<6>() << "\t"
-			<< it->get<7>() << "\t"
-			<< it->get<8>() << "\t"
-			<< it->get<9>() << "\t"
-			<< it->get<10>() << "\t"
-			<< it->get<11>() << "\t"
-			<< it->get<12>() << "\t"
-			<< it->get<13>() << "\t"
-			<< it->get<14>() << "\t"
-			<< it->get<15>() << "\t"
-			<< it->get<16>() << "\t"
-			<< it->get<17>() << "\t"
-			<< it->get<18>() << std::endl;
+		ostr << typeInfo.get<0>() << "\t"
+			<< typeInfo.get<1>() << "\t"
+			<< typeInfo.get<2>() << "\t"
+			<< typeInfo.get<3>() << "\t"
+			<< typeInfo.get<4>() << "\t"
+			<< typeInfo.get<5>() << "\t"
+			<< typeInfo.get<6>() << "\t"
+			<< typeInfo.get<7>() << "\t"
+			<< typeInfo.get<8>() << "\t"
+			<< typeInfo.get<9>() << "\t"
+			<< typeInfo.get<10>() << "\t"
+			<< typeInfo.get<11>() << "\t"
+			<< typeInfo.get<12>() << "\t"
+			<< typeInfo.get<13>() << "\t"
+			<< typeInfo.get<14>() << "\t"
+			<< typeInfo.get<15>() << "\t"
+			<< typeInfo.get<16>() << "\t"
+			<< typeInfo.get<17>() << "\t"
+			<< typeInfo.get<18>() << std::endl;
 	}
 }
 

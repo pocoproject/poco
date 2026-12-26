@@ -33,9 +33,7 @@ DocumentFragment::DocumentFragment( Document* pOwnerDocument, const DocumentFrag
 }
 
 
-DocumentFragment::~DocumentFragment()
-{
-}
+DocumentFragment::~DocumentFragment() = default;
 
 
 const XMLString& DocumentFragment::nodeName() const
@@ -56,7 +54,7 @@ Node* DocumentFragment::copyNode(bool deep, Document* pOwnerDocument) const
 	if (deep)
 	{
 		Node* pCur = firstChild();
-		while (pCur)
+		while (pCur != nullptr)
 		{
 			pClone->appendChild(static_cast<AbstractNode*>(pCur)->copyNode(deep, pOwnerDocument))->release();
 			pCur = pCur->nextSibling();

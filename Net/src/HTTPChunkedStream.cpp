@@ -18,10 +18,12 @@
 #include "Poco/Net/MessageHeader.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/NumberFormatter.h"
-#include "Poco/Ascii.h"
-#include <algorithm>
-#include <charconv>
+#include "Poco/Types.h"
+#include "HTTPChunkSize.h"
+#include <exception>
+#include <limits>
 #include <sstream>
+#include <utility>
 
 
 using Poco::NumberFormatter;
@@ -39,18 +41,12 @@ HTTPChunkedStreamBuf::HTTPChunkedStreamBuf(HTTPSession& session, openmode mode, 
 	HTTPBasicStreamBuf(HTTPBufferAllocator::BUFFER_SIZE, mode),
 	_session(session),
 	_mode(mode),
-	_chunk(0),
-	_readState(ReadState::SIZE),
-	_pTrailer(pTrailer),
-	_closed(false),
-	_writeFailed(false)
+	_pTrailer(pTrailer)
 {
 }
 
 
-HTTPChunkedStreamBuf::~HTTPChunkedStreamBuf()
-{
-}
+HTTPChunkedStreamBuf::~HTTPChunkedStreamBuf() = default;
 
 
 void HTTPChunkedStreamBuf::close()
@@ -113,7 +109,6 @@ bool HTTPChunkedStreamBuf::consumeTerminator()
 std::streamsize HTTPChunkedStreamBuf::readFromDevice(char* buffer, std::streamsize length)
 {
 	static constexpr int eof = std::char_traits<char>::eof();
-	static constexpr std::size_t MAX_CHUNK_SIZE_DIGITS = 8;
 	static constexpr std::size_t MAX_SIZE_LINE_LENGTH = 4096;
 	static constexpr std::size_t MAX_TRAILER_LENGTH = 65536;
 
@@ -160,13 +155,9 @@ std::streamsize HTTPChunkedStreamBuf::readFromDevice(char* buffer, std::streamsi
 		{
 			if (length == 0 && !_session.dataPending()) return 0;
 			if (!readLine(line, MAX_SIZE_LINE_LENGTH, "Invalid chunk size line")) return truncated();
-			std::size_t digits = 0;
-			while (digits < line.size() && digits < MAX_CHUNK_SIZE_DIGITS && Poco::Ascii::isHexDigit(line[digits])) ++digits;
-			const std::size_t extension = line.find_first_not_of(" \t", digits);
-			const bool validExtension = extension == std::string::npos || (line[extension] == ';' &&
-				std::none_of(line.begin() + extension, line.end(), [](char c) { return c != '\t' && Poco::Ascii::hasProperties(c, Poco::Ascii::ACP_CONTROL); }));
-			if (digits == 0 || !validExtension || std::from_chars(line.data(), line.data() + digits, _chunk, 16).ec != std::errc())
-				throw MessageException("Invalid chunk size line");
+			const Poco::UInt32 size = parseChunkSize(line);
+			if (std::cmp_greater(size, std::numeric_limits<std::streamsize>::max())) throw MessageException("Invalid chunk size line");
+			_chunk = static_cast<std::streamsize>(size);
 			if (_chunk == 0)
 			{
 				std::string fields;
@@ -254,6 +245,7 @@ HTTPChunkedIOS::HTTPChunkedIOS(HTTPSession& session, HTTPChunkedStreamBuf::openm
 
 HTTPChunkedIOS::~HTTPChunkedIOS()
 {
+	if (std::uncaught_exceptions() > _uncaughtExceptions) return;
 	try
 	{
 		_buf.close();
@@ -282,9 +274,7 @@ HTTPChunkedInputStream::HTTPChunkedInputStream(HTTPSession& session, MessageHead
 }
 
 
-HTTPChunkedInputStream::~HTTPChunkedInputStream()
-{
-}
+HTTPChunkedInputStream::~HTTPChunkedInputStream() = default;
 
 
 //
@@ -299,9 +289,7 @@ HTTPChunkedOutputStream::HTTPChunkedOutputStream(HTTPSession& session, MessageHe
 }
 
 
-HTTPChunkedOutputStream::~HTTPChunkedOutputStream()
-{
-}
+HTTPChunkedOutputStream::~HTTPChunkedOutputStream() = default;
 
 
 } // namespace Poco::Net

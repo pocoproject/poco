@@ -30,9 +30,7 @@ UnicodeConverterTest::UnicodeConverterTest(const std::string& name): CppUnit::Te
 }
 
 
-UnicodeConverterTest::~UnicodeConverterTest()
-{
-}
+UnicodeConverterTest::~UnicodeConverterTest() = default;
 
 
 void UnicodeConverterTest::testUTF16()

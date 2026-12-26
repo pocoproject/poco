@@ -15,11 +15,14 @@ sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recom
     libmariadb-dev-compat libpq-dev libbenchmark-dev docker.io docker-cli \
     odbc-postgresql odbc-mariadb libsqliteodbc odbcinst libcap2-bin libaio1t64 unzip squid locales
 sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y -t trixie-backports --no-install-recommends clang-21 clang-tools-21
-# the SQL Server suite of the wide-character ODBC build runs in a Latin-1 locale; locale-gen
-# keeps it when glibc updates rebuild the locale archive
-if ! grep -qx 'en_US ISO-8859-1' /etc/locale.gen; then
-    echo 'en_US ISO-8859-1' | sudo -n tee -a /etc/locale.gen > /dev/null
-fi
+# the SQL Server suite of the wide-character ODBC build runs in a Latin-1 locale, and
+# NumberParserTest::testFloatRangeIgnoresLocale needs a locale with a decimal comma;
+# locale-gen keeps both when glibc updates rebuild the locale archive
+for entry in 'en_US ISO-8859-1' 'de_DE.UTF-8 UTF-8'; do
+    if ! grep -qx "$entry" /etc/locale.gen; then
+        echo "$entry" | sudo -n tee -a /etc/locale.gen > /dev/null
+    fi
+done
 sudo -n locale-gen
 sudo -n systemctl stop squid
 sudo -n install -m 644 "$script_dir/poco-squid.conf" /etc/squid/squid.conf

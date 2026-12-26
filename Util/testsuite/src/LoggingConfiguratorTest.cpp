@@ -64,9 +64,7 @@ LoggingConfiguratorTest::LoggingConfiguratorTest(const std::string& name): CppUn
 }
 
 
-LoggingConfiguratorTest::~LoggingConfiguratorTest()
-{
-}
+LoggingConfiguratorTest::~LoggingConfiguratorTest() = default;
 
 
 #if !defined(POCO_NO_FILECHANNEL) && !defined(POCO_NO_SPLITTERCHANNEL)
@@ -1110,8 +1108,8 @@ void LoggingConfiguratorTest::testAsyncChannelShutdown()
 
 	// Simulate what LoggingSubsystem::uninitialize() does.
 	// This must not deadlock.
-	Logger::shutdown();
 	LoggingRegistry::defaultRegistry().clear();
+	Logger::shutdown();
 }
 
 

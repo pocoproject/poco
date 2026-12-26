@@ -31,7 +31,6 @@ namespace Poco::Net {
 
 ICMPEventArgs::ICMPEventArgs(const SocketAddress& address, int repetitions, int dataSize, int ttl):
 	_address(address),
-	_sent(0),
 	_dataSize(dataSize),
 	_ttl(ttl),
 	_rtt(repetitions, -1),
@@ -40,9 +39,7 @@ ICMPEventArgs::ICMPEventArgs(const SocketAddress& address, int repetitions, int 
 }
 
 
-ICMPEventArgs::~ICMPEventArgs()
-{
-}
+ICMPEventArgs::~ICMPEventArgs() = default;
 
 
 std::string ICMPEventArgs::hostName() const
@@ -169,7 +166,7 @@ float ICMPEventArgs::percent() const
 {
 	if (0 == _rtt.size()) return 0;
 
-	return ((float) received() / (float) _rtt.size()) * (float) 100.0;
+	return (static_cast<float>(received()) / static_cast<float>(_rtt.size())) * static_cast<float>(100.0);
 }
 
 

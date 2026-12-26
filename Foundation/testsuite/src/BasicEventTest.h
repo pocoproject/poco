@@ -30,7 +30,7 @@ class BasicEventTest: public CppUnit::TestCase
 	Poco::BasicEvent<const Poco::EventArgs*> ConstComplex;
 	Poco::BasicEvent<const Poco::EventArgs * const> Const2Complex;
 public:
-	BasicEventTest(const std::string& name);
+	explicit BasicEventTest(const std::string& name);
 	~BasicEventTest() override;
 
 	void testNoDelegate();

@@ -21,12 +21,13 @@
 class SocketAddressTest: public CppUnit::TestCase
 {
 public:
-	SocketAddressTest(const std::string& name);
+	explicit SocketAddressTest(const std::string& name);
 	~SocketAddressTest() override;
 
 	void testSocketAddress();
 	void testSocketRelationals();
 	void testPortNumberDigitsOnly();
+	void testEmptyAddressWithFamily();
 	void testSocketAddress6();
 	void testSocketAddressUnixLocal();
 	void testMoveNoexcept();

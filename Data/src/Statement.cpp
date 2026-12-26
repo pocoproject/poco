@@ -209,15 +209,13 @@ Statement::Statement(StatementImpl::Ptr pImpl):
 #ifndef POCO_DATA_NO_SQL_PARSER
 	_pParseResult(new Parser::SQLParserResult()),
 #endif
-	_pImpl(pImpl),
-	_async(false)
+	_pImpl(pImpl)
 {
 	poco_check_ptr (pImpl);
 }
 
 
-Statement::Statement(Session& session):
-	_async(false)
+Statement::Statement(Session& session)
 {
 	reset(session);
 }
@@ -250,9 +248,7 @@ Statement::Statement(Statement&& stmt) noexcept:
 }
 
 
-Statement::~Statement()
-{
-}
+Statement::~Statement() = default;
 
 
 void Statement::clear() noexcept
@@ -339,7 +335,7 @@ Optional<bool> Statement::parse()
 #ifndef POCO_DATA_NO_SQL_PARSER
 	_pParseResult->reset();
 	_parseError.clear();
-	if (_stmtString.empty()) (void) toString();
+	if (_stmtString.empty()) static_cast<void>(toString());
 	if (!_stmtString.empty())
 	{
 		Parser::SQLParser::parse(_stmtString, _pParseResult.get());
@@ -624,14 +620,14 @@ void Statement::setAsync(bool async)
 
 std::size_t Statement::wait(long milliseconds)
 {
-	if (!_pResult) return 0;
+	if (_pResult == nullptr) return 0;
 	bool success = true;
 	if (WAIT_FOREVER != milliseconds)
 		success = _pResult->tryWait(milliseconds);
 	else
 		_pResult->wait();
 
-	if (_pResult->exception())
+	if (_pResult->exception() != nullptr)
 		_pResult->exception()->rethrow();
 	else if (!success)
 		throw TimeoutException("Statement timed out.");

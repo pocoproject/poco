@@ -21,7 +21,7 @@
 class RWLockTest: public CppUnit::TestCase
 {
 public:
-	RWLockTest(const std::string& name);
+	explicit RWLockTest(const std::string& name);
 	~RWLockTest() override;
 
 	void testLock();

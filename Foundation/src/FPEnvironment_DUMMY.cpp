@@ -21,25 +21,16 @@ namespace Poco {
 FPEnvironmentImpl::RoundingModeImpl FPEnvironmentImpl::_roundingMode;
 
 
-FPEnvironmentImpl::FPEnvironmentImpl()
-{
-}
+FPEnvironmentImpl::FPEnvironmentImpl() = default;
 
 
-FPEnvironmentImpl::FPEnvironmentImpl(const FPEnvironmentImpl& env)
-{
-}
+FPEnvironmentImpl::FPEnvironmentImpl(const FPEnvironmentImpl& env) = default;
 
 
-FPEnvironmentImpl::~FPEnvironmentImpl()
-{
-}
+FPEnvironmentImpl::~FPEnvironmentImpl() = default;
 
 
-FPEnvironmentImpl& FPEnvironmentImpl::operator = (const FPEnvironmentImpl& env)
-{
-	return *this;
-}
+FPEnvironmentImpl& FPEnvironmentImpl::operator = (const FPEnvironmentImpl& env) = default;
 
 
 void FPEnvironmentImpl::keepCurrentImpl()

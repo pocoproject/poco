@@ -60,9 +60,7 @@ DigestEngineTest::DigestEngineTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-DigestEngineTest::~DigestEngineTest()
-{
-}
+DigestEngineTest::~DigestEngineTest() = default;
 
 
 void DigestEngineTest::testMD5()

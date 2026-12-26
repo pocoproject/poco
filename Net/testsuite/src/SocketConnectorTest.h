@@ -21,7 +21,7 @@
 class SocketConnectorTest: public CppUnit::TestCase
 {
 public:
-	SocketConnectorTest(const std::string& name);
+	explicit SocketConnectorTest(const std::string& name);
 	~SocketConnectorTest() override;
 
 	void testUnregisterConnector();

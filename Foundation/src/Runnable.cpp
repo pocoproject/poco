@@ -19,14 +19,10 @@
 namespace Poco {
 
 
-Runnable::Runnable()
-{
-}
+Runnable::Runnable() = default;
 
 
-Runnable::~Runnable()
-{
-}
+Runnable::~Runnable() = default;
 
 
 } // namespace Poco

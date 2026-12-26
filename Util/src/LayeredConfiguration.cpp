@@ -163,7 +163,7 @@ void LayeredConfiguration::enumerate(const std::string& key, Keys& range) const
 		conf.pConfig->enumerate(key, partRange);
 		for (const auto& k: partRange)
 		{
-			if (keys.find(k) == keys.end())
+			if (!keys.contains(k))
 			{
 				range.push_back(k);
 				keys.insert(k);

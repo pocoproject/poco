@@ -67,16 +67,14 @@ ListMapTest::ListMapTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ListMapTest::~ListMapTest()
-{
-}
+ListMapTest::~ListMapTest() = default;
 
 
 void ListMapTest::testInsert()
 {
 	const int N = 1000;
 
-	typedef ListMap<int, int> IntMap;
+	using IntMap = ListMap<int, int>;
 	IntMap hm;
 
 	assertTrue (hm.empty());
@@ -117,7 +115,7 @@ void ListMapTest::testInsertOrder()
 {
 	[[maybe_unused]] const int N = 1000;
 
-	typedef ListMap<std::string, int> StrToIntMap;
+	using StrToIntMap = ListMap<std::string, int>;
 	StrToIntMap lm;
 
 	lm.insert(StrToIntMap::ValueType("foo", 42));
@@ -197,7 +195,7 @@ void ListMapTest::testErase()
 {
 	const int N = 1000;
 
-	typedef ListMap<int, int> IntMap;
+	using IntMap = ListMap<int, int>;
 	IntMap hm;
 
 	for (int i = 0; i < N; ++i)
@@ -246,7 +244,7 @@ void ListMapTest::testIterator()
 {
 	const int N = 1000;
 
-	typedef ListMap<int, int> IntMap;
+	using IntMap = ListMap<int, int>;
 	IntMap hm;
 
 	for (int i = 0; i < N; ++i)
@@ -259,7 +257,7 @@ void ListMapTest::testIterator()
 	it = hm.begin();
 	while (it != hm.end())
 	{
-		assertTrue (values.find(it->first) == values.end());
+		assertTrue (!values.contains(it->first));
 		values[it->first] = it->second;
 		++it;
 	}
@@ -272,7 +270,7 @@ void ListMapTest::testConstIterator()
 {
 	const int N = 1000;
 
-	typedef ListMap<int, int> IntMap;
+	using IntMap = ListMap<int, int>;
 	IntMap hm;
 
 	for (int i = 0; i < N; ++i)
@@ -284,7 +282,7 @@ void ListMapTest::testConstIterator()
 	IntMap::ConstIterator it = hm.begin();
 	while (it != hm.end())
 	{
-		assertTrue (values.find(it->first) == values.end());
+		assertTrue (!values.contains(it->first));
 		values[it->first] = it->second;
 		++it;
 	}
@@ -295,7 +293,7 @@ void ListMapTest::testConstIterator()
 
 void ListMapTest::testIntIndex()
 {
-	typedef ListMap<int, int> IntMap;
+	using IntMap = ListMap<int, int>;
 	IntMap hm;
 
 	hm[1] = 2;
@@ -310,7 +308,7 @@ void ListMapTest::testIntIndex()
 	try
 	{
 		const IntMap& im = hm;
-		(void) im[4];
+		static_cast<void>(im[4]);
 		fail("no such key - must throw");
 	}
 	catch (Poco::NotFoundException&)
@@ -321,7 +319,7 @@ void ListMapTest::testIntIndex()
 
 void ListMapTest::testStringIndex()
 {
-	typedef ListMap<const char*, std::string> StringMap;
+	using StringMap = ListMap<const char*, std::string>;
 	StringMap hm;
 
 	hm["index1"] = "value2";

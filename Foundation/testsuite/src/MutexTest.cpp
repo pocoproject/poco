@@ -36,7 +36,7 @@ namespace
 		/// Holds the mutex until released, so the main thread can observe a failed tryLock.
 	{
 	public:
-		Holder(FastMutex& mutex): _mutex(mutex)
+		explicit Holder(FastMutex& mutex): _mutex(mutex)
 		{
 		}
 
@@ -111,9 +111,7 @@ MutexTest::MutexTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-MutexTest::~MutexTest()
-{
-}
+MutexTest::~MutexTest() = default;
 
 
 void MutexTest::testScopedLockWithUnlockTryLock()

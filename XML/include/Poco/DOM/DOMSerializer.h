@@ -104,12 +104,12 @@ protected:
 	void handleEntity(const Entity* pEntity) const;
 
 private:
-	EntityResolver* _pEntityResolver;
-	DTDHandler*     _pDTDHandler;
-	ContentHandler* _pContentHandler;
-	ErrorHandler*   _pErrorHandler;
-	DeclHandler*    _pDeclHandler;
-	LexicalHandler* _pLexicalHandler;
+	EntityResolver* _pEntityResolver = nullptr;
+	DTDHandler*     _pDTDHandler = nullptr;
+	ContentHandler* _pContentHandler = nullptr;
+	ErrorHandler*   _pErrorHandler = nullptr;
+	DeclHandler*    _pDeclHandler = nullptr;
+	LexicalHandler* _pLexicalHandler = nullptr;
 
 	static const XMLString CDATA;
 };

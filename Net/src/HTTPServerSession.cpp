@@ -20,7 +20,6 @@ namespace Poco::Net {
 
 HTTPServerSession::HTTPServerSession(const StreamSocket& socket, HTTPServerParams::Ptr pParams):
 	HTTPSession(socket, pParams->getKeepAlive()),
-	_firstRequest(true),
 	_keepAliveTimeout(pParams->getKeepAliveTimeout()),
 	_maxKeepAliveRequests(pParams->getMaxKeepAliveRequests())
 {
@@ -28,9 +27,7 @@ HTTPServerSession::HTTPServerSession(const StreamSocket& socket, HTTPServerParam
 }
 
 
-HTTPServerSession::~HTTPServerSession()
-{
-}
+HTTPServerSession::~HTTPServerSession() = default;
 
 
 bool HTTPServerSession::hasMoreRequests()

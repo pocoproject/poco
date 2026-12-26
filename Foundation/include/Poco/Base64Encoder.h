@@ -50,7 +50,9 @@ class Foundation_API Base64EncoderBuf: public UnbufferedStreamBuf
 	/// not updated to match the buffer's state.
 {
 public:
-	Base64EncoderBuf(std::ostream& ostr, int options = 0);
+	explicit Base64EncoderBuf(std::ostream& ostr, int options = 0);
+	Base64EncoderBuf(const Base64EncoderBuf&) = delete;
+	Base64EncoderBuf& operator = (const Base64EncoderBuf&) = delete;
 	~Base64EncoderBuf() override;
 
 	int close();
@@ -72,8 +74,8 @@ private:
 
 	int             _options;
 	unsigned char   _group[3];
-	int             _groupLength;
-	int             _pos;
+	int             _groupLength = 0;
+	int             _pos = 0;
 	int             _lineLength;
 	std::streambuf& _buf;
 	const unsigned char* _pOutEncoding;
@@ -82,9 +84,6 @@ private:
 	static const unsigned char OUT_ENCODING_URL[64];
 
 	friend class Base64DecoderBuf;
-
-	Base64EncoderBuf(const Base64EncoderBuf&);
-	Base64EncoderBuf& operator = (const Base64EncoderBuf&);
 };
 
 
@@ -95,17 +94,15 @@ class Foundation_API Base64EncoderIOS: public virtual std::ios
 	/// order of the stream buffer and base classes.
 {
 public:
-	Base64EncoderIOS(std::ostream& ostr, int options = 0);
+	explicit Base64EncoderIOS(std::ostream& ostr, int options = 0);
+	Base64EncoderIOS(const Base64EncoderIOS&) = delete;
+	Base64EncoderIOS& operator = (const Base64EncoderIOS&) = delete;
 	~Base64EncoderIOS() override;
 	int close();
 	[[nodiscard]] Base64EncoderBuf* rdbuf();
 
 protected:
 	Base64EncoderBuf _buf;
-
-private:
-	Base64EncoderIOS(const Base64EncoderIOS&);
-	Base64EncoderIOS& operator = (const Base64EncoderIOS&);
 };
 
 
@@ -125,12 +122,10 @@ class Foundation_API Base64Encoder: public Base64EncoderIOS, public std::ostream
 	/// not updated to match the buffer's state.
 {
 public:
-	Base64Encoder(std::ostream& ostr, int options = 0);
+	explicit Base64Encoder(std::ostream& ostr, int options = 0);
+	Base64Encoder(const Base64Encoder&) = delete;
+	Base64Encoder& operator = (const Base64Encoder&) = delete;
 	~Base64Encoder() override;
-
-private:
-	Base64Encoder(const Base64Encoder&);
-	Base64Encoder& operator = (const Base64Encoder&);
 };
 
 

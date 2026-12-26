@@ -21,7 +21,7 @@
 class HTTPResponseTest: public CppUnit::TestCase
 {
 public:
-	HTTPResponseTest(const std::string& name);
+	explicit HTTPResponseTest(const std::string& name);
 	~HTTPResponseTest() override;
 
 	void testWrite1();
@@ -34,6 +34,7 @@ public:
 	void testInvalid2();
 	void testInvalid3();
 	void testInvalidControlCharacter();
+	void testHeaderEnd();
 	void testNonNumericStatus();
 	void testStatusNotThreeDigits();
 	void testStatusBelow100();

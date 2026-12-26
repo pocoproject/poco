@@ -31,9 +31,7 @@ ValidatorTest::ValidatorTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ValidatorTest::~ValidatorTest()
-{
-}
+ValidatorTest::~ValidatorTest() = default;
 
 
 void ValidatorTest::testRegExpValidator()

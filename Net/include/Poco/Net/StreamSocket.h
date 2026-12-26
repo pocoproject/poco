@@ -68,18 +68,17 @@ public:
 		/// be set before connecting the socket, will be
 		/// set later on.
 
-	StreamSocket(const Socket& socket);
+	explicit StreamSocket(const Socket& socket);
 		/// Creates the StreamSocket with the SocketImpl
 		/// from another socket. The SocketImpl must be
 		/// a StreamSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
-	StreamSocket(Socket&& socket);
+	explicit StreamSocket(Socket&& socket);
 		/// Creates the StreamSocket with the SocketImpl
 		/// taken from another socket. The SocketImpl must be
 		/// a StreamSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown and socket keeps its SocketImpl.
-		/// The conversion is implicit.
 
 	StreamSocket(const StreamSocket& socket) noexcept;
 		/// Creates the StreamSocket with the SocketImpl
@@ -270,28 +269,34 @@ public:
 
 	std::streamsize sendFile(Poco::FileInputStream& FileInputStream, std::streamoff offset = 0, std::streamsize count = 0);
 		/// Sends the contents of a file over the socket, using operating
-		/// system-specific APIs, if available. The socket must not have
-		/// been set to non-blocking.
+		/// system-specific APIs, if available.
 		///
 		/// If count is != 0, sends the given number of bytes, otherwise
 		/// sends all bytes, starting from the given offset.
 		///
 		/// On Linux, macOS and FreeBSD systems, the implementation 
 		/// uses sendfile() or sendfile64().
-		/// On Windows, the implementation uses TransmitFile().
+		/// On Windows, the file is read and sent in blocks.
 		///
-		/// If neither sendfile() nor TransmitFile() is available, 
+		/// If sendfile() is not available,
 		/// or the socket is a SecureStreamSocket (secure() returne true),
 		/// falls back to reading the file block by block and calling sendBytes().
 		///
 		/// Returns the number of bytes sent, which is less than count
 		/// if the file ends before count bytes have been sent.
 		///
-		/// Throws NetException (or a subclass) in case of any errors.
-		/// Also throws a NetException if the socket has been set to 
-		/// non-blocking.
+		/// On a non-blocking socket, sends what the socket takes without
+		/// waiting and returns the number of bytes sent, -1 if the socket
+		/// took nothing, or 0 if the file ends at offset. A non-blocking
+		/// secure socket throws a NetException.
+		///
+		/// On a blocking socket, throws a TimeoutException if the send timeout ends
+		/// before the socket takes something, on Windows a block of 128 KB.
+		/// Throws NetException (or a subclass) in case of any other errors.
+		///
+		/// The position of the stream is not specified afterwards.
 
-	StreamSocket(SocketImpl* pImpl);
+	explicit StreamSocket(SocketImpl* pImpl);
 		/// Creates the Socket and attaches the given SocketImpl.
 		/// The socket takes ownership of the SocketImpl.
 		///
@@ -299,10 +304,7 @@ public:
 		/// an InvalidArgumentException will be thrown.
 
 private:
-	enum
-	{
-		BUFFER_SIZE = 1024
-	};
+	static constexpr int BUFFER_SIZE = 1024;
 
 	friend class ServerSocket;
 	friend class SocketIOS;

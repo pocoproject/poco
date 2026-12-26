@@ -33,7 +33,7 @@ class Foundation_API PipeImpl: public RefCountedObject
 	/// that do not support pipes.
 {
 public:
-	typedef HANDLE Handle;
+	using Handle = HANDLE;
 
 	PipeImpl();
 	~PipeImpl() override;

@@ -22,7 +22,6 @@ namespace Poco::Zip {
 
 
 ZipDataInfo::ZipDataInfo():
-	_rawInfo(),
 	_valid(true)
 {
 	std::memcpy(_rawInfo, HEADER, ZipCommon::HEADER_SIZE);
@@ -32,7 +31,6 @@ ZipDataInfo::ZipDataInfo():
 
 
 ZipDataInfo::ZipDataInfo(std::istream& in, bool assumeHeaderRead):
-	_rawInfo(),
 	_valid(false)
 {
 	if (assumeHeaderRead)
@@ -53,13 +51,10 @@ ZipDataInfo::ZipDataInfo(std::istream& in, bool assumeHeaderRead):
 }
 
 
-ZipDataInfo::~ZipDataInfo()
-{
-}
+ZipDataInfo::~ZipDataInfo() = default;
 
 
 ZipDataInfo64::ZipDataInfo64():
-	_rawInfo(),
 	_valid(true)
 {
 	std::memcpy(_rawInfo, HEADER, ZipCommon::HEADER_SIZE);
@@ -69,7 +64,6 @@ ZipDataInfo64::ZipDataInfo64():
 
 
 ZipDataInfo64::ZipDataInfo64(std::istream& in, bool assumeHeaderRead):
-	_rawInfo(),
 	_valid(false)
 {
 	if (assumeHeaderRead)
@@ -91,9 +85,7 @@ ZipDataInfo64::ZipDataInfo64(std::istream& in, bool assumeHeaderRead):
 }
 
 
-ZipDataInfo64::~ZipDataInfo64()
-{
-}
+ZipDataInfo64::~ZipDataInfo64() = default;
 
 
 } // namespace Poco::Zip

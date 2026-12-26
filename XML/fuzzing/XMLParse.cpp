@@ -123,8 +123,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 			// Reading the attribute map marks the attributes as handled;
 			// otherwise the parser throws at the first end tag of an element
 			// that has attributes.
-			if (e == XMLStreamParser::EV_START_ELEMENT) (void) streamParser.attributeMap();
-			(void) streamParser.getQName().toString();
+			if (e == XMLStreamParser::EV_START_ELEMENT) static_cast<void>(streamParser.attributeMap());
+			static_cast<void>(streamParser.getQName().toString());
 		}
 	}
 	catch (const std::exception&)

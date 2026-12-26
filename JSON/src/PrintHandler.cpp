@@ -23,8 +23,6 @@ namespace Poco::JSON {
 PrintHandler::PrintHandler(unsigned indent, int options):
 	_out(std::cout),
 	_indent(indent),
-	_array(0),
-	_objStart(true),
 	_options(options)
 {
 }
@@ -33,8 +31,6 @@ PrintHandler::PrintHandler(unsigned indent, int options):
 PrintHandler::PrintHandler(std::ostream& out, unsigned indent, int options):
 	_out(out),
 	_indent(indent),
-	_array(0),
-	_objStart(true),
 	_options(options)
 {
 }
@@ -180,7 +176,15 @@ void PrintHandler::value(const std::string& value)
 void PrintHandler::value(double d)
 {
 	arrayValue();
-	_out << d;
+	Stringifier::stringify(d, _out);
+	_objStart = false;
+}
+
+
+void PrintHandler::value(float f)
+{
+	arrayValue();
+	Stringifier::stringify(f, _out);
 	_objStart = false;
 }
 

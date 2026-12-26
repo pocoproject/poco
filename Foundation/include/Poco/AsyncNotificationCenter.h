@@ -21,21 +21,19 @@
 #include "Poco/Foundation.h"
 #include "Poco/NotificationCenter.h"
 #include "Poco/Thread.h"
-#include "Poco/RunnableAdapter.h"
 #include "Poco/NotificationQueue.h"
 #include "Poco/AsyncObserver.h"
-
-#if !(POCO_HAVE_JTHREAD)
-	#pragma message ("NOTE: std::jthread is expected but is not available. Please check your compiler version and settings.")
-#endif
-
-#include <thread>
+#include "Poco/BasicEvent.h"
+#include <atomic>
+#include <chrono>
 #include <mutex>
 #include <condition_variable>
+#include <deque>
+#include <optional>
+#include <string>
 #include <vector>
 #include <list>
 #include <map>
-#include <optional>
 
 namespace Poco {
 
@@ -56,14 +54,26 @@ class Foundation_API AsyncNotificationCenter: public NotificationCenter
 	/// - BOTH: Combination of both modes, notifications are enqueued and worker
 	///         threads dispatch them to observers in parallel.
 	///
+	/// An exception from a handler that a thread of the center calls is passed
+	/// to Poco::ErrorHandler.
+	///
 	/// NOTIFY and BOTH mode:
 	///
-	/// These modes are only available if the standard library provides std::jthread.
+	/// With serial dispatch (the default), each registered observer gets its
+	/// notifications in the order of posting, from one worker at a time. With
+	/// parallel dispatch, several workers call an observer at the same time, in
+	/// no defined order: its handler must be thread-safe, and one slow observer
+	/// can hold every worker.
 	///
-	/// Notifications can be delivered to observers in a different order than they
-	/// were posted, as they are processed by multiple worker threads. Observer
-	/// handlers must also be thread-safe as multiple notifications can be dispatched
-	/// to the same observer in parallel.
+	/// With serial dispatch, a worker calls an observer for a limited number of
+	/// its pending notifications, then serves the next observer.
+	///
+	/// A handler that does not return holds its worker; when every worker is
+	/// held, the other observers wait. The number of pending notifications is
+	/// not limited.
+	///
+	/// A matcher must not call the center or wait for a lock that another
+	/// thread holds while it calls the center.
 	///
 	/// Note about using AsyncObserver
 	///
@@ -77,22 +87,50 @@ public:
 		/// NOTIFY: Notifications are dispatched to observers from worker threads
 		/// BOTH: Notifications are enqueued and dispatched to observers in worker threads.
 
-#if (POCO_HAVE_JTHREAD)
+	enum class DispatchMode
+		/// How the workers call an observer in NOTIFY and BOTH mode.
+	{
+		SERIAL,
+			/// One worker at a time, in the order of posting.
+		PARALLEL
+			/// Several workers at the same time, in no defined order.
+	};
+
+	struct HandlerEvent
+		/// A handler call that took longer than the slow handler threshold.
+	{
+		std::string observerName;
+		Notification::Ptr pNotification;
+		std::chrono::steady_clock::duration elapsed {};
+		bool failed {false};
+			/// True if the handler threw an exception.
+	};
+
+	struct ObserverStatus
+		/// The state of one observer in NOTIFY and BOTH mode.
+	{
+		std::string name;
+		std::size_t pending {0};
+			/// Notifications that wait for a worker.
+		std::size_t running {0};
+			/// Workers that call the observer.
+	};
+
+	BasicEvent<const HandlerEvent> slowHandler;
+		/// Fired after a handler took longer than the slow handler threshold, in the
+		/// thread that called it. For an AsyncObserver, only the hand-over to its
+		/// own thread is measured. A handler that does not return is not reported;
+		/// observerStatus() shows it as running, except in ENQUEUE mode.
 
 	explicit AsyncNotificationCenter(AsyncMode mode = AsyncMode::ENQUEUE);
 		/// Creates the AsyncNotificationCenter with default worker count and starts the notifying thread and workers.
 
-	AsyncNotificationCenter(AsyncMode mode, std::size_t workersCount);
+	AsyncNotificationCenter(AsyncMode mode, std::size_t workersCount, DispatchMode dispatch = DispatchMode::SERIAL);
 		/// Creates the AsyncNotificationCenter with explicit worker count and starts the notifying thread and workers.
-#else
-
-	AsyncNotificationCenter();
-		/// Creates the AsyncNotificationCenter and starts the notifying thread.
-
-#endif
+		/// Both values have no effect in ENQUEUE mode. workersCount must be greater than 0 in NOTIFY and BOTH mode.
 
 	~AsyncNotificationCenter() override;
-		/// Stops the notifying thread and destroys the AsyncNotificationCenter.
+		/// Calls stop(), removes the observers and destroys the AsyncNotificationCenter.
 
 	AsyncNotificationCenter& operator = (const AsyncNotificationCenter&) = delete;
 	AsyncNotificationCenter(const AsyncNotificationCenter&) = delete;
@@ -101,9 +139,26 @@ public:
 
 	void postNotification(Notification::Ptr pNotification) override;
 		/// Enqueues notification into the notification queue.
+		/// Does nothing after stop().
 
 	[[nodiscard]] int backlog() const override;
-		/// Returns the number of notifications in the notification queue.
+		/// Returns the number of notifications that wait for delivery, in the
+		/// notification queue, for a worker or in the own queue of an observer.
+		/// A notification counts once until it is passed to the observers, then once
+		/// for each observer it waits for. The value is approximate while notifications
+		/// are posted or passed on, and does not count a notification that a thread of
+		/// the center is delivering or passing on.
+
+	void setSlowHandlerThreshold(std::optional<std::chrono::steady_clock::duration> threshold);
+		/// Sets the time above which a handler call fires slowHandler. Without a value
+		/// (the default) calls are not measured. Must not be negative.
+
+	[[nodiscard]] std::optional<std::chrono::steady_clock::duration> getSlowHandlerThreshold() const;
+		/// Returns the slow handler threshold.
+
+	[[nodiscard]] std::vector<ObserverStatus> observerStatus() const;
+		/// Returns the status of every observer that has been passed a notification.
+		/// Empty in ENQUEUE mode and after stop().
 
 	[[nodiscard]] std::vector<NotificationResult> synchronousDispatch(Notification::Ptr pNotification);
 		/// Dispatches the notification synchronously to all observers that have a function
@@ -130,20 +185,17 @@ public:
 		removeObserver(AsyncObserver<C, N>(object, method, matcher));
 	}
 
-#if (POCO_HAVE_JTHREAD)
-
 	[[nodiscard]] static std::size_t defaultWorkersCount();
 		/// Returns the default number of worker threads based on hardware capabilities.
 		/// Scales from 2 (embedded) to 6 (server) based on available CPU cores.
 
-#endif
-
 	void stop();
-		/// Stops async dispatch: signals the dequeue/worker thread(s) to finish any
-		/// in-flight notification and joins them (it enqueues an urgent shutdown, so
-		/// queued-but-unstarted notifications are discarded). Idempotent - the
-		/// destructor also calls it. Lets a consumer quiesce async dispatch before
-		/// destroying objects the observers depend on (e.g. a DB session pool).
+		/// Stops async dispatch: waits for running handlers, joins the threads and
+		/// discards pending notifications. Idempotent - the destructor also calls it.
+		/// Lets a consumer quiesce async dispatch before destroying objects the
+		/// observers depend on (e.g. a DB session pool). Does not end the thread of an
+		/// AsyncObserver, which handles its own queue until the observer is removed.
+		/// Must not be called from a handler or by several threads at the same time.
 
 protected:
 
@@ -154,61 +206,111 @@ private:
 	void start();
 	void dequeue();
 
-	using Adapter = RunnableAdapter<AsyncNotificationCenter>;
+	void notifyObserver(const AbstractObserver& observer, Notification::Ptr& pNotification);
+		/// Calls the handler, reports its exception and fires slowHandler.
+
 
 	class ShutdownNotification: public Notification
 		/// Internal notification used to signal the dequeue loop to stop.
 	{
 	};
 
+	static constexpr std::chrono::steady_clock::duration NO_THRESHOLD {-1};
+
+	static constexpr std::size_t MAX_BATCH_SIZE {8};
+		/// Calls of an observer before its worker serves the next one.
+
+	static constexpr std::chrono::milliseconds MAX_BATCHED_CALL_TIME {1};
+		/// After a first call that takes longer, the worker serves the next observer.
+
 	const AsyncMode _mode { AsyncMode::ENQUEUE };
+
+	std::atomic<std::chrono::steady_clock::duration> _slowHandlerThreshold {NO_THRESHOLD};
 
 	// Async enqueue for notifications
 	Thread _enqueueThread;
 	NotificationQueue _nq;
-	Adapter _ra;
-	std::atomic<bool> _enqueueThreadStarted;
-	std::atomic<bool> _enqueueThreadDone;
+	std::atomic<bool> _queueStopped {false};
+		/// Set after the queue thread ended; tested before and after a post enqueues.
 
-#if (POCO_HAVE_JTHREAD)
 	// Async notification dispatching
 
 	using NotificationList = std::list<Notification::Ptr>;
-	using ObserversMap = std::map<AbstractObserverPtr, NotificationList>;
-	using NotificationTuple = std::tuple<AbstractObserverPtr, Notification::Ptr>;
 
-	std::optional<NotificationTuple> nextNotification();
+	struct Batch
+		/// The observer that a worker calls, and the notifications for its next calls.
+	{
+		AbstractObserverPtr pObserver;
+		NotificationList notifications;
+		std::atomic<std::size_t> remaining {0};
+			/// The size of notifications, for other threads.
+		std::atomic<bool> observerRemoved {false};
+			/// The observer gets no further notification.
+	};
 
-	void dispatchNotifications(std::stop_token& stopToken, std::size_t workerId);
+	struct ObserverQueue
+	{
+		NotificationList pending;
+		bool scheduled {false};
+			/// In _ready or, with serial dispatch, called by a worker.
+		std::size_t running {0};
+		Batch* pBatch {nullptr};
+			/// With serial dispatch, the batch of the worker that calls the observer:
+			/// set by takeBatch(), cleared by returnBatch().
+	};
+
+	using ObserversMap = std::map<AbstractObserverPtr, ObserverQueue>;
+
+	void reschedule(const AbstractObserverPtr& pObserver, ObserverQueue& queue);
+		/// Puts the observer at the end of _ready, or marks it as not scheduled if
+		/// nothing is pending. _listsMutex must be held.
+
+	[[nodiscard]] static std::size_t pendingCount(const ObserverQueue& queue);
+		/// Returns the number of notifications of the observer that wait for a
+		/// worker. _listsMutex must be held.
+
+	[[nodiscard]] Notification::Ptr takeBatch(Batch& batch, std::unique_lock<std::mutex>& lock);
+		/// Waits for an observer, puts it into the batch and returns its next notification.
+		/// With serial dispatch, the batch gets the other pending notifications as well.
+		/// Returns null when the center stops. _listsMutex must be held.
+
+	void callObserver(Batch& batch, Notification::Ptr pNotification) noexcept;
+		/// Calls the observer with the notification and those of the batch, up to
+		/// MAX_BATCH_SIZE, until the center stops or the observer is removed. A slow
+		/// first call ends the batch.
+		/// _listsMutex must not be held.
+
+	void returnBatch(Batch& batch, std::unique_lock<std::mutex>& lock);
+		/// Gives the observer back with the notifications left. If the observer was
+		/// removed, releases them instead, with _listsMutex unlocked meanwhile.
+		/// The batch is empty then, and nothing refers to it. _listsMutex must be held.
+
+	void dispatchNotifications();
 		/// Dispatching function executed by each worker thread.
 
-	const std::size_t _workersCount { defaultWorkersCount() };
+	const std::size_t _workersCount;
 		/// Number of worker threads to process notifications.
-		/// This can be configured to a different value if needed.
 
-	std::vector<std::jthread> _workers;
-		/// Workers pop notifications from the lists and call the observers' notification handlers.
-		/// The list of an observer is erased when the observer is removed (observerRemoved()).
-		/// Workers pick observers in a round robin fashion.
+	const DispatchMode _dispatch;
+
+	std::deque<Thread> _workers;
 
 	ObserversMap _lists;
-		/// Each observer has its own list of pending notifications.
-		/// Observers are identified by their pointers.
-		/// When adding to the queue, observersToNotify is used to get the observers
-		/// that are registered for such notification.
+		/// The entry of an observer is erased in observerRemoved().
 
-	ObserversMap::iterator _workerIterator;
-		/// Iterator to the current observer list being processed by the worker threads.
-		/// It is used to ensure that workers process observers in a round robin fashion.
+	std::deque<AbstractObserverPtr> _ready;
+		/// Observers that a worker can take, in the order they became ready.
 
-	std::mutex _listsMutex;
-		/// Mutex to protect access to the lists of notifications.
-		/// It is used to ensure that workers can safely access the lists.
-	std::atomic<bool> _listsEmpty { true };
-	std::condition_variable_any _listsEmptyCondition;
-		// Condition variable to notify workers when notifications are added or workers are stopped.
+	std::atomic<bool> _stopping {false};
 
-#endif
+	mutable std::mutex _listsMutex;
+		/// Protects _lists, _ready and writes of _stopping.
+
+	std::condition_variable _readyCondition;
+
+	std::atomic<std::size_t> _batchRemaining {0};
+		/// Taken from _nq and not yet dispatched. Apart from the members that a post
+		/// reads, because it is written for every notification.
 };
 } // namespace Poco
 

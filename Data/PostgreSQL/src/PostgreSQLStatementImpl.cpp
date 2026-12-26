@@ -22,8 +22,7 @@ namespace Poco::Data::PostgreSQL {
 PostgreSQLStatementImpl::PostgreSQLStatementImpl(SessionImpl& aSessionImpl):
 	Poco::Data::StatementImpl(aSessionImpl),
 	_statementExecutor(aSessionImpl.handle(), aSessionImpl.isBinaryExtraction()),
-	_pBinder(new Binder),
-	_hasNext(NEXT_DONTKNOW)
+	_pBinder(new Binder)
 {
 	if (aSessionImpl.isBinaryExtraction())
 		_pExtractor = new BinaryExtractor(_statementExecutor);
@@ -32,9 +31,7 @@ PostgreSQLStatementImpl::PostgreSQLStatementImpl(SessionImpl& aSessionImpl):
 }
 
 
-PostgreSQLStatementImpl::~PostgreSQLStatementImpl()
-{
-}
+PostgreSQLStatementImpl::~PostgreSQLStatementImpl() = default;
 
 
 std::size_t PostgreSQLStatementImpl::columnsReturned() const
@@ -45,7 +42,7 @@ std::size_t PostgreSQLStatementImpl::columnsReturned() const
 
 int PostgreSQLStatementImpl::affectedRowCount() const
 {
-	return (int)_statementExecutor.getAffectedRowCount();
+	return static_cast<int>(_statementExecutor.getAffectedRowCount());
 }
 
 
@@ -93,15 +90,12 @@ std::size_t PostgreSQLStatementImpl::next()
 		throw StatementException("No data received");
 	}
 
-	Poco::Data::AbstractExtractionVec::iterator it= extractions().begin();
-	Poco::Data::AbstractExtractionVec::iterator itEnd = extractions().end();
-
 	std::size_t position = 0;
 
-	for (; it != itEnd; ++it)
+	for (auto& pExtraction: extractions())
 	{
-		(*it)->extract(position);
-		position += (*it)->numOfColumnsHandled();
+		pExtraction->extract(position);
+		position += pExtraction->numOfColumnsHandled();
 	}
 
 	_hasNext = NEXT_DONTKNOW;

@@ -30,7 +30,7 @@ class Net_API StringPartSource: public PartSource
 	/// An implementation of PartSource for strings.
 {
 public:
-	StringPartSource(const std::string& str);
+	explicit StringPartSource(const std::string& str);
 		/// Creates the StringPartSource for the given string.
 		///
 		/// The MIME type is set to text/plain.
@@ -42,6 +42,9 @@ public:
 	StringPartSource(const std::string& str, const std::string& mediaType, const std::string& filename);
 		/// Creates the StringPartSource for the given
 		/// string, MIME type and filename.
+
+	StringPartSource(const StringPartSource&) = delete;
+	StringPartSource& operator = (const StringPartSource&) = delete;
 
 	~StringPartSource() override;
 		/// Destroys the StringPartSource.
@@ -58,9 +61,6 @@ public:
 private:
 	std::istringstream _istr;
 	std::string        _filename;
-
-	StringPartSource(const StringPartSource&);
-	StringPartSource& operator = (const StringPartSource&);
 };
 
 

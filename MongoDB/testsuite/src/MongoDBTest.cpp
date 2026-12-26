@@ -34,15 +34,51 @@ Poco::MongoDB::Connection::Ptr MongoDBTest::_mongo;
 Poco::Int64 MongoDBTest::_wireVersion {0};
 
 
+namespace
+{
+#if POCO_OS == POCO_OS_ANDROID
+	const std::string AUTHENTICATION_HOST("10.0.2.2");
+#else
+	const std::string AUTHENTICATION_HOST("127.0.0.1");
+#endif
+	const std::string AUTHENTICATION_DB("pocoAuthenticationTest");
+	const std::string USER_NAME("a,b=c@d");
+
+
+	void removeUserAndDatabase(Connection& connection)
+	{
+		Database db(AUTHENTICATION_DB);
+		OpMsgMessage response;
+
+		Poco::SharedPtr<OpMsgMessage> pRequest = db.createOpMsgMessage(USER_NAME);
+		pRequest->setCommandName("dropUser"s);
+		connection.sendRequest(*pRequest, response);
+
+		pRequest = db.createOpMsgMessage();
+		pRequest->setCommandName(OpMsgMessage::CMD_DROP_DATABASE);
+		connection.sendRequest(*pRequest, response);
+	}
+
+
+	[[nodiscard]] bool authenticateUser(const std::string& password, const std::string& method = std::string())
+		/// Authenticates on a connection of its own.
+	{
+		Connection connection(AUTHENTICATION_HOST, 27017);
+		Database db(AUTHENTICATION_DB);
+		return method.empty()
+			? db.authenticate(connection, USER_NAME, password)
+			: db.authenticate(connection, USER_NAME, password, method);
+	}
+}
+
+
 MongoDBTest::MongoDBTest(const std::string& name):
 	CppUnit::TestCase("MongoDB")
 {
 }
 
 
-MongoDBTest::~MongoDBTest()
-{
-}
+MongoDBTest::~MongoDBTest() = default;
 
 
 void MongoDBTest::setUp()
@@ -154,6 +190,46 @@ void MongoDBTest::testConnectURI()
 }
 
 
+void MongoDBTest::testAuthentication()
+{
+	const std::string password = "p%41:/?#[]@,=+ s"s;
+
+	// An earlier run that was interrupted leaves its user.
+	removeUserAndDatabase(*_mongo);
+	try
+	{
+		Database db(AUTHENTICATION_DB);
+		Poco::SharedPtr<OpMsgMessage> pRequest = db.createOpMsgMessage(USER_NAME);
+		pRequest->setCommandName("createUser"s);
+		pRequest->body().add("pwd"s, password);
+		pRequest->body().addNewArray("roles"s);
+		OpMsgMessage response;
+		_mongo->sendRequest(*pRequest, response);
+		assertTrue (response.responseOk());
+
+		assertTrue (authenticateUser(password, Database::AUTH_SCRAM_SHA1));
+		assertTrue (authenticateUser(password, Database::AUTH_SCRAM_SHA256));
+		assertTrue (authenticateUser(password));
+		assertFalse (authenticateUser("wrong"s, Database::AUTH_SCRAM_SHA1));
+		assertFalse (authenticateUser("wrong"s, Database::AUTH_SCRAM_SHA256));
+		assertFalse (authenticateUser("wrong"s));
+
+		const std::string userInfo = "a%2Cb%3Dc%40d:p%2541%3A%2F%3F%23%5B%5D%40%2C%3D%2B%20s@"s;
+		Connection::SocketFactory socketFactory;
+		Connection connection("mongodb://"s + userInfo + AUTHENTICATION_HOST + "/"s + AUTHENTICATION_DB, socketFactory);
+		assertTrue (connection.isConnected());
+		connection.connect("mongodb://"s + userInfo + AUTHENTICATION_HOST + "/?authSource="s + AUTHENTICATION_DB, socketFactory);
+		assertTrue (connection.isConnected());
+	}
+	catch (...)
+	{
+		removeUserAndDatabase(*_mongo);
+		throw;
+	}
+	removeUserAndDatabase(*_mongo);
+}
+
+
 void MongoDBTest::testDBCount()
 {
 	// First insert some documents
@@ -211,6 +287,7 @@ CppUnit::Test* MongoDBTest::suite()
 
 	CppUnit_addTest(pSuite, MongoDBTest, testObjectID);
 	CppUnit_addTest(pSuite, MongoDBTest, testConnectURI);
+	CppUnit_addTest(pSuite, MongoDBTest, testAuthentication);
 	CppUnit_addTest(pSuite, MongoDBTest, testHello);
 	CppUnit_addTest(pSuite, MongoDBTest, testBuildInfo);
 
@@ -239,6 +316,18 @@ CppUnit::Test* MongoDBTest::suite()
 		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdAggregateOutputAbove16MB);
 		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdCursorLargeBatch);
 		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdInsertExceedsMaxMessageSize);
+
+		// Raw BSON requests and replies read through views
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawInsert);
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawFindCursor);
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawAggregateOut);
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawUnacknowledgedInsert);
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawUnacknowledgedCreateIndexes);
+
+		// Commands of a cursor after the first one
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdCursorStableAPI);
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdCursorSession);
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdCursorListCollections);
 
 		CppUnit_addTest(pSuite, MongoDBTest, testDBCount);
 

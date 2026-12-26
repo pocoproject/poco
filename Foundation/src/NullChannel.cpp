@@ -18,14 +18,10 @@
 namespace Poco {
 
 
-NullChannel::NullChannel()
-{
-}
+NullChannel::NullChannel() = default;
 
 
-NullChannel::~NullChannel()
-{
-}
+NullChannel::~NullChannel() = default;
 
 
 void NullChannel::log(const Message&)

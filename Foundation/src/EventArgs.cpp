@@ -20,14 +20,10 @@
 namespace Poco {
 
 
-EventArgs::EventArgs()
-{
-}
+EventArgs::EventArgs() = default;
 
 
-EventArgs::~EventArgs()
-{
-}
+EventArgs::~EventArgs() = default;
 
 
 } // namespace Poco

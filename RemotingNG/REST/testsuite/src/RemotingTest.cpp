@@ -58,7 +58,7 @@ namespace
 	class RESTAuthRequestHandlerFactory: public Poco::Net::HTTPRequestHandlerFactory
 	{
 	public:
-		RESTAuthRequestHandlerFactory(Poco::RemotingNG::REST::Listener& listener):
+		explicit RESTAuthRequestHandlerFactory(Poco::RemotingNG::REST::Listener& listener):
 			_listener(listener)
 		{
 		}

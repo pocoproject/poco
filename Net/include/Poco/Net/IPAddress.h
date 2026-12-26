@@ -69,9 +69,7 @@ public:
 	// enum declaration.
 	using Family = AddressFamily::Family;
 	static constexpr Family IPv4 = AddressFamily::IPv4;
-#if defined(POCO_HAVE_IPv6)
 	static constexpr Family IPv6 = AddressFamily::IPv6;
-#endif
 
 	IPAddress();
 		/// Creates a wildcard (zero) IPv4 IPAddress.
@@ -113,11 +111,11 @@ public:
 			/// Creates an IPAddress mask with the given length of prefix.
 
 #if defined(_WIN32)
-	IPAddress(const SOCKET_ADDRESS& socket_address);
+	explicit IPAddress(const SOCKET_ADDRESS& socket_address);
 			/// Creates an IPAddress from Windows SOCKET_ADDRESS structure.
 #endif
 
-	IPAddress(const struct sockaddr& sockaddr);
+	explicit IPAddress(const struct sockaddr& sockaddr);
 		/// Same for struct sock_addr on POSIX.
 
 	[[nodiscard]] bool isV4() const;
@@ -356,16 +354,8 @@ public:
 	[[nodiscard]] static IPAddress broadcast();
 		/// Returns a broadcast IPv4 address (255.255.255.255).
 
-	enum
-	{
-		MAX_ADDRESS_LENGTH =
-#if defined(POCO_HAVE_IPv6)
-			sizeof(struct in6_addr)
-#else
-			sizeof(struct in_addr)
-#endif
-			/// Maximum length in bytes of a socket address.
-	};
+	static constexpr int MAX_ADDRESS_LENGTH = sizeof(struct in6_addr);
+		/// Maximum length in bytes of a socket address.
 
 private:
 	union Storage
@@ -375,9 +365,7 @@ private:
 	};
 
 	void setIPv4(const void* addr) noexcept;
-#if defined(POCO_HAVE_IPv6)
 	void setIPv6(const void* addr, Poco::UInt32 scope) noexcept;
-#endif
 
 	Storage _addr{};
 	Poco::UInt32 _scope = 0;
@@ -427,7 +415,7 @@ inline const void* IPAddress::addr() const
 
 inline int IPAddress::af() const
 {
-	return _family;
+	return static_cast<int>(_family);
 }
 
 

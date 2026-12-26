@@ -26,6 +26,7 @@
 #include "Poco/UUID.h"
 #include <algorithm>
 #include <ctime>
+#include <string>
 #include <type_traits>
 
 
@@ -38,6 +39,30 @@ using Poco::BSON::MinKey;
 using Poco::BSON::ObjectId;
 using Poco::BSON::RegularExpression;
 using namespace std::string_literals;
+
+
+namespace {
+
+
+template <typename E>
+[[nodiscard]] std::string rejection(const std::string& text)
+	// The message of the E that Decimal128::fromString() throws for text, or an
+	// empty string if it accepts text.
+{
+	try
+	{
+		[[maybe_unused]] const Decimal128 value = Decimal128::fromString(text);
+	}
+	catch (const E& exc)
+	{
+		// POCO_ENABLE_TRACE appends a stack trace on a new line.
+		return exc.message().substr(0, exc.message().find('\n'));
+	}
+	return {};
+}
+
+
+} // namespace
 
 
 ValueTest::ValueTest(const std::string& name): CppUnit::TestCase(name)
@@ -122,6 +147,16 @@ void ValueTest::testObjectIdTimestamp()
 }
 
 
+void ValueTest::testObjectIdEquality()
+{
+	const ObjectId id("507f1f77bcf86cd799439011");
+	assertTrue(id == ObjectId("507F1F77BCF86CD799439011"));
+	assertTrue(id == ObjectId(id.bytes()));
+	assertTrue(id != ObjectId("507f1f77bcf86cd799439012"));
+	assertTrue(id != ObjectId("407f1f77bcf86cd799439011"));
+}
+
+
 void ValueTest::testBinaryFromString()
 {
 	const Binary empty;
@@ -169,6 +204,18 @@ void ValueTest::testBinaryNotUUID()
 	catch (Poco::BadCastException&)
 	{
 	}
+}
+
+
+void ValueTest::testBinaryToStringHasNoLineBreaks()
+{
+	// 54 bytes give 72 characters, the default line length of Poco::Base64Encoder.
+	const Binary line(std::string(54, 'a'));
+	assertEqual("\"YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFh\""s, line.toString());
+
+	const std::string text = Binary(std::string(200, 'a')).toString();
+	assertEqual(std::size_t{270}, text.size());
+	assertTrue(text.find_first_of("\r\n") == std::string::npos);
 }
 
 
@@ -222,6 +269,51 @@ void ValueTest::testDecimal128InvalidString()
 	catch (Poco::RangeException&)
 	{
 	}
+}
+
+
+void ValueTest::testDecimal128ErrorMessages()
+{
+	assertEqual("Decimal128::fromString: empty string"s, rejection<Poco::SyntaxException>(""));
+	assertEqual("Decimal128::fromString: missing digits in '-'"s, rejection<Poco::SyntaxException>("-"));
+	assertEqual("Decimal128::fromString: trailing junk after NaN in 'NaNx'"s, rejection<Poco::SyntaxException>("NaNx"));
+	assertEqual("Decimal128::fromString: trailing junk after Infinity in 'Infx'"s, rejection<Poco::SyntaxException>("Infx"));
+	assertEqual("Decimal128::fromString: multiple decimal points in '1.2.3'"s, rejection<Poco::SyntaxException>("1.2.3"));
+	assertEqual("Decimal128::fromString: invalid character in '1x'"s, rejection<Poco::SyntaxException>("1x"));
+	assertEqual("Decimal128::fromString: no digits in '.'"s, rejection<Poco::SyntaxException>("."));
+	assertEqual("Decimal128::fromString: missing exponent digits in '1E'"s, rejection<Poco::SyntaxException>("1E"));
+	assertEqual("Decimal128::fromString: invalid exponent in '1E+x'"s, rejection<Poco::SyntaxException>("1E+x"));
+	assertEqual("Decimal128::fromString: more than 34 significant digits in '12345678901234567890123456789012345'"s,
+		rejection<Poco::RangeException>("12345678901234567890123456789012345"));
+	assertEqual("Decimal128::fromString: exponent out of range in '1E-6177'"s, rejection<Poco::RangeException>("1E-6177"));
+	assertEqual("Decimal128::fromString: exponent out of range in '1E+6145'"s, rejection<Poco::RangeException>("1E+6145"));
+}
+
+
+void ValueTest::testDecimal128ExponentRange()
+{
+	assertEqual("1.0E+6112"s, Decimal128::fromString("1E+6112").toString());
+	assertEqual("1E-6176"s, Decimal128::fromString("1E-6176").toString());
+	assertEqual("0E+6111"s, Decimal128::fromString("0E+8000").toString());
+}
+
+
+void ValueTest::testDecimal128RoundTrip()
+{
+	const Decimal128 values[] = {
+		Decimal128::fromString("1.5"),
+		Decimal128::fromString("-0"),
+		Decimal128::fromString("0.000001"),
+		Decimal128::fromString("1.23E-10"),
+		Decimal128::fromString("-0E-6176"),
+		Decimal128::fromString("-1E+6111"),
+		Decimal128::fromString("9999999999999999999999999999999999E+6111"),
+		Decimal128::fromString("0E+6111"),
+		Decimal128::positiveInfinity(),
+		Decimal128::negativeInfinity(),
+	};
+	for (const Decimal128& value: values)
+		assertTrue(Decimal128::fromString(value.toString()) == value);
 }
 
 
@@ -281,12 +373,17 @@ CppUnit::Test* ValueTest::suite()
 	CppUnit_addTest(pSuite, ValueTest, testObjectIdInvalidString);
 	CppUnit_addTest(pSuite, ValueTest, testObjectIdFromBytes);
 	CppUnit_addTest(pSuite, ValueTest, testObjectIdTimestamp);
+	CppUnit_addTest(pSuite, ValueTest, testObjectIdEquality);
 	CppUnit_addTest(pSuite, ValueTest, testBinaryFromString);
 	CppUnit_addTest(pSuite, ValueTest, testBinaryFromUUID);
 	CppUnit_addTest(pSuite, ValueTest, testBinaryNotUUID);
+	CppUnit_addTest(pSuite, ValueTest, testBinaryToStringHasNoLineBreaks);
 	CppUnit_addTest(pSuite, ValueTest, testDecimal128FromString);
 	CppUnit_addTest(pSuite, ValueTest, testDecimal128SpecialValues);
 	CppUnit_addTest(pSuite, ValueTest, testDecimal128InvalidString);
+	CppUnit_addTest(pSuite, ValueTest, testDecimal128ErrorMessages);
+	CppUnit_addTest(pSuite, ValueTest, testDecimal128ExponentRange);
+	CppUnit_addTest(pSuite, ValueTest, testDecimal128RoundTrip);
 	CppUnit_addTest(pSuite, ValueTest, testRegularExpression);
 	CppUnit_addTest(pSuite, ValueTest, testJavaScriptCode);
 	CppUnit_addTest(pSuite, ValueTest, testSentinelsAndTimestamp);

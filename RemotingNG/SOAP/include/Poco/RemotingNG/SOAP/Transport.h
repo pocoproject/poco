@@ -60,7 +60,7 @@ public:
 	static const std::string CONTENT_TYPE_SOAP11;
 	static const std::string CONTENT_TYPE_SOAP12;
 
-	enum AuthMode
+	enum class AuthMode
 		/// Authentication mode.
 	{
 		AUTH_NONE        = 0, /// No authentication.
@@ -71,13 +71,15 @@ public:
 		AUTH_WSSE_DIGEST = 5  /// WS-Security Username Token Profile with password digest
 	};
 
+	using enum AuthMode;
+
 	using RequestHeaderInterceptor = Serializer::HeaderInterceptor;
 	using ResponseHeaderInterceptor = Deserializer::HeaderInterceptor;
 
 	Transport();
 		/// Creates a Transport for SOAP 1.1.
 
-	Transport(Serializer::SOAPVersion soapVersion);
+	explicit Transport(Serializer::SOAPVersion soapVersion);
 		/// Creates a Transport for the given SOAP version.
 
 	~Transport() override;
@@ -271,11 +273,11 @@ private:
 	Deserializer _deserializer;
 	std::string _endPoint;
 	Poco::URI _endPointURI;
-	bool _keepAlive;
-	bool _chunkedTransferEncoding;
-	bool _compression;
-	bool _mtom;
-	AuthMode _authMode;
+	bool _keepAlive = false;
+	bool _chunkedTransferEncoding = true;
+	bool _compression = false;
+	bool _mtom = false;
+	AuthMode _authMode = AUTH_NONE;
 	std::string _userAgent;
 	std::map<std::string, std::string> _customHeaders;
 	Poco::SharedPtr<std::stringstream> _pStream;

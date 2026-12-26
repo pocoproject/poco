@@ -24,9 +24,7 @@ SharedMemoryTest::SharedMemoryTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-SharedMemoryTest::~SharedMemoryTest()
-{
-}
+SharedMemoryTest::~SharedMemoryTest() = default;
 
 
 void SharedMemoryTest::testCreate()

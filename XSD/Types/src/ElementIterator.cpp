@@ -57,7 +57,7 @@ const std::set<std::string>& ElementIterator::validNexts() const
 
 bool ElementIterator::validNext(const std::string& name) const
 {
-	return (validNexts().find(name) != _next.end());
+	return validNexts().contains(name);
 }
 
 

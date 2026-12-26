@@ -35,7 +35,7 @@ class PostgreSQL_API PostgreSQLStatementImpl: public Poco::Data::StatementImpl
 	/// Implements statement functionality needed for PostgreSQL
 {
 public:
-	PostgreSQLStatementImpl(SessionImpl& aSessionImpl);
+	explicit PostgreSQLStatementImpl(SessionImpl& aSessionImpl);
 		/// Creates the PostgreSQLStatementImpl.
 
 	~PostgreSQLStatementImpl() override;
@@ -80,17 +80,19 @@ protected:
 		/// Returns the concrete binder used by the statement.
 
 private:
-	enum NextState
+	enum class NextState
 	{
 		NEXT_DONTKNOW,
 		NEXT_TRUE,
 		NEXT_FALSE
 	};
 
+	using enum NextState;
+
 	StatementExecutor _statementExecutor;
 	Binder::Ptr       _pBinder;
 	AbstractExtractor::Ptr _pExtractor;
-	NextState         _hasNext;
+	NextState         _hasNext = NEXT_DONTKNOW;
 };
 
 

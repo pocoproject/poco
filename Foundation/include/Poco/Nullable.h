@@ -60,26 +60,26 @@ public:
 
 	Nullable(const NullType&)
 		/// Creates an empty Nullable.
+		/// The conversion is implicit.
 	{
 	}
 
 	Nullable(const C& value):
 		/// Creates a Nullable with the given value.
+		/// The conversion is implicit.
 		_optional(value)
 	{
 	}
 
 	Nullable(C&& value):
 		/// Creates a Nullable by moving the given value.
+		/// The conversion is implicit.
 		_optional(std::forward<C>(value))
 	{
 	}
 
-	Nullable(const Nullable& other):
+	Nullable(const Nullable& other) = default;
 		/// Creates a Nullable by copying another one.
-		_optional(other._optional)
-	{
-	}
 
 	Nullable(Nullable&& other) noexcept:
 		/// Creates a Nullable by moving another one.
@@ -254,12 +254,6 @@ public:
 		return value();
 	}
 
-	[[nodiscard]] operator const NullType& () const
-		/// Get reference to the value
-	{
-		return _null;
-	}
-
 	[[nodiscard]] bool isNull() const
 		/// Returns true if the Nullable is empty.
 	{
@@ -274,7 +268,6 @@ public:
 
 private:
 	std::optional<C> _optional;
-	static constexpr NullType _null {std::nullopt};
 };
 
 

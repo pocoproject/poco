@@ -22,7 +22,7 @@
 class TestChannel: public Poco::Channel
 {
 public:
-	typedef std::list<Poco::Message> MsgList;
+	using MsgList = std::list<Poco::Message>;
 
 	TestChannel();
 	~TestChannel() override;

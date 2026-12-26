@@ -132,7 +132,7 @@ inline bool FPEnvironmentImpl::isNaNImpl(long double value)
 
 inline float FPEnvironmentImpl::copySignImpl(float target, float source)
 {
-	return float(_copysign(target, source));
+	return static_cast<float>(_copysign(target, source));
 }
 
 

@@ -21,7 +21,7 @@ class ProxyFactoryGenerator: public AbstractGenerator
 	/// ProxyFactoryGenerator generates a proxy for a given class definition. C++ specific. 
 {
 public:
-	ProxyFactoryGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
+	explicit ProxyFactoryGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
 		/// Creates the ProxyFactoryGenerator.
 
 	~ProxyFactoryGenerator() override;

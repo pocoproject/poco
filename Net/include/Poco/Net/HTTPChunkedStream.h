@@ -20,6 +20,7 @@
 
 #include "Poco/Net/Net.h"
 #include "Poco/Net/HTTPBasicStreamBuf.h"
+#include <exception>
 #include <istream>
 #include <ostream>
 
@@ -87,12 +88,12 @@ private:
 
 	HTTPSession&    _session;
 	openmode        _mode;
-	std::streamsize _chunk;
-	ReadState       _readState;
+	std::streamsize _chunk = 0;
+	ReadState       _readState = ReadState::SIZE;
 	std::string     _chunkBuffer;
 	MessageHeader*  _pTrailer;
-	bool            _closed;
-	bool            _writeFailed;
+	bool            _closed = false;
+	bool            _writeFailed = false;
 };
 
 
@@ -102,10 +103,16 @@ class Net_API HTTPChunkedIOS: public virtual std::ios
 public:
 	HTTPChunkedIOS(HTTPSession& session, HTTPChunkedStreamBuf::openmode mode, MessageHeader* pTrailer = nullptr);
 	~HTTPChunkedIOS() override;
+		/// Closes the stream buffer, unless an exception thrown since the
+		/// construction destroys the stream: the body then stays incomplete.
+
 	[[nodiscard]] HTTPChunkedStreamBuf* rdbuf();
 
 protected:
 	HTTPChunkedStreamBuf _buf;
+
+private:
+	const int _uncaughtExceptions {std::uncaught_exceptions()};
 };
 
 
@@ -113,7 +120,7 @@ class Net_API HTTPChunkedInputStream: public HTTPChunkedIOS, public std::istream
 	/// This class is for internal use by HTTPSession only.
 {
 public:
-	HTTPChunkedInputStream(HTTPSession& session, MessageHeader* pTrailer = nullptr);
+	explicit HTTPChunkedInputStream(HTTPSession& session, MessageHeader* pTrailer = nullptr);
 	~HTTPChunkedInputStream() override;
 };
 
@@ -122,7 +129,7 @@ class Net_API HTTPChunkedOutputStream: public HTTPChunkedIOS, public std::ostrea
 	/// This class is for internal use by HTTPSession only.
 {
 public:
-	HTTPChunkedOutputStream(HTTPSession& session, MessageHeader* pTrailer = nullptr);
+	explicit HTTPChunkedOutputStream(HTTPSession& session, MessageHeader* pTrailer = nullptr);
 	~HTTPChunkedOutputStream() override;
 };
 

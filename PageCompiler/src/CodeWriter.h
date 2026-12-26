@@ -28,6 +28,9 @@ public:
 	CodeWriter(const Page& page, const std::string& clazz);
 		/// Creates the CodeWriter, using the given Page.
 
+	CodeWriter(const CodeWriter&) = delete;
+	CodeWriter& operator = (const CodeWriter&) = delete;
+
 	virtual ~CodeWriter();
 		/// Destroys the PageReader.
 
@@ -37,10 +40,10 @@ public:
 	virtual void writeImpl(std::ostream& ostr, const std::string& headerFileName);
 		/// Writes the implementation file contents to the given stream.
 
-	const Page& page() const;
+	[[nodiscard]] const Page& page() const;
 		/// Returns a const reference to the Page.
 
-	const std::string& clazz() const;
+	[[nodiscard]] const std::string& clazz() const;
 		/// Returns the name of the handler class.
 
 protected:
@@ -68,10 +71,6 @@ protected:
 	std::string cleanupHandler(std::string handler);
 
 private:
-	CodeWriter();
-	CodeWriter(const CodeWriter&);
-	CodeWriter& operator = (const CodeWriter&);
-
 	const Page& _page;
 	std::string _class;
 };

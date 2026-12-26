@@ -14,12 +14,13 @@
 
 #include "Headers.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
-#include "Poco/JSON/Array.h"
+#include "Poco/AI/MCP/Message.h"
+#include "Poco/Ascii.h"
 #include "Poco/Base64Decoder.h"
 #include "Poco/Base64Encoder.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/StreamCopier.h"
-#include "Poco/String.h"
+#include "Poco/TextIterator.h"
 #include "Poco/UTF8Encoding.h"
 #include "Poco/Exception.h"
 #include <cmath>
@@ -35,14 +36,16 @@ namespace
 	const std::string SENTINEL_SUFFIX("?=");
 	constexpr Poco::Int64 MAX_SAFE_INTEGER = 9007199254740991;
 		/// The largest integer a header may carry: the safe range of JavaScript.
+	constexpr std::size_t BASE64_GROUP = 4;
+		/// The characters of a group, which stands for three bytes.
 
 
-	bool isCanonicalBase64(const std::string& payload)
+	[[nodiscard]] bool isCanonicalBase64(const std::string& payload)
 		/// Returns true if payload is base64 in its one canonical spelling:
 		/// whole groups of four characters of the alphabet, the last of which
 		/// may end with one or two '=' of padding.
 	{
-		if (payload.size() % 4 != 0) return false;
+		if (payload.size() % BASE64_GROUP != 0) return false;
 		std::size_t padding = 0;
 		if (!payload.empty() && payload.back() == '=') ++padding;
 		if (padding == 1 && payload[payload.size() - 2] == '=') ++padding;
@@ -56,19 +59,14 @@ namespace
 	}
 
 
-	bool isUTF8(const std::string& text)
+	[[nodiscard]] bool isUTF8(const std::string& text)
 		/// Returns true if text is well-formed UTF-8.
 	{
-		const unsigned char* pByte = reinterpret_cast<const unsigned char*>(text.data());
-		const unsigned char* pEnd = pByte + text.size();
-		while (pByte < pEnd)
+		const Poco::UTF8Encoding encoding;
+		const Poco::TextIterator end(text);
+		for (Poco::TextIterator it(text, encoding); it != end; ++it)
 		{
-			int length = 1;
-			if (*pByte >= 0xF0) length = 4;
-			else if (*pByte >= 0xE0) length = 3;
-			else if (*pByte >= 0xC0) length = 2;
-			if (pEnd - pByte < length || !Poco::UTF8Encoding::isLegal(pByte, length)) return false;
-			pByte += length;
+			if (*it < 0) return false;
 		}
 		return true;
 	}
@@ -79,8 +77,7 @@ bool isPlain(const std::string& value)
 {
 	for (const char c: value)
 	{
-		const unsigned char u = static_cast<unsigned char>(c);
-		if (u < 0x20 || u > 0x7E) return false;
+		if (!Poco::Ascii::isPrintable(c)) return false;
 	}
 	if (!value.empty() && (value.front() == ' ' || value.back() == ' ')) return false;
 	// "=?" starts the base64 form, and an RFC 2047 encoded word, which a
@@ -93,8 +90,7 @@ bool isHeaderText(const std::string& value)
 {
 	for (const char c: value)
 	{
-		const unsigned char u = static_cast<unsigned char>(c);
-		if ((u < 0x20 && u != '\t') || u > 0x7E) return false;
+		if (!Poco::Ascii::isPrintable(c) && c != '\t') return false;
 	}
 	return true;
 }
@@ -106,7 +102,7 @@ std::string headerValue(const std::string& value)
 	std::ostringstream encoded;
 	Poco::Base64Encoder encoder(encoded);
 	encoder.rdbuf()->setLineLength(0);
-	encoder << value;
+	encoder << MCP::Impl::wellFormed(value);
 	encoder.close();
 	return SENTINEL_PREFIX + encoded.str() + SENTINEL_SUFFIX;
 }
@@ -115,8 +111,8 @@ std::string headerValue(const std::string& value)
 bool decodeHeaderValue(const std::string& received, std::string& value)
 {
 	if (received.size() < SENTINEL_PREFIX.size() + SENTINEL_SUFFIX.size()
-		|| received.compare(0, SENTINEL_PREFIX.size(), SENTINEL_PREFIX) != 0
-		|| received.compare(received.size() - SENTINEL_SUFFIX.size(), SENTINEL_SUFFIX.size(), SENTINEL_SUFFIX) != 0)
+		|| !received.starts_with(SENTINEL_PREFIX)
+		|| !received.ends_with(SENTINEL_SUFFIX))
 	{
 		if (!isHeaderText(received)) return false;
 		value = received;
@@ -187,26 +183,21 @@ Poco::Dynamic::Var valueAt(const Poco::JSON::Object::Ptr& pArguments, const std:
 	Poco::JSON::Object::Ptr pObject = pArguments;
 	for (std::size_t i = 0; i + 1 < path.size(); ++i)
 	{
-		if (pObject.isNull() || !pObject->isObject(path[i])) return Poco::Dynamic::Var();
-		pObject = pObject->getObject(path[i]);
+		pObject = Poco::AI::MCP::Impl::objectMember(pObject, path[i]);
 	}
-	if (pObject.isNull() || path.empty()) return Poco::Dynamic::Var();
+	if (pObject == nullptr || path.empty()) return Poco::Dynamic::Var();
 	return pObject->get(path.back());
 }
 
 
 std::string loggable(const std::string& text)
 {
-	static constexpr char HEX[] = "0123456789abcdef";
 	std::string result;
 	for (const char c: text)
 	{
-		const unsigned char u = static_cast<unsigned char>(c);
-		if (u < 0x20 || u == 0x7F)
+		if (Poco::Ascii::hasProperties(c, Poco::Ascii::ACP_CONTROL))
 		{
-			result += "\\x";
-			result += HEX[u >> 4];
-			result += HEX[u & 0x0F];
+			result += "\\x" + Poco::NumberFormatter::formatHex(static_cast<int>(c), 2, Poco::NumberFormatter::Options::HEX_LOWERCASE);
 		}
 		else result += c;
 		if (result.size() > MAX_LOGGED_TEXT) break;

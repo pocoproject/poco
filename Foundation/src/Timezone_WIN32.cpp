@@ -35,7 +35,7 @@ public:
 
 	int utcOffset()
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 
 		if (tzChanged())
 			reloadNoLock();
@@ -44,7 +44,7 @@ public:
 
 	void reload()
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		reloadNoLock();
 	}
 
@@ -52,26 +52,26 @@ private:
 	void reloadNoLock()
 	{
 		TIME_ZONE_INFORMATION info;
-		GetTimeZoneInformation(&info);
-		_tzOffset = -info.Bias*60;
+		if (GetTimeZoneInformation(&info) != TIME_ZONE_ID_INVALID)
+			_tzOffset = -info.Bias*60;
 		cacheTZ();
 	}
 
 	void cacheTZ()
 	{
 		const char* tz = std::getenv("TZ");
-		_cachedTZ = tz ? tz : "";
+		_cachedTZ = tz != nullptr ? tz : "";
 	}
 
-	bool tzChanged() const
+	[[nodiscard]] bool tzChanged() const
 	{
 		const char* tz = std::getenv("TZ");
-		std::string currentTZ = tz ? tz : "";
+		std::string currentTZ = tz != nullptr ? tz : "";
 		return currentTZ != _cachedTZ;
 	}
 
 	std::mutex _mutex;
-	int _tzOffset;
+	int _tzOffset = 0;
 	std::string _cachedTZ;
 };
 
@@ -97,7 +97,7 @@ int Timezone::dst(const Poco::Timestamp& timestamp)
 {
 	if (isDst(timestamp))
 	{
-		TIME_ZONE_INFORMATION tzInfo;
+		TIME_ZONE_INFORMATION tzInfo = {};
 		GetTimeZoneInformation(&tzInfo);
 		return -tzInfo.DaylightBias*60;
 	}
@@ -118,7 +118,7 @@ bool Timezone::isDst(const Timestamp& timestamp)
 std::string Timezone::name()
 {
 	std::string result;
-	TIME_ZONE_INFORMATION tzInfo;
+	TIME_ZONE_INFORMATION tzInfo = {};
 	DWORD dstFlag = GetTimeZoneInformation(&tzInfo);
 	WCHAR* ptr = dstFlag == TIME_ZONE_ID_DAYLIGHT ? tzInfo.DaylightName : tzInfo.StandardName;
 	UnicodeConverter::toUTF8(ptr, result);
@@ -129,8 +129,8 @@ std::string Timezone::name()
 std::string Timezone::standardName()
 {
 	std::string result;
-	TIME_ZONE_INFORMATION tzInfo;
-	(void) GetTimeZoneInformation(&tzInfo);
+	TIME_ZONE_INFORMATION tzInfo = {};
+	static_cast<void>(GetTimeZoneInformation(&tzInfo));
 	WCHAR* ptr = tzInfo.StandardName;
 	UnicodeConverter::toUTF8(ptr, result);
 	return result;
@@ -140,8 +140,8 @@ std::string Timezone::standardName()
 std::string Timezone::dstName()
 {
 	std::string result;
-	TIME_ZONE_INFORMATION tzInfo;
-	(void) GetTimeZoneInformation(&tzInfo);
+	TIME_ZONE_INFORMATION tzInfo = {};
+	static_cast<void>(GetTimeZoneInformation(&tzInfo));
 	WCHAR* ptr = tzInfo.DaylightName;
 	UnicodeConverter::toUTF8(ptr, result);
 	return result;

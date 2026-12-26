@@ -27,9 +27,7 @@ PartialStreamTest::PartialStreamTest(const std::string& name): CppUnit::TestCase
 }
 
 
-PartialStreamTest::~PartialStreamTest()
-{
-}
+PartialStreamTest::~PartialStreamTest() = default;
 
 
 void PartialStreamTest::testReading()

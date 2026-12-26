@@ -31,7 +31,7 @@ class RemotingNGREST_API HeaderSerializer: public ScalarSerializer
 	/// Transport.
 {
 public:
-	HeaderSerializer(Poco::Net::HTTPMessage& message);
+	explicit HeaderSerializer(Poco::Net::HTTPMessage& message);
 		/// Creates the HeaderSerializer. 
 
 	~HeaderSerializer() override;

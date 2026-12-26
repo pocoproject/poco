@@ -33,7 +33,7 @@ class Net_API MediaType
 	/// The implementation conforms with RFC 2045 and RFC 2046.
 {
 public:
-	MediaType(const std::string& mediaType);
+	explicit MediaType(const std::string& mediaType);
 		/// Creates the MediaType from the given string, which
 		/// must have the format <type>/<subtype>{;<parameter>=<value>}.
 
@@ -133,8 +133,6 @@ protected:
 	void parse(const std::string& mediaType);
 
 private:
-	MediaType();
-
 	std::string         _type;
 	std::string         _subType;
 	NameValueCollection _parameters;

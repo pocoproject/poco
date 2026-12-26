@@ -24,7 +24,7 @@
 namespace Poco {
 
 
-DirectoryIteratorImpl::DirectoryIteratorImpl(const std::string& path): _pDir(nullptr), _rc(1)
+DirectoryIteratorImpl::DirectoryIteratorImpl(const std::string& path)
 {
 	Path p(path);
 	p.makeFile();
@@ -34,15 +34,15 @@ DirectoryIteratorImpl::DirectoryIteratorImpl(const std::string& path): _pDir(nul
 #else
 	_pDir = opendir(p.toString().c_str());
 #endif
-	if (!_pDir) File::handleLastError(path);
+	if (_pDir == nullptr) File::handleLastError(path);
 
-	(void) next();
+	static_cast<void>(next());
 }
 
 
 DirectoryIteratorImpl::~DirectoryIteratorImpl()
 {
-	if (_pDir) closedir(_pDir);
+	if (_pDir != nullptr) closedir(_pDir);
 }
 
 
@@ -51,7 +51,7 @@ const std::string& DirectoryIteratorImpl::next()
 	do
 	{
 		struct dirent* pEntry = readdir(_pDir);
-		if (pEntry)
+		if (pEntry != nullptr)
 			_current = pEntry->d_name;
 		else
 			_current.clear();

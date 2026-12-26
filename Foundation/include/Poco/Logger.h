@@ -24,6 +24,7 @@
 #include "Poco/Format.h"
 #include "Poco/AutoPtr.h"
 #include "Poco/Mutex.h"
+#include "Poco/RefCountedObject.h"
 #include <atomic>
 #include <map>
 #include <vector>
@@ -73,7 +74,19 @@ class Foundation_API Logger: public Channel
 	/// destroyed; setProperty() with the channel property may not, because it looks
 	/// up the channel in the LoggingRegistry, which is destroyed at exit.
 	/// Loggers are not freed at exit; their channels are detached and released
-	/// by the thread that destroys the static objects.
+	/// by the thread that destroys the static objects. It waits for the messages
+	/// that other threads are logging for a few seconds at most (see shutdown()).
+	/// A channel that is still in use after that is never released, and neither
+	/// is what is behind it.
+	/// Any other AsyncChannel delivers the messages in its queue, unless its
+	/// target has ended the program. An AsyncChannel that was replaced shortly
+	/// before may be released by another thread (see setChannel()). At exit that
+	/// thread has a few seconds left for it, or none if the background thread or
+	/// the destructor of a channel has ended the program; only shutdown() waits
+	/// until the messages are delivered.
+	/// A Windows DLL build does not wait at exit, because the system has ended
+	/// the other threads before, and the messages in the queue of an
+	/// AsyncChannel are lost: call shutdown() there before the program ends.
 	///
 	/// There are also convenience macros available that wrap the actual
 	/// logging statement into a check whether the Logger's log level
@@ -91,6 +104,9 @@ class Foundation_API Logger: public Channel
 public:
 	using Ptr = AutoPtr<Logger>;
 
+	Logger(const Logger&) = delete;
+	Logger& operator = (const Logger&) = delete;
+
 	[[nodiscard]] const std::string& name() const;
 		/// Returns the name of the logger, which is set as the
 		/// message source on all messages created by the logger.
@@ -103,7 +119,15 @@ public:
 		/// still gets there. The Logger lets go of that channel at
 		/// once if no thread is logging, and otherwise as soon as
 		/// the messages that were on their way, through any Logger,
-		/// are through.
+		/// are through. A background thread of a channel (see
+		/// Channel::BackgroundThread) leaves it to the next other
+		/// thread that logs to release the channel.
+		///
+		/// So a thread that logs may be the one that destroys a
+		/// channel which another thread has replaced. If that is an
+		/// AsyncChannel, it waits until the messages in the queue
+		/// are delivered. It must not hold a mutex then that the
+		/// target of the AsyncChannel needs.
 
 	[[nodiscard]] Channel::Ptr getChannel() const;
 		/// Returns the Channel attached to the logger.
@@ -457,6 +481,35 @@ public:
 		/// by singletons stay valid; logging through them becomes a
 		/// silent no-op.
 		///
+		/// Waits until the messages that other threads are logging are
+		/// through and the channels are released. An AsyncChannel that
+		/// nobody else has a reference to has then delivered the
+		/// messages in its queue. The LoggingRegistry has a reference
+		/// to each of its channels, which include those of a logging
+		/// configuration: a program that uses it has to call
+		/// LoggingRegistry::defaultRegistry().clear() before shutdown(),
+		/// and both before main() returns, as Util::Application does.
+		///
+		/// A Logger that something has a reference to, for example the
+		/// AsyncChannel whose target it is, lets go of its channel after
+		/// the others. So it still passes on the messages in the queue
+		/// of that AsyncChannel, unless the Logger that the AsyncChannel
+		/// is attached to is one that something has a reference to as
+		/// well: the two then let go of their channels together.
+		///
+		/// Waits for the messages of other threads for three seconds at
+		/// most, twice if there are such Loggers, and not at all if it is
+		/// called by a channel while that logs or is destroyed: the
+		/// channels are then released later, when the messages are through
+		/// or, except in a Windows DLL build, at exit. A channel that is
+		/// still in use at exit is never released. A message that an
+		/// AsyncChannel delivers to a Logger as late as that is lost.
+		///
+		/// The release of a channel has no time limit, since an AsyncChannel
+		/// may have many messages in its queue. That includes a channel
+		/// that was replaced before and that another thread is just
+		/// releasing.
+		///
 		/// Intended to be called once, as the last logging-related action
 		/// before the process exits.
 
@@ -502,10 +555,6 @@ protected:
 	[[nodiscard]] static Ptr find(const std::string& name);
 
 private:
-	Logger();
-	Logger(const Logger&);
-	Logger& operator = (const Logger&);
-
 	template <typename M>
 	void logImpl(M&& msg);
 
@@ -520,11 +569,16 @@ private:
 	void logToChannel(Message&& msg);
 		/// Passes the message to the attached Channel, if there is one.
 
+	[[nodiscard]] static std::vector<AutoPtr<RefCountedObject>> detachChannels(bool all);
+		/// Detaches and returns the channels of all loggers, or only of
+		/// those that nobody has a reference to.
+
 	[[nodiscard]] Channel::Ptr exchangeChannel(Channel::Ptr pChannel);
 		/// Attaches the given Channel and returns the one that was
 		/// attached. A thread that logs may still use that one: the
 		/// caller lets go of it with DeferredRelease, where it holds
-		/// no mutex. Only at exit are the channels let go of directly.
+		/// no mutex. Only when a Windows DLL build ends, where no other
+		/// thread is left, are the channels let go of directly.
 
 	[[nodiscard]] static Mutex& mapMutex();
 		/// Returns the mutex of the logger map, which is built on

@@ -99,18 +99,18 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 		std::istringstream in(pem);
 		X509Certificate cert(in);
 
-		(void) cert.version();
-		(void) cert.serialNumber();
-		(void) cert.issuerName();
-		(void) cert.subjectName();
-		(void) cert.commonName();
-		(void) cert.issuerName(X509Certificate::NID_COMMON_NAME);
-		(void) cert.subjectName(X509Certificate::NID_PKCS9_EMAIL_ADDRESS);
-		(void) cert.subjectName(X509Certificate::NID_SERIAL_NUMBER);
+		static_cast<void>(cert.version());
+		static_cast<void>(cert.serialNumber());
+		static_cast<void>(cert.issuerName());
+		static_cast<void>(cert.subjectName());
+		static_cast<void>(cert.commonName());
+		static_cast<void>(cert.issuerName(X509Certificate::NID_COMMON_NAME));
+		static_cast<void>(cert.subjectName(X509Certificate::NID_PKCS9_EMAIL_ADDRESS));
+		static_cast<void>(cert.subjectName(X509Certificate::NID_SERIAL_NUMBER));
 
 		try
 		{
-			(void) cert.validFrom();
+			static_cast<void>(cert.validFrom());
 		}
 		catch (const SyntaxException&)
 		{
@@ -121,7 +121,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 
 		try
 		{
-			(void) cert.expiresOn();
+			static_cast<void>(cert.expiresOn());
 		}
 		catch (const SyntaxException&)
 		{
@@ -132,7 +132,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 
 		try
 		{
-			(void) cert.signatureAlgorithm();
+			static_cast<void>(cert.signatureAlgorithm());
 		}
 		catch (const OpenSSLException&)
 		{
@@ -147,18 +147,18 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 			std::set<std::string> domains;
 			cert.extractNames(cn, domains);
 		});
-		attempt([&] { (void) cert.fingerprint("SHA1"); });
-		attempt([&] { (void) cert.fingerprint("SHA256"); });
+		attempt([&] { static_cast<void>(cert.fingerprint("SHA1")); });
+		attempt([&] { static_cast<void>(cert.fingerprint("SHA256")); });
 
 		try
 		{
-			(void) cert.issuedBy(cert);
+			static_cast<void>(cert.issuedBy(cert));
 		}
 		catch (const InvalidArgumentException&)
 		{
 		}
 
-		(void) cert.equals(cert);
+		static_cast<void>(cert.equals(cert));
 
 		attempt([&]
 		{

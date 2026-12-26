@@ -197,7 +197,7 @@ void XMLConfiguration::save(Poco::XML::DOMWriter& writer, std::ostream& ostr) co
 bool XMLConfiguration::getRaw(const std::string& key, std::string& value) const
 {
 	const Node* pNode = findNode(key);
-	if (pNode)
+	if (pNode != nullptr)
 	{
 		value = pNode->innerText();
 		return true;
@@ -210,7 +210,7 @@ void XMLConfiguration::setRaw(const std::string& key, const std::string& value)
 {
 	auto it = key.begin();
 	Node* pNode = findNode(it, key.end(), _pRoot, true);
-	if (pNode)
+	if (pNode != nullptr)
 	{
 		unsigned short nodeType = pNode->nodeType();
 		if (Node::ATTRIBUTE_NODE == nodeType)
@@ -220,7 +220,7 @@ void XMLConfiguration::setRaw(const std::string& key, const std::string& value)
 		else if (Node::ELEMENT_NODE == nodeType)
 		{
 			Node* pChildNode = pNode->firstChild();
-			if (pChildNode)
+			if (pChildNode != nullptr)
 			{
 				if (Node::TEXT_NODE == pChildNode->nodeType())
 				{
@@ -244,10 +244,10 @@ void XMLConfiguration::enumerate(const std::string& key, Keys& range) const
 
 	std::map<std::string, size_t> keys;
 	const Node* pNode = findNode(key);
-	if (pNode)
+	if (pNode != nullptr)
 	{
 		const Node* pChild = pNode->firstChild();
-		while (pChild)
+		while (pChild != nullptr)
 		{
 			if (pChild->nodeType() == Node::ELEMENT_NODE)
 			{
@@ -274,12 +274,12 @@ void XMLConfiguration::enumerate(const std::string& key, Keys& range) const
 void XMLConfiguration::removeRaw(const std::string& key)
 {
 	Node* pNode = findNode(key);
-	if (pNode)
+	if (pNode != nullptr)
 	{
 		if (pNode->nodeType() == Node::ELEMENT_NODE)
 		{
 			Node* pParent = pNode->parentNode();
-			if (pParent)
+			if (pParent != nullptr)
 			{
 				pParent->removeChild(pNode);
 			}
@@ -288,7 +288,7 @@ void XMLConfiguration::removeRaw(const std::string& key)
 		{
 			auto* pAttr = static_cast<Attr*>(pNode);
 			Element* pOwner = pAttr->ownerElement();
-			if (pOwner)
+			if (pOwner != nullptr)
 			{
 				pOwner->removeAttributeNode(pAttr);
 			}
@@ -315,7 +315,7 @@ XMLConfiguration::Node* XMLConfiguration::findNode(const std::string& key)
 
 XMLConfiguration::Node* XMLConfiguration::findNode(std::string::const_iterator& it, const std::string::const_iterator& end, Node* pNode, bool create) const
 {
-	if (pNode && it != end)
+	while (pNode != nullptr && it != end)
 	{
 		if (*it == '[')
 		{
@@ -340,7 +340,7 @@ XMLConfiguration::Node* XMLConfiguration::findNode(std::string::const_iterator& 
 						while (it != end && *it != ']') value += *it++;
 					}
 					if (it != end) ++it;
-					return findNode(it, end, findElement(attr, value, pNode), create);
+					pNode = findElement(attr, value, pNode);
 				}
 				else
 				{
@@ -353,7 +353,7 @@ XMLConfiguration::Node* XMLConfiguration::findNode(std::string::const_iterator& 
 				std::string index;
 				while (it != end && *it != ']') index += *it++;
 				if (it != end) ++it;
-				return findNode(it, end, findElement(Poco::NumberParser::parse(index), pNode, create), create);
+				pNode = findElement(Poco::NumberParser::parse(index), pNode, create);
 			}
 		}
 		else
@@ -366,17 +366,17 @@ XMLConfiguration::Node* XMLConfiguration::findNode(std::string::const_iterator& 
 				if (*it == '\\' && std::next(it) != end && *std::next(it) == _delim) ++it;
 				key += *it++;
 			}
-			return findNode(it, end, findElement(key, pNode, create), create);
+			pNode = findElement(key, pNode, create);
 		}
 	}
-	else return pNode;
+	return pNode;
 }
 
 
 XMLConfiguration::Node* XMLConfiguration::findElement(const std::string& name, Node* pNode, bool create)
 {
 	Node* pChild = pNode->firstChild();
-	while (pChild)
+	while (pChild != nullptr)
 	{
 		if (pChild->nodeType() == Node::ELEMENT_NODE && pChild->nodeName() == name)
 			return pChild;
@@ -398,7 +398,7 @@ XMLConfiguration::Node* XMLConfiguration::findElement(int index, Node* pNode, bo
 	if (index > 0)
 	{
 		pNode = pNode->nextSibling();
-		while (pNode)
+		while (pNode != nullptr)
 		{
 			if (pNode->nodeName() == pRefNode->nodeName())
 			{
@@ -407,7 +407,7 @@ XMLConfiguration::Node* XMLConfiguration::findElement(int index, Node* pNode, bo
 			pNode = pNode->nextSibling();
 		}
 	}
-	if (!pNode && create)
+	if (pNode == nullptr && create)
 	{
 		if (index == 1)
 		{
@@ -425,15 +425,15 @@ XMLConfiguration::Node* XMLConfiguration::findElement(const std::string& attr, c
 {
 	const auto* pRefNode = pNode;
 	auto* pElem = pNode->nodeType() == Node::ELEMENT_NODE ? static_cast<Element*>(pNode) : nullptr;
-	if (!(pElem && pElem->getAttribute(attr) == value))
+	if (!(pElem != nullptr && pElem->getAttribute(attr) == value))
 	{
 		pNode = pNode->nextSibling();
-		while (pNode)
+		while (pNode != nullptr)
 		{
 			if (pNode->nodeName() == pRefNode->nodeName())
 			{
 				pElem = pNode->nodeType() == Node::ELEMENT_NODE ? static_cast<Element*>(pNode) : nullptr;
-				if (pElem && pElem->getAttribute(attr) == value) break;
+				if (pElem != nullptr && pElem->getAttribute(attr) == value) break;
 			}
 			pNode = pNode->nextSibling();
 		}
@@ -446,10 +446,10 @@ XMLConfiguration::Node* XMLConfiguration::findAttribute(const std::string& name,
 {
 	Node* pResult(nullptr);
 	auto* pElem = pNode->nodeType() == Node::ELEMENT_NODE ? static_cast<Element*>(pNode) : nullptr;
-	if (pElem)
+	if (pElem != nullptr)
 	{
 		pResult = pElem->getAttributeNode(name);
-		if (!pResult && create)
+		if (pResult == nullptr && create)
 		{
 			Poco::AutoPtr<Attr> pAttr = pNode->ownerDocument()->createAttribute(name);
 			pElem->setAttributeNode(pAttr);

@@ -24,9 +24,7 @@ NamedEventImpl::NamedEventImpl(const std::string&)
 }
 
 
-NamedEventImpl::~NamedEventImpl()
-{
-}
+NamedEventImpl::~NamedEventImpl() = default;
 
 
 void NamedEventImpl::setImpl()

@@ -40,7 +40,7 @@ class Data_API Transaction
 	/// Transaction be used directly on a default (auto-commit) session.
 {
 public:
-	POCO_NODISCARD_CTOR Transaction(Poco::Data::Session& session, Poco::Logger* pLogger = nullptr);
+	POCO_NODISCARD_CTOR explicit Transaction(Poco::Data::Session& session, Poco::Logger* pLogger = nullptr);
 		/// Creates the Transaction and starts it, using the given database session and logger.
 
 	POCO_NODISCARD_CTOR Transaction(Poco::Data::Session& session, bool start);
@@ -80,11 +80,14 @@ public:
 		try { transact(t); }
 		catch (...)
 		{
-			if (_pLogger) _pLogger->error("Error executing transaction.");
+			if (_pLogger != nullptr) _pLogger->error("Error executing transaction.");
 			rollbackIfActive(true);
 			throw;
 		}
 	}
+
+	Transaction(const Transaction&) = delete;
+	Transaction& operator = (const Transaction&) = delete;
 
 	~Transaction();
 		/// Destroys the Transaction.
@@ -154,10 +157,6 @@ public:
 		/// Transaction does not take the ownership of the pointer.
 
 private:
-	Transaction();
-	Transaction(const Transaction&);
-	Transaction& operator = (const Transaction&);
-
 	void begin();
 		/// Starts a transaction on the session, disabling auto-commit first if it
 		/// was enabled. Throws InvalidAccessException if a transaction is already

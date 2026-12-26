@@ -12,20 +12,34 @@
 
 #include <benchmark/benchmark.h>
 #include "BSONBenchData.h"
+#include "Poco/BSON/ArrayIndex.h"
+#include "Poco/BSON/Builder.h"
+#include "Poco/BSON/DocumentView.h"
+#include "Poco/BSON/DynamicValue.h"
+#include "Poco/BSON/ElementName.h"
+#include "Poco/BSON/Writer.h"
 #include "Poco/MongoDB/Array.h"
 #include "Poco/MongoDB/Binary.h"
 #include "Poco/MongoDB/Connection.h"
 #include "Poco/MongoDB/Document.h"
 #include "Poco/MongoDB/Element.h"
+#include "Poco/MongoDB/ObjectId.h"
 #include "Poco/MongoDB/OpMsgMessage.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/BinaryReader.h"
 #include "Poco/BinaryWriter.h"
+#include "Poco/Dynamic/Struct.h"
+#include "Poco/Dynamic/Var.h"
 #include "Poco/Exception.h"
 #include "Poco/MemoryStream.h"
+#include "Poco/NumberFormatter.h"
 #include "Poco/Timestamp.h"
+#include "Poco/Types.h"
 #include "Poco/UUID.h"
+#include <algorithm>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 
@@ -34,17 +48,24 @@ using BSONBench::DiscardOutputStream;
 using BSONBench::ITEM_COUNT;
 using BSONBench::LoopbackServer;
 using BSONBench::RECORD_COUNT;
+using BSONBench::RECORD_ITEM_COUNT;
 using BSONBench::ReadTotal;
 using BSONBench::Shape;
 using BSONBench::accumulate;
 using BSONBench::readAll;
 using BSONBench::setBytesProcessed;
 using BSONBench::structBytes;
+using Poco::BSON::ArrayIndex;
+using Poco::BSON::DocumentView;
+using Poco::BSON::ElementName;
+using Poco::BSON::Writer;
+using Poco::Dynamic::Var;
 using Poco::MongoDB::Array;
 using Poco::MongoDB::Binary;
 using Poco::MongoDB::Connection;
 using Poco::MongoDB::Document;
 using Poco::MongoDB::NullValue;
+using Poco::MongoDB::ObjectId;
 using Poco::MongoDB::OpMsgMessage;
 
 
@@ -106,6 +127,7 @@ void prepareRequest(OpMsgMessage& request, bool find)
 
 
 [[nodiscard]] bool isExpectedReply(const OpMsgMessage& request, const OpMsgMessage& response)
+	// Builds the Documents of the reply, which read() defers to body() and documents(), so that a timed loop pays for them.
 {
 	if (request.commandName() == OpMsgMessage::CMD_FIND)
 		return response.documents().size() == ITEM_COUNT;
@@ -242,6 +264,15 @@ void readArray(const Document& document, ReadTotal& total)
 {
 	const Array& items = *document.get<Array::Ptr>("items");
 	for (std::size_t i = 0; i < items.size(); ++i)
+		readItem(*items.get<Document::Ptr>(i), total);
+}
+
+
+void readArrayReverse(const Document& document, ReadTotal& total)
+	// readArray() from the last document to the first.
+{
+	const Array& items = *document.get<Array::Ptr>("items");
+	for (std::size_t i = items.size(); i-- > 0;)
 		readItem(*items.get<Document::Ptr>(i), total);
 }
 
@@ -413,6 +444,259 @@ void structDecode(benchmark::State& state, Shape shape)
 }
 
 
+template <typename S, typename F>
+[[nodiscard]] bool writesStructBytes(benchmark::State& state, Shape shape, const F& write, const char* error)
+	// Returns true if write(Writer&) appends the bytes of the struct S of shape; otherwise skips state with error.
+{
+	Writer writer;
+	write(writer);
+	if (std::ranges::equal(writer.bytes(), structBytes<S>(shape)))
+		return true;
+	state.SkipWithError(error);
+	return false;
+}
+
+
+template <typename S>
+void structEncodeCodec(benchmark::State& state, Shape shape)
+{
+	const S& value = BSONBench::structInput<S>(shape);
+	const std::string bytes = structBytes<S>(shape);
+	const auto write = [&value](Writer& writer) { Poco::BSON::writeDocument(writer, value); };
+	if (!writesStructBytes<S>(state, shape, write, "writeDocument() does not reproduce the BSON bytes of the struct"))
+		return;
+	Writer writer;
+	for (auto _ : state)
+	{
+		writer.clear();
+		write(writer);
+		benchmark::DoNotOptimize(writer);
+	}
+	setBytesProcessed(state, bytes.size());
+}
+
+
+void walkValue(Writer& writer, ElementName name, const Var& value);
+
+
+template <typename S>
+void walkMembers(Writer& writer, const S& members)
+{
+	for (const auto& [name, member]: members)
+		walkValue(writer, name, member);
+}
+
+
+void walkElements(Writer& writer, const std::vector<Var>& elements)
+{
+	ArrayIndex index;
+	for (const Var& element: elements)
+	{
+		walkValue(writer, index.elementName(), element);
+		index.next();
+	}
+}
+
+
+void walkValue(Writer& writer, ElementName name, const Var& value)
+	// The reference for Converter<Var>::write(): appends value with the Writer functions, with the mapping and in the
+	// order of the Converter, for the types of toDocument() only: empty, both struct types, bool, Int32, Int64, double,
+	// std::string, Poco::Timestamp, Poco::UUID and std::vector<Var>.
+{
+	if (value.isEmpty())
+	{
+		writer.appendNull(name);
+	}
+	else if (const auto* pOrdered = value.extractIf<Poco::OrderedDynamicStruct>(); pOrdered != nullptr)
+	{
+		const std::size_t start = writer.beginDocument(name);
+		walkMembers(writer, *pOrdered);
+		writer.endDocument(start);
+	}
+	else if (const auto* pString = value.extractIf<std::string>(); pString != nullptr)
+	{
+		writer.appendString(name, *pString);
+	}
+	else if (const auto* pInt32 = value.extractIf<Poco::Int32>(); pInt32 != nullptr)
+	{
+		writer.appendInt32(name, *pInt32);
+	}
+	else if (const auto* pLong = value.extractIf<long>(); pLong != nullptr)
+	{
+		writer.appendInt64(name, *pLong);
+	}
+	else if (const auto* pLongLong = value.extractIf<long long>(); pLongLong != nullptr)
+	{
+		writer.appendInt64(name, *pLongLong);
+	}
+	else if (const auto* pDouble = value.extractIf<double>(); pDouble != nullptr)
+	{
+		writer.appendDouble(name, *pDouble);
+	}
+	else if (const auto* pBool = value.extractIf<bool>(); pBool != nullptr)
+	{
+		writer.appendBool(name, *pBool);
+	}
+	else if (const auto* pSorted = value.extractIf<Poco::DynamicStruct>(); pSorted != nullptr)
+	{
+		const std::size_t start = writer.beginDocument(name);
+		walkMembers(writer, *pSorted);
+		writer.endDocument(start);
+	}
+	else if (const auto* pElements = value.extractIf<std::vector<Var>>(); pElements != nullptr)
+	{
+		const std::size_t start = writer.beginArray(name);
+		walkElements(writer, *pElements);
+		writer.endDocument(start);
+	}
+	else if (const auto* pTimestamp = value.extractIf<Poco::Timestamp>(); pTimestamp != nullptr)
+	{
+		writer.appendDateTime(name, *pTimestamp);
+	}
+	else if (const auto* pUUID = value.extractIf<Poco::UUID>(); pUUID != nullptr)
+	{
+		writer.appendUUID(name, *pUUID);
+	}
+	else
+	{
+		throw Poco::BadCastException("The walker does not write " + value.typeName());
+	}
+}
+
+
+template <typename S>
+void structEncodeWalker(benchmark::State& state, Shape shape)
+{
+	const S& value = BSONBench::structInput<S>(shape);
+	const std::string bytes = structBytes<S>(shape);
+	const auto walk = [&value](Writer& writer)
+	{
+		const std::size_t start = writer.beginDocument();
+		walkMembers(writer, value);
+		writer.endDocument(start);
+	};
+	if (!writesStructBytes<S>(state, shape, walk, "the walker does not reproduce the BSON bytes of the struct"))
+		return;
+	Writer writer;
+	for (auto _ : state)
+	{
+		writer.clear();
+		walk(writer);
+		benchmark::DoNotOptimize(writer);
+	}
+	setBytesProcessed(state, bytes.size());
+}
+
+
+template <typename S>
+void structDecodeCodec(benchmark::State& state, Shape shape)
+{
+	const std::string& bytes = BSONBench::bytesInput(shape);
+	const DocumentView view{std::span<const char>(bytes)};
+	S check;
+	Poco::BSON::decode(view, check);
+	const auto write = [&check](Writer& writer) { Poco::BSON::writeDocument(writer, check); };
+	if (!writesStructBytes<S>(state, shape, write, "the decoded struct does not reproduce its BSON bytes"))
+		return;
+	for (auto _ : state)
+	{
+		S value;
+		Poco::BSON::decode(view, value);
+		benchmark::DoNotOptimize(value);
+	}
+	setBytesProcessed(state, bytes.size());
+}
+
+
+[[nodiscard]] Document::Ptr recordDocument(int i)
+	// Builds the insert record i with Document::add(), with the members and values that BSONBenchData.cpp gives it.
+{
+	Document::Ptr record = new Document;
+	record->add("_id", static_cast<Poco::Int64>(1000000 + i));
+	record->add("name", BSONBench::stringAt(i, 16));
+	record->add("email", BSONBench::stringAt(i + 1, 24));
+	record->add("age", static_cast<Poco::Int32>(20 + i % 50));
+	record->add("score", i * 0.5 + 0.125);
+	record->add("active", i % 2 == 0);
+	record->add("created", BSONBench::timestampAt(i));
+	record->add("updated", BSONBench::timestampAt(i + 1));
+	record->add("uuid", Binary::Ptr(new Binary(BSONBench::uuidAt(i))));
+	record->add("rating", i % 5 + 0.5);
+	record->add("level", static_cast<Poco::Int32>(i % 10));
+	record->add("balance", static_cast<Poco::Int64>(i) * 1000003);
+	record->add("country", BSONBench::stringAt(i, 2));
+	record->add("city", BSONBench::stringAt(i + 2, 12));
+	record->add("notes", BSONBench::stringAt(i + 3, 64));
+	record->add("verified", i % 3 == 0);
+	record->add("visits", static_cast<Poco::Int32>(i * 7));
+	record->add("lastLogin", BSONBench::timestampAt(i + 2));
+
+	Document& address = record->addNewDocument("address");
+	address.add("street", BSONBench::stringAt(i, 20));
+	address.add("city", BSONBench::stringAt(i, 12));
+	address.add("zip", BSONBench::stringAt(i, 5));
+	address.add("country", BSONBench::stringAt(i, 2));
+	address.add("lat", 46.05 + i * 0.001);
+	address.add("lon", 14.5 + i * 0.001);
+
+	Array& items = record->addNewArray("items");
+	for (int j = 0; j < RECORD_ITEM_COUNT; ++j)
+	{
+		Document::Ptr item = new Document;
+		item->add("sku", BSONBench::stringAt(i + j, 8));
+		item->add("qty", static_cast<Poco::Int32>(j + 1));
+		item->add("price", j * 2.5 + 0.99);
+		item->add("description", BSONBench::stringAt(i + j, 24));
+		items.add(item);
+	}
+	return record;
+}
+
+
+void buildDocumentInsertRequest(OpMsgMessage& request)
+	// The insert request of prepareRequest(), with the records built with recordDocument().
+{
+	request.clear();
+	prepareInsertRequest(request);
+	Document::Vector& records = request.documents();
+	records.reserve(RECORD_COUNT);
+	for (std::size_t i = 0; i < RECORD_COUNT; ++i)
+		records.push_back(recordDocument(static_cast<int>(i)));
+}
+
+
+[[nodiscard]] bool isDocumentInsertRequest(OpMsgMessage& request)
+	// Whether request sends the bytes of the insert request of prepareRequest().
+{
+	OpMsgMessage documentRequest(BSONBench::DATABASE_NAME, BSONBench::COLLECTION_NAME);
+	prepareRequest(documentRequest, false);
+	return BSONBench::messageBytes(request) == BSONBench::messageBytes(documentRequest);
+}
+
+
+void insertSend(benchmark::State& state, void (*build)(OpMsgMessage&), bool rebuild)
+	// Sends the insert request that build builds; with rebuild, it is built again before every send.
+{
+	OpMsgMessage request(BSONBench::DATABASE_NAME, BSONBench::COLLECTION_NAME);
+	build(request);
+	if (!isDocumentInsertRequest(request))
+	{
+		state.SkipWithError("the built insert request differs from the converted one");
+		return;
+	}
+	const std::size_t bytes = BSONBench::messageBytes(request).size();
+	DiscardOutputStream ostr;
+	for (auto _ : state)
+	{
+		if (rebuild)
+			build(request);
+		request.send(ostr);
+		benchmark::DoNotOptimize(ostr);
+	}
+	setBytesProcessed(state, bytes);
+}
+
+
 void messageInsertSend(benchmark::State& state)
 {
 	OpMsgMessage request(BSONBench::DATABASE_NAME, BSONBench::COLLECTION_NAME);
@@ -449,7 +733,8 @@ void messageFindRead(benchmark::State& state)
 	for (auto _ : state)
 	{
 		readMessage(bytes, response);
-		benchmark::DoNotOptimize(response);
+		// documents() builds the Documents, which read() defers.
+		benchmark::DoNotOptimize(response.documents());
 	}
 	setBytesProcessed(state, bytes.size());
 }
@@ -476,13 +761,15 @@ void documentAccessReadOne(benchmark::State& state, Shape shape)
 }
 
 
-void documentAccessReadAll(benchmark::State& state, Shape shape)
+template <typename F>
+void documentAccessRead(benchmark::State& state, Shape shape, F read)
+	// Decodes a document of the shape and reads it with read(document, total).
 {
 	const std::string& bytes = BSONBench::bytesInput(shape);
 	Document check;
 	decode(bytes, check);
 	ReadTotal checkTotal;
-	readAll(check, shape, checkTotal);
+	read(check, checkTotal);
 	if (checkTotal.count != expectedAccess(shape).leafCount)
 	{
 		state.SkipWithError("the number of values read differs from the generated one");
@@ -493,7 +780,7 @@ void documentAccessReadAll(benchmark::State& state, Shape shape)
 		Document document;
 		decode(bytes, document);
 		ReadTotal total;
-		readAll(document, shape, total);
+		read(document, total);
 		benchmark::DoNotOptimize(total);
 	}
 	setBytesProcessed(state, bytes.size());
@@ -523,6 +810,13 @@ void documentAccessReadWrite(benchmark::State& state, Shape shape)
 }
 
 
+[[nodiscard]] bool hasAllIds(const ReadTotal& total)
+	// Whether total holds the _id of every document of a find response.
+{
+	return total.count == ITEM_COUNT && total.integers == static_cast<Poco::Int64>(ITEM_COUNT * (ITEM_COUNT - 1) / 2);
+}
+
+
 void messageFindAccess(benchmark::State& state, bool allFields)
 	// Reads the _id of every document of a find response, or all its fields.
 {
@@ -542,10 +836,82 @@ void messageFindAccess(benchmark::State& state, bool allFields)
 
 	ReadTotal checkTotal;
 	readResponse(checkTotal);
-	const bool valid = allFields ?
-		checkTotal.count == ITEM_COUNT * ITEM_FIELD_COUNT :
-		checkTotal.count == ITEM_COUNT && checkTotal.integers == static_cast<Poco::Int64>(ITEM_COUNT * (ITEM_COUNT - 1) / 2);
+	const bool valid = allFields ? checkTotal.count == ITEM_COUNT * ITEM_FIELD_COUNT : hasAllIds(checkTotal);
 	if (!valid)
+	{
+		state.SkipWithError("the values read differ from the generated ones");
+		return;
+	}
+	for (auto _ : state)
+	{
+		ReadTotal total;
+		readResponse(total);
+		benchmark::DoNotOptimize(total);
+	}
+	setBytesProcessed(state, bytes.size());
+}
+
+
+template <typename S>
+void documentAccessReadStringRepeated(benchmark::State& state, Shape shape, const std::string& name)
+	// Reads the string element name of one document of the shape again and again, as an S.
+{
+	const std::string& bytes = BSONBench::bytesInput(shape);
+	Document document;
+	decode(bytes, document);
+	if (document.get<S>(name).empty())
+	{
+		state.SkipWithError("the string read is empty");
+		return;
+	}
+	for (auto _ : state)
+	{
+		std::size_t size = document.get<S>(name).size();
+		benchmark::DoNotOptimize(size);
+	}
+}
+
+
+[[nodiscard]] const std::string& objectIdFindResponseMessage()
+	// A find response of ITEM_COUNT documents with an ObjectId _id and a name.
+{
+	static const std::string bytes = []
+	{
+		OpMsgMessage response;
+		Document& cursor = response.body().addNewDocument("cursor");
+		Array& batch = cursor.addNewArray("firstBatch");
+		batch.reserve(ITEM_COUNT);
+		for (std::size_t j = 0; j < ITEM_COUNT; ++j)
+		{
+			Document::Ptr pItem = new Document();
+			pItem->add("_id", ObjectId::Ptr(new ObjectId(Poco::NumberFormatter::formatHex(j + 1, 24))));
+			pItem->add("name", "item" + std::to_string(j));
+			batch.add(pItem);
+		}
+		cursor.add("id", static_cast<Poco::Int64>(0));
+		cursor.add("ns", std::string(BSONBench::DATABASE_NAME) + "." + BSONBench::COLLECTION_NAME);
+		response.body().add("ok", 1.0);
+		return BSONBench::messageBytes(response);
+	}();
+	return bytes;
+}
+
+
+void messageFindObjectIds(benchmark::State& state)
+	// Reads the ObjectId _id of every document of a find response.
+{
+	const std::string& bytes = objectIdFindResponseMessage();
+	OpMsgMessage response;
+	const auto readResponse = [&bytes, &response](ReadTotal& total)
+	{
+		readMessage(bytes, response);
+		for (const auto& pDocument: response.documents())
+			accumulate(total, pDocument->get<ObjectId::Ptr>("_id")->timestamp().epochMicroseconds());
+	};
+
+	ReadTotal checkTotal;
+	readResponse(checkTotal);
+	if (checkTotal.count != ITEM_COUNT)
 	{
 		state.SkipWithError("the values read differ from the generated ones");
 		return;
@@ -579,10 +945,29 @@ void documentLoopback(benchmark::State& state, bool find, bool noDelay, int buff
 	for (auto _ : state)
 	{
 		pConnection->sendRequest(request, response);
-		benchmark::DoNotOptimize(response);
+		bool expected = isExpectedReply(request, response);
+		benchmark::DoNotOptimize(expected);
 	}
 	BSONBench::reportSocketBuffers(state, socket);
 	setBytesProcessed(state, bytes);
+}
+
+
+void documentLoopbackPing(benchmark::State& state)
+	// One small request and reply per round trip, as for hello, ping or an acknowledgement.
+{
+	LoopbackServer server(BSONBench::insertResponseMessage());
+	const Poco::Net::StreamSocket socket = BSONBench::connectSocket(server.address(), 0, true);
+	Connection::Ptr pConnection = new Connection(socket);
+	OpMsgMessage request(BSONBench::DATABASE_NAME, BSONBench::COLLECTION_NAME);
+	request.setCommandName("ping");
+	OpMsgMessage response;
+	for (auto _ : state)
+	{
+		pConnection->sendRequest(request, response);
+		bool ok = response.responseOk();
+		benchmark::DoNotOptimize(ok);
+	}
 }
 
 
@@ -622,7 +1007,8 @@ void documentLoopbackOneWrite(benchmark::State& state, bool find)
 	for (auto _ : state)
 	{
 		roundTrip();
-		benchmark::DoNotOptimize(response);
+		bool expected = isExpectedReply(request, response);
+		benchmark::DoNotOptimize(expected);
 	}
 	BSONBench::reportSocketBuffers(state, socket);
 	setBytesProcessed(state, bytes);
@@ -664,7 +1050,8 @@ void structLoopbackInsert(benchmark::State& state)
 		OpMsgMessage request(BSONBench::DATABASE_NAME, BSONBench::COLLECTION_NAME);
 		buildRequest(request);
 		pConnection->sendRequest(request, response);
-		benchmark::DoNotOptimize(response);
+		bool expected = isExpectedReply(request, response);
+		benchmark::DoNotOptimize(expected);
 	}
 	BSONBench::reportSocketBuffers(state, socket);
 	setBytesProcessed(state, bytes);
@@ -720,6 +1107,12 @@ void registerStructBenchmarks(const std::string& kind)
 			->Unit(benchmark::kMicrosecond);
 		benchmark::RegisterBenchmark(("BSONStructDecode_Base_" + name).c_str(), [shape](benchmark::State& state) { structDecode<S>(state, shape); })
 			->Unit(benchmark::kMicrosecond);
+		benchmark::RegisterBenchmark(("BSONStructEncode_Codec_" + name).c_str(), [shape](benchmark::State& state) { structEncodeCodec<S>(state, shape); })
+			->Unit(benchmark::kMicrosecond);
+		benchmark::RegisterBenchmark(("BSONStructEncode_Walker_" + name).c_str(), [shape](benchmark::State& state) { structEncodeWalker<S>(state, shape); })
+			->Unit(benchmark::kMicrosecond);
+		benchmark::RegisterBenchmark(("BSONStructDecode_Codec_" + name).c_str(), [shape](benchmark::State& state) { structDecodeCodec<S>(state, shape); })
+			->Unit(benchmark::kMicrosecond);
 	}
 	benchmark::RegisterBenchmark(("BSONStructLoopback_Base_" + kind + "Insert1000").c_str(), structLoopbackInsert<S>)
 		->Unit(benchmark::kMicrosecond);
@@ -739,21 +1132,38 @@ bool registerBSONBenchmarks()
 			->Unit(benchmark::kMicrosecond);
 		benchmark::RegisterBenchmark(("BSONDocumentAccess_Base_" + name + "ReadOne").c_str(), [shape](benchmark::State& state) { documentAccessReadOne(state, shape); })
 			->Unit(benchmark::kMicrosecond);
-		benchmark::RegisterBenchmark(("BSONDocumentAccess_Base_" + name + "ReadAll").c_str(), [shape](benchmark::State& state) { documentAccessReadAll(state, shape); })
+		benchmark::RegisterBenchmark(("BSONDocumentAccess_Base_" + name + "ReadAll").c_str(), [shape](benchmark::State& state)
+			{
+				documentAccessRead(state, shape, [shape](const Document& document, ReadTotal& total) { readAll(document, shape, total); });
+			})
 			->Unit(benchmark::kMicrosecond);
 		benchmark::RegisterBenchmark(("BSONDocumentAccess_Base_" + name + "ReadWrite").c_str(), [shape](benchmark::State& state) { documentAccessReadWrite(state, shape); })
 			->Unit(benchmark::kMicrosecond);
 	}
+	benchmark::RegisterBenchmark("BSONDocumentAccess_Base_Array10kReadReverse", [](benchmark::State& state) { documentAccessRead(state, Shape::ARRAY, readArrayReverse); })
+		->Unit(benchmark::kMicrosecond);
 	registerStructBenchmarks<Poco::DynamicStruct>("Sorted");
 	registerStructBenchmarks<Poco::OrderedDynamicStruct>("Ordered");
 
 	benchmark::RegisterBenchmark("BSONMessage_Base_Insert1000Send", messageInsertSend)
+		->Unit(benchmark::kMicrosecond);
+	benchmark::RegisterBenchmark("BSONMessage_Base_Insert1000BuildSend", [](benchmark::State& state) { insertSend(state, buildDocumentInsertRequest, true); })
 		->Unit(benchmark::kMicrosecond);
 	benchmark::RegisterBenchmark("BSONMessage_Base_Find10000Read", messageFindRead)
 		->Unit(benchmark::kMicrosecond);
 	benchmark::RegisterBenchmark("BSONMessageAccess_Base_Find10000Ids", [](benchmark::State& state) { messageFindAccess(state, false); })
 		->Unit(benchmark::kMicrosecond);
 	benchmark::RegisterBenchmark("BSONMessageAccess_Base_Find10000All", [](benchmark::State& state) { messageFindAccess(state, true); })
+		->Unit(benchmark::kMicrosecond);
+	benchmark::RegisterBenchmark("BSONMessageAccess_Base_Find10000ObjectIds", messageFindObjectIds)
+		->Unit(benchmark::kMicrosecond);
+	benchmark::RegisterBenchmark("BSONDocumentAccess_Base_FlatReadStringRepeated", [](benchmark::State& state) { documentAccessReadStringRepeated<std::string>(state, Shape::FLAT, "attribute38"); })
+		->Unit(benchmark::kMicrosecond);
+	benchmark::RegisterBenchmark("BSONDocumentAccess_Base_RecordReadStringRepeated", [](benchmark::State& state) { documentAccessReadStringRepeated<std::string>(state, Shape::RECORD, "notes"); })
+		->Unit(benchmark::kMicrosecond);
+	benchmark::RegisterBenchmark("BSONDocumentAccess_Base_FlatReadStringViewRepeated", [](benchmark::State& state) { documentAccessReadStringRepeated<std::string_view>(state, Shape::FLAT, "attribute38"); })
+		->Unit(benchmark::kMicrosecond);
+	benchmark::RegisterBenchmark("BSONDocumentAccess_Base_RecordReadStringViewRepeated", [](benchmark::State& state) { documentAccessReadStringRepeated<std::string_view>(state, Shape::RECORD, "notes"); })
 		->Unit(benchmark::kMicrosecond);
 
 	constexpr struct
@@ -778,6 +1188,8 @@ bool registerBSONBenchmarks()
 		benchmark::RegisterBenchmark(loopback.name, [find, noDelay, bufferSize](benchmark::State& state) { documentLoopback(state, find, noDelay, bufferSize); })
 			->Unit(benchmark::kMicrosecond);
 	}
+	benchmark::RegisterBenchmark("BSONDocumentLoopback_Base_Ping", documentLoopbackPing)
+		->Unit(benchmark::kMicrosecond);
 	benchmark::RegisterBenchmark("BSONDocumentLoopback_BaseOneWrite_Insert1000", [](benchmark::State& state) { documentLoopbackOneWrite(state, false); })
 		->Unit(benchmark::kMicrosecond);
 	benchmark::RegisterBenchmark("BSONDocumentLoopback_BaseOneWrite_Find10000", [](benchmark::State& state) { documentLoopbackOneWrite(state, true); })
@@ -787,6 +1199,175 @@ bool registerBSONBenchmarks()
 
 
 [[maybe_unused]] const bool BSON_BENCHMARKS_REGISTERED = registerBSONBenchmarks();
+
+
+//
+// Raw BSON message path: insert records built with BSON::Writer and added with
+// OpMsgMessage::addDocument(), find replies read through OpMsgMessage::documentViews()
+//
+
+
+void appendRecord(Writer& writer, int i)
+	// Appends the insert record i with the members and values that BSONBenchData.cpp gives it.
+{
+	const std::size_t record = writer.beginDocument();
+	writer.appendInt64("_id", 1000000 + i);
+	writer.appendString("name", BSONBench::stringAt(i, 16));
+	writer.appendString("email", BSONBench::stringAt(i + 1, 24));
+	writer.appendInt32("age", 20 + i % 50);
+	writer.appendDouble("score", i * 0.5 + 0.125);
+	writer.appendBool("active", i % 2 == 0);
+	writer.appendDateTime("created", BSONBench::timestampAt(i));
+	writer.appendDateTime("updated", BSONBench::timestampAt(i + 1));
+	writer.appendUUID("uuid", BSONBench::uuidAt(i));
+	writer.appendDouble("rating", i % 5 + 0.5);
+	writer.appendInt32("level", i % 10);
+	writer.appendInt64("balance", static_cast<Poco::Int64>(i) * 1000003);
+	writer.appendString("country", BSONBench::stringAt(i, 2));
+	writer.appendString("city", BSONBench::stringAt(i + 2, 12));
+	writer.appendString("notes", BSONBench::stringAt(i + 3, 64));
+	writer.appendBool("verified", i % 3 == 0);
+	writer.appendInt32("visits", i * 7);
+	writer.appendDateTime("lastLogin", BSONBench::timestampAt(i + 2));
+
+	const std::size_t address = writer.beginDocument("address");
+	writer.appendString("street", BSONBench::stringAt(i, 20));
+	writer.appendString("city", BSONBench::stringAt(i, 12));
+	writer.appendString("zip", BSONBench::stringAt(i, 5));
+	writer.appendString("country", BSONBench::stringAt(i, 2));
+	writer.appendDouble("lat", 46.05 + i * 0.001);
+	writer.appendDouble("lon", 14.5 + i * 0.001);
+	writer.endDocument(address);
+
+	const std::size_t items = writer.beginArray("items");
+	ArrayIndex index;
+	for (int j = 0; j < RECORD_ITEM_COUNT; ++j)
+	{
+		const std::size_t item = writer.beginDocument(index.name());
+		writer.appendString("sku", BSONBench::stringAt(i + j, 8));
+		writer.appendInt32("qty", j + 1);
+		writer.appendDouble("price", j * 2.5 + 0.99);
+		writer.appendString("description", BSONBench::stringAt(i + j, 24));
+		writer.endDocument(item);
+		index.next();
+	}
+	writer.endDocument(items);
+	writer.endDocument(record);
+}
+
+
+void prepareRawInsertRequest(OpMsgMessage& request)
+	// The insert request of prepareRequest(), with the records built with a Writer.
+{
+	request.clear();
+	prepareInsertRequest(request);
+	Writer record;
+	for (std::size_t i = 0; i < RECORD_COUNT; ++i)
+	{
+		record.clear();
+		appendRecord(record, static_cast<int>(i));
+		request.addDocument(DocumentView(record.bytes()));
+	}
+}
+
+
+void readIds(const OpMsgMessage& response, ReadTotal& total)
+	// Reads the _id of every document of a find response through its views.
+{
+	for (const DocumentView& document: response.documentViews())
+		accumulate(total, document.get<Poco::Int64>("_id"));
+}
+
+
+void rawMessageFindRead(benchmark::State& state)
+{
+	const std::string& bytes = BSONBench::findResponseMessage();
+	OpMsgMessage response;
+	const auto readResponse = [&bytes, &response](ReadTotal& total)
+	{
+		readMessage(bytes, response);
+		readIds(response, total);
+	};
+
+	ReadTotal checkTotal;
+	readResponse(checkTotal);
+	if (!hasAllIds(checkTotal))
+	{
+		state.SkipWithError("the values read differ from the generated ones");
+		return;
+	}
+	for (auto _ : state)
+	{
+		ReadTotal total;
+		readResponse(total);
+		benchmark::DoNotOptimize(total);
+	}
+	setBytesProcessed(state, bytes.size());
+}
+
+
+void rawDocumentLoopback(benchmark::State& state, bool find)
+	// documentLoopback() with TCP_NODELAY and the default socket buffers, the insert request
+	// of prepareRawInsertRequest() and the replies read through their views.
+{
+	const std::string& reply = find ? BSONBench::findResponseMessage() : BSONBench::insertResponseMessage();
+	LoopbackServer server(reply);
+	const Poco::Net::StreamSocket socket = BSONBench::connectSocket(server.address(), 0, true);
+	Connection::Ptr pConnection = new Connection(socket);
+	OpMsgMessage request(BSONBench::DATABASE_NAME, BSONBench::COLLECTION_NAME);
+	if (find)
+		prepareFindRequest(request);
+	else
+		prepareRawInsertRequest(request);
+	OpMsgMessage response;
+	const auto roundTrip = [&](ReadTotal& total)
+	{
+		pConnection->sendRequest(request, response);
+		if (find)
+			readIds(response, total);
+		else
+			accumulate(total, response.bodyView().get<Poco::Int32>("n", 0));
+	};
+
+	ReadTotal checkTotal;
+	roundTrip(checkTotal);
+	const bool valid = find ?
+		hasAllIds(checkTotal) :
+		isDocumentInsertRequest(request) && checkTotal.integers == static_cast<Poco::Int64>(RECORD_COUNT);
+	if (!valid)
+	{
+		state.SkipWithError("the reply does not match the request");
+		return;
+	}
+	const std::size_t bytes = find ? reply.size() : BSONBench::messageBytes(request).size();
+	for (auto _ : state)
+	{
+		ReadTotal total;
+		roundTrip(total);
+		benchmark::DoNotOptimize(total);
+	}
+	BSONBench::reportSocketBuffers(state, socket);
+	setBytesProcessed(state, bytes);
+}
+
+
+bool registerRawMessageBenchmarks()
+{
+	benchmark::RegisterBenchmark("BSONMessage_Raw_Insert1000Send", [](benchmark::State& state) { insertSend(state, prepareRawInsertRequest, false); })
+		->Unit(benchmark::kMicrosecond);
+	benchmark::RegisterBenchmark("BSONMessage_Raw_Insert1000BuildSend", [](benchmark::State& state) { insertSend(state, prepareRawInsertRequest, true); })
+		->Unit(benchmark::kMicrosecond);
+	benchmark::RegisterBenchmark("BSONMessage_Raw_Find10000Read", rawMessageFindRead)
+		->Unit(benchmark::kMicrosecond);
+	benchmark::RegisterBenchmark("BSONDocumentLoopback_Raw_Insert1000", [](benchmark::State& state) { rawDocumentLoopback(state, false); })
+		->Unit(benchmark::kMicrosecond);
+	benchmark::RegisterBenchmark("BSONDocumentLoopback_Raw_Find10000", [](benchmark::State& state) { rawDocumentLoopback(state, true); })
+		->Unit(benchmark::kMicrosecond);
+	return true;
+}
+
+
+[[maybe_unused]] const bool RAW_MESSAGE_BENCHMARKS_REGISTERED = registerRawMessageBenchmarks();
 
 
 } // namespace

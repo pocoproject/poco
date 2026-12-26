@@ -21,13 +21,14 @@
 class EnvelopeTest: public CppUnit::TestCase
 {
 public:
-	EnvelopeTest(const std::string& name);
+	explicit EnvelopeTest(const std::string& name);
 	~EnvelopeTest() override;
 
 	void testOneKeyRSA();
 	void testMultiKeyRSA();
 	void testRSATransfer();
 	void testRSAMultiTransfer();
+	void testSealWithoutKey();
 
 	void setUp() override;
 	void tearDown() override;

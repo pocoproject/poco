@@ -21,7 +21,7 @@
 class ULIDGeneratorTest: public CppUnit::TestCase
 {
 public:
-	ULIDGeneratorTest(const std::string& name);
+	explicit ULIDGeneratorTest(const std::string& name);
 	~ULIDGeneratorTest() override;
 
 	void testCreate();

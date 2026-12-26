@@ -152,7 +152,7 @@ public:
 	void setAlgorithm(const std::string& algorithm);
 		/// Sets the JWT signature algorithm ("alg" claim in header).
 
-	std::string getAlgorithm() const;
+	[[nodiscard]] std::string getAlgorithm() const;
 		/// Returns the JWT signature algorithm, or an empty string if no algorithm has been specified.
 
 	void setContentType(const std::string& contentType);
@@ -177,7 +177,7 @@ protected:
 
 	void sign(const std::string& signature);
 	void setTimestamp(const std::string& claim, const Poco::Timestamp& ts);
-	Poco::Timestamp getTimestamp(const std::string& claim) const;
+	[[nodiscard]] Poco::Timestamp getTimestamp(const std::string& claim) const;
 	void assign(const std::string& header, const std::string& payload, const std::string& signature);
 
 private:

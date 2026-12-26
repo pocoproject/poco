@@ -53,10 +53,7 @@ Compress::Compress(std::ostream& out, bool seekableOut, bool forceZip64):
 	_forceZip64(forceZip64),
 	_files(),
 	_infos(),
-	_dirs(),
-	_offset(0),
-	_preserveSymbolicLinks(false),
-	_preserveUnixMode(false)
+	_dirs()
 {
 	_storeExtensions.insert("gif");
 	_storeExtensions.insert("png");
@@ -65,9 +62,7 @@ Compress::Compress(std::ostream& out, bool seekableOut, bool forceZip64):
 }
 
 
-Compress::~Compress()
-{
-}
+Compress::~Compress() = default;
 
 
 void Compress::addEntry(std::istream& in, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, ZipCommon::CompressionMethod cm, ZipCommon::CompressionLevel cl, std::optional<Poco::UInt16> unixMode)
@@ -75,7 +70,7 @@ void Compress::addEntry(std::istream& in, const Poco::DateTime& lastModifiedAt, 
 	if (cm == ZipCommon::CM_AUTO)
 	{
 		std::string ext = Poco::toLower(fileName.getExtension());
-		if (_storeExtensions.find(ext) != _storeExtensions.end())
+		if (_storeExtensions.contains(ext))
 		{
 			cm = ZipCommon::CM_STORE;
 			cl = ZipCommon::CL_NORMAL;
@@ -138,6 +133,9 @@ void Compress::addFileRaw(std::istream& in, const ZipLocalFileHeader& h, const P
 {
 	if (!in.good())
 		throw ZipException("Invalid input stream");
+	// A header that was copied in a ParseCallback has no end position, and no sizes if they are in a data descriptor.
+	if (h.isFile() && h.searchCRCAndSizesAfterData() && h.getEndPos() < 0)
+		throw ZipException("Data descriptor not read yet", h.getFileName());
 
 	std::string fn = ZipUtil::validZipEntryFileName(fileName);
 	//bypass the header of the input stream and point to the first byte of the data payload
@@ -253,7 +251,7 @@ void Compress::addFileEntry(const Poco::Path& file, const Poco::Path& fileName, 
 		if (addParentDirs && fileName.depth() > 1)
 		{
 			Poco::File aParent(file.parent());
-			addDirectory(fileName.parent(), aParent.getLastModified());
+			addDirectory(fileName.parent(), Poco::DateTime(aParent.getLastModified()));
 		}
 		addSymbolicLinkEntry(link.target, link.lastModifiedAt, fileName, preservedUnixMode(file, ZipFileInfo::UNIX_SYMBOLIC_LINK_TYPE).value_or(ZipFileInfo::UNIX_SYMBOLIC_LINK_MODE), addParentDirs);
 		return;
@@ -263,12 +261,12 @@ void Compress::addFileEntry(const Poco::Path& file, const Poco::Path& fileName, 
 	if (addParentDirs && fileName.depth() > 1)
 	{
 		Poco::File aParent(file.parent());
-		addDirectory(fileName.parent(), aParent.getLastModified());
+		addDirectory(fileName.parent(), Poco::DateTime(aParent.getLastModified()));
 	}
 	if (!fileName.isFile())
 		throw ZipException("Not a file: "+ fileName.toString());
 	const std::optional<Poco::UInt16> unixMode = preservedUnixMode(file, ZipFileInfo::UNIX_REGULAR_FILE_TYPE);
-	addEntry(in, aFile.getLastModified(), fileName, cm, cl, unixMode);
+	addEntry(in, Poco::DateTime(aFile.getLastModified()), fileName, cm, cl, unixMode);
 }
 
 
@@ -305,7 +303,7 @@ void Compress::addDirectoryEntry(const Poco::Path& entryName, const Poco::DateTi
 		throw ZipException("Not a directory: "+ entryName.toString());
 
 	std::string fileStr = entryName.toString(Poco::Path::PATH_UNIX);
-	if (_files.find(fileStr) != _files.end())
+	if (_files.contains(fileStr))
 		return; // ignore duplicate add
 	if (fileStr == "/")
 		throw ZipException("Illegal entry name /");
@@ -367,18 +365,16 @@ void Compress::addRecursive(const Poco::Path& entry, ZipCommon::CompressionMetho
 		}
 
 		const std::optional<Poco::UInt16> unixMode = preservedUnixMode(entry, ZipFileInfo::UNIX_DIRECTORY_TYPE);
-		addDirectoryEntry(aName, aFile.getLastModified(), unixMode);
+		addDirectoryEntry(aName, Poco::DateTime(aFile.getLastModified()), unixMode);
 	}
 
 	// iterate over children
 	std::vector<std::string> children;
 	aFile.list(children);
-	std::vector<std::string>::const_iterator it = children.begin();
-	std::vector<std::string>::const_iterator itEnd = children.end();
-	for (; it != itEnd; ++it)
+	for (const auto& child: children)
 	{
-		Poco::Path realFile(entry, *it);
-		Poco::Path renamedFile(aName, *it);
+		Poco::Path realFile(entry, child);
+		Poco::Path renamedFile(aName, child);
 		Poco::File childFile(realFile);
 		if (!storesAsSymbolicLink(realFile) && childFile.isDirectory())
 		{
@@ -407,9 +403,9 @@ ZipArchive Compress::close()
 	// Write the central directory records in the order of their local entries.
 	std::vector<const ZipFileInfo*> orderedInfos;
 	orderedInfos.reserve(_infos.size());
-	for (const auto& entry: _infos)
+	for (const auto& [name, info]: _infos)
 	{
-		orderedInfos.push_back(&entry.second);
+		orderedInfos.push_back(&info);
 	}
 	std::sort(orderedInfos.begin(), orderedInfos.end(), [](const ZipFileInfo* a, const ZipFileInfo* b)
 	{
@@ -507,9 +503,9 @@ std::optional<Poco::UInt16> Compress::preservedUnixMode(const Poco::Path& file, 
 void Compress::setStoreExtensions(const std::set<std::string>& extensions)
 {
 	_storeExtensions.clear();
-	for (std::set<std::string>::const_iterator it = extensions.begin(); it != extensions.end(); ++it)
+	for (const auto& extension: extensions)
 	{
-		_storeExtensions.insert(Poco::toLower(*it));
+		_storeExtensions.insert(Poco::toLower(extension));
 	}
 }
 

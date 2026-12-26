@@ -194,6 +194,11 @@ template <>
 class TypeHandler<Person>
 {
 public:
+	TypeHandler() = delete;
+	~TypeHandler() = delete;
+	TypeHandler(const TypeHandler&) = delete;
+	TypeHandler& operator=(const TypeHandler&) = delete;
+
 	static void bind(std::size_t pos, const Person& obj, AbstractBinder::Ptr pBinder, AbstractBinder::Direction dir)
 	{
 		// the table is defined as Person (LastName VARCHAR(30), FirstName VARCHAR, Address VARCHAR, Age INTEGER(3))
@@ -242,12 +247,6 @@ public:
 		else
 			obj.setAge(defVal.getAge());
 	}
-
-private:
-	TypeHandler();
-	~TypeHandler();
-	TypeHandler(const TypeHandler&);
-	TypeHandler& operator=(const TypeHandler&);
 };
 
 
@@ -690,16 +689,16 @@ void SQLiteTest::testInsertCharPointer()
 		fail ("must fail");
 	} catch (NullPointerException&)	{ }
 
-	pc = (const char*) std::calloc(9, sizeof(char));
+	pc = static_cast<const char*>(std::calloc(9, sizeof(char)));
 	poco_check_ptr (pc);
-	std::strncpy((char*) pc, "lastname", 9);
+	std::strncpy(const_cast<char*>(pc), "lastname", 9);
 	Statement stmt = (tmp << "INSERT INTO PERSON VALUES(:ln, :fn, :ad, :age)",
 		bind(pc),
 		bind("firstname"),
 		bind("Address"),
 		bind(133132));
 
-	std::free((void*) pc); pc = nullptr;
+	std::free(const_cast<char*>(pc)); pc = nullptr;
 	assertTrue (1 == stmt.execute());
 
 	tmp << "SELECT COUNT(*) FROM PERSON", into(count), now;
@@ -1644,13 +1643,13 @@ void SQLiteTest::testCLOB()
 	char val[arrSize];
 	for (int i = 0; i < arrSize; ++i)
 	{
-		val[i] = (char) (0x30 + i);
+		val[i] = static_cast<char>(0x30 + i);
 	}
 
 	for (int i = 0; i < arrSize; ++i)
 	{
 		tmp << "CREATE TABLE IF NOT EXISTS BlobTest (idx INTEGER(2), Image BLOB)", now;
-		val[0] = (char) (0x30 + i);
+		val[0] = static_cast<char>(0x30 + i);
 		img.assignRaw(val, arrSize);
 		tmp << "INSERT INTO BlobTest VALUES(?, ?)", use(i), use(img), now;
 	}
@@ -1658,7 +1657,7 @@ void SQLiteTest::testCLOB()
 	poco_assert (resVec.size() == arrSize);
 	for (int i = 0; i < arrSize; ++i)
 	{
-		poco_assert (*resVec[i].begin() == (char) (0x30 + i));
+		poco_assert (*resVec[i].begin() == static_cast<char>(0x30 + i));
 	}
 }
 
@@ -2367,12 +2366,12 @@ void SQLiteTest::testInternalExtraction()
 	std::string s = rset.value<std::string>(2,1);
 	assertTrue ("4" == s);
 
-	typedef std::deque<Int64> IntDeq;
+	using IntDeq = std::deque<Int64>;
 
 	const Column<IntDeq>& col = rset.column<IntDeq>(0);
 	assertTrue (col[0] == 1);
 
-	try { (void) rset.column<IntDeq>(100); fail ("must fail"); }
+	try { static_cast<void>(rset.column<IntDeq>(100)); fail ("must fail"); }
 	catch (RangeException&) { }
 
 	const Column<IntDeq>& col1 = rset.column<IntDeq>(0);
@@ -2390,7 +2389,7 @@ void SQLiteTest::testInternalExtraction()
 	stmt = (tmp << "DELETE FROM Vectors", now);
 	rset = stmt;
 
-	try { (void) rset.column<IntDeq>(0); fail ("must fail"); }
+	try { static_cast<void>(rset.column<IntDeq>(0)); fail ("must fail"); }
 	catch (RangeException&) { }
 }
 
@@ -2898,8 +2897,8 @@ void SQLiteTest::testAny()
 	tmp << "DROP TABLE IF EXISTS Anys", now;
 	tmp << "CREATE TABLE Anys (int0 INTEGER, flt0 REAL, str0 VARCHAR)", now;
 
-	Any i = Int32(42);
-	Any f = double(42.5);
+	Any i = static_cast<Int32>(42);
+	Any f = static_cast<double>(42.5);
 	Any s = std::string("42");
 
 	tmp << "INSERT INTO Anys VALUES (?, ?, ?)", use(i), use(f), use(s), now;
@@ -2924,8 +2923,8 @@ void SQLiteTest::testDynamicAny()
 	tmp << "DROP TABLE IF EXISTS Anys", now;
 	tmp << "CREATE TABLE Anys (int0 INTEGER, flt0 REAL, str0 VARCHAR, empty INTEGER)", now;
 
-	Var i = Int32(42);
-	Var f = double(42.5);
+	Var i = static_cast<Int32>(42);
+	Var f = static_cast<double>(42.5);
 	Var s = std::string("42");
 	Var e;
 	assertTrue (e.isEmpty());
@@ -3220,7 +3219,7 @@ void SQLiteTest::testMultipleResults()
 		"Address VARCHAR(30),"
 		"Age INTEGER)", now;
 
-	typedef Tuple<std::string, std::string, std::string, Poco::UInt32> Person;
+	using Person = Tuple<std::string, std::string, std::string, Poco::UInt32>;
 	std::vector<Person> people, people2;
 	people.push_back(Person("Simpson", "Homer", "Springfield", 42));
 	people.push_back(Person("Simpson", "Bart", "Springfield", 12));
@@ -3240,7 +3239,7 @@ void SQLiteTest::testMultipleResults()
 		"SELECT * FROM Person WHERE Age = ? OR Age = ? ORDER BY Age;"
 		, use(people)
 		, into(pHomer, from(0)), use(aHomer)
-		, into(aBart, pos1)
+		, into(aBart, from(pos1))
 		, into(people2, from(pos2)), use(aLisa), use(aHomer);
 
 	assertTrue (7 == stmt.execute());
@@ -3494,7 +3493,7 @@ void SQLiteTest::testSessionHandle()
 	assertTrue (Utility::dbHandle(moved) != nullptr);
 	try
 	{
-		(void) Utility::dbHandle(session);
+		static_cast<void>(Utility::dbHandle(session));
 		fail ("must fail");
 	}
 	catch (NullPointerException&) { }
@@ -3837,7 +3836,7 @@ void SQLiteTest::testColumnTypeNullStatement()
 {
 	try
 	{
-		(void) Utility::getColumnType(nullptr, 0);
+		static_cast<void>(Utility::getColumnType(nullptr, 0));
 		fail ("must fail");
 	}
 	catch (NullPointerException&) { }
@@ -3951,7 +3950,7 @@ void SQLiteTest::testIncrementalVacuum()
 void SQLiteTest::testThreadModes()
 {
 	using namespace Poco::Data::SQLite;
-	typedef std::vector<int> ModeVec;
+	using ModeVec = std::vector<int>;
 
 	assertTrue (Utility::isThreadSafe());
 	assertEqual (Utility::getThreadMode(), Utility::THREAD_MODE_SERIAL);
@@ -3963,12 +3962,10 @@ void SQLiteTest::testThreadModes()
 	mode.push_back(Utility::THREAD_MODE_SERIAL);
 
 	Poco::Stopwatch sw;
-	ModeVec::iterator it = mode.begin();
-	ModeVec::iterator end = mode.end();
-	for (; it != end; ++it)
+	for (const int threadMode: mode)
 	{
 		sw.restart();
-		assertTrue (Utility::setThreadMode(*it));
+		assertTrue (Utility::setThreadMode(threadMode));
 		{
 			Session tmp (Connector::KEY, "dummy.db");
 			std::vector<int> iv(datasize);
@@ -3987,9 +3984,9 @@ void SQLiteTest::testThreadModes()
 			assertTrue (count == datasize);
 		}
 		sw.stop();
-		std::cout << "Mode: " << ((*it == Utility::THREAD_MODE_SINGLE) ? "single,"
-								:(*it == Utility::THREAD_MODE_MULTI) ? "multi,"
-								:(*it == Utility::THREAD_MODE_SERIAL) ? "serial,"
+		std::cout << "Mode: " << ((threadMode == Utility::THREAD_MODE_SINGLE) ? "single,"
+								:(threadMode == Utility::THREAD_MODE_MULTI) ? "multi,"
+								:(threadMode == Utility::THREAD_MODE_SERIAL) ? "serial,"
 								: "unknown,") << " Time: " << sw.elapsed() / 1000.0 << " [ms]" << std::endl;
 	}
 
@@ -4077,7 +4074,7 @@ void SQLiteTest::testUpdateCallback()
 	assertTrue (_deleteCounter == 1);
 
 	// disarm callback and do the same drill
-	assertTrue (Utility::registerUpdateHandler(tmp, (Utility::UpdateCallbackType) nullptr, &val));
+	assertTrue (Utility::registerUpdateHandler(tmp, static_cast<Utility::UpdateCallbackType>(nullptr), &val));
 
 	tmp << "DROP TABLE IF EXISTS Person", now;
 	tmp << "CREATE TABLE IF NOT EXISTS Person (LastName VARCHAR(30), FirstName VARCHAR, Address VARCHAR, Age INTEGER(3))", now;
@@ -4146,7 +4143,7 @@ void SQLiteTest::testCommitCallback()
 	tmp.commit();
 	assertTrue (val == 2);
 
-	assertTrue (Utility::registerUpdateHandler(tmp, (Utility::CommitCallbackType) nullptr, &val));
+	assertTrue (Utility::registerUpdateHandler(tmp, static_cast<Utility::CommitCallbackType>(nullptr), &val));
 	val = 0;
 	tmp.begin();
 	tmp << "DROP TABLE IF EXISTS Person", now;
@@ -4187,7 +4184,7 @@ void SQLiteTest::testRollbackCallback()
 	tmp.rollback();
 	assertTrue (val == 2);
 
-	assertTrue (Utility::registerUpdateHandler(tmp, (Utility::RollbackCallbackType) nullptr, &val));
+	assertTrue (Utility::registerUpdateHandler(tmp, static_cast<Utility::RollbackCallbackType>(nullptr), &val));
 	val = 0;
 	tmp.begin();
 	tmp << "DROP TABLE IF EXISTS Person", now;
@@ -5377,7 +5374,7 @@ void SQLiteTest::testRecordSetColumnPosition()
 	assertEqual (3, rset.columnCount());
 	assertEqual ("str0"s, rset.columnName(2));
 	// the position after the last column is out of range, like every later one
-	try { (void) rset.columnName(3); fail ("must fail"); }
+	try { static_cast<void>(rset.columnName(3)); fail ("must fail"); }
 	catch (Poco::AssertionViolationException&) { }
 }
 
@@ -5453,7 +5450,7 @@ void SQLiteTest::testScriptDataSetMetadata()
 	assertEqual ("string_column_of_the_second_data_set"s, second.columnName(0));
 	assertTrue (Poco::Data::MetaColumn::FDT_STRING == second.columnType(0));
 
-	(void) stmt.previousDataSet();
+	static_cast<void>(stmt.previousDataSet());
 	RecordSet first(stmt);
 	assertEqual (1, first.columnCount());
 	assertEqual ("integer_column_of_the_first_data_set"s, first.columnName(0));

@@ -52,8 +52,7 @@
 #endif
 
 
-namespace Poco {
-namespace SSH {
+namespace Poco::SSH {
 
 
 namespace {
@@ -178,7 +177,7 @@ void SSHSession::run()
 				_logger.information("Authenticated user: %s", _authenticatedUser);
 
 				ssh_channel channel = negotiateChannel(loginDeadline);
-				if (channel)
+				if (channel != nullptr)
 				{
 					loggedIn = true;
 					// Zero is the timeout of a new session: the login grace time does not limit the rest of the session
@@ -246,7 +245,7 @@ bool SSHSession::authenticate(const std::optional<std::chrono::steady_clock::tim
 {
 	int authAttempts = 0;
 	int authMethods = 0;
-	if (_config.enablePasswordAuth && _config.passwordAuthenticator)
+	if (_config.enablePasswordAuth && _config.passwordAuthenticator != nullptr)
 		authMethods |= SSH_AUTH_METHOD_PASSWORD;
 	if (_config.enablePubkeyAuth && !_config.authorizedKeysDir.empty())
 		authMethods |= SSH_AUTH_METHOD_PUBLICKEY;
@@ -270,18 +269,19 @@ bool SSHSession::authenticate(const std::optional<std::chrono::steady_clock::tim
 
 		if (type == SSH_REQUEST_AUTH)
 		{
-			if (subtype == SSH_AUTH_METHOD_PASSWORD && (_config.enablePasswordAuth && _config.passwordAuthenticator))
+			if (subtype == SSH_AUTH_METHOD_PASSWORD &&
+				(_config.enablePasswordAuth && _config.passwordAuthenticator != nullptr))
 			{
 				const char* user = ssh_message_auth_user(msg);
 				const char* pass = ssh_message_auth_password(msg);
-				if (user && pass && _config.passwordAuthenticator(user, pass))
+				if (user != nullptr && pass != nullptr && _config.passwordAuthenticator(user, pass))
 				{
 					_authenticatedUser = user;
 					return replyAuthSuccess(_session, msg);
 				}
 				authAttempts++;
 				if (_logger.trace())
-					_logger.trace("Password auth failed for user: %s (attempt %d)", std::string(user ? user : ""), authAttempts);
+					_logger.trace("Password auth failed for user: %s (attempt %d)", std::string(user != nullptr ? user : ""), authAttempts);
 				ssh_message_reply_default(msg);
 			}
 			else if (subtype == SSH_AUTH_METHOD_PUBLICKEY && _config.enablePubkeyAuth)
@@ -289,7 +289,7 @@ bool SSHSession::authenticate(const std::optional<std::chrono::steady_clock::tim
 				const char* user = ssh_message_auth_user(msg);
 				ssh_key clientKey = ssh_message_auth_pubkey(msg);
 
-				if (user && clientKey)
+				if (user != nullptr && clientKey != nullptr)
 				{
 					enum ssh_publickey_state_e keyState = ssh_message_auth_publickey_state(msg);
 					if (keyState == SSH_PUBLICKEY_STATE_NONE)
@@ -347,7 +347,7 @@ ssh_channel SSHSession::negotiateChannel(const std::optional<std::chrono::steady
 	for (int i = 0; i < 10; ++i)
 	{
 		ssh_message msg = nextMessage(_session, loginDeadline, _stopRequested);
-		if (!msg) return nullptr;
+		if (msg == nullptr) return nullptr;
 
 		if (ssh_message_type(msg) == SSH_REQUEST_CHANNEL_OPEN &&
 		    ssh_message_subtype(msg) == SSH_CHANNEL_SESSION)
@@ -361,12 +361,12 @@ ssh_channel SSHSession::negotiateChannel(const std::optional<std::chrono::steady
 		ssh_message_free(msg);
 	}
 
-	if (!channel) return nullptr;
+	if (channel == nullptr) return nullptr;
 
 	for (int i = 0; i < 10; ++i)
 	{
 		ssh_message msg = nextMessage(_session, loginDeadline, _stopRequested);
-		if (!msg)
+		if (msg == nullptr)
 		{
 			ssh_channel_free(channel);
 			return nullptr;
@@ -497,7 +497,7 @@ bool SSHSession::checkAuthorizedKey(const std::string& username, ssh_key clientK
 }
 
 
-} } // namespace Poco::SSH
+} // namespace Poco::SSH
 
 
 #if defined(_MSC_VER)

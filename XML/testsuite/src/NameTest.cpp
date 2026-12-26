@@ -22,9 +22,7 @@ NameTest::NameTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-NameTest::~NameTest()
-{
-}
+NameTest::~NameTest() = default;
 
 
 void NameTest::testSplit()

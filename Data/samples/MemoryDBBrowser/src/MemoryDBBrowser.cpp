@@ -310,7 +310,7 @@ public:
 		try { uri = Poco::URI(request.getURI()); } catch (...) { uri = Poco::URI("/"); }
 		const std::string& path = uri.getPath();
 
-		if (path.rfind("/api/", 0) == 0) return new ApiHandler(_store, path);
+		if (path.starts_with("/api/")) return new ApiHandler(_store, path);
 		return new StaticFileHandler(_webroot, path == "/" ? "/index.html" : path);
 	}
 
@@ -326,7 +326,7 @@ private:
 class MemoryDBBrowser: public Poco::Util::ServerApplication
 {
 public:
-	MemoryDBBrowser(): _helpRequested(false) {}
+	MemoryDBBrowser() = default;
 
 protected:
 	void initialize(Application& self) override
@@ -439,9 +439,9 @@ protected:
 			params->setKeepAliveTimeout(Poco::Timespan(15, 0));
 			params->setServerName("MemoryDBBrowser");
 			params->setMaxThreads(4);
-			// Handlers write the response inline on the reactor thread over a
-			// blocking socket; a client that stops reading would otherwise wedge
-			// that reactor and every connection assigned to it.
+			// A response larger than the maximum pending output size waits on the
+			// reactor thread for a client that stops reading, which would otherwise
+			// wedge that reactor and every connection assigned to it.
 			params->setSendTimeout(Poco::Timespan(30, 0));
 
 			Poco::Net::HTTPReactorServer server(
@@ -503,7 +503,7 @@ private:
 		formatter.format(std::cout);
 	}
 
-	bool _helpRequested;
+	bool _helpRequested = false;
 };
 
 

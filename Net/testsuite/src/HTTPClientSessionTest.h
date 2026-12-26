@@ -32,7 +32,7 @@ class StreamSocket;
 class HTTPClientSessionTest: public CppUnit::TestCase
 {
 public:
-	HTTPClientSessionTest(const std::string& name);
+	explicit HTTPClientSessionTest(const std::string& name);
 	~HTTPClientSessionTest() override;
 
 	void testGetSmall();
@@ -57,6 +57,7 @@ public:
 	void testProxyRequestPrefix();
 	void testProxyNonTunnel();
 	void testGlobalProxyConfig();
+	void testGlobalProxyTunnel();
 	void testBypassProxyExtended();
 	void testResolvedAddress();
 	void testSetResolvedAddressWhenConnectedThrows();
@@ -86,17 +87,26 @@ public:
 	void testConnectResponseIgnoresFramingHeaders();
 	void testTimeoutAppliedToConnectedSocket();
 	void testNonBlockingReceiveWithoutData();
+	void testHeaderStreamWithoutData();
+	void testHeaderStreamShortLine();
+	void testResponseHeaderLineBufferBoundary();
 	void testFailedBodySendReconnects();
 	void testFailedBodySendClosesAdoptedSocket();
 	void testIncompleteRequestBodyClosesAdoptedSocket();
 	void testUnreadResponseBodyClosesAdoptedSocket();
 	void testDataAfterResponseClosesAdoptedSocket();
 	void testPeekResponseAfterFailedSendCloses();
+	void testInterimResponsesSkipped();
+	void testPeekResponseSkipsInterimResponses();
+	void testPeekResponseRefusalAfterInterimResponse();
+	void testSwitchingProtocolsResponseNotSkipped();
+	void testInterimResponseWithoutFinalResponse();
 	void testFailedBodySendNotRepeated();
 	void testIncompleteRequestBodyReconnects();
 	void testIncompleteRequestBodyWithoutResponseReconnects();
 	void testShortRequestWriteClosesConnection();
 	void testFailedChunkedHeaderSendThrows();
+	void testExceptionLeavesOnlyItsChunkedRequestIncomplete();
 	void testFailedReconnectIsNotRetried();
 	void testServerKeepAliveTimeoutReconnects();
 	void testServerKeepAliveTimeoutKeepsConnection();

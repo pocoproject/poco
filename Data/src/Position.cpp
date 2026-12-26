@@ -23,9 +23,7 @@ Position::Position(Poco::UInt32 value): _value(value)
 }
 
 
-Position::~Position()
-{
-}
+Position::~Position() = default;
 
 
 } // namespace Poco::Data

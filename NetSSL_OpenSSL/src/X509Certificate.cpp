@@ -15,7 +15,9 @@
 #include "Poco/Net/X509Certificate.h"
 #include "Poco/Net/SSLException.h"
 #include "Poco/Net/SSLManager.h"
+#include "Poco/Net/DNS.h"
 #include "Poco/Net/IPAddress.h"
+#include "Poco/Net/NetException.h"
 #include "Poco/TemporaryFile.h"
 #include "Poco/FileStream.h"
 #include "Poco/StreamCopier.h"
@@ -62,10 +64,7 @@ X509Certificate::X509Certificate(const Poco::Crypto::X509Certificate& cert):
 }
 
 
-X509Certificate::X509Certificate(const X509Certificate& cert):
-	Poco::Crypto::X509Certificate(cert)
-{
-}
+X509Certificate::X509Certificate(const X509Certificate& cert) = default;
 
 
 X509Certificate::X509Certificate(X509Certificate&& cert) noexcept:
@@ -97,9 +96,7 @@ X509Certificate& X509Certificate::operator = (X509Certificate&& cert) noexcept
 }
 
 
-X509Certificate::~X509Certificate()
-{
-}
+X509Certificate::~X509Certificate() = default;
 
 
 bool X509Certificate::verify(const std::string& hostName) const
@@ -115,6 +112,19 @@ bool X509Certificate::verify(const Poco::Crypto::X509Certificate& certificate, c
 	if (hostName.empty() || hostName.front() == '.' || hostName.find("..") != std::string::npos ||
 		hostName.find('\0') != std::string::npos || hostName.find('*') != std::string::npos)
 		return false;
+
+	if (DNS::isIDN(hostName))
+	{
+		// The names in a certificate are encoded.
+		try
+		{
+			return verify(certificate, DNS::encodeIDN(hostName));
+		}
+		catch (DNSException&)
+		{
+			return false;
+		}
+	}
 
 	X509* pCert = const_cast<X509*>(certificate.certificate());
 	std::unique_ptr<X509_STORE, decltype(&X509_STORE_free)> pStore(X509_STORE_new(), &X509_STORE_free);

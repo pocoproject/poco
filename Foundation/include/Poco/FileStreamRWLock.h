@@ -52,6 +52,9 @@ public:
 		/// offset - from start of the file
 		/// size - size of the locker region
 
+	FileStreamRWLock(const FileStreamRWLock&) = delete;
+	FileStreamRWLock& operator = (const FileStreamRWLock&) = delete;
+
 	~FileStreamRWLock();
 		/// Destroys the Reader/Writer lock on the file region.
 
@@ -59,7 +62,7 @@ public:
 		/// Acquires a read lock. If another process currently holds a write lock,
 		/// waits until the write lock is released.
 
-	bool tryReadLock();
+	[[nodiscard]] bool tryReadLock();
 		/// Tries to acquire a read lock. Immediately returns true if successful, or
 		/// false if another process currently holds a write lock.
 
@@ -67,7 +70,7 @@ public:
 		/// Acquires a write lock on the file region. If one or more other processes currently hold
 		/// locks, waits until all locks are released.
 
-	bool tryWriteLock();
+	[[nodiscard]] bool tryWriteLock();
 		/// Tries to acquire a write lock on the file region. Immediately returns true if successful,
 		/// or false if one or more other processes currently hold
 		/// locks.
@@ -77,8 +80,6 @@ public:
 
 private:
 	std::atomic_bool _locked = false;
-	FileStreamRWLock(const FileStreamRWLock&);
-	FileStreamRWLock& operator = (const FileStreamRWLock&);
 };
 
 
@@ -86,7 +87,7 @@ class Foundation_API ScopedFStreamRWLock
 	/// A variant of ScopedLock for reader/writer locks.
 {
 public:
-	ScopedFStreamRWLock(FileStreamRWLock& rwl, bool write = false);
+	explicit ScopedFStreamRWLock(FileStreamRWLock& rwl, bool write = false);
 	~ScopedFStreamRWLock();
 
 	ScopedFStreamRWLock() = delete;
@@ -103,7 +104,7 @@ class Foundation_API ScopedFStreamReadRWLock : public ScopedFStreamRWLock
 	/// A variant of ScopedLock for reader locks.
 {
 public:
-	ScopedFStreamReadRWLock(FileStreamRWLock& rwl);
+	explicit ScopedFStreamReadRWLock(FileStreamRWLock& rwl);
 	~ScopedFStreamReadRWLock();
 };
 
@@ -112,7 +113,7 @@ class Foundation_API ScopedFStreamWriteRWLock : public ScopedFStreamRWLock
 	/// A variant of ScopedLock for writer locks.
 {
 public:
-	ScopedFStreamWriteRWLock(FileStreamRWLock& rwl);
+	explicit ScopedFStreamWriteRWLock(FileStreamRWLock& rwl);
 	~ScopedFStreamWriteRWLock();
 };
 

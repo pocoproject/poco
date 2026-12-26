@@ -25,7 +25,7 @@ namespace
 	class MethodNotification: public Notification
 	{
 	public:
-		MethodNotification(ActiveRunnableBase::Ptr pRunnable):
+		explicit MethodNotification(ActiveRunnableBase::Ptr pRunnable):
 			_pRunnable(pRunnable)
 		{
 		}
@@ -87,7 +87,7 @@ void ActiveDispatcher::cancel()
 void ActiveDispatcher::run()
 {
 	AutoPtr<Notification> pNf = _queue.waitDequeueNotification();
-	while (pNf && !dynamic_cast<StopNotification*>(pNf.get()))
+	while (pNf != nullptr && dynamic_cast<StopNotification*>(pNf.get()) == nullptr)
 	{
 		MethodNotification* pMethodNf = dynamic_cast<MethodNotification*>(pNf.get());
 		poco_check_ptr (pMethodNf);

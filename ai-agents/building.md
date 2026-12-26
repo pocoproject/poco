@@ -30,7 +30,7 @@ off with a status message. Check the `Building: <component>` lines of the config
 | Data/MySQL | `ENABLE_DATA_MYSQL` | `libmysqlclient-dev` |
 | Data/PostgreSQL | `ENABLE_DATA_POSTGRESQL` | `libpq-dev` |
 | Data/ODBC | `ENABLE_DATA_ODBC` | `unixodbc-dev` |
-| ApacheConnector | `ENABLE_APACHECONNECTOR` | `apache2-dev`, `libapr1-dev`, `libaprutil1-dev` |
+| ApacheConnector | `ENABLE_APACHECONNECTOR` | `apache2-dev`, `libapr1-dev`, `libaprutil1-dev`; `apache2-bin` for the tests |
 | SSH | `ENABLE_SSH` | `libssh-dev` |
 | DNSSD | `ENABLE_DNSSD` with `ENABLE_DNSSD_AVAHI`, `ENABLE_DNSSD_BONJOUR` or `ENABLE_DNSSD_DEFAULT` (Bonjour on Apple platforms, Avahi on all others) | `libavahi-client-dev` (Avahi) |
 | XSD validator | `ENABLE_XSD_VALIDATOR` | `libxml2-dev` |
@@ -41,7 +41,7 @@ NOTE: An option that CMake switched off is stored as OFF in the cache. After ins
 The union of the packages that the Linux CI jobs in `.github/workflows/ci.yml` install:
 
 ```bash
-sudo apt install cmake ninja-build libssl-dev libssh-dev libltdl-dev apache2-dev libapr1-dev libaprutil1-dev libavahi-client-dev libsqlite3-dev libxml2-dev unixodbc-dev libmysqlclient-dev libpq-dev redis-server
+sudo apt install cmake ninja-build libssl-dev libssh-dev libltdl-dev apache2-dev apache2-bin libapr1-dev libaprutil1-dev libavahi-client-dev libsqlite3-dev libxml2-dev unixodbc-dev libmysqlclient-dev libpq-dev redis-server
 ```
 
 On macOS, point CMake at a non-system OpenSSL with `-DOPENSSL_ROOT_DIR=<openssl-prefix>`.
@@ -54,7 +54,8 @@ operating systems.
 
 ## Windows
 
-- Compiler: MSVC with the x64 developer environment; CI uses the GitHub `windows-2025` runner with Ninja
+- Compiler: MSVC with the x64 developer environment; BSON and MongoDB need MSVC 19.51 or newer, and CMake disables
+  them with an older MSVC. CI uses the GitHub `windows-2025` runner with Ninja
   (`-G Ninja -DCMAKE_BUILD_TYPE=Release`). A clang-cl job builds a reduced set of components. A native ARM64 job on
   the `windows-11-arm` runner builds and tests the same set as the x64 job.
 - Windows API level: Windows 10 (`_WIN32_WINNT` and `WINVER` 0x0A00 or higher). CMake stops with an error when the

@@ -21,6 +21,7 @@
 #include "Poco/Foundation.h"
 #include "Poco/Exception.h"
 #include "Poco/SingletonHolder.h"
+#include <concepts>
 #include <set>
 
 
@@ -38,7 +39,7 @@ class AbstractMetaObject
 	/// factory for its class.
 {
 public:
-	AbstractMetaObject(const char* name): _name(name)
+	explicit AbstractMetaObject(const char* name): _name(name)
 	{
 	}
 
@@ -110,7 +111,7 @@ public:
 		/// Overloaded in MetaSingleton - returns true
 		/// if the class is a singleton.
 	{
-		return _deleteSet.find(pObject) != _deleteSet.end();
+		return _deleteSet.contains(pObject);
 	}
 
 private:
@@ -130,7 +131,7 @@ class MetaObject: public AbstractMetaObject<B>
 	/// factory for its class.
 {
 public:
-	MetaObject(const char* name): AbstractMetaObject<B>(name)
+	explicit MetaObject(const char* name): AbstractMetaObject<B>(name)
 	{
 	}
 
@@ -138,6 +139,7 @@ public:
 
 	[[nodiscard]] B* create() const override
 	{
+		static_assert(std::derived_from<C, B>, "MetaObject requires a class that derives publicly from B");
 		return new C;
 	}
 
@@ -160,7 +162,7 @@ class MetaSingleton: public AbstractMetaObject<B>
 	/// the single instance of its class.
 {
 public:
-	MetaSingleton(const char* name): AbstractMetaObject<B>(name)
+	explicit MetaSingleton(const char* name): AbstractMetaObject<B>(name)
 	{
 	}
 
@@ -178,6 +180,7 @@ public:
 
 	[[nodiscard]] B& instance() const override
 	{
+		static_assert(std::derived_from<C, B>, "MetaSingleton requires a class that derives publicly from B");
 		return *_object.get();
 	}
 

@@ -83,9 +83,7 @@ PageCompilerTest::PageCompilerTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-PageCompilerTest::~PageCompilerTest()
-{
-}
+PageCompilerTest::~PageCompilerTest() = default;
 
 
 void PageCompilerTest::testHandler()
@@ -179,7 +177,7 @@ void PageCompilerTest::testHandleRequestCompressed()
 }
 
 
-void PageCompilerTest::testOverrideDeclarations()
+void PageCompilerTest::testGeneratedHeader()
 {
 	// The page compiler is built next to the test runner.
 	std::string name("cpspc");
@@ -212,6 +210,8 @@ void PageCompilerTest::testOverrideDeclarations()
 	Poco::StreamCopier::copyToString(istr, header);
 	// cpspc writes CR LF line ends on Windows.
 	Poco::removeInPlace(header, '\r');
+	assertTrue (header.find("\nnamespace AI::Test {\n") != std::string::npos);
+	assertTrue (header.find("\n} // namespace AI::Test\n") != std::string::npos);
 	assertTrue (header.find("\tvoid handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override;\n") != std::string::npos);
 	assertTrue (header.find("\tPoco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest& request) override;\n") != std::string::npos);
 }
@@ -241,7 +241,7 @@ CppUnit::Test* PageCompilerTest::suite()
 	CppUnit_addTest(pSuite, PageCompilerTest, testHandleRequestEscape);
 	CppUnit_addTest(pSuite, PageCompilerTest, testHandleRequestBuffered);
 	CppUnit_addTest(pSuite, PageCompilerTest, testHandleRequestCompressed);
-	CppUnit_addTest(pSuite, PageCompilerTest, testOverrideDeclarations);
+	CppUnit_addTest(pSuite, PageCompilerTest, testGeneratedHeader);
 
 	return pSuite;
 }

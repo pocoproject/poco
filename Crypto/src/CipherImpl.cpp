@@ -45,11 +45,13 @@ namespace
 	public:
 		using ByteVec = Cipher::ByteVec;
 
-		enum Direction
+		enum class Direction
 		{
 			DIR_ENCRYPT,
 			DIR_DECRYPT
 		};
+
+		using enum Direction;
 
 		CryptoTransformImpl(
 			const EVP_CIPHER* pCipher,
@@ -59,9 +61,9 @@ namespace
 
 		~CryptoTransformImpl() override;
 
-		std::size_t blockSize() const override;
+		[[nodiscard]] std::size_t blockSize() const override;
 		int setPadding(int padding) override;
-		std::string getTag(std::size_t tagSize) override;
+		[[nodiscard]] std::string getTag(std::size_t tagSize) override;
 		void setTag(const std::string& tag) override;
 
 		std::streamsize transform(
@@ -79,6 +81,7 @@ namespace
 		EVP_CIPHER_CTX*   _pContext;
 		ByteVec           _key;
 		ByteVec           _iv;
+		bool              _transformed = false;
 	};
 
 
@@ -92,7 +95,7 @@ namespace
 		_iv(iv)
 	{
 		_pContext = EVP_CIPHER_CTX_new();
-		if (!_pContext) throwError();
+		if (_pContext == nullptr) throwError();
 		try
 		{
 			const int enc = (dir == DIR_ENCRYPT) ? 1 : 0;
@@ -168,6 +171,11 @@ namespace
 	{
 		poco_assert (outputLength >= (inputLength + static_cast<std::streamsize>(blockSize()) - 1));
 
+		// OpenSSL starts a new data unit with the same IV in every call.
+		if (_transformed && EVP_CIPHER_mode(_pCipher) == EVP_CIPH_XTS_MODE)
+			throw Poco::IllegalStateException("XTS mode requires all data in one call of transform()");
+		_transformed = true;
+
 		int outLen = static_cast<int>(outputLength);
 		int rc = EVP_CipherUpdate(
 			_pContext,
@@ -209,9 +217,7 @@ CipherImpl::CipherImpl(const CipherKey& key):
 }
 
 
-CipherImpl::~CipherImpl()
-{
-}
+CipherImpl::~CipherImpl() = default;
 
 
 CryptoTransform::Ptr CipherImpl::createEncryptor()

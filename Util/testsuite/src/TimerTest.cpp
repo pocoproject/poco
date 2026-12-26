@@ -15,6 +15,8 @@
 #include "Poco/Util/TimerTaskAdapter.h"
 #include "Poco/Exception.h"
 #include "Poco/Thread.h"
+#include <memory>
+#include <utility>
 
 
 using Poco::Util::Timer;
@@ -39,6 +41,18 @@ namespace
 		~DerivedTimer() override = default;
 			/// Destroys the DerivedTimer.
 	};
+
+	struct CountingFunctor
+	{
+		void operator () ()
+		{
+			++calls;
+			++*pTotalCalls;
+		}
+
+		int calls = 0;
+		std::shared_ptr<int> pTotalCalls = std::make_shared<int>(0); // shared with the copies
+	};
 }
 
 
@@ -47,9 +61,7 @@ TimerTest::TimerTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-TimerTest::~TimerTest()
-{
-}
+TimerTest::~TimerTest() = default;
 
 
 void TimerTest::testScheduleTimestamp()
@@ -61,7 +73,7 @@ void TimerTest::testScheduleTimestamp()
 
 	TimerTask::Ptr pTask = new TimerTaskAdapter<TimerTest>(*this, &TimerTest::onTimer);
 
-	assertTrue (pTask->lastExecution() == 0);
+	assertTrue (pTask->lastExecution() == Timestamp(0));
 
 	timer.schedule(pTask, time);
 
@@ -83,7 +95,7 @@ void TimerTest::testScheduleClock()
 
 	TimerTask::Ptr pTask = new TimerTaskAdapter<TimerTest>(*this, &TimerTest::onTimer);
 
-	assertTrue (pTask->lastExecution() == 0);
+	assertTrue (pTask->lastExecution() == Timestamp(0));
 
 	timer.schedule(pTask, clock);
 
@@ -100,7 +112,7 @@ void TimerTest::testScheduleInterval()
 
 	TimerTask::Ptr pTask = new TimerTaskAdapter<TimerTest>(*this, &TimerTest::onTimer);
 
-	assertTrue (pTask->lastExecution() == 0);
+	assertTrue (pTask->lastExecution() == Timestamp(0));
 
 	timer.schedule(pTask, 500, 500);
 
@@ -129,7 +141,7 @@ void TimerTest::testScheduleIntervalTimestamp()
 
 	TimerTask::Ptr pTask = new TimerTaskAdapter<TimerTest>(*this, &TimerTest::onTimer);
 
-	assertTrue (pTask->lastExecution() == 0);
+	assertTrue (pTask->lastExecution() == Timestamp(0));
 
 	Timestamp scheduleTime;
 	scheduleTime += 500 * 1000;
@@ -161,7 +173,7 @@ void TimerTest::testScheduleIntervalClock()
 
 	TimerTask::Ptr pTask = new TimerTaskAdapter<TimerTest>(*this, &TimerTest::onTimer);
 
-	assertTrue (pTask->lastExecution() == 0);
+	assertTrue (pTask->lastExecution() == Timestamp(0));
 
 	Clock scheduleClock;
 	scheduleClock += 500 * 1000;
@@ -193,7 +205,7 @@ void TimerTest::testScheduleAtFixedRate()
 
 	TimerTask::Ptr pTask = new TimerTaskAdapter<TimerTest>(*this, &TimerTest::onTimer);
 
-	assertTrue (pTask->lastExecution() == 0);
+	assertTrue (pTask->lastExecution() == Timestamp(0));
 
 	timer.scheduleAtFixedRate(pTask, 500, 500);
 
@@ -222,7 +234,7 @@ void TimerTest::testCancel()
 
 	TimerTask::Ptr pTask = new TimerTaskAdapter<TimerTest>(*this, &TimerTest::onTimer);
 
-	assertTrue (pTask->lastExecution() == 0);
+	assertTrue (pTask->lastExecution() == Timestamp(0));
 
 	timer.scheduleAtFixedRate(pTask, 5000, 5000);
 
@@ -331,6 +343,33 @@ void TimerTest::testFunc()
 	Poco::Thread::sleep(100);
 
 	assertTrue (count == 1);
+}
+
+
+void TimerTest::testFuncCopiesLvalue()
+{
+	CountingFunctor functor;
+	TimerTask::Ptr pTask = Timer::func(functor);
+	pTask->run();
+	assertEqual (0, functor.calls);
+	assertTrue (functor.pTotalCalls != nullptr);
+	assertEqual (1, *functor.pTotalCalls);
+
+	const CountingFunctor constFunctor;
+	pTask = Timer::func(constFunctor);
+	pTask->run();
+	assertEqual (1, *constFunctor.pTotalCalls);
+}
+
+
+void TimerTest::testFuncMovesRvalue()
+{
+	int result = 0;
+	auto moveOnly = [pValue = std::make_unique<int>(42), &result]() { result = *pValue; };
+
+	TimerTask::Ptr pTask = Timer::func(std::move(moveOnly));
+	pTask->run();
+	assertEqual (42, result);
 }
 
 
@@ -446,6 +485,8 @@ CppUnit::Test* TimerTest::suite()
 	CppUnit_addTest(pSuite, TimerTest, testCancelAllWaitStop);
 	CppUnit_addTest(pSuite, TimerTest, testMultiCancelAllWaitStop);
 	CppUnit_addTest(pSuite, TimerTest, testFunc);
+	CppUnit_addTest(pSuite, TimerTest, testFuncCopiesLvalue);
+	CppUnit_addTest(pSuite, TimerTest, testFuncMovesRvalue);
 	CppUnit_addTest(pSuite, TimerTest, testIdle);
 	CppUnit_addTest(pSuite, TimerTest, testDerivedConstructor);
 	CppUnit_addTest(pSuite, TimerTest, testOSPriority);

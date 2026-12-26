@@ -141,17 +141,10 @@ HTTPResponse::HTTPResponse(const std::string& version, HTTPStatus status):
 }
 
 
-HTTPResponse::HTTPResponse(const HTTPResponse& other):
-	HTTPMessage(other),
-	_status(other._status),
-	_reason(other._reason)
-{
-}
+HTTPResponse::HTTPResponse(const HTTPResponse& other) = default;
 
 
-HTTPResponse::~HTTPResponse()
-{
-}
+HTTPResponse::~HTTPResponse() = default;
 
 
 HTTPResponse& HTTPResponse::operator = (const HTTPResponse& other)
@@ -174,7 +167,7 @@ void HTTPResponse::setStatus(HTTPStatus status)
 
 void HTTPResponse::setStatus(const std::string& status)
 {
-	setStatus((HTTPStatus) NumberParser::parse(status));
+	setStatus(static_cast<HTTPStatus>(NumberParser::parse(status)));
 }
 
 
@@ -223,7 +216,7 @@ void HTTPResponse::removeCookie(const std::string& cookieName)
 	while (it != end() && Poco::icompare(it->first, SET_COOKIE) == 0)
 	{
 		const std::string& hv = it->second;
-		if (hv.size() > cookieName.size() && hv[cookieName.size()] == '=' && hv.compare(0, cookieName.size(), cookieName) == 0)
+		if (hv.size() > cookieName.size() && hv[cookieName.size()] == '=' && hv.starts_with(cookieName))
 		{
 			erase(it);
 			break;
@@ -240,7 +233,7 @@ void HTTPResponse::replaceCookie(const HTTPCookie& cookie)
 	while (it != end() && Poco::icompare(it->first, SET_COOKIE) == 0)
 	{
 		const std::string& hv = it->second;
-		if (hv.size() > cookieName.size() && hv[cookieName.size()] == '=' && hv.compare(0, cookieName.size(), cookieName) == 0)
+		if (hv.size() > cookieName.size() && hv[cookieName.size()] == '=' && hv.starts_with(cookieName))
 		{
 			it->second = cookie.toString();
 			return;
@@ -297,16 +290,28 @@ void HTTPResponse::read(std::istream& istr)
 	if (ch == eof) throw NoMessageException();
 	while (Poco::Ascii::isSpace(ch)) ch = istr.get();
 	if (ch == eof) throw MessageException("No HTTP response header");
-	while (!Poco::Ascii::isSpace(ch) && ch != eof && version.length() < MAX_VERSION_LENGTH) { version += (char) ch; ch = istr.get(); }
+	while (!Poco::Ascii::isSpace(ch) && ch != eof && version.length() < MAX_VERSION_LENGTH)
+	{
+		version += static_cast<char>(ch);
+		ch = istr.get();
+	}
 	if (!Poco::Ascii::isSpace(ch)) throw MessageException("Invalid HTTP version string");
 	if (std::any_of(version.begin(), version.end(), isSpaceOrControl)) throw MessageException("HTTP version contains control characters");
 	while (Poco::Ascii::isSpace(ch)) ch = istr.get();
-	while (!Poco::Ascii::isSpace(ch) && ch != eof && status.length() < MAX_STATUS_LENGTH) { status += (char) ch; ch = istr.get(); }
+	while (!Poco::Ascii::isSpace(ch) && ch != eof && status.length() < MAX_STATUS_LENGTH)
+	{
+		status += static_cast<char>(ch);
+		ch = istr.get();
+	}
 	if (!Poco::Ascii::isSpace(ch)) throw MessageException("Invalid HTTP status code");
 	if (status.size() != 3 || status[0] == '0' || !std::all_of(status.begin(), status.end(), [](char c) { return Poco::Ascii::isDigit(c); }))
 		throw MessageException("Invalid HTTP status code", status);
 	while (Poco::Ascii::isSpace(ch) && ch != '\r' && ch != '\n' && ch != eof) ch = istr.get();
-	while (ch != '\r' && ch != '\n' && ch != eof && reason.length() < MAX_REASON_LENGTH) { reason += (char) ch; ch = istr.get(); }
+	while (ch != '\r' && ch != '\n' && ch != eof && reason.length() < MAX_REASON_LENGTH)
+	{
+		reason += static_cast<char>(ch);
+		ch = istr.get();
+	}
 	if (!Poco::Ascii::isSpace(ch)) throw MessageException("HTTP reason string too long");
 	if (std::any_of(reason.begin(), reason.end(), isInvalidValueChar)) throw MessageException("Invalid character in HTTP reason phrase");
 	if (ch == '\r') ch = istr.get();
@@ -315,7 +320,8 @@ void HTTPResponse::read(std::istream& istr)
 	HTTPMessage::read(istr);
 	for (const auto& [name, value]: *this) checkFieldValue(name, value, false);
 	ch = istr.get();
-	while (ch != '\n' && ch != eof) { ch = istr.get(); }
+	if (ch == '\r') ch = istr.get();
+	if (ch != '\n' && ch != eof) throw MessageException("No CRLF found at the end of the HTTP header");
 	setVersion(version);
 	setStatus(status);
 	setReason(reason);

@@ -46,12 +46,10 @@ public:
 	void autoRelease() override;
 
 protected:
-	AttrMap(Element* pElement);
+	explicit AttrMap(Element* pElement);
 	~AttrMap() override;
 
 private:
-	AttrMap();
-
 	Element* _pElement;
 
 	friend class Element;

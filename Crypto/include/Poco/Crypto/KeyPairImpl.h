@@ -34,11 +34,13 @@ class Crypto_API KeyPairImpl: public Poco::RefCountedObject
 	/// Class KeyPairImpl
 {
 public:
-	enum Type
+	enum class Type
 	{
 		KT_RSA_IMPL = 0,
 		KT_EC_IMPL
 	};
+
+	using enum Type;
 
 	using Ptr = Poco::AutoPtr<KeyPairImpl>;
 	using ByteVec = std::vector<unsigned char>;
@@ -75,8 +77,6 @@ public:
 		/// Returns key pair type
 
 private:
-	KeyPairImpl();
-
 	std::string _name;
 	Type        _type;
 	OpenSSLInitializer _openSSLInitializer;

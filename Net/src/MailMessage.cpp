@@ -63,7 +63,7 @@ namespace
 		/// will handle all types of message parts, including attachments.
 	{
 	public:
-		MultiPartHandler(MailMessage* pMsg): _pMsg(pMsg)
+		explicit MultiPartHandler(MailMessage* pMsg): _pMsg(pMsg)
 			/// Creates multi part handler.
 			/// The pMsg pointer points to the calling MailMessage
 			/// and will be used to properly populate it, so the
@@ -82,7 +82,7 @@ namespace
 		{
 			std::string tmp;
 			Poco::StreamCopier::copyToString(stream, tmp);
-			if (_pMsg)
+			if (_pMsg != nullptr)
 			{
 				MailMessage::ContentTransferEncoding cte = MailMessage::ENCODING_7BIT;
 				if (header.has(MailMessage::HEADER_CONTENT_TRANSFER_ENCODING))
@@ -133,7 +133,7 @@ namespace
 		/// handles only single-part messages.
 	{
 	public:
-		StringPartHandler(std::string& content): _str(content)
+		explicit StringPartHandler(std::string& content): _str(content)
 			/// Creates string part handler.
 			/// The content parameter represents the part content.
 		{
@@ -326,7 +326,6 @@ const std::string MailMessage::CTE_BASE64("base64");
 
 
 MailMessage::MailMessage(PartStoreFactory* pStoreFactory):
-	_encoding(),
 	_pStoreFactory(pStoreFactory)
 {
 	Poco::Timestamp now;
@@ -469,7 +468,7 @@ Poco::Timestamp MailMessage::getDate() const
 
 bool MailMessage::isMultipart() const
 {
-	MediaType mediaType = getContentType();
+	const MediaType mediaType(getContentType());
 	return mediaType.matches("multipart");
 }
 
@@ -869,7 +868,7 @@ std::string MailMessage::encodeWord(const std::string& text, const std::string& 
 
 PartSource* MailMessage::createPartStore(const std::string& content, const std::string& mediaType, const std::string& filename)
 {
-	if (!_pStoreFactory) return new StringPartSource(content, mediaType, filename);
+	if (_pStoreFactory == nullptr) return new StringPartSource(content, mediaType, filename);
 	else return _pStoreFactory->createPartStore(content, mediaType, filename);
 }
 

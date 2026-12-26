@@ -21,7 +21,7 @@
 class URIStreamOpenerTest: public CppUnit::TestCase
 {
 public:
-	URIStreamOpenerTest(const std::string& name);
+	explicit URIStreamOpenerTest(const std::string& name);
 	~URIStreamOpenerTest() override;
 
 	void testStreamOpenerFile();

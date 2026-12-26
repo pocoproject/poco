@@ -23,7 +23,7 @@ SemaphoreImpl::SemaphoreImpl(int n, int max)
 	poco_assert (n >= 0 && max > 0 && n <= max);
 
 	_sema = CreateSemaphoreW(nullptr, n, max, nullptr);
-	if (!_sema)
+	if (_sema == nullptr)
 	{
 		throw SystemException("cannot create semaphore");
 	}

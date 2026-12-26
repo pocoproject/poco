@@ -21,9 +21,7 @@ OrderEndpoint::OrderEndpoint(OrderCollection& orderCollection):
 }
 
 
-OrderEndpoint::~OrderEndpoint()
-{
-}
+OrderEndpoint::~OrderEndpoint() = default;
 
 
 Order OrderEndpoint::get(int orderNumber) const

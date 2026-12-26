@@ -1076,7 +1076,7 @@ void DeserializerTest::testInterceptor()
 			if (header.children().size() > 0)
 			{
 				const XMLElement* pSimple = header.findChild("simple"s, "urn:schemas-appinf-com:service:MyService:1.0"s);
-				if (pSimple)
+				if (pSimple != nullptr)
 				{
 					_value = pSimple->value();
 				}

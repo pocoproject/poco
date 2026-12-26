@@ -28,7 +28,7 @@ namespace Poco {
 class PooledThread: public Runnable
 {
 public:
-	PooledThread(const std::string& name, int stackSize = POCO_THREAD_STACK_SIZE);
+	explicit PooledThread(const std::string& name, int stackSize = POCO_THREAD_STACK_SIZE);
 	~PooledThread() override;
 
 	void start();
@@ -47,9 +47,9 @@ private:
 		/// the thread to the idle state and rethrows the exception.
 		/// Must be called with _mutex locked.
 
-	volatile bool        _idle;
-	volatile std::time_t _idleTime;
-	Runnable*            _pTarget;
+	volatile bool        _idle = true;
+	volatile std::time_t _idleTime = 0;
+	Runnable*            _pTarget = nullptr;
 	std::string          _name;
 	Thread               _thread;
 	Event                _targetReady;
@@ -60,9 +60,6 @@ private:
 
 
 PooledThread::PooledThread(const std::string& name, int stackSize):
-	_idle(true),
-	_idleTime(0),
-	_pTarget(nullptr),
 	_name(name),
 	_thread(name),
 	_targetCompleted(Event::EVENT_MANUALRESET)
@@ -73,9 +70,7 @@ PooledThread::PooledThread(const std::string& name, int stackSize):
 }
 
 
-PooledThread::~PooledThread()
-{
-}
+PooledThread::~PooledThread() = default;
 
 
 void PooledThread::start()
@@ -149,7 +144,7 @@ int PooledThread::idleTime()
 {
 	FastMutex::ScopedLock lock(_mutex);
 
-	return (int) (time(nullptr) - _idleTime);
+	return static_cast<int>(time(nullptr) - _idleTime);
 }
 
 
@@ -158,7 +153,7 @@ void PooledThread::join()
 	_mutex.lock();
 	Runnable* pTarget = _pTarget;
 	_mutex.unlock();
-	if (pTarget)
+	if (pTarget != nullptr)
 		_targetCompleted.wait();
 }
 
@@ -200,7 +195,7 @@ void PooledThread::run()
 	{
 		_targetReady.wait();
 		_mutex.lock();
-		if (_pTarget) // a nullptr target means kill yourself
+		if (_pTarget != nullptr) // a nullptr target means kill yourself
 		{
 			Runnable* pTarget = _pTarget;
 			_mutex.unlock();
@@ -245,8 +240,6 @@ ThreadPool::ThreadPool(int minCapacity,
 	_minCapacity(minCapacity),
 	_maxCapacity(maxCapacity),
 	_idleTime(idleTime),
-	_serial(0),
-	_age(0),
 	_stackSize(stackSize)
 {
 	poco_assert (minCapacity >= 1 && maxCapacity >= minCapacity && idleTime > 0);
@@ -269,8 +262,6 @@ ThreadPool::ThreadPool(const std::string& name,
 	_minCapacity(minCapacity),
 	_maxCapacity(maxCapacity),
 	_idleTime(idleTime),
-	_serial(0),
-	_age(0),
 	_stackSize(stackSize)
 {
 	poco_assert (minCapacity >= 1 && maxCapacity >= minCapacity && idleTime > 0);
@@ -323,7 +314,7 @@ int ThreadPool::available() const
 	{
 		if (pThread->idle()) ++count;
 	}
-	return (int) (count + _maxCapacity - _threads.size());
+	return static_cast<int>(count + _maxCapacity - _threads.size());
 }
 
 
@@ -344,7 +335,7 @@ int ThreadPool::allocated() const
 {
 	FastMutex::ScopedLock lock(_mutex);
 
-	return int(_threads.size());
+	return static_cast<int>(_threads.size());
 }
 
 
@@ -426,8 +417,8 @@ void ThreadPool::housekeep()
 		}
 		else activeThreads.push_back(pThread);
 	}
-	int n = (int) activeThreads.size();
-	int limit = (int) idleThreads.size() + n;
+	int n = static_cast<int>(activeThreads.size());
+	int limit = static_cast<int>(idleThreads.size()) + n;
 	if (limit < _minCapacity) limit = _minCapacity;
 	idleThreads.insert(idleThreads.end(), expiredThreads.begin(), expiredThreads.end());
 	_threads.clear();
@@ -452,12 +443,12 @@ PooledThread* ThreadPool::getThread()
 		housekeep();
 
 	PooledThread* pThread = nullptr;
-	for (auto it = _threads.begin(); !pThread && it != _threads.end(); ++it)
+	for (auto it = _threads.begin(); pThread == nullptr && it != _threads.end(); ++it)
 	{
 		if ((*it)->idle())
 			pThread = *it;
 	}
-	if (!pThread)
+	if (pThread == nullptr)
 	{
 		if (_threads.size() < static_cast<std::size_t>(_maxCapacity))
 		{
@@ -503,7 +494,7 @@ public:
 	{
 		FastMutex::ScopedLock lock(_mutex);
 
-		if (!_pPool)
+		if (_pPool == nullptr)
 		{
 			_pPool = new ThreadPool("default");
 			if constexpr (POCO_THREAD_STACK_SIZE > 0)

@@ -39,17 +39,15 @@ namespace Poco::Crypto {
 
 
 RSAKeyImpl::RSAKeyImpl(const EVPPKey& key):
-	KeyPairImpl("rsa", KT_RSA_IMPL),
-	_pEVPPKey(nullptr)
+	KeyPairImpl("rsa", KT_RSA_IMPL)
 {
-	EVPPKey::duplicate(const_cast<EVP_PKEY*>((const EVP_PKEY*)key), &_pEVPPKey);
+	EVPPKey::duplicate(static_cast<const EVP_PKEY*>(key), &_pEVPPKey);
 	ensureRSAKey(_pEVPPKey, "EVPPKey");
 }
 
 
 RSAKeyImpl::RSAKeyImpl(const X509Certificate& cert):
-	KeyPairImpl("rsa", KT_RSA_IMPL),
-	_pEVPPKey(nullptr)
+	KeyPairImpl("rsa", KT_RSA_IMPL)
 {
 	const X509* pCert = cert.certificate();
 	if (pCert == nullptr)
@@ -60,8 +58,7 @@ RSAKeyImpl::RSAKeyImpl(const X509Certificate& cert):
 
 
 RSAKeyImpl::RSAKeyImpl(const PKCS12Container& cont):
-	KeyPairImpl("rsa", KT_RSA_IMPL),
-	_pEVPPKey(nullptr)
+	KeyPairImpl("rsa", KT_RSA_IMPL)
 {
 	EVPPKey key = cont.getKey();
 	EVPPKey::duplicate(static_cast<EVP_PKEY*>(key), &_pEVPPKey);
@@ -70,8 +67,7 @@ RSAKeyImpl::RSAKeyImpl(const PKCS12Container& cont):
 
 
 RSAKeyImpl::RSAKeyImpl(int keyLength, unsigned long exponent):
-	KeyPairImpl("rsa", KT_RSA_IMPL),
-	_pEVPPKey(nullptr)
+	KeyPairImpl("rsa", KT_RSA_IMPL)
 {
 	EVP_PKEY_CTX* pCtx = EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, nullptr);
 	if (pCtx == nullptr)
@@ -112,16 +108,15 @@ RSAKeyImpl::RSAKeyImpl(int keyLength, unsigned long exponent):
 
 
 RSAKeyImpl::RSAKeyImpl(const std::string& publicKeyFile, const std::string& privateKeyFile, const std::string& privateKeyPassphrase):
-	KeyPairImpl("rsa", KT_RSA_IMPL),
-	_pEVPPKey(nullptr)
+	KeyPairImpl("rsa", KT_RSA_IMPL)
 {
-	if (EVPPKey::loadKey(&_pEVPPKey, PEM_read_PrivateKey, (EVPPKey::EVP_PKEY_get_Key_fn) nullptr, privateKeyFile, privateKeyPassphrase))
+	if (EVPPKey::loadKey(&_pEVPPKey, PEM_read_bio_PrivateKey, static_cast<EVPPKey::EVP_PKEY_get_Key_fn>(nullptr), privateKeyFile, privateKeyPassphrase))
 	{
 		ensureRSAKey(_pEVPPKey, "file");
 		return;
 	}
 
-	if (!EVPPKey::loadKey(&_pEVPPKey, PEM_read_PUBKEY, (EVPPKey::EVP_PKEY_get_Key_fn) nullptr, publicKeyFile))
+	if (!EVPPKey::loadKey(&_pEVPPKey, PEM_read_bio_PUBKEY, static_cast<EVPPKey::EVP_PKEY_get_Key_fn>(nullptr), publicKeyFile))
 	{
 		throw OpenSSLException("RSAKeyImpl(const string&, const string&, const string&)");
 	}
@@ -130,16 +125,16 @@ RSAKeyImpl::RSAKeyImpl(const std::string& publicKeyFile, const std::string& priv
 
 
 RSAKeyImpl::RSAKeyImpl(std::istream* pPublicKeyStream, std::istream* pPrivateKeyStream, const std::string& privateKeyPassphrase):
-	KeyPairImpl("rsa", KT_RSA_IMPL),
-	_pEVPPKey(nullptr)
+	KeyPairImpl("rsa", KT_RSA_IMPL)
 {
-	if (EVPPKey::loadKey(&_pEVPPKey, PEM_read_bio_PrivateKey, (EVPPKey::EVP_PKEY_get_Key_fn) nullptr, pPrivateKeyStream, privateKeyPassphrase))
+	if (EVPPKey::loadKey(&_pEVPPKey, PEM_read_bio_PrivateKey, static_cast<EVPPKey::EVP_PKEY_get_Key_fn>(nullptr), pPrivateKeyStream, privateKeyPassphrase))
 	{
 		ensureRSAKey(_pEVPPKey, "stream");
 		return;
 	}
 
-	if (!EVPPKey::loadKey(&_pEVPPKey, PEM_read_bio_PUBKEY, (EVPPKey::EVP_PKEY_get_Key_fn) nullptr, pPublicKeyStream))
+	if (!EVPPKey::loadKey(&_pEVPPKey, PEM_read_bio_PUBKEY,
+		static_cast<EVPPKey::EVP_PKEY_get_Key_fn>(nullptr), pPublicKeyStream))
 	{
 		throw OpenSSLException("RSAKeyImpl(istream*, istream*, const string&)");
 	}
@@ -272,9 +267,9 @@ void RSAKeyImpl::save(std::ostream* pPublicKeyStream,
 
 RSAKeyImpl::RSAKeyImpl(const EVPPKey& key):
 	KeyPairImpl("rsa", KT_RSA_IMPL),
-	_pRSA(EVP_PKEY_get1_RSA(const_cast<EVP_PKEY*>((const EVP_PKEY*)key)))
+	_pRSA(EVP_PKEY_get1_RSA(const_cast<EVP_PKEY*>(static_cast<const EVP_PKEY*>(key))))
 {
-	if (!_pRSA) throw OpenSSLException();
+	if (_pRSA == nullptr) throw OpenSSLException();
 }
 
 
@@ -346,13 +341,13 @@ RSAKeyImpl::RSAKeyImpl(const std::string& publicKeyFile, const std::string& priv
 	if (!publicKeyFile.empty())
 	{
 		BIO* bio = BIO_new(BIO_s_file());
-		if (!bio) throw Poco::IOException("Cannot create BIO for reading public key", publicKeyFile);
+		if (bio == nullptr) throw Poco::IOException("Cannot create BIO for reading public key", publicKeyFile);
 		int rc = BIO_read_filename(bio, publicKeyFile.c_str());
 		if (rc)
 		{
 			ERR_set_mark();
 			RSA* pubKey = PEM_read_bio_RSAPublicKey(bio, &_pRSA, nullptr, nullptr);
-			if (!pubKey)
+			if (pubKey == nullptr)
 			{
 				int rc = BIO_reset(bio);
 				// BIO_reset() normally returns 1 for success and 0 or -1 for failure.
@@ -369,7 +364,7 @@ RSAKeyImpl::RSAKeyImpl(const std::string& publicKeyFile, const std::string& priv
 			if (pubKey != nullptr) ERR_pop_to_mark();
 			else ERR_clear_last_mark();
 			BIO_free(bio);
-			if (!pubKey)
+			if (pubKey == nullptr)
 			{
 				freeRSA();
 				std::string msg = "Failed to load public key";
@@ -387,7 +382,7 @@ RSAKeyImpl::RSAKeyImpl(const std::string& publicKeyFile, const std::string& priv
 	if (!privateKeyFile.empty())
 	{
 		BIO* bio = BIO_new(BIO_s_file());
-		if (!bio) throw Poco::IOException("Cannot create BIO for reading private key", privateKeyFile);
+		if (bio == nullptr) throw Poco::IOException("Cannot create BIO for reading private key", privateKeyFile);
 		int rc = BIO_read_filename(bio, privateKeyFile.c_str());
 		if (rc)
 		{
@@ -397,7 +392,7 @@ RSAKeyImpl::RSAKeyImpl(const std::string& publicKeyFile, const std::string& priv
 			else
 				privKey = PEM_read_bio_RSAPrivateKey(bio, &_pRSA, nullptr, const_cast<char *>( privateKeyPassphrase.c_str()));
 			BIO_free(bio);
-			if (!privKey)
+			if (privKey == nullptr)
 			{
 				freeRSA();
 				std::string msg = "Failed to load private key";
@@ -423,15 +418,15 @@ RSAKeyImpl::RSAKeyImpl(std::istream* pPublicKeyStream, std::istream* pPrivateKey
 	_pRSA = RSA_new();
 	if (_pRSA == nullptr)
 		throw OpenSSLException("RSAKeyImpl: RSA_new()");
-	if (pPublicKeyStream)
+	if (pPublicKeyStream != nullptr)
 	{
 		std::string publicKeyData;
 		Poco::StreamCopier::copyToString(*pPublicKeyStream, publicKeyData);
 		BIO* bio = BIO_new_mem_buf(const_cast<char*>(publicKeyData.data()), static_cast<int>(publicKeyData.size()));
-		if (!bio) throw Poco::IOException("Cannot create BIO for reading public key");
+		if (bio == nullptr) throw Poco::IOException("Cannot create BIO for reading public key");
 		ERR_set_mark();
 		RSA* publicKey = PEM_read_bio_RSAPublicKey(bio, &_pRSA, nullptr, nullptr);
-		if (!publicKey)
+		if (publicKey == nullptr)
 		{
 			int rc = BIO_reset(bio);
 			// BIO_reset() normally returns 1 for success and 0 or -1 for failure.
@@ -448,7 +443,7 @@ RSAKeyImpl::RSAKeyImpl(std::istream* pPublicKeyStream, std::istream* pPrivateKey
 		if (publicKey != nullptr) ERR_pop_to_mark();
 		else ERR_clear_last_mark();
 		BIO_free(bio);
-		if (!publicKey)
+		if (publicKey == nullptr)
 		{
 			freeRSA();
 			std::string msg = "Failed to load public key";
@@ -456,19 +451,19 @@ RSAKeyImpl::RSAKeyImpl(std::istream* pPublicKeyStream, std::istream* pPrivateKey
 		}
 	}
 
-	if (pPrivateKeyStream)
+	if (pPrivateKeyStream != nullptr)
 	{
 		std::string privateKeyData;
 		Poco::StreamCopier::copyToString(*pPrivateKeyStream, privateKeyData);
 		BIO* bio = BIO_new_mem_buf(const_cast<char*>(privateKeyData.data()), static_cast<int>(privateKeyData.size()));
-		if (!bio) throw Poco::IOException("Cannot create BIO for reading private key");
+		if (bio == nullptr) throw Poco::IOException("Cannot create BIO for reading private key");
 		RSA* privateKey = nullptr;
 		if (privateKeyPassphrase.empty())
 			privateKey = PEM_read_bio_RSAPrivateKey(bio, &_pRSA, nullptr, nullptr);
 		else
 			privateKey = PEM_read_bio_RSAPrivateKey(bio, &_pRSA, nullptr, const_cast<char *>(privateKeyPassphrase.c_str()));
 		BIO_free(bio);
-		if (!privateKey)
+		if (privateKey == nullptr)
 		{
 			freeRSA();
 			std::string msg = "Failed to load private key";
@@ -486,7 +481,7 @@ RSAKeyImpl::~RSAKeyImpl()
 
 void RSAKeyImpl::freeRSA()
 {
-	if (_pRSA) RSA_free(_pRSA);
+	if (_pRSA != nullptr) RSA_free(_pRSA);
 	_pRSA = nullptr;
 }
 
@@ -534,7 +529,7 @@ void RSAKeyImpl::save(const std::string& publicKeyFile,
 	if (!publicKeyFile.empty())
 	{
 		BIO* bio = BIO_new(BIO_s_file());
-		if (!bio) throw Poco::IOException("Cannot create BIO for writing public key file", publicKeyFile);
+		if (bio == nullptr) throw Poco::IOException("Cannot create BIO for writing public key file", publicKeyFile);
 		try
 		{
 			if (BIO_write_filename(bio, const_cast<char*>(publicKeyFile.c_str())))
@@ -567,7 +562,7 @@ void RSAKeyImpl::save(const std::string& publicKeyFile,
 	if (!privateKeyFile.empty())
 	{
 		BIO* bio = BIO_new(BIO_s_file());
-		if (!bio) throw Poco::IOException("Cannot create BIO for writing private key file", privateKeyFile);
+		if (bio == nullptr) throw Poco::IOException("Cannot create BIO for writing private key file", privateKeyFile);
 		try
 		{
 			if (BIO_write_filename(bio, const_cast<char*>(privateKeyFile.c_str())))
@@ -610,10 +605,10 @@ void RSAKeyImpl::save(std::ostream* pPublicKeyStream,
 	std::ostream* pPrivateKeyStream,
 	const std::string& privateKeyPassphrase) const
 {
-	if (pPublicKeyStream)
+	if (pPublicKeyStream != nullptr)
 	{
 		BIO* bio = BIO_new(BIO_s_mem());
-		if (!bio) throw Poco::IOException("Cannot create BIO for writing public key");
+		if (bio == nullptr) throw Poco::IOException("Cannot create BIO for writing public key");
 		if (!PEM_write_bio_RSAPublicKey(bio, _pRSA))
 		{
 			BIO_free(bio);
@@ -626,10 +621,10 @@ void RSAKeyImpl::save(std::ostream* pPublicKeyStream,
 		BIO_free(bio);
 	}
 
-	if (pPrivateKeyStream)
+	if (pPrivateKeyStream != nullptr)
 	{
 		BIO* bio = BIO_new(BIO_s_mem());
-		if (!bio) throw Poco::IOException("Cannot create BIO for writing public key");
+		if (bio == nullptr) throw Poco::IOException("Cannot create BIO for writing public key");
 		int rc = 0;
 		if (privateKeyPassphrase.empty())
 			rc = PEM_write_bio_RSAPrivateKey(bio, _pRSA, nullptr, nullptr, 0, nullptr, nullptr);

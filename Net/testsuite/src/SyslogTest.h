@@ -21,16 +21,19 @@
 class SyslogTest: public CppUnit::TestCase
 {
 public:
-	SyslogTest(const std::string& name);
+	explicit SyslogTest(const std::string& name);
 	~SyslogTest() override;
 
 	void testListener();
+	void testListenerReplacedInLogger();
+	void testListenerReplacedWhileServerLogs();
 	void testChannelFacility();
 	void testChannelOpenClose();
 	void testOldBSD();
 	void testStructuredData();
 	void testBSDWithoutTimestamp();
 	void testTimestamp();
+	void testProcId();
 	void testTCPOctetCounting();
 	void testTCPNewline();
 	void testTCPMixedFraming();

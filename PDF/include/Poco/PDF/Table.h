@@ -42,8 +42,6 @@ public:
 	void draw(Page& page, float x, float y, float width, float height);
 
 private:
-	Table();
-
 	std::string      _name;
 	Cells            _cells;
 	Cell::FontMapPtr _pFontMap;

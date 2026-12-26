@@ -45,7 +45,7 @@ class XML_API DOMBuilder: protected DTDHandler, protected ContentHandler, protec
 	/// must be supplied to the DOMBuilder.
 {
 public:
-	DOMBuilder(XMLReader& xmlReader, NamePool* pNamePool = nullptr, std::size_t maxDepth = 0);
+	explicit DOMBuilder(XMLReader& xmlReader, NamePool* pNamePool = nullptr, std::size_t maxDepth = 0);
 		/// Creates a DOMBuilder using the given XMLReader.
 		/// If a NamePool is given, it becomes the Document's NamePool.
 		///
@@ -103,12 +103,12 @@ private:
 	XMLReader&             _xmlReader;
 	NamePool*              _pNamePool;
 	std::size_t            _maxDepth;
-	Document*              _pDocument;
-	AbstractContainerNode* _pParent;
-	AbstractNode*          _pPrevious;
-	bool                   _inCDATA;
-	bool                   _namespaces;
-	std::size_t            _depth;
+	Document*              _pDocument = nullptr;
+	AbstractContainerNode* _pParent = nullptr;
+	AbstractNode*          _pPrevious = nullptr;
+	bool                   _inCDATA = false;
+	bool                   _namespaces = true;
+	std::size_t            _depth = 0;
 };
 
 

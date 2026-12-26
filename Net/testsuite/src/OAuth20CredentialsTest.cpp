@@ -26,9 +26,7 @@ OAuth20CredentialsTest::OAuth20CredentialsTest(const std::string& name): CppUnit
 }
 
 
-OAuth20CredentialsTest::~OAuth20CredentialsTest()
-{
-}
+OAuth20CredentialsTest::~OAuth20CredentialsTest() = default;
 
 
 void OAuth20CredentialsTest::testAuthorize()

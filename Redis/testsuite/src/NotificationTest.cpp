@@ -28,9 +28,7 @@ NotificationTest::NotificationTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-NotificationTest::~NotificationTest()
-{
-}
+NotificationTest::~NotificationTest() = default;
 
 
 void NotificationTest::testRedisNotifications()

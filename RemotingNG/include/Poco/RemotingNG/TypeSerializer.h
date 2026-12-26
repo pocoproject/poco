@@ -293,7 +293,7 @@ class TypeSerializer<Poco::AutoPtr<T>>
 public:
 	static void serialize(const std::string& name, Poco::AutoPtr<T> value, Serializer& ser)
 	{
-		if (value)
+		if (value != nullptr)
 		{
 			ser.serializeNullableBegin(name, false);
 			TypeSerializer<T>::serialize(name, *value, ser);
@@ -314,7 +314,7 @@ class TypeSerializer<Poco::SharedPtr<T>>
 public:
 	static void serialize(const std::string& name, Poco::SharedPtr<T> value, Serializer& ser)
 	{
-		if (value)
+		if (value != nullptr)
 		{
 			ser.serializeNullableBegin(name, false);
 			TypeSerializer<T>::serialize(name, *value, ser);
@@ -335,7 +335,7 @@ class TypeSerializer<std::unique_ptr<T>>
 public:
 	static void serialize(const std::string& name, std::unique_ptr<T> value, Serializer& ser)
 	{
-		if (value)
+		if (value != nullptr)
 		{
 			ser.serializeNullableBegin(name, false);
 			TypeSerializer<T>::serialize(name, *value, ser);
@@ -356,7 +356,7 @@ class TypeSerializer<std::shared_ptr<T>>
 public:
 	static void serialize(const std::string& name, std::shared_ptr<T> value, Serializer& ser)
 	{
-		if (value)
+		if (value != nullptr)
 		{
 			ser.serializeNullableBegin(name, false);
 			TypeSerializer<T>::serialize(name, *value, ser);

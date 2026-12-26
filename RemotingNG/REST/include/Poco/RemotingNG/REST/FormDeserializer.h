@@ -36,7 +36,7 @@ class RemotingNGREST_API FormDeserializer: public ScalarDeserializer
 	/// For more information, please see the Deserializer documentation.
 {
 public:
-	FormDeserializer(Poco::Net::HTTPRequest& request);
+	explicit FormDeserializer(Poco::Net::HTTPRequest& request);
 		/// Creates the FormDeserializer.
 
 	FormDeserializer(Poco::Net::HTTPRequest& request, std::istream& stream);

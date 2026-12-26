@@ -79,7 +79,7 @@ public:
 	public:
 		using Ptr = Poco::AutoPtr<LogNotification>;
 
-		LogNotification(const Poco::Message& message) :
+		explicit LogNotification(const Poco::Message& message) :
 			_message(message)
 		{
 		}
@@ -198,7 +198,7 @@ public:
 		///     * times      Whether timestamps in SQL statements written to the file
 		///                  are in UTC ("UTC", default) or local time ("local").
 
-	std::string getProperty(const std::string& name) const override;
+	[[nodiscard]] std::string getProperty(const std::string& name) const override;
 		/// Returns the value of the property with the given name.
 
 	void stop();
@@ -350,7 +350,7 @@ inline bool SQLChannel::isTrue(const std::string& value) const
 
 inline bool SQLChannel::isRunning() const
 {
-	return _pLogThread && _pLogThread->isRunning();
+	return _pLogThread != nullptr && _pLogThread->isRunning();
 }
 
 

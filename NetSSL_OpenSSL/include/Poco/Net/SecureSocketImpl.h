@@ -26,6 +26,7 @@
 #include "Poco/Mutex.h"
 #include <openssl/bio.h>
 #include <openssl/ssl.h>
+#include <atomic>
 #include <exception>
 
 
@@ -43,10 +44,13 @@ public:
 		/// Creates the SecureSocketImpl using an already
 		/// connected stream socket.
 
+	SecureSocketImpl(const SecureSocketImpl&) = delete;
+	SecureSocketImpl& operator = (const SecureSocketImpl&) = delete;
+
 	virtual ~SecureSocketImpl();
 		/// Destroys the SecureSocketImpl.
 
-	SocketImpl* acceptConnection(SocketAddress& clientAddr);
+	[[nodiscard]] SocketImpl* acceptConnection(SocketAddress& clientAddr);
 		/// Get the next completed connection from the
 		/// socket's completed connection queue.
 		///
@@ -118,9 +122,6 @@ public:
 		/// The given address must be an IPv6 address. The
 		/// IPPROTO_IPV6/IPV6_V6ONLY option is set on the socket
 		/// according to the ipV6Only parameter.
-		///
-		/// If the library has not been built with IPv6 support,
-		/// a Poco::NotImplementedException will be thrown.
 
 	void bind6(const SocketAddress& address, bool reuseAddress, bool reusePort, bool ipV6Only);
 		/// Bind a local IPv6 address to the socket.
@@ -138,9 +139,6 @@ public:
 		/// The given address must be an IPv6 address. The
 		/// IPPROTO_IPV6/IPV6_V6ONLY option is set on the socket
 		/// according to the ipV6Only parameter.
-		///
-		/// If the library has not been built with IPv6 support,
-		/// a Poco::NotImplementedException will be thrown.
 
 	void listen(int backlog = 64);
 		/// Puts the socket into listening state.
@@ -194,7 +192,8 @@ public:
 	void abortConnection();
 		/// Calls SocketImpl::abortConnection() of the underlying
 		/// socket: sends no close_notify alert and leaves the TLS
-		/// state as it is.
+		/// state as it is. Nor do shutdown() and close() send an
+		/// alert afterwards.
 
 	int sendBytes(const void* buffer, int length, int flags = 0);
 		/// Sends the contents of the given buffer through
@@ -209,7 +208,7 @@ public:
 		///
 		/// Returns the number of bytes received.
 
-	int available() const;
+	[[nodiscard]] int available() const;
 		/// Returns the number of bytes available from the
 		/// SSL buffer for immediate reading.
 
@@ -344,9 +343,6 @@ private:
 	using LockT = MutexT::ScopedLock;
 	using UnLockT = Poco::ScopedLockWithUnlock<MutexT>;
 
-	SecureSocketImpl(const SecureSocketImpl&);
-	SecureSocketImpl& operator = (const SecureSocketImpl&);
-
 	int completeHandshakeLocked();
 		/// Completes the SSL handshake as completeHandshake() does,
 		/// for a caller that holds the mutex.
@@ -381,22 +377,24 @@ private:
 	std::atomic<SSL*> _pSSL;
 	Poco::AutoPtr<SocketImpl> _pSocket;
 	Context::Ptr _pContext;
-	bool _needHandshake;
-	bool _ticketPending;
-	bool _pendingWrite;
+	bool _needHandshake = false;
+	bool _ticketPending = false;
+	bool _pendingWrite = false;
 		/// A TLS record of an unfinished SSL_write() is unsent. A close_notify
 		/// alert cannot reach the peer before that record.
-	bool _fatalError;
+	bool _fatalError = false;
 		/// A fatal TLS or I/O error has occurred on the connection.
 		/// A send or receive that timed out is not one.
-	bool _bioEOF;
+	std::atomic<bool> _aborted;
+		/// abortConnection() has ended the connection.
+	bool _bioEOF = false;
 		/// A receive of the underlying secure socket has reached the end
 		/// of its data.
 	std::exception_ptr _bioException;
 		/// The exception that ended a send or receive of the underlying
 		/// secure socket inside an SSL call.
 	std::string _peerHostName;
-	bool _tunneled;
+	bool _tunneled = false;
 	Session::Ptr _pSession;
 	mutable MutexT _mutex;
 

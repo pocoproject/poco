@@ -21,7 +21,7 @@
 class MultipartReaderTest: public CppUnit::TestCase
 {
 public:
-	MultipartReaderTest(const std::string& name);
+	explicit MultipartReaderTest(const std::string& name);
 	~MultipartReaderTest() override;
 
 	void testReadOnePart();

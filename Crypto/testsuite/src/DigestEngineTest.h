@@ -21,7 +21,7 @@
 class DigestEngineTest: public CppUnit::TestCase
 {
 public:
-	DigestEngineTest(const std::string& name);
+	explicit DigestEngineTest(const std::string& name);
 	~DigestEngineTest() override;
 
 	void testMD5();

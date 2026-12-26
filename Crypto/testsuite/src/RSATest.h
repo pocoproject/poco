@@ -21,7 +21,7 @@
 class RSATest: public CppUnit::TestCase
 {
 public:
-	RSATest(const std::string& name);
+	explicit RSATest(const std::string& name);
 	~RSATest() override;
 
 	void testNewKeys();
@@ -31,6 +31,7 @@ public:
 	void testSignManipulated();
 	void testRSACipher();
 	void testRSACipherLarge();
+	void testRSACipherLargeOAEP();
 	void testCertificate();
 
 	void testPublicKeyDecryptionExponent();

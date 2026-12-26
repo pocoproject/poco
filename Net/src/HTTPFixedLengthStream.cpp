@@ -32,15 +32,12 @@ namespace Poco::Net {
 HTTPFixedLengthStreamBuf::HTTPFixedLengthStreamBuf(HTTPSession& session, ContentLength length, openmode mode):
 	HTTPBasicStreamBuf(HTTPBufferAllocator::BUFFER_SIZE, mode),
 	_session(session),
-	_length(length),
-	_count(0)
+	_length(length)
 {
 }
 
 
-HTTPFixedLengthStreamBuf::~HTTPFixedLengthStreamBuf()
-{
-}
+HTTPFixedLengthStreamBuf::~HTTPFixedLengthStreamBuf() = default;
 
 
 bool HTTPFixedLengthStreamBuf::isComplete() const noexcept
@@ -151,9 +148,7 @@ HTTPFixedLengthInputStream::HTTPFixedLengthInputStream(HTTPSession& session, HTT
 }
 
 
-HTTPFixedLengthInputStream::~HTTPFixedLengthInputStream()
-{
-}
+HTTPFixedLengthInputStream::~HTTPFixedLengthInputStream() = default;
 
 
 //
@@ -168,9 +163,7 @@ HTTPFixedLengthOutputStream::HTTPFixedLengthOutputStream(HTTPSession& session, H
 }
 
 
-HTTPFixedLengthOutputStream::~HTTPFixedLengthOutputStream()
-{
-}
+HTTPFixedLengthOutputStream::~HTTPFixedLengthOutputStream() = default;
 
 
 } // namespace Poco::Net

@@ -30,31 +30,43 @@
 namespace Poco::AI::MCP {
 
 
-using ContextToolHandler = std::function<ToolResult (const Poco::JSON::Object::Ptr& arguments, const RequestContext& context)>;
-	/// Invoked for tools/call with the never-null arguments object and the
-	/// context of the request, so that a handler can make authorization
-	/// decisions. Throwing is allowed: the server turns the exception into a
-	/// result with isError set and the text of the exception, which the
-	/// client, and a model that reads the result, gets. A handler whose
-	/// exceptions may tell what a client must not know catches them itself.
-	///
-	/// Three exceptions are no failure of the tool. A
-	/// RequestRefusedException refuses the call itself: it becomes an error
-	/// reply with its code and message, e.g. INVALID_PARAMS for a request
-	/// state that was changed. A MissingCapabilityException refuses it for a
-	/// capability the client did not declare. An InputRequiredException asks
-	/// the client for input: the result is input_required, and the client
-	/// calls again with its answers.
-
-
-using ToolHandler = std::function<ToolResult (const Poco::JSON::Object::Ptr& arguments)>;
-	/// A handler that does not need the request context. Server::registerTool()
-	/// takes it in its short form and wraps it into a ContextToolHandler.
-
-
 struct AIMCP_API Tool
 	/// Describes a tool the server lists in tools/list and runs for tools/call.
 {
+	using ContextHandler = std::function<ToolResult (const Poco::JSON::Object::Ptr& arguments, const RequestContext& context)>;
+		/// Invoked for tools/call with the never-null arguments object and the
+		/// context of the request, so that a handler can make authorization
+		/// decisions.
+		///
+		/// Throwing is allowed: the server turns any exception into a result
+		/// with isError set and the text of the exception, which the client,
+		/// and a model that reads the result, gets. The text is the
+		/// displayText() of a Poco::Exception, without a stack trace, the
+		/// what() of another std::exception, and "unknown exception" for
+		/// anything else. A handler whose exceptions may tell what a client
+		/// must not know, such as the path of a file or the name of a host,
+		/// catches them itself. The server does not log the exception.
+		///
+		/// The server does not check the arguments against the input schema of
+		/// the tool. They come from the client: a required one can be missing,
+		/// and any can have another type or value than the schema allows. The
+		/// handler checks those it uses, and answers wrong ones with
+		/// ToolResult::error().
+		///
+		/// Three exceptions are no failure of the tool. A
+		/// RequestRefusedException refuses the call itself: it becomes an error
+		/// reply with its code and message, e.g. INVALID_PARAMS for a request
+		/// state that was changed. A MissingCapabilityException refuses it for
+		/// a capability the client did not declare. An InputRequiredException
+		/// asks the client for input: the result is input_required, and the
+		/// client calls again with its answers.
+
+	using Handler = std::function<ToolResult (const Poco::JSON::Object::Ptr& arguments)>;
+		/// A handler that does not need the request context.
+		/// Server::registerTool() takes it in its short form and wraps it into
+		/// a ContextHandler: the text of its exceptions goes to the client in
+		/// the same way.
+
 	std::string name;
 		/// Should be 1 to 128 characters from A-Z, a-z, 0-9, '_', '-' and '.'.
 	std::string title;
@@ -63,12 +75,13 @@ struct AIMCP_API Tool
 	Poco::JSON::Object::Ptr inputSchema;
 		/// A JSON Schema object describing the arguments, with type object at
 		/// its root. A tool without one is listed with {"type": "object"}.
+		/// It tells a client what to send; the handler checks what it gets.
 	Poco::JSON::Object::Ptr outputSchema;
 		/// Optional JSON Schema of the tool's structured content.
 	Poco::JSON::Object::Ptr annotations;
 		/// Optional hints, e.g. readOnlyHint or destructiveHint. Hints from a
 		/// remote server are untrusted.
-	ContextToolHandler handler;
+	ContextHandler handler;
 		/// Required when the tool is registered with a server.
 
 	struct HeaderAnnotation
@@ -82,15 +95,38 @@ struct AIMCP_API Tool
 		std::string type;
 	};
 
+	static constexpr std::size_t MAX_HEADER_ANNOTATIONS = 100;
+		/// The most x-mcp-header annotations an input schema can have. Each
+		/// is a header of a tool call over HTTP, and Poco::Net::MessageHeader
+		/// reads no more header fields than that by default.
+
+	static constexpr std::size_t MAX_ANNOTATION_NAME = 246;
+		/// The most characters the name of an annotation can have. With the
+		/// prefix Mcp-Param- it is a header name of 256 characters, the
+		/// longest that Poco::Net::MessageHeader reads by default.
+
+	static constexpr std::size_t MAX_ANNOTATION_PATH = 1024;
+		/// The most bytes the property names on the path to an annotated
+		/// parameter can have together.
+
 	[[nodiscard]] std::vector<HeaderAnnotation> headerAnnotations() const;
 		/// Returns the x-mcp-header annotations of the input schema; none
 		/// without a schema.
 		///
 		/// Throws Poco::DataFormatException for an annotation that is not
-		/// valid: at the root of the schema, not a header name (a token), on
-		/// a parameter that is not a string, an integer or a boolean, a name
-		/// used twice (compared without case), or on a parameter reached
-		/// through other keywords than properties, e.g. items, oneOf or $ref.
+		/// valid: at the root of the schema, not a header name (a token of at
+		/// most MAX_ANNOTATION_NAME characters), on a parameter that is not a
+		/// string, an integer or a boolean, a name used twice (compared
+		/// without case), or on a parameter reached through other keywords
+		/// than properties, e.g. items, oneOf or $ref; and for more
+		/// annotations than MAX_HEADER_ANNOTATIONS or a path longer than
+		/// MAX_ANNOTATION_PATH, so that the annotations of an untrusted
+		/// server take no more than some sixty times the size of the schema.
+		///
+		/// Server::registerTool() refuses such a definition. The client over
+		/// HTTP, which has to send the headers, leaves the tool out of
+		/// listTools() and logs a warning; other clients list it, as they do
+		/// not read the annotations.
 
 	[[nodiscard]] Poco::JSON::Object::Ptr toObject() const;
 		/// Returns the tools/list entry. The schema and annotation objects

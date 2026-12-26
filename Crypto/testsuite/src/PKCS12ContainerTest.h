@@ -23,9 +23,10 @@
 class PKCS12ContainerTest: public CppUnit::TestCase
 {
 public:
-	PKCS12ContainerTest(const std::string& name);
+	explicit PKCS12ContainerTest(const std::string& name);
 	~PKCS12ContainerTest() override;
 
+	void testMissingFile();
 	void testFullPKCS12();
 	void testCertsOnlyPKCS12();
 	void testCopyWithoutKey();

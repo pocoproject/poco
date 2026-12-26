@@ -35,8 +35,7 @@
 #endif
 
 
-namespace Poco {
-namespace SSH {
+namespace Poco::SSH {
 
 
 namespace {
@@ -95,7 +94,6 @@ void discardSession(ssh_session session, SSHSession* pSession, ssh_socket_t wake
 SSHServer::SSHServer(const SSHServerConfig& config, SessionFactory factory):
 	_config(config),
 	_sessionFactory(std::move(factory)),
-	_sshBind(nullptr),
 	_listenFd(SSH_INVALID_FD),
 	_acceptAdapter(*this, &SSHServer::acceptLoop),
 	_threadPool(1, config.maxConnections),
@@ -137,7 +135,7 @@ SSHServer::~SSHServer()
 void SSHServer::start()
 {
 	_sshBind = ssh_bind_new();
-	if (!_sshBind)
+	if (_sshBind == nullptr)
 		throw SSHException("Failed to create SSH bind");
 
 	int bindPort = _config.port;
@@ -226,7 +224,7 @@ void SSHServer::stop(std::chrono::milliseconds timeout)
 	_threadPool.joinAll();
 
 	// 6. Free the bind (safe - no threads reference it)
-	if (_sshBind)
+	if (_sshBind != nullptr)
 	{
 		ssh_bind_free(_sshBind);
 		_sshBind = nullptr;
@@ -313,7 +311,7 @@ void SSHServer::acceptLoop()
 			break;
 
 		ssh_session session = ssh_new();
-		if (!session)
+		if (session == nullptr)
 		{
 			if (!_stopped)
 				_logger.error("Failed to create SSH session");
@@ -380,4 +378,4 @@ void SSHServer::acceptLoop()
 }
 
 
-} } // namespace Poco::SSH
+} // namespace Poco::SSH

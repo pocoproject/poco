@@ -28,6 +28,8 @@
 #include "Poco/SHA2Engine.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/Timestamp.h"
+#include <algorithm>
+#include <chrono>
 #include <sstream>
 #include <typeinfo>
 
@@ -41,8 +43,12 @@ namespace
 	const std::string EXPIRES_MEMBER("expires");
 	constexpr char SEPARATOR = '.';
 
+	constexpr std::chrono::milliseconds MAX_LIFETIME = std::chrono::hours(100*366*24);
+		/// The longest lifetime of a state, a hundred years: its end, in
+		/// microseconds, does not overflow.
 
-	std::string encode(const std::string& text)
+
+	[[nodiscard]] std::string encode(const std::string& text)
 		/// The text in base64 with the URL alphabet, without padding.
 	{
 		std::ostringstream stream;
@@ -53,7 +59,7 @@ namespace
 	}
 
 
-	std::string decode(const std::string& encoded)
+	[[nodiscard]] std::string decode(const std::string& encoded)
 	{
 		std::istringstream stream(encoded);
 		Poco::Base64Decoder decoder(stream, Poco::BASE64_URL_ENCODING | Poco::BASE64_NO_PADDING);
@@ -67,23 +73,20 @@ namespace
 		/// One answer to every state that is not good, which tells a client
 		/// nothing about what was wrong with it.
 	{
-		throw RequestRefusedException("The request state is not valid", static_cast<int>(ErrorCode::INVALID_PARAMS));
+		throw RequestRefusedException("The request state is not valid", static_cast<int>(Response::ErrorCode::INVALID_PARAMS));
 	}
 }
 
 
-RequestStateSigner::RequestStateSigner(const std::string& key, const Poco::Timespan& lifetime):
+RequestStateSigner::RequestStateSigner(const std::string& key, std::chrono::milliseconds lifetime):
 	_key(key),
-	_lifetime(lifetime)
+	_lifetime(std::clamp(lifetime, std::chrono::milliseconds::zero(), MAX_LIFETIME))
 {
 	if (key.size() < MIN_KEY_SIZE)
 	{
 		throw Poco::InvalidArgumentException("A request state signer needs a key of at least " + Poco::NumberFormatter::format(MIN_KEY_SIZE) + " bytes");
 	}
 }
-
-
-RequestStateSigner::~RequestStateSigner() = default;
 
 
 std::string RequestStateSigner::sign(const Poco::JSON::Object::Ptr& state, const std::string& purpose, const RequestContext& context) const

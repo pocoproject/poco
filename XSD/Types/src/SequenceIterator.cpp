@@ -184,7 +184,7 @@ bool SequenceIterator::canClose() const
 
 bool SequenceIterator::validNext(const std::string& name) const
 {
-	return (validNexts().find(name) != _next.end());
+	return validNexts().contains(name);
 }
 
 

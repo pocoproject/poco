@@ -107,7 +107,7 @@ const std::string HTTPDigestCredentials::NC_PARAM("nc");
 class HTTPDigestCredentials::DigestEngineProvider 
 {
 public:
-	DigestEngineProvider(std::string algorithm): _algorithm(algorithm) 
+	explicit DigestEngineProvider(std::string algorithm): _algorithm(algorithm)
 	{
 		_isSessionAlgorithm = _algorithm.find("sess") != std::string::npos;
 	}
@@ -152,9 +152,7 @@ private:
 };
 
 
-HTTPDigestCredentials::HTTPDigestCredentials()
-{
-}
+HTTPDigestCredentials::HTTPDigestCredentials() = default;
 
 
 HTTPDigestCredentials::HTTPDigestCredentials(const std::string& username, const std::string& password):
@@ -282,13 +280,13 @@ void HTTPDigestCredentials::createAuthParams(const HTTPRequest& request, const H
 	{
 		Poco::StringTokenizer tok(qop, ",", Poco::StringTokenizer::TOK_TRIM);
 		bool qopSupported = false;
-		for (Poco::StringTokenizer::Iterator it = tok.begin(); it != tok.end(); ++it)
+		for (const auto& option: tok)
 		{
-			if (icompare(*it, AUTH_PARAM) == 0)
+			if (icompare(option, AUTH_PARAM) == 0)
 			{
 				qopSupported = true;
 				_requestAuthParams.set(CNONCE_PARAM, createNonce());
-				_requestAuthParams.set(QOP_PARAM, *it);
+				_requestAuthParams.set(QOP_PARAM, option);
 				updateAuthParams(request);
 				break;
 			}

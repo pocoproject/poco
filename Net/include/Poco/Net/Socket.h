@@ -22,7 +22,6 @@
 #include "Poco/Net/SocketImpl.h"
 #include "Poco/Exception.h"
 #include <concepts>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -396,7 +395,7 @@ public:
 		/// Returns true if the system supports IPv4.
 
 	[[nodiscard]] static bool supportsIPv6();
-		/// Returns true if the system supports IPv6.
+		/// Returns true: Net requires IPv6 support from the platform.
 
 	void init(int af);
 		/// Creates the underlying system socket for the given
@@ -456,20 +455,20 @@ public:
 		/// Throws an appropriate exception for the last error.
 
 protected:
-	Socket(SocketImpl* pImpl);
+	explicit Socket(SocketImpl* pImpl);
 		/// Creates the Socket and attaches the given SocketImpl.
 		/// The socket takes ownership of the SocketImpl.
 
 	[[nodiscard]] poco_socket_t sockfd() const;
 		/// Returns the socket descriptor for this socket.
 
-	template <typename Impl>
+	template <std::derived_from<SocketImpl> Impl>
 	static void checkImpl(const Socket& socket);
 		/// Throws an InvalidArgumentException if the SocketImpl of
 		/// socket is not an Impl. A socket without a SocketImpl
 		/// passes the check.
 
-	template <typename Impl>
+	template <std::derived_from<SocketImpl> Impl>
 	[[nodiscard]] static Socket&& moveChecked(Socket&& socket);
 		/// Checks socket with checkImpl<Impl>() and returns it.
 		/// A constructor from Socket&& passes the result to
@@ -484,7 +483,7 @@ class FDCompare
 	/// Used in poll() member function.
 {
 public:
-	FDCompare(int fd): _fd(fd) { }
+	explicit FDCompare(int fd): _fd(fd) { }
 	FDCompare() = delete;
 
 	[[nodiscard]] inline bool operator()(const Socket& socket) const
@@ -515,17 +514,15 @@ inline void swap(Socket& s1, Socket& s2) noexcept
 }
 
 
-template <typename Impl>
+template <std::derived_from<SocketImpl> Impl>
 void Socket::checkImpl(const Socket& socket)
 {
-	static_assert(std::is_base_of_v<SocketImpl, Impl>, "checkImpl() requires a SocketImpl subclass");
-
 	if (socket._pImpl != nullptr && dynamic_cast<const Impl*>(socket._pImpl) == nullptr)
 		throw InvalidArgumentException("Cannot assign incompatible socket");
 }
 
 
-template <typename Impl>
+template <std::derived_from<SocketImpl> Impl>
 Socket&& Socket::moveChecked(Socket&& socket)
 {
 	checkImpl<Impl>(socket);
@@ -854,11 +851,7 @@ inline bool Socket::supportsIPv4()
 
 inline bool Socket::supportsIPv6()
 {
-#if defined(POCO_HAVE_IPv6)
 	return true;
-#else
-	return false;
-#endif
 }
 
 

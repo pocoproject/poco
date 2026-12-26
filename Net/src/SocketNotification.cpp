@@ -24,9 +24,7 @@ SocketNotification::SocketNotification(SocketReactor* pReactor):
 }
 
 
-SocketNotification::~SocketNotification()
-{
-}
+SocketNotification::~SocketNotification() = default;
 
 
 void SocketNotification::setSocket(const Socket& socket)
@@ -41,9 +39,7 @@ ReadableNotification::ReadableNotification(SocketReactor* pReactor):
 }
 
 
-ReadableNotification::~ReadableNotification()
-{
-}
+ReadableNotification::~ReadableNotification() = default;
 
 
 WritableNotification::WritableNotification(SocketReactor* pReactor):
@@ -52,9 +48,7 @@ WritableNotification::WritableNotification(SocketReactor* pReactor):
 }
 
 
-WritableNotification::~WritableNotification()
-{
-}
+WritableNotification::~WritableNotification() = default;
 
 
 ErrorNotification::ErrorNotification(SocketReactor* pReactor, int code, const std::string& description):
@@ -75,9 +69,7 @@ ErrorNotification::ErrorNotification(SocketReactor* pReactor, const Socket& sock
 }
 
 
-ErrorNotification::~ErrorNotification()
-{
-}
+ErrorNotification::~ErrorNotification() = default;
 
 
 TimeoutNotification::TimeoutNotification(SocketReactor* pReactor):
@@ -86,9 +78,7 @@ TimeoutNotification::TimeoutNotification(SocketReactor* pReactor):
 }
 
 
-TimeoutNotification::~TimeoutNotification()
-{
-}
+TimeoutNotification::~TimeoutNotification() = default;
 
 
 IdleNotification::IdleNotification(SocketReactor* pReactor):
@@ -97,9 +87,7 @@ IdleNotification::IdleNotification(SocketReactor* pReactor):
 }
 
 
-IdleNotification::~IdleNotification()
-{
-}
+IdleNotification::~IdleNotification() = default;
 
 
 ShutdownNotification::ShutdownNotification(SocketReactor* pReactor):
@@ -108,9 +96,7 @@ ShutdownNotification::ShutdownNotification(SocketReactor* pReactor):
 }
 
 
-ShutdownNotification::~ShutdownNotification()
-{
-}
+ShutdownNotification::~ShutdownNotification() = default;
 
 
 } // namespace Poco::Net

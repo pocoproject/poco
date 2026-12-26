@@ -19,9 +19,6 @@ namespace Poco {
 
 
 HexBinaryEncoderBuf::HexBinaryEncoderBuf(std::ostream& ostr):
-	_pos(0),
-	_lineLength(72),
-	_uppercase(0),
 	_buf(*ostr.rdbuf())
 {
 }
@@ -87,9 +84,7 @@ HexBinaryEncoderIOS::HexBinaryEncoderIOS(std::ostream& ostr): _buf(ostr)
 }
 
 
-HexBinaryEncoderIOS::~HexBinaryEncoderIOS()
-{
-}
+HexBinaryEncoderIOS::~HexBinaryEncoderIOS() = default;
 
 
 int HexBinaryEncoderIOS::close()
@@ -109,9 +104,7 @@ HexBinaryEncoder::HexBinaryEncoder(std::ostream& ostr): HexBinaryEncoderIOS(ostr
 }
 
 
-HexBinaryEncoder::~HexBinaryEncoder()
-{
-}
+HexBinaryEncoder::~HexBinaryEncoder() = default;
 
 
 } // namespace Poco

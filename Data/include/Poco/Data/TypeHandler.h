@@ -405,8 +405,8 @@ class TypeHandler<Poco::Tuple<T...>>: public AbstractTypeHandler
 	/// Specialization of type handler for Tuple.
 {
 public:
-	using TupleConstRef = typename Poco::TypeWrapper<Poco::Tuple<T...>>::CONSTREFTYPE;
-	using TupleRef = typename Poco::TypeWrapper<Poco::Tuple<T...>>::REFTYPE;
+	using TupleConstRef = const Poco::Tuple<T...>&;
+	using TupleRef = Poco::Tuple<T...>&;
 	using TupleType = typename Poco::Tuple<T...>::TupleType;
 
 	static void bind(std::size_t pos, TupleConstRef tuple, AbstractBinder::Ptr pBinder, AbstractBinder::Direction dir)
@@ -484,7 +484,7 @@ public:
 		poco_assert_dbg (!pExt.isNull());
 
 		obj = Poco::AutoPtr<T>(new T());
-		if (defVal)
+		if (defVal != nullptr)
 			TypeHandler<T>::extract(pos, *obj, *defVal, pExt);
 		else
 			TypeHandler<T>::extract(pos, *obj, *obj, pExt);
@@ -520,7 +520,7 @@ public:
 		poco_assert_dbg (!pExt.isNull());
 
 		obj = Poco::SharedPtr<T>(new T());
-		if (defVal)
+		if (defVal != nullptr)
 			TypeHandler<T>::extract(pos, *obj, *defVal, pExt);
 		else
 			TypeHandler<T>::extract(pos, *obj, *obj, pExt);

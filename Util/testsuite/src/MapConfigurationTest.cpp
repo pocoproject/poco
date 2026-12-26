@@ -44,6 +44,34 @@ namespace
 			return MapConfiguration::getRaw(key, value);
 		}
 	};
+
+	class CountingConfiguration: public MapConfiguration
+		/// Counts the getRaw() calls. getRaw() of the key "lookups"
+		/// returns the count.
+	{
+	public:
+		[[nodiscard]] int lookups() const
+		{
+			return _lookups;
+		}
+
+	protected:
+		~CountingConfiguration() override = default;
+
+		[[nodiscard]] bool getRaw(const std::string& key, std::string& value) const override
+		{
+			++_lookups;
+			if (key == "lookups")
+			{
+				value = std::to_string(_lookups);
+				return true;
+			}
+			return MapConfiguration::getRaw(key, value);
+		}
+
+	private:
+		mutable int _lookups = 0;
+	};
 }
 
 
@@ -52,9 +80,7 @@ MapConfigurationTest::MapConfigurationTest(const std::string& name): AbstractCon
 }
 
 
-MapConfigurationTest::~MapConfigurationTest()
-{
-}
+MapConfigurationTest::~MapConfigurationTest() = default;
 
 
 void MapConfigurationTest::testClear()
@@ -76,7 +102,7 @@ void MapConfigurationTest::testReentrantGetRaw()
 	pConf->setString("loop", "${reentrant.loop}");
 	try
 	{
-		(void) pConf->getString("loop");
+		static_cast<void>(pConf->getString("loop"));
 		fail("circular reference - must throw");
 	}
 	catch (CircularReferenceException&)
@@ -94,12 +120,40 @@ void MapConfigurationTest::testReentrantGetRaw()
 	assertTrue (pConf->getString("chain" + std::to_string(MAX_REFERENCE_DEPTH - 1)) == "x");
 	try
 	{
-		(void) pConf->getString("chain" + std::to_string(MAX_REFERENCE_DEPTH));
+		static_cast<void>(pConf->getString("chain" + std::to_string(MAX_REFERENCE_DEPTH)));
 		fail("too many nested references - must throw");
 	}
 	catch (CircularReferenceException&)
 	{
 	}
+
+	// A nested getString() call has its own limit for unresolved references,
+	// which does not count the references in the value that it reads.
+	constexpr int UNRESOLVED_REFERENCES = 10001;
+	std::string many;
+	for (int i = 0; i < UNRESOLVED_REFERENCES; ++i) many += "${missing:-x}";
+	pConf->setString("many", many);
+	assertTrue (pConf->expand("${reentrant.many}") == std::string(UNRESOLVED_REFERENCES, 'x'));
+}
+
+
+void MapConfigurationTest::testExpandLooksUpPropertyOnce()
+{
+	AutoPtr<CountingConfiguration> pConf = new CountingConfiguration;
+
+	pConf->setString("name", "x");
+	pConf->setString("alias", "${name}${missing:-y}");
+	const int lookups = pConf->lookups();
+	assertTrue (pConf->expand("${name}${name}${missing}${missing:-z}${alias}${alias}") == "xx${missing}zxyxy");
+	assertEqual (3, pConf->lookups() - lookups);
+
+	// All occurrences get the same value; the next expansion reads it again.
+	const std::string first = pConf->expand("${lookups}");
+	const std::string second = pConf->expand("${lookups}");
+	assertTrue (first != second);
+	pConf->setString("nested", "${lookups}");
+	const std::string next = std::to_string(pConf->lookups() + 1);
+	assertEqual (next + next + next, pConf->expand("${lookups}${lookups}${nested}"));
 }
 
 
@@ -126,6 +180,7 @@ CppUnit::Test* MapConfigurationTest::suite()
 	AbstractConfigurationTest_addTests(pSuite, MapConfigurationTest);
 	CppUnit_addTest(pSuite, MapConfigurationTest, testClear);
 	CppUnit_addTest(pSuite, MapConfigurationTest, testReentrantGetRaw);
+	CppUnit_addTest(pSuite, MapConfigurationTest, testExpandLooksUpPropertyOnce);
 
 	return pSuite;
 }

@@ -40,7 +40,6 @@ Connection::Connection(const Poco::Net::StreamSocket& socket, ConnectionMode mod
 	_mode(mode),
 	_state(STATE_PRE_HANDSHAKE),
 	_framePool(256, 4096),
-	_nextChannel(1),
 	_ready(Poco::Event::EVENT_MANUALRESET),
 	_logger(Poco::Logger::get("RemotingNG.TCP.Connection"s))
 {
@@ -130,14 +129,14 @@ void Connection::addCapability(Poco::UInt32 capability)
 bool Connection::hasCapability(Poco::UInt32 capability)
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	return _capabilities.find(capability) != _capabilities.end();
+	return _capabilities.contains(capability);
 }
 
 
 bool Connection::peerHasCapability(Poco::UInt32 capability)
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	return _peerCapabilities.find(capability) != _peerCapabilities.end();
+	return _peerCapabilities.contains(capability);
 }
 
 
@@ -185,7 +184,7 @@ Poco::UInt32 Connection::allocChannel()
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	while (_nextChannel == 0 || _allocatedChannels.find(_nextChannel) != _allocatedChannels.end())
+	while (_nextChannel == 0 || _allocatedChannels.contains(_nextChannel))
 	{
 		++_nextChannel;
 	}
@@ -238,7 +237,7 @@ void Connection::start(Poco::ThreadPool& threadPool)
 
 bool Connection::waitReady(Poco::Timespan timeout)
 {
-	return _ready.tryWait(static_cast<long>(timeout.totalMilliseconds())) && !handshakeError();
+	return _ready.tryWait(static_cast<long>(timeout.totalMilliseconds())) && handshakeError() == nullptr;
 }
 
 
@@ -255,7 +254,7 @@ void Connection::handshakeFailed(const Poco::Exception& exc)
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 
-		if (_pHandshakeError || (_state != STATE_PRE_HANDSHAKE && _state != STATE_HANDSHAKE)) return;
+		if (_pHandshakeError != nullptr || (_state != STATE_PRE_HANDSHAKE && _state != STATE_HANDSHAKE)) return;
 		_pHandshakeError.reset(exc.clone());
 	}
 	_ready.set();
@@ -326,7 +325,7 @@ void Connection::runImpl()
 		try
 		{
 			pFrame = receiveFrame();
-			if (pFrame)
+			if (pFrame != nullptr)
 			{
 				processFrame(pFrame);
 			}
@@ -342,13 +341,13 @@ void Connection::runImpl()
 		}
 		catch (Poco::Exception& exc)
 		{
-			if (pFrame) _framePool.returnObject(pFrame);
+			if (pFrame != nullptr) _framePool.returnObject(pFrame);
 			_state = STATE_ABORTED;
 			_logger.error("Aborting connection due to exception: %s"s, exc.displayText());
 		}
 		catch (...)
 		{
-			if (pFrame) _framePool.returnObject(pFrame);
+			if (pFrame != nullptr) _framePool.returnObject(pFrame);
 			_state = STATE_ABORTED;
 			_logger.error("Aborting connection due to unknown exception."s);
 		}
@@ -439,7 +438,7 @@ void Connection::receiveHELO()
 	if (_socket.poll(_handshakeTimeout, Poco::Net::Socket::SELECT_READ))
 	{
 		Frame::Ptr pFrame = receiveFrame();
-		if (pFrame)
+		if (pFrame != nullptr)
 		{
 			try
 			{
@@ -491,9 +490,9 @@ void Connection::sendHELO()
 	Poco::UInt8 flags(0);
 	Poco::UInt8 nCaps(static_cast<Poco::UInt8>(_capabilities.size()));
 	writer << majorVersion << minorVersion << flags << nCaps;
-	for (std::set<Poco::UInt32>::const_iterator it = _capabilities.begin(); it != _capabilities.end(); ++it)
+	for (Poco::UInt32 capability: _capabilities)
 	{
-		writer << *it;
+		writer << capability;
 	}
 	pFrame->setPayloadSize(static_cast<Poco::UInt16>(ostr.charsWritten()));
 	sendProtocolFrame(pFrame);
@@ -507,7 +506,7 @@ void Connection::receiveBYE()
 		try
 		{
 			Frame::Ptr pFrame = receiveFrame();
-			if (pFrame)
+			if (pFrame != nullptr)
 			{
 				try
 				{
@@ -557,7 +556,7 @@ Frame::Ptr Connection::receiveFrame()
 		}
 		_lastFrame.update();
 		pFrame = _framePool.borrowObject();
-		if (pFrame)
+		if (pFrame != nullptr)
 		{
 			std::memcpy(pFrame->bufferBegin(), header, Frame::FRAME_HEADER_SIZE);
 			if (pFrame->getPayloadSize() > 0)

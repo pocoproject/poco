@@ -20,7 +20,7 @@
 class PageCompilerTest: public CppUnit::TestCase
 {
 public:
-	PageCompilerTest(const std::string& name);
+	explicit PageCompilerTest(const std::string& name);
 	~PageCompilerTest() override;
 
 	void testHandler();
@@ -33,7 +33,7 @@ public:
 	void testHandleRequestEscape();
 	void testHandleRequestBuffered();
 	void testHandleRequestCompressed();
-	void testOverrideDeclarations();
+	void testGeneratedHeader();
 
 	void setUp() override;
 	void tearDown() override;

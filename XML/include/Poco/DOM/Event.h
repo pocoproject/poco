@@ -40,12 +40,14 @@ class XML_API Event: public DOMObject
 	/// by the object passed to the event listener.
 {
 public:
-	enum PhaseType
+	enum class PhaseType
 	{
 		CAPTURING_PHASE = 1, /// The event is currently being evaluated at the target EventTarget.
 		AT_TARGET       = 2, /// The current event phase is the bubbling phase.
 		BUBBLING_PHASE  = 3  /// The current event phase is the capturing phase.
 	};
+
+	using enum PhaseType;
 
 	[[nodiscard]] const XMLString& type() const;
 		/// The name of the event (case-insensitive). The name must be an XML name.
@@ -134,12 +136,12 @@ private:
 	Document*    _pOwner;
 	XMLString    _type;
 	EventTarget* _pTarget;
-	EventTarget* _pCurrentTarget;
-	PhaseType    _currentPhase;
+	EventTarget* _pCurrentTarget = nullptr;
+	PhaseType    _currentPhase = CAPTURING_PHASE;
 	bool         _bubbles;
 	bool         _cancelable;
-	bool         _canceled;
-	bool         _stopped;
+	bool         _canceled = false;
+	bool         _stopped = false;
 
 	friend class AbstractNode;
 };

@@ -16,6 +16,7 @@
 #include "DeferredRelease.h"
 #include "Poco/Message.h"
 #include "Poco/LoggingRegistry.h"
+#include <utility>
 
 
 namespace Poco {
@@ -49,9 +50,7 @@ FormattingChannel::FormattingChannel(Formatter::Ptr pFormatter, Channel::Ptr pCh
 }
 
 
-FormattingChannel::~FormattingChannel()
-{
-}
+FormattingChannel::~FormattingChannel() = default;
 
 
 void FormattingChannel::setFormatter(Formatter::Ptr pFormatter)
@@ -67,7 +66,7 @@ void FormattingChannel::setFormatter(Formatter::Ptr pFormatter)
 		_pParts.swap(pParts);
 		_pCurrentParts.store(_pParts.get());
 	}
-	DeferredRelease::release(pParts);
+	DeferredRelease::release(std::move(pParts));
 }
 
 
@@ -89,7 +88,7 @@ void FormattingChannel::setChannel(Channel::Ptr pChannel)
 		_pParts.swap(pParts);
 		_pCurrentParts.store(_pParts.get());
 	}
-	DeferredRelease::release(pParts);
+	DeferredRelease::release(std::move(pParts));
 }
 
 
@@ -104,13 +103,12 @@ void FormattingChannel::log(const Message& msg)
 {
 	// The formatter and the channel are loaded as one pair and kept for
 	// the time of the reader: a thread that logs takes no mutex and counts
-	// no reference. Within the reader of a Logger, this one costs next to
-	// nothing.
+	// no reference. Within the reader of a Logger, this one costs little.
 	DeferredRelease::Reader reader;
-	Parts& parts = *_pCurrentParts.load();
-	if (parts.pChannel)
+	Parts& parts = *reader.load(_pCurrentParts);
+	if (parts.pChannel != nullptr)
 	{
-		if (parts.pFormatter)
+		if (parts.pFormatter != nullptr)
 		{
 			std::string text;
 			parts.pFormatter->format(msg, text);
@@ -127,7 +125,7 @@ void FormattingChannel::log(const Message& msg)
 void FormattingChannel::log(Message&& msg)
 {
 	DeferredRelease::Reader reader;
-	Parts& parts = *_pCurrentParts.load();
+	Parts& parts = *reader.load(_pCurrentParts);
 	if (parts.pChannel != nullptr)
 	{
 		if (parts.pFormatter != nullptr)
@@ -150,7 +148,7 @@ void FormattingChannel::setProperty(const std::string& name, const std::string& 
 	else
 	{
 		Channel::Ptr pChannel = getChannel();
-		if (pChannel)
+		if (pChannel != nullptr)
 			pChannel->setProperty(name, value);
 	}
 }
@@ -159,7 +157,7 @@ void FormattingChannel::setProperty(const std::string& name, const std::string& 
 void FormattingChannel::open()
 {
 	Channel::Ptr pChannel = getChannel();
-	if (pChannel)
+	if (pChannel != nullptr)
 		pChannel->open();
 }
 
@@ -167,7 +165,7 @@ void FormattingChannel::open()
 void FormattingChannel::close()
 {
 	Channel::Ptr pChannel = getChannel();
-	if (pChannel)
+	if (pChannel != nullptr)
 		pChannel->close();
 }
 

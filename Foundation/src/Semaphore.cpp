@@ -37,9 +37,7 @@ Semaphore::Semaphore(int n, int max): SemaphoreImpl(n, max)
 }
 
 
-Semaphore::~Semaphore()
-{
-}
+Semaphore::~Semaphore() = default;
 
 
 } // namespace Poco

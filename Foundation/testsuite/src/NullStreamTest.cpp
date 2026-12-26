@@ -23,9 +23,7 @@ NullStreamTest::NullStreamTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-NullStreamTest::~NullStreamTest()
-{
-}
+NullStreamTest::~NullStreamTest() = default;
 
 
 void NullStreamTest::testInput()

@@ -37,11 +37,13 @@ class RemotingNGREST_API Listener: public Poco::RemotingNG::Listener
 public:
 	using Ptr = Poco::AutoPtr<Listener>;
 
-	enum Protocol
+	enum class Protocol
 	{
 		PROTO_HTTP,
 		PROTO_HTTPS
 	};
+
+	using enum Protocol;
 
 	Listener(const std::string& endPoint, Protocol proto);
 		/// Creates a Listener for the given endpoint,
@@ -55,7 +57,7 @@ public:
 		/// endpoint in the ORB. A Poco::Net::HTTPServer must be created
 		/// for accepting REST requests using a RESTRequestHandler.
 
-	Listener(const std::string& endPoint, Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams);
+	explicit Listener(const std::string& endPoint, Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams);
 		/// Creates a Listener for the given endpoint,
 		/// which must be in <host>:<port> format.
 		///
@@ -159,10 +161,10 @@ public:
 private:
 	bool _secure;
 	Poco::SharedPtr<Poco::Net::HTTPServer> _pHTTPServer;
-	bool _logServiceExceptions;
-	bool _enableChunkedTransferEncoding;
-	bool _enableCompression;
-	bool _enableCORS;
+	bool _logServiceExceptions = false;
+	bool _enableChunkedTransferEncoding = false;
+	bool _enableCompression = true;
+	bool _enableCORS = false;
 	std::string _corsAllowedOrigin;
 	std::string _corsAllowedHeaders;
 };

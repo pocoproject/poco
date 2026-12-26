@@ -20,14 +20,10 @@
 namespace Poco
 {
 
-DigestEngine::DigestEngine()
-{
-}
+DigestEngine::DigestEngine() = default;
 
 
-DigestEngine::~DigestEngine()
-{
-}
+DigestEngine::~DigestEngine() = default;
 
 
 std::string DigestEngine::digestToHex(const Digest& bytes, std::size_t length)

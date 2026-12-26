@@ -227,12 +227,14 @@ private:
 	void generateRpcBinding(const Poco::XSD::Types::Binding& binding, const std::string& name);
 
 private:
-	enum COLLTYPE
+	enum class COLLTYPE
 	{
 		CT_SEQ,
 		CT_CHOICE,
 		CT_ALL
 	};
+
+	using enum COLLTYPE;
 
 	std::map<std::string, SchemaInfo> _config;
 	std::string _dllExportMacro;

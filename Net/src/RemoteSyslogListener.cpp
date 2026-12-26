@@ -59,9 +59,7 @@ public:
 	{
 	}
 
-	~MessageNotification() override
-	{
-	}
+	~MessageNotification() override = default;
 
 	const std::string& message() const
 	{
@@ -87,11 +85,8 @@ private:
 class RemoteUDPListener: public Poco::Runnable
 {
 public:
-	enum
-	{
-		WAITTIME_MILLISEC = 1000,
-		BUFFER_SIZE = 65536
-	};
+	static constexpr int WAITTIME_MILLISEC = 1000;
+	static constexpr int BUFFER_SIZE = 65536;
 
 	RemoteUDPListener(Poco::NotificationQueue& queue, Poco::UInt16 port, bool reusePort, int buffer, int maxQueued, std::atomic<Poco::UInt64>& dropped);
 	~RemoteUDPListener() override;
@@ -122,9 +117,7 @@ RemoteUDPListener::RemoteUDPListener(Poco::NotificationQueue& queue, Poco::UInt1
 }
 
 
-RemoteUDPListener::~RemoteUDPListener()
-{
-}
+RemoteUDPListener::~RemoteUDPListener() = default;
 
 
 void RemoteUDPListener::run()
@@ -220,6 +213,10 @@ private:
 	void onData(Server& server, const TcpReactorConnectionPtr& pConnection);
 	void onClose(Server& server, const TcpReactorConnectionPtr& pConnection);
 	void onTimeout(Server& server);
+
+	void markThread();
+		/// Marks the calling thread, which is the one of a server, as a
+		/// background thread of the listener until it ends.
 
 	Connection& admit(Server& server, const TcpReactorConnectionPtr& pConnection);
 		/// Adds the connection to those of the server. The caller counts it.
@@ -330,6 +327,7 @@ void RemoteTCPListener::stop()
 
 bool RemoteTCPListener::onAccept(Server& server, const TcpReactorConnectionPtr& pConnection)
 {
+	markThread();
 	sweep(server);
 	// counted first: the servers of a listener take connections on threads of their own
 	if (_maxConnections > 0 && ++_connections > _maxConnections)
@@ -361,7 +359,17 @@ RemoteTCPListener::Connection& RemoteTCPListener::admit(Server& server, const Tc
 
 void RemoteTCPListener::onTimeout(Server& server)
 {
+	markThread();
 	sweep(server);
+}
+
+
+void RemoteTCPListener::markThread()
+{
+	// Not for the time of a callback only: the server also logs between them,
+	// about a connection that has failed. Its thread serves this listener
+	// alone, and ends with the server.
+	thread_local const RemoteSyslogListener::BackgroundThread backgroundThread(_listener);
 }
 
 
@@ -380,7 +388,8 @@ void RemoteTCPListener::sweep(Server& server)
 	{
 		if (it->second.lastData.isElapsed(timeout))
 		{
-			if (TcpReactorConnectionPtr pConnection = it->first.lock()) idle.push_back(pConnection);
+			if (TcpReactorConnectionPtr pConnection = it->first.lock(); pConnection != nullptr)
+				idle.push_back(pConnection);
 			it = server.connections.erase(it);
 			--_connections;
 			++_closedIdle;
@@ -554,10 +563,7 @@ class SyslogParser: public Poco::Runnable
 public:
 	static const std::string NILVALUE;
 
-	enum
-	{
-		WAITTIME_MILLISEC = 1000
-	};
+	static constexpr int WAITTIME_MILLISEC = 1000;
 
 	SyslogParser(Poco::NotificationQueue& queue, RemoteSyslogListener& listener, Poco::Event& room);
 	~SyslogParser() override;
@@ -613,24 +619,24 @@ SyslogParser::SyslogParser(Poco::NotificationQueue& queue, RemoteSyslogListener&
 }
 
 
-SyslogParser::~SyslogParser()
-{
-}
+SyslogParser::~SyslogParser() = default;
 
 
 void SyslogParser::run()
 {
+	const RemoteSyslogListener::BackgroundThread backgroundThread(_listener);
+
 	while (!_stopped)
 	{
 		try
 		{
 			Poco::AutoPtr<Poco::Notification> pNf(_queue.waitDequeueNotification(WAITTIME_MILLISEC));
-			if (pNf)
+			if (pNf != nullptr)
 			{
 				_room.set();
 				Poco::AutoPtr<MessageNotification> pMsgNf = pNf.cast<MessageNotification>();
 				// anything else was enqueued to end the wait
-				if (!pMsgNf) continue;
+				if (pMsgNf == nullptr) continue;
 				Poco::Message message;
 				parse(pMsgNf->message(), message);
 				message["addr"] =pMsgNf->sourceAddress().host().toString();
@@ -728,7 +734,7 @@ void SyslogParser::parseNew(const std::string& line, RemoteSyslogChannel::Severi
 	if (parseTimestamp(timeStr, time))
 		logEntry.setTime(time);
 	int lval(0);
-	(void) Poco::NumberParser::tryParse(procId, lval);
+	static_cast<void>(Poco::NumberParser::tryParse(procId, lval));
 	logEntry.setPid(lval);
 	message.swap(logEntry);
 }
@@ -1007,10 +1013,8 @@ const std::string RemoteSyslogListener::LOG_PROP_STRUCTURED_DATA("structured-dat
 
 RemoteSyslogListener::RemoteSyslogListener():
 	_port(RemoteSyslogChannel::SYSLOG_PORT),
-	_tcpPort(0),
 	_reusePort(false),
 	_threads(1),
-	_buffer(0),
 	_maxMessageSize(RemoteUDPListener::BUFFER_SIZE)
 {
 }
@@ -1018,10 +1022,8 @@ RemoteSyslogListener::RemoteSyslogListener():
 
 RemoteSyslogListener::RemoteSyslogListener(Poco::UInt16 port):
 	_port(port),
-	_tcpPort(0),
 	_reusePort(false),
 	_threads(1),
-	_buffer(0),
 	_maxMessageSize(RemoteUDPListener::BUFFER_SIZE)
 {
 }
@@ -1029,10 +1031,8 @@ RemoteSyslogListener::RemoteSyslogListener(Poco::UInt16 port):
 
 RemoteSyslogListener::RemoteSyslogListener(Poco::UInt16 port, int threads):
 	_port(port),
-	_tcpPort(0),
 	_reusePort(false),
 	_threads(threads),
-	_buffer(0),
 	_maxMessageSize(RemoteUDPListener::BUFFER_SIZE)
 {
 }
@@ -1040,10 +1040,8 @@ RemoteSyslogListener::RemoteSyslogListener(Poco::UInt16 port, int threads):
 
 RemoteSyslogListener::RemoteSyslogListener(Poco::UInt16 port, bool reusePort, int threads):
 	_port(port),
-	_tcpPort(0),
 	_reusePort(reusePort),
 	_threads(threads),
-	_buffer(0),
 	_maxMessageSize(RemoteUDPListener::BUFFER_SIZE)
 {
 }
@@ -1237,7 +1235,7 @@ void RemoteSyslogListener::createServerSockets(std::vector<ServerSocket>& socket
 
 void RemoteSyslogListener::open()
 {
-	if (_pParser) return;
+	if (_pParser != nullptr) return;
 
 	SplitterChannel::open();
 	_closing = false;
@@ -1263,11 +1261,11 @@ void RemoteSyslogListener::open()
 		{
 			_threadPool.start(*_pParser);
 		}
-		if (_pListener)
+		if (_pListener != nullptr)
 		{
 			_threadPool.start(*_pListener);
 		}
-		if (_pTCPListener)
+		if (_pTCPListener != nullptr)
 		{
 			_pTCPListener->start();
 		}
@@ -1294,21 +1292,21 @@ void RemoteSyslogListener::stop()
 	// a thread that waits for room in the queue is let go first
 	_closing = true;
 	_queueRoom.set();
-	if (_pTCPListener)
+	if (_pTCPListener != nullptr)
 	{
 		_pTCPListener->stop();
 	}
-	if (_pListener)
+	if (_pListener != nullptr)
 	{
 		_pListener->safeStop();
 	}
-	if (_pParser)
+	if (_pParser != nullptr)
 	{
 		_pParser->safeStop();
 	}
 	_queue.clear();
 	// one for every parser thread, so that none of them waits out its timeout
-	for (int i = 0; _pParser && i < _threads; i++)
+	for (int i = 0; _pParser != nullptr && i < _threads; i++)
 	{
 		_queue.enqueueNotification(new Poco::Notification);
 	}

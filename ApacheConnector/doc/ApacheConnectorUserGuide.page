@@ -39,8 +39,18 @@ request handler. For example:
     AddPocoRequestHandler TimeRequestHandlerFactory p:/Poco/ApacheConnector/samples/TimeServer/bin/TimeServerd.dll /time
 ----
 
-loads the TimeRequestHandlerFactory from TimeServerd.dll. Whenever a request for a URI starting with "/time"
-is sent by a client, this request will be handled by the TimeRequestHandler.
+loads the TimeRequestHandlerFactory from TimeServerd.dll. A request for <[/time]>, or for a path below it such as
+<[/time/utc]>, is handled by the TimeRequestHandler; a request for <[/timezone]> is not. If more than one registered
+path matches, the longest one is used.
+
+The paths are matched like those of Apache's <[Location]> directive, but without wildcards, after Apache has decoded
+and normalized the path of the request. In a request handler, Poco::Net::HTTPServerRequest::getURI() returns the URI as
+the client has sent it, for example with encoded characters or <[..]> segments. Call Poco::URI::normalize() before
+comparing its path.
+
+A registration applies to all virtual hosts, also if the directive is used in one of them. Access rules for the path
+are therefore needed in every virtual host. A registration stays active when Apache restarts; to remove it, stop Apache
+and start it again.
 
 !!Configuration Files
 ApacheConnector can also load POCO configuration files (.ini, .properties or .xml) for later use by
@@ -61,6 +71,14 @@ In a request handler, the configuration properties loaded this way can be access
 ApacheConnector provides a special logging channel that logs to Apache's error log file.
 This channel is set as the root channel when the ApacheConnector is loaded, so every
 logger will automatically inherit this channel.
+
+Apache writes a message if the <[LogLevel]> directive of the main server configuration allows its level;
+the directive has no effect on these messages in a virtual host. The default level is <[warn]>. Messages with the
+priority notice are always written if Apache logs to a file. The following directive lets messages with the priority
+information pass as well, for the <[poco]> module only:
+
+    LogLevel warn poco:info
+----
 
 
 !!!A Sample Request Handler

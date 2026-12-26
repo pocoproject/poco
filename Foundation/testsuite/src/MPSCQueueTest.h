@@ -22,7 +22,7 @@
 class MPSCQueueTest: public CppUnit::TestCase
 {
 public:
-	MPSCQueueTest(const std::string& name);
+	explicit MPSCQueueTest(const std::string& name);
 	~MPSCQueueTest() override;
 
 	void testBasicPushPop();

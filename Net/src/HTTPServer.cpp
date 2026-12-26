@@ -20,29 +20,27 @@ namespace Poco::Net {
 
 
 HTTPServer::HTTPServer(HTTPRequestHandlerFactory::Ptr pFactory, Poco::UInt16 portNumber, HTTPServerParams::Ptr pParams):
-	TCPServer(new HTTPServerConnectionFactory(pParams, pFactory), portNumber, pParams),
+	TCPServer(new HTTPServerConnectionFactory(pParams, pFactory, this), portNumber, pParams),
 	_pFactory(pFactory)
 {
 }
 
 
 HTTPServer::HTTPServer(HTTPRequestHandlerFactory::Ptr pFactory, const ServerSocket& socket, HTTPServerParams::Ptr pParams):
-	TCPServer(new HTTPServerConnectionFactory(pParams, pFactory), socket, pParams),
+	TCPServer(new HTTPServerConnectionFactory(pParams, pFactory, this), socket, pParams),
 	_pFactory(pFactory)
 {
 }
 
 
 HTTPServer::HTTPServer(HTTPRequestHandlerFactory::Ptr pFactory, Poco::ThreadPool& threadPool, const ServerSocket& socket, HTTPServerParams::Ptr pParams):
-	TCPServer(new HTTPServerConnectionFactory(pParams, pFactory), threadPool, socket, pParams),
+	TCPServer(new HTTPServerConnectionFactory(pParams, pFactory, this), threadPool, socket, pParams),
 	_pFactory(pFactory)
 {
 }
 
 
-HTTPServer::~HTTPServer()
-{
-}
+HTTPServer::~HTTPServer() = default;
 
 
 void HTTPServer::stopAll(bool abortCurrent)

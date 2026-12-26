@@ -34,11 +34,8 @@ class SingletonHolder
 	/// when the application that created them terminates.
 {
 public:
-	SingletonHolder():
-		_pS(nullptr)
+	SingletonHolder() = default;
 		/// Creates the SingletonHolder.
-	{
-	}
 
 	~SingletonHolder()
 		/// Destroys the SingletonHolder and the singleton
@@ -53,7 +50,7 @@ public:
 		/// to get will create the singleton.
 	{
 		FastMutex::ScopedLock lock(_m);
-		if (!_pS) _pS = new S;
+		if (_pS == nullptr) _pS = new S;
 		return _pS;
 	}
 
@@ -62,11 +59,11 @@ public:
 	{
 		FastMutex::ScopedLock lock(_m);
 		delete _pS;
-		_pS = 0;
+		_pS = nullptr;
 	}
 
 private:
-	S* _pS;
+	S* _pS = nullptr;
 	FastMutex _m;
 };
 

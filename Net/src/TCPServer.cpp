@@ -59,9 +59,7 @@ constexpr long RESOURCE_PAUSE_MS = 50;
 //
 
 
-TCPServerConnectionFilter::~TCPServerConnectionFilter()
-{
-}
+TCPServerConnectionFilter::~TCPServerConnectionFilter() = default;
 
 
 //
@@ -75,7 +73,7 @@ TCPServer::TCPServer(TCPServerConnectionFactory::Ptr pFactory, Poco::UInt16 port
 	_stopped(true)
 {
 	Poco::ThreadPool& pool = Poco::ThreadPool::defaultPool();
-	if (pParams)
+	if (pParams != nullptr)
 	{
 		int toAdd = pParams->getMaxThreads() - pool.capacity();
 		if (toAdd > 0) pool.addCapacity(toAdd);
@@ -91,7 +89,7 @@ TCPServer::TCPServer(TCPServerConnectionFactory::Ptr pFactory, const ServerSocke
 	_stopped(true)
 {
 	Poco::ThreadPool& pool = Poco::ThreadPool::defaultPool();
-	if (pParams)
+	if (pParams != nullptr)
 	{
 		int toAdd = pParams->getMaxThreads() - pool.capacity();
 		if (toAdd > 0) pool.addCapacity(toAdd);
@@ -164,7 +162,7 @@ void TCPServer::run()
 				{
 					StreamSocket ss = _socket.acceptConnection();
 
-					if (!_pConnectionFilter || _pConnectionFilter->accept(ss))
+					if (_pConnectionFilter == nullptr || _pConnectionFilter->accept(ss))
 					{
 						// enable nodelay per default: OSX really needs that
 #if defined(POCO_HAS_UNIX_SOCKET)

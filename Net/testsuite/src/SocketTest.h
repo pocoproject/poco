@@ -22,7 +22,7 @@
 class SocketTest: public CppUnit::TestCase
 {
 public:
-	SocketTest(const std::string& name);
+	explicit SocketTest(const std::string& name);
 	~SocketTest() override;
 
 	void testEcho();
@@ -35,6 +35,7 @@ public:
 	void testMoveHolderInVector();
 	void testMoveConversion();
 	void testMoveSubclass();
+	void testConversionsAreExplicit();
 	void testSocketWithoutImpl();
 	void testSwap();
 	void testMovedFromAddress();
@@ -58,6 +59,7 @@ public:
 	void testBufferSize();
 	void testOptions();
 	void testOptionsAfterShutdown();
+	void testPeerAddressAfterPeerReset();
 	void testKeepAliveParams();
 
 #if defined(POCO_TEST_DEPRECATED)
@@ -74,6 +76,11 @@ public:
 	void testSendFileLarge();
 	void testSendFileRange();
 	void testSendFileTruncated();
+	void testSendFileNonBlocking();
+	void testSendFileTimeout();
+	void testSendFileFromStartAfterRead();
+	void testSendFileToSeveralPeers();
+	void testSendFileFailedConnection();
 	void testCloseOnExec();
 	void testReceiveNonBlockingIgnoresTimeout();
 	void testPollNegativeTimeoutBelowOneMillisecond();
@@ -83,11 +90,28 @@ public:
 	void testShutdownDuringClose();
 	void testShutdownCloseStress();
 	void testAbortConnectionDuringReceive();
+	void testAbortConnectionDuringSend();
+	void testAbortConnectionDuringSendFile();
+#if defined(POCO_OS_FAMILY_WINDOWS) || (POCO_OS == POCO_OS_LINUX)
+	void testAbortConnectionDuringAccept();
+#endif
+	void testAbortConnectionDuringPoll();
+	void testAbortConnectionDuringConnect();
+#if defined(POCO_OS_FAMILY_WINDOWS) || (POCO_OS == POCO_OS_LINUX)
+	void testAbortConnectionDuringConnectNoTimeout();
+#endif
+	void testAbortConnectionBeforeConnect();
+	void testAbortConnectionConnectStress();
 	void testAbortConnectionClosed();
 #if defined(POCO_OS_FAMILY_UNIX)
+	void testSendRaisesNoSignal();
+	void testShutdownEndsSendAfterPeerShutdownSend();
 	void testReceiveInterruptedWithTimeout();
 	void testReceiveWaitAllInterruptedKeepsTimeout();
 	void testSendInterruptedWithTimeout();
+	void testSendFileInterrupted();
+	void testSendFileInterruptedTimeout();
+	void testSendFileInterruptedSlowReader();
 	void testReceiveFromInterruptedWithTimeout();
 	void testAcceptInterruptedWithTimeout();
 	void testReceiveInterruptedNoTimeout();

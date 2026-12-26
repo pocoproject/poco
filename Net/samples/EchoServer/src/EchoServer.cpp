@@ -149,10 +149,7 @@ public:
 	}
 
 private:
-	enum
-	{
-		BUFFER_SIZE = 1024
-	};
+	static constexpr int BUFFER_SIZE = 1024;
 
 	StreamSocket   _socket;
 	SocketReactor& _reactor;
@@ -181,13 +178,9 @@ class EchoServer: public Poco::Util::ServerApplication
 	/// To test the EchoServer you can use any telnet client (telnet localhost 9977).
 {
 public:
-	EchoServer(): _helpRequested(false)
-	{
-	}
+	EchoServer() = default;
 
-	~EchoServer() override
-	{
-	}
+	~EchoServer() override = default;
 
 protected:
 	void initialize(Application& self) override
@@ -237,7 +230,7 @@ protected:
 		else
 		{
 			// get parameters from configuration file
-			unsigned short port = (unsigned short) config().getInt("EchoServer.port", 9977);
+			unsigned short port = static_cast<unsigned short>(config().getInt("EchoServer.port", 9977));
 
 			// set-up a server socket
 			ServerSocket svs(port);
@@ -259,7 +252,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 };
 
 

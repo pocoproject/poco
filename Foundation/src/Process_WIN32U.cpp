@@ -151,7 +151,7 @@ ProcessHandleImpl::~ProcessHandleImpl()
 
 void ProcessHandleImpl::closeHandle()
 {
-	if (_hProcess)
+	if (_hProcess != nullptr)
 	{
 		CloseHandle(_hProcess);
 		_hProcess = nullptr;
@@ -187,13 +187,7 @@ int ProcessHandleImpl::wait() const
 
 int ProcessHandleImpl::tryWait() const
 {
-	DWORD exitCode;
-	if (GetExitCodeProcess(_hProcess, &exitCode) == 0)
-		throw SystemException("Cannot get exit code for process", NumberFormatter::format(_pid));
-	if (exitCode == STILL_ACTIVE)
-		return -1;
-	else
-		return exitCode;
+	return WaitForSingleObject(_hProcess, 0) == WAIT_TIMEOUT ? -1 : wait();
 }
 
 
@@ -218,10 +212,10 @@ void ProcessImpl::timesImpl(long& userTime, long& kernelTime)
 		ULARGE_INTEGER time;
 		time.LowPart = ftKernel.dwLowDateTime;
 		time.HighPart = ftKernel.dwHighDateTime;
-		kernelTime = long(time.QuadPart / 10000000L);
+		kernelTime = static_cast<long>(time.QuadPart / 10000000L);
 		time.LowPart = ftUser.dwLowDateTime;
 		time.HighPart = ftUser.dwHighDateTime;
-		userTime = long(time.QuadPart / 10000000L);
+		userTime = static_cast<long>(time.QuadPart / 10000000L);
 	}
 	else
 	{
@@ -242,10 +236,10 @@ void ProcessImpl::timesMicrosecondsImpl(Poco::Int64& userTime, Poco::Int64& kern
 		ULARGE_INTEGER time;
 		time.LowPart = ftKernel.dwLowDateTime;
 		time.HighPart = ftKernel.dwHighDateTime;
-		kernelTime = Poco::Int64(time.QuadPart/10);
+		kernelTime = static_cast<Poco::Int64>(time.QuadPart/10);
 		time.LowPart = ftUser.dwLowDateTime;
 		time.HighPart = ftUser.dwHighDateTime;
-		userTime = Poco::Int64(time.QuadPart/10);
+		userTime = static_cast<Poco::Int64>(time.QuadPart/10);
 	}
 	else
 	{
@@ -319,7 +313,7 @@ ProcessHandleImpl* ProcessImpl::launchImpl(const std::string& command, const Arg
 	std::wstring ucommandLine;
 	UnicodeConverter::toUTF16(commandLine, ucommandLine);
 
-	const wchar_t* applicationName = 0;
+	const wchar_t* applicationName = nullptr;
 	std::wstring uapplicationName;
 	if (command.size() > MAX_PATH)
 	{
@@ -362,67 +356,67 @@ ProcessHandleImpl* ProcessImpl::launchImpl(const std::string& command, const Arg
 
 	HANDLE hProc = GetCurrentProcess();
 	bool mustInheritHandles = false;
-	if (inPipe)
+	if (inPipe != nullptr)
 	{
 		DuplicateHandle(hProc, inPipe->readHandle(), hProc, &startupInfo.hStdInput, 0, TRUE, DUPLICATE_SAME_ACCESS);
 		mustInheritHandles = true;
 		inPipe->close(Pipe::CLOSE_READ);
 	}
-	else if (GetStdHandle(STD_INPUT_HANDLE))
+	else if (GetStdHandle(STD_INPUT_HANDLE) != nullptr)
 	{
 		DuplicateHandle(hProc, GetStdHandle(STD_INPUT_HANDLE), hProc, &startupInfo.hStdInput, 0, TRUE, DUPLICATE_SAME_ACCESS);
 		mustInheritHandles = true;
 	}
 	else
 	{
-		startupInfo.hStdInput = 0;
+		startupInfo.hStdInput = nullptr;
 	}
 	if (options & PROCESS_CLOSE_STDIN)
 	{
-		if (startupInfo.hStdInput) CloseHandle(startupInfo.hStdInput);
-		startupInfo.hStdInput = 0;
+		if (startupInfo.hStdInput != nullptr) CloseHandle(startupInfo.hStdInput);
+		startupInfo.hStdInput = nullptr;
 	}
 
 	// outPipe may be the same as errPipe, so we duplicate first and close later.
-	if (outPipe)
+	if (outPipe != nullptr)
 	{
 		DuplicateHandle(hProc, outPipe->writeHandle(), hProc, &startupInfo.hStdOutput, 0, TRUE, DUPLICATE_SAME_ACCESS);
 		mustInheritHandles = true;
 	}
-	else if (GetStdHandle(STD_OUTPUT_HANDLE))
+	else if (GetStdHandle(STD_OUTPUT_HANDLE) != nullptr)
 	{
 		DuplicateHandle(hProc, GetStdHandle(STD_OUTPUT_HANDLE), hProc, &startupInfo.hStdOutput, 0, TRUE, DUPLICATE_SAME_ACCESS);
 		mustInheritHandles = true;
 	}
 	else
 	{
-		startupInfo.hStdOutput = 0;
+		startupInfo.hStdOutput = nullptr;
 	}
-	if (errPipe)
+	if (errPipe != nullptr)
 	{
 		DuplicateHandle(hProc, errPipe->writeHandle(), hProc, &startupInfo.hStdError, 0, TRUE, DUPLICATE_SAME_ACCESS);
 		mustInheritHandles = true;
 	}
-	else if (GetStdHandle(STD_ERROR_HANDLE))
+	else if (GetStdHandle(STD_ERROR_HANDLE) != nullptr)
 	{
 		DuplicateHandle(hProc, GetStdHandle(STD_ERROR_HANDLE), hProc, &startupInfo.hStdError, 0, TRUE, DUPLICATE_SAME_ACCESS);
 		mustInheritHandles = true;
 	}
 	else
 	{
-		startupInfo.hStdError = 0;
+		startupInfo.hStdError = nullptr;
 	}
-	if (outPipe) outPipe->close(Pipe::CLOSE_WRITE);
+	if (outPipe != nullptr) outPipe->close(Pipe::CLOSE_WRITE);
 	if (options & PROCESS_CLOSE_STDOUT)
 	{
-		if (startupInfo.hStdOutput) CloseHandle(startupInfo.hStdOutput);
-		startupInfo.hStdOutput = 0;
+		if (startupInfo.hStdOutput != nullptr) CloseHandle(startupInfo.hStdOutput);
+		startupInfo.hStdOutput = nullptr;
 	}
-	if (errPipe) errPipe->close(Pipe::CLOSE_WRITE);
+	if (errPipe != nullptr) errPipe->close(Pipe::CLOSE_WRITE);
 	if (options & PROCESS_CLOSE_STDERR)
 	{
-		if (startupInfo.hStdError) CloseHandle(startupInfo.hStdError);
-		startupInfo.hStdError = 0;
+		if (startupInfo.hStdError != nullptr) CloseHandle(startupInfo.hStdError);
+		startupInfo.hStdError = nullptr;
 	}
 
 	if (mustInheritHandles)
@@ -432,10 +426,10 @@ ProcessHandleImpl* ProcessImpl::launchImpl(const std::string& command, const Arg
 
 	std::wstring uinitialDirectory;
 	UnicodeConverter::toUTF16(initialDirectory, uinitialDirectory);
-	const wchar_t* workingDirectory = uinitialDirectory.empty() ? 0 : uinitialDirectory.c_str();
+	const wchar_t* workingDirectory = uinitialDirectory.empty() ? nullptr : uinitialDirectory.c_str();
 
 	PROCESS_INFORMATION processInfo;
-	DWORD creationFlags = GetConsoleWindow() ? 0 : CREATE_NO_WINDOW;
+	DWORD creationFlags = GetConsoleWindow() != nullptr ? 0 : CREATE_NO_WINDOW;
 	if (options & PROCESS_NEW_GROUP)
 	{
 		// A console control event reaches a process on the same console:
@@ -443,7 +437,7 @@ ProcessHandleImpl* ProcessImpl::launchImpl(const std::string& command, const Arg
 		// one, and has a console of its own, without a window, otherwise.
 		creationFlags = CREATE_NEW_PROCESS_GROUP | (hasConsole() ? 0 : CREATE_NO_WINDOW);
 	}
-	if (pEnv) creationFlags |= CREATE_UNICODE_ENVIRONMENT;
+	if (pEnv != nullptr) creationFlags |= CREATE_UNICODE_ENVIRONMENT;
 	BOOL rc = CreateProcessW(
 		applicationName,
 		const_cast<wchar_t*>(ucommandLine.c_str()),
@@ -451,14 +445,14 @@ ProcessHandleImpl* ProcessImpl::launchImpl(const std::string& command, const Arg
 		nullptr, // threadAttributes
 		mustInheritHandles,
 		creationFlags,
-		(LPVOID)pEnv,
+		const_cast<wchar_t*>(pEnv),
 		workingDirectory,
 		&startupInfo,
 		&processInfo
 	);
-	if (startupInfo.hStdInput) CloseHandle(startupInfo.hStdInput);
-	if (startupInfo.hStdOutput) CloseHandle(startupInfo.hStdOutput);
-	if (startupInfo.hStdError) CloseHandle(startupInfo.hStdError);
+	if (startupInfo.hStdInput != nullptr) CloseHandle(startupInfo.hStdInput);
+	if (startupInfo.hStdOutput != nullptr) CloseHandle(startupInfo.hStdOutput);
+	if (startupInfo.hStdError != nullptr) CloseHandle(startupInfo.hStdError);
 	if (rc)
 	{
 		CloseHandle(processInfo.hThread);
@@ -470,7 +464,7 @@ ProcessHandleImpl* ProcessImpl::launchImpl(const std::string& command, const Arg
 
 void ProcessImpl::killImpl(ProcessHandleImpl& handle)
 {
-	if (handle.process())
+	if (handle.process() != nullptr)
 	{
 		// TerminateProcess() fails for a process that has ended or is ending,
 		// which, as on POSIX before wait(), is not an error.
@@ -489,7 +483,7 @@ void ProcessImpl::killImpl(ProcessHandleImpl& handle)
 void ProcessImpl::killImpl(PIDImpl pid)
 {
 	HANDLE hProc = OpenProcess(PROCESS_TERMINATE, FALSE, pid);
-	if (hProc)
+	if (hProc != nullptr)
 	{
 		if (TerminateProcess(hProc, 0) == 0)
 		{
@@ -517,28 +511,19 @@ void ProcessImpl::killImpl(PIDImpl pid)
 
 bool ProcessImpl::isRunningImpl(const ProcessHandleImpl& handle)
 {
-	bool result = true;
-	DWORD exitCode;
-	BOOL rc = GetExitCodeProcess(handle.process(), &exitCode);
-	if (!rc || exitCode != STILL_ACTIVE) result = false;
-	return result;
+	// The exit code does not tell: a process can end with STILL_ACTIVE (259).
+	return WaitForSingleObject(handle.process(), 0) == WAIT_TIMEOUT;
 }
 
 
 bool ProcessImpl::isRunningImpl(PIDImpl pid)
 {
-	HANDLE hProc = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, pid);
-	bool result = true;
-	if (hProc)
+	HANDLE hProc = OpenProcess(SYNCHRONIZE, FALSE, pid);
+	bool result = false;
+	if (hProc != nullptr)
 	{
-		DWORD exitCode;
-		BOOL rc = GetExitCodeProcess(hProc, &exitCode);
-		if (!rc || exitCode != STILL_ACTIVE) result = false;
+		result = WaitForSingleObject(hProc, 0) == WAIT_TIMEOUT;
 		CloseHandle(hProc);
-	}
-	else
-	{
-		result = false;
 	}
 	return result;
 }

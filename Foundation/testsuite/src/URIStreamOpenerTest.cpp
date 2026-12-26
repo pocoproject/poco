@@ -33,9 +33,7 @@ namespace
 	class StringStreamFactory: public URIStreamFactory
 	{
 	public:
-		StringStreamFactory()
-		{
-		}
+		StringStreamFactory() = default;
 
 		std::istream* open(const URI& uri) override
 		{
@@ -47,7 +45,7 @@ namespace
 		// Stands in for an HTTP server answering with a 302 to _target.
 	{
 	public:
-		RedirectingStreamFactory(const std::string& target): _target(target)
+		explicit RedirectingStreamFactory(const std::string& target): _target(target)
 		{
 		}
 
@@ -67,9 +65,7 @@ URIStreamOpenerTest::URIStreamOpenerTest(const std::string& name): CppUnit::Test
 }
 
 
-URIStreamOpenerTest::~URIStreamOpenerTest()
-{
-}
+URIStreamOpenerTest::~URIStreamOpenerTest() = default;
 
 
 void URIStreamOpenerTest::testStreamOpenerFile()

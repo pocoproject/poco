@@ -64,7 +64,7 @@ public:
 	static constexpr MsgSizeT BUF_STATUS_BUSY  = -1;
 	static constexpr MsgSizeT BUF_STATUS_ERROR = -2;
 
-	UDPHandlerImpl(std::size_t bufListSize = 1000, std::ostream* pErr = nullptr):
+	explicit UDPHandlerImpl(std::size_t bufListSize = 1000, std::ostream* pErr = nullptr):
 		_thread("UDPHandlerImpl"),
 		_stop(false),
 		_done(false),
@@ -157,23 +157,19 @@ public:
 			{
 				if (!_stop)
 				{
-					auto it = _buffers.begin();
-					const auto end = _buffers.end();
-					for (; it != end; ++it)
+					for (auto& entry: _buffers)
 					{
-						auto lIt = it->second.begin();
-						const auto lEnd = it->second.end();
-						for (; lIt != lEnd; ++lIt)
+						for (auto& pBuf: entry.second)
 						{
-							if (hasData(*lIt))
+							if (hasData(pBuf))
 							{
-								processData(*lIt);
+								processData(pBuf);
 								--_dataBacklog;
-								setIdle(*lIt);
+								setIdle(pBuf);
 							}
-							else if (isError(*lIt))
+							else if (isError(pBuf))
 							{
-								processError(*lIt);
+								processError(pBuf);
 								++_errorBacklog;
 							}
 						}
@@ -264,7 +260,7 @@ public:
 
 	[[nodiscard]] static MsgSizeT payloadSize(char* buf)
 	{
-		return *((MsgSizeT*) buf);
+		return *reinterpret_cast<MsgSizeT*>(buf);
 	}
 
 	[[nodiscard]] static SocketAddress address(char* buf)
@@ -326,7 +322,7 @@ public:
 		/// to the handler, otherwise it must be overridden
 		/// by inheriting class in order to do useful work.
 	{
-		if (_pErr) *_pErr << error(buf) << std::endl;
+		if (_pErr != nullptr) *_pErr << error(buf) << std::endl;
 		setIdle(buf);
 	}
 

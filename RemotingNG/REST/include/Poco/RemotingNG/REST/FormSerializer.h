@@ -34,7 +34,7 @@ class RemotingNGREST_API FormSerializer: public ScalarSerializer
 	/// Transport.
 {
 public:
-	FormSerializer(Poco::Net::HTTPRequest& request);
+	explicit FormSerializer(Poco::Net::HTTPRequest& request);
 		/// Creates the FormSerializer.
 
 	FormSerializer(Poco::Net::HTTPRequest& request, std::ostream& stream);

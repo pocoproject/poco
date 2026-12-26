@@ -52,7 +52,7 @@ class TimeRequestHandler: public HTTPRequestHandler
 	/// Return a HTML document with the current date and time.
 {
 public:
-	TimeRequestHandler(const std::string& format):
+	explicit TimeRequestHandler(const std::string& format):
 		_format(format)
 	{
 	}
@@ -85,7 +85,7 @@ private:
 class TimeRequestHandlerFactory: public HTTPRequestHandlerFactory
 {
 public:
-	TimeRequestHandlerFactory(const std::string& format):
+	explicit TimeRequestHandlerFactory(const std::string& format):
 		_format(format)
 	{
 	}
@@ -123,13 +123,9 @@ class HTTPTimeServer: public Poco::Util::ServerApplication
 	/// To test the TimeServer you can use any web browser (http://localhost:9980/).
 {
 public:
-	HTTPTimeServer(): _helpRequested(false)
-	{
-	}
+	HTTPTimeServer() = default;
 
-	~HTTPTimeServer() override
-	{
-	}
+	~HTTPTimeServer() override = default;
 
 protected:
 	void initialize(Application& self) override
@@ -179,7 +175,7 @@ protected:
 		else
 		{
 			// get parameters from configuration file
-			unsigned short port = (unsigned short) config().getInt("HTTPTimeServer.port", 9980);
+			unsigned short port = static_cast<unsigned short>(config().getInt("HTTPTimeServer.port", 9980));
 			std::string format(config().getString("HTTPTimeServer.format", DateTimeFormat::SORTABLE_FORMAT));
 			int maxQueued  = config().getInt("HTTPTimeServer.maxQueued", 100);
 			int maxThreads = config().getInt("HTTPTimeServer.maxThreads", 16);
@@ -204,7 +200,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 };
 
 

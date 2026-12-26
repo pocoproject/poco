@@ -16,14 +16,10 @@
 namespace Poco::Data::Test {
 
 
-Preparator::Preparator()
-{
-}
+Preparator::Preparator() = default;
 
 
-Preparator::~Preparator()
-{
-}
+Preparator::~Preparator() = default;
 
 
 void Preparator::prepare(std::size_t pos, const Poco::Int8& val)

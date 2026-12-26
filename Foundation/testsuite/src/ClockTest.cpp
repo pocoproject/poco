@@ -13,6 +13,7 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/Clock.h"
 #include "Poco/Thread.h"
+#include <concepts>
 #include <iostream>
 
 
@@ -25,9 +26,7 @@ ClockTest::ClockTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ClockTest::~ClockTest()
-{
-}
+ClockTest::~ClockTest() = default;
 
 
 void ClockTest::testClock()
@@ -65,6 +64,14 @@ void ClockTest::testClock()
 }
 
 
+void ClockTest::testConversionIsExplicit()
+{
+	static_assert(std::constructible_from<Clock, Clock::ClockVal>);
+	static_assert(!std::convertible_to<Clock::ClockVal, Clock>);
+	static_assert(!std::convertible_to<int, Clock>);
+}
+
+
 void ClockTest::setUp()
 {
 }
@@ -80,6 +87,7 @@ CppUnit::Test* ClockTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("ClockTest");
 
 	CppUnit_addTest(pSuite, ClockTest, testClock);
+	CppUnit_addTest(pSuite, ClockTest, testConversionIsExplicit);
 
 	return pSuite;
 }

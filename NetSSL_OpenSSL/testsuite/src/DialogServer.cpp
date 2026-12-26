@@ -37,7 +37,6 @@ DialogServer::DialogServer(bool acceptCommands, bool ssl):
 	_thread("DialogServer"),
 	_stop(false),
 	_acceptCommands(acceptCommands),
-	_log(false),
 	_ssl(ssl)
 {
 	_thread.start(*this);
@@ -122,7 +121,7 @@ void DialogServer::run()
 	{
 		if (_socket.poll(span, Socket::SELECT_READ))
 		{
-			DialogSocket ds = _socket.acceptConnection();
+			DialogSocket ds(_socket.acceptConnection());
 			if (!_SSLsession.isNull()) {
 				handleDataSSLrequest(ds, _ssl, _SSLsession);
 			}

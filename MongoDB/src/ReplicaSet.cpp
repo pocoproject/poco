@@ -17,11 +17,24 @@
 #include "Poco/MongoDB/OpMsgMessage.h"
 #include "Poco/MongoDB/ReplicaSetURI.h"
 #include "Poco/MongoDB/TopologyChangeNotification.h"
+#include "ConnectionString.h"
+#include "Poco/BSON/DocumentView.h"
+#include "Poco/BSON/Writer.h"
+#include "Poco/Bugcheck.h"
 #include "Poco/Dynamic/Struct.h"
+#include "Poco/Error.h"
 #include "Poco/Exception.h"
+#include "Poco/Net/NetException.h"
+#include "Poco/Net/SocketDefs.h"
+#include "Poco/Net/SocketStream.h"
+#include "Poco/Net/StreamSocket.h"
 #include "Poco/NotificationCenter.h"
 #include "Poco/Timespan.h"
+#include <algorithm>
 #include <exception>
+#include <set>
+#include <span>
+#include <utility>
 
 using namespace std::string_literals;
 
@@ -31,6 +44,153 @@ namespace Poco::MongoDB {
 
 namespace
 {
+	constexpr std::chrono::milliseconds CANCEL_CHECK_INTERVAL{100};
+		/// How often a cancellable monitor check tests the stop flag.
+
+	constexpr int MAX_FURTHER_ROUNDS = 2;
+		/// Rounds of a refresh that query the servers added by the replies.
+
+	class ThreadJoiner
+		/// Joins the threads of a refresh round on every path out of its scope.
+	{
+	public:
+		ThreadJoiner() = delete;
+		POCO_NODISCARD_CTOR explicit ThreadJoiner(std::vector<std::thread>& threads);
+		~ThreadJoiner();
+
+		ThreadJoiner(const ThreadJoiner&) = delete;
+		ThreadJoiner& operator = (const ThreadJoiner&) = delete;
+		ThreadJoiner(ThreadJoiner&&) = delete;
+		ThreadJoiner& operator = (ThreadJoiner&&) = delete;
+
+	private:
+		std::vector<std::thread>& _threads;
+	};
+
+
+	ThreadJoiner::ThreadJoiner(std::vector<std::thread>& threads):
+		_threads(threads)
+	{
+	}
+
+
+	ThreadJoiner::~ThreadJoiner()
+	{
+		for (auto& thread: _threads)
+		{
+			if (thread.joinable())
+			{
+				thread.join();
+			}
+		}
+	}
+
+
+	void postChange(const TopologyChangeNotification::Ptr& change)
+	{
+		if (change != nullptr)
+		{
+			Poco::NotificationCenter::defaultCenter().postNotification(change);
+		}
+	}
+
+
+	[[noreturn]] void throwSocketError(int error, const Net::SocketAddress& address)
+		/// Throws the exception that Net::SocketImpl::error() throws for the
+		/// connect errors, and Net::NetException for any other error.
+	{
+		switch (error)
+		{
+		case POCO_ECONNREFUSED:
+			throw Net::ConnectionRefusedException(address.toString(), error);
+		case POCO_ECONNRESET:
+			throw Net::ConnectionResetException(address.toString(), error);
+		case POCO_ETIMEDOUT:
+			throw Poco::TimeoutException(address.toString(), error);
+		case POCO_ENETUNREACH:
+			throw Net::NetException("Network is unreachable"s, address.toString(), error);
+		case POCO_EHOSTUNREACH:
+			throw Net::NetException("No route to host"s, address.toString(), error);
+		default:
+			throw Net::NetException(Poco::Error::getMessage(error), address.toString(), error);
+		}
+	}
+
+
+	[[nodiscard]] bool waitForSocket(const Net::StreamSocket& socket, int mode, const Poco::Timespan& timeout,
+		const std::atomic<bool>& cancel, const std::string& operation, const Net::SocketAddress& address)
+		/// Waits until the socket is ready for mode, testing cancel between slices
+		/// of CANCEL_CHECK_INTERVAL. Returns false if cancel is set first.
+		/// Throws Poco::TimeoutException after timeout (0: no limit) and the
+		/// exception of throwSocketError() for a pending socket error.
+	{
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(timeout.totalMicroseconds());
+		while (!cancel.load())
+		{
+			std::chrono::milliseconds slice = CANCEL_CHECK_INTERVAL;
+			if (timeout > 0)
+			{
+				// Rounded up, as poll() waits whole milliseconds.
+				const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+				if (remaining.count() <= 0)
+				{
+					throw Poco::TimeoutException(operation + " timed out"s, address.toString());
+				}
+				slice = std::min(slice, remaining);
+			}
+			const bool ready = socket.poll(Poco::Timespan(slice), mode);
+			// SO_ERROR is cleared when read, so a pending error fails the check at once.
+			const int error = socket.getError();
+			if (error != 0)
+			{
+				throwSocketError(error, address);
+			}
+			if (ready)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+
+	[[nodiscard]] bool sendRequestCancellable(const Net::SocketAddress& address, const Poco::Timespan& connectTimeout,
+		const Poco::Timespan& socketTimeout, OpMsgMessage& request, OpMsgMessage& response, const std::atomic<bool>& cancel)
+		/// Connects, sends request and reads response like Connection::connect()
+		/// and Connection::sendRequest(), but waits in slices so that setting
+		/// cancel ends the exchange. Returns false if it was cancelled.
+	{
+		Net::StreamSocket socket(address.family());
+		socket.connectNB(address);
+		if (!waitForSocket(socket, Net::Socket::SELECT_READ | Net::Socket::SELECT_WRITE | Net::Socket::SELECT_ERROR,
+			connectTimeout, cancel, "connect"s, address))
+		{
+			return false;
+		}
+		socket.setBlocking(true);
+		if (socketTimeout > 0)
+		{
+			socket.setSendTimeout(socketTimeout);
+			socket.setReceiveTimeout(socketTimeout);
+		}
+
+		Net::SocketOutputStream out(socket);
+		request.send(out);
+		// SocketOutputStream reports a failed write only through the stream state.
+		if (!out.good())
+		{
+			throw Poco::IOException("Failed to send the MongoDB request"s, address.toString());
+		}
+		if (!waitForSocket(socket, Net::Socket::SELECT_READ, socketTimeout, cancel, "MongoDB reply"s, address))
+		{
+			return false;
+		}
+		Net::SocketInputStream in(socket);
+		response.read(in);
+		return true;
+	}
+
+
 	[[nodiscard]] Net::StreamSocket createFactorySocket(Connection::SocketFactory& factory,
 		const Net::SocketAddress& address, const Poco::Timespan& connectTimeout,
 		const Poco::Timespan& socketTimeout)
@@ -44,6 +204,83 @@ namespace
 			socket.setReceiveTimeout(socketTimeout);
 		}
 		return socket;
+	}
+
+
+	[[nodiscard]] Connection::SocketFactory* socketFactoryFor(Connection::SocketFactory* factory, bool tls)
+		/// Returns factory if set. Without one, returns the default SocketFactory
+		/// if tls is set, as it rejects secure sockets instead of opening a plain
+		/// one, and nullptr otherwise.
+	{
+		if (factory != nullptr || !tls)
+		{
+			return factory;
+		}
+		static Connection::SocketFactory defaultFactory;
+		return &defaultFactory;
+	}
+
+
+	void checkTLSFactory(const ReplicaSet::Config& config)
+		/// Throws Poco::InvalidArgumentException if config requires TLS without a
+		/// socket factory and discovery would start at once.
+	{
+		if (config.tls && config.socketFactory == nullptr && !config.lazyDiscovery)
+		{
+			throw Poco::InvalidArgumentException("Replica set with tls=true requires a SocketFactory");
+		}
+	}
+
+
+	void checkReadPreference(const ReadPreference& readPref, unsigned int heartbeatFrequencySeconds, TopologyDescription::TopologyType type)
+		/// Throws Poco::InvalidArgumentException for a read preference that the server selection
+		/// specification does not allow. The minimum of the maximum staleness holds for a replica set only.
+	{
+		// TODO: std::chrono for the heartbeat frequency, from Config to ReadPreference::selectServers().
+		constexpr Poco::Int64 MIN_MAX_STALENESS_SECONDS = 90;
+		constexpr Poco::Int64 IDLE_WRITE_PERIOD_SECONDS = 10;
+
+		const Poco::Int64 maxStaleness = readPref.maxStalenessSeconds();
+		if (readPref.mode() == ReadPreference::Primary)
+		{
+			if (!readPref.tags().empty() || maxStaleness > 0)
+			{
+				throw Poco::InvalidArgumentException("The read preference primary takes no tags and no maximum staleness");
+			}
+			return;
+		}
+
+		const bool isReplicaSet = type == TopologyDescription::ReplicaSetWithPrimary || type == TopologyDescription::ReplicaSetNoPrimary;
+		const Poco::Int64 minimum = std::max(MIN_MAX_STALENESS_SECONDS, heartbeatFrequencySeconds + IDLE_WRITE_PERIOD_SECONDS);
+		if (isReplicaSet && maxStaleness != ReadPreference::NO_MAX_STALENESS && maxStaleness < minimum)
+		{
+			throw Poco::InvalidArgumentException("The maximum staleness is below the minimum");
+		}
+	}
+
+
+	[[nodiscard]] std::vector<char> readPreferenceElement(const ReadPreference& readPref)
+		/// Returns the encoded element $readPreference for the read preference.
+	{
+		BSON::Writer writer;
+		const std::size_t document = writer.beginDocument("$readPreference");
+		writer.appendString("mode", Impl::readPreferenceModeName(readPref.mode()));
+		if (!readPref.tags().empty())
+		{
+			BSON::Writer tags;
+			readPref.tags().write(tags);
+			const std::size_t tagSets = writer.beginArray("tags");
+			writer.appendDocument("0", BSON::DocumentView(tags.bytes()));
+			writer.endDocument(tagSets);
+		}
+		if (readPref.maxStalenessSeconds() > 0)
+		{
+			writer.appendInt64("maxStalenessSeconds", readPref.maxStalenessSeconds());
+		}
+		writer.endDocument(document);
+
+		const std::span<const char> bytes = writer.bytes();
+		return {bytes.begin(), bytes.end()};
 	}
 }
 
@@ -62,26 +299,24 @@ ReplicaSet::ReplicaSet(const Config& config):
 		throw Poco::InvalidArgumentException("Replica set configuration must have at least one seed server");
 	}
 
+	checkTLSFactory(_config);
+	Impl::checkCredentials(_config.username, _config.password, _config.authMechanism);
+
 	// Add seed servers to topology
 	for (const auto& seed : _config.seeds)
 	{
 		_topology.addServer(seed);
 	}
+	_reportedTopology = _topology;
 
-	// Perform initial discovery
-	updateTopologyFromAllServers();
-
-	// Start monitoring if enabled
-	if (_config.enableMonitoring)
+	if (!_config.lazyDiscovery)
 	{
-		startMonitoring();
+		start();
 	}
 }
 
 
-ReplicaSet::ReplicaSet(const std::vector<Net::SocketAddress>& seeds):
-	_config(),
-	_topology()
+ReplicaSet::ReplicaSet(const std::vector<Net::SocketAddress>& seeds)
 {
 	_config.seeds = seeds;
 
@@ -95,75 +330,37 @@ ReplicaSet::ReplicaSet(const std::vector<Net::SocketAddress>& seeds):
 	{
 		_topology.addServer(seed);
 	}
+	_reportedTopology = _topology;
 
-	// Perform initial discovery
-	updateTopologyFromAllServers();
-
-	// Start monitoring if enabled
-	if (_config.enableMonitoring)
-	{
-		startMonitoring();
-	}
+	start();
 }
 
 
-ReplicaSet::ReplicaSet(const std::string& uri)
+ReplicaSet::ReplicaSet(const std::string& uri):
+	ReplicaSet(ReplicaSetURI(uri))
 {
-	// Parse URI using ReplicaSetURI
-	ReplicaSetURI parsedURI(uri);
+}
 
-	// Extract configuration from parsed URI
-	// Resolve server strings to SocketAddress objects here
-	_config.seeds.clear();
-	for (const auto& serverStr : parsedURI.servers())
-	{
-		try
-		{
-			_config.seeds.emplace_back(serverStr);
-		}
-		catch (const std::exception& e)
-		{
-			// Skip servers that cannot be resolved via DNS
-			// Note: URI parsing already succeeded - ReplicaSetURI stores servers as strings.
-			// Servers that fail DNS resolution are not added to the seed list.
-			// Only resolvable servers will be used for topology discovery.
-		}
-	}
 
-	_config.setName = parsedURI.replicaSet();
-	_config.readPreference = parsedURI.readPreference();
-	_config.connectTimeoutSeconds = static_cast<unsigned int>((static_cast<Poco::UInt64>(parsedURI.connectTimeoutMS()) + 999) / 1000);
-	_config.socketTimeoutSeconds = static_cast<unsigned int>((static_cast<Poco::UInt64>(parsedURI.socketTimeoutMS()) + 999) / 1000);
-	_config.heartbeatFrequencySeconds = static_cast<unsigned int>((static_cast<Poco::UInt64>(parsedURI.heartbeatFrequencyMS()) + 999) / 1000);
-	_config.serverReconnectRetries = parsedURI.reconnectRetries();
-	_config.serverReconnectDelaySeconds = parsedURI.reconnectDelay();
-
-	if (_config.seeds.empty())
-	{
-		throw Poco::InvalidArgumentException("Replica set URI must contain at least one host");
-	}
-
-	// Update topology with set name from config
-	_topology.setName(_config.setName);
-
-	// Add seed servers to topology
-	for (const auto& seed : _config.seeds)
-	{
-		_topology.addServer(seed);
-	}
-
-	// Perform initial discovery
-	updateTopologyFromAllServers();
-
-	// Start monitoring if enabled
-	if (_config.enableMonitoring)
-	{
-		startMonitoring();
-	}
+ReplicaSet::ReplicaSet(const std::string& uri, Connection::SocketFactory& socketFactory):
+	ReplicaSet(ReplicaSetURI(uri), socketFactory)
+{
 }
 
 
 ReplicaSet::ReplicaSet(const ReplicaSetURI& uri)
+{
+	initFromURI(uri, nullptr);
+}
+
+
+ReplicaSet::ReplicaSet(const ReplicaSetURI& uri, Connection::SocketFactory& socketFactory)
+{
+	initFromURI(uri, &socketFactory);
+}
+
+
+void ReplicaSet::initFromURI(const ReplicaSetURI& uri, Connection::SocketFactory* socketFactory)
 {
 	// Extract configuration from ReplicaSetURI object
 	// Resolve server strings to SocketAddress objects here
@@ -190,11 +387,21 @@ ReplicaSet::ReplicaSet(const ReplicaSetURI& uri)
 	_config.heartbeatFrequencySeconds = static_cast<unsigned int>((static_cast<Poco::UInt64>(uri.heartbeatFrequencyMS()) + 999) / 1000);
 	_config.serverReconnectRetries = uri.reconnectRetries();
 	_config.serverReconnectDelaySeconds = uri.reconnectDelay();
+	_config.lazyDiscovery = uri.lazyDiscovery();
+	_config.tls = uri.tls();
+	_config.socketFactory = socketFactory;
+	_config.username = uri.username();
+	_config.password = uri.password();
+	_config.authSource = uri.authSource().empty() ? uri.database() : uri.authSource();
+	_config.authMechanism = uri.authMechanism();
 
 	if (_config.seeds.empty())
 	{
 		throw Poco::InvalidArgumentException("Replica set URI must contain at least one host");
 	}
+
+	checkTLSFactory(_config);
+	Impl::checkCredentials(_config.username, _config.password, _config.authMechanism);
 
 	// Update topology with set name from config
 	_topology.setName(_config.setName);
@@ -204,14 +411,11 @@ ReplicaSet::ReplicaSet(const ReplicaSetURI& uri)
 	{
 		_topology.addServer(seed);
 	}
+	_reportedTopology = _topology;
 
-	// Perform initial discovery
-	updateTopologyFromAllServers();
-
-	// Start monitoring if enabled
-	if (_config.enableMonitoring)
+	if (!_config.lazyDiscovery)
 	{
-		startMonitoring();
+		start();
 	}
 }
 
@@ -253,7 +457,7 @@ Connection::Ptr ReplicaSet::waitForServerAvailability(const ReadPreference& read
 	Poco::Timespan connectTimeout;
 	Poco::Timespan socketTimeout;
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		connectTimeout = Poco::Timespan(static_cast<long>(_config.connectTimeoutSeconds), 0);
 		socketTimeout = Poco::Timespan(static_cast<long>(_config.socketTimeoutSeconds), 0);
 	}
@@ -264,34 +468,48 @@ Connection::Ptr ReplicaSet::waitForServerAvailability(const ReadPreference& read
 Connection::Ptr ReplicaSet::waitForServerAvailability(const ReadPreference& readPref,
 	const Poco::Timespan& connectTimeout, const Poco::Timespan& socketTimeout)
 {
+	// The first call on a lazy set tries the servers of its own discovery before it waits.
+	const bool discovered = _discovered.load();
+	start();
+	{
+		// A discovered set waits, or returns, before a call of getConnection().
+		std::scoped_lock lock(_mutex);
+		checkReadPreference(readPref, _config.heartbeatFrequencySeconds, _topology.type());
+	}
+	if (!discovered)
+	{
+		Connection::Ptr conn = getConnection(readPref, connectTimeout, socketTimeout);
+		if (!conn.isNull())
+		{
+			return conn;
+		}
+	}
+
 	// Snapshot config values under lock to avoid data race
 	std::size_t reconnectRetries = 0;
 	unsigned int reconnectDelaySec = 0;
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		reconnectRetries = _config.serverReconnectRetries;
 		reconnectDelaySec = _config.serverReconnectDelaySeconds;
 	}
 
-	// Coordinate waiting between threads to avoid redundant refresh attempts
-	std::lock_guard<std::mutex> lock(_serverAvailabilityRetryMutex);
-
-	// Capture wait start time inside the lock to prevent race condition where
-	// another thread could refresh topology between time capture and lock acquisition
-	const auto waitStartTime = std::chrono::steady_clock::now();
-
-	if (waitStartTime <= _topologyRefreshTime.load())
-	{
-		// Another thread recently refreshed, try getting connection without waiting
-		return getConnection(readPref, connectTimeout, socketTimeout);
-	}
-
 	for (std::size_t i = 0; i < reconnectRetries; ++i)
 	{
+		const auto roundStart = std::chrono::steady_clock::now();
 		std::this_thread::sleep_for(std::chrono::seconds(reconnectDelaySec));
 		try
 		{
-			refreshTopology();
+			TopologyChangeNotification::Ptr change;
+			{
+				// A refresh that another thread started and completed during this round is used.
+				std::scoped_lock lock(_serverAvailabilityRetryMutex);
+				if (_topologyRefreshStartTime.load() < roundStart)
+				{
+					change = updateTopologyFromAllServers(nullptr);
+				}
+			}
+			postChange(change);
 		}
 		catch (...)
 		{
@@ -311,47 +529,49 @@ Connection::Ptr ReplicaSet::waitForServerAvailability(const ReadPreference& read
 
 TopologyDescription ReplicaSet::topology() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return _topology;
 }
 
 
 ReplicaSet::Config ReplicaSet::configuration() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return _config;
 }
 
 void ReplicaSet::refreshTopology()
 {
-	// Simply delegate to updateTopologyFromAllServers which handles
-	// change detection and notification sending
-	updateTopologyFromAllServers();
+	postChange(updateTopologyFromAllServers(nullptr));
 }
 
 
 void ReplicaSet::startMonitoring()
 {
-	std::lock_guard<std::mutex> lock(_mutex);
-
-	if (_monitoringActive.load())
+	if (isMonitorThread())
 	{
-		return;  // Already running
+		return;  // Monitoring runs
 	}
 
-	_stopMonitoring.store(false);
-	_monitoringActive.store(true);
-
-	_monitorThread = std::thread([this]() {
-		monitor();
-	});
+	std::scoped_lock lock(_lifecycleMutex);
+	_started.store(true);
+	startMonitorThread();
 }
 
 
 void ReplicaSet::stopMonitoring()
 {
-	_stopMonitoring.store(true);
-	_monitorCV.notify_all();
+	if (isMonitorThread())
+	{
+		// The monitor ends after the current refresh; a later stopMonitoring() or ~ReplicaSet() joins it.
+		_started.store(true);
+		requestMonitorStop();
+		return;
+	}
+
+	std::scoped_lock lifecycleLock(_lifecycleMutex);
+	_started.store(true);
+	requestMonitorStop();
 
 	if (_monitorThread.joinable())
 	{
@@ -362,106 +582,186 @@ void ReplicaSet::stopMonitoring()
 }
 
 
+void ReplicaSet::start()
+{
+	// An observer on the monitor thread returns here: monitoring runs, and the
+	// monitor discovers the topology itself.
+	if ((_started.load() && _discovered.load()) || isMonitorThread())
+	{
+		return;
+	}
+
+	TopologyChangeNotification::Ptr change;
+	{
+		std::scoped_lock lock(_lifecycleMutex);
+		if (!_discovered.load())
+		{
+			change = updateTopologyFromAllServers(nullptr);
+		}
+	}
+
+	// Posted without a lock, so that an observer can use this ReplicaSet. If it
+	// throws, the start is not complete and no monitoring thread runs.
+	postChange(change);
+
+	bool enableMonitoring = false;
+	{
+		std::scoped_lock lock(_mutex);
+		enableMonitoring = _config.enableMonitoring;
+	}
+
+	std::scoped_lock lock(_lifecycleMutex);
+	if (_started.load())
+	{
+		return;  // Started by an observer or another thread meanwhile
+	}
+	// If the thread cannot be created, _started stays false and the next call retries.
+	if (enableMonitoring)
+	{
+		startMonitorThread();
+	}
+	_started.store(true);
+}
+
+
+void ReplicaSet::startMonitorThread()
+{
+	if (_monitoringActive.load() && !_stopMonitoring.load())
+	{
+		return;  // Already running
+	}
+
+	if (_monitorThread.joinable())
+	{
+		_monitorThread.join();  // Stopped by itself through stopMonitoring()
+	}
+	_stopMonitoring.store(false);
+	_monitorThread = std::thread([this]() {
+		monitor();
+	});
+	_monitoringActive.store(true);
+}
+
+
+void ReplicaSet::requestMonitorStop()
+{
+	{
+		// Set under the mutex of the wait, so that the monitor cannot miss the notification.
+		std::scoped_lock lock(_monitorMutex);
+		_stopMonitoring.store(true);
+	}
+	_monitorCV.notify_all();
+}
+
+
+bool ReplicaSet::isMonitorThread() const
+{
+	return std::this_thread::get_id() == _monitorThreadId.load();
+}
+
+
 void ReplicaSet::setSocketFactory(Connection::SocketFactory* factory)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	_config.socketFactory = factory;
 }
 
 
 void ReplicaSet::setReadPreference(const ReadPreference& pref)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	_config.readPreference = pref;
 }
 
 
 ReadPreference ReplicaSet::readPreference() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return _config.readPreference;
 }
 
 
 std::string ReplicaSet::setName() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return _topology.setName();
 }
 
 
 bool ReplicaSet::hasPrimary() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return _topology.hasPrimary();
 }
 
 
 void ReplicaSet::monitor() noexcept
 {
+	_monitorThreadId.store(std::this_thread::get_id());
+
 	// Snapshot config value under lock to avoid data race
 	unsigned int heartbeatSec = 0;
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		heartbeatSec = _config.heartbeatFrequencySeconds;
 	}
+	const std::chrono::milliseconds heartbeat = std::max<std::chrono::milliseconds>(
+		std::chrono::seconds(heartbeatSec), std::chrono::milliseconds(ReplicaSetURI::MIN_HEARTBEAT_FREQUENCY_MS));
 
 	while (!_stopMonitoring.load())
 	{
+		// Due one heartbeat after the last completed refresh, which may have been
+		// made by the constructor, refreshTopology() or the first server selection.
+		const auto due = _topologyRefreshTime.load() + heartbeat;
+		if (std::chrono::steady_clock::now() < due)
+		{
+			std::unique_lock lock(_monitorMutex);
+			_monitorCV.wait_until(lock, due, [this]() { return _stopMonitoring.load(); });
+			continue;
+		}
+
 		try
 		{
-			// Update topology from all known servers
-			updateTopologyFromAllServers();
+			postChange(updateTopologyFromAllServers(&_stopMonitoring));
 		}
 		catch (...)
 		{
-			// Ignore errors during monitoring
-		}
-
-		// Sleep for heartbeat frequency, waking immediately if stop is requested
-		{
-			std::unique_lock<std::mutex> lock(_monitorMutex);
-			_monitorCV.wait_for(lock,
-				std::chrono::seconds(heartbeatSec),
-				[this]() { return _stopMonitoring.load(); });
+			// Retried one heartbeat later, also if the refresh failed before it completed.
+			std::unique_lock lock(_monitorMutex);
+			_monitorCV.wait_for(lock, heartbeat, [this]() { return _stopMonitoring.load(); });
 		}
 	}
+
+	_monitorThreadId.store(std::thread::id());
 }
 
 
 Connection::Ptr ReplicaSet::selectServer(const ReadPreference& readPref)
 {
-	Net::SocketAddress selectedAddress;
-
+	// Snapshot Config timeouts under lock, then delegate to the timeout-aware overload.
+	Poco::Timespan connectTimeout;
+	Poco::Timespan socketTimeout;
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
-
-		// Select servers based on read preference
-		const Poco::Int64 heartbeatUs = static_cast<Poco::Int64>(_config.heartbeatFrequencySeconds) * 1000000;
-		std::vector<ServerDescription> eligible = readPref.selectServers(_topology, heartbeatUs);
-
-		if (eligible.empty())
-		{
-			return nullptr;  // No suitable server found
-		}
-
-		// Randomly select from eligible servers for load balancing
-		int index = _random.next(static_cast<int>(eligible.size()));
-		selectedAddress = eligible[index].address();
+		std::scoped_lock lock(_mutex);
+		connectTimeout = Poco::Timespan(static_cast<long>(_config.connectTimeoutSeconds), 0);
+		socketTimeout = Poco::Timespan(static_cast<long>(_config.socketTimeoutSeconds), 0);
 	}
-
-	// Create connection outside the lock
-	return createConnection(selectedAddress);
+	return selectServer(readPref, connectTimeout, socketTimeout);
 }
 
 
 Connection::Ptr ReplicaSet::selectServer(const ReadPreference& readPref,
 	const Poco::Timespan& connectTimeout, const Poco::Timespan& socketTimeout)
 {
+	start();
+
 	Net::SocketAddress selectedAddress;
+	std::vector<char> element;
 
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
+
+		checkReadPreference(readPref, _config.heartbeatFrequencySeconds, _topology.type());
 
 		const Poco::Int64 heartbeatUs = static_cast<Poco::Int64>(_config.heartbeatFrequencySeconds) * 1000000;
 		std::vector<ServerDescription> eligible = readPref.selectServers(_topology, heartbeatUs);
@@ -473,70 +773,26 @@ Connection::Ptr ReplicaSet::selectServer(const ReadPreference& readPref,
 
 		int index = _random.next(static_cast<int>(eligible.size()));
 		selectedAddress = eligible[index].address();
-	}
 
-	return createConnection(selectedAddress, connectTimeout, socketTimeout);
-}
-
-
-Connection::Ptr ReplicaSet::createConnection(const Net::SocketAddress& address)
-{
-	// Snapshot config values under lock to avoid data race with setSocketFactory()
-	Connection::SocketFactory* factory = nullptr;
-	unsigned int connectTimeoutSec = 0;
-	unsigned int socketTimeoutSec = 0;
-	{
-		std::lock_guard<std::mutex> lock(_mutex);
-		factory = _config.socketFactory;
-		connectTimeoutSec = _config.connectTimeoutSeconds;
-		socketTimeoutSec = _config.socketTimeoutSeconds;
-	}
-
-	Connection::Ptr conn = new Connection();
-
-	try
-	{
-		if (factory != nullptr)
+		// Encoded under the lock: a Document must not be read by several threads at the same time.
+		if (readPref.mode() != ReadPreference::Primary && eligible[index].type() != ServerDescription::Standalone)
 		{
-			conn->connect(createFactorySocket(*factory, address,
-				Poco::Timespan(static_cast<long>(connectTimeoutSec), 0),
-				Poco::Timespan(static_cast<long>(socketTimeoutSec), 0)));
+			element = readPreferenceElement(readPref);
 		}
-		else
-		{
-			Poco::Timespan connectTimeout(static_cast<long>(connectTimeoutSec), 0);
-			Poco::Timespan socketTimeout(static_cast<long>(socketTimeoutSec), 0);
-			conn->connect(address, connectTimeout, socketTimeout);
-		}
+	}
 
-		return conn;
-	}
-	catch (const std::exception& e)
-	{
-		// Mark server as unknown on connection failure, preserving error details
-		std::lock_guard<std::mutex> lock(_mutex);
-		_topology.markServerUnknown(address, "Connection failed: "s + e.what());
-		throw;
-	}
-	catch (...)
-	{
-		// Mark server as unknown on connection failure
-		std::lock_guard<std::mutex> lock(_mutex);
-		_topology.markServerUnknown(address, "Connection failed: unknown error"s);
-		throw;
-	}
+	Connection::Ptr conn = createConnection(selectedAddress, connectTimeout, socketTimeout);
+	conn->setReadPreferenceElement(std::move(element));
+	return conn;
 }
 
 
 Connection::Ptr ReplicaSet::createConnection(const Net::SocketAddress& address,
 	const Poco::Timespan& connectTimeout, const Poco::Timespan& socketTimeout)
 {
-	// Snapshot factory under lock to avoid data race with setSocketFactory()
-	Connection::SocketFactory* factory = nullptr;
-	{
-		std::lock_guard<std::mutex> lock(_mutex);
-		factory = _config.socketFactory;
-	}
+	// A copy made under the lock, to avoid a data race with setSocketFactory()
+	const Config config = configuration();
+	Connection::SocketFactory* factory = socketFactoryFor(config.socketFactory, config.tls);
 
 	Connection::Ptr conn = new Connection();
 
@@ -550,62 +806,71 @@ Connection::Ptr ReplicaSet::createConnection(const Net::SocketAddress& address,
 		{
 			conn->connect(address, connectTimeout, socketTimeout);
 		}
+		if (!config.username.empty())
+		{
+			conn->authenticate(config.authSource, config.username, config.password, config.authMechanism);
+		}
 		return conn;
 	}
 	catch (const std::exception& e)
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		_topology.markServerUnknown(address, "Connection failed: "s + e.what());
 		throw;
 	}
 	catch (...)
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		_topology.markServerUnknown(address, "Connection failed: unknown error"s);
 		throw;
 	}
 }
 
 
-void ReplicaSet::updateTopologyFromHello(const Net::SocketAddress& address)
+bool ReplicaSet::updateTopologyFromHello(const Net::SocketAddress& address, const std::atomic<bool>* cancel)
 {
 	// Snapshot config values under lock to avoid data race with setSocketFactory()
 	Connection::SocketFactory* factory = nullptr;
 	unsigned int connectTimeoutSec = 0;
 	unsigned int socketTimeoutSec = 0;
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
-		factory = _config.socketFactory;
+		std::scoped_lock lock(_mutex);
+		factory = socketFactoryFor(_config.socketFactory, _config.tls);
 		connectTimeoutSec = _config.connectTimeoutSeconds;
 		socketTimeoutSec = _config.socketTimeoutSeconds;
 	}
-
-	Connection::Ptr conn = new Connection();
 
 	try
 	{
 		// Measure RTT
 		auto startTime = std::chrono::high_resolution_clock::now();
 
-		if (factory != nullptr)
+		const Poco::Timespan connectTimeout(static_cast<long>(connectTimeoutSec), 0);
+		const Poco::Timespan socketTimeout(static_cast<long>(socketTimeoutSec), 0);
+		OpMsgMessage request("admin"s, ""s);
+		request.setCommandName(OpMsgMessage::CMD_HELLO);
+		OpMsgMessage response;
+
+		if (cancel != nullptr && factory == nullptr)
 		{
-			conn->connect(createFactorySocket(*factory, address,
-				Poco::Timespan(static_cast<long>(connectTimeoutSec), 0),
-				Poco::Timespan(static_cast<long>(socketTimeoutSec), 0)));
+			if (!sendRequestCancellable(address, connectTimeout, socketTimeout, request, response, *cancel))
+			{
+				return false;
+			}
 		}
 		else
 		{
-			Poco::Timespan connectTimeout(static_cast<long>(connectTimeoutSec), 0);
-			Poco::Timespan socketTimeout(static_cast<long>(socketTimeoutSec), 0);
-			conn->connect(address, connectTimeout, socketTimeout);
+			Connection::Ptr conn = new Connection();
+			if (factory != nullptr)
+			{
+				conn->connect(createFactorySocket(*factory, address, connectTimeout, socketTimeout));
+			}
+			else
+			{
+				conn->connect(address, connectTimeout, socketTimeout);
+			}
+			conn->sendRequest(request, response);
 		}
-
-		// Send hello command
-		OpMsgMessage request("admin"s, ""s);
-		request.setCommandName(OpMsgMessage::CMD_HELLO);
-
-		OpMsgMessage response;
-		conn->sendRequest(request, response);
 
 		auto endTime = std::chrono::high_resolution_clock::now();
 		auto rttMicros = std::chrono::duration_cast<std::chrono::microseconds>(
@@ -616,8 +881,8 @@ void ReplicaSet::updateTopologyFromHello(const Net::SocketAddress& address)
 			const Document& doc = response.body();
 
 			// Update topology
-			std::lock_guard<std::mutex> lock(_mutex);
-			const ServerDescription& server = _topology.updateServer(address, doc, rttMicros);
+			std::scoped_lock lock(_mutex);
+			const ServerDescription server = _topology.updateServer(address, doc, rttMicros);
 
 			// Update replica set name if not set
 			// Get set name from the updated server instead of re-querying the document
@@ -630,70 +895,90 @@ void ReplicaSet::updateTopologyFromHello(const Net::SocketAddress& address)
 		else
 		{
 			// Mark server as unknown
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			_topology.markServerUnknown(address, "Hello command failed"s);
 		}
 	}
 	catch (const std::exception& e)
 	{
 		// Mark server as unknown
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		_topology.markServerUnknown(address, e.what());
 	}
 	catch (...)
 	{
 		// Mark server as unknown
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		_topology.markServerUnknown(address, "Unknown error"s);
 	}
+	return true;
 }
 
 
-void ReplicaSet::updateTopologyFromAllServers()
+TopologyChangeNotification::Ptr ReplicaSet::updateTopologyFromAllServers(const std::atomic<bool>* cancel)
 {
-	// Capture current topology before refresh
-	TopologyDescription oldTopology;
+	const auto refreshStart = std::chrono::steady_clock::now();
 	std::vector<ServerDescription> servers;
 
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
-		oldTopology = _topology;
+		std::scoped_lock lock(_mutex);
 		servers = _topology.servers();
 	}
 
-	// Update each server (sequentially for now, could be parallelized)
-	for (const auto& server : servers)
+	// Query the known servers in parallel, then the servers that the replies added.
+	std::set<Net::SocketAddress> queried;
+	bool cancelled = false;
+	for (int round = 0; !servers.empty(); ++round)
 	{
-		if (_stopMonitoring.load())
+		if (cancel != nullptr && cancel->load())
 		{
-			break;  // Stop if monitoring is being shut down
+			cancelled = true;
+			break;
 		}
 
-		try
+		for (const auto& server : servers)
 		{
-			updateTopologyFromHello(server.address());
+			queried.insert(server.address());
 		}
-		catch (...)
+		if (!updateTopologyFromServers(servers, cancel))
 		{
-			// Continue to next server
+			cancelled = true;
+			break;
 		}
+
+		if (round == MAX_FURTHER_ROUNDS)
+		{
+			break;
+		}
+		{
+			std::scoped_lock lock(_mutex);
+			servers = _topology.servers();
+		}
+		std::erase_if(servers, [&queried](const ServerDescription& server) { return queried.contains(server.address()); });
 	}
 
-	// Update timestamp after refreshing topology
-	_topologyRefreshTime.store(std::chrono::steady_clock::now());
+	// Only a completed refresh counts; the changes of a cancelled one are reported.
+	if (!cancelled)
+	{
+		_topologyRefreshStartTime.store(refreshStart);
+		_topologyRefreshTime.store(std::chrono::steady_clock::now());
+		_discovered.store(true);
+	}
 
 	// Get new topology and compare using comparison operator
+	TopologyDescription oldTopology;
 	TopologyDescription newTopology;
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		newTopology = _topology;
+		oldTopology = std::exchange(_reportedTopology, newTopology);
 	}
 
 	// Check if topology changed using comparison operator
 	if (oldTopology == newTopology)
 	{
 		// No change detected, nothing to notify
-		return;
+		return nullptr;
 	}
 
 	// Topology changed - build brief change description
@@ -742,7 +1027,7 @@ void ReplicaSet::updateTopologyFromAllServers()
 		changeDescription = "Topology updated";
 	}
 
-	// Send notification outside mutex to allow handlers to access ReplicaSet methods
+	// Posted by the caller outside every mutex, to allow handlers to access ReplicaSet methods
 	Poco::DynamicStruct notificationData;
 	notificationData["replicaSet"s] = newTopology.setName();
 	notificationData["timestamp"s] =
@@ -750,9 +1035,50 @@ void ReplicaSet::updateTopologyFromAllServers()
 	notificationData["topologyType"s] = TopologyDescription::typeToString(newTopology.type());
 	notificationData["changeDescription"s] = changeDescription;
 
-	Poco::NotificationCenter::defaultCenter().postNotification(
-		new TopologyChangeNotification(notificationData)
-	);
+	return new TopologyChangeNotification(notificationData);
+}
+
+
+bool ReplicaSet::updateTopologyFromServers(const std::vector<ServerDescription>& servers, const std::atomic<bool>* cancel)
+{
+	poco_assert (!servers.empty());
+
+	// With Config::setName empty, the set name comes from the first member that replies.
+	std::atomic<bool> cancelled{false};
+	const auto check = [this, cancel, &cancelled](const Net::SocketAddress& address) noexcept
+	{
+		try
+		{
+			if ((cancel != nullptr && cancel->load()) || !updateTopologyFromHello(address, cancel))
+			{
+				cancelled.store(true);
+			}
+		}
+		catch (...)
+		{
+			// The other checks of the round go on.
+		}
+	};
+
+	std::vector<std::thread> threads;
+	threads.reserve(servers.size() - 1);
+	{
+		const ThreadJoiner joiner(threads);
+		for (std::size_t i = 1; i < servers.size(); ++i)
+		{
+			try
+			{
+				threads.emplace_back(check, servers[i].address());
+			}
+			catch (...)
+			{
+				// No thread could be created (std::system_error, std::bad_alloc).
+				check(servers[i].address());
+			}
+		}
+		check(servers.front().address());
+	}
+	return !cancelled.load();
 }
 
 

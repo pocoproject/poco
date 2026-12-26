@@ -21,6 +21,7 @@
 #include "Poco/Foundation.h"
 #include "Poco/Timestamp.h"
 #include <chrono>
+#include <concepts>
 
 
 namespace Poco {
@@ -37,6 +38,7 @@ public:
 
 	Timespan(TimeDiff microseconds);
 		/// Creates a Timespan.
+		/// The conversion is implicit.
 
 	Timespan(long seconds, long microseconds);
 		/// Creates a Timespan. Useful for creating
@@ -49,9 +51,12 @@ public:
 		/// Creates a Timespan from another one.
 
 	template <class T, class Period>
+	explicit(!std::convertible_to<std::chrono::duration<T, Period>, std::chrono::microseconds>)
 	Timespan(const std::chrono::duration<T, Period>& dtime) :
 		_span(std::chrono::duration_cast<std::chrono::microseconds>(dtime).count()) {}
-		/// Creates a Timespan from std::chrono::duration
+		/// Creates a Timespan from std::chrono::duration.
+		/// The conversion is implicit if the duration converts
+		/// to microseconds without loss.
 
 	~Timespan();
 		/// Destroys the Timespan.
@@ -158,49 +163,49 @@ private:
 //
 inline int Timespan::days() const
 {
-	return int(_span/DAYS);
+	return static_cast<int>(_span/DAYS);
 }
 
 
 inline int Timespan::hours() const
 {
-	return int((_span/HOURS) % 24);
+	return static_cast<int>((_span/HOURS) % 24);
 }
 
 
 inline int Timespan::totalHours() const
 {
-	return int(_span/HOURS);
+	return static_cast<int>(_span/HOURS);
 }
 
 
 inline int Timespan::minutes() const
 {
-	return int((_span/MINUTES) % 60);
+	return static_cast<int>((_span/MINUTES) % 60);
 }
 
 
 inline int Timespan::totalMinutes() const
 {
-	return int(_span/MINUTES);
+	return static_cast<int>(_span/MINUTES);
 }
 
 
 inline int Timespan::seconds() const
 {
-	return int((_span/SECONDS) % 60);
+	return static_cast<int>((_span/SECONDS) % 60);
 }
 
 
 inline int Timespan::totalSeconds() const
 {
-	return int(_span/SECONDS);
+	return static_cast<int>(_span/SECONDS);
 }
 
 
 inline int Timespan::milliseconds() const
 {
-	return int((_span/MILLISECONDS) % 1000);
+	return static_cast<int>((_span/MILLISECONDS) % 1000);
 }
 
 
@@ -212,13 +217,13 @@ inline Timespan::TimeDiff Timespan::totalMilliseconds() const
 
 inline int Timespan::microseconds() const
 {
-	return int(_span % 1000);
+	return static_cast<int>(_span % 1000);
 }
 
 
 inline int Timespan::useconds() const
 {
-	return int(_span % 1000000);
+	return static_cast<int>(_span % 1000000);
 }
 
 

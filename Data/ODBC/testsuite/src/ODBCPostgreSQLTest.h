@@ -36,7 +36,7 @@ class ODBCPostgreSQLTest: public ODBCTest
 	///
 {
 public:
-	ODBCPostgreSQLTest(const std::string& name);
+	explicit ODBCPostgreSQLTest(const std::string& name);
 	~ODBCPostgreSQLTest() override;
 
 	void testBareboneODBC() override;

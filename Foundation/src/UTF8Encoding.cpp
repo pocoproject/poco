@@ -48,14 +48,10 @@ const TextEncoding::CharacterMap UTF8Encoding::_charMap =
 };
 
 
-UTF8Encoding::UTF8Encoding()
-{
-}
+UTF8Encoding::UTF8Encoding() = default;
 
 
-UTF8Encoding::~UTF8Encoding()
-{
-}
+UTF8Encoding::~UTF8Encoding() = default;
 
 
 const char* UTF8Encoding::canonicalName() const
@@ -66,7 +62,7 @@ const char* UTF8Encoding::canonicalName() const
 
 bool UTF8Encoding::isA(const std::string& encodingName) const
 {
-	for (const char** name = _names; *name; ++name)
+	for (const char** name = _names; *name != nullptr; ++name)
 	{
 		if (Poco::icompare(encodingName, *name) == 0)
 			return true;
@@ -113,37 +109,37 @@ int UTF8Encoding::convert(int ch, unsigned char* bytes, int length) const
 {
 	if (ch <= 0x7F)
 	{
-		if (bytes && length >= 1)
-			*bytes = (unsigned char) ch;
+		if (bytes != nullptr && length >= 1)
+			*bytes = static_cast<unsigned char>(ch);
 		return 1;
 	}
 	else if (ch <= 0x7FF)
 	{
-		if (bytes && length >= 2)
+		if (bytes != nullptr && length >= 2)
 		{
-			*bytes++ = (unsigned char) (((ch >> 6) & 0x1F) | 0xC0);
-			*bytes   = (unsigned char) ((ch & 0x3F) | 0x80);
+			*bytes++ = static_cast<unsigned char>(((ch >> 6) & 0x1F) | 0xC0);
+			*bytes   = static_cast<unsigned char>((ch & 0x3F) | 0x80);
 		}
 		return 2;
 	}
 	else if (ch <= 0xFFFF)
 	{
-		if (bytes && length >= 3)
+		if (bytes != nullptr && length >= 3)
 		{
-			*bytes++ = (unsigned char) (((ch >> 12) & 0x0F) | 0xE0);
-			*bytes++ = (unsigned char) (((ch >> 6) & 0x3F) | 0x80);
-			*bytes   = (unsigned char) ((ch & 0x3F) | 0x80);
+			*bytes++ = static_cast<unsigned char>(((ch >> 12) & 0x0F) | 0xE0);
+			*bytes++ = static_cast<unsigned char>(((ch >> 6) & 0x3F) | 0x80);
+			*bytes   = static_cast<unsigned char>((ch & 0x3F) | 0x80);
 		}
 		return 3;
 	}
 	else if (ch <= 0x10FFFF)
 	{
-		if (bytes && length >= 4)
+		if (bytes != nullptr && length >= 4)
 		{
-			*bytes++ = (unsigned char) (((ch >> 18) & 0x07) | 0xF0);
-			*bytes++ = (unsigned char) (((ch >> 12) & 0x3F) | 0x80);
-			*bytes++ = (unsigned char) (((ch >> 6) & 0x3F) | 0x80);
-			*bytes   = (unsigned char) ((ch & 0x3F) | 0x80);
+			*bytes++ = static_cast<unsigned char>(((ch >> 18) & 0x07) | 0xF0);
+			*bytes++ = static_cast<unsigned char>(((ch >> 12) & 0x3F) | 0x80);
+			*bytes++ = static_cast<unsigned char>(((ch >> 6) & 0x3F) | 0x80);
+			*bytes   = static_cast<unsigned char>((ch & 0x3F) | 0x80);
 		}
 		return 4;
 	}

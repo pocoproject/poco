@@ -231,7 +231,7 @@ void HeaderGenerator::writeVariables() const
 
 void HeaderGenerator::writeGetter(const Property& property) const
 {
-	stream() << "\t" << paramType(property) << " " << property.name << "() const;\n";
+	stream() << "\t[[nodiscard]] " << paramType(property) << " " << property.name << "() const;\n";
 
 }
 
@@ -246,8 +246,8 @@ void HeaderGenerator::writeReferenceGetter(const Property& property) const
 {
 	const Class& refClass = referencedClass(property);
 	stream()
-		<< "\t" << refClass.name << "::Ptr " << property.name << "() const;\n"
-		<< "\t" << paramType(property) << " " << property.name << "ID() const;\n";
+		<< "\t[[nodiscard]] " << refClass.name << "::Ptr " << property.name << "() const;\n"
+		<< "\t[[nodiscard]] " << paramType(property) << " " << property.name << "ID() const;\n";
 
 }
 

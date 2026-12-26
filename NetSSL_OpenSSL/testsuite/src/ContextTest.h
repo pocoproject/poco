@@ -22,9 +22,10 @@
 class ContextTest: public CppUnit::TestCase
 {
 public:
-	ContextTest(const std::string& name);
+	explicit ContextTest(const std::string& name);
 	~ContextTest() override;
 
+	void testHandlerFactoriesInClass();
 	void testValidCipherConfiguration();
 	void testInvalidCipherList();
 	void testCipherListWithoutMatch();
@@ -37,6 +38,7 @@ public:
 	void testDefaultDHParametersRejectedBySecurityLevel();
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 	void testBuiltInDHParameters();
+	void testDHParametersInDERFormat();
 #endif
 	void testAddChainCertificateWithoutX509();
 	void testClientContextIgnoresDHParameters();

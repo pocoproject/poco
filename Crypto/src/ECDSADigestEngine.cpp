@@ -35,9 +35,7 @@ ECDSADigestEngine::ECDSADigestEngine(const ECKey& key, const std::string &name):
 }
 
 
-ECDSADigestEngine::~ECDSADigestEngine()
-{
-}
+ECDSADigestEngine::~ECDSADigestEngine() = default;
 
 
 std::size_t ECDSADigestEngine::digestLength() const
@@ -68,7 +66,7 @@ const DigestEngine::Digest& ECDSADigestEngine::signature()
 {
 	if (_signature.empty())
 	{
-		digest();
+		static_cast<void>(digest());
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 		EVP_PKEY_CTX* pCtx = EVP_PKEY_CTX_new(_key.impl()->getEVPPKey(), nullptr);
 		if (pCtx == nullptr)
@@ -109,7 +107,7 @@ const DigestEngine::Digest& ECDSADigestEngine::signature()
 
 bool ECDSADigestEngine::verify(const DigestEngine::Digest& sig)
 {
-	digest();
+	static_cast<void>(digest());
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 	EVP_PKEY_CTX* pCtx = EVP_PKEY_CTX_new(_key.impl()->getEVPPKey(), nullptr);
 	if (pCtx == nullptr)
@@ -126,7 +124,7 @@ bool ECDSADigestEngine::verify(const DigestEngine::Digest& sig)
 	throw OpenSSLException("ECDSADigestEngine::verify(): EVP_PKEY_verify()");
 #else
 	EC_KEY* pKey = _key.impl()->getECKey();
-	if (pKey)
+	if (pKey != nullptr)
 	{
 		int ret = ECDSA_verify(0, &_digest[0], static_cast<unsigned>(_digest.size()),
 			&sig[0], static_cast<unsigned>(sig.size()),
@@ -156,7 +154,7 @@ ECDSASignature::ECDSASignature(const ByteVec& derSignature)
 
 	const unsigned char* p = &derSignature[0];
 	_pSig = d2i_ECDSA_SIG(nullptr, &p, static_cast<long>(derSignature.size()));
-	if (!_pSig)
+	if (_pSig == nullptr)
 		throw OpenSSLException();
 }
 
@@ -169,7 +167,7 @@ ECDSASignature::ECDSASignature(const ByteVec& rawR, const ByteVec& rawS):
 	poco_assert (!rawR.empty() && !rawS.empty());
 
 	_pSig = ECDSA_SIG_new();
-	if (!_pSig) throw CryptoException("cannot allocate ECDSA signature");
+	if (_pSig == nullptr) throw CryptoException("cannot allocate ECDSA signature");
 
 	try
 	{
@@ -215,7 +213,7 @@ ECDSASignature::ByteVec ECDSASignature::rawR() const
 {
 	ByteVec buffer;
 	const BIGNUM* pR = ECDSA_SIG_get0_r(_pSig);
-	if (pR)
+	if (pR != nullptr)
 	{
 		buffer.resize(BN_num_bytes(pR));
 		BN_bn2bin(pR, &buffer[0]);
@@ -228,7 +226,7 @@ ECDSASignature::ByteVec ECDSASignature::rawS() const
 {
 	ByteVec buffer;
 	const BIGNUM* pS = ECDSA_SIG_get0_s(_pSig);
-	if (pS)
+	if (pS != nullptr)
 	{
 		buffer.resize(BN_num_bytes(pS));
 		BN_bn2bin(pS, &buffer[0]);

@@ -47,7 +47,7 @@ std::string EnvironmentImpl::getImpl(const std::string& name)
 	FastMutex::ScopedLock lock(_mutex);
 
 	const char* val = getenv(name.c_str());
-	if (val)
+	if (val != nullptr)
 		return std::string(val);
 	else
 		throw NotFoundException(name);
@@ -58,7 +58,7 @@ bool EnvironmentImpl::hasImpl(const std::string& name)
 {
 	FastMutex::ScopedLock lock(_mutex);
 
-	return getenv(name.c_str()) != 0;
+	return getenv(name.c_str()) != nullptr;
 }
 
 
@@ -136,9 +136,9 @@ void EnvironmentImpl::nodeIdImpl(NodeId& id)
 		if (ifIndexToIfName(ifIndex, ifName) == OK)
 		{
 			struct ifnet* pIf = ifunit(ifName);
-			if (pIf)
+			if (pIf != nullptr)
 			{
-				std::memcpy(&id, ((struct arpcom *) pIf)->ac_enaddr, sizeof(id));
+				std::memcpy(&id, reinterpret_cast<struct arpcom*>(pIf)->ac_enaddr, sizeof(id));
 				return;
 			}
 		}

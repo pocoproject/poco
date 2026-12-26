@@ -50,6 +50,7 @@
 #include "Poco/UnicodeConverter.h"
 #include "Poco/UTFString.h"
 #include <sqltypes.h>
+#include <cstdint>
 #include <iostream>
 #include <sstream>
 #include <iterator>
@@ -128,9 +129,7 @@ SQLExecutor::SQLExecutor(const std::string& name, Poco::Data::Session* pSession,
 }
 
 
-SQLExecutor::~SQLExecutor()
-{
-}
+SQLExecutor::~SQLExecutor() = default;
 
 
 Poco::Data::Session& SQLExecutor::session(bool enc)
@@ -163,7 +162,8 @@ void SQLExecutor::bareboneODBCTest(const std::string& dbConnString,
 	// Environment begin
 	rc = SQLAllocHandle(SQL_HANDLE_ENV, POCO_ODBC_NULL_HANDLE, &henv);
 	poco_odbc_check_env (rc, henv);
-	rc = SQLSetEnvAttr(henv, SQL_ATTR_ODBC_VERSION, (SQLPOINTER) SQL_OV_ODBC3, 0);
+	rc = SQLSetEnvAttr(henv, SQL_ATTR_ODBC_VERSION,
+		reinterpret_cast<SQLPOINTER>(static_cast<std::uintptr_t>(SQL_OV_ODBC3)), 0);
 	poco_odbc_check_env (rc, henv);
 
 		// Connection begin
@@ -174,8 +174,8 @@ void SQLExecutor::bareboneODBCTest(const std::string& dbConnString,
 		SQLSMALLINT result;
 		rc = SQLDriverConnect(hdbc
 			, nullptr
-			,(SQLCHAR*) dbConnString.c_str()
-			,(SQLSMALLINT) SQL_NTS
+			,const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(dbConnString.c_str()))
+			,static_cast<SQLSMALLINT>(SQL_NTS)
 			, connectOutput
 			, sizeof(connectOutput)
 			, &result
@@ -215,22 +215,22 @@ void SQLExecutor::bareboneODBCTest(const std::string& dbConnString,
 			poco_odbc_check_stmt (rc, hstmt);
 
 			std::string sql = "DROP TABLE Test";
-			SQLCHAR* pStr = (SQLCHAR*) sql.c_str();
-			SQLExecDirect(hstmt, pStr, (SQLINTEGER) sql.length());
+			SQLCHAR* pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(sql.c_str()));
+			SQLExecDirect(hstmt, pStr, static_cast<SQLINTEGER>(sql.length()));
 			//no return code check - ignore drop errors
 
 			// create table and go
 			sql = tableCreateString;
-			pStr = (SQLCHAR*) sql.c_str();
-			rc = SQLPrepare(hstmt, pStr, (SQLINTEGER) sql.length());
+			pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(sql.c_str()));
+			rc = SQLPrepare(hstmt, pStr, static_cast<SQLINTEGER>(sql.length()));
 			poco_odbc_check_stmt (rc, hstmt);
 
 			rc = SQLExecute(hstmt);
 			poco_odbc_check_stmt (rc, hstmt);
 
 			sql = format("INSERT INTO Test VALUES (?,?,%s,?,?,?)", blobPlaceholder);
-			pStr = (SQLCHAR*) sql.c_str();
-			rc = SQLPrepare(hstmt, pStr, (SQLINTEGER) sql.length());
+			pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(sql.c_str()));
+			rc = SQLPrepare(hstmt, pStr, static_cast<SQLINTEGER>(sql.length()));
 			poco_odbc_check_stmt (rc, hstmt);
 
 			std::string str[3] = { "11111111111", "222222222222222222222222", "333333333333333333333333333" };
@@ -248,77 +248,77 @@ void SQLExecutor::bareboneODBCTest(const std::string& dbConnString,
 			sixth.fraction = 997000000;
 
 			SQLLEN li[3] = { SQL_NTS, SQL_NTS, 0 };
-			SQLINTEGER size = (SQLINTEGER) str[0].size();
+			SQLINTEGER size = static_cast<SQLINTEGER>(str[0].size());
 
 			if (SQLExecutor::PB_AT_EXEC == bindMode)
 				li[0] = SQL_LEN_DATA_AT_EXEC(size);
 
 			rc = SQLBindParameter(hstmt,
-				(SQLUSMALLINT) 1,
+				static_cast<SQLUSMALLINT>(1),
 				SQL_PARAM_INPUT,
 				SQL_C_CHAR,
 				SQL_LONGVARCHAR,
-				(SQLUINTEGER) size,
+				static_cast<SQLUINTEGER>(size),
 				0,
-				(SQLPOINTER) str[0].c_str(),
+				const_cast<char*>(str[0].c_str()),
 				size,
 				&li[0]);
 			poco_odbc_check_stmt (rc, hstmt);
 
-			size = (SQLINTEGER) str[1].size();
+			size = static_cast<SQLINTEGER>(str[1].size());
 			if (SQLExecutor::PB_AT_EXEC == bindMode)
 				li[1] = SQL_LEN_DATA_AT_EXEC(size);
 			else li[1] = SQL_NTS;
 
 			rc = SQLBindParameter(hstmt,
-				(SQLUSMALLINT) 2,
+				static_cast<SQLUSMALLINT>(2),
 				SQL_PARAM_INPUT,
 				SQL_C_CHAR,
 				SQL_LONGVARCHAR,
-				(SQLUINTEGER) size,
+				static_cast<SQLUINTEGER>(size),
 				0,
-				(SQLPOINTER) str[1].c_str(),
+				const_cast<char*>(str[1].c_str()),
 				size,
 				&li[1]);
 			poco_odbc_check_stmt (rc, hstmt);
 
-			size = (SQLINTEGER) str[2].size();
+			size = static_cast<SQLINTEGER>(str[2].size());
 			if (SQLExecutor::PB_AT_EXEC == bindMode)
 				li[2] = SQL_LEN_DATA_AT_EXEC(size);
 			else li[2] = size;
 
 			rc = SQLBindParameter(hstmt,
-				(SQLUSMALLINT) 3,
+				static_cast<SQLUSMALLINT>(3),
 				SQL_PARAM_INPUT,
 				SQL_C_BINARY,
 				SQL_LONGVARBINARY,
-				(SQLUINTEGER) size,
+				static_cast<SQLUINTEGER>(size),
 				0,
-				(SQLPOINTER) str[2].data(),
+				static_cast<SQLPOINTER>(str[2].data()),
 				size,
 				&li[2]);
 			poco_odbc_check_stmt (rc, hstmt);
 
 			rc = SQLBindParameter(hstmt,
-				(SQLUSMALLINT) 4,
+				static_cast<SQLUSMALLINT>(4),
 				SQL_PARAM_INPUT,
 				SQL_C_SLONG,
 				SQL_INTEGER,
 				0,
 				0,
-				(SQLPOINTER) &fourth,
+				static_cast<SQLPOINTER>(&fourth),
 				0,
 				nullptr);
 			poco_odbc_check_stmt (rc, hstmt);
 
 			rc = SQLBindParameter(hstmt,
-				(SQLUSMALLINT) 5,
+				static_cast<SQLUSMALLINT>(5),
 				SQL_PARAM_INPUT,
 				SQL_C_FLOAT,
 				SQL_REAL,
 				0,
 				1,
-				(SQLPOINTER) &fifth,
+				static_cast<SQLPOINTER>(&fifth),
 				0,
 				nullptr);
 			poco_odbc_check_stmt (rc, hstmt);
@@ -347,13 +347,13 @@ void SQLExecutor::bareboneODBCTest(const std::string& dbConnString,
 				std::cerr << '[' << name() << ']' << " Warning: could not get SQL_TYPE_TIMESTAMP parameter description." << std::endl;
 
 			rc = SQLBindParameter(hstmt,
-				(SQLUSMALLINT) 6,
+				static_cast<SQLUSMALLINT>(6),
 				SQL_PARAM_INPUT,
 				SQL_C_TYPE_TIMESTAMP,
 				SQL_TYPE_TIMESTAMP,
 				dateTimeColSize,
 				dateTimeDecDigits,
-				(SQLPOINTER) &sixth,
+				static_cast<SQLPOINTER>(&sixth),
 				0,
 				nullptr);
 			poco_odbc_check_stmt (rc, hstmt);
@@ -372,18 +372,18 @@ void SQLExecutor::bareboneODBCTest(const std::string& dbConnString,
 					// driver insists on it always being the actual
 					// data length
 
-					if (pParam == (SQLPOINTER) str[0].c_str())
-						dataSize = (SQLINTEGER) str[0].size();
-					else if (pParam == (SQLPOINTER) str[1].c_str())
-						dataSize = (SQLINTEGER) str[1].size();
-					else if (pParam == (SQLPOINTER) str[2].c_str())
-						dataSize = (SQLINTEGER) str[2].size();
-					else if (pParam == (SQLPOINTER) &fourth)
-						dataSize = (SQLINTEGER) sizeof(fourth);
-					else if (pParam == (SQLPOINTER) &fifth)
-						dataSize = (SQLINTEGER) sizeof(fifth);
-					else if (pParam == (SQLPOINTER) &sixth)
-						dataSize = (SQLINTEGER) sizeof(sixth);
+					if (pParam == static_cast<const void*>(str[0].c_str()))
+						dataSize = static_cast<SQLINTEGER>(str[0].size());
+					else if (pParam == static_cast<const void*>(str[1].c_str()))
+						dataSize = static_cast<SQLINTEGER>(str[1].size());
+					else if (pParam == static_cast<const void*>(str[2].c_str()))
+						dataSize = static_cast<SQLINTEGER>(str[2].size());
+					else if (pParam == static_cast<SQLPOINTER>(&fourth))
+						dataSize = static_cast<SQLINTEGER>(sizeof(fourth));
+					else if (pParam == static_cast<SQLPOINTER>(&fifth))
+						dataSize = static_cast<SQLINTEGER>(sizeof(fifth));
+					else if (pParam == static_cast<SQLPOINTER>(&sixth))
+						dataSize = static_cast<SQLINTEGER>(sizeof(sixth));
 
 					assertTrue (0 != dataSize);
 					rc = SQLPutData(hstmt, pParam, dataSize);
@@ -393,8 +393,8 @@ void SQLExecutor::bareboneODBCTest(const std::string& dbConnString,
 			poco_odbc_check_stmt (rc, hstmt);
 
 			sql = "SELECT * FROM Test";
-			pStr = (SQLCHAR*) sql.c_str();
-			rc = SQLPrepare(hstmt, pStr, (SQLINTEGER) sql.length());
+			pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(sql.c_str()));
+			rc = SQLPrepare(hstmt, pStr, static_cast<SQLINTEGER>(sql.length()));
 			poco_odbc_check_stmt (rc, hstmt);
 
 			char chr[3][50] = {{ 0 }};
@@ -406,50 +406,50 @@ void SQLExecutor::bareboneODBCTest(const std::string& dbConnString,
 			if (SQLExecutor::DE_BOUND == extractMode)
 			{
 				rc = SQLBindCol(hstmt,
-					(SQLUSMALLINT) 1,
+					static_cast<SQLUSMALLINT>(1),
 					SQL_C_CHAR,
-					(SQLPOINTER) chr[0],
-					(SQLINTEGER) sizeof(chr[0]),
+					static_cast<SQLPOINTER>(chr[0]),
+					static_cast<SQLINTEGER>(sizeof(chr[0])),
 					&lengths[0]);
 				poco_odbc_check_stmt (rc, hstmt);
 
 				rc = SQLBindCol(hstmt,
-					(SQLUSMALLINT) 2,
+					static_cast<SQLUSMALLINT>(2),
 					SQL_C_CHAR,
-					(SQLPOINTER) chr[1],
-					(SQLINTEGER) sizeof(chr[1]),
+					static_cast<SQLPOINTER>(chr[1]),
+					static_cast<SQLINTEGER>(sizeof(chr[1])),
 					&lengths[1]);
 				poco_odbc_check_stmt (rc, hstmt);
 
 				rc = SQLBindCol(hstmt,
-					(SQLUSMALLINT) 3,
+					static_cast<SQLUSMALLINT>(3),
 					SQL_C_BINARY,
-					(SQLPOINTER) chr[2],
-					(SQLINTEGER) sizeof(chr[2]),
+					static_cast<SQLPOINTER>(chr[2]),
+					static_cast<SQLINTEGER>(sizeof(chr[2])),
 					&lengths[2]);
 				poco_odbc_check_stmt (rc, hstmt);
 
 				rc = SQLBindCol(hstmt,
-					(SQLUSMALLINT) 4,
+					static_cast<SQLUSMALLINT>(4),
 					SQL_C_SLONG,
-					(SQLPOINTER) &fourth,
-					(SQLINTEGER) 0,
+					static_cast<SQLPOINTER>(&fourth),
+					static_cast<SQLINTEGER>(0),
 					&lengths[3]);
 				poco_odbc_check_stmt (rc, hstmt);
 
 				rc = SQLBindCol(hstmt,
-					(SQLUSMALLINT) 5,
+					static_cast<SQLUSMALLINT>(5),
 					SQL_C_FLOAT,
-					(SQLPOINTER) &fifth,
-					(SQLINTEGER) 0,
+					static_cast<SQLPOINTER>(&fifth),
+					static_cast<SQLINTEGER>(0),
 					&lengths[4]);
 				poco_odbc_check_stmt (rc, hstmt);
 
 				rc = SQLBindCol(hstmt,
-					(SQLUSMALLINT) 6,
+					static_cast<SQLUSMALLINT>(6),
 					SQL_C_TYPE_TIMESTAMP,
-					(SQLPOINTER) &sixth,
-					(SQLINTEGER) 0,
+					static_cast<SQLPOINTER>(&sixth),
+					static_cast<SQLINTEGER>(0),
 					&lengths[5]);
 				poco_odbc_check_stmt (rc, hstmt);
 			}
@@ -463,7 +463,7 @@ void SQLExecutor::bareboneODBCTest(const std::string& dbConnString,
 			{
 				SQLLEN len = lengths[0] = 0;
 				while (SQL_SUCCESS_WITH_INFO == (rc = SQLGetData(hstmt,
-					(SQLUSMALLINT) 1,
+					static_cast<SQLUSMALLINT>(1),
 					SQL_C_CHAR,
 					chr[0] + len,
 					sizeof(chr[0]) - len,
@@ -477,7 +477,7 @@ void SQLExecutor::bareboneODBCTest(const std::string& dbConnString,
 
 				len = lengths[1] = 0;
 				while (SQL_SUCCESS_WITH_INFO == (rc = SQLGetData(hstmt,
-					(SQLUSMALLINT) 2,
+					static_cast<SQLUSMALLINT>(2),
 					SQL_C_CHAR,
 					chr[1] + len,
 					sizeof(chr[1]) - len,
@@ -491,7 +491,7 @@ void SQLExecutor::bareboneODBCTest(const std::string& dbConnString,
 
 				len = lengths[2] = 0;
 				while (SQL_SUCCESS_WITH_INFO == (rc = SQLGetData(hstmt,
-					(SQLUSMALLINT) 3,
+					static_cast<SQLUSMALLINT>(3),
 					SQL_C_BINARY,
 					chr[2] + len,
 					sizeof(chr[2]) - len,
@@ -504,7 +504,7 @@ void SQLExecutor::bareboneODBCTest(const std::string& dbConnString,
 				poco_odbc_check_stmt (rc, hstmt);
 
 				rc = SQLGetData(hstmt,
-					(SQLUSMALLINT) 4,
+					static_cast<SQLUSMALLINT>(4),
 					SQL_C_SLONG,
 					&fourth,
 					0,
@@ -512,7 +512,7 @@ void SQLExecutor::bareboneODBCTest(const std::string& dbConnString,
 				poco_odbc_check_stmt (rc, hstmt);
 
 				rc = SQLGetData(hstmt,
-					(SQLUSMALLINT) 5,
+					static_cast<SQLUSMALLINT>(5),
 					SQL_C_FLOAT,
 					&fifth,
 					0,
@@ -520,7 +520,7 @@ void SQLExecutor::bareboneODBCTest(const std::string& dbConnString,
 				poco_odbc_check_stmt (rc, hstmt);
 
 				rc = SQLGetData(hstmt,
-					(SQLUSMALLINT) 6,
+					static_cast<SQLUSMALLINT>(6),
 					SQL_C_TYPE_TIMESTAMP,
 					&sixth,
 					0,
@@ -557,8 +557,8 @@ void SQLExecutor::bareboneODBCTest(const std::string& dbConnString,
 			poco_odbc_check_stmt (rc, hstmt);
 
 			sql = "DROP TABLE Test";
-			pStr = (SQLCHAR*) sql.c_str();
-			rc = SQLExecDirect(hstmt, pStr, (SQLINTEGER) sql.length());
+			pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(sql.c_str()));
+			rc = SQLExecDirect(hstmt, pStr, static_cast<SQLINTEGER>(sql.length()));
 			poco_odbc_check_stmt (rc, hstmt);
 
 			rc = SQLFreeHandle(SQL_HANDLE_STMT, hstmt);
@@ -592,7 +592,8 @@ void SQLExecutor::bareboneODBCMultiResultTest(const std::string& dbConnString,
 	// Environment begin
 	rc = SQLAllocHandle(SQL_HANDLE_ENV, POCO_ODBC_NULL_HANDLE, &henv);
 	poco_odbc_check_stmt (rc, hstmt);
-	rc = SQLSetEnvAttr(henv, SQL_ATTR_ODBC_VERSION, (SQLPOINTER) SQL_OV_ODBC3, 0);
+	rc = SQLSetEnvAttr(henv, SQL_ATTR_ODBC_VERSION,
+		reinterpret_cast<SQLPOINTER>(static_cast<std::uintptr_t>(SQL_OV_ODBC3)), 0);
 	poco_odbc_check_stmt (rc, hstmt);
 
 		// Connection begin
@@ -603,8 +604,8 @@ void SQLExecutor::bareboneODBCMultiResultTest(const std::string& dbConnString,
 		SQLSMALLINT result;
 		rc = SQLDriverConnect(hdbc
 			, nullptr
-			,(SQLCHAR*) dbConnString.c_str()
-			,(SQLSMALLINT) SQL_NTS
+			,const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(dbConnString.c_str()))
+			,static_cast<SQLSMALLINT>(SQL_NTS)
 			, connectOutput
 			, sizeof(connectOutput)
 			, &result
@@ -616,14 +617,14 @@ void SQLExecutor::bareboneODBCMultiResultTest(const std::string& dbConnString,
 			poco_odbc_check_stmt (rc, hstmt);
 
 			std::string sql = "DROP TABLE Test";
-			SQLCHAR* pStr = (SQLCHAR*) sql.c_str();
-			SQLExecDirect(hstmt, pStr, (SQLINTEGER) sql.length());
+			SQLCHAR* pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(sql.c_str()));
+			SQLExecDirect(hstmt, pStr, static_cast<SQLINTEGER>(sql.length()));
 			//no return code check - ignore drop errors
 
 			// create table and go
 			sql = tableCreateString;
-			pStr = (SQLCHAR*) sql.c_str();
-			rc = SQLPrepare(hstmt, pStr, (SQLINTEGER) sql.length());
+			pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(sql.c_str()));
+			rc = SQLPrepare(hstmt, pStr, static_cast<SQLINTEGER>(sql.length()));
 			poco_odbc_check_stmt (rc, hstmt);
 
 			rc = SQLExecute(hstmt);
@@ -633,8 +634,8 @@ void SQLExecutor::bareboneODBCMultiResultTest(const std::string& dbConnString,
 			if (!procCreateString.empty())
 			{
 				sql = procCreateString;
-				pStr = (SQLCHAR*) sql.c_str();
-				rc = SQLPrepare(hstmt, pStr, (SQLINTEGER) sql.length());
+				pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(sql.c_str()));
+				rc = SQLPrepare(hstmt, pStr, static_cast<SQLINTEGER>(sql.length()));
 				poco_odbc_check_stmt (rc, hstmt);
 
 				rc = SQLExecute(hstmt);
@@ -642,8 +643,8 @@ void SQLExecutor::bareboneODBCMultiResultTest(const std::string& dbConnString,
 			}
 
 			// insert multiple rows
-			pStr = (SQLCHAR*) insert.c_str();
-			rc = SQLPrepare(hstmt, pStr, (SQLINTEGER) insert.length());
+			pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(insert.c_str()));
+			rc = SQLPrepare(hstmt, pStr, static_cast<SQLINTEGER>(insert.length()));
 			poco_odbc_check_stmt (rc, hstmt);
 			rc = SQLExecute(hstmt);
 			poco_odbc_check_stmt (rc, hstmt);
@@ -658,16 +659,16 @@ void SQLExecutor::bareboneODBCMultiResultTest(const std::string& dbConnString,
 			sql = "select count(*) from Test";
 			int count = 0;
 			SQLLEN length = 0;
-			pStr = (SQLCHAR*) sql.c_str();
-			rc = SQLPrepare(hstmt, pStr, (SQLINTEGER) sql.length());
+			pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(sql.c_str()));
+			rc = SQLPrepare(hstmt, pStr, static_cast<SQLINTEGER>(sql.length()));
 			poco_odbc_check_stmt (rc, hstmt);
 			if (SQLExecutor::DE_BOUND == extractMode)
 			{
 				rc = SQLBindCol(hstmt,
-						(SQLUSMALLINT) 1,
+						static_cast<SQLUSMALLINT>(1),
 						SQL_C_SLONG,
-						(SQLPOINTER) &count,
-						(SQLINTEGER) 0,
+						static_cast<SQLPOINTER>(&count),
+						static_cast<SQLINTEGER>(0),
 						&length);
 				poco_odbc_check_stmt (rc, hstmt);
 			}
@@ -681,7 +682,7 @@ void SQLExecutor::bareboneODBCMultiResultTest(const std::string& dbConnString,
 			if (SQLExecutor::DE_MANUAL == extractMode)
 			{
 				rc = SQLGetData(hstmt,
-					(SQLUSMALLINT) 1,
+					static_cast<SQLUSMALLINT>(1),
 					SQL_C_SLONG,
 					&count,
 					0,
@@ -694,8 +695,8 @@ void SQLExecutor::bareboneODBCMultiResultTest(const std::string& dbConnString,
 			poco_odbc_check_stmt (rc, hstmt);
 
 			// select multiple rows
-			pStr = (SQLCHAR*) select.c_str();
-			rc = SQLPrepare(hstmt, pStr, (SQLINTEGER) select.length());
+			pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(select.c_str()));
+			rc = SQLPrepare(hstmt, pStr, static_cast<SQLINTEGER>(select.length()));
 			poco_odbc_check_stmt (rc, hstmt);
 
 			char chr[5] = { 0 };
@@ -706,26 +707,26 @@ void SQLExecutor::bareboneODBCMultiResultTest(const std::string& dbConnString,
 			if (SQLExecutor::DE_BOUND == extractMode)
 			{
 				rc = SQLBindCol(hstmt,
-					(SQLUSMALLINT) 1,
+					static_cast<SQLUSMALLINT>(1),
 					SQL_C_CHAR,
-					(SQLPOINTER) chr,
-					(SQLINTEGER) 4,
+					static_cast<SQLPOINTER>(chr),
+					static_cast<SQLINTEGER>(4),
 					&lengths[0]);
 				poco_odbc_check_stmt (rc, hstmt);
 
 				rc = SQLBindCol(hstmt,
-					(SQLUSMALLINT) 2,
+					static_cast<SQLUSMALLINT>(2),
 					SQL_C_SLONG,
-					(SQLPOINTER) &second,
-					(SQLINTEGER) 0,
+					static_cast<SQLPOINTER>(&second),
+					static_cast<SQLINTEGER>(0),
 					&lengths[1]);
 				poco_odbc_check_stmt (rc, hstmt);
 
 				rc = SQLBindCol(hstmt,
-					(SQLUSMALLINT) 3,
+					static_cast<SQLUSMALLINT>(3),
 					SQL_C_FLOAT,
-					(SQLPOINTER) &third,
-					(SQLINTEGER) 0,
+					static_cast<SQLPOINTER>(&third),
+					static_cast<SQLINTEGER>(0),
 					&lengths[2]);
 				poco_odbc_check_stmt (rc, hstmt);
 			}
@@ -746,7 +747,7 @@ void SQLExecutor::bareboneODBCMultiResultTest(const std::string& dbConnString,
 				if (SQLExecutor::DE_MANUAL == extractMode)
 				{
 					rc = SQLGetData(hstmt,
-						(SQLUSMALLINT) 1,
+						static_cast<SQLUSMALLINT>(1),
 						SQL_C_CHAR,
 						chr,
 						4,
@@ -754,7 +755,7 @@ void SQLExecutor::bareboneODBCMultiResultTest(const std::string& dbConnString,
 					poco_odbc_check_stmt (rc, hstmt);
 
 					rc = SQLGetData(hstmt,
-						(SQLUSMALLINT) 2,
+						static_cast<SQLUSMALLINT>(2),
 						SQL_C_SLONG,
 						&second,
 						0,
@@ -762,7 +763,7 @@ void SQLExecutor::bareboneODBCMultiResultTest(const std::string& dbConnString,
 					poco_odbc_check_stmt (rc, hstmt);
 
 					rc = SQLGetData(hstmt,
-						(SQLUSMALLINT) 3,
+						static_cast<SQLUSMALLINT>(3),
 						SQL_C_FLOAT,
 						&third,
 						0,
@@ -781,8 +782,8 @@ void SQLExecutor::bareboneODBCMultiResultTest(const std::string& dbConnString,
 			assertTrue (5 == count);
 
 			sql = "DROP TABLE Test";
-			pStr = (SQLCHAR*) sql.c_str();
-			rc = SQLExecDirect(hstmt, pStr, (SQLINTEGER) sql.length());
+			pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(sql.c_str()));
+			rc = SQLExecDirect(hstmt, pStr, static_cast<SQLINTEGER>(sql.length()));
 			poco_odbc_check_stmt (rc, hstmt);
 
 			rc = SQLFreeHandle(SQL_HANDLE_STMT, hstmt);
@@ -814,7 +815,8 @@ void SQLExecutor::bareboneODBCStoredFuncTest(const std::string& dbConnString,
 	// Environment begin
 	rc = SQLAllocHandle(SQL_HANDLE_ENV, POCO_ODBC_NULL_HANDLE, &henv);
 	poco_odbc_check_env(rc, henv);
-	rc = SQLSetEnvAttr(henv, SQL_ATTR_ODBC_VERSION, (SQLPOINTER)SQL_OV_ODBC3, 0);
+	rc = SQLSetEnvAttr(henv, SQL_ATTR_ODBC_VERSION,
+		reinterpret_cast<SQLPOINTER>(static_cast<std::uintptr_t>(SQL_OV_ODBC3)), 0);
 	poco_odbc_check_env(rc, henv);
 
 	// Connection begin
@@ -825,8 +827,8 @@ void SQLExecutor::bareboneODBCStoredFuncTest(const std::string& dbConnString,
 	SQLSMALLINT result;
 	rc = SQLDriverConnect(hdbc
 		, nullptr
-		, (SQLCHAR*)dbConnString.c_str()
-		, (SQLSMALLINT)SQL_NTS
+		, const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(dbConnString.c_str()))
+		, static_cast<SQLSMALLINT>(SQL_NTS)
 		, connectOutput
 		, sizeof(connectOutput)
 		, &result
@@ -866,14 +868,14 @@ void SQLExecutor::bareboneODBCStoredFuncTest(const std::string& dbConnString,
 		poco_odbc_check_stmt(rc, hstmt);
 
 		std::string sql = "DROP PROCEDURE TestStoredProcedure";
-		SQLCHAR* pStr = (SQLCHAR*)sql.c_str();
-		SQLExecDirect(hstmt, pStr, (SQLINTEGER)sql.length());
+		SQLCHAR* pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(sql.c_str()));
+		SQLExecDirect(hstmt, pStr, static_cast<SQLINTEGER>(sql.length()));
 		//no return code check - ignore drop errors
 
 		// create stored prcedure and go
 		sql = procCreateString;
-		pStr = (SQLCHAR*)sql.c_str();
-		rc = SQLPrepare(hstmt, pStr, (SQLINTEGER)sql.length());
+		pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(sql.c_str()));
+		rc = SQLPrepare(hstmt, pStr, static_cast<SQLINTEGER>(sql.length()));
 		poco_odbc_check_stmt(rc, hstmt);
 
 		rc = SQLExecute(hstmt);
@@ -884,24 +886,24 @@ void SQLExecutor::bareboneODBCStoredFuncTest(const std::string& dbConnString,
 		char retVal[10] = "";
 
 		sql = procExecuteString;
-		pStr = (SQLCHAR*)sql.c_str();
-		rc = SQLPrepare(hstmt, pStr, (SQLINTEGER)sql.length());
+		pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(sql.c_str()));
+		rc = SQLPrepare(hstmt, pStr, static_cast<SQLINTEGER>(sql.length()));
 		poco_odbc_check_stmt(rc, hstmt);
 
 		SQLLEN li[3] = { SQL_NTS, SQL_NTS, SQL_NTS };
-		SQLINTEGER size = (SQLINTEGER)strlen(inParam);
+		SQLINTEGER size = static_cast<SQLINTEGER>(strlen(inParam));
 
 		if (SQLExecutor::PB_AT_EXEC == bindMode)
 			li[0] = SQL_LEN_DATA_AT_EXEC(size);
 
 		rc = SQLBindParameter(hstmt,
-			(SQLUSMALLINT)1,
+			static_cast<SQLUSMALLINT>(1),
 			SQL_PARAM_OUTPUT,
 			SQL_C_CHAR,
 			SQL_VARCHAR,
-			(SQLUINTEGER)sizeof(retVal),
+			static_cast<SQLUINTEGER>(sizeof(retVal)),
 			0,
-			(SQLPOINTER)retVal,
+			static_cast<SQLPOINTER>(retVal),
 			sizeof(retVal),
 			&li[0]);
 		poco_odbc_check_stmt(rc, hstmt);
@@ -910,13 +912,13 @@ void SQLExecutor::bareboneODBCStoredFuncTest(const std::string& dbConnString,
 			li[1] = SQL_LEN_DATA_AT_EXEC(size);
 
 		rc = SQLBindParameter(hstmt,
-			(SQLUSMALLINT)2,
+			static_cast<SQLUSMALLINT>(2),
 			SQL_PARAM_INPUT,
 			SQL_C_CHAR,
 			SQL_VARCHAR,
-			(SQLUINTEGER)sizeof(inParam),
+			static_cast<SQLUINTEGER>(sizeof(inParam)),
 			0,
-			(SQLPOINTER)inParam,
+			static_cast<SQLPOINTER>(inParam),
 			sizeof(inParam),
 			&li[1]);
 		poco_odbc_check_stmt(rc, hstmt);
@@ -925,13 +927,13 @@ void SQLExecutor::bareboneODBCStoredFuncTest(const std::string& dbConnString,
 			li[2] = SQL_LEN_DATA_AT_EXEC(size);
 
 		rc = SQLBindParameter(hstmt,
-			(SQLUSMALLINT)3,
+			static_cast<SQLUSMALLINT>(3),
 			SQL_PARAM_OUTPUT,
 			SQL_C_CHAR,
 			SQL_VARCHAR,
-			(SQLUINTEGER)sizeof(outParam),
+			static_cast<SQLUINTEGER>(sizeof(outParam)),
 			0,
-			(SQLPOINTER)outParam,
+			static_cast<SQLPOINTER>(outParam),
 			sizeof(outParam),
 			&li[2]);
 		poco_odbc_check_stmt(rc, hstmt);
@@ -949,15 +951,15 @@ void SQLExecutor::bareboneODBCStoredFuncTest(const std::string& dbConnString,
 			SQLPOINTER pParam = nullptr;
 			while (SQL_NEED_DATA == (rc = SQLParamData(hstmt, &pParam)))
 			{
-				if ((pParam != (SQLPOINTER)retVal) &&
-					(pParam != (SQLPOINTER)inParam) &&
-					(pParam != (SQLPOINTER)outParam))
+				if ((pParam != static_cast<SQLPOINTER>(retVal)) &&
+					(pParam != static_cast<SQLPOINTER>(inParam)) &&
+					(pParam != static_cast<SQLPOINTER>(outParam)))
 				{
 					failmsg("Parameter mismatch.");
 				}
 
-				assertTrue(0 != (SQLINTEGER)size);
-				rc = SQLPutData(hstmt, pParam, (SQLINTEGER)size);
+				assertTrue(0 != static_cast<SQLINTEGER>(size));
+				rc = SQLPutData(hstmt, pParam, static_cast<SQLINTEGER>(size));
 				poco_odbc_check_stmt(rc, hstmt);
 			}
 		}
@@ -966,8 +968,8 @@ void SQLExecutor::bareboneODBCStoredFuncTest(const std::string& dbConnString,
 		assertTrue(std::string(retVal) == std::string(inParam));
 
 		sql = "DROP PROCEDURE TestStoredProcedure";
-		pStr = (SQLCHAR*)sql.c_str();
-		rc = SQLExecDirect(hstmt, pStr, (SQLINTEGER)sql.length());
+		pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(sql.c_str()));
+		rc = SQLExecDirect(hstmt, pStr, static_cast<SQLINTEGER>(sql.length()));
 		poco_odbc_check_stmt(rc, hstmt);
 
 		rc = SQLFreeHandle(SQL_HANDLE_STMT, hstmt);
@@ -1207,6 +1209,9 @@ void SQLExecutor::closedSession(const std::string& connectString, int timeout)
 
 	s.open();
 	assertTrue (s.isConnected());
+	const auto cursorUse = AnyCast<Poco::Data::ODBC::SessionImpl::CursorUse>(pImpl->getCursorUse(""));
+	// iODBC leaves the answer to the driver
+	assertTrue (Poco::Data::ODBC::SessionImpl::ODBC_CURSOR_USE_NEVER == cursorUse || Poco::Data::ODBC::SessionImpl::ODBC_CURSOR_USE_IF_NEEDED == cursorUse);
 	try
 	{
 		stmt.execute();

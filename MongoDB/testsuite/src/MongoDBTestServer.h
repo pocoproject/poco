@@ -12,7 +12,7 @@
 //
 // The server answers each command from a per-command queue of scripted
 // behaviours, falling back to a per-command default and finally to a generated
-// hello reply or { ok: 1.0 }. It counts the requests it received per command
+// hello reply, the server side of SCRAM or { ok: 1.0 }. It counts the requests it received per command
 // and the connections it accepted, and the test thread can close the listening
 // socket or all accepted sockets to simulate a server going away.
 //
@@ -56,8 +56,11 @@ public:
 	{
 		Reply,
 		RawReply,
+		RawReplyAndClose,
 		NoReply,
-		CloseConnection
+		CloseConnection,
+		Generated
+			/// The reply that the server generates for a command without a behaviour.
 	};
 
 	struct Behaviour
@@ -69,7 +72,7 @@ public:
 			/// Reply: if set, called on the server thread with the body of the request;
 			/// the returned document is sent instead of reply.
 		std::string raw;
-			/// RawReply: bytes sent as-is.
+			/// RawReply, RawReplyAndClose: bytes sent as-is; RawReplyAndClose then closes the connection.
 	};
 
 	MongoDBTestServer();
@@ -99,6 +102,10 @@ public:
 	void setMe(const std::string& me);
 		/// Sets me in the generated hello reply (default hostAndPort()).
 
+	void addUser(const std::string& name, const std::string& password, const std::vector<std::string>& mechanisms = { "SCRAM-SHA-1", "SCRAM-SHA-256" });
+		/// Adds a user of every database, who authenticates with the given mechanisms. The
+		/// generated hello reply lists them if the request has saslSupportedMechs for the user.
+
 	void addBehaviour(const std::string& command, const Behaviour& behaviour, int times = 1);
 		/// Queues times copies of behaviour for the command.
 
@@ -110,6 +117,10 @@ public:
 
 	[[nodiscard]] Poco::MongoDB::Document::Ptr lastRequest(const std::string& command) const;
 		/// Returns the body of the last received request for the command, or null.
+
+	[[nodiscard]] Poco::MongoDB::Document::Vector lastDocuments(const std::string& command) const;
+		/// Returns the document sequence of the last received request for the command;
+		/// empty if there is none.
 
 	[[nodiscard]] int totalConnections() const;
 		/// Returns the number of accepted connections.
@@ -142,6 +153,26 @@ private:
 			/// When the buffer started to hold an incomplete message.
 	};
 
+	struct Credentials
+		/// What a server stores of a user for one SCRAM mechanism (RFC 5802, section 3).
+	{
+		std::string salt;
+		std::string storedKey;
+		std::string serverKey;
+	};
+
+	struct Exchange
+		/// The messages of a SCRAM exchange that is not complete.
+	{
+		std::string mechanism;
+		Credentials credentials;
+		std::string clientFirstBare;
+		std::string serverFirst;
+		std::string nonce;
+			/// The nonce of the client followed by the one of the server.
+		bool proofAccepted = false;
+	};
+
 	void run();
 	void pollOnce();
 	void acceptClient();
@@ -152,8 +183,11 @@ private:
 	void closeClient(const Poco::Net::Socket& socket);
 	void closeStalledClients();
 	void processControlRequests();
-	Behaviour nextBehaviour(const std::string& command);
-	Poco::MongoDB::Document::Ptr helloReply() const;
+	[[nodiscard]] Behaviour nextBehaviour(const std::string& command, const Poco::MongoDB::Document& request);
+	[[nodiscard]] Behaviour generatedBehaviour(const std::string& command, const Poco::MongoDB::Document& request);
+	[[nodiscard]] Poco::MongoDB::Document::Ptr helloReply(const Poco::MongoDB::Document& request) const;
+	[[nodiscard]] Poco::MongoDB::Document::Ptr saslStartReply(const Poco::MongoDB::Document& request);
+	[[nodiscard]] Poco::MongoDB::Document::Ptr saslContinueReply(const Poco::MongoDB::Document& request);
 	void recordError(const std::string& where);
 		/// Counts the error, keeps its message and prints it. Must not be called
 		/// with _mutex held.
@@ -175,10 +209,16 @@ private:
 	std::string _setName;
 	std::vector<std::string> _hosts;
 	std::string _me;
+	std::map<std::string, std::map<std::string, Credentials>> _users;
+		/// The credentials by user name and mechanism.
+	std::map<Poco::Int32, Exchange> _exchanges;
+		/// The SCRAM exchanges by conversationId.
+	Poco::Int32 _lastConversationId = 0;
 	std::map<std::string, std::deque<Behaviour>> _scripts;
 	std::map<std::string, Behaviour> _defaults;
 	std::map<std::string, int> _commandCounts;
 	std::map<std::string, Poco::MongoDB::Document::Ptr> _lastRequests;
+	std::map<std::string, Poco::MongoDB::Document::Vector> _lastDocuments;
 	int _totalConnections = 0;
 	int _errorCount = 0;
 	std::string _lastError;

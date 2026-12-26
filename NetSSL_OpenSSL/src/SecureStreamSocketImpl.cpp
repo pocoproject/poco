@@ -21,17 +21,14 @@ namespace Poco::Net {
 
 
 SecureStreamSocketImpl::SecureStreamSocketImpl(Context::Ptr pContext):
-	_impl(new StreamSocketImpl, pContext),
-	_lazyHandshake(false)
+	_impl(new StreamSocketImpl, pContext)
 {
 }
 
 
-SecureStreamSocketImpl::SecureStreamSocketImpl(StreamSocketImpl* pStreamSocket, Context::Ptr pContext):
-	_impl(pStreamSocket, pContext),
-	_lazyHandshake(false)
+SecureStreamSocketImpl::SecureStreamSocketImpl(Poco::AutoPtr<StreamSocketImpl> pStreamSocket, Context::Ptr pContext):
+	_impl(pStreamSocket, pContext)
 {
-	pStreamSocket->duplicate();
 	reset(_impl.sockfd());
 }
 
@@ -240,7 +237,7 @@ bool SecureStreamSocketImpl::secure() const
 bool SecureStreamSocketImpl::havePeerCertificate() const
 {
 	X509* pCert = _impl.peerCertificate();
-	if (pCert)
+	if (pCert != nullptr)
 	{
 		X509_free(pCert);
 		return true;
@@ -252,7 +249,7 @@ bool SecureStreamSocketImpl::havePeerCertificate() const
 X509Certificate SecureStreamSocketImpl::peerCertificate() const
 {
 	X509* pCert = _impl.peerCertificate();
-	if (pCert)
+	if (pCert != nullptr)
 		return X509Certificate(pCert);
 	else
 		throw SSLException("No certificate available");

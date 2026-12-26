@@ -35,7 +35,7 @@ public:
 
 	~CharVectorPartSource() override = default;
 
-	std::istream& stream() override
+	[[nodiscard]] std::istream& stream() override
 	{
 		return _stream;
 	}
@@ -95,9 +95,9 @@ FormSerializer::~FormSerializer() = default;
 
 void FormSerializer::close()
 {
-	if (_pRequest)
+	if (_pRequest != nullptr)
 	{
-		if (_pStream)
+		if (_pStream != nullptr)
 		{
 			_form.prepareSubmit(*_pRequest);
 			_form.write(*_pStream);
@@ -110,9 +110,9 @@ void FormSerializer::close()
 			_pRequest->setURI(str.str());
 		}
 	}
-	else if (_pResponse)
+	else if (_pResponse != nullptr)
 	{
-		if (_pStream)
+		if (_pStream != nullptr)
 		{
 			_pResponse->setContentType(_form.getEncoding());
 			_form.write(*_pStream);

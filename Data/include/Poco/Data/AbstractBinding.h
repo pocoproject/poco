@@ -39,14 +39,16 @@ public:
 	using Ptr = SharedPtr<AbstractBinding>;
 	using BinderPtr = AbstractBinder::Ptr;
 
-	enum Direction
+	enum class Direction
 	{
-		PD_IN = AbstractBinder::PD_IN,
-		PD_OUT = AbstractBinder::PD_OUT,
-		PD_IN_OUT = AbstractBinder::PD_IN_OUT
+		PD_IN = static_cast<int>(AbstractBinder::PD_IN),
+		PD_OUT = static_cast<int>(AbstractBinder::PD_OUT),
+		PD_IN_OUT = static_cast<int>(AbstractBinder::PD_IN_OUT)
 	};
 
-	AbstractBinding(const std::string& name = "", Direction direction = PD_IN, Poco::UInt32 bulkSize = 0);
+	using enum Direction;
+
+	explicit AbstractBinding(const std::string& name = "", Direction direction = PD_IN, Poco::UInt32 bulkSize = 0);
 		/// Creates the AbstractBinding.
 
 	virtual ~AbstractBinding();
@@ -121,7 +123,7 @@ inline const std::string& AbstractBinding::name() const
 
 inline AbstractBinder::Direction AbstractBinding::getDirection() const
 {
-	return (AbstractBinder::Direction) _direction;
+	return static_cast<AbstractBinder::Direction>(_direction);
 }
 
 

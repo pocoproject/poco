@@ -21,7 +21,7 @@
 class LoggingRegistryTest: public CppUnit::TestCase
 {
 public:
-	LoggingRegistryTest(const std::string& name);
+	explicit LoggingRegistryTest(const std::string& name);
 	~LoggingRegistryTest() override;
 
 	void testRegister();

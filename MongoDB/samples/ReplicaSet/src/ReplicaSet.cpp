@@ -77,8 +77,10 @@ void basicExample()
 	try
 	{
 		// Get replica set configuration from environment
-		std::string setName = std::getenv("MONGODB_REPLICA_SET") ? std::getenv("MONGODB_REPLICA_SET") : "rs0";
-		std::string hostsStr = std::getenv("MONGODB_HOSTS") ? std::getenv("MONGODB_HOSTS") : "localhost:27017,localhost:27018,localhost:27019";
+		std::string setName = std::getenv("MONGODB_REPLICA_SET") != nullptr ?
+			std::getenv("MONGODB_REPLICA_SET") : "rs0";
+		std::string hostsStr = std::getenv("MONGODB_HOSTS") != nullptr ?
+			std::getenv("MONGODB_HOSTS") : "localhost:27017,localhost:27018,localhost:27019";
 
 		std::cout << "Connecting to replica set: " << setName << std::endl;
 		std::cout << "Seed hosts: " << hostsStr << std::endl;
@@ -156,8 +158,10 @@ void readPreferenceExample()
 
 	try
 	{
-		std::string setName = std::getenv("MONGODB_REPLICA_SET") ? std::getenv("MONGODB_REPLICA_SET") : "rs0";
-		std::string hostsStr = std::getenv("MONGODB_HOSTS") ? std::getenv("MONGODB_HOSTS") : "localhost:27017,localhost:27018,localhost:27019";
+		std::string setName = std::getenv("MONGODB_REPLICA_SET") != nullptr ?
+			std::getenv("MONGODB_REPLICA_SET") : "rs0";
+		std::string hostsStr = std::getenv("MONGODB_HOSTS") != nullptr ?
+			std::getenv("MONGODB_HOSTS") : "localhost:27017,localhost:27018,localhost:27019";
 
 		ReplicaSet::Config config;
 		config.setName = setName;
@@ -218,20 +222,20 @@ void failoverExample()
 
 	try
 	{
-		std::string setName = std::getenv("MONGODB_REPLICA_SET") ? std::getenv("MONGODB_REPLICA_SET") : "rs0";
-		std::string hostsStr = std::getenv("MONGODB_HOSTS") ? std::getenv("MONGODB_HOSTS") : "localhost:27017,localhost:27018,localhost:27019";
+		std::string setName = std::getenv("MONGODB_REPLICA_SET") != nullptr ?
+			std::getenv("MONGODB_REPLICA_SET") : "rs0";
+		std::string hostsStr = std::getenv("MONGODB_HOSTS") != nullptr ?
+			std::getenv("MONGODB_HOSTS") : "localhost:27017,localhost:27018,localhost:27019";
 
 		ReplicaSet::Config config;
 		config.setName = setName;
 		config.seeds = parseHosts(hostsStr);
-		config.readPreference = ReadPreference(ReadPreference::PrimaryPreferred);
 		ReplicaSet rs(config);
 
 		// Create a replica set connection; a request is re-sent only when that is safe
-		ReplicaSetConnection::Ptr rsConn = new ReplicaSetConnection(rs, ReadPreference(ReadPreference::PrimaryPreferred));
+		ReplicaSetConnection::Ptr rsConn = new ReplicaSetConnection(rs, ReadPreference(ReadPreference::Primary));
 
 		std::cout << "Using ReplicaSetConnection: safe reads are re-sent, an insert only after a not-primary reply" << std::endl;
-		std::cout << "Initial connection: " << rsConn->address().toString() << std::endl;
 		std::cout << std::endl;
 
 		// Perform multiple operations
@@ -291,8 +295,10 @@ void poolExample()
 
 	try
 	{
-		std::string setName = std::getenv("MONGODB_REPLICA_SET") ? std::getenv("MONGODB_REPLICA_SET") : "rs0";
-		std::string hostsStr = std::getenv("MONGODB_HOSTS") ? std::getenv("MONGODB_HOSTS") : "localhost:27017,localhost:27018,localhost:27019";
+		std::string setName = std::getenv("MONGODB_REPLICA_SET") != nullptr ?
+			std::getenv("MONGODB_REPLICA_SET") : "rs0";
+		std::string hostsStr = std::getenv("MONGODB_HOSTS") != nullptr ?
+			std::getenv("MONGODB_HOSTS") : "localhost:27017,localhost:27018,localhost:27019";
 
 		ReplicaSet::Config config;
 		config.setName = setName;
@@ -305,7 +311,7 @@ void poolExample()
 		std::cout << std::endl;
 
 		// Create connection pool
-		PoolableObjectFactory<ReplicaSetConnection, ReplicaSetConnection::Ptr> factory(*rs, ReadPreference(ReadPreference::PrimaryPreferred));
+		PoolableObjectFactory<ReplicaSetConnection, ReplicaSetConnection::Ptr> factory(*rs, ReadPreference(ReadPreference::Primary));
 		ObjectPool<ReplicaSetConnection, ReplicaSetConnection::Ptr> pool(factory, 5, 10);
 
 		// Use pooled connections
@@ -359,8 +365,10 @@ void topologyExample()
 
 	try
 	{
-		std::string setName = std::getenv("MONGODB_REPLICA_SET") ? std::getenv("MONGODB_REPLICA_SET") : "rs0";
-		std::string hostsStr = std::getenv("MONGODB_HOSTS") ? std::getenv("MONGODB_HOSTS") : "localhost:27017,localhost:27018,localhost:27019";
+		std::string setName = std::getenv("MONGODB_REPLICA_SET") != nullptr ?
+			std::getenv("MONGODB_REPLICA_SET") : "rs0";
+		std::string hostsStr = std::getenv("MONGODB_HOSTS") != nullptr ?
+			std::getenv("MONGODB_HOSTS") : "localhost:27017,localhost:27018,localhost:27019";
 
 		ReplicaSet::Config config;
 		config.setName = setName;
@@ -400,7 +408,10 @@ void topologyExample()
 			}
 			std::cout << std::endl;
 
-			std::cout << "      RTT: " << (server.roundTripTime() / 1000.0) << " ms" << std::endl;
+			if (server.type() != ServerDescription::Unknown)
+			{
+				std::cout << "      RTT: " << (server.roundTripTime() / 1000.0) << " ms" << std::endl;
+			}
 
 			if (server.hasError())
 			{

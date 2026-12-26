@@ -133,7 +133,7 @@ std::string PathImpl::currentImpl()
 {
 	std::string path;
 	char cwd[PATH_MAX];
-	if (getcwd(cwd, sizeof(cwd)))
+	if (getcwd(cwd, sizeof(cwd)) != nullptr)
 		path = cwd;
 	else
 		throw SystemException("cannot get current directory");
@@ -275,7 +275,7 @@ std::string PathImpl::tempImpl()
 {
 	std::string path;
 	char* tmp = getenv("TMPDIR");
-	if (tmp)
+	if (tmp != nullptr)
 	{
 		path = tmp;
 		std::string::size_type n = path.size();
@@ -323,7 +323,7 @@ std::string PathImpl::expandImpl(const std::string& path)
 		if (it != end && *it == '/')
 		{
 			const char* homeEnv = getenv("HOME");
-			if (homeEnv)
+			if (homeEnv != nullptr)
 			{
 				result += homeEnv;
 				std::string::size_type resultSize = result.size();
@@ -364,7 +364,7 @@ std::string PathImpl::expandImpl(const std::string& path)
 				while (it != end && (Ascii::isAlphaNumeric(*it) || *it == '_')) var += *it++;
 			}
 			char* val = getenv(var.c_str());
-			if (val) result += val;
+			if (val != nullptr) result += val;
 		}
 		else result += *it++;
 	}

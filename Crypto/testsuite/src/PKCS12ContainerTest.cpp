@@ -44,8 +44,22 @@ PKCS12ContainerTest::PKCS12ContainerTest(const std::string& name): CppUnit::Test
 }
 
 
-PKCS12ContainerTest::~PKCS12ContainerTest()
+PKCS12ContainerTest::~PKCS12ContainerTest() = default;
+
+
+void PKCS12ContainerTest::testMissingFile()
 {
+	ErrorQueueCleaner cleaner;
+
+	ERR_clear_error();
+	try
+	{
+		TemporaryFile tmp;
+		PKCS12Container container(tmp.path() + "/full.p12");
+		fail("Opening a non-existent file must throw");
+	}
+	catch (const Poco::OpenFileException&) {}
+	assertTrue (ERR_peek_error() == 0);
 }
 
 
@@ -530,6 +544,7 @@ CppUnit::Test* PKCS12ContainerTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("PKCS12ContainerTest");
 
+	CppUnit_addTest(pSuite, PKCS12ContainerTest, testMissingFile);
 	CppUnit_addTest(pSuite, PKCS12ContainerTest, testFullPKCS12);
 	CppUnit_addTest(pSuite, PKCS12ContainerTest, testCertsOnlyPKCS12);
 	CppUnit_addTest(pSuite, PKCS12ContainerTest, testCopyWithoutKey);

@@ -42,9 +42,12 @@ class Foundation_API MemoryPool
 	/// Blocks can be preallocated.
 {
 public:
-	MemoryPool(std::size_t blockSize, int preAlloc = 0, int maxAlloc = 0);
+	explicit MemoryPool(std::size_t blockSize, int preAlloc = 0, int maxAlloc = 0);
 		/// Creates a MemoryPool for blocks with the given blockSize.
 		/// The number of blocks given in preAlloc are preallocated.
+
+	MemoryPool(const MemoryPool&) = delete;
+	MemoryPool& operator = (const MemoryPool&) = delete;
 
 	~MemoryPool();
 
@@ -68,16 +71,9 @@ public:
 		/// Returns the number of available blocks in the pool.
 
 private:
-	MemoryPool();
-	MemoryPool(const MemoryPool&);
-	MemoryPool& operator = (const MemoryPool&);
-
 	void clear();
 
-	enum
-	{
-		BLOCK_RESERVE = 128
-	};
+	static constexpr int BLOCK_RESERVE = 128;
 
 	using BlockVec = std::vector<char*>;
 
@@ -256,7 +252,7 @@ public:
 	using Bucket = Block *;
 	using BucketVec = std::vector<Bucket>;
 
-	FastMemoryPool(std::size_t blocksPerBucket = POCO_FAST_MEMORY_POOL_PREALLOC, std::size_t bucketPreAlloc = 10, std::size_t maxAlloc = 0):
+	explicit FastMemoryPool(std::size_t blocksPerBucket = POCO_FAST_MEMORY_POOL_PREALLOC, std::size_t bucketPreAlloc = 10, std::size_t maxAlloc = 0):
 			_blocksPerBucket(blocksPerBucket),
 			_maxAlloc(maxAlloc),
 			_available(0)
@@ -319,7 +315,7 @@ public:
 		/// Releasing of null pointers is silently ignored.
 		/// Destructor is called for the returned pointer.
 	{
-		if (!ptr) return;
+		if (ptr == nullptr) return;
 		reinterpret_cast<P*>(ptr)->~P();
 		ScopedLock l(_mutex);
 		++_available;
@@ -367,9 +363,7 @@ private:
 
 	void clear()
 	{
-		typename BucketVec::iterator it = _buckets.begin();
-		typename BucketVec::iterator end = _buckets.end();
-		for (; it != end; ++it) delete[] *it;
+		for (auto* pBucket: _buckets) delete[] pBucket;
 	}
 
 	using Counter = Poco::AtomicCounter;
@@ -403,7 +397,7 @@ inline int MemoryPool::allocated() const
 inline int MemoryPool::available() const
 {
 	FastMutex::ScopedLock lock(_mutex);
-	return (int) _blocks.size();
+	return static_cast<int>(_blocks.size());
 }
 
 

@@ -52,11 +52,11 @@ public:
 	IniFileConfiguration();
 		/// Creates an empty IniFileConfiguration.
 
-	IniFileConfiguration(std::istream& istr);
+	explicit IniFileConfiguration(std::istream& istr);
 		/// Creates an IniFileConfiguration and loads the configuration data
 		/// from the given stream, which must be in initialization file format.
 
-	IniFileConfiguration(const std::string& path);
+	explicit IniFileConfiguration(const std::string& path);
 		/// Creates an IniFileConfiguration and loads the configuration data
 		/// from the given file, which must be in initialization file format.
 
@@ -83,7 +83,7 @@ private:
 	{
 		[[nodiscard]] bool operator () (const std::string& s1, const std::string& s2) const;
 	};
-	typedef std::map<std::string, std::string, ICompare> IStringMap;
+	using IStringMap = std::map<std::string, std::string, ICompare>;
 
 	IStringMap _map;
 	std::string _sectionKey;

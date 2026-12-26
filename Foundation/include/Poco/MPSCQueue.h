@@ -23,7 +23,6 @@
 #include <atomic>
 #include <cstddef>
 #include <new>
-#include <type_traits>
 #include <utility>
 
 
@@ -219,7 +218,7 @@ private:
 	struct Slot
 	{
 		std::atomic<std::size_t> sequence;
-		typename std::aligned_storage<sizeof(T), alignof(T)>::type storage;
+		alignas(T) std::byte storage[sizeof(T)];
 
 		[[nodiscard]] T* ptr() { return reinterpret_cast<T*>(&storage); }
 		[[nodiscard]] const T* ptr() const { return reinterpret_cast<const T*>(&storage); }

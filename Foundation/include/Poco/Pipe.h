@@ -50,12 +50,14 @@ class Foundation_API Pipe
 public:
 	using Handle = PipeImpl::Handle; /// The read/write handle or file descriptor.
 
-	enum CloseMode /// used by close()
+	enum class CloseMode /// used by close()
 	{
 		CLOSE_READ  = 0x01, /// Close reading end of pipe.
 		CLOSE_WRITE = 0x02, /// Close writing end of pipe.
 		CLOSE_BOTH  = 0x03  /// Close both ends of pipe.
 	};
+
+	using enum CloseMode;
 
 	Pipe();
 		/// Creates the Pipe.

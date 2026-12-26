@@ -18,14 +18,10 @@
 namespace Poco {
 
 
-SynchronizedObject::SynchronizedObject()
-{
-}
+SynchronizedObject::SynchronizedObject() = default;
 
 
-SynchronizedObject::~SynchronizedObject()
-{
-}
+SynchronizedObject::~SynchronizedObject() = default;
 
 
 } // namespace Poco

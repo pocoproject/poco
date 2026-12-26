@@ -25,7 +25,9 @@
 #include "Poco/Buffer.h"
 #include "Poco/UnicodeConverter.h"
 #include "Poco/Format.h"
+#include "Poco/Net/DNS.h"
 #include "Poco/Net/IPAddress.h"
+#include "Poco/Net/NetException.h"
 #include <algorithm>
 #include <cstring>
 
@@ -45,10 +47,6 @@ namespace
 		{
 			if (std::strcmp(pExt->pszObjId, szOID_SUBJECT_ALT_NAME2) == 0)
 			{
-				DWORD flags(0);
-#if defined(CRYPT_DECODE_ENABLE_PUNYCODE_FLAG)
-				flags |= CRYPT_DECODE_ENABLE_PUNYCODE_FLAG;
-#endif
 				Poco::Buffer<char> buffer(256);
 				DWORD bufferSize = static_cast<DWORD>(buffer.sizeBytes());
 				BOOL rc = CryptDecodeObjectEx(
@@ -56,7 +54,7 @@ namespace
 						pExt->pszObjId,
 						pExt->Value.pbData,
 						pExt->Value.cbData,
-						flags,
+						0,
 						nullptr,
 						buffer.begin(),
 						&bufferSize);
@@ -68,7 +66,7 @@ namespace
 						pExt->pszObjId,
 						pExt->Value.pbData,
 						pExt->Value.cbData,
-						flags,
+						0,
 						nullptr,
 						buffer.begin(),
 						&bufferSize);
@@ -107,7 +105,7 @@ namespace
 
 	[[nodiscard]] std::set<std::string> subjectAltNameDNSNames(PCCERT_CONTEXT pCert)
 		/// Returns the DNS names of the subject alternative names
-		/// of the certificate, in UTF-8.
+		/// of the certificate, as encoded in the certificate.
 	{
 		std::set<std::string> domainNames;
 		forEachSubjectAltName(pCert, [&domainNames](const CERT_ALT_NAME_ENTRY& entry)
@@ -223,7 +221,7 @@ void X509Certificate::swap(X509Certificate& cert) noexcept
 
 X509Certificate::~X509Certificate()
 {
-	if (_pCert) CertFreeCertificateContext(_pCert);
+	if (_pCert != nullptr) CertFreeCertificateContext(_pCert);
 }
 
 
@@ -445,7 +443,8 @@ void X509Certificate::loadCertificate(const std::string& certName, const std::st
 	else
 		hCertStore = CertOpenSystemStoreW(0, wcertStoreName.c_str());
 
-	if (!hCertStore) throw CertificateException("Failed to open certificate store", certStoreName, GetLastError());
+	if (hCertStore == nullptr)
+		throw CertificateException("Failed to open certificate store", certStoreName, GetLastError());
 
 	CERT_RDN_ATTR cert_rdn_attr;
 	char cmnName[] = szOID_COMMON_NAME;
@@ -459,7 +458,7 @@ void X509Certificate::loadCertificate(const std::string& certName, const std::st
 	cert_rdn.rgRDNAttr = &cert_rdn_attr;
 
 	_pCert = CertFindCertificateInStore(hCertStore, X509_ASN_ENCODING, 0, CERT_FIND_SUBJECT_ATTR, &cert_rdn, nullptr);
-	if (!_pCert)
+	if (_pCert == nullptr)
 	{
 		CertCloseStore(hCertStore, 0);
 		throw NoCertificateException(Poco::format("Failed to find certificate %s in store %s", certName, certStoreName));
@@ -533,7 +532,7 @@ void X509Certificate::importPEMCertificate(const char* pBuffer, std::size_t size
 void X509Certificate::importDERCertificate(const char* pBuffer, std::size_t size)
 {
 	_pCert = CertCreateCertificateContext(X509_ASN_ENCODING, reinterpret_cast<const BYTE*>(pBuffer), static_cast<DWORD>(size));
-	if (!_pCert)
+	if (_pCert == nullptr)
 	{
 		throw Poco::DataFormatException("Failed to load certificate from file", GetLastError());
 	}
@@ -553,6 +552,19 @@ bool X509Certificate::verify(const Poco::Net::X509Certificate& certificate, cons
 	if (hostName.empty() || hostName.front() == '.' || hostName.find("..") != std::string::npos ||
 		hostName.find('\0') != std::string::npos || hostName.find('*') != std::string::npos)
 		return false;
+
+	if (DNS::isIDN(hostName))
+	{
+		// The names in a certificate are encoded.
+		try
+		{
+			return verify(certificate, DNS::encodeIDN(hostName));
+		}
+		catch (DNSException&)
+		{
+			return false;
+		}
+	}
 
 	IPAddress ip;
 	if (IPAddress::tryParse(hostName, ip))
@@ -579,7 +591,7 @@ bool X509Certificate::containsWildcards(const std::string& commonName)
 
 bool X509Certificate::matchWildcard(const std::string& wildcard, const std::string& hostName)
 {
-	if (wildcard.compare(0, 2, "*.") != 0) return false;
+	if (!wildcard.starts_with("*.")) return false;
 	const std::string suffix = wildcard.substr(2);
 	// at least two labels after the wildcard, none of them empty
 	if (containsWildcards(suffix) || suffix.find('.') == std::string::npos) return false;

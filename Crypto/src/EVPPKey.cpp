@@ -40,7 +40,7 @@ const std::map<int, std::string> EVPPKey::KNOWN_TYPES =
 	};
 
 
-EVPPKey::EVPPKey(const std::string& ecCurveName) : _pEVPPKey(nullptr)
+EVPPKey::EVPPKey(const std::string& ecCurveName)
 {
 	newECKey(ecCurveName.c_str());
 	poco_check_ptr(_pEVPPKey);
@@ -48,7 +48,7 @@ EVPPKey::EVPPKey(const std::string& ecCurveName) : _pEVPPKey(nullptr)
 }
 
 
-EVPPKey::EVPPKey(const char* ecCurveName) : _pEVPPKey(nullptr)
+EVPPKey::EVPPKey(const char* ecCurveName)
 {
 	newECKey(ecCurveName);
 	poco_check_ptr(_pEVPPKey);
@@ -77,7 +77,7 @@ EVPPKey::EVPPKey(const PKCS12Container& cont): EVPPKey(cont.getKey())
 void pushBuildParamBignum(OSSL_PARAM_BLD* paramBld, const char* key, const std::vector<unsigned char>& bytes, BIGNUM** pBigNum)
 {
 	poco_check_ptr(pBigNum);
-	if (!(*pBigNum = BN_bin2bn(bytes.data(), (int)bytes.size(), nullptr)))
+	if ((*pBigNum = BN_bin2bn(bytes.data(), static_cast<int>(bytes.size()), nullptr)) == nullptr)
 	{
 		std::string msg = "pushBuildParamBignum(): BN_bin2bn()\n";
 		throw OpenSSLException(getError(msg));
@@ -97,7 +97,7 @@ OSSL_PARAM* getKeyParameters(const std::vector<unsigned char>* publicKey, const 
 	BIGNUM* pBigNum2 = nullptr;
 	OSSL_PARAM* parameters = nullptr;
 	auto paramBld = OSSL_PARAM_BLD_new();
-	if (!paramBld)
+	if (paramBld == nullptr)
 	{
 		std::string msg = "getKeyParameters(): OSSL_PARAM_BLD_new()\n";
 		throw OpenSSLException(getError(msg));
@@ -168,7 +168,7 @@ void EVPPKey::setKeyFromParameters(OSSL_PARAM* parameters)
 }
 
 
-EVPPKey::EVPPKey(const std::vector<unsigned char>* public_key, const std::vector<unsigned char>* private_key, unsigned long exponent, int type) : _pEVPPKey(nullptr)
+EVPPKey::EVPPKey(const std::vector<unsigned char>* public_key, const std::vector<unsigned char>* private_key, unsigned long exponent, int type)
 {
 	if ((EVP_PKEY_RSA != type) || (RSA_F4 != exponent))
 	{
@@ -177,7 +177,7 @@ EVPPKey::EVPPKey(const std::vector<unsigned char>* public_key, const std::vector
 	}
 
 	OSSL_PARAM* parameters = getKeyParameters(public_key, private_key);
-	if (parameters)
+	if (parameters != nullptr)
 	{
 		setKeyFromParameters(parameters);
 		OSSL_PARAM_free(parameters);
@@ -192,7 +192,7 @@ EVPPKey::EVPPKey(const std::vector<unsigned char>* public_key, const std::vector
 #endif
 
 
-EVPPKey::EVPPKey(int type, int param) : _pEVPPKey(nullptr)
+EVPPKey::EVPPKey(int type, int param)
 {
 	EVP_PKEY_CTX* pCtx = EVP_PKEY_CTX_new_id(type, nullptr);
 	if (nullptr == pCtx)
@@ -256,7 +256,7 @@ EVPPKey::EVPPKey(int type, int param) : _pEVPPKey(nullptr)
 }
 
 
-EVPPKey::EVPPKey(EVP_PKEY* pEVPPKey) : _pEVPPKey(nullptr)
+EVPPKey::EVPPKey(EVP_PKEY* pEVPPKey)
 {
 	duplicate(pEVPPKey, &_pEVPPKey);
 	poco_check_ptr(_pEVPPKey);
@@ -264,16 +264,16 @@ EVPPKey::EVPPKey(EVP_PKEY* pEVPPKey) : _pEVPPKey(nullptr)
 }
 
 
-EVPPKey::EVPPKey(const std::string& publicKeyFile, const std::string& privateKeyFile, const std::string& privateKeyPassphrase) : _pEVPPKey(nullptr)
+EVPPKey::EVPPKey(const std::string& publicKeyFile, const std::string& privateKeyFile, const std::string& privateKeyPassphrase)
 {
-	if (loadKey(&_pEVPPKey, PEM_read_PrivateKey, (EVP_PKEY_get_Key_fn) nullptr, privateKeyFile, privateKeyPassphrase))
+	if (loadKey(&_pEVPPKey, PEM_read_bio_PrivateKey, static_cast<EVP_PKEY_get_Key_fn>(nullptr), privateKeyFile, privateKeyPassphrase))
 	{
 		poco_check_ptr(_pEVPPKey);
 		return; // private key is enough
 	}
 
 	// no private key, this must be public key only, otherwise throw
-	if (!loadKey(&_pEVPPKey, PEM_read_PUBKEY, (EVP_PKEY_get_Key_fn) nullptr, publicKeyFile)) {
+	if (!loadKey(&_pEVPPKey, PEM_read_bio_PUBKEY, static_cast<EVP_PKEY_get_Key_fn>(nullptr), publicKeyFile)) {
 		std::string msg = "EVPPKey(const string&, const string&, const string&)\n";
 		throw OpenSSLException(getError(msg));
 	}
@@ -282,16 +282,16 @@ EVPPKey::EVPPKey(const std::string& publicKeyFile, const std::string& privateKey
 }
 
 
-EVPPKey::EVPPKey(std::istream* pPublicKeyStream, std::istream* pPrivateKeyStream, const std::string& privateKeyPassphrase) : _pEVPPKey(nullptr)
+EVPPKey::EVPPKey(std::istream* pPublicKeyStream, std::istream* pPrivateKeyStream, const std::string& privateKeyPassphrase)
 {
-	if (loadKey(&_pEVPPKey, PEM_read_bio_PrivateKey, (EVP_PKEY_get_Key_fn) nullptr, pPrivateKeyStream, privateKeyPassphrase))
+	if (loadKey(&_pEVPPKey, PEM_read_bio_PrivateKey, static_cast<EVP_PKEY_get_Key_fn>(nullptr), pPrivateKeyStream, privateKeyPassphrase))
 	{
 		poco_check_ptr(_pEVPPKey);
 		return; // private key is enough
 	}
 
 	// no private key, this must be public key only, otherwise throw
-	if (!loadKey(&_pEVPPKey, PEM_read_bio_PUBKEY, (EVP_PKEY_get_Key_fn) nullptr, pPublicKeyStream)) {
+	if (!loadKey(&_pEVPPKey, PEM_read_bio_PUBKEY, static_cast<EVP_PKEY_get_Key_fn>(nullptr), pPublicKeyStream)) {
 		std::string msg = "EVPPKey(istream* ,istream* const string&)\n";
 		throw OpenSSLException(getError(msg));
 	}
@@ -363,7 +363,7 @@ void EVPPKey::checkType()
 	if (_pEVPPKey != nullptr)
 	{
 		const int t = EVP_PKEY_base_id(_pEVPPKey);
-		if (KNOWN_TYPES.find(t) == KNOWN_TYPES.end())
+		if (!KNOWN_TYPES.contains(t))
 		{
 			// The key is freed here because a constructor that throws does not run the destructor.
 			EVP_PKEY_free(_pEVPPKey);
@@ -380,7 +380,7 @@ void EVPPKey::save(const std::string& publicKeyFile, const std::string& privateK
 	if (!publicKeyFile.empty() && (publicKeyFile != privateKeyFile))
 	{
 		BIO* bio = BIO_new(BIO_s_file());
-		if (!bio)
+		if (bio == nullptr)
 		{
 			std::string msg = Poco::format(
 				"EVPPKey::save(%s) Cannot create BIO for writing public key file\n", publicKeyFile);
@@ -420,7 +420,7 @@ void EVPPKey::save(const std::string& publicKeyFile, const std::string& privateK
 	if (!privateKeyFile.empty())
 	{
 		BIO* bio = BIO_new(BIO_s_file());
-		if (!bio)
+		if (bio == nullptr)
 		{
 			std::string msg = Poco::format(
 				"EVPPKey::save(%s): Cannot create BIO for writing private key file\n", privateKeyFile);
@@ -473,10 +473,10 @@ void EVPPKey::save(const std::string& publicKeyFile, const std::string& privateK
 void EVPPKey::save(std::ostream* pPublicKeyStream, std::ostream* pPrivateKeyStream, const std::string& privateKeyPassphrase) const
 {
 	poco_check_ptr(_pEVPPKey);
-	if (pPublicKeyStream && (pPublicKeyStream != pPrivateKeyStream))
+	if (pPublicKeyStream != nullptr && (pPublicKeyStream != pPrivateKeyStream))
 	{
 		BIO* bio = BIO_new(BIO_s_mem());
-		if (!bio)
+		if (bio == nullptr)
 		{
 			std::string msg = "EVPPKey::save(ostream*, ostream*, const string&)\n";
 			msg.append("Cannot create BIO for writing public key");
@@ -495,10 +495,10 @@ void EVPPKey::save(std::ostream* pPublicKeyStream, std::ostream* pPrivateKeyStre
 		BIO_free(bio);
 	}
 
-	if (pPrivateKeyStream)
+	if (pPrivateKeyStream != nullptr)
 	{
 		BIO* bio = BIO_new(BIO_s_mem());
-		if (!bio)
+		if (bio == nullptr)
 		{
 			std::string msg = "EVPPKey::save(ostream*, ostream*, const string&)\n";
 			msg.append("Cannot create BIO for writing private key");
@@ -552,7 +552,7 @@ EVP_PKEY* EVPPKey::duplicate(const EVP_PKEY* pFromKey, EVP_PKEY** pToKey)
 		case EVP_PKEY_RSA:
 		{
 			RSA* pRSA = EVP_PKEY_get1_RSA(const_cast<EVP_PKEY*>(pFromKey));
-			if (pRSA)
+			if (pRSA != nullptr)
 			{
 				int rc = EVP_PKEY_set1_RSA(pKey.get(), pRSA);
 				RSA_free(pRSA);
@@ -571,7 +571,7 @@ EVP_PKEY* EVPPKey::duplicate(const EVP_PKEY* pFromKey, EVP_PKEY** pToKey)
 		case EVP_PKEY_EC:
 		{
 			EC_KEY* pEC = EVP_PKEY_get1_EC_KEY(const_cast<EVP_PKEY*>(pFromKey));
-			if (pEC)
+			if (pEC != nullptr)
 			{
 				EVP_PKEY_set1_EC_KEY(pKey.get(), pEC);
 				EC_KEY_free(pEC);
@@ -613,7 +613,7 @@ void EVPPKey::newECKey(const char* ecCurveName)
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 	int curveID = OBJ_txt2nid(ecCurveName);
 	EVP_PKEY_CTX* pCtx = EVP_PKEY_CTX_new_id(EVP_PKEY_EC, nullptr);
-	if (!pCtx)
+	if (pCtx == nullptr)
 	{
 		std::string msg = "EVPPKey::newECKey():EVP_PKEY_CTX_new_id()\n";
 		throw OpenSSLException(getError(msg));
@@ -697,9 +697,9 @@ void EVPPKey::setKey(RSAKey* pKey)
 
 int EVPPKey::passCB(char* buf, int size, int, void* pass)
 {
-	if (pass)
+	if (pass != nullptr)
 	{
-		int len = (int)std::strlen((char*)pass);
+		int len = static_cast<int>(std::strlen(static_cast<char*>(pass)));
 		if(len > size) len = size;
 		std::memcpy(buf, pass, len);
 		return len;

@@ -29,7 +29,7 @@ namespace Poco {
 class Foundation_API EventImpl
 {
 protected:
-	EventImpl(bool autoReset);
+	explicit EventImpl(bool autoReset);
 	~EventImpl();
 	void setImpl();
 	void waitImpl();

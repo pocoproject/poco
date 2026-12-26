@@ -21,7 +21,7 @@
 class ZLibTest: public CppUnit::TestCase
 {
 public:
-	ZLibTest(const std::string& name);
+	explicit ZLibTest(const std::string& name);
 	~ZLibTest() override;
 
 	void testDeflate1();

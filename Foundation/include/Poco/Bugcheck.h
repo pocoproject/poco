@@ -94,7 +94,7 @@ protected:
 #define poco_assert_msg_dbg(cond, text) do { if (!(cond)) std::abort(); } while (false)
 #define poco_assert(cond)               do { if (!(cond)) std::abort(); } while (false)
 #define poco_assert_msg(cond, text)     do { if (!(cond)) std::abort(); } while (false)
-#define poco_check_ptr(ptr)             do { if (!(ptr)) std::abort(); } while (false)
+#define poco_check_ptr(ptr)             do { if ((ptr) == nullptr) std::abort(); } while (false)
 #define poco_bugcheck()                 do { std::abort(); } while (false)
 #define poco_bugcheck_msg(msg)          do { std::abort(); } while (false)
 
@@ -104,10 +104,10 @@ protected:
 
 #if defined(_DEBUG)
 	#define poco_assert_dbg(cond) \
-		if (!(cond)) Poco::Bugcheck::assertion(#cond, __FILE__, __LINE__); else (void) nullptr
+		do { if (!(cond)) Poco::Bugcheck::assertion(#cond, __FILE__, __LINE__); } while (false)
 
 	#define poco_assert_msg_dbg(cond, text) \
-		if (!(cond)) Poco::Bugcheck::assertion(#cond, __FILE__, __LINE__, text); else (void) nullptr
+		do { if (!(cond)) Poco::Bugcheck::assertion(#cond, __FILE__, __LINE__, text); } while (false)
 #else
 	#define poco_assert_msg_dbg(cond, text)
 	#define poco_assert_dbg(cond)
@@ -115,15 +115,15 @@ protected:
 
 
 #define poco_assert(cond) \
-	if (!(cond)) Poco::Bugcheck::assertion(#cond, __FILE__, __LINE__); else (void) nullptr
+	do { if (!(cond)) Poco::Bugcheck::assertion(#cond, __FILE__, __LINE__); } while (false)
 
 
 #define poco_assert_msg(cond, text) \
-	if (!(cond)) Poco::Bugcheck::assertion(#cond, __FILE__, __LINE__, text); else (void) nullptr
+	do { if (!(cond)) Poco::Bugcheck::assertion(#cond, __FILE__, __LINE__, text); } while (false)
 
 
 #define poco_check_ptr(ptr) \
-	if (!(ptr)) Poco::Bugcheck::nullPointer(#ptr, __FILE__, __LINE__); else (void) nullptr
+	do { if ((ptr) == nullptr) Poco::Bugcheck::nullPointer(#ptr, __FILE__, __LINE__); } while (false)
 
 
 #define poco_bugcheck() \
@@ -163,18 +163,6 @@ protected:
 #else
 #	define poco_stderr_dbg(outstr)
 #endif
-
-
-#define poco_static_assert(B) static_assert(B)
-
-
-#define poco_static_assert_ptr(T) \
-	static_assert(std::is_pointer_v<T> || \
-	std::is_same_v<T, std::nullptr_t> || \
-	std::is_member_pointer_v<T> || \
-	std::is_member_function_pointer_v<T> || \
-	std::is_member_object_pointer_v<T>, \
-	"not a pointer")
 
 
 #endif // Foundation_Bugcheck_INCLUDED

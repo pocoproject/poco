@@ -23,22 +23,18 @@ namespace Poco::CodeGeneration {
 MethodPropertyFilter::MethodPropertyFilter(CodeGenerator* pGen, const CodeGenerator::Properties& properties):
 	CodeGenerator("","", true, ""),
 	_pGen(pGen),
-	_properties(properties),
-	_forwardMethod(false),
-	_inMethod(false)
+	_properties(properties)
 {
-	poco_assert (pGen);
+	poco_assert (pGen != nullptr);
 }
 
 
 MethodPropertyFilter::MethodPropertyFilter(CodeGenerator* pGen, const std::string& prop):
 	CodeGenerator("","", true, ""),
 	_pGen(pGen),
-	_properties(),
-	_forwardMethod(false),
-	_inMethod(false)
+	_properties()
 {
-	poco_assert (pGen);
+	poco_assert (pGen != nullptr);
 	_properties.insert(std::make_pair(prop, Utility::VAL_TRUE));
 }
 

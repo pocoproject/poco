@@ -16,11 +16,11 @@
 #include "Poco/AI/MCP/HTTP/EventStreamReader.h"
 #include "ProviderCall.h"
 #include "ToolInput.h"
-#include "Poco/Net/NetException.h"
 #include "Poco/Ascii.h"
 #include "Poco/Format.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <istream>
 #include <map>
 #include <utility>
 
@@ -34,6 +34,13 @@ namespace Poco::AI {
 
 namespace
 {
+	using StopReason = ChatResult::StopReason;
+	using FailureCode = ContentEvent::FailureCode;
+
+	constexpr char MAX_LISTED_MODELS[] = "1000";
+		/// The most models the API lists in one answer.
+
+
 	struct Block
 		/// One content block of a streamed response: the block as its start
 		/// event gave it, and what its deltas added.
@@ -48,35 +55,75 @@ namespace
 	};
 
 
-	StopReason stopReasonOf(const std::string& value)
+	struct InputTokens
+		/// The input tokens of a response, in the three counts the API gives:
+		/// those written to the prompt cache and those read from it are not
+		/// among the others.
+	{
+		Poco::UInt64 uncached = 0;
+		Poco::UInt64 written = 0;
+		Poco::UInt64 read = 0;
+	};
+
+
+	void authorize(ProviderCall& call, const std::string& apiKey)
+		/// Sets the key of the API, unless it is empty.
+	{
+		if (!apiKey.empty())
+		{
+			call.setHeader("x-api-key", apiKey);
+		}
+	}
+
+
+	[[nodiscard]] StopReason stopReasonOf(const std::string& value)
 	{
 		if (value == "end_turn") return StopReason::END_TURN;
 		if (value == "tool_use") return StopReason::TOOL_USE;
 		if (value == "max_tokens" || value == "model_context_window_exceeded") return StopReason::MAX_TOKENS;
 		if (value == "stop_sequence") return StopReason::STOP_SEQUENCE;
 		if (value == "refusal") return StopReason::REFUSAL;
-		if (value == "pause_turn") return StopReason::PAUSED;
+		if (value == "pause_turn" || value == "compaction") return StopReason::PAUSED;
 		return StopReason::UNKNOWN;
 	}
 
 
-	ChatResult failed()
+	void addUsage(const Object::Ptr& pUsage, InputTokens& input, Usage& usage)
+		/// Takes over the counts pUsage has. Each is the total so far, not
+		/// what was added: with server tools, the input grows while the API
+		/// answers. A count that is missing or null stays as it was.
 	{
-		ChatResult result;
-		result.stopReason = StopReason::FAILURE;
-		return result;
+		const auto take = [&pUsage](const std::string& name, Poco::UInt64& count)
+		{
+			if (memberOf(pUsage, name).isInteger()) count = countOf(pUsage, name);
+		};
+		take("input_tokens", input.uncached);
+		take("cache_creation_input_tokens", input.written);
+		take("cache_read_input_tokens", input.read);
+		take("output_tokens", usage.outputTokens);
+		usage.inputTokens = input.uncached + input.written + input.read;
+		usage.cachedInputTokens = input.read;
 	}
 
 
-	ChatResult cancelled()
+	void addMessageDelta(const Object::Ptr& pEvent, InputTokens& input, ChatResult& result)
+		/// Takes over what a message_delta event carries. A response can have
+		/// several of them, and one need not repeat what another said.
 	{
-		ChatResult result;
-		result.stopReason = StopReason::CANCELLED;
-		return result;
+		const Object::Ptr pDelta = pEvent->getObject("delta");
+		const std::string stopReason = stringOf(pDelta, "stop_reason");
+		if (!stopReason.empty())
+		{
+			result.stopDetail = stopReason;
+			result.stopReason = stopReasonOf(stopReason);
+		}
+		const Object::Ptr pDetails = pDelta == nullptr ? Object::Ptr() : pDelta->getObject("stop_details");
+		if (pDetails != nullptr) result.explanation = stringOf(pDetails, "explanation");
+		addUsage(pEvent->getObject("usage"), input, result.usage);
 	}
 
 
-	Object::Ptr cacheMarker()
+	[[nodiscard]] Object::Ptr cacheMarker()
 	{
 		Object::Ptr pCacheControl = new Object;
 		pCacheControl->set("type", "ephemeral");
@@ -84,11 +131,11 @@ namespace
 	}
 
 
-	Object::Ptr copyMembers(const Object::Ptr& pObject)
+	[[nodiscard]] Object::Ptr copyMembers(const Object::Ptr& pObject)
 		/// A copy of an object with the same members, in their order.
 	{
 		Object::Ptr pCopy = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
-		if (!pObject.isNull())
+		if (pObject != nullptr)
 		{
 			for (const std::string& name: pObject->getNames()) pCopy->set(name, pObject->get(name));
 		}
@@ -96,14 +143,14 @@ namespace
 	}
 
 
-	bool blank(const std::string& text)
+	[[nodiscard]] bool blank(const std::string& text)
 		/// Returns true if text holds nothing but whitespace.
 	{
 		return std::all_of(text.begin(), text.end(), [](char c) { return Poco::Ascii::isSpace(c); });
 	}
 
 
-	Object::Ptr blockObject(const Block& block, const Object::Ptr& pInput)
+	[[nodiscard]] Object::Ptr blockObject(const Block& block, const Object::Ptr& pInput)
 		/// The block as the API sent it, for the assistant turn: what its start
 		/// event carried, in that order, with what its deltas added; blocks of
 		/// types this provider does not know as they came. Null for what the
@@ -116,7 +163,7 @@ namespace
 		{
 			if (blank(block.text)) return Object::Ptr();
 			pBlock->set("text", block.text);
-			if (!block.pCitations.isNull()) pBlock->set("citations", block.pCitations);
+			if (block.pCitations != nullptr) pBlock->set("citations", block.pCitations);
 		}
 		else if (block.type == "thinking")
 		{
@@ -124,7 +171,7 @@ namespace
 			pBlock->set("thinking", block.text);
 			pBlock->set("signature", block.signature);
 		}
-		else if (!pInput.isNull())
+		else if (pInput != nullptr)
 		{
 			pBlock->set("input", pInput);
 		}
@@ -132,7 +179,7 @@ namespace
 	}
 
 
-	Array::Ptr withCacheMarker(const Array& messages)
+	[[nodiscard]] Array::Ptr withCacheMarker(const Array& messages)
 		/// The messages, with a cache marker on the last block of the last one,
 		/// so that every call of an agent loop reads the conversation so far
 		/// from the prompt cache instead of paying for all of it again. Only
@@ -143,7 +190,7 @@ namespace
 		if (pMessages->size() == 0) return pMessages;
 		const unsigned last = static_cast<unsigned>(pMessages->size() - 1);
 		const Object::Ptr pLast = pMessages->getObject(last);
-		if (pLast.isNull()) return pMessages;
+		if (pLast == nullptr) return pMessages;
 		Array::Ptr pContent = new Array;
 		const Poco::Dynamic::Var content = pLast->get("content");
 		if (content.isString())
@@ -153,16 +200,16 @@ namespace
 			pText->set("text", content.extract<std::string>());
 			pContent->add(pText);
 		}
-		else if (pLast->isArray("content"))
+		else if (const Array::Ptr pBlocks = Poco::AI::MCP::Impl::arrayMember(pLast, "content"); pBlocks != nullptr)
 		{
-			for (const auto& block: *pLast->getArray("content")) pContent->add(block);
+			for (const auto& block: *pBlocks) pContent->add(block);
 		}
 		if (pContent->size() == 0) return pMessages;
 		const unsigned lastBlock = static_cast<unsigned>(pContent->size() - 1);
 		const Object::Ptr pBlock = pContent->getObject(lastBlock);
 		const std::string type = stringOf(pBlock, "type");
 		// Thinking blocks take no marker, nor does an empty text block.
-		if (pBlock.isNull() || type == "thinking" || type == "redacted_thinking" || (type == "text" && stringOf(pBlock, "text").empty()))
+		if (pBlock == nullptr || type == "thinking" || type == "redacted_thinking" || (type == "text" && stringOf(pBlock, "text").empty()))
 		{
 			return pMessages;
 		}
@@ -176,23 +223,34 @@ namespace
 	}
 
 
-	Array::Ptr resultContent(const Poco::AI::MCP::ToolResult& result)
+	[[nodiscard]] Array::Ptr resultContent(const Poco::AI::MCP::ToolResult& result)
 		/// The content of a tool_result block: text and image blocks as they
-		/// are, other blocks and structured content as JSON text.
+		/// are, other blocks as JSON text, and so the structured content of a
+		/// result without a text block. The API takes only text in an error
+		/// result, and refuses an empty one.
 	{
 		Array::Ptr pContent = new Array;
-		const Array::Ptr pBlocks = result.content();
-		for (std::size_t i = 0; pBlocks != nullptr && i < pBlocks->size(); ++i)
+		bool hasText = false;
+		const Array& blocks = result.content();
+		for (std::size_t i = 0; i < blocks.size(); ++i)
 		{
-			const Object::Ptr pBlock = pBlocks->getObject(static_cast<unsigned>(i));
+			const Object::Ptr pBlock = blocks.getObject(static_cast<unsigned>(i));
 			const std::string type = stringOf(pBlock, "type");
 			Object::Ptr pOut = new Object;
 			if (type == "text")
 			{
 				const std::string text = stringOf(pBlock, "text");
-				if (text.empty()) continue;
+				if (text.empty() || (result.isError() && blank(text))) continue;
+				hasText = true;
 				pOut->set("type", "text");
 				pOut->set("text", text);
+			}
+			else if (type == "image" && (result.isError() || stringOf(pBlock, "data").empty()))
+			{
+				// The API takes no image without data either.
+				const std::string mimeType = stringOf(pBlock, "mimeType");
+				pOut->set("type", "text");
+				pOut->set("text", "[image" + (mimeType.empty() ? std::string() : " " + mimeType) + " of " + std::to_string(stringOf(pBlock, "data").size()) + " bytes left out]");
 			}
 			else if (type == "image")
 			{
@@ -210,11 +268,18 @@ namespace
 			}
 			pContent->add(pOut);
 		}
-		if (pContent->size() == 0 && result.hasStructuredContent())
+		if (!hasText && result.hasStructuredContent())
 		{
 			Object::Ptr pOut = new Object;
 			pOut->set("type", "text");
 			pOut->set("text", serializeJSON(result.structuredContent()));
+			pContent->add(pOut);
+		}
+		if (pContent->size() == 0 && result.isError())
+		{
+			Object::Ptr pOut = new Object;
+			pOut->set("type", "text");
+			pOut->set("text", "The tool failed without a message.");
 			pContent->add(pOut);
 		}
 		return pContent;
@@ -230,9 +295,7 @@ AnthropicProvider::AnthropicProvider(const Params& params, SessionFactory sessio
 }
 
 
-AnthropicProvider::~AnthropicProvider()
-{
-}
+AnthropicProvider::~AnthropicProvider() = default;
 
 
 AnthropicProvider::Params AnthropicProvider::params() const
@@ -256,40 +319,15 @@ std::string AnthropicProvider::getModel() const
 }
 
 
-std::vector<std::string> AnthropicProvider::listModels()
+std::vector<std::string> AnthropicProvider::listModels(Cancellation& cancellation)
 {
 	const Params current = params();
 	Poco::URI uri = joinURI(current.baseURI, "models");
-	uri.addQueryParameter("limit", "1000");
-	Cancellation cancellation;
+	uri.addQueryParameter("limit", MAX_LISTED_MODELS);
 	ProviderCall call(_sessionFactory, uri, Poco::Net::HTTPRequest::HTTP_GET, current.timeout, current.headers);
-	call.request().set("x-api-key", current.apiKey);
-	call.request().set("anthropic-version", current.apiVersion);
-	call.send(std::string(), cancellation);
-	std::istream& stream = call.receive();
-	const int status = static_cast<int>(call.response().getStatus());
-	if (status != Poco::Net::HTTPResponse::HTTP_OK)
-	{
-		throw Poco::Net::HTTPException(Poco::format("Anthropic API error %d", status), excerpt(readAtMost(stream, 65536)), status);
-	}
-	const std::string text = readBody(stream, current.maxResponseSize);
-	if (call.brokeOff(text.size()))
-	{
-		throw Poco::IOException("The model list of the Anthropic API broke off", call.networkError());
-	}
-	const Object::Ptr pRoot = parseObject(text);
-	if (pRoot.isNull() || !pRoot->isArray("data"))
-	{
-		throw Poco::DataFormatException("The model list is not an object with a data array");
-	}
-	std::vector<std::string> models;
-	const Array::Ptr pData = pRoot->getArray("data");
-	for (std::size_t i = 0; i < pData->size(); ++i)
-	{
-		const std::string id = stringOf(pData->getObject(static_cast<unsigned>(i)), "id");
-		if (!id.empty()) models.push_back(id);
-	}
-	return models;
+	authorize(call, current.apiKey);
+	call.setHeader("anthropic-version", current.apiVersion);
+	return requestModelIds(call, "Anthropic", current.timeout, current.maxResponseSize, cancellation);
 }
 
 
@@ -313,7 +351,7 @@ Object::Ptr AnthropicProvider::requestBody(const ChatRequest& request, const Par
 	if (!request.tools.empty())
 	{
 		pBody->set("tools", toAnthropicTools(request.tools));
-		if (request.toolChoice == ToolChoice::NONE)
+		if (request.toolChoice == ChatRequest::ToolChoice::NONE)
 		{
 			Object::Ptr pChoice = new Object;
 			pChoice->set("type", "none");
@@ -333,10 +371,10 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 	const std::string body = serializeJSON(requestBody(request, current));
 
 	ProviderCall call(_sessionFactory, joinURI(current.baseURI, "messages"), Poco::Net::HTTPRequest::HTTP_POST, current.timeout, current.headers);
-	call.request().setContentType("application/json");
-	call.request().set("Accept", "text/event-stream");
-	call.request().set("x-api-key", current.apiKey);
-	call.request().set("anthropic-version", current.apiVersion);
+	call.setHeader("Content-Type", "application/json");
+	call.setHeader("Accept", "text/event-stream");
+	authorize(call, current.apiKey);
+	call.setHeader("anthropic-version", current.apiVersion);
 	ChatResult result;
 	bool streaming = false;
 	try
@@ -348,7 +386,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 		const int status = static_cast<int>(call.response().getStatus());
 		if (status != Poco::Net::HTTPResponse::HTTP_OK)
 		{
-			const std::string text = readAtMost(stream, 65536);
+			const std::string text = call.readError(stream);
 			if (cancellation.cancelled()) return cancelled();
 			reportFailure(onEvent, failureCodeOf(status, text), Poco::format("Anthropic API error %d: %s", status, excerpt(text)), &call.response());
 			return failed();
@@ -361,6 +399,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 		// pieces of JSON text, a thinking block as its text and then its
 		// signature, citations one by one.
 		std::map<int, Block> blocks;
+		InputTokens input;
 		bool complete = false;
 		Poco::AI::MCP::HTTP::EventStreamReader reader(stream, current.maxResponseSize);
 		Poco::AI::MCP::HTTP::EventStreamReader::Event event;
@@ -374,9 +413,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 			if (type == "message_start")
 			{
 				const Object::Ptr pMessage = pEvent->getObject("message");
-				const Object::Ptr pUsage = pMessage.isNull() ? Object::Ptr() : pMessage->getObject("usage");
-				result.usage.inputTokens = countOf(pUsage, "input_tokens") + countOf(pUsage, "cache_creation_input_tokens") + countOf(pUsage, "cache_read_input_tokens");
-				result.usage.cachedInputTokens = countOf(pUsage, "cache_read_input_tokens");
+				addUsage(pMessage == nullptr ? Object::Ptr() : pMessage->getObject("usage"), input, result.usage);
 			}
 			else if (type == "content_block_start")
 			{
@@ -386,7 +423,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 				block.type = stringOf(pBlock, "type");
 				block.signature = stringOf(pBlock, "signature");
 				block.text = block.type == "thinking" ? stringOf(pBlock, "thinking") : stringOf(pBlock, "text");
-				if (!pBlock.isNull() && pBlock->isArray("citations"))
+				if (pBlock != nullptr && pBlock->isArray("citations"))
 				{
 					block.pCitations = new Array(*pBlock->getArray("citations"));
 				}
@@ -401,7 +438,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 					const std::string text = stringOf(pDelta, "text");
 					block.text += text;
 					result.text += text;
-					if (!text.empty() && onEvent)
+					if (!text.empty() && onEvent != nullptr)
 					{
 						ContentEvent textEvent;
 						textEvent.text = text;
@@ -423,17 +460,19 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 				}
 				else if (deltaType == "citations_delta")
 				{
-					if (block.pCitations.isNull()) block.pCitations = new Array;
+					if (block.pCitations == nullptr) block.pCitations = new Array;
 					block.pCitations->add(pDelta->get("citation"));
+				}
+				else if (deltaType == "compaction_delta" && block.pStart != nullptr)
+				{
+					// The members the start event left null. The type of the
+					// delta does not stay: blockObject() sets that of the block.
+					mergeMembers(*block.pStart, pDelta);
 				}
 			}
 			else if (type == "message_delta")
 			{
-				const Object::Ptr pDelta = pEvent->getObject("delta");
-				result.stopDetail = stringOf(pDelta, "stop_reason");
-				result.stopReason = stopReasonOf(result.stopDetail);
-				result.explanation = stringOf(pDelta.isNull() ? Object::Ptr() : pDelta->getObject("stop_details"), "explanation");
-				result.usage.outputTokens = countOf(pEvent->getObject("usage"), "output_tokens");
+				addMessageDelta(pEvent, input, result);
 			}
 			else if (type == "message_stop")
 			{
@@ -457,14 +496,16 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 			reportFailure(onEvent, FailureCode::STREAM_INTERRUPTED, "Anthropic response stream ended before its end" + (reason.empty() ? std::string() : ": " + reason));
 			return failed();
 		}
-		if (result.stopReason == StopReason::REFUSAL)
+		const bool isUnknown = result.stopReason == StopReason::UNKNOWN && !result.stopDetail.empty();
+		if (result.stopReason == StopReason::REFUSAL || isUnknown)
 		{
-			// A refused answer is not kept: no turn to append, no tool to run.
+			// Such an answer is not kept: no turn to append, no tool to run.
+			// The API may want it discarded, as after schema_enforcement_failed.
 			return result;
 		}
 
 		Array::Ptr pContent = new Array;
-		for (auto& entry: blocks)
+		for (const auto& entry: blocks)
 		{
 			const Block& block = entry.second;
 			Object::Ptr pInput;
@@ -482,7 +523,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 				}
 			}
 			const Object::Ptr pBlock = blockObject(block, pInput);
-			if (pBlock.isNull()) continue;
+			if (pBlock == nullptr) continue;
 			pContent->add(pBlock);
 			if (block.type == "tool_use")
 			{
@@ -491,7 +532,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 				toolCall.name = stringOf(block.pStart, "name");
 				toolCall.input = pInput;
 				result.toolCalls.push_back(toolCall);
-				if (onEvent)
+				if (onEvent != nullptr)
 				{
 					ContentEvent toolEvent;
 					toolEvent.type = ContentEvent::Type::TOOL_USE;
@@ -525,7 +566,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 }
 
 
-void AnthropicProvider::appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result)
+void AnthropicProvider::appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const
 {
 	Object::Ptr pToolResult = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
 	pToolResult->set("type", "tool_result");
@@ -548,14 +589,11 @@ void AnthropicProvider::appendToolResult(Array& messages, const std::string& too
 	if (messages.size() > 0)
 	{
 		const Object::Ptr pLast = messages.getObject(static_cast<unsigned>(messages.size() - 1));
-		if (stringOf(pLast, "role") == "user" && pLast->isArray("content"))
+		Array::Ptr pLastContent = stringOf(pLast, "role") == "user" ? pLast->getArray("content") : Array::Ptr();
+		if (pLastContent != nullptr && pLastContent->size() > 0 && stringOf(pLastContent->getObject(0), "type") == "tool_result")
 		{
-			Array::Ptr pLastContent = pLast->getArray("content");
-			if (pLastContent->size() > 0 && stringOf(pLastContent->getObject(0), "type") == "tool_result")
-			{
-				pLastContent->add(pToolResult);
-				return;
-			}
+			pLastContent->add(pToolResult);
+			return;
 		}
 	}
 	Array::Ptr pUserContent = new Array;
@@ -572,13 +610,7 @@ Array::Ptr AnthropicProvider::toAnthropicTools(const std::vector<Poco::AI::MCP::
 	Array::Ptr pTools = new Array;
 	for (std::size_t i = 0; i < tools.size(); ++i)
 	{
-		// toObject() copies the schema, so that requests serialized on several
-		// threads share no object.
-		const Object::Ptr pListed = tools[i].toObject();
-		Object::Ptr pTool = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
-		pTool->set("name", tools[i].name);
-		if (!tools[i].description.empty()) pTool->set("description", tools[i].description);
-		pTool->set("input_schema", pListed->getObject("inputSchema"));
+		Object::Ptr pTool = toolDefinition(tools[i], "input_schema", {"oneOf", "anyOf", "allOf"});
 		if (i + 1 == tools.size())
 		{
 			// The cache marker on the last tool ends the cacheable prefix.

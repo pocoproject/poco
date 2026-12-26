@@ -72,9 +72,7 @@ DirectoryIteratorsTest::DirectoryIteratorsTest(const std::string& name):
 }
 
 
-DirectoryIteratorsTest::~DirectoryIteratorsTest()
-{
-}
+DirectoryIteratorsTest::~DirectoryIteratorsTest() = default;
 
 
 void DirectoryIteratorsTest::testDirectoryIterator()
@@ -92,7 +90,7 @@ void DirectoryIteratorsTest::testDirectoryIterator()
 		result.push_back(file);
 	}
 
-	assertEquals(7, (long) result.size());
+	assertEquals(7, static_cast<long>(result.size()));
 }
 
 
@@ -111,7 +109,7 @@ void DirectoryIteratorsTest::testSortedDirectoryIterator()
 		result.push_back(file);
 	}
 
-	assertEquals(7, (long) result.size());
+	assertEquals(7, static_cast<long>(result.size()));
 	assertEquals("first", result[0]);
 	assertEquals("1", result[1]);
 	assertEquals("2", result[2]);
@@ -137,7 +135,7 @@ void DirectoryIteratorsTest::testSimpleRecursiveDirectoryIterator()
 		result.push_back(file);
 	}
 
-	assertEquals(20, (long) result.size());
+	assertEquals(20, static_cast<long>(result.size()));
 }
 
 
@@ -156,7 +154,7 @@ void DirectoryIteratorsTest::testSiblingsFirstRecursiveDirectoryIterator()
 		result.push_back(file);
 	}
 
-	assertEquals(20, (long) result.size());
+	assertEquals(20, static_cast<long>(result.size()));
 }
 
 

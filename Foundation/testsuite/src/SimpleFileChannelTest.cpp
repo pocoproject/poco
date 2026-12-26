@@ -40,9 +40,7 @@ SimpleFileChannelTest::SimpleFileChannelTest(const std::string& name): CppUnit::
 }
 
 
-SimpleFileChannelTest::~SimpleFileChannelTest()
-{
-}
+SimpleFileChannelTest::~SimpleFileChannelTest() = default;
 
 
 void SimpleFileChannelTest::testRotate()
@@ -207,7 +205,7 @@ void SimpleFileChannelTest::testSizeWhileClosing()
 		{
 			const Poco::UInt64 size = pChannel->size();
 			const Timestamp created = pChannel->creationDate();
-			if (size != 0 && created != 0)
+			if (size != 0 && created != Timestamp(0))
 			{
 				if (size < lastSize) ++shrunk;
 				lastSize = size;
@@ -217,7 +215,7 @@ void SimpleFileChannelTest::testSizeWhileClosing()
 
 		assertEqual (0, shrunk);
 		assertEqual (0, pChannel->size());
-		assertTrue (pChannel->creationDate() == 0);
+		assertTrue (pChannel->creationDate() == Timestamp(0));
 	}
 	catch (...)
 	{
@@ -245,17 +243,17 @@ void SimpleFileChannelTest::remove(const std::string& baseName)
 	std::vector<std::string> files;
 	while (it != end)
 	{
-		if (it.name().find(baseName) == 0)
+		if (it.name().starts_with(baseName))
 		{
 			files.push_back(it.name());
 		}
 		++it;
 	}
-	for (std::vector<std::string>::iterator it = files.begin(); it != files.end(); ++it)
+	for (const auto& file: files)
 	{
 		try
 		{
-			File f(*it);
+			File f(file);
 			f.remove();
 		}
 		catch (...)

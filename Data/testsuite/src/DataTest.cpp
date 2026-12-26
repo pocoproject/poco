@@ -14,8 +14,11 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Data/Session.h"
+#include "Poco/Data/Bulk.h"
 #include "Poco/Data/BulkBinding.h"
 #include "Poco/Data/BulkExtraction.h"
+#include "Poco/Data/Limit.h"
+#include "Poco/Data/Position.h"
 #include "Poco/Data/SessionFactory.h"
 #include "Poco/Data/Transaction.h"
 #include "Poco/Data/RecordSet.h"
@@ -42,6 +45,7 @@
 #include "Poco/Data/DynamicLOB.h"
 #include "Poco/Data/DynamicDateTime.h"
 #include "Poco/Latin1Encoding.h"
+#include "Poco/Event.h"
 #include "Poco/Exception.h"
 #include "Poco/DirectoryIterator.h"
 #include "Poco/Glob.h"
@@ -61,6 +65,7 @@
 #include <iomanip>
 #include <set>
 #include <vector>
+#include <concepts>
 #include <type_traits>
 #include <utility>
 #include <array>
@@ -92,6 +97,50 @@ namespace
 		setPrefix(prefix);
 		setPostfix(postfix);
 	}
+
+
+	template <typename T>
+	concept IsTakenByUse = requires (T& t) { use(t); };
+		/// True if use() takes an lvalue of type T.
+
+
+	template <typename T>
+	concept IsTakenByIn = requires (T& t) { in(t); };
+		/// True if in() takes an lvalue of type T.
+
+
+	template <typename T>
+	concept IsTakenByOut = requires (T& t) { out(t); };
+		/// True if out() takes an lvalue of type T.
+
+
+	template <typename T>
+	concept IsTakenByIO = requires (T& t) { io(t); };
+		/// True if io() takes an lvalue of type T.
+
+
+	template <typename T>
+	concept IsFormatArgument = requires (const T& formatter) { Keywords::format(formatter); };
+
+	static_assert(IsFormatArgument<SimpleRowFormatter>);
+	static_assert(!IsFormatArgument<std::string>);
+
+	enum PlainEnum
+	{
+		PLAIN_VALUE
+	};
+
+	enum class ScopedEnum
+	{
+		SCOPED_VALUE
+	};
+
+	template <typename T>
+	concept IsStatementOperand = requires (Statement& statement, T value) { statement , value; };
+
+	static_assert(IsStatementOperand<int>);
+	static_assert(IsStatementOperand<PlainEnum>);
+	static_assert(!IsStatementOperand<ScopedEnum>, "the built-in comma operator must not discard a scoped enumerator");
 }
 
 
@@ -243,12 +292,12 @@ void DataTest::testStatementMovedFrom()
 	const Statement& movedFrom = stmt; // NOLINT(bugprone-use-after-move)
 
 	Statement copy(movedFrom);
-	try { (void) copy.execute(); fail ("must fail"); }
+	try { copy.execute(); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
 	Statement assigned(sess);
 	assigned = movedFrom;
-	try { (void) assigned.toString(); fail ("must fail"); }
+	try { static_cast<void>(assigned.toString()); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
 	// a self-move leaves the statement as it was
@@ -464,7 +513,8 @@ void DataTest::testCLOB()
 
 	std::string xyz = "xyz";
 	vLOB = xyz;
-	blobChrStr = sss = vLOB.convert<std::string>();
+	sss = vLOB.convert<std::string>();
+	blobChrStr = CLOB(sss);
 	assertTrue (0 == std::strncmp(xyz.c_str(), blobChrStr.rawContent(), blobChrStr.size()));
 }
 
@@ -494,18 +544,18 @@ void DataTest::writeToCLOB(BinaryWriter& writer)
 	writer << false;
 	writer << 'a';
 
-	writer << (short) -100;
-	writer << (unsigned short) 50000;
+	writer << static_cast<short>(-100);
+	writer << static_cast<unsigned short>(50000);
 	writer << -123456;
-	writer << (unsigned) 123456;
-	writer << (long) -1234567890;
-	writer << (unsigned long) 1234567890;
+	writer << static_cast<unsigned>(123456);
+	writer << static_cast<long>(-1234567890);
+	writer << static_cast<unsigned long>(1234567890);
 
-	writer << (Int64) -1234567890;
-	writer << (UInt64) 1234567890;
+	writer << static_cast<Int64>(-1234567890);
+	writer << static_cast<UInt64>(1234567890);
 
-	writer << (float) 1.5;
-	writer << (double) -1.5;
+	writer << static_cast<float>(1.5);
+	writer << static_cast<double>(-1.5);
 
 	writer << "foo";
 	writer << "";
@@ -513,17 +563,17 @@ void DataTest::writeToCLOB(BinaryWriter& writer)
 	writer << std::string("bar");
 	writer << std::string();
 
-	writer.write7BitEncoded((UInt32) 100);
-	writer.write7BitEncoded((UInt32) 1000);
-	writer.write7BitEncoded((UInt32) 10000);
-	writer.write7BitEncoded((UInt32) 100000);
-	writer.write7BitEncoded((UInt32) 1000000);
+	writer.write7BitEncoded(static_cast<UInt32>(100));
+	writer.write7BitEncoded(static_cast<UInt32>(1000));
+	writer.write7BitEncoded(static_cast<UInt32>(10000));
+	writer.write7BitEncoded(static_cast<UInt32>(100000));
+	writer.write7BitEncoded(static_cast<UInt32>(1000000));
 
-	writer.write7BitEncoded((UInt64) 100);
-	writer.write7BitEncoded((UInt64) 1000);
-	writer.write7BitEncoded((UInt64) 10000);
-	writer.write7BitEncoded((UInt64) 100000);
-	writer.write7BitEncoded((UInt64) 1000000);
+	writer.write7BitEncoded(static_cast<UInt64>(100));
+	writer.write7BitEncoded(static_cast<UInt64>(1000));
+	writer.write7BitEncoded(static_cast<UInt64>(10000));
+	writer.write7BitEncoded(static_cast<UInt64>(100000));
+	writer.write7BitEncoded(static_cast<UInt64>(1000000));
 
 	writer.writeRaw("RAW");
 }
@@ -638,6 +688,20 @@ void DataTest::testLOBVarMove()
 }
 
 
+void DataTest::testLOBFromString()
+{
+	static_assert(std::constructible_from<CLOB, std::string> && !std::convertible_to<std::string, CLOB>, "a std::string must create a CLOB, but not convert to it");
+	static_assert(std::constructible_from<CLOB, const char*>, "a CLOB must be constructible from a C string");
+	static_assert(!std::constructible_from<CLOB, std::wstring>, "a CLOB must not be constructible from a std::wstring");
+	static_assert(std::constructible_from<LOB<wchar_t>, std::wstring> && !std::convertible_to<std::wstring, LOB<wchar_t>>, "a std::wstring must create a LOB of wchar_t, but not convert to it");
+	static_assert(!std::constructible_from<LOB<wchar_t>, std::string>, "a LOB of wchar_t must not be constructible from a std::string");
+	static_assert(!std::constructible_from<BLOB, std::string>, "a BLOB must not be constructible from a std::string");
+
+	const CLOB clob({'a', 'b'});
+	assertTrue (clob == CLOB("ab"s));
+}
+
+
 void DataTest::testColumnVector()
 {
 	MetaColumn mc(0, "mc", MetaColumn::FDT_DOUBLE, 2, 3, true);
@@ -672,7 +736,7 @@ void DataTest::testColumnVector()
 
 	try
 	{
-		(void) c[100];
+		static_cast<void>(c[100]);
 		fail ("must fail");
 	}
 	catch (RangeException&) { }
@@ -775,7 +839,7 @@ void DataTest::testColumnVectorBool()
 
 	try
 	{
-		(void) c[100];
+		static_cast<void>(c[100]);
 		fail ("must fail");
 	}
 	catch (RangeException&) { }
@@ -851,7 +915,7 @@ void DataTest::testColumnDeque()
 
 	try
 	{
-		(void) c[100];
+		static_cast<void>(c[100]);
 		fail ("must fail");
 	}
 	catch (RangeException&) { }
@@ -968,7 +1032,7 @@ void DataTest::testColumnList()
 
 	try
 	{
-		(void) c[100];
+		static_cast<void>(c[100]);
 		fail ("must fail");
 	}
 	catch (RangeException&) { }
@@ -1075,13 +1139,13 @@ void DataTest::testRow()
 
 	try
 	{
-		(void) row[5].convert<int>();
+		static_cast<void>(row[5].convert<int>());
 		fail ("must fail");
 	}catch (RangeException&) {}
 
 	try
 	{
-		(void) row["a bad name"].convert<int>();
+		static_cast<void>(row["a bad name"].convert<int>());
 		fail ("must fail");
 	}catch (NotFoundException&) {}
 
@@ -1434,7 +1498,7 @@ void DataTest::testSimpleRowFormatter()
 	std::streamsize sz = rf.getColumnWidth();
 	std::streamsize sp = rf.getSpacing();
 
-	std::string line(std::string::size_type(sz * 5 + sp * 4), '-');
+	std::string line(static_cast<std::string::size_type>(sz * 5 + sp * 4), '-');
 	std::string spacer(sp, ' ');
 	std::ostringstream os;
 	os << std::left
@@ -1539,7 +1603,7 @@ void DataTest::testJSONRowFormatter()
 	row2.append("date", Date(2007, 3, 13));
 	row2.append("time", Time(8, 12, 15));
 	row2.setFormatter(new JSONRowFormatter(JSONRowFormatter::JSON_FMT_MODE_FULL));
-	(void) row2.namesToString();
+	static_cast<void>(row2.namesToString());
 	assertTrue(row2.valuesToString() == "{\"date\":\"2007/03/13\",\"time\":\"08:12:15\"}");
 }
 
@@ -1642,10 +1706,10 @@ void DataTest::testDateAndTime()
 	catch (InvalidArgumentException&) { }
 
 	d1 = dt;
-	assertTrue (d1 == dt);
+	assertTrue (d1 == Date(dt));
 
 	t1 = dt;
-	assertTrue (t1 == dt);
+	assertTrue (t1 == Time(dt));
 
 	d.assign(2007, 6, 15);
 	d1.assign(2007, 6, 16);
@@ -1686,6 +1750,13 @@ void DataTest::testDateAndTime()
 	assertTrue (t3 == t2);
 	t3 = Time(23, 59, 58);
 	assertTrue (t3 == Time(23, 59, 58));
+}
+
+
+void DataTest::testDateTimeConversions()
+{
+	static_assert(std::constructible_from<Date, DateTime> && !std::convertible_to<DateTime, Date>);
+	static_assert(std::constructible_from<Time, DateTime> && !std::convertible_to<DateTime, Time>);
 }
 
 
@@ -1738,8 +1809,8 @@ void DataTest::testTranscode()
 
 	const unsigned char latin1Chars[] = { 'g', 252, 'n', 't', 'e', 'r', 0 };
 	const unsigned char utf8Chars[] = { 'g', 195, 188, 'n', 't', 'e', 'r', 0 };
-	std::string latin1Text((const char*)latin1Chars);
-	std::string utf8Text((const char*)utf8Chars);
+	std::string latin1Text(reinterpret_cast<const char*>(latin1Chars));
+	std::string utf8Text(reinterpret_cast<const char*>(utf8Chars));
 
 	Poco::Data::Test::Extractor ext;
 	ext.setString(latin1Text);
@@ -1913,7 +1984,8 @@ void DataTest::testSQLChannel()
 		}
 	}
 
-	assertEqual(int(SQLChannel::DEFAULT_FLUSH_SECONDS), NumberParser::parse(pChannel->getProperty("flush")));
+	assertEqual(static_cast<int>(SQLChannel::DEFAULT_FLUSH_SECONDS),
+		NumberParser::parse(pChannel->getProperty("flush")));
 
 	constexpr int mcount{10};
 	constexpr int batch{3};
@@ -2182,20 +2254,20 @@ void DataTest::testSessionNullImpl()
 	Session sess2(std::move(sess));
 	assertTrue (sess2.getFeature("autoCommit"));
 
-	try { (void) sess.getFeature("autoCommit"); fail ("must fail"); }
+	try { static_cast<void>(sess.getFeature("autoCommit")); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
-	try { (void) sess.getProperty("storage"); fail ("must fail"); }
+	try { static_cast<void>(sess.getProperty("storage")); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
 	Session sess3(SessionFactory::instance().create("test", "cs"));
 	sess3 = std::move(sess2);
 	assertTrue (sess3.getFeature("autoCommit"));
 
-	try { (void) sess2.getFeature("autoCommit"); fail ("must fail"); }
+	try { static_cast<void>(sess2.getFeature("autoCommit")); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
-	try { (void) sess2.getProperty("storage"); fail ("must fail"); }
+	try { static_cast<void>(sess2.getProperty("storage")); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
 	assertTrue (sess.impl() == nullptr);
@@ -2282,16 +2354,16 @@ void DataTest::testRecordSetMovedFrom()
 	const RecordSet& crs = rs;
 	std::ostringstream os;
 
-	try { (void) crs.begin(); fail ("must fail"); }
+	try { static_cast<void>(crs.begin()); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
-	try { (void) crs.end(); fail ("must fail"); }
+	try { static_cast<void>(crs.end()); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
-	try { (void) rs.begin(); fail ("must fail"); }
+	try { static_cast<void>(rs.begin()); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
-	try { (void) rs.end(); fail ("must fail"); }
+	try { static_cast<void>(rs.end()); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
 	try { rs.formatNames(); fail ("must fail"); }
@@ -2330,7 +2402,7 @@ void DataTest::testRecordSetMovedFrom()
 	rs5 = std::move(rs2);
 	assertTrue (rs5.begin() == rs5.end());
 
-	try { (void) rs2.begin(); fail ("must fail"); }
+	try { static_cast<void>(rs2.begin()); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
 	try { rs2.copy(os); fail ("must fail"); }
@@ -2357,13 +2429,13 @@ void DataTest::testRecordSetCopyMovedFrom()
 
 	RecordSet copy(movedFrom);
 	assertTrue (copy.begin() == copy.end());
-	try { (void) copy.columnCount(); fail ("must fail"); }
+	try { static_cast<void>(copy.columnCount()); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
 	RecordSet assigned(sess, "SELECT * FROM Strings");
 	assigned = movedFrom;
 	assertTrue (assigned.begin() == assigned.end());
-	try { (void) assigned.columnCount(); fail ("must fail"); }
+	try { static_cast<void>(assigned.columnCount()); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
 	// the assigned recordset keeps its RowFilter
@@ -2416,11 +2488,11 @@ void DataTest::testRecordSetMoveFilter()
 		pOrphanChild = new RowFilter(pOrphan, RowFilter::OP_OR);
 	}
 	pOrphan->add("str0", RowFilter::VALUE_EQUAL, std::string("6"));
-	try { (void) pOrphan->isAllowed(0); fail ("must fail"); }
+	try { static_cast<void>(pOrphan->isAllowed(0)); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
 	// the child looks for a recordset through its parents, and finds none
-	try { (void) pOrphanChild->isAllowed(0); fail ("must fail"); }
+	try { static_cast<void>(pOrphanChild->isAllowed(0)); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
 	// the parent without a recordset still lets its child go, which frees both
@@ -2434,7 +2506,7 @@ void DataTest::testRecordSetMoveFilter()
 	RowFilter::Ptr pFirst = new RowFilter(&rs5);
 	RowFilter::Ptr pSecond = new RowFilter(&rs5);
 	pSecond->add("str0", RowFilter::VALUE_EQUAL, std::string("7"));
-	try { (void) pFirst->isAllowed(0); fail ("must fail"); }
+	try { static_cast<void>(pFirst->isAllowed(0)); fail ("must fail"); }
 	catch (NullPointerException&) { }
 	pFirst = nullptr;
 	assertTrue (rs5.isFiltered());
@@ -3117,7 +3189,7 @@ void DataTest::testTransactorFailureLog()
 	assertEqual (3, messages.size());
 	assertEqual ("Error executing transaction."s, messages[0]);
 	assertEqual ("Rolling back transaction."s, messages[1]);
-	assertTrue (messages[2].find("Error while rolling back database transaction: ") == 0);
+	assertTrue (messages[2].starts_with("Error while rolling back database transaction: "));
 
 	// begin() fails: no transaction is open, so nothing is rolled back, and the
 	// caller gets the exception of begin().
@@ -3345,14 +3417,104 @@ void DataTest::testSQLChannelDrainRejected()
 }
 
 
+namespace
+{
+	class HoldingChannel: public Poco::Channel
+		/// Holds every message until the test lets the messages go.
+	{
+	public:
+		using Ptr = Poco::AutoPtr<HoldingChannel>;
+
+		HoldingChannel() = default;
+
+		void log(const Message&) override;
+
+		[[nodiscard]] bool waitForMessage();
+			/// Waits until a message is held. Returns false after TIMEOUT.
+
+		void letGo();
+			/// Lets the held message go, and does not hold others.
+
+	protected:
+		~HoldingChannel() override = default;
+
+	private:
+		static constexpr long TIMEOUT = 10000;
+
+		Poco::Event _held;
+		Poco::Event _goOn{Poco::Event::EVENT_MANUALRESET};
+	};
+
+
+	void HoldingChannel::log(const Message&)
+	{
+		_held.set();
+		_goOn.tryWait(TIMEOUT);
+	}
+
+
+	bool HoldingChannel::waitForMessage()
+	{
+		return _held.tryWait(TIMEOUT);
+	}
+
+
+	void HoldingChannel::letGo()
+	{
+		_goOn.set();
+	}
+}
+
+
+void DataTest::testSQLChannelReplacedWhileItLogs()
+{
+	// The logging thread of the channel logs to the logger "SQLChannel". If
+	// the channel is replaced in its own logger while the thread does so, it
+	// has written the entries and is destroyed when the call returns.
+	Path dir(TemporaryFile::tempName());
+	dir.makeDirectory();
+
+	HoldingChannel::Ptr pHolding = new HoldingChannel;
+	Logger& threadLogger = Logger::get("SQLChannel");
+	threadLogger.setChannel(pHolding);
+
+	Logger& logger = Logger::get("DataTest.SQLChannelReplaced");
+	AutoPtr<SQLChannel> pChannel = new SQLChannel("test", Poco::Data::Test::Connector::REJECTING, "TestSQLChannel");
+	pChannel->setProperty("directory", dir.toString());
+	logger.setChannel(pChannel);
+	pChannel = nullptr;
+	const bool held = pHolding->waitForMessage();
+	for (int i = 0; i < 3; ++i) logger.information("replaced entry %d", i);
+
+	// The call waits for the thread: it is let go after a while.
+	Poco::Event returned;
+	Thread lettingGo;
+	lettingGo.startFunc([&returned, pHolding]() mutable
+	{
+		returned.tryWait(100);
+		pHolding->letGo();
+	});
+	logger.setChannel(nullptr);
+	const std::string content = contentOf(dir);
+	returned.set();
+	lettingGo.join();
+	threadLogger.setChannel(nullptr);
+	File(dir).remove(true);
+
+	assertTrue (held);
+	for (int i = 0; i < 3; ++i)
+		assertTrue (content.find(Poco::format("replaced entry %d", i)) != std::string::npos);
+}
+
+
 void DataTest::testArchiveStrategyOpenReleasesStatements()
 {
 	// open() lets the statements of the previous session go: a strategy that
 	// uses them without creating them again gets NullPointerException.
 	TestArchiveStrategy strategy;
-	(void) strategy.countStatement();
+	static_cast<void>(strategy.countStatement());
 	strategy.open();
-	try { (void) strategy.countStatement(); fail ("must fail"); }
+	try { static_cast<void>(strategy.countStatement()); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
 	// archive() creates them again, on the new session
@@ -3422,6 +3584,32 @@ void DataTest::testBulkBindingReset()
 }
 
 
+void DataTest::testBindingRejectsConst()
+{
+	static_assert(IsTakenByUse<int> && !IsTakenByUse<const int>, "use() must reject a const value");
+	static_assert(IsTakenByIn<int> && !IsTakenByIn<const int>, "in() must reject a const value");
+	static_assert(IsTakenByOut<int> && !IsTakenByOut<const int>, "out() must reject a const value");
+	static_assert(IsTakenByIO<int> && !IsTakenByIO<const int>, "io() must reject a const value");
+	static_assert(IsTakenByUse<const NullData> && IsTakenByIn<const NullData>, "use() and in() must take a NullData constant");
+	static_assert(!IsTakenByUse<const Poco::Nullable<int>> && !IsTakenByIn<const Poco::Nullable<int>>, "a const Nullable must not be stored as null");
+	static_assert(!IsTakenByUse<const Poco::Dynamic::Var> && !IsTakenByIn<const Poco::Dynamic::Var>, "a const Var must not be stored as null");
+}
+
+
+void DataTest::testLimitConversions()
+{
+	static_assert(std::constructible_from<Limit, Limit::SizeT> && !std::convertible_to<Limit::SizeT, Limit>);
+	static_assert(std::constructible_from<Bulk, Limit> && !std::convertible_to<Limit, Bulk>);
+	static_assert(std::constructible_from<Bulk, Poco::UInt32> && !std::convertible_to<Poco::UInt32, Bulk>);
+	static_assert(std::constructible_from<Position, Poco::UInt32> && !std::convertible_to<Poco::UInt32, Position>);
+
+	assertTrue (bulk(100).limit() == Limit(100));
+	assertTrue (bulk(100u).limit() == Limit(100));
+	assertTrue (bulk(Limit(100)).limit() == Limit(100));
+	assertTrue (bulk().size() == Limit::LIMIT_UNLIMITED);
+}
+
+
 void DataTest::testDateAndTimeAsJSON()
 {
 	assertEqual ("\"2026/11/26\"", Var::toString(Var(Date(2026, 11, 26))));
@@ -3466,7 +3654,7 @@ void DataTest::testVarExtractByTypeId()
 
 	try
 	{
-		(void) dateVar.extract<Poco::Data::Time>();
+		static_cast<void>(dateVar.extract<Poco::Data::Time>());
 		fail ("extract of a Date as Time must throw");
 	}
 	catch (BadCastException&)
@@ -3475,7 +3663,7 @@ void DataTest::testVarExtractByTypeId()
 
 	try
 	{
-		(void) timeVar.extract<Date>();
+		static_cast<void>(timeVar.extract<Date>());
 		fail ("extract of a Time as Date must throw");
 	}
 	catch (BadCastException&)
@@ -3484,7 +3672,7 @@ void DataTest::testVarExtractByTypeId()
 
 	try
 	{
-		(void) blobVar.extract<CLOB>();
+		static_cast<void>(blobVar.extract<CLOB>());
 		fail ("extract of a BLOB as CLOB must throw");
 	}
 	catch (BadCastException&)
@@ -3493,7 +3681,7 @@ void DataTest::testVarExtractByTypeId()
 
 	try
 	{
-		(void) clobVar.extract<BLOB>();
+		static_cast<void>(clobVar.extract<BLOB>());
 		fail ("extract of a CLOB as BLOB must throw");
 	}
 	catch (BadCastException&)
@@ -3527,6 +3715,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testCLOB);
 	CppUnit_addTest(pSuite, DataTest, testCLOBStreams);
 	CppUnit_addTest(pSuite, DataTest, testLOBVarMove);
+	CppUnit_addTest(pSuite, DataTest, testLOBFromString);
 	CppUnit_addTest(pSuite, DataTest, testColumnVector);
 	CppUnit_addTest(pSuite, DataTest, testColumnVectorBool);
 	CppUnit_addTest(pSuite, DataTest, testColumnDeque);
@@ -3540,6 +3729,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testSimpleRowFormatterSwap);
 	CppUnit_addTest(pSuite, DataTest, testJSONRowFormatter);
 	CppUnit_addTest(pSuite, DataTest, testDateAndTime);
+	CppUnit_addTest(pSuite, DataTest, testDateTimeConversions);
 	CppUnit_addTest(pSuite, DataTest, testExternalBindingAndExtraction);
 	CppUnit_addTest(pSuite, DataTest, testTranscode);
 	CppUnit_addTest(pSuite, DataTest, testSQLParse);
@@ -3577,9 +3767,12 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testSQLChannelArchiveNotConnected);
 	CppUnit_addTest(pSuite, DataTest, testSQLChannelDrainFallback);
 	CppUnit_addTest(pSuite, DataTest, testSQLChannelDrainRejected);
+	CppUnit_addTest(pSuite, DataTest, testSQLChannelReplacedWhileItLogs);
 	CppUnit_addTest(pSuite, DataTest, testArchiveStrategyOpenReleasesStatements);
 	CppUnit_addTest(pSuite, DataTest, testBulkModeMixing);
 	CppUnit_addTest(pSuite, DataTest, testBulkBindingReset);
+	CppUnit_addTest(pSuite, DataTest, testBindingRejectsConst);
+	CppUnit_addTest(pSuite, DataTest, testLimitConversions);
 	CppUnit_addTest(pSuite, DataTest, testVarExtractByTypeId);
 	CppUnit_addTest(pSuite, DataTest, testDateAndTimeAsJSON);
 

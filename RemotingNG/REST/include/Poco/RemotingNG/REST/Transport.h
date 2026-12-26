@@ -58,7 +58,7 @@ public:
 	static const std::string PROTOCOL;
 	static const std::string CONTENT_TYPE;
 
-	enum AuthMode
+	enum class AuthMode
 		/// Authentication mode.
 	{
 		AUTH_NONE    = 0, /// No authentication.
@@ -68,6 +68,8 @@ public:
 		AUTH_BEARER  = 4, /// OAuth 2.0 Bearer Token (Credentials::ATTR_TOKEN, Credentials::ATTR_MECHANISM).
 		AUTH_CUSTOM  = 5  /// Use custom authentication header (Credentials::ATTR_TOKEN, Credentials::ATTR_MECHANISM).
 	};
+
+	using enum AuthMode;
 
 	Transport();
 		/// Creates a Transport for REST.

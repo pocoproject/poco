@@ -50,7 +50,7 @@ class Redis_API Command: public Array
 public:
 	using StringVec = std::vector<std::string>;
 
-	Command(const std::string& command);
+	explicit Command(const std::string& command);
 		/// Creates a command.
 
 	Command(const Command& copy);
@@ -60,7 +60,7 @@ public:
 		/// Destroys the command.
 
 	Command& operator=(const Command&);
-	Command& operator=(Command&&);
+	Command& operator=(Command&&) noexcept;
 
 	[[nodiscard]] static Command append(const std::string& key, const std::string& value);
 		/// Creates and returns an APPEND command.

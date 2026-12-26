@@ -38,10 +38,10 @@ void InheritanceInfo::fixup()
 	{
 		// find the element, throw exception if not found
 		const Type* pParent = TypesManager::instance().getType(_ref);
-		if (!pParent)
+		if (pParent == nullptr)
 			throw NullTypeException("Failed to resolve type reference " + _ref.name());
 		_parent.push_back(pParent);
-		if (_pSimple)
+		if (_pSimple != nullptr)
 			_pSimple->fixup();
 	}
 }
@@ -59,7 +59,7 @@ void InheritanceInfo::setType(const QName& parent)
 {
 	_ref = parent;
 	_parent.clear();
-	poco_assert (!_pSimple);
+	poco_assert (_pSimple == nullptr);
 }
 
 

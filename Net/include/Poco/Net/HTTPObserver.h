@@ -17,7 +17,6 @@
 
 
 #include "Poco/AbstractObserver.h"
-#include "Poco/Mutex.h"
 #include <memory>
 
 
@@ -75,22 +74,15 @@ public:
 	{
 	}
 	
-	HTTPObserver(const HTTPObserver& observer):
-	AbstractObserver(observer),
-	_pObject(observer._pObject),
-	_handler(observer._handler),
-	_matcher(observer._matcher)
-	{
-	}
-	
-	~HTTPObserver() override
-	{
-	}
+	HTTPObserver(const HTTPObserver& observer) = default;
+
+	~HTTPObserver() override = default;
 
 	HTTPObserver& operator = (const HTTPObserver& observer)
 	{
 		if (&observer != this)
 		{
+			AbstractObserver::operator = (observer);
 			_pObject = observer._pObject;
 			_handler  = observer._handler;
 			_matcher  = observer._matcher;
@@ -106,7 +98,8 @@ public:
 	[[nodiscard]] bool equals(const AbstractObserver& abstractObserver) const override
 	{
 		const HTTPObserver* pObs = dynamic_cast<const HTTPObserver*>(&abstractObserver);
-		return pObs && pObs->_pObject == _pObject && pObs->_handler == _handler && pObs->_matcher == _matcher;
+		return pObs != nullptr && pObs->_pObject == _pObject && pObs->_handler == _handler &&
+			pObs->_matcher == _matcher;
 	}
 
 	[[nodiscard]] bool accepts(const Notification::Ptr& pNf) const override
@@ -128,29 +121,19 @@ protected:
 
 	void handle(const NotificationPtr& ptr) const
 	{
-		Mutex::ScopedLock lock(_mutex);
-
-		if (_pObject)
+		if (_pObject != nullptr)
 			(_pObject.get()->*_handler)(ptr);
 	}
 
 	[[nodiscard]] bool match(const Notification::Ptr& ptr) const
 	{
-		Mutex::ScopedLock l(_mutex);
-
-		return _pObject && (!_matcher || (_pObject.get()->*_matcher)(ptr->name()));
-	}
-
-	[[nodiscard]] Mutex& mutex() const
-	{
-		return _mutex;
+		return _pObject != nullptr && (_matcher == nullptr || (_pObject.get()->*_matcher)(ptr->name()));
 	}
 
 private:
 	SharedPtrC _pObject;
 	Callback _handler;
 	Matcher _matcher;
-	mutable Poco::Mutex _mutex;
 };
 
 } // namespace Poco::Net

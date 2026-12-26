@@ -49,9 +49,7 @@ NodeIteratorTest::NodeIteratorTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-NodeIteratorTest::~NodeIteratorTest()
-{
-}
+NodeIteratorTest::~NodeIteratorTest() = default;
 
 
 void NodeIteratorTest::testShowAll()

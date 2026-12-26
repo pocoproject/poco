@@ -22,12 +22,11 @@
 #include "Poco/Process.h"
 #endif
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_VXWORKS)
-#include <stdlib.h>
 #include <unistd.h>
-#include <stdio.h>
 #include <signal.h>
 #include <sys/stat.h>
 #include <cstdio>
+#include <cstdlib>
 #include <iostream>
 #elif defined(POCO_OS_FAMILY_WINDOWS)
 #include "Poco/Format.h"
@@ -85,7 +84,7 @@ void ServerApplication::terminateCallback()
 {
 	if (!_terminationGuard.exchange(true))
 	{
-		if (_terminateCallback)
+		if (_terminateCallback != nullptr)
 		{
 			_terminateCallback(_terminateMessage);
 			_terminateCallback = nullptr;
@@ -168,7 +167,7 @@ void ServerApplication::ServiceMain(DWORD argc, LPWSTR* argv)
 	app.config().setBool("application.runAsService"s, true);
 
 	_serviceStatusHandle = RegisterServiceCtrlHandlerW(L"", ServiceControlHandler);
-	if (!_serviceStatusHandle)
+	if (_serviceStatusHandle == nullptr)
 		throw SystemException("cannot register service control handler");
 
 	_serviceStatus.dwServiceType             = SERVICE_WIN32;
@@ -192,7 +191,7 @@ void ServerApplication::ServiceMain(DWORD argc, LPWSTR* argv)
 		std::vector<std::string> args;
 		int nArgs = 0;
 		LPWSTR* pArgv = CommandLineToArgvW(GetCommandLineW(), &nArgs);
-		if (pArgv)
+		if (pArgv != nullptr)
 		{
 			for (int i = 0; i < nArgs; ++i)
 			{
@@ -472,7 +471,7 @@ void ServerApplication::waitForTerminationRequest()
 #if POCO_OS != POCO_OS_ANDROID
 	sigset_t sset;
 	sigemptyset(&sset);
-	if (!std::getenv("POCO_ENABLE_DEBUGGER"))
+	if (std::getenv("POCO_ENABLE_DEBUGGER") == nullptr)
 	{
 		sigaddset(&sset, SIGINT);
 	}
@@ -548,11 +547,11 @@ void ServerApplication::beDaemon()
 	// issues with third party/legacy code writing
 	// stuff to stdout/stderr.
 	FILE* fin  = freopen("/dev/null", "r+", stdin);
-	if (!fin) throw Poco::OpenFileException("Cannot attach stdin to /dev/null");
+	if (fin == nullptr) throw Poco::OpenFileException("Cannot attach stdin to /dev/null");
 	FILE* fout = freopen("/dev/null", "r+", stdout);
-	if (!fout) throw Poco::OpenFileException("Cannot attach stdout to /dev/null");
+	if (fout == nullptr) throw Poco::OpenFileException("Cannot attach stdout to /dev/null");
 	FILE* ferr = freopen("/dev/null", "r+", stderr);
-	if (!ferr) throw Poco::OpenFileException("Cannot attach stderr to /dev/null");
+	if (ferr == nullptr) throw Poco::OpenFileException("Cannot attach stderr to /dev/null");
 #else
 	throw Poco::NotImplementedException("platform does not allow fork/exec");
 #endif

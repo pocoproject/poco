@@ -29,9 +29,7 @@ ApacheStreamBuf::ApacheStreamBuf(ApacheRequestRec* pApacheRequest, bool haveData
 }
 
 
-ApacheStreamBuf::~ApacheStreamBuf()
-{
-}
+ApacheStreamBuf::~ApacheStreamBuf() = default;
 
 
 std::streamsize ApacheStreamBuf::readFromDevice(char* buffer, std::streamsize len)
@@ -98,9 +96,7 @@ ApacheOutputStream::ApacheOutputStream(ApacheRequestRec* pApacheRequest):
 }
 
 
-ApacheOutputStream::~ApacheOutputStream()
-{
-}
+ApacheOutputStream::~ApacheOutputStream() = default;
 
 
 //
@@ -115,6 +111,4 @@ ApacheInputStream::ApacheInputStream(ApacheRequestRec* pApacheRequest):
 }
 
 
-ApacheInputStream::~ApacheInputStream()
-{
-}
+ApacheInputStream::~ApacheInputStream() = default;

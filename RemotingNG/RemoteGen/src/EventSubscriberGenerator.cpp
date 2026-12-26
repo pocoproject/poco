@@ -41,7 +41,7 @@ EventSubscriberGenerator::~EventSubscriberGenerator() = default;
 
 std::string EventSubscriberGenerator::generateClassName(const Poco::CppParser::Struct* pStruct)
 {
-	poco_assert_dbg (pStruct);
+	poco_assert_dbg (pStruct != nullptr);
 	std::string newClassName(pStruct->name());
 	newClassName.append("EventSubscriber");
 	return newClassName;
@@ -86,7 +86,7 @@ void EventSubscriberGenerator::structStart(const Poco::CppParser::Struct* pStruc
 	// add src includes at the beginning
 	std::string proxy = ProxyGenerator::generateQualifiedClassName(nameSpace(), _pStructIn);
 	Poco::CppParser::Symbol* pSym = Poco::CppParser::NameSpace::root()->lookup(proxy);
-	poco_assert (pSym && pSym->kind() == Poco::CppParser::Symbol::SYM_STRUCT);
+	poco_assert (pSym != nullptr && pSym->kind() == Poco::CppParser::Symbol::SYM_STRUCT);
 	Poco::CodeGeneration::Utility::handleBaseClassesInclude(_pStruct, _cppGen);
 	Poco::CodeGeneration::Utility::handleInclude(static_cast<const Poco::CppParser::Struct*>(pSym), _cppGen);
 	_cppGen.writeDefaultHeader(_pStruct, _pStruct->name(), _pStruct->getLibrary(), _pStruct->getPackage());
@@ -96,15 +96,13 @@ void EventSubscriberGenerator::structStart(const Poco::CppParser::Struct* pStruc
 	Poco::CppParser::Struct::Functions functions;
 	pStruct->methods(Poco::CppParser::Symbol::ACC_PUBLIC, functions);
 
-	Poco::CppParser::Struct::Functions::const_iterator it = functions.begin();
-	Poco::CppParser::Struct::Functions::const_iterator itEnd = functions.end();
-	for (; it != itEnd; ++it)
+	for (const auto* pFunc: functions)
 	{
 		Poco::CodeGeneration::CodeGenerator::Properties methodProperties(classProperties);
-		Poco::CodeGeneration::GeneratorEngine::parseProperties(*it, methodProperties);
-		if (GenUtility::isRemoteMethod(*it, methodProperties))
+		Poco::CodeGeneration::GeneratorEngine::parseProperties(pFunc, methodProperties);
+		if (GenUtility::isRemoteMethod(pFunc, methodProperties))
 		{
-			includeTypeSerializers(*it, false, false);
+			includeTypeSerializers(pFunc, false, false);
 		}
 	}
 
@@ -123,12 +121,12 @@ void EventSubscriberGenerator::structStart(const Poco::CppParser::Struct* pStruc
 	_cppGen.writeIncludes();
 	_cppGen.writeNameSpaceBegin(nameSpace());
 
-	for (std::vector<const Poco::CppParser::Function*>::const_iterator it = eventFunctions.begin(); it != eventFunctions.end(); ++it)
+	for (const auto* pFunc: eventFunctions)
 	{
 		Poco::CodeGeneration::CodeGenerator::Properties methodProperties;
-		Poco::CodeGeneration::GeneratorEngine::parseProperties(*it, methodProperties);
+		Poco::CodeGeneration::GeneratorEngine::parseProperties(pFunc, methodProperties);
 
-		generateEventFunction(*it, methodProperties);
+		generateEventFunction(pFunc, methodProperties);
 	}
 }
 
@@ -155,7 +153,7 @@ void EventSubscriberGenerator::generateEventFunction(const Poco::CppParser::Func
 {
 	_pCurrent = pFuncOld;
 
-	_currentFctOneWayProperty = (properties.find(Poco::CodeGeneration::Utility::ONEWAY) != properties.end());
+	_currentFctOneWayProperty = properties.contains(Poco::CodeGeneration::Utility::ONEWAY);
 	// we create for each method a class className##MethodName##MethodHandler
 	std::string className(_pStructIn->name());
 	std::string methodName(pFuncOld->name());
@@ -226,22 +224,20 @@ std::vector<std::string> EventSubscriberGenerator::newBaseClasses(const Poco::Cp
 
 void EventSubscriberGenerator::constructorCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	EventSubscriberGenerator* pGen = dynamic_cast<EventSubscriberGenerator*>(pAGen);
 	poco_check_ptr (pGen);
 
 	gen.writeMethodImplementation("using namespace std::string_literals;\n");
 
-	EventSubscriberGenerator::MethodHandlers::const_iterator it = pGen->_methodHandlers.begin();
-	EventSubscriberGenerator::MethodHandlers::const_iterator itEnd = pGen->_methodHandlers.end();
-	for (; it != itEnd; ++it)
+	for (const auto& [name, pHandler]: pGen->_methodHandlers)
 	{
 		// add: addMethodHandler("create", new TransportManagerCreateMethodHandler());
 		std::string codeLine("addMethodHandler(\"");
-		codeLine.append(it->first);
+		codeLine.append(name);
 		codeLine.append("\"s, new ");
-		codeLine.append(it->second->fullName());
+		codeLine.append(pHandler->fullName());
 		codeLine.append("(pProxy));");
 		gen.writeMethodImplementation(codeLine);
 	}
@@ -250,7 +246,7 @@ void EventSubscriberGenerator::constructorCodeGen(const Poco::CppParser::Functio
 
 void EventSubscriberGenerator::invokeCodeGen(const Poco::CppParser::Function* /*pFuncNew*/, const Poco::CppParser::Struct* pStruct, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	EventSubscriberGenerator* pGen = dynamic_cast<EventSubscriberGenerator*>(pAGen);
 	const Poco::CppParser::Function* pFunc = pGen->getCurrentFct();
@@ -284,14 +280,11 @@ void EventSubscriberGenerator::invokeCodeGen(const Poco::CppParser::Function* /*
 
 	// now create for each method variable a placeholder where we can deserialize data to
 	// be sure to check for ifacetypes!
-	Poco::CppParser::Function::Iterator it = pFunc->begin();
-	Poco::CppParser::Function::Iterator itEnd = pFunc->end();
-	for (; it != itEnd; ++it)
+	for (const auto* pParam: *pFunc)
 	{
-		const Poco::CppParser::Parameter* pParam = *it;
 		std::string fullDeclType(Utility::resolveType(pGen->_pStructIn, pParam->declType()));
 		poco_assert (!pParam->isPointer());
-		gen.writeMethodImplementation(indentation+fullDeclType + " " + (*it)->name()+";");
+		gen.writeMethodImplementation(indentation+fullDeclType + " " + pParam->name()+";");
 	}
 	// now deserialize the individual entries
 	writePrepareAttribute(pGen, attrs, indentation, gen);
@@ -299,12 +292,10 @@ void EventSubscriberGenerator::invokeCodeGen(const Poco::CppParser::Function* /*
 	GeneratorEngine::parseProperties(pFunc, funcProps);
 
 	// push soapHeader attributes
-	ProxyGenerator::OrderedParameters::const_iterator itElem = elems.begin();
-	ProxyGenerator::OrderedParameters::const_iterator itElemEnd = elems.end();
-	for (; itElem != itElemEnd; ++itElem)
+	for (const auto& [order, param]: elems)
 	{
 		std::string elemStr;
-		GeneratorEngine::getStringProperty(funcProps, "$" + itElem->second.varName, elemStr);
+		GeneratorEngine::getStringProperty(funcProps, "$" + param.varName, elemStr);
 		if (!elemStr.empty())
 		{
 			CodeGenerator::Properties elemProps;
@@ -312,11 +303,11 @@ void EventSubscriberGenerator::invokeCodeGen(const Poco::CppParser::Function* /*
 			std::string header;
 			GeneratorEngine::getStringProperty(elemProps, GenUtility::ATTR_HEADER, header);
 			Poco::toLowerInPlace(header);
-			if (elemProps.find(GenUtility::ATTR_HEADER) != elemProps.end() && (header.empty() || header == "true"))
+			if (elemProps.contains(GenUtility::ATTR_HEADER) && (header.empty() || header == "true"))
 			{
 				std::string code("remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_HEADER, ");
 				code.append("REMOTING__NAMES[");
-				code.append(Poco::NumberFormatter::format(itElem->second.namePos));
+				code.append(Poco::NumberFormatter::format(param.namePos));
 				code.append("]);");
 				gen.writeMethodImplementation(indentation+code);
 			}
@@ -359,8 +350,8 @@ void EventSubscriberGenerator::invokeCodeGen(const Poco::CppParser::Function* /*
 	else
 		invokeLine.append(pFunc->name()); //??? or exception: no the same code is used by functions too!
 	// write single params
-	it = pFunc->begin();
-	itEnd = pFunc->end();
+	Poco::CppParser::Function::Iterator it = pFunc->begin();
+	Poco::CppParser::Function::Iterator itEnd = pFunc->end();
 
 	if (it == itEnd) // voidEvent
 		invokeLine.append("(nullptr");
@@ -422,12 +413,10 @@ void EventSubscriberGenerator::invokeCodeGen(const Poco::CppParser::Function* /*
 		writePushAttributes(pGen, pFunc, attrs, outParams, indentation, gen);
 		// push soapHeader attributes
 
-		ProxyGenerator::OrderedParameters::const_iterator itElem = elems.begin();
-		ProxyGenerator::OrderedParameters::const_iterator itElemEnd = elems.end();
-		for (; itElem != itElemEnd; ++itElem)
+		for (const auto& [order, param]: elems)
 		{
 			std::string elemStr;
-			GeneratorEngine::getStringProperty(funcProps, "$" + itElem->second.varName, elemStr);
+			GeneratorEngine::getStringProperty(funcProps, "$" + param.varName, elemStr);
 			if (!elemStr.empty())
 			{
 				CodeGenerator::Properties elemProps;
@@ -438,7 +427,7 @@ void EventSubscriberGenerator::invokeCodeGen(const Poco::CppParser::Function* /*
 				{
 					std::string code("remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_HEADER, ");
 					code.append("REMOTING__NAMES[");
-					code.append(Poco::NumberFormatter::format(itElem->second.namePos));
+					code.append(Poco::NumberFormatter::format(param.namePos));
 					code.append("]);");
 					gen.writeMethodImplementation(indentation+code);
 				}
@@ -525,29 +514,26 @@ void EventSubscriberGenerator::writePushAttributes(EventSubscriberGenerator* pGe
 											const std::string& indentation,
 											CodeGenerator& gen)
 {
-	ProxyGenerator::OrderedParameters::const_iterator itOP = attrs.begin();
-	ProxyGenerator::OrderedParameters::const_iterator itOPEnd = attrs.end();
-	for (; itOP != itOPEnd; ++itOP)
+	for (const auto& [order, param]: attrs)
 	{
-		poco_check_ptr (itOP->second.pParam);
-		const Poco::CppParser::Parameter* pParam = itOP->second.pParam;
-		std::map<std::string, const Poco::CppParser::Parameter*>::const_iterator itD = outParams.find(pParam->name());
-		if (itD != outParams.end())
+		poco_check_ptr (param.pParam);
+		const Poco::CppParser::Parameter* pParam = param.pParam;
+		if (outParams.contains(pParam->name()))
 		{
 			//ser.pushAttribute(ns, name);
 			std::string code("remoting__ser.pushAttribute(");
-			if (itOP->second.nameSpacePos < 0)
+			if (param.nameSpacePos < 0)
 			{
 				code.append(EventSubscriberGenerator::generateClassName(pGen->_pStructIn) +"::DEFAULT_NS, ");
 			}
 			else
 			{
 				code.append("REMOTING__NAMES[");
-				code.append(Poco::NumberFormatter::format(itOP->second.nameSpacePos));
+				code.append(Poco::NumberFormatter::format(param.nameSpacePos));
 				code.append("], ");
 			}
 			code.append("REMOTING__NAMES[");
-			code.append(Poco::NumberFormatter::format(itOP->second.namePos));
+			code.append(Poco::NumberFormatter::format(param.namePos));
 			code.append("]);");
 			gen.writeMethodImplementation(indentation+code);
 		}
@@ -557,28 +543,26 @@ void EventSubscriberGenerator::writePushAttributes(EventSubscriberGenerator* pGe
 
 void EventSubscriberGenerator::writePrepareAttribute(EventSubscriberGenerator* pGen, const ProxyGenerator::OrderedParameters& attrs, const std::string& indentation, CodeGenerator& gen)
 {
-	ProxyGenerator::OrderedParameters::const_iterator itAttrs = attrs.begin();
-	ProxyGenerator::OrderedParameters::const_iterator itAttrsEnd = attrs.end();
-	for (; itAttrs != itAttrsEnd; ++itAttrs)
+	for (const auto& [order, param]: attrs)
 	{
 		//deser.pushAttribute(ns, name, bool)
 		std::string code("remoting__deser.pushAttribute(");
-		if (itAttrs->second.nameSpacePos < 0)
+		if (param.nameSpacePos < 0)
 		{
 			code.append(EventSubscriberGenerator::generateClassName(pGen->_pStructIn) +"::DEFAULT_NS, ");
 		}
 		else
 		{
 			code.append("REMOTING__NAMES[");
-			code.append(Poco::NumberFormatter::format(itAttrs->second.nameSpacePos));
+			code.append(Poco::NumberFormatter::format(param.nameSpacePos));
 			code.append("], ");
 		}
 
 		code.append("REMOTING__NAMES[");
-		code.append(Poco::NumberFormatter::format(itAttrs->second.namePos));
+		code.append(Poco::NumberFormatter::format(param.namePos));
 		code.append("], ");
 
-		if (itAttrs->second.mandatory)
+		if (param.mandatory)
 			code.append("true);");
 		else
 			code.append("false);");
@@ -594,21 +578,19 @@ void EventSubscriberGenerator::writeTypeDeserializers(const Poco::CppParser::Fun
 											CodeGenerator& gen)
 {
 	std::string deserPre("Poco::RemotingNG::TypeDeserializer<");
-	ProxyGenerator::OrderedParameters::const_iterator itOP = params.begin();
-	ProxyGenerator::OrderedParameters::const_iterator itOPEnd = params.end();
 
-	for (; itOP != itOPEnd; ++itOP)
+	for (const auto& [order, param]: params)
 	{
-		poco_check_ptr (itOP->second.pParam);
-		if (itOP->second.direction != "out")
+		poco_check_ptr (param.pParam);
+		if (param.direction != "out")
 		{
-			const Poco::CppParser::Parameter* pParam = itOP->second.pParam;
+			const Poco::CppParser::Parameter* pParam = param.pParam;
 			std::string retType(Utility::resolveType(pFunc->nameSpace(), pParam->declType()));
-			std::string cntStr(Poco::NumberFormatter::format(itOP->second.namePos));
+			std::string cntStr(Poco::NumberFormatter::format(param.namePos));
 			Poco::CppParser::Symbol* pSym = pFunc->nameSpace()->lookup(retType);
 			bool enumMode = false;
 			std::string enumBaseType;
-			if (pSym && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
+			if (pSym != nullptr && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
 			{
 				enumMode = true;
 				enumBaseType = static_cast<Poco::CppParser::Enum*>(pSym)->baseType();
@@ -622,25 +604,25 @@ void EventSubscriberGenerator::writeTypeDeserializers(const Poco::CppParser::Fun
 			codeLine.append(">::deserialize(REMOTING__NAMES[");
 			codeLine.append(cntStr);
 			codeLine.append("], ");
-			if (itOP->second.mandatory)
+			if (param.mandatory)
 				codeLine.append("true, ");
 			else
 				codeLine.append("false, ");
 			codeLine.append("remoting__deser, ");
 			if (enumMode)
 			{
-				gen.writeMethodImplementation(Poco::format("%s%s remoting__%sTmp;", indentation, enumBaseType, itOP->second.varName));
-				codeLine.append("remoting__" + itOP->second.varName + "Tmp");
+				gen.writeMethodImplementation(Poco::format("%s%s remoting__%sTmp;", indentation, enumBaseType, param.varName));
+				codeLine.append("remoting__" + param.varName + "Tmp");
 			}
 			else
 			{
-				codeLine.append(itOP->second.varName);
+				codeLine.append(param.varName);
 			}
 			codeLine.append(");");
 			gen.writeMethodImplementation(indentation+codeLine);
 			if (enumMode)
 			{
-				gen.writeMethodImplementation(indentation + itOP->second.varName + " = static_cast<" + retType + ">(remoting__" + itOP->second.varName + "Tmp);");
+				gen.writeMethodImplementation(indentation + param.varName + " = static_cast<" + retType + ">(remoting__" + param.varName + "Tmp);");
 			}
 		}
 	}
@@ -655,55 +637,48 @@ void EventSubscriberGenerator::writeTypeSerializer(const Poco::CppParser::Functi
 											int funcNsIdx,
 											CodeGenerator& gen)
 {
-	ProxyGenerator::OrderedParameters::const_iterator itOP = params.begin();
-	ProxyGenerator::OrderedParameters::const_iterator itOPEnd = params.end();
 	int lastNS = funcNsIdx;
-	for (; itOP != itOPEnd; ++itOP)
+	for (const auto& [order, param]: params)
 	{
-		poco_check_ptr (itOP->second.pParam);
-		const Poco::CppParser::Parameter* pParam = itOP->second.pParam;
-		std::map<std::string, const Poco::CppParser::Parameter*>::const_iterator itD = outParams.find(pParam->name());
-		if (itD != outParams.end())
+		poco_check_ptr (param.pParam);
+		const Poco::CppParser::Parameter* pParam = param.pParam;
+		if (outParams.contains(pParam->name()))
 		{
-			if (!isAttr && lastNS != itOP->second.nameSpacePos)
+			if (!isAttr && lastNS != param.nameSpacePos)
 			{
 				if (lastNS != funcNsIdx)
 				{
 					gen.writeMethodImplementation("remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);");
 				}
 				std::string code("remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, REMOTING__NAMES[");
-				code.append(Poco::NumberFormatter::format(itOP->second.nameSpacePos));
+				code.append(Poco::NumberFormatter::format(param.nameSpacePos));
 				code.append("]);");
 				gen.writeMethodImplementation(indentation+code);
-				lastNS = itOP->second.nameSpacePos;
+				lastNS = param.nameSpacePos;
 			}
 			std::string serLine("Poco::RemotingNG::TypeSerializer<");
-			std::string type(Utility::resolveType(pFunc->nameSpace(), itOP->second.pParam->declType()));
+			std::string type(Utility::resolveType(pFunc->nameSpace(), param.pParam->declType()));
 			Poco::CppParser::Symbol* pSym = pFunc->nameSpace()->lookup(type);
 			bool enumMode = false;
-			if (pSym && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
+			if (pSym != nullptr && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
 			{
 				enumMode = true;
-				type = "int";
+				type = static_cast<Poco::CppParser::Enum*>(pSym)->baseType();
+				if (type.empty()) type = "int";
 			}
 
 			serLine.append(type);
 
-			if (itOP->second.pParam->isPointer())
+			if (param.pParam->isPointer())
 				serLine.append("*");
 			serLine.append(">::serialize(REMOTING__NAMES[");
 
-			serLine.append(Poco::NumberFormatter::format(itOP->second.namePos));
+			serLine.append(Poco::NumberFormatter::format(param.namePos));
 			serLine.append("], ");
 			if (enumMode)
-			{
-				serLine.append("(int)");
-				serLine.append(itOP->second.varName);
-			}
+				serLine.append(Poco::format("static_cast<%s>(%s)", type, param.varName));
 			else
-			{
-				serLine.append(itOP->second.varName);
-			}
+				serLine.append(param.varName);
 			serLine.append(", remoting__ser);");
 			gen.writeMethodImplementation(indentation+serLine);
 		}
@@ -739,7 +714,7 @@ void EventSubscriberGenerator::checkForEventMembers(const Poco::CppParser::Struc
 	for (; itB != itBEnd; ++itB)
 	{
 		const Poco::CppParser::Struct* pParent = itB->pClass;
-		if (pParent && Utility::hasAnyRemoteProperty(pParent))
+		if (pParent != nullptr && Utility::hasAnyRemoteProperty(pParent))
 		{
 			Poco::CodeGeneration::CodeGenerator::Properties parentProperties;
 			Poco::CodeGeneration::GeneratorEngine::parseProperties(pParent, parentProperties);
@@ -754,11 +729,9 @@ void EventSubscriberGenerator::checkForEventMembersImpl(const Poco::CppParser::S
 	bool events = false;
 	Poco::CppParser::NameSpace::SymbolTable tbl;
 	pStruct->variables(tbl);
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator it = tbl.begin();
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator itEnd = tbl.end();
-	for (; it != itEnd; ++it)
+	for (const auto& [name, pSymbol]: tbl)
 	{
-		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(it->second);
+		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(pSymbol);
 		Poco::CodeGeneration::CodeGenerator::Properties eventProperties(properties);
 		Poco::CodeGeneration::GeneratorEngine::parseProperties(pVar, eventProperties);
 		if (GenUtility::isRemoteEvent(pVar, eventProperties))

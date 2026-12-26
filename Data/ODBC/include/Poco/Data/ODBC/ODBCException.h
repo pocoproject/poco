@@ -38,7 +38,7 @@ template <class H, SQLSMALLINT handleType>
 class HandleException: public ODBCException
 {
 public:
-	HandleException(const H& handle): _error(handle)
+	explicit HandleException(const H& handle): _error(handle)
 		/// Creates HandleException
 	{
 		message(_error.toString());
@@ -66,17 +66,11 @@ public:
 	{
 	}
 
-	HandleException(const HandleException& exc):
-		ODBCException(exc),
-		_error(exc._error)
+	HandleException(const HandleException& exc) = default;
 		/// Creates HandleException
-	{
-	}
 
-	~HandleException() noexcept override
+	~HandleException() noexcept override = default;
 		/// Destroys HandleException
-	{
-	}
 
 	HandleException& operator = (const HandleException& exc)
 		/// Assignment operator

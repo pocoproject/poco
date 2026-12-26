@@ -46,7 +46,8 @@ class MongoDB_API TopologyDescription
 	/// discovery:
 	/// - Unknown: Initial state, no servers contacted
 	/// - Single: Single standalone server
-	/// - ReplicaSetNoPrimary: Replica set without a primary
+	/// - ReplicaSetNoPrimary: Replica set without a primary, also after the last server
+	///   of a topology with a set name was removed
 	/// - ReplicaSetWithPrimary: Replica set with a primary
 	/// - Sharded: Sharded cluster (mongos routers)
 	///
@@ -55,7 +56,7 @@ class MongoDB_API TopologyDescription
 	/// synchronization to protect the topology state.
 {
 public:
-	enum TopologyType
+	enum class TopologyType
 		/// MongoDB topology type enumeration
 	{
 		Unknown,                  /// Topology not yet determined
@@ -64,6 +65,8 @@ public:
 		ReplicaSetWithPrimary,    /// Replica set with primary
 		Sharded                   /// Sharded cluster
 	};
+
+	using enum TopologyType;
 
 	TopologyDescription();
 		/// Creates an empty topology description.
@@ -86,11 +89,11 @@ public:
 	TopologyDescription& operator=(TopologyDescription&& other) noexcept;
 		/// Move assignment operator.
 
-	bool operator==(const TopologyDescription& other) const;
+	[[nodiscard]] bool operator==(const TopologyDescription& other) const;
 		/// Equality comparison operator.
 		/// Compares topology type, set name, and all servers.
 
-	bool operator!=(const TopologyDescription& other) const;
+	[[nodiscard]] bool operator!=(const TopologyDescription& other) const;
 		/// Inequality comparison operator.
 
 	[[nodiscard]] TopologyType type() const;
@@ -123,12 +126,19 @@ public:
 		/// Returns the server description for the given address.
 		/// Returns an Unknown server description if not found.
 
-	const ServerDescription& updateServer(const Net::SocketAddress& address, const Document& helloResponse, Poco::Int64 rttMicros);
+	ServerDescription updateServer(const Net::SocketAddress& address, const Document& helloResponse, Poco::Int64 rttMicros);
 		/// Updates a server's description from a 'hello' command response.
 		/// If the server doesn't exist in the topology, it is added.
 		/// This may also trigger topology type transitions.
 		///
-		/// Returns a const reference to the updated server description.
+		/// If the topology has a set name, given or taken from the reply of a member, a server
+		/// that reports another set name or none is removed, and its hosts are not added.
+		/// A server of the type RsGhost is kept. A removed server is added again, as Unknown,
+		/// when the reply of a member lists it.
+		///
+		/// Returns the description made from the reply, also if the server was removed.
+		/// A reply that cannot be read throws (Poco::BadCastException for an element of a
+		/// wrong type) and leaves the topology unchanged.
 
 	void markServerUnknown(const Net::SocketAddress& address, const std::string& error = "");
 		/// Marks a server as Unknown (typically after an error).
@@ -140,7 +150,8 @@ public:
 
 	void removeServer(const Net::SocketAddress& address);
 		/// Removes a server from the topology.
-		/// This may trigger topology type transitions.
+		/// This may trigger topology type transitions. Without servers, the type is
+		/// ReplicaSetNoPrimary if the topology has a set name, and Unknown otherwise.
 
 	void clear();
 		/// Removes all servers and resets to Unknown topology type.

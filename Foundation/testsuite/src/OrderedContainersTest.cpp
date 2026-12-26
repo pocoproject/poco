@@ -125,9 +125,7 @@ OrderedContainersTest::OrderedContainersTest(const std::string& rName): CppUnit:
 }
 
 
-OrderedContainersTest::~OrderedContainersTest()
-{
-}
+OrderedContainersTest::~OrderedContainersTest() = default;
 
 
 void OrderedContainersTest::testMapInsert()
@@ -748,7 +746,7 @@ void OrderedContainersTest::testAt()
 	assertEquals(map.at(-2), 20);
 	try
 	{
-		(void) map.at(1);
+		map.at(1);
 		fail("must throw out of range");
 	}
 	catch (std::out_of_range&) {}
@@ -884,9 +882,9 @@ void OrderedContainersTest::testHeterogeneousLookups()
 		}
 	};
 
-	std::unique_ptr<int> ptr1(new int(1));
-	std::unique_ptr<int> ptr2(new int(2));
-	std::unique_ptr<int> ptr3(new int(3));
+	std::unique_ptr<int> ptr1 = std::make_unique<int>(1);
+	std::unique_ptr<int> ptr2 = std::make_unique<int>(2);
+	std::unique_ptr<int> ptr3 = std::make_unique<int>(3);
 	int other = -1;
 
 	const std::uintptr_t addr1 = reinterpret_cast<std::uintptr_t>(ptr1.get());
@@ -904,7 +902,7 @@ void OrderedContainersTest::testHeterogeneousLookups()
 	assertEquals(map.at(addr2), 5);
 	try
 	{
-		(void) map.at(addr_unknown);
+		map.at(addr_unknown);
 		fail("must throw");
 	}
 	catch (std::out_of_range&) {}
@@ -949,13 +947,13 @@ void OrderedContainersTest::testEmptyMap()
 
 	try
 	{
-		(void) map.at("");
+		map.at("");
 		fail ("must throw");
 	}
 	catch (std::out_of_range&) {}
 	try
 	{
-		(void) map.at("test");
+		map.at("test");
 		fail ("must throw");
 	}
 	catch (std::out_of_range&) {}
@@ -995,7 +993,7 @@ void OrderedContainersTest::testPrecalculatedHash()
 	assertTrue(map.hash_function()(2) != map.hash_function()(3));
 	try
 	{
-		(void) map.at(3, map.hash_function()(2));
+		map.at(3, map.hash_function()(2));
 	} catch(std::out_of_range&) {}
 
 	/**

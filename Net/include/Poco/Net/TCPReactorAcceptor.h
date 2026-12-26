@@ -8,6 +8,7 @@
 #include "Poco/Net/TCPServerParams.h"
 #include "Poco/ThreadPool.h"
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace Poco::Net {
@@ -19,15 +20,23 @@ public:
 	TCPReactorAcceptor(
 		Poco::Net::ServerSocket& socket, Poco::Net::SocketReactor& reactor, TCPServerParams::Ptr pParams);
 
+	TCPReactorAcceptor(const TCPReactorAcceptor&) = delete;
+	TCPReactorAcceptor& operator = (const TCPReactorAcceptor&) = delete;
+
 	~TCPReactorAcceptor() override;
 	
 	[[nodiscard]] SocketReactor& reactor();
 	void stop();
+		/// Stops the worker reactors and the calls of the timeout callback. The
+		/// connections on the reactor of the server socket stay open; their time
+		/// limits are then checked only when one of them has an event or a
+		/// connection is accepted.
 
 	void onAccept(const AutoPtr<ReadableNotification>& pNf) override;
 
 	void onTimeout(const AutoPtr<TimeoutNotification>& pNf);
-		/// Calls the timeout callback. The reactor dispatches the
+		/// Calls the timeout callback. Without worker reactors, also closes the
+		/// connections that have passed their time limit. The reactor dispatches the
 		/// TimeoutNotification when a poll has found nothing to do.
 
 	void setRecvMessageCallback(const RecvMessageCallback& cb)
@@ -45,7 +54,9 @@ public:
 	void setAcceptCallback(const AcceptCallback& cb)
 		/// Sets the callback that is asked whether a connection that has
 		/// just been accepted is taken. A connection that it declines is
-		/// closed at once and never served.
+		/// closed at once and never served. The callback can set limits and
+		/// callbacks of the connection, which replace those of the acceptor;
+		/// it must not call send() or sendFile() on a non-blocking connection.
 	{
 		_acceptCallback = cb;
 	}
@@ -57,12 +68,18 @@ public:
 		/// Must be called before the reactor runs.
 
 private:
-	TCPReactorServerConnection* createServiceHandler(Poco::Net::StreamSocket& socket) override;
+	using ConnectionWatchPtr = std::shared_ptr<TCPReactorServerConnection::ConnectionWatch>;
+	class WorkerReactor;
+
+	[[nodiscard]] TCPReactorServerConnection* createServiceHandler(Poco::Net::StreamSocket& socket) override;
+
+	[[nodiscard]] std::pair<SocketReactor&, ConnectionWatchPtr> nextReactor();
+		/// Chooses the reactor of the next connection, round-robin among the
+		/// worker reactors if there are any, and returns it with its connection watch.
 
 private:
-	TCPReactorAcceptor(const TCPReactorAcceptor&) = delete;
-	TCPReactorAcceptor&                         operator=(const TCPReactorAcceptor&) = delete;
-	std::vector<std::shared_ptr<SocketReactor>> _workerReactors;
+	std::vector<std::shared_ptr<WorkerReactor>> _workerReactors;
+	ConnectionWatchPtr                          _pSelfWatch;
 	SocketReactor&                              _selfReactor;
 	bool                                        _useSelfReactor;
 	std::shared_ptr<ThreadPool>                 _threadPool;

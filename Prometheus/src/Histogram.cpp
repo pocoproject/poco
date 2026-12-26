@@ -52,7 +52,7 @@ void HistogramSample::observe(double value)
 
 void HistogramSample::observe(Poco::Clock::ClockVal v)
 {
-	observe(double(v)/Poco::Clock::resolution());
+	observe(static_cast<double>(v)/Poco::Clock::resolution());
 }
 
 
@@ -111,7 +111,7 @@ void Histogram::observe(double value)
 
 void Histogram::observe(Poco::Clock::ClockVal v)
 {
-	labels(EMPTY_LABEL).observe(double(v)/Poco::Clock::resolution());
+	labels(EMPTY_LABEL).observe(static_cast<double>(v)/Poco::Clock::resolution());
 }
 
 
@@ -139,7 +139,7 @@ void Histogram::exportTo(Exporter& exporter) const
 	std::vector<std::string> bucketLabels = labelNames();
 	bucketLabels.push_back("le"s);
 	const std::size_t n = _bucketBounds.size();
-	forEach<HistogramSample>(
+	forEach(
 		[&](const std::vector<std::string>& labelValues, const HistogramSample& sample)
 		{
 			std::vector<std::string> bucketLabelValues = labelValues;

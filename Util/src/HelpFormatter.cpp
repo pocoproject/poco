@@ -21,10 +21,7 @@ namespace Poco::Util {
 
 
 HelpFormatter::HelpFormatter(const OptionSet& options):
-	_options(options),
-	_width(LINE_WIDTH),
-	_indent(0),
-	_unixStyle(true)
+	_options(options)
 {
 #if !defined(POCO_OS_FAMILY_UNIX)
 	_unixStyle = false;
@@ -33,9 +30,7 @@ HelpFormatter::HelpFormatter(const OptionSet& options):
 }
 
 
-HelpFormatter::~HelpFormatter()
-{
-}
+HelpFormatter::~HelpFormatter() = default;
 
 
 void HelpFormatter::setCommand(const std::string& command)
@@ -68,7 +63,7 @@ void HelpFormatter::format(std::ostream& ostr) const
 	if (!_usage.empty())
 	{
 		ostr << ' ';
-		formatText(ostr, _usage, (int) _command.length() + 1);
+		formatText(ostr, _usage, static_cast<int>(_command.length()) + 1);
 	}
 	ostr << '\n';
 	if (!_header.empty())
@@ -165,20 +160,20 @@ void HelpFormatter::formatOptions(std::ostream& ostr) const
 
 void HelpFormatter::formatOption(std::ostream& ostr, const Option& option, int width) const
 {
-	int shortLen = (int) option.shortName().length();
-	int fullLen  = (int) option.fullName().length();
+	int shortLen = static_cast<int>(option.shortName().length());
+	int fullLen  = static_cast<int>(option.fullName().length());
 
 	int n = 0;
 	if (_unixStyle && shortLen > 0)
 	{
 		ostr << shortPrefix() << option.shortName();
-		n += (int) shortPrefix().length() + (int) option.shortName().length();
+		n += static_cast<int>(shortPrefix().length()) + static_cast<int>(option.shortName().length());
 		if (option.takesArgument())
 		{
 			ostr << ' ';
 			if (!option.argumentRequired()) { ostr << '['; ++n; }
 			ostr << option.argumentName();
-			n += (int) option.argumentName().length();
+			n += static_cast<int>(option.argumentName().length());
 			if (!option.argumentRequired()) { ostr << ']'; ++n; }
 		}
 		if (fullLen > 0) { ostr << ", "; n += 2; }
@@ -186,14 +181,14 @@ void HelpFormatter::formatOption(std::ostream& ostr, const Option& option, int w
 	if (fullLen > 0)
 	{
 		ostr << longPrefix() << option.fullName();
-		n += (int) longPrefix().length() + (int) option.fullName().length();
+		n += static_cast<int>(longPrefix().length()) + static_cast<int>(option.fullName().length());
 		if (option.takesArgument())
 		{
 			if (!option.argumentRequired()) { ostr << '['; ++n; }
 			ostr << '=';
 			++n;
 			ostr << option.argumentName();
-			n += (int) option.argumentName().length();
+			n += static_cast<int>(option.argumentName().length());
 			if (!option.argumentRequired()) { ostr << ']'; ++n; }
 		}
 	}
@@ -258,7 +253,7 @@ void HelpFormatter::formatWord(std::ostream& ostr, int& pos, const std::string& 
 		while (pos < indent) { ostr << ' '; ++pos; }
 	}
 	ostr << word;
-	pos += (int) word.length();
+	pos += static_cast<int>(word.length());
 }
 
 

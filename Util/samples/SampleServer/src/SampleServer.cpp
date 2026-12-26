@@ -52,13 +52,9 @@ public:
 class SampleServer: public ServerApplication
 {
 public:
-	SampleServer(): _helpRequested(false)
-	{
-	}
+	SampleServer() = default;
 
-	~SampleServer() override
-	{
-	}
+	~SampleServer() override = default;
 
 protected:
 	void initialize(Application& self) override
@@ -106,7 +102,7 @@ protected:
 		if (!_helpRequested)
 		{
 			TaskManager tm;
-			tm.start(new SampleTask);
+			static_cast<void>(tm.start(new SampleTask));
 			waitForTerminationRequest();
 			tm.cancelAll();
 			tm.joinAll();
@@ -115,7 +111,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 };
 
 

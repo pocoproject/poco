@@ -21,7 +21,7 @@
 class ClassLoaderTest: public CppUnit::TestCase
 {
 public:
-	ClassLoaderTest(const std::string& name);
+	explicit ClassLoaderTest(const std::string& name);
 	~ClassLoaderTest() override;
 
 	void testClassLoader1();

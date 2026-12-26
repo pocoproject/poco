@@ -41,29 +41,42 @@ class AI_API Cancellation
 	/// An abort must not throw: cancel() passes over what one throws, so that
 	/// the others still run, and a Request whose abort throws in its
 	/// constructor unregisters it before the exception leaves.
+	///
+	/// An abort runs while the token holds its lock. It must not create or
+	/// destroy a Request of the token, call cancel() on it, or wait for a
+	/// thread that does: it would deadlock. It may ask cancelled().
 {
 public:
 	class AI_API Request
 		/// Registers an abort with a token for the lifetime of the object.
 	{
 	public:
+		Request() = delete;
+
 		POCO_NODISCARD_CTOR Request(Cancellation& cancellation, std::function<void()> abort);
 			/// Registers abort. If the token is cancelled already, calls it at once.
+
+		Request(const Request&) = delete;
+		Request(Request&&) = delete;
+		Request& operator = (const Request&) = delete;
+		Request& operator = (Request&&) = delete;
 
 		~Request();
 			/// Unregisters the abort. Once the destructor has returned, the abort
 			/// neither runs nor will be called.
 
 	private:
-		Request(const Request&) = delete;
-		Request& operator = (const Request&) = delete;
-
 		Cancellation& _cancellation;
-		Poco::UInt64 _id;
+		Poco::UInt64 _id = 0;
 	};
 
 	Cancellation();
 		/// Creates a token that is not cancelled.
+
+	Cancellation(const Cancellation&) = delete;
+	Cancellation(Cancellation&&) = delete;
+	Cancellation& operator = (const Cancellation&) = delete;
+	Cancellation& operator = (Cancellation&&) = delete;
 
 	~Cancellation();
 		/// Destroys the token.
@@ -76,9 +89,6 @@ public:
 		/// Returns true once cancel() has been called.
 
 private:
-	Cancellation(const Cancellation&) = delete;
-	Cancellation& operator = (const Cancellation&) = delete;
-
 	mutable Poco::FastMutex _mutex;
 	std::atomic<bool> _cancelled{false};
 	std::map<Poco::UInt64, std::function<void()>> _aborts;

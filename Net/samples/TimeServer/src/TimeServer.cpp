@@ -63,7 +63,7 @@ public:
 			Timestamp now;
 			std::string dt(DateTimeFormatter::format(now, _format));
 			dt.append("\r\n");
-			socket().sendBytes(dt.data(), (int) dt.length());
+			socket().sendBytes(dt.data(), static_cast<int>(dt.length()));
 		}
 		catch (Poco::Exception& exc)
 		{
@@ -80,7 +80,7 @@ class TimeServerConnectionFactory: public TCPServerConnectionFactory
 	/// A factory for TimeServerConnection.
 {
 public:
-	TimeServerConnectionFactory(const std::string& format):
+	explicit TimeServerConnectionFactory(const std::string& format):
 		_format(format)
 	{
 	}
@@ -115,13 +115,9 @@ class TimeServer: public Poco::Util::ServerApplication
 	/// To test the TimeServer you can use any telnet client (telnet localhost 9911).
 {
 public:
-	TimeServer(): _helpRequested(false)
-	{
-	}
+	TimeServer() = default;
 
-	~TimeServer() override
-	{
-	}
+	~TimeServer() override = default;
 
 protected:
 	void initialize(Application& self) override
@@ -171,7 +167,7 @@ protected:
 		else
 		{
 			// get parameters from configuration file
-			unsigned short port = (unsigned short) config().getInt("TimeServer.port", 9911);
+			unsigned short port = static_cast<unsigned short>(config().getInt("TimeServer.port", 9911));
 			std::string format(config().getString("TimeServer.format", DateTimeFormat::ISO8601_FORMAT));
 
 			// set-up a server socket
@@ -189,7 +185,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 };
 
 

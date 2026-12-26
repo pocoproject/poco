@@ -22,7 +22,6 @@
 #include "Poco/Path.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Format.h"
-#include "Poco/Error.h"
 #include <openssl/bio.h>
 #include <openssl/bn.h>
 #include <openssl/dh.h>
@@ -41,23 +40,15 @@ namespace Poco::Net {
 
 
 Context::Params::Params(KeyDHGroup dhBits):
-	verificationMode(VERIFY_RELAXED),
-	verificationDepth(9),
-	loadDefaultCAs(false),
-	ocspStaplingVerification(false),
 	cipherList(DEFAULT_CIPHER_LIST),
-	dhGroup(dhBits),
-	securityLevel(SECURITY_LEVEL_DEFAULT)
+	dhGroup(dhBits)
 {
 }
 
 
 Context::Context(Usage usage, const Params& params):
 	_usage(usage),
-	_mode(params.verificationMode),
-	_pSSLContext(nullptr),
-	_extendedCertificateVerification(true),
-	_ocspStaplingResponseVerification(false)
+	_mode(params.verificationMode)
 {
 	init(params);
 }
@@ -73,10 +64,7 @@ Context::Context(
 	bool loadDefaultCAs,
 	const std::string& cipherList):
 	_usage(usage),
-	_mode(verificationMode),
-	_pSSLContext(nullptr),
-	_extendedCertificateVerification(true),
-	_ocspStaplingResponseVerification(false)
+	_mode(verificationMode)
 {
 	Params params;
 	params.privateKeyFile = privateKeyFile;
@@ -98,10 +86,7 @@ Context::Context(
 	bool loadDefaultCAs,
 	const std::string& cipherList):
 	_usage(usage),
-	_mode(verificationMode),
-	_pSSLContext(nullptr),
-	_extendedCertificateVerification(true),
-	_ocspStaplingResponseVerification(false)
+	_mode(verificationMode)
 {
 	Params params;
 	params.caLocation = caLocation;
@@ -186,9 +171,9 @@ void Context::init(const Params& params)
 		}
 
 		if (isForServerUse())
-			SSL_CTX_set_verify(_pSSLContext, params.verificationMode, &SSLManager::verifyServerCallback);
+			SSL_CTX_set_verify(_pSSLContext, static_cast<int>(params.verificationMode), &SSLManager::verifyServerCallback);
 		else
-			SSL_CTX_set_verify(_pSSLContext, params.verificationMode, &SSLManager::verifyClientCallback);
+			SSL_CTX_set_verify(_pSSLContext, static_cast<int>(params.verificationMode), &SSLManager::verifyClientCallback);
 
 		if (!params.cipherSuites.empty())
 		{
@@ -327,7 +312,7 @@ void Context::addChainCertificate(const Poco::Crypto::X509Certificate& certifica
 
 void Context::addCertificateAuthority(const Crypto::X509Certificate &certificate)
 {
-	if (X509_STORE* store = SSL_CTX_get_cert_store(_pSSLContext))
+	if (X509_STORE* store = SSL_CTX_get_cert_store(_pSSLContext); store != nullptr)
 	{
 		int errCode = X509_STORE_add_cert(store, const_cast<X509*>(certificate.certificate()));
 		if (errCode != 1)
@@ -585,7 +570,7 @@ void Context::createSSLContext()
 	default:
 		throw Poco::InvalidArgumentException("Invalid or unsupported usage");
 	}
-	if (!_pSSLContext)
+	if (_pSSLContext == nullptr)
 	{
 		unsigned long err = ERR_get_error();
 		throw SSLException("Cannot create SSL_CTX object", ERR_error_string(err, nullptr));
@@ -720,7 +705,7 @@ void Context::initDH(KeyDHGroup keyDHGroup, const std::string& dhParamsFile)
 		pOSSLDecodeCtx = OSSL_DECODER_CTX_new_for_pkey(&pKey, nullptr, nullptr, "DH",
 				OSSL_KEYMGMT_SELECT_DOMAIN_PARAMETERS, nullptr, nullptr);
 
-		if (!pOSSLDecodeCtx)
+		if (pOSSLDecodeCtx == nullptr)
 		{
 			std::string err = Poco::format(
 					"Context::initDH(%s):OSSL_DECODER_CTX_new_for_pkey():OSSL_DECODER_CTX*\n", dhParamsFile);
@@ -735,27 +720,24 @@ void Context::initDH(KeyDHGroup keyDHGroup, const std::string& dhParamsFile)
 					dhParamsFile));
 		}
 
-		FILE* pFile = fopen(dhParamsFile.c_str(), "r");
-		if (!pFile)
+		// binary mode, as the parameters can be in DER format
+		std::unique_ptr<BIO, decltype(&BIO_free)> pBIO(BIO_new_file(dhParamsFile.c_str(), "rb"), &BIO_free);
+		if (pBIO == nullptr)
 		{
 			OSSL_DECODER_CTX_free(pOSSLDecodeCtx);
-			throw Poco::NullPointerException(
-				Poco::format("Context::initDH(%s):fopen()\n%s",
-					dhParamsFile, Poco::Error::getMessage(Poco::Error::last())));
+			std::string err = Poco::format("Context::initDH(%s):BIO_new_file()\n", dhParamsFile);
+			throw Poco::NullPointerException(Poco::Crypto::getError(err));
 		}
 
-		if (!OSSL_DECODER_from_fp(pOSSLDecodeCtx, pFile))
+		if (!OSSL_DECODER_from_bio(pOSSLDecodeCtx, pBIO.get()))
 		{
-			fclose(pFile);
 			OSSL_DECODER_CTX_free(pOSSLDecodeCtx);
-			std::string err = Poco::format(
-					"Context::initDH(%s):OSSL_DECODER_from_fp()\n%s", dhParamsFile);
+			std::string err = Poco::format("Context::initDH(%s):OSSL_DECODER_from_bio()\n", dhParamsFile);
 			throw Poco::Crypto::OpenSSLException(Poco::Crypto::getError(err));
 		}
-		fclose(pFile);
 		OSSL_DECODER_CTX_free(pOSSLDecodeCtx);
 
-		if (!pKey)
+		if (pKey == nullptr)
 		{
 			std::string err = Poco::format(
 					"Context::initDH(%s):OSSL_DECODER_CTX_new_for_pkey():EVP_PKEY*\n", dhParamsFile);
@@ -765,7 +747,7 @@ void Context::initDH(KeyDHGroup keyDHGroup, const std::string& dhParamsFile)
 	else
 	{
 		pKeyCtx = EVP_PKEY_CTX_new_from_name(nullptr, "DH", nullptr);
-		if (!pKeyCtx)
+		if (pKeyCtx == nullptr)
 		{
 			std::string err = "Context::initDH():EVP_PKEY_CTX_new_from_name()\n";
 			throw Poco::NullPointerException(Poco::Crypto::getError(err));
@@ -828,7 +810,7 @@ void Context::initDH(KeyDHGroup keyDHGroup, const std::string& dhParamsFile)
 		EVP_PKEY_CTX_free(pKeyCtx);
 	}
 
-	if (!pKey)
+	if (pKey == nullptr)
 	{
 		throw SSLContextException(Poco::format("Context::initDH(%s):EVP_PKEY*", dhParamsFile));
 	}
@@ -853,14 +835,14 @@ void Context::initDH(KeyDHGroup keyDHGroup, const std::string& dhParamsFile)
 	if (!dhParamsFile.empty())
 	{
 		BIO* bio = BIO_new_file(dhParamsFile.c_str(), "r");
-		if (!bio)
+		if (bio == nullptr)
 		{
 			std::string msg = Utility::getLastError();
 			throw SSLContextException(std::string("Error opening Diffie-Hellman parameters file ") + dhParamsFile, msg);
 		}
 		dh = PEM_read_bio_DHparams(bio, 0, 0, 0);
 		BIO_free(bio);
-		if (!dh)
+		if (dh == nullptr)
 		{
 			std::string msg = Utility::getLastError();
 			throw SSLContextException(std::string("Error reading Diffie-Hellman parameters from file ") + dhParamsFile, msg);
@@ -869,7 +851,7 @@ void Context::initDH(KeyDHGroup keyDHGroup, const std::string& dhParamsFile)
 	else
 	{
 		dh = DH_new();
-		if (!dh)
+		if (dh == nullptr)
 		{
 			std::string msg = Utility::getLastError();
 			throw SSLContextException("Error creating Diffie-Hellman parameters", msg);
@@ -924,7 +906,7 @@ void Context::initDH(KeyDHGroup keyDHGroup, const std::string& dhParamsFile)
 			throw Poco::NotImplementedException(Poco::format(
 				"DH Group: %d", static_cast<int>(keyDHGroup)));
 		}
-		if ((!dh->p) || (!dh->g))
+		if (dh->p == nullptr || dh->g == nullptr)
 		{
 			DH_free(dh);
 			throw SSLContextException("Error creating Diffie-Hellman parameters");

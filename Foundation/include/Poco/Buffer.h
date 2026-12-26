@@ -20,20 +20,36 @@
 
 #include "Poco/Foundation.h"
 #include "Poco/Exception.h"
+#include <concepts>
 #include <cstring>
 #include <cstddef>
+#include <type_traits>
 
 
 namespace Poco {
 
 
-template <class T>
+namespace Impl {
+
+
+template <typename T>
+concept IsBufferElement = std::copyable<T> && std::is_trivially_copyable_v<T>;
+	/// The type of the elements of Buffer and BasicFIFOBuffer, which copy them as bytes.
+
+
+} // namespace Impl
+
+
+template <Impl::IsBufferElement T>
 class Buffer
 	/// A buffer class that allocates a buffer of a given type and size
 	/// in the constructor and deallocates the buffer in the destructor.
 	///
 	/// This class is useful everywhere where a temporary buffer
 	/// is needed.
+	///
+	/// T must be copyable and trivially copyable, because the elements
+	/// are copied as bytes. For other types, use std::vector.
 	///
 	/// Note: A Buffer has both a size and a capacity, similar to
 	/// std::vector and std::string. However, upon creation of the
@@ -51,7 +67,7 @@ class Buffer
 	/// the Buffer, then call resize(0), and then call append().
 {
 public:
-	Buffer(std::size_t length):
+	explicit Buffer(std::size_t length):
 		_capacity(length),
 		_used(length),
 		_ptr(nullptr),
@@ -176,7 +192,7 @@ public:
 		if (newCapacity > _capacity)
 		{
 			T* ptr = new T[newCapacity];
-			if (preserveContent && _ptr)
+			if (preserveContent && _ptr != nullptr)
 			{
 				std::memcpy(ptr, _ptr, _used * sizeof(T));
 			}
@@ -208,7 +224,7 @@ public:
 			if (newCapacity > 0)
 			{
 				ptr = new T[newCapacity];
-				if (preserveContent && _ptr)
+				if (preserveContent && _ptr != nullptr)
 				{
 					std::size_t newSz = _used < newCapacity ? _used : newCapacity;
 					std::memcpy(ptr, _ptr, newSz * sizeof(T));
@@ -283,7 +299,7 @@ public:
 		{
 			if (_used == other._used)
 			{
-				if (_ptr && other._ptr && std::memcmp(_ptr, other._ptr, _used * sizeof(T)) == 0)
+				if (_ptr != nullptr && other._ptr != nullptr && std::memcmp(_ptr, other._ptr, _used * sizeof(T)) == 0)
 				{
 					return true;
 				}

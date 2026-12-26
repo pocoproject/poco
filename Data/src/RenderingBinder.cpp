@@ -18,8 +18,7 @@
 #include <algorithm>
 
 
-namespace Poco {
-namespace Data {
+namespace Poco::Data {
 
 
 namespace {
@@ -32,8 +31,7 @@ namespace {
 
 
 RenderingBinder::RenderingBinder(std::size_t maxRows):
-	_maxRows(maxRows == 0 ? 1 : maxRows),
-	_totalRows(1)
+	_maxRows(maxRows == 0 ? 1 : maxRows)
 {
 }
 
@@ -131,7 +129,7 @@ void RenderingBinder::bind(std::size_t pos, const char* const& pVal, Direction d
 	if (dir == PD_OUT)
 		_values[pos] = { outSentinel() };
 	else
-		_values[pos] = { Utility::renderValue(std::string(pVal ? pVal : "")) };
+		_values[pos] = { Utility::renderValue(std::string(pVal != nullptr ? pVal : "")) };
 }
 
 
@@ -186,8 +184,8 @@ const std::vector<std::string>& RenderingBinder::renderedAt(std::size_t pos) con
 
 bool RenderingBinder::hasPosition(std::size_t pos) const
 {
-	return _values.find(pos) != _values.end();
+	return _values.contains(pos);
 }
 
 
-} } // namespace Poco::Data
+} // namespace Poco::Data

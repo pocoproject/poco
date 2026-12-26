@@ -21,7 +21,7 @@
 class TaskTest: public CppUnit::TestCase
 {
 public:
-	TaskTest(const std::string& name);
+	explicit TaskTest(const std::string& name);
 	~TaskTest() override;
 
 	void testFinish();

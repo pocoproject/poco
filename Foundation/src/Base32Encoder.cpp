@@ -46,7 +46,6 @@ const unsigned char Base32EncoderBuf::CROCKFORD_ENCODING[32] =
 
 
 Base32EncoderBuf::Base32EncoderBuf(std::ostream& ostr, int options):
-	_groupLength(0),
 	_buf(*ostr.rdbuf()),
 	_doPadding((options & BASE32_USE_PADDING) != 0),
 	_encoding(encoding(options))
@@ -70,7 +69,7 @@ int Base32EncoderBuf::writeToDevice(char c)
 {
 	static constexpr int eof = std::char_traits<char>::eof();
 
-	_group[_groupLength++] = (unsigned char) c;
+	_group[_groupLength++] = static_cast<unsigned char>(c);
 	if (_groupLength == 5)
 	{
 		unsigned char idx;
@@ -203,9 +202,7 @@ Base32EncoderIOS::Base32EncoderIOS(std::ostream& ostr, int options):
 }
 
 
-Base32EncoderIOS::~Base32EncoderIOS()
-{
-}
+Base32EncoderIOS::~Base32EncoderIOS() = default;
 
 
 int Base32EncoderIOS::close()
@@ -226,9 +223,7 @@ Base32Encoder::Base32Encoder(std::ostream& ostr, int options):
 }
 
 
-Base32Encoder::~Base32Encoder()
-{
-}
+Base32Encoder::~Base32Encoder() = default;
 
 
 } // namespace Poco

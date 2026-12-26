@@ -34,15 +34,13 @@ TypeListTest::TypeListTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-TypeListTest::~TypeListTest()
-{
-}
+TypeListTest::~TypeListTest() = default;
 
 
 void TypeListTest::testTypeList()
 {
 	// Test TypeListType: create a TypeList from individual type parameters
-	typedef TypeListType<Int8,
+	using Type15 = TypeListType<Int8,
 		UInt8,
 		Int16,
 		UInt16,
@@ -56,7 +54,7 @@ void TypeListTest::testTypeList()
 		UInt16,
 		Int32,
 		UInt32,
-		float>::HeadType Type15;
+		float>::HeadType;
 
 	// Test TypeList::length
 	assertTrue (15 == Type15::length);
@@ -110,27 +108,27 @@ void TypeListTest::testTypeList()
 	assertTrue (typeid(TypeGetter<14, Type15>::ConstHeadType) == typeid(const float));
 
 	// Test single-element TypeList
-	typedef TypeListType<Int8>::HeadType Type1;
+	using Type1 = TypeListType<Int8>::HeadType;
 	assertTrue (1 == Type1::length);
 	assertTrue (typeid(TypeGetter<0, Type1>::HeadType) == typeid(Int8));
 
 	// Test two-element TypeList
-	typedef TypeListType<Int16, Int32>::HeadType Type2;
+	using Type2 = TypeListType<Int16, Int32>::HeadType;
 	assertTrue (2 == Type2::length);
 	assertTrue (typeid(TypeGetter<0, Type2>::HeadType) == typeid(Int16));
 	assertTrue (typeid(TypeGetter<1, Type2>::HeadType) == typeid(Int32));
 
 	// Test NullTypeList filtering - NullTypeList entries are removed
-	typedef TypeListType<Int8, NullTypeList, Int16>::HeadType TypeFiltered;
+	using TypeFiltered = TypeListType<Int8, NullTypeList, Int16>::HeadType;
 	assertTrue (2 == TypeFiltered::length);
 	assertTrue (typeid(TypeGetter<0, TypeFiltered>::HeadType) == typeid(Int8));
 	assertTrue (typeid(TypeGetter<1, TypeFiltered>::HeadType) == typeid(Int16));
 
 	// Test maximum 40-element TypeList
-	typedef TypeListType<Void,Void,Void,Void,Void,Void,Void,Void,Void,Void,
+	using TypeVoid = TypeListType<Void,Void,Void,Void,Void,Void,Void,Void,Void,Void,
 						Void,Void,Void,Void,Void,Void,Void,Void,Void,Void,
 						Void,Void,Void,Void,Void,Void,Void,Void,Void,Void,
-						Void,Void,Void,Void,Void,Void,Void,Void,Void,Void>::HeadType TypeVoid;
+						Void,Void,Void,Void,Void,Void,Void,Void,Void,Void>::HeadType;
 	assertTrue (40 == TypeVoid::length);
 	assertTrue (typeid(TypeGetter<0, TypeVoid>::HeadType) == typeid(Void));
 	assertTrue (typeid(TypeGetter<19, TypeVoid>::HeadType) == typeid(Void));

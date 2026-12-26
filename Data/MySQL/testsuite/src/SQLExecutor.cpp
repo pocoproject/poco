@@ -93,6 +93,11 @@ template <>
 class TypeHandler<Person>
 {
 public:
+	TypeHandler() = delete;
+	~TypeHandler() = delete;
+	TypeHandler(const TypeHandler&) = delete;
+	TypeHandler& operator=(const TypeHandler&) = delete;
+
 	static void bind(std::size_t pos, const Person& obj, AbstractBinder::Ptr pBinder, AbstractBinder::Direction dir)
 	{
 		// the table is defined as Person (LastName VARCHAR(30), FirstName VARCHAR, Address VARCHAR, Age INTEGER(3))
@@ -130,12 +135,6 @@ public:
 		if (!pExt->extract(pos++, obj.age))
 			obj.age = defVal.age;
 	}
-
-private:
-	TypeHandler();
-	~TypeHandler();
-	TypeHandler(const TypeHandler&);
-	TypeHandler& operator=(const TypeHandler&);
 };
 
 
@@ -150,9 +149,7 @@ SQLExecutor::SQLExecutor(const std::string& name, Poco::Data::Session* pSession)
 }
 
 
-SQLExecutor::~SQLExecutor()
-{
-}
+SQLExecutor::~SQLExecutor() = default;
 
 
 void SQLExecutor::bareboneMySQLTest(const char* host, const char* user, const char* pwd, const char* db, int port, const char* tableCreateString)
@@ -1441,9 +1438,9 @@ void SQLExecutor::blob(unsigned int bigSize)
 
 	Poco::Data::CLOB big;
 	std::vector<char> v(bigSize, 'x');
-	big.assignRaw(&v[0], (std::size_t) v.size());
+	big.assignRaw(&v[0], static_cast<std::size_t>(v.size()));
 
-	assertTrue (big.size() == (std::size_t) bigSize);
+	assertTrue (big.size() == static_cast<std::size_t>(bigSize));
 
 	try { *_pSession << "DELETE FROM Person", now; }
 	catch(ConnectionException& ce){ std::cout << ce.displayText() << std::endl; fail (funct); }
@@ -1536,6 +1533,59 @@ void SQLExecutor::longText()
 	poco_assert (longTextRes == biography);
 }
 
+
+void SQLExecutor::textVector()
+{
+	std::string funct = "textVector()";
+	std::vector<std::string> lastNames(4, "lastname");
+	std::vector<std::string> firstNames(4, "firstname");
+	std::vector<std::string> addresses(4, "Address");
+	// a value shorter than the one before it, an empty one and one longer than all others
+	std::vector<std::string> biographies{std::string(1000, 'a'), "short", "", std::string(60000, 'b')};
+
+	try
+	{
+		*_pSession << "INSERT INTO Person VALUES (?,?,?,?)", use(lastNames), use(firstNames), use(addresses), use(biographies), now;
+
+		std::vector<std::string> result;
+		*_pSession << "SELECT Biography FROM Person", into(result), now;
+		assertTrue (result == biographies);
+	}
+	catch(ConnectionException& ce){ std::cout << ce.displayText() << std::endl; fail (funct); }
+	catch(StatementException& se){ std::cout << se.displayText() << std::endl; fail (funct); }
+}
+
+
+template <typename T>
+void SQLExecutor::widenedColumn()
+{
+	std::string funct = "widenedColumn()";
+	const std::string longValue(5000, 'w');
+
+	try
+	{
+		*_pSession << "DELETE FROM Person", now;
+		*_pSession << "ALTER TABLE Person MODIFY Biography TINYTEXT", now;
+		*_pSession << "INSERT INTO Person VALUES ('lastname', 'firstname', 'Address', 'short')", now;
+
+		T result;
+		Statement select = (*_pSession << "SELECT Biography FROM Person", into(result));
+		select.execute();
+		assertTrue (result == T("short", 5));
+
+		*_pSession << "ALTER TABLE Person MODIFY Biography TEXT", now;
+		*_pSession << "UPDATE Person SET Biography = '" << longValue << "'", now;
+		select.execute();
+		assertTrue (result == T(longValue.data(), longValue.size()));
+	}
+	catch(ConnectionException& ce){ std::cout << ce.displayText() << std::endl; fail (funct); }
+	catch(StatementException& se){ std::cout << se.displayText() << std::endl; fail (funct); }
+}
+
+
+template void SQLExecutor::widenedColumn<std::string>();
+template void SQLExecutor::widenedColumn<Poco::Data::CLOB>();
+
 #ifdef POCO_MYSQL_JSON
 void SQLExecutor::json()
 {
@@ -1565,7 +1615,7 @@ void SQLExecutor::json()
 
 void SQLExecutor::tuples()
 {
-	typedef Tuple<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int> TupleType;
+	using TupleType = Tuple<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int>;
 	std::string funct = "tuples()";
 	TupleType t(0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19);
 
@@ -1584,7 +1634,7 @@ void SQLExecutor::tuples()
 
 void SQLExecutor::tupleVector()
 {
-	typedef Tuple<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int> TupleType;
+	using TupleType = Tuple<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int>;
 	std::string funct = "tupleVector()";
 	TupleType t(0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19);
 	Tuple<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int>
@@ -1603,7 +1653,7 @@ void SQLExecutor::tupleVector()
 	try { *_pSession << "SELECT COUNT(*) FROM Tuples", into(count), now; }
 	catch(ConnectionException& ce){ std::cout << ce.displayText() << std::endl; fail (funct); }
 	catch(StatementException& se){ std::cout << se.displayText() << std::endl; fail (funct); }
-	assertTrue (v.size() == (std::size_t) count);
+	assertTrue (v.size() == static_cast<std::size_t>(count));
 
 	std::vector<Tuple<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int> > ret;
 	try { *_pSession << "SELECT * FROM Tuples", into(ret), now; }
@@ -1696,7 +1746,7 @@ void SQLExecutor::internalExtraction()
 			{
 				//this is for Oracle
 				double i = rset.value<double>(0,0);
-				assertTrue (4 == int(i));
+				assertTrue (4 == static_cast<int>(i));
 			}
 			catch(BadCastException&)
 			{
@@ -1769,20 +1819,14 @@ void SQLExecutor::setTransactionIsolation(Session& session, Poco::UInt32 ti)
 {
 	if (session.hasTransactionIsolation(ti))
 	{
-		std::string funct = "setTransactionIsolation()";
+		Transaction t(session, false);
+		t.setIsolation(ti);
 
-		try
-		{
-			Transaction t(session, false);
-			t.setIsolation(ti);
+		assertTrue (ti == t.getIsolation());
+		assertTrue (t.isIsolation(ti));
 
-			assertTrue (ti == t.getIsolation());
-			assertTrue (t.isIsolation(ti));
-
-			assertTrue (ti == session.getTransactionIsolation());
-			assertTrue (session.isTransactionIsolation(ti));
-		}
-		catch(Poco::Exception& e){ std::cout << funct << ':' << e.displayText() << std::endl;}
+		assertTrue (ti == session.getTransactionIsolation());
+		assertTrue (session.isTransactionIsolation(ti));
 	}
 	else
 	{

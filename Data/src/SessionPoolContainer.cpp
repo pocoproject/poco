@@ -27,14 +27,10 @@ using Poco::FastMutex;
 namespace Poco::Data {
 
 
-SessionPoolContainer::SessionPoolContainer()
-{
-}
+SessionPoolContainer::SessionPoolContainer() = default;
 
 
-SessionPoolContainer::~SessionPoolContainer()
-{
-}
+SessionPoolContainer::~SessionPoolContainer() = default;
 
 
 void SessionPoolContainer::add(SessionPool* pPool)
@@ -42,7 +38,7 @@ void SessionPoolContainer::add(SessionPool* pPool)
 	poco_check_ptr (pPool);
 
 	FastMutex::ScopedLock lock(_mutex);
-	if (_sessionPools.find(pPool->name()) != _sessionPools.end())
+	if (_sessionPools.contains(pPool->name()))
 		throw SessionPoolExistsException("Session pool already exists: " + pPool->name());
 
 	pPool->duplicate();
@@ -114,9 +110,7 @@ SessionPool& SessionPoolContainer::getPool(const std::string& name)
 void SessionPoolContainer::shutdown()
 {
 	FastMutex::ScopedLock lock(_mutex);
-	SessionPoolMap::iterator it = _sessionPools.begin();
-	SessionPoolMap::iterator end = _sessionPools.end();
-	for (; it != end; ++it) it->second->shutdown();
+	for (auto& entry: _sessionPools) entry.second->shutdown();
 }
 
 

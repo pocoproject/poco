@@ -88,10 +88,7 @@ const std::string HTMLForm::ENCODING_MULTIPART     = "multipart/form-data";
 class HTMLFormCountingOutputStream: public CountingOutputStream
 {
 public:
-	HTMLFormCountingOutputStream():
-		_valid(true)
-	{
-	}
+	HTMLFormCountingOutputStream() = default;
 
 	bool isValid() const
 	{
@@ -104,45 +101,35 @@ public:
 	}
 
 private:
-	bool _valid;
+	bool _valid = true;
 };
 
 
 HTMLForm::HTMLForm():
-	_fieldLimit(DFL_FIELD_LIMIT),
-	_valueLengthLimit(DFL_MAX_VALUE_LENGTH),
 	_encoding(ENCODING_URL)
 {
 }
 
 
 HTMLForm::HTMLForm(const std::string& encoding):
-	_fieldLimit(DFL_FIELD_LIMIT),
-	_valueLengthLimit(DFL_MAX_VALUE_LENGTH),
 	_encoding(encoding)
 {
 }
 
 
-HTMLForm::HTMLForm(const HTTPRequest& request, std::istream& requestBody, PartHandler& handler):
-	_fieldLimit(DFL_FIELD_LIMIT),
-	_valueLengthLimit(DFL_MAX_VALUE_LENGTH)
+HTMLForm::HTMLForm(const HTTPRequest& request, std::istream& requestBody, PartHandler& handler)
 {
 	load(request, requestBody, handler);
 }
 
 
-HTMLForm::HTMLForm(const HTTPRequest& request, std::istream& requestBody):
-	_fieldLimit(DFL_FIELD_LIMIT),
-	_valueLengthLimit(DFL_MAX_VALUE_LENGTH)
+HTMLForm::HTMLForm(const HTTPRequest& request, std::istream& requestBody)
 {
 	load(request, requestBody);
 }
 
 
-HTMLForm::HTMLForm(const HTTPRequest& request):
-	_fieldLimit(DFL_FIELD_LIMIT),
-	_valueLengthLimit(DFL_MAX_VALUE_LENGTH)
+HTMLForm::HTMLForm(const HTTPRequest& request)
 {
 	load(request);
 }
@@ -342,7 +329,7 @@ void HTMLForm::readUrl(std::istream& istr)
 		{
 			if (ch == '+') ch = ' ';
 			if (name.size() < MAX_NAME_LENGTH)
-				name += (char) ch;
+				name += static_cast<char>(ch);
 			else
 				throw HTMLFormException("Field name too long");
 			ch = istr.get();
@@ -354,7 +341,7 @@ void HTMLForm::readUrl(std::istream& istr)
 			{
 				if (ch == '+') ch = ' ';
 				if (value.size() < _valueLengthLimit)
-					value += (char) ch;
+					value += static_cast<char>(ch);
 				else
 					throw HTMLFormException("Field value too long");
 				ch = istr.get();
@@ -411,7 +398,7 @@ void HTMLForm::readMultipart(std::istream& istr, PartHandler& handler)
 			while (ch != eof)
 			{
 				if (value.size() < _valueLengthLimit)
-					value += (char) ch;
+					value += static_cast<char>(ch);
 				else
 					throw HTMLFormException("Field value too long");
 				ch = partStream.get();
@@ -442,16 +429,16 @@ void HTMLForm::writeMultipart(std::ostream& ostr)
 	HTMLFormCountingOutputStream* pCountingOutputStream(dynamic_cast<HTMLFormCountingOutputStream*>(&ostr));
 
 	MultipartWriter writer(ostr, _boundary);
-	for (auto it = begin(); it != end(); ++it)
+	for (const auto& [name, value]: *this)
 	{
 		MessageHeader header;
 		std::string disp;
-		disp.reserve(DISPOSITION_NAME.size() + it->first.size() + QUOTES_AND_ESCAPES);
+		disp.reserve(DISPOSITION_NAME.size() + name.size() + QUOTES_AND_ESCAPES);
 		disp.append(DISPOSITION_NAME);
-		appendMultipartParamValue(it->first, disp);
+		appendMultipartParamValue(name, disp);
 		header.set(CONTENT_DISPOSITION, disp);
 		writer.nextPart(header);
-		ostr << it->second;
+		ostr << value;
 	}
 	for (const auto& part: _parts)
 	{
@@ -469,7 +456,7 @@ void HTMLForm::writeMultipart(std::ostream& ostr)
 		header.set(CONTENT_DISPOSITION, disp);
 		header.set("Content-Type", part.pSource->mediaType());
 		writer.nextPart(header);
-		if (pCountingOutputStream)
+		if (pCountingOutputStream != nullptr)
 		{
 			// count only, don't move stream position
 			std::streamsize partlen = part.pSource->getContentLength();

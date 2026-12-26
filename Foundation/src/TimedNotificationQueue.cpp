@@ -138,7 +138,7 @@ Notification* TimedNotificationQueue::waitDequeueNotification(long milliseconds)
 			{
 				return dequeueOne(it).duplicate();
 			}
-			else if (sleep <= 1000*Clock::ClockDiff(milliseconds))
+			else if (sleep <= 1000*static_cast<Clock::ClockDiff>(milliseconds))
 			{
 				if (!wait(sleep))
 				{
@@ -169,7 +169,8 @@ Notification* TimedNotificationQueue::waitDequeueNotification(long milliseconds)
 
 bool TimedNotificationQueue::wait(Clock::ClockDiff interval)
 {
-	const Clock::ClockDiff MAX_SLEEP = 8*60*60*Clock::ClockDiff(1000000); // sleep at most 8 hours at a time
+	// sleep at most 8 hours at a time
+	constexpr Clock::ClockDiff MAX_SLEEP = 8*60*60*static_cast<Clock::ClockDiff>(1000000);
 	while (interval > 0)
 	{
 		Clock now;
@@ -198,8 +199,9 @@ int TimedNotificationQueue::size() const
 
 void TimedNotificationQueue::clear()
 {
+	NfQueue discarded;
 	FastMutex::ScopedLock lock(_mutex);
-	_nfQueue.clear();
+	discarded.swap(_nfQueue);
 }
 
 

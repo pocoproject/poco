@@ -45,9 +45,7 @@ TextIteratorTest::TextIteratorTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-TextIteratorTest::~TextIteratorTest()
-{
-}
+TextIteratorTest::~TextIteratorTest() = default;
 
 
 void TextIteratorTest::testEmptyLatin1()
@@ -133,7 +131,7 @@ void TextIteratorTest::testOneUTF8()
 	// 2 byte sequence
 	int n = encoding.convert(0xab, data, sizeof(data));
 	assertTrue (n == 2);
-	text.assign((char*) data, n);
+	text.assign(reinterpret_cast<char*>(data), n);
 	it  = TextIterator(text, encoding);
 	end = TextIterator(text);
 
@@ -144,7 +142,7 @@ void TextIteratorTest::testOneUTF8()
 	// 3 byte sequence
 	n = encoding.convert(0xabcd, data, sizeof(data));
 	assertTrue (n == 3);
-	text.assign((char*) data, n);
+	text.assign(reinterpret_cast<char*>(data), n);
 	it  = TextIterator(text, encoding);
 	end = TextIterator(text);
 
@@ -155,7 +153,7 @@ void TextIteratorTest::testOneUTF8()
 	// 4 byte sequence
 	n = encoding.convert(0xabcde, data, sizeof(data));
 	assertTrue (n == 4);
-	text.assign((char*) data, n);
+	text.assign(reinterpret_cast<char*>(data), n);
 	it  = TextIterator(text, encoding);
 	end = TextIterator(text);
 
@@ -177,7 +175,7 @@ void TextIteratorTest::testUTF8()
 {
 	UTF8Encoding encoding;
 	const unsigned char greek[] = {0x20, 0xce, 0xba, 0xe1, 0xbd, 0xb9, 0xcf, 0x83, 0xce, 0xbc, 0xce, 0xb5, 0x20, 0x00};
-	std::string text((const char*) greek);
+	std::string text(reinterpret_cast<const char*>(greek));
 	TextIterator it(text, encoding);
 	TextIterator end(text);
 
@@ -203,7 +201,7 @@ void TextIteratorTest::testUTF8Supplementary()
 {
 	UTF8Encoding encoding;
 	const unsigned char supp[] = {0x41, 0x42, 0xf0, 0x90, 0x82, 0xa4, 0xf0, 0xaf, 0xa6, 0xa0, 0xf0, 0xaf, 0xa8, 0x9d, 0x00};
-	std::string text((const char*) supp);
+	std::string text(reinterpret_cast<const char*>(supp));
 	TextIterator it(text, encoding);
 	TextIterator end(text);
 
@@ -225,7 +223,7 @@ void TextIteratorTest::testUTF16Supplementary()
 {
 	UTF16Encoding encoding;
 	const Poco::UInt16 supp [] = { 0x0041, 0x0042, 0xD800, 0xDCA4, 0xD87E, 0xDDA0, 0xD87E, 0xDE1D, 0x00};
-	std::string text((const char*) supp, 16);
+	std::string text(reinterpret_cast<const char*>(supp), 16);
 	TextIterator it(text, encoding);
 	TextIterator end(text);
 
@@ -291,7 +289,7 @@ void TextIteratorTest::testUTF32Invalid1()
 {
 	UTF32Encoding encoding;
 	const Poco::UInt32 data[] = {0x00000041, 0xffffffef, 0x00000041, 0x00000041, 0x00000041, 0x00000041, 0x00};
-	std::string text((const char*) data, 24);
+	std::string text(reinterpret_cast<const char*>(data), 24);
 	TextIterator it(text, encoding);
 	TextIterator end(text);
 
@@ -306,7 +304,7 @@ void TextIteratorTest::testUTF32Invalid2()
 {
 	UTF32Encoding encoding;
 	const Poco::UInt32 data[] = {0x00000041, 0xfffffffe, 0xfffffffe, 0x00};
-	std::string text((const char*) data, 12);
+	std::string text(reinterpret_cast<const char*>(data), 12);
 	TextIterator it(text, encoding);
 	TextIterator end(text);
 
@@ -321,7 +319,7 @@ void TextIteratorTest::testUTF16Invalid()
 {
 	UTF16Encoding encoding;
 	const Poco::UInt16 data[] = {0x0041, 0xD800, 0xE000, 0x0041, 0x00};
-	std::string text((const char*) data, 8);
+	std::string text(reinterpret_cast<const char*>(data), 8);
 	TextIterator it(text, encoding);
 	TextIterator end(text);
 

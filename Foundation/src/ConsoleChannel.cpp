@@ -35,9 +35,7 @@ ConsoleChannel::ConsoleChannel(std::ostream& str): _str(str)
 }
 
 
-ConsoleChannel::~ConsoleChannel()
-{
-}
+ConsoleChannel::~ConsoleChannel() = default;
 
 
 void ConsoleChannel::log(const Message& msg)
@@ -53,24 +51,20 @@ const std::string ColorConsoleChannel::CSI("\033[");
 
 
 ColorConsoleChannel::ColorConsoleChannel():
-	_str(std::clog),
-	_enableColors(true)
+	_str(std::clog)
 {
 	initColors();
 }
 
 
 ColorConsoleChannel::ColorConsoleChannel(std::ostream& str):
-	_str(str),
-	_enableColors(true)
+	_str(str)
 {
 	initColors();
 }
 
 
-ColorConsoleChannel::~ColorConsoleChannel()
-{
-}
+ColorConsoleChannel::~ColorConsoleChannel() = default;
 
 
 void ColorConsoleChannel::log(const Message& msg)
@@ -79,7 +73,7 @@ void ColorConsoleChannel::log(const Message& msg)
 
 	if (_enableColors)
 	{
-		int color = _colors[msg.getPriority()];
+		int color = static_cast<int>(_colors[msg.getPriority()]);
 		if (color & 0x100)
 		{
 			_str << CSI << "1m";

@@ -15,6 +15,7 @@
 #include "Poco/Net/DNS.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/SocketAddress.h"
+#include "RequireNetwork.h"
 #include "Poco/Environment.h"
 #include "Poco/Error.h"
 #include "Poco/NumberFormatter.h"
@@ -43,16 +44,13 @@ using Poco::IOException;
 namespace Poco::Net {
 
 
-typedef Poco::UInt32 punycode_uint;
+using punycode_uint = Poco::UInt32;
 
 
-enum
-{
-	punycode_success = 0,
-	punycode_overflow = -1,
-	punycode_big_output = -2,
-	punycode_bad_input = -3
-};
+constexpr int punycode_success = 0;
+constexpr int punycode_overflow = -1;
+constexpr int punycode_big_output = -2;
+constexpr int punycode_bad_input = -3;
 
 
 static int punycode_encode(size_t input_length, const punycode_uint input[], size_t* output_length, char output[]);
@@ -72,6 +70,8 @@ HostEntry DNS::hostByName(const std::string& hostname, unsigned
 {
 	// The resolver functions below stop at an embedded NUL.
 	if (hostname.find('\0') != std::string::npos) throw HostNotFoundException(hostname);
+
+	requireNetwork();
 
 #if defined(POCO_HAVE_LIBRESOLV)
 	Poco::ScopedReadRWLock readLock(resolverLock);
@@ -101,7 +101,7 @@ HostEntry DNS::hostByName(const std::string& hostname, unsigned
 	}
 #else
 	struct hostent* he = gethostbyname(hostname.c_str());
-	if (he)
+	if (he != nullptr)
 	{
 		return HostEntry(he);
 	}
@@ -117,6 +117,8 @@ HostEntry DNS::hostByAddress(const IPAddress& address, unsigned
 #endif
 							)
 {
+	requireNetwork();
+
 #if defined(POCO_HAVE_LIBRESOLV)
 	Poco::ScopedReadRWLock readLock(resolverLock);
 #endif
@@ -157,7 +159,7 @@ HostEntry DNS::hostByAddress(const IPAddress& address, unsigned
 	}
 #else
 	struct hostent* he = gethostbyaddr(reinterpret_cast<const char*>(address.addr()), address.length(), address.af());
-	if (he)
+	if (he != nullptr)
 	{
 		return HostEntry(he);
 	}
@@ -214,6 +216,7 @@ void DNS::reload()
 
 std::string DNS::hostName()
 {
+	requireNetwork();
 	char buffer[256];
 	int rc = gethostname(buffer, sizeof(buffer));
 	if (rc == 0)
@@ -235,7 +238,7 @@ bool DNS::isIDN(const std::string& hostname)
 
 bool DNS::isEncodedIDN(const std::string& hostname)
 {
-	return hostname.compare(0, 4, "xn--") == 0 || hostname.find(".xn--") != std::string::npos;
+	return hostname.starts_with("xn--") || hostname.find(".xn--") != std::string::npos;
 }
 
 
@@ -314,7 +317,7 @@ std::string DNS::encodeIDNLabel(const std::string& label)
 std::string DNS::decodeIDNLabel(const std::string& encodedIDN)
 {
 	std::string decoded;
-	if (encodedIDN.compare(0, 4, "xn--") == 0)
+	if (encodedIDN.starts_with("xn--"))
 	{
 		std::size_t size = 64;
 		punycode_uint buffer[64];
@@ -372,7 +375,6 @@ void DNS::error(int code, const std::string& arg)
 
 void DNS::aierror(int code, const std::string& arg)
 {
-#if defined(POCO_HAVE_IPv6) || defined(POCO_HAVE_ADDRINFO)
 	switch (code)
 	{
 	case EAI_AGAIN:
@@ -407,9 +409,6 @@ void DNS::aierror(int code, const std::string& arg)
 		throw DNSException("EAI " + NumberFormatter::format(code) + ": " + gai_strerror(code), arg, code);
 #endif
 	}
-#else
-	throw DNSException("EAI " + NumberFormatter::format(code), arg, code);
-#endif // POCO_HAVE_IPv6 || defined(POCO_HAVE_ADDRINFO)
 }
 
 
@@ -462,7 +461,7 @@ constexpr punycode_uint initial_n = 0x80;
 constexpr punycode_uint delimiter = 0x2D;
 
 /* basic(cp) tests whether cp is a basic code point: */
-#define basic(cp) ((punycode_uint)(cp) < 0x80)
+#define basic(cp) (static_cast<punycode_uint>(cp) < 0x80)
 
 /* delim(cp) tests whether cp is a delimiter: */
 #define delim(cp) ((cp) == delimiter)
@@ -486,7 +485,7 @@ static char encode_digit(punycode_uint d, int flag)
 
 static unsigned decode_digit(int cp)
 {
-	return (unsigned) (cp - 48 < 10 ? cp - 22 :  cp - 65 < 26 ? cp - 65 :
+	return static_cast<unsigned>(cp - 48 < 10 ? cp - 22 :  cp - 65 < 26 ? cp - 65 :
 		cp - 97 < 26 ? cp - 97 :  base);
 }
 
@@ -528,7 +527,7 @@ int punycode_encode(size_t input_length_orig, const punycode_uint input[], size_
 	/* a punycode_uint, which could overflow.                           */
 
 	if (input_length_orig > maxint) return punycode_overflow;
-	input_length = (punycode_uint) input_length_orig;
+	input_length = static_cast<punycode_uint>(input_length_orig);
 
 	/* Initialize the state: */
 
@@ -545,11 +544,11 @@ int punycode_encode(size_t input_length_orig, const punycode_uint input[], size_
 		if (basic(input[j]))
 		{
 			if (max_out - out < 2) return punycode_big_output;
-			output[out++] = (char) input[j];
+			output[out++] = static_cast<char>(input[j]);
 		}
 	}
 
-	h = b = (punycode_uint) out;
+	h = b = static_cast<punycode_uint>(out);
 	/* cannot overflow because out <= input_length <= maxint */
 
 	/* h is the number of code points that have been handled, b is the  */
@@ -624,7 +623,7 @@ int punycode_decode(size_t input_length, const char input[], size_t *output_leng
 
 	n = initial_n;
 	out = i = 0;
-	max_out = *output_length > maxint ? maxint : (punycode_uint) *output_length;
+	max_out = *output_length > maxint ? maxint : static_cast<punycode_uint>(*output_length);
 	bias = initial_bias;
 
 	/* Handle the basic code points:  Let b be the number of input code */
@@ -687,7 +686,7 @@ int punycode_decode(size_t input_length, const char input[], size_t *output_leng
 		output[i++] = n;
 	}
 
-	*output_length = (size_t) out;
+	*output_length = static_cast<size_t>(out);
 	/* cannot overflow because out <= old value of *output_length */
 	return punycode_success;
 }

@@ -21,7 +21,7 @@
 class SessionPoolTest: public CppUnit::TestCase
 {
 public:
-	SessionPoolTest(const std::string& name);
+	explicit SessionPoolTest(const std::string& name);
 	~SessionPoolTest() override;
 
 	void testSessionPool();

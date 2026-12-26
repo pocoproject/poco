@@ -51,8 +51,11 @@ public:
 	HTTPSessionFactory(const std::string& proxyHost, Poco::UInt16 proxyPort);
 		/// Creates the HTTPSessionFactory and sets the proxy host and port.
 
-	HTTPSessionFactory(const ProxyConfig& proxyConfig);
+	explicit HTTPSessionFactory(const ProxyConfig& proxyConfig);
 		/// Creates the HTTPSessionFactory and sets the proxy configuration.
+
+	HTTPSessionFactory(const HTTPSessionFactory&) = delete;
+	HTTPSessionFactory& operator = (const HTTPSessionFactory&) = delete;
 
 	~HTTPSessionFactory();
 		/// Destroys the HTTPSessionFactory.
@@ -109,16 +112,13 @@ private:
 	struct InstantiatorInfo
 	{
 		HTTPSessionInstantiator* pIn;
-		int cnt;
-		InstantiatorInfo(HTTPSessionInstantiator* pInst);
+		int cnt = 1;
+		explicit InstantiatorInfo(HTTPSessionInstantiator* pInst);
 			// no destructor!!! this is by purpose, don't add one!
 	};
 
 
-	HTTPSessionFactory(const HTTPSessionFactory&);
-	HTTPSessionFactory& operator = (const HTTPSessionFactory&);
-
-	typedef std::map<std::string, InstantiatorInfo> Instantiators;
+	using Instantiators = std::map<std::string, InstantiatorInfo>;
 
 	Instantiators _instantiators;
 	ProxyConfig _proxyConfig;

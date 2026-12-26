@@ -57,15 +57,15 @@ public:
 		SQLINTEGER _nativeError;
 	};
 
-	typedef std::vector<DiagnosticFields> FieldVec;
-	typedef typename FieldVec::const_iterator Iterator;
+	using FieldVec = std::vector<DiagnosticFields>;
+	using Iterator = typename FieldVec::const_iterator;
 
 	explicit Diagnostics(const H& handle): _handle(handle)
 		/// Creates and initializes the Diagnostics.
 	{
 		std::memset(_connectionName, 0, sizeof(_connectionName));
 		std::memset(_serverName, 0, sizeof(_serverName));
-		(void)diagnostics();
+		static_cast<void>(diagnostics());
 	}
 
 	Diagnostics(const Diagnostics& other) = default;
@@ -75,10 +75,8 @@ public:
 	Diagnostics(Diagnostics&& other) noexcept = default;
 		/// Creates the Diagnostics from another one, taking over its diagnostic records.
 
-	~Diagnostics()
+	~Diagnostics() = default;
 		/// Destroys the Diagnostics.
-	{
-	}
 
 	Diagnostics& operator = (const Diagnostics& other) = default;
 		/// Assigns another Diagnostics to this one.
@@ -91,14 +89,14 @@ public:
 		/// Returns SQL state.
 	{
 		poco_assert (index < count());
-		return std::string((char*) _fields[index]._sqlState);
+		return std::string(reinterpret_cast<const char*>(_fields[index]._sqlState));
 	}
 
 	[[nodiscard]] std::string message(int index) const
 		/// Returns error message.
 	{
 		poco_assert (index < count());
-		return std::string((char*) _fields[index]._message);
+		return std::string(reinterpret_cast<const char*>(_fields[index]._message));
 	}
 
 	[[nodiscard]] long nativeError(int index) const
@@ -114,7 +112,7 @@ public:
 		/// If connection name is not applicable for query context (such as when querying environment handle),
 		/// connection name defaults to NOT_APPLICABLE.
 	{
-		return std::string((char*) _connectionName);
+		return std::string(reinterpret_cast<const char*>(_connectionName));
 	}
 
 	[[nodiscard]] std::string serverName() const
@@ -123,13 +121,13 @@ public:
 		/// If server name is not applicable for query context (such as when querying environment handle),
 		/// connection name defaults to NOT_APPLICABLE.
 	{
-		return std::string((char*) _serverName);
+		return std::string(reinterpret_cast<const char*>(_serverName));
 	}
 
 	[[nodiscard]] int count() const
 		/// Returns the number of contained diagnostic records.
 	{
-		return (int) _fields.size();
+		return static_cast<int>(_fields.size());
 	}
 
 	void reset()
@@ -237,9 +235,6 @@ protected:
 	}
 
 private:
-
-	Diagnostics();
-
 	/// SQLGetDiagField fields
 	SQLCHAR _connectionName[SQL_NAME_LENGTH];
 	SQLCHAR _serverName[SQL_NAME_LENGTH];

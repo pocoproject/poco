@@ -19,11 +19,13 @@
 #include "Poco/Environment.h"
 #include "Poco/Event.h"
 #include <fstream>
+#include <iterator>
 #include <set>
 #include <atomic>
 #include <vector>
 #include <thread>
 #include <chrono>
+#include <concepts>
 #if defined(POCO_OS_FAMILY_UNIX)
 #include <sys/stat.h>
 #include <unistd.h>
@@ -148,17 +150,17 @@ std::string findUnownedFileInGroup(gid_t group)
 {
 	static const char* dirs[] = { "/var/log", "/usr/bin", "/usr/sbin", "/etc", "/usr/lib" };
 
-	for (std::size_t d = 0; d < sizeof(dirs) / sizeof(dirs[0]); ++d)
+	for (const char* dirName: dirs)
 	{
-		DIR* dir = ::opendir(dirs[d]);
-		if (!dir) continue;
+		DIR* dir = ::opendir(dirName);
+		if (dir == nullptr) continue;
 
 		int examined = 0;
 		struct dirent* entry;
 		while ((entry = ::readdir(dir)) != nullptr && examined < 512)
 		{
 			++examined;
-			const std::string path = std::string(dirs[d]) + "/" + entry->d_name;
+			const std::string path = std::string(dirName) + "/" + entry->d_name;
 
 			struct stat st;
 			if (!comparableFixture(path, st)) continue;
@@ -185,9 +187,7 @@ FileTest::FileTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-FileTest::~FileTest()
-{
-}
+FileTest::~FileTest() = default;
 
 
 void FileTest::testFileAttributes1()
@@ -205,7 +205,7 @@ void FileTest::testFileAttributes1()
 
 	try
 	{
-		(void) f.created();
+		static_cast<void>(f.created());
 		failmsg("file does not exist - must throw exception");
 	}
 	catch (Exception&)
@@ -214,7 +214,7 @@ void FileTest::testFileAttributes1()
 
 	try
 	{
-		(void) f.getLastModified();
+		static_cast<void>(f.getLastModified());
 		failmsg("file does not exist - must throw exception");
 	}
 	catch (Exception&)
@@ -233,7 +233,7 @@ void FileTest::testFileAttributes1()
 
 	try
 	{
-		(void) f.getSize();
+		static_cast<void>(f.getSize());
 		failmsg("file does not exist - must throw exception");
 	}
 	catch (Exception&)
@@ -321,7 +321,7 @@ void FileTest::testExists()
 	assertFalse (File("").exists());
 	{
 		File f("testfile.dat");
-		(void) f.createFile();
+		assertTrue (f.createFile());
 		assertTrue (f.exists());
 		assertFalse (f.canExecute());
 	}
@@ -455,15 +455,15 @@ void FileTest::testPermissionsMatchAccess()
 		0600, 0060, 0006, 0604, 0640, 0064, 0046, 0620, 0602, 0700, 0644, 0755
 	};
 
-	for (std::size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i)
+	for (mode_t mode: modes)
 	{
-		assertTrue (::chmod(path.c_str(), modes[i]) == 0);
+		assertTrue (::chmod(path.c_str(), mode) == 0);
 
 		File f(path);
-		loop_1_assert (modes[i], kernelGrants(path, R_OK) == f.canRead());
-		loop_1_assert (modes[i], kernelGrants(path, W_OK) == f.canWrite());
+		loop_1_assert (mode, kernelGrants(path, R_OK) == f.canRead());
+		loop_1_assert (mode, kernelGrants(path, W_OK) == f.canWrite());
 		if (execComparable)
-			loop_1_assert (modes[i], kernelGrants(path, X_OK) == f.canExecute());
+			loop_1_assert (mode, kernelGrants(path, X_OK) == f.canExecute());
 	}
 
 	// Restore something deletable for TemporaryFile's cleanup.
@@ -479,7 +479,7 @@ void FileTest::testPermissionsMatchAccess()
 		"/etc/passwd", "/etc/sudoers", "/etc/shadow", "/etc/master.passwd", "/var/log/syslog"
 	};
 
-	for (std::size_t i = 0; i < sizeof(wellKnown) / sizeof(wellKnown[0]); ++i)
+	for (std::size_t i = 0; i < std::size(wellKnown); ++i)
 	{
 		const std::string p(wellKnown[i]);
 		struct stat st;
@@ -609,21 +609,21 @@ void FileTest::testDirectory()
 	d.list(files);
 	assertTrue (files.empty());
 
-	File f = Path("testdir/file1", Path::PATH_UNIX);
-	(void) f.createFile();
+	File f(Path("testdir/file1", Path::PATH_UNIX));
+	assertTrue (f.createFile());
 	f = Path("testdir/file2", Path::PATH_UNIX);
-	(void) f.createFile();
+	assertTrue (f.createFile());
 	f = Path("testdir/file3", Path::PATH_UNIX);
-	(void) f.createFile();
+	assertTrue (f.createFile());
 
 	d.list(files);
 	assertTrue (files.size() == 3);
 
 	std::set<std::string> fs;
 	fs.insert(files.begin(), files.end());
-	assertTrue (fs.find("file1") != fs.end());
-	assertTrue (fs.find("file2") != fs.end());
-	assertTrue (fs.find("file3") != fs.end());
+	assertTrue (fs.contains("file1"));
+	assertTrue (fs.contains("file2"));
+	assertTrue (fs.contains("file3"));
 
 	File dd(Path("testdir/testdir2/testdir3", Path::PATH_UNIX));
 	dd.createDirectories();
@@ -652,7 +652,7 @@ void FileTest::testCreateDirectoryExisting()
 	assertTrue (f.createFile());
 	try
 	{
-		(void) f.createDirectory();
+		static_cast<void>(f.createDirectory());
 		failmsg("a regular file at the path - must throw FileExistsException");
 	}
 	catch (Poco::FileExistsException&)
@@ -806,7 +806,7 @@ void FileTest::testCreateDirectorySymlinkLoop()
 	// stat() fails on the loop, so the EEXIST error of mkdir() is reported.
 	try
 	{
-		(void) File(a).createDirectory();
+		static_cast<void>(File(a).createDirectory());
 		failmsg("a symbolic link loop at the path - must throw FileExistsException");
 	}
 	catch (Poco::FileExistsException&)
@@ -847,7 +847,7 @@ void FileTest::testCopyFailIfDestinationFileExists()
 
 	File f1("testfile.dat");
 	TemporaryFile f2;
-	(void) f2.createFile();
+	assertTrue (f2.createFile());
 	try {
 		f1.setReadOnly().copyTo(f2.path(), File::OPT_FAIL_ON_OVERWRITE);
 		failmsg("file exist - must throw exception");
@@ -881,7 +881,7 @@ void FileTest::testMoveFailIfDestinationFileExists() {
 
 	File f1("testfile.dat");
 	TemporaryFile f2;
-	(void) f2.createFile();
+	assertTrue (f2.createFile());
 	try {
 		f1.moveTo(f2.path(), File::OPT_FAIL_ON_OVERWRITE);
 		failmsg("file exist - must throw exception");
@@ -1026,7 +1026,11 @@ void FileTest::testRenameFailIfExists() {
 
 	File f1("testfile.dat");
 	File f2("testfile2.dat");
-	(void) f2.createFile();
+	try {
+		f2.remove();
+	} catch (...) {
+	}
+	assertTrue (f2.createFile());
 
 	try {
 		f1.renameTo(f2.path(), File::OPT_FAIL_ON_OVERWRITE);
@@ -1067,6 +1071,14 @@ void FileTest::testRejectEmbeddedNul()
 }
 
 
+void FileTest::testConversionsAreExplicit()
+{
+	static_assert(std::constructible_from<File, const char*> && !std::convertible_to<const char*, File>);
+	static_assert(std::constructible_from<File, std::string> && !std::convertible_to<std::string, File>);
+	static_assert(std::constructible_from<File, Path> && !std::convertible_to<Path, File>);
+}
+
+
 void FileTest::testLongPath()
 {
 #if defined(_WIN32)
@@ -1097,12 +1109,12 @@ void FileTest::testLongPathUNC()
 	// The extended-length prefix must not change how a UNC path is
 	// interpreted: a path below and a path above the limit fail the same way.
 	const std::string prefix("\\\\nohost.invalid\\share\\");
-	for (std::size_t len: {std::size_t(MAX_PATH - 12), std::size_t(MAX_PATH - 11)})
+	for (std::size_t len: {static_cast<std::size_t>(MAX_PATH - 12), static_cast<std::size_t>(MAX_PATH - 11)})
 	{
 		const std::string path = prefix + std::string(len - prefix.size(), 'a');
 		try
 		{
-			Poco::File(path).exists();
+			static_cast<void>(Poco::File(path).exists());
 		}
 		catch (const Poco::PathSyntaxException&)
 		{
@@ -1123,7 +1135,8 @@ void FileTest::testLongPathDevice()
 	// limit at which the extended-length prefix is added.
 	const std::string prefix("\\\\.\\pipe\\");
 	std::vector<std::string> results;
-	for (std::size_t len: {std::size_t(MAX_PATH - 12), std::size_t(MAX_PATH - 11), std::size_t(MAX_PATH + 40)})
+	for (std::size_t len: {static_cast<std::size_t>(MAX_PATH - 12), static_cast<std::size_t>(MAX_PATH - 11),
+		static_cast<std::size_t>(MAX_PATH + 40)})
 	{
 		const std::string path = prefix + std::string(len - prefix.size(), 'a');
 		try
@@ -1147,7 +1160,8 @@ void FileTest::testLongPathDevice()
 	const std::string base(p.toString());
 	if (base.size() > 2 && base[1] == ':' && device.size() + base.size() + 2 <= MAX_PATH - 12)
 	{
-		for (std::size_t len: {std::size_t(MAX_PATH - 12), std::size_t(MAX_PATH - 11), std::size_t(MAX_PATH + 40)})
+		for (std::size_t len: {static_cast<std::size_t>(MAX_PATH - 12), static_cast<std::size_t>(MAX_PATH - 11),
+			static_cast<std::size_t>(MAX_PATH + 40)})
 		{
 			// fill up to the wanted length with components that any file system accepts
 			std::string path(base);
@@ -1184,7 +1198,8 @@ void FileTest::testLongPathRooted()
 		return;
 
 	const std::string drive(base.substr(0, 2));
-	for (std::size_t len: {std::size_t(MAX_PATH - 12), std::size_t(MAX_PATH - 11), std::size_t(MAX_PATH + 40)})
+	for (std::size_t len: {static_cast<std::size_t>(MAX_PATH - 12), static_cast<std::size_t>(MAX_PATH - 11),
+		static_cast<std::size_t>(MAX_PATH + 40)})
 	{
 		// fill up to the wanted length with components that any file system accepts
 		std::string rooted(base.substr(2));
@@ -1328,14 +1343,14 @@ void FileTest::testGetExecutablePathNonExecutable()
 	// Non-executable file returns empty
 #if defined(POCO_OS_FAMILY_UNIX)
 	TemporaryFile tmp;
-	(void) tmp.createFile();
+	assertTrue (tmp.createFile());
 	chmod(tmp.path().c_str(), 0644);
 	File f(tmp.path());
 	assertTrue (f.getExecutablePath().empty());
 #elif defined(POCO_OS_FAMILY_WINDOWS)
 	// A temp file without PATHEXT extension is not executable
 	TemporaryFile tmp;
-	tmp.createFile();
+	assertTrue (tmp.createFile());
 	File f(tmp.path());
 	assertTrue (f.getExecutablePath().empty());
 #endif
@@ -1611,6 +1626,7 @@ CppUnit::Test* FileTest::suite()
 	CppUnit_addTest(pSuite, FileTest, testRename);
 	CppUnit_addTest(pSuite, FileTest, testRenameFailIfExists);
 	CppUnit_addTest(pSuite, FileTest, testRejectEmbeddedNul);
+	CppUnit_addTest(pSuite, FileTest, testConversionsAreExplicit);
 	CppUnit_addTest(pSuite, FileTest, testRootDir);
 	CppUnit_addTest(pSuite, FileTest, testLongPath);
 	CppUnit_addTest(pSuite, FileTest, testLongPathUNC);

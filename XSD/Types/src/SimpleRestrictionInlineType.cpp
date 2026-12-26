@@ -31,7 +31,7 @@ SimpleRestrictionInlineType::SimpleRestrictionInlineType(const std::string& id):
 
 SimpleRestrictionInlineType::~SimpleRestrictionInlineType()
 {
-	if (_pInlineType)
+	if (_pInlineType != nullptr)
 		_pInlineType->release();
 }
 

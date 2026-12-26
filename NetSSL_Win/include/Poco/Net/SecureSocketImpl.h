@@ -54,19 +54,24 @@ class NetSSL_Win_API SecureSocketImpl
 	/// The SocketImpl for SecureStreamSocket.
 {
 public:
-	enum Mode
+	enum class Mode
 	{
 		MODE_CLIENT,
 		MODE_SERVER
 	};
 
+	using enum Mode;
+
 	SecureSocketImpl(Poco::AutoPtr<SocketImpl> pSocketImpl, Context::Ptr pContext);
 		/// Creates the SecureSocketImpl.
+
+	SecureSocketImpl(const SecureSocketImpl&) = delete;
+	SecureSocketImpl& operator = (const SecureSocketImpl&) = delete;
 
 	virtual ~SecureSocketImpl();
 		/// Destroys the SecureSocketImpl.
 
-	SocketImpl* acceptConnection(SocketAddress& clientAddr);
+	[[nodiscard]] SocketImpl* acceptConnection(SocketAddress& clientAddr);
 		/// Get the next completed connection from the
 		/// socket's completed connection queue.
 		///
@@ -131,9 +136,6 @@ public:
 		/// The given address must be an IPv6 address. The
 		/// IPPROTO_IPV6/IPV6_V6ONLY option is set on the socket
 		/// according to the ipV6Only parameter.
-		///
-		/// If the library has not been built with IPv6 support,
-		/// a Poco::NotImplementedException will be thrown.
 
 	void bind6(const SocketAddress& address, bool reuseAddress, bool reusePort, bool ipV6Only);
 		/// Bind a local IPv6 address to the socket.
@@ -151,9 +153,6 @@ public:
 		/// The given address must be an IPv6 address. The
 		/// IPPROTO_IPV6/IPV6_V6ONLY option is set on the socket
 		/// according to the ipV6Only parameter.
-		///
-		/// If the library has not been built with IPv6 support,
-		/// a Poco::NotImplementedException will be thrown.
 
 	void listen(int backlog = 64);
 		/// Puts the socket into listening state.
@@ -241,11 +240,8 @@ public:
 		/// Returns the underlying SocketImpl.
 
 protected:
-	enum
-	{
-		IO_BUFFER_SIZE    = 32768,
-		TIMEOUT_MILLISECS = 200
-	};
+	static constexpr int IO_BUFFER_SIZE    = 32768;
+	static constexpr int TIMEOUT_MILLISECS = 200;
 
 	enum State
 	{
@@ -353,7 +349,7 @@ protected:
 	void connectSSL(bool completeHandshake);
 	[[nodiscard]] static int lastError();
 	[[nodiscard]] bool stateMachine();
-	State getState() const;
+	[[nodiscard]] State getState() const;
 	void setState(State st);
 	[[nodiscard]] static int stateToReturnValue(State state);
 	[[nodiscard]] static bool isLocalHost(const std::string& hostName);
@@ -366,45 +362,42 @@ protected:
 #endif
 
 private:
-	SecureSocketImpl(const SecureSocketImpl&);
-	SecureSocketImpl& operator = (const SecureSocketImpl&);
-
 	Poco::AutoPtr<SocketImpl> _pSocket;
 	Context::Ptr   _pContext;
 	Mode           _mode;
-	int            _shutdownFlags;
+	int            _shutdownFlags = 0;
 	std::string    _peerHostName;
-	bool           _tunneled;
+	bool           _tunneled = false;
 	bool           _useMachineStore;
 	bool           _clientAuthRequired;
 
 	SecurityFunctionTableW& _securityFunctions;
 
-	PCCERT_CONTEXT _pOwnCertificate;
-	PCCERT_CONTEXT _pPeerCertificate;
+	PCCERT_CONTEXT _pOwnCertificate = nullptr;
+	PCCERT_CONTEXT _pPeerCertificate = nullptr;
 
 	CredHandle _hCreds;
 	CtxtHandle _hContext;
-	DWORD      _contextFlags;
+	DWORD      _contextFlags = 0;
 
 	Poco::Buffer<BYTE> _overflowBuffer;
 	Poco::Buffer<BYTE> _sendBuffer;
-	DWORD _sendBufferOffset;
-	DWORD _sendBufferPending;
+	DWORD _sendBufferOffset = 0;
+	DWORD _sendBufferPending = 0;
 	Poco::Buffer<BYTE> _recvBuffer;
-	DWORD _recvBufferOffset;
+	DWORD _recvBufferOffset = 0;
 	Poco::Buffer<BYTE> _extraBuffer;
-	DWORD _extraBufferOffset;
-	DWORD _ioBufferSize;
+	DWORD _extraBufferOffset = 0;
+	DWORD _ioBufferSize = 0;
 
 	SecPkgContext_StreamSizes _streamSizes;
 	AutoSecBufferDesc<1> _outSecBuffer;
 	AutoSecBufferDesc<2> _inSecBuffer;
 	SecBuffer _extraSecBuffer;
-	SECURITY_STATUS _securityStatus;
-	bool _inputConsumed;
+	SECURITY_STATUS _securityStatus = SEC_E_INCOMPLETE_MESSAGE;
+	bool _inputConsumed = true;
 		/// The last handshake call took at least one record of its input.
-	State _state;
+	State _state = ST_INITIAL;
 	bool _initServerContext = false;
 
 	friend class SecureStreamSocketImpl;

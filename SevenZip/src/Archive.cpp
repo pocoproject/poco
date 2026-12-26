@@ -75,7 +75,7 @@ namespace
 	{
 		const std::string base(baseDir.toString());
 		const std::string resolved(Poco::Path(target.toString(), Poco::Path::PATH_NATIVE).toString());
-		return resolved.size() >= base.size() && resolved.compare(0, base.size(), base) == 0;
+		return resolved.starts_with(base);
 	}
 }
 
@@ -83,7 +83,7 @@ namespace
 class ArchiveImpl
 {
 public:
-	ArchiveImpl(const std::string& path):
+	explicit ArchiveImpl(const std::string& path):
 		_path(path)
 	{
 		initialize();
@@ -102,22 +102,22 @@ public:
 		}
 	}
 
-	const std::string& path() const
+	[[nodiscard]] const std::string& path() const
 	{
 		return _path;
 	}
 
-	std::size_t size() const
+	[[nodiscard]] std::size_t size() const
 	{
 		return _entries.size();
 	}
 
-	Archive::ConstIterator begin() const
+	[[nodiscard]] Archive::ConstIterator begin() const
 	{
 		return _entries.begin();
 	}
 
-	Archive::ConstIterator end() const
+	[[nodiscard]] Archive::ConstIterator end() const
 	{
 		return _entries.end();
 	}
@@ -395,20 +395,20 @@ Archive::ConstIterator Archive::end() const
 
 void Archive::extract(const std::string& destPath)
 {
-	for (ConstIterator it = begin(); it != end(); ++it)
+	for (const auto& entry: *this)
 	{
 		ExtractedEventArgs extractedArgs;
-		extractedArgs.entry = *it;
+		extractedArgs.entry = entry;
 		bool success = true;
 		try
 		{
-			extractedArgs.extractedPath = _pImpl->extract(*it, destPath);
+			extractedArgs.extractedPath = _pImpl->extract(entry, destPath);
 		}
 		catch (Poco::Exception& exc)
 		{
 			success = false;
 			FailedEventArgs failedArgs;
-			failedArgs.entry = *it;
+			failedArgs.entry = entry;
 			failedArgs.pException = &exc;
 			failed(this, failedArgs);
 		}

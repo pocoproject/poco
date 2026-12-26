@@ -11,8 +11,10 @@
 #include "TimedNotificationQueueTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "ReleaseProbe.h"
 #include "Poco/TimedNotificationQueue.h"
 #include "Poco/Notification.h"
+#include "Poco/Thread.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Clock.h"
 
@@ -28,12 +30,10 @@ namespace
 	class QTestNotification: public Notification
 	{
 	public:
-		QTestNotification(const std::string& data): _data(data)
+		explicit QTestNotification(const std::string& data): _data(data)
 		{
 		}
-		~QTestNotification() override
-		{
-		}
+		~QTestNotification() override = default;
 		const std::string& data() const
 		{
 			return _data;
@@ -50,9 +50,7 @@ TimedNotificationQueueTest::TimedNotificationQueueTest(const std::string& name):
 }
 
 
-TimedNotificationQueueTest::~TimedNotificationQueueTest()
-{
-}
+TimedNotificationQueueTest::~TimedNotificationQueueTest() = default;
 
 
 void TimedNotificationQueueTest::testDequeue()
@@ -87,7 +85,7 @@ void TimedNotificationQueueTest::testDequeue()
 	assertTrue (!queue.empty());
 	assertTrue (queue.size() == 4);
 	QTestNotification* pTNf = nullptr;
-	while (!pTNf)
+	while (pTNf == nullptr)
 	{
 		pTNf = dynamic_cast<QTestNotification*>(queue.dequeueNotification());
 	}
@@ -99,7 +97,7 @@ void TimedNotificationQueueTest::testDequeue()
 	assertTrue (queue.size() == 3);
 
 	pTNf = nullptr;
-	while (!pTNf)
+	while (pTNf == nullptr)
 	{
 		pTNf = dynamic_cast<QTestNotification*>(queue.dequeueNotification());
 	}
@@ -111,7 +109,7 @@ void TimedNotificationQueueTest::testDequeue()
 	assertTrue (queue.size() == 2);
 
 	pTNf = nullptr;
-	while (!pTNf)
+	while (pTNf == nullptr)
 	{
 		pTNf = dynamic_cast<QTestNotification*>(queue.dequeueNotification());
 	}
@@ -123,7 +121,7 @@ void TimedNotificationQueueTest::testDequeue()
 	assertTrue (queue.size() == 1);
 
 	pTNf = nullptr;
-	while (!pTNf)
+	while (pTNf == nullptr)
 	{
 		pTNf = dynamic_cast<QTestNotification*>(queue.dequeueNotification());
 	}
@@ -268,6 +266,18 @@ void TimedNotificationQueueTest::testWaitDequeueTimeout()
 }
 
 
+void TimedNotificationQueueTest::testClearReleasesOutsideLock()
+{
+	TimedNotificationQueue queue;
+	Poco::Thread thread;
+	bool used = false;
+	queue.enqueueNotification(new ReleaseProbe([&queue] { static_cast<void>(queue.size()); }, thread, used), Timestamp());
+	queue.clear();
+	thread.join();
+	assertTrue (used);
+}
+
+
 void TimedNotificationQueueTest::setUp()
 {
 }
@@ -286,6 +296,7 @@ CppUnit::Test* TimedNotificationQueueTest::suite()
 	CppUnit_addTest(pSuite, TimedNotificationQueueTest, testDequeueNext);
 	CppUnit_addTest(pSuite, TimedNotificationQueueTest, testWaitDequeue);
 	CppUnit_addTest(pSuite, TimedNotificationQueueTest, testWaitDequeueTimeout);
+	CppUnit_addTest(pSuite, TimedNotificationQueueTest, testClearReleasesOutsideLock);
 
 	return pSuite;
 }

@@ -32,8 +32,8 @@
 #ifndef OPENSSL_NO_DEPRECATED_3_0
 struct bignum_st;
 struct rsa_st;
-typedef struct bignum_st BIGNUM;
-typedef struct rsa_st RSA;
+using BIGNUM = struct bignum_st;
+using RSA = struct rsa_st;
 #endif
 
 
@@ -51,13 +51,13 @@ public:
 	using Ptr = Poco::AutoPtr<RSAKeyImpl>;
 	using ByteVec = std::vector<unsigned char>;
 
-	RSAKeyImpl(const EVPPKey& key);
+	explicit RSAKeyImpl(const EVPPKey& key);
 		/// Constructs RSAKeyImpl by extracting the RSA key.
 
-	RSAKeyImpl(const X509Certificate& cert);
+	explicit RSAKeyImpl(const X509Certificate& cert);
 		/// Extracts the RSA public key from the given certificate.
 
-	RSAKeyImpl(const PKCS12Container& cert);
+	explicit RSAKeyImpl(const PKCS12Container& cert);
 		/// Extracts the RSA private key from the given certificate.
 
 	RSAKeyImpl(int keyLength, unsigned long exponent);
@@ -128,8 +128,6 @@ public:
 		/// key is not exported.
 
 private:
-	RSAKeyImpl();
-
 	void freeRSA();
 
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
@@ -139,7 +137,7 @@ private:
 	[[nodiscard]] ByteVec keyParam(const char* name, bool clearFree = false) const;
 		/// Extracts a BIGNUM parameter from _pEVPPKey and returns it as ByteVec.
 
-	EVP_PKEY* _pEVPPKey;
+	EVP_PKEY* _pEVPPKey = nullptr;
 #else
 	[[nodiscard]] static ByteVec convertToByteVec(const BIGNUM* bn);
 

@@ -26,7 +26,7 @@ POCO_CHECK_MINMAX_MACROS
 class StringTest: public CppUnit::TestCase
 {
 public:
-	StringTest(const std::string& name);
+	explicit StringTest(const std::string& name);
 	~StringTest() override;
 
 	void testTrimLeft();
@@ -59,6 +59,8 @@ public:
 	void testIntToString();
 	void testFloatToString();
 	void testFloatToStringNonFiniteAndExponent();
+	void testFloatToFixedString();
+	void testFloatToFixedStringBufferSize();
 
 	void conversionBenchmarks();
 	void benchmarkFloatToStr();

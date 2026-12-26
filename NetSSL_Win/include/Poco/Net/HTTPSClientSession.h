@@ -69,10 +69,7 @@ class NetSSL_Win_API HTTPSClientSession: public HTTPClientSession
 	/// case of a reconnect.
 {
 public:
-	enum
-	{
-		HTTPS_PORT = 443
-	};
+	static constexpr int HTTPS_PORT = 443;
 
 	HTTPSClientSession();
 		/// Creates an unconnected HTTPSClientSession.
@@ -91,7 +88,7 @@ public:
 		/// caching is enabled for the given Context, and the server
 		/// agrees to reuse the session).
 
-	HTTPSClientSession(const std::string& host, Poco::UInt16 port = HTTPS_PORT);
+	explicit HTTPSClientSession(const std::string& host, Poco::UInt16 port = HTTPS_PORT);
 		/// Creates a HTTPSClientSession using the given host and port.
 
 	explicit HTTPSClientSession(Context::Ptr pContext);
@@ -117,6 +114,9 @@ public:
 		/// The given Session is reused, if possible (client session
 		/// caching is enabled for the given Context, and the server
 		/// agrees to reuse the session).
+
+	HTTPSClientSession(const HTTPSClientSession&) = delete;
+	HTTPSClientSession& operator = (const HTTPSClientSession&) = delete;
 
 	~HTTPSClientSession() override;
 		/// Destroys the HTTPSClientSession and closes
@@ -156,9 +156,6 @@ protected:
 		/// (see HTTPClientSession::receiveResponse()).
 
 private:
-	HTTPSClientSession(const HTTPSClientSession&);
-	HTTPSClientSession& operator = (const HTTPSClientSession&);
-
 	Context::Ptr _pContext;
 	Session::Ptr _pSession;
 	std::string _peerHostName;

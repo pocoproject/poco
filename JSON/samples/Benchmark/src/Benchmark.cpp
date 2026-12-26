@@ -56,7 +56,7 @@ int main(int argc, char** argv)
 	std::cout << "Total of " << jsonStr.size() << " bytes," << std::endl << "loaded in " << sw.elapsed() << " [us]," << std::endl;
 
 	std::cout << std::endl << "POCO JSON barebone parse" << std::endl;
-	Poco::JSON::Parser sparser(0);
+	Poco::JSON::Parser sparser(nullptr);
 	sw.restart();
 	sparser.parse(jsonStr);
 	sw.stop();
@@ -64,7 +64,7 @@ int main(int argc, char** argv)
 	std::cout << "[std::string] parsed in " << sw.elapsed() << " [us]" << std::endl;
 	std::cout << "---------------------------------" << std::endl;
 
-	Poco::JSON::Parser iparser(0);
+	Poco::JSON::Parser iparser(nullptr);
 	std::istringstream istr(jsonStr);
 	sw.restart();
 	iparser.parse(istr);

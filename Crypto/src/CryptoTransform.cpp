@@ -18,14 +18,10 @@
 namespace Poco::Crypto {
 
 
-CryptoTransform::CryptoTransform()
-{
-}
+CryptoTransform::CryptoTransform() = default;
 
 
-CryptoTransform::~CryptoTransform()
-{
-}
+CryptoTransform::~CryptoTransform() = default;
 
 
 int CryptoTransform::setPadding(int padding)

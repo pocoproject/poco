@@ -21,7 +21,7 @@
 class UDPServerTest: public CppUnit::TestCase
 {
 public:
-	UDPServerTest(const std::string& name);
+	explicit UDPServerTest(const std::string& name);
 	~UDPServerTest() override;
 
 	void testServer();

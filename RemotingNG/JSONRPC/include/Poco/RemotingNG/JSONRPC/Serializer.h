@@ -58,6 +58,9 @@ public:
 	Serializer();
 		/// Creates the Serializer.
 
+	Serializer(const Serializer&) = delete;
+	Serializer& operator = (const Serializer&) = delete;
+
 	~Serializer() override;
 		/// Destroys the Serializer.
 
@@ -97,9 +100,6 @@ protected:
 	void setupImpl(std::ostream& out) override;
 
 private:
-	Serializer(const Serializer&);
-	Serializer& operator=(const Serializer&);
-
 	void serializeMethodStart(const std::string& methodName);
 		/// Indicates the begin of method serialization.
 

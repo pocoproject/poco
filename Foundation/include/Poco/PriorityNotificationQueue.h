@@ -124,18 +124,19 @@ public:
 		/// Returns the number of notifications in the queue.
 
 	void clear();
-		/// Removes all notifications from the queue.
+		/// Removes all notifications from the queue. Their destructors
+		/// can use the queue.
 
 	[[nodiscard]] bool hasIdleThreads() const;
 		/// Returns true if the queue has at least one thread waiting
 		/// for a notification.
 
-	static PriorityNotificationQueue& defaultQueue();
+	[[nodiscard]] static PriorityNotificationQueue& defaultQueue();
 		/// Returns a reference to the default
 		/// PriorityNotificationQueue.
 
 protected:
-	Notification::Ptr dequeueOne();
+	[[nodiscard]] Notification::Ptr dequeueOne();
 
 private:
 	using NfQueue = std::multimap<int, Notification::Ptr>;

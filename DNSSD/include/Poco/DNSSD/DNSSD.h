@@ -80,10 +80,7 @@ template <typename Base, int Type, Base Invalid>
 class OpaqueHandle
 {
 public:
-	enum
-	{
-		TYPE = Type
-	};
+	static constexpr int TYPE = Type;
 
 	OpaqueHandle():
 		_h(Invalid),
@@ -91,22 +88,20 @@ public:
 	{
 	}
 
-	OpaqueHandle(Base h, int subtype = 0):
+	explicit OpaqueHandle(Base h, int subtype = 0):
 		_h(h),
 		_subtype(subtype)
 	{
 	}
 
 	template <typename T>
-	OpaqueHandle(T h, int subtype = 0):
+	explicit OpaqueHandle(T h, int subtype = 0):
 		_h(reinterpret_cast<Base>(h)),
 		_subtype(subtype)
 	{
 	}
 
-	~OpaqueHandle()
-	{
-	}
+	~OpaqueHandle() = default;
 
 	[[nodiscard]] int subtype() const
 	{
@@ -170,9 +165,9 @@ private:
 };
 
 
-typedef OpaqueHandle<Poco::IntPtr, SD_SERVICE_HANDLE, 0> ServiceHandle;
-typedef OpaqueHandle<Poco::IntPtr, SD_RECORD_HANDLE, 0> RecordHandle;
-typedef OpaqueHandle<Poco::IntPtr, SD_BROWSE_HANDLE, 0> BrowseHandle;
+using ServiceHandle = OpaqueHandle<Poco::IntPtr, SD_SERVICE_HANDLE, 0>;
+using RecordHandle = OpaqueHandle<Poco::IntPtr, SD_RECORD_HANDLE, 0>;
+using BrowseHandle = OpaqueHandle<Poco::IntPtr, SD_BROWSE_HANDLE, 0>;
 
 
 } // namespace Poco::DNSSD

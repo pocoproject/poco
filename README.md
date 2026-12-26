@@ -26,7 +26,8 @@ and [Getting Started](https://docs.pocoproject.org/current/00200-GettingStarted.
 
 - CMake 3.26 or newer
 - A C++20 compiler and standard library (Visual C++ 2022, GCC 12, Clang 16, Apple Clang 16, or newer). A build
-  with an older language standard stops with an error.
+  with an older language standard stops with an error. BSON and MongoDB need Visual C++ 19.51 (Visual Studio 2026
+  18.6) or newer; CMake disables them with an older Visual C++.
 - OpenSSL 1.1.1 or newer headers and libraries (optional, but recommended)
 - MySQL, PostgreSQL, ODBC, and Apache/APR client libraries (optional)
 - CMake 3.28 or later and Ninja (for C++ modules)

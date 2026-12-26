@@ -32,7 +32,7 @@
 class ZipTest: public CppUnit::TestCase
 {
 public:
-	ZipTest(const std::string& name);
+	explicit ZipTest(const std::string& name);
 	~ZipTest() override;
 
 	void testSkipSingleFile();
@@ -63,6 +63,7 @@ public:
 	void testDecompressFailedEntryWithDataDescriptor();
 	void testSizeOrOffsetOutOfRange();
 	void testKeepEntryBeyondEndOfArchive();
+	void testKeepEntryWithUnreadDataDescriptor();
 	void testKeepEntryWithoutRoomForZip64Field();
 	void testKeepEntryKeepsOtherExtraFields();
 	void testKeepEntryKeepsCentralExtraFields();

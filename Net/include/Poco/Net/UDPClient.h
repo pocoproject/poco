@@ -84,7 +84,7 @@ public:
 private:
 	DatagramSocket      _socket;
 	SocketAddress       _address;
-	Thread*             _pThread;
+	Thread*             _pThread = nullptr;
 	std::atomic<bool>   _stop;
 	Poco::AtomicCounter _dataBacklog;
 	Poco::AtomicCounter _errorBacklog;

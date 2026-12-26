@@ -71,14 +71,14 @@ template <typename To, typename From>
 	if constexpr (std::numeric_limits<To>::is_signed)
 	{
 		return (!std::numeric_limits<From>::is_signed &&
-			  (uintmax_t)val > (uintmax_t)INTMAX_MAX) ||
-			  (intmax_t)val  < (intmax_t)std::numeric_limits<To>::min() ||
-			  (intmax_t)val  > (intmax_t)std::numeric_limits<To>::max();
+			  static_cast<uintmax_t>(val) > static_cast<uintmax_t>(INTMAX_MAX)) ||
+			  static_cast<intmax_t>(val) < static_cast<intmax_t>(std::numeric_limits<To>::min()) ||
+			  static_cast<intmax_t>(val) > static_cast<intmax_t>(std::numeric_limits<To>::max());
 	}
 	else
 	{
 		return isNegative(val) ||
-				(uintmax_t)val > (uintmax_t)std::numeric_limits<To>::max();
+				static_cast<uintmax_t>(val) > static_cast<uintmax_t>(std::numeric_limits<To>::max());
 	}
 }
 
@@ -224,7 +224,7 @@ template <typename I>
 	/// For hexadecimal numbers, the case of the digits is not relevant.
 	///
 	/// Function returns true if successful. If parsing was unsuccessful,
-	/// the return value is false with the result value undetermined.
+	/// the return value is false and outResult is not changed.
 {
 	poco_assert_dbg (base == 2 || base == 8 || base == 10 || base == 16);
 
@@ -239,9 +239,14 @@ template <typename I>
 	if (start != begin && *start == '-') return false; // reject a sign after '+'
 
 	// Try std::from_chars -- handles sign, overflow, and all bases.
-	const auto [ptr, ec] = std::from_chars(start, end, outResult, base);
+	// It stores the leading digits also when it stops before the end.
+	I value = 0;
+	const auto [ptr, ec] = std::from_chars(start, end, value, base);
 	if (ec == std::errc() && ptr == end)
+	{
+		outResult = value;
 		return true;
+	}
 
 	// If from_chars reported overflow, invalid input, or no thSep is configured,
 	// there's nothing the slow path can do differently.
@@ -275,7 +280,7 @@ template <typename I>
 	/// Converts zero-terminated character array to integer number.
 	/// Skips leading whitespace, then delegates to the range-based overload.
 {
-	if (!pStr) return false;
+	if (pStr == nullptr) return false;
 	while (std::isspace(static_cast<unsigned char>(*pStr))) ++pStr;
 	return strToInt(pStr, pStr + std::strlen(pStr), outResult, base, thSep);
 }
@@ -298,74 +303,6 @@ template <typename I>
 //
 
 namespace Impl {
-
-	class Ptr
-		/// Utility char pointer wrapper class.
-		/// Class ensures increment/decrement remain within boundaries.
-	{
-	public:
-		Ptr(char* ptr, std::size_t offset): _beg(ptr), _cur(ptr), _end(ptr + offset)
-		{
-		}
-
-		char*& operator ++ () // prefix
-		{
-			checkBounds(_cur + 1);
-			return ++_cur;
-		}
-
-		char* operator ++ (int) // postfix
-		{
-			checkBounds(_cur + 1);
-			char* tmp = _cur++;
-			return tmp;
-		}
-
-		char*& operator -- () // prefix
-		{
-			checkBounds(_cur - 1);
-			return --_cur;
-		}
-
-		char* operator -- (int) // postfix
-		{
-			checkBounds(_cur - 1);
-			char* tmp = _cur--;
-			return tmp;
-		}
-
-		char*& operator += (int incr)
-		{
-			checkBounds(_cur + incr);
-			return _cur += incr;
-		}
-
-		char*& operator -= (int decr)
-		{
-			checkBounds(_cur - decr);
-			return _cur -= decr;
-		}
-
-		[[nodiscard]] operator char* () const
-		{
-			return _cur;
-		}
-
-		[[nodiscard]] std::size_t span() const
-		{
-			return _end - _beg;
-		}
-
-	private:
-		void checkBounds(char* ptr)
-		{
-			if (ptr > _end) throw RangeException();
-		}
-
-		const char* _beg;
-		char*       _cur;
-		const char* _end;
-	};
 
 /// Digit-pairs lookup table for the "two-digits-at-a-time" integer-to-string
 /// technique. Instead of extracting one digit per iteration (value / 10),
@@ -658,9 +595,10 @@ Foundation_API void floatToFixedStr(char* buffer,
 	int bufferSize,
 	float value,
 	int precision);
-	/// Converts a float value to string. Converted string must be shorter than bufferSize.
-	/// Computes a decimal representation with a fixed number of digits after the
-	/// decimal point.
+	/// Converts a float value to string with precision digits after the decimal point. The value is
+	/// rounded half away from zero as it is written in decimal notation; a negative precision is
+	/// taken as 0.
+	/// The string is empty if it would have bufferSize or more characters.
 
 
 Foundation_API std::string& floatToStr(std::string& str,
@@ -673,6 +611,10 @@ Foundation_API std::string& floatToStr(std::string& str,
 	/// This function calls floatToStr(char*, int, float, int, int) and formats the result according to
 	/// precision (total number of digits after the decimal point, -1 means ignore precision argument)
 	/// and width (total length of formatted string).
+	/// The value is rounded half away from zero: with precision 0 to an integer, in scientific notation to
+	/// precision digits after the decimal point of the mantissa.
+	/// The string is empty if the number would have POCO_MAX_FLT_STRING_LEN or more characters, not counting
+	/// separators and padding.
 
 
 Foundation_API std::string& floatToFixedStr(std::string& str,
@@ -684,6 +626,8 @@ Foundation_API std::string& floatToFixedStr(std::string& str,
 	/// Converts a float value, assigns it to the supplied string and returns the reference.
 	/// This function calls floatToFixedStr(char*, int, float, int) and formats the result according to
 	/// precision (total number of digits after the decimal point) and width (total length of formatted string).
+	/// The string is empty if the number would have POCO_MAX_FLT_STRING_LEN or more characters, not counting
+	/// separators and padding.
 
 
 Foundation_API void doubleToStr(char* buffer,
@@ -701,9 +645,10 @@ Foundation_API void doubleToFixedStr(char* buffer,
 	int bufferSize,
 	double value,
 	int precision);
-	/// Converts a double value to string. Converted string must be shorter than bufferSize.
-	/// Computes a decimal representation with a fixed number of digits after the
-	/// decimal point.
+	/// Converts a double value to string with precision digits after the decimal point. The value is
+	/// rounded half away from zero as it is written in decimal notation; a negative precision is
+	/// taken as 0.
+	/// The string is empty if it would have bufferSize or more characters.
 
 
 Foundation_API std::string& doubleToStr(std::string& str,
@@ -716,6 +661,10 @@ Foundation_API std::string& doubleToStr(std::string& str,
 	/// This function calls doubleToStr(char*, int, double, int, int) and formats the result according to
 	/// precision (total number of digits after the decimal point, -1 means ignore precision argument)
 	/// and width (total length of formatted string).
+	/// The value is rounded half away from zero: with precision 0 to an integer, in scientific notation to
+	/// precision digits after the decimal point of the mantissa.
+	/// The string is empty if the number would have POCO_MAX_FLT_STRING_LEN or more characters, not counting
+	/// separators and padding.
 
 
 Foundation_API std::string& doubleToFixedStr(std::string& str,
@@ -727,6 +676,8 @@ Foundation_API std::string& doubleToFixedStr(std::string& str,
 	/// Converts a double value, assigns it to the supplied string and returns the reference.
 	/// This function calls doubleToFixedStr(char*, int, double, int) and formats the result according to
 	/// precision (total number of digits after the decimal point) and width (total length of formatted string).
+	/// The string is empty if the number would have POCO_MAX_FLT_STRING_LEN or more characters, not counting
+	/// separators and padding.
 
 
 #ifdef POCO_HAVE_LONG_DOUBLE_CHARCONV

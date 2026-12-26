@@ -43,6 +43,7 @@ class Foundation_API ProcessRunner: public Poco::Runnable
 	///
 	/// ProcessRunner can hold and control only one process at a time, which
 	/// can be started/stopped multiple times during the ProcessRunner lifetime.
+	/// Only one thread at a time may call start() or stop().
 {
 public:
 	using Args = Poco::Process::Args;
@@ -104,10 +105,17 @@ public:
 		/// Process initialization completion is indicated by a new pid in
 		/// the pid file (if specified at construction, otherwise there
 		/// is no waiting for pid).
-		/// If pid file is not specified, there is no waiting.
+		/// If pid file is not specified, start() waits only for the
+		/// launch, and a process that ends with an error is not
+		/// reported here, see error() and result(). This includes a
+		/// command that is found, but that execvp() cannot execute
+		/// (PROCESS_EXIT_EXEC_FAILED).
 		///
 		/// Attempting to start a started process results in
-		/// Poco::InvalidAccessException being thrown.
+		/// Poco::InvalidAccessException being thrown. This includes a
+		/// process that has ended by itself: call stop() first. After
+		/// any other exception, such as the Poco::RuntimeException for
+		/// a process that cannot be created, start() can be called again.
 
 	void stop();
 		/// Stops the process.
@@ -118,12 +126,14 @@ public:
 		/// Returns process full command line.
 
 	[[nodiscard]] int result() const;
-		/// Returns process return code.
+		/// Returns the return code of the process, or -1 if there is none:
+		/// before the first start(), while the process runs, and when no
+		/// process was created.
 
 	[[nodiscard]] int runCount() const;
 		/// Returns the number of times the process has been executed.
 
-	[[nodiscard]] const std::string& error() const;
+	[[nodiscard]] std::string error() const;
 		/// Returns the error message.
 
 private:
@@ -175,6 +185,7 @@ private:
 	int _timeout;
 	std::atomic<Poco::ProcessHandle*> _pPH;
 	std::atomic<bool> _started;
+	std::atomic<bool> _launched; // this run has a process, or had one
 	std::atomic<int> _rc;
 	std::atomic<int> _runCount;
 	Stopwatch _sw;
@@ -207,7 +218,7 @@ private:
 			return *this;
 		}
 
-		HANDLE handle() const { return _handle; }
+		[[nodiscard]] HANDLE handle() const { return _handle; }
 
 		void reset(HANDLE h = nullptr)
 		{
@@ -223,7 +234,7 @@ private:
 	private:
 		void close()
 		{
-			if (_handle) CloseHandle(_handle);
+			if (_handle != nullptr) CloseHandle(_handle);
 			_handle = nullptr;
 		}
 
@@ -271,11 +282,13 @@ inline int ProcessRunner::runCount() const
 
 inline void ProcessRunner::setError(const std::string& msg)
 {
+	Poco::FastMutex::ScopedLock l(_mutex);
+
 	_error = Poco::format("ProcessRunner(%s): %s", cmdLine(), msg);
 }
 
 
-inline const std::string& ProcessRunner::error() const
+inline std::string ProcessRunner::error() const
 {
 	Poco::FastMutex::ScopedLock l(_mutex);
 

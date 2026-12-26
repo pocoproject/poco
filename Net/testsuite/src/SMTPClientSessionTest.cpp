@@ -42,9 +42,7 @@ SMTPClientSessionTest::SMTPClientSessionTest(const std::string& name): CppUnit::
 }
 
 
-SMTPClientSessionTest::~SMTPClientSessionTest()
-{
-}
+SMTPClientSessionTest::~SMTPClientSessionTest() = default;
 
 
 void SMTPClientSessionTest::testLoginEHLO()
@@ -144,7 +142,7 @@ void SMTPClientSessionTest::testSend()
 	cmd = server.popCommandWait();
 	assertTrue (cmd == "DATA");
 	cmd = server.popCommandWait();
-	assertTrue (cmd.substr(0, 4) == "Date");
+	assertTrue (cmd.starts_with("Date"));
 	cmd = server.popCommandWait();
 	assertTrue (cmd == "Content-Type: text/plain");
 	cmd = server.popCommandWait();
@@ -207,7 +205,7 @@ void SMTPClientSessionTest::testSendMultiRecipient()
 	cmd = server.popCommandWait();
 	assertTrue (cmd == "DATA");
 	cmd = server.popCommandWait();
-	assertTrue (cmd.substr(0, 4) == "Date");
+	assertTrue (cmd.starts_with("Date"));
 	cmd = server.popCommandWait();
 	assertTrue (cmd == "Content-Type: text/plain");
 	cmd = server.popCommandWait();
@@ -277,7 +275,7 @@ void SMTPClientSessionTest::testMultiSeparateRecipient()
 	cmd = server.popCommandWait();
 	assertTrue (cmd == "DATA");
 	cmd = server.popCommandWait();
-	assertTrue (cmd.substr(0, 4) == "Date");
+	assertTrue (cmd.starts_with("Date"));
 	cmd = server.popCommandWait();
 	assertTrue (cmd == "Content-Type: text/plain");
 	cmd = server.popCommandWait();

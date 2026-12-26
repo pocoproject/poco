@@ -33,7 +33,7 @@ public:
 		OUTLINE_BOTTOM = 8
 	};
 
-	Cell(const AttributedString& content = "",
+	explicit Cell(const AttributedString& content = "",
 		 const std::string& name = "",
 		 FontMapPtr pFontMap = nullptr);
 	Cell(const AttributedString& content, FontMapPtr pFontMap, const std::string& encoding = "UTF-8" , bool trueType = true, int widthAsPct=-1);
@@ -64,8 +64,8 @@ public:
 private:
 	AttributedString   _content;
 	std::string        _name;
-	unsigned           _outline;
-	float              _lineWidth;
+	unsigned           _outline = OUTLINE_NONE;
+	float              _lineWidth = 1.0f;
 	FontMapPtr         _pFontMap;
 	std::string        _encoding;
 	bool               _trueType;

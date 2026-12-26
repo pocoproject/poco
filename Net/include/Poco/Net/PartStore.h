@@ -30,14 +30,11 @@ class Net_API PartStore: public PartSource
 	/// A parent class for part stores storing message parts.
 {
 public:
-	PartStore(const std::string& mediaType);
+	explicit PartStore(const std::string& mediaType);
 		/// Creates the PartStore for the given MIME type.
 
 	~PartStore() override;
 		/// Destroys the PartFileStore.
-
-private:
-	PartStore();
 };
 
 

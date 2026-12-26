@@ -4,9 +4,10 @@ AI
 !!!Introduction
 
 The <*AI*> library (<*PocoAI*>, namespace <[Poco::AI]>) runs agents on large language
-models: providers for the Anthropic Messages API and for the OpenAI Chat Completions API and
-the servers compatible with it, a registry of tools, an agent loop that calls the model and
-runs the tools it asks for, and a host that gives the model the tools of MCP servers.
+models: providers for the Anthropic Messages API, for the OpenAI Responses API, and for the
+OpenAI Chat Completions API and the servers compatible with it, a registry of tools, an agent
+loop that calls the model and runs the tools it asks for, and a host that gives the model the
+tools of MCP servers.
 
 The library is experimental: its API may change within POCO 2.x.
 
@@ -21,17 +22,26 @@ the stop reason, the usage, the tool calls and the model's turn in the provider'
 format, which the caller appends to the conversation unchanged.
 <[LLMProvider::appendToolResult()]> adds a tool result in that format.
 
-<[AnthropicProvider]> and <[OpenAIProvider]> are the two providers. Each takes its settings in
-a <*Params*> structure: the base URI, the API key, the model, the token limit, the timeout,
-members to merge into every request body, and headers to send with every request. Sessions
-come from a session factory, so that an application can use a proxy, its own TLS context or a
-tunnel.
+<[AnthropicProvider]>, <[OpenAIProvider]> and <[OpenAIResponsesProvider]> are the providers.
+Each takes its settings in a <*Params*> structure: the base URI, the API key, the model, the
+token limit, the timeout, members to merge into every request body, and headers to send with
+every request. Sessions come from a session factory, so that an application can use a proxy,
+its own TLS context or a tunnel.
+
+OpenAI has two APIs. <[OpenAIProvider]> speaks Chat Completions, which most servers of other
+models offer as well. In it, current reasoning models of OpenAI take tools only when the request
+has the member <*reasoning_effort*> with the value <*none*>, and some of them take no tools.
+<[OpenAIResponsesProvider]> speaks the Responses API, in which these models use tools and
+reasoning together. The turns of a conversation have the format of the provider that made them,
+so a conversation stays with one of the two.
 
 <[Cancellation]> is the token of one call or one run, which another thread may cancel. A
-cancel ends a call in any phase, connecting, sending, or reading the stream, by shutting its
-connection down. The connect and the TLS handshake of an https endpoint are the exception: a
-cancel during them takes effect when they end, at the latest when the timeout of the call
-ends. Calls that share a provider each have their own token.
+cancel ends a call at once in any phase, connecting, sending, or reading the stream, by
+shutting its connection down. There are two exceptions. During the lookup of a host name a
+cancel takes effect when the connect after the lookup ends, over TLS with its handshake, and for
+an https endpoint behind a proxy when the tunnel through the proxy stands or fails. The timeout of
+the call bounds the connect and the read, but not the lookup, and of the opening of such a tunnel
+each step, but not the whole. Calls that share a provider each have their own token.
 
 <[ToolRegistry]> holds the tools an agent may call, as <[Poco::AI::MCP::Tool]> definitions
 with handlers that return a <[Poco::AI::MCP::ToolResult]>: the same tool model as an MCP
@@ -39,7 +49,7 @@ server's.
 
 <[AgentLoop]> runs an agent: it calls the model, runs the tools it calls, passes the results
 back, and repeats until the model answers without tool calls, the run is cancelled, a call
-fails, the token limit cuts an answer, or the round limit is reached. It reports every step as
+fails, an answer is cut off, or the round limit is reached. It reports every step as
 an <[AgentEvent]> and ends every run with a DONE event that carries the stop reason of the
 last call and the usage of all. Every tool call in the conversation gets its result, so the
 conversation stays one the model APIs accept. An approver decides which calls run.
@@ -50,20 +60,28 @@ HTTP, and registers their tools in a <[ToolRegistry]>.
 
 !!!Chat
 
-<[ChatService]> is the chat of an application with a model, for any number of users at once.
-A turn runs through the agent loop with the tools of the application, and its events come as
-JSON objects: text, tool calls and results, failures with the name of their kind, and the end
-of the turn. A user stops a turn of a chat from another request. The providers the chat may
-use, kept in <[ChatSettings]>, and the provider and model in use, are changed while it runs;
-the application stores every change. A provider without a list of models offers those it lists
-itself, and one whose base URL has a placeholder for its server, such as
-http://[server]:11434/v1, is reached at the first of its servers that answers.
+<[ChatService]> is the chat of an application with a model, for any number of users at once. A
+turn runs through the agent loop with the tools of the application, and its events come as JSON
+objects: text, tool calls and results, failures with the name of their kind, and the end of the
+turn. A user stops a turn of a chat from another request. The providers the chat may use, kept
+in <[ChatSettings]>, and the provider and model in use, are changed while it runs; the
+application stores every change. The kind of a provider says which API it speaks: for the two of
+OpenAI, <*openai*> is Chat Completions and <*openai-responses*> the Responses API. A provider
+without a list of models offers those it lists itself, and one whose base URL has a placeholder
+for its server, such as http://[server]:11434/v1, is reached at the first of its servers that
+lists its models, or else at the first that answers. The chat stays with that server until it
+cannot be reached, or does not list its models while another one does. The key in the
+environment variable of a kind of provider goes only to the default address of that kind, or to
+the one the application names. Members that every request of a provider needs, such as
+<*reasoning_effort*>, are its <[ProviderSettings::requestMembers]>.
 
 <[ChatEndpoint]> is the HTTP interface of a chat service for a chat in a browser, below a base
 path the application chooses: the health with the providers and models, a turn as server-sent
 events with comments while the model works, cancelling, choosing the provider and model, and
-the settings and keys, which only a caller who can manage the chat changes. The application
-signs the caller in and says who it is and whether they can manage the chat.
+the settings and keys, which only a caller who can manage the chat changes. Such a caller also
+sees what a provider says of a failure, which may name hosts and addresses; others get a
+sentence that says what failed. The application signs the caller in and says who it is and
+whether they can manage the chat.
 
 
 !!!Security
@@ -73,6 +91,14 @@ are untrusted input. A model may call a tool with arguments it chose after readi
 attacker wrote. Let a person or a policy decide, with an approver
 (<[AgentLoop::setApprover()]>), which calls run; the approver of a chat service
 (<[ChatService::Params]>) also gets the user of the turn.
+
+Another web site can point a host name of its own at the address of an application (DNS
+rebinding), and its pages then reach also a server that is only for the user of the same machine.
+The chat endpoint therefore refuses a request whose <*Host*> header names anything but an IP
+address, <*localhost*> or a name under it, or one of <[ChatEndpoint::Params::allowedHosts]>: an
+application that users reach by a name gives that name there. A page of another origin calls the
+endpoint only if its origin is one of <[ChatEndpoint::Params::allowedOrigins]>. What to do behind a
+proxy is described with <[ChatEndpoint]>.
 
 
 !!!Building AI
@@ -89,6 +115,8 @@ The CMake option <*ENABLE_AI*> is off by default; it turns on <*ENABLE_AI_MCP*> 
 !!!Example
 
 The following program gives a model served by a local ollama one tool and asks it a question.
+The address is 127.0.0.1, not localhost: ollama listens on the IPv4 loopback address, and
+localhost may resolve to ::1 first.
 For an https endpoint, such as the Anthropic or the OpenAI API, register
 <[Poco::Net::HTTPSSessionInstantiator]> first, or give the provider a session factory.
 
@@ -106,7 +134,7 @@ For an https endpoint, such as the Anthropic or the OpenAI API, register
     int main()
     {
         OpenAIProvider::Params params;
-        params.baseURI = Poco::URI("http://localhost:11434/v1");
+        params.baseURI = Poco::URI("http://127.0.0.1:11434/v1");
         params.model = "qwen3";
         auto pProvider = std::make_shared<OpenAIProvider>(params);
 

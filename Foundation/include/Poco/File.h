@@ -59,12 +59,14 @@ class Foundation_API File: private FileImpl
 public:
 	using FileSize = FileSizeImpl;
 
-	enum LinkType
+	enum class LinkType
 		/// Type of link for linkTo().
 	{
 		LINK_HARD     = 0, /// hard link
 		LINK_SYMBOLIC = 1  /// symbolic link
 	};
+
+	using enum LinkType;
 
 	enum Options
 		/// Options for File Copy/Movement
@@ -75,13 +77,13 @@ public:
 	File();
 		/// Creates the file.
 
-	File(const std::string& path);
+	explicit File(const std::string& path);
 		/// Creates the file.
 
-	File(const char* path);
+	explicit File(const char* path);
 		/// Creates the file.
 
-	File(const Path& path);
+	explicit File(const Path& path);
 		/// Creates the file.
 
 	File(const File& file);
@@ -115,7 +117,7 @@ public:
 		/// If the path is relative, resolves it against the
 		/// current working directory.
 
-	std::string getExecutablePath() const;
+	[[nodiscard]] std::string getExecutablePath() const;
 		/// Resolves the executable path.
 		///
 		/// If the path contains a directory separator, checks whether
@@ -153,7 +155,7 @@ public:
 	[[nodiscard]] bool canWrite() const;
 		/// Returns true iff the file is writeable.
 
-	bool canExecute() const;
+	[[nodiscard]] bool canExecute() const;
 		/// Returns true iff the file is executable.
 		///
 		/// Resolves the executable path using getExecutablePath().

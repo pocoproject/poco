@@ -21,6 +21,7 @@
 #include "Poco/Foundation.h"
 #include "Poco/Buffer.h"
 #include "Poco/MemoryStream.h"
+#include <concepts>
 #include <vector>
 #include <ostream>
 #include <memory>
@@ -48,7 +49,7 @@ class Foundation_API BinaryWriter
 	/// in such a case.
 {
 public:
-	enum StreamByteOrder
+	enum class StreamByteOrder
 	{
 		NATIVE_BYTE_ORDER        = 1, /// the host's native byte-order
 		BIG_ENDIAN_BYTE_ORDER    = 2, /// big-endian (network) byte-order
@@ -56,9 +57,11 @@ public:
 		LITTLE_ENDIAN_BYTE_ORDER = 3  /// little-endian byte-order
 	};
 
+	using enum StreamByteOrder;
+
 	static constexpr std::streamsize	DEFAULT_MAX_CSTR_LENGTH { 1024 };
 
-	BinaryWriter(std::ostream& ostr, StreamByteOrder byteOrder = NATIVE_BYTE_ORDER);
+	explicit BinaryWriter(std::ostream& ostr, StreamByteOrder byteOrder = NATIVE_BYTE_ORDER);
 		/// Creates the BinaryWriter.
 
 	BinaryWriter(std::ostream& ostr, TextEncoding& encoding, StreamByteOrder byteOrder = NATIVE_BYTE_ORDER);
@@ -173,12 +176,12 @@ private:
 };
 
 
-template <typename T>
+template <std::same_as<char> T>
 class BasicMemoryBinaryWriter: public BinaryWriter
 	/// A convenient wrapper for using Buffer and MemoryStream with BinarWriter.
 {
 public:
-	BasicMemoryBinaryWriter(Buffer<T>& data, StreamByteOrder byteOrder = NATIVE_BYTE_ORDER):
+	explicit BasicMemoryBinaryWriter(Buffer<T>& data, StreamByteOrder byteOrder = NATIVE_BYTE_ORDER):
 		BinaryWriter(_ostr, byteOrder),
 		_data(data),
 		_ostr(data.begin(), data.capacity())

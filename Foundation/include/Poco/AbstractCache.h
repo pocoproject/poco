@@ -54,7 +54,7 @@ public:
 		initialize();
 	}
 
-	AbstractCache(const TStrategy& strat): _strategy(strat)
+	explicit AbstractCache(const TStrategy& strat): _strategy(strat)
 	{
 		initialize();
 	}
@@ -169,11 +169,9 @@ public:
 	{
 		typename TMutex::ScopedLock lock(_mutex);
 		doReplace();
-		ConstIterator it = _data.begin();
-		ConstIterator itEnd = _data.end();
 		std::set<TKey> result;
-		for (; it != itEnd; ++it)
-			result.insert(it->first);
+		for (const auto& entry: _data)
+			result.insert(entry.first);
 
 		return result;
 	}
@@ -359,12 +357,9 @@ protected:
 		std::set<TKey> delMe;
 		Replace.notify(this, delMe);
 		// delMe contains the to be removed elements
-		typename std::set<TKey>::const_iterator it    = delMe.begin();
-		typename std::set<TKey>::const_iterator endIt = delMe.end();
-
-		for (; it != endIt; ++it)
+		for (const auto& key: delMe)
 		{
-			Iterator itH = _data.find(*it);
+			Iterator itH = _data.find(key);
 			doRemove(itH);
 		}
 	}

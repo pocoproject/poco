@@ -25,14 +25,12 @@ Notification::Notification(const std::string& name):
 }
 
 
-Notification::~Notification()
-{
-}
+Notification::~Notification() = default;
 
 
 std::string Notification::name() const
 {
-	return _pName ? *_pName : typeid(*this).name();
+	return _pName != nullptr ? *_pName : typeid(*this).name();
 }
 
 

@@ -66,7 +66,7 @@ public:
 			remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, TesterEventSubscriber::DEFAULT_NS);
 			static const std::string REMOTING__REPLY_NAME("testEnumEventReply");
 			remoting__ser.serializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_EVENT_REPLY);
-			Poco::RemotingNG::TypeSerializer<int>::serialize(REMOTING__NAMES[1], (int)data, remoting__ser);
+			Poco::RemotingNG::TypeSerializer<int>::serialize(REMOTING__NAMES[1], static_cast<int>(data), remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_EVENT_REPLY);
 		}
 		catch (...)
@@ -216,7 +216,7 @@ public:
 			remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, TesterEventSubscriber::DEFAULT_NS);
 			static const std::string REMOTING__REPLY_NAME("testScopedEnumEventReply");
 			remoting__ser.serializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_EVENT_REPLY);
-			Poco::RemotingNG::TypeSerializer<int>::serialize(REMOTING__NAMES[1], (int)data, remoting__ser);
+			Poco::RemotingNG::TypeSerializer<unsigned short>::serialize(REMOTING__NAMES[1], static_cast<unsigned short>(data), remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_EVENT_REPLY);
 		}
 		catch (...)

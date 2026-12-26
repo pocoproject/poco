@@ -91,7 +91,7 @@ public:
 	Template();
 		/// Creates a Template.
 
-	Template(const Path& templatePath);
+	explicit Template(const Path& templatePath);
 		/// Creates a Template from the file with the given templatePath.
 
 	virtual ~Template();
@@ -120,9 +120,9 @@ private:
 	[[nodiscard]] std::string readString(std::istream& in);
 	void readWhiteSpace(std::istream& in);
 
-	MultiPart* _parts;
+	MultiPart* _parts = nullptr;
 	std::stack<MultiPart*> _partStack;
-	MultiPart* _currentPart;
+	MultiPart* _currentPart = nullptr;
 	Path _templatePath;
 	Timestamp _parseTime;
 };

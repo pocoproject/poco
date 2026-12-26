@@ -37,7 +37,7 @@ ServerTransport::ServerTransport(Listener& listener, CredentialsStore::Ptr pCred
 	if (compressed)
 	{
 		_pInflater = new Poco::InflatingInputStream(*_pRequestStream);
-		if (_pReplyStream)
+		if (_pReplyStream != nullptr)
 		{
 			_pDeflater = new Poco::DeflatingOutputStream(*_pReplyStream);
 		}
@@ -67,7 +67,7 @@ bool ServerTransport::authenticate(const std::string& /*method*/)
 bool ServerTransport::authorize(const std::string& method, const std::string& permission)
 {
 	Authorizer::Ptr pAuth = _listener.getAuthorizer();
-	if (pAuth)
+	if (pAuth != nullptr)
 	{
 		return pAuth->authorize(method, permission);
 	}
@@ -87,7 +87,7 @@ Serializer& ServerTransport::sendReply(SerializerBase::MessageType /*messageType
 {
 	if (_logger.debug()) _logger.debug("Sending reply..."s);
 
-	if (_pDeflater)
+	if (_pDeflater != nullptr)
 		_serializer.setup(*_pDeflater);
 	else
 		_serializer.setup(*_pReplyStream);
@@ -99,9 +99,9 @@ void ServerTransport::endRequest()
 {
 	if (_logger.debug()) _logger.debug("Request done."s);
 
-	if (_pDeflater)
+	if (_pDeflater != nullptr)
 		_pDeflater->close();
-	if (_pReplyStream)
+	if (_pReplyStream != nullptr)
 		_pReplyStream->close();
 }
 
@@ -111,7 +111,7 @@ void ServerTransport::run()
 	Ptr pThis(this, true);
 	_ready.set();
 
-	if (_pInflater)
+	if (_pInflater != nullptr)
 		_deserializer.setup(*_pInflater);
 	else
 		_deserializer.setup(*_pRequestStream);
@@ -164,7 +164,7 @@ void ServerTransport::run()
 			_logger.debug("Dispatching event to subscriber: %s"s, path);
 		}
 		Poco::RemotingNG::EventSubscriber::Ptr pEventSubscriber = _listener.findEventSubscriber(path, _pRequestStream->rdbuf()->connection());
-		if (pEventSubscriber)
+		if (pEventSubscriber != nullptr)
 		{
 			pEventSubscriber->invoke(*this, nullptr);
 		}

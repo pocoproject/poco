@@ -26,12 +26,14 @@
 #include "Poco/DateTime.h"
 #include "Poco/Exception.h"
 #include "Poco/Types.h"
+#include "Poco/UUID.h"
 #include <algorithm>
 #include <set>
 #include <iostream>
 #include <exception>
 #include <future>
 #include <iterator>
+#include <limits>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -92,10 +94,7 @@ JSONTest::JSONTest(const std::string& name): CppUnit::TestCase("JSON")
 }
 
 
-JSONTest::~JSONTest()
-{
-
-}
+JSONTest::~JSONTest() = default;
 
 
 void JSONTest::setUp()
@@ -1212,7 +1211,7 @@ void JSONTest::testQuery()
 
 	Object address;
 	address.set("dummy", 123);
-	(void) query.findObject("bad address", address);
+	static_cast<void>(query.findObject("bad address", address));
 	assertTrue (!address.has("dummy"));
 	Object& rAddress = query.findObject("address", address);
 	assertTrue (rAddress.getValue<int>("number") == 123);
@@ -1229,7 +1228,7 @@ void JSONTest::testQuery()
 
 	Array children;
 	children.add("dummy");
-	(void) query.findArray("no children", children);
+	static_cast<void>(query.findArray("no children", children));
 	assertTrue (children.size() == 0);
 	Array& rChildren = query.findArray("children", children);
 	assertTrue (rChildren.getElement<std::string>(1) == "Ellen");
@@ -1411,6 +1410,67 @@ void JSONTest::testParserWithoutHandler()
 }
 
 
+void JSONTest::testParserValueLimit()
+{
+	// There is no limit unless one is set.
+	assertEqual (static_cast<std::size_t>(0), Parser().getValueLimit());
+	std::string many("[0");
+	for (int i = 0; i < 100000; ++i) many += ",{}";
+	many += "]";
+	assertEqual (100001, Parser().parse(many).extract<Poco::JSON::Array::Ptr>()->size());
+
+	// An object with an array of eight values. The names do not count.
+	const std::string json("{\"name\":[1,0.5,\"text\",true,false,null,{},[]]}");
+	constexpr std::size_t VALUES = 10;
+	for (bool useStream: {false, true})
+	{
+		Parser parser;
+		parser.setValueLimit(VALUES);
+		assertEqual (VALUES, parser.getValueLimit());
+		// Each document is counted anew.
+		for (int i = 0; i < 2; ++i)
+		{
+			const Var result = parseInput(parser, json, useStream);
+			assertEqual (8, result.extract<Object::Ptr>()->getArray("name")->size());
+			parser.reset();
+		}
+
+		parser.setValueLimit(VALUES - 1);
+		try
+		{
+			parseInput(parser, json, useStream);
+			fail("More values than the limit must throw");
+		}
+		catch (const JSONException& exc)
+		{
+			assertMessageEqual ("Maximum number of values exceeded", exc.message());
+		}
+		assertTrue (parser.result().isEmpty());
+
+		// The values of a document that was refused do not count for the next.
+		assertEqual (8, parseInput(parser, "[1,2,3,4,5,6,7,8]", useStream).extract<Poco::JSON::Array::Ptr>()->size());
+
+		// No value is handed on beyond the limit.
+		std::ostringstream printed;
+		parser.setHandler(new PrintHandler(printed));
+		parser.setValueLimit(3);
+		try
+		{
+			parseInput(parser, "[1,2,3,4]", useStream);
+			fail("More values than the limit must throw");
+		}
+		catch (const JSONException&)
+		{
+		}
+		assertEqual (std::string("[1,2"), printed.str());
+
+		parser.setHandler(new ParseHandler);
+		parser.setValueLimit(0);
+		assertEqual (100001, parseInput(parser, many, useStream).extract<Poco::JSON::Array::Ptr>()->size());
+	}
+}
+
+
 void JSONTest::testPrintHandler()
 {
 	std::string json = "{ \"name\" : \"Homer\", \"age\" : 38, \"wife\" : \"Marge\", \"age\" : 36, \"children\" : [ \"Bart\", \"Lisa\", \"Maggie\" ] }";
@@ -1563,6 +1623,33 @@ void JSONTest::testPrintHandler()
 	parser.reset();
 	parser.parse(json);
 	assertTrue (json == ostr.str());
+}
+
+
+void JSONTest::testPrintHandlerKeepsNumbers()
+{
+	const std::string json = R"({"lat":47.376887,"lon":-8.541694,"values":[3.14159265358979,1234567.89,1e+21,1.5e-20,1.7976931348623157e+308]})";
+	std::ostringstream ostr;
+	PrintHandler::Ptr pHandler = new PrintHandler(ostr);
+	Parser parser(pHandler);
+	parser.parse(json);
+	assertEqual (json, ostr.str());
+}
+
+
+void JSONTest::testPrintHandlerFloatingPoint()
+{
+	std::ostringstream ostr;
+	// The precision of the stream must not limit the digits.
+	ostr.precision(3);
+	PrintHandler handler(ostr);
+	handler.startArray();
+	handler.value(0.30000000000000004);
+	handler.value(0.1234567f);
+	handler.value(std::numeric_limits<double>::quiet_NaN());
+	handler.value(-std::numeric_limits<float>::infinity());
+	handler.endArray();
+	assertEqual ("[0.30000000000000004,0.1234567,null,null]", ostr.str());
 }
 
 
@@ -1776,6 +1863,41 @@ void JSONTest::testStringifyNaN()
 	std::ostringstream stream;
 	o->stringify(stream, 0);
 	assertEqual (stream.str(), std::string(R"({"Infinity":null,"NaN":null})"));
+}
+
+
+void JSONTest::testStringifyInfinity()
+{
+	Poco::JSON::Array values;
+	values.add(std::numeric_limits<float>::infinity());
+	values.add(-std::numeric_limits<float>::infinity());
+	values.add(std::numeric_limits<double>::infinity());
+	values.add(-std::numeric_limits<double>::infinity());
+	values.add(std::numeric_limits<long double>::infinity());
+	values.add(-std::numeric_limits<long double>::infinity());
+	values.add(std::numeric_limits<double>::lowest());
+	values.add(std::string("-inf"));
+	std::ostringstream stream;
+	values.stringify(stream);
+	assertEqual (R"([null,null,null,null,null,null,-1.7976931348623157e+308,"-inf"])", stream.str());
+}
+
+
+void JSONTest::testStringifyUUID()
+{
+	const Poco::UUID uuid("f81d4fae-7dec-11d0-a765-00a0c91e6bf6");
+	Poco::JSON::Array::Ptr pIds = new Poco::JSON::Array;
+	pIds->add(uuid);
+	Object object;
+	object.set("id", uuid);
+	object.set("ids", pIds);
+	std::ostringstream stream;
+	object.stringify(stream);
+	assertEqual (R"({"id":"f81d4fae-7dec-11d0-a765-00a0c91e6bf6","ids":["f81d4fae-7dec-11d0-a765-00a0c91e6bf6"]})", stream.str());
+
+	Parser parser;
+	const Object::Ptr pParsed = parser.parse(stream.str()).extract<Object::Ptr>();
+	assertTrue (pParsed->getValue<Poco::UUID>("id") == uuid);
 }
 
 
@@ -2065,9 +2187,9 @@ void JSONTest::testValidJanssonFiles()
 	std::set<std::string> paths;
 	Poco::Glob::glob(pathPattern, paths);
 
-	for(std::set<std::string>::iterator it = paths.begin(); it != paths.end(); ++it)
+	for (const auto& path: paths)
 	{
-		Poco::Path filePath(*it, "input");
+		Poco::Path filePath(path, "input");
 
 		if ( filePath.isFile() )
 		{
@@ -2111,9 +2233,9 @@ void JSONTest::testInvalidJanssonFiles()
 	std::set<std::string> paths;
 	Poco::Glob::glob(pathPattern, paths);
 
-	for(std::set<std::string>::iterator it = paths.begin(); it != paths.end(); ++it)
+	for (const auto& path: paths)
 	{
-		Poco::Path filePath(*it, "input");
+		Poco::Path filePath(path, "input");
 
 		if (filePath.isFile())
 		{
@@ -2152,9 +2274,9 @@ void JSONTest::testInvalidUnicodeJanssonFiles()
 	std::set<std::string> paths;
 	Poco::Glob::glob(pathPattern, paths);
 
-	for(std::set<std::string>::iterator it = paths.begin(); it != paths.end(); ++it)
+	for (const auto& path: paths)
 	{
-		Poco::Path filePath(*it, "input");
+		Poco::Path filePath(path, "input");
 
 		if ( filePath.isFile() )
 		{
@@ -2206,7 +2328,7 @@ void JSONTest::testTemplate()
 void JSONTest::testUnicode()
 {
 	const unsigned char supp[] = {0x61, 0xE1, 0xE9, 0x78, 0xED, 0xF3, 0xFA, 0x0};
-	std::string text((const char*) supp);
+	std::string text(reinterpret_cast<const char*>(supp));
 
 	std::string json = "{ \"test\" : \"a\\u00E1\\u00E9x\\u00ED\\u00F3\\u00FA\" }";
 	Parser parser;
@@ -2230,7 +2352,7 @@ void JSONTest::testUnicode()
 
 	parser.reset();
 	std::ostringstream os;
-	os << '[' << (char) 0x92 << ']';
+	os << '[' << static_cast<char>(0x92) << ']';
 	try
 	{
 		parser.parse(os.str());
@@ -2240,13 +2362,13 @@ void JSONTest::testUnicode()
 
 	parser.reset();
 	os.str("");
-	os << "[\"" << (char)0xC2 << (char)0x92 << "\"]";
+	os << "[\"" << static_cast<char>(0xC2) << static_cast<char>(0x92) << "\"]";
 	result = parser.parse(os.str());
 	assertTrue (result.type() == typeid(Poco::JSON::Array::Ptr));
 
 	parser.reset();
 	os.str("");
-	os << "[\"" << (char)0xAC << "\"]";
+	os << "[\"" << static_cast<char>(0xAC) << "\"]";
 	try
 	{
 		parser.parse(os.str());
@@ -2256,13 +2378,13 @@ void JSONTest::testUnicode()
 
 	parser.reset();
 	os.str("");
-	os << "[\"" << (char)0xE2 << (char)0x82 << (char)0xAC << "\"]";
+	os << "[\"" << static_cast<char>(0xE2) << static_cast<char>(0x82) << static_cast<char>(0xAC) << "\"]";
 	result = parser.parse(os.str());
 	assertTrue (result.type() == typeid(Poco::JSON::Array::Ptr));
 
 	parser.reset();
 	os.str("");
-	os << "[\"" << (char)0xA2 << "\"]";
+	os << "[\"" << static_cast<char>(0xA2) << "\"]";
 	try
 	{
 		parser.parse(os.str());
@@ -2272,7 +2394,8 @@ void JSONTest::testUnicode()
 
 	parser.reset();
 	os.str("");
-	os << "[\"" << (char)0xF0 << (char)0xA4 << (char)0xAD << (char)0xAD << "\"]";
+	os << "[\"" << static_cast<char>(0xF0) << static_cast<char>(0xA4)
+		<< static_cast<char>(0xAD) << static_cast<char>(0xAD) << "\"]";
 	result = parser.parse(os.str());
 	assertTrue (result.type() == typeid(Poco::JSON::Array::Ptr));
 }
@@ -2318,7 +2441,7 @@ void JSONTest::testNonEscapeUnicode()
 
 	const unsigned char utf8Chars[]   = {'{', '"', 'a', 'r', 'r', '"', ':', '[', '{', '"', 'n', 'a', 'm', 'e', '"', ':',
 										 '"', 'g', 0xC3, 0xBC, 'n', 't', 'e', 'r', '"', '}', ']', '}', 0};
-	std::string utf8Text((const char*) utf8Chars);
+	std::string utf8Text(reinterpret_cast<const char*>(utf8Chars));
 	parser.reset();
 	result = parser.parse(utf8Text);
 	object = result.extract<Object::Ptr>();
@@ -2386,7 +2509,7 @@ void JSONTest::testEscapeUnicode()
 
 	const unsigned char utf8Chars[]   = {'{', '"', 'n', 'a', 'm', 'e', '"', ':',
 			'"', 'g', 0xC3, 0xBC, 'n', 't', 'e', 'r', '"', '}', 0};
-	std::string utf8Text((const char*) utf8Chars);
+	std::string utf8Text(reinterpret_cast<const char*>(utf8Chars));
 	parser.reset();
 	result = parser.parse(utf8Text);
 	object = result.extract<Object::Ptr>();
@@ -2467,7 +2590,7 @@ void JSONTest::testConcurrentStringify()
 
 	for (int t = 0; t < THREAD_COUNT; ++t)
 	{
-		if (errors[t]) std::rethrow_exception(errors[t]);
+		if (errors[t] != nullptr) std::rethrow_exception(errors[t]);
 		assertEqual (0, mismatches[t]);
 	}
 }
@@ -2494,8 +2617,8 @@ void JSONTest::testConcurrentIteration()
 				for (int i = 0; i < ITERATIONS; ++i)
 				{
 					int sum = 0;
-					for (auto it = root->begin(); it != root->end(); ++it)
-						sum += it->second.convert<int>();
+					for (const auto& member: *root)
+						sum += member.second.convert<int>();
 					if (sum != 6) ++mismatches[t];
 				}
 			}
@@ -2509,7 +2632,7 @@ void JSONTest::testConcurrentIteration()
 
 	for (int t = 0; t < THREAD_COUNT; ++t)
 	{
-		if (errors[t]) std::rethrow_exception(errors[t]);
+		if (errors[t] != nullptr) std::rethrow_exception(errors[t]);
 		assertEqual (0, mismatches[t]);
 	}
 }
@@ -3337,7 +3460,7 @@ void JSONTest::testVarExtractByTypeId()
 
 	try
 	{
-		(void) objectVar.extract<Poco::JSON::Array::Ptr>();
+		static_cast<void>(objectVar.extract<Poco::JSON::Array::Ptr>());
 		fail ("extract of an Object::Ptr as Array::Ptr must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -3346,7 +3469,7 @@ void JSONTest::testVarExtractByTypeId()
 
 	try
 	{
-		(void) arrayVar.extract<Object::Ptr>();
+		static_cast<void>(arrayVar.extract<Object::Ptr>());
 		fail ("extract of an Array::Ptr as Object::Ptr must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -3355,7 +3478,7 @@ void JSONTest::testVarExtractByTypeId()
 
 	try
 	{
-		(void) objectValueVar.extract<Object::Ptr>();
+		static_cast<void>(objectValueVar.extract<Object::Ptr>());
 		fail ("extract of an Object as Object::Ptr must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -3364,7 +3487,7 @@ void JSONTest::testVarExtractByTypeId()
 
 	try
 	{
-		(void) arrayValueVar.extract<Object>();
+		static_cast<void>(arrayValueVar.extract<Object>());
 		fail ("extract of an Array as Object must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -3373,7 +3496,7 @@ void JSONTest::testVarExtractByTypeId()
 
 	try
 	{
-		(void) objectValueVar.extract<Poco::JSON::Array>();
+		static_cast<void>(objectValueVar.extract<Poco::JSON::Array>());
 		fail ("extract of an Object as Array must throw");
 	}
 	catch (Poco::BadCastException&)
@@ -3398,7 +3521,7 @@ void JSONTest::testArrayVarElementAccess()
 	Var result = parser.parse("[1, 2, 3]");
 	assertEqual (3, result.size());
 	assertTrue (result[1] == 2);
-	try { (void) std::as_const(result)[3]; fail("must throw"); }
+	try { static_cast<void>(std::as_const(result)[3]); fail("must throw"); }
 	catch (Poco::RangeException&) {}
 
 	std::vector<int> values;
@@ -3419,9 +3542,9 @@ void JSONTest::testObjectVarElementAccess()
 	assertEqual (3, result.size());
 	assertTrue (result["a"] == 1);
 	assertTrue (result["c"][0] == 3);
-	try { (void) result["missing"]; fail("must throw"); }
+	try { static_cast<void>(result["missing"]); fail("must throw"); }
 	catch (Poco::NotFoundException&) {}
-	try { (void) std::as_const(result)["missing"]; fail("must throw"); }
+	try { static_cast<void>(std::as_const(result)["missing"]); fail("must throw"); }
 	catch (Poco::NotFoundException&) {}
 	assertEqual (3, result.size());
 
@@ -3719,7 +3842,7 @@ void JSONTest::testVarConversionMessages()
 
 	try
 	{
-		(void) arrayVar.convert<Poco::Int8>();
+		static_cast<void>(arrayVar.convert<Poco::Int8>());
 		fail ("conversion of an Array::Ptr to Int8 must throw");
 	}
 	catch (Poco::BadCastException& exc)
@@ -3729,7 +3852,7 @@ void JSONTest::testVarConversionMessages()
 
 	try
 	{
-		(void) arrayVar.convert<DateTime>();
+		static_cast<void>(arrayVar.convert<DateTime>());
 		fail ("conversion of an Array::Ptr to DateTime must throw");
 	}
 	catch (Poco::BadCastException& exc)
@@ -3739,7 +3862,7 @@ void JSONTest::testVarConversionMessages()
 
 	try
 	{
-		(void) objectVar.convert<Poco::Int8>();
+		static_cast<void>(objectVar.convert<Poco::Int8>());
 		fail ("conversion of an Object::Ptr to Int8 must throw");
 	}
 	catch (Poco::BadCastException& exc)
@@ -3749,7 +3872,7 @@ void JSONTest::testVarConversionMessages()
 
 	try
 	{
-		(void) objectVar.convert<DateTime>();
+		static_cast<void>(objectVar.convert<DateTime>());
 		fail ("conversion of an Object::Ptr to DateTime must throw");
 	}
 	catch (Poco::NotImplementedException& exc)
@@ -3816,12 +3939,17 @@ CppUnit::Test* JSONTest::suite()
 	CppUnit_addTest(pSuite, JSONTest, testQuery);
 	CppUnit_addTest(pSuite, JSONTest, testComment);
 	CppUnit_addTest(pSuite, JSONTest, testPrintHandler);
+	CppUnit_addTest(pSuite, JSONTest, testPrintHandlerKeepsNumbers);
+	CppUnit_addTest(pSuite, JSONTest, testPrintHandlerFloatingPoint);
 	CppUnit_addTest(pSuite, JSONTest, testParserReuseAfterFailure);
 	CppUnit_addTest(pSuite, JSONTest, testPrintHandlerReuseAfterFailure);
 	CppUnit_addTest(pSuite, JSONTest, testParserPreservesJSONExceptionWhenResetThrows);
 	CppUnit_addTest(pSuite, JSONTest, testParserWithoutHandler);
+	CppUnit_addTest(pSuite, JSONTest, testParserValueLimit);
 	CppUnit_addTest(pSuite, JSONTest, testStringify);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNaN);
+	CppUnit_addTest(pSuite, JSONTest, testStringifyInfinity);
+	CppUnit_addTest(pSuite, JSONTest, testStringifyUUID);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyDoubleBeyondIntegerRange);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNegativeZero);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyPreserveOrder);

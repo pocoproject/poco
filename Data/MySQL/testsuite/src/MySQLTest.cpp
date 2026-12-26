@@ -114,7 +114,7 @@ void MySQLTest::connectNoDB()
 
 void MySQLTest::testBareboneMySQL()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	std::string tableCreateString = "CREATE TABLE Test "
 		"(First VARCHAR(30),"
@@ -129,7 +129,7 @@ void MySQLTest::testBareboneMySQL()
 
 void MySQLTest::testSimpleAccess()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->simpleAccess();
@@ -138,7 +138,7 @@ void MySQLTest::testSimpleAccess()
 
 void MySQLTest::testComplexType()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->complexType();
@@ -147,7 +147,7 @@ void MySQLTest::testComplexType()
 
 void MySQLTest::testSimpleAccessVector()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->simpleAccessVector();
@@ -156,7 +156,7 @@ void MySQLTest::testSimpleAccessVector()
 
 void MySQLTest::testComplexTypeVector()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->complexTypeVector();
@@ -165,7 +165,7 @@ void MySQLTest::testComplexTypeVector()
 
 void MySQLTest::testInsertVector()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateStringsTable();
 	_pExecutor->insertVector();
@@ -174,7 +174,7 @@ void MySQLTest::testInsertVector()
 
 void MySQLTest::testInsertEmptyVector()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateStringsTable();
 	_pExecutor->insertEmptyVector();
@@ -183,7 +183,7 @@ void MySQLTest::testInsertEmptyVector()
 
 void MySQLTest::testInsertSingleBulk()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateIntsTable();
 	_pExecutor->insertSingleBulk();
@@ -192,7 +192,7 @@ void MySQLTest::testInsertSingleBulk()
 
 void MySQLTest::testInsertSingleBulkVec()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateIntsTable();
 	_pExecutor->insertSingleBulkVec();
@@ -201,7 +201,7 @@ void MySQLTest::testInsertSingleBulkVec()
 
 void MySQLTest::testLimit()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateIntsTable();
 	_pExecutor->limits();
@@ -210,7 +210,7 @@ void MySQLTest::testLimit()
 
 void MySQLTest::testLimitZero()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateIntsTable();
 	_pExecutor->limitZero();
@@ -219,7 +219,7 @@ void MySQLTest::testLimitZero()
 
 void MySQLTest::testLimitOnce()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateIntsTable();
 	_pExecutor->limitOnce();
@@ -228,7 +228,7 @@ void MySQLTest::testLimitOnce()
 
 void MySQLTest::testLimitPrepare()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateIntsTable();
 	_pExecutor->limitPrepare();
@@ -238,7 +238,7 @@ void MySQLTest::testLimitPrepare()
 
 void MySQLTest::testPrepare()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateIntsTable();
 	_pExecutor->prepare();
@@ -247,7 +247,7 @@ void MySQLTest::testPrepare()
 
 void MySQLTest::testSetSimple()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->setSimple();
@@ -256,7 +256,7 @@ void MySQLTest::testSetSimple()
 
 void MySQLTest::testSetComplex()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->setComplex();
@@ -265,7 +265,7 @@ void MySQLTest::testSetComplex()
 
 void MySQLTest::testSetComplexUnique()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->setComplexUnique();
@@ -273,7 +273,7 @@ void MySQLTest::testSetComplexUnique()
 
 void MySQLTest::testMultiSetSimple()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->multiSetSimple();
@@ -282,7 +282,7 @@ void MySQLTest::testMultiSetSimple()
 
 void MySQLTest::testMultiSetComplex()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->multiSetComplex();
@@ -291,7 +291,7 @@ void MySQLTest::testMultiSetComplex()
 
 void MySQLTest::testMapComplex()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->mapComplex();
@@ -300,7 +300,7 @@ void MySQLTest::testMapComplex()
 
 void MySQLTest::testMapComplexUnique()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->mapComplexUnique();
@@ -309,7 +309,7 @@ void MySQLTest::testMapComplexUnique()
 
 void MySQLTest::testMultiMapComplex()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->multiMapComplex();
@@ -318,7 +318,7 @@ void MySQLTest::testMultiMapComplex()
 
 void MySQLTest::testSelectIntoSingle()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->selectIntoSingle();
@@ -327,7 +327,7 @@ void MySQLTest::testSelectIntoSingle()
 
 void MySQLTest::testSelectIntoSingleStep()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->selectIntoSingleStep();
@@ -336,7 +336,7 @@ void MySQLTest::testSelectIntoSingleStep()
 
 void MySQLTest::testSelectIntoSingleFail()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->selectIntoSingleFail();
@@ -345,7 +345,7 @@ void MySQLTest::testSelectIntoSingleFail()
 
 void MySQLTest::testLowerLimitOk()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->lowerLimitOk();
@@ -354,7 +354,7 @@ void MySQLTest::testLowerLimitOk()
 
 void MySQLTest::testSingleSelect()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->singleSelect();
@@ -363,7 +363,7 @@ void MySQLTest::testSingleSelect()
 
 void MySQLTest::testLowerLimitFail()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->lowerLimitFail();
@@ -372,7 +372,7 @@ void MySQLTest::testLowerLimitFail()
 
 void MySQLTest::testCombinedLimits()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->combinedLimits();
@@ -382,7 +382,7 @@ void MySQLTest::testCombinedLimits()
 
 void MySQLTest::testRange()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->ranges();
@@ -391,7 +391,7 @@ void MySQLTest::testRange()
 
 void MySQLTest::testCombinedIllegalLimits()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->combinedIllegalLimits();
@@ -401,7 +401,7 @@ void MySQLTest::testCombinedIllegalLimits()
 
 void MySQLTest::testIllegalRange()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->illegalRange();
@@ -410,7 +410,7 @@ void MySQLTest::testIllegalRange()
 
 void MySQLTest::testEmptyDB()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->emptyDB();
@@ -419,7 +419,7 @@ void MySQLTest::testEmptyDB()
 
 void MySQLTest::testDateTime()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonDateTimeTable();
 	_pExecutor->dateTime();
@@ -434,7 +434,7 @@ void MySQLTest::testDateTime()
 
 void MySQLTest::testBLOB()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonBLOBTable();
 	_pExecutor->blob();
@@ -469,7 +469,7 @@ void MySQLTest::testBLOB()
 
 void MySQLTest::testBLOBStmt()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonBLOBTable();
 	_pExecutor->blobStmt();
@@ -478,7 +478,7 @@ void MySQLTest::testBLOBStmt()
 
 void MySQLTest::testLongBLOB()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonLongBLOBTable();
 	_pExecutor->longBlob();
@@ -486,16 +486,39 @@ void MySQLTest::testLongBLOB()
 
 void MySQLTest::testLongTEXT()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonLongBLOBTable();
 	_pExecutor->longText();
 }
 
+
+void MySQLTest::testTEXTVector()
+{
+	if (_pSession == nullptr) fail ("Test not available.");
+
+	recreatePersonTEXTTable();
+	_pExecutor->textVector();
+
+	recreatePersonLongBLOBTable();
+	_pExecutor->textVector();
+}
+
+
+void MySQLTest::testWidenedColumn()
+{
+	if (_pSession == nullptr) fail ("Test not available.");
+
+	recreatePersonTEXTTable();
+	_pExecutor->widenedColumn<std::string>();
+	_pExecutor->widenedColumn<Poco::Data::CLOB>();
+}
+
+
 #ifdef POCO_MYSQL_JSON
 void MySQLTest::testJSON()
 {
-	if (!_pSession) fail("Test not available.");
+	if (_pSession == nullptr) fail("Test not available.");
 
 	recreatePersonJSONTable();
 	_pExecutor->json();
@@ -504,7 +527,7 @@ void MySQLTest::testJSON()
 
 void MySQLTest::testUnsignedInts()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateUnsignedIntsTable();
 	_pExecutor->unsignedInts();
@@ -513,7 +536,7 @@ void MySQLTest::testUnsignedInts()
 
 void MySQLTest::testFloat()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateFloatsTable();
 	_pExecutor->floats();
@@ -522,7 +545,7 @@ void MySQLTest::testFloat()
 
 void MySQLTest::testDouble()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateFloatsTable();
 	_pExecutor->doubles();
@@ -531,7 +554,7 @@ void MySQLTest::testDouble()
 
 void MySQLTest::testUUID()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateUUIDsTable();
 	_pExecutor->uuids();
@@ -540,7 +563,7 @@ void MySQLTest::testUUID()
 
 void MySQLTest::testTuple()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateTuplesTable();
 	_pExecutor->tuples();
@@ -549,7 +572,7 @@ void MySQLTest::testTuple()
 
 void MySQLTest::testTupleVector()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateTuplesTable();
 	_pExecutor->tupleVector();
@@ -558,7 +581,7 @@ void MySQLTest::testTupleVector()
 
 void MySQLTest::testInternalExtraction()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateVectorsTable();
 	_pExecutor->internalExtraction();
@@ -567,7 +590,7 @@ void MySQLTest::testInternalExtraction()
 
 void MySQLTest::testNull()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateVectorsTable();
 	_pExecutor->doNull();
@@ -576,7 +599,7 @@ void MySQLTest::testNull()
 
 void MySQLTest::testSessionTransaction()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->sessionTransaction(_dbConnString);
@@ -585,16 +608,35 @@ void MySQLTest::testSessionTransaction()
 
 void MySQLTest::testTransaction()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->transaction(_dbConnString);
 }
 
 
+void MySQLTest::testSettingWithoutRow()
+{
+	if (_pSession == nullptr) fail ("Test not available.");
+
+	Session session(MySQL::Connector::KEY, _dbConnString + ";fail-readonly=true");
+
+	// after an error, isGood() asks the server whether it is read-only
+	try { session << "SELECT * FROM NoSuchTable", now; fail ("must fail"); }
+	catch (StatementException&) { }
+	assertTrue (session.isGood());
+
+	// with this limit the server answers without a row
+	session << "SET SESSION sql_select_limit = 0", now;
+	try { session << "SELECT * FROM NoSuchTable", now; fail ("must fail"); }
+	catch (StatementException&) { }
+	assertTrue (!session.isGood());
+}
+
+
 void MySQLTest::testReconnect()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreatePersonTable();
 	_pExecutor->reconnect();
@@ -645,29 +687,29 @@ void MySQLTest::testClosedSession()
 	try { session.setTransactionIsolation(Session::TRANSACTION_READ_COMMITTED); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
-	try { (void) session.getTransactionIsolation(); fail ("must fail"); }
+	try { static_cast<void>(session.getTransactionIsolation()); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
-	try { (void) session.getProperty("insertId"); fail ("must fail"); }
+	try { static_cast<void>(session.getProperty("insertId")); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
 	MYSQL* pHandle = nullptr;
-	try { (void) Utility::serverInfo(pHandle); fail ("must fail"); }
+	try { static_cast<void>(Utility::serverInfo(pHandle)); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
-	try { (void) Utility::serverVersion(pHandle); fail ("must fail"); }
+	try { static_cast<void>(Utility::serverVersion(pHandle)); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
-	try { (void) Utility::hostInfo(pHandle); fail ("must fail"); }
+	try { static_cast<void>(Utility::hostInfo(pHandle)); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
-	try { (void) Utility::serverInfo(session); fail ("must fail"); }
+	try { static_cast<void>(Utility::serverInfo(session)); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
-	try { (void) Utility::serverVersion(session); fail ("must fail"); }
+	try { static_cast<void>(Utility::serverVersion(session)); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
-	try { (void) Utility::hostInfo(session); fail ("must fail"); }
+	try { static_cast<void>(Utility::hostInfo(session)); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
 	std::string noServer = "host=" MYSQL_HOST ";port=1;user=" MYSQL_USER ";password=" MYSQL_PWD ";db=" MYSQL_DB;
@@ -677,7 +719,7 @@ void MySQLTest::testClosedSession()
 	assertTrue (Utility::handle(session) == nullptr);
 
 	// the failed open() has freed its handle again
-	try { (void) session.getTransactionIsolation(); fail ("must fail"); }
+	try { static_cast<void>(session.getTransactionIsolation()); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
 	Session session2(MySQL::Connector::KEY, _dbConnString);
@@ -792,7 +834,7 @@ void MySQLTest::testExceptionCode()
 
 void MySQLTest::testNullableInt()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateNullableIntTable();
 
@@ -838,7 +880,7 @@ void MySQLTest::testNullableInt()
 
 void MySQLTest::testNullableString()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateNullableStringTable();
 
@@ -870,7 +912,7 @@ void MySQLTest::testNullableString()
 
 void MySQLTest::testOptionalString()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateNullableStringTable();
 	_pExecutor->stdOptional();
@@ -879,11 +921,11 @@ void MySQLTest::testOptionalString()
 
 void MySQLTest::testTupleWithNullable()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateNullableStringTable();
 
-	typedef Poco::Tuple<Int32, Nullable<std::string>, Nullable<Int32> > Info;
+	using Info = Poco::Tuple<Int32, Nullable<std::string>, Nullable<Int32> >;
 
 	Info info(0, std::string("Address"), 10);
 	*_pSession << "INSERT INTO NullableStringTest VALUES(?, ?, ?)", use(info), now;
@@ -931,7 +973,7 @@ void MySQLTest::testTupleWithNullable()
 
 void MySQLTest::testStdTupleWithOptional()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateNullableStringTable();
 	_pExecutor->stdTupleWithOptional();
@@ -940,7 +982,7 @@ void MySQLTest::testStdTupleWithOptional()
 
 void MySQLTest::testSessionPoolAndUnicode()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	recreateStringsTable();
 	_pExecutor->sessionPoolAndUnicode(_dbConnString);
@@ -1033,6 +1075,15 @@ void MySQLTest::recreatePersonLongBLOBTable()
 	try { *_pSession << "CREATE TABLE Person (LastName VARCHAR(30), FirstName VARCHAR(30), Address VARCHAR(30), Biography LONGTEXT)", now; }
 	catch(ConnectionException& ce){ std::cout << ce.displayText() << std::endl; fail ("recreatePersonLongBLOBTable()"); }
 	catch(StatementException& se){ std::cout << se.displayText() << std::endl; fail ("recreatePersonLongBLOBTable()"); }
+}
+
+
+void MySQLTest::recreatePersonTEXTTable()
+{
+	dropTable("Person");
+	try { *_pSession << "CREATE TABLE Person (LastName VARCHAR(30), FirstName VARCHAR(30), Address VARCHAR(30), Biography TEXT)", now; }
+	catch(ConnectionException& ce){ std::cout << ce.displayText() << std::endl; fail ("recreatePersonTEXTTable()"); }
+	catch(StatementException& se){ std::cout << se.displayText() << std::endl; fail ("recreatePersonTEXTTable()"); }
 }
 
 #ifdef POCO_MYSQL_JSON
@@ -1214,6 +1265,8 @@ CppUnit::Test* MySQLTest::suite()
 	CppUnit_addTest(pSuite, MySQLTest, testBLOBStmt);
 	CppUnit_addTest(pSuite, MySQLTest, testLongBLOB);
 	CppUnit_addTest(pSuite, MySQLTest, testLongTEXT);
+	CppUnit_addTest(pSuite, MySQLTest, testTEXTVector);
+	CppUnit_addTest(pSuite, MySQLTest, testWidenedColumn);
 #ifdef POCO_MYSQL_JSON
 	CppUnit_addTest(pSuite, MySQLTest, testJSON);
 #endif
@@ -1232,6 +1285,7 @@ CppUnit::Test* MySQLTest::suite()
 	CppUnit_addTest(pSuite, MySQLTest, testStdTupleWithOptional);
 	CppUnit_addTest(pSuite, MySQLTest, testSessionTransaction);
 	CppUnit_addTest(pSuite, MySQLTest, testTransaction);
+	CppUnit_addTest(pSuite, MySQLTest, testSettingWithoutRow);
 	CppUnit_addTest(pSuite, MySQLTest, testReconnect);
 	CppUnit_addTest(pSuite, MySQLTest, testClosedSession);
 	CppUnit_addTest(pSuite, MySQLTest, testOpenConnectedSession);

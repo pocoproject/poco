@@ -32,7 +32,7 @@ class Net_API QuotedPrintableEncoderBuf: public Poco::UnbufferedStreamBuf
 	/// and forwards it to a connected ostream.
 {
 public:
-	QuotedPrintableEncoderBuf(std::ostream& ostr);
+	explicit QuotedPrintableEncoderBuf(std::ostream& ostr);
 	~QuotedPrintableEncoderBuf() override;
 	int close();
 
@@ -41,8 +41,8 @@ private:
 	void writeEncoded(char c);
 	void writeRaw(char c);
 
-	int           _pending;
-	int           _lineLength;
+	int           _pending = -1;
+	int           _lineLength = 0;
 	std::ostream& _ostr;
 };
 
@@ -54,7 +54,7 @@ class Net_API QuotedPrintableEncoderIOS: public virtual std::ios
 	/// order of the stream buffer and base classes.
 {
 public:
-	QuotedPrintableEncoderIOS(std::ostream& ostr);
+	explicit QuotedPrintableEncoderIOS(std::ostream& ostr);
 	~QuotedPrintableEncoderIOS() override;
 	int close();
 	[[nodiscard]] QuotedPrintableEncoderBuf* rdbuf();
@@ -73,7 +73,7 @@ class Net_API QuotedPrintableEncoder: public QuotedPrintableEncoderIOS, public s
 	/// completion of the encoding operation.
 {
 public:
-	QuotedPrintableEncoder(std::ostream& ostr);
+	explicit QuotedPrintableEncoder(std::ostream& ostr);
 	~QuotedPrintableEncoder() override;
 };
 

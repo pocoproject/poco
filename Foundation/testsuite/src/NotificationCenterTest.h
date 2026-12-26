@@ -32,7 +32,7 @@ namespace Poco {
 class NotificationCenterTest: public CppUnit::TestCase
 {
 public:
-	NotificationCenterTest(const std::string& name);
+	explicit NotificationCenterTest(const std::string& name);
 	~NotificationCenterTest() override;
 
 	void testNotificationCenter1();
@@ -43,6 +43,9 @@ public:
 	void testMatcherChecksType();
 	void testDefaultNotificationCenter();
 	void testDeadlock();
+	void testObserverStartedBeforeAdded();
+	void testAsyncObserverDisableWhileNotified();
+	void testAsyncObserverDisableHandlesQueued();
 
 	void setUp() override;
 	void tearDown() override;
@@ -60,12 +63,12 @@ protected:
 
 private:
 	std::set<std::string> _set;
-	std::atomic<bool> _handle1Done;
-	std::atomic<bool> _handleAuto1Done;
-	std::atomic<bool> _handlerStarted;
-	std::atomic<int> _handlerCallCount;
+	std::atomic<bool> _handle1Done = false;
+	std::atomic<bool> _handleAuto1Done = false;
+	std::atomic<bool> _handlerStarted = false;
+	std::atomic<int> _handlerCallCount = 0;
 	Poco::Mutex _mutex;
-	Poco::NotificationCenter* _pNC;
+	Poco::NotificationCenter* _pNC = nullptr;
 };
 
 

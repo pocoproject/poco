@@ -22,9 +22,7 @@
 namespace Poco::Redis {
 
 
-Client::Client()
-{
-}
+Client::Client() = default;
 
 
 Client::Client(const std::string& hostAndPort):
@@ -59,8 +57,8 @@ Client::~Client() = default;
 
 void Client::connect()
 {
-	poco_assert(!_pInput);
-	poco_assert(!_pOutput);
+	poco_assert(_pInput == nullptr);
+	poco_assert(_pOutput == nullptr);
 
 	try
 	{
@@ -69,7 +67,7 @@ void Client::connect()
 		_pOutput = std::make_unique<RedisOutputStream>(_socket);
 
 		auto pNC = loadNC();
-		if (pNC) pNC->postNotification(new RedisConnectNotification);
+		if (pNC != nullptr) pNC->postNotification(new RedisConnectNotification);
 	}
 	catch (const Exception& ex)
 	{
@@ -77,7 +75,7 @@ void Client::connect()
 		_pOutput.reset();
 
 		auto pNC = loadNC();
-		if (pNC) pNC->postNotification(new RedisErrorNotification(ex));
+		if (pNC != nullptr) pNC->postNotification(new RedisErrorNotification(ex));
 		throw;
 	}
 }
@@ -106,8 +104,8 @@ void Client::connect(const Net::SocketAddress& addrs)
 
 void Client::connect(const Timespan& timeout)
 {
-	poco_assert(!_pInput);
-	poco_assert(!_pOutput);
+	poco_assert(_pInput == nullptr);
+	poco_assert(_pOutput == nullptr);
 
 	try
 	{
@@ -117,7 +115,7 @@ void Client::connect(const Timespan& timeout)
 		_pOutput = std::make_unique<RedisOutputStream>(_socket);
 
 		auto pNC = loadNC();
-		if (pNC) pNC->postNotification(new RedisConnectNotification);
+		if (pNC != nullptr) pNC->postNotification(new RedisConnectNotification);
 	}
 	catch (const Exception& ex)
 	{
@@ -125,7 +123,7 @@ void Client::connect(const Timespan& timeout)
 		_pOutput.reset();
 
 		auto pNC = loadNC();
-		if (pNC) pNC->postNotification(new RedisErrorNotification(ex));
+		if (pNC != nullptr) pNC->postNotification(new RedisErrorNotification(ex));
 		throw;
 	}
 }
@@ -154,8 +152,8 @@ void Client::connect(const Net::SocketAddress& addrs, const Timespan& timeout)
 
 void Client::connect(const Poco::Net::StreamSocket& socket)
 {
-	poco_assert(!_pInput);
-	poco_assert(!_pOutput);
+	poco_assert(_pInput == nullptr);
+	poco_assert(_pOutput == nullptr);
 
 	try
 	{
@@ -165,7 +163,7 @@ void Client::connect(const Poco::Net::StreamSocket& socket)
 		_pOutput = std::make_unique<RedisOutputStream>(_socket);
 
 		auto pNC = loadNC();
-		if (pNC) pNC->postNotification(new RedisConnectNotification);
+		if (pNC != nullptr) pNC->postNotification(new RedisConnectNotification);
 	}
 	catch (const Exception& ex)
 	{
@@ -173,7 +171,7 @@ void Client::connect(const Poco::Net::StreamSocket& socket)
 		_pOutput.reset();
 
 		auto pNC = loadNC();
-		if (pNC) pNC->postNotification(new RedisErrorNotification(ex));
+		if (pNC != nullptr) pNC->postNotification(new RedisErrorNotification(ex));
 		throw;
 	}
 }
@@ -181,7 +179,7 @@ void Client::connect(const Poco::Net::StreamSocket& socket)
 
 void Client::disconnect()
 {
-	if (_pInput || _pOutput)
+	if (_pInput != nullptr || _pOutput != nullptr)
 	{
 		_pInput.reset();
 		_pOutput.reset();
@@ -189,7 +187,7 @@ void Client::disconnect()
 		_socket.close();
 
 		auto pNC = loadNC();
-		if (pNC) pNC->postNotification(new RedisDisconnectNotification);
+		if (pNC != nullptr) pNC->postNotification(new RedisDisconnectNotification);
 	}
 }
 
@@ -202,7 +200,7 @@ bool Client::isConnected() const
 
 void Client::writeCommand(const Array& command, bool doFlush)
 {
-	poco_assert(_pOutput);
+	poco_assert(_pOutput != nullptr);
 
 	const std::string commandStr = command.toString();
 
@@ -213,7 +211,7 @@ void Client::writeCommand(const Array& command, bool doFlush)
 
 RedisType::Ptr Client::readReply()
 {
-	poco_assert(_pInput);
+	poco_assert(_pInput != nullptr);
 
 	const int c = _pInput->get();
 	if (c == -1)
@@ -274,7 +272,7 @@ Client::NotificationCenterPtr Client::loadNC() const
 #if POCO_HAVE_ATOMIC_SHARED_PTR
 	return _pNC.load();
 #else
-	std::lock_guard<std::mutex> lock(_ncMutex);
+	std::scoped_lock lock(_ncMutex);
 	return _pNC;
 #endif
 }
@@ -285,7 +283,7 @@ void Client::storeNC(NotificationCenterPtr pNC)
 #if POCO_HAVE_ATOMIC_SHARED_PTR
 	_pNC.store(std::move(pNC));
 #else
-	std::lock_guard<std::mutex> lock(_ncMutex);
+	std::scoped_lock lock(_ncMutex);
 	_pNC = std::move(pNC);
 #endif
 }

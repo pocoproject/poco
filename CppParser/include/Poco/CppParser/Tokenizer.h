@@ -29,7 +29,7 @@ class CppParser_API Tokenizer: public Poco::StreamTokenizer
 	/// A Tokenizer for C++.
 {
 public:
-	Tokenizer(std::istream& istr);
+	explicit Tokenizer(std::istream& istr);
 		/// Creates the Tokenizer.
 
 	~Tokenizer() override;

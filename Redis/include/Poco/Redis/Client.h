@@ -86,20 +86,23 @@ public:
 		/// Creates an unconnected Client.
 		/// Use this when you want to connect later on.
 
-	Client(const std::string& hostAndPort);
+	explicit Client(const std::string& hostAndPort);
 		/// Constructor which connects to the given Redis host/port.
 		/// The host and port must be separated with a colon.
 
 	Client(const std::string& host, int port);
 		/// Constructor which connects to the given Redis host/port.
 
-	Client(const Net::SocketAddress& addrs);
+	explicit Client(const Net::SocketAddress& addrs);
 		/// Constructor which connects to the given Redis host/port.
 
-	Client(const Net::StreamSocket& socket);
+	explicit Client(const Net::StreamSocket& socket);
 		/// Constructor which connects using an existing TCP
 		/// connection. This can be used to connect via TLS, if the
 		/// given socket is a Poco::Net::SecureStreamSocket.
+
+	Client(const Client&) = delete;
+	Client& operator = (const Client&) = delete;
 
 	virtual ~Client();
 		/// Destroys the Client.
@@ -204,9 +207,6 @@ public:
 		/// Returns the notification center for this client.
 
 private:
-	Client(const Client&);
-	Client& operator = (const Client&);
-
 	void connect();
 		/// Connects to the Redis server
 
@@ -260,7 +260,7 @@ void Client::execute<void>(const Array& command)
 
 inline void Client::flush()
 {
-	poco_assert(_pOutput);
+	poco_assert(_pOutput != nullptr);
 	_pOutput->flush();
 }
 

@@ -12,24 +12,38 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/AgentLoop.h"
+#include "Poco/AI/Cancellation.h"
 #include "Poco/AI/LLMProvider.h"
 #include "Poco/AI/ToolRegistry.h"
+#include "Poco/AI/MCP/MCP.h"
+#include "Poco/AI/MCP/RequestContext.h"
+#include "Poco/AI/MCP/Resource.h"
+#include "Poco/AI/MCP/Tool.h"
+#include "Poco/AI/MCP/ToolResult.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
-#include "Poco/UTF8String.h"
+#include "Poco/Bugcheck.h"
+#include "Poco/Dynamic/Var.h"
 #include "Poco/UTF8Encoding.h"
 #include "Poco/TextIterator.h"
 #include "Poco/Exception.h"
 #include "Poco/Net/NetException.h"
+#include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 
 using namespace Poco::AI;
+using Poco::AI::MCP::ToolResult;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
+using ToolChoice = ChatRequest::ToolChoice;
+using StopReason = ChatResult::StopReason;
+using FailureCode = ContentEvent::FailureCode;
 
 
 namespace
@@ -40,12 +54,17 @@ namespace
 		std::string text;
 		std::string moreText;
 			/// A second piece of the text, in an event of its own.
+		bool malformedCall = false;
+			/// The model also calls a tool with malformed input: the provider
+			/// reports the call and leaves it out of the answer.
 		std::vector<std::string> toolNames;
 		StopReason stopReason = StopReason::END_TURN;
 		bool throwException = false;
 			/// The provider cannot be reached.
 		bool throwTimeout = false;
 			/// The server does not answer in time.
+		bool throwNumber = false;
+			/// The provider throws something that is no std::exception.
 		FailureCode errorCode = FailureCode::NONE;
 		Usage usage;
 		std::string stopDetail;
@@ -53,104 +72,36 @@ namespace
 	};
 
 
+	[[nodiscard]] bool isTaken(const Poco::AI::MCP::ToolResult& result)
+		/// Whether the model APIs take the result: they refuse an image
+		/// without data, an error with an image, and an error without text.
+	{
+		for (const auto& block: result.content())
+		{
+			const Object::Ptr pBlock = block.extract<Object::Ptr>();
+			if (pBlock->getValue<std::string>("type") != "image") continue;
+			if (result.isError() || pBlock->getValue<std::string>("data").empty()) return false;
+		}
+		return !result.isError() || !toolResultText(result).empty();
+	}
+
+
 	class ScriptedProvider: public LLMProvider
 		/// Answers each call with the next step of its script and keeps the
-		/// requests it got. Its message format is a simple one of its own.
+		/// requests it got. Refuses a request with a tool result the model
+		/// APIs do not take. Its message format is a simple one of its own.
 	{
 	public:
-		explicit ScriptedProvider(std::vector<Step> script, Cancellation* pCancelAfterFirst = nullptr):
-			_script(std::move(script)),
-			_pCancelAfterFirst(pCancelAfterFirst)
-		{
-		}
+		ScriptedProvider() = delete;
+		explicit ScriptedProvider(std::vector<Step> script, Cancellation* pCancelAfterFirst = nullptr);
 
-		void setModel(const std::string& model) override
-		{
-			_model = model;
-		}
-
-		std::string getModel() const override
-		{
-			return _model;
-		}
-
-		ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override
-		{
-			requests.push_back(request);
-			ChatResult result;
-			if (cancellation.cancelled())
-			{
-				result.stopReason = StopReason::CANCELLED;
-				return result;
-			}
-			if (_round >= _script.size())
-			{
-				result.stopReason = StopReason::END_TURN;
-				return result;
-			}
-			const Step step = _script[_round++];
-			if (step.throwException) throw Poco::Net::ConnectionRefusedException("connection refused");
-			if (step.throwTimeout) throw Poco::TimeoutException("no answer in time");
-			if (step.errorCode != FailureCode::NONE)
-			{
-				ContentEvent event;
-				event.type = ContentEvent::Type::FAILURE;
-				event.code = step.errorCode;
-				event.text = "scripted error";
-				onEvent(event);
-				result.stopReason = StopReason::FAILURE;
-				return result;
-			}
-			if (!step.text.empty())
-			{
-				ContentEvent event;
-				event.text = step.text;
-				onEvent(event);
-				result.text = step.text;
-			}
-			if (!step.moreText.empty())
-			{
-				ContentEvent event;
-				event.text = step.moreText;
-				onEvent(event);
-				result.text += step.moreText;
-			}
-			Array::Ptr pCalls = new Array;
-			for (const std::string& name: step.toolNames)
-			{
-				ToolCall call;
-				call.id = "call-" + std::to_string(++_nextId);
-				call.name = name;
-				call.input = new Object;
-				call.input->set("arg", name);
-				result.toolCalls.push_back(call);
-				pCalls->add(call.id);
-			}
-			result.stopReason = step.stopReason;
-			result.usage = step.usage;
-			result.stopDetail = step.stopDetail;
-			result.explanation = step.explanation;
-			result.assistantMessage = new Object;
-			result.assistantMessage->set("role", "assistant");
-			result.assistantMessage->set("text", step.text);
-			result.assistantMessage->set("calls", pCalls);
-			if (_pCancelAfterFirst != nullptr) _pCancelAfterFirst->cancel();
-			return result;
-		}
-
-		void appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) override
-		{
-			Object::Ptr pMessage = new Object;
-			pMessage->set("role", "tool");
-			pMessage->set("id", toolCallId);
-			pMessage->set("text", toolResultText(result));
-			pMessage->set("error", result.isError());
-			messages.add(pMessage);
-			results.push_back(result);
-		}
+		void setModel(const std::string& model) override;
+		[[nodiscard]] std::string getModel() const override;
+		[[nodiscard]] ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override;
+		void appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const override;
 
 		std::vector<ChatRequest> requests;
-		std::vector<Poco::AI::MCP::ToolResult> results;
+		mutable std::vector<Poco::AI::MCP::ToolResult> results;
 			/// The tool results as the model got them.
 
 	private:
@@ -162,37 +113,161 @@ namespace
 	};
 
 
+	ScriptedProvider::ScriptedProvider(std::vector<Step> script, Cancellation* pCancelAfterFirst):
+		_script(std::move(script)),
+		_pCancelAfterFirst(pCancelAfterFirst)
+	{
+	}
+
+
+	void ScriptedProvider::setModel(const std::string& model)
+	{
+		_model = model;
+	}
+
+
+	std::string ScriptedProvider::getModel() const
+	{
+		return _model;
+	}
+
+
+	ChatResult ScriptedProvider::chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation)
+	{
+		requests.push_back(request);
+		ChatResult result;
+		if (cancellation.cancelled())
+		{
+			result.stopReason = StopReason::CANCELLED;
+			return result;
+		}
+		if (_round >= _script.size())
+		{
+			result.stopReason = StopReason::END_TURN;
+			return result;
+		}
+		const Step step = _script[_round++];
+		if (step.throwException) throw Poco::Net::ConnectionRefusedException("connection refused");
+		if (step.throwTimeout) throw Poco::TimeoutException("no answer in time");
+		if (step.throwNumber) throw 42;
+		const bool rejected = !std::all_of(results.begin(), results.end(), isTaken);
+		if (rejected || step.errorCode != FailureCode::NONE)
+		{
+			ContentEvent event;
+			event.type = ContentEvent::Type::FAILURE;
+			event.code = rejected ? FailureCode::REQUEST_REJECTED : step.errorCode;
+			event.text = "scripted error";
+			onEvent(event);
+			result.stopReason = StopReason::FAILURE;
+			return result;
+		}
+		if (!step.text.empty())
+		{
+			ContentEvent event;
+			event.text = step.text;
+			onEvent(event);
+			result.text = step.text;
+		}
+		if (!step.moreText.empty())
+		{
+			ContentEvent event;
+			event.text = step.moreText;
+			onEvent(event);
+			result.text += step.moreText;
+		}
+		if (step.malformedCall)
+		{
+			ContentEvent event;
+			event.type = ContentEvent::Type::FAILURE;
+			event.code = FailureCode::MALFORMED_TOOL_INPUT;
+			event.text = "malformed input";
+			onEvent(event);
+		}
+		Array::Ptr pCalls = new Array;
+		for (const std::string& name: step.toolNames)
+		{
+			ToolCall call;
+			call.id = "call-" + std::to_string(++_nextId);
+			call.name = name;
+			call.input = new Object;
+			call.input->set("arg", name);
+			result.toolCalls.push_back(call);
+			pCalls->add(call.id);
+		}
+		result.stopReason = step.stopReason;
+		result.usage = step.usage;
+		result.stopDetail = step.stopDetail;
+		result.explanation = step.explanation;
+		result.assistantMessage = new Object;
+		result.assistantMessage->set("role", "assistant");
+		result.assistantMessage->set("text", step.text);
+		result.assistantMessage->set("calls", pCalls);
+		if (_pCancelAfterFirst != nullptr) _pCancelAfterFirst->cancel();
+		return result;
+	}
+
+
+	void ScriptedProvider::appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const
+	{
+		Object::Ptr pMessage = new Object;
+		pMessage->set("role", "tool");
+		pMessage->set("id", toolCallId);
+		pMessage->set("text", toolResultText(result));
+		pMessage->set("error", result.isError());
+		messages.add(pMessage);
+		results.push_back(result);
+	}
+
+
 	struct Recorder
 	{
 		std::vector<AgentEvent> events;
 
-		AgentEventCallback callback()
-		{
-			return [this](const AgentEvent& event) { events.push_back(event); };
-		}
-
-		int count(AgentEvent::Type type) const
-		{
-			int n = 0;
-			for (const AgentEvent& event: events)
-			{
-				if (event.type == type) ++n;
-			}
-			return n;
-		}
-
-		const AgentEvent* first(AgentEvent::Type type) const
-		{
-			for (const AgentEvent& event: events)
-			{
-				if (event.type == type) return &event;
-			}
-			return nullptr;
-		}
+		[[nodiscard]] AgentLoop::EventCallback callback();
+		[[nodiscard]] int count(AgentEvent::Type type) const;
+		[[nodiscard]] const AgentEvent* first(AgentEvent::Type type) const;
+		[[nodiscard]] const AgentEvent& event(AgentEvent::Type type) const;
+			/// The first event of that type. Throws if there is none, which
+			/// fails the test.
 	};
 
 
-	Step text(const std::string& value)
+	AgentLoop::EventCallback Recorder::callback()
+	{
+		return [this](const AgentEvent& event) { events.push_back(event); };
+	}
+
+
+	int Recorder::count(AgentEvent::Type type) const
+	{
+		int n = 0;
+		for (const AgentEvent& event: events)
+		{
+			if (event.type == type) ++n;
+		}
+		return n;
+	}
+
+
+	const AgentEvent* Recorder::first(AgentEvent::Type type) const
+	{
+		for (const AgentEvent& event: events)
+		{
+			if (event.type == type) return &event;
+		}
+		return nullptr;
+	}
+
+
+	const AgentEvent& Recorder::event(AgentEvent::Type type) const
+	{
+		const AgentEvent* pEvent = first(type);
+		poco_check_ptr(pEvent);
+		return *pEvent;
+	}
+
+
+	[[nodiscard]] Step text(const std::string& value)
 	{
 		Step step;
 		step.text = value;
@@ -200,7 +275,7 @@ namespace
 	}
 
 
-	Step tools(const std::vector<std::string>& names)
+	[[nodiscard]] Step tools(const std::vector<std::string>& names)
 	{
 		Step step;
 		step.toolNames = names;
@@ -209,7 +284,7 @@ namespace
 	}
 
 
-	Array userTurn(const std::string& message)
+	[[nodiscard]] Array userTurn(const std::string& message)
 	{
 		Array conversation;
 		Object::Ptr pMessage = new Object;
@@ -230,19 +305,48 @@ namespace
 	}
 
 
-	std::string typeOf(const Poco::AI::MCP::ToolResult& result, unsigned index)
+	void registerResult(ToolRegistry& registry, const std::string& name, const Poco::AI::MCP::ToolResult& result)
+		/// Registers a tool that gives result.
 	{
-		return result.content()->getObject(index)->getValue<std::string>("type");
+		Poco::AI::MCP::Tool tool;
+		tool.name = name;
+		tool.handler = [result](const Object::Ptr&, const Poco::AI::MCP::RequestContext&) { return result; };
+		registry.registerTool(tool);
 	}
 
 
-	std::string textOf(const Poco::AI::MCP::ToolResult& result, unsigned index)
+	[[nodiscard]] std::string typeOf(const Poco::AI::MCP::ToolResult& result, unsigned index)
 	{
-		return result.content()->getObject(index)->getValue<std::string>("text");
+		return result.content().getObject(index)->getValue<std::string>("type");
 	}
 
 
-	bool isValidUTF8(const std::string& text)
+	[[nodiscard]] std::string textOf(const Poco::AI::MCP::ToolResult& result, unsigned index)
+	{
+		return result.content().getObject(index)->getValue<std::string>("text");
+	}
+
+
+	[[nodiscard]] std::string passedBack(const std::vector<std::string>& texts, const std::string& structured, std::size_t maxSize)
+		/// The text the model gets of a tool result with the text blocks texts
+		/// and structured content, given as JSON text, when a result is
+		/// limited to maxSize bytes.
+	{
+		ToolResult result;
+		for (const std::string& block: texts) result.addText(block);
+		result.setStructuredContent(Poco::JSON::Parser().parse(structured));
+		ToolRegistry registry;
+		registerResult(registry, "tool", result);
+		auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"tool"}), text("ok")});
+		AgentLoop loop(pProvider, registry);
+		loop.setMaxToolResultSize(maxSize);
+		Array conversation = userTurn("go");
+		loop.run(conversation, "", AgentLoop::EventCallback());
+		return toolResultText(pProvider->results[0]);
+	}
+
+
+	[[nodiscard]] bool isValidUTF8(const std::string& text)
 	{
 		Poco::UTF8Encoding utf8;
 		Poco::TextIterator it(text, utf8);
@@ -262,9 +366,7 @@ AgentLoopTest::AgentLoopTest(const std::string& name):
 }
 
 
-AgentLoopTest::~AgentLoopTest()
-{
-}
+AgentLoopTest::~AgentLoopTest() = default;
 
 
 void AgentLoopTest::testTextOnly()
@@ -277,7 +379,7 @@ void AgentLoopTest::testTextOnly()
 	loop.run(conversation, "system", recorder.callback());
 
 	assertEqual(1, recorder.count(AgentEvent::Type::TEXT));
-	assertEqual(std::string("Hello"), recorder.first(AgentEvent::Type::TEXT)->content);
+	assertEqual(std::string("Hello"), recorder.event(AgentEvent::Type::TEXT).content);
 	assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
 	// The model's turn is appended to the conversation.
 	assertEqual(2u, static_cast<unsigned>(conversation.size()));
@@ -299,8 +401,9 @@ void AgentLoopTest::testToolRound()
 
 	assertEqual(1, runs);
 	assertEqual(1, recorder.count(AgentEvent::Type::TOOL_CALL));
-	assertEqual(std::string("{\"arg\":\"echo\"}"), recorder.first(AgentEvent::Type::TOOL_CALL)->toolInput);
+	assertEqual(std::string("{\"arg\":\"echo\"}"), recorder.event(AgentEvent::Type::TOOL_CALL).toolInput);
 	const AgentEvent* pResult = recorder.first(AgentEvent::Type::TOOL_RESULT);
+	assertTrue(pResult != nullptr);
 	assertEqual(std::string("echo:echo"), pResult->content);
 	assertTrue(!pResult->toolError);
 	assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
@@ -336,22 +439,29 @@ void AgentLoopTest::testDoneOnEveryExit()
 
 void AgentLoopTest::testNoAnswer()
 {
-	// A call that throws something else than a network failure got no answer,
-	// e.g. in time: the provider was reached.
+	// A call that throws something else than a network failure, also what is
+	// no std::exception, got no answer, e.g. in time: the provider was
+	// reached.
 	Step timeout;
 	timeout.throwTimeout = true;
-	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{timeout});
-	ToolRegistry registry;
-	AgentLoop loop(pProvider, registry);
-	Array conversation = userTurn("go");
-	Recorder recorder;
-	loop.run(conversation, "", recorder.callback());
-	const AgentEvent* pError = recorder.first(AgentEvent::Type::FAILURE);
-	assertTrue(pError != nullptr);
-	assertTrue(pError->code == FailureCode::NO_ANSWER);
-	assertTrue(pError->content.find("no answer in time") != std::string::npos);
-	assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
-	assertTrue(recorder.events.back().stopReason == StopReason::FAILURE);
+	Step number;
+	number.throwNumber = true;
+	const std::pair<Step, std::string> cases[] = {{timeout, "no answer in time"}, {number, "unknown exception"}};
+	for (const auto& [step, expected]: cases)
+	{
+		auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{step});
+		ToolRegistry registry;
+		AgentLoop loop(pProvider, registry);
+		Array conversation = userTurn("go");
+		Recorder recorder;
+		loop.run(conversation, "", recorder.callback());
+		const AgentEvent* pError = recorder.first(AgentEvent::Type::FAILURE);
+		assertTrue(pError != nullptr);
+		assertTrue(pError->code == FailureCode::NO_ANSWER);
+		assertTrue(pError->content.find(expected) != std::string::npos);
+		assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
+		assertTrue(recorder.events.back().stopReason == StopReason::FAILURE);
+	}
 }
 
 
@@ -366,7 +476,7 @@ void AgentLoopTest::testProviderError()
 	Recorder recorder;
 	loop.run(conversation, "", recorder.callback());
 
-	assertTrue(recorder.first(AgentEvent::Type::FAILURE)->code == FailureCode::RATE_LIMITED);
+	assertTrue(recorder.event(AgentEvent::Type::FAILURE).code == FailureCode::RATE_LIMITED);
 	assertEqual(1u, static_cast<unsigned>(pProvider->requests.size()));
 	assertEqual(1u, static_cast<unsigned>(conversation.size()));
 	assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
@@ -393,27 +503,55 @@ void AgentLoopTest::testCancelled()
 void AgentLoopTest::testCancelDuringTools()
 {
 	// The run is cancelled once the model has asked for two tools: neither
-	// runs, both get a result, so that the conversation stays valid.
-	Cancellation cancellation;
-	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"echo", "echo"}), text("never")}, &cancellation);
+	// runs, both get a result, so that the conversation stays valid. Some
+	// servers say "stop" beside tool calls.
+	for (const StopReason stopReason: {StopReason::TOOL_USE, StopReason::END_TURN})
+	{
+		Cancellation cancellation;
+		Step calls = tools({"echo", "echo"});
+		calls.stopReason = stopReason;
+		auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{calls, text("never")}, &cancellation);
+		ToolRegistry registry;
+		int runs = 0;
+		registerEcho(registry, "echo", &runs);
+		AgentLoop loop(pProvider, registry);
+		Array conversation = userTurn("go");
+		Recorder recorder;
+		loop.run(conversation, "", recorder.callback(), cancellation);
+
+		assertEqual(0, runs);
+		assertEqual(1u, static_cast<unsigned>(pProvider->requests.size()));
+		assertEqual(4u, static_cast<unsigned>(conversation.size()));
+		assertTrue(conversation.getObject(2)->getValue<bool>("error"));
+		assertTrue(conversation.getObject(3)->getValue<bool>("error"));
+		// Every call is reported, with its result.
+		assertEqual(2, recorder.count(AgentEvent::Type::TOOL_CALL));
+		assertEqual(2, recorder.count(AgentEvent::Type::TOOL_RESULT));
+		assertEqual(1, recorder.count(AgentEvent::Type::DONE));
+		assertTrue(recorder.events.back().stopReason == StopReason::CANCELLED);
+	}
+}
+
+
+void AgentLoopTest::testToolResultWellFormed()
+{
+	// A byte of another encoding becomes a character of three bytes, so that
+	// the text reaches the limit of 20000 bytes at 6666 of them.
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"latin"}), text("ok")});
 	ToolRegistry registry;
-	int runs = 0;
-	registerEcho(registry, "echo", &runs);
+	registry.registerTool("latin", "", nullptr, [](const Object::Ptr&)
+	{
+		return std::string(10000, '\xE9');
+	});
 	AgentLoop loop(pProvider, registry);
 	Array conversation = userTurn("go");
 	Recorder recorder;
-	loop.run(conversation, "", recorder.callback(), cancellation);
+	loop.run(conversation, "", recorder.callback());
 
-	assertEqual(0, runs);
-	assertEqual(1u, static_cast<unsigned>(pProvider->requests.size()));
-	assertEqual(4u, static_cast<unsigned>(conversation.size()));
-	assertTrue(conversation.getObject(2)->getValue<bool>("error"));
-	assertTrue(conversation.getObject(3)->getValue<bool>("error"));
-	// Every call is reported, with its result.
-	assertEqual(2, recorder.count(AgentEvent::Type::TOOL_CALL));
-	assertEqual(2, recorder.count(AgentEvent::Type::TOOL_RESULT));
-	assertEqual(1, recorder.count(AgentEvent::Type::DONE));
-	assertTrue(recorder.events.back().stopReason == StopReason::CANCELLED);
+	std::string expected;
+	for (int i = 0; i < 6666; ++i) expected += "\xEF\xBF\xBD";
+	assertEqual(expected + "\n...(truncated)", conversation.getObject(2)->getValue<std::string>("text"));
+	assertEqual(expected + "\n...(truncated)", recorder.event(AgentEvent::Type::TOOL_RESULT).content);
 }
 
 
@@ -431,7 +569,7 @@ void AgentLoopTest::testToolResultCutAtCharacter()
 	Recorder recorder;
 	loop.run(conversation, "", recorder.callback());
 
-	const std::string reported = recorder.first(AgentEvent::Type::TOOL_RESULT)->content;
+	const std::string reported = recorder.event(AgentEvent::Type::TOOL_RESULT).content;
 	assertTrue(isValidUTF8(reported));
 	assertEqual(std::string(19999, 'a') + "\n...(truncated)", reported);
 	const std::string passed = conversation.getObject(2)->getValue<std::string>("text");
@@ -441,11 +579,11 @@ void AgentLoopTest::testToolResultCutAtCharacter()
 	auto pShort = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"long"}), text("ok")});
 	AgentLoop wide(pShort, registry);
 	wide.setMaxToolResultSize(30000);
-	assertEqual(std::size_t(30000), wide.getMaxToolResultSize());
+	assertEqual(static_cast<std::size_t>(30000), wide.getMaxToolResultSize());
 	Array other = userTurn("go");
 	Recorder wideRecorder;
 	wide.run(other, "", wideRecorder.callback());
-	assertEqual(std::string(19999, 'a') + "\xC3\xA9" + "tail", wideRecorder.first(AgentEvent::Type::TOOL_RESULT)->content);
+	assertEqual(std::string(19999, 'a') + "\xC3\xA9" + "tail", wideRecorder.event(AgentEvent::Type::TOOL_RESULT).content);
 }
 
 
@@ -494,7 +632,7 @@ void AgentLoopTest::testToolsUnchangedAcrossRounds()
 	});
 	AgentLoop loop(pProvider, registry);
 	Array conversation = userTurn("go");
-	loop.run(conversation, "", AgentEventCallback());
+	loop.run(conversation, "", AgentLoop::EventCallback());
 	assertEqual(2u, static_cast<unsigned>(pProvider->requests[0].tools.size()));
 	assertEqual(2u, static_cast<unsigned>(pProvider->requests[1].tools.size()));
 	assertEqual(3u, static_cast<unsigned>(registry.size()));
@@ -521,7 +659,7 @@ void AgentLoopTest::testApprover()
 	AgentLoop loop(pProvider, registry);
 	loop.setApprover([](const ToolCall&, const Poco::AI::MCP::Tool& tool)
 	{
-		return tool.annotations.isNull() || !tool.annotations->optValue<bool>("destructiveHint", false);
+		return tool.annotations == nullptr || !tool.annotations->optValue<bool>("destructiveHint", false);
 	});
 	Array conversation = userTurn("go");
 	Recorder recorder;
@@ -552,7 +690,7 @@ void AgentLoopTest::testRequestContext()
 	context.identity.principal = "alice";
 	loop.setRequestContext(context);
 	Array conversation = userTurn("go");
-	loop.run(conversation, "", AgentEventCallback());
+	loop.run(conversation, "", AgentLoop::EventCallback());
 	assertEqual(std::string("alice"), seen);
 
 	// A tool may ask cancelled() itself; besides the run's Cancellation it
@@ -561,9 +699,9 @@ void AgentLoopTest::testRequestContext()
 	bool askedCancelled = false;
 	Poco::AI::MCP::Tool asks;
 	asks.name = "asks";
-	asks.handler = [&askedCancelled](const Object::Ptr&, const Poco::AI::MCP::RequestContext& context)
+	asks.handler = [&askedCancelled](const Object::Ptr&, const Poco::AI::MCP::RequestContext& callContext)
 	{
-		askedCancelled = context.cancelled();
+		askedCancelled = callContext.cancelled();
 		return Poco::AI::MCP::ToolResult();
 	};
 	ToolRegistry asking;
@@ -573,7 +711,7 @@ void AgentLoopTest::testRequestContext()
 	cancelling.cancelled = []() { return true; };
 	askingLoop.setRequestContext(cancelling);
 	Array again = userTurn("go");
-	askingLoop.run(again, "", AgentEventCallback());
+	askingLoop.run(again, "", AgentLoop::EventCallback());
 	assertTrue(askedCancelled);
 }
 
@@ -587,6 +725,7 @@ void AgentLoopTest::testUnknownTool()
 	Recorder recorder;
 	loop.run(conversation, "", recorder.callback());
 	const AgentEvent* pResult = recorder.first(AgentEvent::Type::TOOL_RESULT);
+	assertTrue(pResult != nullptr);
 	assertTrue(pResult->toolError);
 	assertTrue(pResult->content.find("Unknown tool: nope") != std::string::npos);
 }
@@ -618,6 +757,99 @@ void AgentLoopTest::testCutByTokenLimit()
 }
 
 
+void AgentLoopTest::testCutByFilterOrStopSequence()
+{
+	// Whatever cut an answer, no tool call of it runs, each gets an error
+	// result that says why, and the run ends.
+	const std::vector<std::pair<StopReason, std::string>> cuts =
+	{
+		{StopReason::CONTENT_FILTER, "a content filter"},
+		{StopReason::STOP_SEQUENCE, "a stop sequence"}
+	};
+	for (const auto& [stopReason, name]: cuts)
+	{
+		Step cut = tools({"echo", "echo"});
+		cut.stopReason = stopReason;
+		auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{cut, text("never")});
+		ToolRegistry registry;
+		int runs = 0;
+		registerEcho(registry, "echo", &runs);
+		AgentLoop loop(pProvider, registry);
+		Array conversation = userTurn("go");
+		Recorder recorder;
+		loop.run(conversation, "", recorder.callback());
+
+		assertEqual(0, runs);
+		assertEqual(1u, static_cast<unsigned>(pProvider->requests.size()));
+		assertEqual(2u, static_cast<unsigned>(pProvider->results.size()));
+		for (const ToolResult& result: pProvider->results)
+		{
+			assertTrue(result.isError());
+			assertTrue(textOf(result, 0).find(name) != std::string::npos);
+		}
+		assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
+		assertTrue(recorder.events.back().stopReason == stopReason);
+	}
+}
+
+
+void AgentLoopTest::testOtherStopReasonWithTools()
+{
+	// Compatible servers may say that the model has finished its answer, or
+	// nothing, when it calls tools: the calls run. In the final round they do
+	// not, and the run has no complete answer.
+	for (const StopReason stopReason: {StopReason::END_TURN, StopReason::UNKNOWN})
+	{
+		Step calls = tools({"echo"});
+		calls.stopReason = stopReason;
+		auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{calls, text("ok")});
+		ToolRegistry registry;
+		int runs = 0;
+		registerEcho(registry, "echo", &runs);
+		AgentLoop loop(pProvider, registry);
+		Array conversation = userTurn("go");
+		loop.run(conversation, "", AgentLoop::EventCallback());
+		assertEqual(1, runs);
+		assertEqual(2u, static_cast<unsigned>(pProvider->requests.size()));
+
+		AgentLoop oneRound(std::make_shared<ScriptedProvider>(std::vector<Step>{calls, calls}), registry, 1);
+		Array other = userTurn("go");
+		Recorder recorder;
+		oneRound.run(other, "", recorder.callback());
+		assertEqual(2, runs);
+		assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
+		assertTrue(recorder.events.back().stopReason == StopReason::TOOL_USE);
+	}
+}
+
+
+void AgentLoopTest::testMalformedToolCalls()
+{
+	// A tool call with malformed input is a failure event. The call beside it
+	// runs; an answer that has no other call ends the run.
+	Step mixed = tools({"one"});
+	mixed.malformedCall = true;
+	Step malformed = tools({});
+	malformed.malformedCall = true;
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{mixed, malformed, text("not asked for")});
+	int runs = 0;
+	ToolRegistry registry;
+	registerEcho(registry, "one", &runs);
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	Recorder recorder;
+	loop.run(conversation, "", recorder.callback());
+
+	assertEqual(1, runs);
+	assertEqual(static_cast<std::size_t>(2), pProvider->requests.size());
+	assertEqual(2, recorder.count(AgentEvent::Type::FAILURE));
+	assertTrue(recorder.event(AgentEvent::Type::FAILURE).code == FailureCode::MALFORMED_TOOL_INPUT);
+	assertEqual(0, recorder.count(AgentEvent::Type::TEXT));
+	assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
+	assertTrue(recorder.events.back().stopReason == StopReason::TOOL_USE);
+}
+
+
 void AgentLoopTest::testToolAddedDuringRun()
 {
 	// A tool registered while the run is on is not one of the run's tools:
@@ -639,7 +871,7 @@ void AgentLoopTest::testToolAddedDuringRun()
 		return call.name != "late";
 	});
 	Array conversation = userTurn("go");
-	loop.run(conversation, "", AgentEventCallback());
+	loop.run(conversation, "", AgentLoop::EventCallback());
 	assertEqual(0, lateRuns);
 	assertTrue(pProvider->results[1].isError());
 	assertEqual(std::string("Unknown tool: late"), textOf(pProvider->results[1], 0));
@@ -670,7 +902,7 @@ void AgentLoopTest::testToolReplacedDuringRun()
 		return true;
 	});
 	Array conversation = userTurn("go");
-	loop.run(conversation, "", AgentEventCallback());
+	loop.run(conversation, "", AgentLoop::EventCallback());
 	assertEqual(1, oldRuns);
 	assertEqual(0, newRuns);
 	assertTrue(asked == std::vector<std::string>({"replacer", "second"}));
@@ -759,12 +991,44 @@ void AgentLoopTest::testCallbackThrows()
 	{
 	}
 	assertEqual(1, runs);
-	assertEqual(std::size_t(3), sizeAtResult);
+	assertEqual(static_cast<std::size_t>(3), sizeAtResult);
 	assertEqual(4u, static_cast<unsigned>(conversation.size()));
 	assertTrue(!conversation.getObject(2)->getValue<bool>("error"));
 	assertTrue(conversation.getObject(3)->getValue<bool>("error"));
 	assertEqual(1u, static_cast<unsigned>(pProvider->requests.size()));
 	assertTrue(seen.back() == AgentEvent::Type::DONE);
+}
+
+
+void AgentLoopTest::testCallbackCancelsAndThrows()
+{
+	// The callback cancels the run and throws, on the tool call: DONE says
+	// that the run was cancelled.
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"echo"}), text("never")});
+	ToolRegistry registry;
+	int runs = 0;
+	registerEcho(registry, "echo", &runs);
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	Cancellation cancellation;
+	AgentEvent last;
+	try
+	{
+		loop.run(conversation, "", [&cancellation, &last](const AgentEvent& event)
+		{
+			last = event;
+			if (event.type != AgentEvent::Type::TOOL_CALL) return;
+			cancellation.cancel();
+			throw Poco::IllegalStateException("callback failed");
+		}, cancellation);
+		fail("the exception of the callback must reach the caller");
+	}
+	catch (const Poco::IllegalStateException&)
+	{
+	}
+	assertEqual(0, runs);
+	assertTrue(last.type == AgentEvent::Type::DONE);
+	assertTrue(last.stopReason == StopReason::CANCELLED);
 }
 
 
@@ -800,7 +1064,7 @@ void AgentLoopTest::testCallbackThrowsDuringCall()
 	assertEqual(std::string("first"), seen[0].content);
 	assertTrue(seen[1].type == AgentEvent::Type::DONE);
 	assertTrue(seen[1].stopReason == StopReason::TOOL_USE);
-	assertEqual(Poco::UInt64(5), seen[1].usage.outputTokens);
+	assertEqual(static_cast<Poco::UInt64>(5), seen[1].usage.outputTokens);
 	assertEqual(0, runs);
 	assertEqual(1u, static_cast<unsigned>(conversation.size()));
 	assertEqual(1u, static_cast<unsigned>(pProvider->requests.size()));
@@ -858,12 +1122,16 @@ void AgentLoopTest::testResultLimits()
 		blob.uri = "file:///data.bin";
 		blob.mimeType = "application/octet-stream";
 		blob.blob = "AAAA";
+		// A block that a tool builds itself can hold its resource by value.
+		Object::Ptr pNotes = new Object;
+		pNotes->set("type", "resource");
+		pNotes->set("resource", *notes.toObject());
 		Poco::AI::MCP::ToolResult result;
 		result.addImage("aW1n", "image/png")
 			.addImage(std::string(100, 'A'), "image/png")
 			.addImage("Qk0=", "image/bmp")
 			.addAudio("YXU=", "audio/wav")
-			.addResource(notes)
+			.addContent(pNotes)
 			.addResource(blob)
 			.addResourceLink("file:///report.pdf", "report");
 		result.setStructuredContent(Poco::Dynamic::Var(std::string("fits")));
@@ -882,13 +1150,13 @@ void AgentLoopTest::testResultLimits()
 	registry.registerTool(big);
 	AgentLoop loop(pProvider, registry);
 	loop.setMaxImageSize(50);
-	assertEqual(std::size_t(50), loop.getMaxImageSize());
+	assertEqual(static_cast<std::size_t>(50), loop.getMaxImageSize());
 	loop.setMaxToolResultSize(400);
 	Array conversation = userTurn("go");
-	loop.run(conversation, "", AgentEventCallback());
+	loop.run(conversation, "", AgentLoop::EventCallback());
 
 	const Poco::AI::MCP::ToolResult& first = pProvider->results[0];
-	assertEqual(7u, static_cast<unsigned>(first.content()->size()));
+	assertEqual(7u, static_cast<unsigned>(first.content().size()));
 	assertEqual(std::string("image"), typeOf(first, 0));
 	assertEqual(std::string("[image image/png of 100 bytes left out]"), textOf(first, 1));
 	assertEqual(std::string("[image image/bmp of 4 bytes left out]"), textOf(first, 2));
@@ -900,7 +1168,7 @@ void AgentLoopTest::testResultLimits()
 
 	// The text is cut to the limit; the structured content no longer fits.
 	const Poco::AI::MCP::ToolResult& second = pProvider->results[1];
-	assertEqual(3u, static_cast<unsigned>(second.content()->size()));
+	assertEqual(3u, static_cast<unsigned>(second.content().size()));
 	assertEqual(std::string(400, 'x'), textOf(second, 0));
 	assertEqual(std::string("...(truncated)"), textOf(second, 1));
 	assertEqual(std::string("[structured content of 502 bytes left out]"), textOf(second, 2));
@@ -951,17 +1219,17 @@ void AgentLoopTest::testResultTotals()
 	loop.setMaxImageSize(50);
 	loop.setMaxToolResultSize(200);
 	Array conversation = userTurn("go");
-	loop.run(conversation, "", AgentEventCallback());
+	loop.run(conversation, "", AgentLoop::EventCallback());
 
 	const Poco::AI::MCP::ToolResult& first = pProvider->results[0];
-	assertEqual(4u, static_cast<unsigned>(first.content()->size()));
+	assertEqual(4u, static_cast<unsigned>(first.content().size()));
 	assertEqual(std::string("image"), typeOf(first, 0));
 	assertEqual(std::string("[image image/png of 30 bytes left out]"), textOf(first, 1));
 	assertEqual(std::string("[image image/png of 30 bytes left out]"), textOf(first, 2));
 	assertEqual(std::string("image"), typeOf(first, 3));
 
 	const Poco::AI::MCP::ToolResult& second = pProvider->results[1];
-	assertEqual(3u, static_cast<unsigned>(second.content()->size()));
+	assertEqual(3u, static_cast<unsigned>(second.content().size()));
 	assertEqual(std::string("resource_link"), typeOf(second, 0));
 	// The second link is cut as text, to what the first left of the limit.
 	const std::string cutLink = textOf(second, 1);
@@ -969,10 +1237,190 @@ void AgentLoopTest::testResultTotals()
 	assertEqual(std::string("...(truncated)"), textOf(second, 2));
 
 	const Poco::AI::MCP::ToolResult& third = pProvider->results[2];
-	assertEqual(2u, static_cast<unsigned>(third.content()->size()));
+	assertEqual(2u, static_cast<unsigned>(third.content().size()));
 	assertEqual(std::string("whole"), textOf(third, 0));
 	assertEqual(std::string("[structured content of 302 bytes left out]"), textOf(third, 1));
 	assertTrue(third.structuredContent().isEmpty());
+}
+
+
+void AgentLoopTest::testErrorHasText()
+{
+	// An error tells the model that the tool failed, also in a format without
+	// an error flag: one that has no text gets one.
+	Object::Ptr pDetails = new Object;
+	pDetails->set("exitCode", 1);
+	ToolRegistry registry;
+	registerResult(registry, "silent", ToolResult().setError());
+	registerResult(registry, "empty", ToolResult::error(""));
+	registerResult(registry, "blank", ToolResult::error(" \t\r\n"));
+	registerResult(registry, "null", ToolResult().setStructuredContent(Poco::Dynamic::Var()).setError());
+	registerResult(registry, "link", ToolResult().addResourceLink("file:///run.log", "log").setError());
+	registerResult(registry, "message", ToolResult::error("no such file"));
+	registerResult(registry, "structured", ToolResult().setStructuredContent(pDetails).setError());
+	registerResult(registry, "success", ToolResult());
+	const std::vector<std::string> names = {"silent", "empty", "blank", "null", "link", "message", "structured", "success"};
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools(names), text("ok")});
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	Recorder recorder;
+	loop.run(conversation, "", recorder.callback());
+
+	const std::string failed("The tool failed without a message.");
+	const std::vector<std::string> expected = {failed, failed, failed, failed, "[resource file:///run.log]\n" + failed, "no such file", "{\"exitCode\":1}", ""};
+	for (std::size_t i = 0; i < names.size(); ++i)
+	{
+		assertEqual(names[i] + ": " + expected[i], names[i] + ": " + toolResultText(pProvider->results[i]));
+	}
+	assertEqual(failed, recorder.event(AgentEvent::Type::TOOL_RESULT).content);
+	assertEqual(0, recorder.count(AgentEvent::Type::FAILURE));
+	assertTrue(recorder.events.back().stopReason == StopReason::END_TURN);
+}
+
+
+void AgentLoopTest::testRefusedImages()
+{
+	// The APIs refuse an error with an image, and an image without data: a
+	// line takes its place.
+	ToolRegistry registry;
+	registerResult(registry, "message", ToolResult::error("The page did not load.").addImage("aW1n", "image/png"));
+	registerResult(registry, "image", ToolResult().addImage("aW1n", "image/png").setError());
+	registerResult(registry, "empty", ToolResult().addImage("", "image/png").addImage("aW1n", "image/png"));
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"message", "image", "empty"}), text("ok")});
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	Recorder recorder;
+	loop.run(conversation, "", recorder.callback());
+
+	const std::string line("[image image/png of 4 bytes left out]");
+	assertEqual("The page did not load.\n" + line, toolResultText(pProvider->results[0]));
+	assertEqual(line + "\nThe tool failed without a message.", toolResultText(pProvider->results[1]));
+	assertEqual(std::string("[image image/png of 0 bytes left out]"), textOf(pProvider->results[2], 0));
+	assertEqual(std::string("image"), typeOf(pProvider->results[2], 1));
+	assertEqual(0, recorder.count(AgentEvent::Type::FAILURE));
+	assertTrue(recorder.events.back().stopReason == StopReason::END_TURN);
+}
+
+
+void AgentLoopTest::testStructuredContentBesideMedia()
+{
+	// The line that says what was left out does not hide the structured
+	// content, which the model reads when the tool gives no text, nor does
+	// that hide what is kept.
+	Object::Ptr pOrder = new Object;
+	pOrder->set("order", 4711);
+	ToolRegistry registry;
+	registerResult(registry, "audio", ToolResult().addAudio("YXU=", "audio/wav").setStructuredContent(pOrder));
+	registerResult(registry, "error", ToolResult().addImage("aW1n", "image/png").setStructuredContent(pOrder).setError());
+	registerResult(registry, "image", ToolResult().addImage("aW1n", "image/png").setStructuredContent(pOrder));
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"audio", "error", "image"}), text("ok")});
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	loop.run(conversation, "", AgentLoop::EventCallback());
+
+	assertEqual(std::string("[audio audio/wav of 4 bytes left out]\n{\"order\":4711}"), toolResultText(pProvider->results[0]));
+	assertEqual(std::string("[image image/png of 4 bytes left out]\n{\"order\":4711}"), toolResultText(pProvider->results[1]));
+	assertEqual(std::string("[image image/png, 4 bytes of base64]\n{\"order\":4711}"), toolResultText(pProvider->results[2]));
+}
+
+
+void AgentLoopTest::testStructuredContentRepeatsText()
+{
+	// Structured content that does not fit is not named as left out when the
+	// text blocks have its data: one block its JSON or the string it is, or
+	// each block an item of the list it is. {"result": value} is how the MCP
+	// SDK for Python wraps a value that is no object.
+	const std::string line(300, 'x');
+	const std::string quoted = "\"" + line + "\"";
+	const std::string first = "{\n  \"total\": 9.50,\n  \"notes\": " + quoted + "\n}";
+	const std::string second = "{\"id\": 2}";
+	assertEqual(first, passedBack({first}, first, 500));
+	assertEqual(first, passedBack({first}, "{\"result\": " + first + "}", 500));
+	assertEqual(line, passedBack({line}, "{\"result\": " + quoted + "}", 500));
+	assertEqual("[" + quoted + "]", passedBack({"[" + quoted + "]"}, "{\"result\": \"[\\\"" + line + "\\\"]\"}", 500));
+	assertEqual(first + "\n" + second, passedBack({first, second}, "{\"result\": [" + first + ", " + second + "]}", 500));
+	assertEqual("red\n" + line, passedBack({"red", line}, "{\"result\": [\"red\", " + quoted + "]}", 500));
+
+	// Text that is cut says so, and other data is named.
+	assertEqual(std::string(200, 'x') + "\n...(truncated)", passedBack({line}, "{\"result\": " + quoted + "}", 200));
+	assertEqual(line + "\n[structured content of 322 bytes left out]", passedBack({line}, "{\"result\": " + quoted + ", \"next\": 2}", 500));
+	assertEqual("red\n" + line + "\n[structured content of 322 bytes left out]", passedBack({"red", line}, "{\"result\": [\"blue\", " + quoted + "]}", 500));
+
+	// Data with more values than a message may have is not compared.
+	std::string zeros("[0");
+	for (std::size_t i = 0; i < Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES; ++i) zeros += ",0";
+	zeros += "]";
+	assertTrue(passedBack({zeros + " "}, zeros, 500).ends_with("0\n...(truncated)\n[structured content of " + std::to_string(zeros.size()) + " bytes left out]"));
+}
+
+
+void AgentLoopTest::testResultWithoutJSONForm()
+{
+	// A null pointer in the structured content of a tool is an error of that
+	// tool, which the model reads. The run goes on.
+	Object::Ptr pOrder = new Object;
+	pOrder->set("order", Object::Ptr());
+	ToolRegistry registry;
+	registerResult(registry, "order", ToolResult().setStructuredContent(pOrder));
+	registerEcho(registry, "echo");
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"order", "echo"}), text("ok")});
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	Recorder recorder;
+	loop.run(conversation, "", recorder.callback());
+
+	assertTrue(pProvider->results[0].isError());
+	assertEqual(std::string("The result of the tool has no JSON form: Null pointer"), toolResultText(pProvider->results[0]));
+	assertFalse(pProvider->results[1].isError());
+	assertTrue(recorder.events.back().stopReason == StopReason::END_TURN);
+}
+
+
+void AgentLoopTest::testToolThrows()
+{
+	// The text of the exception reaches the model and the event callback, but
+	// not the stack trace that a build with stack traces puts after it.
+	ToolRegistry registry;
+	registry.registerTool("read", "Reads a note.", nullptr, [](const Object::Ptr&) -> std::string
+	{
+		throw Poco::NotFoundException("no such note\nStack trace (most recent call first):\n#0 0x00000000004005a0 in handler() at /srv/build/Handler.cpp:42:7\n");
+	});
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"read"}), text("ok")});
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	Recorder recorder;
+	loop.run(conversation, "", recorder.callback());
+
+	const std::string expected("Tool execution failed: Not found: no such note");
+	assertTrue(pProvider->results[0].isError());
+	assertEqual(expected, toolResultText(pProvider->results[0]));
+	const AgentEvent* pResult = recorder.first(AgentEvent::Type::TOOL_RESULT);
+	assertTrue(pResult != nullptr);
+	assertTrue(pResult->toolError);
+	assertEqual(expected, pResult->content);
+}
+
+
+void AgentLoopTest::testResultMovedFrom()
+{
+	// A tool that moves its prepared result out has none for the next call,
+	// which is an error of the tool. The run goes on.
+	const auto pPrepared = std::make_shared<ToolResult>(ToolResult().addText("ready"));
+	Poco::AI::MCP::Tool tool;
+	tool.name = "prepared";
+	tool.handler = [pPrepared](const Object::Ptr&, const Poco::AI::MCP::RequestContext&) { return std::move(*pPrepared); };
+	ToolRegistry registry;
+	registry.registerTool(tool);
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"prepared", "prepared"}), text("ok")});
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	Recorder recorder;
+	loop.run(conversation, "", recorder.callback());
+
+	assertFalse(pProvider->results[0].isError());
+	assertEqual(std::string("ready"), toolResultText(pProvider->results[0]));
+	assertTrue(pProvider->results[1].isError());
+	assertTrue(recorder.events.back().stopReason == StopReason::END_TURN);
 }
 
 
@@ -1002,9 +1450,23 @@ void AgentLoopTest::testDoneCarriesTheOutcome()
 	assertTrue(done.stopReason == StopReason::END_TURN);
 	assertEqual(std::string("end_turn"), done.stopDetail);
 	assertEqual(std::string("finished"), done.explanation);
-	assertEqual(Poco::UInt64(30), done.usage.inputTokens);
-	assertEqual(Poco::UInt64(5), done.usage.outputTokens);
-	assertEqual(Poco::UInt64(16), done.usage.cachedInputTokens);
+	assertEqual(static_cast<Poco::UInt64>(30), done.usage.inputTokens);
+	assertEqual(static_cast<Poco::UInt64>(5), done.usage.outputTokens);
+	assertEqual(static_cast<Poco::UInt64>(16), done.usage.cachedInputTokens);
+
+	// A call that reaches no server has no stop value: DONE does not give that
+	// of the call before.
+	first.stopDetail = "tool_calls";
+	first.explanation = "calls a tool";
+	Step lost;
+	lost.throwException = true;
+	AgentLoop failing(std::make_shared<ScriptedProvider>(std::vector<Step>{first, lost}), registry);
+	Array lostConversation = userTurn("go");
+	Recorder failure;
+	failing.run(lostConversation, "", failure.callback());
+	assertTrue(failure.events.back().stopReason == StopReason::FAILURE);
+	assertEqual(std::string(), failure.events.back().stopDetail);
+	assertEqual(std::string(), failure.events.back().explanation);
 }
 
 
@@ -1082,6 +1544,7 @@ CppUnit::Test* AgentLoopTest::suite()
 	CppUnit_addTest(pSuite, AgentLoopTest, testCancelled);
 	CppUnit_addTest(pSuite, AgentLoopTest, testCancelDuringTools);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolResultCutAtCharacter);
+	CppUnit_addTest(pSuite, AgentLoopTest, testToolResultWellFormed);
 	CppUnit_addTest(pSuite, AgentLoopTest, testFinalRound);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolsUnchangedAcrossRounds);
 	CppUnit_addTest(pSuite, AgentLoopTest, testApprover);
@@ -1089,15 +1552,26 @@ CppUnit::Test* AgentLoopTest::suite()
 	CppUnit_addTest(pSuite, AgentLoopTest, testUnknownTool);
 	CppUnit_addTest(pSuite, AgentLoopTest, testConstruction);
 	CppUnit_addTest(pSuite, AgentLoopTest, testCutByTokenLimit);
+	CppUnit_addTest(pSuite, AgentLoopTest, testCutByFilterOrStopSequence);
+	CppUnit_addTest(pSuite, AgentLoopTest, testOtherStopReasonWithTools);
+	CppUnit_addTest(pSuite, AgentLoopTest, testMalformedToolCalls);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolAddedDuringRun);
 	CppUnit_addTest(pSuite, AgentLoopTest, testApproverThrows);
 	CppUnit_addTest(pSuite, AgentLoopTest, testCancelWhileApproving);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolReplacedDuringRun);
 	CppUnit_addTest(pSuite, AgentLoopTest, testCallbackThrows);
+	CppUnit_addTest(pSuite, AgentLoopTest, testCallbackCancelsAndThrows);
 	CppUnit_addTest(pSuite, AgentLoopTest, testCallbackThrowsDuringCall);
 	CppUnit_addTest(pSuite, AgentLoopTest, testCallbackThrowsAtRoundLimit);
 	CppUnit_addTest(pSuite, AgentLoopTest, testResultLimits);
 	CppUnit_addTest(pSuite, AgentLoopTest, testResultTotals);
+	CppUnit_addTest(pSuite, AgentLoopTest, testErrorHasText);
+	CppUnit_addTest(pSuite, AgentLoopTest, testRefusedImages);
+	CppUnit_addTest(pSuite, AgentLoopTest, testStructuredContentBesideMedia);
+	CppUnit_addTest(pSuite, AgentLoopTest, testStructuredContentRepeatsText);
+	CppUnit_addTest(pSuite, AgentLoopTest, testResultWithoutJSONForm);
+	CppUnit_addTest(pSuite, AgentLoopTest, testResultMovedFrom);
+	CppUnit_addTest(pSuite, AgentLoopTest, testToolThrows);
 	CppUnit_addTest(pSuite, AgentLoopTest, testDoneCarriesTheOutcome);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolSeesTheCancel);
 

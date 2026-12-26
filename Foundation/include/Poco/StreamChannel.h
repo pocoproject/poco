@@ -40,7 +40,7 @@ class Foundation_API StreamChannel: public Channel
 public:
 	using Ptr = AutoPtr<StreamChannel>;
 
-	StreamChannel(std::ostream& str);
+	explicit StreamChannel(std::ostream& str);
 		/// Creates the channel.
 
 	void log(const Message& msg) override;

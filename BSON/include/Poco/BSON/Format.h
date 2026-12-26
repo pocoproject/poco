@@ -20,14 +20,19 @@
 
 #include "Poco/BSON/BSON.h"
 #include "Poco/BSON/BSONTimestamp.h"
+#include "Poco/Buffer.h"
 #include "Poco/ByteOrder.h"
 #include "Poco/Timespan.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Types.h"
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstring>
 #include <limits>
+#include <span>
+#include <string>
+#include <string_view>
 
 
 namespace Poco::BSON {
@@ -61,8 +66,8 @@ enum class ElementType: unsigned char
 
 
 inline constexpr int MAX_DEPTH = 512;
-	/// The deepest nesting level that DocumentView::parse() and validate() accept; the
-	/// outermost document is level 0. The other functions of this library do not recurse.
+	/// The deepest nesting level that DocumentView::parse(), validate(), writeDocument() and
+	/// extract() accept; the outermost document is level 0.
 
 inline constexpr std::size_t MAX_SIZE = 0x7FFFFFFF;
 	/// The largest size that a BSON length field states.
@@ -94,8 +99,7 @@ inline constexpr std::size_t MIN_STRING_SIZE = 1;
 
 
 namespace Impl {
-	// Used by the inline functions of the BSON headers: no part of the public
-	// interface.
+	// Used by the BSON and MongoDB libraries: no part of the public interface.
 
 
 inline constexpr std::size_t BOOLEAN_SIZE = 1;
@@ -117,6 +121,18 @@ inline constexpr Poco::Timestamp::TimeVal MAX_DATE_TIME = 253402300799999999;
 [[noreturn]] PocoBSON_API void throwTimestampOutOfRange();
 	/// Throws the Poco::RangeException of encodeTimestamp().
 
+[[noreturn]] PocoBSON_API void throwTooLarge(std::size_t size);
+	/// Throws the Poco::RangeException of a value or document of size bytes, larger than MAX_SIZE.
+
+[[noreturn]] PocoBSON_API void throwNullCharacterInRegex();
+	/// Throws the Poco::InvalidArgumentException of a regular expression that contains a null character.
+
+void sortRegexOptions(std::span<char> options) noexcept;
+	/// Sorts the options of a regular expression in alphabetical order, as BSON requires.
+
+[[nodiscard]] std::string base64Of(const Buffer<unsigned char>& buffer);
+	/// Returns buffer in Base64, with padding and without line breaks.
+
 [[nodiscard]] Poco::Int32 loadInt32(const char* data) noexcept;
 	/// Returns the little-endian Int32 at data, which needs no alignment.
 
@@ -128,6 +144,34 @@ inline constexpr Poco::Timestamp::TimeVal MAX_DATE_TIME = 253402300799999999;
 
 [[nodiscard]] double loadDouble(const char* data) noexcept;
 	/// Returns the little-endian IEEE 754 double at data, which needs no alignment.
+
+template <typename T>
+char* storeLittleEndian(char* target, T value) noexcept;
+	/// Writes the integer value little-endian at target, which needs no alignment; returns the end.
+
+char* storeDouble(char* target, double value) noexcept;
+	/// Writes the IEEE 754 double value little-endian at target, which needs no alignment; returns the end.
+
+char* storeBytes(char* target, const void* source, std::size_t size) noexcept;
+	/// Copies size bytes from source to target; source may be null if size is 0. Returns the end.
+
+[[nodiscard]] std::size_t elementSize(std::string_view name, std::size_t valueSize) noexcept;
+	/// Returns the size of an element with the given name and a value of valueSize bytes.
+
+char* encodeElementHeader(char* target, ElementType type, std::string_view name) noexcept;
+	/// Writes the type and the name of an element; returns where the value goes.
+
+[[nodiscard]] constexpr int hexDigitValue(char c) noexcept;
+	/// Returns the value of a hexadecimal digit in either case, or -1.
+	/// Hand-written: Poco::NumberParser is not constexpr, nor is std::from_chars before C++23.
+
+[[nodiscard]] constexpr bool isDecimalDigit(char c) noexcept;
+	/// Returns true for 0 to 9. Hand-written: Poco::Ascii is not constexpr.
+
+template <typename F>
+constexpr void forEachLittleEndianByte(Poco::UInt64 value, std::size_t size, F store);
+	/// Calls store(char) with the size low-order bytes of value, the least significant first.
+	/// constexpr, unlike storeLittleEndian().
 
 
 //
@@ -160,6 +204,91 @@ inline Poco::UInt64 loadUInt64(const char* data) noexcept
 inline double loadDouble(const char* data) noexcept
 {
 	return std::bit_cast<double>(loadUInt64(data));
+}
+
+
+template <typename T>
+inline char* storeLittleEndian(char* target, T value) noexcept
+{
+	const T littleEndian = Poco::ByteOrder::toLittleEndian(value);
+	std::memcpy(target, &littleEndian, sizeof(littleEndian));
+	return target + sizeof(littleEndian);
+}
+
+
+inline char* storeDouble(char* target, double value) noexcept
+{
+	return storeLittleEndian(target, std::bit_cast<Poco::UInt64>(value));
+}
+
+
+inline char* storeBytes(char* target, const void* source, std::size_t size) noexcept
+{
+	// memcpy() must not receive a null source, which an empty view may have.
+	if (size != 0)
+		std::memcpy(target, source, size);
+	return target + size;
+}
+
+
+inline std::size_t elementSize(std::string_view name, std::size_t valueSize) noexcept
+{
+	// The type, the name and its terminator, the value.
+	return 1 + name.size() + 1 + valueSize;
+}
+
+
+inline char* encodeElementHeader(char* target, ElementType type, std::string_view name) noexcept
+{
+	*target++ = static_cast<char>(type);
+	target = storeBytes(target, name.data(), name.size());
+	*target++ = '\0';
+	return target;
+}
+
+
+inline void sortRegexOptions(std::span<char> options) noexcept
+{
+	// Sorted as unsigned bytes, so that the order does not depend on the signedness of char.
+	// An insertion sort for the usual few options, as std::ranges::sort is not inlined.
+	constexpr std::size_t INSERTION_SORT_LIMIT = 16;
+	const auto unsignedByte = [](char option) { return static_cast<unsigned char>(option); };
+	if (options.size() > INSERTION_SORT_LIMIT)
+	{
+		std::ranges::sort(options, {}, unsignedByte);
+		return;
+	}
+	for (auto next = options.begin() + (options.empty() ? 0 : 1); next != options.end(); ++next)
+	{
+		const char option = *next;
+		auto hole = next;
+		for (; hole != options.begin() && unsignedByte(hole[-1]) > unsignedByte(option); --hole)
+			*hole = hole[-1];
+		*hole = option;
+	}
+}
+
+
+constexpr int hexDigitValue(char c) noexcept
+{
+	if (c >= '0' && c <= '9') return c - '0';
+	if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+	return -1;
+}
+
+
+constexpr bool isDecimalDigit(char c) noexcept
+{
+	return c >= '0' && c <= '9';
+}
+
+
+template <typename F>
+constexpr void forEachLittleEndianByte(Poco::UInt64 value, std::size_t size, F store)
+{
+	for (std::size_t i = 0; i < size; ++i)
+		store(static_cast<char>((value >> (8 * i)) & 0xFF));
 }
 
 

@@ -30,9 +30,7 @@ PartSource::PartSource(const std::string& mediaType):
 }
 
 
-PartSource::~PartSource()
-{
-}
+PartSource::~PartSource() = default;
 
 
 namespace

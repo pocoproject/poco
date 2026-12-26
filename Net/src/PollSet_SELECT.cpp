@@ -100,22 +100,22 @@ public:
 			// waits for the timeout, as select() does with empty descriptor sets.
 			if (_map.empty()) return result;
 
-			for (auto it = _map.begin(); it != _map.end(); ++it)
+			for (const auto& [socket, mode]: _map)
 			{
-				poco_socket_t fd = it->first.impl()->sockfd();
-				if (fd != POCO_INVALID_SOCKET && it->second)
+				poco_socket_t fd = socket.impl()->sockfd();
+				if (fd != POCO_INVALID_SOCKET && mode)
 				{
-					if (int(fd) > nfd) nfd = int(fd);
+					if (static_cast<int>(fd) > nfd) nfd = static_cast<int>(fd);
 
-					if (it->second & PollSet::POLL_READ)
+					if (mode & PollSet::POLL_READ)
 					{
 						FD_SET(fd, &fdRead);
 					}
-					if (it->second & PollSet::POLL_WRITE)
+					if (mode & PollSet::POLL_WRITE)
 					{
 						FD_SET(fd, &fdWrite);
 					}
-					if (it->second & PollSet::POLL_ERROR)
+					if (mode & PollSet::POLL_ERROR)
 					{
 						FD_SET(fd, &fdExcept);
 					}
@@ -131,8 +131,8 @@ public:
 		do
 		{
 			struct timeval tv;
-			tv.tv_sec  = (long) remainingTime.totalSeconds();
-			tv.tv_usec = (long) remainingTime.useconds();
+			tv.tv_sec  = static_cast<long>(remainingTime.totalSeconds());
+			tv.tv_usec = static_cast<long>(remainingTime.useconds());
 			const Poco::Clock start;
 			rc = ::select(nfd + 1, &fdRead, &fdWrite, &fdExcept, infinite ? nullptr : &tv);
 			if (rc < 0 && SocketImpl::lastError() == POCO_EINTR && !infinite)
@@ -153,24 +153,24 @@ public:
 
 		Poco::FastMutex::ScopedLock lock(_mutex);
 
-		for (auto it = _map.begin(); it != _map.end(); ++it)
+		for (const auto& [socket, mode]: _map)
 		{
-			poco_socket_t fd = it->first.impl()->sockfd();
+			poco_socket_t fd = socket.impl()->sockfd();
 			// A socket added since the sets were filled may have the number of a
 			// polled socket that was removed or closed: the events are not its own.
-			if (fd != POCO_INVALID_SOCKET && _addedSockets.find(it->first.impl()) == _addedSockets.end())
+			if (fd != POCO_INVALID_SOCKET && !_addedSockets.contains(socket.impl()))
 			{
 				if (FD_ISSET(fd, &fdRead))
 				{
-					result[it->first] |= PollSet::POLL_READ;
+					result[socket] |= PollSet::POLL_READ;
 				}
 				if (FD_ISSET(fd, &fdWrite))
 				{
-					result[it->first] |= PollSet::POLL_WRITE;
+					result[socket] |= PollSet::POLL_WRITE;
 				}
 				if (FD_ISSET(fd, &fdExcept))
 				{
-					result[it->first] |= PollSet::POLL_ERROR;
+					result[socket] |= PollSet::POLL_ERROR;
 				}
 			}
 		}

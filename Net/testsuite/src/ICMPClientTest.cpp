@@ -68,9 +68,7 @@ ICMPClientTest::ICMPClientTest(const std::string& name):
 }
 
 
-ICMPClientTest::~ICMPClientTest()
-{
-}
+ICMPClientTest::~ICMPClientTest() = default;
 
 
 void ICMPClientTest::testPingLoopback()

@@ -27,7 +27,7 @@ namespace Poco::Util {
 class TimerNotification: public Poco::Notification
 {
 public:
-	TimerNotification(Poco::TimedNotificationQueue& queue):
+	explicit TimerNotification(Poco::TimedNotificationQueue& queue):
 		_queue(queue)
 	{
 	}
@@ -49,7 +49,7 @@ private:
 class StopNotification: public TimerNotification
 {
 public:
-	StopNotification(Poco::TimedNotificationQueue& queue):
+	explicit StopNotification(Poco::TimedNotificationQueue& queue):
 		TimerNotification(queue)
 	{
 	}
@@ -67,7 +67,7 @@ public:
 class CancelNotification: public TimerNotification
 {
 public:
-	CancelNotification(Poco::TimedNotificationQueue& queue):
+	explicit CancelNotification(Poco::TimedNotificationQueue& queue):
 		TimerNotification(queue)
 	{
 	}
@@ -82,18 +82,18 @@ public:
 		{
 			Poco::AutoPtr<TimerNotification> pNf = static_cast<TimerNotification*>(queue().dequeueNextNotification());
 			numberOfPendingTasks--;
-			if (!pNf)
+			if (pNf == nullptr)
 			{
 				continue;
 			}
-			if (pNf.cast<StopNotification>())
+			if (pNf.cast<StopNotification>() != nullptr)
 			{
 				queue().clear();
 				_finished.set();
 				return false;
 			}
 			Poco::AutoPtr<CancelNotification> pCnf = pNf.cast<CancelNotification>();
-			if (pCnf)
+			if (pCnf != nullptr)
 			{
 				pCnf->_finished.set();
 			}

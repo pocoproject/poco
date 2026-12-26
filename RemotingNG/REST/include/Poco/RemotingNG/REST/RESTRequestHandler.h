@@ -31,7 +31,7 @@ class RemotingNGREST_API RESTRequestHandler: public Poco::Net::HTTPRequestHandle
 	/// The HTTPRequestHandler implementation for RemotingNG REST.
 {
 public:
-	RESTRequestHandler(Listener& listener);
+	explicit RESTRequestHandler(Listener& listener);
 		/// Creates a RESTRequestHandler, using the given Listener.
 
 	~RESTRequestHandler() override;

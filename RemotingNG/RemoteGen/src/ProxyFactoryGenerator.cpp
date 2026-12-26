@@ -33,7 +33,7 @@ ProxyFactoryGenerator::~ProxyFactoryGenerator() = default;
 
 std::string ProxyFactoryGenerator::generateClassName(const Poco::CppParser::Struct* pStruct)
 {
-	poco_assert_dbg (pStruct);
+	poco_assert_dbg (pStruct != nullptr);
 	std::string newClassName(pStruct->name());
 	newClassName.append("ProxyFactory");
 	return newClassName;
@@ -63,7 +63,7 @@ void ProxyFactoryGenerator::structStart(const Poco::CppParser::Struct* pStruct, 
 
 	std::string proxyName = ProxyGenerator::generateQualifiedClassName(nameSpace(), pStruct);
 	Poco::CppParser::Symbol* pSym = Poco::CppParser::NameSpace::root()->lookup(proxyName);
-	if (pSym && pSym->kind() == Poco::CppParser::Symbol::SYM_STRUCT)
+	if (pSym != nullptr && pSym->kind() == Poco::CppParser::Symbol::SYM_STRUCT)
 		Poco::CodeGeneration::Utility::handleInclude(static_cast<const Poco::CppParser::Struct*>(pSym), _cppGen);
 
 	//add method: Poco::RemotingNG::Proxy* createProxy() const
@@ -102,7 +102,7 @@ std::vector<std::string> ProxyFactoryGenerator::newBaseClasses(const Poco::CppPa
 
 void ProxyFactoryGenerator::createCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* pStruct, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	ProxyFactoryGenerator* pGen = dynamic_cast<ProxyFactoryGenerator*>(pAGen);
 	poco_check_ptr (pGen);

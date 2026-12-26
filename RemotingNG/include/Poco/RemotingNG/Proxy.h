@@ -38,7 +38,7 @@ class RemotingNG_API Proxy: public Identifiable
 public:
 	using Ptr = Poco::AutoPtr<Proxy>;
 
-	Proxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
+	explicit Proxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a Proxy.
 
 	~Proxy() override;
@@ -83,7 +83,7 @@ private:
 //
 inline bool Proxy::remoting__isConnected() const
 {
-	return _pTransport && _pTransport->connected();
+	return _pTransport != nullptr && _pTransport->connected();
 }
 
 

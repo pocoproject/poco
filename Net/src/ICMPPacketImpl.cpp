@@ -51,7 +51,6 @@ void checkDataSize(int dataSize)
 
 
 ICMPPacketImpl::ICMPPacketImpl(int dataSize):
-	_seq(0),
 	_pPacket(std::make_unique<UInt8[]>(MAX_PACKET_SIZE)),
 	_dataSize(dataSize)
 {
@@ -99,7 +98,7 @@ unsigned short ICMPPacketImpl::checksum(UInt16 *addr, Int32 len)
 	if (nleft == 1)
 	{
 		UInt16 u = 0;
-		*(UInt8*) (&u) = *(UInt8*) w;
+		*reinterpret_cast<UInt8*>(&u) = *reinterpret_cast<UInt8*>(w);
 		sum += u;
 	}
 

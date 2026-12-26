@@ -199,17 +199,15 @@ public:
 		/// container compares string keys with std::string_view, so that a lookup by
 		/// std::string_view or const char* creates no std::string.
 
-	Struct(): _data()
+	Struct() = default;
 		/// Creates an empty Struct
-	{
-	}
 
-	Struct(const Data& val): _data(val)
+	explicit Struct(const Data& val): _data(val)
 		/// Creates the Struct from the given value.
 	{
 	}
 
-	Struct(Data&& val) noexcept(std::is_nothrow_move_constructible_v<Data>): _data(std::move(val))
+	explicit Struct(Data&& val) noexcept(std::is_nothrow_move_constructible_v<Data>): _data(std::move(val))
 		/// Creates the Struct from the given value, whose members are moved.
 	{
 	}
@@ -217,18 +215,18 @@ public:
 	Struct(std::initializer_list<ValueType> members): _data(members)
 		/// Creates the Struct from name/value pairs, also from a single pair:
 		/// DynamicStruct s = {{"name", "value"}}. Of pairs with the same name,
-		/// the first one is kept.
+		/// the first one is kept. The conversion is implicit.
 	{
 	}
 
 	template <typename T>
-	Struct(const std::map<K, T>& val)
+	explicit Struct(const std::map<K, T>& val)
 	{
 		assignMap(val);
 	}
 
 	template <typename T>
-	Struct(const OrderedMap<K, T>& val)
+	explicit Struct(const OrderedMap<K, T>& val)
 	{
 		assignMap(val);
 	}
@@ -486,9 +484,7 @@ public:
 		/// Returns a sorted collection containing all member names
 	{
 		NameSet keys;
-		ConstIterator it = begin();
-		ConstIterator itEnd = end();
-		for (; it != itEnd; ++it) keys.insert(it->first);
+		for (const auto& member: _data) keys.insert(member.first);
 		return keys;
 	}
 
@@ -532,11 +528,7 @@ private:
 	template <typename T>
 	void assignMap(const T& map)
 	{
-		using MapConstIterator = typename T::const_iterator;
-
-		MapConstIterator it = map.begin();
-		MapConstIterator end = map.end();
-		for (; it != end; ++it) _data.insert(ValueType(it->first, Var(it->second)));
+		for (const auto& [key, value]: map) _data.insert(ValueType(key, Var(value)));
 	}
 
 	[[nodiscard]] static decltype(auto) keyOf(LookupKey name) noexcept

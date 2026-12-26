@@ -110,7 +110,7 @@ std::optional<std::map<std::string, std::string>> TemplateMatcher::match(const s
 			const std::string& next = _parts[i + 1].text;
 			if (i + 2 == _parts.size())
 			{
-				if (uri.size() < pos + next.size() || uri.compare(uri.size() - next.size(), next.size(), next) != 0) return std::nullopt;
+				if (uri.size() < pos + next.size() || !uri.ends_with(next)) return std::nullopt;
 				end = uri.size() - next.size();
 			}
 			else

@@ -38,8 +38,8 @@ The runner runs as an account of its own, without other sudo rights and outside 
 `docker` group. An administrator runs `bash ci/nightly/provision.sh RUNNER_USER` on a
 dedicated Debian 13 x86_64 host with trixie-backports enabled. It installs the build
 dependencies, the Microsoft and Oracle ODBC drivers, the database images, the proxy
-configuration and the Latin-1 locale, and it installs `poco-nightly-root.sh` as
-`/usr/local/sbin/poco-nightly-root` and `poco-nightly.sudoers` as
+configuration, the Latin-1 locale and a locale with a decimal comma, and it installs
+`poco-nightly-root.sh` as `/usr/local/sbin/poco-nightly-root` and `poco-nightly.sudoers` as
 `/etc/sudoers.d/poco-nightly`: the runner account may run that helper with one of its
 three fixed actions and nothing else as root. Changes to either file take effect when
 the host is provisioned again. Provisioning accepts Microsoft's driver license; the

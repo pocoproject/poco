@@ -65,7 +65,7 @@ class Util_API FilesystemConfiguration: public AbstractConfiguration
 	///                                 data ("[%p] %t")
 {
 public:
-	FilesystemConfiguration(const std::string& path);
+	explicit FilesystemConfiguration(const std::string& path);
 		/// Creates a FilesystemConfiguration using the given path.
 		/// All directories are created as necessary.
 

@@ -30,7 +30,7 @@ class Foundation_API Token
 	/// registered with the StreamTokenizer.
 {
 public:
-	enum Class
+	enum class Class
 	{
 		IDENTIFIER_TOKEN,
 		KEYWORD_TOKEN,
@@ -51,8 +51,13 @@ public:
 		USER_TOKEN
 	};
 
+	using enum Class;
+
 	Token();
 		/// Creates the Token.
+
+	Token(const Token&) = delete;
+	Token& operator = (const Token&) = delete;
 
 	virtual ~Token();
 		/// Destroys the Token.
@@ -108,10 +113,6 @@ public:
 
 protected:
 	std::string _value;
-
-private:
-	Token(const Token&);
-	Token& operator = (const Token&);
 };
 
 

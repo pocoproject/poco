@@ -1,6 +1,8 @@
 //
 // AgentLoopTest.h
 //
+// Definition of the AgentLoopTest class, the tests of AgentLoop.
+//
 // Copyright (c) 2025-2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -13,12 +15,14 @@
 
 
 #include "CppUnit/TestCase.h"
+#include <string>
 
 
 class AgentLoopTest: public CppUnit::TestCase
 {
 public:
-	AgentLoopTest(const std::string& name);
+	AgentLoopTest() = delete;
+	explicit AgentLoopTest(const std::string& name);
 	~AgentLoopTest() override;
 
 	void testTextOnly();
@@ -29,6 +33,7 @@ public:
 	void testCancelled();
 	void testCancelDuringTools();
 	void testToolResultCutAtCharacter();
+	void testToolResultWellFormed();
 	void testFinalRound();
 	void testToolsUnchangedAcrossRounds();
 	void testApprover();
@@ -36,15 +41,26 @@ public:
 	void testUnknownTool();
 	void testConstruction();
 	void testCutByTokenLimit();
+	void testCutByFilterOrStopSequence();
+	void testOtherStopReasonWithTools();
+	void testMalformedToolCalls();
 	void testToolAddedDuringRun();
 	void testApproverThrows();
 	void testCancelWhileApproving();
 	void testToolReplacedDuringRun();
 	void testCallbackThrows();
+	void testCallbackCancelsAndThrows();
 	void testCallbackThrowsDuringCall();
 	void testCallbackThrowsAtRoundLimit();
 	void testResultLimits();
 	void testResultTotals();
+	void testErrorHasText();
+	void testRefusedImages();
+	void testStructuredContentBesideMedia();
+	void testStructuredContentRepeatsText();
+	void testResultWithoutJSONForm();
+	void testResultMovedFrom();
+	void testToolThrows();
 	void testDoneCarriesTheOutcome();
 	void testToolSeesTheCancel();
 

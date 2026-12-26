@@ -21,10 +21,11 @@
 class TimestampTest: public CppUnit::TestCase
 {
 public:
-	TimestampTest(const std::string& name);
+	explicit TimestampTest(const std::string& name);
 	~TimestampTest() override;
 
 	void testTimestamp();
+	void testConversionIsExplicit();
 
 	void setUp() override;
 	void tearDown() override;

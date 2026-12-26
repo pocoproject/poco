@@ -501,6 +501,8 @@ http://cgold.readthedocs.io/en/latest/index.html
 
 Microsoft Visual Studio 2022 or newer is required to build the
 POCO C++ Libraries on Windows platforms.
+The BSON and MongoDB libraries need Visual Studio 2026 18.6 (Visual C++ 19.51)
+or newer; CMake disables them with an older Visual C++.
 Use CMake to generate Visual Studio solutions and build.
 64-bit (x64) builds are supported as well.
 
@@ -642,7 +644,7 @@ special build parameters".
 <tr><td><tt>--no-fpenvironment</tt></td><td><tt>-DPOCO_NO_FPENVIRONMENT=ON</tt></td></tr>
 <tr><td><tt>--no-sharedmemory</tt></td><td><tt>-DPOCO_NO_SHAREDMEMORY=ON</tt></td></tr>
 <tr><td><tt>--no-sharedlibs</tt></td><td>no CMake option (no source file uses <tt>POCO_NO_SHAREDLIBS</tt>)</td></tr>
-<tr><td><tt>--no-ipv6</tt></td><td>no CMake option</td></tr>
+<tr><td><tt>--no-ipv6</tt></td><td>removed; Net requires IPv6 support from the platform</td></tr>
 <tr><td><tt>--no-soo</tt></td><td><tt>-DPOCO_SOO=OFF</tt></td></tr>
 <tr><td><tt>--std-mutex</tt></td><td><tt>-DPOCO_ENABLE_STD_MUTEX=ON</tt></td></tr>
 <tr><td><tt>--no-sqlparser</tt></td><td><tt>-DPOCO_DATA_NO_SQL_PARSER=ON</tt></td></tr>

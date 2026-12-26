@@ -21,7 +21,7 @@
 class AttributesParserTest: public CppUnit::TestCase
 {
 public:
-	AttributesParserTest(const std::string& name);
+	explicit AttributesParserTest(const std::string& name);
 	~AttributesParserTest() override;
 
 	void testParser1();

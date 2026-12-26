@@ -21,7 +21,7 @@
 class PropertyFileConfigurationTest: public AbstractConfigurationTest
 {
 public:
-	PropertyFileConfigurationTest(const std::string& name);
+	explicit PropertyFileConfigurationTest(const std::string& name);
 	~PropertyFileConfigurationTest() override;
 
 	void testLoad();
@@ -39,6 +39,7 @@ public:
 	void testClearResetsProvenance();
 	void testGetSourceFilesCoversAllKeys();
 	void testIncludeManagement();
+	void testIncludeManagementContinuationLines();
 	void testNoCircularReference();
 
 	void setUp() override;

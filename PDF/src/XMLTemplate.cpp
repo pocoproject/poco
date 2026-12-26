@@ -59,7 +59,7 @@ public:
 	}
 
 	// AbstractConfiguration
-	bool getRaw(const std::string& key, std::string& value) const override
+	[[nodiscard]] bool getRaw(const std::string& key, std::string& value) const override
 	{
 		for (const auto& it : std::ranges::reverse_view(_stack))
 		{
@@ -86,7 +86,7 @@ public:
 			itc->keys(key, partRange);
 			for (const auto& itr : partRange)
 			{
-				if (keys.find(itr) == keys.end())
+				if (!keys.contains(itr))
 				{
 					range.push_back(itr);
 					keys.insert(itr);
@@ -134,7 +134,7 @@ public:
 		return *this;
 	}
 
-	void swap(Box& box)
+	void swap(Box& box) noexcept
 	{
 		std::swap(_x, box._x);
 		std::swap(_y, box._y);
@@ -142,32 +142,32 @@ public:
 		std::swap(_height, box._height);
 	}
 
-	float left() const
+	[[nodiscard]] float left() const
 	{
 		return _x;
 	}
 
-	float right() const
+	[[nodiscard]] float right() const
 	{
 		return _x + _width;
 	}
 
-	float bottom() const
+	[[nodiscard]] float bottom() const
 	{
 		return _y;
 	}
 
-	float top() const
+	[[nodiscard]] float top() const
 	{
 		return _y + _height;
 	}
 
-	float width() const
+	[[nodiscard]] float width() const
 	{
 		return _width;
 	}
 
-	float height() const
+	[[nodiscard]] float height() const
 	{
 		return _height;
 	}
@@ -206,7 +206,7 @@ class TemplateHandler : public Poco::XML::DefaultHandler
 public:
 	using StylePtr = Poco::AutoPtr<Poco::Util::AbstractConfiguration>;
 
-	TemplateHandler(const Poco::Path& base) : _base(base)
+	explicit TemplateHandler(const Poco::Path& base) : _base(base)
 	{
 		_styles.push(parseStyle("font-family: Helvetica; font-size: 12; line-height: 1.2"));
 	}
@@ -227,7 +227,7 @@ public:
 
 	void startDoc(const Poco::XML::Attributes& attributes)
 	{
-		if (_pDocument) throw Poco::IllegalStateException("only one <document> element is allowed");
+		if (_pDocument != nullptr) throw Poco::IllegalStateException("only one <document> element is allowed");
 
 		StylePtr pStyle = pushStyle(attributes);
 
@@ -249,8 +249,8 @@ public:
 
 	void startPage(const Poco::XML::Attributes& attributes)
 	{
-		if (!_pDocument) throw Poco::IllegalStateException("missing <document> element");
-		if (_pPage) throw Poco::IllegalStateException("nested <page> elements are not allowed");
+		if (_pDocument == nullptr) throw Poco::IllegalStateException("missing <document> element");
+		if (_pPage != nullptr) throw Poco::IllegalStateException("nested <page> elements are not allowed");
 
 		StylePtr pStyle = pushStyle(attributes);
 
@@ -296,7 +296,7 @@ public:
 
 	void startSpan(const Poco::XML::Attributes& attributes)
 	{
-		if (!_pPage) throw Poco::IllegalStateException("missing <page> element");
+		if (_pPage == nullptr) throw Poco::IllegalStateException("missing <page> element");
 
 		StylePtr pStyle = pushStyle(attributes);
 
@@ -341,7 +341,7 @@ public:
 
 	void startImg(const Poco::XML::Attributes& attributes)
 	{
-		if (!_pPage) throw Poco::IllegalStateException("missing <page> element");
+		if (_pPage == nullptr) throw Poco::IllegalStateException("missing <page> element");
 
 		StylePtr pStyle = pushStyle(attributes);
 
@@ -390,7 +390,7 @@ public:
 
 	void startTable(const Poco::XML::Attributes& attributes)
 	{
-		if (!_pPage) throw Poco::IllegalStateException("missing <page> element");
+		if (_pPage == nullptr) throw Poco::IllegalStateException("missing <page> element");
 
 		StylePtr pStyle = pushStyle(attributes);
 
@@ -431,7 +431,7 @@ public:
 
 	void startTr(const Poco::XML::Attributes& attributes)
 	{
-		if (!_pTable) throw Poco::IllegalStateException("missing <table> element");
+		if (_pTable == nullptr) throw Poco::IllegalStateException("missing <table> element");
 
 		StylePtr pStyle = pushStyle(attributes);
 		_row.clear();
@@ -522,7 +522,7 @@ public:
 
 	void startHr(const Poco::XML::Attributes& attributes)
 	{
-		if (!_pPage) throw Poco::IllegalStateException("missing <page> element");
+		if (_pPage == nullptr) throw Poco::IllegalStateException("missing <page> element");
 
 		StylePtr pStyle = pushStyle(attributes);
 
@@ -680,7 +680,7 @@ protected:
 
 	Font loadFont(const std::string& fontFamily, const std::string& fontStyle, const std::string& fontWeight)
 	{
-		poco_assert(_pDocument);
+		poco_assert(_pDocument != nullptr);
 
 		std::string normalizedFontFamily = normalizeFontName(fontFamily);
 		std::string fontName;
@@ -840,16 +840,14 @@ private:
 
 
 XMLTemplate::XMLTemplate(std::istream& xmlStream, const std::string& base) :
-	_base(base),
-	_pDocument(nullptr)
+	_base(base)
 {
 	load(xmlStream);
 }
 
 
 XMLTemplate::XMLTemplate(const std::string& path) :
-	_base(path),
-	_pDocument(nullptr)
+	_base(path)
 {
 	Poco::FileInputStream xmlStream(path);
 	load(xmlStream);

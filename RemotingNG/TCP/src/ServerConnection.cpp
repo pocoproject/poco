@@ -100,14 +100,14 @@ public:
 	{
 	}
 
-	bool handleFrame(Connection::Ptr pConnection, Frame::Ptr pFrame) override
+	[[nodiscard]] bool handleFrame(Connection::Ptr pConnection, Frame::Ptr pFrame) override
 	{
 		if (pFrame->type() == Frame::FRAME_TYPE_AUTH || pFrame->type() == Frame::FRAME_TYPE_AUTC)
 		{
 			Poco::UInt64 authToken = 0;
 			Authenticator::Ptr pAuthenticator = _pListener->getAuthenticator();
 			AuthenticateResult authResult;
-			if (pAuthenticator)
+			if (pAuthenticator != nullptr)
 			{
 				try
 				{
@@ -125,7 +125,7 @@ public:
 						reader >> conversationID;
 					}
 
-					Poco::UInt8 size;
+					Poco::UInt8 size = 0;
 					reader >> size;
 					Credentials creds;
 					if (!mechanism.empty())
@@ -139,6 +139,7 @@ public:
 						reader >> key >> value;
 						creds.setAttribute(key, value);
 					}
+					if (!reader.good()) throw ProtocolException(Poco::format("Truncated authentication frame received from %s"s, pConnection->remoteAddress().toString()));
 
 					Poco::RemotingNG::ScopedContext scopedContext;
 					Context::Ptr pContext = scopedContext.context();
@@ -177,9 +178,9 @@ public:
 			writer << static_cast<Poco::UInt8>(authResult.credentials().countAttributes());
 
 			std::vector<std::string> keys = authResult.credentials().enumerateAttributes();
-			for (std::vector<std::string>::const_iterator it = keys.begin(); it != keys.end(); ++it)
+			for (const auto& key: keys)
 			{
-				writer << *it << authResult.credentials().getAttribute(*it);
+				writer << key << authResult.credentials().getAttribute(key);
 			}
 		}
 		else
@@ -443,7 +444,7 @@ public:
 			}
 		}
 		pSelf.reset();
-		if (pLastRequest) pLastRequest->run();
+		if (pLastRequest != nullptr) pLastRequest->run();
 	}
 
 	static void begin(Listener& listener, ServerTransport::Ptr pServerTransport)
@@ -457,12 +458,14 @@ public:
 private:
 	struct Item
 	{
-		enum Type
+		enum class Type
 		{
 			SUBSCRIBE,
 			UNSUBSCRIBE,
 			REQUEST
 		};
+
+		using enum Type;
 
 		Type type = SUBSCRIBE;
 		std::string subscriberURI;
@@ -727,7 +730,7 @@ public:
 	{
 	}
 
-	bool handleFrame(Connection::Ptr pConnection, Frame::Ptr pFrame) override
+	[[nodiscard]] bool handleFrame(Connection::Ptr pConnection, Frame::Ptr pFrame) override
 	{
 		if (pFrame->type() == Frame::FRAME_TYPE_REQU && (pFrame->flags() & Frame::FRAME_FLAG_CONT) == 0)
 		{
@@ -774,7 +777,7 @@ public:
 	{
 	}
 
-	bool handleFrame(Connection::Ptr pConnection, Frame::Ptr pFrame) override
+	[[nodiscard]] bool handleFrame(Connection::Ptr pConnection, Frame::Ptr pFrame) override
 	{
 		if (pFrame->type() == Frame::FRAME_TYPE_EVSU || pFrame->type() == Frame::FRAME_TYPE_EVUN)
 		{

@@ -46,6 +46,9 @@ public:
 	UUIDGenerator();
 		/// Creates the UUIDGenerator.
 
+	UUIDGenerator(const UUIDGenerator&) = delete;
+	UUIDGenerator& operator = (const UUIDGenerator&) = delete;
+
 	~UUIDGenerator();
 		/// Destroys the UUIDGenerator.
 
@@ -112,13 +115,10 @@ private:
 	FastMutex           _mutex;
 	Random              _random;
 	Timestamp           _lastTime;
-	int                 _ticks;
-	Poco::UInt16        _counter;
+	int                 _ticks = 0;
+	Poco::UInt16        _counter = 0;
 	Environment::NodeId _node;
-	bool                _haveNode;
-
-	UUIDGenerator(const UUIDGenerator&);
-	UUIDGenerator& operator = (const UUIDGenerator&);
+	bool                _haveNode = false;
 };
 
 

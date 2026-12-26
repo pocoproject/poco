@@ -89,9 +89,7 @@ SpinlockMutexTest::SpinlockMutexTest(const std::string& name): CppUnit::TestCase
 }
 
 
-SpinlockMutexTest::~SpinlockMutexTest()
-{
-}
+SpinlockMutexTest::~SpinlockMutexTest() = default;
 
 
 void SpinlockMutexTest::testLock()
@@ -138,7 +136,7 @@ void SpinlockMutexTest::testLockTimeout()
 	class TimeoutRunner: public Runnable
 	{
 	public:
-		TimeoutRunner(SpinlockMutex& m): _mutex(m), _timedOut(false) {}
+		explicit TimeoutRunner(SpinlockMutex& m): _mutex(m) {}
 		void run() override
 		{
 			try
@@ -154,7 +152,7 @@ void SpinlockMutexTest::testLockTimeout()
 		bool timedOut() const { return _timedOut; }
 	private:
 		SpinlockMutex& _mutex;
-		bool _timedOut;
+		bool _timedOut = false;
 	};
 
 	TimeoutRunner runner(mutex);
@@ -176,7 +174,7 @@ void SpinlockMutexTest::testTryLockTimeout()
 	class TryLockRunner: public Runnable
 	{
 	public:
-		TryLockRunner(SpinlockMutex& m): _mutex(m), _acquired(false) {}
+		explicit TryLockRunner(SpinlockMutex& m): _mutex(m) {}
 		void run() override
 		{
 			_acquired = _mutex.tryLock(50);  // 50ms timeout
@@ -185,7 +183,7 @@ void SpinlockMutexTest::testTryLockTimeout()
 		bool acquired() const { return _acquired; }
 	private:
 		SpinlockMutex& _mutex;
-		bool _acquired;
+		bool _acquired = false;
 	};
 
 	TryLockRunner runner(mutex);
@@ -263,9 +261,9 @@ void SpinlockMutexTest::testContention()
 		threads[i].start(*counters[i]);
 	}
 
-	for (int i = 0; i < numThreads; ++i)
+	for (auto& thread: threads)
 	{
-		threads[i].join();
+		thread.join();
 	}
 
 	assertEqual(numThreads * iterations, count);

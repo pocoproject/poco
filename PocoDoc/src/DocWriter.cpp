@@ -62,14 +62,8 @@ const std::string DocWriter::DATABASE_NAME("docs.db");
 DocWriter::DocWriter(const NameSpace::SymbolTable& symbols, const std::string& path, bool prettifyCode, bool noFrames, bool searchIndex):
 	_prettifyCode(prettifyCode),
 	_noFrames(noFrames),
-	_htmlMode(false),
-	_literalMode(false),
 	_symbols(symbols),
 	_path(path),
-	_pNameSpace(nullptr),
-	_pendingLine(false),
-	_indent(0),
-	_titleId(0),
 	_searchIndex(searchIndex)
 {
 	_pLogger = &Poco::Logger::get("DocWriter");
@@ -84,9 +78,7 @@ DocWriter::DocWriter(const NameSpace::SymbolTable& symbols, const std::string& p
 }
 
 
-DocWriter::~DocWriter()
-{
-}
+DocWriter::~DocWriter() = default;
 
 
 void DocWriter::initDatabase()
@@ -134,19 +126,19 @@ void DocWriter::write()
 	writePages();
 	int nameSpaces = 0;
 	int classes    = 0;
-	for (NameSpace::SymbolTable::const_iterator it = _symbols.begin(); it != _symbols.end(); ++it)
+	for (const auto& symbol: _symbols)
 	{
-		switch (it->second->kind())
+		switch (symbol.second->kind())
 		{
 		case Symbol::SYM_NAMESPACE:
 			++nameSpaces;
-			logger().information("Generating namespace " + it->second->fullName());
-			writeNameSpace(static_cast<const NameSpace*>(it->second));
+			logger().information("Generating namespace " + symbol.second->fullName());
+			writeNameSpace(static_cast<const NameSpace*>(symbol.second));
 			break;
 		case Symbol::SYM_STRUCT:
 			++classes;
-			logger().information("Generating class/struct " + it->second->fullName());
-			writeClass(static_cast<const Struct*>(it->second));
+			logger().information("Generating class/struct " + symbol.second->fullName());
+			writeClass(static_cast<const Struct*>(symbol.second));
 			break;
 		default:
 			break;
@@ -184,17 +176,17 @@ void DocWriter::writeNavigation()
 		ostr << "<h4>" << tr("Guides") << "</h4>\n";
 		ostr << "<ul class=\"collapsibleList\">\n";
 		std::set<std::string> categories;
-		for (PageMap::const_iterator it = _pages.begin(); it != _pages.end(); ++it)
+		for (const auto& page: _pages)
 		{
-			categories.insert(it->second.category);
+			categories.insert(page.second.category);
 		}
-		for (std::set<std::string>::const_iterator it = categories.begin(); it != categories.end(); ++it)
+		for (const auto& category: categories)
 		{
 			std::string node = "category-";
-			node += *it;
+			node += category;
 			ostr << "<li id=\"" << node << "\">";
-			ostr << tr(*it) << "\n";
-			writeCategoryIndex(ostr, *it, "_top");
+			ostr << tr(category) << "\n";
+			writeCategoryIndex(ostr, category, "_top");
 			ostr << "</li>\n";
 		}
 		ostr << "</ul>\n";
@@ -204,17 +196,17 @@ void DocWriter::writeNavigation()
 	ostr << "<ul>\n";
 
 	std::map<std::string, Symbol*> namespaces; // sort namespaces by full name
-	for (NameSpace::SymbolTable::const_iterator it = _symbols.begin(); it != _symbols.end(); ++it)
+	for (const auto& symbol: _symbols)
 	{
-		if (it->second->kind() == Symbol::SYM_NAMESPACE)
+		if (symbol.second->kind() == Symbol::SYM_NAMESPACE)
 		{
-			namespaces[it->second->fullName()] = it->second;
+			namespaces[symbol.second->fullName()] = symbol.second;
 		}
 	}
-	for (std::map<std::string, Symbol*>::const_iterator it = namespaces.begin(); it != namespaces.end(); ++it)
+	for (const auto& nameSpace: namespaces)
 	{
 		ostr << "<li>";
-		writeTargetLink(ostr, baseNameFor(it->second) + ".html", it->second->fullName(), "_top");
+		writeTargetLink(ostr, baseNameFor(nameSpace.second) + ".html", nameSpace.second->fullName(), "_top");
 		ostr << "</li>\n";
 	}
 	ostr << "</ul>\n";
@@ -222,25 +214,25 @@ void DocWriter::writeNavigation()
 	ostr << "<ul class=\"collapsibleList\">\n";
 	std::set<std::string> libs;
 	libraries(libs);
-	for (std::set<std::string>::const_iterator itl = libs.begin(); itl != libs.end(); ++itl)
+	for (const auto& lib: libs)
 	{
 		std::string node = "library-";
-		node += *itl;
-		ostr << "<li id=\"" << node << "\">" << *itl << "\n";
+		node += lib;
+		ostr << "<li id=\"" << node << "\">" << lib << "\n";
 		std::set<std::string> pkgs;
-		packages(*itl, pkgs);
+		packages(lib, pkgs);
 		ostr << "<ul>\n";
-		for (std::set<std::string>::const_iterator itp = pkgs.begin(); itp != pkgs.end(); ++itp)
+		for (const auto& pkg: pkgs)
 		{
 			std::string uri("package-");
-			uri += makeFileName(*itl);
+			uri += makeFileName(lib);
 			uri += '.';
-			uri += makeFileName(*itp);
+			uri += makeFileName(pkg);
 			uri += ".html";
 			ostr << "<li>";
-			writeTargetLink(ostr, uri, *itp, "_top");
+			writeTargetLink(ostr, uri, pkg, "_top");
 			ostr << "</li>\n";
-			writePackage(uri, *itl, *itp);
+			writePackage(uri, lib, pkg);
 		}
 		ostr << "</ul>\n";
 	}
@@ -255,22 +247,22 @@ void DocWriter::writeNavigation()
 void DocWriter::writePageIndex(std::ostream& ostr)
 {
 	std::set<std::string> categories;
-	for (PageMap::const_iterator it = _pages.begin(); it != _pages.end(); ++it)
+	for (const auto& page: _pages)
 	{
-		categories.insert(it->second.category);
+		categories.insert(page.second.category);
 	}
 
 	ostr << "<table class=\"index\">" << std::endl;
 	int column = 0;
-	for (std::set<std::string>::const_iterator it = categories.begin(); it != categories.end(); ++it)
+	for (const auto& category: categories)
 	{
 		if (column == 0)
 		{
 			ostr << "<tr>" << std::endl;
 		}
 		ostr << "<td>" << std::endl;
-		ostr << "<h4>" << htmlize(tr(*it)) << "</h4>";
-		writeCategoryIndex(ostr, *it, "");
+		ostr << "<h4>" << htmlize(tr(category)) << "</h4>";
+		writeCategoryIndex(ostr, category, "");
 		ostr << "</td>" << std::endl;
 		++column;
 		if (column == PAGE_INDEX_COLUMNS)
@@ -295,20 +287,20 @@ void DocWriter::writePageIndex(std::ostream& ostr)
 void DocWriter::writeNameSpaceIndex(std::ostream& ostr)
 {
 	std::map<std::string, const NameSpace*> nsMap;
-	for (NameSpace::SymbolTable::const_iterator it = _symbols.begin(); it != _symbols.end(); ++it)
+	for (const auto& symbol: _symbols)
 	{
-		if (it->second->kind() == Symbol::SYM_NAMESPACE)
+		if (symbol.second->kind() == Symbol::SYM_NAMESPACE)
 		{
-			const NameSpace* pNameSpace = static_cast<const NameSpace*>(it->second);
-			nsMap[it->second->fullName()] = pNameSpace;
+			const NameSpace* pNameSpace = static_cast<const NameSpace*>(symbol.second);
+			nsMap[symbol.second->fullName()] = pNameSpace;
 		}
 	}
 
 	ostr << "<table class=\"index\">" << std::endl;
 	int column = 0;
-	for (std::map<std::string, const NameSpace*>::const_iterator it = nsMap.begin(); it != nsMap.end(); ++it)
+	for (const auto& nameSpace: nsMap)
 	{
-		const NameSpace* pNameSpace = it->second;
+		const NameSpace* pNameSpace = nameSpace.second;
 		if (column == 0)
 		{
 			ostr << "<tr>" << std::endl;
@@ -356,18 +348,18 @@ void DocWriter::writeEclipseTOC()
 	{
 		ostr << "<topic label=\"" << tr("Guides") << "\">" << std::endl;
 		std::set<std::string> categories;
-		for (PageMap::const_iterator it = _pages.begin(); it != _pages.end(); ++it)
+		for (const auto& page: _pages)
 		{
-			categories.insert(it->second.category);
+			categories.insert(page.second.category);
 		}
-		for (std::set<std::string>::const_iterator it = categories.begin(); it != categories.end(); ++it)
+		for (const auto& category: categories)
 		{
-			ostr << "<topic label=\"" << *it << "\">" << std::endl;
-			for (PageMap::const_iterator itp = _pages.begin(); itp != _pages.end(); ++itp)
+			ostr << "<topic label=\"" << category << "\">" << std::endl;
+			for (const auto& page: _pages)
 			{
-				if (itp->second.category == *it)
+				if (page.second.category == category)
 				{
-					ostr << "<topic label=\"" << itp->second.title << "\" href=\"" << dir << itp->second.fileName << "\"/>" << std::endl;
+					ostr << "<topic label=\"" << page.second.title << "\" href=\"" << dir << page.second.fileName << "\"/>" << std::endl;
 				}
 			}
 			ostr << "</topic>" << std::endl;
@@ -378,16 +370,16 @@ void DocWriter::writeEclipseTOC()
 	ostr << "<topic label=\"" << tr("Namespaces") << "\">" << std::endl;
 
 	std::map<std::string, Symbol*> namespaces; // sort namespaces by full name
-	for (NameSpace::SymbolTable::const_iterator it = _symbols.begin(); it != _symbols.end(); ++it)
+	for (const auto& symbol: _symbols)
 	{
-		if (it->second->kind() == Symbol::SYM_NAMESPACE)
+		if (symbol.second->kind() == Symbol::SYM_NAMESPACE)
 		{
-			namespaces[it->second->fullName()] = it->second;
+			namespaces[symbol.second->fullName()] = symbol.second;
 		}
 	}
-	for (std::map<std::string, Symbol*>::const_iterator it = namespaces.begin(); it != namespaces.end(); ++it)
+	for (const auto& nameSpace: namespaces)
 	{
-		ostr << "<topic label=\"" << it->second->fullName() << "\" href=\"" << dir << baseNameFor(it->second) << ".html" << "\"/>" << std::endl;
+		ostr << "<topic label=\"" << nameSpace.second->fullName() << "\" href=\"" << dir << baseNameFor(nameSpace.second) << ".html" << "\"/>" << std::endl;
 	}
 	ostr << "</topic>" << std::endl;
 
@@ -395,20 +387,20 @@ void DocWriter::writeEclipseTOC()
 
 	std::set<std::string> libs;
 	libraries(libs);
-	for (std::set<std::string>::const_iterator itl = libs.begin(); itl != libs.end(); ++itl)
+	for (const auto& lib: libs)
 	{
-		ostr << "<topic label=\"" << *itl << "\">" << std::endl;
+		ostr << "<topic label=\"" << lib << "\">" << std::endl;
 		std::set<std::string> pkgs;
-		packages(*itl, pkgs);
-		for (std::set<std::string>::const_iterator itp = pkgs.begin(); itp != pkgs.end(); ++itp)
+		packages(lib, pkgs);
+		for (const auto& pkg: pkgs)
 		{
 			std::string uri("package-");
-			uri += makeFileName(*itl);
+			uri += makeFileName(lib);
 			uri += '.';
-			uri += makeFileName(*itp);
+			uri += makeFileName(pkg);
 			uri += "-index.html";
 
-			ostr << "<topic label=\"" << *itp << "\" href=\"" << dir << uri << "\"/>" << std::endl;
+			ostr << "<topic label=\"" << pkg << "\" href=\"" << dir << uri << "\"/>" << std::endl;
 		}
 		ostr << "</topic>" << std::endl;
 	}
@@ -528,13 +520,13 @@ void DocWriter::writePackage(const std::string& file, const std::string& library
 	std::string prevName;
 	std::string prevNameSpace;
 	bool haveFunctions = false;
-	for (NameSpace::SymbolTable::const_iterator it = _symbols.begin(); it != _symbols.end(); ++it)
+	for (const auto& symbol: _symbols)
 	{
-		Symbol* pSym = it->second;
+		Symbol* pSym = symbol.second;
 		Struct* pStruct = dynamic_cast<Struct*>(pSym);
 		Function* pFunc = dynamic_cast<Function*>(pSym);
-		if (pFunc && pFunc->isFunction() && pFunc->getLibrary() == library && pFunc->getPackage() == package) haveFunctions = true;
-		bool isClass = pStruct && pStruct->getAccess() == Symbol::ACC_PUBLIC;
+		if (pFunc != nullptr && pFunc->isFunction() && pFunc->getLibrary() == library && pFunc->getPackage() == package) haveFunctions = true;
+		bool isClass = pStruct != nullptr && pStruct->getAccess() == Symbol::ACC_PUBLIC;
 		if (isClass)
 		{
 			if (pSym->getLibrary() == library && pSym->getPackage() == package)
@@ -543,7 +535,7 @@ void DocWriter::writePackage(const std::string& file, const std::string& library
 				const std::string& nameSpace = pSym->nameSpace()->fullName();
 				if (name != prevName || nameSpace != prevNameSpace)
 				{
-					writeNameListItem(ostr, it->second->name(), it->second, pSym->nameSpace(), first);
+					writeNameListItem(ostr, symbol.second->name(), symbol.second, pSym->nameSpace(), first);
 					prevName = name;
 					prevNameSpace = nameSpace;
 				}
@@ -558,11 +550,11 @@ void DocWriter::writePackage(const std::string& file, const std::string& library
 	{
 		ostr << "<p><b>" << tr("Functions") << ":</b> " << std::endl;
 		first = true;
-		for (NameSpace::SymbolTable::const_iterator it = _symbols.begin(); it != _symbols.end(); ++it)
+		for (const auto& symbol: _symbols)
 		{
-			Symbol* pSym = it->second;
+			Symbol* pSym = symbol.second;
 			Function* pFunc = dynamic_cast<Function*>(pSym);
-			if (pFunc && pFunc->isFunction())
+			if (pFunc != nullptr && pFunc->isFunction())
 			{
 				if (pSym->getLibrary() == library && pSym->getPackage() == package)
 				{
@@ -570,7 +562,7 @@ void DocWriter::writePackage(const std::string& file, const std::string& library
 					const std::string& nameSpace = pSym->nameSpace()->fullName();
 					if (name != prevName || nameSpace != prevNameSpace)
 					{
-						writeNameListItem(ostr, it->second->name(), it->second, pSym->nameSpace(), first);
+						writeNameListItem(ostr, symbol.second->name(), symbol.second, pSym->nameSpace(), first);
 						prevName = name;
 						prevNameSpace = nameSpace;
 					}
@@ -583,11 +575,11 @@ void DocWriter::writePackage(const std::string& file, const std::string& library
 	prevName.clear();
 	prevNameSpace.clear();
 	writeSubTitle(ostr, tr("Classes"));
-	for (NameSpace::SymbolTable::const_iterator it = _symbols.begin(); it != _symbols.end(); ++it)
+	for (const auto& symbol: _symbols)
 	{
-		Symbol* pSym = it->second;
+		Symbol* pSym = symbol.second;
 		Struct* pStruct = dynamic_cast<Struct*>(pSym);
-		bool isClass = pStruct && pStruct->getAccess() == Symbol::ACC_PUBLIC;
+		bool isClass = pStruct != nullptr && pStruct->getAccess() == Symbol::ACC_PUBLIC;
 		if (isClass)
 		{
 			if (pSym->getLibrary() == library && pSym->getPackage() == package)
@@ -652,9 +644,9 @@ std::string DocWriter::pathFor(const std::string& file)
 std::string DocWriter::uriFor(const Symbol* pSymbol)
 {
 	const Function* pFunc = dynamic_cast<const Function*>(pSymbol);
-	if (pFunc && pFunc->isConstructor())
+	if (pFunc != nullptr && pFunc->isConstructor())
 		return fileNameFor(pSymbol->nameSpace());
-	else if (dynamic_cast<const NameSpace*>(pSymbol))
+	else if (dynamic_cast<const NameSpace*>(pSymbol) != nullptr)
 		return fileNameFor(pSymbol);
 	else
 		return fileNameFor(pSymbol->nameSpace()) + "#" + NumberFormatter::format(pSymbol->id());
@@ -664,10 +656,10 @@ std::string DocWriter::uriFor(const Symbol* pSymbol)
 std::string DocWriter::makeFileName(const std::string& str)
 {
 	std::string result;
-	for (std::string::const_iterator it = str.begin(); it != str.end(); ++it)
+	for (char c: str)
 	{
-		if (std::isalnum(*it))
-			result += *it;
+		if (std::isalnum(c))
+			result += c;
 		else
 			result += "_";
 	}
@@ -1179,12 +1171,12 @@ DocWriter::TextState DocWriter::analyzeLine(const std::string& line)
 std::string DocWriter::htmlizeName(const std::string& name)
 {
 	std::string result;
-	for (std::string::const_iterator it = name.begin(); it != name.end(); ++it)
+	for (char c: name)
 	{
-		if (*it == ' ')
+		if (c == ' ')
 			result += "&nbsp;";
 		else
-			result += htmlize(*it);
+			result += htmlize(c);
 	}
 	return result;
 }
@@ -1214,12 +1206,12 @@ void DocWriter::writeText(std::ostream& ostr, const std::string& text, std::ostr
 			}
 			while (it != end && std::isspace(*it)) ++it;
 			ostr << "</p><" << heading << ">" << format("<a id=\"%d\">", _titleId++) << htmlize(std::string(it, end)) << "</a></" << heading << "><p>" << std::endl;
-			if (pSstr) *pSstr << std::string(it, end) << '\n';
+			if (pSstr != nullptr) *pSstr << std::string(it, end) << '\n';
 			return;
 		}
 	}
 	writeText(ostr, it, end, pSstr);
-	if (pSstr) *pSstr << ' ';
+	if (pSstr != nullptr) *pSstr << ' ';
 	ostr << ' ';
 }
 
@@ -1242,7 +1234,7 @@ void DocWriter::writeText(std::ostream& ostr, std::string::const_iterator begin,
 				while (it != end && std::isspace(*it)) ++it;
 				while (it != end && *it != ']') text += *it++;
 				while (it != end && *it == ']') ++it;
-				if (uri.compare(0, 6, "image:") == 0)
+				if (uri.starts_with("image:"))
 				{
 					uri.erase(0, 6);
 					writeImage(ostr, uri, text);
@@ -1250,7 +1242,7 @@ void DocWriter::writeText(std::ostream& ostr, std::string::const_iterator begin,
 				else
 				{
 					std::string target;
-					if (uri.compare(0, 7, "http://") == 0 || uri.compare(0, 8, "https://") == 0)
+					if (uri.starts_with("http://") || uri.starts_with("https://"))
 						target = "_blank";
 					writeTargetLink(ostr, uri, text, target, pSstr);
 				}
@@ -1339,7 +1331,7 @@ void DocWriter::writeText(std::ostream& ostr, std::string::const_iterator begin,
 			else
 			{
 				ostr << htmlize(token);
-				if (pSstr) *pSstr << token;
+				if (pSstr != nullptr) *pSstr << token;
 			}
 			nextToken(begin, end, token);
 		}
@@ -1370,7 +1362,7 @@ void DocWriter::writeDecl(std::ostream& ostr, std::string::const_iterator begin,
 
 bool DocWriter::writeSymbol(std::ostream& ostr, std::string& token, std::string::const_iterator& begin, const std::string::const_iterator& end, std::ostream* pSstr)
 {
-	if (std::isalnum(token[0]) && _pNameSpace)
+	if (std::isalnum(token[0]) && _pNameSpace != nullptr)
 	{
 		std::string id(token);
 		std::string next;
@@ -1391,7 +1383,7 @@ bool DocWriter::writeSymbol(std::ostream& ostr, std::string& token, std::string:
 				begin = it2;
 			}
 			Symbol* pSym = _pNameSpace->lookup(id);
-			if (pSym)
+			if (pSym != nullptr)
 			{
 				writeLink(ostr, pSym, id, pSstr);
 				nextToken(begin, end, token);
@@ -1660,7 +1652,7 @@ void DocWriter::writeInheritance(std::ostream& ostr, const Struct* pStruct)
 			for (Struct::BaseIterator it = pStruct->baseBegin(); it != pStruct->baseEnd(); ++it)
 			{
 				std::string base;
-				if (it->pClass)
+				if (it->pClass != nullptr)
 				{
 					if (it->pClass->nameSpace() == pStruct->nameSpace())
 						base = it->pClass->name();
@@ -1676,18 +1668,18 @@ void DocWriter::writeInheritance(std::ostream& ostr, const Struct* pStruct)
 		{
 			ostr << "<p><b>" << tr("All_Base_Classes") << ": </b>";
 			bool first = true;
-			for (std::set<std::string>::const_iterator it = bases.begin(); it != bases.end(); ++it)
+			for (const auto& baseName: bases)
 			{
 				std::string base;
-				Symbol* pBase = pStruct->nameSpace()->lookup(*it);
-				if (pBase)
+				Symbol* pBase = pStruct->nameSpace()->lookup(baseName);
+				if (pBase != nullptr)
 				{
 					if (pBase->nameSpace() == pStruct->nameSpace())
 						base = pBase->name();
 					else
 						base = pBase->fullName();
 				}
-				else base = *it;
+				else base = baseName;
 				writeNameListItem(ostr, base, pBase, pStruct->nameSpace(), first);
 			}
 			ostr << "</p>\n";
@@ -1698,14 +1690,16 @@ void DocWriter::writeInheritance(std::ostream& ostr, const Struct* pStruct)
 		{
 			ostr << "<p><b>" << tr("Known_Derived_Classes") << ": </b>";
 			bool first = true;
-			for (Struct::StructSet::const_iterator it = derived.begin(); it != derived.end(); ++it)
+			std::vector<const Struct*> derivedClasses(derived.begin(), derived.end());
+			std::ranges::sort(derivedClasses, {}, &Struct::fullName);
+			for (const auto* pDerived: derivedClasses)
 			{
 				std::string derived;
-				if ((*it)->nameSpace() == pStruct->nameSpace())
-					derived = (*it)->name();
+				if (pDerived->nameSpace() == pStruct->nameSpace())
+					derived = pDerived->name();
 				else
-					derived = (*it)->fullName();
-				writeNameListItem(ostr, derived, *it, pStruct->nameSpace(), first);
+					derived = pDerived->fullName();
+				writeNameListItem(ostr, derived, pDerived, pStruct->nameSpace(), first);
 			}
 			ostr << "</p>\n";
 		}
@@ -1719,16 +1713,16 @@ void DocWriter::writeMethodSummary(std::ostream& ostr, const Struct* pStruct)
 	MethodMap methods;
 	Struct::Functions functions;
 	pStruct->methods(Symbol::ACC_PUBLIC, functions);
-	for (Struct::Functions::const_iterator it = functions.begin(); it != functions.end(); ++it)
+	for (auto* pFunc: functions)
 	{
-		if (methods.find((*it)->name()) == methods.end())
-			methods[(*it)->name()] = *it;
+		if (!methods.contains(pFunc->name()))
+			methods[pFunc->name()] = pFunc;
 	}
 	pStruct->methods(Symbol::ACC_PROTECTED, functions);
-	for (Struct::Functions::const_iterator it = functions.begin(); it != functions.end(); ++it)
+	for (auto* pFunc: functions)
 	{
-		if (methods.find((*it)->name()) == methods.end())
-			methods[(*it)->name()] = *it;
+		if (!methods.contains(pFunc->name()))
+			methods[pFunc->name()] = pFunc;
 	}
 	if (!methods.empty())
 	{
@@ -1736,19 +1730,18 @@ void DocWriter::writeMethodSummary(std::ostream& ostr, const Struct* pStruct)
 		titleWritten = true;
 		ostr << "<p><b>" << tr("Member_Functions") << ": </b>";
 		bool first = true;
-		for (MethodMap::const_iterator it = methods.begin(); it != methods.end(); ++it)
+		for (const auto& [name, pMethod]: methods)
 		{
-			writeNameListItem(ostr, it->first, it->second, pStruct, first);
+			writeNameListItem(ostr, name, pMethod, pStruct, first);
 		}
 		ostr << "</p>\n";
 	}
 	methods.clear();
-	Struct::FunctionSet inhFunctions;
+	Struct::Functions inhFunctions;
 	pStruct->inheritedMethods(inhFunctions);
-	for (Struct::FunctionSet::const_iterator it = inhFunctions.begin(); it != inhFunctions.end(); ++it)
+	for (auto* pFunc: inhFunctions)
 	{
-		if (methods.find((*it)->name()) == methods.end())
-			methods[(*it)->name()] = *it;
+		methods.try_emplace(pFunc->name(), pFunc);
 	}
 	if (!methods.empty())
 	{
@@ -1756,9 +1749,9 @@ void DocWriter::writeMethodSummary(std::ostream& ostr, const Struct* pStruct)
 			writeSubTitle(ostr, tr("Member_Summary"));
 		ostr << "<p><b>" << tr("Inherited_Functions") << ": </b>";
 		bool first = true;
-		for (MethodMap::const_iterator it = methods.begin(); it != methods.end(); ++it)
+		for (const auto& [name, pMethod]: methods)
 		{
-			writeNameListItem(ostr, it->first, it->second, pStruct, first);
+			writeNameListItem(ostr, name, pMethod, pStruct, first);
 		}
 		ostr << "</p>\n";
 	}
@@ -1770,18 +1763,18 @@ void DocWriter::writeNestedClasses(std::ostream& ostr, const Struct* pStruct)
 	NameSpace::SymbolTable classes;
 	pStruct->classes(classes);
 	bool hasNested = false;
-	for (NameSpace::Iterator it = classes.begin(); it != classes.end(); ++it)
+	for (const auto& symbol: classes)
 	{
-		if (it->second->getAccess() != Symbol::ACC_PRIVATE)
+		if (symbol.second->getAccess() != Symbol::ACC_PRIVATE)
 			hasNested = true;
 	}
 	if (hasNested)
 	{
 		writeSubTitle(ostr, tr("Nested_Classes"));
-		for (NameSpace::Iterator it = classes.begin(); it != classes.end(); ++it)
+		for (const auto& symbol: classes)
 		{
-			if (it->second->getAccess() != Symbol::ACC_PRIVATE)
-				writeClassSummary(ostr, static_cast<const Struct*>(it->second));
+			if (symbol.second->getAccess() != Symbol::ACC_PRIVATE)
+				writeClassSummary(ostr, static_cast<const Struct*>(symbol.second));
 		}
 	}
 }
@@ -1795,9 +1788,9 @@ void DocWriter::writeNameSpacesSummary(std::ostream& ostr, const NameSpace* pNam
 	{
 		ostr << "<p><b>" << tr("Namespaces") << ":</b> " << std::endl;
 		bool first = true;
-		for (NameSpace::Iterator it = nameSpaces.begin(); it != nameSpaces.end(); ++it)
+		for (const auto& symbol: nameSpaces)
 		{
-			writeNameListItem(ostr, it->second->name(), it->second, pNameSpace, first);
+			writeNameListItem(ostr, symbol.second->name(), symbol.second, pNameSpace, first);
 		}
 		ostr << "</p>" << std::endl;
 	}
@@ -1811,12 +1804,12 @@ void DocWriter::writeNameSpaces(std::ostream& ostr, const NameSpace* pNameSpace,
 	if (!nameSpaces.empty())
 	{
 		writeSubTitle(ostr, tr("Namespaces"));
-		for (NameSpace::Iterator it = nameSpaces.begin(); it != nameSpaces.end(); ++it)
+		for (const auto& symbol: nameSpaces)
 		{
 			ostr << "<h3>";
 			std::string what("namespace ");
-			what += it->second->name();
-			writeLink(ostr, uriFor(it->second), what, "class");
+			what += symbol.second->name();
+			writeLink(ostr, uriFor(symbol.second), what, "class");
 			ostr << "</h3>\n";
 		}
 	}
@@ -1831,9 +1824,9 @@ void DocWriter::writeClassesSummary(std::ostream& ostr, const NameSpace* pNameSp
 	{
 		ostr << "<p><b>" << tr("Classes") << ":</b> " << std::endl;
 		bool first = true;
-		for (NameSpace::Iterator it = classes.begin(); it != classes.end(); ++it)
+		for (const auto& symbol: classes)
 		{
-			writeNameListItem(ostr, it->second->name(), it->second, pNameSpace, first);
+			writeNameListItem(ostr, symbol.second->name(), symbol.second, pNameSpace, first);
 		}
 		ostr << "</p>" << std::endl;
 	}
@@ -1847,9 +1840,9 @@ void DocWriter::writeClasses(std::ostream& ostr, const NameSpace* pNameSpace, st
 	if (!classes.empty())
 	{
 		writeSubTitle(ostr, tr("Classes"));
-		for (NameSpace::Iterator it = classes.begin(); it != classes.end(); ++it)
+		for (const auto& symbol: classes)
 		{
-			writeClassSummary(ostr, static_cast<const Struct*>(it->second));
+			writeClassSummary(ostr, static_cast<const Struct*>(symbol.second));
 		}
 	}
 }
@@ -1939,10 +1932,10 @@ void DocWriter::writeEnums(std::ostream& ostr, const NameSpace* pNameSpace, std:
 	if (hasEnums)
 	{
 		writeSubTitle(ostr, tr("Enumerations"));
-		for (NameSpace::Iterator it = enums.begin(); it != enums.end(); ++it)
+		for (const auto& symbol: enums)
 		{
-			if (it->second->getAccess() != Symbol::ACC_PRIVATE)
-				writeEnum(ostr, static_cast<const Enum*>(it->second), pSstr);
+			if (symbol.second->getAccess() != Symbol::ACC_PRIVATE)
+				writeEnum(ostr, static_cast<const Enum*>(symbol.second), pSstr);
 		}
 	}
 }
@@ -1964,20 +1957,20 @@ void DocWriter::writeEnum(std::ostream& ostr, const Enum* pEnum, std::ostream* p
 		writeDeprecated(ostr, "enumeration");
 	}
 	writeDescription(ostr, pEnum->getDocumentation(), pSstr);
-	for (Enum::Iterator it = pEnum->begin(); it != pEnum->end(); ++it)
+	for (const auto* pValue: *pEnum)
 	{
-		const std::string& name = (*it)->name();
-		const std::string& value = (*it)->value();
+		const std::string& name = pValue->name();
+		const std::string& value = pValue->value();
 		ostr << "<p class=\"decl\">";
-		writeAnchor(ostr, name, *it);
+		writeAnchor(ostr, name, pValue);
 		if (!value.empty())
 			ostr << " = " << htmlize(value);
 		ostr << "</p>\n";
-		if ((*it)->isDeprecated())
+		if (pValue->isDeprecated())
 		{
 			writeDeprecated(ostr, "enumerator");
 		}
-		writeDescription(ostr, (*it)->getDocumentation(), pSstr);
+		writeDescription(ostr, pValue->getDocumentation(), pSstr);
 	}
 }
 
@@ -1989,15 +1982,15 @@ void DocWriter::writeConstructors(std::ostream& ostr, const Struct* pStruct)
 	if (!ctors.empty())
 	{
 		writeSubTitle(ostr, tr("Constructors"));
-		for (Struct::Functions::const_iterator it = ctors.begin(); it != ctors.end(); ++it)
+		for (const auto* pFunc: ctors)
 		{
-			if ((*it)->getAccess() == Symbol::ACC_PUBLIC)
-				writeFunction(ostr, *it);
+			if (pFunc->getAccess() == Symbol::ACC_PUBLIC)
+				writeFunction(ostr, pFunc);
 		}
-		for (Struct::Functions::const_iterator it = ctors.begin(); it != ctors.end(); ++it)
+		for (const auto* pFunc: ctors)
 		{
-			if ((*it)->getAccess() == Symbol::ACC_PROTECTED)
-				writeFunction(ostr, *it);
+			if (pFunc->getAccess() == Symbol::ACC_PROTECTED)
+				writeFunction(ostr, pFunc);
 		}
 	}
 }
@@ -2005,7 +1998,7 @@ void DocWriter::writeConstructors(std::ostream& ostr, const Struct* pStruct)
 
 void DocWriter::writeDestructor(std::ostream& ostr, const Struct* pStruct)
 {
-	if (pStruct->destructor())
+	if (pStruct->destructor() != nullptr)
 	{
 		writeSubTitle(ostr, tr("Destructor"));
 		writeFunction(ostr, pStruct->destructor());
@@ -2021,9 +2014,9 @@ void DocWriter::writeMethods(std::ostream& ostr, const Struct* pStruct)
 	if (!methods.empty())
 	{
 		writeSubTitle(ostr, tr("Member_Functions"));
-		for (Struct::Functions::const_iterator it = methods.begin(); it != methods.end(); ++it)
+		for (const auto* pFunc: methods)
 		{
-			writeFunction(ostr, *it);
+			writeFunction(ostr, pFunc);
 		}
 	}
 }
@@ -2038,12 +2031,12 @@ void DocWriter::writeFunctionsSummary(std::ostream& ostr, const NameSpace* pName
 		ostr << "<p><b>" << tr("Functions") << ":</b> " << std::endl;
 		std::string lastName;
 		bool first = true;
-		for (NameSpace::Iterator it = funcs.begin(); it != funcs.end(); ++it)
+		for (const auto& symbol: funcs)
 		{
-			if (it->second->name() != lastName)
+			if (symbol.second->name() != lastName)
 			{
-				writeNameListItem(ostr, it->second->name(), it->second, pNameSpace, first);
-				lastName = it->second->name();
+				writeNameListItem(ostr, symbol.second->name(), symbol.second, pNameSpace, first);
+				lastName = symbol.second->name();
 			}
 		}
 		ostr << "</p>" << std::endl;
@@ -2058,9 +2051,9 @@ void DocWriter::writeFunctions(std::ostream& ostr, const NameSpace* pNameSpace, 
 	if (!funcs.empty())
 	{
 		writeSubTitle(ostr, tr("Functions"));
-		for (NameSpace::Iterator it = funcs.begin(); it != funcs.end(); ++it)
+		for (const auto& symbol: funcs)
 		{
-			writeFunction(ostr, static_cast<const Function*>(it->second));
+			writeFunction(ostr, static_cast<const Function*>(symbol.second));
 		}
 	}
 }
@@ -2135,11 +2128,11 @@ void DocWriter::writeFunction(std::ostream& ostr, const Function* pFunc, std::os
 
 	Function* pOverridden = pFunc->getOverridden();
 	const std::string& doc(pFunc->getDocumentation());
-	if (doc.empty() && pFunc->isPublic() && !pOverridden && !pFunc->isConstructor() && !pFunc->isDestructor())
+	if (doc.empty() && pFunc->isPublic() && pOverridden == nullptr && !pFunc->isConstructor() && !pFunc->isDestructor())
 		logger().notice(std::string("Undocumented public function: ") + pFunc->fullName());
 
 	writeDescription(ostr, doc, pSstr);
-	if (pOverridden)
+	if (pOverridden != nullptr)
 	{
 		ostr << "<div class=\"description\"><p><b>" << tr("See_also") << ":</b> ";
 		writeLink(ostr, pOverridden, pOverridden->fullName() + "()");
@@ -2162,15 +2155,15 @@ void DocWriter::writeVariables(std::ostream& ostr, const NameSpace* pNameSpace, 
 	{
 
 		writeSubTitle(ostr, tr("Variables"));
-		for (NameSpace::Iterator it = vars.begin(); it != vars.end(); ++it)
+		for (const auto& symbol: vars)
 		{
-			if (it->second->getAccess() == Symbol::ACC_PUBLIC)
-				writeVariable(ostr, static_cast<const Variable*>(it->second), pSstr);
+			if (symbol.second->getAccess() == Symbol::ACC_PUBLIC)
+				writeVariable(ostr, static_cast<const Variable*>(symbol.second), pSstr);
 		}
-		for (NameSpace::Iterator it = vars.begin(); it != vars.end(); ++it)
+		for (const auto& symbol: vars)
 		{
-			if (it->second->getAccess() == Symbol::ACC_PROTECTED)
-				writeVariable(ostr, static_cast<const Variable*>(it->second), pSstr);
+			if (symbol.second->getAccess() == Symbol::ACC_PROTECTED)
+				writeVariable(ostr, static_cast<const Variable*>(symbol.second), pSstr);
 		}
 	}
 }
@@ -2203,7 +2196,7 @@ void DocWriter::writeNameListItem(std::ostream& ostr, const std::string& str, co
 	else
 		ostr << ", ";
 
-	if (pSymbol)
+	if (pSymbol != nullptr)
 		writeLink(ostr, pSymbol, str);
 	else
 		ostr << htmlizeName(str);
@@ -2219,7 +2212,7 @@ void DocWriter::writeLink(std::ostream& ostr, const std::string& uri, const std:
 void DocWriter::writeLink(std::ostream& ostr, const Symbol* pSymbol, const std::string& name, std::ostream* pSstr)
 {
 	ostr << "<a href=\"" << uriFor(pSymbol) << "\" title=\"" << titleFor(pSymbol) << "\">" << htmlizeName(name) << "</a>";
-	if (pSstr) *pSstr << name;
+	if (pSstr != nullptr) *pSstr << name;
 }
 
 
@@ -2237,7 +2230,7 @@ void DocWriter::writeTargetLink(std::ostream& ostr, const std::string& uri, cons
 		ostr << "<a href=\"" << uri << "\" target=\"" << target << "\">" << text << "</a>";
 	else
 		ostr << "<a href=\"" << uri << "\">" << htmlize(text) << "</a>";
-	if (pSstr) *pSstr << text;
+	if (pSstr != nullptr) *pSstr << text;
 }
 
 
@@ -2316,14 +2309,14 @@ std::string DocWriter::titleFor(const Symbol* pSymbol)
 	}
 	if (!title.empty()) title += " ";
 	const Function* pFunc = dynamic_cast<const Function*>(pSymbol);
-	if (pFunc && pFunc->isConstructor())
+	if (pFunc != nullptr && pFunc->isConstructor())
 	{
 		title += "class " + pSymbol->nameSpace()->fullName();
 	}
 	else
 	{
 		title += pSymbol->fullName();
-		if (pFunc) title += "()";
+		if (pFunc != nullptr) title += "()";
 	}
 	return title;
 }
@@ -2332,8 +2325,8 @@ std::string DocWriter::titleFor(const Symbol* pSymbol)
 std::string DocWriter::htmlize(const std::string& str)
 {
 	std::string result;
-	for (std::string::const_iterator it = str.begin(); it != str.end(); ++it)
-		result += htmlize(*it);
+	for (char c: str)
+		result += htmlize(c);
 	return result;
 }
 
@@ -2364,9 +2357,9 @@ std::string DocWriter::htmlize(char c)
 
 void DocWriter::libraries(std::set<std::string>& libs)
 {
-	for (NameSpace::SymbolTable::const_iterator it = _symbols.begin(); it != _symbols.end(); ++it)
+	for (const auto& symbol: _symbols)
 	{
-		const std::string& lib = it->second->getLibrary();
+		const std::string& lib = symbol.second->getLibrary();
 		if (!lib.empty())
 			libs.insert(lib);
 	}
@@ -2375,10 +2368,10 @@ void DocWriter::libraries(std::set<std::string>& libs)
 
 void DocWriter::packages(const std::string& lib, std::set<std::string>& packages)
 {
-	for (NameSpace::SymbolTable::const_iterator it = _symbols.begin(); it != _symbols.end(); ++it)
+	for (const auto& symbol: _symbols)
 	{
-		const std::string& plib = it->second->getLibrary();
-		const std::string& pkg = it->second->getPackage();
+		const std::string& plib = symbol.second->getLibrary();
+		const std::string& pkg = symbol.second->getPackage();
 		if (!pkg.empty() && lib == plib)
 			packages.insert(pkg);
 	}
@@ -2388,9 +2381,9 @@ void DocWriter::packages(const std::string& lib, std::set<std::string>& packages
 void DocWriter::writePages()
 {
 	_pNameSpace = rootNameSpace();
-	for (PageMap::iterator it = _pages.begin(); it != _pages.end(); ++it)
+	for (auto& page: _pages)
 	{
-		writePage(it->second);
+		writePage(page.second);
 	}
 }
 
@@ -2403,14 +2396,14 @@ void DocWriter::writePage(Page& page)
 	std::string category;
 	std::string text;
 	int ch = istr.get();
-	while (ch != -1 && ch != '\n') { title += (char) ch; ch = istr.get(); }
+	while (ch != -1 && ch != '\n') { title += static_cast<char>(ch); ch = istr.get(); }
 	ch = istr.get();
-	while (ch != -1 && ch != '\n') { category += (char) ch; ch = istr.get(); }
+	while (ch != -1 && ch != '\n') { category += static_cast<char>(ch); ch = istr.get(); }
 
 	while (std::isspace(ch)) ch = istr.get();
 	while (ch != -1)
 	{
-		text += (char) ch;
+		text += static_cast<char>(ch);
 		if (ch == '\n') text += ' ';
 		ch = istr.get();
 	}
@@ -2481,9 +2474,9 @@ void DocWriter::writeTOC(std::ostream& ostr, const TOC& toc)
 	ostr << "<ul class=\"collapsibleList\"><li>" << tr("TOC") << std::endl;
 	std::vector<int> levelStack;
 	levelStack.push_back(0);
-	for (TOC::const_iterator it = toc.begin(); it != toc.end(); ++it)
+	for (const auto& entry: toc)
 	{
-		int level = it->level;
+		int level = entry.level;
 		if (level > levelStack.back())
 		{
 			levelStack.push_back(level);
@@ -2502,7 +2495,7 @@ void DocWriter::writeTOC(std::ostream& ostr, const TOC& toc)
 		{
 			ostr << "</li>" << std::endl;
 		}
-		ostr << "<li class=\"level" << level << "\"><a href=\"#" << it->id << "\">" << htmlize(it->title) << "</a>" << std::endl;
+		ostr << "<li class=\"level" << level << "\"><a href=\"#" << entry.id << "\">" << htmlize(entry.title) << "</a>" << std::endl;
 	}
 	while (!levelStack.empty())
 	{
@@ -2529,12 +2522,12 @@ void DocWriter::writeCategoryIndex(const std::string& category, const std::strin
 void DocWriter::writeCategoryIndex(std::ostream& ostr, const std::string& category, const std::string& target)
 {
 	ostr << "<ul>\n";
-	for (PageMap::const_iterator it = _pages.begin(); it != _pages.end(); ++it)
+	for (const auto& page: _pages)
 	{
-		if (it->second.category == category)
+		if (page.second.category == category)
 		{
 			ostr << "<li>";
-			writeTargetLink(ostr, it->second.fileName, it->second.title, target);
+			writeTargetLink(ostr, page.second.fileName, page.second.title, target);
 			ostr << "</li>\n";
 		}
 	}
@@ -2544,12 +2537,12 @@ void DocWriter::writeCategoryIndex(std::ostream& ostr, const std::string& catego
 
 NameSpace* DocWriter::rootNameSpace() const
 {
-	for (NameSpace::SymbolTable::const_iterator it = _symbols.begin(); it != _symbols.end(); ++it)
+	for (const auto& symbol: _symbols)
 	{
-		if (it->second->kind() == Symbol::SYM_NAMESPACE)
+		if (symbol.second->kind() == Symbol::SYM_NAMESPACE)
 		{
-			NameSpace* pNS = static_cast<NameSpace*>(it->second);
-			while (pNS->nameSpace()) pNS = pNS->nameSpace();
+			NameSpace* pNS = static_cast<NameSpace*>(symbol.second);
+			while (pNS->nameSpace() != nullptr) pNS = pNS->nameSpace();
 			return pNS;
 		}
 	}

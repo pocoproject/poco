@@ -20,12 +20,13 @@
 class CounterTest: public CppUnit::TestCase
 {
 public:
-	CounterTest(const std::string& name);
+	explicit CounterTest(const std::string& name);
 	~CounterTest() override = default;
 
 	void testBasicBehavior();
 	void testInvalidName();
 	void testLabels();
+	void testForEach();
 	void testConcurrency();
 	void testExport();
 

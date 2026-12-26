@@ -15,6 +15,9 @@
 #include "Poco/Net/TCPServerConnection.h"
 #include "Poco/Net/TCPServerConnectionFactory.h"
 #include "Poco/Net/TCPServerParams.h"
+#include "Poco/Net/TCPReactorServerConnection.h"
+#include "Poco/Net/SocketReactor.h"
+#include "Poco/Net/SocketNotification.h"
 #include "Poco/Net/SecureStreamSocket.h"
 #include "Poco/Net/SecureServerSocket.h"
 #include "Poco/Net/Context.h"
@@ -24,8 +27,15 @@
 #include "Poco/Util/AbstractConfiguration.h"
 #include "Poco/Thread.h"
 #include "Poco/Mutex.h"
+#include "Poco/AutoPtr.h"
+#include "Poco/Clock.h"
 #include "Poco/Timespan.h"
+#include <cstddef>
+#include <future>
 #include <iostream>
+#include <memory>
+#include <string>
+#include <string_view>
 
 
 using Poco::Net::TCPServer;
@@ -51,7 +61,7 @@ namespace
 	class EchoConnection: public TCPServerConnection
 	{
 	public:
-		EchoConnection(const StreamSocket& s): TCPServerConnection(s)
+		explicit EchoConnection(const StreamSocket& s): TCPServerConnection(s)
 		{
 		}
 
@@ -85,9 +95,7 @@ TCPServerTest::TCPServerTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-TCPServerTest::~TCPServerTest()
-{
-}
+TCPServerTest::~TCPServerTest() = default;
 
 
 void TCPServerTest::testOneConnection()
@@ -103,7 +111,7 @@ void TCPServerTest::testOneConnection()
 	SocketAddress sa("127.0.0.1", svs.address().port());
 	SecureStreamSocket ss1(sa);
 	std::string data("hello, world");
-	ss1.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
 	char buffer[256];
 	int n = ss1.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
@@ -132,8 +140,8 @@ void TCPServerTest::testTwoConnections()
 	SecureStreamSocket ss1(sa);
 	SecureStreamSocket ss2(sa);
 	std::string data("hello, world");
-	ss1.sendBytes(data.data(), (int) data.size());
-	ss2.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss2.sendBytes(data.data(), static_cast<int>(data.size()));
 
 	char buffer[256];
 	int n = ss1.receiveBytes(buffer, sizeof(buffer));
@@ -181,10 +189,10 @@ void TCPServerTest::testMultiConnections()
 	SecureStreamSocket ss3(sa);
 	SecureStreamSocket ss4(sa);
 	std::string data("hello, world");
-	ss1.sendBytes(data.data(), (int) data.size());
-	ss2.sendBytes(data.data(), (int) data.size());
-	ss3.sendBytes(data.data(), (int) data.size());
-	ss4.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss2.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss3.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss4.sendBytes(data.data(), static_cast<int>(data.size()));
 
 	char buffer[256];
 	int n = ss1.receiveBytes(buffer, sizeof(buffer));
@@ -267,7 +275,7 @@ void TCPServerTest::testReuseSocket()
 	SocketAddress sa("127.0.0.1", svs.address().port());
 	SecureStreamSocket ss1(sa);
 	std::string data("hello, world");
-	ss1.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
 	char buffer[256];
 	int n = ss1.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
@@ -281,7 +289,7 @@ void TCPServerTest::testReuseSocket()
 	assertTrue (srv.currentConnections() == 0);
 
 	ss1.connect(sa);
-	ss1.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
 	n = ss1.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
 	assertTrue (std::string(buffer, n) == data);
@@ -325,7 +333,7 @@ void TCPServerTest::testReuseSession()
 	SecureStreamSocket ss1(sa, pClientContext);
 	assertTrue (!ss1.sessionWasReused());
 	std::string data("hello, world");
-	ss1.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
 	char buffer[256];
 	int n = ss1.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
@@ -345,7 +353,7 @@ void TCPServerTest::testReuseSession()
 	ss1.connect(sa);
 	assertTrue (ss1.sessionWasReused());
 	assertTrue (ss1.currentSession() == pSession);
-	ss1.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
 	n = ss1.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
 	assertTrue (std::string(buffer, n) == data);
@@ -363,7 +371,7 @@ void TCPServerTest::testReuseSession()
 	ss1.connect(sa);
 	assertTrue (!ss1.sessionWasReused());
 	assertTrue (ss1.currentSession() != pSession);
-	ss1.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
 	n = ss1.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
 	assertTrue (std::string(buffer, n) == data);
@@ -373,6 +381,99 @@ void TCPServerTest::testReuseSession()
 	ss1.close();
 	Thread::sleep(300);
 	assertTrue (srv.currentConnections() == 0);
+}
+
+
+void TCPServerTest::testReactorConnectionReadsOnError()
+{
+	using namespace std::string_view_literals;
+	using Poco::Net::TCPReactorServerConnection;
+
+	static constexpr std::string_view REQUEST {"request"};
+	// the header of a TLS record of 64 bytes and the first of them
+	static constexpr std::string_view RECORD_PART {"\x17\x03\x03\x00\x40x"sv};
+	const Poco::Timespan timeout(10, 0);
+
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	StreamSocket plain(svs.address());
+	std::future<SecureStreamSocket> handshake = std::async(std::launch::async, [&plain]
+	{
+		return SecureStreamSocket::attach(plain, SSLManager::instance().defaultClientContext());
+	});
+	StreamSocket accepted = svs.acceptConnection();
+	accepted.setReceiveTimeout(timeout);
+	SecureStreamSocket(accepted).completeHandshake();
+	SecureStreamSocket peer = handshake.get();
+	peer.sendBytes(REQUEST.data(), static_cast<int>(REQUEST.size()));
+	plain.sendBytes(RECORD_PART.data(), static_cast<int>(RECORD_PART.size()));
+	assertTrue (accepted.poll(timeout, StreamSocket::SELECT_READ));
+
+	std::string received;
+	int closes = 0;
+	Poco::Net::SocketReactor reactor;
+	const auto pConnection = std::make_shared<TCPReactorServerConnection>(accepted, reactor);
+	pConnection->setRecvMessageCallback([&received](const Poco::Net::TcpReactorConnectionPtr& pConn)
+	{
+		received += pConn->buffer();
+		pConn->buffer().clear();
+	});
+	pConnection->setCloseCallback([&closes](const Poco::Net::TcpReactorConnectionPtr&) { ++closes; });
+	pConnection->initialize();
+
+	const Poco::Clock start;
+	pConnection->onError(Poco::makeAuto<Poco::Net::ErrorNotification>(&reactor));
+	const Poco::Clock::ClockDiff elapsed = start.elapsed();
+	peer.abort();
+
+	assertTrue (received == REQUEST);
+	assertEqual (1, closes);
+	// The rest of the record is not awaited.
+	assertTrue (elapsed < timeout.totalMicroseconds());
+}
+
+
+void TCPServerTest::testReactorInputTimeoutKeepsDecryptedData()
+{
+	using Poco::Net::TCPReactorServerConnection;
+
+	// One TLS record, which takes several reads.
+	static constexpr std::size_t SIZE = 16000;
+	const Poco::Timespan timeout(10, 0);
+
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	std::future<SecureStreamSocket> handshake = std::async(std::launch::async, [&svs]
+	{
+		SecureStreamSocket socket(svs.address());
+		socket.completeHandshake();
+		return socket;
+	});
+	StreamSocket accepted = svs.acceptConnection();
+	accepted.setReceiveTimeout(timeout);
+	SecureStreamSocket(accepted).completeHandshake();
+	SecureStreamSocket peer = handshake.get();
+	const std::string data(SIZE, 'x');
+	peer.sendBytes(data.data(), static_cast<int>(data.size()));
+	assertTrue (accepted.poll(timeout, StreamSocket::SELECT_READ));
+
+	std::string received;
+	int closes = 0;
+	Poco::Net::SocketReactor reactor;
+	const auto pConnection = std::make_shared<TCPReactorServerConnection>(accepted, reactor);
+	pConnection->setRecvMessageCallback([&received](const Poco::Net::TcpReactorConnectionPtr& pConn)
+	{
+		received += pConn->buffer();
+		pConn->buffer().clear();
+		pConn->setInputTimeout(Poco::Timespan(0));
+	});
+	pConnection->setCloseCallback([&closes](const Poco::Net::TcpReactorConnectionPtr&) { ++closes; });
+	pConnection->initialize();
+
+	pConnection->onRead(Poco::makeAuto<Poco::Net::ReadableNotification>(&reactor));
+	assertEqual (SIZE, received.size());
+	assertEqual (1, closes);
+	// A blocking close would wait for the close message of the client.
+	assertTrue (!accepted.getBlocking());
+	peer.abort();
 }
 
 
@@ -395,6 +496,8 @@ CppUnit::Test* TCPServerTest::suite()
 	CppUnit_addTest(pSuite, TCPServerTest, testMultiConnections);
 	CppUnit_addTest(pSuite, TCPServerTest, testReuseSocket);
 	//CppUnit_addTest(pSuite, TCPServerTest, testReuseSession);
+	CppUnit_addTest(pSuite, TCPServerTest, testReactorConnectionReadsOnError);
+	CppUnit_addTest(pSuite, TCPServerTest, testReactorInputTimeoutKeepsDecryptedData);
 
 	return pSuite;
 }

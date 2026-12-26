@@ -48,9 +48,9 @@ class SevenZip_API Archive
 	/// entry through the failed event.
 {
 public:
-	typedef std::vector<ArchiveEntry> EntryVec;
-	typedef EntryVec::iterator Iterator;
-	typedef EntryVec::const_iterator ConstIterator;
+	using EntryVec = std::vector<ArchiveEntry>;
+	using Iterator = EntryVec::iterator;
+	using ConstIterator = EntryVec::const_iterator;
 
 	struct ExtractedEventArgs
 	{
@@ -70,9 +70,12 @@ public:
 	Poco::BasicEvent<const FailedEventArgs> failed;
 		/// Fired when extracting an archive entry failed.
 
-	Archive(const std::string& path);
+	explicit Archive(const std::string& path);
 		/// Creates an Archive object for the 7-Zip archive
 		/// with the given path.
+
+	Archive(const Archive&) = delete;
+	Archive& operator = (const Archive&) = delete;
 
 	~Archive();
 		/// Destroys the Archive.
@@ -108,10 +111,6 @@ public:
 		/// Returns the absolute path of the extracted entry.
 
 private:
-	Archive();
-	Archive(const Archive&);
-	Archive& operator = (const Archive&);
-
 	ArchiveImpl* _pImpl;
 };
 

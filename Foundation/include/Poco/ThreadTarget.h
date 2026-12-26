@@ -55,7 +55,7 @@ class Foundation_API ThreadTarget: public Runnable
 public:
 	using Callback = void (*)();
 
-	ThreadTarget(Callback method);
+	explicit ThreadTarget(Callback method);
 
 	ThreadTarget(const ThreadTarget& te);
 
@@ -66,8 +66,6 @@ public:
 	void run() override;
 
 private:
-	ThreadTarget();
-
 	Callback _method;
 };
 

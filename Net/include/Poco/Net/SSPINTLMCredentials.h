@@ -37,17 +37,16 @@ class Net_API NTLMContext
 	/// An opaque context class for working with SSPI NTLM authentication.
 {
 public:
+	NTLMContext(const NTLMContext&) = delete;
+	NTLMContext& operator = (const NTLMContext&) = delete;
+
 	~NTLMContext();
 
 protected:
-	NTLMContext(NTLMContextImpl* pImpl);
+	explicit NTLMContext(NTLMContextImpl* pImpl);
 
 private:
 	NTLMContextImpl* _pImpl;
-
-	NTLMContext();
-	NTLMContext(const NTLMContext&);
-	NTLMContext& operator = (const NTLMContext&);
 
 	friend class SSPINTLMProvider;
 };

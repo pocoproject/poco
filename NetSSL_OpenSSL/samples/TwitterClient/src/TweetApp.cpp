@@ -30,9 +30,7 @@ class TweetApp: public Application
 	/// A very simple Twitter command-line client.
 {
 public:
-	TweetApp()
-	{
-	}
+	TweetApp() = default;
 
 protected:
 	void defineOptions(OptionSet& options) override

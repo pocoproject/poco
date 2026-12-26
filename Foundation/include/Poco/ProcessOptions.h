@@ -45,12 +45,15 @@ enum ProcessOptions
 
 	PROCESS_KILL_TREE = 8,
 		/// Ensures that all child processes (and their descendants) are
-		/// terminated when the ProcessRunner is stopped or destroyed.
+		/// terminated when the ProcessRunner is stopped or destroyed, or
+		/// when its start() fails.
 		///
 		/// On Unix/Linux, the child is placed in a new process group via
 		/// setpgid(0, 0). On stop, SIGINT is sent to the entire process
 		/// group. If the group does not exit before the timeout expires,
-		/// SIGKILL is sent to the entire group.
+		/// SIGKILL is sent to the entire group. After a start() that
+		/// failed, SIGKILL is sent to it at once. If the child has ended
+		/// by itself, nothing is sent to the others of its group.
 		///
 		/// On Windows, creates a Job Object with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE.
 		/// On stop, a graceful termination signal (NamedEvent) is sent to

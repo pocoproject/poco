@@ -69,7 +69,7 @@ class RemotingNGTCP_API Connection: public Poco::Runnable, public Poco::Remoting
 public:
 	using Ptr = Poco::AutoPtr<Connection>;
 
-	enum ConnectionMode
+	enum class ConnectionMode
 	{
 		MODE_CLIENT,
 			/// A connection created by a client.
@@ -78,7 +78,9 @@ public:
 			/// A connection created by a server.
 	};
 
-	enum ConnectionState
+	using enum ConnectionMode;
+
+	enum class ConnectionState
 	{
 		STATE_PRE_HANDSHAKE,
 			/// The connection has been established, but no handshake
@@ -107,6 +109,8 @@ public:
 		STATE_CLOSED
 			/// The connection has been orderly closed.
 	};
+
+	using enum ConnectionState;
 
 	Poco::BasicEvent<Connection::Ptr> connectionEstablished;
 		/// Fired after the handshake is complete and the
@@ -268,13 +272,11 @@ protected:
 		/// connection has not been established.
 
 private:
-	enum Timeouts // microseconds
-	{
-		TIMEOUT_POLL  =  200000,
-		TIMEOUT_HELO  = 8000000,
-		TIMEOUT_BYE   = 2000000,
-		TIMEOUT_FRAME =  500000
-	};
+	// Timeouts in microseconds
+	static constexpr int TIMEOUT_POLL  =  200000;
+	static constexpr int TIMEOUT_HELO  = 8000000;
+	static constexpr int TIMEOUT_BYE   = 2000000;
+	static constexpr int TIMEOUT_FRAME =  500000;
 
 	using FramePool = Poco::ObjectPool<Frame, Frame::Ptr, FrameFactory>;
 	using FrameHandlerVec = std::vector<Poco::AutoPtr<FrameHandler>>;
@@ -291,7 +293,7 @@ private:
 	std::set<Poco::UInt32> _capabilities;
 	std::set<Poco::UInt32> _peerCapabilities;
 	std::set<Poco::UInt32> _allocatedChannels;
-	Poco::UInt32 _nextChannel;
+	Poco::UInt32 _nextChannel = 1;
 	Poco::Clock _lastFrame;
 	Poco::Event _ready;
 	Poco::Event _started;

@@ -25,14 +25,12 @@ PartialStreamBuf::PartialStreamBuf(std::istream& in, std::ios::pos_type start, s
 	_initialized(!initStream),
 	_start(start),
 	_numBytes(endPos-start),
-	_bytesWritten(0),
 	_pIstr(&in),
 	_pOstr(nullptr),
 	_prefix(pre),
 	_postfix(post),
 	_ignoreStart(0),
-	_buffer(0),
-	_bufferOffset(0)
+	_buffer(0)
 {
 }
 
@@ -42,19 +40,15 @@ PartialStreamBuf::PartialStreamBuf(std::ostream& out, std::size_t start, std::si
 	_initialized(!initStream),
 	_start(0),
 	_numBytes(0),
-	_bytesWritten(0),
 	_pIstr(nullptr),
 	_pOstr(&out),
 	_ignoreStart(start),
-	_buffer(endPos),
-	_bufferOffset(0)
+	_buffer(endPos)
 {
 }
 
 
-PartialStreamBuf::~PartialStreamBuf()
-{
-}
+PartialStreamBuf::~PartialStreamBuf() = default;
 
 
 std::streamsize PartialStreamBuf::readFromDevice(char* buffer, std::streamsize length)
@@ -208,9 +202,7 @@ PartialIOS::PartialIOS(std::ostream& ostr, std::size_t start, std::size_t endPos
 }
 
 
-PartialIOS::~PartialIOS()
-{
-}
+PartialIOS::~PartialIOS() = default;
 
 
 PartialStreamBuf* PartialIOS::rdbuf()
@@ -226,9 +218,7 @@ PartialInputStream::PartialInputStream(std::istream& istr, std::ios::pos_type st
 }
 
 
-PartialInputStream::~PartialInputStream()
-{
-}
+PartialInputStream::~PartialInputStream() = default;
 
 
 PartialOutputStream::PartialOutputStream(std::ostream& ostr, std::size_t start, std::size_t endPos, bool initStream):

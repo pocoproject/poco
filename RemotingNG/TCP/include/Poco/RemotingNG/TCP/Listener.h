@@ -54,7 +54,7 @@ public:
 	Poco::BasicEvent<Connection::Ptr> connectionAccepted;
 		/// Fired when a new client connection has been accepted.
 
-	Listener(ConnectionManager& connectionManager = ConnectionManager::defaultManager());
+	explicit Listener(ConnectionManager& connectionManager = ConnectionManager::defaultManager());
 		/// Creates a passive Event Listener.
 		///
 		/// This method is used to set up a passive Event Listener
@@ -66,7 +66,7 @@ public:
 		/// Creating the Event Listener explicitly is not recommended,
 		/// unless a non-default ConnectionManager has to be used.
 
-	Listener(const std::string& endPoint, ConnectionManager& connectionManager = ConnectionManager::defaultManager());
+	explicit Listener(const std::string& endPoint, ConnectionManager& connectionManager = ConnectionManager::defaultManager());
 		/// Creates a Listener for the given endpoint,
 		/// which must be in <host>:<port> format.
 		///

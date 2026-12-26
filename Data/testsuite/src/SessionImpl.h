@@ -29,7 +29,7 @@ class SessionImpl: public Poco::Data::AbstractSessionImpl<SessionImpl>
 	/// A no-op implementation of SessionImpl for testing.
 {
 public:
-	SessionImpl(const std::string& init,
+	explicit SessionImpl(const std::string& init,
 		std::size_t timeout = LOGIN_TIMEOUT_DEFAULT);
 		/// Creates the SessionImpl. Opens a connection to the database.
 
@@ -122,12 +122,12 @@ private:
 	static Poco::Event       _rollbackHeld;
 	static Poco::Event       _rollbackReleased;
 
-	bool         _f;
+	bool         _f = false;
 	bool         _throwOnHasNext = false;
 	bool         _throwOnBegin = false;
 	bool         _throwOnRollback = false;
 	Poco::Any    _p;
-	bool         _connected;
+	bool         _connected = true;
 	bool         _inTransaction = false;
 	std::string  _connectionString;
 };

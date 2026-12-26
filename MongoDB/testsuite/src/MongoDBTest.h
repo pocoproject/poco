@@ -21,7 +21,7 @@
 class MongoDBTest: public CppUnit::TestCase
 {
 public:
-	MongoDBTest(const std::string& name);
+	explicit MongoDBTest(const std::string& name);
 
 	~MongoDBTest() override;
 	
@@ -32,6 +32,7 @@ public:
 	void testBuildInfo();
 	void testHello();
 	void testConnectURI();
+	void testAuthentication();
 
 	// OP_MSG wire protocol
 	void testOpCmdHello();
@@ -53,6 +54,14 @@ public:
 	void testOpCmdInsertExceedsMaxMessageSize();
 	void testOpCmdDropDatabase();
 	void testOpCmdDropIndex();
+	void testOpCmdRawInsert();
+	void testOpCmdRawFindCursor();
+	void testOpCmdCursorStableAPI();
+	void testOpCmdCursorSession();
+	void testOpCmdCursorListCollections();
+	void testOpCmdRawAggregateOut();
+	void testOpCmdRawUnacknowledgedInsert();
+	void testOpCmdRawUnacknowledgedCreateIndexes();
 	void testDBCount();
 
 	static CppUnit::Test* suite();

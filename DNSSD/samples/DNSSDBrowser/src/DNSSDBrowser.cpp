@@ -46,12 +46,7 @@ using Poco::DNSSD::ServiceHandle;
 class DNSSDBrowserApp: public ServerApplication
 {
 public:
-	DNSSDBrowserApp():
-		_helpRequested(false),
-		_autoResolve(false),
-		_enumerateDomains(false),
-		_port(0),
-		_interface(0)
+	DNSSDBrowserApp()
 	{
 		Poco::DNSSD::initializeDNSSD();
 	}
@@ -291,9 +286,9 @@ protected:
 			<< "  Port:      " << args.service.port() << "\n"
 			<< "  Properties: \n";
 
-		for (Poco::DNSSD::Service::Properties::ConstIterator it = args.service.properties().begin(); it != args.service.properties().end(); ++it)
+		for (const auto& [name, value]: args.service.properties())
 		{
-			std::cout << "    " << it->first << ": " << it->second << "\n";
+			std::cout << "    " << name << ": " << value << "\n";
 		}
 		std::cout << std::endl;
 
@@ -366,9 +361,9 @@ protected:
 			dnssdResponder.browser().hostResolved              += Poco::delegate(this, &DNSSDBrowserApp::onHostResolved);
 
 			std::vector<BrowseHandle> browseHandles;
-			for (std::set<std::string>::const_iterator it = _browseTypes.begin(); it != _browseTypes.end(); ++it)
+			for (const auto& type: _browseTypes)
 			{
-				browseHandles.push_back(dnssdResponder.browser().browse(*it, _domain, 0, _interface));
+				browseHandles.push_back(dnssdResponder.browser().browse(type, _domain, 0, _interface));
 			}
 
 			if (_enumerateDomains)
@@ -393,9 +388,9 @@ protected:
 				Poco::Thread::sleep(2500); // allow time for delivery of remove event
 			}
 
-			for (std::vector<BrowseHandle>::iterator it = browseHandles.begin(); it != browseHandles.end(); ++it)
+			for (auto& browseHandle: browseHandles)
 			{
-				dnssdResponder.browser().cancel(*it);
+				dnssdResponder.browser().cancel(browseHandle);
 			}
 
 			dnssdResponder.stop();
@@ -419,17 +414,17 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
-	bool _autoResolve;
-	bool _enumerateDomains;
+	bool _helpRequested = false;
+	bool _autoResolve = false;
+	bool _enumerateDomains = false;
 	std::set<std::string> _browseTypes;
 	std::string _domain;
 	std::string _registeredService;
 	std::string _name;
 	std::string _host;
 	Service::Properties _properties;
-	Poco::UInt16 _port;
-	Poco::Int32 _interface;
+	Poco::UInt16 _port = 0;
+	Poco::Int32 _interface = 0;
 };
 
 

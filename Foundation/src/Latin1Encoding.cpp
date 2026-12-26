@@ -50,14 +50,10 @@ const TextEncoding::CharacterMap Latin1Encoding::_charMap =
 };
 
 
-Latin1Encoding::Latin1Encoding()
-{
-}
+Latin1Encoding::Latin1Encoding() = default;
 
 
-Latin1Encoding::~Latin1Encoding()
-{
-}
+Latin1Encoding::~Latin1Encoding() = default;
 
 
 const char* Latin1Encoding::canonicalName() const
@@ -68,7 +64,7 @@ const char* Latin1Encoding::canonicalName() const
 
 bool Latin1Encoding::isA(const std::string& encodingName) const
 {
-	for (const char** name = _names; *name; ++name)
+	for (const char** name = _names; *name != nullptr; ++name)
 	{
 		if (Poco::icompare(encodingName, *name) == 0)
 			return true;
@@ -93,8 +89,8 @@ int Latin1Encoding::convert(int ch, unsigned char* bytes, int length) const
 {
 	if (ch >= 0 && ch <= 255)
 	{
-		if (bytes && length >= 1)
-			*bytes = (unsigned char) ch;
+		if (bytes != nullptr && length >= 1)
+			*bytes = static_cast<unsigned char>(ch);
 		return 1;
 	}
 	else return 0;

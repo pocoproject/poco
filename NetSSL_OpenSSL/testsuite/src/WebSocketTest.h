@@ -21,13 +21,14 @@
 class WebSocketTest: public CppUnit::TestCase
 {
 public:
-	WebSocketTest(const std::string& name);
+	explicit WebSocketTest(const std::string& name);
 	~WebSocketTest() override;
 
 	void testWebSocketTimeout();
 	void testWebSocket();
 	void testWebSocketLarge();
 	void testWebSocketNB();
+	void testSendFileNB();
 
 	void setUp() override;
 	void tearDown() override;

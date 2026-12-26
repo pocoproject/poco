@@ -31,7 +31,7 @@ public:
 	Error();
 		/// Creates an empty Error.
 
-	Error(const std::string& message);
+	explicit Error(const std::string& message);
 		/// Creates an Error with the given message.
 
 	~Error();
@@ -68,7 +68,7 @@ inline void Error::setMessage(const std::string& message)
 template <>
 struct RedisTypeTraits<Error>
 {
-	enum { TypeId = RedisType::REDIS_ERROR };
+	static constexpr int TypeId = RedisType::REDIS_ERROR;
 
 	static constexpr char marker = '-';
 

@@ -35,7 +35,7 @@ public:
 	ManifestBase();
 	virtual ~ManifestBase();
 
-	virtual const char* className() const = 0;
+	[[nodiscard]] virtual const char* className() const = 0;
 		/// Returns the type name of the manifest's class.
 };
 
@@ -57,7 +57,7 @@ public:
 		/// The Manifest's very own iterator class.
 	{
 	public:
-		Iterator(const typename MetaMap::const_iterator& it)
+		explicit Iterator(const typename MetaMap::const_iterator& it)
 		{
 			_it = it;
 		}
@@ -148,7 +148,7 @@ public:
 	[[nodiscard]] int size() const
 		/// Returns the number of MetaObjects in the Manifest.
 	{
-		return int(_metaMap.size());
+		return static_cast<int>(_metaMap.size());
 	}
 
 	[[nodiscard]] bool empty() const

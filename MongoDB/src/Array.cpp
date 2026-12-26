@@ -14,18 +14,17 @@
 
 #include "Poco/MongoDB/Array.h"
 #include <sstream>
+#include <utility>
 
 
 namespace Poco::MongoDB {
 
 
-Array::Array():
-	Document()
-{
-}
+Array::Array() = default;
 
 
-Array::~Array()
+Array::Array(std::shared_ptr<const Poco::Buffer<char>> buffer, Poco::UInt32 offset, int depthBound):
+	Document(std::move(buffer), offset, depthBound)
 {
 }
 
@@ -39,7 +38,10 @@ Element::Ptr Array::get(std::size_t pos) const
 
 Int64 Array::getInteger(std::size_t pos) const
 {
-	return Document::getInteger(Poco::NumberFormatter::format(pos));
+	const std::string name = Poco::NumberFormatter::format(pos);
+	if (isEncoded())
+		return integerValue(encodedElement(pos, name), name);
+	return Document::getInteger(name);
 }
 
 
@@ -51,8 +53,8 @@ std::string Array::toString(int indent) const
 
 	if (indent > 0) oss << std::endl;
 
-	// Use protected accessor to get ordered elements
-	const auto& elems = elements();
+	LinearContainer scratch;
+	const LinearContainer& elems = readableElements(scratch);
 	for (auto it = elems.begin(); it != elems.end(); ++it)
 	{
 		if (it != elems.begin())

@@ -54,22 +54,13 @@ Clock::Clock(ClockVal tv)
 }
 
 
-Clock::Clock(const Clock& other)
-{
-	_clock = other._clock;
-}
+Clock::Clock(const Clock& other) = default;
 
 
-Clock::~Clock()
-{
-}
+Clock::~Clock() = default;
 
 
-Clock& Clock::operator = (const Clock& other)
-{
-	_clock = other._clock;
-	return *this;
-}
+Clock& Clock::operator = (const Clock& other) = default;
 
 
 Clock& Clock::operator = (ClockVal tv)
@@ -105,7 +96,7 @@ void Clock::update()
 	struct timespec ts;
 	if (clock_gettime(CLOCK_UPTIME_RAW, &ts))
 		throw SystemException("cannot get system clock");
-	_clock = ClockVal(ts.tv_sec)*resolution() + ts.tv_nsec/1000;
+	_clock = static_cast<ClockVal>(ts.tv_sec)*resolution() + ts.tv_nsec/1000;
 
 #elif defined(POCO_VXWORKS)
 
@@ -124,7 +115,7 @@ void Clock::update()
 	struct timespec ts;
 	if (clock_gettime(CLOCK_MONOTONIC, &ts))
 		throw SystemException("cannot get system clock");
-	_clock = ClockVal(ts.tv_sec)*resolution() + ts.tv_nsec/1000;
+	_clock = static_cast<ClockVal>(ts.tv_sec)*resolution() + ts.tv_nsec/1000;
 
 #else
 
@@ -154,7 +145,7 @@ Clock::ClockDiff Clock::accuracy()
 	mach_msg_type_number_t n = 1;
 
 	host_get_clock_service(mach_host_self(), SYSTEM_CLOCK, &cs);
-	clock_get_attributes(cs, CLOCK_GET_TIME_RES, (clock_attr_t)&nanosecs, &n);
+	clock_get_attributes(cs, CLOCK_GET_TIME_RES, &nanosecs, &n);
 	mach_port_deallocate(mach_task_self(), cs);
 
 	ClockVal acc = nanosecs/1000;
@@ -179,7 +170,7 @@ Clock::ClockDiff Clock::accuracy()
 	if (clock_getres(CLOCK_MONOTONIC, &ts))
 		throw SystemException("cannot get system clock");
 
-	ClockVal acc = ClockVal(ts.tv_sec)*resolution() + ts.tv_nsec/1000;
+	ClockVal acc = static_cast<ClockVal>(ts.tv_sec)*resolution() + ts.tv_nsec/1000;
 	return acc > 0 ? acc : 1;
 
 #else

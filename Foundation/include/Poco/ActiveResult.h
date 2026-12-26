@@ -39,8 +39,6 @@ class ActiveResultHolder: public RefCountedObject
 {
 public:
 	ActiveResultHolder():
-		_pData(nullptr),
-		_pExc(nullptr),
 		_event(Event::EVENT_MANUALRESET)
 		/// Creates an ActiveResultHolder.
 	{
@@ -99,7 +97,7 @@ public:
 		/// of the exception is returned. An empty string is returned if the
 		/// active method completed successfully.
 	{
-		if (_pExc)
+		if (_pExc != nullptr)
 			return _pExc->message();
 		else
 			return std::string();
@@ -134,8 +132,8 @@ protected:
 	}
 
 private:
-	ResultType* _pData;
-	Exception*  _pExc;
+	ResultType* _pData = nullptr;
+	Exception*  _pExc = nullptr;
 	Event       _event;
 };
 
@@ -146,7 +144,6 @@ class ActiveResultHolder<void>: public RefCountedObject
 {
 public:
 	ActiveResultHolder():
-		_pExc(nullptr),
 		_event(Event::EVENT_MANUALRESET)
 		/// Creates an ActiveResultHolder.
 	{
@@ -192,7 +189,7 @@ public:
 		/// of the exception is returned. An empty string is returned if the
 		/// active method completed successfully.
 	{
-		if (_pExc)
+		if (_pExc != nullptr)
 			return _pExc->message();
 		else
 			return std::string();
@@ -226,7 +223,7 @@ protected:
 	}
 
 private:
-	Exception*  _pExc;
+	Exception*  _pExc = nullptr;
 	Event       _event;
 };
 
@@ -241,7 +238,7 @@ public:
 	using ResultType = RT;
 	using ActiveResultHolderType = ActiveResultHolder<ResultType>;
 
-	ActiveResult(ActiveResultHolderType* pHolder):
+	explicit ActiveResult(ActiveResultHolderType* pHolder):
 		_pHolder(pHolder)
 		/// Creates the active result. For internal use only.
 	{
@@ -379,7 +376,7 @@ class ActiveResult<void>
 public:
 	using ActiveResultHolderType = ActiveResultHolder<void>;
 
-	ActiveResult(ActiveResultHolderType* pHolder):
+	explicit ActiveResult(ActiveResultHolderType* pHolder):
 		_pHolder(pHolder)
 		/// Creates the active result. For internal use only.
 	{

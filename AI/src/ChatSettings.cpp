@@ -13,10 +13,15 @@
 
 
 #include "Poco/AI/ChatSettings.h"
+#include "Poco/AI/MCP/Message.h"
 #include "Poco/JSON/Array.h"
+#include "Poco/Dynamic/Var.h"
 #include "Poco/Exception.h"
 #include "Poco/StringTokenizer.h"
 #include <algorithm>
+#include <chrono>
+#include <limits>
+#include <utility>
 
 
 namespace Poco::AI {
@@ -24,7 +29,7 @@ namespace Poco::AI {
 
 namespace
 {
-	std::string stringMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
+	[[nodiscard]] std::string stringMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
 	{
 		const Poco::Dynamic::Var value = pObject->get(name);
 		if (value.isEmpty()) return std::string();
@@ -33,7 +38,7 @@ namespace
 	}
 
 
-	int intMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
+	[[nodiscard]] int intMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
 	{
 		const Poco::Dynamic::Var value = pObject->get(name);
 		if (value.isEmpty()) return 0;
@@ -49,7 +54,7 @@ namespace
 	}
 
 
-	bool boolMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name, bool defaultValue)
+	[[nodiscard]] bool boolMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name, bool defaultValue)
 	{
 		const Poco::Dynamic::Var value = pObject->get(name);
 		if (value.isEmpty()) return defaultValue;
@@ -58,7 +63,7 @@ namespace
 	}
 
 
-	std::vector<std::string> stringsMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
+	[[nodiscard]] std::vector<std::string> stringsMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
 		/// An array of strings, or the comma-separated items of one string.
 	{
 		std::vector<std::string> result;
@@ -70,8 +75,8 @@ namespace
 			result.assign(items.begin(), items.end());
 			return result;
 		}
-		if (!pObject->isArray(name)) throw Poco::DataFormatException("Not an array", name);
-		const Poco::JSON::Array::Ptr pArray = pObject->getArray(name);
+		const Poco::JSON::Array::Ptr pArray = Poco::AI::MCP::Impl::arrayMember(pObject, name);
+		if (pArray == nullptr) throw Poco::DataFormatException("Not an array", name);
 		for (std::size_t i = 0; i < pArray->size(); ++i)
 		{
 			const Poco::Dynamic::Var element = pArray->get(static_cast<unsigned>(i));
@@ -82,7 +87,23 @@ namespace
 	}
 
 
-	Poco::JSON::Array::Ptr toArray(const std::vector<std::string>& strings)
+	[[nodiscard]] Poco::JSON::Object::Ptr objectMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
+	{
+		const Poco::JSON::Object::Ptr pMember = Poco::AI::MCP::Impl::objectMember(pObject, name);
+		if (pMember == nullptr && !pObject->get(name).isEmpty()) throw Poco::DataFormatException("Not an object", name);
+		return pMember;
+	}
+
+
+	[[nodiscard]] int secondsOf(std::chrono::milliseconds duration)
+		/// The whole seconds, as many as intMember() takes at most.
+	{
+		constexpr std::chrono::seconds MAX_SECONDS{std::numeric_limits<int>::max()};
+		return static_cast<int>(std::clamp(std::chrono::duration_cast<std::chrono::seconds>(duration), -MAX_SECONDS, MAX_SECONDS).count());
+	}
+
+
+	[[nodiscard]] Poco::JSON::Array::Ptr toArray(const std::vector<std::string>& strings)
 	{
 		Poco::JSON::Array::Ptr pArray = new Poco::JSON::Array;
 		for (const std::string& text: strings) pArray->add(text);
@@ -93,7 +114,7 @@ namespace
 
 const std::vector<std::string>& ProviderSettings::kinds()
 {
-	static const std::vector<std::string> KINDS = {"anthropic", "openai", "ollama"};
+	static const std::vector<std::string> KINDS = {"anthropic", "openai", "openai-responses", "ollama"};
 	return KINDS;
 }
 
@@ -116,7 +137,7 @@ bool ProviderSettings::isKind(const std::string& kind)
 std::string ProviderSettings::defaultBaseUrl(const std::string& kind)
 {
 	if (kind == "anthropic") return "https://api.anthropic.com/v1";
-	if (kind == "openai") return "https://api.openai.com/v1";
+	if (kind == "openai" || kind == "openai-responses") return "https://api.openai.com/v1";
 	if (kind == "ollama") return "http://127.0.0.1:11434/v1";
 	return std::string();
 }
@@ -124,7 +145,7 @@ std::string ProviderSettings::defaultBaseUrl(const std::string& kind)
 
 bool ProviderSettings::usesApiKey(const std::string& kind)
 {
-	return kind == "anthropic" || kind == "openai";
+	return !keyVariable(kind).empty();
 }
 
 
@@ -137,7 +158,7 @@ bool ProviderSettings::usesServers(const std::string& kind)
 std::string ProviderSettings::keyVariable(const std::string& kind)
 {
 	if (kind == "anthropic") return "ANTHROPIC_API_KEY";
-	if (kind == "openai") return "OPENAI_API_KEY";
+	if (kind == "openai" || kind == "openai-responses") return "OPENAI_API_KEY";
 	return std::string();
 }
 
@@ -152,29 +173,31 @@ Poco::JSON::Object::Ptr ProviderSettings::toJSON() const
 	pEntry->set("servers", toArray(servers));
 	pEntry->set("models", toArray(models));
 	pEntry->set("maxTokens", maxTokens);
-	pEntry->set("timeout", timeout.totalSeconds());
-	pEntry->set("probeTimeout", probeTimeout.totalSeconds());
+	pEntry->set("timeout", secondsOf(timeout));
+	pEntry->set("probeTimeout", secondsOf(probeTimeout));
 	pEntry->set("tools", tools);
+	if (requestMembers != nullptr) pEntry->set("requestMembers", requestMembers);
 	pEntry->set("apiKey", apiKey);
 	return pEntry;
 }
 
 
-ProviderSettings ProviderSettings::fromJSON(const Poco::JSON::Object::Ptr& pEntry)
+ProviderSettings ProviderSettings::fromJSON(const Poco::JSON::Object::Ptr& pObject)
 {
 	ProviderSettings entry;
-	if (pEntry.isNull()) return entry;
-	entry.name = stringMember(pEntry, "name");
-	entry.kind = stringMember(pEntry, "kind");
-	entry.enabled = boolMember(pEntry, "enabled", entry.enabled);
-	entry.baseUrl = stringMember(pEntry, "baseUrl");
-	entry.servers = stringsMember(pEntry, "servers");
-	entry.models = stringsMember(pEntry, "models");
-	entry.maxTokens = intMember(pEntry, "maxTokens");
-	entry.timeout = Poco::Timespan(intMember(pEntry, "timeout"), 0);
-	entry.probeTimeout = Poco::Timespan(intMember(pEntry, "probeTimeout"), 0);
-	entry.tools = boolMember(pEntry, "tools", entry.tools);
-	entry.apiKey = stringMember(pEntry, "apiKey");
+	if (pObject == nullptr) return entry;
+	entry.name = stringMember(pObject, "name");
+	entry.kind = stringMember(pObject, "kind");
+	entry.enabled = boolMember(pObject, "enabled", entry.enabled);
+	entry.baseUrl = stringMember(pObject, "baseUrl");
+	entry.servers = stringsMember(pObject, "servers");
+	entry.models = stringsMember(pObject, "models");
+	entry.maxTokens = intMember(pObject, "maxTokens");
+	entry.timeout = std::chrono::seconds(intMember(pObject, "timeout"));
+	entry.probeTimeout = std::chrono::seconds(intMember(pObject, "probeTimeout"));
+	entry.tools = boolMember(pObject, "tools", entry.tools);
+	entry.requestMembers = objectMember(pObject, "requestMembers");
+	entry.apiKey = stringMember(pObject, "apiKey");
 	return entry;
 }
 
@@ -197,12 +220,12 @@ Poco::JSON::Object::Ptr ChatSettings::toJSON() const
 ChatSettings ChatSettings::fromJSON(const Poco::JSON::Object::Ptr& pObject)
 {
 	ChatSettings settings;
-	if (pObject.isNull()) return settings;
+	if (pObject == nullptr) return settings;
 	settings.provider = stringMember(pObject, "provider");
 	settings.model = stringMember(pObject, "model");
 	if (!pObject->has("providers") || pObject->get("providers").isEmpty()) return settings;
-	if (!pObject->isArray("providers")) throw Poco::DataFormatException("Not an array", "providers");
-	const Poco::JSON::Array::Ptr pProviders = pObject->getArray("providers");
+	const Poco::JSON::Array::Ptr pProviders = Poco::AI::MCP::Impl::arrayMember(pObject, "providers");
+	if (pProviders == nullptr) throw Poco::DataFormatException("Not an array", "providers");
 	for (std::size_t i = 0; i < pProviders->size(); ++i)
 	{
 		if (!pProviders->isObject(static_cast<unsigned>(i))) throw Poco::DataFormatException("Not an object", "providers");

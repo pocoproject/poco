@@ -91,14 +91,14 @@ const NetworkInterface& MulticastEchoServer::interfc() const
 Poco::Net::NetworkInterface MulticastEchoServer::findInterface()
 {
 	NetworkInterface::Map m = NetworkInterface::map();
-	for (NetworkInterface::Map::const_iterator it = m.begin(); it != m.end(); ++it)
+	for (const auto& entry: m)
 	{
-		if (it->second.supportsIPv4() &&
-			it->second.firstAddress(IPAddress::IPv4).isUnicast() &&
-			!it->second.isLoopback() &&
-			!it->second.isPointToPoint())
+		if (entry.second.supportsIPv4() &&
+			entry.second.firstAddress(IPAddress::IPv4).isUnicast() &&
+			!entry.second.isLoopback() &&
+			!entry.second.isPointToPoint())
 		{
-			return it->second;
+			return entry.second;
 		}
 	}
 	return NetworkInterface();

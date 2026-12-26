@@ -25,9 +25,7 @@ ConsoleCertificateHandler::ConsoleCertificateHandler(bool server): InvalidCertif
 }
 
 
-ConsoleCertificateHandler::~ConsoleCertificateHandler()
-{
-}
+ConsoleCertificateHandler::~ConsoleCertificateHandler() = default;
 
 
 void ConsoleCertificateHandler::onInvalidCertificate(const void*, VerificationErrorArgs& errorCert)

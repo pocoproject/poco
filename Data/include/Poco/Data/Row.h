@@ -60,13 +60,15 @@ public:
 	using NameVecPtr = RowFormatter::NameVecPtr;
 	using ValueVec = RowFormatter::ValueVec;
 
-	enum ComparisonType
+	enum class ComparisonType
 	{
 		COMPARE_AS_EMPTY,
 		COMPARE_AS_INTEGER,
 		COMPARE_AS_FLOAT,
 		COMPARE_AS_STRING
 	};
+
+	using enum ComparisonType;
 
 	using SortTuple = Tuple<std::size_t, ComparisonType>;
 	using SortMap = std::vector<SortTuple>;
@@ -80,7 +82,7 @@ public:
 	Row();
 		/// Creates the Row.
 
-	Row(NameVecPtr pNames,
+	explicit Row(NameVecPtr pNames,
 		const RowFormatter::Ptr& pFormatter = nullptr);
 		/// Creates the Row.
 
@@ -105,7 +107,7 @@ public:
 	void append(const std::string& name, const T& val)
 		/// Appends the value to the row.
 	{
-		if (!_pNames) _pNames = new NameVec;
+		if (_pNames == nullptr) _pNames = new NameVec;
 		_values.push_back(val);
 		_pNames->push_back(name);
 		if (1 == _values.size()) addSortField(0);

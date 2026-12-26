@@ -28,7 +28,7 @@ namespace Poco {
 class Foundation_API DirectoryIteratorImpl
 {
 public:
-	DirectoryIteratorImpl(const std::string& path);
+	explicit DirectoryIteratorImpl(const std::string& path);
 	~DirectoryIteratorImpl();
 
 	void duplicate();
@@ -38,9 +38,9 @@ public:
 	[[nodiscard]] const std::string& next();
 
 private:
-	DIR*        _pDir;
+	DIR*        _pDir = nullptr;
 	std::string _current;
-	int _rc;
+	int _rc = 1;
 };
 
 

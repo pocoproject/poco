@@ -27,7 +27,7 @@
 class RemotingTest: public CppUnit::TestCase
 {
 public:
-	RemotingTest(const std::string& name);
+	explicit RemotingTest(const std::string& name);
 	~RemotingTest() override;
 	
 	void testRegistration();
@@ -76,7 +76,7 @@ protected:
 class RemotingTestREST: public RemotingTest
 {
 public:
-	RemotingTestREST(const std::string& name);
+	explicit RemotingTestREST(const std::string& name);
 	~RemotingTestREST() override;
 
 	void setUp() override;
@@ -88,7 +88,7 @@ public:
 class RemotingTestRESTCompressed: public RemotingTest
 {
 public:
-	RemotingTestRESTCompressed(const std::string& name);
+	explicit RemotingTestRESTCompressed(const std::string& name);
 	~RemotingTestRESTCompressed() override;
 
 	void setUp() override;
@@ -103,7 +103,7 @@ protected:
 class RemotingTestRESTChunked: public RemotingTest
 {
 public:
-	RemotingTestRESTChunked(const std::string& name);
+	explicit RemotingTestRESTChunked(const std::string& name);
 	~RemotingTestRESTChunked() override;
 
 	void setUp() override;
@@ -118,7 +118,7 @@ protected:
 class RemotingTestRESTChunkedCompressed: public RemotingTest
 {
 public:
-	RemotingTestRESTChunkedCompressed(const std::string& name);
+	explicit RemotingTestRESTChunkedCompressed(const std::string& name);
 	~RemotingTestRESTChunkedCompressed() override;
 
 	void setUp() override;
@@ -133,7 +133,7 @@ protected:
 class RemotingTestRESTAuth: public RemotingTest
 {
 public:
-	RemotingTestRESTAuth(const std::string& name);
+	explicit RemotingTestRESTAuth(const std::string& name);
 	~RemotingTestRESTAuth() override;
 
 	void setUp() override;
@@ -155,7 +155,7 @@ private:
 class RemotingTestAuth: public CppUnit::TestCase
 {
 public:
-	RemotingTestAuth(const std::string& name);
+	explicit RemotingTestAuth(const std::string& name);
 	~RemotingTestAuth() override;
 	
 	void testAuthenticatedGoodCredentials();

@@ -28,6 +28,7 @@
 #include <signal.h>
 #include <cerrno>
 #endif
+#include <concepts>
 #include <fstream>
 
 
@@ -71,6 +72,27 @@ struct ThreadJoiner
 };
 
 
+// Signals a process that may end at any moment. An error counts only if the
+// process goes on, that is, if the thread that waits for it does not end.
+// This can take a moment: on Windows, killing a process that is just ending
+// fails.
+template <typename F>
+void signalIfRunning(Thread& monitor, F signal)
+{
+	static_assert(std::invocable<F&>, "signalIfRunning() requires a callable without parameters");
+	constexpr long END_TIMEOUT_MS = 10000;
+
+	try
+	{
+		signal();
+	}
+	catch (const Poco::Exception&)
+	{
+		if (!monitor.tryJoin(END_TIMEOUT_MS)) throw;
+	}
+}
+
+
 } // namespace
 
 
@@ -88,6 +110,7 @@ ProcessRunner::ProcessRunner(const std::string& cmd,
 			_timeout(timeout),
 			_pPH(nullptr),
 			_started(false),
+			_launched(false),
 			_rc(RESULT_UNKNOWN),
 			_runCount(0)
 {
@@ -102,7 +125,7 @@ ProcessRunner::ProcessRunner(const std::string& cmd,
 				if (pos == 0)
 				{
 					_pidFile = a.substr(fmt.length());
-					(void) PIDFile::getFileName(_pidFile);
+					PIDFile::getFileName(_pidFile);
 					break;
 				}
 			}
@@ -146,11 +169,6 @@ void ProcessRunner::run()
 	int errPID = 0;
 	int errRC = 0;
 
-	{
-		Poco::FastMutex::ScopedLock l(_mutex);
-		_error.clear();
-	}
-
 	_pid = INVALID_PID;
 	_pPH = nullptr;
 
@@ -160,8 +178,12 @@ void ProcessRunner::run()
 		pPH = new ProcessHandle(Process::launch(_cmd, _args, _options));
 		errHandle = Error::last();
 
+		// Set _pPH before _pid: stop() needs both when running() is true.
+		// Set _launched after them: start() can return then.
+		_pPH = pPH;
 		_pid = pPH->id();
 		errPID = Error::last();
+		_launched = true;
 
 #if defined(POCO_OS_FAMILY_WINDOWS)
 		if (_options & PROCESS_KILL_TREE)
@@ -188,7 +210,7 @@ void ProcessRunner::run()
 			{
 				HANDLE hProc = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE,
 					FALSE, static_cast<DWORD>(pPH->id()));
-				if (hProc)
+				if (hProc != nullptr)
 				{
 					if (!AssignProcessToJobObject(_hJob.handle(), hProc))
 					{
@@ -211,9 +233,6 @@ void ProcessRunner::run()
 			}
 		}
 #endif
-		// Set _pPH after _pid to ensure pid() returns valid value when running() is true
-		_pPH = pPH;
-
 		_rc = pPH->wait();
 		errRC = Error::last();
 
@@ -231,8 +250,8 @@ void ProcessRunner::run()
 			else
 #endif
 			Poco::format(_error, "ProcessRunner::run() error; "
-				"handle=%?d (%?d:%s); pid=%?d (%?d:%s); return=%?d (%?d:%s)",
-				(pPH ? pPH->id() : 0), errHandle, Error::getMessage(errHandle),
+				"handle=%?d (%d:%s); pid=%?d (%d:%s); return=%d (%d:%s)",
+				(pPH != nullptr ? pPH->id() : 0), errHandle, Error::getMessage(errHandle),
 				_pid.load(), errPID, Error::getMessage(errPID),
 				_rc.load(), errRC, Error::getMessage(errRC));
 		}
@@ -266,7 +285,7 @@ void ProcessRunner::stop()
 	{
 		PID pid;
 		_sw.restart();
-		if (_pPH.exchange(nullptr) && ((pid = _pid.exchange(INVALID_PID))) != INVALID_PID)
+		if (_pPH.exchange(nullptr) != nullptr && ((pid = _pid.exchange(INVALID_PID))) != INVALID_PID)
 		{
 			// Join the monitor thread on every exit from this block, even if the
 			// termination logic below throws (e.g. the process will not die, or a
@@ -297,15 +316,17 @@ void ProcessRunner::stop()
 			// A console program that is no ServerApplication takes a
 			// CTRL_BREAK_EVENT to its process group as the request to end.
 			if (_options & PROCESS_NEW_GROUP)
-				Process::requestTermination(pid, _options);
+				signalIfRunning(_t, [&] { Process::requestTermination(pid, _options); });
 #else
 			if (_options & PROCESS_KILL_TREE)
 			{
-				if (::kill(-pid, SIGINT) != 0 && errno != ESRCH)
-					throw Poco::SystemException(Poco::format("Cannot signal process group %d", (int)pid));
+				// macOS reports EPERM for a group whose only process is ending or
+				// was not waited for yet, although that process can be signalled.
+				if (::kill(-pid, SIGINT) != 0 && errno != ESRCH && ::kill(pid, 0) != 0 && errno != ESRCH)
+					throw Poco::SystemException(Poco::format("Cannot signal process group %d", static_cast<int>(pid)));
 			}
 			else
-				Process::requestTermination(pid);
+				signalIfRunning(_t, [&] { Process::requestTermination(pid); });
 #endif
 
 #if !defined(POCO_OS_FAMILY_WINDOWS)
@@ -354,7 +375,7 @@ void ProcessRunner::stop()
 				{
 					if (_sw.elapsedSeconds() > _timeout)
 					{
-						Process::kill(pid);
+						signalIfRunning(_t, [&] { Process::kill(pid); });
 						Stopwatch killSw; killSw.start();
 						while (Process::isRunning(pid))
 						{
@@ -370,6 +391,8 @@ void ProcessRunner::stop()
 				}
 			}
 		}
+		// A process that has ended by itself leaves its monitor thread to be joined.
+		_t.join();
 
 #if defined(POCO_OS_FAMILY_WINDOWS)
 		_hJob.reset();
@@ -442,30 +465,41 @@ void ProcessRunner::start()
 {
 	if (!_started.exchange(true))
 	{
-		std::string execPath = File(_cmd).getExecutablePath();
-		if (execPath.empty())
-		{
-			throw Poco::FileNotFoundException(
-				Poco::format("ProcessRunner::start(%s): command not found", _cmd));
-		}
-		else if (!File(execPath).canExecute())
-		{
-			throw Poco::ExecuteFileException(
-				Poco::format("ProcessRunner::start(%s): cannot execute", _cmd));
-		}
-
-		int prevRunCnt = runCount();
-
-		_t.start(*this);
-
 		try
 		{
+			// The waiting below throws for an error of this run, not for
+			// one of the run before.
+			{
+				Poco::FastMutex::ScopedLock l(_mutex);
+				_error.clear();
+			}
+			_rc = RESULT_UNKNOWN;
+			_launched = false;
+
+			std::string execPath = File(_cmd).getExecutablePath();
+			if (execPath.empty())
+			{
+				throw Poco::FileNotFoundException(
+					Poco::format("ProcessRunner::start(%s): command not found", _cmd));
+			}
+			else if (!File(execPath).canExecute())
+			{
+				throw Poco::ExecuteFileException(
+					Poco::format("ProcessRunner::start(%s): cannot execute", _cmd));
+			}
+
+			int prevRunCnt = runCount();
+
+			_t.start(*this);
+
 			std::string msg;
 			Poco::format(msg, "Waiting for process to start (pidFile: '%s')", _pidFile);
 			_sw.restart();
 
-			// wait for the process to be either running or completed by monitoring run counts.
-			while (!running() && prevRunCnt >= runCount()) checkStatus(msg);
+			// Wait for the launch. The process can have ended by then, and its
+			// errors are not those of the launch.
+			while (!_launched && prevRunCnt >= runCount()) checkTimeout(msg);
+			if (!_launched) throw Poco::RuntimeException(error());
 
 			// we could wait for the process handle != INVALID_PID,
 			// but if pidFile name was given, we should wait for
@@ -500,9 +534,17 @@ void ProcessRunner::start()
 			// executing past this point would let a throwing heap-allocated
 			// constructor's operator delete free the object under the running
 			// thread - a heap-use-after-free.
+			// A process that is still being launched has no PID yet and
+			// cannot be signalled: wait for the launch, however long it takes.
+			while (_t.isRunning() && !running()) Thread::sleep(10);
 			PID p = _pid.load();
 			if (p != INVALID_PID)
 			{
+#if !defined(POCO_OS_FAMILY_WINDOWS)
+				// On Windows, this is left to the job object of run(). The
+				// process itself is killed as well: it may not be in the group.
+				if (_options & PROCESS_KILL_TREE) ::kill(-p, SIGKILL);
+#endif
 				try { Process::kill(p); }
 				catch (...) { /* already gone or not permitted - nothing to clean up */ }
 			}

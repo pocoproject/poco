@@ -22,6 +22,7 @@
 #include "Poco/SharedPtr.h"
 #include "Poco/RefCountedObject.h"
 #include "Poco/Dynamic/Var.h"
+#include <concepts>
 #include <sstream>
 #include <vector>
 
@@ -74,13 +75,15 @@ public:
 
 	static constexpr int INVALID_ROW_COUNT = -1;
 
-	enum Mode
+	enum class Mode
 	{
 		FORMAT_PROGRESSIVE,
 		FORMAT_BULK
 	};
 
-	RowFormatter(const std::string& prefix = "",
+	using enum Mode;
+
+	explicit RowFormatter(const std::string& prefix = "",
 		const std::string& postfix = "",
 		Mode mode = FORMAT_PROGRESSIVE);
 		/// Creates the RowFormatter and sets the prefix and postfix to specified values.
@@ -157,7 +160,7 @@ private:
 	mutable std::string _prefix;
 	mutable std::string _postfix;
 	Mode                _mode;
-	int                 _totalRowCount;
+	int                 _totalRowCount = 0;
 };
 
 
@@ -229,7 +232,7 @@ inline void RowFormatter::setMode(Mode mode)
 namespace Keywords {
 
 
-template <typename T>
+template <std::derived_from<RowFormatter> T>
 inline RowFormatter::Ptr format(const T& formatter)
 	/// Utility function used to pass formatter to the statement.
 {

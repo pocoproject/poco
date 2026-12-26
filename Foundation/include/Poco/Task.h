@@ -41,7 +41,7 @@ class Foundation_API Task: public Runnable, public RefCountedObject
 	/// lifecycle of a Task.
 {
 public:
-	enum TaskState
+	enum class TaskState
 	{
 		TASK_IDLE,
 		TASK_STARTING,
@@ -50,8 +50,13 @@ public:
 		TASK_FINISHED
 	};
 
-	Task(const std::string& name);
+	using enum TaskState;
+
+	explicit Task(const std::string& name);
 		/// Creates the Task.
+
+	Task(const Task&) = delete;
+	Task& operator = (const Task&) = delete;
 
 	[[nodiscard]] const std::string& name() const;
 		/// Returns the task's name.
@@ -148,10 +153,6 @@ protected:
 		/// Destroys the Task.
 
 private:
-	Task();
-	Task(const Task&);
-	Task& operator = (const Task&);
-
 	std::string               _name;
 	std::atomic<TaskManager*> _pOwner;
 	std::atomic<float>        _progress;

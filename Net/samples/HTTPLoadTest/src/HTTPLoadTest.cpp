@@ -65,16 +65,12 @@ public:
 	  _uri(uri),
 	  _verbose(verbose),
 	  _cookies(cookies),
-	  _repetitions(repetitions),
-	  _usec(0),
-	  _success(0)
+	  _repetitions(repetitions)
 	{
 		_gRepetitions += _repetitions;
 	}
 
-	~HTTPClient() override
-	{
-	}
+	~HTTPClient() override = default;
 
 	void run() override
 	{
@@ -95,9 +91,8 @@ public:
 				if (_cookies)
 				{
 					NameValueCollection nvc;
-					std::vector<HTTPCookie>::iterator it = cookies.begin();
-					for(; it != cookies.end(); ++it)
-						nvc.add((*it).getName(), (*it).getValue());
+					for (const auto& cookie: cookies)
+						nvc.add(cookie.getName(), cookie.getValue());
 
 					req.setCookies(nvc);
 				}
@@ -111,7 +106,7 @@ public:
 				sw.stop();
 				_success += HTTPResponse::HTTP_OK == res.getStatus() ? 1 : 0;
 				if (_cookies) res.getCookies(cookies);
-				usec = int(sw.elapsed());
+				usec = static_cast<int>(sw.elapsed());
 
 				if (_verbose)
 				{
@@ -145,14 +140,12 @@ public:
 	static int totalSuccessCount();
 
 private:
-	HTTPClient();
-
 	URI _uri;
 	bool _verbose;
 	bool _cookies;
 	int _repetitions;
-	Poco::UInt64 _usec;
-	int _success;
+	Poco::UInt64 _usec = 0;
+	int _success = 0;
 	static int _gRepetitions;
 	static Poco::UInt64 _gUsec;
 	static int _gSuccess;
@@ -187,10 +180,12 @@ void HTTPClient::printStats(std::string uri, int repetitions, int success, Poco:
 		<< "Statistics for " << uri << std::endl << "--------------"
 		<< std::endl
 		<< repetitions << " attempts, " << success << " succesful ("
-		<<  ((float) success / (float) repetitions) * 100.0 << "%)" << std::endl
-		<< "Avg response time: " << ((float) usec / (float) repetitions) / 1000.0 << "ms, " << std::endl
-		<< "Avg requests/second handled: " << ((float) success  /((float) usec / 1000000.0)) << std::endl
-		<< "Total time: " << (float) usec / 1000000.0 << std::endl;
+		<<  (static_cast<float>(success) / static_cast<float>(repetitions)) * 100.0 << "%)" << std::endl
+		<< "Avg response time: " << (static_cast<float>(usec) / static_cast<float>(repetitions)) / 1000.0
+		<< "ms, " << std::endl
+		<< "Avg requests/second handled: " << (static_cast<float>(success)  /(static_cast<float>(usec) / 1000000.0))
+		<< std::endl
+		<< "Total time: " << static_cast<float>(usec) / 1000000.0 << std::endl;
 }
 
 class HTTPLoadTest: public Application
@@ -201,14 +196,7 @@ class HTTPLoadTest: public Application
 	/// more information.
 {
 public:
-	HTTPLoadTest():
-		_helpRequested(false),
-		_verbose(false),
-		_cookies(false),
-		_repetitions(1),
-		_threads(1)
-	{
-	}
+	HTTPLoadTest() = default;
 
 protected:
 	void initialize(Application& self) override
@@ -332,11 +320,10 @@ protected:
 				threads.back()->start(*pHTTPClient);
 			}
 
-			std::vector<Thread*>::iterator it = threads.begin();
-			for(; it != threads.end(); ++it)
+			for (auto* pThread: threads)
 			{
-				(*it)->join();
-				delete *it;
+				pThread->join();
+				delete pThread;
 			}
 			sw.stop();
 
@@ -347,12 +334,12 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
-	bool _verbose;
-	bool _cookies;
+	bool _helpRequested = false;
+	bool _verbose = false;
+	bool _cookies = false;
 	std::string _uri;
-	int _repetitions;
-	int _threads;
+	int _repetitions = 1;
+	int _threads = 1;
 };
 
 

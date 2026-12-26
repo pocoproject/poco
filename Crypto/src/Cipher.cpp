@@ -28,14 +28,24 @@
 namespace Poco::Crypto {
 
 
-Cipher::Cipher()
+namespace
 {
+	void copyTransformed(std::istream& source, std::ostream& sink, const CryptoTransform::Ptr& pTransform)
+	{
+		CryptoOutputStream cryptoStream(sink, pTransform);
+		// Otherwise the stream catches the exceptions of the transformation.
+		cryptoStream.exceptions(std::ios::badbit);
+		StreamCopier::copyStream(source, cryptoStream);
+		if (!source.eof()) throw Poco::IOException("Input stream failure");
+		cryptoStream.close();
+	}
 }
 
 
-Cipher::~Cipher()
-{
-}
+Cipher::Cipher() = default;
+
+
+Cipher::~Cipher() = default;
 
 
 std::string Cipher::encryptString(const std::string& str, Encoding encoding, bool padding)
@@ -63,12 +73,11 @@ void Cipher::encrypt(std::istream& source, std::ostream& sink, Encoding encoding
 {
 	CryptoTransform::Ptr p = createEncryptor();
 	if (!padding) p->setPadding(0);
-	CryptoInputStream encryptor(source, p);
 
 	switch (encoding)
 	{
 	case ENC_NONE:
-		StreamCopier::copyStream(encryptor, sink);
+		copyTransformed(source, sink, p);
 		break;
 
 	case ENC_BASE64:
@@ -79,8 +88,8 @@ void Cipher::encrypt(std::istream& source, std::ostream& sink, Encoding encoding
 			{
 				encoder.rdbuf()->setLineLength(0);
 			}
-			StreamCopier::copyStream(encryptor, encoder);
-			encoder.close();
+			copyTransformed(source, encoder, p);
+			if (encoder.close() == -1) throw Poco::IOException("Output stream failure");
 		}
 		break;
 
@@ -92,8 +101,8 @@ void Cipher::encrypt(std::istream& source, std::ostream& sink, Encoding encoding
 			{
 				encoder.rdbuf()->setLineLength(0);
 			}
-			StreamCopier::copyStream(encryptor, encoder);
-			encoder.close();
+			copyTransformed(source, encoder, p);
+			if (encoder.close() == -1) throw Poco::IOException("Output stream failure");
 		}
 		break;
 
@@ -107,21 +116,19 @@ void Cipher::decrypt(std::istream& source, std::ostream& sink, Encoding encoding
 {
 	CryptoTransform::Ptr p = createDecryptor();
 	if (!padding) p->setPadding(0);
-	CryptoOutputStream decryptor(sink, p);
 
 	switch (encoding)
 	{
 	case ENC_NONE:
-		StreamCopier::copyStream(source, decryptor);
-		decryptor.close();
+		copyTransformed(source, sink, p);
 		break;
 
 	case ENC_BASE64:
 	case ENC_BASE64_NO_LF:
 		{
 			Poco::Base64Decoder decoder(source);
-			StreamCopier::copyStream(decoder, decryptor);
-			decryptor.close();
+			decoder.exceptions(std::ios::badbit);
+			copyTransformed(decoder, sink, p);
 		}
 		break;
 
@@ -129,8 +136,8 @@ void Cipher::decrypt(std::istream& source, std::ostream& sink, Encoding encoding
 	case ENC_BINHEX_NO_LF:
 		{
 			Poco::HexBinaryDecoder decoder(source);
-			StreamCopier::copyStream(decoder, decryptor);
-			decryptor.close();
+			decoder.exceptions(std::ios::badbit);
+			copyTransformed(decoder, sink, p);
 		}
 		break;
 

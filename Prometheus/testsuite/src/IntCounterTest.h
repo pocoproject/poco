@@ -20,7 +20,7 @@
 class IntCounterTest: public CppUnit::TestCase
 {
 public:
-	IntCounterTest(const std::string& name);
+	explicit IntCounterTest(const std::string& name);
 	~IntCounterTest() override = default;
 
 	void testBasicBehavior();

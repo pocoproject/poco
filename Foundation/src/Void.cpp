@@ -18,25 +18,16 @@
 namespace Poco {
 
 
-Void::Void()
-{
-}
+Void::Void() = default;
 
 
-Void::Void(const Void&)
-{
-}
+Void::Void(const Void&) = default;
 
 
-Void::~Void()
-{
-}
+Void::~Void() = default;
 
 
-Void& Void::operator = (const Void&)
-{
-	return *this;
-}
+Void& Void::operator = (const Void&) = default;
 
 
 } // namespace Poco

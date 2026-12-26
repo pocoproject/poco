@@ -435,16 +435,16 @@ private:
 
 	ConfigPtr       _pConfig;
 	SubsystemVec    _subsystems;
-	bool            _initialized;
+	bool            _initialized = false;
 	std::string     _command;
 	ArgVec          _argv;
 	ArgVec          _unprocessedArgs;
 	OptionSet       _options;
-	bool            _unixOptions;
+	bool            _unixOptions = true;
 	Logger*         _pLogger;
 	Poco::Timestamp _startTime;
-	bool            _stopOptionsProcessing;
-	bool            _ignoreUnknownOptions;
+	bool            _stopOptionsProcessing = false;
+	bool            _ignoreUnknownOptions = false;
 	bool            _configFileLoaded = false;
 
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_VXWORKS)
@@ -466,7 +466,7 @@ template <class C> C& Application::getSubsystem() const
 	{
 		const Subsystem* pSS(pSub.get());
 		const C* pC = dynamic_cast<const C*>(pSS);
-		if (pC) return *const_cast<C*>(pC);
+		if (pC != nullptr) return *const_cast<C*>(pC);
 	}
 	throw Poco::NotFoundException("The subsystem has not been registered", typeid(C).name());
 }

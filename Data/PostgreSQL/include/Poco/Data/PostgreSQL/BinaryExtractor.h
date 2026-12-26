@@ -39,8 +39,10 @@ class PostgreSQL_API BinaryExtractor: public Poco::Data::AbstractExtractor
 public:
 	using Ptr = SharedPtr<BinaryExtractor>;
 
-	BinaryExtractor(StatementExecutor& st);
+	explicit BinaryExtractor(StatementExecutor& st);
 		/// Creates the Extractor.
+
+	BinaryExtractor& operator = (const BinaryExtractor&) = delete;
 
 	~BinaryExtractor() override;
 		/// Destroys the Extractor.
@@ -190,7 +192,7 @@ public:
 	bool extract(std::size_t pos, Poco::Nullable<Poco::Dynamic::Var>& val) override;
 		/// Extracts a nullable Var.
 
-	bool isNull(std::size_t col, std::size_t row) override;
+	[[nodiscard]] bool isNull(std::size_t col, std::size_t row) override;
 		/// Returns true if the value at [col,row] position is null.
 
 	void reset() override;
@@ -403,9 +405,6 @@ public:
 private:
 	[[nodiscard]] const OutputParameter& extractPreamble(std::size_t aPosition) const;
 	[[nodiscard]] bool isColumnNull(const OutputParameter& anOutputParameter) const;
-
-	// Prevent VC8 warning "operator= could not be generated"
-	BinaryExtractor& operator = (const BinaryExtractor&) = delete;
 
 private:
 	template <typename T>

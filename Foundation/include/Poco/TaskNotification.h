@@ -30,7 +30,7 @@ class Foundation_API TaskNotification: public Notification
 	/// Base class for TaskManager notifications.
 {
 public:
-	TaskNotification(Task* pTask);
+	explicit TaskNotification(Task* pTask);
 		/// Creates the TaskNotification.
 
 	[[nodiscard]] Task* task() const;
@@ -50,7 +50,7 @@ class Foundation_API TaskStartedNotification: public TaskNotification
 	/// every task that has been started.
 {
 public:
-	TaskStartedNotification(Task* pTask);
+	explicit TaskStartedNotification(Task* pTask);
 
 protected:
 	~TaskStartedNotification() override;
@@ -62,7 +62,7 @@ class Foundation_API TaskCancelledNotification: public TaskNotification
 	/// every task that has been cancelled.
 {
 public:
-	TaskCancelledNotification(Task* pTask);
+	explicit TaskCancelledNotification(Task* pTask);
 
 protected:
 	~TaskCancelledNotification() override;
@@ -74,7 +74,7 @@ class Foundation_API TaskFinishedNotification: public TaskNotification
 	/// every task that has finished.
 {
 public:
-	TaskFinishedNotification(Task* pTask);
+	explicit TaskFinishedNotification(Task* pTask);
 
 protected:
 	~TaskFinishedNotification() override;

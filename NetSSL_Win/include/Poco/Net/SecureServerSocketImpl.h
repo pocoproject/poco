@@ -31,11 +31,14 @@ class NetSSL_Win_API SecureServerSocketImpl: public ServerSocketImpl
 	/// The SocketImpl class for SecureServerSocket.
 {
 public:
-	SecureServerSocketImpl(Context::Ptr pContext);
+	explicit SecureServerSocketImpl(Context::Ptr pContext);
 		/// Creates the SecureServerSocketImpl using the
 		/// given SSL context object.
 
-	SocketImpl* acceptConnection(SocketAddress& clientAddr) override;
+	SecureServerSocketImpl(const SecureServerSocketImpl&) = delete;
+	SecureServerSocketImpl& operator = (const SecureServerSocketImpl&) = delete;
+
+	[[nodiscard]] SocketImpl* acceptConnection(SocketAddress& clientAddr) override;
 		/// Get the next completed connection from the
 		/// socket's completed connection queue.
 		///
@@ -98,9 +101,6 @@ public:
 		/// The given address must be an IPv6 address. The
 		/// IPPROTO_IPV6/IPV6_V6ONLY option is set on the socket
 		/// according to the ipV6Only parameter.
-		///
-		/// If the library has not been built with IPv6 support,
-		/// a Poco::NotImplementedException will be thrown.
 
 	void bind6(const SocketAddress& address, bool reuseAddress, bool reusePort, bool ipV6Only) override;
 		/// Bind a local IPv6 address to the socket.
@@ -118,9 +118,6 @@ public:
 		/// The given address must be an IPv6 address. The
 		/// IPPROTO_IPV6/IPV6_V6ONLY option is set on the socket
 		/// according to the ipV6Only parameter.
-		///
-		/// If the library has not been built with IPv6 support,
-		/// a Poco::NotImplementedException will be thrown.
 
 	void listen(int backlog = 64) override;
 		/// Puts the socket into listening state.
@@ -175,10 +172,6 @@ public:
 protected:
 	~SecureServerSocketImpl() override;
 		/// Destroys the SecureServerSocketImpl.
-
-private:
-	SecureServerSocketImpl(const SecureServerSocketImpl&);
-	SecureServerSocketImpl& operator = (const SecureServerSocketImpl&);
 
 private:
 	SecureSocketImpl _impl;

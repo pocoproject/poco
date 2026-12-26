@@ -22,9 +22,7 @@
 namespace Poco::XML {
 
 
-QName::QName()
-{
-}
+QName::QName() = default;
 
 
 QName::QName(const std::string& name) :
@@ -48,20 +46,10 @@ QName::QName(const std::string& ns, const std::string& name, const std::string& 
 }
 
 
-QName::QName(const QName& qname):
-	_ns(qname._ns),
-	_name(qname._name),
-	_prefix(qname._prefix)
-{
-}
+QName::QName(const QName& qname) = default;
 
 
-QName::QName(QName&& qname) noexcept:
-	_ns(std::move(qname._ns)),
-	_name(std::move(qname._name)),
-	_prefix(std::move(qname._prefix))
-{
-}
+QName::QName(QName&& qname) noexcept = default;
 
 
 QName& QName::operator = (const QName& qname)

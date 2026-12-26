@@ -27,9 +27,7 @@ ODBCMetaColumn::ODBCMetaColumn(const StatementHandle& rStmt, std::size_t positio
 }
 
 
-ODBCMetaColumn::~ODBCMetaColumn()
-{
-}
+ODBCMetaColumn::~ODBCMetaColumn() = default;
 
 
 void ODBCMetaColumn::getDescription()
@@ -42,7 +40,7 @@ void ODBCMetaColumn::getDescription()
 	_columnDesc.isNullable = 0;
 
 	if (Utility::isError(Poco::Data::ODBC::SQLDescribeCol(_rStmt,
-		(SQLUSMALLINT) position() + 1, // ODBC columns are 1-based
+		static_cast<SQLUSMALLINT>(position()) + 1, // ODBC columns are 1-based
 		_columnDesc.name,
 		NAME_BUFFER_LENGTH,
 		&_columnDesc.nameBufferLength,
@@ -60,7 +58,7 @@ bool ODBCMetaColumn::isUnsigned() const
 {
 	SQLLEN val = 0;
 	if (Utility::isError(Poco::Data::ODBC::SQLColAttribute(_rStmt,
-		(SQLUSMALLINT)position() + 1, // ODBC columns are 1-based
+		static_cast<SQLUSMALLINT>(position()) + 1, // ODBC columns are 1-based
 		SQL_DESC_UNSIGNED,
 		nullptr,
 		0,
@@ -78,7 +76,7 @@ void ODBCMetaColumn::init()
 	getDescription();
 
 	if (Utility::isError(Poco::Data::ODBC::SQLColAttribute(_rStmt,
-			(SQLUSMALLINT) position() + 1, // ODBC columns are 1-based
+			static_cast<SQLUSMALLINT>(position()) + 1, // ODBC columns are 1-based
 			SQL_DESC_LENGTH,
 			nullptr,
 			0,
@@ -88,7 +86,7 @@ void ODBCMetaColumn::init()
 		throw StatementException(_rStmt, "ODBCMetaColumn::init()");
 	}
 
-	setName(std::string((char*) _columnDesc.name));
+	setName(std::string(reinterpret_cast<char*>(_columnDesc.name)));
 	setLength(_columnDesc.size);
 	setPrecision(_columnDesc.decimalDigits);
 	setNullable(SQL_NULLABLE == _columnDesc.isNullable);

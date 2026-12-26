@@ -57,7 +57,7 @@ Node* AttrMap::setNamedItem(Node* arg)
 Node* AttrMap::removeNamedItem(const XMLString& name)
 {
 	Attr* pAttr = _pElement->getAttributeNode(name);
-	if (pAttr)
+	if (pAttr != nullptr)
 		return _pElement->removeAttributeNode(pAttr);
 	else
 		return nullptr;
@@ -67,7 +67,7 @@ Node* AttrMap::removeNamedItem(const XMLString& name)
 Node* AttrMap::item(unsigned long index) const
 {
 	AbstractNode* pAttr = _pElement->_pFirstAttr;
-	while (index-- > 0 && pAttr) pAttr = static_cast<AbstractNode*>(pAttr->nextSibling());
+	while (index-- > 0 && pAttr != nullptr) pAttr = static_cast<AbstractNode*>(pAttr->nextSibling());
 	return pAttr;
 }
 
@@ -76,7 +76,7 @@ unsigned long AttrMap::length() const
 {
 	unsigned long result = 0;
 	AbstractNode* pAttr = _pElement->_pFirstAttr;
-	while (pAttr)
+	while (pAttr != nullptr)
 	{
 		pAttr = static_cast<AbstractNode*>(pAttr->nextSibling());
 		++result;
@@ -105,7 +105,7 @@ Node* AttrMap::setNamedItemNS(Node* arg)
 Node* AttrMap::removeNamedItemNS(const XMLString& namespaceURI, const XMLString& localName)
 {
 	Attr* pAttr = _pElement->getAttributeNodeNS(namespaceURI, localName);
-	if (pAttr)
+	if (pAttr != nullptr)
 		return _pElement->removeAttributeNode(pAttr);
 	else
 		return nullptr;

@@ -42,7 +42,7 @@ class Algorithm: public Poco::RefCountedObject
 	/// Abstraction of an algorithm for signing JWTs.
 {
 public:
-	typedef Poco::AutoPtr<Algorithm> Ptr;
+	using Ptr = Poco::AutoPtr<Algorithm>;
 
 	Algorithm();
 		/// Creates the Algorithm.
@@ -64,14 +64,10 @@ public:
 };
 
 
-Algorithm::Algorithm()
-{
-}
+Algorithm::Algorithm() = default;
 
 
-Algorithm::~Algorithm()
-{
-}
+Algorithm::~Algorithm() = default;
 
 
 const std::string Algorithm::SHA256("SHA256");
@@ -82,11 +78,8 @@ const std::string Algorithm::SHA512("SHA512");
 class SHA256Engine: public Poco::Crypto::DigestEngine
 {
 public:
-	enum
-	{
-		BLOCK_SIZE  = 64,
-		DIGEST_SIZE = 32
-	};
+	static constexpr int BLOCK_SIZE  = 64;
+	static constexpr int DIGEST_SIZE = 32;
 
 	SHA256Engine():
 		Poco::Crypto::DigestEngine(Algorithm::SHA256)
@@ -98,11 +91,8 @@ public:
 class SHA384Engine: public Poco::Crypto::DigestEngine
 {
 public:
-	enum
-	{
-		BLOCK_SIZE  = 128,
-		DIGEST_SIZE = 48
-	};
+	static constexpr int BLOCK_SIZE  = 128;
+	static constexpr int DIGEST_SIZE = 48;
 
 	SHA384Engine():
 		Poco::Crypto::DigestEngine(Algorithm::SHA384)
@@ -114,11 +104,8 @@ public:
 class SHA512Engine: public Poco::Crypto::DigestEngine
 {
 public:
-	enum
-	{
-		BLOCK_SIZE  = 128,
-		DIGEST_SIZE = 64
-	};
+	static constexpr int BLOCK_SIZE  = 128;
+	static constexpr int DIGEST_SIZE = 64;
 
 	SHA512Engine():
 		Poco::Crypto::DigestEngine(Algorithm::SHA512)
@@ -149,22 +136,22 @@ public:
 };
 
 
-typedef HMACAlgorithm<SHA256Engine> HS256;
-typedef HMACAlgorithm<SHA384Engine> HS384;
-typedef HMACAlgorithm<SHA512Engine> HS512;
+using HS256 = HMACAlgorithm<SHA256Engine>;
+using HS384 = HMACAlgorithm<SHA384Engine>;
+using HS512 = HMACAlgorithm<SHA512Engine>;
 
 
 class RSAAlgorithm: public Algorithm
 {
 public:
-	RSAAlgorithm(const std::string& digestType):
+	explicit RSAAlgorithm(const std::string& digestType):
 		_digestType(digestType)
 	{
 	}
 
 	Poco::DigestEngine::Digest sign(const Signer& signer, const std::string& header, const std::string& payload) override
 	{
-		if (!signer.getRSAKey()) throw SignatureGenerationException("No RSA key available");
+		if (signer.getRSAKey() == nullptr) throw SignatureGenerationException("No RSA key available");
 
 		Poco::Crypto::RSADigestEngine rsa(*signer.getRSAKey(), _digestType);
 		rsa.update(header);
@@ -176,7 +163,7 @@ public:
 
 	bool verify(const Signer& signer, const std::string& header, const std::string& payload, const Poco::DigestEngine::Digest& signature) override
 	{
-		if (!signer.getRSAKey()) throw SignatureVerificationException("No RSA key available");
+		if (signer.getRSAKey() == nullptr) throw SignatureVerificationException("No RSA key available");
 
 		Poco::Crypto::RSADigestEngine rsa(*signer.getRSAKey(), _digestType);
 		rsa.update(header);
@@ -223,14 +210,14 @@ public:
 class ECDSAAlgorithm: public Algorithm
 {
 public:
-	ECDSAAlgorithm(const std::string& digestType):
+	explicit ECDSAAlgorithm(const std::string& digestType):
 		_digestType(digestType)
 	{
 	}
 
 	Poco::DigestEngine::Digest sign(const Signer& signer, const std::string& header, const std::string& payload) override
 	{
-		if (!signer.getECKey()) throw SignatureGenerationException("No EC key available");
+		if (signer.getECKey() == nullptr) throw SignatureGenerationException("No EC key available");
 
 		Poco::Crypto::ECDSADigestEngine ecdsa(*signer.getECKey(), _digestType);
 		ecdsa.update(header);
@@ -250,7 +237,7 @@ public:
 
 	bool verify(const Signer& signer, const std::string& header, const std::string& payload, const Poco::DigestEngine::Digest& signature) override
 	{
-		if (!signer.getECKey()) throw SignatureVerificationException("No EC key available");
+		if (signer.getECKey() == nullptr) throw SignatureVerificationException("No EC key available");
 
 		// RFC 7518, section 3.4: r and s, each in the byte size of the curve order.
 		const std::size_t n = coordinateSize(*signer.getECKey());
@@ -380,9 +367,7 @@ Signer::Signer(const Poco::SharedPtr<Poco::Crypto::ECKey>& pECKey):
 }
 
 
-Signer::~Signer()
-{
-}
+Signer::~Signer() = default;
 
 
 Signer& Signer::setAlgorithms(const std::set<std::string>& algorithms)
@@ -480,7 +465,7 @@ bool Signer::tryVerify(const std::string& jwt, Token& token) const
 	token.assign(parts[0], parts[1], parts[2]);
 	std::string algorithm = token.getAlgorithm();
 
-	if (_algorithms.find(algorithm) == _algorithms.end()) throw UnallowedAlgorithmException(algorithm);
+	if (!_algorithms.contains(algorithm)) throw UnallowedAlgorithmException(algorithm);
 
 	AlgorithmFactory factory;
 	if (!factory.isClass(algorithm)) throw UnsupportedAlgorithmException(algorithm);

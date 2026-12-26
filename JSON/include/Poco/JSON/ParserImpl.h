@@ -32,10 +32,14 @@ namespace Poco::JSON {
 
 class JSON_API ParserImpl
 {
+public:
+	ParserImpl(const ParserImpl&) = delete;
+	ParserImpl& operator =(const ParserImpl&) = delete;
+
 protected:
 	static constexpr std::size_t JSON_DEFAULT_DEPTH = 128;
 
-	ParserImpl(const Handler::Ptr& pHandler = new ParseHandler);
+	explicit ParserImpl(const Handler::Ptr& pHandler = new ParseHandler);
 		/// Creates JSON ParserImpl, using the given Handler and buffer size.
 
 	virtual ~ParserImpl();
@@ -68,6 +72,12 @@ protected:
 	[[nodiscard]] std::size_t getDepthImpl() const;
 		/// Returns the allowed JSON depth.
 
+	void setValueLimitImpl(std::size_t limit);
+		/// Sets the limit of the values in a document.
+
+	[[nodiscard]] std::size_t getValueLimitImpl() const;
+		/// Returns the limit of the values in a document.
+
 	[[nodiscard]] Dynamic::Var parseImpl(const std::string& json);
 		/// Parses JSON from a string.
 
@@ -87,23 +97,23 @@ protected:
 		/// Returns the result of parsing as Dynamic::Var
 
 private:
-	ParserImpl(const ParserImpl&);
-	ParserImpl& operator =(const ParserImpl&);
-
 	void handleArray();
 	void handleObject();
 	void handle();
 	void handle(const std::string& json);
 	void handle(std::istream& json);
+	void countValue();
 	void stripComments(std::string& json);
 	bool checkError();
 
 	struct json_stream* _pJSON;
 	Handler::Ptr _pHandler;
-	std::size_t  _depth;
-	char         _decimalPoint;
-	bool         _allowNullByte;
-	bool         _allowComments;
+	std::size_t  _depth = JSON_DEFAULT_DEPTH;
+	std::size_t  _valueLimit = 0;
+	std::size_t  _values = 0;
+	char         _decimalPoint = '.';
+	bool         _allowNullByte = true;
+	bool         _allowComments = false;
 };
 
 
@@ -116,7 +126,7 @@ inline void ParserImpl::resetImpl()
 	// currently, json stream is opened and closed on every parse request
 	// (perhaps there is some optimization room?)
 	//json_reset(&_json);
-	if (_pHandler) _pHandler->reset();
+	if (_pHandler != nullptr) _pHandler->reset();
 }
 
 
@@ -156,6 +166,18 @@ inline std::size_t ParserImpl::getDepthImpl() const
 }
 
 
+inline void ParserImpl::setValueLimitImpl(std::size_t limit)
+{
+	_valueLimit = limit;
+}
+
+
+inline std::size_t ParserImpl::getValueLimitImpl() const
+{
+	return _valueLimit;
+}
+
+
 inline void ParserImpl::setHandlerImpl(const Handler::Ptr& pHandler)
 {
 	_pHandler = pHandler;
@@ -176,7 +198,7 @@ inline Dynamic::Var ParserImpl::resultImpl() const
 
 inline Dynamic::Var ParserImpl::asVarImpl() const
 {
-	if (_pHandler) return _pHandler->asVar();
+	if (_pHandler != nullptr) return _pHandler->asVar();
 
 	return {};
 }

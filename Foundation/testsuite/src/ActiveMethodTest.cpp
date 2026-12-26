@@ -29,10 +29,10 @@ namespace
 	class ActiveObject
 	{
 	public:
-		typedef ActiveMethod<int, int, ActiveObject>   IntIntType;
-		typedef ActiveMethod<void, int, ActiveObject>  VoidIntType;
-		typedef ActiveMethod<void, void, ActiveObject> VoidVoidType;
-		typedef ActiveMethod<int, void, ActiveObject>  IntVoidType;
+		using IntIntType   = ActiveMethod<int, int, ActiveObject>;
+		using VoidIntType  = ActiveMethod<void, int, ActiveObject>;
+		using VoidVoidType = ActiveMethod<void, void, ActiveObject>;
+		using IntVoidType  = ActiveMethod<int, void, ActiveObject>;
 
 		ActiveObject():
 			testMethod(this, &ActiveObject::testMethodImpl),
@@ -42,9 +42,7 @@ namespace
 		{
 		}
 
-		~ActiveObject()
-		{
-		}
+		~ActiveObject() = default;
 
 		IntIntType testMethod;
 
@@ -95,9 +93,7 @@ ActiveMethodTest::ActiveMethodTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-ActiveMethodTest::~ActiveMethodTest()
-{
-}
+ActiveMethodTest::~ActiveMethodTest() = default;
 
 
 void ActiveMethodTest::testWait()

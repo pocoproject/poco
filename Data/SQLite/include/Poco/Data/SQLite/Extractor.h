@@ -39,7 +39,7 @@
 
 extern "C"
 {
-	typedef struct sqlite3_stmt sqlite3_stmt;
+	struct sqlite3_stmt;
 }
 
 
@@ -54,7 +54,7 @@ public:
 	using NullIndVec = std::vector<std::pair<bool, bool> >;
 		/// Type for null indicators container.
 
-	Extractor(sqlite3_stmt* pStmt);
+	explicit Extractor(sqlite3_stmt* pStmt);
 		/// Creates the Extractor.
 
 	~Extractor() override;
@@ -450,7 +450,7 @@ private:
 	bool extract(F func, std::size_t pos, T& val)
 	{
 		if (isNull(pos)) return false;
-		val = func(_pStmt, (int) pos);
+		val = func(_pStmt, static_cast<int>(pos));
 		return true;
 	}
 

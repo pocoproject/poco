@@ -30,7 +30,7 @@
 
 extern "C"
 {
-	typedef struct sqlite3 sqlite3;
+	struct sqlite3;
 }
 
 
@@ -41,7 +41,7 @@ class SQLite_API SessionImpl: public Poco::Data::AbstractSessionImpl<SessionImpl
 	/// Implements SessionImpl interface.
 {
 public:
-	SessionImpl(const std::string& fileName,
+	explicit SessionImpl(const std::string& fileName,
 		std::size_t loginTimeout = LOGIN_TIMEOUT_DEFAULT);
 		/// Creates the SessionImpl. Opens a connection to the database.
 		/// Throws RangeException if the login timeout in milliseconds does not fit into an int.
@@ -49,7 +49,7 @@ public:
 	~SessionImpl() override;
 		/// Destroys the SessionImpl.
 
-	Poco::SharedPtr<Poco::Data::StatementImpl> createStatementImpl() override;
+	[[nodiscard]] Poco::SharedPtr<Poco::Data::StatementImpl> createStatementImpl() override;
 		/// Returns an SQLite StatementImpl.
 
 	void open(const std::string& connect = "") override;
@@ -195,10 +195,10 @@ private:
 		/// if the session is not connected.
 
 	std::string _connector;
-	sqlite3*    _pDB;
-	bool        _connected;
-	bool        _isTransaction;
-	TransactionType _transactionType;
+	sqlite3*    _pDB = nullptr;
+	bool        _connected = false;
+	bool        _isTransaction = false;
+	TransactionType _transactionType = TransactionType::DEFERRED;
 	int         _timeout;
 	mutable
 	Poco::Mutex _mutex;
@@ -217,7 +217,7 @@ private:
 	static const std::string ABORT_TRANSACTION;
 	static const std::string SQLITE_READ_UNCOMMITTED;
 	static const std::string SQLITE_READ_COMMITTED;
-	Poco::UInt32 _transactionIsolationLevel;
+	Poco::UInt32 _transactionIsolationLevel = Session::TRANSACTION_READ_COMMITTED;
 
 	friend class SQLiteStatementImpl;
 };

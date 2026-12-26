@@ -28,9 +28,7 @@ AttributesImpl::EmptyAttribute::EmptyAttribute()
 AttributesImpl::EmptyAttribute AttributesImpl::_empty;
 
 
-AttributesImpl::AttributesImpl()
-{
-}
+AttributesImpl::AttributesImpl() = default;
 
 
 AttributesImpl::AttributesImpl(const Attributes& attributes)
@@ -39,21 +37,13 @@ AttributesImpl::AttributesImpl(const Attributes& attributes)
 }
 
 
-AttributesImpl::AttributesImpl(const AttributesImpl& attributes):
-	_attributes(attributes._attributes)
-{
-}
+AttributesImpl::AttributesImpl(const AttributesImpl& attributes) = default;
 
 
-AttributesImpl::AttributesImpl(AttributesImpl&& attributes) noexcept:
-	_attributes(std::move(attributes._attributes))
-{
-}
+AttributesImpl::AttributesImpl(AttributesImpl&& attributes) noexcept = default;
 
 
-AttributesImpl::~AttributesImpl()
-{
-}
+AttributesImpl::~AttributesImpl() = default;
 
 
 AttributesImpl& AttributesImpl::operator = (const AttributesImpl& attributes)
@@ -77,10 +67,9 @@ AttributesImpl& AttributesImpl::operator = (AttributesImpl&& attributes) noexcep
 int AttributesImpl::getIndex(const XMLString& qname) const
 {
 	int i = 0;
-	AttributeVec::const_iterator it;
-	for (it = _attributes.begin(); it != _attributes.end(); ++it)
+	for (const auto& attribute: _attributes)
 	{
-		if (it->qname == qname) return i;
+		if (attribute.qname == qname) return i;
 		++i;
 	}
 	return -1;
@@ -90,10 +79,9 @@ int AttributesImpl::getIndex(const XMLString& qname) const
 int AttributesImpl::getIndex(const XMLString& namespaceURI, const XMLString& localName) const
 {
 	int i = 0;
-	AttributeVec::const_iterator it;
-	for (it = _attributes.begin(); it != _attributes.end(); ++it)
+	for (const auto& attribute: _attributes)
 	{
-		if (it->namespaceURI == namespaceURI && it->localName == localName) return i;
+		if (attribute.namespaceURI == namespaceURI && attribute.localName == localName) return i;
 		++i;
 	}
 	return -1;
@@ -111,7 +99,7 @@ void AttributesImpl::setValue(int i, const XMLString& value)
 void AttributesImpl::setValue(const XMLString& qname, const XMLString& value)
 {
 	Attribute* pAttr = find(qname);
-	if (pAttr)
+	if (pAttr != nullptr)
 	{
 		pAttr->value     = value;
 		pAttr->specified = true;
@@ -122,7 +110,7 @@ void AttributesImpl::setValue(const XMLString& qname, const XMLString& value)
 void AttributesImpl::setValue(const XMLString& namespaceURI, const XMLString& localName, const XMLString& value)
 {
 	Attribute* pAttr = find(namespaceURI, localName);
-	if (pAttr)
+	if (pAttr != nullptr)
 	{
 		pAttr->value     = value;
 		pAttr->specified = true;
@@ -275,10 +263,10 @@ void AttributesImpl::setURI(int i, const XMLString& namespaceURI)
 
 AttributesImpl::Attribute* AttributesImpl::find(const XMLString& qname) const
 {
-	for (AttributeVec::const_iterator it = _attributes.begin(); it != _attributes.end(); ++it)
+	for (const auto& attribute: _attributes)
 	{
-		if (it->qname == qname)
-			return const_cast<Attribute*>(&(*it));
+		if (attribute.qname == qname)
+			return const_cast<Attribute*>(&attribute);
 	}
 	return nullptr;
 }
@@ -286,10 +274,10 @@ AttributesImpl::Attribute* AttributesImpl::find(const XMLString& qname) const
 
 AttributesImpl::Attribute* AttributesImpl::find(const XMLString& namespaceURI, const XMLString& localName) const
 {
-	for (AttributeVec::const_iterator it = _attributes.begin(); it != _attributes.end(); ++it)
+	for (const auto& attribute: _attributes)
 	{
-		if (it->namespaceURI == namespaceURI && it->localName == localName)
-			return const_cast<Attribute*>(&(*it));
+		if (attribute.namespaceURI == namespaceURI && attribute.localName == localName)
+			return const_cast<Attribute*>(&attribute);
 	}
 	return nullptr;
 }

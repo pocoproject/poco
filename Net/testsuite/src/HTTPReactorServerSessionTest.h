@@ -7,7 +7,7 @@
 class HTTPReactorServerSessionTest: public CppUnit::TestCase
 {
 public:
-	HTTPReactorServerSessionTest(const std::string& name);
+	explicit HTTPReactorServerSessionTest(const std::string& name);
 	~HTTPReactorServerSessionTest() override;
 
 	void testCheckRequestComplete();
@@ -21,9 +21,18 @@ public:
 	void testCheckRequestCompleteChunkedMissingCRLF();
 	void testChunkExtensionHighByte();
 	void testCheckRequestCompleteBareLF();
+	void testCheckRequestCompleteBareCR();
+	void testCheckRequestCompleteBlankRequestLine();
+	void testCheckRequestCompleteHeaderLimits();
+	void testCheckRequestCompleteFieldsRefused();
+	void testCheckRequestCompleteLargestSizes();
+	void testRequestAppendedByteByByte();
+	void testCheckedBytesNotReadAgain();
+	void testHeaderStreamLongLine();
 	void testCheckRequestCompleteContentLength();
 	void testCheckRequestCompleteContentLengthIncomplete();
 	void testCheckRequestCompleteContentLengthWithStickyBody();
+	void testResponseOnPlainSocket();
 
 
 	void setUp() override;

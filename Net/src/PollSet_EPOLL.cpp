@@ -15,6 +15,7 @@
 #include "Poco/Net/PollSet.h"
 #include "Poco/Net/SocketImpl.h"
 #include "Poco/IOLock.h"
+#include "Poco/Mutex.h"
 #include <atomic>
 #ifdef POCO_OS_FAMILY_WINDOWS
 	#include "Poco/Net/DatagramSocket.h"
@@ -62,7 +63,7 @@ public:
 	{
 		int err = addFD(_eventfd, PollSet::POLL_READ, EPOLL_CTL_ADD);
 #ifdef WEPOLL_H_
-		if ((err) || !_epollfd)
+		if ((err) || _epollfd == nullptr)
 #else
 		if ((err) || (_epollfd < 0))
 #endif
@@ -78,7 +79,7 @@ public:
 		// writes to _events).
 		_pollLock.markClosed();
 #ifdef WEPOLL_H_
-		if (_epollfd) close(_epollfd);
+		if (_epollfd != nullptr) close(_epollfd);
 #else
 		if (_eventfd > 0) close(_eventfd.exchange(0));
 		if (_epollfd >= 0) close(_epollfd);
@@ -88,6 +89,7 @@ public:
 
 	void add(const Socket& socket, int mode)
 	{
+		Poco::FastMutex::ScopedLock lock(_changeMutex);
 		SocketImpl* sockImpl = socket.impl();
 		const std::optional<int> oldMode = _sockets.mode(sockImpl);
 		const int newMode = oldMode.value_or(0) | mode;
@@ -105,53 +107,47 @@ public:
 			else _sockets.erase(sockImpl);
 			SocketImpl::error(code);
 		}
+		_sockets.takeDescriptor(sockImpl);
 	}
 
 	void update(const Socket& socket, int mode)
 	{
+		Poco::FastMutex::ScopedLock lock(_changeMutex);
 		int err = updateImpl(socket, mode);
 		if (err) SocketImpl::error();
 	}
 
 	void remove(const Socket& socket)
 	{
-		poco_socket_t fd = socket.impl()->sockfd();
-		struct epoll_event ev;
-		ev.events = 0;
-		ev.data.ptr = nullptr;
-
-		// Closing a socket has removed its descriptor from the epoll set.
-		if (fd != POCO_INVALID_SOCKET && epoll_ctl(_epollfd, EPOLL_CTL_DEL, fd, &ev) != 0)
-			SocketImpl::error();
+		Poco::FastMutex::ScopedLock lock(_changeMutex);
+		const int err = _sockets.hasDescriptor(socket.impl()) ? deleteFD(socket) : 0;
+		if (err != 0) SocketImpl::error(err);
 		_sockets.erase(socket.impl());
 	}
 
-	bool has(const Socket& socket) const
+	[[nodiscard]] bool has(const Socket& socket) const
 	{
 		return !socket.isNull() && _sockets.mode(socket.impl()).has_value();
 	}
 
-	bool empty() const
+	[[nodiscard]] bool empty() const
 	{
 		return _sockets.empty();
 	}
 
 	void clear()
 	{
+		// Destroyed after the lock is released: the last reference closes a socket.
+		std::vector<Socket> removed;
+		Poco::FastMutex::ScopedLock lock(_changeMutex);
 		// The descriptors stay: a wait in another thread polls the sockets added after clear().
 		// The removed sockets keep their descriptors open until their registrations are deleted.
-		const std::vector<Socket> removed = _sockets.clear();
+		removed = _sockets.clear();
 		int err = 0;
 		for (const Socket& socket: removed)
 		{
-			const poco_socket_t fd = socket.impl()->sockfd();
-			struct epoll_event ev{};
-			// ENOENT, EBADF: closing a socket has removed its descriptor from the epoll set.
-			if (fd != POCO_INVALID_SOCKET && epoll_ctl(_epollfd, EPOLL_CTL_DEL, fd, &ev) != 0
-				&& errno != ENOENT && errno != EBADF && err == 0)
-			{
-				err = SocketImpl::lastError();
-			}
+			const int code = deleteFD(socket);
+			if (err == 0) err = code;
 		}
 		if (err != 0) SocketImpl::error(err);
 	}
@@ -186,14 +182,19 @@ public:
 					mode |= PollSet::POLL_READ;
 				if (_events[i].events & (EPOLLOUT | EPOLLWRNORM))
 					mode |= PollSet::POLL_WRITE;
+#ifdef WEPOLL_H_
+				// wepoll reports a connection reset by the peer as EPOLLHUP alone.
+				if (_events[i].events & (EPOLLERR | EPOLLHUP))
+#else
 				if (_events[i].events & EPOLLERR)
+#endif
 					mode |= PollSet::POLL_ERROR;
 				events.report(result, pSocketImpl, mode);
 			}
 			else if (_events[i].events & EPOLLIN) // eventfd signaled
 			{
 #ifdef WEPOLL_H_
-				if (_pEventSocket)
+				if (_pEventSocket != nullptr)
 				{
 					char val;
 					Poco::Net::SocketAddress sa;
@@ -225,7 +226,7 @@ public:
 #endif
 	}
 
-	std::size_t size() const
+	[[nodiscard]] std::size_t size() const
 	{
 		return _sockets.size();
 	}
@@ -234,9 +235,31 @@ private:
 	int updateImpl(const Socket& socket, int mode)
 	{
 		SocketImpl* sockImpl = socket.impl();
-		int ret = addFD(static_cast<int>(sockImpl->sockfd()), mode, EPOLL_CTL_MOD, sockImpl);
-		if (ret == 0) _sockets.set(socket, mode);
+		if (has(socket) && !_sockets.hasDescriptor(sockImpl))
+		{
+			_sockets.set(socket, mode);
+			return 0;
+		}
+		const int fd = static_cast<int>(sockImpl->sockfd());
+		int ret = addFD(fd, mode, EPOLL_CTL_MOD, sockImpl);
+		// A socket closed and opened again has a new descriptor.
+		if (ret != 0 && errno == ENOENT && has(socket)) ret = addFD(fd, mode, EPOLL_CTL_ADD, sockImpl);
+		if (ret == 0)
+		{
+			_sockets.set(socket, mode);
+			_sockets.takeDescriptor(sockImpl);
+		}
 		return ret;
+	}
+
+	[[nodiscard]] int deleteFD(const Socket& socket)
+		/// Returns the error code, or 0 also if closing the socket has removed
+		/// its descriptor from the epoll set.
+	{
+		const poco_socket_t fd = socket.impl()->sockfd();
+		struct epoll_event ev{};
+		if (fd == POCO_INVALID_SOCKET || epoll_ctl(_epollfd, EPOLL_CTL_DEL, fd, &ev) == 0) return 0;
+		return (errno == ENOENT || errno == EBADF) ? 0 : SocketImpl::lastError();
 	}
 
 	int addFD(int fd, int mode, int op, void* ptr = nullptr)
@@ -261,9 +284,9 @@ private:
 	int eventfd(int, int)
 	{
 		static const SocketAddress eventSA("127.0.0.238"s, 0);
-		if (!_pEventSocket)
+		if (_pEventSocket == nullptr)
 		{
-			_pEventSocket.reset(new DatagramSocket(eventSA, true));
+			_pEventSocket = std::make_unique<DatagramSocket>(eventSA, true);
 			_pEventSocket->setBlocking(false);
 		}
 		return static_cast<int>(_pEventSocket->impl()->sockfd());
@@ -272,6 +295,8 @@ private:
 	std::unique_ptr<DatagramSocket> _pEventSocket;
 #endif // WEPOLL_H_
 
+	// Held while the epoll set and _sockets are changed together.
+	Poco::FastMutex  _changeMutex;
 	PollSetSockets   _sockets;
 	std::vector<struct epoll_event> _events;
 	std::atomic<int> _eventfd;

@@ -20,8 +20,7 @@
 
 #include "Poco/Net/StreamSocketImpl.h"
 #include "Poco/Buffer.h"
-#include "Poco/Random.h"
-#include "Poco/Buffer.h"
+#include <limits>
 
 
 namespace Poco::Net {
@@ -62,6 +61,12 @@ public:
 		///
 		/// Throws a Poco::InvalidAccessException.
 
+	std::streamsize sendFile(Poco::FileInputStream& fileInputStream, std::streamoff offset = 0, std::streamsize count = 0) override;
+		/// Sends the contents of a file in blocks, each as a binary message.
+		///
+		/// See the WebSocket class for more information, including
+		/// behavior if set to non-blocking.
+
 	int receiveBytes(SocketBufVec& buffers, int flags = 0) override;
 		/// Not supported by a WebSocket.
 		///
@@ -72,7 +77,7 @@ public:
 		///
 		/// Throws a Poco::InvalidAccessException.
 
-	SocketImpl* acceptConnection(SocketAddress& clientAddr) override;
+	[[nodiscard]] SocketImpl* acceptConnection(SocketAddress& clientAddr) override;
 	void connect(const SocketAddress& address) override;
 	void connect(const SocketAddress& address, const Poco::Timespan& timeout) override;
 	void connectNB(const SocketAddress& address) override;
@@ -136,12 +141,9 @@ public:
 		/// The default is 0: all RSV bits are rejected.
 
 protected:
-	enum
-	{
-		FRAME_FLAG_MASK   = 0x80,
-		MAX_HEADER_LENGTH = 14,
-		MASK_LENGTH       = 4
-	};
+	static constexpr int FRAME_FLAG_MASK   = 0x80;
+	static constexpr int MAX_HEADER_LENGTH = 14;
+	static constexpr int MASK_LENGTH       = 4;
 
 	struct ReceiveState
 	{
@@ -180,20 +182,17 @@ protected:
 	~WebSocketImpl() override;
 
 private:
-	WebSocketImpl();
-
 	StreamSocketImpl* _pStreamSocketImpl;
-	int _maxPayloadSize;
+	int _maxPayloadSize = std::numeric_limits<int>::max();
 	Poco::Buffer<char> _buffer;
-	int _bufferOffset;
+	int _bufferOffset = 0;
 	bool _mustMaskPayload;
-	int _allowedRSV;
-	bool _peerClosed;
+	int _allowedRSV = 0;
+	bool _peerClosed = false;
 		/// Set once a receive on the underlying socket has reported the end
 		/// of the connection.
 	ReceiveState _receiveState;
 	SendState _sendState;
-	Poco::Random _rnd;
 };
 
 

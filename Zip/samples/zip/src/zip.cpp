@@ -41,9 +41,7 @@ class ZipApp: public Application
 	/// more information.
 {
 public:
-	ZipApp(): _helpRequested(false)
-	{
-	}
+	ZipApp() = default;
 
 protected:
 	void initialize(Application& self) override
@@ -122,17 +120,17 @@ protected:
 				std::ofstream out(_outFile.c_str(), std::ios::binary);
 				Poco::Zip::Compress c(out, true);
 				c.EDone += Poco::Delegate<ZipApp, const Poco::Zip::ZipLocalFileHeader>(this, &ZipApp::onDone);
-				for (std::vector<std::string>::const_iterator it = args.begin(); it != args.end(); ++it)
+				for (const auto& arg: args)
 				{
 					// no WILDCARD support!
-					Poco::File aFile(*it);
+					Poco::File aFile(arg);
 					if (!aFile.exists())
 					{
-						logger().error("File not found: " + *it);
+						logger().error("File not found: " + arg);
 					}
 					else
 					{
-						Poco::Path anEntry(*it);
+						Poco::Path anEntry(arg);
 						if (aFile.isDirectory())
 						{
 							anEntry.makeDirectory();
@@ -153,7 +151,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 	std::string _outFile;
 };
 

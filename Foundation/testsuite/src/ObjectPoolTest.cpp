@@ -24,9 +24,7 @@ ObjectPoolTest::ObjectPoolTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ObjectPoolTest::~ObjectPoolTest()
-{
-}
+ObjectPoolTest::~ObjectPoolTest() = default;
 
 
 void ObjectPoolTest::testObjectPool()

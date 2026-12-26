@@ -31,16 +31,14 @@ Task::Task(const std::string& name):
 }
 
 
-Task::~Task()
-{
-}
+Task::~Task() = default;
 
 
 void Task::cancel()
 {
 	_state = TASK_CANCELLING;
 	_cancelEvent.set();
-	if (_pOwner)
+	if (_pOwner != nullptr)
 		_pOwner.load()->taskCancelled(this);
 }
 
@@ -58,7 +56,7 @@ void Task::run()
 	TaskManager* pOwner = getOwner();
 	if (_state.exchange(TASK_RUNNING) < TASK_RUNNING)
 	{
-		if (pOwner)
+		if (pOwner != nullptr)
 			pOwner->taskStarted(this);
 		try
 		{
@@ -66,22 +64,22 @@ void Task::run()
 		}
 		catch (Exception& exc)
 		{
-			if (pOwner)
+			if (pOwner != nullptr)
 				pOwner->taskFailed(this, exc);
 		}
 		catch (std::exception& exc)
 		{
-			if (pOwner)
+			if (pOwner != nullptr)
 				pOwner->taskFailed(this, SystemException("Task::run()", exc.what()));
 		}
 		catch (...)
 		{
-			if (pOwner)
+			if (pOwner != nullptr)
 				pOwner->taskFailed(this, SystemException("Task::run(): unknown exception"));
 		}
 	}
 	_state = TASK_FINISHED;
-	if (pOwner) pOwner->taskFinished(this);
+	if (pOwner != nullptr) pOwner->taskFinished(this);
 }
 
 
@@ -103,7 +101,7 @@ void Task::setProgress(float progress)
 	if (_progress.exchange(progress) != progress)
 	{
 		FastMutex::ScopedLock lock(_mutex);
-		if (_pOwner)
+		if (_pOwner != nullptr)
 			_pOwner.load()->taskProgress(this, _progress);
 	}
 }
@@ -127,9 +125,9 @@ void Task::postNotification(Notification* pNf)
 
 	FastMutex::ScopedLock lock(_mutex);
 
-	if (_pOwner)
+	if (_pOwner != nullptr)
 		_pOwner.load()->postNotification(pNf);
-	else if (pNf)
+	else if (pNf != nullptr)
 		pNf->release();
 }
 

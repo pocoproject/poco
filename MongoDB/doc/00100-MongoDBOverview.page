@@ -1,0 +1,574 @@
+MongoDB Overview
+MongoDB
+
+!!!Introduction
+
+The <*MongoDB*> library (<*PocoMongoDB*>, namespace <[Poco::MongoDB]>) is a client for
+[[https://www.mongodb.com/docs/manual/ MongoDB]] servers. A program builds a
+[[https://www.mongodb.com/docs/manual/reference/command/ database command]] as a document,
+sends it over a connection and reads the reply as a document. The library is close to the
+protocol: it has helpers for authentication, cursors, indexes and replica sets, and every other
+command is sent by its name and its members. These pages describe the library; the commands, their
+members and the behaviour of the server are described in the MongoDB manual.
+
+  - <[Poco::MongoDB::Connection]>: a connection to one server,
+  - <[Poco::MongoDB::Document]> and <[Poco::MongoDB::Array]>: the documents that are sent and
+    received,
+  - <[Poco::MongoDB::OpMsgMessage]>: a request or a reply,
+  - <[Poco::MongoDB::OpMsgCursor]>: reads the result of a query in batches,
+  - <[Poco::MongoDB::Database]>: creates requests for a database, authenticates and manages
+    indexes,
+  - <[Poco::MongoDB::ReplicaSet]> and <[Poco::MongoDB::ReplicaSetConnection]>: find the members
+    of a replica set and select one of them; see the
+    [[00200-MongoDBReplicaSet.html MongoDB Replica Sets]] page.
+
+The [[00150-MongoDBLiterals.html MongoDB with BSON Literals]] page shows how commands are written as
+JSON text and how results are read into variables, without <[Document]> objects. The
+[[00300-MongoDBServerFeatures.html MongoDB Server Features]] page lists which features of the server
+the library supports.
+
+The library supports MongoDB 5.1 or later, the first version without the legacy messages of the wire
+protocol. It sends and accepts only the
+[[https://www.mongodb.com/docs/manual/reference/mongodb-wire-protocol/ OP_MSG]] message format.
+
+Dependencies: Foundation, Net, [[00100-BSONOverview.html BSON]]. TLS connections also need
+NetSSL.
+
+Each class has a header with its name, such as <*Poco/MongoDB/Connection.h*>. A program that uses
+<[Array]>, <[ObjectId]>, <[Binary]> or another value type includes its header as well. The examples
+on this page assume <*using namespace Poco::MongoDB;*> and an open <[Connection]> named
+<[connection]>.
+
+
+!!!First Steps
+
+The program connects to a server, inserts a document and checks the reply:
+
+    #include "Poco/MongoDB/Connection.h"
+    #include "Poco/MongoDB/Database.h"
+    #include "Poco/MongoDB/OpMsgMessage.h"
+    #include <iostream>
+
+    using namespace Poco::MongoDB;
+
+    int main()
+    {
+        Connection connection("localhost", 27017);
+        Database database("shop");
+
+        Document::Ptr order = new Document;
+        order->add("customer", "Anna").add("quantity", 3);
+
+        auto request = database.createOpMsgMessage("orders");
+        request->setCommandName(OpMsgMessage::CMD_INSERT);
+        request->documents().push_back(order);
+
+        OpMsgMessage response;
+        connection.sendRequest(*request, response);
+        std::cout << response.body().toString(2) << '\n';
+
+        return response.responseOk() && !response.body().exists("writeErrors") ? 0 : 1;
+    }
+
+
+!!!Connecting
+
+A <[Connection]> is made from a host and a port, a string <*"host:port"*>, a
+<[Poco::Net::SocketAddress]>, a connected <[Poco::Net::StreamSocket]> or a URI. The constructors
+connect; a default constructed connection is opened with <[connect()]>.
+
+    Connection first("localhost", 27017);
+
+    Connection second;
+    second.connect(Poco::Net::SocketAddress("localhost:27017"),
+        Poco::Timespan(5, 0),       // connect timeout: 5 seconds
+        Poco::Timespan(30, 0));     // send and receive timeout: 30 seconds
+
+Note: Without timeouts, <[sendRequest()]> and a TLS handshake wait without a limit for a server
+that does not answer, and a connection attempt ends only at the limit of the operating system.
+
+
+!!Connection URI
+
+The URI has the form <*mongodb://user:password@host:port/database?options*>. It is passed
+together with a <[Connection::SocketFactory]>, which creates the socket:
+
+    Connection::SocketFactory factory;
+    Connection connection(
+        "mongodb://app:secret@localhost:27017/admin?connectTimeoutMS=5000&socketTimeoutMS=30000",
+        factory);
+
+The default port is 27017. With a user name, the connection is authenticated against the
+database that <*authSource*> names, otherwise against the one in the path, <*admin*> without one.
+Rejected credentials throw <[Poco::NoPermissionException]>; the connection is closed whenever the
+authentication does not succeed. The options are:
+
+<%
+<table>
+<tr><th>Option</th><th>Meaning</th></tr>
+<tr><td><tt>tls</tt>, <tt>ssl</tt></td><td><tt>true</tt> or <tt>false</tt> (default); <tt>true</tt>: the factory is asked for a secure socket</td></tr>
+<tr><td><tt>connectTimeoutMS</tt></td><td>connect timeout in milliseconds; none by default</td></tr>
+<tr><td><tt>socketTimeoutMS</tt></td><td>send and receive timeout in milliseconds; none by default</td></tr>
+<tr><td><tt>authSource</tt></td><td>database for the authentication; the one in the path by default</td></tr>
+<tr><td><tt>authMechanism</tt></td><td><tt>SCRAM-SHA-256</tt> or <tt>SCRAM-SHA-1</tt>; the mechanism that the server reports for the user by default</td></tr>
+</table>
+%>
+
+The library reads a part of the
+[[https://www.mongodb.com/docs/manual/reference/connection-string/ connection string format]]
+of MongoDB:
+
+  - Options are separated by <*&*> or <*;*>; their names are not case-sensitive, and a <*;*> of a
+    value is percent-encoded. If an option is given more than once, its last value applies; all
+    values of <*tls*> and <*ssl*> must be equal. The values of the options that only
+    <[ReplicaSetURI]> uses, such as <*readPreference*>, are checked and have no effect. Every other
+    option is ignored without an error, and so are an integer or boolean option with an empty value
+    (<*tls=*>) and an <*authMechanism*> other than <*SCRAM-SHA-256*> and <*SCRAM-SHA-1*> in a URI
+    without a user name.
+  - The URI names one host. [[00200-MongoDBReplicaSet.html ReplicaSet]] reads a list of hosts.
+    An empty item of a list, as in <*localhost,*>, is ignored.
+  - The URI starts with <*mongodb://*>, in lower case. Any other text, such as <*mongodb+srv://*>,
+    throws <[Poco::UnknownURISchemeException]>.
+
+The user name, the password and the names of the databases are percent-decoded:
+<*app%40example:p%25ss@localhost*> has the user name <*app@example*> and the password <*p%ss*>.
+The characters <*@*>, <*:*>, <*/*>, <*?*> and <*%*> of a user name or a password must be
+percent-encoded, and so must an <*@*> in the database name. A <*#*> does not start a fragment:
+it is a character of the user name, the password, the database name or an option, and it is not
+valid in the host.
+
+The URI is checked before the socket is created. <[connect()]> throws, with a text that
+contains no part of the URI:
+
+  - <[Poco::SyntaxException]>: a URI that is not valid, an option without <*=*>, an invalid
+    value of an option, <*tls*> and <*ssl*> with different values, or a SCRAM
+    <*authMechanism*> without a user name,
+  - <[Poco::InvalidArgumentException]>: several hosts, or a user name without a password,
+  - <[Poco::NotImplementedException]>: a password with characters other than ASCII, unless
+    <*authMechanism*> is <*SCRAM-SHA-1*>.
+
+
+!!TLS
+
+The default <[SocketFactory]> creates plain sockets and throws
+<[Poco::NotImplementedException]> for a secure one. A TLS connection needs a factory that creates
+a <[Poco::Net::SecureStreamSocket]> of the NetSSL library:
+
+    class SecureSocketFactory: public Connection::SocketFactory
+    {
+    public:
+        explicit SecureSocketFactory(Poco::Net::Context::Ptr context):
+            _context(context)
+        {
+        }
+
+        Poco::Net::StreamSocket createSocket(const std::string& host, int port,
+            Poco::Timespan connectTimeout, bool secure) override
+        {
+            if (!secure)
+                return Connection::SocketFactory::createSocket(host, port, connectTimeout, secure);
+
+            // The host name is compared with the certificate of the server.
+            Poco::Net::SecureStreamSocket socket(host, _context);
+            const Poco::Net::SocketAddress address(host, port);
+            if (connectTimeout > 0)
+                socket.connect(address, connectTimeout);
+            else
+                socket.connect(address);
+            socket.setNoDelay(true);
+            return socket;
+        }
+
+    private:
+        Poco::Net::Context::Ptr _context;
+    };
+
+    Poco::Net::Context::Ptr context = new Poco::Net::Context(
+        Poco::Net::Context::TLS_CLIENT_USE, "ca.pem", Poco::Net::Context::VERIFY_STRICT);
+    SecureSocketFactory factory(context);
+    Connection connection("mongodb://localhost:27017/?tls=true", factory);
+
+The example uses NetSSL_OpenSSL and its headers <*Poco/Net/Context.h*> and
+<*Poco/Net/SecureStreamSocket.h*>; in NetSSL_Win, the constructors of <[SecureStreamSocket]> and
+<[Context]> take other arguments.
+
+The library sets <*TCP_NODELAY*> on the sockets of the connections that it creates itself; a
+factory sets it on its own sockets, as above.
+
+See the MongoDB manual for the
+[[https://www.mongodb.com/docs/manual/tutorial/configure-ssl/ TLS settings of the server]].
+
+
+!!Authentication
+
+<[Database::authenticate()]> authenticates an open connection. The name of the <[Database]> is
+the
+[[https://www.mongodb.com/docs/manual/core/security-users/ authentication database]] of the user.
+
+    Database admin("admin");
+    if (!admin.authenticate(connection, "app", "secret"))
+        throw Poco::NoPermissionException("MongoDB access denied");
+
+The mechanism is the one that the server reports for the user:
+[[https://www.mongodb.com/docs/manual/core/security-scram/ SCRAM-SHA-256]] if it is listed,
+otherwise SCRAM-SHA-1. <[Database::AUTH_SCRAM_SHA256]> or <[Database::AUTH_SCRAM_SHA1]> as the last
+argument selects one of them, which saves a round trip. The function returns false only if the
+server rejects the credentials. It throws:
+
+  - <[Poco::InvalidArgumentException]>: an empty user name or password, or an unknown mechanism,
+  - <[Poco::NotImplementedException]>: a password with characters other than ASCII and
+    SCRAM-SHA-256, because the library does not normalize passwords (SASLprep),
+  - <[Poco::ProtocolException]>: any other error reply of the server, with its message and
+    its code, for example when the user has no credentials for the mechanism; or a reply
+    that fails the checks of the mechanism, among them an iteration count below 4096.
+
+A reply that lacks a member of the mechanism, or has a malformed one, throws another exception
+derived from <[Poco::Exception]>.
+
+The authentication belongs to the connection: a new connection is authenticated again.
+
+
+!!Closed Connections
+
+<[Connection]> closes its socket if sending a request fails, or if a reply is incomplete, malformed
+or does not arrive in time. Otherwise the remaining bytes would be read as the next reply. The call
+throws, and <[isConnected()]> returns false until <[connect()]> is called again. A connection
+does not reconnect by itself and does not send a request again. <[isConnected()]> does not detect
+that the server closed the connection: the next request throws <[Poco::IOException]>.
+
+
+!!Connection Pools
+
+A connection is used by one thread at a time. Threads share connections through a
+<[Poco::ObjectPool]> with the factory of <*Poco/MongoDB/PoolableConnectionFactory.h*>.
+<[PooledConnection]> takes a connection from the pool and returns it at the end of its scope:
+
+    Poco::PoolableObjectFactory<Connection, Connection::Ptr> factory(
+        std::string("localhost:27017"), Poco::Timespan(5, 0), Poco::Timespan(30, 0));
+    Poco::ObjectPool<Connection, Connection::Ptr> pool(factory, 10, 20);
+
+    {
+        PooledConnection pooled(pool);
+        Connection::Ptr connection = pooled;
+        if (connection.isNull())
+            throw Poco::IOException("All MongoDB connections are in use");
+        connection->sendRequest(request, response);
+    }
+
+The pool keeps up to 10 idle connections and lends up to 20 at the same time; the pointer is
+null when all of them are lent. A connection that is closed when it is returned is discarded; idle
+connections are not checked before they are lent. The factory also takes a URI with a
+<[SocketFactory]>, so that the connections of the pool are authenticated and use TLS; the socket
+factory must exist as long as the pool.
+
+
+!!!Documents
+
+A <[Document]> is an ordered list of named elements. <[add()]> appends an element and replaces
+the one with the same name; <[addNewDocument()]> and <[addNewArray()]> append a nested document
+or array and return a reference to it.
+
+    Document order;
+    order.add("customer", "Anna").add("quantity", 3).add("price", 19.9);
+    order.add("created", Poco::Timestamp());
+    order.addNewDocument("address").add("city", "Graz");
+    Array& tags = order.addNewArray("tags");
+    tags.add("new");
+    tags.add("sale");
+
+    std::string customer = order.get<std::string>("customer");
+    Poco::Int32 quantity = order.get<Poco::Int32>("quantity");
+    Poco::Int64 number = order.getInteger("quantity");
+    Document::Ptr address = order.get<Document::Ptr>("address");
+    std::string comment = order.get<std::string>("comment", "none");
+    Array::Ptr tagList = order.get<Array::Ptr>("tags");
+    std::string firstTag = tagList->get<std::string>(0);
+
+<[get<T>()]> returns a copy of the value of an element whose type is exactly <[T]>; a <[Ptr]> type
+refers to the object in the document. Another type throws
+<[Poco::BadCastException]> and a missing element <[Poco::NotFoundException]>; with a default
+value as the second argument, both return the default. <[getInteger()]> returns an INT32, INT64 or
+DOUBLE value as <[Poco::Int64]>, which suits replies, where the server chooses the type.
+
+<[get<std::string_view>()]> reads a string without a copy. The view is valid until the document is
+changed, assigned or destroyed, or until <[ownBytes()]> is called for it, for a document that
+contains it or for a copy of such a document.
+
+<[exists()]> tests for an element and <[isType<T>()]> for its type. <[elementNames()]> appends the
+names, in their order, to a vector of strings, and <[size()]> returns the number of elements.
+<[remove()]> deletes one element and <[clear()]> all of them. In an <[Array]>, <[get<T>()]>,
+<[getInteger()]> and <[isType<T>()]> take the position in place of the name, and <[add()]> takes
+the value only.
+
+Note: A copy of a <[Document]> is not independent of the original: the two can share nested
+documents and arrays, and a change of one of these through the copy is then visible in the
+original.
+
+The types are those of the [[00100-BSONOverview.html BSON element types]], with these
+differences:
+
+  - <[ObjectId]>, <[Binary]>, <[Decimal128]>, <[RegularExpression]>, <[JavaScriptCode]>,
+    <[Document]> and <[Array]> are held by their <[Ptr]> types, as in
+    <[get<ObjectId::Ptr>()]>.
+  - A string is added as a <[std::string]>.
+  - Null is a <[NullValue]>.
+  - A UUID is a <[Binary]> made from a <[Poco::UUID]>.
+
+    Document order;
+    order.add("_id", ObjectId::Ptr(new ObjectId("507f1f77bcf86cd799439011")));
+    order.add("total", Decimal128::Ptr(new Decimal128(Decimal128::fromString("59.70"))));
+    order.add("uuid", Binary::Ptr(new Binary(Poco::UUID("550e8400-e29b-41d4-a716-446655440000"))));
+    order.add("comment", NullValue());
+
+The server adds an <*_id*> to an inserted document that has none; the library does not generate
+ObjectIds. <[toString()]> returns JSON text for logs, which is valid if the names and strings of the
+document are valid UTF-8. NaN and infinity are written as <[{"$numberDouble": "NaN"}]>,
+<[{"$numberDouble": "Infinity"}]> and <[{"$numberDouble": "-Infinity"}]>. The text is not
+[[https://www.mongodb.com/docs/manual/reference/mongodb-extended-json/ Extended JSON]]: the types of
+the elements cannot be restored from it.
+
+
+!!!Commands
+
+An <[OpMsgMessage]> for a request is made with the names of the database and the collection, or
+by <[Database::createOpMsgMessage()]>. <[setCommandName()]> starts the command and is called
+first, because it clears the body; the members of the command are added to <[body()]> after it.
+The constants <[OpMsgMessage::CMD_*]> name the common commands; any other
+[[https://www.mongodb.com/docs/manual/reference/command/ command]] is named by a string.
+
+The documents of <*insert*>, <*update*> and <*delete*> go into <[documents()]>. They are sent as
+the member <*documents*>, <*updates*> or <*deletes*> of the command, in a section of their own. The
+arrays of every other command, such as <*indexes*> of <*createIndexes*>, are members of the body. If
+<[documents()]> is not empty for such a command, sending it throws
+<[Poco::InvalidArgumentException]>.
+
+For example, an [[https://www.mongodb.com/docs/manual/reference/command/update/ update]]:
+
+    Document::Ptr update = new Document;
+    update->addNewDocument("q").add("customer", "Anna");
+    update->addNewDocument("u").addNewDocument("$set").add("quantity", 5);
+
+    OpMsgMessage request("shop", "orders");
+    request.setCommandName(OpMsgMessage::CMD_UPDATE);
+    request.documents().push_back(update);
+    request.body().addNewDocument("writeConcern").add("w", "majority");
+
+    OpMsgMessage response;
+    connection.sendRequest(request, response);
+
+A command that does not name a collection is made without one:
+
+    OpMsgMessage request("admin", "");
+    request.setCommandName(OpMsgMessage::CMD_PING);
+
+    OpMsgMessage response;
+    connection.sendRequest(request, response);
+
+<[Database]> has functions for three of the read commands: <[queryBuildInfo()]> and
+<[queryServerHello()]> return the reply and throw <[Poco::ProtocolException]> for an error reply;
+<[count()]> returns the number of documents in a collection, or -1 for an error reply.
+
+Note: <[setCommandName()]> keeps the documents for <*insert*>, <*update*> and <*delete*>. A message
+object that is used for several requests is cleared with <[clear()]> before each of them; the names of
+the database and the collection are kept. The object also keeps the memory of its largest message,
+until it is assigned or destroyed.
+
+
+!!!Replies and Errors
+
+An exception of <[sendRequest()]> means that there is no usable reply:
+
+  - <[Poco::IOException]>: a network error, or a timeout while sending or receiving,
+  - <[Poco::DataFormatException]>: a malformed reply,
+  - <[Poco::NotImplementedException]>: a reply with an element of a deprecated type.
+
+After one of these exceptions, the server may have executed the command. A timeout while
+connecting throws <[Poco::TimeoutException]>, and a request that is rejected before it is sent,
+such as one that is too large, <[Poco::InvalidArgumentException]>.
+
+The elements of nested documents are checked when they are read, so <[body()]> and <[documents()]>
+of the reply, and the functions of the documents that they return, can throw
+<[Poco::DataFormatException]> and <[Poco::NotImplementedException]> as well.
+
+<[sendRequest()]> does not throw for an error that the server reports. <[responseOk()]> returns
+the member <*ok*> of the reply. It is also true for a write command that did not write every
+document, for example because of a duplicate key, or whose write concern was not satisfied: the
+server reports these in the members <*writeErrors*> and <*writeConcernError*>. A program that
+writes checks all three:
+
+    void checkReply(const OpMsgMessage& response)
+    {
+        const Document& body = response.body();
+        if (!response.responseOk() || body.exists("writeErrors") || body.exists("writeConcernError"))
+            throw Poco::RuntimeException("MongoDB command failed", body.toString());
+    }
+
+See [[https://www.mongodb.com/docs/manual/reference/command/insert/ insert]] for these members and
+[[https://www.mongodb.com/docs/manual/reference/error-codes/ Error Codes]] for the codes.
+
+
+!!One-Way Requests
+
+<[sendRequest()]> with the request as the only argument sends a write command for which the
+server sends no reply. Errors of the command are not reported.
+
+    OpMsgMessage request("shop", "log");
+    request.setCommandName(OpMsgMessage::CMD_INSERT);
+    request.documents().push_back(entry);
+    connection.sendRequest(request);
+
+Note: Only <*insert*>, <*update*>, <*delete*> and <*createIndexes*> are sent in this way. Another
+command throws <[Poco::InvalidArgumentException]>, unless the message was made with the flag
+<[MSG_MORE_TO_COME]>. For the four commands, the function sets <*w*> of the member
+<*writeConcern*> in <[body()]> to 0. A <*writeConcern*> that is added with <[appendBody()]> or
+<[bodyWriter()]> throws <[Poco::InvalidArgumentException]>. With a response argument,
+<[sendRequest()]> throws <[Poco::InvalidArgumentException]> for a one-way request, before anything
+is sent. To send the message again with a reply, call <[setAcknowledgedRequest(true)]>,
+<[setCommandName()]> or <[clear()]>; for a message that was made with the flag
+<[MSG_MORE_TO_COME]>, call <[clear()]>.
+
+
+!!!Cursors
+
+<[OpMsgCursor]> reads the result of a <*find*> or <*aggregate*> command in
+[[https://www.mongodb.com/docs/manual/core/cursors/ batches]]:
+
+    OpMsgCursor cursor("shop", "orders");
+    cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+    Document& query = cursor.query().body();
+    query.addNewDocument("filter").addNewDocument("quantity").add("$gte", 2);
+    cursor.setBatchSize(100);
+
+    do
+    {
+        const OpMsgMessage& response = cursor.next(connection);
+        if (!response.responseOk())
+            throw Poco::RuntimeException("MongoDB query failed", response.body().toString());
+
+        for (const Document::Ptr& order: response.documents())
+            std::cout << order->toString() << '\n';
+    }
+    while (cursor.cursorID() != 0);
+
+<[next()]> returns the reply, which is valid until the next call of <[next()]> or <[kill()]>. The
+last batch has the cursor id 0 and can contain documents, so the id is tested after the batch is
+processed.
+
+<[isActive()]> is true from the time a command is set until <[kill()]>, or until <[next()]> is
+called after the batch with the cursor id 0. Unless a new command is set, that call sends nothing
+and returns an empty reply, so a loop on <[isActive()]> processes every batch once. The loop reads
+the reply that the cursor holds after each call of <[next()]>:
+
+    OpMsgMessage& response = cursor.next(connection);
+    while (cursor.isActive())
+    {
+        if (!response.responseOk())
+            throw Poco::RuntimeException("MongoDB query failed", response.body().toString());
+
+        for (const Document::Ptr& order: response.documents())
+            std::cout << order->toString() << '\n';
+
+        cursor.next(connection);
+    }
+
+Note: The <[Document]> objects of a reply share its received bytes, which stay in memory while one
+of them is kept. <[Document::ownBytes()]> gives a document that is kept its own copy.
+
+An [[https://www.mongodb.com/docs/manual/reference/command/aggregate/ aggregate]] command needs
+the member <*cursor*>. <[next()]> writes it if a batch size is set; otherwise the program adds it:
+
+    OpMsgCursor cursor("shop", "orders");
+    cursor.query().setCommandName(OpMsgMessage::CMD_AGGREGATE);
+    Document::Ptr stage = new Document;
+    stage->addNewDocument("$sample").add("size", 10);
+    cursor.query().body().addNewArray("pipeline").add(stage);
+    cursor.query().body().addNewDocument("cursor");
+
+A cursor that is not read to its end is closed with <[kill()]>, which releases it on the server;
+the destructor does not.
+After an exception from <[next()]>, <[kill()]> is called as well. It throws if the connection is
+closed or the server does not confirm the request, but it releases the cursor object in every case.
+
+Note: To run another query with the same cursor object, call <[query().setCommandName()]> after
+the last batch or after <[kill()]>. A command that is set earlier is not sent: <[next()]> continues
+the open cursor.
+
+Note: The <*getMore*> commands of <[next()]> repeat the members <*lsid*>, <*txnNumber*>,
+<*autocommit*>, <*apiVersion*>, <*apiStrict*> and <*apiDeprecationErrors*> of the first command, and
+the <*killCursors*> command of <[kill()]> repeats the last three. Other members are not repeated.
+Both commands use the collection of the namespace that the server reports for the cursor.
+
+Note: A command that returns a cursor, such as <*find*> or <*listIndexes*>, and that is sent
+without a cursor object returns the first batch only, in <[documents()]>, and leaves the cursor open
+on the server if there are more documents.
+
+
+!!!Indexes
+
+<[Database::createIndex()]> creates an [[https://www.mongodb.com/docs/manual/indexes/ index]] from
+the names of the fields and their order, true for ascending:
+
+    Database database("shop");
+    Document::Ptr reply = database.createIndex(connection, "orders",
+        {{"customer", true}, {"created", false}}, "customer_created", Database::INDEX_UNIQUE);
+    if (reply->getInteger("ok") == 0)
+        throw Poco::RuntimeException("Cannot create the index", reply->toString());
+
+The options are <[INDEX_UNIQUE]>, <[INDEX_SPARSE]> and <[INDEX_HIDDEN]>, combined with <*|*>. The
+argument after them is the value of <*expireAfterSeconds*>; 0 stands for none. The last argument is the
+version of the index, <*v*>; with 0 the server chooses it. Every other member of an index in
+[[https://www.mongodb.com/docs/manual/reference/command/createindexes/ createIndexes]], such as
+<*partialFilterExpression*> or <*collation*>, is passed in a document before the options:
+
+    Document::Ptr extra = new Document;
+    extra->addNewDocument("partialFilterExpression").addNewDocument("quantity").add("$gt", 10);
+    Document::Ptr reply = database.createIndex(connection, "orders",
+        {{"quantity", true}}, "large_orders", extra);
+
+A member of this document replaces the one that the function writes. An index type that is named by a
+string, such as <*text*> or <*2dsphere*>, is therefore given as the member <*key*>:
+
+    Document::Ptr extra = new Document;
+    extra->addNewDocument("key").add("comment", "text");
+    Document::Ptr reply = database.createIndex(connection, "orders", {}, "comment_text", extra);
+
+<[dropIndex()]> removes an index by its name or its fields, and <[dropAllIndexes()]> all but the
+index on <*_id*>. Like <[createIndex()]>, they return the body of the reply and do not throw for an
+error reply.
+
+
+!!!Limits
+
+  - A document that is sent with <[documents()]> or <[addDocument()]> has at most 16 MiB + 16 KiB.
+  - A message has at most 48,000,000 bytes (<[MAX_MESSAGE_SIZE_BYTES]>) in either direction.
+  - Documents and arrays are nested at most 512 levels deep.
+
+A request above a limit throws <[Poco::InvalidArgumentException]> before anything is sent, and a
+reply above it <[Poco::DataFormatException]>. The nesting of BSON that is added with
+<[addDocument()]>, <[appendBody()]> or <[bodyWriter()]> is not checked. A program that inserts many
+documents divides them into several requests. The server has
+[[https://www.mongodb.com/docs/manual/reference/limits/ limits]] of its own.
+
+
+!!!Thread Safety
+
+<[Connection]>, <[OpMsgMessage]>, <[OpMsgCursor]>, <[Document]> and <[ReplicaSetConnection]> are
+used by one thread at a time. Several threads can use a <[ReplicaSet]> or a pool at the same time.
+
+Note: This applies to reading as well: a const function of <[Document]> or <[OpMsgMessage]> can change
+the internal state of the object. The documents that <[documents()]> of a reply returns can be used by
+different threads, each document by one of them.
+
+
+!!!Building MongoDB
+
+The CMake option <*ENABLE_MONGODB*> is on by default and off with <*POCO_MINIMAL_BUILD*>. It turns
+on the BSON library.
+
+    cmake -B build -DENABLE_MONGODB=ON
+    cmake --build build
+
+Note: With Visual C++, the library needs the compiler version that the
+[[00100-BSONOverview.html BSON]] page states.
+
+The sample programs are in <*MongoDB/samples*>; the README file there describes them.

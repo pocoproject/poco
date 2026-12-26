@@ -22,7 +22,14 @@
 #include "Poco/Net/HTTPServerResponse.h"
 #include "Poco/Net/SecureServerSocket.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Buffer.h"
+#include "Poco/FileStream.h"
+#include "Poco/TemporaryFile.h"
 #include "Poco/Thread.h"
+#include "Poco/Timespan.h"
+#include "Poco/Timestamp.h"
+#include <memory>
+#include <string>
 
 
 using Poco::Net::HTTPSClientSession;
@@ -40,7 +47,7 @@ namespace
 	class WebSocketRequestHandler: public Poco::Net::HTTPRequestHandler
 	{
 	public:
-		WebSocketRequestHandler(std::size_t bufSize = 1024): _bufSize(bufSize)
+		explicit WebSocketRequestHandler(std::size_t bufSize = 1024): _bufSize(bufSize)
 		{
 		}
 
@@ -49,7 +56,7 @@ namespace
 			try
 			{
 				WebSocket ws(request, response);
-				std::unique_ptr<char[]> pBuffer(new char[_bufSize]);
+				auto pBuffer = std::make_unique_for_overwrite<char[]>(_bufSize);
 				int flags;
 				int n;
 				do
@@ -67,7 +74,7 @@ namespace
 				{
 				case WebSocket::WS_ERR_HANDSHAKE_UNSUPPORTED_VERSION:
 					response.set("Sec-WebSocket-Version", WebSocket::WEBSOCKET_VERSION);
-					// fallthrough
+					[[fallthrough]];
 				case WebSocket::WS_ERR_NO_HANDSHAKE:
 				case WebSocket::WS_ERR_HANDSHAKE_NO_VERSION:
 				case WebSocket::WS_ERR_HANDSHAKE_NO_KEY:
@@ -86,7 +93,7 @@ namespace
 	class WebSocketRequestHandlerFactory: public Poco::Net::HTTPRequestHandlerFactory
 	{
 	public:
-		WebSocketRequestHandlerFactory(std::size_t bufSize = 1024): _bufSize(bufSize)
+		explicit WebSocketRequestHandlerFactory(std::size_t bufSize = 1024): _bufSize(bufSize)
 		{
 		}
 
@@ -106,9 +113,7 @@ WebSocketTest::WebSocketTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-WebSocketTest::~WebSocketTest()
-{
-}
+WebSocketTest::~WebSocketTest() = default;
 
 
 void WebSocketTest::testWebSocket()
@@ -125,7 +130,7 @@ void WebSocketTest::testWebSocket()
 	WebSocket ws(cs, request, response);
 
 	std::string payload("x");
-	ws.sendFrame(payload.data(), (int) payload.size());
+	ws.sendFrame(payload.data(), static_cast<int>(payload.size()));
 	char buffer[1024] = {};
 	int flags;
 	int n = ws.receiveFrame(buffer, sizeof(buffer), flags);
@@ -136,7 +141,7 @@ void WebSocketTest::testWebSocket()
 	for (int i = 2; i < 20; i++)
 	{
 		payload.assign(i, 'x');
-		ws.sendFrame(payload.data(), (int) payload.size());
+		ws.sendFrame(payload.data(), static_cast<int>(payload.size()));
 		n = ws.receiveFrame(buffer, sizeof(buffer), flags);
 		assertTrue (n == payload.size());
 		assertTrue (payload.compare(0, payload.size(), buffer, 0, n) == 0);
@@ -146,7 +151,7 @@ void WebSocketTest::testWebSocket()
 	for (int i = 125; i < 129; i++)
 	{
 		payload.assign(i, 'x');
-		ws.sendFrame(payload.data(), (int) payload.size());
+		ws.sendFrame(payload.data(), static_cast<int>(payload.size()));
 		n = ws.receiveFrame(buffer, sizeof(buffer), flags);
 		assertTrue (n == payload.size());
 		assertTrue (payload.compare(0, payload.size(), buffer, 0, n) == 0);
@@ -154,14 +159,14 @@ void WebSocketTest::testWebSocket()
 	}
 
 	payload = "Hello, world!";
-	ws.sendFrame(payload.data(), (int) payload.size());
+	ws.sendFrame(payload.data(), static_cast<int>(payload.size()));
 	n = ws.receiveFrame(buffer, sizeof(buffer), flags);
 	assertTrue (n == payload.size());
 	assertTrue (payload.compare(0, payload.size(), buffer, 0, n) == 0);
 	assertTrue (flags == WebSocket::FRAME_TEXT);
 
 	payload = "Hello, universe!";
-	ws.sendFrame(payload.data(), (int) payload.size(), WebSocket::FRAME_BINARY);
+	ws.sendFrame(payload.data(), static_cast<int>(payload.size()), WebSocket::FRAME_BINARY);
 	n = ws.receiveFrame(buffer, sizeof(buffer), flags);
 	assertTrue (n == payload.size());
 	assertTrue (payload.compare(0, payload.size(), buffer, 0, n) == 0);
@@ -214,6 +219,55 @@ void WebSocketTest::testWebSocketLarge()
 }
 
 
+void WebSocketTest::testSendFileNB()
+{
+	constexpr int BUFFER_SIZE = 64*1024;
+	Poco::Net::SecureServerSocket ss(0);
+	ss.setSendBufferSize(BUFFER_SIZE);
+	ss.setReceiveBufferSize(BUFFER_SIZE);
+	Poco::Net::HTTPServer server(new WebSocketRequestHandlerFactory(BUFFER_SIZE), ss, new Poco::Net::HTTPServerParams);
+	server.start();
+
+	HTTPSClientSession cs("127.0.0.1", ss.address().port());
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/ws", HTTPRequest::HTTP_1_1);
+	HTTPResponse response;
+	WebSocket ws(cs, request, response);
+	ws.setSendBufferSize(BUFFER_SIZE);
+	ws.setReceiveBufferSize(BUFFER_SIZE);
+	ws.setBlocking(false);
+
+	std::string content;
+	for (int i = 0; i < 500000; ++i) content += std::to_string(i) + '\n';
+	Poco::TemporaryFile file;
+	Poco::FileOutputStream ostr(file.path());
+	ostr << content;
+	ostr.close();
+	Poco::FileInputStream istr(file.path());
+
+	// The server returns every message. The client does not read them, so the connection is full in the middle of a frame.
+	std::streamoff offset = 0;
+	std::streamsize n = 0;
+	while ((n = ws.sendFile(istr, offset)) > 0) offset += n;
+	assertTrue (n == -1);
+
+	Poco::Buffer<char> echo(0);
+	const Poco::Timestamp start;
+	while (echo.size() < content.size() && !start.isElapsed(20*Poco::Timespan::SECONDS))
+	{
+		n = ws.sendFile(istr, offset);
+		if (n > 0) offset += n;
+		int flags = 0;
+		if (ws.receiveFrame(echo, flags) < 0) ws.poll(Poco::Timespan(0, 1000), Poco::Net::Socket::SELECT_READ);
+		else assertTrue (flags == WebSocket::FRAME_BINARY);
+	}
+	assertTrue (offset == static_cast<std::streamoff>(content.size()));
+	assertTrue (std::string(echo.begin(), echo.size()) == content);
+
+	ws.close();
+	server.stop();
+}
+
+
 void WebSocketTest::setUp()
 {
 }
@@ -230,6 +284,7 @@ CppUnit::Test* WebSocketTest::suite()
 
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocket);
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocketLarge);
+	CppUnit_addTest(pSuite, WebSocketTest, testSendFileNB);
 
 	return pSuite;
 }

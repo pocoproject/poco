@@ -21,7 +21,7 @@
 class HashSetTest: public CppUnit::TestCase
 {
 public:
-	HashSetTest(const std::string& name);
+	explicit HashSetTest(const std::string& name);
 	~HashSetTest() override;
 
 	void testInsert();

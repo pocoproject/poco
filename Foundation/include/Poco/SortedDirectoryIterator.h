@@ -36,16 +36,16 @@ public:
 	SortedDirectoryIterator();
 		/// Creates the end iterator.
 
-	SortedDirectoryIterator(const std::string& path);
+	explicit SortedDirectoryIterator(const std::string& path);
 		/// Creates a directory iterator for the given path.
 
-	SortedDirectoryIterator(const DirectoryIterator& iterator);
+	explicit SortedDirectoryIterator(const DirectoryIterator& iterator);
 		/// Creates a directory iterator for the given path.
 
-	SortedDirectoryIterator(const File& file);
+	explicit SortedDirectoryIterator(const File& file);
 		/// Creates a directory iterator for the given file.
 
-	SortedDirectoryIterator(const Path& path);
+	explicit SortedDirectoryIterator(const Path& path);
 		/// Creates a directory iterator for the given path.
 
 	~SortedDirectoryIterator() override;

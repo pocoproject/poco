@@ -58,7 +58,7 @@ public:
 		/// startTLS() verifies the server certificate
 		/// against the given host name.
 
-	SecureSMTPClientSession(const std::string& host, Poco::UInt16 port = SMTP_PORT);
+	explicit SecureSMTPClientSession(const std::string& host, Poco::UInt16 port = SMTP_PORT);
 		/// Creates the SecureSMTPClientSession using a socket connected
 		/// to the given host and port.
 

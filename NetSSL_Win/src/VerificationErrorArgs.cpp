@@ -22,15 +22,12 @@ VerificationErrorArgs::VerificationErrorArgs(const X509Certificate& cert, int er
 	_cert(cert),
 	_errorDepth(errDepth),
 	_errorNumber(errNum),
-	_errorMessage(errMsg),
-	_ignoreError(false)
+	_errorMessage(errMsg)
 {
 }
 
 
-VerificationErrorArgs::~VerificationErrorArgs()
-{
-}
+VerificationErrorArgs::~VerificationErrorArgs() = default;
 
 
 } // namespace Poco::Net

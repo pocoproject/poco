@@ -56,9 +56,7 @@ SortedDirectoryIterator::SortedDirectoryIterator(const Path& path)
 }
 
 
-SortedDirectoryIterator::~SortedDirectoryIterator()
-{
-}
+SortedDirectoryIterator::~SortedDirectoryIterator() = default;
 
 
 SortedDirectoryIterator& SortedDirectoryIterator::operator ++()

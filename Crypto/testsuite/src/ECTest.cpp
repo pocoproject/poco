@@ -103,9 +103,7 @@ ECTest::ECTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ECTest::~ECTest()
-{
-}
+ECTest::~ECTest() = default;
 
 #if defined(POCO_TEST_DEPRECATED)
 
@@ -129,7 +127,7 @@ void ECTest::testECNewKeys()
 			ECKey key2(&iPub, &iPriv, "testpwd");
 
 			std::istringstream iPriv2(privKey);
-			ECKey key3(0, &iPriv2, "testpwd");
+			ECKey key3(nullptr, &iPriv2, "testpwd");
 			std::ostringstream strPub3;
 			key3.save(&strPub3);
 			std::string pubFromPrivate = strPub3.str();
@@ -166,7 +164,7 @@ void ECTest::testECNewKeysNoPassphrase()
 			ECKey key2(&iPub, &iPriv);
 
 			std::istringstream iPriv2(privKey);
-			ECKey key3(0, &iPriv2);
+			ECKey key3(nullptr, &iPriv2);
 			std::ostringstream strPub3;
 			key3.save(&strPub3);
 			std::string pubFromPrivate = strPub3.str();

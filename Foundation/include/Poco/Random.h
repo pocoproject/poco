@@ -71,7 +71,7 @@ public:
 		RND_STATE_256 = 256   /// x**63 + x + 1
 	};
 
-	Random(int stateSize = 256);
+	explicit Random(int stateSize = 256);
 		/// Creates and initializes the PRNG.
 		/// Specify either a state buffer size
 		/// (8 to 256 bytes) or one of the Type values.
@@ -109,11 +109,8 @@ protected:
 	[[nodiscard]] static UInt32 goodRand(Int32 x);
 
 private:
-	enum
-	{
-		MAX_TYPES = 5,
-		NSHUFF    = 50
-	};
+	static constexpr int MAX_TYPES = 5;
+	static constexpr int NSHUFF    = 50;
 
 	UInt32* _fptr;
 	UInt32* _rptr;
@@ -137,7 +134,7 @@ inline UInt32 Random::next(UInt32 n)
 
 inline char Random::nextChar()
 {
-	return char((next() >> 3) & 0xFF);
+	return static_cast<char>((next() >> 3) & 0xFF);
 }
 
 

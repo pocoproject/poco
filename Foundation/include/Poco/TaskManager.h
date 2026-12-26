@@ -50,14 +50,14 @@ public:
 	using TaskPtr = AutoPtr<Task>;
 	using TaskList = std::list<TaskPtr>;
 
-	TaskManager(const std::string& name = "",
+	explicit TaskManager(const std::string& name = "",
 		int minCapacity = 2,
 		int maxCapacity = 16,
 		int idleTime = 60,
 		int stackSize = POCO_THREAD_STACK_SIZE);
 		/// Creates the TaskManager.
 
-	TaskManager(ThreadPool& pool);
+	explicit TaskManager(ThreadPool& pool);
 		/// Creates the TaskManager, using the
 		/// given ThreadPool (should be used
 		/// by this TaskManager exclusively).
@@ -142,7 +142,7 @@ inline int TaskManager::count() const
 {
 	ScopedLockT lock(_mutex);
 
-	return (int) _taskList.size();
+	return static_cast<int>(_taskList.size());
 }
 
 

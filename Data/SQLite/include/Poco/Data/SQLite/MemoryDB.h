@@ -46,7 +46,7 @@
 
 extern "C"
 {
-	typedef struct sqlite3 sqlite3;
+	struct sqlite3;
 }
 
 
@@ -248,9 +248,6 @@ public:
 		/// (e.g. Poco::Data::Transaction, RecordSet).
 		/// Do not close or reconnect it: the change hooks are on its connection
 		/// (see the Limitations in the class documentation).
-
-	operator Session& ();
-		/// Implicit conversion to the underlying in-memory Session.
 
 	void flush();
 		/// Attempts to persist all unpersisted changes to disk.
@@ -760,12 +757,6 @@ private:
 // inlines
 //
 inline Session& MemoryDB::session()
-{
-	return _session;
-}
-
-
-inline MemoryDB::operator Session& ()
 {
 	return _session;
 }

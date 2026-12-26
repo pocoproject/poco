@@ -20,7 +20,7 @@
 class BSONTest: public CppUnit::TestCase
 {
 public:
-	BSONTest(const std::string& name);
+	explicit BSONTest(const std::string& name);
 	~BSONTest() override;
 
 	void setUp() override;
@@ -93,7 +93,7 @@ public:
 	void testDocumentDeserialization();
 	void testArraySerialization();
 	void testComplexDocumentSerialization();
-	void testDocumentSameBytesAsBSONWriter();
+	void testDocumentSameBytesAsWriter();
 
 	// toString tests
 	void testSimpleDocumentToString();
@@ -102,6 +102,9 @@ public:
 	void testComplexDocumentToString();
 	void testToStringIndentation();
 	void testArrayToString();
+	void testToStringEscapesNames();
+	void testToStringNonFiniteDouble();
+	void testToStringEscapesNullCharacter();
 
 	// Failure/Error tests
 	void testGetNonExistent();
@@ -124,10 +127,12 @@ public:
 	void testDocumentReadWithTextEncoding();
 	void testDateTimeOutsideTimestampRange();
 	void testRegularExpressionAndJavaScriptRoundTrip();
-	void testBinaryReadTruncated();
 
 	// Requests
 	void testDocumentWriteRejectsInvalidStructure();
+	void testDocumentWriteFailureKeepsWriter();
+	void testBinaryOldSubtypeWrite();
+	void testRegularExpressionOptionsWrittenSorted();
 	void testOpMsgSendRejectsOversizedMessage();
 	void testOpMsgSendRejectsOversizedSequenceDocument();
 	void testConnectionClosedAfterUnreadableReply();
@@ -137,7 +142,66 @@ public:
 	void testOpMsgSendReadRoundTrip();
 	void testOpMsgSendRejectsChecksumFlag();
 	void testLargeDocumentRemoveAndAdd();
-	void testBSONReaderBounds();
+
+	// Raw requests and reply views
+	void testOpMsgRawRequestSameBytes();
+	void testOpMsgSetCommandNameClearsRawBody();
+	void testOpMsgSetCommandNameClearsSequenceOfOtherCommand();
+	void testOpMsgCursorGetMoreWithoutRawBody();
+	void testOpMsgClearResetsEverything();
+	void testOpMsgAddDocumentRejectsOversized();
+	void testOpMsgSendRejectsOversizedRawMessage();
+	void testOpMsgSendRejectsSequenceWithoutIdentifier();
+	void testOpMsgSendChecksUnacknowledgedWriteConcern();
+	void testOpMsgSetCommandNameResetsAcknowledgement();
+	void testOpMsgReplyViews();
+	void testOpMsgReplyViewsIgnoreOtherCursorTypes();
+	void testOpMsgBodyViewOfSentRequest();
+	void testOpMsgReadTruncatedReply();
+	void testOpMsgReadDefersNestedElementChecks();
+	void testOpMsgMutateReceivedMessage();
+	void testOpMsgCopySharesReceivedBytes();
+	void testOpMsgCopySendsSameBytes();
+	void testOpMsgMoveRequest();
+	void testOpMsgMoveReceived();
+	void testOpMsgMoveKeepsDocuments();
+	void testOpMsgSelfAssignment();
+	void testOpMsgReceivedBytesOutliveMessage();
+	void testOpMsgReadReusesUnsharedBuffer();
+	void testOpMsgReceivedBytesNullWithoutMessage();
+	void testOpMsgSocketReadStopsAtMessageEnd();
+	void testConnectionRejectsOneWayCommand();
+	void testConnectionSendsOneWayRequestWithMoreToCome();
+	void testConnectionRejectsOneWayRequestWithResponse();
+	void testCursorRepeatsElementsBeforeUnreadableElement();
+
+	// Documents read from BSON
+	void testDocumentReadWriteSameBytes();
+	void testDocumentReadAccessorsMatchBuilt();
+	void testDocumentReadChangeThroughPointer();
+	void testArrayReadPositions();
+	void testDocumentReadWriteDepth();
+	void testDocumentOwnBytes();
+	void testOpMsgKeptDocumentsSurviveNextRead();
+	void testDocumentReadCorruptNestedDocument();
+	void testDocumentReadCopiesIndependent();
+	void testDocumentCopyAfterChange();
+	void testDocumentReadAppends();
+	void testOpMsgDocumentsHoldReceivedBytes();
+	void testDocumentMoveLeavesEmpty();
+	void testArrayMoveLeavesEmpty();
+	void testTagsDoNotHoldReply();
+	void testDocumentGetStringView();
+	void testDocumentReadHandedOutChangeKept();
+	void testDocumentReadHandOutBesideMalformedSibling();
+	void testDocumentReadHandsOutSameObject();
+	void testDocumentReadHandOutReverseOrder();
+	void testDocumentGetDuplicateNameFirst();
+	void testDocumentStringViewKeptAfterHandOut();
+	void testDocumentOwnBytesHandedOut();
+	void testDocumentOwnBytesSharedWithHandedOut();
+	void testDocumentOwnBytesOfReplacedDocument();
+	void testDynamicDocuments();
 
 	static CppUnit::Test* suite();
 };

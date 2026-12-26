@@ -43,7 +43,7 @@ public:
 	FormattingChannel();
 		/// Creates a FormattingChannel.
 
-	FormattingChannel(Formatter::Ptr pFormatter);
+	explicit FormattingChannel(Formatter::Ptr pFormatter);
 		/// Creates a FormattingChannel and attaches a Formatter.
 
 	FormattingChannel(Formatter::Ptr pFormatter, Channel::Ptr pChannel);
@@ -60,7 +60,10 @@ public:
 		/// on its way keeps the ones it started with, as one
 		/// pair. The channel lets go of those at once if no
 		/// thread is logging, and otherwise as soon as the
-		/// messages that were on their way are through.
+		/// messages that were on their way are through. A
+		/// background thread of a channel (see
+		/// Channel::BackgroundThread) leaves it to the next
+		/// other thread that logs to release them.
 
 	[[nodiscard]] Formatter::Ptr getFormatter() const;
 		/// Returns the Formatter used to format messages,

@@ -37,9 +37,7 @@ TeeStreamBuf::TeeStreamBuf(std::ostream& ostr):
 }
 
 
-TeeStreamBuf::~TeeStreamBuf()
-{
-}
+TeeStreamBuf::~TeeStreamBuf() = default;
 
 
 void TeeStreamBuf::addStream(std::ostream& ostr)
@@ -50,10 +48,10 @@ void TeeStreamBuf::addStream(std::ostream& ostr)
 
 int TeeStreamBuf::readFromDevice()
 {
-	if (_pIstr)
+	if (_pIstr != nullptr)
 	{
 		int c = readCharacter(*_pIstr);
-		if (c != -1) writeToDevice((char) c);
+		if (c != -1) writeToDevice(static_cast<char>(c));
 		return c;
 	}
 	return -1;
@@ -125,9 +123,7 @@ TeeIOS::TeeIOS(std::ostream& ostr): _buf(ostr)
 }
 
 
-TeeIOS::~TeeIOS()
-{
-}
+TeeIOS::~TeeIOS() = default;
 
 
 void TeeIOS::addStream(std::ostream& ostr)
@@ -147,9 +143,7 @@ TeeInputStream::TeeInputStream(std::istream& istr): TeeIOS(istr), std::istream(&
 }
 
 
-TeeInputStream::~TeeInputStream()
-{
-}
+TeeInputStream::~TeeInputStream() = default;
 
 
 TeeOutputStream::TeeOutputStream(): std::ostream(&_buf)
@@ -162,9 +156,7 @@ TeeOutputStream::TeeOutputStream(std::ostream& ostr): TeeIOS(ostr), std::ostream
 }
 
 
-TeeOutputStream::~TeeOutputStream()
-{
-}
+TeeOutputStream::~TeeOutputStream() = default;
 
 
 } // namespace Poco

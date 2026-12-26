@@ -54,7 +54,7 @@ class NetSSL_Win_API PrivateKeyPassphraseHandler
 	/// Note that the name of the passphrase handler must be the name given to setFactory().
 {
 public:
-	PrivateKeyPassphraseHandler(bool onServerSide);
+	explicit PrivateKeyPassphraseHandler(bool onServerSide);
 		/// Creates the PrivateKeyPassphraseHandler. Automatically registers at the SSLManager::PrivateKeyPassword event.
 
 	virtual ~PrivateKeyPassphraseHandler();

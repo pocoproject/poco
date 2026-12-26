@@ -28,21 +28,19 @@ AbstractExtractor::AbstractExtractor(Poco::TextEncoding::Ptr pDBEncoding,
 }
 
 
-AbstractExtractor::~AbstractExtractor()
-{
-}
+AbstractExtractor::~AbstractExtractor() = default;
 
 
 void AbstractExtractor::transcode(const std::string& from, std::string& to)
 {
-	if (_pTranscoder)
+	if (_pTranscoder != nullptr)
 		_pTranscoder->transcode(from, to);
 }
 
 
 void AbstractExtractor::reverseTranscode(const std::string& from, std::string& to)
 {
-	if (_pTranscoder)
+	if (_pTranscoder != nullptr)
 		_pTranscoder->reverseTranscode(from, to);
 }
 

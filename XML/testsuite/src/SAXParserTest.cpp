@@ -137,13 +137,15 @@ const Locator* ElemThrowingHandler::locator() const
 class ThrowingHandler: public DefaultHandler
 {
 public:
-	enum Kind
+	enum class Kind
 	{
 		THROW_STD,
 		THROW_XML
 	};
 
-	ThrowingHandler(Kind kind): _kind(kind)
+	using enum Kind;
+
+	explicit ThrowingHandler(Kind kind): _kind(kind)
 	{
 	}
 
@@ -272,9 +274,7 @@ SAXParserTest::SAXParserTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-SAXParserTest::~SAXParserTest()
-{
-}
+SAXParserTest::~SAXParserTest() = default;
 
 
 void SAXParserTest::testSimple1()
@@ -675,7 +675,7 @@ void SAXParserTest::testFifthEditionNameCharacters()
 	}
 	catch (const SAXParseException& exc)
 	{
-		assertTrue (exc.message().find("Invalid token") == 0);
+		assertTrue (exc.message().starts_with("Invalid token"));
 	}
 
 	try
@@ -685,7 +685,7 @@ void SAXParserTest::testFifthEditionNameCharacters()
 	}
 	catch (const SAXParseException& exc)
 	{
-		assertTrue (exc.message().find("Invalid token") == 0);
+		assertTrue (exc.message().starts_with("Invalid token"));
 	}
 }
 

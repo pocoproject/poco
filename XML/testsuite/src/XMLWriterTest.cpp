@@ -29,9 +29,7 @@ XMLWriterTest::XMLWriterTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-XMLWriterTest::~XMLWriterTest()
-{
-}
+XMLWriterTest::~XMLWriterTest() = default;
 
 
 void XMLWriterTest::testTrivial()

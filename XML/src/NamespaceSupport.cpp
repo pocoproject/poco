@@ -32,9 +32,7 @@ NamespaceSupport::NamespaceSupport()
 }
 
 
-NamespaceSupport::~NamespaceSupport()
-{
-}
+NamespaceSupport::~NamespaceSupport() = default;
 
 
 bool NamespaceSupport::declarePrefix(const XMLString& prefix, const XMLString& namespaceURI)
@@ -42,7 +40,7 @@ bool NamespaceSupport::declarePrefix(const XMLString& prefix, const XMLString& n
 	poco_assert (_contexts.size() > 0);
 
 	Context& ctx = _contexts.back();
-	if (ctx.find(prefix) == ctx.end())
+	if (!ctx.contains(prefix))
 	{
 		ctx.insert(Context::value_type(prefix, namespaceURI));
 		return true;
@@ -79,10 +77,10 @@ const XMLString& NamespaceSupport::getPrefix(const XMLString& namespaceURI) cons
 {
 	for (ContextVec::const_reverse_iterator rit = _contexts.rbegin(); rit != _contexts.rend(); ++rit)
 	{
-		for (Context::const_iterator it = rit->begin(); it != rit->end(); ++it)
+		for (const auto& [prefix, uri]: *rit)
 		{
-			if (it->second == namespaceURI)
-				return it->first;
+			if (uri == namespaceURI)
+				return prefix;
 		}
 	}
 	return EMPTY_STRING;
@@ -93,9 +91,9 @@ bool NamespaceSupport::isMapped(const XMLString& namespaceURI) const
 {
 	for (ContextVec::const_reverse_iterator rit = _contexts.rbegin(); rit != _contexts.rend(); ++rit)
 	{
-		for (Context::const_iterator it = rit->begin(); it != rit->end(); ++it)
+		for (const auto& mapping: *rit)
 		{
-			if (it->second == namespaceURI)
+			if (mapping.second == namespaceURI)
 				return true;
 		}
 	}
@@ -108,11 +106,11 @@ void NamespaceSupport::getPrefixes(PrefixSet& prefixes) const
 	prefixes.clear();
 	for (ContextVec::const_reverse_iterator rit = _contexts.rbegin(); rit != _contexts.rend(); ++rit)
 	{
-		for (Context::const_iterator it = rit->begin(); it != rit->end(); ++it)
+		for (const auto& mapping: *rit)
 		{
-			const XMLString& prefix = it->first;
-			if (!prefix.empty() && prefixes.find(prefix) == prefixes.end())
-				prefixes.insert(it->first);
+			const XMLString& prefix = mapping.first;
+			if (!prefix.empty() && !prefixes.contains(prefix))
+				prefixes.insert(prefix);
 		}
 	}
 }
@@ -123,11 +121,10 @@ void NamespaceSupport::getPrefixes(const XMLString& namespaceURI, PrefixSet& pre
 	prefixes.clear();
 	for (ContextVec::const_reverse_iterator rit = _contexts.rbegin(); rit != _contexts.rend(); ++rit)
 	{
-		for (Context::const_iterator it = rit->begin(); it != rit->end(); ++it)
+		for (const auto& [prefix, uri]: *rit)
 		{
-			const XMLString& prefix = it->first;
-			if (it->second == namespaceURI && !prefix.empty() && prefixes.find(prefix) == prefixes.end())
-				prefixes.insert(it->first);
+			if (uri == namespaceURI && !prefix.empty() && !prefixes.contains(prefix))
+				prefixes.insert(prefix);
 		}
 	}
 }

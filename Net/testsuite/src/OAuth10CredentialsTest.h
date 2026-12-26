@@ -21,7 +21,7 @@
 class OAuth10CredentialsTest: public CppUnit::TestCase
 {
 public:
-	OAuth10CredentialsTest(const std::string& name);
+	explicit OAuth10CredentialsTest(const std::string& name);
 	~OAuth10CredentialsTest() override;
 
 	void testCallback();
@@ -30,6 +30,8 @@ public:
 	void testPlaintext();
 	void testVerify();
 	void testVerifyPlaintext();
+	void testVerifyRepeatedParameter();
+	void testVerifyRepeatedParameterRoundTrip();
 	void testPercentEncodedPath();
 	void testNonce();
 

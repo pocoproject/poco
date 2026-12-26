@@ -59,9 +59,7 @@ MultipartReaderTest::MultipartReaderTest(const std::string& name): CppUnit::Test
 }
 
 
-MultipartReaderTest::~MultipartReaderTest()
-{
-}
+MultipartReaderTest::~MultipartReaderTest() = default;
 
 
 void MultipartReaderTest::testReadOnePart()
@@ -80,7 +78,7 @@ void MultipartReaderTest::testReadOnePart()
 	std::string part;
 	while (ch >= 0)
 	{
-		part += (char) ch;
+		part += static_cast<char>(ch);
 		ch = i.get();
 	}
 	assertTrue (part == "this is part 1");
@@ -111,7 +109,7 @@ void MultipartReaderTest::testReadTwoParts()
 	std::string part;
 	while (ch >= 0)
 	{
-		part += (char) ch;
+		part += static_cast<char>(ch);
 		ch = i.get();
 	}
 	assertTrue (part == "this is part 1");
@@ -123,7 +121,7 @@ void MultipartReaderTest::testReadTwoParts()
 	ch = ii.get();
 	while (ch >= 0)
 	{
-		part += (char) ch;
+		part += static_cast<char>(ch);
 		ch = ii.get();
 	}
 	assertTrue (part == "this is part 2\r\n");
@@ -154,7 +152,7 @@ void MultipartReaderTest::testReadEmptyLines()
 	std::string part;
 	while (ch >= 0)
 	{
-		part += (char) ch;
+		part += static_cast<char>(ch);
 		ch = i.get();
 	}
 	assertTrue (part == "this is\r\npart 1\r\n");
@@ -166,7 +164,7 @@ void MultipartReaderTest::testReadEmptyLines()
 	ch = ii.get();
 	while (ch >= 0)
 	{
-		part += (char) ch;
+		part += static_cast<char>(ch);
 		ch = ii.get();
 	}
 	assertTrue (part == "this\r\n\r\nis part 2\r\n\r\n");
@@ -200,7 +198,7 @@ void MultipartReaderTest::testReadLongPart()
 	std::string part;
 	while (ch >= 0)
 	{
-		part += (char) ch;
+		part += static_cast<char>(ch);
 		ch = i.get();
 	}
 	assertTrue (part == longPart);
@@ -212,7 +210,7 @@ void MultipartReaderTest::testReadLongPart()
 	ch = ii.get();
 	while (ch >= 0)
 	{
-		part += (char) ch;
+		part += static_cast<char>(ch);
 		ch = ii.get();
 	}
 	assertTrue (part == "this is part 2");
@@ -244,7 +242,7 @@ void MultipartReaderTest::testGuessBoundary()
 	std::string part;
 	while (ch >= 0)
 	{
-		part += (char) ch;
+		part += static_cast<char>(ch);
 		ch = i.get();
 	}
 	assertTrue (part == "this is part 1");
@@ -275,7 +273,7 @@ void MultipartReaderTest::testPreamble()
 	std::string part;
 	while (ch >= 0)
 	{
-		part += (char) ch;
+		part += static_cast<char>(ch);
 		ch = i.get();
 	}
 	assertTrue (part == "this is part 1");
@@ -340,7 +338,7 @@ void MultipartReaderTest::testRobustness()
 	std::string part;
 	while (ch >= 0)
 	{
-		part += (char) ch;
+		part += static_cast<char>(ch);
 		ch = i.get();
 	}
 	assertTrue (part == "this is part 1");
@@ -371,7 +369,7 @@ void MultipartReaderTest::testUnixLineEnds()
 	std::string part;
 	while (ch >= 0)
 	{
-		part += (char) ch;
+		part += static_cast<char>(ch);
 		ch = i.get();
 	}
 	assertTrue (part == "this is part 1");
@@ -383,7 +381,7 @@ void MultipartReaderTest::testUnixLineEnds()
 	ch = ii.get();
 	while (ch >= 0)
 	{
-		part += (char) ch;
+		part += static_cast<char>(ch);
 		ch = ii.get();
 	}
 	assertTrue (part == "this is part 2\n");

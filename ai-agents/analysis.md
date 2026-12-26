@@ -32,7 +32,8 @@ TSAN_OPTIONS="suppressions=<repo-root>/tsan.suppress,second_deadlock_stack=1" PO
   reported race is harmless.
 - CI jobs: `linux-gcc-cmake-sanitizers` (matrix entries `asan`, `ubsan`, `tsan`, `hidden-asan`),
   `macos-clang-cmake-sanitizers` (arm64, matrix entries `asan-ubsan-hidden`, `tsan`) and
-  `macos-x64-clang-cmake-sanitizers` (Intel, ASan and UBSan, push and manual runs only).
+  `macos-x64-clang-cmake-sanitizers` (Intel, ASan and UBSan, push and manual runs only; without SSH and without the
+  Redis and MongoDB tests).
 - Where sanitizers are not available on Linux, run the affected test class under valgrind memcheck (the
   `linux-sqlparser-upstream-tests` job uses valgrind):
 

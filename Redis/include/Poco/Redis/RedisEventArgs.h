@@ -28,10 +28,10 @@ class Redis_API RedisEventArgs
 	/// Event arguments for AsyncReader events.
 {
 public:
-	RedisEventArgs(RedisType::Ptr message);
+	explicit RedisEventArgs(RedisType::Ptr message);
 		/// Creates the RedisEventArgs from the given message.
 
-	RedisEventArgs(Exception* e);
+	explicit RedisEventArgs(Exception* e);
 		/// Creates the RedisEventArgs from the given Redis Exception.
 
 	~RedisEventArgs();
@@ -59,7 +59,7 @@ private:
 
 	Exception* _exception;
 
-	bool _stop;
+	bool _stop = false;
 };
 
 

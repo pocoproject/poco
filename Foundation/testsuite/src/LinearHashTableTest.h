@@ -21,7 +21,7 @@
 class LinearHashTableTest: public CppUnit::TestCase
 {
 public:
-	LinearHashTableTest(const std::string& name);
+	explicit LinearHashTableTest(const std::string& name);
 	~LinearHashTableTest() override;
 
 	void testInsert();

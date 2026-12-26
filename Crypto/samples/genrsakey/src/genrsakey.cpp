@@ -44,9 +44,6 @@ class RSAApp: public Application
 {
 public:
 	RSAApp():
-	  _helpRequested(false),
-		 _length(RSAKey::KL_1024),
-		 _exp(RSAKey::EXP_LARGE),
 		 _name(),
 		 _pwd()
 	{
@@ -131,7 +128,7 @@ protected:
 	{
 		int keyLen = Poco::NumberParser::parse(value);
 		if (keyLen == 512 || keyLen == 1024 || keyLen == 2048 || keyLen == 4096)
-			_length = (RSAKey::KeyLength)keyLen;
+			_length = static_cast<RSAKey::KeyLength>(keyLen);
 		else
 			throw Poco::Util::IncompatibleOptionsException("Illegal key length value");
 	}
@@ -169,7 +166,8 @@ protected:
 	{
 		if (!_helpRequested)
 		{
-			logger().information("Generating key with length " + Poco::NumberFormatter::format((int)_length));
+			logger().information("Generating key with length "
+				+ Poco::NumberFormatter::format(static_cast<int>(_length)));
 			logger().information(std::string("Exponent is ") + ((_exp == RSAKey::EXP_SMALL)?"small":"large"));
 			logger().information("Generating key");
 			RSAKey key(_length, _exp);
@@ -185,9 +183,9 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
-	RSAKey::KeyLength _length;
-	RSAKey::Exponent  _exp;
+	bool _helpRequested = false;
+	RSAKey::KeyLength _length = RSAKey::KL_1024;
+	RSAKey::Exponent  _exp = RSAKey::EXP_LARGE;
 	std::string       _name;
 	std::string       _pwd;
 };

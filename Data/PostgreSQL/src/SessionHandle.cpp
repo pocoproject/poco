@@ -32,9 +32,6 @@ const std::string SessionHandle::POSTGRESQL_SERIALIZABLE	= "SERIALIZABLE";
 
 
 SessionHandle::SessionHandle():
-	_pConnection(nullptr),
-	_inTransaction(false),
-	_isAsynchronousCommit(false),
 	_tranactionIsolationLevel(Session::TRANSACTION_READ_COMMITTED),
 	_pGeneration(std::make_shared<Counter>(0))
 {
@@ -65,7 +62,7 @@ bool SessionHandle::isConnectedNoLock() const
 {
 	// DO NOT ACQUIRE THE MUTEX IN PRIVATE METHODS
 
-	if (_pConnection && PQstatus(_pConnection) == CONNECTION_OK)
+	if (_pConnection != nullptr && PQstatus(_pConnection) == CONNECTION_OK)
 	{
 		return true;
 	}
@@ -81,7 +78,7 @@ void SessionHandle::connect(const std::string& aConnectionString)
 	{
 		throw ConnectionFailedException("Already Connected");
 	}
-	else if (_pConnection)
+	else if (_pConnection != nullptr)
 	{
 		// free bad connection; its prepared statements are gone with it
 		++*_pGeneration;
@@ -100,7 +97,7 @@ void SessionHandle::connect(const std::string& aConnectionString)
 	if (!isConnectedNoLock())
 	{
 		std::string msg = std::string("Connection Error: ") + lastErrorNoLock();
-		if (_pConnection)
+		if (_pConnection != nullptr)
 		{
 			PQfinish(_pConnection);
 			_pConnection = nullptr;
@@ -154,7 +151,7 @@ void SessionHandle::disconnect()
 {
 	Poco::FastMutex::ScopedLock mutexLocker(_sessionMutex);
 
-	if (_pConnection)
+	if (_pConnection != nullptr)
 	{
 		// the prepared statements of the connection are gone with it
 		++*_pGeneration;
@@ -175,7 +172,7 @@ bool SessionHandle::reset()
 {
 	Poco::FastMutex::ScopedLock mutexLocker(_sessionMutex);
 
-	if (_pConnection)
+	if (_pConnection != nullptr)
 	{
 		// PQreset opens a new connection, without the prepared statements of the old one
 		++*_pGeneration;
@@ -535,7 +532,7 @@ std::string SessionHandle::parameterStatus(const std::string& param) const
 	}
 
 	const char* pValue = PQparameterStatus(_pConnection, param.c_str());
-	if (pValue)
+	if (pValue != nullptr)
 		return std::string(pValue);
 	else
 		return std::string();
@@ -554,16 +551,22 @@ SessionParametersMap SessionHandle::setConnectionInfoParameters(PQconninfoOption
 
 	SessionParametersMap sessionParametersMap;
 
-	while (pConnInfOpt->keyword)
+	while (pConnInfOpt->keyword != nullptr)
 	{
 		try
 		{
-			std::string keyword						= pConnInfOpt->keyword  ? pConnInfOpt->keyword  : std::string();
-			std::string environmentVariableVersion	= pConnInfOpt->envvar   ? pConnInfOpt->envvar   : std::string();
-			std::string compiledVersion				= pConnInfOpt->compiled ? pConnInfOpt->compiled : std::string();
-			std::string currentValue				= pConnInfOpt->val  ? pConnInfOpt->val  : std::string();
-			std::string dialogLabel					= pConnInfOpt->label? pConnInfOpt->label: std::string();
-			std::string dialogDisplayCharacter		= pConnInfOpt->dispchar ? pConnInfOpt->dispchar : std::string();
+			std::string keyword =
+				pConnInfOpt->keyword != nullptr ? pConnInfOpt->keyword : std::string();
+			std::string environmentVariableVersion =
+				pConnInfOpt->envvar != nullptr ? pConnInfOpt->envvar : std::string();
+			std::string compiledVersion =
+				pConnInfOpt->compiled != nullptr ? pConnInfOpt->compiled : std::string();
+			std::string currentValue =
+				pConnInfOpt->val != nullptr ? pConnInfOpt->val : std::string();
+			std::string dialogLabel =
+				pConnInfOpt->label != nullptr ? pConnInfOpt->label : std::string();
+			std::string dialogDisplayCharacter =
+				pConnInfOpt->dispchar != nullptr ? pConnInfOpt->dispchar : std::string();
 			int dialogDisplaysize					= pConnInfOpt->dispsize;
 
 			SessionParameters connParams(keyword, environmentVariableVersion, compiledVersion,

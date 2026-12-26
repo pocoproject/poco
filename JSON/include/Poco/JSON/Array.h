@@ -87,7 +87,7 @@ public:
 	using ConstIterator = std::vector<Dynamic::Var>::const_iterator;
 	using Ptr = SharedPtr<Array>;
 
-	Array(int options = 0);
+	explicit Array(int options = 0);
 		/// Creates an empty Array.
 		///
 		/// If JSON_ESCAPE_UNICODE is specified, when the object is
@@ -405,7 +405,7 @@ public:
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	const JSON::Array::Ptr& value() const
+	[[nodiscard]] const JSON::Array::Ptr& value() const
 	{
 		return _val;
 	}

@@ -31,7 +31,7 @@ TopologyDescription::TopologyDescription(const std::string& setName):
 
 TopologyDescription::TopologyDescription(const TopologyDescription& other)
 {
-	std::lock_guard<std::mutex> lock(other._mutex);
+	std::scoped_lock lock(other._mutex);
 	_type = other._type;
 	_setName = other._setName;
 	_servers = other._servers;
@@ -40,7 +40,7 @@ TopologyDescription::TopologyDescription(const TopologyDescription& other)
 
 TopologyDescription::TopologyDescription(TopologyDescription&& other) noexcept
 {
-	std::lock_guard<std::mutex> lock(other._mutex);
+	std::scoped_lock lock(other._mutex);
 	_type = other._type;
 	_setName = std::move(other._setName);
 	_servers = std::move(other._servers);
@@ -119,28 +119,28 @@ bool TopologyDescription::operator!=(const TopologyDescription& other) const
 
 TopologyDescription::TopologyType TopologyDescription::type() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return _type;
 }
 
 
 std::string TopologyDescription::setName() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return _setName;
 }
 
 
 void TopologyDescription::setName(const std::string& name)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	_setName = name;
 }
 
 
 std::vector<ServerDescription> TopologyDescription::servers() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	std::vector<ServerDescription> result;
 	result.reserve(_servers.size());
 	for (const auto& [address, server] : _servers)
@@ -153,7 +153,7 @@ std::vector<ServerDescription> TopologyDescription::servers() const
 
 ServerDescription TopologyDescription::findPrimary() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	for (const auto& [address, server] : _servers)
 	{
 		if (server.isPrimary())
@@ -167,7 +167,7 @@ ServerDescription TopologyDescription::findPrimary() const
 
 std::vector<ServerDescription> TopologyDescription::findSecondaries() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	std::vector<ServerDescription> result;
 	result.reserve(_servers.size());
 	for (const auto& [address, server] : _servers)
@@ -183,7 +183,7 @@ std::vector<ServerDescription> TopologyDescription::findSecondaries() const
 
 bool TopologyDescription::hasPrimary() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	for (const auto& [address, server] : _servers)
 	{
 		if (server.isPrimary())
@@ -197,14 +197,14 @@ bool TopologyDescription::hasPrimary() const
 
 bool TopologyDescription::hasServer(const Net::SocketAddress& address) const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
-	return _servers.find(address) != _servers.end();
+	std::scoped_lock lock(_mutex);
+	return _servers.contains(address);
 }
 
 
 ServerDescription TopologyDescription::getServer(const Net::SocketAddress& address) const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	auto it = _servers.find(address);
 	if (it != _servers.end())
 	{
@@ -214,41 +214,31 @@ ServerDescription TopologyDescription::getServer(const Net::SocketAddress& addre
 }
 
 
-const ServerDescription& TopologyDescription::updateServer(const Net::SocketAddress& address, const Document& helloResponse, Poco::Int64 rttMicros)
+ServerDescription TopologyDescription::updateServer(const Net::SocketAddress& address, const Document& helloResponse, Poco::Int64 rttMicros)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 
-	// Find or create server description
-	auto it = _servers.find(address);
-	if (it == _servers.end())
+	// The topology changes only after the reply was read without an exception
+	const auto it = _servers.find(address);
+	ServerDescription server = it == _servers.end() ? ServerDescription(address) : it->second;
+	const auto hosts = server.updateFromHelloResponse(helloResponse, rttMicros);
+
+	// Per MongoDB SDAM specification: a server that is not a member of the replica set is removed
+	// and its discovered hosts are ignored. A standalone server and a mongos have no set name; the
+	// set name of a ghost is not checked, because it may become a member.
+	if (!_setName.empty() && server.type() != ServerDescription::RsGhost && server.setName() != _setName)
 	{
-		it = _servers.try_emplace(address, address).first;
-	}
-
-	// Update from hello response and get discovered hosts
-	auto hosts = it->second.updateFromHelloResponse(helloResponse, rttMicros);
-
-	// Validate replica set name matches
-	// Per MongoDB SDAM specification: servers with mismatching replica set names
-	// should be marked as Unknown and their discovered hosts should be ignored
-	const std::string& serverSetName = it->second.setName();
-
-	if (!serverSetName.empty() && !_setName.empty() && serverSetName != _setName)
-	{
-		// Replica set name mismatch - mark server as Unknown with error
-		it->second.markError("Replica set name mismatch: expected '" + _setName +
-		                     "', but server reports '" + serverSetName + "'");
-
-		// Do NOT add discovered hosts from this server (they belong to a different replica set)
-		// Do NOT update topology type yet - wait for next refresh
+		_servers.erase(address);
 		updateTopologyType();
-		return it->second;
+		return server;
 	}
+
+	_servers.insert_or_assign(address, server);
 
 	// Update replica set name if not set (only if server reports a set name)
-	if (_setName.empty() && !serverSetName.empty())
+	if (_setName.empty() && !server.setName().empty())
 	{
-		_setName = serverSetName;
+		_setName = server.setName();
 	}
 
 	// Add newly discovered hosts to the topology (only if set name matches)
@@ -265,14 +255,13 @@ const ServerDescription& TopologyDescription::updateServer(const Net::SocketAddr
 	// This will detect any incompatible server type combinations and set topology to Unknown if needed
 	updateTopologyType();
 
-	// Return reference to the updated server
-	return it->second;
+	return server;
 }
 
 
 void TopologyDescription::markServerUnknown(const Net::SocketAddress& address, const std::string& error)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 
 	auto it = _servers.find(address);
 	if (it != _servers.end())
@@ -285,7 +274,7 @@ void TopologyDescription::markServerUnknown(const Net::SocketAddress& address, c
 
 void TopologyDescription::addServer(const Net::SocketAddress& address)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 
 	auto [_, inserted] = _servers.try_emplace(address, address);
 	if (inserted)
@@ -297,7 +286,7 @@ void TopologyDescription::addServer(const Net::SocketAddress& address)
 
 void TopologyDescription::removeServer(const Net::SocketAddress& address)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 
 	_servers.erase(address);
 	updateTopologyType();
@@ -306,7 +295,7 @@ void TopologyDescription::removeServer(const Net::SocketAddress& address)
 
 void TopologyDescription::clear()
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 
 	_servers.clear();
 	_type = Unknown;
@@ -315,7 +304,7 @@ void TopologyDescription::clear()
 
 std::size_t TopologyDescription::serverCount() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return _servers.size();
 }
 
@@ -326,7 +315,7 @@ void TopologyDescription::updateTopologyType()
 
 	if (_servers.empty())
 	{
-		_type = Unknown;
+		_type = _setName.empty() ? Unknown : ReplicaSetNoPrimary;
 		return;
 	}
 
@@ -348,7 +337,6 @@ void TopologyDescription::updateTopologyType()
 		case ServerDescription::RsSecondary:
 		case ServerDescription::RsArbiter:
 		case ServerDescription::RsOther:
-		case ServerDescription::RsGhost:
 			// Count all non-primary replica set members together
 			// for topology determination (they all indicate replica set membership)
 			otherRsMembers++;
@@ -359,8 +347,9 @@ void TopologyDescription::updateTopologyType()
 		case ServerDescription::Standalone:
 			standaloneCount++;
 			break;
+		case ServerDescription::RsGhost:
 		case ServerDescription::Unknown:
-			// Unknown servers don't affect topology classification
+			// Ghosts and unknown servers don't affect topology classification
 			break;
 		}
 	}

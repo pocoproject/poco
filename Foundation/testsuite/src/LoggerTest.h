@@ -21,7 +21,7 @@
 class LoggerTest: public CppUnit::TestCase
 {
 public:
-	LoggerTest(const std::string& name);
+	explicit LoggerTest(const std::string& name);
 	~LoggerTest() override;
 
 	void testLogger();
@@ -36,6 +36,7 @@ public:
 	void testLogDuringDestructionOfReplaced();
 	void testGetDuringDestructionOfDetached();
 	void testGetDuringDestroy();
+	void testLookUpDuringUnregister();
 	void testConcurrentSetLevel();
 	void testReplacedChannelReleased();
 	void testReplaceChannelWithMessageOnItsWay();
@@ -43,7 +44,26 @@ public:
 	void testReplacedChannelNotKeptByLaterMessage();
 	void testChannelReplacesItself();
 	void testLogWhileThreadEnds();
+	void testShutdownDeliversQueued();
+	void testShutdownDeliversToLogger();
+	void testShutdownWithMessageOnItsWay();
+	void testShutdownWhileChannelIsReleased();
+	void testShutdownWithMessageStuck();
+	void testShutdownDeliversReplacedByTarget();
+	void testMessageThroughAfterShutdown();
+	void testShutdownByChannel();
+	void testShutdownByDestructor();
+	void testSetPropertyChannelGone();
+	void testSetPropertyChannelLetGo();
+	void testReplacedAsyncChannelDeliversQueued();
+	void testAsyncChannelBehindReplaced();
+	void testAsyncChannelReplacedByItsTarget();
+	void testAsyncChannelReplacedWhileTargetLogs();
+	void testBackgroundThread();
 	void testChannelsReleasedAtExit();
+	void testMessageOnItsWayAtExit();
+	void testMessageStuckAtExit();
+	void testChannelEndsProgram();
 
 	void setUp() override;
 	void tearDown() override;
@@ -53,6 +73,10 @@ public:
 private:
 	template <typename ThreadFactory>
 	std::string doTestFormatThreadName(ThreadFactory makeThread);
+
+	void doTestReleasedAtExit(const std::string& option, int count);
+		/// Runs TestApp with the option, and tests that at its exit count
+		/// messages are delivered and then the channels are released.
 };
 
 

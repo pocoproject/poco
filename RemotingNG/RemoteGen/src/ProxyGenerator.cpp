@@ -41,7 +41,7 @@ ProxyGenerator::~ProxyGenerator() = default;
 
 std::string ProxyGenerator::generateClassName(const Poco::CppParser::Struct* pStruct)
 {
-	poco_assert_dbg (pStruct);
+	poco_assert_dbg (pStruct != nullptr);
 	std::string newClassName(pStruct->name());
 	newClassName.append("Proxy");
 	return newClassName;
@@ -193,7 +193,7 @@ void ProxyGenerator::structStart(const Poco::CppParser::Struct* pStruct, const C
 
 void ProxyGenerator::methodStart(const Poco::CppParser::Function* pFuncOld, const CodeGenerator::Properties& methodProperties)
 {
-	if (_functions.find(pFuncOld->name()) != _functions.end())
+	if (_functions.contains(pFuncOld->name()))
 		return;
 
 	if (GenUtility::isRemoteMethod(pFuncOld, methodProperties))
@@ -225,13 +225,11 @@ void ProxyGenerator::methodStartImpl(Poco::CppParser::Function* pFunc, const Cod
 	// if we find any method that has return/out parameters add a place where we can store these results
 	if (enableCachingForThisMethod)
 	{
-		std::map<std::string, const Poco::CppParser::Parameter*>::const_iterator itO = outParams.begin();
-		std::map<std::string, const Poco::CppParser::Parameter*>::const_iterator itOEnd = outParams.end();
-		for (; itO != itOEnd; ++itO)
+		for (const auto& [name, pParam]: outParams)
 		{
-			std::string oName = generateOutParamName(itO->second, pFunc->name());
-			std::string decl("mutable " + itO->second->declType());
-			if (itO->second->isPointer())
+			std::string oName = generateOutParamName(pParam, pFunc->name());
+			std::string decl("mutable " + pParam->declType());
+			if (pParam->isPointer())
 				decl.append("*");
 			decl.append(" ");
 			decl.append(oName);
@@ -274,9 +272,8 @@ void ProxyGenerator::registerCallbacks(Poco::CodeGeneration::GeneratorEngine& e)
 	e.registerCallback("remoting__typeId", &AbstractGenerator::typeIdCodeGen);
 	e.registerCallback("remoting__enableEvents", &ProxyGenerator::remotingEventsCodeGen);
 
-	std::vector<std::string>::const_iterator it = _outerEventFunctions.begin();
-	for (; it != _outerEventFunctions.end(); ++it)
-		e.registerCallback(*it, &ProxyGenerator::eventCodeGen);
+	for (const auto& function: _outerEventFunctions)
+		e.registerCallback(function, &ProxyGenerator::eventCodeGen);
 
 	// for all other methods we want the serializing implementation
 	e.registerDefaultCallback(&ProxyGenerator::serializeCodeGen);
@@ -312,14 +309,14 @@ void ProxyGenerator::serializeCodeGen(const Poco::CppParser::Function* pFunc, co
 	detectOutParams(pFunc, outParams);
 	Poco::CodeGeneration::CodeGenerator::Properties classProperties;
 	Poco::CodeGeneration::GeneratorEngine::parseProperties(pStruct, classProperties);
-	if (classProperties.find(Poco::CodeGeneration::Utility::CACHING) != classProperties.end())
+	if (classProperties.contains(Poco::CodeGeneration::Utility::CACHING))
 		throw Poco::InvalidArgumentException("cacheResult property is not allowed on class level!");
 
 	Poco::CodeGeneration::CodeGenerator::Properties methodProperties(classProperties);
 	Poco::CodeGeneration::GeneratorEngine::parseProperties(pFunc, methodProperties);
 
 	bool hasReturnParam = pFunc->getReturnParameter() != Poco::CodeGeneration::Utility::TYPE_VOID && !pFunc->getReturnParameter().empty();
-	bool isOneWay = outParams.empty() && !hasReturnParam && (methodProperties.find(Poco::CodeGeneration::Utility::ONEWAY) != methodProperties.end());
+	bool isOneWay = outParams.empty() && !hasReturnParam && methodProperties.contains(Poco::CodeGeneration::Utility::ONEWAY);
 
 	Poco::CodeGeneration::CodeGenerator::Properties::const_iterator itSync = methodProperties.find(Poco::CodeGeneration::Utility::SYNCHRONIZED);
 	if (itSync != methodProperties.end() && (itSync->second == Utility::VAL_TRUE || itSync->second.empty() || itSync->second == "all" || itSync->second == "proxy"))
@@ -408,58 +405,52 @@ void ProxyGenerator::staticMembersInitializer(const Poco::CppParser::Function* /
 
 std::string ProxyGenerator::generateStaticIdString(const Poco::CppParser::Function* pFunc, const std::set<std::string>& nameSpaces, OrderedParameters& attrs, OrderedParameters& elems, std::map<std::string, int>& nsIndex)
 {
-	std::set<std::string>::const_iterator itNS = nameSpaces.begin();
-	std::set<std::string>::const_iterator itNSEnd = nameSpaces.end();
 	nsIndex.clear();
 	int firstNSIdx = static_cast<int>(attrs.size()+elems.size()+1);
-	for (; itNS != itNSEnd; ++itNS, ++firstNSIdx)
+	for (const auto& nameSpace: nameSpaces)
 	{
-		nsIndex.insert(std::make_pair(*itNS, firstNSIdx));
+		nsIndex.insert(std::make_pair(nameSpace, firstNSIdx));
+		++firstNSIdx;
 	}
 	std::string staticIds("static const std::string REMOTING__NAMES[] = {\"");
 	std::string aName(GenUtility::getMethodName(pFunc));
 	staticIds.append(aName);
 	staticIds.append("\"s,");
 
-	OrderedParameters::iterator it = attrs.begin();
-	OrderedParameters::iterator itEnd = attrs.end();
-
 	int namePos = 1;
-	for (; it != itEnd; ++it, ++namePos)
+	for (auto& [order, param]: attrs)
 	{
-		SerializerGenerator::appendStaticVarName(it->second.name, staticIds);
+		SerializerGenerator::appendStaticVarName(param.name, staticIds);
 		/// set nameId and nameSpaceId
-		std::map<std::string, int>::const_iterator itIdx = nsIndex.find(it->second.nameSpace);
+		std::map<std::string, int>::const_iterator itIdx = nsIndex.find(param.nameSpace);
 		if (itIdx != nsIndex.end())
 		{
-			it->second.nameSpacePos = itIdx->second;
+			param.nameSpacePos = itIdx->second;
 		}
 		else
-			it->second.nameSpacePos = -1;
-		it->second.namePos = namePos;
+			param.nameSpacePos = -1;
+		param.namePos = namePos;
+		++namePos;
 	}
-	it = elems.begin();
-	itEnd = elems.end();
-	for (; it != itEnd; ++it, ++namePos)
+	for (auto& [order, param]: elems)
 	{
-		SerializerGenerator::appendStaticVarName(it->second.name, staticIds);
+		SerializerGenerator::appendStaticVarName(param.name, staticIds);
 		/// set nameId and nameSpaceId
-		std::map<std::string, int>::const_iterator itIdx = nsIndex.find(it->second.nameSpace);
+		std::map<std::string, int>::const_iterator itIdx = nsIndex.find(param.nameSpace);
 		if (itIdx != nsIndex.end())
 		{
-			it->second.nameSpacePos = itIdx->second;
+			param.nameSpacePos = itIdx->second;
 		}
 		else
-			it->second.nameSpacePos = -1;
-		it->second.namePos = namePos;
+			param.nameSpacePos = -1;
+		param.namePos = namePos;
+		++namePos;
 	}
 
 	// add namespaces
-	itNS = nameSpaces.begin();
-	itNSEnd = nameSpaces.end();
-	for (; itNS != itNSEnd; ++itNS)
+	for (const auto& nameSpace: nameSpaces)
 	{
-		SerializerGenerator::appendStaticVarName(*itNS, staticIds);
+		SerializerGenerator::appendStaticVarName(nameSpace, staticIds);
 	}
 	if (staticIds[staticIds.size() -1] == ',')
 	{
@@ -492,13 +483,11 @@ void ProxyGenerator::writeCachingBlock(const Poco::CppParser::Function* pFunc, C
 	// return all outParams, and the ret Param
 	std::map<std::string, const Poco::CppParser::Parameter*> outParams;
 	detectOutParams(pFunc, outParams);
-	std::map<std::string, const Poco::CppParser::Parameter*>::const_iterator itParams = outParams.begin();
-	std::map<std::string, const Poco::CppParser::Parameter*>::const_iterator itParamsEnd = outParams.end();
-	for (; itParams != itParamsEnd; ++itParams)
+	for (const auto& [name, pParam]: outParams)
 	{
-		std::string setLine(itParams->second->name());
+		std::string setLine(pParam->name());
 		setLine.append("= ");
-		setLine.append(generateOutParamName(itParams->second, pFunc->name()));
+		setLine.append(generateOutParamName(pParam, pFunc->name()));
 		setLine.append(";");
 		gen.writeMethodImplementation(prefix+setLine);
 	}
@@ -621,38 +610,34 @@ void ProxyGenerator::writeSerializingBlock(const Poco::CppParser::Function* pFun
 	}
 
 	// write attrs before serializeRequest
-	OrderedParameters::const_iterator itOP = attrs.begin();
-	OrderedParameters::const_iterator itOPEnd = attrs.end();
-	for (; itOP != itOPEnd; ++itOP)
+	for (const auto& [order, param]: attrs)
 	{
-		if (itOP->second.direction != "out")
+		if (param.direction != "out")
 		{
 			std::string code("remoting__ser.pushAttribute(");
-			if (itOP->second.nameSpacePos < 0)
+			if (param.nameSpacePos < 0)
 			{
 				code.append("DEFAULT_NS, ");
 			}
 			else
 			{
 				code.append("REMOTING__NAMES[");
-				code.append(Poco::NumberFormatter::format(itOP->second.nameSpacePos));
+				code.append(Poco::NumberFormatter::format(param.nameSpacePos));
 				code.append("], ");
 			}
 			code.append("REMOTING__NAMES[");
-			code.append(Poco::NumberFormatter::format(itOP->second.namePos));
+			code.append(Poco::NumberFormatter::format(param.namePos));
 			code.append("]);");
 			gen.writeMethodImplementation(code);
 		}
 	}
 
-	OrderedParameters::const_iterator itElem = elems.begin();
-	OrderedParameters::const_iterator itElemEnd = elems.end();
-	for (; itElem != itElemEnd; ++itElem)
+	for (const auto& [order, param]: elems)
 	{
-		if (itElem->second.direction != "out")
+		if (param.direction != "out")
 		{
 			std::string elemStr;
-			GeneratorEngine::getStringProperty(funcProps, "$" + itElem->second.varName, elemStr);
+			GeneratorEngine::getStringProperty(funcProps, "$" + param.varName, elemStr);
 			if (!elemStr.empty())
 			{
 				CodeGenerator::Properties elemProps;
@@ -664,7 +649,7 @@ void ProxyGenerator::writeSerializingBlock(const Poco::CppParser::Function* pFun
 				{
 					std::string code("remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_HEADER, ");
 					code.append("REMOTING__NAMES[");
-					code.append(Poco::NumberFormatter::format(itElem->second.namePos));
+					code.append(Poco::NumberFormatter::format(param.namePos));
 					code.append("]);");
 					gen.writeMethodImplementation(code);
 				}
@@ -700,25 +685,23 @@ void ProxyGenerator::writeTypeSerializer(const Poco::CppParser::Function* pFunc,
 	CodeGenerator::Properties funcProps;
 	GeneratorEngine::parseProperties(pFunc, funcProps);
 
-	OrderedParameters::const_iterator itOP = params.begin();
-	OrderedParameters::const_iterator itOPEnd = params.end();
 	int lastNS = funcNsIdx;
-	for (; itOP != itOPEnd; ++itOP)
+	for (const auto& [order, param]: params)
 	{
-		if (itOP->second.direction != "out")
+		if (param.direction != "out")
 		{
-			poco_check_ptr (itOP->second.pParam);
-			if (!isAttr && lastNS != itOP->second.nameSpacePos)
+			poco_check_ptr (param.pParam);
+			if (!isAttr && lastNS != param.nameSpacePos)
 			{
 				if (lastNS != funcNsIdx)
 				{
 					gen.writeMethodImplementation("remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);");
 				}
 				std::string code("remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, REMOTING__NAMES[");
-				code.append(Poco::NumberFormatter::format(itOP->second.nameSpacePos));
+				code.append(Poco::NumberFormatter::format(param.nameSpacePos));
 				code.append("]);");
 				gen.writeMethodImplementation(code);
-				lastNS = itOP->second.nameSpacePos;
+				lastNS = param.nameSpacePos;
 			}
 
 			std::string location;
@@ -727,7 +710,7 @@ void ProxyGenerator::writeTypeSerializer(const Poco::CppParser::Function* pFunc,
 			std::string length;
 			std::string xsdType;
 			std::string propStr;
-			GeneratorEngine::getStringProperty(funcProps, "$" + itOP->second.varName, propStr);
+			GeneratorEngine::getStringProperty(funcProps, "$" + param.varName, propStr);
 			if (!propStr.empty())
 			{
 				CodeGenerator::Properties paramProps;
@@ -760,12 +743,12 @@ void ProxyGenerator::writeTypeSerializer(const Poco::CppParser::Function* pFunc,
 			}
 
 			std::string serLine("Poco::RemotingNG::TypeSerializer<");
-			std::string type(Poco::CodeGeneration::Utility::resolveType(pFunc->nameSpace(), itOP->second.pParam->declType()));
+			std::string type(Poco::CodeGeneration::Utility::resolveType(pFunc->nameSpace(), param.pParam->declType()));
 			Poco::CppParser::Symbol* pSym = pFunc->nameSpace()->lookup(type);
 
 			bool enumMode = false;
 			std::string enumBaseType;
-			if (pSym && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
+			if (pSym != nullptr && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
 			{
 				enumMode = true;
 				enumBaseType = static_cast<Poco::CppParser::Enum*>(pSym)->baseType();
@@ -773,16 +756,16 @@ void ProxyGenerator::writeTypeSerializer(const Poco::CppParser::Function* pFunc,
 				type = enumBaseType;
 			}
 			serLine.append(type);
-			if (itOP->second.pParam->isPointer())
+			if (param.pParam->isPointer())
 				serLine.append("*");
 			serLine.append(">::serialize(REMOTING__NAMES[");
 
-			serLine.append(Poco::NumberFormatter::format(itOP->second.namePos));
+			serLine.append(Poco::NumberFormatter::format(param.namePos));
 			serLine.append("], ");
 			if (enumMode)
-				serLine.append(Poco::format("static_cast<%s>(%s)", enumBaseType, itOP->second.varName));
+				serLine.append(Poco::format("static_cast<%s>(%s)", enumBaseType, param.varName));
 			else
-				serLine.append(itOP->second.varName);
+				serLine.append(param.varName);
 			serLine.append(", remoting__ser);");
 			gen.writeMethodImplementation(serLine);
 
@@ -865,14 +848,12 @@ void ProxyGenerator::writeDeserializingBlock(const Poco::CppParser::Function* pF
 			gen.writeMethodImplementation(line);
 		}
 
-		OrderedParameters::const_iterator itElem = elems.begin();
-		OrderedParameters::const_iterator itElemEnd = elems.end();
-		for (; itElem != itElemEnd; ++itElem)
+		for (const auto& [order, param]: elems)
 		{
-			if (itElem->second.direction != "in")
+			if (param.direction != "in")
 			{
 				std::string elemStr;
-				GeneratorEngine::getStringProperty(funcProps, "$" + itElem->second.varName, elemStr);
+				GeneratorEngine::getStringProperty(funcProps, "$" + param.varName, elemStr);
 				if (!elemStr.empty())
 				{
 					CodeGenerator::Properties elemProps;
@@ -884,7 +865,7 @@ void ProxyGenerator::writeDeserializingBlock(const Poco::CppParser::Function* pF
 					{
 						std::string code("remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_HEADER, ");
 						code.append("REMOTING__NAMES[");
-						code.append(Poco::NumberFormatter::format(itElem->second.namePos));
+						code.append(Poco::NumberFormatter::format(param.namePos));
 						code.append("]);");
 						gen.writeMethodImplementation(code);
 					}
@@ -998,15 +979,12 @@ void ProxyGenerator::writeTypeDeserializers(const Poco::CppParser::Function* pFu
 	CodeGenerator::Properties funcProps;
 	GeneratorEngine::parseProperties(pFunc, funcProps);
 
-	OrderedParameters::const_iterator itOP = params.begin();
-	OrderedParameters::const_iterator itOPEnd = params.end();
-
-	for (; itOP != itOPEnd; ++itOP)
+	for (const auto& [order, param]: params)
 	{
-		if (itOP->second.direction != "in")
+		if (param.direction != "in")
 		{
-			poco_check_ptr (itOP->second.pParam);
-			const Poco::CppParser::Parameter* pParam = itOP->second.pParam;
+			poco_check_ptr (param.pParam);
+			const Poco::CppParser::Parameter* pParam = param.pParam;
 			std::map<std::string, const Poco::CppParser::Parameter*>::const_iterator itD = outParams.find(pParam->name());
 			if (itD != outParams.end())
 			{
@@ -1016,7 +994,7 @@ void ProxyGenerator::writeTypeDeserializers(const Poco::CppParser::Function* pFu
 				std::string length;
 				std::string xsdType;
 				std::string propStr;
-				GeneratorEngine::getStringProperty(funcProps, "$" + itOP->second.varName, propStr);
+				GeneratorEngine::getStringProperty(funcProps, "$" + param.varName, propStr);
 				if (!propStr.empty())
 				{
 					CodeGenerator::Properties paramProps;
@@ -1054,13 +1032,13 @@ void ProxyGenerator::writeTypeDeserializers(const Poco::CppParser::Function* pFu
 				Poco::CppParser::Symbol* pSym = pFunc->nameSpace()->lookup(retType);
 				bool enumMode = false;
 				std::string enumBaseType;
-				if (pSym && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
+				if (pSym != nullptr && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
 				{
 					enumMode = true;
 					enumBaseType = static_cast<Poco::CppParser::Enum*>(pSym)->baseType();
 					if (enumBaseType.empty()) enumBaseType = "int";
 				}
-				std::string cntStr(Poco::NumberFormatter::format(itOP->second.namePos));
+				std::string cntStr(Poco::NumberFormatter::format(param.namePos));
 				std::string codeLine("Poco::RemotingNG::TypeDeserializer<");
 				if (enumMode)
 					codeLine.append(enumBaseType);
@@ -1069,26 +1047,26 @@ void ProxyGenerator::writeTypeDeserializers(const Poco::CppParser::Function* pFu
 				codeLine.append(">::deserialize(REMOTING__NAMES[");
 				codeLine.append(cntStr);
 				codeLine.append("], ");
-				if (itOP->second.mandatory)
+				if (param.mandatory)
 					codeLine.append("true, ");
 				else
 					codeLine.append("false, ");
 				codeLine.append("remoting__deser, " );
 				if (enumMode)
 				{
-					gen.writeMethodImplementation(Poco::format("%s%s remoting__%sTmp;", indentation, enumBaseType, itOP->second.varName));
-					codeLine.append("remoting__" + itOP->second.varName + "Tmp");
+					gen.writeMethodImplementation(Poco::format("%s%s remoting__%sTmp;", indentation, enumBaseType, param.varName));
+					codeLine.append("remoting__" + param.varName + "Tmp");
 				}
 				else
 				{
-					codeLine.append(itOP->second.varName);
+					codeLine.append(param.varName);
 				}
 				codeLine.append(");");
 				gen.writeMethodImplementation(indentation+codeLine);
 				// assign the result
 				if (enumMode)
 				{
-					gen.writeMethodImplementation(indentation + itOP->second.varName + " = static_cast<" + retType + ">(remoting__" + itOP->second.varName + "Tmp);");
+					gen.writeMethodImplementation(indentation + param.varName + " = static_cast<" + retType + ">(remoting__" + param.varName + "Tmp);");
 				}
 				if (useCache)
 				{
@@ -1204,7 +1182,7 @@ void ProxyGenerator::writeDeserializeReturnParam(const Poco::CppParser::Function
 		Poco::CppParser::Symbol* pSym = pFunc->nameSpace()->lookup(retParamType);
 		bool enumMode = false;
 		std::string enumBaseType;
-		if (pSym && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
+		if (pSym != nullptr && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
 		{
 			enumMode = true;
 			enumBaseType = static_cast<Poco::CppParser::Enum*>(pSym)->baseType();
@@ -1233,7 +1211,7 @@ void ProxyGenerator::writeDeserializeReturnParam(const Poco::CppParser::Function
 		line.append(", true, remoting__deser, ");
 		if (enumMode)
 		{
-			gen.writeMethodImplementation("int remoting__tmpReturn;");
+			gen.writeMethodImplementation(enumBaseType + " remoting__tmpReturn;");
 			line.append("remoting__tmpReturn);");
 			gen.writeMethodImplementation(line);
 			gen.writeMethodImplementation(retParamName + " = static_cast<" + retParamType + ">(remoting__tmpReturn);");
@@ -1269,30 +1247,28 @@ void ProxyGenerator::writeDeserializeReturnParam(const Poco::CppParser::Function
 
 void ProxyGenerator::writePrepareAttribute(const OrderedParameters& attrs, const std::map<std::string, const Poco::CppParser::Parameter*>& outParams, const std::string& indentation, CodeGenerator& gen)
 {
-	OrderedParameters::const_iterator itAttrs = attrs.begin();
-	OrderedParameters::const_iterator itAttrsEnd = attrs.end();
-	for (; itAttrs != itAttrsEnd; ++itAttrs)
+	for (const auto& [order, param]: attrs)
 	{
-		if (outParams.find(itAttrs->second.pParam->name()) != outParams.end())
+		if (outParams.contains(param.pParam->name()))
 		{
 			//deser.pushAttribute(ns, name, bool)
 			std::string code("remoting__deser.pushAttribute(");
-			if (itAttrs->second.nameSpacePos < 0)
+			if (param.nameSpacePos < 0)
 			{
 				code.append("DEFAULT_NS, ");
 			}
 			else
 			{
 				code.append("REMOTING__NAMES[");
-				code.append(Poco::NumberFormatter::format(itAttrs->second.nameSpacePos));
+				code.append(Poco::NumberFormatter::format(param.nameSpacePos));
 				code.append("], ");
 			}
 
 			code.append("REMOTING__NAMES[");
-			code.append(Poco::NumberFormatter::format(itAttrs->second.namePos));
+			code.append(Poco::NumberFormatter::format(param.namePos));
 			code.append("], ");
 
-			if (itAttrs->second.mandatory)
+			if (param.mandatory)
 				code.append("true);");
 			else
 				code.append("false);");
@@ -1305,12 +1281,9 @@ void ProxyGenerator::writePrepareAttribute(const OrderedParameters& attrs, const
 
 void ProxyGenerator::detectOutParams(const Poco::CppParser::Function* pFunc, std::map<std::string, const Poco::CppParser::Parameter*>& outParams)
 {
-	Poco::CppParser::Function::Iterator it = pFunc->begin();
-	Poco::CppParser::Function::Iterator itEnd = pFunc->end();
-	for (; it != itEnd; ++it)
+	for (const auto* pParam: *pFunc)
 	{
 		// add all non-const refs, add all pointers
-		Poco::CppParser::Parameter* pParam = *it;
 		if ( (pParam->isReference()||pParam->isPointer()) && !pParam->isConst())
 		{
 			outParams.insert(std::make_pair(pParam->name(), pParam));
@@ -1321,12 +1294,9 @@ void ProxyGenerator::detectOutParams(const Poco::CppParser::Function* pFunc, std
 
 bool ProxyGenerator::hasAnyOutParams(const Poco::CppParser::Function* pFunc)
 {
-	Poco::CppParser::Function::Iterator it = pFunc->begin();
-	Poco::CppParser::Function::Iterator itEnd = pFunc->end();
-	for (; it != itEnd; ++it)
+	for (const auto* pParam: *pFunc)
 	{
 		// add all non-const refs, add all pointers
-		Poco::CppParser::Parameter* pParam = *it;
 		if ( (pParam->isReference()||pParam->isPointer()) && !pParam->isConst())
 		{
 			return true;
@@ -1339,8 +1309,6 @@ bool ProxyGenerator::hasAnyOutParams(const Poco::CppParser::Function* pFunc)
 void ProxyGenerator::doElemAttrSplit(const Poco::CppParser::Function* pFunc, OrderedParameters& attrs, OrderedParameters& elems, std::set<std::string>& nameSpaces)
 {
 	nameSpaces.clear();
-	Poco::CppParser::Function::Iterator it = pFunc->begin();
-	Poco::CppParser::Function::Iterator itEnd = pFunc->end();
 	CodeGenerator::Properties structProps;
 	GeneratorEngine::parseProperties(pFunc->nameSpace(), structProps);
 	CodeGenerator::Properties funcProps(structProps);
@@ -1352,10 +1320,10 @@ void ProxyGenerator::doElemAttrSplit(const Poco::CppParser::Function* pFunc, Ord
 	std::string funcDefaultNS(structDefaultNS);
 	GeneratorEngine::getStringProperty(funcProps, Utility::NAMESPACE, funcDefaultNS);
 
-	for (; it != itEnd; ++it, ++paramCnt)
+	for (const auto* pParam: *pFunc)
 	{
 		Poco::UInt32 order = unknownOrderOffset + paramCnt;
-		std::string aName((*it)->name());
+		std::string aName(pParam->name());
 		std::string aNS(funcDefaultNS);
 		bool mandatory = true;
 		std::string direction;
@@ -1383,14 +1351,15 @@ void ProxyGenerator::doElemAttrSplit(const Poco::CppParser::Function* pFunc, Ord
 
 			GeneratorEngine::getUInt32Property(paramProps, Utility::ORDER, order);
 			if (isAttr)
-				attrs.insert(std::make_pair(order, ExtParam((*it)->name(), aName, aNS, *it, mandatory, direction)));
+				attrs.insert(std::make_pair(order, ExtParam(pParam->name(), aName, aNS, pParam, mandatory, direction)));
 			else
-				elems.insert(std::make_pair(order, ExtParam((*it)->name(), aName, aNS, *it, mandatory, direction)));
+				elems.insert(std::make_pair(order, ExtParam(pParam->name(), aName, aNS, pParam, mandatory, direction)));
 		}
 		else
 		{
-			elems.insert(std::make_pair(order, ExtParam((*it)->name(), aName, aNS, *it, mandatory, direction)));
+			elems.insert(std::make_pair(order, ExtParam(pParam->name(), aName, aNS, pParam, mandatory, direction)));
 		}
+		++paramCnt;
 	}
 }
 
@@ -1401,11 +1370,9 @@ void ProxyGenerator::checkForEventMembers(const Poco::CppParser::Struct* pStruct
 	Poco::CodeGeneration::GeneratorEngine::parseProperties(pStruct, classProperties);
 	Poco::CppParser::NameSpace::SymbolTable tbl;
 	pStruct->variables(tbl);
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator it = tbl.begin();
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator itEnd = tbl.end();
-	for (; it != itEnd; ++it)
+	for (const auto& [name, pSymbol]: tbl)
 	{
-		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(it->second);
+		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(pSymbol);
 		if (GenUtility::isRemoteEventMember(pVar, classProperties))
 		{
 			_events.push_back(pVar->name());
@@ -1434,7 +1401,7 @@ void ProxyGenerator::checkForParentEventMembers(const Poco::CppParser::Struct* p
 	for (; itB != itBEnd; ++itB)
 	{
 		const Poco::CppParser::Struct* pParent = itB->pClass;
-		if (pParent && Utility::hasAnyRemoteProperty(pParent))
+		if (pParent != nullptr && Utility::hasAnyRemoteProperty(pParent))
 		{
 			checkForParentEventMembers(pParent);
 		}

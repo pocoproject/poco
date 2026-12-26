@@ -1,6 +1,9 @@
 //
 // FeaturesTest.h
 //
+// Definition of the FeaturesTest class, the tests of resources, resource
+// templates, prompts and completion.
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -13,12 +16,14 @@
 
 
 #include "CppUnit/TestCase.h"
+#include <string>
 
 
 class FeaturesTest: public CppUnit::TestCase
 {
 public:
-	FeaturesTest(const std::string& name);
+	FeaturesTest() = delete;
+	explicit FeaturesTest(const std::string& name);
 	~FeaturesTest() override;
 
 	void testResourcesList();
@@ -26,6 +31,8 @@ public:
 	void testResourceReadBlob();
 	void testResourceNotFound();
 	void testHandlerExceptions();
+	void testErrorOfAnotherServer();
+	void testExceptionTextInLog();
 	void testResourceTemplatesEmpty();
 	void testResourceTemplateMatch();
 	void testTemplateMatchValues();

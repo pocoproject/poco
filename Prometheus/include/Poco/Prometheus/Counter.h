@@ -32,6 +32,11 @@ public:
 	CounterSample();
 		/// Creates the CounterSample.
 
+	CounterSample(const CounterSample&) = delete;
+	CounterSample(CounterSample&&) = delete;
+	CounterSample& operator = (const CounterSample&) = delete;
+	CounterSample& operator = (CounterSample&&) = delete;
+
 	~CounterSample();
 		/// Destroys the CounterSample.
 
@@ -47,11 +52,6 @@ public:
 
 private:
 	AtomicFloat<double> _value;
-
-	CounterSample(const CounterSample&) = delete;
-	CounterSample(CounterSample&&) = delete;
-	CounterSample& operator = (const CounterSample&) = delete;
-	CounterSample& operator = (CounterSample&&) = delete;
 };
 
 
@@ -134,7 +134,7 @@ public:
 
 protected:
 	// LabeledMetricImpl
-	std::unique_ptr<CounterSample> createSample() const override;
+	[[nodiscard]] std::unique_ptr<CounterSample> createSample() const override;
 	void writeSample(Exporter& exporter, const std::vector<std::string>& labelValues, const CounterSample& sample) const override;
 
 private:
@@ -155,7 +155,7 @@ inline double CounterSample::value() const
 
 inline Poco::Timestamp CounterSample::timestamp() const
 {
-	return 0;
+	return Poco::Timestamp(0);
 }
 
 

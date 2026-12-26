@@ -54,7 +54,7 @@ public:
 	InputSource();
 		/// Zero-argument default constructor.
 
-	InputSource(const XMLString& systemId);
+	explicit InputSource(const XMLString& systemId);
 		/// Creates a new input source with a system identifier.
 		/// Applications may use setPublicId to include a public identifier as well,
 		/// or setEncoding to specify the character encoding, if known.
@@ -62,7 +62,7 @@ public:
 		/// If the system identifier is a URL, it must be fully resolved (it may not
 		/// be a relative URL).
 
-	InputSource(XMLByteInputStream& istr);
+	explicit InputSource(XMLByteInputStream& istr);
 		/// Creates a new input source with a byte stream.
 		///
 		/// Application writers should use setSystemId() to provide a base for resolving
@@ -125,7 +125,7 @@ private:
 	XMLString _systemId;
 	XMLString _encoding;
 	XMLByteInputStream* _bistr;
-	XMLCharInputStream* _cistr;
+	XMLCharInputStream* _cistr = nullptr;
 };
 
 

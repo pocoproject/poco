@@ -17,6 +17,7 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
+#include <chrono>
 #include <map>
 #include <string>
 #include <vector>
@@ -30,11 +31,13 @@ using Poco::AI::MCP::ResourceContents;
 using Poco::AI::MCP::Prompt;
 using Poco::AI::MCP::RequestContext;
 using Poco::AI::MCP::Implementation;
-using Poco::AI::MCP::ErrorCode;
-using Poco::AI::MCP::Id;
+using ErrorCode = Poco::AI::MCP::Response::ErrorCode;
+using Id = Poco::AI::MCP::Request::Id;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 using MCPTest::request;
+using MCPTest::metaOf;
+using MCPTest::holdByValue;
 using MCPTest::errorCode;
 using MCPTest::result;
 using MCPTest::code;
@@ -76,7 +79,7 @@ namespace
 	}
 
 
-	Implementation info(const std::string& name)
+	[[nodiscard]] Implementation info(const std::string& name)
 	{
 		Implementation impl;
 		impl.name = name;
@@ -85,14 +88,14 @@ namespace
 	}
 
 
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
 	}
 
 
-	Object::Ptr metaWithout(const std::string& key)
+	[[nodiscard]] Object::Ptr metaWithout(const std::string& key)
 	{
 		Object::Ptr pMeta = MCPTest::meta();
 		pMeta->remove(key);
@@ -107,9 +110,7 @@ DiscoverTest::DiscoverTest(const std::string& name):
 }
 
 
-DiscoverTest::~DiscoverTest()
-{
-}
+DiscoverTest::~DiscoverTest() = default;
 
 
 void DiscoverTest::testDiscover()
@@ -122,7 +123,7 @@ void DiscoverTest::testDiscover()
 	Object::Ptr pReply = server.handle(request(Id(1), "server/discover"));
 	assertEqual(1, pReply->getValue<int>("id"));
 	Object::Ptr pResult = result(pReply);
-	assertTrue(!pResult.isNull());
+	assertTrue(pResult != nullptr);
 	assertEqual(std::string("complete"), pResult->getValue<std::string>("resultType"));
 	Array::Ptr pVersions = pResult->getArray("supportedVersions");
 	assertEqual(1u, static_cast<unsigned>(pVersions->size()));
@@ -203,12 +204,12 @@ void DiscoverTest::testServerInfoOnEveryResult()
 	assertTrue(!pResult->has("_meta"));
 
 	server.setServerInfo(info("everywhere"));
-	const char* methods[] = {"server/discover", "tools/list", "resources/list", "resources/templates/list", "prompts/list"};
+	constexpr const char* METHODS[] = {"server/discover", "tools/list", "resources/list", "resources/templates/list", "prompts/list"};
 	int id = 10;
-	for (const char* method: methods)
+	for (const char* method: METHODS)
 	{
 		pResult = result(server.handle(request(Id(id++), method)));
-		assertTrue(!pResult.isNull());
+		assertTrue(pResult != nullptr);
 		assertEqual(std::string("complete"), pResult->getValue<std::string>("resultType"));
 		assertEqual(std::string("everywhere"), pResult->getObject("_meta")->getObject(Poco::AI::MCP::META_SERVER_INFO)->getValue<std::string>("name"));
 	}
@@ -231,10 +232,10 @@ void DiscoverTest::testCacheHints()
 	assertEqual(0, pResult->getValue<int>("ttlMs"));
 	assertEqual(std::string("private"), pResult->getValue<std::string>("cacheScope"));
 
-	server.setCacheHints(Poco::Timespan(90, 0), Server::CacheScope::PUBLIC);
-	const char* methods[] = {"server/discover", "tools/list", "resources/list", "resources/templates/list", "prompts/list"};
+	server.setCacheHints(std::chrono::seconds(90), Server::CacheScope::PUBLIC);
+	constexpr const char* METHODS[] = {"server/discover", "tools/list", "resources/list", "resources/templates/list", "prompts/list"};
 	int id = 10;
-	for (const char* method: methods)
+	for (const char* method: METHODS)
 	{
 		pResult = result(server.handle(request(Id(id++), method)));
 		assertEqual(90000, pResult->getValue<int>("ttlMs"));
@@ -247,6 +248,14 @@ void DiscoverTest::testCacheHints()
 	pResult = result(server.handle(request(Id(id), "tools/call", pParams)));
 	assertTrue(!pResult->has("ttlMs"));
 	assertTrue(!pResult->has("cacheScope"));
+
+	// The longest time is the largest integer that every client reads as it
+	// is; a time below zero is none.
+	server.setCacheHints(std::chrono::milliseconds::max(), Server::CacheScope::PUBLIC);
+	assertEqual(static_cast<Poco::Int64>(9007199254740991), result(server.handle(request(Id(id), "tools/list")))->getValue<Poco::Int64>("ttlMs"));
+	server.setCacheHints(std::chrono::milliseconds::min(), Server::CacheScope::PUBLIC);
+	assertEqual(static_cast<Poco::Int64>(0),
+		result(server.handle(request(Id(id), "tools/list")))->getValue<Poco::Int64>("ttlMs"));
 }
 
 
@@ -281,6 +290,44 @@ void DiscoverTest::testMissingMeta()
 	// Params that are not an object.
 	Object::Ptr pRequest = parse("{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/list\",\"params\":[1]}");
 	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(server.handle(pRequest)));
+}
+
+
+void DiscoverTest::testObjectsHeldByValue()
+{
+	// An object that a request holds by value is refused, as any other value
+	// is: it is neither read as missing nor a failure of the server.
+	Server server;
+	addEcho(server);
+
+	Object::Ptr pReply = server.handle(holdByValue(request(Id(1), "tools/list"), "params"));
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
+	assertEqual(std::string("The params must be an object"), pReply->getObject("error")->getValue<std::string>("message"));
+	pReply = server.handle(holdByValue(parse("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}"), "params"));
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
+
+	Object::Ptr pRequest = request(Id(3), "tools/list");
+	holdByValue(pRequest->getObject("params"), "_meta");
+	pReply = server.handle(pRequest);
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
+	assertEqual(std::string("The _meta must be an object"), pReply->getObject("error")->getValue<std::string>("message"));
+	// Without _meta, initialize is the request of an earlier revision.
+	pRequest = request(Id(6), "initialize");
+	holdByValue(pRequest->getObject("params"), "_meta");
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(server.handle(pRequest)));
+
+	pRequest = request(Id(4), "tools/list");
+	holdByValue(metaOf(pRequest), Poco::AI::MCP::META_CLIENT_CAPABILITIES);
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(server.handle(pRequest)));
+
+	pRequest = request(Id(5), "tools/list");
+	metaOf(pRequest)->set(Poco::AI::MCP::META_CLIENT_INFO, info("caller").toObject());
+	assertEqual(0, errorCode(server.handle(pRequest)));
+	holdByValue(metaOf(pRequest), Poco::AI::MCP::META_CLIENT_INFO);
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(server.handle(pRequest)));
+	// Client info that is no object counts as none.
+	metaOf(pRequest)->set(Poco::AI::MCP::META_CLIENT_INFO, "caller");
+	assertEqual(0, errorCode(server.handle(pRequest)));
 }
 
 
@@ -355,17 +402,17 @@ void DiscoverTest::testInvalidIds()
 	Server server;
 	addEcho(server);
 
-	const char* requests[] = {
+	constexpr const char* REQUESTS[] = {
 		"{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"tools/list\",\"params\":{}}",
 		"{\"jsonrpc\":\"2.0\",\"id\":true,\"method\":\"tools/list\",\"params\":{}}",
 		"{\"jsonrpc\":\"2.0\",\"id\":1.5,\"method\":\"tools/list\",\"params\":{}}",
 		"{\"jsonrpc\":\"2.0\",\"id\":{},\"method\":\"tools/list\",\"params\":{}}",
 		"{\"jsonrpc\":\"2.0\",\"id\":[],\"method\":\"tools/list\",\"params\":{}}"
 	};
-	for (const char* text: requests)
+	for (const char* text: REQUESTS)
 	{
 		Object::Ptr pReply = server.handle(parse(text));
-		assertTrue(!pReply.isNull());
+		assertTrue(pReply != nullptr);
 		assertEqual(code(ErrorCode::INVALID_REQUEST), errorCode(pReply));
 		assertTrue(!pReply->has("id"));
 	}
@@ -383,21 +430,21 @@ void DiscoverTest::testNotificationsGetNoReply()
 
 	Object::Ptr pParams = new Object;
 	pParams->set("requestId", 5);
-	assertTrue(server.handle(Request::makeNotification("notifications/cancelled", pParams)).isNull());
-	assertTrue(server.handle(Request::makeNotification("notifications/initialized")).isNull());
-	assertTrue(server.handle(Request::makeNotification("anything/else")).isNull());
+	assertTrue(server.handle(Request::makeNotification("notifications/cancelled", pParams)) == nullptr);
+	assertTrue(server.handle(Request::makeNotification("notifications/initialized")) == nullptr);
+	assertTrue(server.handle(Request::makeNotification("anything/else")) == nullptr);
 	// A message without an id that is not a valid notification is an
 	// invalid request, answered without an id.
-	const char* malformed[] = {
+	constexpr const char* MALFORMED[] = {
 		"{\"jsonrpc\":\"2.0\",\"method\":42}",
 		"{\"jsonrpc\":\"1.0\",\"method\":\"tools/list\"}",
 		"{\"method\":\"tools/list\"}",
 		"{\"jsonrpc\":\"2.0\"}"
 	};
-	for (const char* text: malformed)
+	for (const char* text: MALFORMED)
 	{
 		Object::Ptr pReply = server.handle(parse(text));
-		assertTrue(!pReply.isNull());
+		assertTrue(pReply != nullptr);
 		assertEqual(code(ErrorCode::INVALID_REQUEST), errorCode(pReply));
 		assertTrue(!pReply->has("id"));
 	}
@@ -442,11 +489,11 @@ void DiscoverTest::testUnadvertisedCapabilities()
 	pCapabilities = result(server.handle(request(Id(7), "server/discover")))->getObject("capabilities");
 	assertTrue(pCapabilities->has("resources"));
 	assertTrue(pCapabilities->has("prompts"));
-	assertTrue(!result(server.handle(request(Id(8), "resources/list"))).isNull());
-	assertTrue(!result(server.handle(request(Id(9), "resources/templates/list"))).isNull());
-	assertTrue(!result(server.handle(request(Id(10), "resources/read", pRead))).isNull());
-	assertTrue(!result(server.handle(request(Id(11), "prompts/list"))).isNull());
-	assertTrue(!result(server.handle(request(Id(12), "prompts/get", pGet))).isNull());
+	assertTrue(result(server.handle(request(Id(8), "resources/list"))) != nullptr);
+	assertTrue(result(server.handle(request(Id(9), "resources/templates/list"))) != nullptr);
+	assertTrue(result(server.handle(request(Id(10), "resources/read", pRead))) != nullptr);
+	assertTrue(result(server.handle(request(Id(11), "prompts/list"))) != nullptr);
+	assertTrue(result(server.handle(request(Id(12), "prompts/get", pGet))) != nullptr);
 }
 
 
@@ -481,7 +528,7 @@ void DiscoverTest::testContextFromMeta()
 	assertTrue(seen.identity.authenticated);
 	assertEqual(std::string(Poco::AI::MCP::PROTOCOL_VERSION), seen.protocolVersion);
 	assertEqual(std::string("caller"), seen.clientInfo.name);
-	assertTrue(!seen.clientCapabilities.isNull());
+	assertTrue(seen.clientCapabilities != nullptr);
 	assertTrue(seen.clientCapabilities->has("elicitation"));
 }
 
@@ -505,6 +552,7 @@ CppUnit::Test* DiscoverTest::suite()
 	CppUnit_addTest(pSuite, DiscoverTest, testServerInfoOnEveryResult);
 	CppUnit_addTest(pSuite, DiscoverTest, testCacheHints);
 	CppUnit_addTest(pSuite, DiscoverTest, testMissingMeta);
+	CppUnit_addTest(pSuite, DiscoverTest, testObjectsHeldByValue);
 	CppUnit_addTest(pSuite, DiscoverTest, testUnsupportedVersion);
 	CppUnit_addTest(pSuite, DiscoverTest, testInitializeRefused);
 	CppUnit_addTest(pSuite, DiscoverTest, testInvalidIds);

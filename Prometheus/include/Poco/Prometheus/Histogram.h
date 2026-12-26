@@ -46,6 +46,12 @@ public:
 	explicit HistogramSample(const std::vector<double>& bucketBounds);
 		/// Creates the HistogramSample.
 
+	HistogramSample() = delete;
+	HistogramSample(const HistogramSample&) = delete;
+	HistogramSample(HistogramSample&&) = delete;
+	HistogramSample& operator = (const HistogramSample&) = delete;
+	HistogramSample& operator = (HistogramSample&&) = delete;
+
 	~HistogramSample();
 		/// Destroys the HistogramSample.
 
@@ -72,12 +78,6 @@ private:
 	Poco::UInt64 _count = 0;
 	double _sum = 0.0;
 	mutable Poco::FastMutex _mutex;
-
-	HistogramSample() = delete;
-	HistogramSample(const HistogramSample&) = delete;
-	HistogramSample(HistogramSample&&) = delete;
-	HistogramSample& operator = (const HistogramSample&) = delete;
-	HistogramSample& operator = (HistogramSample&&) = delete;
 };
 
 

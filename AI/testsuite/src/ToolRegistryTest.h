@@ -1,6 +1,8 @@
 //
 // ToolRegistryTest.h
 //
+// Definition of the ToolRegistryTest class, the tests of ToolRegistry.
+//
 // Copyright (c) 2025-2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -13,16 +15,19 @@
 
 
 #include "CppUnit/TestCase.h"
+#include <string>
 
 
 class ToolRegistryTest: public CppUnit::TestCase
 {
 public:
-	ToolRegistryTest(const std::string& name);
+	ToolRegistryTest() = delete;
+	explicit ToolRegistryTest(const std::string& name);
 	~ToolRegistryTest() override;
 
 	void testRegisterAndExecute();
 	void testReplace();
+	void testToolEndsAfterTheLock();
 	void testRegisterIfAbsent();
 	void testUnknownTool();
 	void testExecutorThrows();

@@ -100,10 +100,8 @@ public:
 	template <class RF>
 	RecordSet(Session& rSession, const std::string& query, const RF& rowFormatter):
 		Statement((rSession << query, Keywords::now)),
-		_currentRow(0),
 		_pBegin(new RowIterator(this, 0 == rowsExtracted())),
-		_pEnd(new RowIterator(this, true)),
-		_totalRowCount(UNKNOWN_TOTAL_ROW_COUNT)
+		_pEnd(new RowIterator(this, true))
 		/// Creates the RecordSet.
 	{
 		setRowFormatter(Keywords::format(rowFormatter));
@@ -352,14 +350,11 @@ private:
 		bool typeFound = false;
 
 		const AbstractExtractionVec& rExtractions = extractions();
-		auto it = rExtractions.begin();
-		auto end = rExtractions.end();
-
-		for (; it != end; ++it)
+		for (const auto& pAbstractExtraction: rExtractions)
 		{
-			auto pExtraction = dynamic_cast<ExtractionVecPtr>(it->get());
+			auto pExtraction = dynamic_cast<ExtractionVecPtr>(pAbstractExtraction.get());
 
-			if (pExtraction)
+			if (pExtraction != nullptr)
 			{
 				typeFound = true;
 				const Column<C>& col = pExtraction->column();
@@ -392,7 +387,7 @@ private:
 			throw RangeException(Poco::format("Invalid column index: %z", pos));
 
 		auto pExtraction = rExtractions[pos].cast<E>();
-		if (!pExtraction)
+		if (pExtraction == nullptr)
 		{
 			throw Poco::BadCastException(Poco::format("Type dynamic cast failed!\n"
 				"Column: %z\nConversion:\n[%s]=>[%s]\n@%s",
@@ -418,12 +413,12 @@ private:
 		/// Replaces the statement, rebuilds the iterators and clears the row map; the filter is kept.
 		/// empty tells whether the statement extracted no rows.
 
-	std::size_t  _currentRow;
+	std::size_t  _currentRow = 0;
 	RowIterator* _pBegin;
 	RowIterator* _pEnd;
 	RowMap       _rowMap;
 	Poco::AutoPtr<RowFilter> _pFilter;
-	std::size_t  _totalRowCount;
+	std::size_t  _totalRowCount = UNKNOWN_TOTAL_ROW_COUNT;
 
 	friend class RowIterator;
 	friend class RowFilter;

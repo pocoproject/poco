@@ -21,12 +21,9 @@
 class CryptoTest: public CppUnit::TestCase
 {
 public:
-	enum
-	{
-		MAX_DATA_SIZE = 10000
-	};
+	static constexpr int MAX_DATA_SIZE = 10000;
 
-	CryptoTest(const std::string& name);
+	explicit CryptoTest(const std::string& name);
 	~CryptoTest() override;
 
 	void testEncryptDecrypt();
@@ -35,8 +32,12 @@ public:
 	void testEncryptDecryptDESECB();
 	void testEncryptDecryptGCM();
 	void testEncryptDecryptGCMIVLength();
+	void testEncryptDecryptXTS();
+	void testEncryptDecryptErrors();
+	void testEncryptDecryptStreamErrors();
 	void testLegacyProviderErrorQueue();
 	void testStreams();
+	void testStreamBufferTooSmall();
 	void testPassword();
 	void testPasswordSha1();
 	void testEncryptInterop();

@@ -30,7 +30,7 @@
 class DirectoryWatcherTest: public CppUnit::TestCase
 {
 public:
-	DirectoryWatcherTest(const std::string& name);
+	explicit DirectoryWatcherTest(const std::string& name);
 	~DirectoryWatcherTest() override;
 
 	void testAdded();
@@ -71,7 +71,7 @@ private:
 		std::string path;
 	};
 	std::vector<DirEvent> _events;
-	bool _error;
+	bool _error = false;
 	Poco::Mutex _mutex;
 	Poco::Event _itemAdded;
 };

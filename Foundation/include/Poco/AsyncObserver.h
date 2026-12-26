@@ -22,12 +22,13 @@
 #include "Poco/Foundation.h"
 #include "Poco/NObserver.h"
 #include "Poco/Thread.h"
-#include "Poco/Stopwatch.h"
 #include "Poco/Debugger.h"
 #include "Poco/ErrorHandler.h"
 #include "Poco/Format.h"
 #include "Poco/RunnableAdapter.h"
 #include "Poco/NotificationQueue.h"
+#include <atomic>
+#include <exception>
 
 
 namespace Poco {
@@ -41,8 +42,12 @@ class AsyncObserver: public NObserver<C, N>
 	/// method must be called.
 	///
 	/// This class is meant to be used with the NotificationCenter only.
-	/// Notification processing thread can be started only once, and copying
-	/// should be done before `start()` is called.
+	/// Notification processing thread can be started only once, also not again
+	/// after disable(), and copying should be done before `start()` is called.
+	///
+	/// disable() handles what was queued before and waits for the thread. A
+	/// handler must not remove or disable its own observer or clear the
+	/// center: the call would wait for itself.
 {
 public:
 	using Type = AsyncObserver<C, N>;
@@ -54,17 +59,13 @@ public:
 
 	AsyncObserver(C& object, Handler handler, Matcher matcher = nullptr):
 		NObserver<C, N>(object, handler, matcher),
-		_ra(*this, &AsyncObserver::dequeue),
-		_started(false),
-		_done(true)
+		_ra(*this, &AsyncObserver::dequeue)
 	{
 	}
 
 	AsyncObserver(const AsyncObserver& observer):
 		NObserver<C, N>(observer),
-		_ra(*this, &AsyncObserver::dequeue),
-		_started(false),
-		_done(true)
+		_ra(*this, &AsyncObserver::dequeue)
 	{
 		poco_assert(observer._nq.empty());
 	}
@@ -79,11 +80,7 @@ public:
 		if (&observer != this)
 		{
 			poco_assert(observer._nq.empty());
-			setObject(observer._pObject);
-			setHandler(observer._handler);
-			setMatcher(observer._matcher);
-			_started = false;
-			_done = true;
+			NObserver<C, N>::operator = (observer);
 		}
 		return *this;
 	}
@@ -108,24 +105,12 @@ public:
 		}
 
 		_thread.start(_ra);
-		Poco::Stopwatch sw;
-		sw.start();
-		while (_done)
-		{
-			if (sw.elapsedSeconds() > 5)
-			{
-				_started = false;
-				throw Poco::TimeoutException(poco_src_loc);
-			}
-			Thread::sleep(10);
-		}
 	}
 
 	void disable() override
 	{
 		if (!_started.exchange(false)) return;
 		_nq.wakeUpAll();
-		while (!_done) Thread::sleep(100);
 		_thread.join();
 		NObserver<C, N>::disable();
 	}
@@ -138,29 +123,26 @@ public:
 private:
 	void dequeue()
 	{
-		Notification::Ptr pNf;
-		_done = false;
-		while ((pNf = _nq.waitDequeueNotification()))
+		while (_started)
 		{
-			try
-			{
-				this->handle(pNf.unsafeCast<N>());
-			}
-			catch (Poco::Exception& ex)
-			{
-				Poco::ErrorHandler::handle(ex);
-			}
-			catch (std::exception& ex)
-			{
-				Poco::ErrorHandler::handle(ex);
-			}
-			catch (...)
-			{
-				Poco::ErrorHandler::handle();
-			}
+			const Notification::Ptr pNf = _nq.waitDequeueNotification();
+			if (pNf == nullptr) break;
+			handleQueued(pNf);
 		}
-		_done = true;
-		_started = false;
+		// Queued by now; what a sender adds from here on is not counted.
+		for (int queued = _nq.size(); queued > 0; --queued) handleQueued(_nq.dequeueNotification());
+	}
+
+	void handleQueued(const Notification::Ptr& pNf)
+	{
+		try
+		{
+			this->handle(pNf.unsafeCast<N>());
+		}
+		catch (...)
+		{
+			Poco::ErrorHandler::handle(std::current_exception());
+		}
 	}
 
 	using Adapter = RunnableAdapter<AsyncObserver<C, N>>;
@@ -168,8 +150,7 @@ private:
 	Thread _thread;
 	mutable NotificationQueue _nq;
 	Adapter _ra;
-	std::atomic<bool> _started;
-	std::atomic<bool> _done;
+	std::atomic<bool> _started = false;
 };
 
 

@@ -35,7 +35,7 @@ class NetSSL_Win_API ConsoleCertificateHandler: public InvalidCertificateHandler
 	/// tools only.
 {
 public:
-	ConsoleCertificateHandler(bool handleErrorsOnServerSide);
+	explicit ConsoleCertificateHandler(bool handleErrorsOnServerSide);
 		/// Creates the ConsoleCertificateHandler.
 
 	~ConsoleCertificateHandler() override;

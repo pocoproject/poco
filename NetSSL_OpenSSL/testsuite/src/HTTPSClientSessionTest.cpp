@@ -25,6 +25,7 @@
 #include "Poco/Net/HTTPSessionFactory.h"
 #include "Poco/Net/HTTPSSessionInstantiator.h"
 #include "Poco/Net/IPAddress.h"
+#include "Poco/Net/ProxyConfig.h"
 #include "Poco/Net/SecureStreamSocket.h"
 #include "Poco/Net/SecureServerSocket.h"
 #include "Poco/Net/ServerSocket.h"
@@ -65,9 +66,7 @@ class TestRequestHandler: public HTTPRequestHandler
 	/// Return a HTML document with the current date and time.
 {
 public:
-	TestRequestHandler()
-	{
-	}
+	TestRequestHandler() = default;
 
 	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 	{
@@ -83,9 +82,7 @@ public:
 class TestRequestHandlerFactory: public HTTPRequestHandlerFactory
 {
 public:
-	TestRequestHandlerFactory()
-	{
-	}
+	TestRequestHandlerFactory() = default;
 
 	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 	{
@@ -144,7 +141,7 @@ class TLSConnectProxy: public Poco::Runnable
 	/// port on this host and the bytes from there back.
 {
 public:
-	enum Tunnel
+	enum class Tunnel
 	{
 		TUNNEL_RELAY,
 			/// The proxy relays the bytes in both directions.
@@ -161,6 +158,8 @@ public:
 			/// from the target and then closes the TLS connection with a
 			/// close_notify alert.
 	};
+
+	using enum Tunnel;
 
 	explicit TLSConnectProxy(Poco::UInt16 targetPort, Tunnel tunnel = TUNNEL_RELAY):
 		_socket(SocketAddress("127.0.0.1", 0)),
@@ -364,7 +363,7 @@ namespace
 				client.sendBytes(_header.data(), static_cast<int>(_header.size()));
 				if (!_bodyReleased.tryWait(releaseWait) || _stop) return;
 				client.sendBytes(_body.data(), static_cast<int>(_body.size()));
-				(void) _stopped.tryWait(releaseWait);
+				_stopped.tryWait(releaseWait);
 			}
 			catch (Poco::Exception& exc)
 			{
@@ -432,9 +431,7 @@ HTTPSClientSessionTest::HTTPSClientSessionTest(const std::string& name): CppUnit
 }
 
 
-HTTPSClientSessionTest::~HTTPSClientSessionTest()
-{
-}
+HTTPSClientSessionTest::~HTTPSClientSessionTest() = default;
 
 
 void HTTPSClientSessionTest::testFromSocket()
@@ -527,7 +524,7 @@ void HTTPSClientSessionTest::testPostSmallIdentity()
 	HTTPSClientSession s("127.0.0.1", srv.port());
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/echo");
 	std::string body("this is a random request body\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	s.sendRequest(request) << body;
 	HTTPResponse response;
 	std::istream& rs = s.receiveResponse(response);
@@ -545,7 +542,7 @@ void HTTPSClientSessionTest::testPostLargeIdentity()
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/echo");
 	std::string body(8000, 'x');
 	body.append("\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	s.sendRequest(request) << body;
 	HTTPResponse response;
 	std::istream& rs = s.receiveResponse(response);
@@ -713,7 +710,7 @@ void HTTPSClientSessionTest::testMultipleSSLInit()
 
 		HTTPSClientSession session("secure.appinf.com");
 		HTTPRequest request(HTTPRequest::HTTP_GET, "/", HTTPMessage::HTTP_1_1);
-		(void)session.sendRequest(request);
+		session.sendRequest(request);
 		deinitSSL();
 	}
 	catch(...)
@@ -1039,8 +1036,40 @@ void HTTPSClientSessionTest::testHttpsProxyTunnel()
 	std::ostringstream ostr;
 	StreamCopier::copyStream(rs, ostr);
 	assertTrue (ostr.str() == HTTPSTestServer::LARGE_BODY);
-	assertTrue (proxy.connectRequest().find("CONNECT www.appinf.com:" + std::to_string(srv.port()) + " ") == 0);
-	assertTrue (srv.lastRequest().find("GET /large ") == 0);
+	assertTrue (proxy.connectRequest().starts_with("CONNECT www.appinf.com:" + std::to_string(srv.port()) + " "));
+	assertTrue (srv.lastRequest().starts_with("GET /large "));
+}
+
+
+void HTTPSClientSessionTest::testGlobalHttpsProxyTunnel()
+{
+	// The session to the proxy goes to the proxy itself: through the global
+	// one again it would need another session to the proxy, without an end.
+	HTTPSTestServer srv;
+	TLSConnectProxy proxy(srv.port());
+	ProxyConfig config;
+	config.host = "127.0.0.1";
+	config.port = proxy.port();
+	config.protocol = "https";
+	HTTPClientSession::setGlobalProxyConfig(config);
+	HTTPSClientSession s("www.appinf.com", srv.port());
+	std::ostringstream ostr;
+	try
+	{
+		s.setTimeout(Poco::Timespan(5, 0));
+		HTTPRequest request(HTTPRequest::HTTP_GET, "/large");
+		s.sendRequest(request);
+		HTTPResponse response;
+		StreamCopier::copyStream(s.receiveResponse(response), ostr);
+	}
+	catch (...)
+	{
+		HTTPClientSession::setGlobalProxyConfig(ProxyConfig());
+		throw;
+	}
+	HTTPClientSession::setGlobalProxyConfig(ProxyConfig());
+	assertTrue (ostr.str() == HTTPSTestServer::LARGE_BODY);
+	assertTrue (proxy.connectRequest().starts_with("CONNECT www.appinf.com:" + std::to_string(srv.port()) + " "));
 }
 
 
@@ -1206,7 +1235,7 @@ void HTTPSClientSessionTest::testHttpsProxyTunnelCloseEndsHandshake()
 		assertTrue (n > 0);
 		answer.append(buffer, n);
 	}
-	assertTrue (answer.find("HTTP/1.1 200 ") == 0);
+	assertTrue (answer.starts_with("HTTP/1.1 200 "));
 
 	// attach() does not start the handshake on a non-blocking socket
 	tunnel.setBlocking(false);
@@ -1219,7 +1248,7 @@ void HTTPSClientSessionTest::testHttpsProxyTunnelCloseEndsHandshake()
 	{
 		try
 		{
-			(void) ss.completeHandshake();
+			ss.completeHandshake();
 		}
 		catch (Poco::Exception&)
 		{
@@ -1566,6 +1595,7 @@ CppUnit::Test* HTTPSClientSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testProxySetters);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testStalledPeerTimeout);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testHttpsProxyTunnel);
+	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testGlobalHttpsProxyTunnel);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testHttpsProxyTunnelVerifiesTargetName);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testHttpsProxyTunnelClosed);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testHttpsProxyTunnelStalled);

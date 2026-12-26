@@ -25,22 +25,13 @@ EventException::EventException(int code):
 }
 
 
-EventException::EventException(const EventException& exc):
-	XMLException(exc)
-{
-}
+EventException::EventException(const EventException& exc) = default;
 
 
-EventException::~EventException() noexcept
-{
-}
+EventException::~EventException() noexcept = default;
 
 
-EventException& EventException::operator = (const EventException& exc)
-{
-	XMLException::operator = (exc);
-	return *this;
-}
+EventException& EventException::operator = (const EventException& exc) = default;
 
 
 const char* EventException::name() const noexcept

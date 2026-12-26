@@ -22,7 +22,7 @@
 class CppParserTest: public CppUnit::TestCase
 {
 public:
-	CppParserTest(const std::string& name);
+	explicit CppParserTest(const std::string& name);
 	~CppParserTest() override;
 
 	void testParseDir();
@@ -36,10 +36,12 @@ public:
 	void testParseNoexceptExpr();
 	void testParseDeleteDefault();
 	void testParseExplicitConstructor();
+	void testParseConditionallyExplicitConstructor();
 	void testParseOverrideIsVirtual();
 	void testParseAnonymousNamespace();
 	void testParseFriendInline();
 	void testParseNestedNamespace();
+	void testParseInlineNamespace();
 	void testParseInlineNestedNamespace();
 	void testParseRepeatedNestedNamespace();
 	void testParseNamespaceShadowingOuterNamespace();
@@ -50,6 +52,11 @@ public:
 	void testLookupInjectedClassName();
 	void testLookupQualifiedName();
 	void testLookupQualifiedNameShadowing();
+	void testParseOutOfClassDefinition();
+	void testInheritedMethods();
+	void testParameterSignatureType();
+	void testParseUnnamedParameters();
+	void testOverriddenDeclaratorParameters();
 	void testParseConcept();
 	void testParseConceptRequiresExpression();
 	void testParseConceptConjunction();
@@ -57,6 +64,7 @@ public:
 	void testParseFunctionTemplateHeadRequires();
 	void testParseFunctionBothRequires();
 	void testParseParenthesizedRequires();
+	void testParseSpecifierAfterRequires();
 	void testParseRequiresConjunction();
 	void testParseClassTemplateRequires();
 	void testParseMemberTemplateRequires();
@@ -85,10 +93,18 @@ public:
 	void testParseClassHeadAttributes();
 	void testParseAliasAttributes();
 	void testParseEnumAttributes();
+	void testParseUsingEnum();
+	void testLookupImportedEnumerator();
+	void testLookupEnumQualifiedEnumerator();
+	void testParseFunctionPointerAlias();
+	void testParseOpaqueEnum();
+	void testParseEnumValueBrackets();
+	void testParseMemberNamedLikeOuterSymbol();
 	void testSymbolIsDeprecated();
 	void testParseBraceInitializers();
 	void testParseQualifiedClassDefinition();
 	void testParseBitFields();
+	void testParseArraySizes();
 	void testParseSkippedDeclarationComments();
 	void testOtherFilesAreNotParsed();
 	void testLineMarkerForms();

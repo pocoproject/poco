@@ -28,9 +28,7 @@ SharedMemoryImpl::SharedMemoryImpl(const Poco::File&, SharedMemory::AccessMode, 
 }
 
 
-SharedMemoryImpl::~SharedMemoryImpl()
-{
-}
+SharedMemoryImpl::~SharedMemoryImpl() = default;
 
 
 } // namespace Poco

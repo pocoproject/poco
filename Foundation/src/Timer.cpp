@@ -23,9 +23,7 @@ namespace Poco {
 
 Timer::Timer(long startInterval, long periodicInterval):
 	_startInterval(startInterval),
-	_periodicInterval(periodicInterval),
-	_skipped(0),
-	_pCallback(nullptr)
+	_periodicInterval(periodicInterval)
 {
 	poco_assert (startInterval >= 0 && periodicInterval >= 0);
 }
@@ -69,7 +67,7 @@ void Timer::start(const AbstractTimerCallback& method, Thread::Priority priority
 
 	FastMutex::ScopedLock lock(_mutex);
 
-	if (_pCallback)
+	if (_pCallback != nullptr)
 	{
 		throw Poco::IllegalStateException("Timer already running");
 	}
@@ -93,7 +91,7 @@ void Timer::start(const AbstractTimerCallback& method, Thread::Priority priority
 void Timer::stop()
 {
 	FastMutex::ScopedLock lock(_mutex);
-	if (_pCallback)
+	if (_pCallback != nullptr)
 	{
 		_periodicInterval = 0;
 		_mutex.unlock();
@@ -109,7 +107,7 @@ void Timer::stop()
 void Timer::restart()
 {
 	FastMutex::ScopedLock lock(_mutex);
-	if (_pCallback)
+	if (_pCallback != nullptr)
 	{
 		_wakeUp.set();
 	}
@@ -120,7 +118,7 @@ void Timer::restart(long milliseconds)
 {
 	poco_assert (milliseconds >= 0);
 	FastMutex::ScopedLock lock(_mutex);
-	if (_pCallback)
+	if (_pCallback != nullptr)
 	{
 		_periodicInterval = milliseconds;
 		_wakeUp.set();
@@ -223,25 +221,16 @@ long Timer::skipped() const
 }
 
 
-AbstractTimerCallback::AbstractTimerCallback()
-{
-}
+AbstractTimerCallback::AbstractTimerCallback() = default;
 
 
-AbstractTimerCallback::AbstractTimerCallback(const AbstractTimerCallback& callback)
-{
-}
+AbstractTimerCallback::AbstractTimerCallback(const AbstractTimerCallback& callback) = default;
 
 
-AbstractTimerCallback::~AbstractTimerCallback()
-{
-}
+AbstractTimerCallback::~AbstractTimerCallback() = default;
 
 
-AbstractTimerCallback& AbstractTimerCallback::operator = (const AbstractTimerCallback& callback)
-{
-	return *this;
-}
+AbstractTimerCallback& AbstractTimerCallback::operator = (const AbstractTimerCallback& callback) = default;
 
 
 } // namespace Poco

@@ -20,19 +20,15 @@
 namespace Poco::Net {
 
 
-StreamSocketImpl::StreamSocketImpl()
-{
-}
+StreamSocketImpl::StreamSocketImpl() = default;
 
 
 StreamSocketImpl::StreamSocketImpl(SocketAddress::Family family)
 {
 	if (family == SocketAddress::IPv4)
 		init(AF_INET);
-#if defined(POCO_HAVE_IPv6)
 	else if (family == SocketAddress::IPv6)
 		init(AF_INET6);
-#endif
 #if defined(POCO_HAS_UNIX_SOCKET)
 	else if (family == SocketAddress::UNIX_LOCAL)
 		init(AF_UNIX);
@@ -46,9 +42,7 @@ StreamSocketImpl::StreamSocketImpl(poco_socket_t sockfd): SocketImpl(sockfd)
 }
 
 
-StreamSocketImpl::~StreamSocketImpl()
-{
-}
+StreamSocketImpl::~StreamSocketImpl() = default;
 
 
 int StreamSocketImpl::sendBytes(const void* buffer, int length, int flags)

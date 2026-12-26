@@ -20,7 +20,7 @@
 
 
 #if LIBMYSQL_VERSION_ID >= 80000
-typedef bool my_bool; // Workaround to make library work with MySQL client 8.0 as well as earlier versions
+using my_bool = bool; // Workaround to make library work with MySQL client 8.0 as well as earlier versions
 #endif
 
 
@@ -65,7 +65,7 @@ private:
 #endif
 
 
-SessionHandle::SessionHandle(MYSQL* mysql): _pHandle(nullptr), _pGeneration(std::make_shared<Counter>(0))
+SessionHandle::SessionHandle(MYSQL* mysql): _pGeneration(std::make_shared<Counter>(0))
 {
 	init(mysql);
 #ifdef POCO_OS_FAMILY_UNIX
@@ -76,10 +76,10 @@ SessionHandle::SessionHandle(MYSQL* mysql): _pHandle(nullptr), _pGeneration(std:
 
 void SessionHandle::init(MYSQL* mysql)
 {
-	if (!_pHandle)
+	if (_pHandle == nullptr)
 	{
 		_pHandle = mysql_init(mysql);
-		if (!_pHandle)
+		if (_pHandle == nullptr)
 			throw ConnectionException("mysql_init error");
 	}
 }
@@ -120,9 +120,9 @@ void SessionHandle::options(mysql_option opt, unsigned int i)
 {
 	poco_check_ptr (_pHandle);
 #if (POCO_MYSQL_VERSION_NUMBER < 0x050108)
-	const char* tmp = (const char *)&i;
+	const char* tmp = reinterpret_cast<const char*>(&i);
 #else
-	const void* tmp = (const void *)&i;
+	const void* tmp = static_cast<const void*>(&i);
 #endif
 	if (mysql_options(_pHandle, opt, tmp) != 0)
 		throw ConnectionException("mysql_options error", _pHandle);
@@ -132,7 +132,7 @@ void SessionHandle::options(mysql_option opt, unsigned int i)
 void SessionHandle::connect(const char* host, const char* user, const char* password, const char* db, unsigned int port)
 {
 	poco_check_ptr (_pHandle);
-	if (!mysql_real_connect(_pHandle, host, user, password, db, port, nullptr, 0))
+	if (mysql_real_connect(_pHandle, host, user, password, db, port, nullptr, 0) == nullptr)
 	{
 		// free the handle, so that nothing reads the state a failed connect leaves in it
 		ConnectionFailedException exc(mysql_error(_pHandle));
@@ -144,7 +144,7 @@ void SessionHandle::connect(const char* host, const char* user, const char* pass
 
 void SessionHandle::close()
 {
-	if (_pHandle)
+	if (_pHandle != nullptr)
 	{
 		// mysql_close() detaches the statements of the connection
 		++*_pGeneration;

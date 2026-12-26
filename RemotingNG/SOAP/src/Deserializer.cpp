@@ -643,7 +643,7 @@ bool Deserializer::deserialize(const std::string& name, bool isMandatory, std::v
 				if (pCurChild->_children[0]._name == Serializer::XOPINCLUDE)
 				{
 					std::string href = pCurChild->_children[0]._attributes.getValue(Serializer::EMPTYSTRING, Serializer::XOPHREF);
-					if (href.size() > 4 && href.compare(0, 4, "cid:") == 0)
+					if (href.size() > 4 && href.starts_with("cid:"))
 					{
 						std::string cid(href, 4);
 						std::map<std::string, std::vector<char>>::iterator it = _parts.find(cid);
@@ -738,13 +738,11 @@ const std::string& Deserializer::getData(const std::string& name, bool isMandato
 void Deserializer::checkAttributes()
 {
 	const SOAPContentHandler::Node* pCur = _entries.top().first;
-	AttrMap::const_iterator it = _attr.begin();
-	AttrMap::const_iterator itEnd = _attr.end();
-	for (; it != itEnd; ++it)
+	for (const auto& [name, attribute]: _attr)
 	{
-		if (pCur->_attributes.getIndex(Serializer::EMPTYSTRING, it->first) < 0 && pCur->_attributes.getIndex(it->second.first, it->first) < 0 && pCur->_attributes.getIndex(it->first) < 0 && it->second.second)
+		if (pCur->_attributes.getIndex(Serializer::EMPTYSTRING, name) < 0 && pCur->_attributes.getIndex(attribute.first, name) < 0 && pCur->_attributes.getIndex(name) < 0 && attribute.second)
 		{
-			throw Poco::RemotingNG::MissingParamException("Missing mandatory attribute", it->first);
+			throw Poco::RemotingNG::MissingParamException("Missing mandatory attribute", name);
 		}
 	}
 }

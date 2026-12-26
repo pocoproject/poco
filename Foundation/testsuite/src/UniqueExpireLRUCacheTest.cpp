@@ -39,14 +39,14 @@ struct IntVal
 };
 
 
-typedef AccessExpirationDecorator<int> DIntVal;
+using DIntVal = AccessExpirationDecorator<int>;
 
 
 // Cache item expiration time in milliseconds
-#define EXPIRE_TIME 500
+constexpr int EXPIRE_TIME = 500;
 
 // Maximum time to wait for a condition (must be > EXPIRE_TIME)
-#define MAX_WAIT_TIME 5000
+constexpr int MAX_WAIT_TIME = 5000;
 
 
 UniqueExpireLRUCacheTest::UniqueExpireLRUCacheTest(const std::string& name): CppUnit::TestCase(name)
@@ -54,9 +54,7 @@ UniqueExpireLRUCacheTest::UniqueExpireLRUCacheTest(const std::string& name): Cpp
 }
 
 
-UniqueExpireLRUCacheTest::~UniqueExpireLRUCacheTest()
-{
-}
+UniqueExpireLRUCacheTest::~UniqueExpireLRUCacheTest() = default;
 
 
 void UniqueExpireLRUCacheTest::testClear()
@@ -122,7 +120,7 @@ void UniqueExpireLRUCacheTest::testExpireN()
 	// tmp must still be valid, access it
 	assertTrue (tmp->value == 2);
 	tmp = aCache.get(1);
-	assertTrue (!tmp);
+	assertTrue (tmp == nullptr);
 
 	// Add item 1, wait a bit, then add item 3
 	// Item 1 should expire before item 3
@@ -149,8 +147,8 @@ void UniqueExpireLRUCacheTest::testExpireN()
 	assertTrue (tmp2->value == 4); // SharedPtr still valid
 	tmp = aCache.get(1);
 	tmp2 = aCache.get(3);
-	assertTrue (!tmp);
-	assertTrue (!tmp2);
+	assertTrue (tmp == nullptr);
+	assertTrue (tmp2 == nullptr);
 
 	// removing illegal entries should work too
 	aCache.remove(666);

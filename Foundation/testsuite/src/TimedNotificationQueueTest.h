@@ -24,13 +24,14 @@
 class TimedNotificationQueueTest: public CppUnit::TestCase
 {
 public:
-	TimedNotificationQueueTest(const std::string& name);
+	explicit TimedNotificationQueueTest(const std::string& name);
 	~TimedNotificationQueueTest() override;
 
 	void testDequeue();
 	void testDequeueNext();
 	void testWaitDequeue();
 	void testWaitDequeueTimeout();
+	void testClearReleasesOutsideLock();
 
 	void setUp() override;
 	void tearDown() override;

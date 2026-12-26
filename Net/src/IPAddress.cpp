@@ -35,9 +35,7 @@ using Poco::UInt8;
 using Poco::UInt16;
 using Poco::UInt32;
 using Poco::Net::Impl::IPv4AddressImpl;
-#if defined(POCO_HAVE_IPv6)
 using Poco::Net::Impl::IPv6AddressImpl;
-#endif
 
 
 namespace {
@@ -47,15 +45,12 @@ template <typename Function>
 [[nodiscard]] auto callWithImpl(const Poco::Net::IPAddress& address, Function function)
 	/// Calls function with an IPv4AddressImpl or IPv6AddressImpl that holds the address.
 {
-#if defined(POCO_HAVE_IPv6)
 	if (address.family() == Poco::Net::IPAddress::IPv6)
 		return function(IPv6AddressImpl(address.addr(), address.scope()));
-#endif
 	return function(IPv4AddressImpl(address.addr()));
 }
 
 
-#if defined(POCO_HAVE_IPv6)
 [[nodiscard]] bool isUnspecifiedIPv6(const std::string& addr)
 {
 	// IPv6AddressImpl::parse() returns the all-zero address for unparsable text, too.
@@ -67,7 +62,6 @@ template <typename Function>
 		inet_pton(AF_INET6, addr.c_str(), &ia) == 1 &&
 		IPv6AddressImpl(&ia).isWildcard();
 }
-#endif
 
 
 } // namespace
@@ -83,10 +77,8 @@ IPAddress::IPAddress(Family family)
 {
 	if (family == IPv4)
 		setIPv4(IPv4AddressImpl().addr());
-#if defined(POCO_HAVE_IPv6)
 	else if (family == IPv6)
 		setIPv6(IPv6AddressImpl().addr(), 0);
-#endif
 	else throw Poco::InvalidArgumentException("Invalid or unsupported address family passed to IPAddress()");
 }
 
@@ -106,14 +98,12 @@ IPAddress::IPAddress(const std::string& addr)
 		return;
 	}
 
-#if defined(POCO_HAVE_IPv6)
 	IPv6AddressImpl addr6(IPv6AddressImpl::parse(addr));
 	if (addr6 != IPv6AddressImpl() || isUnspecifiedIPv6(addr))
 	{
 		setIPv6(addr6.addr(), addr6.scope());
 		return;
 	}
-#endif
 
 	throw InvalidAddressException(addr);
 }
@@ -127,14 +117,12 @@ IPAddress::IPAddress(const std::string& addr, Family family)
 		setIPv4(addr4.addr());
 		return;
 	}
-#if defined(POCO_HAVE_IPv6)
 	else if (family == IPv6)
 	{
 		IPv6AddressImpl addr6(IPv6AddressImpl::parse(addr));
 		setIPv6(addr6.addr(), addr6.scope());
 		return;
 	}
-#endif
 	else throw Poco::InvalidArgumentException("Invalid or unsupported address family passed to IPAddress()");
 }
 
@@ -143,10 +131,8 @@ IPAddress::IPAddress(const void* addr, poco_socklen_t length)
 {
 	if (length == sizeof(struct in_addr))
 		setIPv4(addr);
-#if defined(POCO_HAVE_IPv6)
 	else if (length == sizeof(struct in6_addr))
 		setIPv6(addr, 0);
-#endif
 	else throw Poco::InvalidArgumentException("Invalid address length passed to IPAddress()");
 }
 
@@ -155,10 +141,8 @@ IPAddress::IPAddress(const void* addr, poco_socklen_t length, Poco::UInt32 scope
 {
 	if (length == sizeof(struct in_addr))
 		setIPv4(addr);
-#if defined(POCO_HAVE_IPv6)
 	else if (length == sizeof(struct in6_addr))
 		setIPv6(addr, scope);
-#endif
 	else throw Poco::InvalidArgumentException("Invalid address length passed to IPAddress()");
 }
 
@@ -172,7 +156,6 @@ IPAddress::IPAddress(unsigned prefix, Family family)
 		else
 			throw Poco::InvalidArgumentException("Invalid prefix length passed to IPAddress()");
 	}
-#if defined(POCO_HAVE_IPv6)
 	else if (family == IPv6)
 	{
 		if (prefix <= 128)
@@ -180,7 +163,6 @@ IPAddress::IPAddress(unsigned prefix, Family family)
 		else
 			throw Poco::InvalidArgumentException("Invalid prefix length passed to IPAddress()");
 	}
-#endif
 	else throw Poco::InvalidArgumentException("Invalid or unsupported address family passed to IPAddress()");
 }
 
@@ -191,11 +173,9 @@ IPAddress::IPAddress(const SOCKET_ADDRESS& socket_address)
 	ADDRESS_FAMILY family = socket_address.lpSockaddr->sa_family;
 	if (family == AF_INET)
 		setIPv4(&reinterpret_cast<const struct sockaddr_in*>(socket_address.lpSockaddr)->sin_addr);
-#if defined(POCO_HAVE_IPv6)
 	else if (family == AF_INET6)
 		setIPv6(&reinterpret_cast<const struct sockaddr_in6*>(socket_address.lpSockaddr)->sin6_addr,
 			reinterpret_cast<const struct sockaddr_in6*>(socket_address.lpSockaddr)->sin6_scope_id);
-#endif
 	else throw Poco::InvalidArgumentException("Invalid or unsupported address family passed to IPAddress()");
 }
 #endif
@@ -206,11 +186,9 @@ IPAddress::IPAddress(const struct sockaddr& sockaddr)
 	unsigned short family = sockaddr.sa_family;
 	if (family == AF_INET)
 		setIPv4(&reinterpret_cast<const struct sockaddr_in*>(&sockaddr)->sin_addr);
-#if defined(POCO_HAVE_IPv6)
 	else if (family == AF_INET6)
 		setIPv6(&reinterpret_cast<const struct sockaddr_in6*>(&sockaddr)->sin6_addr,
 			reinterpret_cast<const struct sockaddr_in6*>(&sockaddr)->sin6_scope_id);
-#endif
 	else throw Poco::InvalidArgumentException("Invalid or unsupported address family passed to IPAddress()");
 }
 
@@ -317,10 +295,8 @@ bool IPAddress::operator == (const IPAddress& a) const
 	poco_socklen_t l2 = a.length();
 	if (l1 == l2)
 	{
-#if defined(POCO_HAVE_IPv6)
 		if ( scope() != a.scope() )
 			return false;
-#endif
 		return std::memcmp(addr(), a.addr(), l1) == 0;
 	}
 	else return false;
@@ -339,10 +315,8 @@ bool IPAddress::operator < (const IPAddress& a) const
 	poco_socklen_t l2 = a.length();
 	if (l1 == l2)
 	{
-#if defined(POCO_HAVE_IPv6)
 		if ( scope() != a.scope() )
 			return scope() < a.scope();
-#endif
 		return std::memcmp(addr(), a.addr(), l1) < 0;
 	}
 	else return l1 < l2;
@@ -377,7 +351,6 @@ IPAddress IPAddress::operator & (const IPAddress& other) const
 			IPv4AddressImpl o(other.addr());
 			return IPAddress((t & o).addr(), sizeof(struct in_addr));
 		}
-#if defined(POCO_HAVE_IPv6)
 		else if (family() == IPv6)
 		{
 			const IPv6AddressImpl t(addr(), scope());
@@ -385,7 +358,6 @@ IPAddress IPAddress::operator & (const IPAddress& other) const
 			const IPv6AddressImpl r = t & o;
 			return IPAddress(r.addr(), sizeof(struct in6_addr), r.scope());
 		}
-#endif
 		else throw Poco::InvalidArgumentException("Invalid or unsupported address family passed to IPAddress()");
 	}
 	else throw Poco::InvalidArgumentException("Invalid or unsupported address family passed to IPAddress()");
@@ -402,7 +374,6 @@ IPAddress IPAddress::operator | (const IPAddress& other) const
 			IPv4AddressImpl o(other.addr());
 			return IPAddress((t | o).addr(), sizeof(struct in_addr));
 		}
-#if defined(POCO_HAVE_IPv6)
 		else if (family() == IPv6)
 		{
 			const IPv6AddressImpl t(addr(), scope());
@@ -410,7 +381,6 @@ IPAddress IPAddress::operator | (const IPAddress& other) const
 			const IPv6AddressImpl r = t | o;
 			return IPAddress(r.addr(), sizeof(struct in6_addr), r.scope());
 		}
-#endif
 		else throw Poco::InvalidArgumentException("Invalid or unsupported address family passed to IPAddress()");
 	}
 	else throw Poco::InvalidArgumentException("Invalid or unsupported address family passed to IPAddress()");
@@ -427,7 +397,6 @@ IPAddress IPAddress::operator ^ (const IPAddress& other) const
 			IPv4AddressImpl o(other.addr());
 			return IPAddress((t ^ o).addr(), sizeof(struct in_addr));
 		}
-#if defined(POCO_HAVE_IPv6)
 		else if (family() == IPv6)
 		{
 			const IPv6AddressImpl t(addr(), scope());
@@ -435,7 +404,6 @@ IPAddress IPAddress::operator ^ (const IPAddress& other) const
 			const IPv6AddressImpl r = t ^ o;
 			return IPAddress(r.addr(), sizeof(struct in6_addr), r.scope());
 		}
-#endif
 		else throw Poco::InvalidArgumentException("Invalid or unsupported address family passed to IPAddress()");
 	}
 	else throw Poco::InvalidArgumentException("Invalid or unsupported address family passed to IPAddress()");
@@ -449,14 +417,12 @@ IPAddress IPAddress::operator ~ () const
 		IPv4AddressImpl self(addr());
 		return IPAddress((~self).addr(), sizeof(struct in_addr));
 	}
-#if defined(POCO_HAVE_IPv6)
 	else if (family() == IPv6)
 	{
 		const IPv6AddressImpl self(addr(), scope());
 		const IPv6AddressImpl r = ~self;
 		return IPAddress(r.addr(), sizeof(struct in6_addr), r.scope());
 	}
-#endif
 	else throw Poco::InvalidArgumentException("Invalid or unsupported address family passed to IPAddress()");
 }
 
@@ -482,14 +448,12 @@ bool IPAddress::tryParse(const std::string& addr, IPAddress& result)
 		result.setIPv4(impl4.value_or(IPv4AddressImpl()).addr());
 		return true;
 	}
-#if defined(POCO_HAVE_IPv6)
 	IPv6AddressImpl impl6(IPv6AddressImpl::parse(addr));
 	if (impl6 != IPv6AddressImpl() || isUnspecifiedIPv6(addr))
 	{
 		result.setIPv6(impl6.addr(), impl6.scope());
 		return true;
 	}
-#endif
 	return false;
 }
 
@@ -523,7 +487,6 @@ void IPAddress::setIPv4(const void* addr) noexcept
 }
 
 
-#if defined(POCO_HAVE_IPv6)
 void IPAddress::setIPv6(const void* addr, Poco::UInt32 scope) noexcept
 {
 	_addr = Storage{};
@@ -531,7 +494,6 @@ void IPAddress::setIPv6(const void* addr, Poco::UInt32 scope) noexcept
 	_scope = scope;
 	_family = IPv6;
 }
-#endif
 
 
 IPAddress IPAddress::wildcard(Family family)
@@ -551,7 +513,7 @@ IPAddress IPAddress::broadcast()
 IPAddress::RawIPv4 IPAddress::toV4Bytes() const
 {
 	if (family() != IPv4)
-		throw Poco::InvalidAccessException(Poco::format("IPAddress::toV4Bytes(%d)", (int)family()));
+		throw Poco::InvalidAccessException(Poco::format("IPAddress::toV4Bytes(%d)", static_cast<int>(family())));
 
 	RawIPv4 bytes;
 	std::memcpy(&bytes[0], addr(), IPv4Size);
@@ -562,7 +524,7 @@ IPAddress::RawIPv4 IPAddress::toV4Bytes() const
 IPAddress::RawIPv6 IPAddress::toV6Bytes() const
 {
 	if (family() != IPv6)
-		throw Poco::InvalidAccessException(Poco::format("IPAddress::toV6Bytes(%d)", (int)family()));
+		throw Poco::InvalidAccessException(Poco::format("IPAddress::toV6Bytes(%d)", static_cast<int>(family())));
 
 	RawIPv6 bytes;
 	std::memcpy(&bytes[0], addr(), IPv6Size);
@@ -581,14 +543,12 @@ std::vector<unsigned char> IPAddress::toBytes() const
 			sz = sizeof(in_addr);
 			ptr = addr();
 			break;
-#if defined(POCO_HAVE_IPv6)
 		case IPv6:
 			sz = sizeof(in6_addr);
 			ptr = addr();
 			break;
-#endif
 		default:
-			throw Poco::IllegalStateException(Poco::format("IPAddress::toBytes(%d)", (int)family()));
+			throw Poco::IllegalStateException(Poco::format("IPAddress::toBytes(%d)", static_cast<int>(family())));
 	}
 	bytes.resize(sz);
 	std::memcpy(&bytes[0], ptr, sz);
@@ -609,6 +569,8 @@ Poco::BinaryReader& operator >> (Poco::BinaryReader& reader, Poco::Net::IPAddres
 	char buf[Poco::Net::IPAddress::MAX_ADDRESS_LENGTH];
 	Poco::UInt8 length;
 	reader >> length;
+	if (length != sizeof(struct in_addr) && length != Poco::Net::IPAddress::MAX_ADDRESS_LENGTH)
+		throw Poco::InvalidArgumentException("Invalid IP address length", Poco::NumberFormatter::format(length));
 	reader.readRaw(buf, length);
 	value = Poco::Net::IPAddress(buf, length);
 	return reader;

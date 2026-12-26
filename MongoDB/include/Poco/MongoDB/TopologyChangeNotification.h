@@ -31,7 +31,7 @@ class MongoDB_API TopologyChangeNotification : public Notification
 	/// Notification sent when MongoDB replica set topology changes.
 	///
 	/// This notification is posted to Poco::NotificationCenter::defaultCenter()
-	/// whenever a topology change is detected during topology refresh.
+	/// whenever a topology refresh finds a change since the last notification.
 	///
 	/// The notification contains a Dynamic::Struct with the following members:
 	/// - replicaSet (std::string): The replica set name
@@ -41,51 +41,18 @@ class MongoDB_API TopologyChangeNotification : public Notification
 	/// - changeDescription (std::string): Brief description of what changed
 	///   (e.g., "Primary elected: mongo1:27017", "Servers: 2 -> 3")
 	///
-	/// Example usage:
-	///     class MyClass
-	///     {
-	///     public:
-	///         MyClass()
-	///         {
-	///             // Register observer
-	///             NotificationCenter::defaultCenter().addNObserver(
-	///                 *this,
-	///                 &MyClass::handleTopologyChange
-	///             );
-	///         }
-	///
-	///         ~MyClass()
-	///         {
-	///             // Unregister observer
-	///             NotificationCenter::defaultCenter().removeNObserver(
-	///                 *this,
-	///                 &MyClass::handleTopologyChange
-	///             );
-	///         }
-	///
-	///         void handleTopologyChange(const AutoPtr<TopologyChangeNotification>& pNf)
-	///         {
-	///             const auto& data = pNf->data();
-	///
-	///             std::string rsName = data["replicaSet"];
-	///             Poco::Int64 timestamp = data["timestamp"];
-	///             std::string topologyType = data["topologyType"];
-	///             std::string changeDesc = data["changeDescription"];
-	///
-	///             // Handle topology change...
-	///         }
-	///     };
+	/// See the page "MongoDB Replica Sets" of the user guide for an observer.
 {
 public:
 	using Ptr = AutoPtr<TopologyChangeNotification>;
 
-	TopologyChangeNotification(const Dynamic::Struct<std::string>& data);
+	explicit TopologyChangeNotification(const Dynamic::Struct<std::string>& data);
 		/// Creates a TopologyChangeNotification with the given data.
 
-	const Dynamic::Struct<std::string>& data() const;
+	[[nodiscard]] const Dynamic::Struct<std::string>& data() const;
 		/// Returns the topology change data.
 
-	std::string name() const override;
+	[[nodiscard]] std::string name() const override;
 		/// Returns the notification name.
 
 private:

@@ -42,7 +42,7 @@ std::vector<std::string> getPathDirectories()
 	static std::string cachedPath;
 	static std::vector<std::string> cachedDirs;
 
-	std::lock_guard<std::mutex> lock(mutex);
+	std::scoped_lock lock(mutex);
 
 	const std::string currentPath = Environment::get("PATH", "");
 
@@ -116,9 +116,7 @@ std::string findInPath(const std::string& name)
 }
 
 
-File::File()
-{
-}
+File::File() = default;
 
 
 File::File(const std::string& path): FileImpl(path)
@@ -142,9 +140,7 @@ File::File(const File& file): FileImpl(file.getPathImpl())
 }
 
 
-File::~File()
-{
-}
+File::~File() = default;
 
 
 File& File::operator = (const File& file)
@@ -372,7 +368,7 @@ void File::renameTo(const std::string& path, int options)
 void File::linkTo(const std::string& path, LinkType type) const
 {
 	rejectEmbeddedNul(path);
-	linkToImpl(path, type);
+	linkToImpl(path, static_cast<int>(type));
 }
 
 
@@ -455,7 +451,7 @@ void File::createDirectories()
 			dir.pushDirectory(p.directory(i));
 			try
 			{
-				(void) File(dir).createDirectory();
+				static_cast<void>(File(dir).createDirectory());
 			}
 			catch (FileExistsException&)
 			{

@@ -21,7 +21,7 @@
 class FileStreamRWLockTest: public CppUnit::TestCase
 {
 public:
-	FileStreamRWLockTest(const std::string& name);
+	explicit FileStreamRWLockTest(const std::string& name);
 	~FileStreamRWLockTest() override;
 
 	void testFSLock();

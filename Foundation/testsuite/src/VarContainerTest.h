@@ -29,7 +29,7 @@
 class VarContainerTest: public CppUnit::TestCase
 {
 public:
-	VarContainerTest(const std::string& name);
+	explicit VarContainerTest(const std::string& name);
 	~VarContainerTest() override;
 
 	void testIsStruct();

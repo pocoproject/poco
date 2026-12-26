@@ -26,8 +26,7 @@ using Poco::toJSON;
 namespace Poco::Data {
 
 
-JSONRowFormatter::JSONRowFormatter(int mode) : RowFormatter("{", "]}"),
-	_firstTime(true)
+JSONRowFormatter::JSONRowFormatter(int mode) : RowFormatter("{", "]}")
 {
 	if (mode == JSON_FMT_MODE_FULL)
 	{
@@ -39,9 +38,7 @@ JSONRowFormatter::JSONRowFormatter(int mode) : RowFormatter("{", "]}"),
 }
 
 
-JSONRowFormatter::~JSONRowFormatter()
-{
-}
+JSONRowFormatter::~JSONRowFormatter() = default;
 
 
 void JSONRowFormatter::adjustPrefix() const
@@ -157,7 +154,7 @@ std::string& JSONRowFormatter::formatNames(const NameVecPtr pNames, std::string&
 	if (isFull())
 	{
 		// names are used in formatValues
-		if (pNames && !_pNames) _pNames = pNames;
+		if (pNames != nullptr && _pNames == nullptr) _pNames = pNames;
 		return formattedNames = "";
 	}
 	else if (printColumnNames())

@@ -42,18 +42,13 @@ class MongoDB_API ReplicaSetConnection
 	/// Safe reads are re-sent after a network error, a timeout or a listed
 	/// error reply; getMore and killCursors are never re-sent; every other
 	/// command only after a not-primary reply, which means it was not
-	/// executed. MongoDB/README-ReplicaSet.md lists the commands and replies.
+	/// executed. The page "MongoDB Replica Sets" of the user guide lists the
+	/// commands and replies, with examples.
 	///
-	/// Usage example:
-	///   ReplicaSet rs(config);
-	///   ReplicaSetConnection::Ptr conn = new ReplicaSetConnection(rs, ReadPreference::Primary);
-	///
-	///   OpMsgMessage request("mydb", "mycollection");
-	///   request.setCommandName(OpMsgMessage::CMD_FIND);
-	///   request.body().add("filter", filterDoc);
-	///
-	///   OpMsgMessage response;
-	///   conn->sendRequest(request, response);  // find is re-sent after a network error
+	/// The read preference selects the server when a connection is opened, and is
+	/// sent with every request unless its mode is Primary or the server is a
+	/// standalone server, see ReplicaSet::getConnection(). The server rejects a
+	/// request that then has the element $readPreference twice.
 	///
 	/// THREAD SAFETY:
 	/// This class is NOT thread-safe, just like Connection. Each thread must
@@ -84,21 +79,36 @@ public:
 	void sendRequest(OpMsgMessage& request, OpMsgMessage& response);
 		/// Sends a request and reads the response, re-sending as described above.
 		/// Makes at most max(number of servers in the topology, 5) attempts; a
-		/// failed connect counts as one. An error reply not listed in
-		/// MongoDB/README-ReplicaSet.md is returned in response.
+		/// failed connect counts as one. An error reply that is not listed in
+		/// the user guide is returned in response.
 		/// Throws Poco::IOException or Poco::TimeoutException when a network
 		/// failure is not re-sent or the last attempt fails; IOException("MongoDB
 		/// server error: ...") for a listed reply that is not re-sent or ends the
 		/// last attempt, which response holds; IOException("No suitable server
 		/// found in replica set"), with the previous failure, if any, nested;
+		/// NoPermissionException if the server rejects the credentials of the
+		/// ReplicaSet; ProtocolException for another error reply, or a reply that
+		/// fails the checks of the mechanism, during the authentication in the last
+		/// attempt; another exception derived from Poco::Exception, without a further
+		/// attempt, for a reply of the authentication that lacks an element or has a
+		/// malformed one; InvalidArgumentException for a read preference that
+		/// ReplicaSet::getConnection() rejects;
 		/// DataFormatException or NotImplementedException for a malformed reply
-		/// or an unsupported BSON element type.
+		/// or an unsupported BSON element type (see OpMsgMessage::read() for what
+		/// is checked when); InvalidArgumentException for a one-way request, as
+		/// Connection::sendRequest(request, response) does.
 
 	void sendRequest(OpMsgMessage& request);
 		/// Sends a one-way request (fire-and-forget).
 		/// Sets MSG_MORE_TO_COME flag and acknowledged=false.
 		///
 		/// Note: One-way requests are not re-sent on failure.
+		///
+		/// Throws InvalidArgumentException for a request that would get a reply,
+		/// as Connection::sendRequest(request) does. Opening the connection throws
+		/// the exceptions of ReplicaSet::getConnection(), and
+		/// IOException("No suitable server found in replica set") if no server
+		/// matches the read preference.
 
 	void readResponse(OpMsgMessage& response);
 		/// Reads a response for a previously sent request.
@@ -117,6 +127,9 @@ public:
 	void reconnect();
 		/// Forces reconnection by selecting a new server from the replica set.
 		/// Useful if you detect an error and want to send the request again.
+		/// Throws the exceptions of ReplicaSet::getConnection(), and
+		/// IOException("No suitable server found in replica set") if no server
+		/// matches the read preference.
 
 	[[nodiscard]] bool isConnected() const noexcept;
 		/// Returns true if currently connected to a server.
@@ -131,7 +144,7 @@ private:
 	void ensureConnection();
 		/// Ensures we have an active connection, creating one if needed.
 
-	Connection::Ptr selectConnection(bool waitForServer);
+	[[nodiscard]] Connection::Ptr selectConnection(bool waitForServer);
 		/// Returns a new connection to a server that matches the read preference,
 		/// or null if there is none. If waitForServer is true, waits for a server
 		/// to become available before giving up. Connect errors propagate.

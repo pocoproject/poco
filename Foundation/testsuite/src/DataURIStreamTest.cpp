@@ -29,9 +29,7 @@ DataURIStreamTest::DataURIStreamTest(const std::string& name): CppUnit::TestCase
 }
 
 
-DataURIStreamTest::~DataURIStreamTest()
-{
-}
+DataURIStreamTest::~DataURIStreamTest() = default;
 
 
 void DataURIStreamTest::testWithBase64()
@@ -91,6 +89,19 @@ void DataURIStreamTest::testZeroLengthData()
 }
 
 
+void DataURIStreamTest::testInvalidURI()
+{
+	try
+	{
+		DataURIStream ds(URI("data:text/plain;base64"));
+		fail("a data URI without a comma - must throw");
+	}
+	catch (DataFormatException&)
+	{
+	}
+}
+
+
 void DataURIStreamTest::setUp()
 {
 }
@@ -108,6 +119,7 @@ CppUnit::Test* DataURIStreamTest::suite()
 	CppUnit_addTest(pSuite, DataURIStreamTest, testWithBase64);
 	CppUnit_addTest(pSuite, DataURIStreamTest, testWithoutBase64);
 	CppUnit_addTest(pSuite, DataURIStreamTest, testZeroLengthData);
+	CppUnit_addTest(pSuite, DataURIStreamTest, testInvalidURI);
 
 	return pSuite;
 }

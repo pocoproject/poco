@@ -57,9 +57,10 @@ public:
 		add(new Windows1252Encoding);
 	}
 
-	~TextEncodingManager()
-	{
-	}
+	TextEncodingManager(const TextEncodingManager&) = delete;
+	TextEncodingManager& operator = (const TextEncodingManager&) = delete;
+
+	~TextEncodingManager() = default;
 
 	void add(TextEncoding::Ptr pEncoding)
 	{
@@ -88,19 +89,16 @@ public:
 		if (it != _encodings.end())
 			return it->second;
 
-		for (it = _encodings.begin(); it != _encodings.end(); ++it)
+		for (const auto& entry: _encodings)
 		{
-			if (it->second->isA(name))
-				return it->second;
+			if (entry.second->isA(name))
+				return entry.second;
 		}
 		return TextEncoding::Ptr();
 	}
 
 private:
-	TextEncodingManager(const TextEncodingManager&);
-	TextEncodingManager& operator = (const TextEncodingManager&);
-
-	typedef std::map<std::string, TextEncoding::Ptr, CILess> EncodingMap;
+	using EncodingMap = std::map<std::string, TextEncoding::Ptr, CILess>;
 
 	EncodingMap    _encodings;
 	mutable RWLock _lock;
@@ -115,9 +113,7 @@ private:
 const std::string TextEncoding::GLOBAL;
 
 
-TextEncoding::~TextEncoding()
-{
-}
+TextEncoding::~TextEncoding() = default;
 
 
 int TextEncoding::convert(const unsigned char* bytes) const
@@ -134,7 +130,7 @@ int TextEncoding::convert(int ch, unsigned char* bytes, int length) const
 
 int TextEncoding::queryConvert(const unsigned char* bytes, int length) const
 {
-	return (int) *bytes;
+	return static_cast<int>(*bytes);
 }
 
 
@@ -147,7 +143,7 @@ int TextEncoding::sequenceLength(const unsigned char* bytes, int length) const
 TextEncoding& TextEncoding::byName(const std::string& encodingName)
 {
 	TextEncoding* pEncoding = manager().find(encodingName);
-	if (pEncoding)
+	if (pEncoding != nullptr)
 		return *pEncoding;
 	else
 		throw NotFoundException(encodingName);

@@ -49,7 +49,7 @@ public:
 	Date(int year, int month, int day);
 		/// Creates the Date
 
-	Date(const DateTime& dt);
+	explicit Date(const DateTime& dt);
 		/// Creates the Date from DateTime
 
 	~Date() = default;
@@ -198,12 +198,12 @@ public:
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	bool isDate() const override
+	[[nodiscard]] bool isDate() const override
 	{
 		return true;
 	}
 
-	const Poco::Data::Date& value() const
+	[[nodiscard]] const Poco::Data::Date& value() const
 	{
 		return _val;
 	}

@@ -30,9 +30,7 @@
 namespace Poco {
 
 
-FileImpl::FileImpl()
-{
-}
+FileImpl::FileImpl() = default;
 
 
 FileImpl::FileImpl(const std::string& path): _path(path)
@@ -43,9 +41,7 @@ FileImpl::FileImpl(const std::string& path): _path(path)
 }
 
 
-FileImpl::~FileImpl()
-{
-}
+FileImpl::~FileImpl() = default;
 
 
 void FileImpl::swapImpl(FileImpl& file)
@@ -193,7 +189,7 @@ Timestamp FileImpl::createdImpl() const
 		return Timestamp::fromEpochTime(st.st_ctime);
 	else
 		handleLastErrorImpl(_path);
-	return 0;
+	return Timestamp(0);
 }
 
 
@@ -206,7 +202,7 @@ Timestamp FileImpl::getLastModifiedImpl() const
 		return Timestamp::fromEpochTime(st.st_mtime);
 	else
 		handleLastErrorImpl(_path);
-	return 0;
+	return Timestamp(0);
 }
 
 
@@ -400,7 +396,7 @@ FileImpl::FileSizeImpl FileImpl::totalSpaceImpl() const
 	if (statfs(_path.c_str(), &stats) != 0)
 		handleLastErrorImpl(_path);
 
-	return (FileSizeImpl)stats.f_blocks * (FileSizeImpl)stats.f_bsize;
+	return static_cast<FileSizeImpl>(stats.f_blocks) * static_cast<FileSizeImpl>(stats.f_bsize);
 }
 
 
@@ -412,7 +408,7 @@ FileImpl::FileSizeImpl FileImpl::usableSpaceImpl() const
 	if (statfs(_path.c_str(), &stats) != 0)
 		handleLastErrorImpl(_path);
 
-	return (FileSizeImpl)stats.f_bavail * (FileSizeImpl)stats.f_bsize;
+	return static_cast<FileSizeImpl>(stats.f_bavail) * static_cast<FileSizeImpl>(stats.f_bsize);
 }
 
 
@@ -424,7 +420,7 @@ FileImpl::FileSizeImpl FileImpl::freeSpaceImpl() const
 	if (statfs(_path.c_str(), &stats) != 0)
 		handleLastErrorImpl(_path);
 
-	return (FileSizeImpl)stats.f_bfree * (FileSizeImpl)stats.f_bsize;
+	return static_cast<FileSizeImpl>(stats.f_bfree) * static_cast<FileSizeImpl>(stats.f_bsize);
 }
 
 

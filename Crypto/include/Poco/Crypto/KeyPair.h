@@ -39,11 +39,13 @@ class Crypto_API KeyPair
 	/// Copies share the key. A move copies, so a moved-from KeyPair keeps its key.
 {
 public:
-	enum Type
+	enum class Type
 	{
-		KT_RSA = KeyPairImpl::KT_RSA_IMPL,
-		KT_EC = KeyPairImpl::KT_EC_IMPL
+		KT_RSA = static_cast<int>(KeyPairImpl::KT_RSA_IMPL),
+		KT_EC = static_cast<int>(KeyPairImpl::KT_EC_IMPL)
 	};
+
+	using enum Type;
 
 	explicit KeyPair(KeyPairImpl::Ptr pKeyPairImpl = nullptr);
 		/// Extracts the RSA public key from the given certificate.
@@ -129,7 +131,7 @@ inline KeyPairImpl::Ptr KeyPair::impl() const
 
 inline KeyPair::Type KeyPair::type() const
 {
-	return (KeyPair::Type)impl()->type();
+	return static_cast<KeyPair::Type>(impl()->type());
 }
 
 

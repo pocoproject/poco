@@ -35,17 +35,17 @@ Logger::ExitGuard::~ExitGuard()
 {
 	try
 	{
-		// Not shutdown(): handed to DeferredRelease, an AsyncChannel could be
-		// released by its own background thread, which would then wait for itself.
-		std::vector<Channel::Ptr> detached;
+		DeferredRelease::prepareExit();
+		for (const bool all: {false, true})
 		{
-			Mutex::ScopedLock lock(mapMutex());
-
-			for (auto& [name, pLogger] : loggerMap())
-			{
-				Channel::Ptr pChannel = pLogger->exchangeChannel(nullptr);
-				if (pChannel != nullptr) detached.push_back(std::move(pChannel));
-			}
+			std::vector<DeferredRelease::Ptr> detached = detachChannels(all);
+#if defined(_WIN32) && defined(POCO_DLL)
+			// Nobody is there to wait for: the system has ended the other
+			// threads, maybe in the middle of a message.
+			detached.clear();
+#else
+			DeferredRelease::releaseAtExit(detached);
+#endif
 		}
 	}
 	catch (...)
@@ -60,9 +60,7 @@ Logger::Logger(const std::string& name, Channel::Ptr pChannel, int level): _name
 }
 
 
-Logger::~Logger()
-{
-}
+Logger::~Logger() = default;
 
 
 void Logger::setChannel(Channel::Ptr pChannel)
@@ -121,8 +119,8 @@ void Logger::logImpl(M&& msg)
 		// The channel is kept for the time of the reader: a thread that
 		// logs takes no mutex and counts no reference.
 		DeferredRelease::Reader reader;
-		Channel* pChannel = _pCurrentChannel.load();
-		if (pChannel)
+		Channel* pChannel = reader.load(_pCurrentChannel);
+		if (pChannel != nullptr)
 		{
 			pChannel->log(std::forward<M>(msg));
 		}
@@ -133,8 +131,8 @@ void Logger::logImpl(M&& msg)
 void Logger::logToChannel(Message&& msg)
 {
 	DeferredRelease::Reader reader;
-	Channel* pChannel = _pCurrentChannel.load();
-	if (pChannel)
+	Channel* pChannel = reader.load(_pCurrentChannel);
+	if (pChannel != nullptr)
 	{
 		pChannel->log(std::move(msg));
 	}
@@ -183,7 +181,7 @@ void Logger::setLevel(const std::string& name, int level)
 	std::string::size_type len = name.length();
 	for (auto& p: loggerMap())
 	{
-		if (len == 0 || (p.first.compare(0, len, name) == 0 && (p.first.length() == len || p.first[len] == '.')))
+		if (len == 0 || (p.first.starts_with(name) && (p.first.length() == len || p.first[len] == '.')))
 		{
 			p.second->setLevel(level);
 		}
@@ -204,7 +202,7 @@ void Logger::setChannel(const std::string& name, Channel::Ptr pChannel)
 		std::string::size_type len = name.length();
 		for (auto& p: map)
 		{
-			if (len == 0 || (p.first.compare(0, len, name) == 0 && (p.first.length() == len || p.first[len] == '.')))
+			if (len == 0 || (p.first.starts_with(name) && (p.first.length() == len || p.first[len] == '.')))
 			{
 				replaced.push_back(p.second->exchangeChannel(pChannel));
 			}
@@ -216,8 +214,10 @@ void Logger::setChannel(const std::string& name, Channel::Ptr pChannel)
 
 void Logger::setProperty(const std::string& loggerName, const std::string& propertyName, const std::string& value)
 {
-	// Channels that are replaced are let go of when the mutex is free again.
+	// Channels are let go of when the mutex is free again, the one that is
+	// attached as well: others may have let go of it meanwhile.
 	std::vector<DeferredRelease::Ptr> replaced;
+	Channel::Ptr pChannel;
 	{
 		Mutex::ScopedLock lock(mapMutex());
 
@@ -226,15 +226,21 @@ void Logger::setProperty(const std::string& loggerName, const std::string& prope
 		std::string::size_type len = loggerName.length();
 		for (auto& p: map)
 		{
-			if (len == 0 || (p.first.compare(0, len, loggerName) == 0 && (p.first.length() == len || p.first[len] == '.')))
+			if (len == 0 || (p.first.starts_with(loggerName) && (p.first.length() == len || p.first[len] == '.')))
 			{
 				if (propertyName == "channel")
-					replaced.push_back(p.second->exchangeChannel(LoggingRegistry::defaultRegistry().channelForName(value)));
+				{
+					// Looked up once, for the first logger: an exception later on would
+					// destroy the channels replaced so far, which others may be using.
+					if (replaced.empty()) pChannel = LoggingRegistry::defaultRegistry().channelForName(value);
+					replaced.push_back(p.second->exchangeChannel(pChannel));
+				}
 				else
 					p.second->setProperty(propertyName, value);
 			}
 		}
 	}
+	DeferredRelease::release(std::move(pChannel));
 	DeferredRelease::release(replaced);
 }
 
@@ -328,7 +334,7 @@ void Logger::formatDump(std::string& message, const void* buffer, std::size_t le
 
 	message.reserve(message.size() + length*6);
 	if (!message.empty()) message.append("\n");
-	unsigned char* base = (unsigned char*) buffer;
+	const unsigned char* base = static_cast<const unsigned char*>(buffer);
 	std::size_t addr = 0;
 	while (addr < length)
 	{
@@ -349,7 +355,7 @@ void Logger::formatDump(std::string& message, const void* buffer, std::size_t le
 		while (addr + offset < length && offset < BYTES_PER_LINE)
 		{
 			unsigned char c = base[addr + offset];
-			message += (c >= 32 && c < 127) ? (char) c : '.';
+			message += (c >= 32 && c < 127) ? static_cast<char>(c) : '.';
 			++offset;
 		}
 		addr += BYTES_PER_LINE;
@@ -368,7 +374,7 @@ Logger& Logger::get(const std::string& name)
 Logger& Logger::unsafeGet(const std::string& name)
 {
 	Ptr pLogger = find(name);
-	if (!pLogger)
+	if (pLogger == nullptr)
 	{
 		if (name.empty())
 		{
@@ -389,7 +395,7 @@ Logger& Logger::create(const std::string& name, Channel::Ptr pChannel, int level
 {
 	Mutex::ScopedLock lock(mapMutex());
 
-	if (find(name)) throw ExistsException();
+	if (find(name) != nullptr) throw ExistsException();
 	Ptr pLogger = new Logger(name, pChannel, level);
 	add(pLogger);
 	return *pLogger;
@@ -414,25 +420,40 @@ Logger::Ptr Logger::has(const std::string& name)
 
 void Logger::shutdown()
 {
-	// The channels are let go of when the mutex is free again: a
-	// destructor may wait for a thread that asks for a logger.
-	std::vector<DeferredRelease::Ptr> detached;
+	// The wait for a message that does not get through is not repeated.
+	bool wait = true;
+	for (const bool all: {false, true})
 	{
-		Mutex::ScopedLock lock(mapMutex());
-
-		// Detach channels from all loggers instead of destroying the logger
-		// objects. Singletons and other components may still hold Logger
-		// references obtained via Logger::get() during their lifetime.
-		// Destroying the loggers would leave those references dangling,
-		// causing use-after-free during static destruction.
-		LoggerMap& map = loggerMap();
-		detached.reserve(map.size());
-		for (auto& [name, pLogger] : map)
-		{
-			if (pLogger != nullptr) detached.push_back(pLogger->exchangeChannel(nullptr));
-		}
+		std::vector<DeferredRelease::Ptr> detached = detachChannels(all);
+		wait = DeferredRelease::releaseAll(detached, wait);
 	}
-	DeferredRelease::release(detached);
+}
+
+
+std::vector<DeferredRelease::Ptr> Logger::detachChannels(bool all)
+{
+	// Detach channels from all loggers instead of destroying the logger
+	// objects. Singletons and other components may still hold Logger
+	// references obtained via Logger::get() during their lifetime.
+	// Destroying the loggers would leave those references dangling,
+	// causing use-after-free during static destruction.
+	//
+	// A logger that somebody has a reference to may be the target of an
+	// AsyncChannel, which delivers its queue when it is released. So such a
+	// logger lets go of its own channel in a second round.
+	//
+	// The caller lets go of the channels when the mutex is free again: a
+	// destructor may wait for a thread that asks for a logger.
+	Mutex::ScopedLock lock(mapMutex());
+
+	LoggerMap& map = loggerMap();
+	std::vector<DeferredRelease::Ptr> detached;
+	detached.reserve(map.size());
+	for (auto& [name, pLogger]: map)
+	{
+		if (pLogger != nullptr && (all || pLogger->referenceCount() == 1)) detached.push_back(pLogger->exchangeChannel(nullptr));
+	}
+	return detached;
 }
 
 
@@ -483,7 +504,7 @@ Logger& Logger::parent(const std::string& name)
 	{
 		std::string pname = name.substr(0, pos);
 		Ptr pParent = find(pname);
-		if (pParent)
+		if (pParent != nullptr)
 			return *pParent;
 		else
 			return parent(pname);

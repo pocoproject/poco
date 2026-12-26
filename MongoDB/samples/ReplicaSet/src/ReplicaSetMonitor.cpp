@@ -19,6 +19,7 @@
 #include "Poco/MongoDB/Database.h"
 #include "Poco/MongoDB/ReplicaSet.h"
 #include "Poco/MongoDB/ReplicaSetConnection.h"
+#include "Poco/MongoDB/ReplicaSetURI.h"
 #include "Poco/MongoDB/ReadPreference.h"
 #include "Poco/MongoDB/Document.h"
 #include "Poco/MongoDB/ObjectId.h"
@@ -43,24 +44,15 @@ using namespace Poco;
 struct MonitorConfig
 {
 	std::string uri;
-	std::string setName;
+	std::string setName = "rs0";
 	std::vector<Net::SocketAddress> seeds;
-	int intervalSeconds;
-	std::string database;
-	std::string collection;
-	bool verbose;
-	int maxIterations;
+	int intervalSeconds = 5;
+	std::string database = "test";
+	std::string collection = "poco_monitor";
+	bool verbose = false;
+	int maxIterations = -1;  // -1 means run forever
 
-	MonitorConfig():
-		uri(),
-		setName("rs0"),
-		intervalSeconds(5),
-		database("test"),
-		collection("poco_monitor"),
-		verbose(false),
-		maxIterations(-1)  // -1 means run forever
-	{
-	}
+	MonitorConfig() = default;
 };
 
 
@@ -176,8 +168,16 @@ void printTopology(const TopologyDescription& topology, bool detailed = false)
 	auto printServer = [&](const ServerDescription& server) {
 		std::cout << std::left
 		          << std::setw(30) << server.address().toString()
-		          << std::setw(12) << ServerDescription::typeToString(server.type())
-		          << std::setw(10) << std::fixed << std::setprecision(2) << (server.roundTripTime() / 1000.0);
+		          << std::setw(12) << ServerDescription::typeToString(server.type());
+
+		if (server.type() != ServerDescription::Unknown)
+		{
+			std::cout << std::setw(10) << std::fixed << std::setprecision(2) << (server.roundTripTime() / 1000.0);
+		}
+		else
+		{
+			std::cout << std::setw(10) << "-";
+		}
 
 		if (server.hasError())
 		{
@@ -231,20 +231,20 @@ bool performWrite(ReplicaSetConnection& conn, const std::string& database,
 		{
 			if (verbose)
 			{
-				std::cout << "  ✓ Write successful to " << conn.address().toString()
+				std::cout << "  Write successful to " << conn.address().toString()
 				          << " (" << timer.elapsed() / 1000 << " ms)" << std::endl;
 			}
 			return true;
 		}
 		else
 		{
-			std::cerr << "  ✗ Write failed: " << response.body().toString() << std::endl;
+			std::cerr << "  Write failed: " << response.body().toString() << std::endl;
 			return false;
 		}
 	}
 	catch (const Exception& e)
 	{
-		std::cerr << "  ✗ Write exception: " << e.displayText() << std::endl;
+		std::cerr << "  Write exception: " << e.displayText() << std::endl;
 		return false;
 	}
 }
@@ -276,7 +276,7 @@ bool performRead(ReplicaSetConnection& conn, const std::string& database,
 			if (verbose)
 			{
 				int docCount = response.documents().size();
-				std::cout << "  ✓ Read successful from " << conn.address().toString()
+				std::cout << "  Read successful from " << conn.address().toString()
 				          << " (" << timer.elapsed() / 1000 << " ms, "
 				          << docCount << " doc" << (docCount != 1 ? "s" : "") << ")" << std::endl;
 			}
@@ -284,13 +284,13 @@ bool performRead(ReplicaSetConnection& conn, const std::string& database,
 		}
 		else
 		{
-			std::cerr << "  ✗ Read failed: " << response.body().toString() << std::endl;
+			std::cerr << "  Read failed: " << response.body().toString() << std::endl;
 			return false;
 		}
 	}
 	catch (const Exception& e)
 	{
-		std::cerr << "  ✗ Read exception: " << e.displayText() << std::endl;
+		std::cerr << "  Read exception: " << e.displayText() << std::endl;
 		return false;
 	}
 }
@@ -307,11 +307,12 @@ void runMonitor(const MonitorConfig& config)
 		{
 			// Use URI constructor
 			std::cout << "Connecting to replica set via URI" << std::endl;
-			std::cout << "URI: " << config.uri << std::endl;
+			const ReplicaSetURI parsed(config.uri);
+			std::cout << "URI: " << parsed.toString() << std::endl;
 			std::cout << "Check interval: " << config.intervalSeconds << " seconds" << std::endl;
 			std::cout << std::endl;
 
-			rs = new ReplicaSet(config.uri);
+			rs = new ReplicaSet(parsed);
 		}
 		else
 		{
@@ -374,7 +375,7 @@ void runMonitor(const MonitorConfig& config)
 				successfulWrites++;
 				if (!config.verbose)
 				{
-					std::cout << "✓ OK (" << writeTimer.elapsed() / 1000 << " ms)" << std::endl;
+					std::cout << "OK (" << writeTimer.elapsed() / 1000 << " ms)" << std::endl;
 				}
 			}
 			else
@@ -389,7 +390,7 @@ void runMonitor(const MonitorConfig& config)
 				successfulReads++;
 				if (!config.verbose)
 				{
-					std::cout << "✓ OK (" << readTimer.elapsed() / 1000 << " ms)" << std::endl;
+					std::cout << "OK (" << readTimer.elapsed() / 1000 << " ms)" << std::endl;
 				}
 			}
 			else
@@ -450,19 +451,19 @@ int main(int argc, char** argv)
 
 	// Parse environment variables
 	const char* envUri = std::getenv("MONGODB_URI");
-	if (envUri)
+	if (envUri != nullptr)
 	{
 		config.uri = envUri;
 	}
 
 	const char* envSet = std::getenv("MONGODB_REPLICA_SET");
-	if (envSet)
+	if (envSet != nullptr)
 	{
 		config.setName = envSet;
 	}
 
 	const char* envHosts = std::getenv("MONGODB_HOSTS");
-	if (envHosts)
+	if (envHosts != nullptr)
 	{
 		config.seeds = parseHosts(envHosts);
 	}

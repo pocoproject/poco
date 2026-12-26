@@ -37,19 +37,19 @@ class AbstractSessionImpl: public SessionImpl
 	/// them with addFeature() or addProperty().
 {
 public:
-	typedef void (C::*FeatureSetter)(const std::string&, bool);
+	using FeatureSetter = void (C::*)(const std::string&, bool);
 		/// The setter method for a feature.
 
-	typedef bool (C::*FeatureGetter)(const std::string&) const;
+	using FeatureGetter = bool (C::*)(const std::string&) const;
 		/// The getter method for a feature.
 
-	typedef void (C::*PropertySetter)(const std::string&, const Poco::Any&);
+	using PropertySetter = void (C::*)(const std::string&, const Poco::Any&);
 		/// The setter method for a property.
 
-	typedef Poco::Any (C::*PropertyGetter)(const std::string&) const;
+	using PropertyGetter = Poco::Any (C::*)(const std::string&) const;
 		/// The getter method for a property.
 
-	AbstractSessionImpl(const std::string& connectionString,
+	explicit AbstractSessionImpl(const std::string& connectionString,
 		std::size_t timeout = LOGIN_TIMEOUT_DEFAULT):
 			SessionImpl(connectionString, timeout),
 			_storage(std::string("deque"))

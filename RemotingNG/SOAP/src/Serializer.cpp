@@ -76,7 +76,6 @@ const std::string Serializer::WSUNAMESPACE("http://docs.oasis-open.org/wss/2004/
 
 Serializer::Serializer(int options):
 	_soapVersion(SOAP_1_1),
-	_mtom(false),
 	_options(options),
 	_pSOAPNamespace(&SOAP11NAMESPACE),
 	_pXMLWriter(),
@@ -84,18 +83,13 @@ Serializer::Serializer(int options):
 	handleStartElementComplex(&Serializer::handleStartElementComplexImpl),
 	handleEndElementComplex(&Serializer::handleEndElementComplexImpl),
 	handleStartElementNil(&Serializer::handleStartElementNilImpl),
-	handleStartElementInclude(&Serializer::handleStartElementIncludeImpl),
-	_documentStarted(false),
-	_pStream(nullptr),
-	_pMultipartWriter(nullptr),
-	_declareEnvelopeNamespace(false)
+	handleStartElementInclude(&Serializer::handleStartElementIncludeImpl)
 {
 }
 
 
 Serializer::Serializer(SOAPVersion soapVersion, int options):
 	_soapVersion(soapVersion),
-	_mtom(false),
 	_options(options),
 	_pSOAPNamespace(soapVersion == SOAP_1_1 ? &SOAP11NAMESPACE : &SOAP12NAMESPACE),
 	_pXMLWriter(),
@@ -103,11 +97,7 @@ Serializer::Serializer(SOAPVersion soapVersion, int options):
 	handleStartElementComplex(&Serializer::handleStartElementComplexImpl),
 	handleEndElementComplex(&Serializer::handleEndElementComplexImpl),
 	handleStartElementNil(&Serializer::handleStartElementNilImpl),
-	handleStartElementInclude(&Serializer::handleStartElementIncludeImpl),
-	_documentStarted(false),
-	_pStream(nullptr),
-	_pMultipartWriter(nullptr),
-	_declareEnvelopeNamespace(false)
+	handleStartElementInclude(&Serializer::handleStartElementIncludeImpl)
 {
 }
 
@@ -184,7 +174,7 @@ std::string Serializer::createMTOMContentType(const std::string& action)
 
 void Serializer::serializeMessageBegin(const std::string& name, Poco::RemotingNG::SerializerBase::MessageType type)
 {
-	poco_assert_dbg(_pXMLWriter.get());
+	poco_assert_dbg(_pXMLWriter.get() != nullptr);
 
 	if (type == Poco::RemotingNG::SerializerBase::MESSAGE_EVENT)
 	{
@@ -219,7 +209,7 @@ void Serializer::serializeMessageBegin(const std::string& name, Poco::RemotingNG
 
 void Serializer::serializeMessageEnd(const std::string& name, Poco::RemotingNG::SerializerBase::MessageType type)
 {
-	poco_assert_dbg(_pXMLWriter.get());
+	poco_assert_dbg(_pXMLWriter.get() != nullptr);
 
 	if (type == Poco::RemotingNG::SerializerBase::MESSAGE_EVENT)
 	{
@@ -238,7 +228,7 @@ void Serializer::serializeMessageEnd(const std::string& name, Poco::RemotingNG::
 		serializeStructEnd(name);
 
 		closeXML();
-		if (_pMultipartWriter)
+		if (_pMultipartWriter != nullptr)
 		{
 			writeParts();
 			_pMultipartWriter->close();
@@ -255,7 +245,7 @@ void Serializer::serializeMessageEnd(const std::string& name, Poco::RemotingNG::
 
 void Serializer::serializeStructBegin(const std::string& name)
 {
-	if (!_pRoot && !_documentStarted)
+	if (_pRoot == nullptr && !_documentStarted)
 	{
 		_pXMLWriter->startDocument();
 		_pXMLWriter->startPrefixMapping(XSIPREFIX, XSINAMESPACE);
@@ -492,7 +482,7 @@ void Serializer::serializeData(const std::string& name, const std::string& val)
 
 void Serializer::serialize(const std::string& name, char val)
 {
-	poco_assert_dbg(_pXMLWriter.get());
+	poco_assert_dbg(_pXMLWriter.get() != nullptr);
 	std::string tmp(&val, 1);
 	serializeData(name, tmp);
 }
@@ -527,7 +517,7 @@ void Serializer::serialize(const std::string& name, const std::vector<char>& val
 
 void Serializer::handleStartElementImpl(const std::string& name, const std::string& value)
 {
-	poco_assert_dbg(_pXMLWriter.get());
+	poco_assert_dbg(_pXMLWriter.get() != nullptr);
 
 	// we either add a simple element or an attribute
 	DelayedElement* pElem = _curParent.top();
@@ -559,7 +549,7 @@ void Serializer::handleStartElementImpl(const std::string& name, const std::stri
 
 void Serializer::handleStartElementXml(const std::string& name, const std::string& value)
 {
-	poco_assert_dbg(_pXMLWriter.get());
+	poco_assert_dbg(_pXMLWriter.get() != nullptr);
 
 	// we either add a simple element or an attribute
 	bool isElem = !_pDelayed.isNull();
@@ -793,7 +783,7 @@ bool Serializer::checkHeadersStart(const std::string& name)
 	if (_depth == 1)
 	{
 		bool hadHeaders = !_headerElements.empty();
-		bool found = (_headerElements.find(name) != _headerElements.end());
+		bool found = _headerElements.contains(name);
 		if (hadHeaders)
 		{
 			if (!found)
@@ -848,11 +838,13 @@ void Serializer::setupImpl(std::ostream& out)
 		header.set("Content-Transfer-Encoding"s, "8bit"s);
 		header.set("Content-ID"s, "<" + _startContentID + ">");
 		_pMultipartWriter->nextPart(header);
-		_pXMLWriter.reset(new XML::XMLWriter(_pMultipartWriter->stream(), (_options & OPT_PRETTY_PRINT) ? XML::XMLWriter::PRETTY_PRINT : 0));
+		_pXMLWriter = std::make_unique<XML::XMLWriter>(
+			_pMultipartWriter->stream(), (_options & OPT_PRETTY_PRINT) ? XML::XMLWriter::PRETTY_PRINT : 0);
 	}
 	else
 	{
-		_pXMLWriter.reset(new XML::XMLWriter(out, (_options & OPT_PRETTY_PRINT) ? XML::XMLWriter::PRETTY_PRINT : 0));
+		_pXMLWriter = std::make_unique<XML::XMLWriter>(
+			out, (_options & OPT_PRETTY_PRINT) ? XML::XMLWriter::PRETTY_PRINT : 0);
 	}
 	_pStream = &out;
 }
@@ -1065,11 +1057,9 @@ void Serializer::write(const DelayedElement& elem, bool closeTags)
 		if (!elem.value.empty())
 			_pXMLWriter->characters(elem.value);
 			// now write children
-		std::vector<DelayedElement>::const_iterator it = elem.children.begin();
-		std::vector<DelayedElement>::const_iterator itEnd = elem.children.end();
-		for (; it != itEnd; ++it)
+		for (const auto& child: elem.children)
 		{
-			write(*it, closeTags);
+			write(child, closeTags);
 		}
 		if (closeTags && elem.name != "#")
 			_pXMLWriter->endElement(elem.nameSpace, elem.name, EMPTYSTRING);
@@ -1103,16 +1093,16 @@ std::string Serializer::createContentID()
 
 void Serializer::writeParts()
 {
-	for (std::map<std::string, const std::vector<char>*>::const_iterator it = _parts.begin(); it != _parts.end(); ++it)
+	for (const auto& [id, pData]: _parts)
 	{
 		Poco::Net::MessageHeader header;
 		header.set("Content-Type"s, "application/binary"s);
 		header.set("Content-Transfer-Encoding"s, "binary"s);
-		header.set("Content-ID"s, "<" + it->first + ">");
+		header.set("Content-ID"s, "<" + id + ">");
 		_pMultipartWriter->nextPart(header);
-		if (it->second->size() > 0)
+		if (pData->size() > 0)
 		{
-			_pMultipartWriter->stream().write(&(*it->second)[0], it->second->size());
+			_pMultipartWriter->stream().write(&(*pData)[0], pData->size());
 		}
 	}
 }

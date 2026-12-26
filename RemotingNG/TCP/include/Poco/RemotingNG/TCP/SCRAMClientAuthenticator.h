@@ -66,18 +66,22 @@ public:
 	// ClientAuthenticator
 	[[nodiscard]] std::string startAuthentication(Credentials& clientCredentials) override;
 	[[nodiscard]] bool continueAuthentication(const Credentials& serverCredentials, Credentials& clientCredentials) override;
+	[[nodiscard]] bool isComplete() const override;
 
 protected:
 	[[nodiscard]] std::string hashCredentials(const Credentials& creds);
 
 	static const std::string DEFAULT_CRED_MD5_SALT;
 
-	enum State
+	enum class State
 	{
 		STATE_INIT,
 		STATE_START,
 		STATE_CLIENT_AUTH,
+		STATE_COMPLETE,
 	};
+
+	using enum State;
 
 private:
 	void reset();

@@ -22,8 +22,7 @@
 #include "Poco/Exception.h"
 
 
-namespace Poco {
-namespace SSH {
+namespace Poco::SSH {
 
 
 POCO_DECLARE_EXCEPTION(SSH_API, SSHException, Poco::IOException)
@@ -34,7 +33,7 @@ POCO_DECLARE_EXCEPTION(SSH_API, SSHConnectionException, SSHException)
 POCO_DECLARE_EXCEPTION(SSH_API, SSHHostKeyException, SSHException)
 
 
-} } // namespace Poco::SSH
+} // namespace Poco::SSH
 
 
 #endif // SSH_SSHException_INCLUDED

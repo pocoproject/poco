@@ -55,9 +55,7 @@ public:
 	// enum declaration.
 	using Family = AddressFamily::Family;
 	static constexpr Family IPv4 = AddressFamily::IPv4;
-#if defined(POCO_HAVE_IPv6)
 	static constexpr Family IPv6 = AddressFamily::IPv6;
-#endif
 #if defined(POCO_HAS_UNIX_SOCKET)
 	static constexpr Family UNIX_LOCAL = AddressFamily::UNIX_LOCAL;
 #endif
@@ -199,18 +197,13 @@ public:
 	[[nodiscard]] bool operator == (const SocketAddress& socketAddress) const;
 	[[nodiscard]] bool operator != (const SocketAddress& socketAddress) const;
 
-	enum
-	{
-		MAX_ADDRESS_LENGTH =
+	static constexpr int MAX_ADDRESS_LENGTH =
 #if defined(POCO_HAS_UNIX_SOCKET)
-			sizeof(struct sockaddr_un)
-#elif defined(POCO_HAVE_IPv6)
-			sizeof(struct sockaddr_in6)
+		sizeof(struct sockaddr_un);
 #else
-			sizeof(struct sockaddr_in)
+		sizeof(struct sockaddr_in6);
 #endif
-			/// Maximum length in bytes of a socket address.
-	};
+		/// Maximum length in bytes of a socket address.
 
 	static bool isUnixLocal(const std::string& hostAndPort);
 		/// Returns true iff `hostAndPort` is an absolute file path.
@@ -231,9 +224,7 @@ private:
 	};
 
 	void setIPv4(const struct sockaddr_in& addr) noexcept;
-#if defined(POCO_HAVE_IPv6)
 	void setIPv6(const struct sockaddr_in6& addr) noexcept;
-#endif
 #if defined(POCO_HAS_UNIX_SOCKET)
 	void setLocal(Poco::AutoPtr<Impl::LocalSocketAddressImpl> pLocal) noexcept;
 #endif
@@ -250,7 +241,7 @@ private:
 //
 inline int SocketAddress::af() const
 {
-	return _family;
+	return static_cast<int>(_family);
 }
 
 

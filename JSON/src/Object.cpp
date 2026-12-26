@@ -286,22 +286,20 @@ Object::operator const Poco::OrderedDynamicStruct& () const
 	{
 		if (_preserveInsOrder)
 		{
-			auto it = _keys.begin();
-			const auto end = _keys.end();
 			resetDynStruct(_pOrdStruct);
-			for (; it != end; ++it)
+			for (const auto& it: _keys)
 			{
-				if (isObject((*it)->first))
+				if (isObject(it->first))
 				{
-					_pOrdStruct->insert((*it)->first, makeOrderedStruct(getObject((*it)->first)));
+					_pOrdStruct->insert(it->first, makeOrderedStruct(getObject(it->first)));
 				}
-				else if (isArray((*it)->first))
+				else if (isArray(it->first))
 				{
-					_pOrdStruct->insert((*it)->first, Poco::JSON::Array::makeArray(getArray((*it)->first)));
+					_pOrdStruct->insert(it->first, Poco::JSON::Array::makeArray(getArray(it->first)));
 				}
 				else
 				{
-					_pOrdStruct->insert((*it)->first, (*it)->second);
+					_pOrdStruct->insert(it->first, it->second);
 				}
 			}
 		}

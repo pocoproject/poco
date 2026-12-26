@@ -36,49 +36,34 @@ void checkLineContent(const std::string& s)
 } // namespace
 
 
-DialogSocket::DialogSocket():
-	_pBuffer(nullptr),
-	_pNext(nullptr),
-	_pEnd(nullptr)
+DialogSocket::DialogSocket()
 {
 	allocBuffer();
 }
 
 
 DialogSocket::DialogSocket(const SocketAddress& address):
-	StreamSocket(address),
-	_pBuffer(nullptr),
-	_pNext(nullptr),
-	_pEnd(nullptr)
+	StreamSocket(address)
 {
 	allocBuffer();
 }
 
 
 DialogSocket::DialogSocket(const Socket& socket):
-	StreamSocket(socket),
-	_pBuffer(nullptr),
-	_pNext(nullptr),
-	_pEnd(nullptr)
+	StreamSocket(socket)
 {
 	allocBuffer();
 }
 
 
 DialogSocket::DialogSocket(Socket&& socket):
-	StreamSocket(std::move(socket)),
-	_pBuffer(nullptr),
-	_pNext(nullptr),
-	_pEnd(nullptr)
+	StreamSocket(std::move(socket))
 {
 }
 
 
 DialogSocket::DialogSocket(const DialogSocket& socket):
-	StreamSocket(socket),
-	_pBuffer(nullptr),
-	_pNext(nullptr),
-	_pEnd(nullptr)
+	StreamSocket(socket)
 {
 	allocBuffer();
 }
@@ -141,13 +126,13 @@ void DialogSocket::sendByte(unsigned char ch)
 
 void DialogSocket::sendString(const char* str)
 {
-	sendBytes(str, (int) std::strlen(str));
+	sendBytes(str, static_cast<int>(std::strlen(str)));
 }
 
 
 void DialogSocket::sendString(const std::string& str)
 {
-	sendBytes(str.data(), (int) str.length());
+	sendBytes(str.data(), static_cast<int>(str.length()));
 }
 
 
@@ -309,14 +294,14 @@ bool DialogSocket::receiveLine(std::string& line, std::size_t lineLengthLimit)
 	while (ch != EOF_CHAR && ch != '\r' && ch != '\n')
 	{
 		if (lineLengthLimit == 0 || line.size() < lineLengthLimit)
-			line += (char) ch;
+			line += static_cast<char>(ch);
 		else
 			throw Poco::IOException("Line too long");
 		// get() has checked the SocketImpl, which cannot change during the call.
 		ch = (_pNext != _pEnd) ? std::char_traits<char>::to_int_type(*_pNext++) : get();
 	}
 	if (ch == '\r' && peek() == '\n')
-		(void) get();
+		static_cast<void>(get());
 	else if (ch == EOF_CHAR)
 		return false;
 	return true;
@@ -327,7 +312,7 @@ int DialogSocket::receiveStatusLine(std::string& line, std::size_t lineLengthLim
 {
 	int status = 0;
 	int ch = get();
-	if (ch != EOF_CHAR) line += (char) ch;
+	if (ch != EOF_CHAR) line += static_cast<char>(ch);
 	int n = 0;
 	while (Poco::Ascii::isDigit(ch) && n < 3)
 	{
@@ -335,7 +320,7 @@ int DialogSocket::receiveStatusLine(std::string& line, std::size_t lineLengthLim
 		status += ch - '0';
 		++n;
 		ch = get();
-		if (ch != EOF_CHAR) line += (char) ch;
+		if (ch != EOF_CHAR) line += static_cast<char>(ch);
 	}
 	if (n == 3)
 	{

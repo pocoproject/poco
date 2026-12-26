@@ -80,9 +80,11 @@ public:
 		///
 		/// To take the socket out of the session, use detachSocket().
 
-	StreamSocket detachSocket();
+	[[nodiscard]] StreamSocket detachSocket();
 		/// Returns the underlying socket after detaching
-		/// it from the server session.
+		/// it from the server session. A handler that switches to
+		/// another protocol must call it: otherwise the connection
+		/// ends after the response with status 101.
 
 	[[nodiscard]] HTTPSession& session();
 		/// Returns the underlying HTTPServerSession.
@@ -90,7 +92,7 @@ public:
 private:
 	HTTPServerResponseImpl&         _response;
 	HTTPSession&              _session;
-	std::istream*                   _pStream;
+	std::istream*                   _pStream = nullptr;
 	Poco::AutoPtr<HTTPServerParams> _pParams;
 	SocketAddress                   _clientAddress;
 	SocketAddress                   _serverAddress;

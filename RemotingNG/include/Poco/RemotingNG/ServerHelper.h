@@ -58,8 +58,7 @@ class ServerHelper
 
 
 #define REMOTING_SPECIALIZE_SERVER_HELPER(namespc, clazz) \
-	namespace Poco { \
-	namespace RemotingNG { \
+	namespace Poco::RemotingNG { \
 	template <> \
 	class ServerHelper<namespc::clazz##ServerHelper::Service> \
 	{ \
@@ -96,7 +95,7 @@ class ServerHelper
 			return Helper::shutdown(); \
 		} \
 	}; \
-	} }
+	}
 
 
 #endif // RemotingNG_ServerHelper_INCLUDED

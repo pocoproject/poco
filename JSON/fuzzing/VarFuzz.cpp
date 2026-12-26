@@ -92,23 +92,23 @@ namespace
 
 	void convertMatrix(const Var& var)
 	{
-		attemptConvert([&var] { (void) var.convert<bool>(); });
-		attemptConvert([&var] { (void) var.convert<char>(); });
-		attemptConvert([&var] { (void) var.convert<signed char>(); });
-		attemptConvert([&var] { (void) var.convert<unsigned char>(); });
-		attemptConvert([&var] { (void) var.convert<short>(); });
-		attemptConvert([&var] { (void) var.convert<unsigned short>(); });
-		attemptConvert([&var] { (void) var.convert<int>(); });
-		attemptConvert([&var] { (void) var.convert<unsigned int>(); });
-		attemptConvert([&var] { (void) var.convert<long>(); });
-		attemptConvert([&var] { (void) var.convert<unsigned long>(); });
-		attemptConvert([&var] { (void) var.convert<long long>(); });
-		attemptConvert([&var] { (void) var.convert<unsigned long long>(); });
-		attemptConvert([&var] { (void) var.convert<float>(); });
-		attemptConvert([&var] { (void) var.convert<double>(); });
-		attemptConvert([&var] { (void) var.convert<std::string>(); });
-		attemptConvert([&var] { (void) var.convert<Timestamp>(); });
-		attemptConvert([&var] { (void) var.convert<UUID>(); });
+		attemptConvert([&var] { static_cast<void>(var.convert<bool>()); });
+		attemptConvert([&var] { static_cast<void>(var.convert<char>()); });
+		attemptConvert([&var] { static_cast<void>(var.convert<signed char>()); });
+		attemptConvert([&var] { static_cast<void>(var.convert<unsigned char>()); });
+		attemptConvert([&var] { static_cast<void>(var.convert<short>()); });
+		attemptConvert([&var] { static_cast<void>(var.convert<unsigned short>()); });
+		attemptConvert([&var] { static_cast<void>(var.convert<int>()); });
+		attemptConvert([&var] { static_cast<void>(var.convert<unsigned int>()); });
+		attemptConvert([&var] { static_cast<void>(var.convert<long>()); });
+		attemptConvert([&var] { static_cast<void>(var.convert<unsigned long>()); });
+		attemptConvert([&var] { static_cast<void>(var.convert<long long>()); });
+		attemptConvert([&var] { static_cast<void>(var.convert<unsigned long long>()); });
+		attemptConvert([&var] { static_cast<void>(var.convert<float>()); });
+		attemptConvert([&var] { static_cast<void>(var.convert<double>()); });
+		attemptConvert([&var] { static_cast<void>(var.convert<std::string>()); });
+		attemptConvert([&var] { static_cast<void>(var.convert<Timestamp>()); });
+		attemptConvert([&var] { static_cast<void>(var.convert<UUID>()); });
 	}
 
 
@@ -120,9 +120,9 @@ namespace
 	{
 		if (obj.isNull()) return;
 
-		attemptConvert([&] { (void) Object::makeStruct(obj); });
-		attemptConvert([&] { (void) Object::makeOrderedStruct(obj); });
-		attemptConvert([&] { (void) static_cast<const DynamicStruct&>(*obj); });
+		attemptConvert([&] { static_cast<void>(Object::makeStruct(obj)); });
+		attemptConvert([&] { static_cast<void>(Object::makeOrderedStruct(obj)); });
+		attemptConvert([&] { static_cast<void>(static_cast<const DynamicStruct&>(*obj)); });
 	}
 
 
@@ -134,16 +134,16 @@ namespace
 		obj->getNames(names);
 		for (const auto& name : names)
 		{
-			attemptConvert([&] { (void) obj->getValue<std::string>(name); });
-			attemptConvert([&] { (void) obj->getValue<Poco::Int64>(name); });
-			attemptConvert([&] { (void) obj->getValue<double>(name); });
-			attemptConvert([&] { (void) obj->getValue<bool>(name); });
-			attemptConvert([&] { (void) obj->getObject(name); });
-			attemptConvert([&] { (void) obj->getArray(name); });
-			attemptConvert([&] { (void) obj->has(name); });
-			attemptConvert([&] { (void) obj->isArray(name); });
-			attemptConvert([&] { (void) obj->isObject(name); });
-			attemptConvert([&] { (void) obj->isNull(name); });
+			attemptConvert([&] { static_cast<void>(obj->getValue<std::string>(name)); });
+			attemptConvert([&] { static_cast<void>(obj->getValue<Poco::Int64>(name)); });
+			attemptConvert([&] { static_cast<void>(obj->getValue<double>(name)); });
+			attemptConvert([&] { static_cast<void>(obj->getValue<bool>(name)); });
+			attemptConvert([&] { static_cast<void>(obj->getObject(name)); });
+			attemptConvert([&] { static_cast<void>(obj->getArray(name)); });
+			attemptConvert([&] { static_cast<void>(obj->has(name)); });
+			attemptConvert([&] { static_cast<void>(obj->isArray(name)); });
+			attemptConvert([&] { static_cast<void>(obj->isObject(name)); });
+			attemptConvert([&] { static_cast<void>(obj->isNull(name)); });
 		}
 	}
 
@@ -155,13 +155,13 @@ namespace
 		const std::size_t n = arr->size();
 		for (std::size_t i = 0; i < n; ++i)
 		{
-			attemptConvert([&] { (void) arr->getElement<std::string>(static_cast<unsigned>(i)); });
-			attemptConvert([&] { (void) arr->getElement<Poco::Int64>(static_cast<unsigned>(i)); });
-			attemptConvert([&] { (void) arr->getElement<double>(static_cast<unsigned>(i)); });
-			attemptConvert([&] { (void) arr->getElement<bool>(static_cast<unsigned>(i)); });
-			attemptConvert([&] { (void) arr->getObject(static_cast<unsigned>(i)); });
-			attemptConvert([&] { (void) arr->getArray(static_cast<unsigned>(i)); });
-			attemptConvert([&] { (void) arr->get(static_cast<unsigned>(i)); });
+			attemptConvert([&] { static_cast<void>(arr->getElement<std::string>(static_cast<unsigned>(i))); });
+			attemptConvert([&] { static_cast<void>(arr->getElement<Poco::Int64>(static_cast<unsigned>(i))); });
+			attemptConvert([&] { static_cast<void>(arr->getElement<double>(static_cast<unsigned>(i))); });
+			attemptConvert([&] { static_cast<void>(arr->getElement<bool>(static_cast<unsigned>(i))); });
+			attemptConvert([&] { static_cast<void>(arr->getObject(static_cast<unsigned>(i))); });
+			attemptConvert([&] { static_cast<void>(arr->getArray(static_cast<unsigned>(i))); });
+			attemptConvert([&] { static_cast<void>(arr->get(static_cast<unsigned>(i))); });
 		}
 	}
 
@@ -212,9 +212,9 @@ namespace
 		Query q(var);
 		for (const auto& path : paths)
 		{
-			attemptQuery([&] { (void) q.find(path); });
-			attemptQuery([&] { (void) q.findObject(path); });
-			attemptQuery([&] { (void) q.findArray(path); });
+			attemptQuery([&] { static_cast<void>(q.find(path)); });
+			attemptQuery([&] { static_cast<void>(q.findObject(path)); });
+			attemptQuery([&] { static_cast<void>(q.findArray(path)); });
 		}
 	}
 }

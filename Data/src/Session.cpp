@@ -25,8 +25,7 @@ namespace Poco::Data {
 
 Session::Session(Poco::AutoPtr<SessionImpl> pImpl):
 	_pImpl(pImpl),
-	_statementCreator(pImpl),
-	_wasAutoCommit(false)
+	_statementCreator(pImpl)
 {
 	poco_check_ptr (_pImpl);
 }
@@ -48,12 +47,7 @@ Session::Session(const std::string& connection, std::size_t timeout)
 }
 
 
-Session::Session(const Session& other):
-	_pImpl(other._pImpl),
-	_statementCreator(other._statementCreator),
-	_wasAutoCommit(other._wasAutoCommit)
-{
-}
+Session::Session(const Session& other) = default;
 
 
 Session::Session(Session&& other) noexcept:
@@ -66,9 +60,7 @@ Session::Session(Session&& other) noexcept:
 	other._wasAutoCommit = false;
 }
 
-Session::~Session()
-{
-}
+Session::~Session() = default;
 
 
 Session& Session::operator = (const Session& other)

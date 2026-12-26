@@ -23,7 +23,6 @@ namespace Poco::Data::MySQL {
 StatementExecutor::StatementExecutor(SessionHandle& handle)
 	: _pGeneration(handle.generation())
 	, _generation(*_pGeneration)
-	, _affectedRowCount(0)
 {
 	if ((_pHandle = mysql_stmt_init(handle)) == nullptr)
 		throw StatementException("mysql_stmt_init error");
@@ -110,7 +109,7 @@ void StatementExecutor::execute()
 	_state = STMT_EXECUTED;
 
 	my_ulonglong affectedRows = mysql_stmt_affected_rows(_pHandle);
-	if (affectedRows != ((my_ulonglong) - 1))
+	if (affectedRows != static_cast<my_ulonglong>(-1))
 		_affectedRowCount = static_cast<std::size_t>(affectedRows); //Was really a DELETE, UPDATE or INSERT statement
 }
 

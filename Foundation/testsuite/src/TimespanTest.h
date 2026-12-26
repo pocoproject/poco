@@ -21,13 +21,14 @@
 class TimespanTest: public CppUnit::TestCase
 {
 public:
-	TimespanTest(const std::string& name);
+	explicit TimespanTest(const std::string& name);
 	~TimespanTest() override;
 
 	void testConversions();
 	void testComparisons();
 	void testArithmetics();
 	void testSwap();
+	void testDurationConversion();
 
 	void setUp() override;
 	void tearDown() override;

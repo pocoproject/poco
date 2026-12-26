@@ -510,8 +510,7 @@ namespace
 }
 
 
-namespace Poco {
-namespace Data {
+namespace Poco::Data {
 
 	template <>
 	class TypeHandler<UPair>: public AbstractTypeHandler
@@ -521,7 +520,7 @@ namespace Data {
 
 		static void bind(std::size_t pos, const UPair& v, AbstractBinder::Ptr pBinder, AbstractBinder::Direction dir)
 		{
-			pBinder->bind(pos,     Poco::Int32(v.id), dir);
+			pBinder->bind(pos,     static_cast<Poco::Int32>(v.id), dir);
 			pBinder->bind(pos + 1, v.name,           dir);
 		}
 
@@ -529,7 +528,7 @@ namespace Data {
 		static void prepare(std::size_t /*pos*/, const UPair& /*v*/, AbstractPreparator::Ptr /*pPreparator*/) {}
 	};
 
-} } // namespace Poco::Data
+} // namespace Poco::Data
 
 
 void UtilityTest::testBoundSQLVectorScalar()

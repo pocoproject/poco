@@ -32,9 +32,7 @@ class TimeRequestHandler: public HTTPRequestHandler
 	/// Return a HTML document with the current date and time.
 {
 public:
-	TimeRequestHandler()
-	{
-	}
+	TimeRequestHandler() = default;
 
 	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 	{
@@ -57,9 +55,7 @@ public:
 class TimeRequestHandlerFactory: public HTTPRequestHandlerFactory
 {
 public:
-	TimeRequestHandlerFactory()
-	{
-	}
+	TimeRequestHandlerFactory() = default;
 
 	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 	{

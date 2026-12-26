@@ -84,12 +84,7 @@ SecureSocketImpl::SecureSocketImpl(Poco::AutoPtr<SocketImpl> pSocketImpl, Contex
 	_pSSL(nullptr),
 	_pSocket(pSocketImpl),
 	_pContext(pContext),
-	_needHandshake(false),
-	_ticketPending(false),
-	_pendingWrite(false),
-	_fatalError(false),
-	_bioEOF(false),
-	_tunneled(false)
+	_aborted(false)
 {
 	poco_check_ptr (_pSocket);
 	poco_check_ptr (_pContext);
@@ -112,10 +107,10 @@ SecureSocketImpl::~SecureSocketImpl()
 
 SocketImpl* SecureSocketImpl::acceptConnection(SocketAddress& clientAddr)
 {
-	poco_assert (!_pSSL);
+	poco_assert (_pSSL == nullptr);
 
-	StreamSocket ss = _pSocket->acceptConnection(clientAddr);
-	Poco::AutoPtr<SecureStreamSocketImpl> pSecureStreamSocketImpl = new SecureStreamSocketImpl(static_cast<StreamSocketImpl*>(ss.impl()), _pContext);
+	StreamSocket ss(_pSocket->acceptConnection(clientAddr));
+	Poco::AutoPtr<SecureStreamSocketImpl> pSecureStreamSocketImpl = new SecureStreamSocketImpl(Poco::AutoPtr<StreamSocketImpl>(static_cast<StreamSocketImpl*>(ss.impl()), true), _pContext);
 	pSecureStreamSocketImpl->acceptSSL();
 	pSecureStreamSocketImpl->duplicate();
 	return pSecureStreamSocketImpl;
@@ -124,15 +119,15 @@ SocketImpl* SecureSocketImpl::acceptConnection(SocketAddress& clientAddr)
 
 void SecureSocketImpl::acceptSSL()
 {
-	poco_assert (!_pSSL);
+	poco_assert (_pSSL == nullptr);
 
 	LockT l(_mutex);
 
 	BIO* pBIO = createBIO();
-	if (!pBIO) throw SSLException("Cannot create BIO object");
+	if (pBIO == nullptr) throw SSLException("Cannot create BIO object");
 
 	_pSSL = ::SSL_new(_pContext->sslContext());
-	if (!_pSSL)
+	if (_pSSL == nullptr)
 	{
 		::BIO_free(pBIO);
 		throw SSLException("Cannot create SSL object");
@@ -172,15 +167,16 @@ void SecureSocketImpl::acceptSSL()
 	_needHandshake = true;
 	_pendingWrite = false;
 	_fatalError = false;
+	_aborted = false;
 	_bioEOF = false;
 }
 
 
 void SecureSocketImpl::connect(const SocketAddress& address, bool performHandshake)
 {
-	if (_pSSL) reset();
+	if (_pSSL != nullptr) reset();
 
-	poco_assert (!_pSSL);
+	poco_assert (_pSSL == nullptr);
 
 	_pSocket->connect(address);
 	connectSSL(performHandshake);
@@ -189,9 +185,9 @@ void SecureSocketImpl::connect(const SocketAddress& address, bool performHandsha
 
 void SecureSocketImpl::connect(const SocketAddress& address, const Poco::Timespan& timeout, bool performHandshake)
 {
-	if (_pSSL) reset();
+	if (_pSSL != nullptr) reset();
 
-	poco_assert (!_pSSL);
+	poco_assert (_pSSL == nullptr);
 
 	_pSocket->connect(address, timeout);
 	Poco::Timespan receiveTimeout = _pSocket->getReceiveTimeout();
@@ -222,9 +218,9 @@ void SecureSocketImpl::connect(const SocketAddress& address, const Poco::Timespa
 
 void SecureSocketImpl::connectNB(const SocketAddress& address)
 {
-	if (_pSSL) reset();
+	if (_pSSL != nullptr) reset();
 
-	poco_assert (!_pSSL);
+	poco_assert (_pSSL == nullptr);
 
 	_pSocket->connectNB(address);
 	connectSSL(false);
@@ -233,16 +229,16 @@ void SecureSocketImpl::connectNB(const SocketAddress& address)
 
 void SecureSocketImpl::connectSSL(bool performHandshake)
 {
-	poco_assert (!_pSSL);
+	poco_assert (_pSSL == nullptr);
 	poco_assert (_pSocket->initialized());
 
 	LockT l(_mutex);
 
 	::BIO* pBIO = createBIO();
-	if (!pBIO) throw SSLException("Cannot create SSL BIO object");
+	if (pBIO == nullptr) throw SSLException("Cannot create SSL BIO object");
 
 	_pSSL = ::SSL_new(_pContext->sslContext());
-	if (!_pSSL)
+	if (_pSSL == nullptr)
 	{
 		::BIO_free(pBIO);
 		throw SSLException("Cannot create SSL object");
@@ -250,6 +246,7 @@ void SecureSocketImpl::connectSSL(bool performHandshake)
 	::SSL_set_bio(_pSSL, pBIO, pBIO);
 	_pendingWrite = false;
 	_fatalError = false;
+	_aborted = false;
 	_bioEOF = false;
 
 	try
@@ -269,7 +266,7 @@ void SecureSocketImpl::connectSSL(bool performHandshake)
 				throw SSLException("Cannot request an OCSP stapling response", Utility::getLastError());
 		}
 
-		if (_pSession && _pSession->isResumable())
+		if (_pSession != nullptr && _pSession->isResumable())
 		{
 			::SSL_set_session(_pSSL, _pSession->sslSession());
 		}
@@ -437,25 +434,27 @@ void SecureSocketImpl::listen(int backlog)
 
 int SecureSocketImpl::shutdown()
 {
-	if (_pSSL)
+	if (_pSSL != nullptr)
 	{
 		// The mutex is also held for a moment by a call that does not wait
 		// for the peer, so only a thread that keeps it counts as blocked.
 		if (!_mutex.tryLock(static_cast<long>(LOCK_WAIT.totalMilliseconds())))
 		{
 			// Another thread is inside an SSL call on this connection, so no
-			// close_notify alert can be sent. A TCP shutdown, unlike the TLS
-			// shutdown of an underlying secure socket, ends that call, which
-			// could otherwise hold the mutex as long as the peer likes.
-			_pSocket->SocketImpl::shutdown();
+			// close_notify alert can be sent. An abort of the TCP connection,
+			// unlike the TLS shutdown of an underlying secure socket, ends that
+			// call, which could otherwise hold the mutex as long as the peer likes.
+			_pSocket->abortConnection();
 			return 0;
 		}
 		UnLockT l(_mutex, std::adopt_lock);
 		// a failed handshake frees the SSL object under the lock
 		if (_pSSL == nullptr) return 0;
-		if (_fatalError)
+		if (_fatalError || _aborted)
 		{
-			// OpenSSL does not allow SSL_shutdown() after a fatal error.
+			// OpenSSL does not allow SSL_shutdown() after a fatal error, and
+			// after abortConnection() the alert would be a write to a closed
+			// connection, which raises SIGPIPE.
 			l.unlock();
 			try
 			{
@@ -642,8 +641,8 @@ void SecureSocketImpl::close()
 #if !defined(_WIN32)
 	// Close the descriptor only after a thread blocked on this socket has left
 	// the call that shutdown() ended: a descriptor opened in between could get
-	// the same number, and the call would continue on it. On Windows a shutdown
-	// does not end a call that waits in poll(); closing the descriptor does.
+	// the same number, and the call would continue on it. On Windows shutdown()
+	// does not end a poll() that begins after it; closing the descriptor does.
 	LockT l(_mutex);
 #endif
 	_pSocket->close();
@@ -857,9 +856,9 @@ int SecureSocketImpl::handshakeWithDeadline(const Poco::Timespan& timeout)
 				// does not end a poll() while a duplicate of the socket handle is
 				// open: the short wait lets the next poll() find the closed socket
 				// and throw.
-				(void) _pSocket->poll(std::min(remaining, LOCK_WAIT), mode);
+				static_cast<void>(_pSocket->poll(std::min(remaining, LOCK_WAIT), mode));
 #else
-				(void) _pSocket->poll(remaining, mode);
+				static_cast<void>(_pSocket->poll(remaining, mode));
 #endif
 			}
 		};
@@ -982,7 +981,7 @@ bool SecureSocketImpl::mustRetry(int rc, bool& interrupted)
 	if (rc <= 0)
 	{
 		// an exception of the underlying secure socket is final
-		if (_bioException) return false;
+		if (_bioException != nullptr) return false;
 
 		static const Poco::Timespan pollTimeout(0, 100000);
 
@@ -994,7 +993,7 @@ bool SecureSocketImpl::mustRetry(int rc, bool& interrupted)
 			if (_pSocket->getBlocking())
 			{
 				interrupted = socketError == POCO_EINTR;
-				(void) _pSocket->poll(pollTimeout, Poco::Net::Socket::SELECT_READ);
+				static_cast<void>(_pSocket->poll(pollTimeout, Poco::Net::Socket::SELECT_READ));
 				return true;
 			}
 			break;
@@ -1002,14 +1001,14 @@ bool SecureSocketImpl::mustRetry(int rc, bool& interrupted)
 			if (_pSocket->getBlocking())
 			{
 				interrupted = socketError == POCO_EINTR;
-				(void) _pSocket->poll(pollTimeout, Poco::Net::Socket::SELECT_WRITE);
+				static_cast<void>(_pSocket->poll(pollTimeout, Poco::Net::Socket::SELECT_WRITE));
 				return true;
 			}
 			break;
 		case SSL_ERROR_SYSCALL:
 			// On POSIX systems, OpenSSL reports EINTR as a retry condition.
-			// On Windows, WSAEINTR means that closesocket() of another thread
-			// has cancelled the call, and a retry would use the closed socket.
+			// On Windows, WSAEINTR means that an abort or a closesocket() of
+			// another thread has cancelled the call: there is nothing to retry.
 			return socketError == POCO_EAGAIN;
 		default:
 			// every other result is final
@@ -1024,7 +1023,7 @@ int SecureSocketImpl::handleError(int rc)
 {
 	if (rc > 0) return rc;
 
-	if (_bioException)
+	if (_bioException != nullptr)
 	{
 		_fatalError = true;
 		std::rethrow_exception(std::exchange(_bioException, nullptr));
@@ -1076,7 +1075,7 @@ int SecureSocketImpl::handleError(int rc)
 			else
 				SocketImpl::error(socketError);
 		}
-		// fallthrough
+		[[fallthrough]];
 	default:
 		{
 			_fatalError = true;
@@ -1138,7 +1137,7 @@ void SecureSocketImpl::setPeerHostName(const std::string& peerHostName)
 
 void SecureSocketImpl::reset()
 {
-	if (_pSSL)
+	if (_pSSL != nullptr)
 	{
 		LockT l(_mutex);
 
@@ -1148,6 +1147,7 @@ void SecureSocketImpl::reset()
 		_ticketPending = false;
 		_pendingWrite = false;
 		_fatalError = false;
+		_aborted = false;
 		_bioEOF = false;
 		_bioException = nullptr;
 	}
@@ -1156,23 +1156,29 @@ void SecureSocketImpl::reset()
 
 void SecureSocketImpl::abort()
 {
+#if defined(_WIN32)
+	// a shutdown ends no call of another thread that waits, and fails during a connect
+	_pSocket->abortConnection();
+#else
 	// the TCP connection, also under an underlying secure socket
 	_pSocket->SocketImpl::shutdown();
+#endif
 }
 
 
 void SecureSocketImpl::abortConnection()
 {
+	_aborted = true;
 	_pSocket->abortConnection();
 }
 
 
 Session::Ptr SecureSocketImpl::currentSession()
 {
-	if (!_pSession && _pSSL)
+	if (_pSession == nullptr && _pSSL != nullptr)
 	{
 		SSL_SESSION* pSession = SSL_get1_session(_pSSL);
-		if (pSession)
+		if (pSession != nullptr)
 		{
 			_pSession = new Session(pSession);
 		}
@@ -1189,7 +1195,7 @@ void SecureSocketImpl::useSession(Session::Ptr pSession)
 
 bool SecureSocketImpl::sessionWasReused()
 {
-	if (_pSSL)
+	if (_pSSL != nullptr)
 	{
 		LockT l(_mutex);
 		return ::SSL_session_reused(_pSSL) != 0;
@@ -1202,7 +1208,7 @@ bool SecureSocketImpl::sessionWasReused()
 int SecureSocketImpl::onSessionCreated(SSL* pSSL, SSL_SESSION* pSession)
 {
 	void* pEx = ::SSL_get_ex_data(pSSL, SSLManager::instance().socketIndex());
-	if (pEx)
+	if (pEx != nullptr)
 	{
 		SecureSocketImpl* pThis = reinterpret_cast<SecureSocketImpl*>(pEx);
 		pThis->_pSession = new Session(pSession);

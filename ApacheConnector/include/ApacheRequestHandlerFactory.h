@@ -19,21 +19,25 @@
 #include <map>
 
 
-class ApacheRequestHandlerFactory: public Poco::Net::HTTPRequestHandlerFactory
+class ApacheRequestHandlerFactory
+	/// Creates request handlers with the factories that the
+	/// AddPocoRequestHandler directive registers for paths.
 {
 public:
 	ApacheRequestHandlerFactory();
 		/// Constructs the ApacheRequestHandlerFactory
 
-	~ApacheRequestHandlerFactory() override;
-		/// Destructor of the ApacheRequestHandlerFactory
+	[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const std::string& path, const Poco::Net::HTTPServerRequest& request);
+		/// Creates a new request handler for the given HTTP request with
+		/// the factory that is registered for the path, see mustHandle().
+		///
+		/// Returns a null pointer if there is no such factory, or if
+		/// the factory does not create a request handler.
 
-	[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest& request) override;
-		/// Creates a new request handler for the given HTTP request.
-
-	[[nodiscard]] bool mustHandle(const std::string& uri);
-		/// Returns 1 if the given uri must be handled by the
-		/// poco_mapper module, 0 otherwise.
+	[[nodiscard]] bool mustHandle(const std::string& path);
+		/// Returns true if a factory is registered for the path or for
+		/// one above it. The path is the one that Apache has decoded
+		/// and normalized (request_rec::uri).
 
 	void handleURIs(const std::string& uris);
 		/// Parses the given string for dllName, factoryName and the URIs to handle
@@ -44,7 +48,11 @@ public:
 		/// registers that handler with the given uri
 
 private:
-	typedef std::map<std::string, Poco::Net::HTTPRequestHandlerFactory*> RequestHandlerFactories;
+	using RequestHandlerFactories = std::map<std::string, Poco::Net::HTTPRequestHandlerFactory*>;
+
+	[[nodiscard]] Poco::Net::HTTPRequestHandlerFactory* findFactory(const std::string& path) const;
+		/// Returns the factory with the longest matching path, or
+		/// a null pointer. The mutex must be locked.
 
 	RequestHandlerFactories _requestHandlers;
 	Poco::ClassLoader<Poco::Net::HTTPRequestHandlerFactory> _loader;

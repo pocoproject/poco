@@ -32,20 +32,12 @@ const std::string SimpleFileChannel::PROP_ROTATION      = "rotation";
 const std::string SimpleFileChannel::PROP_FLUSH         = "flush";
 
 
-SimpleFileChannel::SimpleFileChannel():
-	_limit(0),
-	_flush(false),
-	_pFile(nullptr)
-{
-}
+SimpleFileChannel::SimpleFileChannel() = default;
 
 
 SimpleFileChannel::SimpleFileChannel(const std::string& path):
 	_path(path),
-	_secondaryPath(path + ".0"),
-	_limit(0),
-	_flush(false),
-	_pFile(nullptr)
+	_secondaryPath(path + ".0")
 {
 }
 
@@ -67,12 +59,12 @@ void SimpleFileChannel::open()
 {
 	FastMutex::ScopedLock lock(_mutex);
 
-	if (!_pFile)
+	if (_pFile == nullptr)
 	{
 		File primary(_path);
 		File secondary(_secondaryPath);
-		Timestamp pt = primary.exists() ? primary.getLastModified() : 0;
-		Timestamp st = secondary.exists() ? secondary.getLastModified() : 0;
+		const Timestamp pt = primary.exists() ? primary.getLastModified() : Timestamp(0);
+		const Timestamp st = secondary.exists() ? secondary.getLastModified() : Timestamp(0);
 		std::string path;
 		if (pt >= st)
 			path = _path;
@@ -151,7 +143,7 @@ Timestamp SimpleFileChannel::creationDate() const
 	if (_pFile != nullptr)
 		return _pFile->creationDate();
 	else
-		return 0;
+		return Timestamp(0);
 }
 
 

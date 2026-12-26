@@ -33,9 +33,7 @@
 namespace Poco::Net {
 
 
-MulticastSocket::MulticastSocket()
-{
-}
+MulticastSocket::MulticastSocket() = default;
 
 
 MulticastSocket::MulticastSocket(SocketAddress::Family family): DatagramSocket(family)
@@ -68,9 +66,7 @@ MulticastSocket::MulticastSocket(const MulticastSocket& socket) noexcept = defau
 MulticastSocket::MulticastSocket(MulticastSocket&& socket) noexcept = default;
 
 
-MulticastSocket::~MulticastSocket()
-{
-}
+MulticastSocket::~MulticastSocket() = default;
 
 
 MulticastSocket& MulticastSocket::operator = (const Socket& socket)
@@ -99,12 +95,10 @@ void MulticastSocket::setInterface(const NetworkInterface& interfc)
 	{
 		impl()->setOption(IPPROTO_IP, IP_MULTICAST_IF, interfc.firstAddress(IPAddress::IPv4));
 	}
-#if defined(POCO_HAVE_IPv6)
 	else if (address().family() == SocketAddress::IPv6)
 	{
 		impl()->setOption(IPPROTO_IPV6, IPV6_MULTICAST_IF, interfc.index());
 	}
-#endif
 	else throw UnsupportedFamilyException("Unknown or unsupported socket family.");
 }
 
@@ -119,13 +113,9 @@ NetworkInterface MulticastSocket::getInterface() const
 	}
 	catch (Poco::Exception&)
 	{
-#if defined(POCO_HAVE_IPv6)
 		int ix;
 		impl()->getOption(IPPROTO_IPV6, IPV6_MULTICAST_IF, ix);
 		return NetworkInterface::forIndex(ix);
-#else
-		throw;
-#endif
 	}
 }
 
@@ -139,10 +129,8 @@ void MulticastSocket::setLoopback(bool flag)
 	}
 	else
 	{
-#if defined(POCO_HAVE_IPv6)
 		unsigned uflag = flag ? 1 : 0;
 		impl()->setOption(IPPROTO_IPV6, IPV6_MULTICAST_LOOP, uflag);
-#endif
 	}
 }
 
@@ -158,11 +146,9 @@ bool MulticastSocket::getLoopback() const
 	}
 	else
 	{
-#if defined(POCO_HAVE_IPv6)
 		unsigned uflag;
 		impl()->getOption(IPPROTO_IPV6, IPV6_MULTICAST_LOOP, uflag);
 		flag = uflag != 0;
-#endif
 	}
 	return flag;
 }
@@ -172,14 +158,12 @@ void MulticastSocket::setTimeToLive(unsigned value)
 {
 	if (address().af() == AF_INET)
 	{
-		unsigned char ttl = (unsigned char) value;
+		unsigned char ttl = static_cast<unsigned char>(value);
 		impl()->setOption(IPPROTO_IP, IP_MULTICAST_TTL, ttl);
 	}
 	else
 	{
-#if defined(POCO_HAVE_IPv6)
 		impl()->setOption(IPPROTO_IPV6, IPV6_MULTICAST_HOPS, value);
-#endif
 	}
 }
 
@@ -195,9 +179,7 @@ unsigned MulticastSocket::getTimeToLive() const
 	}
 	else
 	{
-#if defined(POCO_HAVE_IPv6)
 		impl()->getOption(IPPROTO_IPV6, IPV6_MULTICAST_HOPS, ttl);
-#endif
 	}
 	return ttl;
 }
@@ -220,12 +202,10 @@ void MulticastSocket::joinGroup(const IPAddress& groupAddress, const NetworkInte
 	}
 	else
 	{
-#if defined(POCO_HAVE_IPv6)
 		struct ipv6_mreq mr;
 		std::memcpy(&mr.ipv6mr_multiaddr, groupAddress.addr(), groupAddress.length());
 		mr.ipv6mr_interface = interfc.index();
 		impl()->setRawOption(IPPROTO_IPV6, IPV6_ADD_MEMBERSHIP, &mr, sizeof(mr));
-#endif
 	}
 }
 
@@ -246,7 +226,6 @@ NetworkInterface MulticastSocket::findFirstInterface(const IPAddress& groupAddre
 			}
 		}
 	}
-#ifdef POCO_HAVE_IPv6
 	else if (groupAddress.family() == IPAddress::IPv6)
 	{
 		for (const auto& p: m)
@@ -260,7 +239,6 @@ NetworkInterface MulticastSocket::findFirstInterface(const IPAddress& groupAddre
 			}
 		}
 	}
-#endif // POCO_HAVE_IPv6
 
 	throw NotFoundException("No multicast-eligible network interface found.");
 }
@@ -283,12 +261,10 @@ void MulticastSocket::leaveGroup(const IPAddress& groupAddress, const NetworkInt
 	}
 	else
 	{
-#if defined(POCO_HAVE_IPv6)
 		struct ipv6_mreq mr;
 		std::memcpy(&mr.ipv6mr_multiaddr, groupAddress.addr(), groupAddress.length());
 		mr.ipv6mr_interface = interfc.index();
 		impl()->setRawOption(IPPROTO_IPV6, IPV6_DROP_MEMBERSHIP, &mr, sizeof(mr));
-#endif
 	}
 }
 

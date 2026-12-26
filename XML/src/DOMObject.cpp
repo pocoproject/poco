@@ -18,14 +18,10 @@
 namespace Poco::XML {
 
 
-DOMObject::DOMObject(): _rc(1)
-{
-}
+DOMObject::DOMObject() = default;
 
 
-DOMObject::~DOMObject()
-{
-}
+DOMObject::~DOMObject() = default;
 
 
 } // namespace Poco::XML

@@ -13,6 +13,7 @@
 
 
 #include "Poco/ISO8859_9Encoding.h"
+#include <iterator>
 
 
 namespace Poco {
@@ -90,14 +91,12 @@ const DoubleByteEncoding::Mapping ISO8859_9Encoding::_reverseMappingTable[] = {
 
 
 ISO8859_9Encoding::ISO8859_9Encoding():
-	DoubleByteEncoding(_names, _charMap, _mappingTable, sizeof(_mappingTable)/sizeof(Mapping), _reverseMappingTable, sizeof(_reverseMappingTable)/sizeof(Mapping))
+	DoubleByteEncoding(_names, _charMap, _mappingTable, std::size(_mappingTable), _reverseMappingTable, std::size(_reverseMappingTable))
 {
 }
 
 
-ISO8859_9Encoding::~ISO8859_9Encoding()
-{
-}
+ISO8859_9Encoding::~ISO8859_9Encoding() = default;
 
 
 } // namespace Poco

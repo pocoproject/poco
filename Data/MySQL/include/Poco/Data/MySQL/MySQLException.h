@@ -36,7 +36,7 @@ class MySQL_API MySQLException: public Poco::Data::DataException
 	/// Base class for all MySQL exceptions
 {
 public:
-	MySQLException(const std::string& msg);
+	explicit MySQLException(const std::string& msg);
 		/// Creates MySQLException.
 
 	MySQLException(const MySQLException& exc);
@@ -76,7 +76,7 @@ class ConnectionException : public MySQLException
 	/// ConnectionException
 {
 public:
-	ConnectionException(const std::string& msg);
+	explicit ConnectionException(const std::string& msg);
 		/// Creates ConnectionException from string.
 
 	ConnectionException(const std::string& text, MYSQL* h);
@@ -92,7 +92,7 @@ class TransactionException : public ConnectionException
 	/// TrabsactionException
 {
 public:
-	TransactionException(const std::string& msg);
+	explicit TransactionException(const std::string& msg);
 		/// Creates TransactionException from string.
 
 	TransactionException(const std::string& text, MYSQL* h);
@@ -104,7 +104,7 @@ class StatementException : public MySQLException
 	/// StatementException
 {
 public:
-	StatementException(const std::string& msg);
+	explicit StatementException(const std::string& msg);
 		/// Creates StatementException from string.
 
 	StatementException(const std::string& text, MYSQL_STMT* h, const std::string& stmt = "");
@@ -121,11 +121,7 @@ private:
 //
 
 
-inline MySQLException& MySQLException::operator=(const MySQLException& exc)
-{
-	Poco::Data::DataException::operator=(exc);
-	return *this;
-}
+inline MySQLException& MySQLException::operator=(const MySQLException& exc) = default;
 
 inline const char* MySQLException::name() const noexcept
 {

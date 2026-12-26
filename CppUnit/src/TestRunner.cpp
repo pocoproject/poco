@@ -176,7 +176,7 @@ void TestRunner::print(const std::string& name, Test* pTest, int indent, const s
 
 	// For non-suite tests (individual test cases), print as ParentClass::testName
 	TestSuite* pSuite = dynamic_cast<TestSuite*>(pTest);
-	if (!pSuite && !parentName.empty())
+	if (pSuite == nullptr && !parentName.empty())
 	{
 		// Convert "TestCaller<ClassName>.methodName" to "ClassName::methodName"
 		// On MSVC, typeid().name() includes "class " prefix, so handle "TestCaller<class ClassName>" too
@@ -191,9 +191,9 @@ void TestRunner::print(const std::string& name, Test* pTest, int indent, const s
 				std::string methodName = displayName.substr(endPos + 2);
 
 				// Strip "class " or "struct " prefix added by MSVC's typeid().name()
-				if (className.compare(0, 6, "class ") == 0)
+				if (className.starts_with("class "))
 					className = className.substr(6);
-				else if (className.compare(0, 7, "struct ") == 0)
+				else if (className.starts_with("struct "))
 					className = className.substr(7);
 
 				displayName = className + "::" + methodName;
@@ -206,7 +206,7 @@ void TestRunner::print(const std::string& name, Test* pTest, int indent, const s
 		_ostr << name << std::endl;
 	}
 
-	if (pSuite)
+	if (pSuite != nullptr)
 	{
 		const std::vector<Test*>& tests = pSuite->tests();
 		for (auto* test : tests)
@@ -308,13 +308,13 @@ Test* TestRunner::find(const std::string& name, Test* pTest, const std::string& 
 	else
 	{
 		auto* pSuite = dynamic_cast<TestSuite*>(pTest);
-		if (pSuite)
+		if (pSuite != nullptr)
 		{
 			const std::vector<Test*>& tests = pSuite->tests();
 			for (auto* test : tests)
 			{
 				Test* result = find(name, test, test->toString());
-				if (result) return result;
+				if (result != nullptr) return result;
 			}
 		}
 		return nullptr;
@@ -332,7 +332,7 @@ void TestRunner::findAll(const std::string& name, Test* pTest, const std::string
 	}
 
 	auto* pSuite = dynamic_cast<TestSuite*>(pTest);
-	if (pSuite)
+	if (pSuite != nullptr)
 	{
 		const std::vector<Test*>& tests = pSuite->tests();
 		for (auto* test : tests)
@@ -350,7 +350,7 @@ int TestRunner::collectAllTestCases(Test* pTest, std::vector<Test*>& testcases)
 	{
 		auto* pSuite = dynamic_cast<TestSuite*>(pTest);
 
-		if (pSuite)
+		if (pSuite != nullptr)
 		{
 			const std::vector<Test*>& tests = pSuite->tests();
 			for (auto* test : tests)

@@ -37,9 +37,7 @@ class SampleApp: public Application
 	/// more information.
 {
 public:
-	SampleApp(): _helpRequested(false)
-	{
-	}
+	SampleApp() = default;
 
 protected:
 	void initialize(Application& self) override
@@ -182,7 +180,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 };
 
 

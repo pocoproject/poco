@@ -48,10 +48,10 @@ ComplexType::~ComplexType() = default;
 
 void ComplexType::fixup()
 {
-	if (_pContent)
+	if (_pContent != nullptr)
 		_pContent->fixup();
 
-	if (_pParent)
+	if (_pParent != nullptr)
 		_pParent->fixup();
 
 	for (auto& pAttr: _attrContent)
@@ -59,16 +59,16 @@ void ComplexType::fixup()
 		pAttr->fixup();
 	}
 
-	if (!_pContent && !_pParent && !_attrContent.empty())
+	if (_pContent == nullptr && _pParent == nullptr && !_attrContent.empty())
 		_pContent = new Any("", 0, 1);
 }
 
 
 const std::vector<const Type*>& ComplexType::parents() const
 {
-	if (_pParent)
+	if (_pParent != nullptr)
 		return _pParent->parents();
-	if (_pContent)
+	if (_pContent != nullptr)
 		return _pContent->types();
 
 	return Type::NOPARENTS;
@@ -84,7 +84,7 @@ void ComplexType::accept(Visitor& v) const
 void ComplexType::createIterator(std::vector<OrderIterator>& seq) const
 {
 	// if we inherit by restriction we overwrite the parent's order, otherwise we add to the parent's order
-	if (_pContent)
+	if (_pContent != nullptr)
 		seq.push_back(_pContent->iterator());
 }
 

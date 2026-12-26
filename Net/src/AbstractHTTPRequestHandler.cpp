@@ -26,12 +26,7 @@ using Poco::NumberFormatter;
 namespace Poco::Net {
 
 
-AbstractHTTPRequestHandler::AbstractHTTPRequestHandler():
-	_pRequest(nullptr),
-	_pResponse(nullptr),
-	_pForm(nullptr)
-{
-}
+AbstractHTTPRequestHandler::AbstractHTTPRequestHandler() = default;
 
 
 AbstractHTTPRequestHandler::~AbstractHTTPRequestHandler()
@@ -80,7 +75,7 @@ bool AbstractHTTPRequestHandler::authenticate()
 
 HTMLForm& AbstractHTTPRequestHandler::form()
 {
-	if (!_pForm)
+	if (_pForm == nullptr)
 		_pForm = new HTMLForm(request(), request().stream());
 
 	return *_pForm;

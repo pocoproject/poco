@@ -35,6 +35,9 @@ public:
 	SessionPoolContainer();
 		/// Creates the SessionPoolContainer for sessions with the given session parameters.
 
+	SessionPoolContainer(const SessionPoolContainer&) = delete;
+	SessionPoolContainer& operator = (const SessionPoolContainer&) = delete;
+
 	~SessionPoolContainer();
 		/// Destroys the SessionPoolContainer.
 
@@ -79,10 +82,7 @@ public:
 		/// Shuts down all the held pools.
 
 private:
-	typedef std::map<std::string, AutoPtr<SessionPool>, Poco::CILess> SessionPoolMap;
-
-	SessionPoolContainer(const SessionPoolContainer&);
-	SessionPoolContainer& operator = (const SessionPoolContainer&);
+	using SessionPoolMap = std::map<std::string, AutoPtr<SessionPool>, Poco::CILess>;
 
 	SessionPoolMap  _sessionPools;
 	mutable Poco::FastMutex _mutex;
@@ -92,7 +92,7 @@ private:
 inline bool SessionPoolContainer::has(const std::string& name) const
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	return _sessionPools.find(name) != _sessionPools.end();
+	return _sessionPools.contains(name);
 }
 
 

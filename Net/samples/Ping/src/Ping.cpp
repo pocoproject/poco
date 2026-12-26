@@ -49,9 +49,7 @@ class Ping: public Application
 {
 public:
 	Ping():
-		_helpRequested(false),
 		_icmpClient(IPAddress::IPv4),
-		_repetitions(4),
 		_target("localhost")
 	{
 	}
@@ -129,7 +127,7 @@ protected:
 		if (_helpRequested)
 			displayHelp();
 		else
-			_icmpClient.ping(_target, _repetitions);
+			static_cast<void>(_icmpClient.ping(_target, _repetitions));
 
 		return Application::EXIT_OK;
 	}
@@ -174,9 +172,9 @@ protected:
 	}
 
 private:
-	bool        _helpRequested;
+	bool        _helpRequested = false;
 	ICMPClient  _icmpClient;
-	int         _repetitions;
+	int         _repetitions = 4;
 	std::string _target;
 };
 

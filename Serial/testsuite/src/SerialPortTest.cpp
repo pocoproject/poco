@@ -335,7 +335,7 @@ void SerialPortTest::testClosedPortThrows()
 
 	try
 	{
-		(void) port.poll(Poco::Timespan(0, 1000));
+		static_cast<void>(port.poll(Poco::Timespan(0, 1000)));
 		fail("poll() must throw on a port that is not open");
 	}
 	catch (const Poco::IllegalStateException&) { }
@@ -399,7 +399,7 @@ void SerialPortTest::testClosedPortThrows()
 
 	try
 	{
-		(void) port.getRTS();
+		static_cast<void>(port.getRTS());
 		fail("getRTS() must throw on a port that is not open");
 	}
 	catch (const Poco::IllegalStateException&) { }
@@ -461,7 +461,7 @@ void SerialPortTest::testOpenClose()
 
 	try
 	{
-		(void) port.poll(Poco::Timespan(0, 1000));
+		static_cast<void>(port.poll(Poco::Timespan(0, 1000)));
 		fail("poll() must throw after close()");
 	}
 	catch (const Poco::IllegalStateException&) { }

@@ -21,7 +21,7 @@
 class FTPStreamFactoryTest: public CppUnit::TestCase
 {
 public:
-	FTPStreamFactoryTest(const std::string& name);
+	explicit FTPStreamFactoryTest(const std::string& name);
 	~FTPStreamFactoryTest() override;
 
 	void testDownload();

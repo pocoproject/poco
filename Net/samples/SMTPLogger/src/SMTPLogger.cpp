@@ -58,7 +58,7 @@ int main(int argc, char** argv)
 		pSMTPChannel->setProperty("throw", "true");
 
 		Logger& logger = Logger::get("POCO Sample SMTP Logger");
-		logger.setChannel(pSMTPChannel.get());
+		logger.setChannel(pSMTPChannel);
 		logger.critical("Critical message");
 	}
 	catch (Exception& exc)

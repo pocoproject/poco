@@ -55,10 +55,8 @@ public:
 		addSockets(serverParams.numberOfSockets());
 	}
 
-	~MultiSocketPoller()
+	~MultiSocketPoller() = default;
 		/// Destroys MutiSocketPoller
-	{
-	}
 
 	[[nodiscard]] Poco::UInt16 port() const
 		/// Returns the port the socket is
@@ -77,21 +75,17 @@ public:
 	{
 		if (_reader.handlerStopped()) return;
 		PollSet::SocketModeMap sm;
-		PollSet::SocketModeMap::iterator it;
-		PollSet::SocketModeMap::iterator end;
 		sm = _pollSet.poll(_timeout);
-		it = sm.begin();
-		end = sm.end();
-		for (; it != end; ++it)
+		for (const auto& [socket, mode]: sm)
 		{
-			if (it->second & PollSet::POLL_READ)
+			if (mode & PollSet::POLL_READ)
 			{
-				DatagramSocket ds(it->first);
+				DatagramSocket ds(socket);
 				_reader.read(ds);
 			}
-			else if (it->second & PollSet::POLL_ERROR)
+			else if (mode & PollSet::POLL_ERROR)
 			{
-				_reader.setError(it->first.impl()->sockfd());
+				_reader.setError(socket.impl()->sockfd());
 			}
 		}
 	}

@@ -41,8 +41,11 @@ public:
 	BasicEvent<RedisEventArgs> redisException;
 		/// Event that is fired when an error occurred.
 
-	AsyncReader(Client& client);
+	explicit AsyncReader(Client& client);
 		/// Creates the AsyncReader using the given Client.
+
+	AsyncReader(const AsyncReader&) = delete;
+	AsyncReader& operator = (const AsyncReader&) = delete;
 
 	virtual ~AsyncReader();
 		/// Destroys the AsyncReader.
@@ -60,9 +63,6 @@ protected:
 	void runActivity();
 
 private:
-	AsyncReader(const AsyncReader&);
-	AsyncReader& operator = (const AsyncReader&);
-
 	Client& _client;
 	Activity<AsyncReader> _activity;
 };

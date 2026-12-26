@@ -27,8 +27,7 @@ const std::string LineEnding::NEWLINE_LF("\n");
 LineEndingConverterStreamBuf::LineEndingConverterStreamBuf(std::istream& istr):
 	_pIstr(&istr),
 	_pOstr(nullptr),
-	_newLine(LineEnding::NEWLINE_DEFAULT),
-	_lastChar(0)
+	_newLine(LineEnding::NEWLINE_DEFAULT)
 {
 	_it = _newLine.end();
 }
@@ -37,16 +36,13 @@ LineEndingConverterStreamBuf::LineEndingConverterStreamBuf(std::istream& istr):
 LineEndingConverterStreamBuf::LineEndingConverterStreamBuf(std::ostream& ostr):
 	_pIstr(nullptr),
 	_pOstr(&ostr),
-	_newLine(LineEnding::NEWLINE_DEFAULT),
-	_lastChar(0)
+	_newLine(LineEnding::NEWLINE_DEFAULT)
 {
 	_it = _newLine.end();
 }
 
 
-LineEndingConverterStreamBuf::~LineEndingConverterStreamBuf()
-{
-}
+LineEndingConverterStreamBuf::~LineEndingConverterStreamBuf() = default;
 
 
 void LineEndingConverterStreamBuf::setNewLine(const std::string& newLineCharacters)
@@ -64,7 +60,7 @@ const std::string& LineEndingConverterStreamBuf::getNewLine() const
 
 int LineEndingConverterStreamBuf::readFromDevice()
 {
-	poco_assert_dbg (_pIstr);
+	poco_assert_dbg (_pIstr != nullptr);
 
 	while (_it == _newLine.end())
 	{
@@ -107,10 +103,10 @@ std::streamsize LineEndingConverterStreamBuf::readBlockFromDevice(char* buffer, 
 
 int LineEndingConverterStreamBuf::writeToDevice(char c)
 {
-	poco_assert_dbg (_pOstr);
+	poco_assert_dbg (_pOstr != nullptr);
 
 	if (c == '\r' || (c == '\n' && _lastChar != '\r'))
-		_pOstr->write(_newLine.data(), (std::streamsize) _newLine.length());
+		_pOstr->write(_newLine.data(), static_cast<std::streamsize>(_newLine.length()));
 	if (c != '\n' && c != '\r')
 		_pOstr->put(c);
 	_lastChar = c;
@@ -152,9 +148,7 @@ LineEndingConverterIOS::LineEndingConverterIOS(std::ostream& ostr): _buf(ostr)
 }
 
 
-LineEndingConverterIOS::~LineEndingConverterIOS()
-{
-}
+LineEndingConverterIOS::~LineEndingConverterIOS() = default;
 
 
 void LineEndingConverterIOS::setNewLine(const std::string& newLineCharacters)
@@ -190,9 +184,7 @@ InputLineEndingConverter::InputLineEndingConverter(std::istream& istr, const std
 }
 
 
-InputLineEndingConverter::~InputLineEndingConverter()
-{
-}
+InputLineEndingConverter::~InputLineEndingConverter() = default;
 
 
 OutputLineEndingConverter::OutputLineEndingConverter(std::ostream& ostr):
@@ -210,9 +202,7 @@ OutputLineEndingConverter::OutputLineEndingConverter(std::ostream& ostr, const s
 }
 
 
-OutputLineEndingConverter::~OutputLineEndingConverter()
-{
-}
+OutputLineEndingConverter::~OutputLineEndingConverter() = default;
 
 
 } // namespace Poco

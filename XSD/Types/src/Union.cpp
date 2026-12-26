@@ -38,7 +38,7 @@ void Union::fixup()
 	for (const auto& memberType: _memberTypes)
 	{
 		const Type* pType = tm.getType(memberType);
-		if (!pType)
+		if (pType == nullptr)
 			throw InvalidTypeException("Union references invalid simple type:" + memberType.name());
 		_allTypes.push_back(pType);
 	}

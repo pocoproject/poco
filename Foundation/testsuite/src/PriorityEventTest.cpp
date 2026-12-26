@@ -21,7 +21,7 @@
 using namespace Poco;
 
 
-#define LARGEINC 100
+constexpr int LARGEINC = 100;
 
 
 PriorityEventTest::PriorityEventTest(const std::string& name): CppUnit::TestCase(name)
@@ -29,9 +29,7 @@ PriorityEventTest::PriorityEventTest(const std::string& name): CppUnit::TestCase
 }
 
 
-PriorityEventTest::~PriorityEventTest()
-{
-}
+PriorityEventTest::~PriorityEventTest() = default;
 
 
 void PriorityEventTest::testNoDelegate()

@@ -44,16 +44,16 @@ public:
 	using Ptr = Poco::AutoPtr<ECKeyImpl>;
 	using ByteVec = std::vector<unsigned char>;
 
-	ECKeyImpl(const EVPPKey& key);
+	explicit ECKeyImpl(const EVPPKey& key);
 		/// Constructs ECKeyImpl by extracting the EC key.
 
-	ECKeyImpl(const X509Certificate& cert);
+	explicit ECKeyImpl(const X509Certificate& cert);
 		/// Constructs ECKeyImpl by extracting the EC public key from the given certificate.
 
-	ECKeyImpl(const PKCS12Container& cert);
+	explicit ECKeyImpl(const PKCS12Container& cert);
 		/// Constructs ECKeyImpl by extracting the EC private key from the given certificate.
 
-	ECKeyImpl(int eccGroup);
+	explicit ECKeyImpl(int eccGroup);
 		/// Creates the ECKey of the specified group. Creates a new public/private keypair using the given parameters.
 		/// Can be used to sign data and verify signatures.
 
@@ -144,7 +144,7 @@ private:
 	void safeCheckEC(const std::string& method, const std::string& func);
 		/// Calls checkEC(); frees _pEVPPKey and rethrows on failure.
 		/// Use in constructors where destructor will not run.
-	EVP_PKEY* _pEVPPKey;
+	EVP_PKEY* _pEVPPKey = nullptr;
 #else
 	EC_KEY* _pEC;
 #endif

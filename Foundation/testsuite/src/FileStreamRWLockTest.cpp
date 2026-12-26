@@ -71,7 +71,7 @@ HANDLE createFileWithRWAccess(const std::string &path)
 class FileStreamRWLockRunnable: public Runnable
 {
 public:
-	FileStreamRWLockRunnable(std::string fileLock): _fileLock(std::move(fileLock)), _cmd(getTestAppName())
+	explicit FileStreamRWLockRunnable(std::string fileLock): _fileLock(std::move(fileLock)), _cmd(getTestAppName())
 	{
 	}
 
@@ -106,7 +106,7 @@ class FileStreamRWTryLockRunnable: public Runnable
 {
 public:
 
-	FileStreamRWTryLockRunnable(std::string fileLock): _fileLock(std::move(fileLock)), _cmd(getTestAppName())
+	explicit FileStreamRWTryLockRunnable(std::string fileLock): _fileLock(std::move(fileLock)), _cmd(getTestAppName())
 	{
 	}
 
@@ -142,9 +142,7 @@ FileStreamRWLockTest::FileStreamRWLockTest(const std::string& name): CppUnit::Te
 }
 
 
-FileStreamRWLockTest::~FileStreamRWLockTest()
-{
-}
+FileStreamRWLockTest::~FileStreamRWLockTest() = default;
 
 
 void FileStreamRWLockTest::testFSLock()
@@ -159,7 +157,7 @@ void FileStreamRWLockTest::testFSLock()
 
 	Poco::Int32 i32 = 0;
 	fs.seekp(0, std::ios::beg);
-	fs.write((const char *)&i32, sizeof(i32));
+	fs.write(reinterpret_cast<const char*>(&i32), sizeof(i32));
 	fs.flushToDisk();
 
 	const auto &path = fl.path();
@@ -185,7 +183,7 @@ void FileStreamRWLockTest::testFSLock()
 	t5.join();
 
 	fs.seekp(0, std::ios::beg);
-	fs.read((char *)&i32, sizeof(i32));
+	fs.read(reinterpret_cast<char*>(&i32), sizeof(i32));
 	assertEqual(500, i32);
 	assertTrue (r1.ok());
 	assertTrue (r2.ok());
@@ -207,7 +205,7 @@ void FileStreamRWLockTest::testFSTryLock()
 
 	Poco::Int32 i32 = 0;
 	fs.seekp(0, std::ios::beg);
-	fs.write((const char *)&i32, sizeof(i32));
+	fs.write(reinterpret_cast<const char*>(&i32), sizeof(i32));
 	fs.flushToDisk();
 	
 	const auto &path = fl.path();
@@ -233,7 +231,7 @@ void FileStreamRWLockTest::testFSTryLock()
 	t5.join();
 	
 	fs.seekp(0, std::ios::beg);
-	fs.read((char *)&i32, sizeof(i32));
+	fs.read(reinterpret_cast<char*>(&i32), sizeof(i32));
 	assertEqual(500, i32);
 	assertTrue (r1.ok());
 	assertTrue (r2.ok());

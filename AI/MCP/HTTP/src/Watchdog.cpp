@@ -12,7 +12,7 @@
 //
 
 
-#include "Watchdog.h"
+#include "Poco/AI/MCP/HTTP/Watchdog.h"
 #include "Poco/Bugcheck.h"
 #include "Poco/Exception.h"
 #include <algorithm>
@@ -20,24 +20,29 @@
 #include <system_error>
 
 
-namespace Poco::AI::MCP::HTTP {
+namespace Poco::AI::MCP::HTTP::Impl {
 
 
-Watchdog::Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Timestamp& deadline):
+Watchdog::Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Clock& deadline):
 	_socket(socket)
 {
-	const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(std::max<Poco::Timestamp::TimeDiff>(0, deadline - Poco::Timestamp()));
+	const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(std::max<Poco::Clock::ClockDiff>(0, deadline - Poco::Clock()));
 	try
 	{
 		_thread = std::thread([this, until]()
 		{
-			std::unique_lock<std::mutex> lock(_mutex);
-			if (!_ready.wait_until(lock, until, [this]() { return _stopped; }))
+			// The session may have no connection yet when the deadline passes,
+			// as during a slow lookup of its host name: the abort is repeated.
+			constexpr std::chrono::milliseconds REPEAT_INTERVAL{20};
+			std::unique_lock lock(_mutex);
+			auto next = until;
+			while (!_ready.wait_until(lock, next, [this]() { return _stopped; }))
 			{
 				// The abort does not wait, so it runs under the lock: a thread
 				// whose read it ended sees fired() true.
 				_socket.impl()->abortConnection();
 				_fired = true;
+				next = std::chrono::steady_clock::now() + REPEAT_INTERVAL;
 			}
 		});
 	}
@@ -53,7 +58,7 @@ Watchdog::~Watchdog()
 	try
 	{
 		{
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			_stopped = true;
 		}
 		_ready.notify_all();
@@ -68,9 +73,9 @@ Watchdog::~Watchdog()
 
 bool Watchdog::fired() const
 {
-	std::lock_guard<std::mutex> lock(_mutex);
+	std::scoped_lock lock(_mutex);
 	return _fired;
 }
 
 
-} // namespace Poco::AI::MCP::HTTP
+} // namespace Poco::AI::MCP::HTTP::Impl

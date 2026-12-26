@@ -21,7 +21,7 @@
 class TokenTest: public CppUnit::TestCase
 {
 public:
-	TokenTest(const std::string& name);
+	explicit TokenTest(const std::string& name);
 	~TokenTest() override;
 
 	void setUp() override;

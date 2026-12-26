@@ -46,20 +46,20 @@ public:
 	{
 	}
 
-	bool authenticate(const std::string& /*method*/) override
+	[[nodiscard]] bool authenticate(const std::string& /*method*/) override
 	{
 		Authenticator::Ptr pAuth = _listener.getAuthenticator();
-		if (pAuth)
+		if (pAuth != nullptr)
 		{
 			return pAuth->authenticate(_credentials).done();
 		}
 		return false;
 	}
 
-	bool authorize(const std::string& method, const std::string& permission) override
+	[[nodiscard]] bool authorize(const std::string& method, const std::string& permission) override
 	{
 		Authorizer::Ptr pAuth = _listener.getAuthorizer();
-		if (pAuth)
+		if (pAuth != nullptr)
 		{
 			return pAuth->authorize(method, permission);
 		}
@@ -154,7 +154,7 @@ public:
 
 	void endRequest() override
 	{
-		if (_pDeflater) _pDeflater->close();
+		if (_pDeflater != nullptr) _pDeflater->close();
 		if (!_replySent) // one-way message
 		{
 			_replySent = true;
@@ -238,7 +238,7 @@ public:
 
 	void endRequest() override
 	{
-		if (_pDeflater) _pDeflater->close();
+		if (_pDeflater != nullptr) _pDeflater->close();
 		_response.setContentLength(static_cast<int>(_bufferStream.tellp()));
 		std::ostream& ostr = _response.send();
 		Poco::StreamCopier::copyStream(_bufferStream, ostr);

@@ -22,12 +22,14 @@ class Utility
 public:
 	Utility() = delete;
 
-	enum Access
+	enum class Access
 	{
 		AC_PUBLIC,
 		AC_PROTECTED,
 		AC_PRIVATE
 	};
+
+	using enum Access;
 
 	[[nodiscard]] static std::string xsdNameToClassName(const std::string& xsdName);
 

@@ -112,7 +112,7 @@ namespace
 		{
 			_reactor.removeEventHandler(_socket, _ow);
 			std::string data(5, 'x');
-			_socket.sendBytes(data.data(), (int) data.length());
+			_socket.sendBytes(data.data(), static_cast<int>(data.length()));
 			_socket.shutdownSend();
 		}
 		
@@ -129,9 +129,7 @@ SocketConnectorTest::SocketConnectorTest(const std::string& name): CppUnit::Test
 }
 
 
-SocketConnectorTest::~SocketConnectorTest()
-{
-}
+SocketConnectorTest::~SocketConnectorTest() = default;
 
 
 void SocketConnectorTest::testUnregisterConnector()

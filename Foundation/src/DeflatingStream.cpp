@@ -24,10 +24,9 @@ namespace Poco {
 DeflatingStreamBuf::DeflatingStreamBuf(std::istream& istr, StreamType type, int level):
 	BufferedStreamBuf(STREAM_BUFFER_SIZE, std::ios::in),
 	_pIstr(&istr),
-	_pOstr(nullptr),
-	_eof(false)
+	_pOstr(nullptr)
 {
-	std::unique_ptr<char[]> buffer(new char[DEFLATE_BUFFER_SIZE]);
+	std::unique_ptr<char[]> buffer = std::make_unique_for_overwrite<char[]>(DEFLATE_BUFFER_SIZE);
 
 	std::unique_ptr<z_stream> pZstr = std::make_unique<z_stream>(z_stream{});
 	int rc = deflateInit2(pZstr.get(), level, Z_DEFLATED, 15 + (type == STREAM_GZIP ? 16 : 0), 8, Z_DEFAULT_STRATEGY);
@@ -44,10 +43,9 @@ DeflatingStreamBuf::DeflatingStreamBuf(std::istream& istr, StreamType type, int 
 DeflatingStreamBuf::DeflatingStreamBuf(std::istream& istr, int windowBits, int level):
 	BufferedStreamBuf(STREAM_BUFFER_SIZE, std::ios::in),
 	_pIstr(&istr),
-	_pOstr(nullptr),
-	_eof(false)
+	_pOstr(nullptr)
 {
-	std::unique_ptr<char[]> buffer(new char[DEFLATE_BUFFER_SIZE]);
+	std::unique_ptr<char[]> buffer = std::make_unique_for_overwrite<char[]>(DEFLATE_BUFFER_SIZE);
 
 	std::unique_ptr<z_stream> pZstr = std::make_unique<z_stream>(z_stream{});
 	int rc = deflateInit2(pZstr.get(), level, Z_DEFLATED, windowBits, 8, Z_DEFAULT_STRATEGY);
@@ -64,10 +62,9 @@ DeflatingStreamBuf::DeflatingStreamBuf(std::istream& istr, int windowBits, int l
 DeflatingStreamBuf::DeflatingStreamBuf(std::ostream& ostr, StreamType type, int level):
 	BufferedStreamBuf(STREAM_BUFFER_SIZE, std::ios::out),
 	_pIstr(nullptr),
-	_pOstr(&ostr),
-	_eof(false)
+	_pOstr(&ostr)
 {
-	std::unique_ptr<char[]> buffer(new char[DEFLATE_BUFFER_SIZE]);
+	std::unique_ptr<char[]> buffer = std::make_unique_for_overwrite<char[]>(DEFLATE_BUFFER_SIZE);
 
 	std::unique_ptr<z_stream> pZstr = std::make_unique<z_stream>(z_stream{});
 	int rc = deflateInit2(pZstr.get(), level, Z_DEFLATED, 15 + (type == STREAM_GZIP ? 16 : 0), 8, Z_DEFAULT_STRATEGY);
@@ -84,10 +81,9 @@ DeflatingStreamBuf::DeflatingStreamBuf(std::ostream& ostr, StreamType type, int 
 DeflatingStreamBuf::DeflatingStreamBuf(std::ostream& ostr, int windowBits, int level):
 	BufferedStreamBuf(STREAM_BUFFER_SIZE, std::ios::out),
 	_pIstr(nullptr),
-	_pOstr(&ostr),
-	_eof(false)
+	_pOstr(&ostr)
 {
-	std::unique_ptr<char[]> buffer(new char[DEFLATE_BUFFER_SIZE]);
+	std::unique_ptr<char[]> buffer = std::make_unique_for_overwrite<char[]>(DEFLATE_BUFFER_SIZE);
 
 	std::unique_ptr<z_stream> pZstr = std::make_unique<z_stream>(z_stream{});
 	int rc = deflateInit2(pZstr.get(), level, Z_DEFLATED, windowBits, 8, Z_DEFAULT_STRATEGY);
@@ -120,15 +116,15 @@ int DeflatingStreamBuf::close()
 {
 	BufferedStreamBuf::sync();
 	_pIstr = nullptr;
-	if (_pOstr)
+	if (_pOstr != nullptr)
 	{
-		if (_pZstr->next_out)
+		if (_pZstr->next_out != nullptr)
 		{
 			int rc = deflate(_pZstr, Z_FINISH);
 			if (rc != Z_OK && rc != Z_STREAM_END) throw IOException(zError(rc));
 			_pOstr->write(_buffer, DEFLATE_BUFFER_SIZE - _pZstr->avail_out);
 			if (!_pOstr->good()) throw IOException("Failed writing deflated data to output stream");
-			_pZstr->next_out  = (unsigned char*) _buffer;
+			_pZstr->next_out  = reinterpret_cast<unsigned char*>(_buffer);
 			_pZstr->avail_out = DEFLATE_BUFFER_SIZE;
 			while (rc != Z_STREAM_END)
 			{
@@ -136,7 +132,7 @@ int DeflatingStreamBuf::close()
 				if (rc != Z_OK && rc != Z_STREAM_END) throw IOException(zError(rc));
 				_pOstr->write(_buffer, DEFLATE_BUFFER_SIZE - _pZstr->avail_out);
 				if (!_pOstr->good()) throw IOException("Failed writing deflated data to output stream");
-				_pZstr->next_out  = (unsigned char*) _buffer;
+				_pZstr->next_out  = reinterpret_cast<unsigned char*>(_buffer);
 				_pZstr->avail_out = DEFLATE_BUFFER_SIZE;
 			}
 		}
@@ -152,9 +148,9 @@ int DeflatingStreamBuf::sync()
 	if (BufferedStreamBuf::sync())
 		return -1;
 
-	if (_pOstr)
+	if (_pOstr != nullptr)
 	{
-		if (_pZstr->next_out)
+		if (_pZstr->next_out != nullptr)
 		{
 			int rc = deflate(_pZstr, Z_SYNC_FLUSH);
 			if (rc != Z_OK) throw IOException(zError(rc));
@@ -162,14 +158,14 @@ int DeflatingStreamBuf::sync()
 			if (!_pOstr->good()) throw IOException("Failed writing deflated data to output stream");
 			while (_pZstr->avail_out == 0)
 			{
-				_pZstr->next_out  = (unsigned char*) _buffer;
+				_pZstr->next_out  = reinterpret_cast<unsigned char*>(_buffer);
 				_pZstr->avail_out = DEFLATE_BUFFER_SIZE;
 				rc = deflate(_pZstr, Z_SYNC_FLUSH);
 				if (rc != Z_OK) throw IOException(zError(rc));
 				_pOstr->write(_buffer, DEFLATE_BUFFER_SIZE - _pZstr->avail_out);
 				if (!_pOstr->good()) throw IOException("Failed writing deflated data to output stream");
 			};
-			_pZstr->next_out  = (unsigned char*) _buffer;
+			_pZstr->next_out  = reinterpret_cast<unsigned char*>(_buffer);
 			_pZstr->avail_out = DEFLATE_BUFFER_SIZE;
 		}
 		// NOTE: This breaks the Zip library and causes corruption in some files.
@@ -182,7 +178,7 @@ int DeflatingStreamBuf::sync()
 
 std::streamsize DeflatingStreamBuf::readFromDevice(char* buffer, std::streamsize length)
 {
-	if (!_pIstr) return 0;
+	if (_pIstr == nullptr) return 0;
 	if (_pZstr->avail_in == 0 && !_eof)
 	{
 		int n = 0;
@@ -193,7 +189,7 @@ std::streamsize DeflatingStreamBuf::readFromDevice(char* buffer, std::streamsize
 		}
 		if (n > 0)
 		{
-			_pZstr->next_in  = (unsigned char*) _buffer;
+			_pZstr->next_in  = reinterpret_cast<unsigned char*>(_buffer);
 			_pZstr->avail_in = n;
 		}
 		else
@@ -203,7 +199,7 @@ std::streamsize DeflatingStreamBuf::readFromDevice(char* buffer, std::streamsize
 			_eof = true;
 		}
 	}
-	_pZstr->next_out  = (unsigned char*) buffer;
+	_pZstr->next_out  = reinterpret_cast<unsigned char*>(buffer);
 	_pZstr->avail_out = static_cast<unsigned>(length);
 	while (true)
 	{
@@ -228,7 +224,7 @@ std::streamsize DeflatingStreamBuf::readFromDevice(char* buffer, std::streamsize
 			}
 			if (n > 0)
 			{
-				_pZstr->next_in  = (unsigned char*) _buffer;
+				_pZstr->next_in  = reinterpret_cast<unsigned char*>(_buffer);
 				_pZstr->avail_in = n;
 			}
 			else
@@ -244,11 +240,11 @@ std::streamsize DeflatingStreamBuf::readFromDevice(char* buffer, std::streamsize
 
 std::streamsize DeflatingStreamBuf::writeToDevice(const char* buffer, std::streamsize length)
 {
-	if (length == 0 || !_pOstr) return 0;
+	if (length == 0 || _pOstr == nullptr) return 0;
 
-	_pZstr->next_in   = (unsigned char*) buffer;
+	_pZstr->next_in   = const_cast<unsigned char*>(reinterpret_cast<const unsigned char*>(buffer));
 	_pZstr->avail_in  = static_cast<unsigned>(length);
-	_pZstr->next_out  = (unsigned char*) _buffer;
+	_pZstr->next_out  = reinterpret_cast<unsigned char*>(_buffer);
 	_pZstr->avail_out = DEFLATE_BUFFER_SIZE;
 	while (true)
 	{
@@ -258,14 +254,14 @@ std::streamsize DeflatingStreamBuf::writeToDevice(const char* buffer, std::strea
 		{
 			_pOstr->write(_buffer, DEFLATE_BUFFER_SIZE);
 			if (!_pOstr->good()) throw IOException("Failed writing deflated data to output stream");
-			_pZstr->next_out  = (unsigned char*) _buffer;
+			_pZstr->next_out  = reinterpret_cast<unsigned char*>(_buffer);
 			_pZstr->avail_out = DEFLATE_BUFFER_SIZE;
 		}
 		if (_pZstr->avail_in == 0)
 		{
 			_pOstr->write(_buffer, DEFLATE_BUFFER_SIZE - _pZstr->avail_out);
 			if (!_pOstr->good()) throw IOException("Failed writing deflated data to output stream");
-			_pZstr->next_out  = (unsigned char*) _buffer;
+			_pZstr->next_out  = reinterpret_cast<unsigned char*>(_buffer);
 			_pZstr->avail_out = DEFLATE_BUFFER_SIZE;
 			break;
 		}
@@ -302,9 +298,7 @@ DeflatingIOS::DeflatingIOS(std::istream& istr, int windowBits, int level):
 }
 
 
-DeflatingIOS::~DeflatingIOS()
-{
-}
+DeflatingIOS::~DeflatingIOS() = default;
 
 
 DeflatingStreamBuf* DeflatingIOS::rdbuf()
@@ -327,9 +321,7 @@ DeflatingOutputStream::DeflatingOutputStream(std::ostream& ostr, int windowBits,
 }
 
 
-DeflatingOutputStream::~DeflatingOutputStream()
-{
-}
+DeflatingOutputStream::~DeflatingOutputStream() = default;
 
 
 int DeflatingOutputStream::close()
@@ -358,9 +350,7 @@ DeflatingInputStream::DeflatingInputStream(std::istream& istr, int windowBits, i
 }
 
 
-DeflatingInputStream::~DeflatingInputStream()
-{
-}
+DeflatingInputStream::~DeflatingInputStream() = default;
 
 
 } // namespace Poco

@@ -44,8 +44,8 @@ public:
 	void addObserver(SocketReactor* pReactor, const Poco::AbstractObserver& observer);
 		/// Adds the given observer.
 
-	void removeObserver(SocketReactor* pReactor, const Poco::AbstractObserver& observer);
-		/// Removes the given observer.
+	[[nodiscard]] bool removeObserver(SocketReactor* pReactor, const Poco::AbstractObserver& observer);
+		/// Removes the given observer. Returns true if it was registered.
 
 	[[nodiscard]] bool hasObserver(const Poco::AbstractObserver& observer) const;
 		/// Returns true if the given observer is registered.
@@ -91,7 +91,7 @@ private:
 inline bool SocketNotifier::accepts(SocketNotification* pNotification)
 {
 	ScopedLock l(_mutex);
-	return _events.find(pNotification) != _events.end();
+	return _events.contains(pNotification);
 }
 
 

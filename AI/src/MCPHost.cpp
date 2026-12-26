@@ -13,8 +13,21 @@
 
 
 #include "Poco/AI/MCPHost.h"
+#include "ChatLog.h"
+#include "Poco/AI/MCP/HTTP/Body.h"
+#include "Poco/AI/MCP/InputRequests.h"
+#include "Poco/AI/MCP/MCPException.h"
+#include "Poco/AI/MCP/RequestContext.h"
+#include "Poco/AI/MCP/Tool.h"
+#include "Poco/AI/MCP/ToolResult.h"
+#include "Poco/JSON/Object.h"
 #include "Poco/Exception.h"
+#include "Poco/JSONString.h"
+#include "Poco/Message.h"
+#include "Poco/Mutex.h"
 #include <algorithm>
+#include <exception>
+#include <mutex>
 #include <utility>
 
 
@@ -22,18 +35,36 @@ namespace Poco::AI {
 
 
 struct MCPHost::Connection
-	/// One MCP server: its client and its tools. The client serializes its
-	/// calls itself.
+	/// One MCP server: its client and its tools. The client runs one call at
+	/// a time; a tool waits for its turn at callMutex, not in the client, so
+	/// that a cancel ends the wait.
 {
 	std::string label;
 	std::unique_ptr<Poco::AI::MCP::Client> pClient;
 	std::vector<Poco::AI::MCP::Tool> tools;
+	Poco::FastMutex callMutex;
 };
 
 
 namespace
 {
-	bool isModelToolCharacter(char c)
+	constexpr long CANCEL_POLL_MILLISECONDS = 50;
+		/// How often a tool that waits for its turn asks whether its run is
+		/// cancelled.
+	constexpr std::size_t MAX_TOOL_NAME_SIZE = 64;
+		/// The most characters both model APIs take in a tool name.
+	const std::string LOGGER_NAME("AI.MCPHost");
+
+
+	void logFailure(const std::string& tool, const std::string& label, const std::string& what)
+		/// Logs why the server of that label did not answer a call. The text
+		/// may be the server's: only its start is logged, on one line.
+	{
+		logChat(LOGGER_NAME, Poco::Message::PRIO_WARNING, "The tool " + tool + " of the MCP server " + label + " failed: " + Poco::toJSON(Poco::AI::MCP::HTTP::Impl::excerpt(what), 0));
+	}
+
+
+	[[nodiscard]] bool isModelToolCharacter(char c)
 		/// Returns true if both model APIs take c in a tool name: A-Z, a-z,
 		/// 0-9, '_' and '-'.
 	{
@@ -41,15 +72,15 @@ namespace
 	}
 
 
-	bool isModelToolName(const std::string& name)
+	[[nodiscard]] bool isModelToolName(const std::string& name)
 		/// Returns true if both model APIs take name as a tool name: 1 to 64
 		/// of those characters.
 	{
-		return !name.empty() && name.size() <= 64 && std::all_of(name.begin(), name.end(), isModelToolCharacter);
+		return !name.empty() && name.size() <= MAX_TOOL_NAME_SIZE && std::all_of(name.begin(), name.end(), isModelToolCharacter);
 	}
 
 
-	std::string usable(const std::string& text)
+	[[nodiscard]] std::string usable(const std::string& text)
 		/// text with each character the model APIs refuse in a tool name
 		/// replaced by '_'.
 	{
@@ -60,15 +91,10 @@ namespace
 }
 
 
-MCPHost::MCPHost():
-	_naming(Naming::REMOTE)
-{
-}
+MCPHost::MCPHost() = default;
 
 
-MCPHost::~MCPHost()
-{
-}
+MCPHost::~MCPHost() = default;
 
 
 void MCPHost::addServer(const std::string& label, std::unique_ptr<Poco::AI::MCP::Client> pClient)
@@ -115,17 +141,55 @@ std::size_t MCPHost::registerInto(ToolRegistry& registry, std::vector<std::strin
 				if (pSkipped != nullptr) pSkipped->push_back(pConnection->label + ": " + name + " (a name the model APIs refuse)");
 				continue;
 			}
+			// "a_b_c" is the tool c of the server a_b, not b_c of a server a.
+			const auto other = std::ranges::find_if(_connections,
+				[this, &pConnection, &name](const auto& pOther)
+				{
+					return _naming == Naming::PREFIXED && pOther->label.size() > pConnection->label.size() && name.starts_with(usable(pOther->label) + "_");
+				});
+			if (other != _connections.end())
+			{
+				if (pSkipped != nullptr) pSkipped->push_back(pConnection->label + ": " + name + " (the name begins with the label of " + (*other)->label + ")");
+				continue;
+			}
 			Poco::AI::MCP::Tool tool(remote);
 			tool.name = name;
 			const std::shared_ptr<Connection> pBound = pConnection;
 			const std::string remoteName = remote.name;
-			tool.handler = [pBound, remoteName](const Poco::JSON::Object::Ptr& input, const Poco::AI::MCP::RequestContext& context)
+			tool.handler = [pBound, name, remoteName](const Poco::JSON::Object::Ptr& input, const Poco::AI::MCP::RequestContext& context)
 			{
-				if (context.isCancelled())
+				try
 				{
-					return Poco::AI::MCP::ToolResult::error("The tool was not called: the run was cancelled.");
+					while (!context.isCancelled())
+					{
+						if (!pBound->callMutex.tryLock(CANCEL_POLL_MILLISECONDS)) continue;
+						const Poco::FastMutex::ScopedLock lock(pBound->callMutex, std::adopt_lock);
+						// The run may have been cancelled while the tool waited.
+						if (context.isCancelled()) break;
+						return pBound->pClient->callTool(remoteName, input);
+					}
 				}
-				return pBound->pClient->callTool(remoteName, input);
+				catch (const Poco::AI::MCP::MCPException&)
+				{
+					// The error the server answered with is for its client.
+					throw;
+				}
+				catch (const Poco::AI::MCP::InputRequiredException&)
+				{
+					// The input handler of the client asks its own client.
+					throw;
+				}
+				catch (const Poco::Exception& exc)
+				{
+					logFailure(name, pBound->label, exc.displayText());
+					return Poco::AI::MCP::ToolResult::error(std::string("Tool execution failed: ") + exc.name());
+				}
+				catch (const std::exception& exc)
+				{
+					logFailure(name, pBound->label, exc.what());
+					return Poco::AI::MCP::ToolResult::error("Tool execution failed");
+				}
+				return Poco::AI::MCP::ToolResult::error("The tool was not called: the run was cancelled.");
 			};
 			if (!registry.registerToolIfAbsent(tool))
 			{

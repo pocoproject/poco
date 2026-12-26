@@ -27,7 +27,7 @@ using CppUnit::waitForCondition;
 class SemaRunnable: public Runnable
 {
 public:
-	SemaRunnable(int n, int max): _ran(false), _sema(n, max)
+	SemaRunnable(int n, int max): _sema(n, max)
 	{
 	}
 
@@ -63,7 +63,7 @@ public:
 	}
 
 private:
-	bool _ran;
+	bool _ran = false;
 	Semaphore _sema;
 };
 
@@ -73,9 +73,7 @@ SemaphoreTest::SemaphoreTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-SemaphoreTest::~SemaphoreTest()
-{
-}
+SemaphoreTest::~SemaphoreTest() = default;
 
 
 void SemaphoreTest::testInitZero()

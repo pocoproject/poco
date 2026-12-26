@@ -58,21 +58,20 @@ public:
 
 	Optional(const C& value):
 		/// Creates a Optional with the given value.
+		/// The conversion is implicit.
 		_optional(value)
 	{
 	}
 
 	Optional(C&& value):
 		/// Creates a Optional by moving the given value.
+		/// The conversion is implicit.
 		_optional(std::forward<C>(value))
 	{
 	}
 
-	Optional(const Optional& other):
+	Optional(const Optional& other) = default;
 		/// Creates a Optional by copying another one.
-		_optional(other._optional)
-	{
-	}
 
 	Optional(Optional&& other) noexcept:
 		/// Creates a Optional by moving another one.

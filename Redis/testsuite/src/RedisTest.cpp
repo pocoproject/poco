@@ -18,9 +18,15 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include <iostream>
+#include <type_traits>
+#include <utility>
 
 
 using namespace Poco::Redis;
+
+
+static_assert(!std::is_copy_constructible_v<PooledConnection> && !std::is_copy_assignable_v<PooledConnection>);
+static_assert(std::is_nothrow_move_constructible_v<PooledConnection>);
 
 
 bool RedisTest::_connected = false;
@@ -30,8 +36,7 @@ Poco::Redis::Client RedisTest::_redis;
 
 RedisTest::RedisTest(const std::string& name):
 	CppUnit::TestCase("Redis"),
-	_host("localhost"),
-	_port(6379)
+	_host("localhost")
 {
 #if POCO_OS == POCO_OS_ANDROID
 	_host = "10.0.2.2";
@@ -2933,13 +2938,38 @@ void RedisTest::testPool()
 	assertTrue (pool.size() == 2);
 
 	Command set = Command::set("mypoolkey", "Hello");
-	std::string result = ((Client::Ptr) pclient1)->execute<std::string>(set);
+	std::string result = static_cast<Client::Ptr>(pclient1)->execute<std::string>(set);
 	assertTrue (result.compare("OK") == 0);
 
 	Array get;
 	get << "GET" << "mypoolkey";
-	BulkString keyValue = ((Client::Ptr) pclient2)->execute<BulkString>(get);
+	BulkString keyValue = static_cast<Client::Ptr>(pclient2)->execute<BulkString>(get);
 	assertTrue (keyValue.value().compare("Hello") == 0);
+}
+
+
+void RedisTest::testPooledConnectionMove()
+{
+	if (!_connected)
+	{
+		std::cout << "Not connected, test skipped." << std::endl;
+		return;
+	}
+
+	Poco::Net::SocketAddress sa(_host, static_cast<Poco::UInt16>(_port));
+	Poco::PoolableObjectFactory<Client, Client::Ptr> factory(sa);
+	Poco::ObjectPool<Client, Client::Ptr> pool(factory, 10, 15);
+
+	{
+		PooledConnection source(pool);
+		const Client::Ptr pClient = source;
+		PooledConnection target(std::move(source));
+		assertTrue (static_cast<Client::Ptr>(target) == pClient);
+		assertTrue (pool.available() == 14);
+	}
+	// the client is returned once
+	assertTrue (pool.size() == 1);
+	assertTrue (pool.available() == 15);
 }
 
 
@@ -3039,6 +3069,7 @@ CppUnit::Test* RedisTest::suite()
 	CppUnit_addTest(pSuite, RedisTest, testRPOPLPUSH);
 	CppUnit_addTest(pSuite, RedisTest, testRPUSH);
 	CppUnit_addTest(pSuite, RedisTest, testPool);
+	CppUnit_addTest(pSuite, RedisTest, testPooledConnectionMove);
 	CppUnit_addTest(pSuite, RedisTest, testPooledConnectionExhaustedPool);
 	return pSuite;
 }

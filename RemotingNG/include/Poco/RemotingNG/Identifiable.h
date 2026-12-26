@@ -38,7 +38,7 @@ public:
 	using ObjectId = std::string;
 	using TypeId = std::string;
 
-	Identifiable(const Identifiable::ObjectId& oid);
+	explicit Identifiable(const Identifiable::ObjectId& oid);
 		/// Creates the Identifiable using the given ObjectId.
 
 	~Identifiable() override;

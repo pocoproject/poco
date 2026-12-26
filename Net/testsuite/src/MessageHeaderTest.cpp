@@ -29,9 +29,7 @@ MessageHeaderTest::MessageHeaderTest(const std::string& name): CppUnit::TestCase
 }
 
 
-MessageHeaderTest::~MessageHeaderTest()
-{
-}
+MessageHeaderTest::~MessageHeaderTest() = default;
 
 
 void MessageHeaderTest::testWrite()

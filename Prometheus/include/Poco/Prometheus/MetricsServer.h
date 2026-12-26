@@ -38,11 +38,11 @@ public:
 	static constexpr Poco::UInt16 DEFAULT_PORT = 9100;
 	static const std::string DEFAULT_PATH;  /// "/metrics"
 
-	MetricsServer(Poco::UInt16 port = DEFAULT_PORT, const std::string& path = DEFAULT_PATH);
+	explicit MetricsServer(Poco::UInt16 port = DEFAULT_PORT, const std::string& path = DEFAULT_PATH);
 		/// Creates a HTTPServer for serving metrics using the default Registry, listening
 		/// on the given port number and the given path.
 
-	MetricsServer(const Registry& registry, Poco::UInt16 port = DEFAULT_PORT, const std::string& path = DEFAULT_PATH);
+	explicit MetricsServer(const Registry& registry, Poco::UInt16 port = DEFAULT_PORT, const std::string& path = DEFAULT_PATH);
 		/// Creates a HTTPServer for serving metrics using the given Registry, listening
 		/// on the given port number and the given path.
 
@@ -50,6 +50,11 @@ public:
 		/// Creates a HTTPServer for serving metrics using the given Registry, listening
 		/// on the server socket (which can be a properly configured Poco::Net::SecureServerSocket
 		/// to enable HTTPS), and the given path.
+
+	MetricsServer(const MetricsServer&) = delete;
+	MetricsServer(MetricsServer&&) = delete;
+	MetricsServer& operator = (const MetricsServer&) = delete;
+	MetricsServer& operator = (MetricsServer&&) = delete;
 
 	~MetricsServer();
 		/// Destroys the HTTPServer.
@@ -65,11 +70,6 @@ protected:
 
 private:
 	Poco::Net::HTTPServer _httpServer;
-
-	MetricsServer(const MetricsServer&) = delete;
-	MetricsServer(MetricsServer&&) = delete;
-	MetricsServer& operator = (const MetricsServer&) = delete;
-	MetricsServer& operator = (MetricsServer&&) = delete;
 };
 
 

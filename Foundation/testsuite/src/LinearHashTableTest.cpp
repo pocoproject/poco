@@ -34,9 +34,7 @@ LinearHashTableTest::LinearHashTableTest(const std::string& name): CppUnit::Test
 }
 
 
-LinearHashTableTest::~LinearHashTableTest()
-{
-}
+LinearHashTableTest::~LinearHashTableTest() = default;
 
 
 void LinearHashTableTest::testInsert()
@@ -141,7 +139,7 @@ void LinearHashTableTest::testIterator()
 	LinearHashTable<int, Hash<int> >::Iterator it = ht.begin();
 	while (it != ht.end())
 	{
-		assertTrue (values.find(*it) == values.end());
+		assertTrue (!values.contains(*it));
 		values.insert(*it);
 		++it;
 	}
@@ -165,7 +163,7 @@ void LinearHashTableTest::testConstIterator()
 	LinearHashTable<int, Hash<int> >::ConstIterator it = ht.begin();
 	while (it != ht.end())
 	{
-		assertTrue (values.find(*it) == values.end());
+		assertTrue (!values.contains(*it));
 		values.insert(*it);
 		++it;
 	}
@@ -178,7 +176,7 @@ void LinearHashTableTest::testConstIterator()
 	LinearHashTable<int, Hash<int> >::ConstIterator cit = cht.begin();
 	while (cit != cht.end())
 	{
-		assertTrue (values.find(*cit) == values.end());
+		assertTrue (!values.contains(*cit));
 		values.insert(*cit);
 		++cit;
 	}
@@ -206,7 +204,7 @@ void LinearHashTableTest::testPerformanceInt()
 		sw.start();
 		for (int i = 0; i < N; ++i)
 		{
-			(void) lht.find(i);
+			static_cast<void>(lht.find(i));
 		}
 		sw.stop();
 		std::cout << "Find LHT: " << sw.elapsedSeconds() << std::endl;
@@ -227,7 +225,7 @@ void LinearHashTableTest::testPerformanceInt()
 		sw.start();
 		for (int i = 0; i < N; ++i)
 		{
-			(void) s.find(i);
+			static_cast<void>(s.find(i));
 		}
 		sw.stop();
 		std::cout << "Find set: " << sw.elapsedSeconds() << std::endl;
@@ -252,18 +250,18 @@ void LinearHashTableTest::testPerformanceStr()
 	{
 		LinearHashTable<std::string, Hash<std::string> > lht(N);
 		sw.start();
-		for (int i = 0; i < N; ++i)
+		for (const auto& value: values)
 		{
-			lht.insert(values[i]);
+			lht.insert(value);
 		}
 		sw.stop();
 		std::cout << "Insert LHT: " << sw.elapsedSeconds() << std::endl;
 		sw.reset();
 
 		sw.start();
-		for (int i = 0; i < N; ++i)
+		for (const auto& value: values)
 		{
-			(void) lht.find(values[i]);
+			static_cast<void>(lht.find(value));
 		}
 		sw.stop();
 		std::cout << "Find LHT: " << sw.elapsedSeconds() << std::endl;
@@ -273,18 +271,18 @@ void LinearHashTableTest::testPerformanceStr()
 	{
 		std::set<std::string> s;
 		sw.start();
-		for (int i = 0; i < N; ++i)
+		for (const auto& value: values)
 		{
-			s.insert(values[i]);
+			s.insert(value);
 		}
 		sw.stop();
 		std::cout << "Insert set: " << sw.elapsedSeconds() << std::endl;
 		sw.reset();
 
 		sw.start();
-		for (int i = 0; i < N; ++i)
+		for (const auto& value: values)
 		{
-			(void) s.find(values[i]);
+			static_cast<void>(s.find(value));
 		}
 		sw.stop();
 		std::cout << "Find set: " << sw.elapsedSeconds() << std::endl;

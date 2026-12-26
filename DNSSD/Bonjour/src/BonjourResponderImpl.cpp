@@ -46,8 +46,7 @@ extern "C" void DNSSD_API onRegisterServiceReply(
 
 BonjourResponderImpl::BonjourResponderImpl(Poco::DNSSD::DNSSDResponder& owner):
 	_owner(owner),
-	_browser(_eventLoop),
-	_running(false)
+	_browser(_eventLoop)
 {
 }
 
@@ -242,19 +241,17 @@ std::string BonjourResponderImpl::createTXTRecord(const Service::Properties& pro
 {
 	if (properties.empty()) return std::string(1, '\0');
 
-	Service::Properties::ConstIterator it = properties.begin();
-	Service::Properties::ConstIterator itEnd = properties.end();
 	std::size_t requiredSize = 0;
-	for (; it != itEnd; ++it)
+	for (const auto& [name, value]: properties)
 	{
-		if (it->first.size() == 0)
+		if (name.size() == 0)
 			throw Poco::InvalidArgumentException("Empty property name is not allowed");
 
 		std::size_t prevSize = requiredSize;
-		requiredSize += it->first.size() + 1; // add length byte
-		if (!it->second.empty())
+		requiredSize += name.size() + 1; // add length byte
+		if (!value.empty())
 		{
-			requiredSize += it->second.size() + 1; // add '=' character
+			requiredSize += value.size() + 1; // add '=' character
 		}
 		if (requiredSize - prevSize > 256)
 			throw Poco::InvalidArgumentException("Property too large: size of key and value together must not exceed 254 bytes");
@@ -271,13 +268,14 @@ std::string BonjourResponderImpl::createTXTRecord(const Service::Properties& pro
 
 	// if present, txtvers must be first key in TXT record
 	Service::Properties::ConstIterator itVers = properties.find("txtvers");
+	Service::Properties::ConstIterator itEnd = properties.end();
 	if (itVers != itEnd)
 	{
 		Poco::UInt8 valueSize = static_cast<Poco::UInt8>(itVers->second.size());
 		TXTRecordSetValue(&ref, itVers->first.c_str(), valueSize, valueSize == 0 ? nullptr : itVers->second.c_str());
 	}
 
-	it = properties.begin();
+	Service::Properties::ConstIterator it = properties.begin();
 	for (; it != itEnd; ++it)
 	{
 		if (it != itVers)

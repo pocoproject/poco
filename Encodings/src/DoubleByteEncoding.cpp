@@ -31,9 +31,7 @@ DoubleByteEncoding::DoubleByteEncoding(const char* names[], const TextEncoding::
 }
 
 
-DoubleByteEncoding::~DoubleByteEncoding()
-{
-}
+DoubleByteEncoding::~DoubleByteEncoding() = default;
 
 
 const char* DoubleByteEncoding::canonicalName() const
@@ -44,7 +42,7 @@ const char* DoubleByteEncoding::canonicalName() const
 
 bool DoubleByteEncoding::isA(const std::string& encodingName) const
 {
-	for (const char** name = _names; *name; ++name)
+	for (const char** name = _names; *name != nullptr; ++name)
 	{
 		if (Poco::icompare(encodingName, *name) == 0)
 			return true;
@@ -78,7 +76,7 @@ int DoubleByteEncoding::convert(int ch, unsigned char* bytes, int length) const
 {
 	int n = reverseMap(ch);
 	if (n < 0) return 0;
-	if (!bytes || !length)
+	if (bytes == nullptr || !length)
 	{
 		return n > 0xFF ? 2 : 1;
 	}

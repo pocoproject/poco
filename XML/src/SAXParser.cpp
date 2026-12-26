@@ -30,17 +30,13 @@ const XMLString SAXParser::PROPERTY_BLA_MAXIMUM_AMPLIFICATION = toXMLString("htt
 const XMLString SAXParser::PROPERTY_BLA_ACTIVATION_THRESHOLD = toXMLString("http://www.appinf.com/properties/bla-activation-threshold");
 
 
-SAXParser::SAXParser():
-	_namespaces(true),
-	_namespacePrefixes(false)
+SAXParser::SAXParser()
 {
 	_engine = new ParserEngine;
 }
 
 
-SAXParser::SAXParser(const XMLString& encoding):
-	_namespaces(true),
-	_namespacePrefixes(false)
+SAXParser::SAXParser(const XMLString& encoding)
 {
 	_engine = new ParserEngine(encoding);
 }
@@ -189,7 +185,7 @@ void* SAXParser::getProperty(const XMLString& propertyId) const
 
 void SAXParser::parse(InputSource* pInputSource)
 {
-	if (pInputSource->getByteStream() || pInputSource->getCharacterStream())
+	if (pInputSource->getByteStream() != nullptr || pInputSource->getCharacterStream() != nullptr)
 	{
 		setupParse();
 		_engine->parse(pInputSource);
@@ -204,7 +200,7 @@ void SAXParser::parse(const XMLString& systemId)
 	setupParse();
 	EntityResolverImpl entityResolver;
 	InputSource* pInputSource = entityResolver.resolveEntity(nullptr, systemId);
-	if (pInputSource)
+	if (pInputSource != nullptr)
 	{
 		try
 		{

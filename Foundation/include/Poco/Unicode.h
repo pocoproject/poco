@@ -37,7 +37,7 @@ class Foundation_API Unicode
 public:
 	// Implementation note: the following definitions must be kept
 	// in sync with those from pcre2_ucp.h (PCRE).
-	enum CharacterCategory
+	enum class CharacterCategory
 		/// Unicode character categories.
 	{
 		UCP_OTHER,
@@ -49,7 +49,9 @@ public:
 		UCP_SEPARATOR
 	};
 
-	enum CharacterType
+	using enum CharacterCategory;
+
+	enum class CharacterType
 		/// Unicode character types.
 	{
 		UCP_CONTROL,
@@ -84,7 +86,9 @@ public:
 		UCP_SPACE_SEPARATOR
 	};
 
-	enum  Script
+	using enum CharacterType;
+
+	enum class Script
 		/// Unicode 7.0 script identifiers.
 	{
 		UCP_ARABIC,
@@ -220,10 +224,9 @@ public:
 		UCP_WARANG_CITI
 	};
 
-	enum
-	{
-		UCP_MAX_CODEPOINT = 0x10FFFF
-	};
+	using enum Script;
+
+	static constexpr int UCP_MAX_CODEPOINT = 0x10FFFF;
 
 	struct CharacterProperties
 		/// This structure holds the character properties

@@ -60,10 +60,7 @@ protected:
 	std::streamsize writeToDevice(const char* buffer, std::streamsize length) override;
 
 private:
-	enum
-	{
-		STREAM_BUFFER_SIZE = 1024
-	};
+	static constexpr int STREAM_BUFFER_SIZE = 1024;
 
 	FIFOBuffer* _pFIFOBuffer;
 	FIFOBuffer& _fifoBuffer;
@@ -125,15 +122,13 @@ public:
 	explicit FIFOBufferStream(std::size_t length);
 		/// Creates a FIFOBufferStream of the given length.
 
+	FIFOBufferStream(const FIFOBufferStream& other) = delete;
+	FIFOBufferStream& operator = (const FIFOBufferStream& other) = delete;
+
 	~FIFOBufferStream() override;
 	/// Destroys the FIFOBufferStream.
 	///
 	/// Flushes the buffer.
-
-private:
-	FIFOBufferStream();
-	FIFOBufferStream(const FIFOBufferStream& other);
-	FIFOBufferStream& operator =(const FIFOBufferStream& other);
 };
 
 

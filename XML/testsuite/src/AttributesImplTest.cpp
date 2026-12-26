@@ -22,9 +22,7 @@ AttributesImplTest::AttributesImplTest(const std::string& name): CppUnit::TestCa
 }
 
 
-AttributesImplTest::~AttributesImplTest()
-{
-}
+AttributesImplTest::~AttributesImplTest() = default;
 
 
 void AttributesImplTest::testNoNamespaces()

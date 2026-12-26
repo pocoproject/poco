@@ -51,9 +51,7 @@ SecureRemoteSyslogListener::SecureRemoteSyslogListener(Poco::UInt16 tlsPort, Con
 }
 
 
-SecureRemoteSyslogListener::~SecureRemoteSyslogListener()
-{
-}
+SecureRemoteSyslogListener::~SecureRemoteSyslogListener() = default;
 
 
 void SecureRemoteSyslogListener::setProperty(const std::string& name, const std::string& value)
@@ -87,7 +85,7 @@ void SecureRemoteSyslogListener::createServerSockets(std::vector<ServerSocket>& 
 	RemoteSyslogListener::createServerSockets(sockets);
 	if (_tlsPort > 0)
 	{
-		Context::Ptr pContext = _pContext ? _pContext : SSLManager::instance().defaultServerContext();
+		Context::Ptr pContext = _pContext != nullptr ? _pContext : SSLManager::instance().defaultServerContext();
 		SecureServerSocket socket(pContext);
 		socket.bind(SocketAddress(IPAddress(), _tlsPort), true, reusePort());
 		socket.listen();

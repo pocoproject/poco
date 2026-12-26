@@ -33,6 +33,11 @@ class Zip_API ZipUtil
 	/// A utility class used for parsing header information inside of zip files
 {
 public:
+	ZipUtil() = delete;
+	~ZipUtil() = delete;
+	ZipUtil(const ZipUtil&) = delete;
+	ZipUtil& operator = (const ZipUtil&) = delete;
+
 	static Poco::UInt16 get16BitValue(const char* pVal, const Poco::UInt32 pos);
 
 	static Poco::UInt32 get32BitValue(const char* pVal, const Poco::UInt32 pos);
@@ -74,24 +79,19 @@ public:
 private:
 	static void verifyNoNulCharacter(const std::string& name);
 		/// Throws a ZipException if name contains a NUL character.
-
-	ZipUtil();
-	~ZipUtil();
-	ZipUtil(const ZipUtil&);
-	ZipUtil& operator=(const ZipUtil&);
 };
 
 
 inline Poco::UInt16 ZipUtil::get16BitValue(const char* pVal, const Poco::UInt32 pos)
 {
-	return static_cast<Poco::UInt16>((unsigned char)pVal[pos])+ (static_cast<Poco::UInt16>((unsigned char)pVal[pos+1]) << 8);
+	return static_cast<Poco::UInt16>(static_cast<unsigned char>(pVal[pos]))+ (static_cast<Poco::UInt16>(static_cast<unsigned char>(pVal[pos+1])) << 8);
 }
 
 
 inline Poco::UInt32 ZipUtil::get32BitValue(const char* pVal, const Poco::UInt32 pos)
 {
-	return static_cast<Poco::UInt32>((unsigned char)pVal[pos])+ (static_cast<Poco::UInt32>((unsigned char)pVal[pos+1]) << 8)+
-		(static_cast<Poco::UInt32>((unsigned char)pVal[pos+2]) << 16) + (static_cast<Poco::UInt32>((unsigned char)pVal[pos+3]) << 24);
+	return static_cast<Poco::UInt32>(static_cast<unsigned char>(pVal[pos]))+ (static_cast<Poco::UInt32>(static_cast<unsigned char>(pVal[pos+1])) << 8)+
+		(static_cast<Poco::UInt32>(static_cast<unsigned char>(pVal[pos+2])) << 16) + (static_cast<Poco::UInt32>(static_cast<unsigned char>(pVal[pos+3])) << 24);
 }
 
 

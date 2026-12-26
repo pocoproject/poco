@@ -13,15 +13,19 @@
 
 
 #include "Poco/MongoDB/ReplicaSetConnection.h"
-#include "Poco/MongoDB/Array.h"
 #include "Poco/MongoDB/OpMsgMessage.h"
 #include "Poco/MongoDB/ReplicaSet.h"
 #include "Poco/MongoDB/TopologyDescription.h"
+#include "Poco/BSON/DocumentView.h"
+#include "Poco/BSON/Format.h"
 #include "Poco/Bugcheck.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <array>
 #include <exception>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace std::literals;
@@ -71,67 +75,72 @@ enum class ServerError
 };
 
 
-bool hasWriteStage(const Document& body)
+[[nodiscard]] bool hasWriteStage(const BSON::DocumentView& body)
 {
-	const Array::Ptr pipeline = body.get<Array::Ptr>("pipeline"s, nullptr);
-	if (pipeline.isNull())
-		return false;
-
-	// $out and $merge are only valid as the last top-level stage.
-	for (std::size_t i = 0; i < pipeline->size(); ++i)
+	// Only top-level stages can write; a raw body may repeat pipeline, so every one is scanned.
+	for (const BSON::ElementView element: body)
 	{
-		const Document::Ptr stage = pipeline->get<Document::Ptr>(i, nullptr);
-		if (!stage.isNull() && (stage->exists("$out"s) || stage->exists("$merge"s)))
-			return true;
+		if (element.name() != "pipeline"sv || element.type() != BSON::ElementType::ARRAY)
+			continue;
+		for (const BSON::ElementView stage: element.extract<BSON::ArrayView>())
+		{
+			if (stage.type() != BSON::ElementType::DOCUMENT)
+				continue;
+			const BSON::DocumentView view = stage.extract<BSON::DocumentView>();
+			if (view.exists("$out"sv) || view.exists("$merge"sv))
+				return true;
+		}
 	}
 	return false;
 }
 
 
-ResendPolicy resendPolicy(const OpMsgMessage& request)
+[[nodiscard]] ResendPolicy resendPolicy(const BSON::DocumentView& sentBody)
 {
-	// The server executes the first body element. commandName() names it for a
-	// request built with setCommandName() or setCursor(); it is empty for a
-	// hand-built body, whose first element name is read instead.
-	std::string command = request.commandName();
-	if (command.empty())
+	try
 	{
-		std::vector<std::string> names;
-		request.body().elementNames(names);
-		if (names.empty())
+		if (sentBody.empty())
 			return ResendPolicy::IfNotExecuted;
-		command = names.front();
+
+		// The server executes the first body element.
+		const std::string_view command = (*sentBody.begin()).name();
+
+		// String literals rather than OpMsgMessage::CMD_*: not all of them are
+		// public or present in every supported release.
+		if (command == "getMore"sv || command == "killCursors"sv)
+			return ResendPolicy::Never;
+
+		static constexpr std::array READ_COMMANDS {
+			"find"sv, "count"sv, "distinct"sv, "listCollections"sv, "listIndexes"sv, "listDatabases"sv,
+			"explain"sv, "hello"sv, "isMaster"sv, "ismaster"sv, "ping"sv, "buildInfo"sv
+		};
+		if (std::ranges::find(READ_COMMANDS, command) != READ_COMMANDS.end())
+			return ResendPolicy::Always;
+
+		if (command == "aggregate"sv)
+			return hasWriteStage(sentBody) ? ResendPolicy::IfNotExecuted : ResendPolicy::Always;
+
+		return ResendPolicy::IfNotExecuted;
 	}
-
-	// String literals rather than OpMsgMessage::CMD_*: not all of them are
-	// public or present in every supported release.
-	if (command == "getMore"s || command == "killCursors"s)
+	catch (const Poco::Exception&)
+	{
+		// A body that cannot be read is never re-sent.
 		return ResendPolicy::Never;
-
-	static const std::vector<std::string> readCommands {
-		"find"s, "count"s, "distinct"s, "listCollections"s, "listIndexes"s, "listDatabases"s,
-		"explain"s, "hello"s, "isMaster"s, "ismaster"s, "ping"s, "buildInfo"s
-	};
-	if (std::find(readCommands.begin(), readCommands.end(), command) != readCommands.end())
-		return ResendPolicy::Always;
-
-	if (command == "aggregate"s)
-		return hasWriteStage(request.body()) ? ResendPolicy::IfNotExecuted : ResendPolicy::Always;
-
-	return ResendPolicy::IfNotExecuted;
+	}
 }
 
 
-ServerError serverError(const Document& body)
+[[nodiscard]] ServerError serverError(const BSON::DocumentView& body)
 {
-	if (!body.exists("code"s))
+	const std::optional<BSON::ElementView> element = body.find("code"sv);
+	if (!element.has_value())
 		return ServerError::None;
 
 	Poco::Int64 code = 0;
 	try
 	{
-		// The server sends code as Int32; getInteger() also accepts Int64 and Double.
-		code = body.getInteger("code"s);
+		// The server sends code as Int32; convert() also accepts Int64 and Double.
+		code = element->convert<Poco::Int64>();
 	}
 	catch (const Poco::BadCastException&)
 	{
@@ -297,7 +306,7 @@ Connection::Ptr ReplicaSetConnection::selectConnection(bool waitForServer)
 
 	if (connection.isNull() && waitForServer)
 	{
-		// ReplicaSet coordinates the sleep and refresh cycle across threads.
+		// ReplicaSet sleeps and refreshes; threads that wait at the same time share the refreshes.
 		connection = _hasTimeouts
 			? _replicaSet.waitForServerAvailability(_readPreference, _connectTimeout, _socketTimeout)
 			: _replicaSet.waitForServerAvailability(_readPreference);
@@ -343,7 +352,6 @@ void ReplicaSetConnection::executeWithRetry(OpMsgMessage& request, OpMsgMessage&
 	// As in Connection::sendRequest(): a request that fails before it is sent leaves no previous reply.
 	response.clear();
 
-	const ResendPolicy policy = resendPolicy(request);
 	const std::size_t maxAttempts = std::max(_replicaSet.topology().serverCount(), lowExecuteRetryThreshold);
 
 	std::exception_ptr lastException;
@@ -367,7 +375,7 @@ void ReplicaSetConnection::executeWithRetry(OpMsgMessage& request, OpMsgMessage&
 			}
 			if (_connection.isNull())
 			{
-				if (lastException)
+				if (lastException != nullptr)
 				{
 					try
 					{
@@ -397,8 +405,9 @@ void ReplicaSetConnection::executeWithRetry(OpMsgMessage& request, OpMsgMessage&
 
 			lastException = std::current_exception();
 			dropConnectionAndRefresh();
-			// The request may have been executed before the reply was lost.
-			if (policy == ResendPolicy::Always)
+			// The request may have been executed before the reply was lost. The policy is read
+			// after the request was sent, so that it classifies the body of this call.
+			if (resendPolicy(request.bodyView()) == ResendPolicy::Always)
 				continue;
 			throw;
 		}
@@ -406,7 +415,7 @@ void ReplicaSetConnection::executeWithRetry(OpMsgMessage& request, OpMsgMessage&
 		if (response.responseOk())
 			return;
 
-		const ServerError kind = serverError(response.body());
+		const ServerError kind = serverError(response.bodyView());
 		if (kind == ServerError::None)
 			return;
 
@@ -415,13 +424,14 @@ void ReplicaSetConnection::executeWithRetry(OpMsgMessage& request, OpMsgMessage&
 		lastException = std::make_exception_ptr(
 			Poco::IOException("MongoDB server error: "s + response.body().toString()));
 
-		if ((kind == ServerError::NotExecuted && policy != ResendPolicy::Never) ||
-			(kind == ServerError::MaybeExecuted && policy == ResendPolicy::Always))
+		const ResendPolicy resend = resendPolicy(request.bodyView());
+		if ((kind == ServerError::NotExecuted && resend != ResendPolicy::Never) ||
+			(kind == ServerError::MaybeExecuted && resend == ResendPolicy::Always))
 			continue;
 		break;
 	}
 
-	if (lastException)
+	if (lastException != nullptr)
 		std::rethrow_exception(lastException);
 	// Every exit of the loop other than a return records a failure, so this is unreachable.
 	poco_bugcheck_msg("executeWithRetry ended without a recorded failure");

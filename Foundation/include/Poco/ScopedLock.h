@@ -162,7 +162,7 @@ public:
 		}
 	}
 
-	bool ownsLock() const
+	[[nodiscard]] bool ownsLock() const
 	{
 		return _bOwns;
 	}

@@ -36,7 +36,7 @@ using Poco::XML::XMLString;
 class TestEventListener: public EventListener
 {
 public:
-	TestEventListener(const XMLString& name, bool cancel = false, bool readd = false, bool capture = false):
+	explicit TestEventListener(const XMLString& name, bool cancel = false, bool readd = false, bool capture = false):
 		_name(name),
 		_cancel(cancel),
 		_readd(readd),
@@ -75,7 +75,7 @@ public:
 		_log.append(evt->cancelable() ? "C" : "-");
 
 		MutationEvent* pME = dynamic_cast<MutationEvent*>(evt);
-		if (pME)
+		if (pME != nullptr)
 		{
 			XMLString attrChange;
 			switch (pME->attrChange())
@@ -89,7 +89,7 @@ public:
 			}
 			XMLString relatedNode;
 			Node* pRelatedNode = pME->relatedNode();
-			if (pRelatedNode) relatedNode = pRelatedNode->nodeName();
+			if (pRelatedNode != nullptr) relatedNode = pRelatedNode->nodeName();
 
 			_log.append(":");
 			_log.append(attrChange);
@@ -136,9 +136,7 @@ EventTest::EventTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-EventTest::~EventTest()
-{
-}
+EventTest::~EventTest() = default;
 
 
 void EventTest::testInsert()

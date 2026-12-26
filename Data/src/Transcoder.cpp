@@ -28,9 +28,7 @@ Transcoder::Transcoder(Poco::TextEncoding::Ptr pFromEncoding,
 }
 
 
-Transcoder::~Transcoder()
-{
-}
+Transcoder::~Transcoder() = default;
 
 
 Transcoder::Ptr Transcoder::create(Poco::TextEncoding::Ptr pFromEncoding,
@@ -38,11 +36,11 @@ Transcoder::Ptr Transcoder::create(Poco::TextEncoding::Ptr pFromEncoding,
 {
 	Ptr pTranscoder;
 
-	if (!pFromEncoding && !pToEncoding)
+	if (pFromEncoding == nullptr && pToEncoding == nullptr)
 		return pTranscoder;
 
-	if (!pFromEncoding) pFromEncoding = Poco::TextEncoding::find("UTF-8");
-	if (!pToEncoding) pToEncoding = Poco::TextEncoding::find("UTF-8");
+	if (pFromEncoding == nullptr) pFromEncoding = Poco::TextEncoding::find("UTF-8");
+	if (pToEncoding == nullptr) pToEncoding = Poco::TextEncoding::find("UTF-8");
 
 	if (pToEncoding->isA(pFromEncoding->canonicalName()))
 		return pTranscoder;
@@ -54,7 +52,7 @@ Transcoder::Ptr Transcoder::create(Poco::TextEncoding::Ptr pFromEncoding,
 
 void Transcoder::transcode(const std::string& from, std::string& to)
 {
-	if (_pConverter)
+	if (_pConverter != nullptr)
 	{
 		to.clear();
 		_pConverter->convert(from, to);
@@ -64,7 +62,7 @@ void Transcoder::transcode(const std::string& from, std::string& to)
 
 void Transcoder::reverseTranscode(const std::string& from, std::string& to)
 {
-	if (_pConverter)
+	if (_pConverter != nullptr)
 	{
 		to.clear();
 		_pReverseConverter->convert(from, to);

@@ -122,7 +122,7 @@ SQLChannel::~SQLChannel()
 		stop();
 		close();
 		wait();
-		if (_pFileChannel)
+		if (_pFileChannel != nullptr)
 			_pFileChannel->close();
 	}
 	catch (...)
@@ -185,7 +185,7 @@ void SQLChannel::open()
 void SQLChannel::close()
 {
 	wait(_timeout);
-	if (_pSession)
+	if (_pSession != nullptr)
 	{
 		_pSession->close();
 		_pSession = nullptr;
@@ -229,7 +229,7 @@ bool SQLChannel::processBatch(int minBatch)
 	{
 		Notification::Ptr pN = _logQueue.dequeueNotification();
 		LogNotification::Ptr pLN = pN.cast<LogNotification>();
-		if (pLN)
+		if (pLN != nullptr)
 		{
 			const Message& msg = pLN->message();
 			_source.push_back(msg.getSource());
@@ -256,6 +256,8 @@ bool SQLChannel::processBatch(int minBatch)
 
 void SQLChannel::run()
 {
+	const BackgroundThread backgroundThread(*this);
+
 	_flushTimer.start();
 	long sleepTime = 100; // milliseconds
 	while (!_stop)
@@ -353,7 +355,7 @@ void SQLChannel::run()
 
 void SQLChannel::stop()
 {
-	if (_pLogThread)
+	if (_pLogThread != nullptr)
 	{
 		_reconnect = false;
 		_stop = true;
@@ -369,7 +371,7 @@ void SQLChannel::stop()
 void SQLChannel::reconnect()
 {
 	_reconnect = true;
-	if (!_pLogThread)
+	if (_pLogThread == nullptr)
 	{
 		_pLogThread = std::make_unique<Thread>();
 		_pLogThread->start(*this);
@@ -397,7 +399,7 @@ size_t SQLChannel::logToFile(bool flush)
 
 	AutoPtr<FileChannel> pFileChannel;
 	std::string file = _file;
-	if (!_pFileChannel && !_file.empty())
+	if (_pFileChannel == nullptr && !_file.empty())
 	{
 		if (!Path(File(file).path()).isAbsolute())
 			file = _directory + file;
@@ -430,7 +432,7 @@ size_t SQLChannel::logToFile(bool flush)
 		_flushTimer.restart();
 	};
 
-	if (pFileChannel)
+	if (pFileChannel != nullptr)
 	{
 		std::string sql;
 		Poco::format(sql, SQL_INSERT_STMT, _table, std::string());
@@ -580,7 +582,7 @@ size_t SQLChannel::execSQL(bool flush)
 	if (!_connector.empty() && !_reconnect && (_pSession == nullptr || !_pSession->isConnected())) open();
 	if (_pSession != nullptr && _pArchiveStrategy != nullptr) _pArchiveStrategy->archive();
 
-	size_t n = _pSession ? logToDB(flush) : logToFile(flush);
+	size_t n = _pSession != nullptr ? logToDB(flush) : logToFile(flush);
 
 	return n;
 }
@@ -627,7 +629,7 @@ void SQLChannel::setProperty(const std::string& name, const std::string& value)
 	else if (name == PROP_TABLE)
 	{
 		_table = value;
-		if (_pArchiveStrategy)
+		if (_pArchiveStrategy != nullptr)
 			_pArchiveStrategy->setSource(value);
 		_tableChanged = true;
 	}
@@ -637,14 +639,14 @@ void SQLChannel::setProperty(const std::string& name, const std::string& value)
 		{
 			_pArchiveStrategy = nullptr;
 		}
-		else if (_pArchiveStrategy)
+		else if (_pArchiveStrategy != nullptr)
 		{
 			_pArchiveStrategy->setDestination(value);
 		}
 		else
 		{
 			std::string threshold;
-			if (_pArchiveStrategy) threshold = _pArchiveStrategy->getThreshold();
+			if (_pArchiveStrategy != nullptr) threshold = _pArchiveStrategy->getThreshold();
 			_pArchiveStrategy = new ArchiveByAgeStrategy(_connector, _connect, _table, value, threshold);
 		}
 	}
@@ -654,14 +656,14 @@ void SQLChannel::setProperty(const std::string& name, const std::string& value)
 		{
 			_pArchiveStrategy = nullptr;
 		}
-		else if (_pArchiveStrategy)
+		else if (_pArchiveStrategy != nullptr)
 		{
 			_pArchiveStrategy->setThreshold(value);
 		}
 		else
 		{
 			std::string destination = ArchiveByAgeStrategy::DEFAULT_ARCHIVE_DESTINATION;
-			if (_pArchiveStrategy) destination = _pArchiveStrategy->getDestination();
+			if (_pArchiveStrategy != nullptr) destination = _pArchiveStrategy->getDestination();
 			_pArchiveStrategy = new ArchiveByAgeStrategy(_connector, _connect, _table, destination, value);
 		}
 	}
@@ -752,11 +754,11 @@ std::string SQLChannel::getProperty(const std::string& name) const
 	}
 	else if (name == PROP_ARCHIVE_TABLE)
 	{
-		return _pArchiveStrategy ? _pArchiveStrategy->getDestination() : "";
+		return _pArchiveStrategy != nullptr ? _pArchiveStrategy->getDestination() : "";
 	}
 	else if (name == PROP_MAX_AGE)
 	{
-		return _pArchiveStrategy ? _pArchiveStrategy->getThreshold() : "forever";
+		return _pArchiveStrategy != nullptr ? _pArchiveStrategy->getThreshold() : "forever";
 	}
 	else if (name == PROP_TIMEOUT)
 	{

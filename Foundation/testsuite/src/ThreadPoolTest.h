@@ -23,7 +23,7 @@
 class ThreadPoolTest: public CppUnit::TestCase
 {
 public:
-	ThreadPoolTest(const std::string& name);
+	explicit ThreadPoolTest(const std::string& name);
 	~ThreadPoolTest() override;
 
 	void testThreadPool();

@@ -54,7 +54,7 @@ public:
 		/// Returns the server's address.
 
 private:
-	bool           _firstRequest;
+	bool           _firstRequest = true;
 	Poco::Timespan _keepAliveTimeout;
 	int            _maxKeepAliveRequests;
 };

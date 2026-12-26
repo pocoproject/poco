@@ -24,9 +24,7 @@ NamedMutexImpl::NamedMutexImpl(const std::string&)
 }
 
 
-NamedMutexImpl::~NamedMutexImpl()
-{
-}
+NamedMutexImpl::~NamedMutexImpl() = default;
 
 
 void NamedMutexImpl::lockImpl()

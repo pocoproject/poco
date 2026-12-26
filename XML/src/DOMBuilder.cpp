@@ -40,25 +40,19 @@ const XMLString DOMBuilder::EMPTY_STRING;
 DOMBuilder::DOMBuilder(XMLReader& xmlReader, NamePool* pNamePool, std::size_t maxDepth):
 	_xmlReader(xmlReader),
 	_pNamePool(pNamePool),
-	_maxDepth(maxDepth),
-	_pDocument(nullptr),
-	_pParent(nullptr),
-	_pPrevious(nullptr),
-	_inCDATA(false),
-	_namespaces(true),
-	_depth(0)
+	_maxDepth(maxDepth)
 {
 	_xmlReader.setContentHandler(this);
 	_xmlReader.setDTDHandler(this);
 	_xmlReader.setProperty(XMLReader::PROPERTY_LEXICAL_HANDLER, static_cast<LexicalHandler*>(this));
 
-	if (_pNamePool) _pNamePool->duplicate();
+	if (_pNamePool != nullptr) _pNamePool->duplicate();
 }
 
 
 DOMBuilder::~DOMBuilder()
 {
-	if (_pNamePool) _pNamePool->release();
+	if (_pNamePool != nullptr) _pNamePool->release();
 }
 
 
@@ -140,7 +134,7 @@ void DOMBuilder::setupParse()
 
 inline void DOMBuilder::appendNode(AbstractNode* pNode)
 {
-	if (_pPrevious && _pPrevious != _pParent)
+	if (_pPrevious != nullptr && _pPrevious != _pParent)
 	{
 		_pPrevious->_pNext = pNode;
 		pNode->_pParent = _pParent;
@@ -154,9 +148,9 @@ inline void DOMBuilder::appendNode(AbstractNode* pNode)
 void DOMBuilder::notationDecl(const XMLString& name, const XMLString* publicId, const XMLString* systemId)
 {
 	DocumentType* pDoctype = _pDocument->getDoctype();
-	if (pDoctype)
+	if (pDoctype != nullptr)
 	{
-		AutoPtr<Notation> pNotation = _pDocument->createNotation(name, (publicId ? *publicId : EMPTY_STRING), (systemId ? *systemId : EMPTY_STRING));
+		AutoPtr<Notation> pNotation = _pDocument->createNotation(name, (publicId != nullptr ? *publicId : EMPTY_STRING), (systemId != nullptr ? *systemId : EMPTY_STRING));
 		pDoctype->appendChild(pNotation);
 	}
 }
@@ -165,9 +159,9 @@ void DOMBuilder::notationDecl(const XMLString& name, const XMLString* publicId, 
 void DOMBuilder::unparsedEntityDecl(const XMLString& name, const XMLString* publicId, const XMLString& systemId, const XMLString& notationName)
 {
 	DocumentType* pDoctype = _pDocument->getDoctype();
-	if (pDoctype)
+	if (pDoctype != nullptr)
 	{
-		AutoPtr<Entity> pEntity = _pDocument->createEntity(name, publicId ? *publicId : EMPTY_STRING, systemId, notationName);
+		AutoPtr<Entity> pEntity = _pDocument->createEntity(name, publicId != nullptr ? *publicId : EMPTY_STRING, systemId, notationName);
 		pDoctype->appendChild(pEntity);
 	}
 }
@@ -221,7 +215,7 @@ void DOMBuilder::characters(const XMLChar ch[], int start, int length)
 {
 	if (_inCDATA)
 	{
-		if (_pPrevious && _pPrevious->nodeType() == Node::CDATA_SECTION_NODE)
+		if (_pPrevious != nullptr && _pPrevious->nodeType() == Node::CDATA_SECTION_NODE)
 		{
 			static_cast<CDATASection*>(_pPrevious)->appendData(XMLString(ch + start, length));
 		}
@@ -233,7 +227,7 @@ void DOMBuilder::characters(const XMLChar ch[], int start, int length)
 	}
 	else
 	{
-		if (_pPrevious && _pPrevious->nodeType() == Node::TEXT_NODE)
+		if (_pPrevious != nullptr && _pPrevious->nodeType() == Node::TEXT_NODE)
 		{
 			static_cast<Text*>(_pPrevious)->appendData(XMLString(ch + start, length));
 		}

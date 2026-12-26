@@ -13,6 +13,7 @@
 
 
 #include "Poco/AI/MCP/InputRequests.h"
+#include "Poco/AI/MCP/Message.h"
 #include "InputMethods.h"
 #include "JSONCopy.h"
 #include <string>
@@ -133,8 +134,7 @@ Poco::JSON::Object::Ptr InputRequests::missingCapabilities(const Poco::JSON::Obj
 		const std::string method = pRequest->getValue<std::string>("method");
 		const Poco::JSON::Object::Ptr pParams = pRequest->isObject("params") ? pRequest->getObject("params") : Poco::JSON::Object::Ptr();
 		const std::string capability = inputCapability(method);
-		const Poco::JSON::Object::Ptr pDeclared = (clientCapabilities != nullptr && clientCapabilities->isObject(capability))
-			? clientCapabilities->getObject(capability) : Poco::JSON::Object::Ptr();
+		const Poco::JSON::Object::Ptr pDeclared = Impl::objectMember(clientCapabilities, capability);
 
 		// The part of the capability the request needs; empty for none.
 		std::string feature;

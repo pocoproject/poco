@@ -61,7 +61,7 @@ class Net_API ReadableNotification: public SocketNotification
 	/// This notification is sent if a socket has become readable.
 {
 public:
-	ReadableNotification(SocketReactor* pReactor);
+	explicit ReadableNotification(SocketReactor* pReactor);
 		/// Creates the ReadableNotification for the given SocketReactor.
 
 	~ReadableNotification() override;
@@ -73,7 +73,7 @@ class Net_API WritableNotification: public SocketNotification
 	/// This notification is sent if a socket has become writable.
 {
 public:
-	WritableNotification(SocketReactor* pReactor);
+	explicit WritableNotification(SocketReactor* pReactor);
 		/// Creates the WritableNotification for the given SocketReactor.
 
 	~WritableNotification() override;
@@ -85,7 +85,7 @@ class Net_API ErrorNotification: public SocketNotification
 	/// This notification is sent if a socket has signalled an error.
 {
 public:
-	ErrorNotification(SocketReactor* pReactor, int code = 0, const std::string& description = "");
+	explicit ErrorNotification(SocketReactor* pReactor, int code = 0, const std::string& description = "");
 		/// Creates the ErrorNotification for the given SocketReactor.
 
 	ErrorNotification(SocketReactor* pReactor, const Socket& socket,
@@ -124,7 +124,7 @@ class Net_API TimeoutNotification: public SocketNotification
 	/// for a specified time.
 {
 public:
-	TimeoutNotification(SocketReactor* pReactor);
+	explicit TimeoutNotification(SocketReactor* pReactor);
 		/// Creates the TimeoutNotification for the given SocketReactor.
 
 	~TimeoutNotification() override;
@@ -137,7 +137,7 @@ class Net_API IdleNotification: public SocketNotification
 	/// not have any sockets to react to.
 {
 public:
-	IdleNotification(SocketReactor* pReactor);
+	explicit IdleNotification(SocketReactor* pReactor);
 		/// Creates the IdleNotification for the given SocketReactor.
 
 	~IdleNotification() override;
@@ -150,7 +150,7 @@ class Net_API ShutdownNotification: public SocketNotification
 	/// about to shut down.
 {
 public:
-	ShutdownNotification(SocketReactor* pReactor);
+	explicit ShutdownNotification(SocketReactor* pReactor);
 		/// Creates the ShutdownNotification for the given SocketReactor.
 
 	~ShutdownNotification() override;

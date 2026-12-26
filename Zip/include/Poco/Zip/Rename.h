@@ -40,7 +40,9 @@ public:
 		/// attributes and extra fields of the directory entry info.
 
 	void execute(Compress& c, std::istream& input) override;
-		/// Performs the rename operation
+		/// Performs the rename operation.
+		/// Throws a ZipException if the entry has a data descriptor and the header was copied
+		/// in a ParseCallback, before the descriptor was read.
 
 private:
 	const ZipLocalFileHeader _hdr;

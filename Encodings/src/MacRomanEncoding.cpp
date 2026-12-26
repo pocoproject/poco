@@ -13,6 +13,7 @@
 
 
 #include "Poco/MacRomanEncoding.h"
+#include <iterator>
 
 
 namespace Poco {
@@ -84,14 +85,12 @@ const DoubleByteEncoding::Mapping MacRomanEncoding::_reverseMappingTable[] = {
 
 
 MacRomanEncoding::MacRomanEncoding():
-	DoubleByteEncoding(_names, _charMap, _mappingTable, sizeof(_mappingTable)/sizeof(Mapping), _reverseMappingTable, sizeof(_reverseMappingTable)/sizeof(Mapping))
+	DoubleByteEncoding(_names, _charMap, _mappingTable, std::size(_mappingTable), _reverseMappingTable, std::size(_reverseMappingTable))
 {
 }
 
 
-MacRomanEncoding::~MacRomanEncoding()
-{
-}
+MacRomanEncoding::~MacRomanEncoding() = default;
 
 
 } // namespace Poco

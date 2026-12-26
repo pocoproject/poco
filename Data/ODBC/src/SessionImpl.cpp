@@ -19,6 +19,7 @@
 #include "Poco/Data/ODBC/ODBCException.h"
 #include "Poco/Data/Session.h"
 #include <sqlext.h>
+#include <cstdint>
 
 
 namespace Poco::Data::ODBC {
@@ -34,9 +35,7 @@ SessionImpl::SessionImpl(const std::string& connect,
 		_maxFieldSize(maxFieldSize),
 		_autoBind(autoBind),
 		_autoExtract(autoExtract),
-		_canTransact(ODBC_TXN_CAPABILITY_UNKNOWN),
 		_inTransaction(false),
-		_queryTimeout(-1),
 		_dbEncoding("UTF-8")
 {
 	addFeatures();
@@ -135,7 +134,7 @@ void SessionImpl::open(const std::string& connect)
 			&SessionImpl::setDataTypeInfo,
 			&SessionImpl::dataTypeInfo);
 
-		(void)Poco::Data::ODBC::SQLSetConnectAttr(_db, SQL_ATTR_QUIET_MODE, nullptr, 0);
+		static_cast<void>(Poco::Data::ODBC::SQLSetConnectAttr(_db, SQL_ATTR_QUIET_MODE, nullptr, 0));
 
 		if (!canTransact()) autoCommit("", true);
 	}
@@ -150,7 +149,7 @@ void SessionImpl::open(const std::string& connect)
 void SessionImpl::setDBEncoding(const std::string&, const Poco::Any& value)
 {
 	const std::string& enc = Poco::RefAnyCast<std::string>(value);
-	(void)Poco::TextEncoding::byName(enc); // throws if not found
+	static_cast<void>(Poco::TextEncoding::byName(enc)); // throws if not found
 	_dbEncoding = enc;
 }
 
@@ -164,25 +163,27 @@ bool SessionImpl::isConnected() const
 void SessionImpl::setCursorUse(const std::string&, const Poco::Any& value)
 {
 	poco_check_ptr (_db.handle());
-	int cursorUse = static_cast<int>(Poco::AnyCast<CursorUse>(value));
-	int rc = 0;
+	const auto cursorUse = Poco::AnyCast<CursorUse>(value);
+	std::uintptr_t attribute = 0;
 	switch (cursorUse)
 	{
 	case ODBC_CURSOR_USE_ALWAYS:
-		rc = Poco::Data::ODBC::SQLSetConnectAttr(_db, SQL_ATTR_ODBC_CURSORS, (SQLPOINTER)SQL_CUR_USE_ODBC, SQL_IS_INTEGER);
+		attribute = SQL_CUR_USE_ODBC;
 		break;
 	case ODBC_CURSOR_USE_IF_NEEDED:
-		rc = Poco::Data::ODBC::SQLSetConnectAttr(_db, SQL_ATTR_ODBC_CURSORS, (SQLPOINTER)SQL_CUR_USE_IF_NEEDED, SQL_IS_INTEGER);
+		attribute = SQL_CUR_USE_IF_NEEDED;
 		break;
 	case ODBC_CURSOR_USE_NEVER:
-		rc = Poco::Data::ODBC::SQLSetConnectAttr(_db, SQL_ATTR_ODBC_CURSORS, (SQLPOINTER)SQL_CUR_USE_DRIVER, SQL_IS_INTEGER);
+		attribute = SQL_CUR_USE_DRIVER;
 		break;
 	default:
-		throw Poco::InvalidArgumentException(Poco::format("SessionImpl::setCursorUse(%d)", cursorUse));
+		throw Poco::InvalidArgumentException(Poco::format("SessionImpl::setCursorUse(%d)", static_cast<int>(cursorUse)));
 	}
+	const SQLRETURN rc = Poco::Data::ODBC::SQLSetConnectAttr(_db, SQL_ATTR_ODBC_CURSORS,
+		reinterpret_cast<SQLPOINTER>(attribute), SQL_IS_INTEGER);
 	if (Utility::isError(rc))
 	{
-		throw Poco::Data::ODBC::HandleException<SQLHDBC, SQL_HANDLE_DBC>(_db, Poco::format("SessionImpl::setCursorUse(%d)", cursorUse));
+		throw Poco::Data::ODBC::HandleException<SQLHDBC, SQL_HANDLE_DBC>(_db, Poco::format("SessionImpl::setCursorUse(%d)", static_cast<int>(cursorUse)));
 	}
 }
 
@@ -192,9 +193,10 @@ Poco::Any SessionImpl::getCursorUse(const std::string&) const
 #if POCO_OS == POCO_OS_WINDOWS_NT
 #pragma warning (disable : 4995) // ignore marked as deprecated
 #endif
-	SQLUINTEGER curUse = 0;
+	SQLULEN curUse = 0;
 	poco_check_ptr (_db.handle());
-	(void)Poco::Data::ODBC::SQLGetConnectAttr(_db, SQL_ATTR_ODBC_CURSORS, &curUse, SQL_IS_UINTEGER, nullptr);
+	checkError(Poco::Data::ODBC::SQLGetConnectAttr(_db, SQL_ATTR_ODBC_CURSORS, &curUse, SQL_IS_UINTEGER, nullptr),
+		"Failed to get cursor use.");
 	switch (curUse)
 	{
 	case SQL_CUR_USE_ODBC:
@@ -205,7 +207,7 @@ Poco::Any SessionImpl::getCursorUse(const std::string&) const
 		return ODBC_CURSOR_USE_NEVER;
 	default: break;
 	}
-	throw Poco::InvalidArgumentException(Poco::format("SessionImpl::getCursorUse(%u)", curUse));
+	throw Poco::InvalidArgumentException(Poco::format("SessionImpl::getCursorUse(%?u)", curUse));
 #if POCO_OS == POCO_OS_WINDOWS_NT
 #pragma warning (default : 4995)
 #endif
@@ -269,7 +271,7 @@ void SessionImpl::setTransactionIsolationImpl(Poco::UInt32 ti) const
 		isolation |= SQL_TXN_SERIALIZABLE;
 
 	poco_check_ptr (_db.handle());
-	checkError(SQLSetConnectAttr(_db, SQL_ATTR_TXN_ISOLATION, (SQLPOINTER) isolation, 0));
+	checkError(SQLSetConnectAttr(_db, SQL_ATTR_TXN_ISOLATION, reinterpret_cast<SQLPOINTER>(isolation), 0));
 }
 
 
@@ -288,7 +290,8 @@ bool SessionImpl::getMultiActiveResultset(const std::string&) const
 #ifdef POCO_DATA_ODBC_HAVE_SQL_SERVER_EXT
 	SQLINTEGER mars = SQL_MARS_ENABLED_NO;
 	poco_check_ptr (_db.handle());
-	(void)Poco::Data::ODBC::SQLGetConnectAttr(_db, SQL_COPT_SS_MARS_ENABLED, &mars, SQL_IS_INTEGER, nullptr);
+	static_cast<void>(Poco::Data::ODBC::SQLGetConnectAttr(_db, SQL_COPT_SS_MARS_ENABLED, &mars,
+		SQL_IS_INTEGER, nullptr));
 	return mars == SQL_MARS_ENABLED_YES;
 #else
 	return false;
@@ -362,7 +365,7 @@ Poco::UInt32 SessionImpl::transactionIsolation(SQLULEN isolation)
 		ret |= Session::TRANSACTION_SERIALIZABLE;
 
 	if (0 == ret)
-		throw InvalidArgumentException(Poco::format("transactionIsolation(%u)", isolation));
+		throw InvalidArgumentException(Poco::format("transactionIsolation(%?u)", isolation));
 
 	return ret;
 }
@@ -379,10 +382,10 @@ void SessionImpl::autoCommit(const std::string&, bool val)
 	}
 
 	poco_check_ptr (_db.handle());
+	const std::uintptr_t attribute = val ? SQL_AUTOCOMMIT_ON : SQL_AUTOCOMMIT_OFF;
 	checkError(Poco::Data::ODBC::SQLSetConnectAttr(_db,
 		SQL_ATTR_AUTOCOMMIT,
-		val ? (SQLPOINTER) SQL_AUTOCOMMIT_ON :
-			(SQLPOINTER) SQL_AUTOCOMMIT_OFF,
+		reinterpret_cast<SQLPOINTER>(attribute),
 		SQL_IS_UINTEGER), "Failed to set autocommit.");
 }
 
@@ -483,7 +486,7 @@ int SessionImpl::maxStatementLength() const
 	poco_check_ptr (_db.handle());
 	if (Utility::isError(rc = Poco::Data::ODBC::SQLGetInfo(_db,
 		SQL_MAXIMUM_STATEMENT_LENGTH,
-		(SQLPOINTER) &info,
+		static_cast<SQLPOINTER>(&info),
 		0,
 		nullptr)))
 	{

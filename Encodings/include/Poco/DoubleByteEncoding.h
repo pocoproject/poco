@@ -105,8 +105,6 @@ protected:
 		/// 0x0100 to 0xFFFF for double-byte mappings.
 
 private:
-	DoubleByteEncoding();
-
 	const char** _names;
 	const TextEncoding::CharacterMap& _charMap;
 	const Mapping* _mappingTable;

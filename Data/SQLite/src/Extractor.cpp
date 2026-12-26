@@ -76,9 +76,7 @@ Extractor::Extractor(sqlite3_stmt* pStmt):
 }
 
 
-Extractor::~Extractor()
-{
-}
+Extractor::~Extractor() = default;
 
 
 int Extractor::columnBytes(sqlite3_stmt* pStmt, int pos)
@@ -114,8 +112,8 @@ bool Extractor::extract(std::size_t pos, double& val)
 bool Extractor::extract(std::size_t pos, std::string& val)
 {
 	if (isNull(pos)) return false;
-	const char *pBuf = reinterpret_cast<const char*>(sqlite3_column_text(_pStmt, (int) pos));
-	if (!pBuf)
+	const char *pBuf = reinterpret_cast<const char*>(sqlite3_column_text(_pStmt, static_cast<int>(pos)));
+	if (pBuf == nullptr)
 		val.clear();
 	else
 		val.assign(pBuf);
@@ -174,7 +172,7 @@ bool Extractor::extract(std::size_t pos, bool& val)
 bool Extractor::extract(std::size_t pos, float& val)
 {
 	if (isNull(pos)) return false;
-	val = static_cast<float>(sqlite3_column_double(_pStmt, (int) pos));
+	val = static_cast<float>(sqlite3_column_double(_pStmt, static_cast<int>(pos)));
 	return true;
 }
 
@@ -252,7 +250,7 @@ bool Extractor::extract(std::size_t pos, Dynamic::Var& val)
 bool Extractor::extract(std::size_t pos, Nullable<Poco::Int32>& val)
 {
 	if (isNull(pos)) val.clear();
-	else val = sqlite3_column_int(_pStmt, (int) pos);
+	else val = sqlite3_column_int(_pStmt, static_cast<int>(pos));
 	return true;
 }
 
@@ -260,7 +258,7 @@ bool Extractor::extract(std::size_t pos, Nullable<Poco::Int32>& val)
 bool Extractor::extract(std::size_t pos, Nullable<Poco::Int64>& val)
 {
 	if (isNull(pos)) val.clear();
-	else val = sqlite3_column_int64(_pStmt, (int) pos);
+	else val = sqlite3_column_int64(_pStmt, static_cast<int>(pos));
 	return true;
 }
 
@@ -270,7 +268,7 @@ bool Extractor::extract(std::size_t pos, Nullable<Poco::Int64>& val)
 bool Extractor::extract(std::size_t pos, long& val)
 {
 	if (isNull(pos)) return false;
-	val = sqlite3_column_int64(_pStmt, (int) pos);
+	val = sqlite3_column_int64(_pStmt, static_cast<int>(pos));
 	return true;
 }
 
@@ -278,7 +276,7 @@ bool Extractor::extract(std::size_t pos, long& val)
 bool Extractor::extract(std::size_t pos, unsigned long& val)
 {
 	if (isNull(pos)) return false;
-	val = sqlite3_column_int64(_pStmt, (int) pos);
+	val = sqlite3_column_int64(_pStmt, static_cast<int>(pos));
 	return true;
 }
 
@@ -322,7 +320,7 @@ bool Extractor::extract(std::size_t pos, std::list<unsigned long>& val)
 bool Extractor::extract(std::size_t pos, Nullable<long>& val)
 {
 	if (isNull(pos)) val.clear();
-	else val = sqlite3_column_int(_pStmt, (int) pos);
+	else val = sqlite3_column_int(_pStmt, static_cast<int>(pos));
 	return true;
 }
 
@@ -330,7 +328,7 @@ bool Extractor::extract(std::size_t pos, Nullable<long>& val)
 bool Extractor::extract(std::size_t pos, Nullable<unsigned long>& val)
 {
 	if (isNull(pos)) val.clear();
-	else val = sqlite3_column_int(_pStmt, (int) pos);
+	else val = sqlite3_column_int(_pStmt, static_cast<int>(pos));
 	return true;
 }
 
@@ -340,7 +338,7 @@ bool Extractor::extract(std::size_t pos, Nullable<unsigned long>& val)
 bool Extractor::extract(std::size_t pos, Nullable<double>& val)
 {
 	if (isNull(pos)) val.clear();
-	else val = sqlite3_column_double(_pStmt, (int) pos);
+	else val = sqlite3_column_double(_pStmt, static_cast<int>(pos));
 	return true;
 }
 
@@ -350,8 +348,8 @@ bool Extractor::extract(std::size_t pos, Nullable<std::string>& val)
 	if (isNull(pos)) val.clear();
 	else
 	{
-		const char *pBuf = reinterpret_cast<const char*>(sqlite3_column_text(_pStmt, (int) pos));
-		if (!pBuf) val = ""s;
+		const char *pBuf = reinterpret_cast<const char*>(sqlite3_column_text(_pStmt, static_cast<int>(pos)));
+		if (pBuf == nullptr) val = ""s;
 		else val = pBuf;
 	}
 	return true;
@@ -367,7 +365,7 @@ bool Extractor::extract(std::size_t pos, Nullable<UTF16String>& val)
 bool Extractor::extract(std::size_t pos, Nullable<Poco::Int8>& val)
 {
 	if (isNull(pos)) val.clear();
-	else val = sqlite3_column_int(_pStmt, (int) pos);
+	else val = sqlite3_column_int(_pStmt, static_cast<int>(pos));
 	return true;
 }
 
@@ -375,7 +373,7 @@ bool Extractor::extract(std::size_t pos, Nullable<Poco::Int8>& val)
 bool Extractor::extract(std::size_t pos, Nullable<Poco::UInt8>& val)
 {
 	if (isNull(pos)) val.clear();
-	else val = sqlite3_column_int(_pStmt, (int) pos);
+	else val = sqlite3_column_int(_pStmt, static_cast<int>(pos));
 	return true;
 }
 
@@ -383,7 +381,7 @@ bool Extractor::extract(std::size_t pos, Nullable<Poco::UInt8>& val)
 bool Extractor::extract(std::size_t pos, Nullable<Poco::Int16>& val)
 {
 	if (isNull(pos)) val.clear();
-	else val = sqlite3_column_int(_pStmt, (int) pos);
+	else val = sqlite3_column_int(_pStmt, static_cast<int>(pos));
 	return true;
 }
 
@@ -391,7 +389,7 @@ bool Extractor::extract(std::size_t pos, Nullable<Poco::Int16>& val)
 bool Extractor::extract(std::size_t pos, Nullable<Poco::UInt16>& val)
 {
 	if (isNull(pos)) val.clear();
-	else val = sqlite3_column_int(_pStmt, (int) pos);
+	else val = sqlite3_column_int(_pStmt, static_cast<int>(pos));
 	return true;
 }
 
@@ -399,7 +397,7 @@ bool Extractor::extract(std::size_t pos, Nullable<Poco::UInt16>& val)
 bool Extractor::extract(std::size_t pos, Nullable<Poco::UInt32>& val)
 {
 	if (isNull(pos)) val.clear();
-	else val = sqlite3_column_int(_pStmt, (int) pos);
+	else val = sqlite3_column_int(_pStmt, static_cast<int>(pos));
 	return true;
 }
 
@@ -407,7 +405,7 @@ bool Extractor::extract(std::size_t pos, Nullable<Poco::UInt32>& val)
 bool Extractor::extract(std::size_t pos, Nullable<Poco::UInt64>& val)
 {
 	if (isNull(pos)) val.clear();
-	else val = sqlite3_column_int64(_pStmt, (int) pos);
+	else val = sqlite3_column_int64(_pStmt, static_cast<int>(pos));
 	return true;
 }
 
@@ -415,7 +413,7 @@ bool Extractor::extract(std::size_t pos, Nullable<Poco::UInt64>& val)
 bool Extractor::extract(std::size_t pos, Nullable<bool>& val)
 {
 	if (isNull(pos)) val.clear();
-	else val = (0 != sqlite3_column_int(_pStmt, (int) pos));
+	else val = (0 != sqlite3_column_int(_pStmt, static_cast<int>(pos)));
 	return true;
 }
 
@@ -423,7 +421,7 @@ bool Extractor::extract(std::size_t pos, Nullable<bool>& val)
 bool Extractor::extract(std::size_t pos, Nullable<float>& val)
 {
 	if (isNull(pos)) val.clear();
-	else val = static_cast<float>(sqlite3_column_double(_pStmt, (int) pos));
+	else val = static_cast<float>(sqlite3_column_double(_pStmt, static_cast<int>(pos)));
 	return true;
 }
 
@@ -431,7 +429,7 @@ bool Extractor::extract(std::size_t pos, Nullable<float>& val)
 bool Extractor::extract(std::size_t pos, Nullable<char>& val)
 {
 	if (isNull(pos)) val.clear();
-	else val = sqlite3_column_int(_pStmt, (int) pos);
+	else val = sqlite3_column_int(_pStmt, static_cast<int>(pos));
 	return true;
 }
 

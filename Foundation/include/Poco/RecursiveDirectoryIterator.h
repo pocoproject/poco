@@ -62,10 +62,7 @@ class RecursiveDirectoryIterator
 public:
 	using MyType = RecursiveDirectoryIterator<TTravStr>;
 
-	enum
-	{
-		D_INFINITE = 0 /// Constant for infinite traverse depth.
-	};
+	static constexpr int D_INFINITE = 0; /// Constant for infinite traverse depth.
 
 	RecursiveDirectoryIterator()
 		/// Creates the end iterator.
@@ -73,7 +70,7 @@ public:
 	{
 	}
 
-	RecursiveDirectoryIterator(const std::string& path, UInt16 maxDepth = D_INFINITE)
+	explicit RecursiveDirectoryIterator(const std::string& path, UInt16 maxDepth = D_INFINITE)
 		/// Creates a recursive directory iterator for the given path.
 		: _pImpl(new ImplType(path, maxDepth)), _path(Path(_pImpl->get())), _file(_path)
 	{
@@ -87,20 +84,20 @@ public:
 			_pImpl->duplicate();
 	}
 
-	RecursiveDirectoryIterator(const DirectoryIterator& iterator, UInt16 maxDepth = D_INFINITE):
+	explicit RecursiveDirectoryIterator(const DirectoryIterator& iterator, UInt16 maxDepth = D_INFINITE):
 		/// Creates a recursive directory iterator for the path of
 		/// non-recursive directory iterator.
 		_pImpl(new ImplType(iterator->path(), maxDepth)), _path(Path(_pImpl->get())), _file(_path)
 	{
 	}
 
-	RecursiveDirectoryIterator(const File& file, UInt16 maxDepth = D_INFINITE):
+	explicit RecursiveDirectoryIterator(const File& file, UInt16 maxDepth = D_INFINITE):
 		/// Creates a recursive directory iterator for the given path.
 		_pImpl(new ImplType(file.path(), maxDepth)), _path(Path(_pImpl->get())), _file(_path)
 	{
 	}
 
-	RecursiveDirectoryIterator(const Path& path, UInt16 maxDepth = D_INFINITE):
+	explicit RecursiveDirectoryIterator(const Path& path, UInt16 maxDepth = D_INFINITE):
 		/// Creates a recursive directory iterator for the given path.
 		_pImpl(new ImplType(path.toString(), maxDepth)), _path(Path(_pImpl->get())), _file(_path)
 	{
@@ -109,7 +106,7 @@ public:
 	~RecursiveDirectoryIterator()
 		/// Destroys the DirectoryIterator.
 	{
-		if (_pImpl)
+		if (_pImpl != nullptr)
 			_pImpl->release();
 	}
 
@@ -158,10 +155,10 @@ public:
 		// Duplicate first: on self-assignment, releasing first could delete the shared state.
 		if (it._pImpl != nullptr)
 			it._pImpl->duplicate();
-		if (_pImpl)
+		if (_pImpl != nullptr)
 			_pImpl->release();
 		_pImpl = it._pImpl;
-		if (_pImpl)
+		if (_pImpl != nullptr)
 		{
 			_path = it._path;
 			_file = _path;
@@ -172,7 +169,7 @@ public:
 	MyType& operator = (const File& file)
 	{
 		ImplType* pImpl = new ImplType(file.path());
-		if (_pImpl)
+		if (_pImpl != nullptr)
 			_pImpl->release();
 		_pImpl = pImpl;
 		_path = Path(_pImpl->get());
@@ -184,7 +181,7 @@ public:
 	MyType& operator = (const Path& path)
 	{
 		ImplType* pImpl = new ImplType(path.toString());
-		if (_pImpl)
+		if (_pImpl != nullptr)
 			_pImpl->release();
 		_pImpl = pImpl;
 		_path = Path(_pImpl->get());
@@ -195,7 +192,7 @@ public:
 	MyType& operator = (const std::string& path)
 	{
 		ImplType* pImpl = new ImplType(path);
-		if (_pImpl)
+		if (_pImpl != nullptr)
 			_pImpl->release();
 		_pImpl = pImpl;
 		_path = Path(_pImpl->get());
@@ -205,7 +202,7 @@ public:
 
 	MyType& operator ++ ()
 	{
-		if (_pImpl)
+		if (_pImpl != nullptr)
 		{
 			_path = Path(_pImpl->next());
 			_file = _path;

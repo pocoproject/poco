@@ -21,7 +21,7 @@
 namespace Pizzeria {
 
 
-typedef Poco::UInt32 Cents;
+using Cents = Poco::UInt32;
 
 
 //@ serialize
@@ -52,7 +52,7 @@ private:
 };
 
 
-typedef std::vector<Topping> Toppings;
+using Toppings = std::vector<Topping>;
 
 
 //@ serialize
@@ -76,7 +76,7 @@ private:
 };
 
 
-typedef std::vector<ExtTopping> ExtToppings;
+using ExtToppings = std::vector<ExtTopping>;
 
 
 inline const std::string& Topping::getName() const

@@ -19,14 +19,10 @@
 namespace Poco::Net {
 
 
-CertificateHandlerFactory::CertificateHandlerFactory()
-{
-}
+CertificateHandlerFactory::CertificateHandlerFactory() = default;
 
 
-CertificateHandlerFactory::~CertificateHandlerFactory()
-{
-}
+CertificateHandlerFactory::~CertificateHandlerFactory() = default;
 
 
 CertificateHandlerFactoryRegistrar::CertificateHandlerFactoryRegistrar(const std::string& name, CertificateHandlerFactory* pFactory)
@@ -35,9 +31,7 @@ CertificateHandlerFactoryRegistrar::CertificateHandlerFactoryRegistrar(const std
 }
 
 
-CertificateHandlerFactoryRegistrar::~CertificateHandlerFactoryRegistrar()
-{
-}
+CertificateHandlerFactoryRegistrar::~CertificateHandlerFactoryRegistrar() = default;
 
 
 } // namespace Poco::Net

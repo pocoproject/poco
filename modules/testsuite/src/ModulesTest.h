@@ -20,7 +20,7 @@
 class ModulesTest: public CppUnit::TestCase
 {
 public:
-	ModulesTest(const std::string& name);
+	explicit ModulesTest(const std::string& name);
 	~ModulesTest() override;
 
 	void testFoundation();
@@ -37,6 +37,7 @@ public:
 	void testODBC();
 	void testMySQL();
 	void testPostgreSQL();
+	void testBSON();
 	void testMongoDB();
 	void testRedis();
 	void testPrometheus();

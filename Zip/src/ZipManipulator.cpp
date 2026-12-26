@@ -45,9 +45,7 @@ ZipManipulator::ZipManipulator(const std::string& zipFile, bool backupOriginalFi
 }
 
 
-ZipManipulator::~ZipManipulator()
-{
-}
+ZipManipulator::~ZipManipulator() = default;
 
 
 void ZipManipulator::deleteFile(const std::string& zipPath)
@@ -118,7 +116,7 @@ const ZipLocalFileHeader& ZipManipulator::getForChange(const std::string& zipPat
 	if (it == _in->headerEnd())
 		throw ZipManipulationException("Entry not found: " + zipPath);
 
-	if (_changes.find(zipPath) != _changes.end())
+	if (_changes.contains(zipPath))
 		throw ZipManipulationException("A change request exists already for entry " + zipPath);
 
 	return it->second;
@@ -199,11 +197,11 @@ ZipArchive ZipManipulator::compress(std::istream& in, std::ostream& out)
 			k.execute(c, in);
 		}
 	}
-	// Remaining files are add operations!
-	// Index-based traversal: synchronous EDone callbacks can append to _changeOrder.
-	for (std::size_t i = 0; i < _changeOrder.size(); ++i)
+	// Synchronous EDone callbacks can append to _changeOrder.
+	std::size_t i = 0;
+	while (i < _changeOrder.size())
 	{
-		const std::string zipPath = _changeOrder[i];
+		const std::string zipPath = _changeOrder[i++];
 		const Changes::iterator itC = _changes.find(zipPath);
 		if (itC != _changes.end())
 		{

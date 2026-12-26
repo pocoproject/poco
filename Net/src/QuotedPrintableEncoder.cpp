@@ -24,8 +24,6 @@ namespace Poco::Net {
 
 
 QuotedPrintableEncoderBuf::QuotedPrintableEncoderBuf(std::ostream& ostr):
-	_pending(-1),
-	_lineLength(0),
 	_ostr(ostr)
 {
 }
@@ -48,11 +46,11 @@ int QuotedPrintableEncoderBuf::writeToDevice(char c)
 	if (_pending != -1)
 	{
 		if (_pending == '\r' && c == '\n')
-			writeRaw((char) _pending);
+			writeRaw(static_cast<char>(_pending));
 		else if (c == '\r' || c == '\n')
-			writeEncoded((char) _pending);
+			writeEncoded(static_cast<char>(_pending));
 		else
-			writeRaw((char) _pending);
+			writeRaw(static_cast<char>(_pending));
 		_pending = -1;
 	}
 	if (c == '\t' || c == ' ')
@@ -80,7 +78,7 @@ void QuotedPrintableEncoderBuf::writeEncoded(char c)
 		_lineLength = 3;
 	}
 	else _lineLength += 3;
-	_ostr << '=' << NumberFormatter::formatHex((unsigned) charToInt(c), 2);
+	_ostr << '=' << NumberFormatter::formatHex(static_cast<unsigned>(charToInt(c)), 2);
 }
 
 
@@ -117,9 +115,7 @@ QuotedPrintableEncoderIOS::QuotedPrintableEncoderIOS(std::ostream& ostr): _buf(o
 }
 
 
-QuotedPrintableEncoderIOS::~QuotedPrintableEncoderIOS()
-{
-}
+QuotedPrintableEncoderIOS::~QuotedPrintableEncoderIOS() = default;
 
 
 int QuotedPrintableEncoderIOS::close()
@@ -141,9 +137,7 @@ QuotedPrintableEncoder::QuotedPrintableEncoder(std::ostream& ostr):
 }
 
 
-QuotedPrintableEncoder::~QuotedPrintableEncoder()
-{
-}
+QuotedPrintableEncoder::~QuotedPrintableEncoder() = default;
 
 
 } // namespace Poco::Net

@@ -38,7 +38,9 @@ class Foundation_API DataURIStreamIOS: public virtual std::ios
 	/// order of the stream buffer and base classes.
 {
 public:
-	DataURIStreamIOS(const URI& uri);
+	explicit DataURIStreamIOS(const URI& uri);
+	DataURIStreamIOS(const DataURIStreamIOS&) = delete;
+	DataURIStreamIOS& operator = (const DataURIStreamIOS&) = delete;
 	~DataURIStreamIOS() override;
 	[[nodiscard]] std::streambuf* rdbuf();
 
@@ -46,29 +48,28 @@ protected:
 	std::streambuf* _buf;
 
 private:
-	DataURIStreamIOS(const DataURIStreamIOS&);
-	DataURIStreamIOS& operator = (const DataURIStreamIOS&);
 	std::string _data;
 	std::unique_ptr<MemoryInputStream> _memoryStream;
 	std::unique_ptr<Base64Decoder> _base64Decoder;
 };
 
 
-class Foundation_API DataURIStream: public DataURIStreamIOS, public std::istream
+// std::istream comes before DataURIStreamIOS so that std::ios is initialized
+// before the DataURIStreamIOS constructor, which can throw, runs.
+class Foundation_API DataURIStream: public std::istream, public DataURIStreamIOS
 	/// An input stream for reading data from a data URI.
 	/// For example, when constructed from  "data:text/plain;base64,SGVsbG8sIFdvcmxkIQ%3D%3D" it reads "Hello, World!".
 {
 public:
-	DataURIStream(const URI& uri);
+	explicit DataURIStream(const URI& uri);
 		/// Creates a DataURIStream for the given data URI,
 		/// ready for reading data.
 		/// Throws a DataFormatException exception if the data is incorrect format.
+
+	DataURIStream(const DataURIStream&) = delete;
+	DataURIStream& operator = (const DataURIStream&) = delete;
 	~DataURIStream() override;
 		/// Destroys the DataURIStream.
-
-private:
-	DataURIStream(const DataURIStream&);
-	DataURIStream& operator = (const DataURIStream&);
 };
 
 

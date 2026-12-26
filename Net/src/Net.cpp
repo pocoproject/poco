@@ -17,6 +17,8 @@
 
 #include "Poco/Net/SocketDefs.h"
 #include "Poco/Net/NetException.h"
+#include "RequireNetwork.h"
+#include <mutex>
 
 
 namespace Poco::Net {
@@ -33,6 +35,15 @@ void Net_API initializeNetwork()
 }
 
 
+void requireNetwork()
+{
+#if defined(POCO_OS_FAMILY_WINDOWS) && !defined(POCO_NO_AUTOMATIC_LIB_INIT)
+	static std::once_flag initialized;
+	std::call_once(initialized, initializeNetwork);
+#endif
+}
+
+
 void Net_API uninitializeNetwork()
 {
 #if defined(POCO_OS_FAMILY_WINDOWS)
@@ -43,18 +54,16 @@ void Net_API uninitializeNetwork()
 
 std::string htmlize(const std::string& str)
 {
-	std::string::const_iterator it(str.begin());
-	std::string::const_iterator end(str.end());
 	std::string html;
-	for (; it != end; ++it)
+	for (const char c: str)
 	{
-		switch (*it)
+		switch (c)
 		{
 		case '<': html += "&lt;"; break;
 		case '>': html += "&gt;"; break;
 		case '"': html += "&quot;"; break;
 		case '&': html += "&amp;"; break;
-		default:  html += *it; break;
+		default:  html += c; break;
 		}
 	}
 	return html;
@@ -62,34 +71,3 @@ std::string htmlize(const std::string& str)
 
 
 } // namespace Poco::Net
-
-
-#if defined(POCO_OS_FAMILY_WINDOWS) && !defined(POCO_NO_AUTOMATIC_LIB_INIT)
-
-	struct NetworkInitializer
-		/// Network initializer for windows statically
-		/// linked library.
-	{
-		NetworkInitializer()
-			/// Calls Poco::Net::initializeNetwork()
-		{
-			Poco::Net::initializeNetwork();
-		}
-
-		~NetworkInitializer()
-			/// Calls Poco::Net::uninitializeNetwork()
-		{
-			try
-			{
-				Poco::Net::uninitializeNetwork();
-			}
-			catch (...)
-			{
-				poco_unexpected();
-			}
-		}
-	};
-
-	extern "C" const NetworkInitializer Net_API pocoNetworkInitializer{};
-
-#endif

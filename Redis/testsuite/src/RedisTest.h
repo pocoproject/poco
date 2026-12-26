@@ -22,7 +22,7 @@
 class RedisTest: public CppUnit::TestCase
 {
 public:
-	RedisTest(const std::string& name);
+	explicit RedisTest(const std::string& name);
 
 
 	~RedisTest() override;
@@ -82,6 +82,7 @@ public:
 	void testRPUSH();
 
 	void testPool();
+	void testPooledConnectionMove();
 	void testPooledConnectionExhaustedPool();
 
 	void setUp() override;
@@ -94,7 +95,7 @@ private:
 	void delKey(const std::string& key);
 
 	std::string _host;
-	unsigned    _port;
+	unsigned    _port = 6379;
 	static bool _connected;
 	static bool _connectFailed;
 	static Poco::Redis::Client _redis;

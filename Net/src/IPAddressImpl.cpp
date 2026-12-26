@@ -19,6 +19,7 @@
 
 #include "IPAddressImpl.h"
 #include "Poco/Net/NetException.h"
+#include "RequireNetwork.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/ByteOrder.h"
 #include "Poco/String.h"
@@ -256,9 +257,6 @@ IPv4AddressImpl result(&_addr);
 }
 
 
-#if defined(POCO_HAVE_IPv6)
-
-
 //
 // IPv6AddressImpl
 //
@@ -369,7 +367,7 @@ std::string IPv6AddressImpl::toString() const
 			NumberFormatter::append(result, _scope);
 #else
 			char buffer[IFNAMSIZ];
-			if (if_indextoname(_scope, buffer))
+			if (if_indextoname(_scope, buffer) != nullptr)
 			{
 				result.append(buffer);
 			}
@@ -540,6 +538,7 @@ IPv6AddressImpl IPv6AddressImpl::parse(const std::string& addr)
 	// The C functions below stop at an embedded NUL.
 	if (addr.empty() || addr.find('\0') != std::string::npos) return IPv6AddressImpl();
 #if defined(_WIN32)
+	requireNetwork();
 	struct addrinfo* pAI;
 	struct addrinfo hints;
 	std::memset(&hints, 0, sizeof(hints));
@@ -692,9 +691,6 @@ bool IPv6AddressImpl::operator != (const IPv6AddressImpl& addr) const
 {
 	return !(*this == addr);
 }
-
-
-#endif // POCO_HAVE_IPv6
 
 
 } // namespace Poco::Net::Impl

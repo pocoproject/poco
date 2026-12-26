@@ -21,6 +21,7 @@
 #include "Poco/Foundation.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <concepts>
 #include <cstddef>
 
 
@@ -67,17 +68,19 @@ public:
 	}
 
 	AutoPtr(C* ptr): _ptr(ptr)
+		/// Creates the AutoPtr, which takes over the reference held by ptr.
+		/// The conversion is implicit.
 	{
 	}
 
 	AutoPtr(C* ptr, bool shared): _ptr(ptr)
 	{
-		if (shared && _ptr) _ptr->duplicate();
+		if (shared && _ptr != nullptr) _ptr->duplicate();
 	}
 
 	AutoPtr(const AutoPtr& ptr): _ptr(ptr._ptr)
 	{
-		if (_ptr) _ptr->duplicate();
+		if (_ptr != nullptr) _ptr->duplicate();
 	}
 
 	AutoPtr(AutoPtr&& ptr) noexcept: _ptr(std::move(ptr._ptr))
@@ -86,21 +89,24 @@ public:
 	}
 
 	template <class Other>
+		requires std::convertible_to<Other*, C*>
 	AutoPtr(const AutoPtr<Other>& ptr): _ptr(const_cast<Other*>(ptr.get()))
+		/// Creates the AutoPtr from an AutoPtr to a derived class.
+		/// The conversion is implicit.
 	{
-		if (_ptr) _ptr->duplicate();
+		if (_ptr != nullptr) _ptr->duplicate();
 	}
 
 	~AutoPtr()
 	{
-		if (_ptr) _ptr->release();
+		if (_ptr != nullptr) _ptr->release();
 	}
 
 	AutoPtr& assign(C* ptr)
 	{
 		if (_ptr != ptr)
 		{
-			if (_ptr) _ptr->release();
+			if (_ptr != nullptr) _ptr->release();
 			_ptr = ptr;
 		}
 		return *this;
@@ -110,9 +116,9 @@ public:
 	{
 		if (_ptr != ptr)
 		{
-			if (shared && ptr) ptr->duplicate();
+			if (shared && ptr != nullptr) ptr->duplicate();
 			std::swap(_ptr, ptr);
-			if (ptr) ptr->release();
+			if (ptr != nullptr) ptr->release();
 		}
 		return *this;
 	}
@@ -123,6 +129,7 @@ public:
 	}
 
 	template <class Other>
+		requires std::convertible_to<Other*, C*>
 	AutoPtr& assign(const AutoPtr<Other>& ptr)
 	{
 		C* nptr = const_cast<Other*>(ptr.get());
@@ -131,7 +138,7 @@ public:
 
 	void reset()
 	{
-		if (_ptr)
+		if (_ptr != nullptr)
 		{
 			_ptr->release();
 			_ptr = nullptr;
@@ -154,6 +161,7 @@ public:
 	}
 
 	template <class Other>
+		requires std::convertible_to<Other*, C*>
 	void reset(const AutoPtr<Other>& ptr)
 	{
 		assign<Other>(ptr);
@@ -177,6 +185,7 @@ public:
 	}
 
 	template <class Other>
+		requires std::convertible_to<Other*, C*>
 	AutoPtr& operator = (const AutoPtr<Other>& ptr)
 	{
 		return assign<Other>(ptr);
@@ -214,7 +223,7 @@ public:
 
 	C* operator -> ()
 	{
-		if (_ptr)
+		if (_ptr != nullptr)
 			return _ptr;
 		else
 			throw NullPointerException();
@@ -222,7 +231,7 @@ public:
 
 	const C* operator -> () const
 	{
-		if (_ptr)
+		if (_ptr != nullptr)
 			return _ptr;
 		else
 			throw NullPointerException();
@@ -230,7 +239,7 @@ public:
 
 	C& operator * ()
 	{
-		if (_ptr)
+		if (_ptr != nullptr)
 			return *_ptr;
 		else
 			throw NullPointerException();
@@ -238,7 +247,7 @@ public:
 
 	const C& operator * () const
 	{
-		if (_ptr)
+		if (_ptr != nullptr)
 			return *_ptr;
 		else
 			throw NullPointerException();
@@ -276,7 +285,7 @@ public:
 
 	[[nodiscard]] C* duplicate()
 	{
-		if (_ptr) _ptr->duplicate();
+		if (_ptr != nullptr) _ptr->duplicate();
 		return _ptr;
 	}
 

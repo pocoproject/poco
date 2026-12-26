@@ -313,13 +313,13 @@ tm DateTime::makeTM() const
 
 void DateTime::makeUTC(int tzd)
 {
-	operator -= (Timespan(((Timestamp::TimeDiff) tzd)*Timespan::SECONDS));
+	operator -= (Timespan(static_cast<Timestamp::TimeDiff>(tzd)*Timespan::SECONDS));
 }
 
 
 void DateTime::makeLocal(int tzd)
 {
-	operator += (Timespan(((Timestamp::TimeDiff) tzd)*Timespan::SECONDS));
+	operator += (Timespan(static_cast<Timestamp::TimeDiff>(tzd)*Timespan::SECONDS));
 }
 
 
@@ -329,13 +329,13 @@ double DateTime::toJulianDay(int year, int month, int day, int hour, int minute,
 	static int lookup[] = {-91, -60, -30, 0, 31, 61, 92, 122, 153, 184, 214, 245, 275, 306, 337};
 
 	// day to double
-	double dday = double(day) + ((double((hour*60 + minute)*60 + second)*1000 + millisecond)*1000 + microsecond)/86400000000.0;
+	double dday = static_cast<double>(day) + ((static_cast<double>((hour*60 + minute)*60 + second)*1000 + millisecond)*1000 + microsecond)/86400000000.0;
 	if (month < 3)
 	{
 		month += 12;
 		--year;
 	}
-	double dyear = double(year);
+	double dyear = static_cast<double>(year);
 	return dday + lookup[month] + 365*year + std::floor(dyear/4) - std::floor(dyear/100) + std::floor(dyear/400) + 1721118.5;
 }
 
@@ -357,8 +357,8 @@ void DateTime::checkLimit(short& lower, short& higher, short limit)
 {
 	if (lower >= limit)
 	{
-		higher += short(lower / limit);
-		lower   = short(lower % limit);
+		higher += static_cast<short>(lower / limit);
+		lower   = static_cast<short>(lower % limit);
 	}
 }
 
@@ -390,30 +390,30 @@ void DateTime::computeGregorian(double julianDay)
 	double g    = z - 0.25;
 	double a    = std::floor(g / 36524.25);
 	double b    = a - std::floor(a/4);
-	_year       = short(std::floor((b + g)/365.25));
+	_year       = static_cast<short>(std::floor((b + g)/365.25));
 	double c    = b + z - std::floor(365.25*_year);
-	_month      = short(std::floor((5*c + 456)/153));
+	_month      = static_cast<short>(std::floor((5*c + 456)/153));
 	double dday = c - std::floor((153.0*_month - 457)/5) + r;
-	_day        = short(dday);
+	_day        = static_cast<short>(dday);
 	if (_month > 12)
 	{
 		++_year;
 		_month -= 12;
 	}
 	r      *= 24;
-	_hour   = short(std::floor(r));
+	_hour   = static_cast<short>(std::floor(r));
 	r      -= std::floor(r);
 	r      *= 60;
-	_minute = short(std::floor(r));
+	_minute = static_cast<short>(std::floor(r));
 	r      -= std::floor(r);
 	r      *= 60;
-	_second = short(std::floor(r));
+	_second = static_cast<short>(std::floor(r));
 	r      -= std::floor(r);
 	r      *= 1000;
-	_millisecond = short(std::floor(r));
+	_millisecond = static_cast<short>(std::floor(r));
 	r      -= std::floor(r);
 	r      *= 1000;
-	_microsecond = short(r + 0.5);
+	_microsecond = static_cast<short>(r + 0.5);
 
 	normalize();
 }

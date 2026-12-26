@@ -15,6 +15,7 @@
 #include "Poco/Net/HTTPSession.h"
 #include "Poco/Net/HTTPBufferAllocator.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/FileStream.h"
 #include <cstring>
 
 
@@ -25,39 +26,30 @@ namespace Poco::Net {
 
 
 HTTPSession::HTTPSession():
-	_pCurrent(nullptr),
-	_pEnd(nullptr),
 	_keepAlive(false),
 	_connectionTimeout(HTTP_DEFAULT_CONNECTION_TIMEOUT),
 	_receiveTimeout(HTTP_DEFAULT_TIMEOUT),
-	_sendTimeout(HTTP_DEFAULT_TIMEOUT),
-	_pException(nullptr)
+	_sendTimeout(HTTP_DEFAULT_TIMEOUT)
 {
 }
 
 
 HTTPSession::HTTPSession(const StreamSocket& socket):
 	_socket(socket),
-	_pCurrent(nullptr),
-	_pEnd(nullptr),
 	_keepAlive(false),
 	_connectionTimeout(HTTP_DEFAULT_CONNECTION_TIMEOUT),
 	_receiveTimeout(HTTP_DEFAULT_TIMEOUT),
-	_sendTimeout(HTTP_DEFAULT_TIMEOUT),
-	_pException(nullptr)
+	_sendTimeout(HTTP_DEFAULT_TIMEOUT)
 {
 }
 
 
 HTTPSession::HTTPSession(const StreamSocket& socket, bool keepAlive):
 	_socket(socket),
-	_pCurrent(nullptr),
-	_pEnd(nullptr),
 	_keepAlive(keepAlive),
 	_connectionTimeout(HTTP_DEFAULT_CONNECTION_TIMEOUT),
 	_receiveTimeout(HTTP_DEFAULT_TIMEOUT),
-	_sendTimeout(HTTP_DEFAULT_TIMEOUT),
-	_pException(nullptr)
+	_sendTimeout(HTTP_DEFAULT_TIMEOUT)
 {
 }
 
@@ -172,13 +164,13 @@ int HTTPSession::read(char* buffer, std::streamsize length)
 {
 	if (_pCurrent < _pEnd)
 	{
-		int n = (int) (_pEnd - _pCurrent);
-		if (n > length) n = (int) length;
+		int n = static_cast<int>(_pEnd - _pCurrent);
+		if (n > length) n = static_cast<int>(length);
 		std::memcpy(buffer, _pCurrent, n);
 		_pCurrent += n;
 		return n;
 	}
-	else return receive(buffer, (int) length);
+	else return receive(buffer, static_cast<int>(length));
 }
 
 
@@ -186,13 +178,37 @@ int HTTPSession::write(const char* buffer, std::streamsize length)
 {
 	try
 	{
-		return _socket.sendBytes(buffer, (int) length);
+		return _socket.sendBytes(buffer, static_cast<int>(length));
 	}
 	catch (Poco::Exception& exc)
 	{
 		setException(exc);
 		throw;
 	}
+}
+
+
+std::streamsize HTTPSession::sendFile(std::unique_ptr<Poco::FileInputStream> pFile, const std::string&, std::streamsize count)
+{
+	poco_assert (pFile != nullptr);
+	poco_assert (count > 0);
+
+	try
+	{
+		if (!_socket.getBlocking()) throw NetException("sendFile() not supported for non-blocking sockets");
+		return _socket.sendFile(*pFile, 0, count);
+	}
+	catch (Poco::Exception& exc)
+	{
+		setException(exc);
+		throw;
+	}
+}
+
+
+void HTTPSession::shutdownSend()
+{
+	_socket.shutdownSend();
 }
 
 
@@ -230,7 +246,7 @@ void HTTPSession::refill()
 {
 	if (_pBuffer == nullptr)
 	{
-		_pBuffer.reset(new char[HTTPBufferAllocator::BUFFER_SIZE]);
+		_pBuffer = std::make_unique_for_overwrite<char[]>(HTTPBufferAllocator::BUFFER_SIZE);
 	}
 	_pCurrent = _pEnd = _pBuffer.get();
 	int n = receive(_pBuffer.get(), HTTPBufferAllocator::BUFFER_SIZE);

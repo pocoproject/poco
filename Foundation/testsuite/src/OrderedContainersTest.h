@@ -28,7 +28,7 @@
 class OrderedContainersTest: public CppUnit::TestCase
 {
 public:
-	OrderedContainersTest(const std::string& name);
+	explicit OrderedContainersTest(const std::string& name);
 	~OrderedContainersTest() override;
 
 	void testMapInsert();

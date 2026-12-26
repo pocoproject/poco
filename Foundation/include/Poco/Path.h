@@ -41,7 +41,7 @@ class Foundation_API Path
 	/// character is rejected with a PathSyntaxException.
 {
 public:
-	enum Style
+	enum class Style
 	{
 		PATH_UNIX,    /// Unix-style path
 		PATH_URI = PATH_UNIX, /// URI-style path, same as Unix-style
@@ -51,22 +51,26 @@ public:
 		PATH_GUESS    /// Guess the style by examining the path
 	};
 
+	using enum Style;
+
 	using StringVec = std::vector<std::string>;
 
 	Path();
 		/// Creates an empty relative path.
 
-	Path(bool absolute);
+	explicit Path(bool absolute);
 		/// Creates an empty absolute or relative path.
 
 	Path(const char* path);
 		/// Creates a path from a string.
+		/// The conversion is implicit.
 
 	Path(const char* path, Style style);
 		/// Creates a path from a string.
 
 	Path(const std::string& path);
 		/// Creates a path from a string.
+		/// The conversion is implicit.
 
 	Path(const std::string& path, Style style);
 		/// Creates a path from a string.
@@ -472,7 +476,7 @@ inline const std::string& Path::getFileName() const
 
 inline int Path::depth() const
 {
-	return int(_dirs.size());
+	return static_cast<int>(_dirs.size());
 }
 
 

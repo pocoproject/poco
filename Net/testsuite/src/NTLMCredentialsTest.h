@@ -21,7 +21,7 @@
 class NTLMCredentialsTest: public CppUnit::TestCase
 {
 public:
-	NTLMCredentialsTest(const std::string& name);
+	explicit NTLMCredentialsTest(const std::string& name);
 	~NTLMCredentialsTest() override;
 
 	void testNonce();

@@ -47,7 +47,7 @@ class Foundation_API ThreadPool
 	/// from the pool.
 {
 public:
-	ThreadPool(int minCapacity = 2,
+	explicit ThreadPool(int minCapacity = 2,
 		int maxCapacity = 16,
 		int idleTime = 60,
 		int stackSize = POCO_THREAD_STACK_SIZE);
@@ -58,7 +58,7 @@ public:
 		/// and more than minCapacity threads are running, the thread
 		/// is killed. Threads are created with given stack size.
 
-	ThreadPool(const std::string& name,
+	explicit ThreadPool(const std::string& name,
 		int minCapacity = 2,
 		int maxCapacity = 16,
 		int idleTime = 60,
@@ -69,6 +69,9 @@ public:
 		/// If a thread is running idle for more than idleTime seconds,
 		/// and more than minCapacity threads are running, the thread
 		/// is killed. Threads are created with given stack size.
+
+	ThreadPool(const ThreadPool& pool) = delete;
+	ThreadPool& operator = (const ThreadPool& pool) = delete;
 
 	~ThreadPool();
 		/// Currently running threads will remain active
@@ -170,17 +173,14 @@ protected:
 	void housekeep();
 
 private:
-	ThreadPool(const ThreadPool& pool);
-	ThreadPool& operator = (const ThreadPool& pool);
-
 	using ThreadVec = std::vector<PooledThread *>;
 
 	std::string _name;
 	int _minCapacity;
 	int _maxCapacity;
 	int _idleTime;
-	int _serial;
-	int _age;
+	int _serial = 0;
+	int _age = 0;
 	int _stackSize;
 	ThreadVec _threads;
 	mutable FastMutex _mutex;

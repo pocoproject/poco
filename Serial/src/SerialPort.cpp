@@ -46,8 +46,6 @@ namespace
 
 
 SerialPort::SerialPort():
-	_baudRate(-1),
-	_flowControl(FLOW_NONE),
 	_logger(Poco::Logger::get(LOGGER_NAME)),
 	_buffer(DEFAULT_BUFFER_SIZE),
 	_end(_buffer.begin()),
@@ -57,8 +55,6 @@ SerialPort::SerialPort():
 
 
 SerialPort::SerialPort(std::size_t bufferSize):
-	_baudRate(-1),
-	_flowControl(FLOW_NONE),
 	_logger(Poco::Logger::get(LOGGER_NAME)),
 	_buffer(bufferSize),
 	_end(_buffer.begin()),
@@ -69,8 +65,6 @@ SerialPort::SerialPort(std::size_t bufferSize):
 
 
 SerialPort::SerialPort(Poco::Logger& logger, std::size_t bufferSize):
-	_baudRate(-1),
-	_flowControl(FLOW_NONE),
 	_logger(logger),
 	_buffer(bufferSize),
 	_end(_buffer.begin()),
@@ -81,8 +75,6 @@ SerialPort::SerialPort(Poco::Logger& logger, std::size_t bufferSize):
 
 
 SerialPort::SerialPort(const std::string& device, int baudRate, const std::string& parameters, FlowControl flowControl, std::size_t bufferSize):
-	_baudRate(-1),
-	_flowControl(FLOW_NONE),
 	_logger(Poco::Logger::get(LOGGER_NAME)),
 	_buffer(bufferSize),
 	_end(_buffer.begin()),

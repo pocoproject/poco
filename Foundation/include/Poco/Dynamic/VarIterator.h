@@ -121,11 +121,6 @@ private:
 };
 
 
-template <typename W, typename V>
-concept MutableOf = std::is_const_v<V> && std::same_as<W, std::remove_const_t<V>>;
-	/// Satisfied if V is a const type and W is the same type without const.
-
-
 } // namespace Impl
 
 
@@ -164,9 +159,11 @@ public:
 		/// Throws InvalidAccessException if pVar is null or empty, or if
 		/// positionEnd is false and pVar is a string.
 
-	template <Impl::MutableOf<V> W>
+	template <typename W>
+		requires std::is_const_v<V> && std::same_as<W, std::remove_const_t<V>>
 	BasicVarIterator(const BasicVarIterator<W>& other);
 		/// Creates a ConstVarIterator at the position of the VarIterator other.
+		/// The conversion is implicit.
 
 	BasicVarIterator(const BasicVarIterator& other) = default;
 	BasicVarIterator(BasicVarIterator&& other) noexcept = default;
@@ -276,7 +273,8 @@ inline BasicVarIterator<V>::BasicVarIterator(V* pVar, bool positionEnd):
 
 
 template <typename V>
-template <Impl::MutableOf<V> W>
+template <typename W>
+	requires std::is_const_v<V> && std::same_as<W, std::remove_const_t<V>>
 inline BasicVarIterator<V>::BasicVarIterator(const BasicVarIterator<W>& other):
 	_position(other._position)
 {

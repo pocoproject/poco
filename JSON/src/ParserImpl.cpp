@@ -45,11 +45,7 @@ extern "C"
 
 ParserImpl::ParserImpl(const Handler::Ptr& pHandler):
 	_pJSON(new json_stream),
-	_pHandler(pHandler),
-	_depth(JSON_DEFAULT_DEPTH),
-	_decimalPoint('.'),
-	_allowNullByte(true),
-	_allowComments(false)
+	_pHandler(pHandler)
 {
 }
 
@@ -65,10 +61,11 @@ void ParserImpl::handle(const std::string& json)
 	if (!_allowNullByte && json.find("\\u0000") != json.npos)
 		throw JSONException("Null bytes in strings not allowed.");
 
+	_values = 0;
 	try
 	{
 		json_open_buffer(_pJSON, json.data(), json.size());
-		(void) checkError();
+		checkError();
 		//////////////////////////////////
 		// Underlying parser is capable of parsing multiple consecutive JSONs;
 		// we do not currently support this feature; to force error on
@@ -78,7 +75,7 @@ void ParserImpl::handle(const std::string& json)
 		json_set_streaming(_pJSON, false);
 		/////////////////////////////////
 		handle();
-		(void) checkError();
+		checkError();
 		if (JSON_DONE != json_next(_pJSON))
 			throw JSONException("Excess characters found after JSON end.");
 		json_close(_pJSON);
@@ -101,13 +98,14 @@ void ParserImpl::handle(const std::string& json)
 
 void ParserImpl::handle(std::istream& json)
 {
+	_values = 0;
 	try
 	{
 		json_open_user(_pJSON, istream_get, istream_peek, json.rdbuf());
-		(void) checkError();
+		checkError();
 		json_set_streaming(_pJSON, false);
 		handle();
-		(void) checkError();
+		checkError();
 		if (JSON_DONE != json_next(_pJSON))
 			throw JSONException("Excess characters found after JSON end.");
 		json_close(_pJSON);
@@ -209,6 +207,13 @@ void ParserImpl::stripComments(std::string& json)
 }
 
 
+void ParserImpl::countValue()
+{
+	if (_valueLimit > 0 && ++_values > _valueLimit)
+		throw JSONException("Maximum number of values exceeded");
+}
+
+
 void ParserImpl::handleArray()
 {
 	if (json_get_depth(_pJSON) > _depth)
@@ -238,7 +243,7 @@ void ParserImpl::handleObject()
 	while (tok != JSON_OBJECT_END && checkError())
 	{
 		json_next(_pJSON);
-		if (_pHandler)
+		if (_pHandler != nullptr)
 		{
 			// Read the key with its length: the C string form stops at an
 			// embedded NUL, which would silently merge distinct keys.
@@ -266,16 +271,20 @@ void ParserImpl::handle()
 	case JSON_DONE:
 		return;
 	case JSON_NULL:
+		countValue();
 		_pHandler->null();
 		break;
 	case JSON_TRUE:
-		if (_pHandler) _pHandler->value(true);
+		countValue();
+		if (_pHandler != nullptr) _pHandler->value(true);
 		break;
 	case JSON_FALSE:
-		if (_pHandler) _pHandler->value(false);
+		countValue();
+		if (_pHandler != nullptr) _pHandler->value(false);
 		break;
 	case JSON_NUMBER:
-		if (_pHandler)
+		countValue();
+		if (_pHandler != nullptr)
 		{
 			std::string str(json_get_string(_pJSON, nullptr));
 			if (str.find(_decimalPoint) != str.npos || str.find('e') != str.npos || str.find('E') != str.npos)
@@ -293,7 +302,8 @@ void ParserImpl::handle()
 		}
 		break;
 	case JSON_STRING:
-		if (_pHandler)
+		countValue();
+		if (_pHandler != nullptr)
 		{
 			std::size_t length = 0;
 			const char* val = json_get_string(_pJSON, &length);
@@ -301,23 +311,25 @@ void ParserImpl::handle()
 		}
 		break;
 	case JSON_OBJECT:
-		if (_pHandler) _pHandler->startObject();
+		countValue();
+		if (_pHandler != nullptr) _pHandler->startObject();
 		handleObject();
 		break;
 	case JSON_OBJECT_END:
-		if (_pHandler) _pHandler->endObject();
+		if (_pHandler != nullptr) _pHandler->endObject();
 		return;
 	case JSON_ARRAY:
-		if (_pHandler) _pHandler->startArray();
+		countValue();
+		if (_pHandler != nullptr) _pHandler->startArray();
 		handleArray();
 		break;
 	case JSON_ARRAY_END:
-		if (_pHandler) _pHandler->endArray();
+		if (_pHandler != nullptr) _pHandler->endArray();
 		return;
 	case JSON_ERROR:
 		{
 			const char* pErr = json_get_error(_pJSON);
-			std::string err(pErr ? pErr : "JSON parser error.");
+			std::string err(pErr != nullptr ? pErr : "JSON parser error.");
 			throw JSONException(err);
 		}
 	}
@@ -327,7 +339,7 @@ void ParserImpl::handle()
 bool ParserImpl::checkError()
 {
 	const char* err = json_get_error(_pJSON);
-	if (err) throw Poco::JSON::JSONException(err);
+	if (err != nullptr) throw Poco::JSON::JSONException(err);
 	return true;
 }
 

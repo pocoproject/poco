@@ -20,13 +20,14 @@
 
 #include "Poco/Foundation.h"
 #include "Poco/DigestEngine.h"
+#include <concepts>
 #include <cstring>
 
 
 namespace Poco {
 
 
-template <class Engine>
+template <std::derived_from<DigestEngine> Engine>
 class HMACEngine: public DigestEngine
 	/// This class implements the HMAC message
 	/// authentication code algorithm, as specified
@@ -38,13 +39,10 @@ class HMACEngine: public DigestEngine
 	/// a HMAC for a stream.
 {
 public:
-	enum
-	{
-		BLOCK_SIZE  = Engine::BLOCK_SIZE,
-		DIGEST_SIZE = Engine::DIGEST_SIZE
-	};
+	static constexpr int BLOCK_SIZE  = Engine::BLOCK_SIZE;
+	static constexpr int DIGEST_SIZE = Engine::DIGEST_SIZE;
 
-	HMACEngine(const std::string& passphrase)
+	explicit HMACEngine(const std::string& passphrase)
 	{
 		init(passphrase.data(), passphrase.length());
 	}

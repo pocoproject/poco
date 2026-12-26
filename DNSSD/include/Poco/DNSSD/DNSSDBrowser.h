@@ -50,6 +50,9 @@ class DNSSD_API DNSSDBrowser
 	/// result in a deadlock.
 {
 public:
+	DNSSDBrowser(const DNSSDBrowser&) = delete;
+	DNSSDBrowser& operator = (const DNSSDBrowser&) = delete;
+
 	enum Options
 		/// Options for browsing, resolving and DNS queries.
 	{
@@ -332,10 +335,6 @@ public:
 protected:
 	DNSSDBrowser();
 	virtual ~DNSSDBrowser();
-
-private:
-	DNSSDBrowser(const DNSSDBrowser&);
-	DNSSDBrowser& operator = (const DNSSDBrowser&);
 };
 
 

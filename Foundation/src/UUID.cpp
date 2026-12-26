@@ -74,7 +74,7 @@ UUID::UUID(const char* bytes, Version version)
 	std::memcpy(_node, bytes, sizeof(_node));
 
 	_timeHiAndVersion &= 0x0FFF;
-	_timeHiAndVersion |= (version << 12);
+	_timeHiAndVersion |= (static_cast<int>(version) << 12);
 	_clockSeq &= 0x3FFF;
 	_clockSeq |= 0x8000;
 }
@@ -147,14 +147,14 @@ bool UUID::tryParse(const std::string& uuid)
 		newUUID._clockSeq = (newUUID._clockSeq << 4) | n;
 	}
 	if (haveHyphens) ++it;
-	for (int i = 0; i < 6; ++i)
+	for (UInt8& octet: newUUID._node)
 	{
 		Int16 n1 = nibble(*it++);
 		if (n1 < 0) return false;
 		Int16 n2 = nibble(*it++);
 		if (n2 < 0) return false;
 
-		newUUID._node[i] = (n1 << 4) | n2;
+		octet = (n1 << 4) | n2;
 	}
 	swap(newUUID);
 
@@ -174,8 +174,8 @@ std::string UUID::toString() const
 	result += '-';
 	appendHex(result, _clockSeq);
 	result += '-';
-	for (std::size_t i = 0; i < sizeof(_node); ++i)
-		appendHex(result, _node[i]);
+	for (UInt8 octet: _node)
+		appendHex(result, octet);
 	return result;
 }
 
@@ -257,15 +257,15 @@ void UUID::appendHex(std::string& str, UInt8 n)
 
 void UUID::appendHex(std::string& str, UInt16 n)
 {
-	appendHex(str, UInt8(n >> 8));
-	appendHex(str, UInt8(n & 0xFF));
+	appendHex(str, static_cast<UInt8>(n >> 8));
+	appendHex(str, static_cast<UInt8>(n & 0xFF));
 }
 
 
 void UUID::appendHex(std::string& str, UInt32 n)
 {
-	appendHex(str, UInt16(n >> 16));
-	appendHex(str, UInt16(n & 0xFFFF));
+	appendHex(str, static_cast<UInt16>(n >> 16));
+	appendHex(str, static_cast<UInt16>(n & 0xFFFF));
 }
 
 

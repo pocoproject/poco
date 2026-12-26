@@ -51,23 +51,15 @@ public:
 		_pData(pData)
 		/// Creates the Column.
 	{
-		if (!_pData)
+		if (_pData == nullptr)
 			throw NullPointerException("Container pointer must point to valid storage.");
 	}
 
-	Column(const Column& col):
-		_metaColumn(col._metaColumn),
-		_pData(col._pData)
+	Column(const Column& col) = default;
 		/// Creates the Column.
-	{
-	}
 
-	Column(Column&& col) noexcept:
-		_metaColumn(std::move(col._metaColumn)),
-		_pData(std::move(col._pData))
+	Column(Column&& col) noexcept = default;
 		/// Creates the Column.
-	{
-	}
 
 	~Column() = default;
 		/// Destroys the Column.
@@ -353,12 +345,8 @@ public:
 		poco_check_ptr (_pData);
 	}
 
-	Column(const Column& col):
-		_metaColumn(col._metaColumn),
-		_pData(col._pData)
+	Column(const Column& col) = default;
 		/// Creates the Column.
-	{
-	}
 
 	Column() = delete;
 

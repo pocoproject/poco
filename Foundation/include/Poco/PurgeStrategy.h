@@ -33,6 +33,8 @@ class Foundation_API PurgeStrategy
 {
 public:
 	PurgeStrategy();
+	PurgeStrategy(const PurgeStrategy&) = delete;
+	PurgeStrategy& operator = (const PurgeStrategy&) = delete;
 	virtual ~PurgeStrategy();
 
 	virtual void purge(const std::string& path) = 0;
@@ -53,10 +55,6 @@ protected:
 		/// All files with the same name as the one given in path,
 		/// plus some suffix (e.g., .1, .20050929081500, .1.gz) are
 		/// considered archived files.
-
-private:
-	PurgeStrategy(const PurgeStrategy&);
-	PurgeStrategy& operator = (const PurgeStrategy&);
 };
 
 
@@ -73,9 +71,13 @@ public:
 class Foundation_API PurgeByAgeStrategy: public PurgeStrategy
 	/// This purge strategy purges all files that have
 	/// exceeded a given age (given in seconds).
+	///
+	/// A file dated in the future, as the clock going back leaves it,
+	/// gets the current time, so that its age counts from then.
+	/// Symbolic links are not changed.
 {
 public:
-	PurgeByAgeStrategy(const Timespan& age);
+	explicit PurgeByAgeStrategy(const Timespan& age);
 	~PurgeByAgeStrategy() override;
 
 	void purge(const std::string& path) override;
@@ -89,9 +91,11 @@ class Foundation_API PurgeByCountStrategy: public PurgeStrategy
 	/// This purge strategy ensures that a maximum number
 	/// of archived files is not exceeded. Files are deleted
 	/// based on their age, with oldest files deleted first.
+	/// Of files with the same time, the higher archive number
+	/// (longer, then greater name) is deleted first.
 {
 public:
-	PurgeByCountStrategy(std::size_t count);
+	explicit PurgeByCountStrategy(std::size_t count);
 	~PurgeByCountStrategy() override;
 
 	void purge(const std::string& path) override;

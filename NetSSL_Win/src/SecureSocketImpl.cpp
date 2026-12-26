@@ -39,9 +39,13 @@ namespace Poco::Net {
 class StateMachine
 {
 public:
-	typedef void (SecureSocketImpl::*StateImpl)(void);
+	using StateImpl = void (SecureSocketImpl::*)();
 
 	StateMachine();
+
+	StateMachine(const StateMachine&) = delete;
+	StateMachine& operator = (const StateMachine&) = delete;
+
 	~StateMachine();
 
 	static StateMachine& instance();
@@ -49,9 +53,6 @@ public:
 	bool execute(SecureSocketImpl* pSock);
 
 private:
-	StateMachine(const StateMachine&) = delete;
-	StateMachine& operator = (const StateMachine&) = delete;
-
 	std::vector<StateImpl> _states;
 };
 
@@ -60,29 +61,16 @@ SecureSocketImpl::SecureSocketImpl(Poco::AutoPtr<SocketImpl> pSocketImpl, Contex
 	_pSocket(pSocketImpl),
 	_pContext(pContext),
 	_mode(pContext->isForServerUse() ? MODE_SERVER : MODE_CLIENT),
-	_shutdownFlags(0),
-	_tunneled(false),
 	_clientAuthRequired(pContext->verificationMode() >= Context::VERIFY_STRICT),
 	_securityFunctions(SSLManager::instance().securityFunctions()),
-	_pOwnCertificate(nullptr),
-	_pPeerCertificate(nullptr),
-	_contextFlags(0),
 	_overflowBuffer(0),
 	_sendBuffer(0),
-	_sendBufferOffset(0),
-	_sendBufferPending(0),
 	_recvBuffer(IO_BUFFER_SIZE),
-	_recvBufferOffset(0),
 	_extraBuffer(IO_BUFFER_SIZE),
-	_extraBufferOffset(0),
-	_ioBufferSize(0),
 	_streamSizes(),
 	_outSecBuffer(&_securityFunctions, true),
 	_inSecBuffer(&_securityFunctions, false),
-	_extraSecBuffer(),
-	_securityStatus(SEC_E_INCOMPLETE_MESSAGE),
-	_inputConsumed(true),
-	_state(ST_INITIAL)
+	_extraSecBuffer()
 {
 	SecInvalidateHandle(&_hCreds);
 	SecInvalidateHandle(&_hContext);
@@ -154,13 +142,13 @@ void SecureSocketImpl::cleanup()
 		SecInvalidateHandle(&_hContext);
 	}
 
-	if (_pOwnCertificate)
+	if (_pOwnCertificate != nullptr)
 	{
 		CertFreeCertificateContext(_pOwnCertificate);
 		_pOwnCertificate = nullptr;
 	}
 
-	if (_pPeerCertificate)
+	if (_pPeerCertificate != nullptr)
 	{
 		CertFreeCertificateContext(_pPeerCertificate);
 		_pPeerCertificate = nullptr;
@@ -182,8 +170,8 @@ void SecureSocketImpl::cleanup()
 
 SocketImpl* SecureSocketImpl::acceptConnection(SocketAddress& clientAddr)
 {
-	StreamSocket ss = _pSocket->acceptConnection(clientAddr);
-	Poco::AutoPtr<SecureStreamSocketImpl> pSecureStreamSocketImpl = new SecureStreamSocketImpl(static_cast<StreamSocketImpl*>(ss.impl()), _pContext);
+	StreamSocket ss(_pSocket->acceptConnection(clientAddr));
+	Poco::AutoPtr<SecureStreamSocketImpl> pSecureStreamSocketImpl = new SecureStreamSocketImpl(Poco::AutoPtr<StreamSocketImpl>(static_cast<StreamSocketImpl*>(ss.impl()), true), _pContext);
 	pSecureStreamSocketImpl->acceptSSL();
 	pSecureStreamSocketImpl->duplicate();
 	return pSecureStreamSocketImpl;
@@ -800,9 +788,9 @@ SECURITY_STATUS SecureSocketImpl::decodeMessage(BYTE* pBuffer, DWORD bufSize, Au
 	{
 		for (int i = 1; i < 4; ++i)
 		{
-			if (!pDataBuffer && msg[i].BufferType == SECBUFFER_DATA)
+			if (pDataBuffer == nullptr && msg[i].BufferType == SECBUFFER_DATA)
 				pDataBuffer = &msg[i];
-			else if (!pExtraBuffer && msg[i].BufferType == SECBUFFER_EXTRA)
+			else if (pExtraBuffer == nullptr && msg[i].BufferType == SECBUFFER_EXTRA)
 				pExtraBuffer = &msg[i];
 		}
 	}
@@ -833,7 +821,7 @@ SECURITY_STATUS SecureSocketImpl::decodeBufferFull(BYTE* pBuffer, DWORD bufSize,
 	{
 		AutoSecBufferDesc<4> msg(&_securityFunctions, false);
 		securityStatus = decodeMessage(pBuffer, bufSize, msg, pDataBuffer, pExtraBuffer);
-		if (pDataBuffer && pDataBuffer->cbBuffer > 0)
+		if (pDataBuffer != nullptr && pDataBuffer->cbBuffer > 0)
 		{
 			bytes = pDataBuffer->cbBuffer;
 			bytesDecoded += bytes;
@@ -869,7 +857,7 @@ SECURITY_STATUS SecureSocketImpl::decodeBufferFull(BYTE* pBuffer, DWORD bufSize,
 				}
 			}
 		}
-		if (pExtraBuffer && pExtraBuffer->cbBuffer > 0)
+		if (pExtraBuffer != nullptr && pExtraBuffer->cbBuffer > 0)
 		{
 			// we have potentially more data to decode
 			// decode as much as possible
@@ -890,7 +878,7 @@ SECURITY_STATUS SecureSocketImpl::decodeBufferFull(BYTE* pBuffer, DWORD bufSize,
 			}
 		}
 	}
-	while (securityStatus == SEC_E_OK && pBuffer);
+	while (securityStatus == SEC_E_OK && pBuffer != nullptr);
 
 	if (overflowOffset > 0)
 	{
@@ -1026,7 +1014,7 @@ void SecureSocketImpl::stateClientHandshakeStart()
 
 void SecureSocketImpl::stateClientHandshakeSendToken()
 {
-	poco_assert_dbg (_outSecBuffer[0].cbBuffer && _outSecBuffer[0].pvBuffer);
+	poco_assert_dbg (_outSecBuffer[0].cbBuffer && _outSecBuffer[0].pvBuffer != nullptr);
 
 	int sent = sendRawBytes(_outSecBuffer[0].pvBuffer, _outSecBuffer[0].cbBuffer);
 	if (sent < 0)
@@ -1175,7 +1163,7 @@ void SecureSocketImpl::stateClientHandshakeLoopDone()
 {
 	poco_assert_dbg(_securityStatus == SEC_E_OK);
 
-	if (_outSecBuffer[0].cbBuffer && _outSecBuffer[0].pvBuffer)
+	if (_outSecBuffer[0].cbBuffer && _outSecBuffer[0].pvBuffer != nullptr)
 	{
 		setState(ST_CLIENT_HSK_SEND_FINAL);
 	}
@@ -1194,7 +1182,7 @@ void SecureSocketImpl::stateClientHandshakeSendFinal()
 
 void SecureSocketImpl::sendOutSecBufferAndAdvanceState(State state)
 {
-	if (_outSecBuffer[0].cbBuffer && _outSecBuffer[0].pvBuffer)
+	if (_outSecBuffer[0].cbBuffer && _outSecBuffer[0].pvBuffer != nullptr)
 	{
 		int sent = sendRawBytes(_outSecBuffer[0].pvBuffer, _outSecBuffer[0].cbBuffer);
 		if (sent < 0) return;
@@ -1262,9 +1250,9 @@ void SecureSocketImpl::stateClientVerify()
 
 	try
 	{
-		if (!_pPeerCertificate)
+		if (_pPeerCertificate == nullptr)
 		{
-			SECURITY_STATUS securityStatus = _securityFunctions.QueryContextAttributesW(&_hContext, SECPKG_ATTR_REMOTE_CERT_CONTEXT, (PVOID) &_pPeerCertificate);
+			SECURITY_STATUS securityStatus = _securityFunctions.QueryContextAttributesW(&_hContext, SECPKG_ATTR_REMOTE_CERT_CONTEXT, &_pPeerCertificate);
 			if (securityStatus != SEC_E_OK)
 				throw SSLException("Failed to obtain peer certificate", Utility::formatError(securityStatus));
 
@@ -1274,10 +1262,10 @@ void SecureSocketImpl::stateClientVerify()
 	}
 	catch (...)
 	{
-		if (_pPeerCertificate)
+		if (_pPeerCertificate != nullptr)
 		{
 			CertFreeCertificateContext(_pPeerCertificate);
-			_pPeerCertificate = 0;
+			_pPeerCertificate = nullptr;
 		}
 		throw;
 	}
@@ -1452,7 +1440,7 @@ void SecureSocketImpl::stateServerVerify()
 
 		if (securityStatus != SEC_E_OK)
 		{
-			if (_pPeerCertificate)
+			if (_pPeerCertificate != nullptr)
 			{
 				CertFreeCertificateContext(_pPeerCertificate);
 				_pPeerCertificate = nullptr;
@@ -1539,7 +1527,7 @@ SECURITY_STATUS SecureSocketImpl::doHandshake()
 	{
 		// On a blocking socket a step waits for its I/O or throws: a step that keeps the state
 		// has sent part of a token or received part of a record, and only the state ends the handshake.
-		(void) stateMachine();
+		static_cast<void>(stateMachine());
 	}
 	return _securityStatus;
 }
@@ -1566,7 +1554,7 @@ int SecureSocketImpl::completeHandshake()
 void SecureSocketImpl::clientVerifyCertificate(const std::string& hostName)
 {
 	if (_pContext->verificationMode() == Context::VERIFY_NONE) return;
-	if (!_pPeerCertificate) throw SSLException("No Server certificate");
+	if (_pPeerCertificate == nullptr) throw SSLException("No Server certificate");
 	if (hostName.empty()) throw SSLException("Server name not set");
 
 	X509Certificate cert(_pPeerCertificate, true);
@@ -1629,9 +1617,9 @@ void SecureSocketImpl::verifyCertificateChainClient(PCCERT_CONTEXT pServerCert)
 	{
 		VerificationErrorArgs args(cert, 0, GetLastError(), "Failed to verify certificate chain");
 		SSLManager::instance().ClientVerificationError(this, args);
+		CertFreeCertificateChain(pChainContext);
 		if (!args.getIgnoreError())
 		{
-			CertFreeCertificateChain(pChainContext);
 			throw SSLException("Cannot verify certificate chain");
 		}
 		else return;
@@ -1659,7 +1647,7 @@ void SecureSocketImpl::verifyCertificateChainClient(PCCERT_CONTEXT pServerCert)
 		}
 		// verify that the root of the chain can be found in the trusted store
 		PCCERT_CONTEXT pResult = CertFindCertificateInStore(trustedCerts, certs.back()->dwCertEncodingType, 0, CERT_FIND_ISSUER_OF, certs.back(), nullptr);
-		if (!pResult)
+		if (pResult == nullptr)
 		{
 			poco_assert_dbg (GetLastError() == CRYPT_E_NOT_FOUND);
 			VerificationErrorArgs args(cert, i, 0, "Certificate Authority not trusted");
@@ -1682,7 +1670,7 @@ void SecureSocketImpl::verifyCertificateChainClient(PCCERT_CONTEXT pServerCert)
 					X509_ASN_ENCODING | PKCS_7_ASN_ENCODING,
 					CERT_CONTEXT_REVOCATION_TYPE,
 					static_cast<DWORD>(certs.size()),
-					(void**) &certs[0],
+					const_cast<void**>(reinterpret_cast<const void**>(&certs[0])),
 					CERT_VERIFY_REV_CHAIN_FLAG,
 					nullptr,
 					&revStat);
@@ -1711,7 +1699,7 @@ void SecureSocketImpl::serverVerifyCertificate()
 	if (_pContext->verificationMode() < Context::VERIFY_STRICT) return;
 
 	// we are now in Strict mode
-	if (!_pPeerCertificate) throw SSLException("No client certificate");
+	if (_pPeerCertificate == nullptr) throw SSLException("No client certificate");
 
 	DWORD status = SEC_E_OK;
 	X509Certificate cert(_pPeerCertificate, true);
@@ -1787,7 +1775,7 @@ void SecureSocketImpl::serverVerifyCertificate()
 						X509_ASN_ENCODING | PKCS_7_ASN_ENCODING,
 						CERT_CONTEXT_REVOCATION_TYPE,
 						static_cast<DWORD>(certs.size()),
-						(void**) &certs[0],
+						const_cast<void**>(reinterpret_cast<const void**>(&certs[0])),
 						CERT_VERIFY_REV_CHAIN_FLAG,
 						nullptr,
 						&revStat);
@@ -1806,7 +1794,7 @@ void SecureSocketImpl::serverVerifyCertificate()
 		}
 	}
 
-	if (pChainContext)
+	if (pChainContext != nullptr)
 	{
 		CertFreeCertificateChain(pChainContext);
 	}
@@ -1856,7 +1844,7 @@ int SecureSocketImpl::clientShutdown(PCredHandle phCreds, CtxtHandle* phContext)
 
 	if (FAILED(status)) throw SSLException(Utility::formatError(status));
 
-	if (outBuffer[0].pvBuffer && outBuffer[0].cbBuffer)
+	if (outBuffer[0].pvBuffer != nullptr && outBuffer[0].cbBuffer)
 	{
 		int sent = sendRawBytes(outBuffer[0].pvBuffer, outBuffer[0].cbBuffer);
 		return sent;
@@ -1907,7 +1895,7 @@ int SecureSocketImpl::serverShutdown(PCredHandle phCreds, CtxtHandle* phContext)
 
 	if (FAILED(status)) return status;
 
-	if (outBuffer[0].pvBuffer && outBuffer[0].cbBuffer)
+	if (outBuffer[0].pvBuffer != nullptr && outBuffer[0].cbBuffer)
 	{
 		int sent = sendRawBytes(outBuffer[0].pvBuffer, outBuffer[0].cbBuffer);
 		if (sent <= 0)
@@ -1936,7 +1924,7 @@ void SecureSocketImpl::printState(const std::string& message)
 {
 	Poco::Thread* pThread = Poco::Thread::current();
 	int threadId = 0;
-	if (pThread) threadId = pThread->id();
+	if (pThread != nullptr) threadId = pThread->id();
 
 	static Poco::FastMutex mutex;
 	Poco::FastMutex::ScopedLock lock(mutex);
@@ -2021,7 +2009,7 @@ bool StateMachine::execute(SecureSocketImpl* pSock)
 {
 	try
 	{
-		poco_assert_dbg (pSock);
+		poco_assert_dbg (pSock != nullptr);
 		auto curState = pSock->getState();
 		StateImpl& stateImpl = _states[curState];
 		(pSock->*(stateImpl))();
@@ -2035,9 +2023,7 @@ bool StateMachine::execute(SecureSocketImpl* pSock)
 }
 
 
-StateMachine::~StateMachine()
-{
-}
+StateMachine::~StateMachine() = default;
 
 
 } // namespace Poco::Net

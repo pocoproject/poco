@@ -13,6 +13,7 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/Net/HTTPBufferAllocator.h"
 #include "Poco/Net/HTTPClientSession.h"
+#include "Poco/Net/HTTPHeaderStream.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPRequestHandler.h"
 #include "Poco/Net/HTTPRequestHandlerFactory.h"
@@ -43,6 +44,7 @@
 
 using Poco::Net::HTTPBufferAllocator;
 using Poco::Net::HTTPClientSession;
+using Poco::Net::HTTPHeaderInputStream;
 using Poco::Net::HTTPSession;
 using Poco::Net::ProxyConfig;
 using Poco::Net::ProxyAuthentication;
@@ -58,6 +60,7 @@ using Poco::Net::HTTPMessage;
 using Poco::Net::IPAddress;
 using Poco::Net::InvalidSocketException;
 using Poco::Net::MessageException;
+using Poco::Net::NoMessageException;
 using Poco::Net::ServerSocket;
 using Poco::Net::Socket;
 using Poco::Net::SocketAddress;
@@ -249,6 +252,44 @@ namespace
 	private:
 		bool _failed = false;
 	};
+
+	class DestructorRequest
+		/// Sends a complete chunked request when it is destroyed.
+	{
+	public:
+		DestructorRequest() = delete;
+		explicit DestructorRequest(Poco::UInt16 port);
+		DestructorRequest(const DestructorRequest&) = delete;
+		DestructorRequest(DestructorRequest&&) = delete;
+		~DestructorRequest();
+		DestructorRequest& operator = (const DestructorRequest&) = delete;
+		DestructorRequest& operator = (DestructorRequest&&) = delete;
+
+	private:
+		Poco::UInt16 _port;
+	};
+
+
+	DestructorRequest::DestructorRequest(Poco::UInt16 port):
+		_port(port)
+	{
+	}
+
+
+	DestructorRequest::~DestructorRequest()
+	{
+		try
+		{
+			HTTPClientSession session("127.0.0.1", _port);
+			HTTPRequest request(HTTPRequest::HTTP_POST, "/upload", HTTPMessage::HTTP_1_1);
+			request.setChunkedTransferEncoding(true);
+			session.sendRequest(request) << "sent";
+		}
+		catch (...)
+		{
+			// The test fails, because the server does not receive the request.
+		}
+	}
 }
 
 
@@ -257,9 +298,7 @@ HTTPClientSessionTest::HTTPClientSessionTest(const std::string& name): CppUnit::
 }
 
 
-HTTPClientSessionTest::~HTTPClientSessionTest()
-{
-}
+HTTPClientSessionTest::~HTTPClientSessionTest() = default;
 
 
 void HTTPClientSessionTest::testGetSmall()
@@ -342,7 +381,7 @@ void HTTPClientSessionTest::testPostSmallIdentity()
 	HTTPClientSession s("127.0.0.1", srv.port());
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/echo");
 	std::string body("this is a random request body\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	s.sendRequest(request) << body;
 	HTTPResponse response;
 	std::istream& rs = s.receiveResponse(response);
@@ -360,7 +399,7 @@ void HTTPClientSessionTest::testPostLargeIdentity()
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/echo");
 	std::string body(8000, 'x');
 	body.append("\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	s.sendRequest(request) << body;
 	HTTPResponse response;
 	std::istream& rs = s.receiveResponse(response);
@@ -552,7 +591,7 @@ void HTTPClientSessionTest::testExpectContinue()
 	HTTPClientSession s("127.0.0.1", srv.port());
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/expect");
 	std::string body("this is a random request body\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	request.setExpectContinue(true);
 	s.sendRequest(request) << body;
 	HTTPResponse response;
@@ -573,7 +612,7 @@ void HTTPClientSessionTest::testExpectContinueFail()
 	HTTPClientSession s("127.0.0.1", srv.port());
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/fail");
 	std::string body("this is a random request body\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	request.setExpectContinue(true);
 	s.sendRequest(request) << body;
 	HTTPResponse response;
@@ -815,6 +854,44 @@ void HTTPClientSessionTest::testGlobalProxyConfig()
 }
 
 
+void HTTPClientSessionTest::testGlobalProxyTunnel()
+{
+	// The CONNECT request goes to the proxy itself: it names the host and the
+	// port, without the address of the proxy in front.
+	ServerSocket proxy(SocketAddress("127.0.0.1", 0));
+	auto received = std::async(std::launch::async, [this, &proxy]()
+	{
+		std::string header;
+		if (proxy.poll(Poco::Timespan(5, 0), Socket::SELECT_READ))
+		{
+			StreamSocket connection = proxy.acceptConnection();
+			header = receiveHeader(connection);
+			const std::string established("HTTP/1.1 200 Connection established\r\n\r\n");
+			connection.sendBytes(established.data(), static_cast<int>(established.size()));
+		}
+		return header;
+	});
+	ProxyConfig config;
+	config.host = "127.0.0.1";
+	config.port = proxy.address().port();
+	HTTPClientSession::setGlobalProxyConfig(config);
+	TunnelClientSession cs("www.somehost.com", 443);
+	cs.setTimeout(Poco::Timespan(5, 0));
+	try
+	{
+		cs.proxyTunnel();
+	}
+	catch (...)
+	{
+		HTTPClientSession::setGlobalProxyConfig(ProxyConfig());
+		throw;
+	}
+	HTTPClientSession::setGlobalProxyConfig(ProxyConfig());
+	const std::string connectLine("CONNECT www.somehost.com:443 HTTP/1.1\r\n");
+	assertTrue (received.get().starts_with(connectLine));
+}
+
+
 void HTTPClientSessionTest::testBypassProxyExtended()
 {
 	ProxyConfig config;
@@ -986,7 +1063,7 @@ void HTTPClientSessionTest::testInvalidRequestKeepsConnection()
 	cs.sendRequest(request).flush();
 	const int n = connection.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
-	assertTrue (std::string(buffer, n).compare(0, 15, "GET / HTTP/1.1\r") == 0);
+	assertTrue (std::string(buffer, n).starts_with("GET / HTTP/1.1\r"));
 }
 
 
@@ -1277,7 +1354,7 @@ void HTTPClientSessionTest::testProxyTunnelIgnoresPreviousResponse()
 	char buffer[1024];
 	const int n = tunnel.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
-	assertTrue (std::string(buffer, n).compare(0, 4, "GET ") == 0);
+	assertTrue (std::string(buffer, n).starts_with("GET "));
 }
 
 
@@ -1414,6 +1491,67 @@ void HTTPClientSessionTest::testNonBlockingReceiveWithoutData()
 	peer.sendBytes("abc", 3);
 	assertTrue (client.poll(Poco::Timespan(5, 0), Socket::SELECT_READ));
 	assertTrue (session.nextChar() == 'a');
+}
+
+
+void HTTPClientSessionTest::testHeaderStreamWithoutData()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket client(server.address());
+	StreamSocket peer = server.acceptConnection();
+	client.setBlocking(false);
+	HTTPClientSession session(client);
+	HTTPHeaderInputStream header(session);
+	peer.sendBytes("Host: x\r\n", 9);
+	assertTrue (client.poll(Poco::Timespan(5, 0), Socket::SELECT_READ));
+	std::string data;
+	StreamCopier::copyToString(header, data);
+	assertTrue (data == "Host: x\r\n");
+
+	header.clear();
+	peer.sendBytes("\r\nbody", 6);
+	assertTrue (client.poll(Poco::Timespan(5, 0), Socket::SELECT_READ));
+	StreamCopier::copyToString(header, data);
+	assertTrue (data == "Host: x\r\n\r\n");
+}
+
+
+void HTTPClientSessionTest::testHeaderStreamShortLine()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket client(server.address());
+	StreamSocket peer = server.acceptConnection();
+	HTTPClientSession session(client);
+	HTTPHeaderInputStream header(session);
+	peer.sendBytes("X\nHost: x\r\n\r\nbody", 17);
+	peer.shutdownSend();
+	std::string data;
+	StreamCopier::copyToString(header, data);
+	assertTrue (data == "X\nHost: x\r\n\r\n");
+}
+
+
+void HTTPClientSessionTest::testResponseHeaderLineBufferBoundary()
+{
+	// The header stream reads the line in two parts; the second one is the CR LF alone.
+	constexpr std::size_t CHUNK_SIZE = HTTPBufferAllocator::BUFFER_SIZE - 4;
+	const std::string name("X-Long: ");
+	const std::string value(CHUNK_SIZE - name.size(), 'b');
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	HTTPClientSession cs("127.0.0.1", server.address().port());
+	cs.setTimeout(Poco::Timespan(10, 0));
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/", HTTPMessage::HTTP_1_1);
+	cs.sendRequest(request);
+	StreamSocket connection = server.acceptConnection();
+	const std::string reply = "HTTP/1.1 200 OK\r\n" + name + value + "\r\nX-After: response-preserved\r\nContent-Length: 2\r\n\r\nok";
+	connection.sendBytes(reply.data(), static_cast<int>(reply.size()));
+	HTTPResponse response;
+	std::istream& rs = cs.receiveResponse(response);
+	assertTrue (response.get("X-Long") == value);
+	assertTrue (response.get("X-After", "") == "response-preserved");
+	std::string body;
+	StreamCopier::copyToString(rs, body);
+	assertTrue (body == "ok");
 }
 
 
@@ -1603,6 +1741,153 @@ void HTTPClientSessionTest::testPeekResponseAfterFailedSendCloses()
 }
 
 
+void HTTPClientSessionTest::testInterimResponsesSkipped()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	HTTPClientSession cs("127.0.0.1", server.address().port());
+	cs.setKeepAlive(true);
+	cs.setTimeout(Poco::Timespan(10, 0));
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/", HTTPMessage::HTTP_1_1);
+	cs.sendRequest(request).flush();
+	StreamSocket connection = server.acceptConnection();
+	receiveHeader(connection);
+	const std::string responses(
+		"HTTP/1.1 102 Processing\r\n\r\n"
+		"HTTP/1.1 103 Early Hints\r\nLink: </style.css>; rel=preload\r\n\r\n"
+		"HTTP/1.1 100 Continue\r\n\r\n"
+		"HTTP/1.1 199 Unassigned\r\n\r\n"
+		"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+	connection.sendBytes(responses.data(), static_cast<int>(responses.size()));
+	HTTPResponse response;
+	std::istream& rs = cs.receiveResponse(response);
+	std::string body;
+	StreamCopier::copyToString(rs, body);
+	assertTrue (response.getStatus() == HTTPResponse::HTTP_OK);
+	assertTrue (!response.has("Link"));
+	assertTrue (body == "hello");
+	assertTrue (cs.canReuse());
+}
+
+
+void HTTPClientSessionTest::testPeekResponseSkipsInterimResponses()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	HTTPClientSession cs("127.0.0.1", server.address().port());
+	cs.setKeepAlive(true);
+	cs.setTimeout(Poco::Timespan(10, 0));
+	HTTPRequest request(HTTPRequest::HTTP_POST, "/upload", HTTPMessage::HTTP_1_1);
+	request.setContentLength(5);
+	request.setExpectContinue(true);
+	std::ostream& os = cs.sendRequest(request);
+	os.flush();
+	StreamSocket connection = server.acceptConnection();
+	receiveHeader(connection);
+	const std::string proceed("HTTP/1.1 103 Early Hints\r\nLink: </style.css>; rel=preload\r\n\r\nHTTP/1.1 100 Continue\r\n\r\n");
+	connection.sendBytes(proceed.data(), static_cast<int>(proceed.size()));
+	HTTPResponse response;
+	assertTrue (cs.peekResponse(response));
+	assertTrue (response.getStatus() == HTTPResponse::HTTP_CONTINUE);
+	assertTrue (!response.has("Link"));
+
+	os << "hello";
+	const std::string created("HTTP/1.1 102 Processing\r\n\r\nHTTP/1.1 201 Created\r\nContent-Length: 0\r\n\r\n");
+	connection.sendBytes(created.data(), static_cast<int>(created.size()));
+	cs.receiveResponse(response);
+	assertTrue (response.getStatus() == HTTPResponse::HTTP_CREATED);
+	assertTrue (cs.canReuse());
+}
+
+
+void HTTPClientSessionTest::testPeekResponseRefusalAfterInterimResponse()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	HTTPClientSession cs("127.0.0.1", server.address().port());
+	cs.setTimeout(Poco::Timespan(10, 0));
+	HTTPRequest request(HTTPRequest::HTTP_POST, "/upload", HTTPMessage::HTTP_1_1);
+	request.setContentLength(5);
+	request.setExpectContinue(true);
+	cs.sendRequest(request).flush();
+	StreamSocket connection = server.acceptConnection();
+	receiveHeader(connection);
+	const std::string refused("HTTP/1.1 102 Processing\r\n\r\nHTTP/1.1 417 Expectation Failed\r\nContent-Length: 2\r\n\r\nno");
+	connection.sendBytes(refused.data(), static_cast<int>(refused.size()));
+	HTTPResponse response;
+	assertTrue (!cs.peekResponse(response));
+	assertTrue (response.getStatus() == HTTPResponse::HTTP_EXPECTATION_FAILED);
+	std::string body;
+	StreamCopier::copyToString(cs.receiveResponse(response), body);
+	assertTrue (response.getStatus() == HTTPResponse::HTTP_EXPECTATION_FAILED);
+	assertTrue (body == "no");
+}
+
+
+void HTTPClientSessionTest::testSwitchingProtocolsResponseNotSkipped()
+{
+	const std::string responses(
+		"HTTP/1.1 103 Early Hints\r\n\r\n"
+		"HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: other\r\n\r\n"
+		"data of the other protocol");
+	for (const bool peek: {false, true})
+	{
+		ServerSocket server(SocketAddress("127.0.0.1", 0));
+		HTTPClientSession cs("127.0.0.1", server.address().port());
+		cs.setTimeout(Poco::Timespan(10, 0));
+		HTTPRequest request(HTTPRequest::HTTP_POST, "/", HTTPMessage::HTTP_1_1);
+		request.setExpectContinue(true);
+		request.setContentLength(0);
+		cs.sendRequest(request).flush();
+		StreamSocket connection = server.acceptConnection();
+		receiveHeader(connection);
+		connection.sendBytes(responses.data(), static_cast<int>(responses.size()));
+		HTTPResponse response;
+		if (peek) assertTrue (!cs.peekResponse(response));
+		cs.receiveResponse(response);
+		assertTrue (response.getStatus() == HTTPResponse::HTTP_SWITCHING_PROTOCOLS);
+		assertTrue (response.get("Upgrade") == "other");
+	}
+}
+
+
+void HTTPClientSessionTest::testInterimResponseWithoutFinalResponse()
+{
+	const Poco::Timespan RECEIVE_TIMEOUT(0, 200000);
+	const std::string interim("HTTP/1.1 102 Processing\r\n\r\n");
+	for (const bool peek: {false, true})
+	{
+		for (const bool serverCloses: {false, true})
+		{
+			ServerSocket server(SocketAddress("127.0.0.1", 0));
+			HTTPClientSession cs("127.0.0.1", server.address().port());
+			cs.setReceiveTimeout(RECEIVE_TIMEOUT);
+			HTTPRequest request(HTTPRequest::HTTP_POST, "/", HTTPMessage::HTTP_1_1);
+			request.setExpectContinue(true);
+			request.setContentLength(0);
+			cs.sendRequest(request).flush();
+			StreamSocket connection = server.acceptConnection();
+			receiveHeader(connection);
+			connection.sendBytes(interim.data(), static_cast<int>(interim.size()));
+			if (serverCloses) connection.close();
+			HTTPResponse response;
+			try
+			{
+				if (peek) cs.peekResponse(response);
+				else cs.receiveResponse(response);
+				failmsg("an interim response must not be returned");
+			}
+			catch (NoMessageException&)
+			{
+				assertTrue (serverCloses);
+			}
+			catch (Poco::TimeoutException&)
+			{
+				assertTrue (!serverCloses);
+			}
+			assertTrue (!cs.connected());
+		}
+	}
+}
+
+
 void HTTPClientSessionTest::testFailedBodySendNotRepeated()
 {
 	ServerSocket server(SocketAddress("127.0.0.1", 0));
@@ -1698,6 +1983,43 @@ void HTTPClientSessionTest::testFailedChunkedHeaderSendThrows()
 	{
 	}
 	assertTrue (!cs.connected());
+}
+
+
+void HTTPClientSessionTest::testExceptionLeavesOnlyItsChunkedRequestIncomplete()
+{
+	const std::string chunk("\r\n\r\n4\r\nsent\r\n");
+	const std::string lastChunk("0\r\n\r\n");
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	try
+	{
+		HTTPClientSession cs("127.0.0.1", server.address().port());
+		HTTPRequest request(HTTPRequest::HTTP_POST, "/upload", HTTPMessage::HTTP_1_1);
+		request.setChunkedTransferEncoding(true);
+		std::ostream& ostr = cs.sendRequest(request);
+		ostr << "sent";
+		ostr.flush();
+		ostr << "buffered";
+		throw Poco::RuntimeException("the body is not available");
+	}
+	catch (const Poco::RuntimeException&)
+	{
+	}
+	assertTrue (server.poll(Poco::Timespan(5, 0), Socket::SELECT_READ));
+	StreamSocket incomplete = server.acceptConnection();
+	assertTrue (receiveUntilClosed(incomplete).ends_with(chunk));
+
+	try
+	{
+		const DestructorRequest request(server.address().port());
+		throw Poco::RuntimeException("destroys the request");
+	}
+	catch (const Poco::RuntimeException&)
+	{
+	}
+	assertTrue (server.poll(Poco::Timespan(5, 0), Socket::SELECT_READ));
+	StreamSocket complete = server.acceptConnection();
+	assertTrue (receiveUntilClosed(complete).ends_with(chunk + lastChunk));
 }
 
 
@@ -1931,7 +2253,7 @@ void HTTPClientSessionTest::testProxyTunnelIgnoresServerKeepAliveTimeout()
 
 	cs.sendRequest(request).flush();
 	assertTrue (!proxy.poll(Poco::Timespan(), Socket::SELECT_READ));
-	assertTrue (receiveHeader(tunnel).compare(0, GET_REQUEST_START.size(), GET_REQUEST_START) == 0);
+	assertTrue (receiveHeader(tunnel).starts_with(GET_REQUEST_START));
 }
 
 
@@ -2153,7 +2475,7 @@ std::string HTTPClientSessionTest::sendWithShortWrite(const std::string& body)
 	assertTrue (received.size() == static_cast<std::size_t>(cs.shortWriteLength()));
 	const std::size_t headerEnd = received.find("\r\n\r\n");
 	assertTrue (headerEnd != std::string::npos);
-	assertTrue (received.compare(0, 6, "POST /") == 0);
+	assertTrue (received.starts_with("POST /"));
 	assertTrue (received.find("POST /", 1) == std::string::npos);
 	return received.substr(headerEnd + 4);
 }
@@ -2195,6 +2517,7 @@ CppUnit::Test* HTTPClientSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testProxyRequestPrefix);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testProxyNonTunnel);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testGlobalProxyConfig);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testGlobalProxyTunnel);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testBypassProxyExtended);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testResolvedAddress);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testSetResolvedAddressWhenConnectedThrows);
@@ -2224,17 +2547,26 @@ CppUnit::Test* HTTPClientSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testConnectResponseIgnoresFramingHeaders);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testTimeoutAppliedToConnectedSocket);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testNonBlockingReceiveWithoutData);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testHeaderStreamWithoutData);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testHeaderStreamShortLine);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testResponseHeaderLineBufferBoundary);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testFailedBodySendReconnects);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testFailedBodySendClosesAdoptedSocket);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testIncompleteRequestBodyClosesAdoptedSocket);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testUnreadResponseBodyClosesAdoptedSocket);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testDataAfterResponseClosesAdoptedSocket);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testPeekResponseAfterFailedSendCloses);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testInterimResponsesSkipped);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testPeekResponseSkipsInterimResponses);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testPeekResponseRefusalAfterInterimResponse);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testSwitchingProtocolsResponseNotSkipped);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testInterimResponseWithoutFinalResponse);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testFailedBodySendNotRepeated);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testIncompleteRequestBodyReconnects);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testIncompleteRequestBodyWithoutResponseReconnects);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testShortRequestWriteClosesConnection);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testFailedChunkedHeaderSendThrows);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testExceptionLeavesOnlyItsChunkedRequestIncomplete);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testFailedReconnectIsNotRetried);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testServerKeepAliveTimeoutReconnects);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testServerKeepAliveTimeoutKeepsConnection);

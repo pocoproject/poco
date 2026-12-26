@@ -1,6 +1,9 @@
 //
 // SubscriptionTest.h
 //
+// Definition of the SubscriptionTest class, the tests of subscriptions/listen
+// and of the notifications of a server.
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //

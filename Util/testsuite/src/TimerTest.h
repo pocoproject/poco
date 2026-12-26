@@ -23,7 +23,7 @@
 class TimerTest: public CppUnit::TestCase
 {
 public:
-	TimerTest(const std::string& name);
+	explicit TimerTest(const std::string& name);
 	~TimerTest() override;
 
 	void testScheduleTimestamp();
@@ -37,6 +37,8 @@ public:
 	void testCancelAllWaitStop();
 	void testMultiCancelAllWaitStop();
 	void testFunc();
+	void testFuncCopiesLvalue();
+	void testFuncMovesRvalue();
 	void testIdle();
 	void testDerivedConstructor();
 	void testOSPriority();

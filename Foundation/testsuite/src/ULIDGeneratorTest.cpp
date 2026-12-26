@@ -24,9 +24,7 @@ ULIDGeneratorTest::ULIDGeneratorTest(const std::string& name): CppUnit::TestCase
 }
 
 
-ULIDGeneratorTest::~ULIDGeneratorTest()
-{
-}
+ULIDGeneratorTest::~ULIDGeneratorTest() = default;
 
 
 void ULIDGeneratorTest::testCreate()
@@ -37,7 +35,7 @@ void ULIDGeneratorTest::testCreate()
 	for (int i = 0; i < 1000; ++i)
 	{
 		Poco::ULID ulid = gen.create();
-		assertTrue (ulids.find(ulid) == ulids.end());
+		assertTrue (!ulids.contains(ulid));
 		ulids.insert(ulid);
 	}
 }
@@ -54,7 +52,7 @@ void ULIDGeneratorTest::testCreateTime()
 		try
 		{
 			Poco::ULID ulid = gen.create(time);
-			assertTrue (ulids.find(ulid) == ulids.end());
+			assertTrue (!ulids.contains(ulid));
 			ulids.insert(ulid);
 			assertTrue (ulid.time() == time);
 		}

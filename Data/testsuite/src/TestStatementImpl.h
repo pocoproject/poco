@@ -47,7 +47,7 @@ public:
 			/// after it has set the state to done or paused.
 	};
 
-	TestStatementImpl(SessionImpl& rSession, bool throwOnHasNext = false);
+	explicit TestStatementImpl(SessionImpl& rSession, bool throwOnHasNext = false);
 		/// Creates the TestStatementImpl.
 
 	~TestStatementImpl() override;
@@ -111,7 +111,7 @@ private:
 	Poco::SharedPtr<Binder>     _ptrBinder;
 	Poco::SharedPtr<Extractor>  _ptrExtractor;
 	Poco::SharedPtr<Preparator> _ptrPreparation;
-	bool                        _compiled;
+	bool                        _compiled = false;
 	bool                        _throwOnHasNext = false;
 
 	static std::atomic<int>     _instances;

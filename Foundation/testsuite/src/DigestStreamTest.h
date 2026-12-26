@@ -21,7 +21,7 @@
 class DigestStreamTest: public CppUnit::TestCase
 {
 public:
-	DigestStreamTest(const std::string& name);
+	explicit DigestStreamTest(const std::string& name);
 	~DigestStreamTest() override;
 
 	void testInputStream();

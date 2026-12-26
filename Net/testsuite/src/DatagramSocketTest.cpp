@@ -48,9 +48,7 @@ DatagramSocketTest::DatagramSocketTest(const std::string& name): CppUnit::TestCa
 }
 
 
-DatagramSocketTest::~DatagramSocketTest()
-{
-}
+DatagramSocketTest::~DatagramSocketTest() = default;
 
 
 void DatagramSocketTest::testEcho()
@@ -267,14 +265,11 @@ void DatagramSocketTest::testReuseAddressPortWildcard()
 		DatagramSocket ds2;
 		ds2.bind(SocketAddress(port), true);
 		assertTrue(ds2.getReuseAddress());
-#ifdef POCO_HAVE_IPv6
 		DatagramSocket ds3(SocketAddress::IPv6);
 		ds3.bind6(SocketAddress(SocketAddress::IPv6, port6), true, true, false);
 		assertTrue(ds3.getReuseAddress());
-#endif
 	}
 
-#ifdef POCO_HAVE_IPv6
 	{
 		DatagramSocket ds1(SocketAddress::IPv6);
 		ds1.bind6(SocketAddress(SocketAddress::IPv6, port6), true, true, false);
@@ -286,9 +281,7 @@ void DatagramSocketTest::testReuseAddressPortWildcard()
 		ds3.bind(SocketAddress(port), true, true);
 		assertTrue(ds3.getReuseAddress());
 	}
-#endif
 
-#ifdef POCO_HAVE_IPv6
 	{
 		DatagramSocket ds1(SocketAddress::IPv6);
 		ds1.bind6(SocketAddress(SocketAddress::IPv6, port), true, true, true);
@@ -297,7 +290,6 @@ void DatagramSocketTest::testReuseAddressPortWildcard()
 		ds2.bind6(SocketAddress(SocketAddress::IPv6, port), true, true, true);
 		assertTrue(ds2.getReuseAddress());
 	}
-#endif
 
 	// not reuse
 	{
@@ -312,7 +304,6 @@ void DatagramSocketTest::testReuseAddressPortWildcard()
 		}
 		catch (Poco::IOException&) {}
 
-#ifdef POCO_HAVE_IPv6
 		{
 			DatagramSocket ds1(SocketAddress::IPv6);
 			ds1.bind6(SocketAddress(SocketAddress::IPv6, port), false, false, true);
@@ -325,7 +316,6 @@ void DatagramSocketTest::testReuseAddressPortWildcard()
 			}
 			catch (Poco::IOException&) {}
 		}
-#endif
 	}
 }
 
@@ -343,11 +333,9 @@ void DatagramSocketTest::testReuseAddressPortSpecific()
 		DatagramSocket ds2;
 		ds2.bind(SocketAddress("127.0.0.1", port), true);
 		assertTrue(ds2.getReuseAddress());
-#ifdef POCO_HAVE_IPv6
 		DatagramSocket ds3(SocketAddress::IPv6);
 		ds3.bind6(SocketAddress("::1", port), true, true, false);
 		assertTrue(ds3.getReuseAddress());
-#endif
 	}
 
 	// not reuse
@@ -363,7 +351,6 @@ void DatagramSocketTest::testReuseAddressPortSpecific()
 		}
 		catch (Poco::IOException&) {}
 
-#ifdef POCO_HAVE_IPv6
 		{
 			DatagramSocket ds1(SocketAddress::IPv6);
 			ds1.bind6(SocketAddress("::", port), false, false, true);
@@ -376,7 +363,6 @@ void DatagramSocketTest::testReuseAddressPortSpecific()
 			}
 			catch (Poco::IOException&) {}
 		}
-#endif
 	}
 }
 
@@ -408,7 +394,7 @@ void DatagramSocketTest::testBroadcast()
 #if (POCO_OS == POCO_OS_FREE_BSD)
 	int opt = 1;
 	poco_socklen_t len = sizeof(opt);
-	ss.impl()->setRawOption(IPPROTO_IP, IP_ONESBCAST, (const char*) &opt, len);
+	ss.impl()->setRawOption(IPPROTO_IP, IP_ONESBCAST, &opt, len);
 	ss.impl()->getRawOption(IPPROTO_IP, IP_ONESBCAST, &opt, len);
 	assertTrue (opt == 1);
 #endif
@@ -631,9 +617,9 @@ void DatagramSocketTest::testGatherScatterVariableWin()
 	assertTrue (n == 19);
 
 	std::vector<char*> strIn(3);
-	strIn[0] = (char*) calloc(4, 1);
-	strIn[1] = (char*) calloc(7, 1);
-	strIn[2] = (char*) calloc(11, 1);
+	strIn[0] = static_cast<char*>(calloc(4, 1));
+	strIn[1] = static_cast<char*>(calloc(7, 1));
+	strIn[2] = static_cast<char*>(calloc(11, 1));
 	std::memcpy(strIn[0], "321", 3);
 	std::memcpy(strIn[1], "fedcba", 6);
 	std::memcpy(strIn[2], "dlrowolleh", 10);

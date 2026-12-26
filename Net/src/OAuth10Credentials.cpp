@@ -27,8 +27,10 @@
 #include "Poco/NumberFormatter.h"
 #include "Poco/Format.h"
 #include "Poco/String.h"
-#include <map>
+#include <algorithm>
 #include <sstream>
+#include <utility>
+#include <vector>
 
 
 namespace Poco::Net {
@@ -37,9 +39,7 @@ namespace Poco::Net {
 const std::string OAuth10Credentials::SCHEME = "OAuth";
 
 
-OAuth10Credentials::OAuth10Credentials()
-{
-}
+OAuth10Credentials::OAuth10Credentials() = default;
 
 
 OAuth10Credentials::OAuth10Credentials(const std::string& consumerKey, const std::string& consumerSecret):
@@ -81,9 +81,7 @@ OAuth10Credentials::OAuth10Credentials(const Poco::Net::HTTPRequest& request)
 }
 
 
-OAuth10Credentials::~OAuth10Credentials()
-{
-}
+OAuth10Credentials::~OAuth10Credentials() = default;
 
 
 void OAuth10Credentials::setConsumerKey(const std::string& consumerKey)
@@ -303,29 +301,34 @@ std::string OAuth10Credentials::createNonce() const
 
 std::string OAuth10Credentials::createSignature(const Poco::Net::HTTPRequest& request, const std::string& uri, const Poco::Net::HTMLForm& params, const std::string& nonce, const std::string& timestamp) const
 {
-	std::map<std::string, std::string> paramsMap;
-	paramsMap["oauth_version"]          = "1.0";
-	paramsMap["oauth_consumer_key"]     = percentEncode(_consumerKey);
-	paramsMap["oauth_nonce"]            = percentEncode(nonce);
-	paramsMap["oauth_signature_method"] = "HMAC-SHA1";
-	paramsMap["oauth_timestamp"]        = timestamp;
+	// RFC 5849, section 3.4.1.3.2: every parameter of the request goes into the
+	// signature base string, sorted by name and, for a repeated name, by value.
+	// One entry per name would sign one value of a repeated parameter and leave
+	// the others out of the signature.
+	std::vector<std::pair<std::string, std::string>> signedParams;
+	signedParams.emplace_back("oauth_version", "1.0");
+	signedParams.emplace_back("oauth_consumer_key", percentEncode(_consumerKey));
+	signedParams.emplace_back("oauth_nonce", percentEncode(nonce));
+	signedParams.emplace_back("oauth_signature_method", "HMAC-SHA1");
+	signedParams.emplace_back("oauth_timestamp", timestamp);
 	if (!_token.empty())
 	{
-		paramsMap["oauth_token"] = percentEncode(_token);
+		signedParams.emplace_back("oauth_token", percentEncode(_token));
 	}
 	if (!_callback.empty())
 	{
-		paramsMap["oauth_callback"] = percentEncode(_callback);
+		signedParams.emplace_back("oauth_callback", percentEncode(_callback));
 	}
 	for (const auto& p: params)
 	{
-		paramsMap[percentEncode(p.first)] = percentEncode(p.second);
+		signedParams.emplace_back(percentEncode(p.first), percentEncode(p.second));
 	}
+	std::sort(signedParams.begin(), signedParams.end());
 
 	std::string paramsString;
-	for (auto it = paramsMap.begin(); it != paramsMap.end(); ++it)
+	for (auto it = signedParams.begin(); it != signedParams.end(); ++it)
 	{
-		if (it != paramsMap.begin()) paramsString += '&';
+		if (it != signedParams.begin()) paramsString += '&';
 		paramsString += it->first;
 		paramsString += "=";
 		paramsString += it->second;

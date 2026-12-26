@@ -43,7 +43,7 @@ class ODBC_API ODBCStatementImpl: public Poco::Data::StatementImpl
 	/// Implements statement functionality needed for ODBC
 {
 public:
-	ODBCStatementImpl(SessionImpl& rSession);
+	explicit ODBCStatementImpl(SessionImpl& rSession);
 		/// Creates the ODBCStatementImpl.
 
 	~ODBCStatementImpl() override;
@@ -105,15 +105,15 @@ protected:
 		/// Print errors, if any.
 
 private:
-	typedef Poco::Data::AbstractBindingVec    Bindings;
-	typedef Poco::SharedPtr<Binder>           BinderPtr;
-	typedef Poco::Data::AbstractExtractionVec Extractions;
-	typedef Poco::SharedPtr<Preparator>       PreparatorPtr;
-	typedef std::vector<PreparatorPtr>        PreparatorVec;
-	typedef Poco::SharedPtr<Extractor>        ExtractorPtr;
-	typedef std::vector<ExtractorPtr>         ExtractorVec;
-	using ColumnPtrVec = std::vector<std::unique_ptr<ODBCMetaColumn>>;
-	typedef std::vector<ColumnPtrVec>         ColumnPtrVecVec;
+	using Bindings        = Poco::Data::AbstractBindingVec;
+	using BinderPtr       = Poco::SharedPtr<Binder>;
+	using Extractions     = Poco::Data::AbstractExtractionVec;
+	using PreparatorPtr   = Poco::SharedPtr<Preparator>;
+	using PreparatorVec   = std::vector<PreparatorPtr>;
+	using ExtractorPtr    = Poco::SharedPtr<Extractor>;
+	using ExtractorVec    = std::vector<ExtractorPtr>;
+	using ColumnPtrVec    = std::vector<std::unique_ptr<ODBCMetaColumn>>;
+	using ColumnPtrVecVec = std::vector<ColumnPtrVec>;
 
 	static const std::string INVALID_CURSOR_STATE;
 
@@ -171,12 +171,12 @@ private:
 	PreparatorVec           _preparations;
 	BinderPtr               _pBinder;
 	ExtractorVec            _extractors;
-	bool                    _stepCalled;
-	int                     _nextResponse;
+	bool                    _stepCalled = false;
+	int                     _nextResponse = 0;
 	ColumnPtrVecVec         _columnPtrs;
-	bool                    _prepared;
-	mutable std::size_t     _affectedRowCount;
-	bool                    _canCompile;
+	bool                    _prepared = false;
+	mutable std::size_t     _affectedRowCount = 0;
+	bool                    _canCompile = true;
 	std::vector<ERROR_INFO> _errorInfo;
 };
 

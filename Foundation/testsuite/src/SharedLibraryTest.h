@@ -21,7 +21,7 @@
 class SharedLibraryTest: public CppUnit::TestCase
 {
 public:
-	SharedLibraryTest(const std::string& name);
+	explicit SharedLibraryTest(const std::string& name);
 	~SharedLibraryTest() override;
 
 	void testSharedLibrary1();

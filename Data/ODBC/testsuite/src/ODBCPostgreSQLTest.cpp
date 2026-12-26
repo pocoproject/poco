@@ -123,9 +123,7 @@ ODBCPostgreSQLTest::ODBCPostgreSQLTest(const std::string& name):
 }
 
 
-ODBCPostgreSQLTest::~ODBCPostgreSQLTest()
-{
-}
+ODBCPostgreSQLTest::~ODBCPostgreSQLTest() = default;
 
 
 void ODBCPostgreSQLTest::testBareboneODBC()
@@ -662,10 +660,9 @@ void ODBCPostgreSQLTest::dropObject(const std::string& type, const std::string& 
 	{
 		bool ignoreError = false;
 		const StatementDiagnostics::FieldVec& flds = ex.diagnostics().fields();
-		StatementDiagnostics::Iterator it = flds.begin();
-		for (; it != flds.end(); ++it)
+		for (const auto& field: flds)
 		{
-			if (1 == it->_nativeError)//(table does not exist)
+			if (1 == field._nativeError)//(table does not exist)
 			{
 				ignoreError = true;
 				break;
@@ -880,11 +877,11 @@ CppUnit::Test* ODBCPostgreSQLTest::suite()
 		_driver = driver;
 		_connectString = "DRIVER={" + driver + "};" + POSTGRESQL_CONNECT_OPTIONS;
 
-		if ((_pSession = init(_driver, _dsn, _uid, _pwd, _connectString, "", "", true)))
+		if ((_pSession = init(_driver, _dsn, _uid, _pwd, _connectString, "", "", true)) != nullptr)
 			break;
 	}
 
-	if (!_pSession)
+	if (_pSession == nullptr)
 	{
 		std::cout << "PostgreSQL ODBC driver NOT found, tests not available." << std::endl;
 		return nullptr;

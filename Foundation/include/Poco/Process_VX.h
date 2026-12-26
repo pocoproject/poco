@@ -36,7 +36,7 @@ class Pipe;
 class Foundation_API ProcessHandleImpl: public RefCountedObject
 {
 public:
-	ProcessHandleImpl(int pid);
+	explicit ProcessHandleImpl(int pid);
 	~ProcessHandleImpl() override;
 
 	

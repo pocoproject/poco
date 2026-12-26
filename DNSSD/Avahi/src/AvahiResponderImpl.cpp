@@ -63,18 +63,14 @@ extern "C" void onGroupStateChange(AvahiEntryGroup* avahiGroup, AvahiEntryGroupS
 
 AvahiResponderImpl::AvahiResponderImpl(Poco::DNSSD::DNSSDResponder& owner):
 	_owner(owner),
-	_browser(*this),
-	_avahiPoll(nullptr),
-	_avahiClient(nullptr),
-	_running(false),
-	_nextRecordId(1)
+	_browser(*this)
 {
 	_avahiPoll = avahi_simple_poll_new();
-	if (!_avahiPoll) throw DNSSDException("Cannot create Avahi simple poll object");
+	if (_avahiPoll == nullptr) throw DNSSDException("Cannot create Avahi simple poll object");
 	avahi_simple_poll_set_func(_avahiPoll, Poco::DNSSD::Avahi::avahiPollFunc, &_mutex);
 	int error;
 	_avahiClient = avahi_client_new(avahi_simple_poll_get(_avahiPoll), AVAHI_CLIENT_NO_FAIL, Poco::DNSSD::Avahi::onClientStateChange, this, &error);
-	if (!_avahiClient)
+	if (_avahiClient == nullptr)
 	{
 		avahi_simple_poll_free(_avahiPoll);
 		throw DNSSDException("Cannot create Avahi client", describeError(error), error);
@@ -108,7 +104,7 @@ ServiceHandle AvahiResponderImpl::registerService(const Service& service, int op
 	ScopedLock lock(*this);
 
 	AvahiEntryGroup* avahiGroup = avahi_entry_group_new(_avahiClient, Poco::DNSSD::Avahi::onGroupStateChange, this);
-	if (!avahiGroup) throw DNSSDException("Cannot create Avahi Entry Group");
+	if (avahiGroup == nullptr) throw DNSSDException("Cannot create Avahi Entry Group");
 	try
 	{
 		ServiceHandle serviceHandle(avahiGroup);
@@ -165,11 +161,11 @@ void AvahiResponderImpl::updateRecord(ServiceHandle serviceHandle, RecordHandle 
 	if (it != _services.end())
 	{
 		bool found = false;
-		for (RecordVec::iterator itRec = it->second.records.begin(); itRec != it->second.records.end(); ++itRec)
+		for (auto& info: it->second.records)
 		{
-			if (itRec->id == static_cast<int>(reinterpret_cast<Poco::IntPtr>(recordHandle.cast<void*>())))
+			if (info.id == static_cast<int>(reinterpret_cast<Poco::IntPtr>(recordHandle.cast<void*>())))
 			{
-				itRec->record = record;
+				info.record = record;
 				found = true;
 				break;
 			}
@@ -304,7 +300,7 @@ void AvahiResponderImpl::setupEntryGroup(AvahiEntryGroup* avahiGroup, const Serv
 			avahiGroup,
 			ifIndex,
 			AVAHI_PROTO_UNSPEC,
-			(AvahiPublishFlags) 0,
+			static_cast<AvahiPublishFlags>(0),
 			name.c_str(),
 			type.c_str(),
 			domain,
@@ -322,7 +318,7 @@ void AvahiResponderImpl::setupEntryGroup(AvahiEntryGroup* avahiGroup, const Serv
 				avahiGroup,
 				ifIndex,
 				AVAHI_PROTO_UNSPEC,
-				(AvahiPublishFlags) 0,
+				static_cast<AvahiPublishFlags>(0),
 				name.c_str(),
 				type.c_str(),
 				domain,
@@ -336,37 +332,37 @@ void AvahiResponderImpl::setupEntryGroup(AvahiEntryGroup* avahiGroup, const Serv
 		if (!subtypes.empty())
 		{
 			Poco::StringTokenizer tok(subtypes, ",", Poco::StringTokenizer::TOK_IGNORE_EMPTY | Poco::StringTokenizer::TOK_TRIM);
-			for (Poco::StringTokenizer::Iterator it = tok.begin(); it != tok.end(); ++it)
+			for (const auto& subtype: tok)
 			{
 				error = avahi_entry_group_add_service_subtype(
 					avahiGroup,
 					service.networkInterface(),
 					AVAHI_PROTO_UNSPEC,
-					(AvahiPublishFlags) 0,
+					static_cast<AvahiPublishFlags>(0),
 					name.c_str(),
 					type.c_str(),
 					domain,
-					it->c_str()
+					subtype.c_str()
 				);
 				if (error) throw DNSSDException("Cannot add service subtype to Avahi Entry Group", describeError(error), error);
 			}
 		}
 
-		for (RecordVec::const_iterator it = records.begin(); it != records.end(); ++it)
+		for (const auto& info: records)
 		{
 			error = avahi_entry_group_add_record(
 				avahiGroup,
 				ifIndex,
 				AVAHI_PROTO_UNSPEC,
-				(AvahiPublishFlags) 0,
-				it->record.name().c_str(),
-				it->record.clazz(),
-				it->record.type(),
-				it->record.ttl(),
-				it->record.data(),
-				it->record.length()
+				static_cast<AvahiPublishFlags>(0),
+				info.record.name().c_str(),
+				info.record.clazz(),
+				info.record.type(),
+				info.record.ttl(),
+				info.record.data(),
+				info.record.length()
 			);
-			if (error) throw DNSSDException("Cannot add record to Avahi Entry Group: " + it->record.name(), describeError(error), error);
+			if (error) throw DNSSDException("Cannot add record to Avahi Entry Group: " + info.record.name(), describeError(error), error);
 		}
 
 		error = avahi_entry_group_commit(avahiGroup);
@@ -405,7 +401,7 @@ AvahiStringList* AvahiResponderImpl::createTXTRecord(const Service::Properties& 
 	{
 		if (it != itVers)
 		{
-			if (avahiList)
+			if (avahiList != nullptr)
 			{
 				avahiList = avahi_string_list_add_pair_arbitrary(
 					avahiList, it->first.c_str(), reinterpret_cast<const uint8_t*>(it->second.empty() ?
@@ -480,9 +476,9 @@ void AvahiResponderImpl::onGroupStateChange(AvahiEntryGroup* avahiGroup, AvahiEn
 
 void AvahiResponderImpl::reregisterServices()
 {
-	for (ServiceMap::iterator it = _services.begin(); it != _services.end(); ++it)
+	for (const auto& [handle, info]: _services)
 	{
-		setupEntryGroup(it->first.cast<AvahiEntryGroup*>(), it->second.service, it->second.records, it->second.options, false);
+		setupEntryGroup(handle.cast<AvahiEntryGroup*>(), info.service, info.records, info.options, false);
 	}
 }
 

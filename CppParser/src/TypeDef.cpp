@@ -26,9 +26,7 @@ TypeDef::TypeDef(const std::string& decl, NameSpace* pNameSpace):
 }
 
 
-TypeDef::~TypeDef()
-{
-}
+TypeDef::~TypeDef() = default;
 
 
 Symbol::Kind TypeDef::kind() const
@@ -40,7 +38,7 @@ Symbol::Kind TypeDef::kind() const
 std::string TypeDef::baseType() const
 {
 	std::string decl = declaration();
-	if (decl.compare(0, 7, "typedef") == 0)
+	if (decl.starts_with("typedef"))
 	{
 		decl.erase(0, 7);
 		std::string::size_type pos = decl.size() - 1;
@@ -59,9 +57,7 @@ TypeAlias::TypeAlias(const std::string& decl, NameSpace* pNameSpace):
 }
 
 
-TypeAlias::~TypeAlias()
-{
-}
+TypeAlias::~TypeAlias() = default;
 
 
 Symbol::Kind TypeAlias::kind() const
@@ -73,7 +69,7 @@ Symbol::Kind TypeAlias::kind() const
 std::string TypeAlias::baseType() const
 {
 	std::string decl = declaration();
-	if (decl.compare(0, 5, "using") == 0)
+	if (decl.starts_with("using"))
 	{
 		decl.erase(0, 5);
 		std::string::size_type pos = 0;

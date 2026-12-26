@@ -22,16 +22,14 @@ namespace Poco::Redis {
 
 RedisEventArgs::RedisEventArgs(RedisType::Ptr pMessage):
 	_message(pMessage),
-	_exception(nullptr),
-	_stop(false)
+	_exception(nullptr)
 {
 }
 
 
 RedisEventArgs::RedisEventArgs(Exception* pException):
 	_message(),
-	_exception(pException ? pException->clone() : nullptr),
-	_stop(false)
+	_exception(pException != nullptr ? pException->clone() : nullptr)
 {
 }
 

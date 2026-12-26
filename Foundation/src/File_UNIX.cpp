@@ -60,9 +60,7 @@
 namespace Poco {
 
 
-FileImpl::FileImpl()
-{
-}
+FileImpl::FileImpl() = default;
 
 
 FileImpl::FileImpl(const std::string& path): _path(path)
@@ -73,9 +71,7 @@ FileImpl::FileImpl(const std::string& path): _path(path)
 }
 
 
-FileImpl::~FileImpl()
-{
-}
+FileImpl::~FileImpl() = default;
 
 
 void FileImpl::swapImpl(FileImpl& file)
@@ -157,7 +153,7 @@ namespace
 		const int savedErrno = errno;
 		bool member = false;
 
-		enum { INLINE_GROUPS = 64 };
+		constexpr int INLINE_GROUPS = 64;
 		gid_t inlineGroups[INLINE_GROUPS];
 
 		// getgroups() reports a group set that grew between the sizing call and the
@@ -373,7 +369,7 @@ Timestamp FileImpl::createdImpl() const
 	}
 	else
 		handleLastErrorImpl(_path);
-	return 0;
+	return Timestamp(0);
 }
 
 
@@ -401,7 +397,7 @@ Timestamp FileImpl::getLastModifiedImpl() const
 	}
 	else
 		handleLastErrorImpl(_path);
-	return 0;
+	return Timestamp(0);
 }
 
 

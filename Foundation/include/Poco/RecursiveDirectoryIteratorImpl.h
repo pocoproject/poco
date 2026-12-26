@@ -36,13 +36,10 @@ template<class TTraverseStrategy = ChildrenFirstTraverse>
 class RecursiveDirectoryIteratorImpl
 {
 public:
-	enum
-	{
-		D_INFINITE = 0 /// Special value for infinite traverse depth.
-	};
+	static constexpr int D_INFINITE = 0; /// Special value for infinite traverse depth.
 
-	RecursiveDirectoryIteratorImpl(const std::string& path, UInt16 maxDepth = D_INFINITE)
-		: _maxDepth(maxDepth), _traverseStrategy(depthFun, _maxDepth), _isFinished(false), _rc(1)
+	explicit RecursiveDirectoryIteratorImpl(const std::string& path, UInt16 maxDepth = D_INFINITE)
+		: _maxDepth(maxDepth), _traverseStrategy(depthFun, _maxDepth)
 	{
 		_itStack.push(DirectoryIterator(path));
 		_current = _itStack.top()->path();
@@ -104,10 +101,10 @@ private:
 
 	UInt16 _maxDepth;
 	TTraverseStrategy _traverseStrategy;
-	bool _isFinished;
+	bool _isFinished = false;
 	Stack _itStack;
 	std::string _current;
-	int _rc;
+	int _rc = 1;
 };
 
 

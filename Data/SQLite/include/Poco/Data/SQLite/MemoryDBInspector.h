@@ -264,7 +264,7 @@ public:
 
 	static constexpr std::size_t DEFAULT_MAX_ROWS = 500;
 
-	MemoryDBInspector(MemoryDB& db, SQLPolicy policy = SQLPolicy::READ_ONLY);
+	explicit MemoryDBInspector(MemoryDB& db, SQLPolicy policy = SQLPolicy::READ_ONLY);
 		/// Creates an inspector over db, which must outlive the inspector.
 
 	~MemoryDBInspector();
@@ -272,17 +272,17 @@ public:
 	MemoryDBInspector(const MemoryDBInspector&) = delete;
 	MemoryDBInspector& operator = (const MemoryDBInspector&) = delete;
 
-	SQLPolicy policy() const;
+	[[nodiscard]] SQLPolicy policy() const;
 		/// Returns the SQL policy this inspector was constructed with.
 
-	std::size_t maxRows() const;
+	[[nodiscard]] std::size_t maxRows() const;
 		/// Returns the default row cap applied by query(const std::string&).
 
 	void setMaxRows(std::size_t maxRows);
 		/// Sets the default row cap (DEFAULT_MAX_ROWS initially). Not synchronized;
 		/// set it once, at construction time.
 
-	const std::string& directory() const;
+	[[nodiscard]] const std::string& directory() const;
 		/// Returns the MemoryDB's persistence directory.
 
 	//
@@ -448,7 +448,7 @@ private:
 
 	MemoryDB&   _db;
 	SQLPolicy   _policy;
-	std::size_t _maxRows;
+	std::size_t _maxRows = DEFAULT_MAX_ROWS;
 };
 
 

@@ -57,6 +57,11 @@ inline constexpr std::size_t ERROR_EXCERPT = 200;
 	/// carry credentials.
 
 
+[[nodiscard]] std::string requestTarget(const Poco::URI& uri);
+	/// The path and the query of the URL for a request line, with a slash
+	/// for an empty path (RFC 9112, section 3.2.1).
+
+
 } // namespace Poco::AI::MCP::HTTP
 
 

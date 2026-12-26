@@ -27,6 +27,8 @@
 #include "Poco/Mutex.h"
 #include "Poco/NumberParser.h"
 #include "Poco/String.h"
+#include "CountingErrorHandler.h"
+#include "ErrorHandlerGuard.h"
 #include "TestChannel.h"
 #include <atomic>
 #include <limits>
@@ -68,9 +70,8 @@ public:
 class LogRunnable : public Runnable
 {
 public:
-	LogRunnable(AutoPtr<AsyncChannel> pAsync) :
-		_pAsync(pAsync),
-		_stop(false)
+	explicit LogRunnable(AutoPtr<AsyncChannel> pAsync) :
+		_pAsync(pAsync)
 	{
 	}
 
@@ -87,7 +88,7 @@ public:
 
 private:
 	AutoPtr<AsyncChannel> _pAsync;
-	std::atomic<bool> _stop;
+	std::atomic<bool> _stop = false;
 };
 
 
@@ -133,7 +134,7 @@ namespace
 		void format(const Message& msg, std::string& text) override
 		{
 			arrived.set();
-			(void) goOn.tryWait(TIMEOUT);
+			goOn.tryWait(TIMEOUT);
 			text = msg.getText();
 		}
 
@@ -215,34 +216,6 @@ namespace
 	};
 
 
-	class CountingErrorHandler: public Poco::ErrorHandler
-	{
-	public:
-		void exception(const Poco::Exception&) override
-		{
-			++_count;
-		}
-
-		void exception(const std::exception&) override
-		{
-			++_count;
-		}
-
-		void exception() override
-		{
-			++_count;
-		}
-
-		[[nodiscard]] int count() const
-		{
-			return _count.load();
-		}
-
-	private:
-		std::atomic<int> _count{0};
-	};
-
-
 	class LoggingErrorHandler: public Poco::ErrorHandler
 		/// Counts its calls and logs a message through the given channel in each.
 		/// Given a release event, it signals that it was entered and waits for
@@ -297,7 +270,7 @@ namespace
 			if (_pRelease != nullptr)
 			{
 				_entered.set();
-				(void) _pRelease->tryWait(TIMEOUT);
+				_pRelease->tryWait(TIMEOUT);
 			}
 			_channel.log(Message("Handler", "Target failed", Message::PRIO_ERROR));
 			if (++_count == _calls) _allCalled.set();
@@ -470,9 +443,7 @@ ChannelTest::ChannelTest(const std::string& name) : CppUnit::TestCase(name)
 }
 
 
-ChannelTest::~ChannelTest()
-{
-}
+ChannelTest::~ChannelTest() = default;
 
 
 void ChannelTest::testSplitter()
@@ -571,7 +542,7 @@ void ChannelTest::testAsyncTargetThrows()
 	constexpr long TIMEOUT = 10000;
 
 	CountingErrorHandler handler;
-	Poco::ErrorHandler* pOldHandler = Poco::ErrorHandler::set(&handler);
+	ErrorHandlerGuard guard(handler);
 	AutoPtr<FailingChannel> pChannel = new FailingChannel(FAILURES, MESSAGES);
 	AutoPtr<AsyncChannel> pAsync = new AsyncChannel(pChannel);
 	for (int i = 0; i < MESSAGES; ++i)
@@ -585,11 +556,10 @@ void ChannelTest::testAsyncTargetThrows()
 	Thread closing;
 	closing.startFunc([pAsync]() mutable { pAsync->close(); });
 	const bool closed = closing.tryJoin(TIMEOUT);
-	Poco::ErrorHandler::set(pOldHandler);
 
 	assertTrue(allCalled);
 	assertTrue(closed);
-	assertEqual(FAILURES, handler.count());
+	assertEqual(FAILURES, handler.reports());
 	assertEqual(1, static_cast<int>(pChannel->threadCount()));
 	const std::vector<std::string> texts = pChannel->texts();
 	assertEqual(MESSAGES - FAILURES, static_cast<int>(texts.size()));
@@ -609,7 +579,7 @@ void ChannelTest::testAsyncErrorHandlerLogsToChannel()
 	AutoPtr<FailingChannel> pChannel = new FailingChannel(std::numeric_limits<int>::max(), MESSAGES);
 	AutoPtr<AsyncChannel> pAsync = new AsyncChannel(pChannel);
 	LoggingErrorHandler handler(*pAsync, MESSAGES);
-	Poco::ErrorHandler* pOldHandler = Poco::ErrorHandler::set(&handler);
+	ErrorHandlerGuard guard(handler);
 	for (int i = 0; i < MESSAGES; ++i)
 	{
 		pAsync->log(Message("Source", std::to_string(i), Message::PRIO_ERROR));
@@ -621,7 +591,6 @@ void ChannelTest::testAsyncErrorHandlerLogsToChannel()
 	Thread closing;
 	closing.startFunc([pAsync]() mutable { pAsync->close(); });
 	const bool closed = closing.tryJoin(TIMEOUT);
-	Poco::ErrorHandler::set(pOldHandler);
 
 	assertTrue(allCalled);
 	assertTrue(closed);
@@ -800,14 +769,13 @@ void ChannelTest::testAsyncAppThreadLogsWhileHandling()
 	AutoPtr<AsyncChannel> pAsync = new AsyncChannel(pChannel);
 	Event release;
 	LoggingErrorHandler handler(*pAsync, 1, &release);
-	Poco::ErrorHandler* pOldHandler = Poco::ErrorHandler::set(&handler);
+	ErrorHandlerGuard guard(handler);
 	pAsync->log(Message("Source", "first", Message::PRIO_INFORMATION));
 	const bool entered = handler.waitEntered(TIMEOUT);
 	pAsync->log(Message("Source", "second", Message::PRIO_INFORMATION));
 	release.set();
 	const bool deliveredSecond = pChannel->waitAllCalled(TIMEOUT);
 	pAsync->close();
-	Poco::ErrorHandler::set(pOldHandler);
 
 	assertTrue(entered);
 	assertTrue(deliveredSecond);
@@ -1058,7 +1026,7 @@ void ChannelTest::testStream()
 	AutoPtr<FormattingChannel> pFormatterChannel = new FormattingChannel(pFormatter, pChannel);
 	Message msg("Source", "Text", Message::PRIO_INFORMATION);
 	pFormatterChannel->log(msg);
-	assertTrue(str.str().find("Source: Text") == 0);
+	assertTrue(str.str().starts_with("Source: Text"));
 }
 
 

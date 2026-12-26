@@ -23,7 +23,7 @@
 namespace Poco {
 
 
-ThreadImpl* ThreadImpl::_pCurrent(0);
+ThreadImpl* ThreadImpl::_pCurrent(nullptr);
 
 
 ThreadImpl::ThreadImpl():
@@ -32,9 +32,7 @@ ThreadImpl::ThreadImpl():
 }
 
 
-ThreadImpl::~ThreadImpl()
-{
-}
+ThreadImpl::~ThreadImpl() = default;
 
 
 void ThreadImpl::setNameImpl(const std::string& threadName)
@@ -90,7 +88,7 @@ void ThreadImpl::setOSPriorityImpl(int prio, int /* policy */)
 	{
 		_pData->prio   = reverseMapPrio(prio);
 		_pData->osPrio = prio;
-		if (_pData->pRunnableTarget || _pData->pCallbackTarget)
+		if (_pData->pRunnableTarget != nullptr || _pData->pCallbackTarget != nullptr)
 		{
 			if (taskPrioritySet(_pData->task, prio) != OK)
 				throw SystemException("cannot set task priority");
@@ -119,7 +117,7 @@ void ThreadImpl::setStackSizeImpl(int size)
 
 void ThreadImpl::startImpl(Runnable& target)
 {
-	if (_pData->pRunnableTarget)
+	if (_pData->pRunnableTarget != nullptr)
 		throw SystemException("thread already running");
 
 	_pData->pRunnableTarget = &target;
@@ -136,10 +134,10 @@ void ThreadImpl::startImpl(Runnable& target)
 
 void ThreadImpl::startImpl(Callable target, void* pData)
 {
-	if (_pData->pCallbackTarget && _pData->pCallbackTarget->callback)
+	if (_pData->pCallbackTarget != nullptr && _pData->pCallbackTarget->callback != nullptr)
 		throw SystemException("thread already running");
 
-	if (0 == _pData->pCallbackTarget.get())
+	if (_pData->pCallbackTarget == nullptr)
 		_pData->pCallbackTarget = new CallbackData;
 
 	_pData->pCallbackTarget->callback = target;
@@ -208,7 +206,7 @@ void ThreadImpl::runnableEntry(void* pThread, int, int, int, int, int, int, int,
 		ErrorHandler::handle();
 	}
 
-	pData->pRunnableTarget = 0;
+	pData->pRunnableTarget = nullptr;
 	pData->done.set();
 }
 
@@ -236,8 +234,8 @@ void ThreadImpl::callableEntry(void* pThread, int, int, int, int, int, int, int,
 		ErrorHandler::handle();
 	}
 
-	pData->pCallbackTarget->callback = 0;
-	pData->pCallbackTarget->pData = 0;
+	pData->pCallbackTarget->callback = nullptr;
+	pData->pCallbackTarget->pData = nullptr;
 	pData->done.set();
 }
 

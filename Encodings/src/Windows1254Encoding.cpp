@@ -13,6 +13,7 @@
 
 
 #include "Poco/Windows1254Encoding.h"
+#include <iterator>
 
 
 namespace Poco {
@@ -91,14 +92,12 @@ const DoubleByteEncoding::Mapping Windows1254Encoding::_reverseMappingTable[] = 
 
 
 Windows1254Encoding::Windows1254Encoding():
-	DoubleByteEncoding(_names, _charMap, _mappingTable, sizeof(_mappingTable)/sizeof(Mapping), _reverseMappingTable, sizeof(_reverseMappingTable)/sizeof(Mapping))
+	DoubleByteEncoding(_names, _charMap, _mappingTable, std::size(_mappingTable), _reverseMappingTable, std::size(_reverseMappingTable))
 {
 }
 
 
-Windows1254Encoding::~Windows1254Encoding()
-{
-}
+Windows1254Encoding::~Windows1254Encoding() = default;
 
 
 } // namespace Poco

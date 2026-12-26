@@ -1,6 +1,9 @@
 //
 // ToolsTest.h
 //
+// Definition of the ToolsTest class, the tests of tools, their header
+// annotations and their results.
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -13,17 +16,20 @@
 
 
 #include "CppUnit/TestCase.h"
+#include <string>
 
 
 class ToolsTest: public CppUnit::TestCase
 {
 public:
-	ToolsTest(const std::string& name);
+	ToolsTest() = delete;
+	explicit ToolsTest(const std::string& name);
 	~ToolsTest() override;
 
 	void testToolsList();
 	void testSchemasAreCopied();
 	void testConcurrentReplies();
+	void testKeptResultIsExtended();
 	void testToolsCall();
 	void testCallErrors();
 	void testHandlerThrowIsToolError();
@@ -31,9 +37,14 @@ public:
 	void testMissingCapability();
 	void testProgress();
 	void testRegistrationRefused();
+	void testReplacedHandlerEndsAfterTheLock();
 	void testHeaderAnnotations();
+	void testSchemaHeldByValue();
+	void testHeaderAnnotationLimits();
 	void testToolResultForms();
 	void testToolResultFromObject();
+	void testToolResultCopied();
+	void testToolResultMoved();
 
 	void setUp() override;
 	void tearDown() override;

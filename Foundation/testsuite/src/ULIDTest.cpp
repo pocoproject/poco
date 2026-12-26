@@ -20,9 +20,7 @@ ULIDTest::ULIDTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ULIDTest::~ULIDTest()
-{
-}
+ULIDTest::~ULIDTest() = default;
 
 
 void ULIDTest::testParse()

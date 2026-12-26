@@ -66,9 +66,7 @@ bool RawSocketTest::rawSocketsAvailable()
 }
 
 
-RawSocketTest::~RawSocketTest()
-{
-}
+RawSocketTest::~RawSocketTest() = default;
 
 
 void RawSocketTest::testEchoIPv4()
@@ -83,14 +81,14 @@ void RawSocketTest::testEchoIPv4()
 	assertTrue (5 == n);
 
 	char buffer[256] = "";
-	unsigned char* ptr = (unsigned char*) buffer;
+	unsigned char* ptr = reinterpret_cast<unsigned char*>(buffer);
 
 	n = rs.receiveBytes(buffer, sizeof(buffer));
 	int shift = ((buffer[0] & 0x0F) * 4);
 	ptr += shift;
 
 	assertTrue (5 == (n - shift));
-	assertTrue ("hello" == std::string((char*)ptr, 5));
+	assertTrue ("hello" == std::string(reinterpret_cast<char*>(ptr), 5));
 
 	rs.close();
 }
@@ -106,14 +104,14 @@ void RawSocketTest::testSendToReceiveFromIPv4()
 	assertTrue (n == 5);
 
 	char buffer[256] = "";
-	unsigned char* ptr = (unsigned char*) buffer;
+	unsigned char* ptr = reinterpret_cast<unsigned char*>(buffer);
 	SocketAddress sa;
 	n = rs.receiveFrom(buffer, sizeof(buffer), sa);
 	int shift = ((buffer[0] & 0x0F) * 4);
 	ptr += shift;
 
 	assertTrue ((n - shift) == 5);
-	assertTrue ("hello" == std::string((char*)ptr, 5));
+	assertTrue ("hello" == std::string(reinterpret_cast<char*>(ptr), 5));
 	rs.close();
 }
 
@@ -138,14 +136,14 @@ void RawSocketTest::testEchoIPv4Move()
 	assertTrue (5 == n);
 
 	char buffer[256] = "";
-	unsigned char* ptr = (unsigned char*) buffer;
+	unsigned char* ptr = reinterpret_cast<unsigned char*>(buffer);
 
 	n = rs.receiveBytes(buffer, sizeof(buffer));
 	int shift = ((buffer[0] & 0x0F) * 4);
 	ptr += shift;
 
 	assertTrue (5 == (n - shift));
-	assertTrue ("hello" == std::string((char*)ptr, 5));
+	assertTrue ("hello" == std::string(reinterpret_cast<char*>(ptr), 5));
 
 	rs.close();
 }
@@ -160,7 +158,7 @@ void RawSocketTest::testMove()
 	assertTrue (source.isNull());
 	try
 	{
-		(void) source.getBlocking(); // NOLINT(bugprone-use-after-move)
+		static_cast<void>(source.getBlocking()); // NOLINT(bugprone-use-after-move)
 		fail("must throw");
 	}
 	catch (InvalidSocketException&)

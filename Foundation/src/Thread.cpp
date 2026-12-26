@@ -38,7 +38,7 @@ namespace {
 class RunnableHolder: public Runnable
 {
 public:
-	RunnableHolder(Runnable& target):
+	explicit RunnableHolder(Runnable& target):
 		_target(target)
 	{
 	}
@@ -82,7 +82,6 @@ private:
 
 Thread::Thread(uint32_t sigMask):
 	_id(uniqueId()),
-	_pTLS(nullptr),
 	_event(Event::EVENT_AUTORESET),
 	_interruptionRequested(false)
 {
@@ -95,7 +94,6 @@ Thread::Thread(uint32_t sigMask):
 
 Thread::Thread(const std::string& name, uint32_t sigMask):
 	_id(uniqueId()),
-	_pTLS(nullptr),
 	_event(Event::EVENT_AUTORESET),
 	_interruptionRequested(false)
 {
@@ -114,13 +112,13 @@ Thread::~Thread()
 
 void Thread::setPriority(Priority prio)
 {
-	setPriorityImpl(prio);
+	setPriorityImpl(static_cast<int>(prio));
 }
 
 
 Thread::Priority Thread::getPriority() const
 {
-	return Priority(getPriorityImpl());
+	return static_cast<Priority>(getPriorityImpl());
 }
 
 
@@ -207,7 +205,7 @@ void Thread::clearInterrupt()
 
 ThreadLocalStorage& Thread::tls()
 {
-	if (!_pTLS)
+	if (_pTLS == nullptr)
 		_pTLS = new ThreadLocalStorage;
 	return *_pTLS;
 }
@@ -215,7 +213,7 @@ ThreadLocalStorage& Thread::tls()
 
 void Thread::clearTLS()
 {
-	if (_pTLS)
+	if (_pTLS != nullptr)
 	{
 		delete _pTLS;
 		_pTLS = nullptr;

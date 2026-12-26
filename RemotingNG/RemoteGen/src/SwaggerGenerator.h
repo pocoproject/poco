@@ -108,7 +108,7 @@ inline Poco::JSON::Object::Ptr SwaggerGenerator::json() const
 
 inline bool SwaggerGenerator::isBasicType(const std::string& type)
 {
-	return basicTypes.find(type) != basicTypes.end();
+	return basicTypes.contains(type);
 }
 
 

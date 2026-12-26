@@ -30,9 +30,7 @@ Glob::Glob(const std::string& pattern, int options)
 }
 
 
-Glob::~Glob()
-{
-}
+Glob::~Glob() = default;
 
 
 bool Glob::match(const std::string& subject) const

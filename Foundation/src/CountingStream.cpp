@@ -57,42 +57,31 @@ namespace {
 
 CountingStreamBuf::CountingStreamBuf():
 	_pIstr(nullptr),
-	_pOstr(nullptr),
-	_chars(0),
-	_lines(0),
-	_pos(0)
+	_pOstr(nullptr)
 {
 }
 
 
 CountingStreamBuf::CountingStreamBuf(std::istream& istr):
 	_pIstr(&istr),
-	_pOstr(nullptr),
-	_chars(0),
-	_lines(0),
-	_pos(0)
+	_pOstr(nullptr)
 {
 }
 
 
 CountingStreamBuf::CountingStreamBuf(std::ostream& ostr):
 	_pIstr(nullptr),
-	_pOstr(&ostr),
-	_chars(0),
-	_lines(0),
-	_pos(0)
+	_pOstr(&ostr)
 {
 }
 
 
-CountingStreamBuf::~CountingStreamBuf()
-{
-}
+CountingStreamBuf::~CountingStreamBuf() = default;
 
 
 int CountingStreamBuf::readFromDevice()
 {
-	if (_pIstr)
+	if (_pIstr != nullptr)
 	{
 		int c = readCharacter(*_pIstr);
 		if (c != -1)
@@ -138,7 +127,7 @@ int CountingStreamBuf::writeToDevice(char c)
 	++_chars;
 	if (_pos++ == 0) ++_lines;
 	if (c == '\n') _pos = 0;
-	if (_pOstr) _pOstr->put(c);
+	if (_pOstr != nullptr) _pOstr->put(c);
 	return charToInt(c);
 }
 
@@ -229,9 +218,7 @@ CountingIOS::CountingIOS(std::ostream& ostr): _buf(ostr)
 }
 
 
-CountingIOS::~CountingIOS()
-{
-}
+CountingIOS::~CountingIOS() = default;
 
 
 void CountingIOS::reset()
@@ -275,9 +262,7 @@ CountingInputStream::CountingInputStream(std::istream& istr): CountingIOS(istr),
 }
 
 
-CountingInputStream::~CountingInputStream()
-{
-}
+CountingInputStream::~CountingInputStream() = default;
 
 
 CountingOutputStream::CountingOutputStream(): std::ostream(&_buf)
@@ -290,9 +275,7 @@ CountingOutputStream::CountingOutputStream(std::ostream& ostr): CountingIOS(ostr
 }
 
 
-CountingOutputStream::~CountingOutputStream()
-{
-}
+CountingOutputStream::~CountingOutputStream() = default;
 
 
 } // namespace Poco

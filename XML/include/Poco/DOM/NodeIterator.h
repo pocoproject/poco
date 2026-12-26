@@ -118,12 +118,10 @@ protected:
 	[[nodiscard]] Node* last();
 
 private:
-	NodeIterator();
-
 	Node*         _pRoot;
 	unsigned long _whatToShow;
 	NodeFilter*   _pFilter;
-	Node*         _pCurrent;
+	Node*         _pCurrent = nullptr;
 };
 
 

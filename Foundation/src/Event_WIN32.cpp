@@ -21,7 +21,7 @@ namespace Poco {
 EventImpl::EventImpl(bool autoReset)
 {
 	_event = CreateEventW(nullptr, autoReset ? FALSE : TRUE, FALSE, nullptr);
-	if (!_event)
+	if (_event == nullptr)
 		throw SystemException("cannot create event");
 }
 

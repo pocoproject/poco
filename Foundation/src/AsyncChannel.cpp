@@ -37,19 +37,17 @@ namespace Poco {
 class MessageNotification: public Notification
 {
 public:
-	MessageNotification(const Message& msg):
+	explicit MessageNotification(const Message& msg):
 		_msg(msg)
 	{
 	}
 
-	MessageNotification(Message&& msg):
+	explicit MessageNotification(Message&& msg):
 		_msg(std::move(msg))
 	{
 	}
 
-	~MessageNotification() override
-	{
-	}
+	~MessageNotification() override = default;
 
 	const Message& message() const
 	{
@@ -227,6 +225,8 @@ void AsyncChannel::setProperty(const std::string& name, const std::string& value
 
 void AsyncChannel::run()
 {
+	const BackgroundThread backgroundThread(*this);
+
 	// Set CPU affinity if enabled (pin to last CPU core)
 	if (_enableCpuAffinity)
 	{
@@ -254,7 +254,7 @@ void AsyncChannel::run()
 	while (nf != nullptr && nf != _pStop)
 	{
 		MessageNotification* pNf = dynamic_cast<MessageNotification*>(nf.get());
-		if (pNf)
+		if (pNf != nullptr)
 		{
 			try
 			{

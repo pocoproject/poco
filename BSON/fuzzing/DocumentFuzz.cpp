@@ -7,7 +7,8 @@
 // type. parse() and extract() must return the same values, the iterators must
 // visit the elements that forEach() visits, and a document that validate()
 // accepts must read without an error and give the same bytes when its elements
-// are written again.
+// are written again. Reads fixed names with the function extract() into
+// optional targets of member() and of an optional group.
 //
 // Copyright (c) 2026, Applied Informatics Software Engineering GmbH.
 // and Contributors.
@@ -20,6 +21,7 @@
 #include "Poco/BSON/Binary.h"
 #include "Poco/BSON/Decimal128.h"
 #include "Poco/BSON/DocumentView.h"
+#include "Poco/BSON/Extract.h"
 #include "Poco/BSON/Format.h"
 #include "Poco/BSON/JavaScriptCode.h"
 #include "Poco/BSON/MaxKey.h"
@@ -36,6 +38,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -65,6 +68,7 @@ using Poco::BSON::ObjectId;
 using Poco::BSON::RegularExpression;
 using Poco::BSON::ValidateOptions;
 using Poco::BSON::Writer;
+using namespace Poco::BSON::Literals;
 
 
 namespace
@@ -572,6 +576,88 @@ namespace
 		if (!std::ranges::equal(writer.bytes(), document.bytes()))
 			fail("the elements of a document written again give other bytes");
 	}
+
+
+	template <typename F>
+	void attemptExtract(const F& read)
+		/// Runs read, which calls extract(): it must return or throw for malformed bytes, a member
+		/// of another type, a number out of range or a missing member.
+	{
+		try
+		{
+			read();
+		}
+		catch (const Poco::DataFormatException&)
+		{
+		}
+		catch (const Poco::NotImplementedException&)
+		{
+		}
+		catch (const Poco::BadCastException&)
+		{
+		}
+		catch (const Poco::RangeException&)
+		{
+		}
+		catch (const Poco::NotFoundException&)
+		{
+		}
+	}
+
+
+	template <typename T>
+	void extractOptional(const DocumentView& document, std::string_view name)
+		/// Reads the member name with extract() into a std::optional<T> target.
+	{
+		std::optional<T> target;
+		attemptExtract([&] { Poco::BSON::extract(document, R"({?})"_bson(Poco::BSON::member(name, target))); });
+	}
+
+
+	void extractNames(const DocumentView& document)
+		/// Reads the names of NAMES_TO_FIND with extract() into optional ElementView targets,
+		/// which must hold the elements that find() returns, except null ones, which reset them;
+		/// then each into an optional target of another type, and members of the sub-document "a"
+		/// through an optional group.
+	{
+		std::array<std::optional<ElementView>, NAMES_TO_FIND.size()> elements;
+		const bool extracted = attemptReading([&]
+		{
+			[&]<std::size_t... I>(std::index_sequence<I...>)
+			{
+				Poco::BSON::extract(document, R"({?, ?, ?, ?, ?})"_bson(Poco::BSON::member(NAMES_TO_FIND[I], elements[I])...));
+			}(std::make_index_sequence<NAMES_TO_FIND.size()>());
+		});
+		if (extracted)
+		{
+			for (std::size_t i = 0; i < NAMES_TO_FIND.size(); ++i)
+			{
+				std::optional<ElementView> found = document.find(NAMES_TO_FIND[i]);
+				if (found.has_value() && found->type() == ElementType::NULL_VALUE)
+					found.reset();
+				if (found.has_value() != elements[i].has_value() || (found.has_value() && !sameElement(*found, *elements[i])))
+					fail("extract() and find() return different elements");
+			}
+		}
+
+		for (const std::string_view name: NAMES_TO_FIND)
+		{
+			extractOptional<std::string>(document, name);
+			extractOptional<Poco::Int64>(document, name);
+			extractOptional<double>(document, name);
+			extractOptional<float>(document, name);
+			extractOptional<bool>(document, name);
+			extractOptional<std::vector<Poco::Int32>>(document, name);
+			extractOptional<std::vector<unsigned char>>(document, name);
+			extractOptional<std::chrono::sys_time<std::chrono::nanoseconds>>(document, name);
+			extractOptional<DocumentView>(document, name);
+		}
+
+		std::optional<std::string_view> inner;
+		std::optional<float> innerNumber;
+		attemptExtract([&] { Poco::BSON::extract(document, R"({"a": {"a": ?}})"_bson(inner)); });
+		attemptExtract([&] { Poco::BSON::extract(document, R"({"a": {?}})"_bson(Poco::BSON::member("0", innerNumber))); });
+	}
 }
 
 
@@ -604,6 +690,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	std::size_t counted = 0;
 	const bool countedAll = attemptReading([&] { counted = document->count(); });
 	const bool searched = attemptReading([&] { findNames(*document); });
+	extractNames(*document);
 
 	if (valid && !(parsed && read && countedAll && searched))
 		fail("validate() accepts a document that parse(), count(), find() or the accessors reject");

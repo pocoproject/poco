@@ -117,19 +117,25 @@ public:
 		///
 		/// If true, use acceptor's self reactor, else create {_maxThreads} threads to use
 
-	const Poco::Timespan& getSendTimeout() const;
+	[[nodiscard]] const Poco::Timespan& getSendTimeout() const;
 		/// Returns the send timeout applied to accepted connections in reactor
 		/// mode. Zero (the default) means no timeout.
 
 	void setSendTimeout(const Poco::Timespan& timeout);
 		/// Sets a send timeout on accepted connections (reactor mode only).
 		///
-		/// In reactor mode HTTP handlers write the response on the reactor
-		/// thread over a blocking socket. Without a send timeout a client that
-		/// stops reading (suspended laptop, zero TCP window) blocks that thread
-		/// forever, permanently wedging the worker reactor and every connection
-		/// multiplexed onto it. A non-zero send timeout turns that into a
-		/// TimeoutException that closes the stuck connection instead.
+		/// In reactor mode HTTP handlers on a handler thread write the response
+		/// over a blocking socket, and a handler on the reactor thread waits when
+		/// its response would keep more than the maximum pending output size.
+		/// Without a send timeout a client that stops reading (suspended laptop,
+		/// zero TCP window) blocks that thread forever, and with a reactor thread
+		/// every connection multiplexed onto it. A non-zero send timeout turns
+		/// that into a TimeoutException that closes the stuck connection instead.
+		/// See HTTPReactorServer for the sends that it does not end.
+		///
+		/// On a non-blocking connection, a non-zero send timeout also closes the
+		/// connection when the client takes none of its kept output for that long. A connection
+		/// that is suspended without kept output, as after a write to its socket, stays open.
 		///
 		/// Zero (the default) preserves the historical no-timeout behavior.
 		/// HTTPReactorServer then uses HTTPServerParams::getTimeout().
@@ -145,8 +151,24 @@ public:
 		/// closed at the same limit. Default 10 MB, 0 disables the limit.
 		/// Reactor mode only.
 		///
+		/// What is received while a handler thread handles a request is limited
+		/// on its own; a connection that exceeds it ends after the requests that
+		/// are already in its buffer.
+		///
 		/// The same buffer holds the request body, so the limit must cover the
 		/// largest body the server is expected to accept.
+
+	[[nodiscard]] std::size_t getMaxPendingOutputSize() const;
+		/// Returns the maximum pending output size, see setMaxPendingOutputSize().
+
+	void setMaxPendingOutputSize(std::size_t size);
+		/// Sets the maximum number of bytes of output that a non-blocking connection
+		/// of a TCPReactorServer keeps while its socket does not take them.
+		/// While output is kept, TCPReactorServerConnection::send() refuses data that
+		/// would exceed it; while nothing is kept, it takes data of any size. A
+		/// response of an HTTPReactorServer waits for the socket instead, at most the
+		/// send timeout each time the client takes nothing. Files sent with
+		/// sendFile() do not count. Default 1 MB, 0 disables the limit.
 
 	[[nodiscard]] bool getNonBlocking() const;
 		/// Returns true if the sockets of accepted connections are made
@@ -167,9 +189,11 @@ public:
 		/// that cannot be completed returns to the reactor at once.
 		///
 		/// A read callback that writes to the connection must then be
-		/// prepared for sendBytes() to take less than it was given. The
-		/// request handlers of HTTPReactorServer are not, so HTTPReactorServer
-		/// rejects this mode with an InvalidArgumentException.
+		/// prepared for sendBytes() to take less than it was given, or use
+		/// TCPReactorServerConnection::send(), which keeps the rest but is
+		/// not for a TLS connection.
+		/// HTTPReactorServer chooses the mode itself and refuses this setting
+		/// with an InvalidArgumentException.
 		///
 		/// Default false.
 
@@ -188,17 +212,18 @@ protected:
 
 private:
 	Poco::Timespan _threadIdleTime;
-	int _maxThreads;
-	int _maxQueued;
-	Poco::Thread::Priority _threadPriority;
+	int _maxThreads = 0;
+	int _maxQueued = 64;
+	Poco::Thread::Priority _threadPriority = Poco::Thread::PRIO_NORMAL;
 
-	bool _reactorMode;
-	int _acceptorNum;
-	bool _useSelfReactor;
+	bool _reactorMode = false;
+	int _acceptorNum = 1;
+	bool _useSelfReactor = false;
 	Poco::Timespan _sendTimeout;
-	std::size_t _maxPendingRequestSize;
-	bool _nonBlocking;
-	bool _noDelay;
+	std::size_t _maxPendingRequestSize = 10*1024*1024;
+	std::size_t _maxPendingOutputSize = 1024*1024;
+	bool _nonBlocking = false;
+	bool _noDelay = true;
 };
 
 
@@ -250,6 +275,18 @@ inline std::size_t TCPServerParams::getMaxPendingRequestSize() const
 inline void TCPServerParams::setMaxPendingRequestSize(std::size_t size)
 {
 	_maxPendingRequestSize = size;
+}
+
+
+inline std::size_t TCPServerParams::getMaxPendingOutputSize() const
+{
+	return _maxPendingOutputSize;
+}
+
+
+inline void TCPServerParams::setMaxPendingOutputSize(std::size_t size)
+{
+	_maxPendingOutputSize = size;
 }
 
 

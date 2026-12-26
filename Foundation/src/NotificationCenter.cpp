@@ -39,16 +39,14 @@ NotificationCenter::~NotificationCenter()
 void NotificationCenter::addObserver(const AbstractObserver& observer)
 {
 	AbstractObserverPtr pObserver = observer.clone();
-	{
-		RWLock::ScopedWriteLock lock(_mutex);
-		_observers.push_back(pObserver);
-	}
-
+	// Before it is added: no other thread can disable the observer while it starts.
 	pObserver->start();
+	RWLock::ScopedWriteLock lock(_mutex);
+	_observers.push_back(pObserver);
 }
 
 
-void NotificationCenter::removeObserver(const AbstractObserver& observer)
+bool NotificationCenter::removeObserver(const AbstractObserver& observer)
 {
 	AbstractObserverPtr pObserverToDisable;
 	{
@@ -64,11 +62,13 @@ void NotificationCenter::removeObserver(const AbstractObserver& observer)
 		}
 	}
 
-	if (pObserverToDisable)
+	if (pObserverToDisable != nullptr)
 	{
 		pObserverToDisable->disable();
 		observerRemoved(pObserverToDisable);
+		return true;
 	}
+	return false;
 }
 
 

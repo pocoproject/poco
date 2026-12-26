@@ -12,6 +12,7 @@
 #include "MCPTestHelpers.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "Poco/AI/MCP/Client.h"
 #include "Poco/AI/MCP/Server.h"
 #include "Poco/AI/MCP/Resource.h"
 #include "Poco/AI/MCP/RequestContext.h"
@@ -41,11 +42,12 @@ using Poco::AI::MCP::ResourceTemplate;
 using Poco::AI::MCP::Prompt;
 using Poco::AI::MCP::PromptArgument;
 using Poco::AI::MCP::RequestContext;
-using Poco::AI::MCP::ErrorCode;
-using Poco::AI::MCP::Id;
+using ErrorCode = Poco::AI::MCP::Response::ErrorCode;
+using Id = Poco::AI::MCP::Request::Id;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 using MCPTest::request;
+using MCPTest::holdByValue;
 using MCPTest::errorCode;
 using MCPTest::result;
 using MCPTest::code;
@@ -57,22 +59,92 @@ namespace
 		/// Keeps the texts of the messages logged to it.
 	{
 	public:
-		void log(const Poco::Message& msg) override
-		{
-			Poco::FastMutex::ScopedLock lock(_mutex);
-			_texts.push_back(msg.getText());
-		}
-
-		std::vector<std::string> texts() const
-		{
-			Poco::FastMutex::ScopedLock lock(_mutex);
-			return _texts;
-		}
+		void log(const Poco::Message& msg) override;
+		[[nodiscard]] std::vector<std::string> texts() const;
 
 	private:
 		mutable Poco::FastMutex _mutex;
 		std::vector<std::string> _texts;
 	};
+
+
+	void MessageCollector::log(const Poco::Message& msg)
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		_texts.push_back(msg.getText());
+	}
+
+
+	std::vector<std::string> MessageCollector::texts() const
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		return _texts;
+	}
+
+
+	class LogTo
+		/// Sends the errors of a logger to a channel, and restores the
+		/// channel and the level of the logger on scope exit.
+	{
+	public:
+		POCO_NODISCARD_CTOR LogTo(Poco::Logger& logger, const Poco::Channel::Ptr& pChannel);
+		~LogTo();
+
+		LogTo() = delete;
+		LogTo(const LogTo&) = delete;
+		LogTo(LogTo&&) = delete;
+		LogTo& operator = (const LogTo&) = delete;
+		LogTo& operator = (LogTo&&) = delete;
+
+	private:
+		Poco::Logger& _logger;
+		const Poco::Channel::Ptr _pChannel;
+		const int _level;
+	};
+
+
+	LogTo::LogTo(Poco::Logger& logger, const Poco::Channel::Ptr& pChannel):
+		_logger(logger),
+		_pChannel(logger.getChannel()),
+		_level(logger.getLevel())
+	{
+		_logger.setChannel(pChannel);
+		_logger.setLevel(Poco::Message::PRIO_ERROR);
+	}
+
+
+	LogTo::~LogTo()
+	{
+		_logger.setChannel(_pChannel);
+		_logger.setLevel(_level);
+	}
+
+
+	class ServerClient: public Poco::AI::MCP::Client
+		/// Asks a server of the same process.
+	{
+	public:
+		ServerClient() = delete;
+		explicit ServerClient(Server& server);
+
+	protected:
+		[[nodiscard]] Object::Ptr exchange(const Object::Ptr& request) override;
+
+	private:
+		Server& _server;
+	};
+
+
+	ServerClient::ServerClient(Server& server):
+		_server(server)
+	{
+	}
+
+
+	Object::Ptr ServerClient::exchange(const Object::Ptr& request)
+	{
+		return _server.handle(request);
+	}
 
 
 	void buildServer(Server& server)
@@ -136,7 +208,7 @@ namespace
 	}
 
 
-	Object::Ptr read(Server& server, int id, const Poco::Dynamic::Var& uri)
+	[[nodiscard]] Object::Ptr read(Server& server, int id, const Poco::Dynamic::Var& uri)
 	{
 		Object::Ptr pParams = new Object;
 		pParams->set("uri", uri);
@@ -144,7 +216,7 @@ namespace
 	}
 
 
-	Object::Ptr getPrompt(Server& server, int id, const std::string& name, const Object::Ptr& pArgs)
+	[[nodiscard]] Object::Ptr getPrompt(Server& server, int id, const std::string& name, const Object::Ptr& pArgs)
 	{
 		Object::Ptr pParams = new Object;
 		pParams->set("name", name);
@@ -156,7 +228,7 @@ namespace
 	using Values = std::map<std::string, std::string>;
 
 
-	ResourceTemplate templateOf(const std::string& uriTemplate, const std::string& name = "template")
+	[[nodiscard]] ResourceTemplate templateOf(const std::string& uriTemplate, const std::string& name = "template")
 	{
 		ResourceTemplate resourceTemplate;
 		resourceTemplate.uriTemplate = uriTemplate;
@@ -165,7 +237,7 @@ namespace
 	}
 
 
-	bool matches(const std::string& uriTemplate, const std::string& uri, const Values& expected)
+	[[nodiscard]] bool matches(const std::string& uriTemplate, const std::string& uri, const Values& expected)
 		/// Returns true if the URI matches the template with the values.
 	{
 		const std::optional<Values> values = templateOf(uriTemplate).match(uri);
@@ -173,21 +245,21 @@ namespace
 	}
 
 
-	bool mismatches(const std::string& uriTemplate, const std::string& uri)
+	[[nodiscard]] bool mismatches(const std::string& uriTemplate, const std::string& uri)
 		/// Returns true if the URI does not match the template.
 	{
 		return !templateOf(uriTemplate).match(uri).has_value();
 	}
 
 
-	Object::Ptr completeRequest(int id, const std::string& params)
+	[[nodiscard]] Object::Ptr completeRequest(int id, const std::string& params)
 	{
 		Poco::JSON::Parser parser;
 		return request(Id(id), "completion/complete", parser.parse(params).extract<Object::Ptr>());
 	}
 
 
-	std::vector<std::string> noSuggestions(const std::string&, const std::string&, const Values&, const RequestContext&)
+	[[nodiscard]] std::vector<std::string> noSuggestions(const std::string&, const std::string&, const Values&, const RequestContext&)
 	{
 		return std::vector<std::string>();
 	}
@@ -200,9 +272,7 @@ FeaturesTest::FeaturesTest(const std::string& name):
 }
 
 
-FeaturesTest::~FeaturesTest()
-{
-}
+FeaturesTest::~FeaturesTest() = default;
 
 
 void FeaturesTest::testResourcesList()
@@ -272,19 +342,27 @@ void FeaturesTest::testHandlerExceptions()
 	{
 		throw std::runtime_error("no template in /srv/prompts");
 	});
+	server.registerPromptCompleter("failing", [](const std::string&, const std::string&, const Values&, const RequestContext&) -> std::vector<std::string>
+	{
+		throw 42;
+	});
 	Resource refused;
 	refused.uri = "test://refused";
 	refused.name = "refused";
 	server.registerResource(refused, [](const std::string&, const RequestContext&) -> ResourceContents
 	{
-		throw Poco::AI::MCP::MCPException("The table is not shared", static_cast<int>(ErrorCode::INVALID_PARAMS));
+		throw Poco::AI::MCP::RequestRefusedException("The table is not shared", static_cast<int>(ErrorCode::INVALID_PARAMS));
+	});
+	Resource closed;
+	closed.uri = "test://closed";
+	closed.name = "closed";
+	server.registerResource(closed, [](const std::string&, const RequestContext&) -> ResourceContents
+	{
+		throw Poco::AI::MCP::RequestRefusedException("The archive is closed");
 	});
 	server.setLoggerName("FeaturesTest.Server");
-	Poco::Logger& logger = Poco::Logger::get("FeaturesTest.Server");
-	const Poco::Channel::Ptr pChannel = logger.getChannel();
 	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
-	logger.setChannel(pCollector);
-	logger.setLevel(Poco::Message::PRIO_ERROR);
+	const LogTo logTo(Poco::Logger::get("FeaturesTest.Server"), pCollector);
 
 	// What a reader or a renderer failed of goes to the log of the server; the
 	// client gets Internal error.
@@ -296,17 +374,106 @@ void FeaturesTest::testHandlerExceptions()
 	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(pReply));
 	assertEqual(std::string("Internal error"), pReply->getObject("error")->getValue<std::string>("message"));
 
-	// An MCPException is an error meant for the client: its code and message
-	// stay, and the log has nothing to add.
+	// A RequestRefusedException is an error meant for the client: its code and
+	// message stay, and the log has nothing to add. Without a code of its own
+	// it gets that of an internal error.
 	pReply = read(server, 5, std::string("test://refused"));
 	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
-	assertMessageEqual("The table is not shared", pReply->getObject("error")->getValue<std::string>("message"));
+	assertEqual(std::string("The table is not shared"), pReply->getObject("error")->getValue<std::string>("message"));
+	pReply = read(server, 7, std::string("test://closed"));
+	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(pReply));
+	assertEqual(std::string("The archive is closed"), pReply->getObject("error")->getValue<std::string>("message"));
+
+	// An exception that is no std::exception has no text, and fails the
+	// request all the same.
+	pReply = server.handle(completeRequest(6, "{\"ref\":{\"type\":\"ref/prompt\",\"name\":\"failing\"},\"argument\":{\"name\":\"a\",\"value\":\"\"}}"));
+	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(pReply));
+	assertEqual(6, pReply->getValue<int>("id"));
 
 	const std::vector<std::string> texts = pCollector->texts();
-	logger.setChannel(pChannel);
-	assertEqual(std::size_t(2), texts.size());
+	assertEqual(static_cast<std::size_t>(3), texts.size());
 	assertTrue(texts[0].find("resources/read") != std::string::npos && texts[0].find("disk on fire") != std::string::npos);
 	assertTrue(texts[1].find("prompts/get") != std::string::npos && texts[1].find("no template in /srv/prompts") != std::string::npos);
+	assertTrue(texts[2].find("completion/complete") != std::string::npos && texts[2].find("unknown exception") != std::string::npos);
+}
+
+
+void FeaturesTest::testErrorOfAnotherServer()
+{
+	// A reader, a renderer and a completer that ask another server, which
+	// answers each of them with an error of its own.
+	Server other;
+	buildServer(other);
+	ServerClient client(other);
+	Server server;
+	Resource resource;
+	resource.uri = "test://proxy";
+	resource.name = "proxy";
+	server.registerResource(resource, [&client](const std::string&, const RequestContext&)
+	{
+		return client.readResource("other://resource").at(0);
+	});
+	server.registerResourceTemplate(templateOf("test://proxy/{id}"), [&client](const std::string&, const Values& values, const RequestContext&)
+	{
+		return client.readResource("other://" + values.at("id")).at(0);
+	});
+	Prompt prompt;
+	prompt.name = "proxy";
+	server.registerPrompt(prompt, [&client](const Object::Ptr&, const RequestContext&)
+	{
+		return client.getPrompt("other prompt")->getArray("messages");
+	});
+	server.registerPromptCompleter("proxy", [&client](const std::string&, const std::string&, const Values&, const RequestContext&)
+	{
+		static_cast<void>(client.call("completion/complete"));
+		return std::vector<std::string>();
+	});
+	server.setLoggerName("FeaturesTest.Server");
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	const LogTo logTo(Poco::Logger::get("FeaturesTest.Server"), pCollector);
+
+	// The code and the text of that error are not for the client of this
+	// server, which gets Internal error; the log has the text.
+	const std::vector<Object::Ptr> replies{
+		read(server, 1, std::string("test://proxy")),
+		read(server, 2, std::string("test://proxy/7")),
+		getPrompt(server, 3, "proxy", nullptr),
+		server.handle(completeRequest(4, "{\"ref\":{\"type\":\"ref/prompt\",\"name\":\"proxy\"},\"argument\":{\"name\":\"a\",\"value\":\"\"}}"))
+	};
+	for (const Object::Ptr& pReply: replies)
+	{
+		assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(pReply));
+		assertEqual(std::string("Internal error"), pReply->getObject("error")->getValue<std::string>("message"));
+	}
+	const std::vector<std::string> texts = pCollector->texts();
+	assertEqual(replies.size(), texts.size());
+	assertTrue(texts[0].find("Resource not found: other://resource") != std::string::npos);
+	assertTrue(texts[1].find("Resource not found: other://7") != std::string::npos);
+	assertTrue(texts[2].find("Unknown prompt: other prompt") != std::string::npos);
+	assertTrue(texts[3].find("Method not found: completion/complete") != std::string::npos);
+}
+
+
+void FeaturesTest::testExceptionTextInLog()
+{
+	// The exception of a handler quotes the client: whatever the client sent,
+	// the log gets one entry of one line.
+	Server server;
+	ResourceTemplate notes;
+	notes.uriTemplate = "notes://{name}";
+	notes.name = "notes";
+	server.registerResourceTemplate(notes, [](const std::string&, const Values& values, const RequestContext&) -> ResourceContents
+	{
+		throw Poco::FileNotFoundException("/srv/notes/" + values.at("name"));
+	});
+	server.setLoggerName("FeaturesTest.Server");
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	const LogTo logTo(Poco::Logger::get("FeaturesTest.Server"), pCollector);
+	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(read(server, 1, std::string("notes://a%0Ab%1Bc"))));
+	const std::vector<std::string> texts = pCollector->texts();
+	assertEqual(static_cast<std::size_t>(1), texts.size());
+	assertTrue(texts[0].starts_with("MCP request resources/read failed: File not found: /srv/notes/a\\nb\\u001Bc"));
+	assertTrue(texts[0].find('\n') == std::string::npos);
 }
 
 
@@ -365,7 +532,7 @@ void FeaturesTest::testResourceTemplateMatch()
 	assertTrue(mismatches("{a}/{b}/{c}/{d}/end", std::string(200000, '/')));
 
 	const std::vector<std::string> names = templateOf("x/{a}/{+b.c}/{d_1}").variables();
-	assertEqual(std::size_t(3), names.size());
+	assertEqual(static_cast<std::size_t>(3), names.size());
 	assertEqual(std::string("a"), names[0]);
 	assertEqual(std::string("b.c"), names[1]);
 	assertEqual(std::string("d_1"), names[2]);
@@ -384,7 +551,7 @@ void FeaturesTest::testResourceTemplateMatch()
 	assertTrue(!templateOf("test://{name}").toObject()->has("mimeType"));
 	try
 	{
-		(void) ResourceTemplate::fromObject(new Object);
+		static_cast<void>(ResourceTemplate::fromObject(new Object));
 		fail("a template without a uriTemplate must be refused");
 	}
 	catch (const Poco::DataFormatException&)
@@ -417,7 +584,7 @@ void FeaturesTest::testResourceTemplateInvalid()
 	{
 		try
 		{
-			(void) templateOf(uriTemplate).variables();
+			static_cast<void>(templateOf(uriTemplate).variables());
 			fail("variables() must refuse " + uriTemplate);
 		}
 		catch (const Poco::DataFormatException&)
@@ -425,7 +592,7 @@ void FeaturesTest::testResourceTemplateInvalid()
 		}
 		try
 		{
-			(void) templateOf(uriTemplate).match("test://x");
+			static_cast<void>(templateOf(uriTemplate).match("test://x"));
 			fail("match() must refuse " + uriTemplate);
 		}
 		catch (const Poco::DataFormatException&)
@@ -450,7 +617,7 @@ void FeaturesTest::testResourceTemplateInvalid()
 	}
 	try
 	{
-		server.registerResourceTemplate(templateOf("test://{name}"), Poco::AI::MCP::ResourceTemplateReader());
+		server.registerResourceTemplate(templateOf("test://{name}"), Poco::AI::MCP::ResourceTemplate::Reader());
 		fail("a template without a reader must be refused");
 	}
 	catch (const Poco::InvalidArgumentException&)
@@ -476,7 +643,7 @@ void FeaturesTest::testResourceTemplates()
 	});
 	server.registerResourceTemplate(templateOf("test://{+rest}", "anything"), [](const std::string& uri, const Values& values, const RequestContext&) -> ResourceContents
 	{
-		if (values.at("rest") == "missing/note") throw Poco::AI::MCP::MCPException("No such note", static_cast<int>(ErrorCode::INVALID_PARAMS));
+		if (values.at("rest") == "missing/note") throw Poco::AI::MCP::RequestRefusedException("No such note", static_cast<int>(ErrorCode::INVALID_PARAMS));
 		ResourceContents contents;
 		contents.uri = uri + "#seen";
 		contents.mimeType = "text/plain";
@@ -487,7 +654,7 @@ void FeaturesTest::testResourceTemplates()
 	// The templates are listed in the order of their URI templates.
 	Object::Ptr pResult = result(server.handle(request(Id(1), "resources/templates/list")));
 	const Array::Ptr pTemplates = pResult->getArray("resourceTemplates");
-	assertEqual(std::size_t(2), pTemplates->size());
+	assertEqual(static_cast<std::size_t>(2), pTemplates->size());
 	assertEqual(std::string("test://notes/{id}"), pTemplates->getObject(0)->getValue<std::string>("uriTemplate"));
 	assertEqual(std::string("notes"), pTemplates->getObject(0)->getValue<std::string>("name"));
 	assertEqual(std::string("Notes"), pTemplates->getObject(0)->getValue<std::string>("title"));
@@ -495,7 +662,8 @@ void FeaturesTest::testResourceTemplates()
 	assertEqual(std::string("test://{+rest}"), pTemplates->getObject(1)->getValue<std::string>("uriTemplate"));
 	assertTrue(pResult->has("ttlMs"));
 	// A template is no resource of the list.
-	assertEqual(std::size_t(3), result(server.handle(request(Id(2), "resources/list")))->getArray("resources")->size());
+	assertEqual(static_cast<std::size_t>(3),
+		result(server.handle(request(Id(2), "resources/list")))->getArray("resources")->size());
 
 	// The first template a URI matches reads it; the contents get the URI
 	// and the MIME type of the template unless the reader sets its own.
@@ -519,7 +687,7 @@ void FeaturesTest::testResourceTemplates()
 	assertEqual(std::string("other://notes/7"), pReply->getObject("error")->getObject("data")->getValue<std::string>("uri"));
 	pReply = read(server, 7, std::string("test://missing/note"));
 	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
-	assertMessageEqual("No such note", pReply->getObject("error")->getValue<std::string>("message"));
+	assertEqual(std::string("No such note"), pReply->getObject("error")->getValue<std::string>("message"));
 
 	// Registering a URI template again replaces its template.
 	server.registerResourceTemplate(templateOf("test://notes/{id}", "notes again"), [](const std::string&, const Values&, const RequestContext&)
@@ -529,7 +697,7 @@ void FeaturesTest::testResourceTemplates()
 		return contents;
 	});
 	pResult = result(server.handle(request(Id(9), "resources/templates/list")));
-	assertEqual(std::size_t(2), pResult->getArray("resourceTemplates")->size());
+	assertEqual(static_cast<std::size_t>(2), pResult->getArray("resourceTemplates")->size());
 	assertEqual(std::string("notes again"), pResult->getArray("resourceTemplates")->getObject(0)->getValue<std::string>("name"));
 	assertEqual(std::string("replaced"), result(read(server, 10, std::string("test://notes/7")))->getArray("contents")->getObject(0)->getValue<std::string>("text"));
 }
@@ -540,7 +708,7 @@ void FeaturesTest::testTemplatesChangedWhileReading()
 	// A request reads a snapshot of the templates: one that stays registered is always read,
 	// one registered meanwhile is read or not found.
 	Server server;
-	const auto readerOf = [](const std::string& text) -> Poco::AI::MCP::ResourceTemplateReader
+	const auto readerOf = [](const std::string& text) -> Poco::AI::MCP::ResourceTemplate::Reader
 	{
 		return [text](const std::string&, const Values& values, const RequestContext&)
 		{
@@ -549,12 +717,12 @@ void FeaturesTest::testTemplatesChangedWhileReading()
 			return contents;
 		};
 	};
-	const int registrations = 200;
+	constexpr int REGISTRATIONS = 200;
 	server.registerResourceTemplate(templateOf("test://docs/{name}"), readerOf("first"));
 	std::atomic<bool> done(false);
 	std::thread writer([&server, &done, &readerOf]()
 	{
-		for (int i = 0; i < registrations; ++i)
+		for (int i = 0; i < REGISTRATIONS; ++i)
 		{
 			server.registerResourceTemplate(templateOf("test://more" + std::to_string(i) + "/{name}"), readerOf("more"));
 			server.registerResourceTemplate(templateOf("test://docs/{name}"), readerOf(i % 2 == 0 ? "second" : "first"));
@@ -575,7 +743,7 @@ void FeaturesTest::testTemplatesChangedWhileReading()
 			{
 				const std::string docs = text(read(server, 2 * i, std::string("test://docs/x")));
 				if (docs != "first x" && docs != "second x") ++failures;
-				const Object::Ptr pMore = read(server, 2 * i + 1, "test://more" + std::to_string((r + i) % registrations) + "/x");
+				const Object::Ptr pMore = read(server, 2 * i + 1, "test://more" + std::to_string((r + i) % REGISTRATIONS) + "/x");
 				if (text(pMore) != "more x" && errorCode(pMore) != code(ErrorCode::INVALID_PARAMS)) ++failures;
 			}
 		});
@@ -616,7 +784,7 @@ void FeaturesTest::testCompletion()
 	std::string seen;
 	server.registerPromptCompleter("greet", [&seen](const std::string& argument, const std::string& value, const Values& resolved, const RequestContext& context)
 	{
-		seen = argument + "=" + value + ";" + std::to_string(resolved.size()) + (resolved.count("tone") > 0 ? ";tone=" + resolved.at("tone") : "") + ";" + context.protocolVersion;
+		seen = argument + "=" + value + ";" + std::to_string(resolved.size()) + (resolved.contains("tone") ? ";tone=" + resolved.at("tone") : "") + ";" + context.protocolVersion;
 		return std::vector<std::string>{"Ada", "Alan"};
 	});
 	server.registerResourceCompleter("test://notes/{id}", [](const std::string& argument, const std::string&, const Values&, const RequestContext&)
@@ -630,7 +798,7 @@ void FeaturesTest::testCompletion()
 	assertEqual(std::string("complete"), pResult->getValue<std::string>("resultType"));
 	assertTrue(!pResult->has("ttlMs"));
 	Object::Ptr pCompletion = pResult->getObject("completion");
-	assertEqual(std::size_t(2), pCompletion->getArray("values")->size());
+	assertEqual(static_cast<std::size_t>(2), pCompletion->getArray("values")->size());
 	assertEqual(std::string("Ada"), pCompletion->getArray("values")->getElement<std::string>(0));
 	assertEqual(std::string("Alan"), pCompletion->getArray("values")->getElement<std::string>(1));
 	assertEqual(2, pCompletion->getValue<int>("total"));
@@ -653,11 +821,11 @@ void FeaturesTest::testCompletion()
 	plain.name = "plain";
 	server.registerPrompt(plain, [](const Object::Ptr&, const RequestContext&) { return Array::Ptr(new Array); });
 	pCompletion = result(server.handle(completeRequest(5, "{\"ref\":{\"type\":\"ref/prompt\",\"name\":\"plain\"},\"argument\":{\"name\":\"a\",\"value\":\"\"}}")))->getObject("completion");
-	assertEqual(std::size_t(0), pCompletion->getArray("values")->size());
+	assertEqual(static_cast<std::size_t>(0), pCompletion->getArray("values")->size());
 	assertEqual(0, pCompletion->getValue<int>("total"));
 	assertTrue(!pCompletion->getValue<bool>("hasMore"));
 	pCompletion = result(server.handle(completeRequest(6, "{\"ref\":{\"type\":\"ref/resource\",\"uri\":\"test://readme\"},\"argument\":{\"name\":\"a\",\"value\":\"\"}}")))->getObject("completion");
-	assertEqual(std::size_t(0), pCompletion->getArray("values")->size());
+	assertEqual(static_cast<std::size_t>(0), pCompletion->getArray("values")->size());
 }
 
 
@@ -693,6 +861,19 @@ void FeaturesTest::testCompletionErrors()
 	// A context without arguments is none.
 	assertEqual(0, errorCode(server.handle(completeRequest(2, "{\"ref\":{\"type\":\"ref/prompt\",\"name\":\"greet\"},\"argument\":{\"name\":\"who\",\"value\":\"\"},\"context\":{}}"))));
 
+	// An object held by value is refused as any other value is.
+	const std::string valid("{\"ref\":{\"type\":\"ref/prompt\",\"name\":\"greet\"},\"argument\":{\"name\":\"who\",\"value\":\"\"},\"context\":{\"arguments\":{\"tone\":\"warm\"}}}");
+	assertEqual(0, errorCode(server.handle(completeRequest(3, valid))));
+	for (const char* name: {"ref", "argument", "context"})
+	{
+		const Object::Ptr pRequest = completeRequest(4, valid);
+		holdByValue(pRequest->getObject("params"), name);
+		assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(server.handle(pRequest)));
+	}
+	const Object::Ptr pRequest = completeRequest(5, valid);
+	holdByValue(pRequest->getObject("params")->getObject("context"), "arguments");
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(server.handle(pRequest)));
+
 	try
 	{
 		server.registerPromptCompleter("", noSuggestions);
@@ -703,7 +884,7 @@ void FeaturesTest::testCompletionErrors()
 	}
 	try
 	{
-		server.registerPromptCompleter("greet", Poco::AI::MCP::Completer());
+		server.registerPromptCompleter("greet", Poco::AI::MCP::Server::Completer());
 		fail("an empty prompt completer must be refused");
 	}
 	catch (const Poco::InvalidArgumentException&)
@@ -719,7 +900,7 @@ void FeaturesTest::testCompletionErrors()
 	}
 	try
 	{
-		server.registerResourceCompleter("test://{name}", Poco::AI::MCP::Completer());
+		server.registerResourceCompleter("test://{name}", Poco::AI::MCP::Server::Completer());
 		fail("an empty resource completer must be refused");
 	}
 	catch (const Poco::InvalidArgumentException&)
@@ -741,6 +922,18 @@ void FeaturesTest::testPromptsList()
 	assertEqual(2u, static_cast<unsigned>(pArguments->size()));
 	assertTrue(pArguments->getObject(0)->getValue<bool>("required"));
 	assertTrue(!pArguments->getObject(1)->getValue<bool>("required"));
+
+	// An application can hold the arguments, and each of them, by value.
+	Object argument;
+	argument.set("name", "city");
+	Array arguments;
+	arguments.add(argument);
+	Object::Ptr pByValue = new Object;
+	pByValue->set("name", "forecast");
+	pByValue->set("arguments", arguments);
+	const Prompt byValue = Prompt::fromObject(pByValue);
+	assertEqual(static_cast<std::size_t>(1), byValue.arguments.size());
+	assertEqual(std::string("city"), byValue.arguments[0].name);
 }
 
 
@@ -789,9 +982,9 @@ void FeaturesTest::testCursorRefused()
 	// Every list comes in one page, so no cursor is valid, the empty one included.
 	Server server;
 	buildServer(server);
-	const char* methods[] = {"tools/list", "resources/list", "resources/templates/list", "prompts/list"};
+	constexpr const char* METHODS[] = {"tools/list", "resources/list", "resources/templates/list", "prompts/list"};
 	int id = 1;
-	for (const char* method: methods)
+	for (const char* method: METHODS)
 	{
 		Object::Ptr pParams = new Object;
 		pParams->set("cursor", "");
@@ -816,7 +1009,7 @@ void FeaturesTest::testRegistrationRefused()
 	resource.uri = "test://x";
 	try
 	{
-		server.registerResource(resource, Poco::AI::MCP::ResourceReader());
+		server.registerResource(resource, Poco::AI::MCP::Resource::Reader());
 		fail("a resource without a reader must be refused");
 	}
 	catch (const Poco::InvalidArgumentException&)
@@ -826,7 +1019,7 @@ void FeaturesTest::testRegistrationRefused()
 	prompt.name = "p";
 	try
 	{
-		server.registerPrompt(prompt, Poco::AI::MCP::PromptRenderer());
+		server.registerPrompt(prompt, Poco::AI::MCP::Prompt::Renderer());
 		fail("a prompt without a renderer must be refused");
 	}
 	catch (const Poco::InvalidArgumentException&)
@@ -854,6 +1047,8 @@ CppUnit::Test* FeaturesTest::suite()
 	CppUnit_addTest(pSuite, FeaturesTest, testResourceReadBlob);
 	CppUnit_addTest(pSuite, FeaturesTest, testResourceNotFound);
 	CppUnit_addTest(pSuite, FeaturesTest, testHandlerExceptions);
+	CppUnit_addTest(pSuite, FeaturesTest, testErrorOfAnotherServer);
+	CppUnit_addTest(pSuite, FeaturesTest, testExceptionTextInLog);
 	CppUnit_addTest(pSuite, FeaturesTest, testResourceTemplatesEmpty);
 	CppUnit_addTest(pSuite, FeaturesTest, testResourceTemplateMatch);
 	CppUnit_addTest(pSuite, FeaturesTest, testTemplateMatchValues);

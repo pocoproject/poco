@@ -37,7 +37,7 @@ class Crypto_API DigestEngine: public Poco::DigestEngine
 	/// function such as SHAKE256 has no fixed digest length.
 {
 public:
-	DigestEngine(const std::string& name);
+	explicit DigestEngine(const std::string& name);
 		/// Creates a DigestEngine using the digest with the given name
 		/// (e.g., "MD5", "SHA1", "SHA256", "SHA512", etc.).
 		/// See the OpenSSL documentation for a list of supported digest algorithms.
@@ -63,7 +63,7 @@ protected:
 
 private:
 	std::string _name;
-	EVP_MD_CTX* _pContext;
+	EVP_MD_CTX* _pContext = nullptr;
 	Poco::DigestEngine::Digest _digest;
 	OpenSSLInitializer _openSSLInitializer;
 };

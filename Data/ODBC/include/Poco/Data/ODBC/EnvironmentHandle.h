@@ -35,6 +35,9 @@ public:
 	EnvironmentHandle();
 		/// Creates the EnvironmentHandle.
 
+	EnvironmentHandle(const EnvironmentHandle&) = delete;
+	const EnvironmentHandle& operator=(const EnvironmentHandle&) = delete;
+
 	~EnvironmentHandle();
 		/// Destroys the EnvironmentHandle.
 
@@ -51,10 +54,7 @@ private:
 	[[nodiscard]] SQLHENV& handle();
 		/// Returns reference to handle.
 
-	EnvironmentHandle(const EnvironmentHandle&) = delete;
-	const EnvironmentHandle& operator=(const EnvironmentHandle&) = delete;
-
-	SQLHENV _henv;
+	SQLHENV _henv = POCO_ODBC_NULL_HENV;
 };
 
 

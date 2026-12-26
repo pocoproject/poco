@@ -28,9 +28,8 @@ template <class TKey>
 class ValidArgs
 {
 public:
-	ValidArgs(const TKey& key):
-		_key(key),
-		_isValid(true)
+	explicit ValidArgs(const TKey& key):
+		_key(key)
 	{
 	}
 
@@ -61,7 +60,7 @@ public:
 
 protected:
 	const TKey& _key;
-	bool        _isValid;
+	bool        _isValid = true;
 };
 
 

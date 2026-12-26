@@ -21,7 +21,7 @@
 class DateTimeFormatterTest: public CppUnit::TestCase
 {
 public:
-	DateTimeFormatterTest(const std::string& name);
+	explicit DateTimeFormatterTest(const std::string& name);
 	~DateTimeFormatterTest() override;
 
 	void testISO8601();

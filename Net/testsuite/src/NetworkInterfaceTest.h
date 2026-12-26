@@ -26,7 +26,7 @@
 class NetworkInterfaceTest: public CppUnit::TestCase
 {
 public:
-	NetworkInterfaceTest(const std::string& name);
+	explicit NetworkInterfaceTest(const std::string& name);
 	~NetworkInterfaceTest() override;
 
 	void testMap();

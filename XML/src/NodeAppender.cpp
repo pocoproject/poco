@@ -21,8 +21,7 @@ namespace Poco::XML {
 
 
 NodeAppender::NodeAppender(Element* parent):
-	_pParent(parent),
-	_pLast(nullptr)
+	_pParent(parent)
 {
 	poco_check_ptr (parent);
 
@@ -30,9 +29,7 @@ NodeAppender::NodeAppender(Element* parent):
 }
 
 
-NodeAppender::~NodeAppender()
-{
-}
+NodeAppender::~NodeAppender() = default;
 
 
 void NodeAppender::appendChild(Node* newChild)
@@ -47,13 +44,13 @@ void NodeAppender::appendChild(Node* newChild)
 	{
 		AbstractContainerNode* pFrag = static_cast<AbstractContainerNode*>(newChild);
 		AbstractNode* pChild = pFrag->_pFirstChild;
-		if (pChild)
+		if (pChild != nullptr)
 		{
-			if (_pLast)
+			if (_pLast != nullptr)
 				_pLast->_pNext = pChild;
 			else
 				_pParent->_pFirstChild = pChild;
-			while (pChild)
+			while (pChild != nullptr)
 			{
 				_pLast = pChild;
 				pChild->_pParent = _pParent;
@@ -66,10 +63,10 @@ void NodeAppender::appendChild(Node* newChild)
 	{
 		AbstractNode* pAN = static_cast<AbstractNode*>(newChild);
 		pAN->duplicate();
-		if (pAN->_pParent)
+		if (pAN->_pParent != nullptr)
 			pAN->_pParent->removeChild(pAN);
 		pAN->_pParent = _pParent;
-		if (_pLast)
+		if (_pLast != nullptr)
 			_pLast->_pNext = pAN;
 		else
 			_pParent->_pFirstChild = pAN;

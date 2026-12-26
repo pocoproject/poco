@@ -18,7 +18,7 @@
 
 #define TOKEN(name) { return SQL_##name; }
 
-std::stringstream& get_strbuf() {
+static std::stringstream& get_strbuf() {
     static thread_local std::stringstream buf;
     return buf;
 }

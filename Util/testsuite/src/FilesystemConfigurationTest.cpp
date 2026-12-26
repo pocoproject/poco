@@ -28,9 +28,7 @@ FilesystemConfigurationTest::FilesystemConfigurationTest(const std::string& name
 }
 
 
-FilesystemConfigurationTest::~FilesystemConfigurationTest()
-{
-}
+FilesystemConfigurationTest::~FilesystemConfigurationTest() = default;
 
 
 void FilesystemConfigurationTest::testFilesystemConfiguration()

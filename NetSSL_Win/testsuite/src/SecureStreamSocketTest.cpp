@@ -16,6 +16,7 @@
 #include "Poco/Net/TCPServerConnectionFactory.h"
 #include "Poco/Net/TCPServerParams.h"
 #include "Poco/Net/SecureStreamSocket.h"
+#include "Poco/Net/SecureStreamSocketImpl.h"
 #include "Poco/Net/SecureServerSocket.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/Context.h"
@@ -37,6 +38,8 @@
 #include "Poco/Timespan.h"
 #include "Poco/Clock.h"
 #include "Poco/Exception.h"
+#include "Poco/FileStream.h"
+#include "Poco/TemporaryFile.h"
 #include "SchannelPeer.h"
 #include <functional>
 #include <iostream>
@@ -87,7 +90,7 @@ namespace
 	class EchoConnection: public TCPServerConnection
 	{
 	public:
-		EchoConnection(const StreamSocket& s): TCPServerConnection(s)
+		explicit EchoConnection(const StreamSocket& s): TCPServerConnection(s)
 		{
 		}
 
@@ -444,9 +447,7 @@ SecureStreamSocketTest::SecureStreamSocketTest(const std::string& name): CppUnit
 }
 
 
-SecureStreamSocketTest::~SecureStreamSocketTest()
-{
-}
+SecureStreamSocketTest::~SecureStreamSocketTest() = default;
 
 
 void SecureStreamSocketTest::testSendReceive()
@@ -636,12 +637,60 @@ void SecureStreamSocketTest::testMoveConversion()
 	const StreamSocket taken(std::move(stream));
 	try
 	{
-		SecureStreamSocket::attach(stream); // NOLINT(bugprone-use-after-move)
+		static_cast<void>(SecureStreamSocket::attach(stream)); // NOLINT(bugprone-use-after-move)
 		fail("must throw");
 	}
 	catch (Poco::Net::InvalidSocketException&)
 	{
 	}
+}
+
+
+void SecureStreamSocketTest::testReleaseStreamSocketImpl()
+{
+	class TrackedSocketImpl: public Poco::Net::StreamSocketImpl
+	{
+	public:
+		explicit TrackedSocketImpl(bool& destroyed):
+			_destroyed(destroyed)
+		{
+		}
+
+	protected:
+		~TrackedSocketImpl() override
+		{
+			_destroyed = true;
+		}
+
+	private:
+		bool& _destroyed;
+	};
+
+	bool destroyed = false;
+	{
+		const Poco::AutoPtr<TrackedSocketImpl> pImpl(new TrackedSocketImpl(destroyed));
+		const Poco::AutoPtr<Poco::Net::SecureStreamSocketImpl> pSecure(new Poco::Net::SecureStreamSocketImpl(pImpl, SSLManager::instance().defaultClientContext()));
+		assertEqual (2, pImpl->referenceCount());
+	}
+	assertTrue (destroyed);
+}
+
+
+void SecureStreamSocketTest::testAttachWithoutContext()
+{
+	// a failed attach() leaves the socket with its owner
+	const StreamSocket socket(SocketAddress::IPv4);
+	const Poco::AutoPtr<Poco::Net::SocketImpl> pImpl(socket.impl(), true);
+	assertEqual (2, pImpl->referenceCount());
+	try
+	{
+		static_cast<void>(SecureStreamSocket::attach(socket, Poco::Net::Context::Ptr()));
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+	assertEqual (2, pImpl->referenceCount());
 }
 
 
@@ -914,9 +963,7 @@ void SecureStreamSocketTest::testBindClient()
 
 void SecureStreamSocketTest::testBindClientIPv6()
 {
-#if defined(POCO_HAVE_IPv6)
 	bindAndConnect(SocketAddress("::1", 0), true);
-#endif
 }
 
 
@@ -1345,10 +1392,26 @@ void SecureStreamSocketTest::testCorruptedRecordThrows()
 		outcome = "SSLException";
 	}
 	const int available = ss.available();
+
+	Poco::TemporaryFile file;
+	Poco::FileOutputStream ostr(file.path());
+	ostr << "two";
+	ostr.close();
+	Poco::FileInputStream istr(file.path());
+	std::string sendOutcome;
+	try
+	{
+		sendOutcome = "sendFile() returned " + std::to_string(ss.sendFile(istr));
+	}
+	catch (Poco::Net::NetException&)
+	{
+		sendOutcome = "NetException";
+	}
 	server.join();
 	assertEqual (std::string(), server.failure());
 	assertEqual ("SSLException", outcome);
 	assertEqual (0, available);
+	assertEqual ("NetException", sendOutcome);
 }
 
 
@@ -1540,6 +1603,8 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendReceive);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testMove);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testMoveConversion);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReleaseStreamSocketImpl);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAttachWithoutContext);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeek);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testBufVecAndBufferOverloadsRefused);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReleaseSocketRefused);
@@ -1549,9 +1614,7 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testClientLeavesPlainServer);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testLazyHandshake);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testBindClient);
-#if defined(POCO_HAVE_IPv6)
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testBindClientIPv6);
-#endif
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testDefaultCertificateHandler);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testLoopbackPeerHostName);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testTunneledLoopbackPeerIsVerified);

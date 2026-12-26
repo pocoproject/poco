@@ -24,6 +24,8 @@
 #endif
 #include <climits>
 #include <iostream>
+#include <memory>
+#include <utility>
 
 
 using Poco::Thread;
@@ -35,14 +37,12 @@ using Poco::Event;
 class MyRunnable: public Runnable
 {
 public:
-	MyRunnable(): _ran(false)
-	{
-	}
+	MyRunnable() = default;
 
 	void run() override
 	{
 		Thread* pThread = Thread::current();
-		if (pThread)
+		if (pThread != nullptr)
 		{
 			_threadName = pThread->name();
 #ifndef POCO_NO_THREADNAME
@@ -84,7 +84,7 @@ public:
 	static int _staticVar;
 
 private:
-	bool _ran;
+	bool _ran = false;
 	std::string _threadName;
 #ifndef POCO_NO_THREADNAME
 	std::string _osThreadName;
@@ -256,9 +256,7 @@ ThreadTest::ThreadTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ThreadTest::~ThreadTest()
-{
-}
+ThreadTest::~ThreadTest() = default;
 
 
 void ThreadTest::testThread()
@@ -571,6 +569,49 @@ void ThreadTest::testThreadFunctor()
 }
 
 
+struct CountingFunctor
+{
+	void operator () ()
+	{
+		++calls;
+		++*pTotalCalls;
+	}
+
+	int calls = 0;
+	std::shared_ptr<int> pTotalCalls = std::make_shared<int>(0); // shared with the copies
+};
+
+
+void ThreadTest::testStartFuncCopiesLvalue()
+{
+	Thread thread;
+
+	CountingFunctor functor;
+	thread.startFunc(functor);
+	thread.join();
+	assertEqual (0, functor.calls);
+	assertTrue (functor.pTotalCalls != nullptr);
+	assertEqual (1, *functor.pTotalCalls);
+
+	const CountingFunctor constFunctor;
+	thread.startFunc(constFunctor);
+	thread.join();
+	assertEqual (1, *constFunctor.pTotalCalls);
+}
+
+
+void ThreadTest::testStartFuncMovesRvalue()
+{
+	int result = 0;
+	auto moveOnly = [pValue = std::make_unique<int>(42), &result]() { result = *pValue; };
+
+	Thread thread;
+	thread.startFunc(std::move(moveOnly));
+	thread.join();
+	assertEqual (42, result);
+}
+
+
 void ThreadTest::testThreadStackSize()
 {
 	int stackSize = 50000000;
@@ -740,7 +781,7 @@ void ThreadTest::testSetPriorityFailureKeepsPriority()
 {
 	// Not a Thread::Priority value, but within the range of the enumeration: on a running thread,
 	// mapPrio() rejects it (POSIX) and SetThreadPriority() fails (Windows).
-	constexpr auto NO_SUCH_PRIORITY = static_cast<Thread::Priority>(Thread::PRIO_HIGHEST + 1);
+	constexpr auto NO_SUCH_PRIORITY = static_cast<Thread::Priority>(static_cast<int>(Thread::PRIO_HIGHEST) + 1);
 
 	Thread thread;
 	Event go;
@@ -793,6 +834,8 @@ CppUnit::Test* ThreadTest::suite()
 	CppUnit_addTest(pSuite, ThreadTest, testThreadTarget);
 	CppUnit_addTest(pSuite, ThreadTest, testThreadFunction);
 	CppUnit_addTest(pSuite, ThreadTest, testThreadFunctor);
+	CppUnit_addTest(pSuite, ThreadTest, testStartFuncCopiesLvalue);
+	CppUnit_addTest(pSuite, ThreadTest, testStartFuncMovesRvalue);
 	CppUnit_addTest(pSuite, ThreadTest, testThreadStackSize);
 	CppUnit_addTest(pSuite, ThreadTest, testSleep);
 	CppUnit_addTest(pSuite, ThreadTest, testAffinity);

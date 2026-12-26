@@ -30,7 +30,7 @@ class RemotingNGSOAP_API TransportFactory: public Poco::RemotingNG::TransportFac
 	/// The TransportFactory for RemotingNG SOAP Transport objects.
 {
 public:
-	TransportFactory(Serializer::SOAPVersion = Serializer::SOAP_1_1);
+	explicit TransportFactory(Serializer::SOAPVersion = Serializer::SOAP_1_1);
 		/// Creates a TransportFactory.
 
 	~TransportFactory() override;

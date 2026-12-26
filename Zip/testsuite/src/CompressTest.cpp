@@ -182,9 +182,7 @@ CompressTest::CompressTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-CompressTest::~CompressTest()
-{
-}
+CompressTest::~CompressTest() = default;
 
 
 void CompressTest::testSingleFile()
@@ -209,7 +207,7 @@ void CompressTest::testDirectory()
 	Poco::File aDir2("some/other/recursive/dir/");
 	aDir2.createDirectories();
 	Poco::File aF("some/recursive/dir/test.file");
-	(void) aF.createFile();
+	assertTrue (aF.createFile());
 	Poco::FileOutputStream fos(aF.path());
 	fos << "just some test data";
 	fos.close();
@@ -220,6 +218,22 @@ void CompressTest::testDirectory()
 	c.addRecursive(theFile, ZipCommon::CL_MAXIMUM, false, theFile);
 	ZipArchive a(c.close());
 	Poco::File(aFile).remove(true);
+}
+
+
+void CompressTest::testDataEndsWithPartOfDataDescriptorSignature()
+{
+	const std::string contents[] = {"helloP", "helloPK", "helloPK\7", "helloPK\7PK\7"};
+	for (const std::string& content: contents)
+	{
+		// Without seeking, Compress writes a data descriptor directly after the data of the entry.
+		std::istringstream in(content);
+		std::ostringstream out(std::ios::binary);
+		Compress c(out, false);
+		c.addFile(in, Poco::DateTime(), Poco::Path("a.txt"), ZipCommon::CM_STORE);
+		c.close();
+		assertEqual (content, readEntry(out.str(), "a.txt"));
+	}
 }
 
 
@@ -1195,6 +1209,7 @@ CppUnit::Test* CompressTest::suite()
 
 	CppUnit_addTest(pSuite, CompressTest, testSingleFile);
 	CppUnit_addTest(pSuite, CompressTest, testDirectory);
+	CppUnit_addTest(pSuite, CompressTest, testDataEndsWithPartOfDataDescriptorSignature);
 	CppUnit_addTest(pSuite, CompressTest, testManipulator);
 	CppUnit_addTest(pSuite, CompressTest, testManipulatorDel);
 	CppUnit_addTest(pSuite, CompressTest, testManipulatorReplace);

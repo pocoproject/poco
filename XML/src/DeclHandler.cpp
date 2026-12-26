@@ -18,9 +18,7 @@
 namespace Poco::XML {
 
 
-DeclHandler::~DeclHandler()
-{
-}
+DeclHandler::~DeclHandler() = default;
 
 
 } // namespace Poco::XML

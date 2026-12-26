@@ -92,7 +92,7 @@ BENCHMARK(Logger_LevelCheck_Disabled);
 static void Logger_Get_Existing(benchmark::State& state)
 {
 	// Ensure logger exists first
-	Logger::get("BenchLogger.GetExisting");
+	static_cast<void>(Logger::get("BenchLogger.GetExisting"));
 
 	for (auto _ : state)
 	{
@@ -106,7 +106,7 @@ BENCHMARK(Logger_Get_Existing);
 static void Logger_Get_Hierarchical(benchmark::State& state)
 {
 	// Create a deep hierarchy
-	Logger::get("BenchLogger.Hierarchy.Level1.Level2.Level3");
+	static_cast<void>(Logger::get("BenchLogger.Hierarchy.Level1.Level2.Level3"));
 
 	for (auto _ : state)
 	{
@@ -1220,7 +1220,7 @@ BENCHMARK(FastLogger_LevelCheck_Disabled);
 static void FastLogger_Get_Existing(benchmark::State& state)
 {
 	// Ensure logger exists first
-	Poco::FastLogger::get("BenchFastLogger.GetExisting");
+	static_cast<void>(Poco::FastLogger::get("BenchFastLogger.GetExisting"));
 
 	for (auto _ : state)
 	{

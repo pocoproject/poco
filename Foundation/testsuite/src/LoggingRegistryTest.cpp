@@ -30,9 +30,7 @@ LoggingRegistryTest::LoggingRegistryTest(const std::string& name): CppUnit::Test
 }
 
 
-LoggingRegistryTest::~LoggingRegistryTest()
-{
-}
+LoggingRegistryTest::~LoggingRegistryTest() = default;
 
 
 void LoggingRegistryTest::testRegister()

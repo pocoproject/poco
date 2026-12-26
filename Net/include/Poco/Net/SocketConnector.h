@@ -134,7 +134,7 @@ public:
 		///
 		/// The overriding method must call the baseclass implementation first.
 	{
-		if (_pReactor)
+		if (_pReactor != nullptr)
 		{
 			_pReactor->removeEventHandler(_reactorSocket, Poco::NObserver<SocketConnector, ReadableNotification>(*this, &SocketConnector::onReadable));
 			_pReactor->removeEventHandler(_reactorSocket, Poco::NObserver<SocketConnector, WritableNotification>(*this, &SocketConnector::onWritable));
@@ -166,11 +166,11 @@ public:
 	void onConnect()
 	{
 		_socket.setBlocking(true);
-		(void) createServiceHandler();
+		static_cast<void>(createServiceHandler());
 	}
 
 protected:
-	virtual ServiceHandler* createServiceHandler()
+	[[nodiscard]] virtual ServiceHandler* createServiceHandler()
 		/// Create and initialize a new ServiceHandler instance.
 		///
 		/// Subclasses can override this method.

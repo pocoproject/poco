@@ -26,14 +26,10 @@ using Poco::SyntaxException;
 namespace Poco::CppParser {
 
 
-CppToken::CppToken()
-{
-}
+CppToken::CppToken() = default;
 
 
-CppToken::~CppToken()
-{
-}
+CppToken::~CppToken() = default;
 
 
 void CppToken::syntaxError(const std::string& expected, const std::string& actual)
@@ -102,9 +98,7 @@ OperatorToken::OperatorToken()
 }
 
 
-OperatorToken::~OperatorToken()
-{
-}
+OperatorToken::~OperatorToken() = default;
 
 
 Token::Class OperatorToken::tokenClass() const
@@ -116,7 +110,7 @@ Token::Class OperatorToken::tokenClass() const
 bool OperatorToken::start(char c, std::istream& istr)
 {
 	_value = c;
-	char next = (char) istr.peek();
+	char next = static_cast<char>(istr.peek());
 	switch (_value[0])
 	{
 	case '[':
@@ -154,7 +148,7 @@ bool OperatorToken::start(char c, std::istream& istr)
 
 void OperatorToken::finish(std::istream& istr)
 {
-	int next = (char) istr.peek();
+	int next = static_cast<char>(istr.peek());
 	switch (_value[0])
 	{
 	case '(':
@@ -169,59 +163,59 @@ void OperatorToken::finish(std::istream& istr)
 	case '[':
 		if (next == '[')
 		{
-			_value += (char) istr.get();
+			_value += static_cast<char>(istr.get());
 		}
 		break;
 	case ']':
 		if (next == ']')
 		{
-			_value += (char) istr.get();
+			_value += static_cast<char>(istr.get());
 		}
 		break;	
 	case '.':
 		if (next == '.')
 		{
-			_value += (char) istr.get();
-			if (istr.peek() != '.') syntaxError(".", std::string(1, (char) istr.peek()));
-			_value += (char) istr.get();
+			_value += static_cast<char>(istr.get());
+			if (istr.peek() != '.') syntaxError(".", std::string(1, static_cast<char>(istr.peek())));
+			_value += static_cast<char>(istr.get());
 		}
 		break;
 	case ':':
-		if (next == ':') _value += (char) istr.get();
+		if (next == ':') _value += static_cast<char>(istr.get());
 		break;
 	case '<':
 		if (next == '<')
 		{
-			_value += (char) istr.get();
-			next = (char) istr.peek();
-			if (next == '=') _value += (char) istr.get();
+			_value += static_cast<char>(istr.get());
+			next = static_cast<char>(istr.peek());
+			if (next == '=') _value += static_cast<char>(istr.get());
 		}
 		else if (next == '=')
 		{
-			_value += (char) istr.get();
-			next = (char) istr.peek();
-			if (next == '>') _value += (char) istr.get();
+			_value += static_cast<char>(istr.get());
+			next = static_cast<char>(istr.peek());
+			if (next == '>') _value += static_cast<char>(istr.get());
 		}
 		break;
 	case '>':
 		if (next == '>')
 		{
-			_value += (char) istr.get();
-			next = (char) istr.peek();
+			_value += static_cast<char>(istr.get());
+			next = static_cast<char>(istr.peek());
 		}
-		if (next == '=') _value += (char) istr.get();
+		if (next == '=') _value += static_cast<char>(istr.get());
 		break;
 	case '&':
-		if (next == '&' || next == '=') _value += (char) istr.get();
+		if (next == '&' || next == '=') _value += static_cast<char>(istr.get());
 		break;
 	case '|':
-		if (next == '|' || next == '=') _value += (char) istr.get();
+		if (next == '|' || next == '=') _value += static_cast<char>(istr.get());
 		break;
 	case '+':
-		if (next == '+' || next == '=') _value += (char) istr.get();
+		if (next == '+' || next == '=') _value += static_cast<char>(istr.get());
 		break;
 	case '-':
-		if (next == '-' || next == '=' || next == '>') _value += (char) istr.get();
+		if (next == '-' || next == '=' || next == '>') _value += static_cast<char>(istr.get());
 		break;
 	case '=':
 	case '!':
@@ -229,7 +223,7 @@ void OperatorToken::finish(std::istream& istr)
 	case '/':
 	case '^':
 	case '%':
-		if (next == '=') _value += (char) istr.get();
+		if (next == '=') _value += static_cast<char>(istr.get());
 		break;
 	default:
 		poco_bugcheck();
@@ -339,9 +333,7 @@ IdentifierToken::IdentifierToken()
 }
 
 
-IdentifierToken::~IdentifierToken()
-{
-}
+IdentifierToken::~IdentifierToken() = default;
 
 
 Token::Class IdentifierToken::tokenClass() const
@@ -361,13 +353,13 @@ bool IdentifierToken::start(char c, std::istream& /*istr*/)
 
 void IdentifierToken::finish(std::istream& istr)
 {
-	int next = (char) istr.peek();
+	int next = static_cast<char>(istr.peek());
 	while ((next >= 'A' && next <= 'Z') ||
 		   (next >= 'a' && next <= 'z') ||
 		   (next >= '0' && next <= '9') ||
 		   (next == '_' || next == '$'))
 	{
-		_value += (char) istr.get();
+		_value += static_cast<char>(istr.get());
 		next = istr.peek();
 	}
 
@@ -389,27 +381,27 @@ void IdentifierToken::finishRawString(std::istream& istr)
 	// so that parseBlock() and other consumers can safely skip over it.
 	// The delimiter between " and ( can be any character sequence,
 	// e.g. R"---(content)---" has delimiter "---".
-	_value += (char) istr.get(); // consume opening "
+	_value += static_cast<char>(istr.get()); // consume opening "
 
 	// Read optional delimiter characters until '('
 	std::string delimiter;
 	int next = istr.peek();
 	while (next != -1 && next != '(' && next != '\n')
 	{
-		delimiter += (char) istr.get();
+		delimiter += static_cast<char>(istr.get());
 		_value += delimiter.back();
 		next = istr.peek();
 	}
 	if (next == '(')
 	{
-		_value += (char) istr.get(); // consume '('
+		_value += static_cast<char>(istr.get()); // consume '('
 		// Scan for closing sequence: )delimiter"
 		// Use a sliding window to match the end pattern correctly.
 		std::string endPattern = ")" + delimiter + "\"";
 		std::string window;
 		while (!istr.eof())
 		{
-			char c = (char) istr.get();
+			char c = static_cast<char>(istr.get());
 			_value += c;
 			window += c;
 			if (window.size() > endPattern.size())
@@ -431,14 +423,10 @@ int IdentifierToken::asInteger() const
 }
 
 
-StringLiteralToken::StringLiteralToken()
-{
-}
+StringLiteralToken::StringLiteralToken() = default;
 
 
-StringLiteralToken::~StringLiteralToken()
-{
-}
+StringLiteralToken::~StringLiteralToken() = default;
 
 
 Token::Class StringLiteralToken::tokenClass() const
@@ -459,14 +447,14 @@ void StringLiteralToken::finish(std::istream& istr)
 	int next = istr.peek();
 	while (next != -1 && next != '"' && next != '\n' && next != '\r')
 	{
-		if (next == '\\') _value += (char) istr.get();
-		_value += (char) istr.get();
+		if (next == '\\') _value += static_cast<char>(istr.get());
+		_value += static_cast<char>(istr.get());
 		next = istr.peek();
 	}
 	if (next == '"')
 	{
 		next = istr.get();
-		_value += (char) next;
+		_value += static_cast<char>(next);
 	}
 	else throw SyntaxException("Unterminated string literal");
 
@@ -482,7 +470,7 @@ void StringLiteralToken::finish(std::istream& istr)
 			   (next >= '0' && next <= '9') ||
 			   next == '_')
 		{
-			_value += (char) istr.get();
+			_value += static_cast<char>(istr.get());
 			next = istr.peek();
 		}
 	}
@@ -507,14 +495,10 @@ std::string StringLiteralToken::asString() const
 }
 
 
-CharLiteralToken::CharLiteralToken()
-{
-}
+CharLiteralToken::CharLiteralToken() = default;
 
 
-CharLiteralToken::~CharLiteralToken()
-{
-}
+CharLiteralToken::~CharLiteralToken() = default;
 
 
 Token::Class CharLiteralToken::tokenClass() const
@@ -535,14 +519,14 @@ void CharLiteralToken::finish(std::istream& istr)
 	int next = istr.peek();
 	while (next != -1 && next != '\'' && next != '\n' && next != '\r')
 	{
-		if (next == '\\') _value += (char) istr.get();
-		_value += (char) istr.get();
+		if (next == '\\') _value += static_cast<char>(istr.get());
+		_value += static_cast<char>(istr.get());
 		next = istr.peek();
 	}
 	if (next == '\'')
 	{
 		next = istr.get();
-		_value += (char) next;
+		_value += static_cast<char>(next);
 	}
 	else throw SyntaxException("Unterminated character literal");
 }
@@ -566,15 +550,10 @@ char CharLiteralToken::asChar() const
 }
 
 
-NumberLiteralToken::NumberLiteralToken():
-	_isFloat(false)
-{
-}
+NumberLiteralToken::NumberLiteralToken() = default;
 
 
-NumberLiteralToken::~NumberLiteralToken()
-{
-}
+NumberLiteralToken::~NumberLiteralToken() = default;
 
 
 Token::Class NumberLiteralToken::tokenClass() const
@@ -611,7 +590,7 @@ void NumberLiteralToken::finish(std::istream& istr)
 		}
 		while ((next >= '0' && next <= '9') || next == '\'')
 		{
-			_value += (char) istr.get();
+			_value += static_cast<char>(istr.get());
 			next = istr.peek();
 		}
 		if (next == '.')
@@ -637,7 +616,7 @@ void NumberLiteralToken::finish(std::istream& istr)
 	}
 	while (next >= '0' && next <= '9')
 	{
-		_value += (char) istr.get();
+		_value += static_cast<char>(istr.get());
 		next = istr.peek();
 	}
 	if (next == 'e' || next == 'E')
@@ -651,21 +630,21 @@ void NumberLiteralToken::finish(std::istream& istr)
 
 void NumberLiteralToken::finishHex(std::istream& istr, int next)
 {
-	_value += (char) istr.get();
+	_value += static_cast<char>(istr.get());
 	next = istr.peek();
 	while (std::isxdigit(next) || next == '\'')
 	{
-		_value += (char) istr.get();
+		_value += static_cast<char>(istr.get());
 		next = istr.peek();
 	}
 	if (next == '.')
 	{
 		_isFloat = true;
-		_value += (char) istr.get();
+		_value += static_cast<char>(istr.get());
 		next = istr.peek();
 		while (std::isxdigit(next) || next == '\'')
 		{
-			_value += (char) istr.get();
+			_value += static_cast<char>(istr.get());
 			next = istr.peek();
 		}
 	}
@@ -679,11 +658,11 @@ void NumberLiteralToken::finishHex(std::istream& istr, int next)
 
 void NumberLiteralToken::finishBin(std::istream& istr, int next)
 {
-	_value += (char) istr.get();
+	_value += static_cast<char>(istr.get());
 	next = istr.peek();
 	while (next == '0' || next == '1' || next == '\'')
 	{
-		_value += (char) istr.get();
+		_value += static_cast<char>(istr.get());
 		next = istr.peek();
 	}
 	finishSuffix(istr, next);
@@ -693,24 +672,24 @@ void NumberLiteralToken::finishBin(std::istream& istr, int next)
 void NumberLiteralToken::finishExp(std::istream& istr, int next)
 {
 	_isFloat = true;
-	_value += (char) istr.get();
+	_value += static_cast<char>(istr.get());
 	next = istr.peek();
 	if (next == '+' || next == '-')
 	{
-		_value += (char) istr.get();
+		_value += static_cast<char>(istr.get());
 		next = istr.peek();
 	}
 	if (next >= '0' && next <= '9')
 	{
 		while (next >= '0' && next <= '9')
 		{
-			_value += (char) istr.get();
+			_value += static_cast<char>(istr.get());
 			next = istr.peek();
 		}
 	}
 	else
 	{
-		std::string s(1, (char) next);
+		std::string s(1, static_cast<char>(next));
 		syntaxError("digit", s);
 	}
 }
@@ -721,13 +700,13 @@ void NumberLiteralToken::finishSuffix(std::istream& istr, int next)
 	if (_isFloat)
 	{
 		if (next == 'L' || next == 'l' || next == 'F' || next == 'f')
-			_value += (char) istr.get();
+			_value += static_cast<char>(istr.get());
 	}
 	else
 	{
 		while (next == 'L' || next == 'l' || next == 'U' || next == 'u')
 		{
-			_value += (char) istr.get();
+			_value += static_cast<char>(istr.get());
 			next = istr.peek();
 		}
 	}
@@ -746,14 +725,10 @@ double NumberLiteralToken::asFloat() const
 }
 
 
-CommentToken::CommentToken()
-{
-}
+CommentToken::CommentToken() = default;
 
 
-CommentToken::~CommentToken()
-{
-}
+CommentToken::~CommentToken() = default;
 
 
 Token::Class CommentToken::tokenClass() const
@@ -777,21 +752,21 @@ void CommentToken::finish(std::istream& istr)
 	{
 		while (next != -1 && next != '\r' && next != '\n')
 		{
-			_value += (char) istr.get();
+			_value += static_cast<char>(istr.get());
 			next = istr.peek();
 		}
 	}
 	else
 	{
-		_value += (char) istr.get(); // *
+		_value += static_cast<char>(istr.get()); // *
 		next = istr.peek();
 		while (next != -1)
 		{
 			next = istr.get();
-			_value += (char) next;
+			_value += static_cast<char>(next);
 			if (next == '*' && istr.peek() == '/')
 			{
-				_value += (char) istr.get();
+				_value += static_cast<char>(istr.get());
 				break;
 			}
 		}
@@ -808,14 +783,10 @@ std::string CommentToken::asString() const
 }
 
 
-PreprocessorToken::PreprocessorToken()
-{
-}
+PreprocessorToken::PreprocessorToken() = default;
 
 
-PreprocessorToken::~PreprocessorToken()
-{
-}
+PreprocessorToken::~PreprocessorToken() = default;
 
 
 Token::Class PreprocessorToken::tokenClass() const
@@ -859,7 +830,7 @@ void PreprocessorToken::finish(std::istream& istr)
 		}
 		if (next != -1)
 		{
-			_value += (char) (pb != -1 ? pb : istr.get());
+			_value += static_cast<char>(pb != -1 ? pb : istr.get());
 			next = istr.peek();
 			pb = -1;
 		}

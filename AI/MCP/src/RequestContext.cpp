@@ -38,15 +38,14 @@ void RequestContext::requireCapability(const std::string& name) const
 
 Poco::JSON::Object::Ptr RequestContext::inputResponse(const std::string& key) const
 {
-	if (inputResponses == nullptr || !inputResponses->isObject(key)) return Poco::JSON::Object::Ptr();
-	return inputResponses->getObject(key);
+	return Impl::objectMember(inputResponses, key);
 }
 
 
 void RequestContext::progress(double progress, double total, const std::string& message) const
 {
 	// A value that is no number has no place in JSON.
-	if (!notify || progressToken.isEmpty() || !std::isfinite(progress)) return;
+	if (notify == nullptr || progressToken.isEmpty() || !std::isfinite(progress)) return;
 	Poco::JSON::Object::Ptr pParams = new Poco::JSON::Object(Poco::JSON_PRESERVE_KEY_ORDER);
 	pParams->set("progressToken", progressToken);
 	pParams->set("progress", progress);

@@ -27,7 +27,7 @@ namespace Poco {
 class Foundation_API NamedMutexImpl
 {
 protected:
-	NamedMutexImpl(const std::string& name);
+	explicit NamedMutexImpl(const std::string& name);
 	~NamedMutexImpl();
 	void lockImpl();
 	bool tryLockImpl();

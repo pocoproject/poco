@@ -32,7 +32,7 @@ class PostgreSQLTest: public CppUnit::TestCase
 
 {
 public:
-	PostgreSQLTest(const std::string& name);
+	explicit PostgreSQLTest(const std::string& name);
 	~PostgreSQLTest() override;
 
 	void testConnectNoDB();

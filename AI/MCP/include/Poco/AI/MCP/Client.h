@@ -26,7 +26,8 @@
 #include "Poco/AI/MCP/Implementation.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
-#include "Poco/Timespan.h"
+#include <chrono>
+#include <cstddef>
 #include <functional>
 #include <map>
 #include <string>
@@ -57,10 +58,11 @@ class AIMCP_API Client
 	/// Poco::AI::MCP::HTTP::HTTPClient for the Streamable HTTP transport.
 	///
 	/// Every request carries the protocol revision, the client's capabilities
-	/// (none) and the client info in its _meta object. A reply must match the
-	/// request's id and carry a result object or an error object; an error
-	/// reply becomes an MCPException with the error's code. Lists are fetched
-	/// page by page up to a page limit.
+	/// (those of its input handlers) and the client info in its _meta object.
+	/// A reply must match the request's id and carry a result object or an
+	/// error object; an error reply becomes an MCPException with the error's
+	/// code. Lists are fetched page by page up to a limit of pages and one
+	/// of values.
 	///
 	/// The specification asks a client to send server/discover first: call
 	/// discover() before any other request. A server of an earlier revision
@@ -76,7 +78,8 @@ class AIMCP_API Client
 	/// handler for (see setInputHandler()), and declares the capabilities of
 	/// its handlers with every request. Without handlers it declares no
 	/// capabilities, so a server must not ask it for input; a request the
-	/// client has no handler for ends the call with a Poco::ProtocolException.
+	/// client has no handler for, or that needs more than it declared, ends
+	/// the call with a Poco::ProtocolException.
 	///
 	/// A request the server refuses with UNSUPPORTED_PROTOCOL_VERSION,
 	/// while it lists this client's revision among those it implements, is
@@ -91,6 +94,9 @@ class AIMCP_API Client
 public:
 	static constexpr int DEFAULT_MAX_PAGES = 100;
 		/// The default limit of pages a list call fetches.
+
+	static constexpr std::size_t DEFAULT_MAX_LIST_VALUES = DEFAULT_MAX_MESSAGE_VALUES;
+		/// The default limit of the values of the pages of a list.
 
 	static constexpr int DEFAULT_MAX_INPUT_ROUNDS = 8;
 		/// The default limit of times a request is sent while the server
@@ -108,6 +114,11 @@ public:
 		/// handler ends the call it was asked for. A handler does not call
 		/// the client that calls it.
 
+	Client(const Client&) = delete;
+	Client(Client&&) = delete;
+	Client& operator = (const Client&) = delete;
+	Client& operator = (Client&&) = delete;
+
 	virtual ~Client();
 		/// Destroys the client.
 
@@ -120,11 +131,18 @@ public:
 	[[nodiscard]] Implementation getClientInfo() const;
 		/// Returns the client info.
 
-	void setTimeout(const Poco::Timespan& timeout);
-		/// Sets how long a request may take, 60 seconds by default. Transports
-		/// that cannot time a read out say so.
+	void setTimeout(std::chrono::milliseconds timeout);
+		/// Sets how long a request may take, 60 seconds by default;
+		/// std::chrono::milliseconds::max() is in effect no limit. The timeout
+		/// holds for each request: a call that sends several, such as one for
+		/// each page of a list, can take longer.
+		///
+		/// Over HTTP some steps that set up a connection, such as the lookup
+		/// of the host name, can take longer: see
+		/// Poco::AI::MCP::HTTP::HTTPClient. Transports that cannot time a read
+		/// out say so.
 
-	[[nodiscard]] Poco::Timespan getTimeout() const;
+	[[nodiscard]] std::chrono::milliseconds getTimeout() const;
 		/// Returns the timeout of a request.
 
 	void setMaxPages(int maxPages);
@@ -132,6 +150,17 @@ public:
 
 	[[nodiscard]] int getMaxPages() const;
 		/// Returns how many pages a list call fetches at most.
+
+	void setMaxListValues(std::size_t maxValues);
+		/// Sets how many JSON values the pages of a list may have together;
+		/// zero is no limit. A list call keeps the entries of all pages until
+		/// it returns, while the limits of a transport bound one page only
+		/// (see DEFAULT_MAX_MESSAGE_VALUES): once the pages have more values
+		/// and the list still goes on, the call ends with a
+		/// Poco::ProtocolException.
+
+	[[nodiscard]] std::size_t getMaxListValues() const;
+		/// Returns how many JSON values the pages of a list may have together.
 
 	void setMaxInputRounds(int maxRounds);
 		/// Sets how many times a request is sent at most while the server
@@ -147,6 +176,11 @@ public:
 		/// an elicitation of forms alone, or null for an empty one, and sets
 		/// the handler of the requests that need it. An empty handler
 		/// withdraws the capability.
+		///
+		/// The handler gets only requests the declaration covers. An empty
+		/// declaration takes forms, and sampling without tools. The url mode
+		/// of elicitation needs {"url": {}}, or {"form": {}, "url": {}} to
+		/// take forms too, and sampling with tools needs {"tools": {}}.
 		///
 		/// Throws Poco::InvalidArgumentException for another capability.
 
@@ -199,22 +233,23 @@ protected:
 	Client();
 		/// Creates the client.
 
-	virtual Poco::JSON::Object::Ptr exchange(const Poco::JSON::Object::Ptr& request) = 0;
+	[[nodiscard]] virtual Poco::JSON::Object::Ptr exchange(const Poco::JSON::Object::Ptr& request) = 0;
 		/// Sends the request and returns its reply, the first message for
 		/// which isReply() is true. Messages the server sends before it are
-		/// passed over. Implemented by the transport.
+		/// passed over. The reply holds its objects and arrays by pointers, as
+		/// parseMessage() returns them. Implemented by the transport.
 
 	virtual void toolsListed(std::vector<Tool>& tools);
 		/// Called by listTools() with the tools of all pages before they are
 		/// returned. A transport may drop tools it cannot call, or remember
 		/// what it needs to call them. Does nothing by default.
 
-	[[nodiscard]] Id nextId();
+	[[nodiscard]] Request::Id nextId();
 		/// Returns an id no request of the client had yet, for a transport
 		/// that sends a request again as a new one. For exchange() only,
 		/// which call() calls with the lock this needs held.
 
-	[[nodiscard]] static bool isReply(const Poco::JSON::Object::Ptr& message, const Id& id);
+	[[nodiscard]] static bool isReply(const Poco::JSON::Object::Ptr& message, const Request::Id& id);
 		/// Returns true if message is the reply to the request with the given
 		/// id: a message with that id that is not a request, or an error
 		/// response without an id (or with a null one). call() refuses a reply
@@ -227,7 +262,7 @@ private:
 		InputHandler handler;
 	};
 
-	std::vector<Poco::JSON::Object::Ptr> listAll(const std::string& method, const std::string& key);
+	[[nodiscard]] std::vector<Poco::JSON::Object::Ptr> listAll(const std::string& method, const std::string& key);
 
 	[[nodiscard]] Poco::JSON::Object::Ptr requestParams(const std::string& method, const Poco::JSON::Object::Ptr& params, const std::map<std::string, Input>& inputs) const;
 		/// A copy of params whose _meta object gets the protocol revision,
@@ -240,18 +275,16 @@ private:
 		/// The answers of the input handlers to the input requests of a
 		/// reply to method.
 
-	Client(const Client&) = delete;
-	Client& operator = (const Client&) = delete;
-
 	mutable Poco::FastMutex _mutex;
 	Poco::FastMutex _callMutex;
 
 	Implementation _clientInfo;
 	std::map<std::string, Input> _inputs;
-	Poco::Timespan _timeout;
-	int _maxPages;
-	int _maxInputRounds;
-	Poco::Int64 _nextId;
+	std::chrono::milliseconds _timeout;
+	int _maxPages = DEFAULT_MAX_PAGES;
+	std::size_t _maxListValues = DEFAULT_MAX_LIST_VALUES;
+	int _maxInputRounds = DEFAULT_MAX_INPUT_ROUNDS;
+	Poco::Int64 _nextId = 1;
 };
 
 
