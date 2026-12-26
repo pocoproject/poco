@@ -33,6 +33,7 @@ public:
 	void testConcurrentExportAndDestruction();
 	void testConcurrentExportAndDerivedClassDestruction();
 	void testConcurrentExportAndConstruction();
+	void testExportGroupsSamplesOfSameMetricName();
 
 	void setUp() override;
 	void tearDown() override;
