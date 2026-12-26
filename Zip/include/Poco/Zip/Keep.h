@@ -41,7 +41,9 @@ public:
 		/// attributes of the directory entry info.
 
 	void execute(Compress& c, std::istream& input) override;
-		///Adds a copy of the compressed input file to the ZipArchive
+		/// Adds a copy of the compressed input file to the ZipArchive.
+		/// Throws a ZipException if the entry has a data descriptor and the header was copied
+		/// in a ParseCallback, before the descriptor was read.
 
 private:
 	const ZipLocalFileHeader _hdr;

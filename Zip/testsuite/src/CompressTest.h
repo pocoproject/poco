@@ -26,6 +26,7 @@ public:
 
 	void testSingleFile();
 	void testDirectory();
+	void testDataEndsWithPartOfDataDescriptorSignature();
 	void testManipulator();
 	void testManipulatorDel();
 	void testManipulatorReplace();

@@ -63,6 +63,7 @@ public:
 	void testDecompressFailedEntryWithDataDescriptor();
 	void testSizeOrOffsetOutOfRange();
 	void testKeepEntryBeyondEndOfArchive();
+	void testKeepEntryWithUnreadDataDescriptor();
 	void testKeepEntryWithoutRoomForZip64Field();
 	void testKeepEntryKeepsOtherExtraFields();
 	void testSetZip64DataAddsZip64ExtraField();

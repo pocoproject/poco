@@ -171,8 +171,15 @@ std::streamsize AutoDetectStreamBuf::readFromDevice(char* buffer, std::streamsiz
 					buffer[offset++] = ZipDataInfo::HEADER[0];
 					buffer[offset++] = ZipDataInfo::HEADER[1];
 					buffer[offset++] = ZipDataInfo::HEADER[2];
-					buffer[offset++] = static_cast<char>(c);
-					_matchCnt = 0;
+					if (c == ZipDataInfo::HEADER[0])
+					{
+						_matchCnt = 1;
+					}
+					else
+					{
+						_matchCnt = 0;
+						buffer[offset++] = static_cast<char>(c);
+					}
 				}
 			}
 		}

@@ -10,6 +10,7 @@
 
 #include "ZipTest.h"
 #include "Poco/Zip/Compress.h"
+#include "Poco/Zip/Keep.h"
 #include "Poco/Zip/SkipCallback.h"
 #include "Poco/Zip/ParseCallback.h"
 #include "Poco/Zip/ZipLocalFileHeader.h"
@@ -279,6 +280,26 @@ namespace
 			zipStream.seekg(ENTRY_SIZE, std::ios_base::cur);
 			return true;
 		}
+	};
+
+
+	class CopyHeadersCallback: public SkipCallback
+		/// Copies the header of each entry before its data descriptor is read, and skips the data.
+	{
+	public:
+		bool handleZipEntry(std::istream& zipStream, const ZipLocalFileHeader& hdr) override
+		{
+			_headers.push_back(hdr);
+			return SkipCallback::handleZipEntry(zipStream, hdr);
+		}
+
+		[[nodiscard]] const std::vector<ZipLocalFileHeader>& headers() const
+		{
+			return _headers;
+		}
+
+	private:
+		std::vector<ZipLocalFileHeader> _headers;
 	};
 
 
@@ -1369,6 +1390,47 @@ void ZipTest::testKeepEntryBeyondEndOfArchive()
 	{
 	}
 	assertTrue (!Poco::File(zipFile.path() + ".tmp").exists());
+}
+
+
+void ZipTest::testKeepEntryWithUnreadDataDescriptor()
+{
+	std::ostringstream ostr;
+	Poco::BinaryWriter writer(ostr, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
+	writer.writeRaw(localFile({.flags = DATA_DESCRIPTOR_FLAG}));
+	writer.writeRaw(ZipDataInfo::HEADER, ZipCommon::HEADER_SIZE);
+	writer << ENTRY_CRC << ENTRY_SIZE << ENTRY_SIZE;
+	writer.writeRaw(localFile({.name = "b.txt"}));
+	writer.writeRaw(localFile({.flags = DATA_DESCRIPTOR_FLAG, .name = "d/", .data = {}}));
+	writer.writeRaw(ZipDataInfo::HEADER, ZipCommon::HEADER_SIZE);
+	writer.writeRaw(std::string(12, '\0'));                // CRC and sizes
+	std::istringstream istr(ostr.str());
+	CopyHeadersCallback callback;
+	const ZipArchive arch(istr, callback);
+	assertEqual (std::size_t{3}, callback.headers().size());
+	istr.clear();
+
+	std::ostringstream copy;
+	Compress c(copy, true);
+	try
+	{
+		Keep(callback.headers()[0]).execute(c, istr);
+		fail("an entry must not be copied when its size is not known");
+	}
+	catch (const ZipException& exc)
+	{
+		assertMessageEqual ("Data descriptor not read yet: a.txt", exc.message());
+	}
+	assertTrue (copy.str().empty());
+
+	// The sizes of these entries are known without a data descriptor.
+	Keep(callback.headers()[1]).execute(c, istr);
+	Keep(callback.headers()[2]).execute(c, istr);
+	const ZipArchive copied = c.close();
+	const auto it = copied.findHeader("b.txt");
+	assertTrue (it != copied.headerEnd());
+	assertEqual (static_cast<Poco::UInt64>(ENTRY_SIZE), it->second.getCompressedSize());
+	assertTrue (copied.findHeader("d/") != copied.headerEnd());
 }
 
 
@@ -2683,6 +2745,7 @@ CppUnit::Test* ZipTest::suite()
 	CppUnit_addTest(pSuite, ZipTest, testDecompressFailedEntryWithDataDescriptor);
 	CppUnit_addTest(pSuite, ZipTest, testSizeOrOffsetOutOfRange);
 	CppUnit_addTest(pSuite, ZipTest, testKeepEntryBeyondEndOfArchive);
+	CppUnit_addTest(pSuite, ZipTest, testKeepEntryWithUnreadDataDescriptor);
 	CppUnit_addTest(pSuite, ZipTest, testKeepEntryWithoutRoomForZip64Field);
 	CppUnit_addTest(pSuite, ZipTest, testKeepEntryKeepsOtherExtraFields);
 	CppUnit_addTest(pSuite, ZipTest, testSetZip64DataAddsZip64ExtraField);
