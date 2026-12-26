@@ -684,7 +684,8 @@ void EventSubscriberGenerator::writeTypeSerializer(const Poco::CppParser::Functi
 			if (pSym && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
 			{
 				enumMode = true;
-				type = "int";
+				type = static_cast<Poco::CppParser::Enum*>(pSym)->baseType();
+				if (type.empty()) type = "int";
 			}
 
 			serLine.append(type);
@@ -696,14 +697,9 @@ void EventSubscriberGenerator::writeTypeSerializer(const Poco::CppParser::Functi
 			serLine.append(Poco::NumberFormatter::format(itOP->second.namePos));
 			serLine.append("], ");
 			if (enumMode)
-			{
-				serLine.append("(int)");
-				serLine.append(itOP->second.varName);
-			}
+				serLine.append(Poco::format("static_cast<%s>(%s)", type, itOP->second.varName));
 			else
-			{
 				serLine.append(itOP->second.varName);
-			}
 			serLine.append(", remoting__ser);");
 			gen.writeMethodImplementation(indentation+serLine);
 		}

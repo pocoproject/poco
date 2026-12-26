@@ -492,6 +492,13 @@ void RemotingTest::testEnum2()
 }
 
 
+void RemotingTest::testEnum3()
+{
+	ITester::Ptr pTester = TesterClientHelper::find("MOCK://localhost/MOCK/Tester/TheTester");
+	testEnum3(pTester);
+}
+
+
 void RemotingTest::testNested()
 {
 	ITester::Ptr pTester = TesterClientHelper::find("MOCK://localhost/MOCK/Tester/TheTester");
@@ -714,10 +721,98 @@ void RemotingTest::testFilteredEvent()
 }
 
 
+void RemotingTest::testScopedEnumEvent()
+{
+	MockListener::Ptr pEventListener = new MockListener("evmock", "endpoint2", _pListener.cast<MockListener>());
+	std::string elEndpoint = Poco::RemotingNG::ORB::instance().registerListener(pEventListener);
+	TestTransportFactory::registerFactory(pEventListener, "evmock");
+	TesterServerHelper::enableEvents(_objectURI, "evmock");
+
+	// We must use the exact same URI as registered on the server ORB,
+	// so we have to manually build a Proxy, otherwise the ORB would
+	// just return a RemoteObject.
+	Poco::AutoPtr<TesterProxy> pTester = new TesterProxy("TheTester");
+	pTester->remoting__connect("mock", "mock://localhost/mock/Tester/TheTester");
+	pTester->remoting__enableEvents(pEventListener);
+
+	pTester->testScopedEnumEvent += Poco::delegate(this, &RemotingTest::onScopedEnumEvent);
+
+	// The event dispatcher discards the exception of a reply that it cannot read, so the reply is read here.
+	std::stringstream request;
+	Poco::RemotingNG::BinarySerializer serializer;
+	serializer.setup(request);
+	serializer.serializeMessageBegin("testScopedEnumEvent", Poco::RemotingNG::SerializerBase::MESSAGE_EVENT);
+	serializer.serialize("data", static_cast<Poco::UInt16>(ScopedEnum::VALUE_B));
+	serializer.serializeMessageEnd("testScopedEnumEvent", Poco::RemotingNG::SerializerBase::MESSAGE_EVENT);
+
+	std::stringstream reply;
+	pEventListener->invoke("RemotingNG::EventSubscriber", "TheEventSubscriber", request, reply);
+
+	Poco::RemotingNG::BinaryDeserializer deserializer;
+	deserializer.setup(reply);
+	deserializer.deserializeMessageBegin("testScopedEnumEventReply", Poco::RemotingNG::SerializerBase::MESSAGE_EVENT_REPLY);
+	Poco::UInt16 data = 0;
+	assertTrue (deserializer.deserialize("data", true, data));
+	assertTrue (static_cast<ScopedEnum>(data) == ScopedEnum::VALUE_C);
+	deserializer.deserializeMessageEnd("testScopedEnumEventReply", Poco::RemotingNG::SerializerBase::MESSAGE_EVENT_REPLY);
+
+	TestTransportFactory::unregisterFactory("evmock");
+	Poco::RemotingNG::ORB::instance().unregisterListener(elEndpoint);
+}
+
+
 void RemotingTest::testPermissions()
 {
 	ITester::Ptr pTester = TesterClientHelper::find("MOCK://localhost/MOCK/Tester/TheTester");
 	testPermissions(pTester);
+}
+
+
+void RemotingTest::testCharVector()
+{
+	for (std::size_t size: {0, 1, 65535, 65536, 65537, 200000})
+	{
+		std::vector<char> data(size);
+		for (std::size_t i = 0; i < size; ++i) data[i] = static_cast<char>(i % 251);
+
+		std::stringstream stream;
+		Poco::RemotingNG::BinarySerializer serializer;
+		serializer.setup(stream);
+		serializer.serialize("data", data);
+		serializer.serialize("next", Poco::Int32(42));
+
+		Poco::RemotingNG::BinaryDeserializer deserializer;
+		deserializer.setup(stream);
+		std::vector<char> result(10, 'x');
+		assertTrue (deserializer.deserialize("data", true, result));
+		assertTrue (result == data);
+		Poco::Int32 next = 0;
+		assertTrue (deserializer.deserialize("next", true, next));
+		assertEqual (42, next);
+	}
+}
+
+
+void RemotingTest::testCharVectorTruncated()
+{
+	std::stringstream stream;
+	Poco::RemotingNG::BinarySerializer serializer;
+	serializer.setup(stream);
+	serializer.serialize("data", std::vector<char>(16*1024*1024));
+
+	std::istringstream truncated(stream.str().substr(0, 1000));
+	Poco::RemotingNG::BinaryDeserializer deserializer;
+	deserializer.setup(truncated);
+	std::vector<char> result;
+	try
+	{
+		deserializer.deserialize("data", true, result);
+		fail("truncated data - must throw");
+	}
+	catch (Poco::RemotingNG::DeserializerException&)
+	{
+	}
+	assertTrue (result.capacity() < 1024*1024);
 }
 
 
@@ -758,6 +853,19 @@ void RemotingTest::testEnum2(ITester::Ptr pTester)
 
 	pTester->testEnum23(Struct1::VALUE_3, e);
 	assert (e == Struct1::VALUE_3);
+}
+
+
+void RemotingTest::testEnum3(ITester::Ptr pTester)
+{
+	ScopedEnum e = pTester->testEnum31(ScopedEnum::VALUE_A);
+	assertTrue (e == ScopedEnum::VALUE_A);
+
+	pTester->testEnum32(e);
+	assertTrue (e == ScopedEnum::VALUE_B);
+
+	pTester->testEnum33(ScopedEnum::VALUE_C, e);
+	assertTrue (e == ScopedEnum::VALUE_C);
 }
 
 
@@ -1165,6 +1273,13 @@ void RemotingTest::onFilteredEvent(const int& arg)
 }
 
 
+void RemotingTest::onScopedEnumEvent(const void* /*pSender*/, ScopedEnum& arg)
+{
+	assertTrue (arg == ScopedEnum::VALUE_B);
+	arg = ScopedEnum::VALUE_C;
+}
+
+
 CppUnit::Test* RemotingTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("RemotingTest");
@@ -1175,6 +1290,7 @@ CppUnit::Test* RemotingTest::suite()
 	CppUnit_addTest(pSuite, RemotingTest, testInt);
 	CppUnit_addTest(pSuite, RemotingTest, testEnum1);
 	CppUnit_addTest(pSuite, RemotingTest, testEnum2);
+	CppUnit_addTest(pSuite, RemotingTest, testEnum3);
 	CppUnit_addTest(pSuite, RemotingTest, testNested);
 	CppUnit_addTest(pSuite, RemotingTest, testStruct1);
 	CppUnit_addTest(pSuite, RemotingTest, testStruct2);
@@ -1195,7 +1311,10 @@ CppUnit::Test* RemotingTest::suite()
 	CppUnit_addTest(pSuite, RemotingTest, testOneWayEvent);
 	CppUnit_addTest(pSuite, RemotingTest, testVoidEvent);
 	CppUnit_addTest(pSuite, RemotingTest, testFilteredEvent);
+	CppUnit_addTest(pSuite, RemotingTest, testScopedEnumEvent);
 	CppUnit_addTest(pSuite, RemotingTest, testPermissions);
+	CppUnit_addTest(pSuite, RemotingTest, testCharVector);
+	CppUnit_addTest(pSuite, RemotingTest, testCharVectorTruncated);
 
 	return pSuite;
 }

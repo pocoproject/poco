@@ -624,10 +624,13 @@ void SkeletonGenerator::invokeCodeGen(const Poco::CppParser::Function* /*pFuncNe
 			}
 
 			std::string retType(Poco::CodeGeneration::Utility::resolveType(pGen->_pStructIn, retParam.declType()));
+			std::string retValue("remoting__return");
 			Poco::CppParser::Symbol* pSym = pFunc->nameSpace()->lookup(retType);
 			if (pSym && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
 			{
-				retType = "int";
+				retType = static_cast<Poco::CppParser::Enum*>(pSym)->baseType();
+				if (retType.empty()) retType = "int";
+				retValue = Poco::format("static_cast<%s>(remoting__return)", retType);
 			}
 			std::string retName(GenUtility::getReturnParameterName(pFunc));
 			if (retName != Poco::RemotingNG::SerializerBase::RETURN_PARAM)
@@ -643,9 +646,9 @@ void SkeletonGenerator::invokeCodeGen(const Poco::CppParser::Function* /*pFuncNe
 				retName = "Poco::RemotingNG::SerializerBase::RETURN_PARAM";
 			bool doInline = GenUtility::getInlineReturnParam(pFunc);
 			if (doInline)
-				gen.writeMethodImplementation(indentation+serLine + retType +">::serializeImpl("+retName+", remoting__return, remoting__ser);");
+				gen.writeMethodImplementation(indentation+serLine + retType +">::serializeImpl("+retName+", "+retValue+", remoting__ser);");
 			else
-				gen.writeMethodImplementation(indentation+serLine + retType +">::serialize("+retName+", remoting__return, remoting__ser);");
+				gen.writeMethodImplementation(indentation+serLine + retType +">::serialize("+retName+", "+retValue+", remoting__ser);");
 
 			if (!format.empty())
 			{
@@ -977,7 +980,7 @@ void SkeletonGenerator::writeTypeSerializer(const Poco::CppParser::Function* pFu
 				std::string enumBaseType;
 				if (pSym && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
 				{
-					type = "int";
+					enumMode = true;
 					enumBaseType = static_cast<Poco::CppParser::Enum*>(pSym)->baseType();
 					if (enumBaseType.empty()) enumBaseType = "int";
 					type = enumBaseType;

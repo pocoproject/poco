@@ -1233,7 +1233,7 @@ void ProxyGenerator::writeDeserializeReturnParam(const Poco::CppParser::Function
 		line.append(", true, remoting__deser, ");
 		if (enumMode)
 		{
-			gen.writeMethodImplementation("int remoting__tmpReturn;");
+			gen.writeMethodImplementation(enumBaseType + " remoting__tmpReturn;");
 			line.append("remoting__tmpReturn);");
 			gen.writeMethodImplementation(line);
 			gen.writeMethodImplementation(retParamName + " = static_cast<" + retParamType + ">(remoting__tmpReturn);");
