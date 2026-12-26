@@ -37,6 +37,7 @@ public:
 	void testMapIpOnly();
 	void testMapUpOnly();
 	void testListMapConformance();
+	void testMapWithoutNetmask();
 
 	void setUp() override;
 	void tearDown() override;

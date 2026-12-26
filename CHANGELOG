@@ -1201,3 +1201,5 @@ Bug Fixes and Improvements:
   a condition is parsed.
 - GH #5904 RemoteGenNG: std::shared_ptr is mapped to the type it points to in XML schema, WSDL and
   OpenAPI documents, like Poco::SharedPtr. It stopped with an error for such a type.
+- GH #3479 Poco::Net::NetworkInterface::map() and list() do not crash when the system reports an
+  IP address without a subnet mask; subnetMask() is the wildcard address then.
