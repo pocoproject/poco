@@ -24,6 +24,7 @@
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/Format.h"
+#include "Poco/String.h"
 #include <openssl/x509v3.h>
 #include <openssl/err.h>
 #include <cerrno>
@@ -384,12 +385,10 @@ int SecureSocketImpl::sendBytes(const void* buffer, int length, int flags)
 
 	if (_needHandshake)
 	{
-		rc = completeHandshake();
-		if (rc == 1)
-			verifyPeerCertificate();
-		else if (rc == 0)
+		rc = completeHandshakeImpl(true);
+		if (rc == 0)
 			throw SSLConnectionUnexpectedlyClosedException();
-		else
+		else if (rc != 1)
 			return rc;
 	}
 	const auto sendTimeout = _pSocket->getSendTimeout();
@@ -424,10 +423,8 @@ int SecureSocketImpl::receiveBytes(void* buffer, int length, int flags)
 
 	if (_needHandshake)
 	{
-		rc = completeHandshake();
-		if (rc == 1)
-			verifyPeerCertificate();
-		else
+		rc = completeHandshakeImpl(true);
+		if (rc != 1)
 			return rc;
 	}
 
@@ -478,11 +475,25 @@ int SecureSocketImpl::completeHandshake()
 	poco_assert (_pSocket->initialized());
 	poco_check_ptr (_pSSL);
 
+	// A finished handshake that is still pending means that an earlier
+	// check of the certificate has failed.
+	const bool rejected = _needHandshake && ::SSL_is_init_finished(_pSSL) != 0;
+	return completeHandshakeImpl(!_peerHostName.empty() || rejected);
+}
+
+
+int SecureSocketImpl::completeHandshakeImpl(bool verifyPeer)
+{
 	const int rc = runHandshake();
 	if (rc <= 0)
 	{
 		return handleError(rc);
 	}
+	const bool anonymousServer = ::SSL_is_server(_pSSL) == 0 && ::SSL_SESSION_get0_peer(::SSL_get_session(_pSSL)) == nullptr;
+	// The handshake stays pending when the peer is not accepted, so that
+	// no later call sends or receives data on the connection.
+	if (verifyPeer || anonymousServer)
+		verifyPeerCertificate();
 	_needHandshake = false;
 	return rc;
 }
@@ -511,6 +522,11 @@ int SecureSocketImpl::runHandshake()
 
 void SecureSocketImpl::verifyPeerCertificate()
 {
+	// Without verification the peer address is not needed, and it is no
+	// longer available once the peer has reset the connection.
+	if (_pContext->verificationMode() == Context::VERIFY_NONE)
+		return;
+
 	if (_peerHostName.empty())
 		verifyPeerCertificate(_pSocket->peerAddress().host().toString());
 	else
@@ -564,15 +580,14 @@ long SecureSocketImpl::verifyPeerCertificateImpl(const std::string& hostName)
 
 bool SecureSocketImpl::isLocalHost(const std::string& hostName)
 {
-	try
+	// No name resolution: an answer of the name service must not decide
+	// whether the host name of a certificate is checked.
+	if (Poco::icompare(hostName, "localhost") == 0)
 	{
-		SocketAddress addr(hostName, 0);
-		return addr.host().isLoopback();
+		return true;
 	}
-	catch (const Poco::Exception&)
-	{
-		return false;
-	}
+	IPAddress address;
+	return IPAddress::tryParse(hostName, address) && address.isLoopback();
 }
 
 

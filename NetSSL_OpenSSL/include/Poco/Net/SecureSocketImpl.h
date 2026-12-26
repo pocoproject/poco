@@ -186,6 +186,14 @@ public:
 		/// If the SSL connection was the result of an accept(),
 		/// the server-side handshake is completed, otherwise
 		/// a client-side handshake is performed.
+		///
+		/// Once the handshake is complete, the peer certificate is verified
+		/// as in verifyPeerCertificate() if a peer host name has been set.
+		/// Without one, a client still rejects a server that sends no
+		/// certificate, unless the mode is VERIFY_NONE; whose certificate
+		/// it is must be checked with verifyPeerCertificate(hostName).
+		/// Throws a CertificateValidationException if the certificate is
+		/// not acceptable; the handshake then remains incomplete.
 
 	poco_socket_t sockfd();
 		/// Returns the underlying socket descriptor.
@@ -252,8 +260,9 @@ protected:
 		/// Performs post-connect (or post-accept) peer certificate validation.
 
 	static bool isLocalHost(const std::string& hostName);
-		/// Returns true iff the given host name is the local host
-		/// (either "localhost" or "127.0.0.1").
+		/// Returns true iff the given host name is "localhost"
+		/// (in any letter case) or a loopback IP address literal.
+		/// The name is not resolved.
 
 	bool mustRetry(int rc);
 		/// Returns true if the last operation should be retried,
@@ -291,6 +300,11 @@ private:
 
 	SecureSocketImpl(const SecureSocketImpl&);
 	SecureSocketImpl& operator = (const SecureSocketImpl&);
+
+	[[nodiscard]] int completeHandshakeImpl(bool verifyPeer);
+		/// Completes the SSL handshake, then verifies the certificate as
+		/// in verifyPeerCertificate() if verifyPeer is true or if the peer
+		/// is a server without a certificate.
 
 	[[nodiscard]] int runHandshake();
 		/// Calls SSL_do_handshake() until it returns a final result,
