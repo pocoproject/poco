@@ -136,6 +136,9 @@ void Compress::addFileRaw(std::istream& in, const ZipLocalFileHeader& h, const P
 {
 	if (!in.good())
 		throw ZipException("Invalid input stream");
+	// A header that was copied in a ParseCallback has no end position, and no sizes if they are in a data descriptor.
+	if (h.isFile() && h.searchCRCAndSizesAfterData() && h.getEndPos() < 0)
+		throw ZipException("Data descriptor not read yet", h.getFileName());
 
 	std::string fn = ZipUtil::validZipEntryFileName(fileName);
 	//bypass the header of the input stream and point to the first byte of the data payload
