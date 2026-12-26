@@ -6,6 +6,8 @@ replica sets. It supports MongoDB 5.1 or later.
 
 ## Documentation
 
+The MongoDB Overview starts with a complete program.
+
 - [MongoDB Overview](doc/00100-MongoDBOverview.page): connections, documents,
   commands, errors, cursors and indexes
 - [MongoDB with BSON Literals](doc/00150-MongoDBLiterals.page): inserts, queries,
@@ -18,29 +20,6 @@ replica sets. It supports MongoDB 5.1 or later.
 - [BSON Literals](../BSON/doc/00200-BSONBuilder.page): the syntax of the literals, value types,
   reading into variables
 - [Samples](samples/README.md)
-
-## Quick start
-
-```cpp
-#include "Poco/MongoDB/Connection.h"
-#include "Poco/MongoDB/Database.h"
-#include "Poco/MongoDB/OpMsgMessage.h"
-
-using namespace Poco::MongoDB;
-
-Connection connection("localhost", 27017);
-Database database("test");
-
-Document::Ptr user = new Document;
-user->add("name", "Alice").add("age", 30);
-
-auto request = database.createOpMsgMessage("users");
-request->setCommandName(OpMsgMessage::CMD_INSERT);
-request->documents().push_back(user);
-
-OpMsgMessage response;
-connection.sendRequest(*request, response);
-```
 
 ## Tests
 
