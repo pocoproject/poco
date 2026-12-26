@@ -151,6 +151,11 @@ public:
 				response.setContentLength(0);
 				response.send();
 				break;
+			case WebSocket::WS_ERR_ORIGIN_NOT_ALLOWED:
+				response.setStatusAndReason(HTTPResponse::HTTP_FORBIDDEN);
+				response.setContentLength(0);
+				response.send();
+				break;
 			}
 		}
 	}
