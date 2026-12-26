@@ -328,7 +328,7 @@ void TCPServerTest::testReuseSession()
 		Context::VERIFY_NONE,
 		9,
 		true,
-		"ALL:!ADH:!LOW:!EXP:!MD5:@STRENGTH");
+		"ALL:!aNULL:!LOW:!EXP:!MD5:@STRENGTH");
 	pServerContext->disableProtocols(Context::PROTO_TLSV1_3);
 	pServerContext->enableSessionCache(true, "TestSuite");
 	pServerContext->setSessionTimeout(10);
@@ -351,7 +351,7 @@ void TCPServerTest::testReuseSession()
 		Context::VERIFY_RELAXED,
 		9,
 		true,
-		"ALL:!ADH:!LOW:!EXP:!MD5:@STRENGTH");
+		"ALL:!aNULL:!LOW:!EXP:!MD5:@STRENGTH");
 	pClientContext->enableSessionCache(true);
 
 	SocketAddress sa("127.0.0.1", svs.address().port());
@@ -427,7 +427,7 @@ void TCPServerTest::testContextInvalidCertificateHandler()
 		Context::VERIFY_RELAXED,
 		9,
 		true,
-		"ALL:!ADH:!LOW:!EXP:!MD5:@STRENGTH");
+		"ALL:!aNULL:!LOW:!EXP:!MD5:@STRENGTH");
 
 	pClientContext->setInvalidCertificateHandler(new Poco::Net::RejectCertificateHandler(false));
 
@@ -467,7 +467,7 @@ void TCPServerTest::testAddCertificateAuthority()
 		Context::VERIFY_NONE,
 		9,
 		false,
-		"ALL:!ADH:!LOW:!EXP:!MD5:@STRENGTH");
+		"ALL:!aNULL:!LOW:!EXP:!MD5:@STRENGTH");
 
 	SecureServerSocket svs(0, 64, pServerContext);
 	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
@@ -482,7 +482,7 @@ void TCPServerTest::testAddCertificateAuthority()
 		Context::VERIFY_RELAXED,
 		9,
 		false,
-		"ALL:!ADH:!LOW:!EXP:!MD5:@STRENGTH");
+		"ALL:!aNULL:!LOW:!EXP:!MD5:@STRENGTH");
 
 	// Add root CA via file-path overload
 	std::string rootCertPath = Application::instance().config().getString("openSSL.server.caConfig");

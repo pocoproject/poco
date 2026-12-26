@@ -85,9 +85,12 @@ public:
 			/// Server: The server will not send a client certificate
 			/// request to the client, so the client will not send a certificate.
 			///
-			/// Client: If not using an anonymous cipher (by default disabled),
-			/// the server will send a certificate which will be checked, but
-			/// the result of the check will be ignored.
+			/// Client: If not using an anonymous cipher, the server will
+			/// send a certificate which will be checked, but the result of
+			/// the check will be ignored. This is the only mode in which a
+			/// client accepts a server that sends no certificate. The cipher
+			/// suites for such a server are not in the default cipher list:
+			/// client and server need a cipher list that contains them.
 
 		VERIFY_RELAXED = SSL_VERIFY_PEER,
 			/// Server: The server sends a client certificate request to the
@@ -96,10 +99,12 @@ public:
 			/// immediately terminated with an alert message containing the
 			/// reason for the verification failure.
 			///
-			/// Client: The server certificate is verified, if one is provided.
+			/// Client: The server certificate is verified.
 			/// If the verification process fails, the TLS/SSL handshake is
 			/// immediately terminated with an alert message containing the
-			/// reason for the verification failure.
+			/// reason for the verification failure. A server that sends no
+			/// certificate (anonymous cipher) is rejected with a
+			/// CertificateValidationException once the handshake is complete.
 
 		VERIFY_STRICT  = SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT,
 			/// Server: If the client did not return a certificate, the TLS/SSL
@@ -190,7 +195,7 @@ public:
 
 		std::string cipherList;
 			/// Specifies the supported ciphers in OpenSSL notation.
-			/// Defaults to "ALL:!ADH:!LOW:!EXP:!MD5:@STRENGTH".
+			/// Defaults to "ALL:!aNULL:!LOW:!EXP:!MD5:@STRENGTH".
 			/// Note: The cipher list only applies for TLS 1.2 and 
 			/// earlier versions. To configure TLS 1.3 cipher suites, 
 			/// please use the cipherSuites member variable.
@@ -257,7 +262,7 @@ public:
 		VerificationMode verificationMode = VERIFY_RELAXED,
 		int verificationDepth = 9,
 		bool loadDefaultCAs = false,
-		const std::string& cipherList = "ALL:!ADH:!LOW:!EXP:!MD5:@STRENGTH");
+		const std::string& cipherList = "ALL:!aNULL:!LOW:!EXP:!MD5:@STRENGTH");
 		/// Creates a Context.
 		///
 		///   * usage specifies whether the context is used by a client or server.
@@ -285,7 +290,7 @@ public:
 		VerificationMode verificationMode = VERIFY_RELAXED,
 		int verificationDepth = 9,
 		bool loadDefaultCAs = false,
-		const std::string& cipherList = "ALL:!ADH:!LOW:!EXP:!MD5:@STRENGTH");
+		const std::string& cipherList = "ALL:!aNULL:!LOW:!EXP:!MD5:@STRENGTH");
 		/// Creates a Context.
 		///
 		///   * usage specifies whether the context is used by a client or server.
