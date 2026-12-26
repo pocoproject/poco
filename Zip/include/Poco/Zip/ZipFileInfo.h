@@ -111,10 +111,18 @@ public:
 	[[nodiscard]] bool needsZip64() const;
 
 	void setZip64Data();
+		/// If needsZip64() is true, sets the version needed to extract to 4.5 and stores
+		/// the 64-bit sizes and offset in a ZIP64 extra field, which replaces an existing
+		/// one. The other extra fields are kept. Throws a ZipException, and leaves the
+		/// record unchanged, if the extra field would exceed 65535 bytes.
 
 	void copyAttributes(const ZipFileInfo& info);
 		/// Copies the version made by, which includes the host system, and the
 		/// internal and external file attributes from the given directory entry.
+
+	void copyExtraFields(const ZipFileInfo& info);
+		/// Copies the extra fields, except any ZIP64 extra field, from the given
+		/// directory entry, replacing the existing extra fields.
 
 	[[nodiscard]] Poco::UInt16 getUnixMode() const;
 		/// Returns the Unix file mode (file type and permission bits) from the upper 16 bits of the
@@ -153,6 +161,8 @@ private:
 	void setEncryption(bool val);
 
 	void setFileNameLength(Poco::UInt16 size);
+
+	void setExtraFieldSize(Poco::UInt16 size);
 
 	void setFileName(const std::string& str);
 
@@ -438,33 +448,6 @@ inline bool ZipFileInfo::needsZip64() const
 }
 
 
-inline void ZipFileInfo::setZip64Data()
-{
-	if (needsZip64())
-	{
-		setRequiredVersion(4, 5);
-		char data[FULLEXTRA_DATA_SIZE];
-		ZipUtil::set16BitValue(ZipCommon::ZIP64_EXTRA_ID, data, EXTRA_DATA_TAG_POS);
-		Poco::UInt16 pos = EXTRA_DATA_POS;
-		if (_uncompressedSize >= ZipCommon::ZIP64_MAGIC)
-		{
-			ZipUtil::set64BitValue(_uncompressedSize, data, pos); pos += 8;
-		}
-		if (_compressedSize >= ZipCommon::ZIP64_MAGIC)
-		{
-			ZipUtil::set64BitValue(_compressedSize, data, pos); pos += 8;
-		}
-		if (_localHeaderOffset >= ZipCommon::ZIP64_MAGIC)
-		{
-			ZipUtil::set64BitValue(_localHeaderOffset, data, pos); pos += 8;
-		}
-		ZipUtil::set16BitValue(pos - EXTRA_DATA_POS, data, EXTRA_DATA_SIZE_POS);
-		_extraField = std::string(data, pos);
-		ZipUtil::set16BitValue(pos, _rawInfo, EXTRAFIELD_LENGTH_POS);
-	}
-}
-
-
 inline void ZipFileInfo::setCRC(Poco::UInt32 val)
 {
 	_crc32 = val;
@@ -512,6 +495,12 @@ inline void ZipFileInfo::setCompressionLevel(ZipCommon::CompressionLevel cl)
 inline void ZipFileInfo::setFileNameLength(Poco::UInt16 size)
 {
 	ZipUtil::set16BitValue(size, _rawInfo, FILENAME_LENGTH_POS);
+}
+
+
+inline void ZipFileInfo::setExtraFieldSize(Poco::UInt16 size)
+{
+	ZipUtil::set16BitValue(size, _rawInfo, EXTRAFIELD_LENGTH_POS);
 }
 
 

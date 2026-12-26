@@ -14,10 +14,15 @@
 
 #include "Poco/Zip/ZipFileInfo.h"
 #include "Poco/Zip/ZipLocalFileHeader.h"
+#include "Poco/Zip/ZipException.h"
+#include "ExtraField.h"
 #include "Poco/Buffer.h"
 #include "Poco/Exception.h"
-#include <istream>
 #include <cstring>
+#include <istream>
+#include <limits>
+#include <string_view>
+#include <utility>
 
 
 namespace Poco::Zip {
@@ -167,12 +172,50 @@ std::string ZipFileInfo::createHeader() const
 }
 
 
+void ZipFileInfo::setZip64Data()
+{
+	if (needsZip64())
+	{
+		char data[FULLEXTRA_DATA_SIZE];
+		ZipUtil::set16BitValue(ZipCommon::ZIP64_EXTRA_ID, data, EXTRA_DATA_TAG_POS);
+		Poco::UInt16 pos = EXTRA_DATA_POS;
+		if (_uncompressedSize >= ZipCommon::ZIP64_MAGIC)
+		{
+			ZipUtil::set64BitValue(_uncompressedSize, data, pos); pos += EXTRA_DATA_UNCOMPRESSED_SIZE_SIZE;
+		}
+		if (_compressedSize >= ZipCommon::ZIP64_MAGIC)
+		{
+			ZipUtil::set64BitValue(_compressedSize, data, pos); pos += EXTRA_DATA_COMPRESSED_SIZE_SIZE;
+		}
+		if (_localHeaderOffset >= ZipCommon::ZIP64_MAGIC)
+		{
+			ZipUtil::set64BitValue(_localHeaderOffset, data, pos); pos += EXTRA_DATA_OFFSET_SIZE;
+		}
+		ZipUtil::set16BitValue(pos - EXTRA_DATA_POS, data, EXTRA_DATA_SIZE_POS);
+		std::string extraField = Impl::replaceZip64ExtraField(_extraField, std::string_view(data, pos));
+		if (extraField.size() > std::numeric_limits<Poco::UInt16>::max())
+			throw ZipException("Extra field too long to add the ZIP64 extra field", _fileName);
+
+		setRequiredVersion(4, 5);
+		_extraField = std::move(extraField);
+		setExtraFieldSize(static_cast<Poco::UInt16>(_extraField.size()));
+	}
+}
+
+
 void ZipFileInfo::copyAttributes(const ZipFileInfo& info)
 {
 	// setHostSystem() also changes the version needed to extract, which belongs to this entry.
 	std::memcpy(_rawInfo + VERSIONMADEBY_POS, info._rawInfo + VERSIONMADEBY_POS, VERSIONMADEBY_SIZE);
 	std::memcpy(_rawInfo + INTERNALFILE_ATTR_POS, info._rawInfo + INTERNALFILE_ATTR_POS, INTERNALFILE_ATTR_SIZE);
 	setExternalFileAttributes(info.getExternalFileAttributes());
+}
+
+
+void ZipFileInfo::copyExtraFields(const ZipFileInfo& info)
+{
+	_extraField = Impl::replaceZip64ExtraField(info._extraField, {});
+	setExtraFieldSize(static_cast<Poco::UInt16>(_extraField.size()));
 }
 
 

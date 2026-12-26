@@ -25,6 +25,9 @@
 #include "Poco/Exception.h"
 #include "Poco/File.h"
 #include "Poco/FileStream.h"
+#include <algorithm>
+#include <cstddef>
+#include <vector>
 
 
 namespace Poco::Zip {
@@ -34,6 +37,7 @@ ZipManipulator::ZipManipulator(const std::string& zipFile, bool backupOriginalFi
 	_zipFile(zipFile),
 	_backupOriginalFile(backupOriginalFile),
 	_changes(),
+	_changeOrder(),
 	_in(nullptr)
 {
 	Poco::FileInputStream in(zipFile);
@@ -124,6 +128,7 @@ void ZipManipulator::addOperation(const std::string& zipPath, ZipOperation::Ptr 
 	std::pair<Changes::iterator, bool> result = _changes.insert(std::make_pair(zipPath, ptrOp));
 	if (!result.second)
 		throw ZipManipulationException("A change request exists already for entry " + zipPath);
+	_changeOrder.push_back(zipPath);
 }
 
 
@@ -163,8 +168,17 @@ ZipArchive ZipManipulator::compress(std::istream& in, std::ostream& out)
 	Compress c(out, true);
 	c.EDone += Poco::Delegate<ZipManipulator, const ZipLocalFileHeader>(this, &ZipManipulator::onEDone);
 
-	ZipArchive::FileHeaders::const_iterator it = _in->headerBegin();
-	for (; it != _in->headerEnd(); ++it)
+	std::vector<ZipArchive::FileHeaders::const_iterator> entries;
+	for (auto it = _in->headerBegin(); it != _in->headerEnd(); ++it)
+	{
+		entries.push_back(it);
+	}
+	std::stable_sort(entries.begin(), entries.end(), [](const auto& a, const auto& b)
+	{
+		return a->second.getStartPos() < b->second.getStartPos();
+	});
+
+	for (const auto& it: entries)
 	{
 		Changes::iterator itC = _changes.find(it->first);
 		if (itC != _changes.end())
@@ -183,12 +197,20 @@ ZipArchive ZipManipulator::compress(std::istream& in, std::ostream& out)
 			k.execute(c, in);
 		}
 	}
-	//Remaining files are add operations!
-	for (auto& change: _changes)
+	// Synchronous EDone callbacks can append to _changeOrder.
+	std::size_t i = 0;
+	while (i < _changeOrder.size())
 	{
-		change.second->execute(c, in);
+		const std::string zipPath = _changeOrder[i++];
+		const Changes::iterator itC = _changes.find(zipPath);
+		if (itC != _changes.end())
+		{
+			itC->second->execute(c, in);
+			_changes.erase(itC);
+		}
 	}
 	_changes.clear();
+	_changeOrder.clear();
 	c.EDone -= Poco::Delegate<ZipManipulator, const ZipLocalFileHeader>(this, &ZipManipulator::onEDone);
 	return c.close();
 }

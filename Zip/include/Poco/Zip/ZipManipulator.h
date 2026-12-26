@@ -27,6 +27,7 @@
 #include <map>
 #include <istream>
 #include <ostream>
+#include <vector>
 
 
 namespace Poco::Zip {
@@ -63,7 +64,10 @@ public:
 
 	ZipArchive commit();
 		/// Commits all changes and re-creates the Zip File with the changes applied.
-		/// Returns the ZipArchive for the newly created archive
+		/// Returns the ZipArchive for the newly created archive.
+		///
+		/// Kept, renamed and replaced entries are written in the order of the original
+		/// archive, followed by added entries in the order they were added.
 		///
 		/// Changes will be first written to a temporary file,
 		/// then the originalfile will be either deleted or renamed to .bak,
@@ -99,6 +103,7 @@ private:
 	const std::string _zipFile;
 	bool              _backupOriginalFile;
 	Changes           _changes;
+	std::vector<std::string>           _changeOrder;
 	Poco::SharedPtr<ZipArchive>        _in;
 };
 
