@@ -387,8 +387,8 @@ Breaking Changes:
   get<std::string_view>() to read a string without a copy); elements() is not
   noexcept; Element subclasses implement append() instead of read() and write(), and a
   ConcreteElement<T> needs ElementTraits<T>::append(). Documents read from a reply share its bytes
-  until ownBytes(), and documents() are separate objects from the batch elements of body();
-  toString() throws for a malformed nested document read from BSON.
+  until ownBytes(), and responseDocuments() are separate objects from the batch elements of
+  body(); toString() throws for a malformed nested document read from BSON.
   RegularExpression options are written sorted, and a binary of the old subtype whose inner
   length disagrees with its data is rejected. See the release notes.
 - Poco::MongoDB::Document::toString() and Array::toString() return valid JSON if the names and
@@ -466,6 +466,8 @@ Breaking Changes:
   returned the client to the pool a second time, and two borrowers then got the same connection.
 - GH #5751 Poco::MongoDB::BSONReader and BSONWriter are removed; Poco::BSON::DocumentView,
   Poco::BSON::Writer, the BSON builder and Poco::BSON::decode() replace them.
+- Poco::MongoDB::OpMsgMessage::documents() is replaced: requests use addDocument(), replies use
+  responseDocuments(). See the release notes.
 
 Security Fixes:
 
@@ -612,14 +614,15 @@ Features:
 - GH #5939 Poco::JSON::Parser::setValueLimit() limits the number of values of a document, which can
   take hundreds of times more memory than its text.
 - GH #5751 Poco::MongoDB::OpMsgMessage assembles a request in one buffer and sends it with one
-  write, and receives a reply into one buffer. appendBody(), bodyWriter() and addDocument() take
-  raw BSON; bodyView(), documentViews() and receivedBytes() give the reply without building
-  Documents. The views are valid until the next send(), read() or clear(), or while
-  receivedBytes() is held. The send buffer keeps its capacity for reuse, also after clear(), until
-  the message is assigned or destroyed; the receive buffer is reused unless receivedBytes(), a copy
-  of the message or Documents of the reply hold it. responseOk() of a received message reads the
-  received bytes, not later edits of body(). ReplicaSetConnection and OpMsgCursor read the bytes
-  sent and received. See the release notes.
+  write, and receives a reply into one buffer. addDocument() and appendBody() take every document
+  source of Poco::BSON::writeDocument(), addDocument() also a Document, addDocuments() takes raw
+  BSON documents, and bodyWriter() writes members of the body; bodyView(), documentViews() and
+  receivedBytes() give the reply without building Documents. The views are valid until the next
+  send(), read() or clear(), or while receivedBytes() is held. The send buffer keeps its capacity
+  for reuse, also after clear(), until the message is assigned or destroyed; the receive buffer is
+  reused unless receivedBytes(), a copy of the message or Documents of the reply hold it.
+  responseOk() of a received message reads the received bytes, not later edits of body().
+  ReplicaSetConnection and OpMsgCursor read the bytes sent and received. See the release notes.
 - GH #5751 Poco::MongoDB::Document read from BSON keeps its bytes and reads its values from them;
   its Element objects are made one level at a time, when the level changes or hands out an Element;
   get<T>() of a pointer type makes only the object it hands out.

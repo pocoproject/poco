@@ -8,10 +8,11 @@ placeholder for each value of the program. The [[00200-BSONBuilder.html BSON lit
 bytes of the command without <[Document]> objects, and a reply is read in place from the received
 bytes:
 
-  - <[OpMsgMessage::appendBody()]> adds members to a command, such as <*filter*> and <*sort*>.
+  - <[OpMsgMessage::appendBody()]> adds members to a command, such as <*filter*> and <*sort*>. It
+    takes a literal, a type with a <[Fields]> table, a Dynamic struct or a <[DocumentView]>.
   - <[OpMsgMessage::bodyWriter()]> writes single members of a command.
   - <[OpMsgMessage::addDocument()]> adds a document to <*insert*>, or a statement to <*update*> or
-    <*delete*>.
+    <*delete*>. It takes the same sources as <[appendBody()]>, and a <[Document]>.
   - <[OpMsgMessage::bodyView()]> is the body of the reply, and <[documentViews()]> are the documents
     of a <*find*> or <*aggregate*> reply.
   - <[extract()]> reads members of a view into variables.
@@ -57,28 +58,22 @@ This program inserts an order and prints the open orders:
         std::string customer = "Anna";
         int quantity = 3;
 
-        Writer writer;
-        writeDocument(writer, R"({
+        OpMsgMessage insert("shop", "orders");
+        insert.setCommandName(OpMsgMessage::CMD_INSERT);
+        insert.addDocument(R"({
             "customer": ?,
             "status": "open",
             "items": [{"name": "bolt", "quantity": ?, "price": 0.25}],
             "created": ?
         })"_bson(customer, quantity, Poco::Timestamp()));
 
-        OpMsgMessage insert("shop", "orders");
-        insert.setCommandName(OpMsgMessage::CMD_INSERT);
-        insert.addDocument(DocumentView(writer.bytes()));
-
         OpMsgMessage response;
         connection.sendRequest(insert, response);
         checkReply(response);
 
-        writer.clear();
-        writeDocument(writer, R"({"filter": {"status": ?}, "sort": {"created": 1}})"_bson("open"));
-
         OpMsgCursor cursor("shop", "orders");
         cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
-        cursor.query().appendBody(DocumentView(writer.bytes()));
+        cursor.query().appendBody(R"({"filter": {"status": ?}, "sort": {"created": 1}})"_bson("open"));
         do
         {
             const OpMsgMessage& batch = cursor.next(connection);
@@ -98,16 +93,12 @@ This program inserts an order and prints the open orders:
 
 <[setCommandName()]> is called first, because it clears the body. It writes the name of the command,
 the collection and the member <*$db*>; the literal holds the other members. <[appendBody()]> and
-<[addDocument()]> copy the bytes, so the writer can be cleared and used again. They do not check the
-elements: bytes from an untrusted source are checked with <[validate()]> first. The message keeps
-the documents of <[addDocument()]>; it is cleared with <[clear()]> before it is used for another
-request.
+<[addDocument()]> write into the message; a <[DocumentView]> is checked completely before it is
+copied. The message keeps the documents of <[addDocument()]>; it is cleared with <[clear()]>
+before it is used for another request.
 
 <[checkReply()]> is used in the other examples as well: the server reports an error in the reply, and
 <[sendRequest()]> does not throw for it.
-
-Note: <[writeDocument()]> appends to the writer. Without <[clear()]>,
-<[DocumentView(writer.bytes())]> is still the first document.
 
 
 !!!Inserting Documents
@@ -122,14 +113,11 @@ omitted:
     std::map<std::string, int> stock{{"Graz", 12}, {"Wien", 4}};
     std::optional<std::string> comment;
 
-    Writer writer;
-    writeDocument(writer, R"({"_id": ?, "name": ?, "price": ?, "tags": ?, "stock": ?,
-        "comment": ?, "discontinued": null})"_bson(
-        id, "bolt", 0.25, tags, stock, comment));        // "comment" is omitted
-
     OpMsgMessage insert("shop", "products");
     insert.setCommandName(OpMsgMessage::CMD_INSERT);
-    insert.addDocument(DocumentView(writer.bytes()));
+    insert.addDocument(R"({"_id": ?, "name": ?, "price": ?, "tags": ?, "stock": ?,
+        "comment": ?, "discontinued": null})"_bson(
+        id, "bolt", 0.25, tags, stock, comment));        // "comment" is omitted
 
     OpMsgMessage response;
     connection.sendRequest(insert, response);
@@ -188,14 +176,8 @@ types:
 
     OpMsgMessage insert("shop", "orders");
     insert.setCommandName(OpMsgMessage::CMD_INSERT);
-
-    Writer writer;
     for (const Order& order: orders)
-    {
-        writer.clear();
-        writeDocument(writer, order);
-        insert.addDocument(DocumentView(writer.bytes()));
-    }
+        insert.addDocument(order);
 
     OpMsgMessage response;
     connection.sendRequest(insert, response);
@@ -203,11 +185,11 @@ types:
 
 A literal adds members to those of the type:
 
-    writer.clear();
-    writeDocument(writer, R"({"_id": ?, ?, "source": "web"})"_bson(id, order));
+    insert.addDocument(R"({"_id": ?, ?, "source": "web"})"_bson(id, order));
 
 The server limits the number of documents and the size of a message; see
-[[https://www.mongodb.com/docs/manual/reference/limits/ MongoDB Limits and Thresholds]].
+[[https://www.mongodb.com/docs/manual/reference/limits/ MongoDB Limits and Thresholds]] and the
+Limits of the [[00100-MongoDBOverview.html MongoDB Overview]].
 
 
 !!Dynamic Documents
@@ -222,17 +204,13 @@ are written. A struct is written as a document:
     order["status"] = "open";
     order["quantity"] = 5;
 
-    Writer writer;
-    writeDocument(writer, order);
-
     OpMsgMessage insert("shop", "orders");
     insert.setCommandName(OpMsgMessage::CMD_INSERT);
-    insert.addDocument(DocumentView(writer.bytes()));
+    insert.addDocument(order);
 
 A literal adds members to those of the struct:
 
-    writer.clear();
-    writeDocument(writer, R"({"_id": ?, ?, "source": "web"})"_bson(id, order));
+    insert.addDocument(R"({"_id": ?, ?, "source": "web"})"_bson(id, order));
 
 <[Poco::JSON::Object::makeOrderedStruct()]> makes a struct of a JSON object, with a struct for
 each nested object and a <[std::vector<Poco::Dynamic::Var>]> for each array. A
@@ -245,15 +223,34 @@ each nested object and a <[std::vector<Poco::Dynamic::Var>]> for each array. A
     Poco::JSON::Parser parser(new Poco::JSON::ParseHandler(true));
     Poco::JSON::Object::Ptr object = parser.parse(text).extract<Poco::JSON::Object::Ptr>();
     Poco::OrderedDynamicStruct document = Poco::JSON::Object::makeOrderedStruct(object);
-
-    writer.clear();
-    writeDocument(writer, document);
-    insert.addDocument(DocumentView(writer.bytes()));
+    insert.addDocument(document);
 
 Note: The values of such a struct are those of JSON: strings, numbers, booleans and null. A date in
 the text stays a string, and an Extended JSON wrapper such as <*{"$oid": "..."}*> stays a document
 with the member <*$oid*>. A <[Var]> that holds a <[Poco::JSON::Object::Ptr]> or a
 <[Poco::JSON::Array::Ptr]> is not written: it throws <[Poco::BadCastException]>.
+
+A <[Poco::Dynamic::Var]> that holds a struct is added with
+<[addDocument(var.extract<Poco::OrderedDynamicStruct>())]>.
+
+
+!!Raw Documents
+
+<[addDocuments()]> adds BSON documents that follow one another, such as those of a file that
+<*mongodump*> writes. Each document is checked, and none is added if one of them is malformed
+(<[Poco::DataFormatException]>) or holds an element of a deprecated type, such as a symbol
+(<[Poco::NotImplementedException]>):
+
+    #include "Poco/StreamCopier.h"
+    #include <fstream>
+
+    std::ifstream file("orders.bson", std::ios::binary);
+    std::string bytes;
+    Poco::StreamCopier::copyToString(file, bytes);
+
+    OpMsgMessage insert("shop", "orders");
+    insert.setCommandName(OpMsgMessage::CMD_INSERT);
+    insert.addDocuments(bytes);
 
 
 !!!Queries
@@ -265,8 +262,9 @@ of the literal. A vector is the list of <*$in*>:
     Poco::Timestamp since = Poco::Timestamp() - Poco::Timespan(7, 0, 0, 0, 0);
     int limit = 20;
 
-    Writer writer;
-    writeDocument(writer, R"({
+    OpMsgCursor cursor("shop", "orders");
+    cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+    cursor.query().appendBody(R"({
         "filter": {
             "customer": {"$in": ?},
             "created": {"$gte": ?},
@@ -276,10 +274,6 @@ of the literal. A vector is the list of <*$in*>:
         "sort": {"created": -1},
         "limit": ?
     })"_bson(customers, since, 5, limit));
-
-    OpMsgCursor cursor("shop", "orders");
-    cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
-    cursor.query().appendBody(DocumentView(writer.bytes()));
 
 A string argument stays a string: JSON text or the name of an operator in it does not change a
 filter. In an aggregation expression, the server reads a string that starts with <*$*> as a field;
@@ -323,12 +317,9 @@ A query for one document needs no cursor. <[ObjectId]> is made from its text and
 
     std::string text = "507f1f77bcf86cd799439011";
 
-    Writer writer;
-    writeDocument(writer, R"({"filter": {"_id": ?}, "limit": 1})"_bson(ObjectId(text)));
-
     OpMsgMessage find("shop", "products");
     find.setCommandName(OpMsgMessage::CMD_FIND);
-    find.appendBody(DocumentView(writer.bytes()));
+    find.appendBody(R"({"filter": {"_id": ?}, "limit": 1})"_bson(ObjectId(text)));
 
     OpMsgMessage response;
     connection.sendRequest(find, response);
@@ -352,8 +343,7 @@ A condition that depends on the input is a <[std::optional]> or a <[when()]>:
     std::optional<std::string> status = "open";
     int minQuantity = 0;
 
-    Writer writer;
-    writeDocument(writer, R"({"filter": {"status": ?, "items.quantity": ?}})"_bson(
+    cursor.query().appendBody(R"({"filter": {"status": ?, "items.quantity": ?}})"_bson(
         status, when(minQuantity > 0, R"({"$gte": ?})"_bson(minQuantity))));
     // {"filter": {"status": "open"}}
 
@@ -383,8 +373,7 @@ The function is called by a lambda in the place of the filter:
 
     Search search{"Anna", {"bolt", "nut"}, true};
 
-    Writer writer;
-    writeDocument(writer, R"({"filter": ?, "limit": 10})"_bson(
+    cursor.query().appendBody(R"({"filter": ?, "limit": 10})"_bson(
         [&](SubDocument& filter) { addConditions(filter, search); }));
 
 
@@ -405,14 +394,12 @@ members. Conditions that are chosen at run time are the members of a struct:
         filter["total"] = range;
     }
 
-    Writer writer;
-    writeDocument(writer, R"({"filter": ?, "limit": 10})"_bson(filter));
+    cursor.query().appendBody(R"({"filter": ?, "limit": 10})"_bson(filter));
     // {"filter": {"status": "open", "total": {"$gte": 100.0}}, "limit": 10}
 
-The members of a struct follow fixed conditions in a member placeholder:
+Instead, the members of a struct can follow fixed conditions in a member placeholder:
 
-    writer.clear();
-    writeDocument(writer, R"({"filter": {"customer": ?, ?}})"_bson("Anna", filter));
+    cursor.query().appendBody(R"({"filter": {"customer": ?, ?}})"_bson("Anna", filter));
 
 The changes of an update are a struct in the same way:
 
@@ -420,8 +407,7 @@ The changes of an update are a struct in the same way:
     changes["status"] = "paid";
     changes["paid"] = Poco::Timestamp();
 
-    writer.clear();
-    writeDocument(writer, R"({"q": {"_id": ?}, "u": {"$set": ?}})"_bson(id, changes));
+    update.addDocument(R"({"q": {"_id": ?}, "u": {"$set": ?}})"_bson(id, changes));
 
 Note: A <[Var]> that holds a struct is written as a document, and the names of a struct are written
 as they are. A value or a struct made from input, such as a JSON request, can therefore hold
@@ -432,12 +418,9 @@ example with <[convert<std::string>()]>, and the names of the conditions come fr
 The documents of the result are read into structs with <[decode()]>, as "Results in Dynamic
 Structs" under "Reading Results" describes:
 
-    writer.clear();
-    writeDocument(writer, R"({"filter": ?, "sort": {"total": -1}})"_bson(filter));
-
     OpMsgCursor cursor("shop", "orders");
     cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
-    cursor.query().appendBody(DocumentView(writer.bytes()));
+    cursor.query().appendBody(R"({"filter": ?, "sort": {"total": -1}})"_bson(filter));
 
     std::vector<Poco::OrderedDynamicStruct> orders;
     do
@@ -556,16 +539,13 @@ The statements of [[https://www.mongodb.com/docs/manual/reference/command/update
     std::string customer = "Anna";
     Item item{"washer", 20, 0.02};
 
-    Writer writer;
-    writeDocument(writer, R"({
+    OpMsgMessage update("shop", "orders");
+    update.setCommandName(OpMsgMessage::CMD_UPDATE);
+    update.addDocument(R"({
         "q": {"customer": ?, "status": "open"},
         "u": {"$set": {"note": ?}, "$push": {"items": ?}},
         "multi": true
     })"_bson(customer, "extended", item));
-
-    OpMsgMessage update("shop", "orders");
-    update.setCommandName(OpMsgMessage::CMD_UPDATE);
-    update.addDocument(DocumentView(writer.bytes()));
 
     OpMsgMessage response;
     connection.sendRequest(update, response);
@@ -579,16 +559,10 @@ With <*"upsert": true*> beside <*q*> and <*u*>, the server inserts a document if
 
 Other members of the command, such as <*writeConcern*>, are added with <[appendBody()]>:
 
-    Writer writer;
-    writeDocument(writer, R"({"q": {"status": ?}, "limit": 0})"_bson("cancelled"));
-
     OpMsgMessage remove("shop", "orders");
     remove.setCommandName(OpMsgMessage::CMD_DELETE);
-    remove.addDocument(DocumentView(writer.bytes()));
-
-    writer.clear();
-    writeDocument(writer, R"({"writeConcern": {"w": "majority"}})"_bson);
-    remove.appendBody(DocumentView(writer.bytes()));
+    remove.addDocument(R"({"q": {"status": ?}, "limit": 0})"_bson("cancelled"));
+    remove.appendBody(R"({"writeConcern": {"w": "majority"}})"_bson);
 
     OpMsgMessage response;
     connection.sendRequest(remove, response);
@@ -598,16 +572,13 @@ Other members of the command, such as <*writeConcern*>, are added with <[appendB
 document and returns it in the member <*value*>, which is null if no document matches. The
 document is as it was before the change, or after it with <*"new": true*>:
 
-    Writer writer;
-    writeDocument(writer, R"({
+    OpMsgMessage request("shop", "orders");
+    request.setCommandName(OpMsgMessage::CMD_FIND_AND_MODIFY);
+    request.appendBody(R"({
         "query": {"customer": ?, "status": "open"},
         "update": {"$set": {"status": "paid"}},
         "new": true
     })"_bson("Anna"));
-
-    OpMsgMessage request("shop", "orders");
-    request.setCommandName(OpMsgMessage::CMD_FIND_AND_MODIFY);
-    request.appendBody(DocumentView(writer.bytes()));
 
     OpMsgMessage response;
     connection.sendRequest(request, response);
@@ -660,8 +631,9 @@ array in the literal. A stage that is needed only in some cases is a <[when()]>:
 
     bool openOnly = true;
 
-    Writer writer;
-    writeDocument(writer, R"({
+    OpMsgCursor cursor("shop", "orders");
+    cursor.query().setCommandName(OpMsgMessage::CMD_AGGREGATE);
+    cursor.query().appendBody(R"({
         "pipeline": [
             ?,
             {"$unwind": "$items"},
@@ -674,10 +646,6 @@ array in the literal. A stage that is needed only in some cases is a <[when()]>:
         ],
         "cursor": {}
     })"_bson(when(openOnly, R"({"$match": {"status": "open"}})"_bson)));
-
-    OpMsgCursor cursor("shop", "orders");
-    cursor.query().setCommandName(OpMsgMessage::CMD_AGGREGATE);
-    cursor.query().appendBody(DocumentView(writer.bytes()));
     do
     {
         const OpMsgMessage& batch = cursor.next(connection);
@@ -698,15 +666,12 @@ array in the literal. A stage that is needed only in some cases is a <[when()]>:
 The number of documents that match a filter is the result of the stage <*$count*>. The reply has no
 document if none matches:
 
-    Writer writer;
-    writeDocument(writer, R"({
+    OpMsgMessage request("shop", "orders");
+    request.setCommandName(OpMsgMessage::CMD_AGGREGATE);
+    request.appendBody(R"({
         "pipeline": [{"$match": {"status": ?}}, {"$count": "orders"}],
         "cursor": {}
     })"_bson("paid"));
-
-    OpMsgMessage request("shop", "orders");
-    request.setCommandName(OpMsgMessage::CMD_AGGREGATE);
-    request.appendBody(DocumentView(writer.bytes()));
 
     OpMsgMessage response;
     connection.sendRequest(request, response);
