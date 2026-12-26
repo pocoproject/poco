@@ -196,7 +196,9 @@ public:
 		/// present a certificate.
 
 	void setPeerHostName(const std::string& hostName);
-		/// Sets the peer's host name used for certificate validation.
+		/// Sets the peer's host name used for SNI and certificate validation.
+		/// An internationalized host name in UTF-8 is encoded with DNS::encodeIDN()
+		/// when used for SNI.
 
 	[[nodiscard]] const std::string& getPeerHostName() const;
 		/// Returns the peer's host name used for certificate validation.

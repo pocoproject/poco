@@ -814,6 +814,8 @@ Bug Fixes and Improvements:
   it without end.
 - GH #5655 Poco::Net::X509Certificate::verify() accepts an internationalized host name in UTF-8, and
   in NetSSL_Win also its encoded form (xn--...).
+- GH #5955 NetSSL_OpenSSL and NetSSL_Win encode an internationalized host name in UTF-8 for TLS
+  server name indication (SNI) using DNS::encodeIDN().
 - GH #5870 Poco::FastLogger as the channel of a Poco::Logger writes each message to its own channel,
   also for a source that another FastLogger, or one from before shutdown(), has written. A source
   that forms a % followed by ( in the pattern is shown with the name of the FastLogger.

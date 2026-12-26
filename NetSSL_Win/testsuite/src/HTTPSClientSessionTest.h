@@ -38,6 +38,7 @@ public:
 	void testInterop();
 	void testProxy();
 	void testServerNameFollowsHost();
+	void testServerNameEncodesIDN();
 	void testReconnectKeepsSocketPeerHostName();
 	void testCachedSession();
 

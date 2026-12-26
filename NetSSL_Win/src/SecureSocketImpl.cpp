@@ -20,6 +20,8 @@
 #include "Poco/Net/SecureStreamSocketImpl.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/StreamSocketImpl.h"
+#include "Poco/Net/DNS.h"
+#include "Poco/Net/NetException.h"
 #include "Poco/Format.h"
 #include "Poco/String.h"
 #include "Poco/UnicodeConverter.h"
@@ -977,6 +979,18 @@ void SecureSocketImpl::stateClientConnected()
 
 void SecureSocketImpl::stateClientHandshakeStart()
 {
+	std::string hostName = peerHostNameOrAddress();
+	if (DNS::isIDN(hostName))
+	{
+		try
+		{
+			hostName = DNS::encodeIDN(hostName);
+		}
+		catch (const DNSException& exc)
+		{
+			throw SSLException("Cannot set the peer host name for SNI", exc.message());
+		}
+	}
 	initClientCredentials();
 
 	// get initial security token
@@ -992,7 +1006,7 @@ void SecureSocketImpl::stateClientHandshakeStart()
 	TimeStamp ts;
 	DWORD contextAttributes(0);
 	std::wstring whostName;
-	Poco::UnicodeConverter::convert(peerHostNameOrAddress(), whostName);
+	Poco::UnicodeConverter::convert(hostName, whostName);
 	_securityStatus = _securityFunctions.InitializeSecurityContextW(
 						&_hCreds,
 						nullptr,

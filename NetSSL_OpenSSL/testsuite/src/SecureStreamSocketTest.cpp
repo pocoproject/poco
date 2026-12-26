@@ -45,11 +45,13 @@
 #include "Poco/File.h"
 #include "Poco/TemporaryFile.h"
 #include "Poco/FileStream.h"
+#include "Poco/Mutex.h"
 #include "Poco/AutoPtr.h"
 #include "Poco/NObserver.h"
 #include <openssl/bio.h>
 #include <openssl/err.h>
 #include <openssl/pem.h>
+#include <openssl/ssl.h>
 #include <atomic>
 #include <cerrno>
 #include <functional>
@@ -130,6 +132,68 @@ namespace
 			}
 		}
 	};
+
+	class ServerNameRecorder: public Poco::Runnable
+		/// Completes one TLS handshake and records the server name from the client.
+	{
+	public:
+		ServerNameRecorder() = delete;
+		explicit ServerNameRecorder(Context::Ptr pContext);
+
+		[[nodiscard]] SocketAddress address() const;
+		[[nodiscard]] std::string serverName();
+		void run() override;
+
+	private:
+		[[nodiscard]] static int recordServerName(SSL* pSSL, int*, void* pArg);
+
+		SecureServerSocket _socket;
+		Poco::FastMutex _mutex;
+		std::string _serverName;
+	};
+
+	ServerNameRecorder::ServerNameRecorder(Context::Ptr pContext):
+		_socket(SocketAddress("127.0.0.1", 0), 64, pContext)
+	{
+		SSL_CTX_set_tlsext_servername_callback(pContext->sslContext(), recordServerName);
+		SSL_CTX_set_tlsext_servername_arg(pContext->sslContext(), this);
+	}
+
+	SocketAddress ServerNameRecorder::address() const
+	{
+		return _socket.address();
+	}
+
+	std::string ServerNameRecorder::serverName()
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		return _serverName;
+	}
+
+	void ServerNameRecorder::run()
+	{
+		try
+		{
+			const Poco::Timespan timeout(10, 0);
+			if (!_socket.poll(timeout, Socket::SELECT_READ)) return;
+			SecureStreamSocket socket(_socket.acceptConnection());
+			socket.setReceiveTimeout(timeout);
+			socket.setSendTimeout(timeout);
+			socket.completeHandshake();
+		}
+		catch (const Poco::Exception&)
+		{
+		}
+	}
+
+	int ServerNameRecorder::recordServerName(SSL* pSSL, int*, void* pArg)
+	{
+		auto* pRecorder = static_cast<ServerNameRecorder*>(pArg);
+		const char* pName = SSL_get_servername(pSSL, TLSEXT_NAMETYPE_host_name);
+		Poco::FastMutex::ScopedLock lock(pRecorder->_mutex);
+		pRecorder->_serverName = pName != nullptr ? pName : "";
+		return SSL_TLSEXT_ERR_OK;
+	}
 
 	class CopyToStringConnection: public TCPServerConnection
 	{
@@ -1672,6 +1736,85 @@ void SecureStreamSocketTest::testPeerHostNameTooLong()
 	catch (Poco::Net::SSLException&)
 	{
 	}
+}
+
+
+void SecureStreamSocketTest::checkServerName(const std::string& hostName, const std::string& expected, bool nonBlocking)
+{
+	Context::Params serverParams;
+	serverParams.privateKeyFile = Application::instance().config().getString("openSSL.server.privateKeyFile");
+	serverParams.certificateFile = serverParams.privateKeyFile;
+	serverParams.verificationMode = Context::VERIFY_NONE;
+	Context::Ptr pServerContext = new Context(Context::TLS_SERVER_USE, serverParams);
+	ServerNameRecorder recorder(pServerContext);
+	const SocketAddress address = recorder.address();
+	HelperThread thread(recorder);
+
+	Context::Ptr pClientContext = new Context(Context::TLS_CLIENT_USE, "", Context::VERIFY_NONE);
+	SecureStreamSocket ss(pClientContext);
+	ss.setPeerHostName(hostName);
+	const Poco::Timespan timeout(10, 0);
+	if (nonBlocking)
+	{
+		ss.connectNB(address);
+		assertTrue (ss.poll(timeout, Socket::SELECT_WRITE));
+		Poco::Clock start;
+		int rc = SecureStreamSocket::ERR_SSL_WANT_WRITE;
+		while (rc < 0 && !start.isElapsed(timeout.totalMicroseconds()))
+		{
+			const int mode = rc == SecureStreamSocket::ERR_SSL_WANT_WRITE ? Socket::SELECT_WRITE : Socket::SELECT_READ;
+			ss.poll(Poco::Timespan(0, 100000), mode);
+			rc = ss.completeHandshake();
+		}
+		assertEqual (1, rc);
+	}
+	else
+	{
+		ss.connect(address, timeout);
+	}
+	assertEqual (hostName, ss.getPeerHostName());
+	ss.close();
+	thread.join();
+	assertEqual (expected, recorder.serverName());
+}
+
+
+void SecureStreamSocketTest::testServerNameEncodesIDN()
+{
+	checkServerName("b\xC3\xBC" "cher.example", "xn--bcher-kva.example", false);
+	checkServerName("sub.B\xC3\x9C" "CHER.example", "sub.xn--bcher-kva.example", false);
+	checkServerName("xn--bcher-kva.example", "xn--bcher-kva.example", false);
+	checkServerName("www.example.com", "www.example.com", false);
+}
+
+
+void SecureStreamSocketTest::testServerNameEncodesIDNNB()
+{
+	checkServerName("b\xC3\xBC" "cher.example", "xn--bcher-kva.example", true);
+}
+
+
+void SecureStreamSocketTest::testServerNameRejectsInvalidIDN()
+{
+	ErrorQueueCleaner cleaner;
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	Context::Ptr pContext = new Context(Context::TLS_CLIENT_USE, "", Context::VERIFY_NONE);
+	SecureStreamSocket ss(pContext);
+	ss.setPeerHostName("\xFF.example");
+	ERR_clear_error();
+	try
+	{
+		ss.connect(svs.address(), Poco::Timespan(10, 0));
+		fail("invalid UTF-8 host name for SNI - must throw");
+	}
+	catch (const Poco::Net::SSLException& exc)
+	{
+		assertTrue (exc.message().find("Cannot set the peer host name for SNI") == 0);
+	}
+	assertTrue (ERR_peek_error() == 0);
 }
 
 
@@ -3333,6 +3476,9 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileNonBlockingRefused);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testShutdownBidirectional);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeerHostNameTooLong);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testServerNameEncodesIDN);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testServerNameEncodesIDNNB);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testServerNameRejectsInvalidIDN);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testStaleErrorQueue);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testHandshakeTimeout);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testDefaultCipherListRefusesAnonymousServer);
