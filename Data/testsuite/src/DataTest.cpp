@@ -65,6 +65,7 @@
 #include <type_traits>
 #include <utility>
 #include <array>
+#include <concepts>
 #include <exception>
 #include <limits>
 
@@ -2486,6 +2487,151 @@ void DataTest::testRecordSetMoveFilter()
 }
 
 
+void DataTest::testRecordSetSwap()
+{
+	static_assert(std::is_nothrow_swappable_v<RecordSet>);
+	static_assert(noexcept(std::declval<RecordSet&>().swap(std::declval<RecordSet&>())));
+	static_assert(noexcept(Poco::Data::swap(std::declval<RecordSet&>(), std::declval<RecordSet&>())));
+
+	Session sess(SessionFactory::instance().create("test", "cs"));
+
+	RecordSet rs1(sess, "SELECT * FROM Strings");
+	rs1.setTotalRowCount(10);
+	RowFilter::Ptr pFilter1 = new RowFilter(&rs1);
+	RowFilter::Ptr pChild1 = new RowFilter(pFilter1, RowFilter::OP_AND);
+	pFilter1->add("str0", RowFilter::VALUE_EQUAL, std::string("1"));
+
+	RecordSet rs2(sess, "SELECT * FROM Strings");
+	rs2.setTotalRowCount(20);
+
+	// retain const begin()/end() references across swap to verify identity preservation
+	const RecordSet& crs1 = rs1;
+	const RecordSet& crs2 = rs2;
+	RecordSet::ConstIterator& beginRef1 = crs1.begin();
+	RecordSet::ConstIterator& endRef1 = crs1.end();
+	RecordSet::ConstIterator& beginRef2 = crs2.begin();
+	RecordSet::ConstIterator& endRef2 = crs2.end();
+
+	// member swap
+	rs1.swap(rs2);
+	assertEqual (20u, rs1.getTotalRowCount());
+	assertEqual (10u, rs2.getTotalRowCount());
+	assertFalse (rs1.isFiltered());
+	assertTrue (rs2.isFiltered());
+	assertTrue (&beginRef1 == &crs1.begin());
+	assertTrue (&endRef1 == &crs1.end());
+	assertTrue (&beginRef2 == &crs2.begin());
+	assertTrue (&endRef2 == &crs2.end());
+	assertTrue (beginRef1 == endRef1);
+	assertTrue (beginRef2 == endRef2);
+	assertTrue (rs1.begin() == rs1.end());
+	assertTrue (rs2.begin() == rs2.end());
+
+	// qualified free swap
+	Poco::Data::swap(rs1, rs2);
+	assertEqual (10u, rs1.getTotalRowCount());
+	assertEqual (20u, rs2.getTotalRowCount());
+	assertTrue (rs1.isFiltered());
+	assertFalse (rs2.isFiltered());
+
+	// ADL swap idiom
+	using std::swap;
+	swap(rs1, rs2);
+	assertEqual (20u, rs1.getTotalRowCount());
+	assertEqual (10u, rs2.getTotalRowCount());
+	assertFalse (rs1.isFiltered());
+	assertTrue (rs2.isFiltered());
+
+	// ranges::swap
+	std::ranges::swap(rs1, rs2);
+	assertEqual (10u, rs1.getTotalRowCount());
+	assertEqual (20u, rs2.getTotalRowCount());
+	assertTrue (rs1.isFiltered());
+	assertFalse (rs2.isFiltered());
+
+	// self-swap leaves the recordset unchanged
+	rs1.swap(rs1);
+	Poco::Data::swap(rs1, rs1);
+	assertEqual (10u, rs1.getTotalRowCount());
+	assertTrue (rs1.isFiltered());
+	assertTrue (rs1.begin() == rs1.end());
+
+	// swap with a moved-from recordset in both argument orders
+	RecordSet moved(std::move(rs2));
+	rs1.swap(rs2);
+	assertFalse (rs1.isFiltered());
+	try { (void) rs1.begin(); fail ("must fail"); }
+	catch (NullPointerException&) { }
+	try { (void) rs1.end(); fail ("must fail"); }
+	catch (NullPointerException&) { }
+	assertEqual (10u, rs2.getTotalRowCount());
+	assertTrue (rs2.isFiltered());
+	assertTrue (rs2.begin() == rs2.end());
+
+	rs1.swap(rs2);
+	assertEqual (10u, rs1.getTotalRowCount());
+	assertTrue (rs1.isFiltered());
+	assertTrue (rs1.begin() == rs1.end());
+	try { (void) rs2.begin(); fail ("must fail"); }
+	catch (NullPointerException&) { }
+
+	// swap of two moved-from recordsets
+	RecordSet moved2(std::move(moved));
+	rs2.swap(moved);
+	try { (void) rs2.begin(); fail ("must fail"); }
+	catch (NullPointerException&) { }
+	try { (void) moved.begin(); fail ("must fail"); }
+	catch (NullPointerException&) { }
+
+	pFilter1->removeFilter(pChild1);
+	assertTrue (1 == pChild1->referenceCount());
+
+	// filter, child filter and retained const iterator references stay valid on survivor
+	RecordSet survivor(sess, "SELECT * FROM Strings");
+	const RecordSet& cSurvivor = survivor;
+	RecordSet::ConstIterator& survBeginRef = cSurvivor.begin();
+	RecordSet::ConstIterator& survEndRef = cSurvivor.end();
+	RowFilter::Ptr pMovedFilter;
+	RowFilter::Ptr pMovedChild;
+	{
+		RecordSet temp(sess, "SELECT * FROM Strings");
+		temp.setTotalRowCount(30);
+		pMovedFilter = new RowFilter(&temp);
+		pMovedChild = new RowFilter(pMovedFilter, RowFilter::OP_AND);
+		pMovedFilter->add("str0", RowFilter::VALUE_EQUAL, std::string("a"));
+		survivor.swap(temp);
+	}
+	assertEqual (30u, survivor.getTotalRowCount());
+	assertTrue (survivor.isFiltered());
+	assertTrue (&survBeginRef == &cSurvivor.begin());
+	assertTrue (&survEndRef == &cSurvivor.end());
+	assertTrue (survBeginRef == survEndRef);
+	assertTrue (survivor.begin() == survivor.end());
+	pMovedFilter->add("str1", RowFilter::VALUE_EQUAL, std::string("b"));
+	pMovedChild->add("str2", RowFilter::VALUE_EQUAL, std::string("c"));
+	assertTrue (pMovedFilter->isAllowed(0));
+	assertTrue (pMovedChild->isAllowed(0));
+	pMovedFilter->removeFilter(pMovedChild);
+	assertTrue (1 == pMovedChild->referenceCount());
+
+	// shared filter from copy: swapping in either direction moves filter ownership
+	// to the copy so destroying the original leaves the filter attached to the copy
+	RecordSet sharedCopy(sess, "SELECT * FROM Strings");
+	RowFilter::Ptr pShared;
+	{
+		RecordSet original(sess, "SELECT * FROM Strings");
+		pShared = new RowFilter(&original);
+		pShared->add("str0", RowFilter::VALUE_EQUAL, std::string("x"));
+		RecordSet copy(original);
+		sharedCopy = std::move(copy);
+		// reversed call order: sharedCopy (copy) swapped with original (owner)
+		sharedCopy.swap(original);
+	}
+	assertTrue (sharedCopy.isFiltered());
+	assertTrue (pShared->isAllowed(0));
+}
+
+
 void DataTest::testNotConnectedMessage()
 {
 	// The message names the connector, never the connection string,
@@ -3648,6 +3794,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testRecordSetMovedFrom);
 	CppUnit_addTest(pSuite, DataTest, testRecordSetCopyMovedFrom);
 	CppUnit_addTest(pSuite, DataTest, testRecordSetMoveFilter);
+	CppUnit_addTest(pSuite, DataTest, testRecordSetSwap);
 	CppUnit_addTest(pSuite, DataTest, testNotConnectedMessage);
 	CppUnit_addTest(pSuite, DataTest, testTransactionNotConnected);
 	CppUnit_addTest(pSuite, DataTest, testTransactorFailure);

@@ -21,6 +21,7 @@
 #include "Poco/DateTime.h"
 #include "Poco/UTFString.h"
 #include <memory>
+#include <utility>
 
 
 using namespace Poco::Data::Keywords;
@@ -129,6 +130,43 @@ RecordSet& RecordSet::operator = (RecordSet&& other) noexcept
 	other._totalRowCount = UNKNOWN_TOTAL_ROW_COUNT;
 
 	return *this;
+}
+
+
+void RecordSet::swap(RecordSet& other) noexcept
+{
+	if (this == &other) return;
+
+	using std::swap;
+
+	auto swapIterator = [](RowIterator*& pFirst, RecordSet* pFirstOwner,
+		RowIterator*& pSecond, RecordSet* pSecondOwner) noexcept
+	{
+		if (pFirst != nullptr && pSecond != nullptr)
+		{
+			pFirst->swapPosition(*pSecond);
+		}
+		else
+		{
+			std::swap(pFirst, pSecond);
+			if (pFirst != nullptr) pFirst->setRecordSet(pFirstOwner);
+			if (pSecond != nullptr) pSecond->setRecordSet(pSecondOwner);
+		}
+	};
+
+	Statement::swap(other);
+	swap(_currentRow, other._currentRow);
+	swapIterator(_pBegin, this, other._pBegin, &other);
+	swapIterator(_pEnd, this, other._pEnd, &other);
+	_rowMap.swap(other._rowMap);
+	_pFilter.swap(other._pFilter);
+	RowFilter* pThisFilter = _pFilter.get();
+	RowFilter* pOtherFilter = other._pFilter.get();
+	const bool updateThisFilter = (pThisFilter != nullptr && pThisFilter->_pRecordSet == &other);
+	const bool updateOtherFilter = (pOtherFilter != nullptr && pOtherFilter->_pRecordSet == this);
+	if (updateThisFilter) pThisFilter->setRecordSet(this);
+	if (updateOtherFilter) pOtherFilter->setRecordSet(&other);
+	swap(_totalRowCount, other._totalRowCount);
 }
 
 
