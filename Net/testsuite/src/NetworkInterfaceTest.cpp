@@ -20,11 +20,52 @@
 #include "Poco/Net/IPAddress.h"
 #include <iostream>
 #include <iomanip>
+#if POCO_OS == POCO_OS_LINUX
+#include <dlfcn.h>
+#include <ifaddrs.h>
+#endif
 
 
 using Poco::Net::NetworkInterface;
 using Poco::Net::IPAddress;
 using Poco::NotFoundException;
+
+
+#if POCO_OS == POCO_OS_LINUX
+
+
+namespace
+{
+	bool withoutNetmask = false;
+		/// True while getifaddrs() leaves out the netmasks.
+
+	int addressesWithoutNetmask = 0;
+		/// The number of IP addresses in the last list without netmasks.
+}
+
+
+// The Net library calls this function in place of the one of the C library, as the executable exports it first.
+extern "C" POCO_API_EXPORT int getifaddrs(struct ifaddrs** ppInterfaces)
+{
+	using Function = int (*)(struct ifaddrs**);
+	static const Function systemFunction = reinterpret_cast<Function>(::dlsym(RTLD_NEXT, "getifaddrs"));
+	if (systemFunction == nullptr) return -1;
+	const int rc = systemFunction(ppInterfaces);
+	if (rc != 0 || !withoutNetmask) return rc;
+
+	addressesWithoutNetmask = 0;
+	for (struct ifaddrs* pInterface = *ppInterfaces; pInterface != nullptr; pInterface = pInterface->ifa_next)
+	{
+		pInterface->ifa_netmask = nullptr;
+		if (pInterface->ifa_addr == nullptr) continue;
+		const int family = pInterface->ifa_addr->sa_family;
+		if (family == AF_INET || family == AF_INET6) ++addressesWithoutNetmask;
+	}
+	return rc;
+}
+
+
+#endif // POCO_OS == POCO_OS_LINUX
 
 
 NetworkInterfaceTest::NetworkInterfaceTest(const std::string& name): CppUnit::TestCase(name)
@@ -304,6 +345,29 @@ void NetworkInterfaceTest::testListMapConformance()
 }
 
 
+void NetworkInterfaceTest::testMapWithoutNetmask()
+{
+#if POCO_OS == POCO_OS_LINUX
+	withoutNetmask = true;
+	const NetworkInterface::Map map = NetworkInterface::map(false, false);
+	withoutNetmask = false;
+
+	int addresses = 0;
+	for (const auto& entry: map)
+	{
+		for (const auto& address: entry.second.addressList())
+		{
+			assertTrue (!address.get<NetworkInterface::IP_ADDRESS>().isWildcard());
+			assertTrue (address.get<NetworkInterface::SUBNET_MASK>().isWildcard());
+			++addresses;
+		}
+	}
+	assertTrue (addresses > 0);
+	assertEqual (addressesWithoutNetmask, addresses);
+#endif
+}
+
+
 void NetworkInterfaceTest::setUp()
 {
 }
@@ -326,6 +390,7 @@ CppUnit::Test* NetworkInterfaceTest::suite()
 	CppUnit_addTest(pSuite, NetworkInterfaceTest, testMapIpOnly);
 	CppUnit_addTest(pSuite, NetworkInterfaceTest, testMapUpOnly);
 	CppUnit_addTest(pSuite, NetworkInterfaceTest, testListMapConformance);
+	CppUnit_addTest(pSuite, NetworkInterfaceTest, testMapWithoutNetmask);
 
 	return pSuite;
 }

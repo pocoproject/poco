@@ -178,6 +178,7 @@ public:
 
 	[[nodiscard]] const IPAddress& subnetMask(unsigned index = 0) const;
 		/// Returns the subnet mask for this network interface.
+		/// It is the wildcard address if the system reports no subnet mask.
 
 	[[nodiscard]] const IPAddress& broadcastAddress(unsigned index = 0) const;
 		/// Returns the broadcast address for this network interface.
