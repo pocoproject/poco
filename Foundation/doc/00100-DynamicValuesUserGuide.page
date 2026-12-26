@@ -476,7 +476,9 @@ Vars: after all other numbers and equal to every NaN. Otherwise the Var converts
   * a string: to <[std::string]>; <[Var(3) == "3"]> and <[Var("10") < "9"]> are true.
   * Poco::DateTime, Poco::LocalDateTime or Poco::Timestamp: both operands to Poco::Timestamp.
   * Poco::UUID: both operands to Poco::UUID; a string in upper case equals the UUID.
-  * another type: both operands to <[std::string]>.
+  * another type: both operands to <[std::string]>. The comparison is ambiguous if the type has
+    <[operator <=>]>, or <[operator ==]> without <[operator !=]>, for example Poco::Timespan; compare
+    with <[extract<T>()]> of the Var.
 
 An enumeration operand compares as a Var holding it. If the Var is empty, or the conversion
 throws Poco::BadCastException, Poco::DataException (Poco::SyntaxException among them) or

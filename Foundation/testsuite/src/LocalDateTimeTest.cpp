@@ -26,6 +26,8 @@
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/Exception.h"
 #include <climits>
+#include <compare>
+#include <concepts>
 #include <cstdlib>
 #include <ctime>
 #include <iostream>
@@ -296,6 +298,11 @@ void LocalDateTimeTest::testRelational1()
 	assertTrue (dt1 <= dt3);
 	assertTrue (!(dt1 > dt3));
 	assertTrue (!(dt1 < dt3));
+
+	assertTrue ((dt1 <=> dt2) == std::weak_ordering::less);
+	assertTrue ((dt2 <=> dt1) == std::weak_ordering::greater);
+	assertTrue ((dt1 <=> dt3) == std::weak_ordering::equivalent);
+	static_assert(std::same_as<std::compare_three_way_result_t<LocalDateTime>, std::weak_ordering>);
 }
 
 
@@ -318,6 +325,11 @@ void LocalDateTimeTest::testRelational2()
 	assertTrue (dt1 <= dt3);
 	assertTrue (!(dt1 > dt3));
 	assertTrue (!(dt1 < dt3));
+
+	assertTrue ((dt1 <=> dt2) == std::weak_ordering::less);
+	assertTrue ((dt2 <=> dt1) == std::weak_ordering::greater);
+	assertTrue ((dt1 <=> dt3) == std::weak_ordering::equivalent);
+	assertTrue (dt1.tzd() != dt3.tzd());
 }
 
 

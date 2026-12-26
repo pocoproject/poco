@@ -20,6 +20,7 @@
 
 #include "Poco/Foundation.h"
 #include "Poco/DateTime.h"
+#include <compare>
 
 
 namespace Poco {
@@ -193,7 +194,7 @@ public:
 		/// Returns the minute (0 to 59).
 
 	[[nodiscard]] int second() const;
-		/// Returns the second (0 to 59).
+		/// Returns the second (0 to 60).
 
 	[[nodiscard]] int millisecond() const;
 		/// Returns the millisecond (0 to 999)
@@ -217,11 +218,9 @@ public:
 		/// Returns the UTC equivalent for the local date and time.
 
 	[[nodiscard]] bool operator == (const LocalDateTime& dateTime) const;
-	[[nodiscard]] bool operator != (const LocalDateTime& dateTime) const;
-	[[nodiscard]] bool operator <  (const LocalDateTime& dateTime) const;
-	[[nodiscard]] bool operator <= (const LocalDateTime& dateTime) const;
-	[[nodiscard]] bool operator >  (const LocalDateTime& dateTime) const;
-	[[nodiscard]] bool operator >= (const LocalDateTime& dateTime) const;
+	[[nodiscard]] std::weak_ordering operator <=> (const LocalDateTime& dateTime) const;
+		/// Compares the UTC times. The ordering is weak: equal objects can have
+		/// different time zone differentials.
 
 	LocalDateTime  operator +  (const Timespan& span) const;
 	LocalDateTime  operator -  (const Timespan& span) const;

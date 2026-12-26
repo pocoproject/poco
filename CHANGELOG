@@ -23,6 +23,9 @@ Breaking Changes:
   arithmetic gives the C++ result type with the exact value, and an integer division by zero throws
   InvalidArgumentException; the strings "nan", "inf" and "-inf" convert to floating-point values;
   Var::parse() throws DataFormatException. See doc/99100-ReleaseNotes.page.
+- GH #5905 Poco::Timestamp, Timespan, Clock, DateTime and LocalDateTime have only operator == and
+  operator <=>. A comparison with a class on the left that converts to and from one of them, or
+  derives from it, can be ambiguous or call the POCO operator. See doc/99100-ReleaseNotes.page.
 - GH #5752 Poco::URI and Poco::Net::SocketAddress accept a port of decimal digits only: a sign,
   white space or thousands separator ("+80", " 80", "8,0"), which gave port 80, makes URI throw
   Poco::URISyntaxException and SocketAddress look the text up as a service name. Remove them

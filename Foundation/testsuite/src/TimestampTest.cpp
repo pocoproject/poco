@@ -11,10 +11,14 @@
 #include "TimestampTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "Poco/DateTime.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Thread.h"
+#include <compare>
+#include <concepts>
 
 
+using Poco::DateTime;
 using Poco::Timestamp;
 using Poco::Thread;
 
@@ -45,6 +49,14 @@ void TimestampTest::testTimestamp()
 	assertTrue (!(t2 != t3));
 	assertTrue (t2 >= t3);
 	assertTrue (t2 <= t3);
+	assertTrue ((t1 <=> t2) == std::strong_ordering::less);
+	assertTrue ((t2 <=> t1) == std::strong_ordering::greater);
+	assertTrue ((t2 <=> t3) == std::strong_ordering::equal);
+	static_assert(std::same_as<std::compare_three_way_result_t<Timestamp>, std::strong_ordering>);
+	assertTrue (0 == Timestamp(0));
+	assertTrue (0 < Timestamp(1));
+	assertTrue (Timestamp(0) == DateTime(1970, 1, 1));
+	assertTrue (Timestamp(0) < DateTime(1970, 1, 2));
 	Timestamp::TimeDiff d = (t2 - t1);
 	assertTrue (d >= 180000 && d <= 500000);
 

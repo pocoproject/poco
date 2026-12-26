@@ -12,6 +12,8 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Timespan.h"
+#include <compare>
+#include <concepts>
 
 
 using Poco::Timespan;
@@ -97,6 +99,11 @@ void TimespanTest::testComparisons()
 	assertTrue (!(ts2 > ts3));
 	assertTrue (!(ts2 < ts3));
 
+	assertTrue ((ts1 <=> ts2) == std::strong_ordering::less);
+	assertTrue ((ts2 <=> ts1) == std::strong_ordering::greater);
+	assertTrue ((ts2 <=> ts3) == std::strong_ordering::equal);
+	static_assert(std::same_as<std::compare_three_way_result_t<Timespan>, std::strong_ordering>);
+
 	assertTrue (ts1 == 10000000);
 	assertTrue (ts1 != 20000000);
 	assertTrue (ts1 <= 10000000);
@@ -105,6 +112,21 @@ void TimespanTest::testComparisons()
 	assertTrue (ts1 >= 5000000);
 	assertTrue (ts1 < 20000000);
 	assertTrue (ts1 > 5000000);
+	assertTrue ((ts1 <=> 20000000) == std::strong_ordering::less);
+	assertTrue ((ts1 <=> 5000000) == std::strong_ordering::greater);
+	assertTrue ((ts1 <=> 10000000) == std::strong_ordering::equal);
+	static_assert(std::same_as<std::compare_three_way_result_t<Timespan, Timespan::TimeDiff>, std::strong_ordering>);
+
+	assertTrue (10000000 == ts1);
+	assertTrue (20000000 != ts1);
+	assertTrue (10000000 <= ts1);
+	assertTrue (5000000 <= ts1);
+	assertTrue (10000000 >= ts1);
+	assertTrue (20000000 >= ts1);
+	assertTrue (5000000 < ts1);
+	assertTrue (20000000 > ts1);
+	assertTrue (!(20000000 < ts1));
+	assertTrue (!(5000000 > ts1));
 }
 
 
