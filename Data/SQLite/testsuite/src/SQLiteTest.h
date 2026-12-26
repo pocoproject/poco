@@ -138,6 +138,7 @@ public:
 	void testRecordSetFilterNull();
 	void testRecordSetFilterComparandOfOtherKind();
 	void testRecordSetValueComparisonConverts();
+	void testRecordSetValueFiltered();
 	void testOpenConnected();
 	void testReconnectTimeout();
 	void testStatementAfterReconnect();
