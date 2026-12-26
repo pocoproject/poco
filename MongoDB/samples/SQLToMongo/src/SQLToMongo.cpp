@@ -26,6 +26,11 @@
 #include "Poco/MongoDB/OpMsgMessage.h"
 #include "Poco/MongoDB/OpMsgCursor.h"
 #include "Poco/MongoDB/Array.h"
+#include "Poco/BSON/Encode.h"
+#include <vector>
+
+
+using namespace Poco::BSON::Literals;
 
 
 // SQL: INSERT INTO players VALUES ("Valdes", "Victor", 1982), ...
@@ -40,110 +45,47 @@ void sample1(Poco::MongoDB::Connection& connection)
 	Poco::SharedPtr<Poco::MongoDB::OpMsgMessage> request = db.createOpMsgMessage("players");
 	request->setCommandName(Poco::MongoDB::OpMsgMessage::CMD_INSERT);
 
-	// Add multiple documents
-	auto& docs = request->documents();
+	// Add one document for each player
+	struct Player
+	{
+		const char* lastname;
+		const char* firstname;
+		int birthyear;
+	};
+	const std::vector<Player> players{
+		{"Valdes", "Victor", 1982},
+		{"Alves", "Daniel", 1983},
+		{"Bartra", "Marc", 1991},
+		{"Alba", "Jordi", 1989},
+		{"Montoya", "Martin", 1991},
+		{"Abidal", "Eric", 1979},
+		{"Fontas", "Andreu", 1989},
+		{"Messi", "Lionel", 1987},
+		{"Puyol", "Carles", 1978},
+		{"Piqu\xC3\xA9", "Gerard", 1987},
+		{"Muniesa", "Marc", 1992},
+		{"Fabr\xC3\xA9gas", "Cesc", 1987},
+		{"Hernandez", "Xavi", 1980},
+		{"Iniesta", "Andres", 1984},
+		{"Alcantara", "Thiago", 1991},
+		{"Dos Santos", "Jonathan", 1990},
+		{"Mascherano", "Javier", 1984},
+		{"Busquets", "Sergio", 1988},
+		{"Adriano", "", 1984},
+		{"Song", "Alex", 1987},
+		{"Villa", "David", 1981},
+		{"Sanchez", "Alexis", 1988},
+		{"Pedro", "", 1987},
+		{"Cuenca", "Isaac", 1991},
+		{"Tello", "Cristian", 1991}
+	};
+	for (const Player& player: players)
+	{
+		request->addDocument(R"({"lastname": ?, "firstname": ?, "birthyear": ?})"_bson(
+			player.lastname, player.firstname, player.birthyear));
+	}
 
-	Poco::MongoDB::Document::Ptr doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Valdes").add("firstname", "Victor").add("birthyear", 1982);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Alves").add("firstname", "Daniel").add("birthyear", 1983);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Bartra").add("firstname", "Marc").add("birthyear", 1991);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Alba").add("firstname", "Jordi").add("birthyear", 1989);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Montoya").add("firstname", "Martin").add("birthyear", 1991);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Abidal").add("firstname", "Eric").add("birthyear", 1979);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Fontas").add("firstname", "Andreu").add("birthyear", 1989);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Messi").add("firstname", "Lionel").add("birthyear", 1987);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Puyol").add("firstname", "Carles").add("birthyear", 1978);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Piqu\xC3\xA9").add("firstname", "Gerard").add("birthyear", 1987);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Muniesa").add("firstname", "Marc").add("birthyear", 1992);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Fabr\xC3\xA9gas").add("firstname", "Cesc").add("birthyear", 1987);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Hernandez").add("firstname", "Xavi").add("birthyear", 1980);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Iniesta").add("firstname", "Andres").add("birthyear", 1984);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Alcantara").add("firstname", "Thiago").add("birthyear", 1991);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Dos Santos").add("firstname", "Jonathan").add("birthyear", 1990);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Mascherano").add("firstname", "Javier").add("birthyear", 1984);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Busquets").add("firstname", "Sergio").add("birthyear", 1988);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Adriano").add("firstname", "").add("birthyear", 1984);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Song").add("firstname", "Alex").add("birthyear", 1987);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Villa").add("firstname", "David").add("birthyear", 1981);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Sanchez").add("firstname", "Alexis").add("birthyear", 1988);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Pedro").add("firstname", "").add("birthyear", 1987);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Cuenca").add("firstname", "Isaac").add("birthyear", 1991);
-	docs.push_back(doc);
-
-	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Tello").add("firstname", "Cristian").add("birthyear", 1991);
-	docs.push_back(doc);
-
-	std::cout << "Inserting " << request->documents().size() << " player documents..." << std::endl;
+	std::cout << "Inserting " << request->documentCount() << " player documents..." << std::endl;
 
 	Poco::MongoDB::OpMsgMessage response;
 	connection.sendRequest(*request, response);
@@ -153,7 +95,7 @@ void sample1(Poco::MongoDB::Connection& connection)
 	}
 	else
 	{
-		std::cout << "Successfully inserted " << request->documents().size() << " documents" << std::endl;
+		std::cout << "Successfully inserted " << request->documentCount() << " documents" << std::endl;
 	}
 	std::cout << std::endl;
 }
@@ -177,7 +119,7 @@ void sample2(Poco::MongoDB::Connection& connection)
 	Poco::MongoDB::OpMsgMessage& response = cursor.next(connection);
 	while (cursor.isActive())
 	{
-		for (const auto& doc : response.documents())
+		for (const auto& doc : response.responseDocuments())
 		{
 			std::cout << doc->get<std::string>("lastname") << " (" << doc->get<int>("birthyear") << ')' << std::endl;
 		}
@@ -201,7 +143,7 @@ void sample3(Poco::MongoDB::Connection& connection)
 	Poco::MongoDB::OpMsgMessage& response = cursor.next(connection);
 	while (cursor.isActive())
 	{
-		for (const auto& doc : response.documents())
+		for (const auto& doc : response.responseDocuments())
 		{
 			std::cout << doc->get<std::string>("lastname") << ' ' << doc->get<std::string>("firstname") << " (" << doc->get<int>("birthyear") << ')' << std::endl;
 		}
@@ -226,7 +168,7 @@ void sample4(Poco::MongoDB::Connection& connection)
 	Poco::MongoDB::OpMsgMessage& response = cursor.next(connection);
 	while (cursor.isActive())
 	{
-		for (const auto& doc : response.documents())
+		for (const auto& doc : response.responseDocuments())
 		{
 			std::cout << doc->get<std::string>("lastname") << ' ' << doc->get<std::string>("firstname") << " (" << doc->get<int>("birthyear") << ')' << std::endl;
 		}
@@ -252,7 +194,7 @@ void sample5(Poco::MongoDB::Connection& connection)
 	Poco::MongoDB::OpMsgMessage& response = cursor.next(connection);
 	while (cursor.isActive())
 	{
-		for (const auto& doc : response.documents())
+		for (const auto& doc : response.responseDocuments())
 		{
 			std::cout << doc->get<std::string>("lastname") << ' ' << doc->get<std::string>("firstname") << " (" << doc->get<int>("birthyear") << ')' << std::endl;
 		}
@@ -280,7 +222,7 @@ void sample6(Poco::MongoDB::Connection& connection)
 	Poco::MongoDB::OpMsgMessage& response = cursor.next(connection);
 	while (cursor.isActive())
 	{
-		for (const auto& doc : response.documents())
+		for (const auto& doc : response.responseDocuments())
 		{
 			std::cout << doc->get<std::string>("lastname") << ' ' << doc->get<std::string>("firstname") << " (" << doc->get<int>("birthyear") << ')' << std::endl;
 		}
@@ -333,7 +275,7 @@ void sample8(Poco::MongoDB::Connection& connection)
 	Poco::MongoDB::OpMsgMessage& response = cursor.next(connection);
 	while (cursor.isActive())
 	{
-		for (const auto& doc : response.documents())
+		for (const auto& doc : response.responseDocuments())
 		{
 			std::cout << doc->get<std::string>("lastname") << ' ' << doc->get<std::string>("firstname") << " (" << doc->get<int>("birthyear") << ')' << std::endl;
 		}
@@ -358,10 +300,10 @@ void sample9(Poco::MongoDB::Connection& connection)
 
 	Poco::MongoDB::OpMsgMessage response;
 	connection.sendRequest(*request, response);
-	if (!response.documents().empty())
+	if (!response.responseDocuments().empty())
 	{
 		std::cout << "First document:" << std::endl;
-		std::cout << response.documents()[0]->toString(2) << std::endl;
+		std::cout << response.responseDocuments()[0]->toString(2) << std::endl;
 	}
 	std::cout << std::endl;
 }
@@ -440,10 +382,10 @@ void sample12(Poco::MongoDB::Connection& connection)
 	Poco::SharedPtr<Poco::MongoDB::OpMsgMessage> request = db.createOpMsgMessage("players");
 	request->setCommandName(Poco::MongoDB::OpMsgMessage::CMD_UPDATE);
 
-	Poco::MongoDB::Document::Ptr update = new Poco::MongoDB::Document();
-	update->addNewDocument("q").add("firstname", "Victor");
-	update->addNewDocument("u").addNewDocument("$inc").add("birthyear", 1);
-	request->documents().push_back(update);
+	Poco::MongoDB::Document update;
+	update.addNewDocument("q").add("firstname", "Victor");
+	update.addNewDocument("u").addNewDocument("$inc").add("birthyear", 1);
+	request->addDocument(update);
 
 	Poco::MongoDB::OpMsgMessage response;
 	connection.sendRequest(*request, response);
@@ -465,10 +407,10 @@ void sample13(Poco::MongoDB::Connection& connection)
 	Poco::SharedPtr<Poco::MongoDB::OpMsgMessage> request = db.createOpMsgMessage("players");
 	request->setCommandName(Poco::MongoDB::OpMsgMessage::CMD_DELETE);
 
-	Poco::MongoDB::Document::Ptr del = new Poco::MongoDB::Document();
-	del->addNewDocument("q").add("firstname", "Victor");
-	del->add("limit", 0);  // 0 = delete all matching
-	request->documents().push_back(del);
+	Poco::MongoDB::Document del;
+	del.addNewDocument("q").add("firstname", "Victor");
+	del.add("limit", 0);  // 0 = delete all matching
+	request->addDocument(del);
 
 	Poco::MongoDB::OpMsgMessage response;
 	connection.sendRequest(*request, response);
