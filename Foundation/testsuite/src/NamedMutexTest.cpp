@@ -15,6 +15,10 @@
 #include "Poco/Thread.h"
 #include "Poco/Runnable.h"
 #include "Poco/Timestamp.h"
+#if POCO_OS == POCO_OS_LINUX
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 
 using Poco::NamedMutex;
@@ -136,6 +140,59 @@ void NamedMutexTest::testTryLock()
 }
 
 
+#if POCO_OS == POCO_OS_LINUX
+void NamedMutexTest::testNamedMutexLifetime()
+{
+	int parentToChild[2];
+	int childToParent[2];
+	assertEqual (0, ::pipe(parentToChild));
+	assertEqual (0, ::pipe(childToParent));
+
+	const std::string name = "TestMutexLifetime";
+	const pid_t child = ::fork();
+	assertTrue (child >= 0);
+	if (child == 0)
+	{
+		::close(parentToChild[1]);
+		::close(childToParent[0]);
+
+		char signal = 0;
+		if (::read(parentToChild[0], &signal, sizeof(signal)) != sizeof(signal))
+			::_exit(1);
+
+		NamedMutex mutex(name);
+		signal = 'R';
+		if (::write(childToParent[1], &signal, sizeof(signal)) != sizeof(signal))
+			::_exit(2);
+		if (::read(parentToChild[0], &signal, sizeof(signal)) != sizeof(signal))
+			::_exit(3);
+
+		const bool locked = mutex.tryLock();
+		if (locked) mutex.unlock();
+		::_exit(locked ? 0 : 4);
+	}
+
+	::close(parentToChild[0]);
+	::close(childToParent[1]);
+	{
+		NamedMutex owner(name);
+		char signal = 'C';
+		assertEqual (static_cast<ssize_t>(sizeof(signal)), ::write(parentToChild[1], &signal, sizeof(signal)));
+		assertEqual (static_cast<ssize_t>(sizeof(signal)), ::read(childToParent[0], &signal, sizeof(signal)));
+	}
+
+	char signal = 'D';
+	assertEqual (static_cast<ssize_t>(sizeof(signal)), ::write(parentToChild[1], &signal, sizeof(signal)));
+	int status = 0;
+	assertEqual (child, ::waitpid(child, &status, 0));
+	assertTrue (WIFEXITED(status));
+	assertEqual (0, WEXITSTATUS(status));
+	::close(parentToChild[1]);
+	::close(childToParent[0]);
+}
+#endif
+
+
 void NamedMutexTest::setUp()
 {
 }
@@ -152,6 +209,9 @@ CppUnit::Test* NamedMutexTest::suite()
 
 	CppUnit_addTest(pSuite, NamedMutexTest, testLock);
 	CppUnit_addTest(pSuite, NamedMutexTest, testTryLock);
+#if POCO_OS == POCO_OS_LINUX
+	CppUnit_addTest(pSuite, NamedMutexTest, testNamedMutexLifetime);
+#endif
 
 	return pSuite;
 }
