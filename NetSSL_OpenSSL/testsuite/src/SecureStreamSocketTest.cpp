@@ -25,6 +25,7 @@
 #include "Poco/Net/Session.h"
 #include "Poco/Net/SSLManager.h"
 #include "Poco/Net/SSLException.h"
+#include "Poco/Net/NetworkInterface.h"
 #include "Poco/Util/Application.h"
 #include "Poco/Util/AbstractConfiguration.h"
 #include "Poco/Thread.h"
@@ -42,6 +43,7 @@
 #include <functional>
 #include <iostream>
 #include <utility>
+#include <vector>
 #if defined(POCO_OS_FAMILY_UNIX)
 #include <csignal>
 #include <pthread.h>
@@ -68,6 +70,25 @@ using Poco::Util::Application;
 
 namespace
 {
+#ifdef POCO_NET_HAS_INTERFACE
+	bool acceptsConnections(const Poco::Net::IPAddress& address)
+		/// Returns true if a socket bound to the address can be connected to;
+		/// the address of a bridge or a similar interface cannot.
+	{
+		try
+		{
+			Poco::Net::ServerSocket server(SocketAddress(address, 0));
+			StreamSocket client;
+			client.connect(server.address(), Poco::Timespan(1, 0));
+			return true;
+		}
+		catch (Poco::Exception&)
+		{
+			return false;
+		}
+	}
+#endif
+
 	class EchoConnection: public TCPServerConnection
 	{
 	public:
@@ -247,6 +268,37 @@ namespace
 		// the cipher suites of TLS 1.3 all need a certificate
 		pContext->disableProtocols(Context::PROTO_TLSV1_3);
 		return pContext;
+	}
+
+	Context::Ptr strictContext(Context::Usage usage)
+		/// Creates a Context with strict verification that trusts the
+		/// certificate of the test suite, which is self-signed.
+	{
+		Context::Params params;
+		params.privateKeyFile = Application::instance().config().getString("openSSL.server.privateKeyFile");
+		params.certificateFile = params.privateKeyFile;
+		params.caLocation = params.privateKeyFile;
+		params.verificationMode = Context::VERIFY_STRICT;
+		return new Context(usage, params);
+	}
+
+	int runWithClient(SecureStreamSocket& client, SecureStreamSocket& server, const std::function<int()>& serverCall)
+		/// Repeats a call on the non-blocking server socket until its result
+		/// is not negative, for up to ten seconds. The non-blocking client
+		/// completes its handshake on the same thread; an exception of the
+		/// client is an error of the test.
+	{
+		const Poco::Timespan timeout(10, 0);
+		const Poco::Timestamp start;
+		int clientRc = SecureStreamSocket::ERR_SSL_WANT_WRITE;
+		int serverRc = SecureStreamSocket::ERR_SSL_WANT_READ;
+		while (serverRc < 0 && !start.isElapsed(timeout.totalMicroseconds()))
+		{
+			if (clientRc < 0) clientRc = client.completeHandshake();
+			server.poll(Poco::Timespan(0, 100000), Socket::SELECT_READ);
+			serverRc = serverCall();
+		}
+		return serverRc;
 	}
 
 	StreamSocket answerWithoutTLS(ServerSocket& server)
@@ -852,6 +904,380 @@ void SecureStreamSocketTest::testRelaxedServerAcceptsClientWithoutCertificate()
 }
 
 
+void SecureStreamSocketTest::testLoopbackPeerHostName()
+{
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+	const SocketAddress address("127.0.0.1", svs.address().port());
+
+	// the certificate of the test server is not one for any of these names
+	const std::vector<std::string> names = {"localhost", "LocalHost", "127.0.0.1", "::1"};
+	for (const auto& name: names)
+	{
+		SecureStreamSocket ss;
+		ss.setPeerHostName(name);
+		ss.connect(address, Poco::Timespan(10, 0));
+		ss.setReceiveTimeout(Poco::Timespan(10, 0));
+		std::string data("hello, world");
+		ss.sendBytes(data.data(), static_cast<int>(data.size()));
+		char buffer[256];
+		int n = ss.receiveBytes(buffer, sizeof(buffer));
+		assertTrue (n > 0);
+		assertTrue (std::string(buffer, n) == data);
+		ss.close();
+	}
+}
+
+
+void SecureStreamSocketTest::testResolvedLoopbackNameIsVerified()
+{
+	// names that a host may resolve to a loopback address without being "localhost"
+	const std::vector<std::string> candidates = {"ip6-localhost", "localhost.localdomain", "poco-test.localhost"};
+	std::string name;
+	for (const auto& candidate: candidates)
+	{
+		try
+		{
+			if (SocketAddress(candidate, 0).host().isLoopback())
+			{
+				name = candidate;
+				break;
+			}
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	}
+	if (name.empty())
+	{
+		std::cout << "no name other than localhost resolves to a loopback address; test skipped" << std::endl;
+		return;
+	}
+
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket ss;
+	ss.setPeerHostName(name);
+	try
+	{
+		ss.connect(SocketAddress("127.0.0.1", svs.address().port()), Poco::Timespan(10, 0));
+		fail("certificate for another host, name resolves to loopback - must throw");
+	}
+	catch (Poco::Net::CertificateValidationException&)
+	{
+	}
+}
+
+
+void SecureStreamSocketTest::testLocalhostNameOnOtherAddress()
+{
+#ifdef POCO_NET_HAS_INTERFACE
+	// an address of this host that is not a loopback address and accepts connections
+	Poco::Net::IPAddress host;
+	for (const auto& interfc: Poco::Net::NetworkInterface::list())
+	{
+		for (const auto& entry: interfc.addressList())
+		{
+			const Poco::Net::IPAddress& candidate = entry.get<Poco::Net::NetworkInterface::IP_ADDRESS>();
+			if (host.isWildcard() && candidate.family() == Poco::Net::IPAddress::IPv4 && !candidate.isLoopback() && !candidate.isWildcard() && acceptsConnections(candidate))
+			{
+				host = candidate;
+			}
+		}
+	}
+	if (host.isWildcard())
+	{
+		std::cout << "this host has no IPv4 address other than loopback that accepts connections; test skipped" << std::endl;
+		return;
+	}
+
+	SecureServerSocket svs(SocketAddress(host, 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	// the certificate of the test server is not one for this name: connect() does not check it
+	SecureStreamSocket ss;
+	ss.setPeerHostName("localhost");
+	ss.connect(SocketAddress(host, svs.address().port()), Poco::Timespan(10, 0));
+	assertTrue (ss.havePeerCertificate());
+	ss.close();
+#else
+	std::cout << "no network interface detection on this platform; test skipped" << std::endl;
+#endif
+}
+
+
+void SecureStreamSocketTest::testPeerHostNameWithoutExtendedVerification()
+{
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	Context::Ptr pContext = strictContext(Context::TLS_CLIENT_USE);
+	pContext->enableExtendedCertificateVerification(false);
+
+	// the certificate of the test server is not one for this name: connect() does not check it
+	SecureStreamSocket ss(pContext);
+	ss.setPeerHostName("192.0.2.1");
+	ss.connect(svs.address(), Poco::Timespan(10, 0));
+	assertTrue (ss.havePeerCertificate());
+	ss.close();
+}
+
+
+void SecureStreamSocketTest::testCompleteHandshakeVerifiesPeer()
+{
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket ss;
+	ss.setLazyHandshake(true);
+	// the certificate of the test server is not one for this name
+	ss.setPeerHostName("192.0.2.1");
+	ss.connect(SocketAddress("127.0.0.1", svs.address().port()), Poco::Timespan(10, 0));
+	ss.setReceiveTimeout(Poco::Timespan(10, 0));
+	try
+	{
+		ss.completeHandshake();
+		fail("certificate for another host - must throw");
+	}
+	catch (Poco::Net::CertificateValidationException&)
+	{
+	}
+
+	// the failed check does not leave a connection that can be used
+	try
+	{
+		ss.sendBytes("hello", 5);
+		fail("certificate for another host, send after the failed handshake - must throw");
+	}
+	catch (Poco::Net::CertificateValidationException&)
+	{
+	}
+}
+
+
+void SecureStreamSocketTest::testCompleteHandshakeVerifiesPeerNB()
+{
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket ss;
+	// the certificate of the test server is not one for this name
+	ss.setPeerHostName("192.0.2.1");
+	ss.connectNB(SocketAddress("127.0.0.1", svs.address().port()));
+
+	const Poco::Timespan timeout(10, 0);
+	assertTrue (ss.poll(timeout, Socket::SELECT_WRITE));
+	Poco::Timestamp start;
+	int rc = SecureStreamSocket::ERR_SSL_WANT_WRITE;
+	try
+	{
+		while (rc < 0 && !start.isElapsed(timeout.totalMicroseconds()))
+		{
+			const int mode = rc == SecureStreamSocket::ERR_SSL_WANT_WRITE ? Socket::SELECT_WRITE : Socket::SELECT_READ;
+			ss.poll(Poco::Timespan(0, 100000), mode);
+			rc = ss.completeHandshake();
+		}
+		fail("certificate for another host - must throw");
+	}
+	catch (Poco::Net::CertificateValidationException&)
+	{
+	}
+}
+
+
+void SecureStreamSocketTest::testCompleteHandshakeAcceptsPeer()
+{
+#if POCO_OPENSSL_VERSION_PREREQ(4, 0, 0)
+	std::cout << "the test certificate has only a common name, which OpenSSL 4 ignores; test skipped" << std::endl;
+#else
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket ss;
+	ss.setLazyHandshake(true);
+	// the name in the certificate of the test server
+	ss.setPeerHostName("www.appinf.com");
+	ss.connect(SocketAddress("127.0.0.1", svs.address().port()), Poco::Timespan(10, 0));
+	ss.setReceiveTimeout(Poco::Timespan(10, 0));
+	assertEqual (1, ss.completeHandshake());
+
+	std::string data("hello, world");
+	ss.sendBytes(data.data(), static_cast<int>(data.size()));
+	char buffer[256];
+	int n = ss.receiveBytes(buffer, sizeof(buffer));
+	assertTrue (n > 0);
+	assertTrue (std::string(buffer, n) == data);
+
+	ss.close();
+#endif
+}
+
+
+void SecureStreamSocketTest::testCompleteHandshakeWithoutPeerHostName()
+{
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	// the certificate of the test server is not one for its IP address
+	SecureStreamSocket ss(strictContext(Context::TLS_CLIENT_USE));
+	ss.setLazyHandshake(true);
+	ss.connect(svs.address(), Poco::Timespan(10, 0));
+	ss.setReceiveTimeout(Poco::Timespan(10, 0));
+	assertEqual (1, ss.completeHandshake());
+
+	// the program checks whose certificate it is
+#if POCO_OPENSSL_VERSION_PREREQ(4, 0, 0)
+	std::cout << "the test certificate has only a common name, which OpenSSL 4 ignores; check of the matching name skipped" << std::endl;
+#else
+	ss.verifyPeerCertificate("www.appinf.com");
+#endif
+	try
+	{
+		ss.verifyPeerCertificate("192.0.2.1");
+		fail("certificate for another host - must throw");
+	}
+	catch (Poco::Net::CertificateValidationException&)
+	{
+	}
+	ss.close();
+}
+
+
+void SecureStreamSocketTest::testRejectedPeerStaysRejected()
+{
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	// without a peer host name, the certificate is checked against the IP address
+	SecureStreamSocket ss(strictContext(Context::TLS_CLIENT_USE));
+	ss.setLazyHandshake(true);
+	ss.connect(svs.address(), Poco::Timespan(10, 0));
+	ss.setReceiveTimeout(Poco::Timespan(10, 0));
+
+	char buffer[256];
+	const std::vector<std::pair<std::string, std::function<void()>>> calls =
+	{
+		{"sendBytes()", [&ss]() { ss.sendBytes("hello", 5); }},
+		{"completeHandshake() after it", [&ss]() { ss.completeHandshake(); }},
+		{"second sendBytes()", [&ss]() { ss.sendBytes("hello", 5); }},
+		{"receiveBytes()", [&ss, &buffer]() { ss.receiveBytes(buffer, sizeof(buffer)); }}
+	};
+	for (const auto& [name, call]: calls)
+	{
+		try
+		{
+			call();
+			fail("certificate for another host, " + name + " - must throw");
+		}
+		catch (Poco::Net::CertificateValidationException&)
+		{
+		}
+	}
+}
+
+
+void SecureStreamSocketTest::testCompleteHandshakeRejectsAnonymousServer()
+{
+	ErrorQueueCleaner cleaner;
+
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0), 64, anonymousContext(Context::TLS_SERVER_USE, Context::VERIFY_NONE));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket ss(anonymousContext(Context::TLS_CLIENT_USE, Context::VERIFY_RELAXED));
+	ss.setLazyHandshake(true);
+	ss.connect(svs.address(), Poco::Timespan(10, 0));
+	ss.setReceiveTimeout(Poco::Timespan(10, 0));
+	try
+	{
+		ss.completeHandshake();
+		fail("no peer host name, server without a certificate - must throw");
+	}
+	catch (Poco::Net::CertificateValidationException&)
+	{
+	}
+
+	SecureStreamSocket accepting(anonymousContext(Context::TLS_CLIENT_USE, Context::VERIFY_NONE));
+	accepting.setLazyHandshake(true);
+	accepting.connect(svs.address(), Poco::Timespan(10, 0));
+	accepting.setReceiveTimeout(Poco::Timespan(10, 0));
+	assertEqual (1, accepting.completeHandshake());
+}
+
+
+void SecureStreamSocketTest::testServerCompleteHandshakeAcceptsClientCertificate()
+{
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0), 64, strictContext(Context::TLS_SERVER_USE));
+
+	// the certificate of the test client is not one for its IP address
+	SecureStreamSocket client;
+	client.connectNB(svs.address());
+	assertTrue (svs.poll(Poco::Timespan(10, 0), Socket::SELECT_READ));
+	SecureStreamSocket server(svs.acceptConnection());
+	server.setBlocking(false);
+
+	assertEqual (1, runWithClient(client, server, [&server]() { return server.completeHandshake(); }));
+	assertTrue (server.havePeerCertificate());
+}
+
+
+void SecureStreamSocketTest::testServerReceiveVerifiesClientCertificate()
+{
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0), 64, strictContext(Context::TLS_SERVER_USE));
+
+	// the certificate of the test client is not one for its IP address
+	SecureStreamSocket client;
+	client.connectNB(svs.address());
+	assertTrue (svs.poll(Poco::Timespan(10, 0), Socket::SELECT_READ));
+	SecureStreamSocket server(svs.acceptConnection());
+	server.setBlocking(false);
+
+	char buffer[256];
+	const auto receive = [&server, &buffer]() { return server.receiveBytes(buffer, sizeof(buffer)); };
+	try
+	{
+		runWithClient(client, server, receive);
+		fail("client certificate for another host - must throw");
+	}
+	catch (Poco::Net::CertificateValidationException&)
+	{
+	}
+
+	// the failed check does not leave a connection that can be used
+	client.sendBytes("hello", 5);
+	try
+	{
+		runWithClient(client, server, receive);
+		fail("client certificate for another host, second call - must throw");
+	}
+	catch (Poco::Net::CertificateValidationException&)
+	{
+	}
+}
+
+
+void SecureStreamSocketTest::testNoVerificationWithoutPeerAddress()
+{
+	Context::Params params;
+	params.verificationMode = Context::VERIFY_NONE;
+	Context::Ptr pContext = new Context(Context::TLS_CLIENT_USE, params);
+
+	// a socket that is not connected has no peer address, like one whose peer has reset the connection
+	SecureStreamSocket ss(pContext);
+	ss.verifyPeerCertificate();
+}
+
+
 void SecureStreamSocketTest::testReceiveAfterCloseNotifyStaleError()
 {
 	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
@@ -1133,6 +1559,19 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testDefaultCipherListRefusesAnonymousServer);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testClientRejectsAnonymousServer);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testRelaxedServerAcceptsClientWithoutCertificate);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testLoopbackPeerHostName);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testResolvedLoopbackNameIsVerified);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testLocalhostNameOnOtherAddress);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeerHostNameWithoutExtendedVerification);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testCompleteHandshakeVerifiesPeer);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testCompleteHandshakeVerifiesPeerNB);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testCompleteHandshakeAcceptsPeer);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testCompleteHandshakeWithoutPeerHostName);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testRejectedPeerStaysRejected);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testCompleteHandshakeRejectsAnonymousServer);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testServerCompleteHandshakeAcceptsClientCertificate);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testServerReceiveVerifiesClientCertificate);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testNoVerificationWithoutPeerAddress);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReceiveAfterCloseNotifyStaleError);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendAfterShutdownStaleError);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testHandshakeAfterErrorStaleError);

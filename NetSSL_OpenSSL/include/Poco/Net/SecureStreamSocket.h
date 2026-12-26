@@ -43,12 +43,14 @@ class NetSSL_API SecureStreamSocket: public StreamSocket
 	/// ERR_SSL_WANT_READ is returned, receiveBytes() must be called
 	/// as soon as data is available for reading (indicated by select()).
 	///
-	/// The SSL handshake is delayed until the first sendBytes() or
-	/// receiveBytes() operation is performed on the socket. No automatic
-	/// post connection check (checking the peer certificate for a valid
-	/// hostname) is performed when using nonblocking I/O. To manually
-	/// perform peer certificate validation, call verifyPeerCertificate()
-	/// after the SSL handshake has been completed.
+	/// The SSL handshake is delayed until the first sendBytes(),
+	/// receiveBytes() or completeHandshake() call on the socket.
+	/// The post connection check (checking the peer certificate for a
+	/// valid hostname) is performed when sendBytes() or receiveBytes()
+	/// completes the SSL handshake. completeHandshake() checks the
+	/// hostname only if one has been set with setPeerHostName().
+	/// If the check fails, a CertificateValidationException is thrown
+	/// and no data can be sent or received over the connection.
 {
 public:
 	enum
@@ -225,15 +227,20 @@ public:
 		/// using the peer host name set with setPeerHostName(), or the peer's
 		/// IP address string if no peer host name has been set.
 		///
-		/// Should only be used for non-blocking connections, after the
-		/// initial SSL handshake has been performed (see completeHandshake()).
+		/// This validation is performed automatically when the SSL handshake
+		/// completes, except in completeHandshake() if no peer host name has
+		/// been set.
 
 	void verifyPeerCertificate(const std::string& hostName);
 		/// Performs post-connect (or post-accept) peer certificate validation
 		/// using the given host name.
 		///
-		/// Should only be used for non-blocking connections, after the
-		/// initial SSL handshake has been performed (see completeHandshake()).
+		/// Required after completeHandshake() if no peer host name has been set
+		/// with setPeerHostName(), otherwise an additional check against another
+		/// host name. Can only be made after the SSL handshake has completed.
+		///
+		/// Throws a CertificateValidationException if the certificate is not
+		/// acceptable. The connection must then be closed by the caller.
 
 	int completeHandshake();
 		/// Completes the SSL handshake.
@@ -246,6 +253,16 @@ public:
 		/// ERR_SSL_WANT_WRITE if more data is required to complete the
 		/// handshake. In this case, completeHandshake() should be called
 		/// again, after the necessary condition has been met.
+		///
+		/// If a peer host name has been set with setPeerHostName(), the peer
+		/// certificate is validated as in verifyPeerCertificate() once the
+		/// handshake is complete. Without a peer host name, only the certificate
+		/// chain and the presence of a server certificate are checked (see
+		/// Context::VerificationMode), not whose certificate it is: set the peer
+		/// host name before, or call verifyPeerCertificate(hostName) afterwards.
+		///
+		/// Throws a CertificateValidationException if the certificate is not
+		/// acceptable. No data can then be sent or received over the connection.
 
 	Session::Ptr currentSession();
 		/// Returns the SSL session of the current connection,
