@@ -18,18 +18,24 @@
 #include "Poco/MongoDB/Binary.h"
 #include "Poco/BSON/ArrayIndex.h"
 #include "Poco/BSON/DocumentView.h"
+#include "Poco/BSON/DynamicValue.h"
+#include "Poco/BSON/Literal.h"
 #include "Poco/BSON/Writer.h"
+#include "Poco/Dynamic/Struct.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/UUIDGenerator.h"
 #include "MongoDBTest.h"
 #include "TestDocuments.h"
 
+#include <array>
 #include <iostream>
+#include <span>
 #include <sstream>
 #include <tuple>
 
 
 using namespace Poco::MongoDB;
+using namespace Poco::BSON::Literals;
 using namespace std::string_literals;
 using Poco::BSON::ArrayIndex;
 using Poco::BSON::DocumentView;
@@ -68,11 +74,11 @@ void MongoDBTest::testOpCmdWriteRead()
 
 	Document::Ptr doc = new Document();
 	doc->add("name"s, "John").add("number", -2);
-	request->documents().push_back(doc);
+	request->addDocument(*doc);
 
 	doc = new Document();
 	doc->add("name"s, "Franz").add("number", -2.8);
-	request->documents().push_back(doc);
+	request->addDocument(*doc);
 
 	try
 	{
@@ -84,7 +90,7 @@ void MongoDBTest::testOpCmdWriteRead()
 		ss.seekg(0, std::ios_base::beg);
 		response.read(ss);
 
-		for (const auto& doc: response.documents())
+		for (const auto& doc: response.responseDocuments())
 		{
 			std::cout << doc->toString(2);
 		}
@@ -117,7 +123,7 @@ void MongoDBTest::testOpCmdInsert()
 	Database db("team");
 	Poco::SharedPtr<OpMsgMessage> request = db.createOpMsgMessage("players");
 	request->setCommandName(OpMsgMessage::CMD_INSERT);
-	request->documents().push_back(player);
+	request->addDocument(*player);
 
 	try
 	{
@@ -145,9 +151,9 @@ void MongoDBTest::testOpCmdFind()
 
 	assertTrue(response.responseOk());
 
-	if ( response.documents().size() > 0 )
+	if ( response.responseDocuments().size() > 0 )
 	{
-		Document::Ptr doc = response.documents()[0];
+		Document::Ptr doc = response.responseDocuments()[0];
 
 		try
 		{
@@ -199,7 +205,7 @@ void MongoDBTest::testOpCmdUnaknowledgedInsert()
 	Poco::SharedPtr<OpMsgMessage> request = db.createOpMsgMessage("players");
 	request->setCommandName(OpMsgMessage::CMD_INSERT);
 	request->setAcknowledgedRequest(false);
-	request->documents().push_back(player);
+	request->addDocument(*player);
 
 	try
 	{
@@ -227,7 +233,7 @@ void MongoDBTest::testOpCmdCursor()
 	{
 		Document::Ptr doc = new Document();
 		doc->add("number"s, i);
-		request->documents().push_back(doc);
+		request->addDocument(*doc);
 	}
 	_mongo->sendRequest(*request, response);
 	assertTrue(response.responseOk());
@@ -240,7 +246,7 @@ void MongoDBTest::testOpCmdCursor()
 	auto cresponse = cursor.next(*_mongo);
 	while(cursor.isActive())
 	{
-		n += static_cast<int>(cresponse.documents().size());
+		n += static_cast<int>(cresponse.responseDocuments().size());
 		cresponse = cursor.next(*_mongo);
 	}
 	assertEquals (10000, n);
@@ -267,7 +273,7 @@ void MongoDBTest::testOpCmdCursorAggregate()
 	{
 		Document::Ptr doc = new Document();
 		doc->add("number"s, i);
-		request->documents().push_back(doc);
+		request->addDocument(*doc);
 	}
 	_mongo->sendRequest(*request, response);
 	assertTrue(response.responseOk());
@@ -283,7 +289,7 @@ void MongoDBTest::testOpCmdCursorAggregate()
 	auto cresponse = cursor->next(*_mongo);
 	while(cursor->isActive())
 	{
-		int batchDocSize = cresponse.documents().size();
+		int batchDocSize = cresponse.responseDocuments().size();
 		if (cursor->cursorID() != 0)
 			assertEquals (1000, batchDocSize);
 
@@ -314,7 +320,7 @@ void MongoDBTest::testOpCmdKillCursor()
 	{
 		Document::Ptr doc = new Document();
 		doc->add("number"s, i);
-		request->documents().push_back(doc);
+		request->addDocument(*doc);
 	}
 	_mongo->sendRequest(*request, response);
 	assertTrue(response.responseOk());
@@ -327,7 +333,7 @@ void MongoDBTest::testOpCmdKillCursor()
 	auto cresponse = cursor.next(*_mongo);
 	while(cursor.isActive())
 	{
-		n += static_cast<int>(cresponse.documents().size());
+		n += static_cast<int>(cresponse.responseDocuments().size());
 		cursor.kill(*_mongo);
 		assertFalse(cursor.isActive());
 		cresponse = cursor.next(*_mongo);
@@ -371,7 +377,7 @@ void MongoDBTest::testOpCmdCursorEmptyFirstBatch()
 	{
 		Document::Ptr doc = new Document();
 		doc->add("number"s, i);
-		request->documents().push_back(doc);
+		request->addDocument(*doc);
 	}
 	_mongo->sendRequest(*request, response);
 	assertTrue(response.responseOk());
@@ -385,12 +391,12 @@ void MongoDBTest::testOpCmdCursorEmptyFirstBatch()
 	cursor->query().body().addNewArray("pipeline");
 
 	auto cresponse = cursor->next(*_mongo);
-	assertEquals (0, cresponse.documents().size()); // First batch is empty
+	assertEquals (0, cresponse.responseDocuments().size()); // First batch is empty
 
 	int n = 0;
 	while(true)
 	{
-		n += static_cast<int>(cresponse.documents().size());
+		n += static_cast<int>(cresponse.responseDocuments().size());
 		if ( cursor->cursorID() == 0 )
 			break;
 		cresponse = cursor->next(*_mongo);
@@ -411,7 +417,7 @@ void MongoDBTest::testOpCmdDelete()
 
 	Document::Ptr del = new Document();
 	del->add("limit"s, 0).addNewDocument("q").add("lastname"s, "Braem"s);
-	request->documents().push_back(del);
+	request->addDocument(*del);
 
 	OpMsgMessage response;
 	_mongo->sendRequest(*request, response);
@@ -470,7 +476,8 @@ namespace
 		Database db(largeRepliesDb);
 		Poco::SharedPtr<OpMsgMessage> request = db.createOpMsgMessage(collection);
 		request->setCommandName(OpMsgMessage::CMD_INSERT);
-		request->documents() = documents;
+		for (const Document::Ptr& document: documents)
+			request->addDocument(*document);
 		OpMsgMessage response;
 		connection.sendRequest(*request, response);
 		if (!response.responseOk() || response.body().exists("writeErrors"s))
@@ -491,8 +498,8 @@ void MongoDBTest::testOpCmdFindMaxSizeDocument()
 	OpMsgMessage response;
 	_mongo->sendRequest(*find, response);
 	assertTrue(response.responseOk());
-	assertEquals (1, response.documents().size());
-	assertEquals (BSON_MAX_DOCUMENT_SIZE - 22, response.documents()[0]->get<Binary::Ptr>("p"s)->buffer().size());
+	assertEquals (1, response.responseDocuments().size());
+	assertEquals (BSON_MAX_DOCUMENT_SIZE - 22, response.responseDocuments()[0]->get<Binary::Ptr>("p"s)->buffer().size());
 	assertFalse(Database(largeRepliesDb).queryServerHello(*_mongo).isNull());
 
 	dropLargeRepliesDatabase(*_mongo);
@@ -512,8 +519,8 @@ void MongoDBTest::testOpCmdFindShowRecordId()
 	OpMsgMessage response;
 	_mongo->sendRequest(*find, response);
 	assertTrue(response.responseOk());
-	assertEquals (1, response.documents().size());
-	assertTrue(response.documents()[0]->exists("$recordId"s));
+	assertEquals (1, response.responseDocuments().size());
+	assertTrue(response.responseDocuments()[0]->exists("$recordId"s));
 
 	dropLargeRepliesDatabase(*_mongo);
 }
@@ -534,8 +541,8 @@ void MongoDBTest::testOpCmdAggregateOutputAbove16MB()
 	OpMsgMessage response;
 	_mongo->sendRequest(*aggregate, response);
 	assertTrue(response.responseOk());
-	assertEquals (1, response.documents().size());
-	assertEquals (1024, response.documents()[0]->get<std::string>("padding"s).size());
+	assertEquals (1, response.responseDocuments().size());
+	assertEquals (1024, response.responseDocuments()[0]->get<std::string>("padding"s).size());
 
 	dropLargeRepliesDatabase(*_mongo);
 }
@@ -556,14 +563,14 @@ void MongoDBTest::testOpCmdCursorLargeBatch()
 	cursor->query().body().addNewDocument("sort"s).add("_id"s, 1);
 	cursor->setEmptyFirstBatch(true);
 
-	assertEquals (0, cursor->next(*_mongo).documents().size());
+	assertEquals (0, cursor->next(*_mongo).responseDocuments().size());
 	std::size_t documents = 0;
 	int batches = 0;
 	do
 	{
 		const OpMsgMessage& batch = cursor->next(*_mongo);
 		assertTrue(batch.responseOk());
-		documents += batch.documents().size();
+		documents += batch.responseDocuments().size();
 		++batches;
 	}
 	while (cursor->cursorID() != 0);
@@ -583,7 +590,7 @@ void MongoDBTest::testOpCmdInsertExceedsMaxMessageSize()
 	Poco::SharedPtr<OpMsgMessage> insert = db.createOpMsgMessage("large"s);
 	insert->setCommandName(OpMsgMessage::CMD_INSERT);
 	for (Poco::Int32 i = 0; i < 3; ++i)
-		insert->documents().push_back(sizedDocument(i, 16000000));
+		insert->addDocument(*sizedDocument(i, 16000000));
 
 	OpMsgMessage response;
 	try
@@ -629,7 +636,7 @@ void MongoDBTest::testOpCmdDropIndex()
 	request->setCommandName(OpMsgMessage::CMD_INSERT);
 	Document::Ptr player = new Document();
 	player->add("lastname"s, "Braem"s).add("firstname"s, "Franky"s);
-	request->documents().push_back(player);
+	request->addDocument(*player);
 	_mongo->sendRequest(*request, response);
 	assertTrue(response.responseOk());
 
@@ -663,7 +670,7 @@ void MongoDBTest::testOpCmdDropIndex()
 	int indexCount = 0;
 	while (true)
 	{
-		indexCount += static_cast<int>(listResponse.documents().size());
+		indexCount += static_cast<int>(listResponse.responseDocuments().size());
 		if (cursor->cursorID() == 0) break;
 		listResponse = cursor->next(*_mongo);
 	}
@@ -923,6 +930,51 @@ void MongoDBTest::testOpCmdRawUnacknowledgedCreateIndexes()
 	_mongo->sendRequest(*request, response);
 	assertTrue(response.responseOk());
 	assertEquals (2, response.documentViews().size());
+
+	dropDatabase(*_mongo, RAW_DOCUMENTS_DB);
+}
+
+
+void MongoDBTest::testOpCmdInsertDocumentSources()
+{
+	Poco::DynamicStruct sorted;
+	sorted["name"] = "washer"s;
+	sorted["_id"] = 3;
+	Poco::OrderedDynamicStruct ordered;
+	ordered["name"] = "screw"s;
+	ordered["_id"] = 4;
+	const std::string pinBytes = serialize(partDocument(5, "pin"s));
+
+	dropDatabase(*_mongo, RAW_DOCUMENTS_DB);
+	Database db(RAW_DOCUMENTS_DB);
+	Poco::SharedPtr<OpMsgMessage> insert = db.createOpMsgMessage("parts"s);
+	insert->setCommandName(OpMsgMessage::CMD_INSERT);
+	insert->addDocument(R"({"_id": 1, "name": ?})"_bson("bolt"));
+	insert->addDocument(Part{2, "nut"s});
+	insert->addDocument(sorted);
+	insert->addDocument(ordered);
+	insert->addDocument(view(pinBytes));
+	insert->addDocument(partDocument(6, "rivet"s));
+	insert->addDocuments(serialize(partDocument(7, "clip"s)) + serialize(partDocument(8, "spring"s)));
+	OpMsgMessage response;
+	_mongo->sendRequest(*insert, response);
+	assertTrue(response.responseOk());
+	assertFalse(response.bodyView().exists("writeErrors"));
+	assertEquals (8, response.bodyView().get<Poco::Int32>("n"));
+
+	Poco::SharedPtr<OpMsgMessage> find = db.createOpMsgMessage("parts"s);
+	find->setCommandName(OpMsgMessage::CMD_FIND);
+	find->appendBody(R"({"sort": {"_id": 1}})"_bson);
+	_mongo->sendRequest(*find, response);
+	assertTrue(response.responseOk());
+	const std::array names {"bolt"s, "nut"s, "washer"s, "screw"s, "pin"s, "rivet"s, "clip"s, "spring"s};
+	const std::span<const DocumentView> found = response.documentViews();
+	assertEquals (names.size(), found.size());
+	for (std::size_t i = 0; i < names.size(); ++i)
+	{
+		assertEquals (static_cast<Poco::Int32>(i + 1), found[i].get<Poco::Int32>("_id"));
+		assertEquals (names[i], found[i].get<std::string>("name"));
+	}
 
 	dropDatabase(*_mongo, RAW_DOCUMENTS_DB);
 }

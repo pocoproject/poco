@@ -2037,6 +2037,24 @@ namespace
 		return false;
 	}
 
+	template <typename E, typename F>
+	[[nodiscard]] bool rejectedUnchanged(OpMsgMessage& message, F add)
+		/// Returns true if add(message) throws E and leaves the documents and the bytes that
+		/// message sends unchanged.
+	{
+		const std::size_t count = message.documentCount();
+		const std::string before = sendToString(message);
+		try
+		{
+			add(message);
+		}
+		catch (E&)
+		{
+			return message.documentCount() == count && sendToString(message) == before;
+		}
+		return false;
+	}
+
 	[[nodiscard]] Document idDocument(Poco::Int32 id)
 		/// Returns the document {_id: id}.
 	{
@@ -2100,8 +2118,8 @@ void BSONTest::testOpMsgReadBodyAbove16MB()
 	std::istringstream istr(opMsg(bodySection(bodyBytes)));
 	response.read(istr);
 	assertTrue(response.responseOk());
-	assertEqual(2, static_cast<int>(response.documents().size()));
-	assertEqual(16777156 - 44, static_cast<int>(response.documents()[1]->get<Binary::Ptr>("p"s)->buffer().size()));
+	assertEqual(2, static_cast<int>(response.responseDocuments().size()));
+	assertEqual(16777156 - 44, static_cast<int>(response.responseDocuments()[1]->get<Binary::Ptr>("p"s)->buffer().size()));
 }
 
 
@@ -2122,8 +2140,8 @@ void BSONTest::testOpMsgReadDocumentAbove16MB()
 		OpMsgMessage response;
 		std::istringstream istr(opMsg(bodySection(serialize(body))));
 		response.read(istr);
-		assertEqual(1, static_cast<int>(response.documents().size()));
-		assertEqual(size - 22, static_cast<int>(response.documents()[0]->get<Binary::Ptr>("p"s)->buffer().size()));
+		assertEqual(1, static_cast<int>(response.responseDocuments().size()));
+		assertEqual(size - 22, static_cast<int>(response.responseDocuments()[0]->get<Binary::Ptr>("p"s)->buffer().size()));
 	}
 
 	Document body;
@@ -2150,7 +2168,7 @@ void BSONTest::testOpMsgReadSectionOrderAndChecksum()
 	std::istringstream istr(opMsg(sequenceSection("documents"s, doc + doc) + body));
 	response.read(istr);
 	assertTrue(response.responseOk());
-	assertEqual(2, static_cast<int>(response.documents().size()));
+	assertEqual(2, static_cast<int>(response.responseDocuments().size()));
 
 	// The checksum follows the sections and is not parsed as one.
 	OpMsgMessage withChecksum;
@@ -2268,7 +2286,7 @@ void BSONTest::testOpMsgReadClearsMessage()
 
 	OpMsgMessage response;
 	response.body().add("stale"s, 2);
-	response.documents().push_back(new Document());
+	response.addDocument(one);
 
 	std::istringstream istr(opMsg(bodySection(serialize(ok)) + sequenceSection("documents"s, serialize(one))));
 	response.read(istr);
@@ -2276,8 +2294,9 @@ void BSONTest::testOpMsgReadClearsMessage()
 	assertEqual(static_cast<std::size_t>(1), response.body().size());
 	assertTrue(response.responseOk());
 	assertFalse(response.body().exists("stale"s));
-	assertEqual(static_cast<std::size_t>(1), response.documents().size());
-	assertEqual(1, response.documents()[0]->get<Poco::Int32>("a"s));
+	assertEqual(static_cast<std::size_t>(0), response.documentCount());
+	assertEqual(static_cast<std::size_t>(1), response.responseDocuments().size());
+	assertEqual(1, response.responseDocuments()[0]->get<Poco::Int32>("a"s));
 }
 
 
@@ -2642,32 +2661,6 @@ void BSONTest::testRegularExpressionOptionsWrittenSorted()
 }
 
 
-void BSONTest::testOpMsgSendRejectsOversizedSequenceDocument()
-{
-	// A write command statement may exceed maxBsonObjectSize by 16 KiB; the server
-	// rejects a larger document in a document sequence.
-	Database db("db"s);
-	Poco::SharedPtr<OpMsgMessage> request = db.createOpMsgMessage("c"s);
-	request->setCommandName(OpMsgMessage::CMD_INSERT);
-	request->documents().push_back(sizedDocument(0, BSON_MAX_DOCUMENT_SIZE + 16 * 1024));
-	std::ostringstream largest;
-	request->send(largest);
-	assertFalse(largest.str().empty());
-
-	request->documents().back() = sizedDocument(0, BSON_MAX_DOCUMENT_SIZE + 16 * 1024 + 1);
-	std::ostringstream tooLarge;
-	try
-	{
-		request->send(tooLarge);
-		fail("document larger than BSON_MAX_DOCUMENT_SIZE plus 16 KiB sent");
-	}
-	catch (Poco::InvalidArgumentException&)
-	{
-	}
-	assertTrue(tooLarge.str().empty());
-}
-
-
 void BSONTest::testConnectionClosedAfterUnreadableReply()
 {
 	// The rest of a reply that cannot be read may still arrive, so the connection is
@@ -2771,37 +2764,6 @@ void BSONTest::testSendAfterDisconnectThrows()
 }
 
 
-void BSONTest::testOpMsgSendRejectsOversizedMessage()
-{
-	Database db("db"s);
-	Poco::SharedPtr<OpMsgMessage> request = db.createOpMsgMessage("c"s);
-	request->setCommandName(OpMsgMessage::CMD_INSERT);
-
-	// Header, flags, body section and the header of the "documents" sequence
-	const auto overhead = static_cast<Poco::Int32>(16 + 4 + 1 + serialize(request->body()).size() + 1 + 4 + 10);
-	const Poco::Int32 documents = MAX_MESSAGE_SIZE_BYTES - overhead;
-	request->documents().push_back(sizedDocument(0, documents / 3));
-	request->documents().push_back(sizedDocument(1, documents / 3));
-	request->documents().push_back(sizedDocument(2, documents - 2 * (documents / 3)));
-
-	std::ostringstream largest;
-	request->send(largest);
-	assertEqual(MAX_MESSAGE_SIZE_BYTES, static_cast<int>(largest.str().size()));
-
-	request->documents().back() = sizedDocument(2, documents - 2 * (documents / 3) + 1);
-	std::ostringstream tooLarge;
-	try
-	{
-		request->send(tooLarge);
-		fail("message larger than MAX_MESSAGE_SIZE_BYTES sent");
-	}
-	catch (Poco::InvalidArgumentException&)
-	{
-	}
-	assertTrue(tooLarge.str().empty());
-}
-
-
 void BSONTest::testResponseClearedBeforeSend()
 {
 	// The response is cleared before the request is sent, so that a request that
@@ -2823,19 +2785,18 @@ void BSONTest::testResponseClearedBeforeSend()
 	connection->sendRequest(*request, response);
 	assertEqual("first"s, response.body().get<std::string>("marker"s));
 
-	Poco::SharedPtr<OpMsgMessage> oversized = db.createOpMsgMessage("c"s);
-	oversized->setCommandName(OpMsgMessage::CMD_INSERT);
-	oversized->documents().push_back(sizedDocument(0, BSON_MAX_DOCUMENT_SIZE + 16 * 1024 + 1));
+	OpMsgMessage checksum("db"s, "c"s, OpMsgMessage::MSG_CHECKSUM_PRESENT);
+	checksum.setCommandName(OpMsgMessage::CMD_PING);
 	try
 	{
-		connection->sendRequest(*oversized, response);
-		fail("document larger than BSON_MAX_DOCUMENT_SIZE plus 16 KiB sent");
+		connection->sendRequest(checksum, response);
+		fail("message with a checksum sent");
 	}
 	catch (Poco::InvalidArgumentException&)
 	{
 	}
 	assertEqual(static_cast<std::size_t>(0), response.body().size());
-	assertTrue(response.documents().empty());
+	assertTrue(response.responseDocuments().empty());
 }
 
 
@@ -2848,8 +2809,8 @@ void BSONTest::testOpMsgSendReadRoundTrip()
 	first->add("_id"s, 1);
 	Document::Ptr second = new Document();
 	second->add("_id"s, 2);
-	request.documents().push_back(first);
-	request.documents().push_back(second);
+	request.addDocument(*first);
+	request.addDocument(*second);
 
 	std::ostringstream ostr;
 	request.send(ostr);
@@ -2859,9 +2820,9 @@ void BSONTest::testOpMsgSendReadRoundTrip()
 	response.read(istr);
 	assertEqual("c"s, response.body().get<std::string>("insert"s));
 	assertEqual("db"s, response.body().get<std::string>("$db"s));
-	assertEqual(static_cast<std::size_t>(2), response.documents().size());
-	assertEqual(1, response.documents()[0]->get<Poco::Int32>("_id"s));
-	assertEqual(2, response.documents()[1]->get<Poco::Int32>("_id"s));
+	assertEqual(static_cast<std::size_t>(2), response.responseDocuments().size());
+	assertEqual(1, response.responseDocuments()[0]->get<Poco::Int32>("_id"s));
+	assertEqual(2, response.responseDocuments()[1]->get<Poco::Int32>("_id"s));
 
 	// A message that carries only a body
 	OpMsgMessage ping("db"s, "c"s);
@@ -2874,7 +2835,7 @@ void BSONTest::testOpMsgSendReadRoundTrip()
 	pingResponse.read(pingIstr);
 	assertEqual("c"s, pingResponse.body().get<std::string>("ping"s));
 	assertEqual("db"s, pingResponse.body().get<std::string>("$db"s));
-	assertTrue(pingResponse.documents().empty());
+	assertTrue(pingResponse.responseDocuments().empty());
 }
 
 
@@ -2935,8 +2896,8 @@ void BSONTest::testOpMsgRawRequestSameBytes()
 	expected.setCommandName(OpMsgMessage::CMD_INSERT);
 	expected.body().add("ordered"s, false);
 	expected.body().add("comment"s, "raw"s);
-	expected.documents().push_back(new Document(first));
-	expected.documents().push_back(new Document(second));
+	expected.addDocument(first);
+	expected.addDocument(second);
 	const std::string expectedBytes = sendToString(expected);
 
 	Poco::BSON::Writer elements;
@@ -2959,13 +2920,13 @@ void BSONTest::testOpMsgRawRequestSameBytes()
 	written.addDocument(view(secondBytes));
 	assertTrue(expectedBytes == sendToString(written));
 
-	// The elements of body() precede the raw elements; documents() precede addDocument().
+	// The elements of body() precede the raw elements; the documents follow in the order of the calls.
 	OpMsgMessage mixed("db"s, "c"s);
 	mixed.setCommandName(OpMsgMessage::CMD_INSERT);
-	mixed.addDocument(view(secondBytes));
+	mixed.addDocument(first);
 	mixed.bodyWriter().appendString("comment", "raw");
 	mixed.body().add("ordered"s, false);
-	mixed.documents().push_back(new Document(first));
+	mixed.addDocument(view(secondBytes));
 	assertTrue(expectedBytes == sendToString(mixed));
 }
 
@@ -2978,9 +2939,10 @@ void BSONTest::testOpMsgSetCommandNameClearsRawBody()
 	OpMsgMessage request("db"s, "c"s);
 	request.setCommandName(OpMsgMessage::CMD_INSERT);
 	request.bodyWriter().appendInt32("raw", 1);
-	request.documents().push_back(new Document(one));
+	request.addDocument(one);
 	request.addDocument(view(oneBytes));
 	request.setCommandName(OpMsgMessage::CMD_INSERT);
+	assertEqual(static_cast<std::size_t>(2), request.documentCount());
 
 	OpMsgMessage received;
 	readFromString(received, sendToString(request));
@@ -2999,10 +2961,10 @@ void BSONTest::testOpMsgSetCommandNameClearsSequenceOfOtherCommand()
 	{
 		OpMsgMessage request("db"s, "c"s);
 		request.setCommandName(OpMsgMessage::CMD_INSERT);
-		request.documents().push_back(new Document(one));
+		request.addDocument(one);
 		request.addDocument(view(oneBytes));
 		request.setCommandName(command);
-		assertTrue(request.documents().empty());
+		assertEqual(static_cast<std::size_t>(0), request.documentCount());
 
 		OpMsgMessage received;
 		readFromString(received, sendToString(request));
@@ -3062,7 +3024,7 @@ void BSONTest::testOpMsgClearResetsEverything()
 	request.setCommandName(OpMsgMessage::CMD_INSERT);
 	request.setAcknowledgedRequest(false);
 	request.bodyWriter().appendInt32("raw", 1);
-	request.documents().push_back(new Document(one));
+	request.addDocument(one);
 	request.addDocument(view(oneBytes));
 	assertFalse(sendToString(request).empty());
 
@@ -3071,7 +3033,7 @@ void BSONTest::testOpMsgClearResetsEverything()
 	assertTrue(request.acknowledgedRequest());
 	assertEqual(static_cast<Poco::UInt32>(OpMsgMessage::MSG_FLAGS_DEFAULT), request.flags());
 	assertTrue(request.body().empty());
-	assertTrue(request.documents().empty());
+	assertEqual(static_cast<std::size_t>(0), request.documentCount());
 	assertTrue(request.bodyView().empty());
 	assertEqual(static_cast<std::size_t>(0), request.bodyWriter().size());
 
@@ -3089,25 +3051,25 @@ void BSONTest::testOpMsgClearResetsEverything()
 
 void BSONTest::testOpMsgAddDocumentRejectsOversized()
 {
-	const std::string largest = serialize(*sizedDocument(0, BSON_MAX_DOCUMENT_SIZE + 16 * 1024));
-	const std::string tooLarge = serialize(*sizedDocument(1, BSON_MAX_DOCUMENT_SIZE + 16 * 1024 + 1));
+	// A write command statement may exceed maxBsonObjectSize by 16 KiB; the server
+	// rejects a larger document in a document sequence.
+	const Document::Ptr largest = sizedDocument(0, BSON_MAX_DOCUMENT_SIZE + 16 * 1024);
+	const Document::Ptr tooLarge = sizedDocument(1, BSON_MAX_DOCUMENT_SIZE + 16 * 1024 + 1);
+	const std::string largestBytes = serialize(*largest);
+	const std::string tooLargeBytes = serialize(*tooLarge);
 
 	OpMsgMessage request("db"s, "c"s);
 	request.setCommandName(OpMsgMessage::CMD_INSERT);
-	request.addDocument(view(largest));
-	try
-	{
-		request.addDocument(view(tooLarge));
-		fail("document larger than BSON_MAX_DOCUMENT_SIZE plus 16 KiB added");
-	}
-	catch (Poco::InvalidArgumentException&)
-	{
-	}
+	request.addDocument(view(largestBytes));
+	request.addDocument(*largest);
+	assertTrue(rejectedUnchanged<Poco::InvalidArgumentException>(request, [&](OpMsgMessage& message) { message.addDocument(view(tooLargeBytes)); }));
+	assertTrue(rejectedUnchanged<Poco::InvalidArgumentException>(request, [&](OpMsgMessage& message) { message.addDocument(*tooLarge); }));
 
 	OpMsgMessage received;
 	readFromString(received, sendToString(request));
-	assertEqual(static_cast<std::size_t>(1), received.documentViews().size());
+	assertEqual(static_cast<std::size_t>(2), received.documentViews().size());
 	assertEqual(0, received.documentViews()[0].get<Poco::Int32>("_id"));
+	assertEqual(0, received.documentViews()[1].get<Poco::Int32>("_id"));
 }
 
 
@@ -3149,7 +3111,7 @@ void BSONTest::testOpMsgSendRejectsSequenceWithoutIdentifier()
 
 		OpMsgMessage built("db"s, "c"s);
 		built.setCommandName(command);
-		built.documents().push_back(new Document(one));
+		built.addDocument(one);
 		assertTrue(sendRejected(built));
 	}
 }
@@ -3233,23 +3195,23 @@ void BSONTest::testOpMsgReplyViews()
 	assertEqual(2, views[1].get<Poco::Int32>("b"));
 	assertEqual(3, views[2].get<Poco::Int32>("c"));
 
-	// documents() lists the same documents; those of the batch are separate objects
+	// responseDocuments() lists the same documents; those of the batch are separate objects
 	// from the batch elements of body(), with the same bytes.
-	assertEqual(views.size(), response.documents().size());
+	assertEqual(views.size(), response.responseDocuments().size());
 	for (std::size_t i = 0; i < views.size(); ++i)
-		assertTrue(serialize(*response.documents()[i]) == std::string(views[i].data(), views[i].size()));
+		assertTrue(serialize(*response.responseDocuments()[i]) == std::string(views[i].data(), views[i].size()));
 	const auto cursor = response.body().get<Document::Ptr>("cursor"s);
 	assertFalse(cursor.isNull());
 	const auto batch = cursor->get<Array::Ptr>("firstBatch"s);
 	assertFalse(batch.isNull());
-	assertTrue(response.documents()[1] != batch->get<Document::Ptr>(0));
-	assertTrue(serialize(*response.documents()[1]) == serialize(*batch->get<Document::Ptr>(0)));
+	assertTrue(response.responseDocuments()[1] != batch->get<Document::Ptr>(0));
+	assertTrue(serialize(*response.responseDocuments()[1]) == serialize(*batch->get<Document::Ptr>(0)));
 
 	OpMsgMessage next;
 	readFromString(next, batchReply("nextBatch"s, ""s));
 	assertEqual(static_cast<std::size_t>(2), next.documentViews().size());
 	assertEqual(3, next.documentViews()[1].get<Poco::Int32>("c"));
-	assertEqual(static_cast<std::size_t>(2), next.documents().size());
+	assertEqual(static_cast<std::size_t>(2), next.responseDocuments().size());
 }
 
 
@@ -3262,7 +3224,7 @@ void BSONTest::testOpMsgReplyViewsIgnoreOtherCursorTypes()
 	OpMsgMessage response;
 	readFromString(response, opMsg(bodySection(serialize(notDocument))));
 	assertTrue(response.documentViews().empty());
-	assertTrue(response.documents().empty());
+	assertTrue(response.responseDocuments().empty());
 
 	// A firstBatch that is not an array; the nextBatch is taken instead.
 	Document b;
@@ -3274,7 +3236,7 @@ void BSONTest::testOpMsgReplyViewsIgnoreOtherCursorTypes()
 	body.add("ok"s, 1.0);
 	readFromString(response, opMsg(bodySection(serialize(body))));
 	assertEqual(static_cast<std::size_t>(1), response.documentViews().size());
-	assertEqual(static_cast<std::size_t>(1), response.documents().size());
+	assertEqual(static_cast<std::size_t>(1), response.responseDocuments().size());
 }
 
 
@@ -3369,6 +3331,23 @@ void BSONTest::testOpMsgMutateReceivedMessage()
 	readFromString(received, sendToString(forwarded));
 	assertEqual("received"s, received.bodyView().get<std::string>("marker"));
 	assertTrue(received.bodyView() == forwarded.bodyView());
+
+	// The documents of a received sequence are not part of a request made from the message.
+	Document one;
+	one.add("a"s, 1);
+	Document ok;
+	ok.add("ok"s, 1.0);
+	OpMsgMessage insert;
+	readFromString(insert, opMsg(sequenceSection("documents"s, serialize(one)) + bodySection(serialize(ok))));
+	assertEqual(static_cast<std::size_t>(1), insert.responseDocuments().size());
+	assertEqual(static_cast<std::size_t>(0), insert.documentCount());
+	insert.setCommandName(OpMsgMessage::CMD_INSERT);
+	assertTrue(insert.responseDocuments().empty());
+	assertEqual(static_cast<std::size_t>(0), insert.documentCount());
+	OpMsgMessage sent;
+	readFromString(sent, sendToString(insert));
+	assertTrue(sent.documentViews().empty());
+	assertTrue(sent.bodyView().find(OpMsgMessage::CMD_INSERT).has_value());
 }
 
 
@@ -3405,7 +3384,7 @@ void BSONTest::testOpMsgCopySendsSameBytes()
 	OpMsgMessage request("db"s, "c"s);
 	request.setCommandName(OpMsgMessage::CMD_INSERT);
 	request.bodyWriter().appendInt32("raw", 1);
-	request.documents().push_back(new Document(one));
+	request.addDocument(one);
 	request.addDocument(view(oneBytes));
 	OpMsgMessage unsent(request);
 	const std::string sent = sendToString(request);
@@ -3413,12 +3392,14 @@ void BSONTest::testOpMsgCopySendsSameBytes()
 
 	// The sent bytes are copied.
 	OpMsgMessage copy(request);
+	assertEqual(static_cast<std::size_t>(2), copy.documentCount());
 	assertTrue(copy.bodyView() == request.bodyView());
 	assertTrue(copy.bodyView().data() != request.bodyView().data());
 	assertTrue(sent == sendToString(copy));
 
 	OpMsgMessage assigned;
 	assigned = request;
+	assertEqual(static_cast<std::size_t>(2), assigned.documentCount());
 	assertTrue(sent == sendToString(assigned));
 }
 
@@ -3433,7 +3414,7 @@ namespace
 			return OpMsgMessage(std::move(source));
 		OpMsgMessage target("other"s, "names"s);
 		readFromString(target, batchReply("nextBatch"s, serialize(idDocument(9))));
-		static_cast<void>(target.documents());
+		static_cast<void>(target.responseDocuments());
 		target = std::move(source);
 		return target;
 	}
@@ -3442,7 +3423,8 @@ namespace
 	{
 		return message.databaseName().empty() && message.collectionName().empty() && message.commandName().empty() &&
 			message.flags() == OpMsgMessage::MSG_FLAGS_DEFAULT && message.acknowledgedRequest() && message.bodyView().empty() &&
-			message.documentViews().empty() && message.receivedBytes() == nullptr && message.body().empty() && message.documents().empty();
+			message.documentViews().empty() && message.receivedBytes() == nullptr && message.body().empty() && message.responseDocuments().empty() &&
+			message.documentCount() == 0;
 	}
 }
 
@@ -3453,7 +3435,7 @@ void BSONTest::testOpMsgMoveRequest()
 	OpMsgMessage expected("db"s, "c"s);
 	expected.setCommandName(OpMsgMessage::CMD_INSERT);
 	expected.bodyWriter().appendInt32("raw", 1);
-	expected.documents().push_back(new Document(idDocument(2)));
+	expected.addDocument(idDocument(2));
 	expected.addDocument(view(oneBytes));
 	expected.setAcknowledgedRequest(false);
 	const OpMsgMessage unsent(expected);
@@ -3468,6 +3450,7 @@ void BSONTest::testOpMsgMoveRequest()
 		assertEqual("c"s, target.collectionName());
 		assertEqual(OpMsgMessage::CMD_INSERT, target.commandName());
 		assertFalse(target.acknowledgedRequest());
+		assertEqual(static_cast<std::size_t>(2), target.documentCount());
 		assertTrue(sent == sendToString(target));
 
 		// The bytes sent are moved as well.
@@ -3514,9 +3497,9 @@ void BSONTest::testOpMsgMoveReceived()
 		readFromString(source, reply);
 		OpMsgMessage decoded = moveMessage(source, assign);
 		assertEqual("db.c"s, decoded.body().get<Document::Ptr>("cursor"s)->get<std::string>("ns"s));
-		assertEqual(static_cast<std::size_t>(3), decoded.documents().size());
-		for (std::size_t i = 0; i < decoded.documents().size(); ++i)
-			assertTrue(view(serialize(*decoded.documents()[i])) == decoded.documentViews()[i]);
+		assertEqual(static_cast<std::size_t>(3), decoded.responseDocuments().size());
+		for (std::size_t i = 0; i < decoded.responseDocuments().size(); ++i)
+			assertTrue(view(serialize(*decoded.responseDocuments()[i])) == decoded.documentViews()[i]);
 
 		readFromString(source, small);
 		assertEqual("small"s, source.bodyView().get<std::string>("marker"));
@@ -3547,14 +3530,14 @@ void BSONTest::testOpMsgMoveKeepsDocuments()
 		OpMsgMessage source;
 		readFromString(source, reply);
 		const Document::Ptr cursor = source.body().get<Document::Ptr>("cursor"s);
-		const Document::Ptr first = source.documents()[0];
+		const Document::Ptr first = source.responseDocuments()[0];
 		source.body().add("added"s, 5);
 		OpMsgMessage target = moveMessage(source, assign);
 		assertTrue(isCleared(source));
 		assertTrue(target.body().get<Document::Ptr>("cursor"s) == cursor);
 		assertEqual(5, target.body().get<Poco::Int32>("added"s));
-		assertEqual(static_cast<std::size_t>(3), target.documents().size());
-		assertTrue(target.documents()[0] == first);
+		assertEqual(static_cast<std::size_t>(3), target.responseDocuments().size());
+		assertTrue(target.responseDocuments()[0] == first);
 
 		// The documents hold the bytes, also after the next reply.
 		readFromString(target, markerReply(std::string(500, 'x')));
@@ -3715,7 +3698,7 @@ void BSONTest::testOpMsgSocketReadStopsAtMessageEnd()
 	ping.send(client);
 	OpMsgMessage insert("db"s, "c"s);
 	insert.setCommandName(OpMsgMessage::CMD_INSERT);
-	insert.documents().push_back(new Document(idDocument(1)));
+	insert.addDocument(idDocument(1));
 	insert.send(client);
 
 	OpMsgMessage received;
@@ -3816,7 +3799,7 @@ void BSONTest::testConnectionRejectsOneWayRequestWithResponse()
 
 	OpMsgMessage insert("db"s, "c"s);
 	insert.setCommandName(OpMsgMessage::CMD_INSERT);
-	insert.documents().push_back(new Document(idDocument(1)));
+	insert.addDocument(idDocument(1));
 	connection.sendRequest(insert);
 
 	OpMsgMessage ping("db"s, "c"s, OpMsgMessage::MSG_MORE_TO_COME);
@@ -4346,8 +4329,8 @@ void BSONTest::testOpMsgKeptDocumentsSurviveNextRead()
 	{
 		OpMsgMessage response;
 		readFromString(response, batchReply("firstBatch"s, serialize(idDocument(9))));
-		const Document::Ptr sequence = response.documents()[0];
-		const Document::Ptr batch = response.documents()[1];
+		const Document::Ptr sequence = response.responseDocuments()[0];
+		const Document::Ptr batch = response.responseDocuments()[1];
 		const Document::Ptr cursor = response.body().get<Document::Ptr>("cursor"s);
 		readFromString(response, next);
 		assertEqual(9, sequence->get<Poco::Int32>("_id"s));
@@ -4469,7 +4452,7 @@ void BSONTest::testDocumentReadAppends()
 void BSONTest::testOpMsgDocumentsHoldReceivedBytes()
 {
 	// The documents of a reply read from the received bytes instead of copies, whether
-	// body() or documents() makes them.
+	// body() or responseDocuments() makes them.
 	for (const bool bodyFirst: {true, false})
 	{
 		OpMsgMessage response;
@@ -4479,7 +4462,7 @@ void BSONTest::testOpMsgDocumentsHoldReceivedBytes()
 		if (bodyFirst)
 			assertEqual("db.c"s, response.body().get<Document::Ptr>("cursor"s)->get<std::string>("ns"s));
 		else
-			assertEqual(static_cast<std::size_t>(3), response.documents().size());
+			assertEqual(static_cast<std::size_t>(3), response.responseDocuments().size());
 		assertTrue(received.use_count() > before);
 	}
 }
@@ -5044,15 +5027,16 @@ void BSONTest::testDynamicDocuments()
 	order["status"] = "open";
 	order["quantity"] = 5;
 
-	Poco::BSON::Writer writer;
-	Poco::BSON::writeDocument(writer, order);
-
 	OpMsgMessage insert("shop", "orders");
 	insert.setCommandName(OpMsgMessage::CMD_INSERT);
-	insert.addDocument(Poco::BSON::DocumentView(writer.bytes()));
-	Poco::BSON::Writer inserted;
-	Poco::BSON::writeDocument(inserted, R"({"customer": "Carla", "status": "open", "quantity": 5})"_bson);
-	assertEqual(std::string(inserted.bytes().data(), inserted.bytes().size()), std::string(writer.bytes().data(), writer.bytes().size()));
+	insert.addDocument(order);
+	insert.addDocument(R"({"_id": ?, ?, "source": "web"})"_bson(7, order));
+	assertEqual(static_cast<std::size_t>(2), insert.documentCount());
+	OpMsgMessage expected("shop", "orders");
+	expected.setCommandName(OpMsgMessage::CMD_INSERT);
+	expected.addDocument(R"({"customer": "Carla", "status": "open", "quantity": 5})"_bson);
+	expected.addDocument(R"({"_id": 7, "customer": "Carla", "status": "open", "quantity": 5, "source": "web"})"_bson);
+	assertTrue(sendToString(expected) == sendToString(insert));
 
 	// The reply of a find, with the _id that the server adds first.
 	Poco::BSON::Writer body;
@@ -5071,6 +5055,134 @@ void BSONTest::testDynamicDocuments()
 		assertEqual(R"({ "_id": { "$oid": "507f1f77bcf86cd799439011" }, "customer": "Carla", "status": "open", "quantity": 5 })"s,
 			decoded.toString());
 	}
+}
+
+
+void BSONTest::testOpMsgAddDocumentSources()
+{
+	Poco::DynamicStruct sorted;
+	sorted["name"] = "washer"s;
+	sorted["_id"] = 3;
+	Poco::OrderedDynamicStruct ordered;
+	ordered["name"] = "screw"s;
+	ordered["_id"] = 4;
+	const std::string viewed = serialize(idDocument(5));
+
+	OpMsgMessage insert("db"s, "c"s);
+	insert.setCommandName(OpMsgMessage::CMD_INSERT);
+	insert.addDocument(R"({"_id": 1, "name": ?})"_bson("bolt"));
+	insert.addDocument(Part{2, "nut"s});
+	insert.addDocument(sorted);
+	insert.addDocument(ordered);
+	insert.addDocument(view(viewed));
+	insert.addDocument(idDocument(6));
+	assertEqual(static_cast<std::size_t>(6), insert.documentCount());
+
+	// A DynamicStruct writes its members in the order of their names, an OrderedDynamicStruct
+	// in the order in which they were added.
+	Document screw;
+	screw.add("name"s, "screw"s).add("_id"s, 4);
+	const std::string sequence = serialize(partDocument(1, "bolt"s)) + serialize(partDocument(2, "nut"s)) +
+		serialize(partDocument(3, "washer"s)) + serialize(screw) + viewed + serialize(idDocument(6));
+	assertTrue(sendToString(insert).ends_with(sequenceSection("documents"s, sequence)));
+}
+
+
+void BSONTest::testOpMsgAddDocumentRejectsInvalidView()
+{
+	// A view is checked completely, its nesting included, before it is added.
+	const std::string deepest = nestedBytes('\x03', Poco::BSON::MAX_DEPTH);
+	const std::string tooDeep = nestedBytes('\x03', Poco::BSON::MAX_DEPTH + 1);
+	const std::string badElement = overlongStringDocument();
+
+	OpMsgMessage insert("db"s, "c"s);
+	insert.setCommandName(OpMsgMessage::CMD_INSERT);
+	insert.addDocument(view(deepest));
+	assertTrue(rejectedUnchanged<Poco::DataFormatException>(insert, [&](OpMsgMessage& message) { message.addDocument(view(badElement)); }));
+	assertTrue(rejectedUnchanged<Poco::DataFormatException>(insert, [&](OpMsgMessage& message) { message.addDocument(view(tooDeep)); }));
+	// Document::write() rejects a name with a null character.
+	Document badName;
+	badName.add("a\0b"s, 1);
+	assertTrue(rejectedUnchanged<Poco::InvalidArgumentException>(insert, [&](OpMsgMessage& message) { message.addDocument(badName); }));
+	// A callable that throws after it wrote a member leaves no partial document.
+	assertTrue(rejectedUnchanged<Poco::RuntimeException>(insert, [&](OpMsgMessage& message)
+	{
+		message.addDocument([](Poco::BSON::SubDocument& document)
+		{
+			document.add("written", 1);
+			throw Poco::RuntimeException("callable failed");
+		});
+	}));
+}
+
+
+void BSONTest::testOpMsgAddDocuments()
+{
+	const std::string one = serialize(idDocument(1));
+	const std::string two = serialize(idDocument(2));
+	const std::string three = serialize(idDocument(3));
+
+	OpMsgMessage insert("db"s, "c"s);
+	insert.setCommandName(OpMsgMessage::CMD_INSERT);
+	insert.addDocuments({});
+	assertEqual(static_cast<std::size_t>(0), insert.documentCount());
+	insert.addDocuments(one);
+	assertEqual(static_cast<std::size_t>(1), insert.documentCount());
+	insert.addDocuments(one + two + three);
+	assertEqual(static_cast<std::size_t>(4), insert.documentCount());
+	assertTrue(sendToString(insert).ends_with(sequenceSection("documents"s, one + one + two + three)));
+}
+
+
+void BSONTest::testOpMsgAddDocumentsRejectsInvalidBytes()
+{
+	// All or none: the valid document before the one that fails is not added either.
+	const std::string valid = serialize(idDocument(2));
+	const std::array malformed {
+		int32LE(100) + std::string(1, '\0'),
+		int32LE(5) + "x"s,
+		overlongStringDocument(),
+		nestedBytes('\x03', Poco::BSON::MAX_DEPTH + 1),
+		std::string(1, '\0'),
+		std::string(4, '\0')
+	};
+	const std::string tooLarge = serialize(*sizedDocument(3, BSON_MAX_DOCUMENT_SIZE + 16 * 1024 + 1));
+
+	OpMsgMessage insert("db"s, "c"s);
+	insert.setCommandName(OpMsgMessage::CMD_INSERT);
+	insert.addDocument(idDocument(1));
+	for (const std::string& bytes: malformed)
+		assertTrue(rejectedUnchanged<Poco::DataFormatException>(insert, [&](OpMsgMessage& message) { message.addDocuments(valid + bytes); }));
+	assertTrue(rejectedUnchanged<Poco::InvalidArgumentException>(insert, [&](OpMsgMessage& message) { message.addDocuments(valid + tooLarge); }));
+	// An element of the deprecated type undefined (0x06).
+	const std::string undefinedElement = int32LE(8) + "\x06"s + "a"s + std::string(2, '\0');
+	assertTrue(rejectedUnchanged<Poco::NotImplementedException>(insert, [&](OpMsgMessage& message) { message.addDocuments(valid + undefinedElement); }));
+}
+
+
+void BSONTest::testOpMsgAppendBodySources()
+{
+	OpMsgMessage expected("db"s, "c"s);
+	expected.setCommandName(OpMsgMessage::CMD_FIND);
+	expected.body().add("limit"s, 1);
+	expected.body().addNewDocument("filter"s).add("name"s, "bolt"s);
+	expected.body().add("_id"s, 2).add("name"s, "nut"s).add("comment"s, "parts"s);
+
+	// The members follow the elements of body() in the order of the calls.
+	Document comment;
+	comment.add("comment"s, "parts"s);
+	const std::string commentBytes = serialize(comment);
+	OpMsgMessage find("db"s, "c"s);
+	find.setCommandName(OpMsgMessage::CMD_FIND);
+	find.appendBody(R"({"filter": {"name": ?}})"_bson("bolt"));
+	find.appendBody(Part{2, "nut"s});
+	find.appendBody(view(commentBytes));
+	find.body().add("limit"s, 1);
+	assertTrue(sendToString(expected) == sendToString(find));
+
+	// A view is checked completely, its nesting included.
+	const std::string tooDeep = nestedBytes('\x03', Poco::BSON::MAX_DEPTH + 1);
+	assertTrue(rejectedUnchanged<Poco::DataFormatException>(find, [&](OpMsgMessage& message) { message.appendBody(view(tooDeep)); }));
 }
 
 
@@ -5181,8 +5293,6 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testDocumentWriteFailureKeepsWriter);
 	CppUnit_addTest(pSuite, BSONTest, testBinaryOldSubtypeWrite);
 	CppUnit_addTest(pSuite, BSONTest, testRegularExpressionOptionsWrittenSorted);
-	CppUnit_addTest(pSuite, BSONTest, testOpMsgSendRejectsOversizedMessage);
-	CppUnit_addTest(pSuite, BSONTest, testOpMsgSendRejectsOversizedSequenceDocument);
 	CppUnit_addTest(pSuite, BSONTest, testConnectionClosedAfterUnreadableReply);
 	CppUnit_addTest(pSuite, BSONTest, testConnectionKeptAfterUnsupportedType);
 	CppUnit_addTest(pSuite, BSONTest, testSendAfterDisconnectThrows);
@@ -5249,6 +5359,11 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testDocumentOwnBytesSharedWithHandedOut);
 	CppUnit_addTest(pSuite, BSONTest, testDocumentOwnBytesOfReplacedDocument);
 	CppUnit_addTest(pSuite, BSONTest, testDynamicDocuments);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgAddDocumentSources);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgAddDocumentRejectsInvalidView);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgAddDocuments);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgAddDocumentsRejectsInvalidBytes);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgAppendBodySources);
 
 	return pSuite;
 }

@@ -111,8 +111,19 @@ void prepareFindRequest(OpMsgMessage& request)
 }
 
 
+void buildInsertRequest(OpMsgMessage& request)
+	// Clears request and makes it the insert request of the documents of insertDocuments(), which
+	// are encoded into its document sequence.
+{
+	request.clear();
+	prepareInsertRequest(request);
+	for (const Document::Ptr& pDocument: BSONBench::insertDocuments())
+		request.addDocument(*pDocument);
+}
+
+
 void prepareRequest(OpMsgMessage& request, bool find)
-	// A find request, or an insert request of the documents of insertDocuments().
+	// A find request, or the insert request of buildInsertRequest().
 {
 	if (find)
 	{
@@ -120,17 +131,16 @@ void prepareRequest(OpMsgMessage& request, bool find)
 	}
 	else
 	{
-		prepareInsertRequest(request);
-		request.documents() = BSONBench::insertDocuments();
+		buildInsertRequest(request);
 	}
 }
 
 
 [[nodiscard]] bool isExpectedReply(const OpMsgMessage& request, const OpMsgMessage& response)
-	// Builds the Documents of the reply, which read() defers to body() and documents(), so that a timed loop pays for them.
+	// Builds the Documents of the reply, which read() defers to body() and responseDocuments(), so that a timed loop pays for them.
 {
 	if (request.commandName() == OpMsgMessage::CMD_FIND)
-		return response.documents().size() == ITEM_COUNT;
+		return response.responseDocuments().size() == ITEM_COUNT;
 	return response.body().get<Poco::Int32>("n", 0) == static_cast<Poco::Int32>(RECORD_COUNT);
 }
 
@@ -658,10 +668,8 @@ void buildDocumentInsertRequest(OpMsgMessage& request)
 {
 	request.clear();
 	prepareInsertRequest(request);
-	Document::Vector& records = request.documents();
-	records.reserve(RECORD_COUNT);
 	for (std::size_t i = 0; i < RECORD_COUNT; ++i)
-		records.push_back(recordDocument(static_cast<int>(i)));
+		request.addDocument(*recordDocument(static_cast<int>(i)));
 }
 
 
@@ -698,14 +706,14 @@ void insertSend(benchmark::State& state, void (*build)(OpMsgMessage&), bool rebu
 
 
 void messageInsertSend(benchmark::State& state)
+	// Encodes the Documents of the insert request and sends it.
 {
 	OpMsgMessage request(BSONBench::DATABASE_NAME, BSONBench::COLLECTION_NAME);
-	prepareInsertRequest(request);
-	request.documents() = BSONBench::insertDocuments();
+	buildInsertRequest(request);
 	const std::string bytes = BSONBench::messageBytes(request);
 	OpMsgMessage sent;
 	readMessage(bytes, sent);
-	if (sent.documents().size() != RECORD_COUNT)
+	if (sent.responseDocuments().size() != RECORD_COUNT)
 	{
 		state.SkipWithError("the insert request does not carry all records");
 		return;
@@ -713,6 +721,7 @@ void messageInsertSend(benchmark::State& state)
 	DiscardOutputStream ostr;
 	for (auto _ : state)
 	{
+		buildInsertRequest(request);
 		request.send(ostr);
 		benchmark::DoNotOptimize(ostr);
 	}
@@ -725,7 +734,7 @@ void messageFindRead(benchmark::State& state)
 	const std::string& bytes = BSONBench::findResponseMessage();
 	OpMsgMessage response;
 	readMessage(bytes, response);
-	if (response.documents().size() != ITEM_COUNT)
+	if (response.responseDocuments().size() != ITEM_COUNT)
 	{
 		state.SkipWithError("the find response does not carry all documents");
 		return;
@@ -733,8 +742,9 @@ void messageFindRead(benchmark::State& state)
 	for (auto _ : state)
 	{
 		readMessage(bytes, response);
-		// documents() builds the Documents, which read() defers.
-		benchmark::DoNotOptimize(response.documents());
+		// responseDocuments() builds the Documents, which read() defers.
+		std::size_t count = response.responseDocuments().size();
+		benchmark::DoNotOptimize(count);
 	}
 	setBytesProcessed(state, bytes.size());
 }
@@ -825,7 +835,7 @@ void messageFindAccess(benchmark::State& state, bool allFields)
 	const auto readResponse = [&bytes, &response, allFields](ReadTotal& total)
 	{
 		readMessage(bytes, response);
-		for (const auto& pDocument: response.documents())
+		for (const auto& pDocument: response.responseDocuments())
 		{
 			if (allFields)
 				readItem(*pDocument, total);
@@ -905,7 +915,7 @@ void messageFindObjectIds(benchmark::State& state)
 	const auto readResponse = [&bytes, &response](ReadTotal& total)
 	{
 		readMessage(bytes, response);
-		for (const auto& pDocument: response.documents())
+		for (const auto& pDocument: response.responseDocuments())
 			accumulate(total, pDocument->get<ObjectId::Ptr>("_id")->timestamp().epochMicroseconds());
 	};
 
@@ -944,6 +954,8 @@ void documentLoopback(benchmark::State& state, bool find, bool noDelay, int buff
 	const std::size_t bytes = find ? reply.size() : BSONBench::messageBytes(request).size();
 	for (auto _ : state)
 	{
+		if (!find)
+			buildInsertRequest(request);
 		pConnection->sendRequest(request, response);
 		bool expected = isExpectedReply(request, response);
 		benchmark::DoNotOptimize(expected);
@@ -986,6 +998,8 @@ void documentLoopbackOneWrite(benchmark::State& state, bool find)
 	OpMsgMessage response;
 	const auto roundTrip = [&]
 	{
+		if (!find)
+			buildInsertRequest(request);
 		Poco::MemoryOutputStream ostr(requestBytes.data(), static_cast<std::streamsize>(requestBytes.size()));
 		request.send(ostr);
 		if (static_cast<std::size_t>(ostr.charsWritten()) != requestBytes.size())
@@ -1023,10 +1037,8 @@ void structLoopbackInsert(benchmark::State& state)
 	const auto buildRequest = [&records](OpMsgMessage& request)
 	{
 		prepareInsertRequest(request);
-		Document::Vector& documents = request.documents();
-		documents.reserve(records.size());
 		for (const auto& record: records)
-			documents.push_back(BSONBench::toDocument(record));
+			request.addDocument(*BSONBench::toDocument(record));
 	};
 
 	LoopbackServer server(BSONBench::insertResponseMessage());
@@ -1072,8 +1084,8 @@ void structLoopbackFind(benchmark::State& state)
 	{
 		pConnection->sendRequest(request, response);
 		results.clear();
-		results.reserve(response.documents().size());
-		for (const auto& pDocument: response.documents())
+		results.reserve(response.responseDocuments().size());
+		for (const auto& pDocument: response.responseDocuments())
 		{
 			// Filled in place: a struct pushed into the vector would be copied.
 			results.emplace_back();
