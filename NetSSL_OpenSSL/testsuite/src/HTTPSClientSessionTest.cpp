@@ -314,7 +314,7 @@ void HTTPSClientSessionTest::testMultipleSSLInit()
 		initializeSSL();
 		Poco::SharedPtr<InvalidCertificateHandler> ptrCert = new AcceptCertificateHandler(false);
 		Context::Ptr context(new Context(Context::CLIENT_USE, "", "", "",
-				Context::VerificationMode::VERIFY_STRICT, 9, false, "ALL:!ADH:!LOW:!EXP:!MD5:@STRENGTH"
+				Context::VerificationMode::VERIFY_STRICT, 9, false, "ALL:!aNULL:!LOW:!EXP:!MD5:@STRENGTH"
 			)
 		);
 		SSLManager::instance().initializeClient(nullptr, ptrCert, context);
@@ -395,7 +395,7 @@ void HTTPSClientSessionTest::testCachedSession()
 		Context::VERIFY_NONE,
 		9,
 		true,
-		"ALL:!ADH:!LOW:!EXP:!MD5:@STRENGTH");
+		"ALL:!aNULL:!LOW:!EXP:!MD5:@STRENGTH");
 	pServerContext->enableSessionCache(true, "TestSuite");
 	pServerContext->setSessionTimeout(10);
 	pServerContext->setSessionCacheSize(1000);
@@ -411,7 +411,7 @@ void HTTPSClientSessionTest::testCachedSession()
 		Context::VERIFY_RELAXED,
 		9,
 		true,
-		"ALL:!ADH:!LOW:!EXP:!MD5:@STRENGTH");
+		"ALL:!aNULL:!LOW:!EXP:!MD5:@STRENGTH");
 	pClientContext->enableSessionCache(true);
 
 	HTTPSClientSession s1("127.0.0.1", srv.port(), pClientContext);

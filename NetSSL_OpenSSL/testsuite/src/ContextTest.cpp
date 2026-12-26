@@ -82,6 +82,31 @@ void ContextTest::testVerifyErrorWithoutCertificate()
 }
 
 
+void ContextTest::testDefaultCipherListExcludesAnonymous()
+{
+	const Context::Ptr contexts[] =
+	{
+		new Context(Context::TLS_CLIENT_USE, Context::Params()),
+		new Context(Context::TLS_CLIENT_USE, ""),
+		new Context(Context::TLS_CLIENT_USE, "", "", ""),
+		// the configuration of the test suite has no cipher list
+		SSLManager::instance().defaultServerContext(),
+		SSLManager::instance().defaultClientContext()
+	};
+	for (const auto& pContext: contexts)
+	{
+		const STACK_OF(SSL_CIPHER)* pCiphers = SSL_CTX_get_ciphers(pContext->sslContext());
+		assertTrue (pCiphers != nullptr);
+		const int count = sk_SSL_CIPHER_num(pCiphers);
+		assertTrue (count > 0);
+		for (int i = 0; i < count; ++i)
+		{
+			assertTrue (SSL_CIPHER_get_auth_nid(sk_SSL_CIPHER_value(pCiphers, i)) != NID_auth_null);
+		}
+	}
+}
+
+
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 std::string ContextTest::negotiatedDHGroup(Context::KeyDHGroup dhGroup)
 {
@@ -156,6 +181,7 @@ CppUnit::Test* ContextTest::suite()
 #endif
 	CppUnit_addTest(pSuite, ContextTest, testClientContextIgnoresDHParameters);
 	CppUnit_addTest(pSuite, ContextTest, testVerifyErrorWithoutCertificate);
+	CppUnit_addTest(pSuite, ContextTest, testDefaultCipherListExcludesAnonymous);
 
 	return pSuite;
 }

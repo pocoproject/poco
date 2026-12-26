@@ -30,6 +30,7 @@ public:
 #endif
 	void testClientContextIgnoresDHParameters();
 	void testVerifyErrorWithoutCertificate();
+	void testDefaultCipherListExcludesAnonymous();
 
 	void setUp();
 	void tearDown();

@@ -33,6 +33,9 @@ public:
 	void testShutdownBidirectional();
 	void testStaleErrorQueue();
 	void testHandshakeTimeout();
+	void testDefaultCipherListRefusesAnonymousServer();
+	void testClientRejectsAnonymousServer();
+	void testRelaxedServerAcceptsClientWithoutCertificate();
 	void testReceiveAfterCloseNotifyStaleError();
 	void testSendAfterShutdownStaleError();
 	void testHandshakeAfterErrorStaleError();
