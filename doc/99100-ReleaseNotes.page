@@ -205,8 +205,15 @@ members are removed. The breaking changes below say what to write instead.
     BSON and MongoDB need Visual C++ 19.51 (Visual Studio 2026 18.6) or newer; CMake disables
     them with an older Visual C++. See the BSON Overview and the BSON Literals pages.
   - GH #5751 <*Poco::MongoDB::OpMsgMessage*> assembles a request in one buffer and sends it with one
-    write, and receives a reply into one buffer. <*appendBody()*>, <*bodyWriter()*> and
-    <*addDocument()*> take raw BSON (<*Poco::BSON::DocumentView*>, <*Poco::BSON::Writer*>).
+    write, and receives a reply into one buffer. <*addDocument()*> adds a document to the document
+    sequence of <*insert*>, <*update*> or <*delete*> from every source of
+    <*Poco::BSON::writeDocument()*> (literals, <*Fields<T>*> types, <*Poco::DynamicStruct*> and
+    <*Poco::OrderedDynamicStruct*>, and a <*Poco::BSON::DocumentView*>, which is checked
+    completely) and from a <*Document*>; <*addDocuments()*> adds raw BSON documents that follow one
+    another, all or none. A document larger than 16 MiB + 16 KiB throws when it is added.
+    <*appendBody()*> takes the same sources as <*addDocument()*>, except a <*Document*>, and
+    <*bodyWriter()*> returns the <*Poco::BSON::Writer*> of the body. <*documentCount()*> and
+    <*MAX_WRITE_BATCH_SIZE*> help to divide documents into several requests.
     <*bodyView()*> and <*documentViews()*> give the reply as views without building <*Document*>
     objects; they are valid until the next <*send()*>, <*read()*> or <*clear()*>, and views into a
     reply stay valid while its <*receivedBytes()*> are held. The send buffer keeps its capacity for
@@ -461,6 +468,10 @@ members are removed. The breaking changes below say what to write instead.
       such as <*drop*> after <*insert*>; it is kept for <*insert*>, <*update*> and <*delete*>. It
       also resets the acknowledgement to true, as the <*writeConcern*> that
       <*setAcknowledgedRequest(false)*> added was in the body.
+  - <*Poco::MongoDB::OpMsgMessage::documents()*> is replaced: requests use <*addDocument()*>,
+    replies use <*responseDocuments()*>. <*request.documents().push_back(document)*> becomes
+    <*request.addDocument(*document)*>. The document is encoded when it is added: later changes
+    to it are not sent.
   - GH #5751 <*Poco::MongoDB::Document*> and <*Element*>:
     - <*Document::get<T>(name)*> returns <*T*> instead of <*const T&*>. Write <*auto*> instead of
       <*auto&*>, and do not return a <*const T&*> bound to the result, as it dangles.
@@ -470,8 +481,9 @@ members are removed. The breaking changes below say what to write instead.
     - <*Element*> subclasses implement <*append(Poco::BSON::Writer&, int depth)*> instead of
       <*read()*> and <*write()*>; <*ConcreteElement<T>::read()*> and <*write()*> are removed, and a
       <*ConcreteElement<T>*> of a user-defined type needs <*ElementTraits<T>::append()*>.
-    - <*documents()*> of a reply are separate objects from the batch elements of <*body()*>, with the
-      same bytes; a batch with duplicate element names no longer repeats the first document.
+    - <*responseDocuments()*> of a reply are separate objects from the batch elements of
+      <*body()*>, with the same bytes; a batch with duplicate element names no longer repeats the
+      first document.
     - A copy of a document read from BSON does not share the documents that the other hands out
       later.
     - A malformed nested document read with <*read()*> throws when its level makes its <*Element*>

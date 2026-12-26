@@ -21,12 +21,16 @@
 #include "Poco/MongoDB/MongoDB.h"
 #include "Poco/MongoDB/Message.h"
 #include "Poco/MongoDB/Document.h"
+#include "Poco/BSON/Builder.h"
 #include "Poco/BSON/DocumentView.h"
+#include "Poco/BSON/Value.h"
 #include "Poco/BSON/Writer.h"
 #include "Poco/Buffer.h"
+#include <cstddef>
 #include <memory>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 
@@ -47,7 +51,7 @@ class MongoDB_API OpMsgMessage: public Message
 	///
 	/// A request is assembled in one buffer and written with one write. A reply is
 	/// received into one buffer and offered as views (bodyView(), documentViews()).
-	/// body() and documents() return Documents that read their values from the same
+	/// body() and responseDocuments() return Documents that read their values from the same
 	/// buffer and share it (see Document); they make Element objects only for the
 	/// levels that a caller changes or takes objects from. The buffers keep their
 	/// capacity when the message is cleared or reused, so the memory of the largest
@@ -144,7 +148,7 @@ public:
 
 	OpMsgMessage(const OpMsgMessage& other);
 		/// Copies other: body() as Document's copy constructor does, the Documents of
-		/// documents() shared, the raw elements, the document sequence and the sent bytes
+		/// responseDocuments() shared, the raw elements, the document sequence and the sent bytes
 		/// copied, the received bytes shared read-only.
 
 	OpMsgMessage(OpMsgMessage&& other) noexcept;
@@ -168,8 +172,9 @@ public:
 	void setCommandName(const std::string& command);
 		/// Sets the command name and clears the body: the elements of body() and the raw
 		/// elements. An unacknowledged request becomes acknowledged again. The document
-		/// sequence (documents() and addDocument()) is kept for a command that takes one
-		/// (insert, update, delete) and cleared for any other.
+		/// sequence (addDocument() and addDocuments()) is kept for a command that takes one
+		/// (insert, update, delete) and cleared for any other. The Documents of a received
+		/// message (responseDocuments()) are cleared.
 
 	[[nodiscard]] const std::string& commandName() const;
 		/// Current command name.
@@ -186,21 +191,45 @@ public:
 
 	[[nodiscard]] UInt32 flags() const;
 
-	void appendBody(const BSON::DocumentView& elements);
-		/// Appends a copy of the elements of the given document to the body. They follow the
-		/// elements of body(), and the raw elements appended before, in the order of the calls.
+	template <typename D>
+		requires BSON::IsDocumentSource<D&&>
+	void appendBody(D&& source);
+		/// Appends the members of the document of source to the body, as BSON::writeDocument()
+		/// writes them: a literal, a type with a Fields table, a DynamicStruct or
+		/// OrderedDynamicStruct, an in-place callable, or a DocumentView, which is checked
+		/// completely. They follow the elements of body() and the members appended before, in the
+		/// order of the calls. Throws what writeDocument() throws; the body is unchanged then.
 
 	[[nodiscard]] BSON::Writer& bodyWriter();
 		/// The raw elements of the body; appendBody() appends here as well. Holds elements only,
 		/// without the size and terminator of a document: call the append functions with a name,
 		/// never the unnamed beginDocument().
-
-	void addDocument(const BSON::DocumentView& document);
-		/// Adds a copy of document to the document sequence, after the documents of documents().
-		/// Throws InvalidArgumentException if document exceeds BSON_MAX_DOCUMENT_SIZE + 16 KiB.
 		///
-		/// Raw elements and documents are not checked beyond their frame; BSON::validate()
-		/// checks them completely.
+		/// Raw elements are not checked beyond what the Writer checks; BSON::validate() checks a
+		/// document completely.
+
+	template <typename D>
+		requires BSON::IsDocumentSource<D&&>
+	void addDocument(D&& source);
+		/// Appends the document of source to the document sequence, as BSON::writeDocument()
+		/// writes it; the sources are those of appendBody(). Throws InvalidArgumentException if
+		/// the document exceeds BSON_MAX_DOCUMENT_SIZE + 16 KiB, and what writeDocument() throws;
+		/// the sequence is unchanged then.
+
+	void addDocument(const Document& document);
+		/// Appends document to the document sequence as Document::write() writes it. Throws as
+		/// Document::write() does and as the template for the size; the sequence is unchanged then.
+
+	void addDocuments(std::span<const char> bytes);
+		/// Appends the BSON documents that follow one another in bytes, each checked completely
+		/// and against the size limit. Throws DataFormatException for a malformed document or for
+		/// bytes after the last one, NotImplementedException for an element of a deprecated or
+		/// unknown type, InvalidArgumentException for a document that is too large. All or none:
+		/// the sequence is unchanged if it throws. Empty bytes add nothing.
+
+	[[nodiscard]] std::size_t documentCount() const noexcept;
+		/// The number of documents added with addDocument() and addDocuments(). The documents of
+		/// a received document sequence are not counted and not sent again.
 
 	[[nodiscard]] BSON::DocumentView bodyView() const;
 		/// The body of the message as last received by read() or sent by send(); the empty
@@ -222,14 +251,14 @@ public:
 	[[nodiscard]] std::span<const BSON::DocumentView> documentViews() const;
 		/// The documents of the message as received: those of the document sequence, then the
 		/// documents of cursor.firstBatch or cursor.nextBatch in the order of the array, as
-		/// documents() first returns them. Empty for a message that was not received. Copies
+		/// responseDocuments() first returns them. Empty for a message that was not received. Copies
 		/// of the views stay valid while receivedBytes() is held; the span does not.
 
 	Document& body();
 		/// Access to body document.
 		/// Additional query arguments shall be added after setting the command name.
 		///
-		/// On a received message the Documents of body() and documents() are made over the
+		/// On a received message the Documents of body() and responseDocuments() are made over the
 		/// received bytes at the first call of either, also through a member function that
 		/// changes the body. That call throws DataFormatException or NotImplementedException
 		/// for a document of documentViews() whose elements Document::read() rejects, and so does
@@ -237,13 +266,9 @@ public:
 
 	[[nodiscard]] const Document& body() const;
 
-	Document::Vector& documents();
-		/// Documents prepared for request or retrieved in response: one for each of
-		/// documentViews(), separate from the batch elements of body() with the same bytes.
-		/// Made and thrown as for body().
-
-	[[nodiscard]] const Document::Vector& documents() const;
-		/// Documents prepared for request or retrieved in response. Made and thrown as for body().
+	[[nodiscard]] const Document::Vector& responseDocuments() const;
+		/// The Documents of a received message: one for each of documentViews(), separate from
+		/// the batch elements of body() with the same bytes. Made and thrown as for body().
 
 	[[nodiscard]] bool responseOk() const;
 		/// Reads "ok" of bodyView() for a received message, of body() otherwise. Throws
@@ -258,8 +283,7 @@ public:
 		/// Writes the request to the stream.
 		///
 		/// Throws InvalidArgumentException, before anything is written, if the
-		/// message exceeds MAX_MESSAGE_SIZE_BYTES, a document of the document
-		/// sequence exceeds BSON_MAX_DOCUMENT_SIZE + 16 KiB, nesting is too deep,
+		/// message exceeds MAX_MESSAGE_SIZE_BYTES, nesting is too deep,
 		/// a name contains a null character or MSG_CHECKSUM_PRESENT is set, which
 		/// is not supported, for a document sequence of a command other than insert,
 		/// update and delete, and for an unacknowledged request whose body does not hold
@@ -327,6 +351,10 @@ private:
 	void appendSequence();
 		/// Appends the document sequence section to _encoded.
 
+	void documentAdded(std::size_t start);
+		/// Counts the document appended to _sequence from start on. Removes it and throws
+		/// InvalidArgumentException if it exceeds BSON_MAX_DOCUMENT_SIZE + 16 KiB.
+
 	template <typename S>
 	void receive(S& source);
 		/// Receives the message from source as read() describes.
@@ -353,6 +381,7 @@ private:
 
 	BSON::Writer		_bodyElements;
 	BSON::Writer		_sequence;
+	std::size_t			_documentCount { 0 };
 	BSON::Writer		_encoded;
 	std::shared_ptr<Poco::Buffer<char>>	_received;
 	mutable bool		_receivedShared { false };
@@ -363,6 +392,36 @@ private:
 	Content				_content { Content::NONE };
 
 };
+
+
+//
+// inlines
+//
+template <typename D>
+	requires BSON::IsDocumentSource<D&&>
+void OpMsgMessage::appendBody(D&& source)
+{
+	BSON::Writer writer;
+	const std::size_t size = BSON::writeDocument(writer, std::forward<D>(source));
+	// The members lie between the size field and the terminator.
+	_bodyElements.appendRaw(writer.bytes().subspan(BSON::Impl::INT32_SIZE, size - BSON::MIN_DOCUMENT_SIZE));
+}
+
+
+template <typename D>
+	requires BSON::IsDocumentSource<D&&>
+void OpMsgMessage::addDocument(D&& source)
+{
+	const std::size_t start = _sequence.size();
+	BSON::writeDocument(_sequence, std::forward<D>(source));
+	documentAdded(start);
+}
+
+
+inline std::size_t OpMsgMessage::documentCount() const noexcept
+{
+	return _documentCount;
+}
 
 
 } // namespace Poco::MongoDB

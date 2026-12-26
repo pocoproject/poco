@@ -221,15 +221,15 @@ bool performWrite(ReplicaSetConnection& conn, const std::string& database,
 	{
 		timer.restart();
 
-		Document::Ptr doc = new Document();
-		doc->add("iteration", iteration);
-		doc->add("timestamp", static_cast<Poco::Int64>(std::time(nullptr)));
-		doc->add("hostname", Poco::Environment::nodeName());
-		doc->add("message", "Health check from Poco::MongoDB monitor");
+		Document doc;
+		doc.add("iteration", iteration);
+		doc.add("timestamp", static_cast<Poco::Int64>(std::time(nullptr)));
+		doc.add("hostname", Poco::Environment::nodeName());
+		doc.add("message", "Health check from Poco::MongoDB monitor");
 
 		OpMsgMessage request(database, collection);
 		request.setCommandName(OpMsgMessage::CMD_INSERT);
-		request.documents().push_back(doc);
+		request.addDocument(doc);
 
 		OpMsgMessage response;
 		conn.sendRequest(request, response);
@@ -284,7 +284,7 @@ bool performRead(ReplicaSetConnection& conn, const std::string& database,
 		{
 			if (verbose)
 			{
-				int docCount = response.documents().size();
+				int docCount = static_cast<int>(response.responseDocuments().size());
 				std::cout << "  Read successful from " << conn.address().toString()
 				          << " (" << timer.elapsed() / 1000 << " ms, "
 				          << docCount << " doc" << (docCount != 1 ? "s" : "") << ")" << std::endl;

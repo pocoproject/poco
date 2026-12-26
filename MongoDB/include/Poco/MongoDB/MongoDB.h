@@ -22,6 +22,7 @@
 
 #include "Poco/Foundation.h"
 #include "Poco/BSON/Format.h"
+#include <cstddef>
 
 
 //
@@ -55,6 +56,10 @@ inline constexpr Poco::Int32 BSON_MIN_STRING_SIZE = static_cast<Poco::Int32>(Poc
 /// (hello.maxMessageSizeBytes). The server closes the connection on a larger
 /// request. It also bounds every document and value that is read.
 inline constexpr Poco::Int32 MAX_MESSAGE_SIZE_BYTES = 48000000;
+
+/// Maximum number of documents of one insert, or statements of one update or delete
+/// (hello.maxWriteBatchSize).
+inline constexpr std::size_t MAX_WRITE_BATCH_SIZE = 100000;
 
 /// Default local threshold for "nearest" read preference (15 ms = 15000 us).
 /// Servers within this threshold of the minimum RTT are eligible for selection.

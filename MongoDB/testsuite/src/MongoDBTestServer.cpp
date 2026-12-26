@@ -592,7 +592,7 @@ bool MongoDBTestServer::dispatch(Client& client, const OpMsgMessage& request)
 		// A copy, because the request is parsed again for the next message; the elements are shared.
 		std::lock_guard<std::mutex> lock(_mutex);
 		_lastRequests[command] = new Document(request.body());
-		_lastDocuments[command] = request.documents();
+		_lastDocuments[command] = request.responseDocuments();
 	}
 
 	const Behaviour behaviour = nextBehaviour(command, request.body());

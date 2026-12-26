@@ -56,12 +56,12 @@ The program connects to a server, inserts a document and checks the reply:
         Connection connection("localhost", 27017);
         Database database("shop");
 
-        Document::Ptr order = new Document;
-        order->add("customer", "Anna").add("quantity", 3);
+        Document order;
+        order.add("customer", "Anna").add("quantity", 3);
 
         auto request = database.createOpMsgMessage("orders");
         request->setCommandName(OpMsgMessage::CMD_INSERT);
-        request->documents().push_back(order);
+        request->addDocument(order);
 
         OpMsgMessage response;
         connection.sendRequest(*request, response);
@@ -336,21 +336,23 @@ first, because it clears the body; the members of the command are added to <[bod
 The constants <[OpMsgMessage::CMD_*]> name the common commands; any other
 [[https://www.mongodb.com/docs/manual/reference/command/ command]] is named by a string.
 
-The documents of <*insert*>, <*update*> and <*delete*> go into <[documents()]>. They are sent as
-the member <*documents*>, <*updates*> or <*deletes*> of the command, in a section of their own. The
-arrays of every other command, such as <*indexes*> of <*createIndexes*>, are members of the body. If
-<[documents()]> is not empty for such a command, sending it throws
-<[Poco::InvalidArgumentException]>.
+The documents of <*insert*>, <*update*> and <*delete*> are added with <[addDocument()]>, one call
+per document, or with <[addDocuments()]> for raw BSON. They are sent as the member <*documents*>,
+<*updates*> or <*deletes*> of the command, in a section of their own. The arrays of every other
+command, such as <*indexes*> of <*createIndexes*>, are members of the body. If documents were added
+for such a command, sending it throws <[Poco::InvalidArgumentException]>. The
+[[00150-MongoDBLiterals.html MongoDB with BSON Literals]] page shows <[addDocument()]> with
+literals, types with a <[Fields]> table and Dynamic structs.
 
 For example, an [[https://www.mongodb.com/docs/manual/reference/command/update/ update]]:
 
-    Document::Ptr update = new Document;
-    update->addNewDocument("q").add("customer", "Anna");
-    update->addNewDocument("u").addNewDocument("$set").add("quantity", 5);
+    Document update;
+    update.addNewDocument("q").add("customer", "Anna");
+    update.addNewDocument("u").addNewDocument("$set").add("quantity", 5);
 
     OpMsgMessage request("shop", "orders");
     request.setCommandName(OpMsgMessage::CMD_UPDATE);
-    request.documents().push_back(update);
+    request.addDocument(update);
     request.body().addNewDocument("writeConcern").add("w", "majority");
 
     OpMsgMessage response;
@@ -386,8 +388,8 @@ After one of these exceptions, the server may have executed the command. A timeo
 connecting throws <[Poco::TimeoutException]>, and a request that is rejected before it is sent,
 such as one that is too large, <[Poco::InvalidArgumentException]>.
 
-The elements of nested documents are checked when they are read, so <[body()]> and <[documents()]>
-of the reply, and the functions of the documents that they return, can throw
+The elements of nested documents are checked when they are read, so <[body()]> and
+<[responseDocuments()]> of the reply, and the functions of the documents that they return, can throw
 <[Poco::DataFormatException]> and <[Poco::NotImplementedException]> as well.
 
 <[sendRequest()]> does not throw for an error that the server reports. <[responseOk()]> returns
@@ -412,9 +414,12 @@ See [[https://www.mongodb.com/docs/manual/reference/command/insert/ insert]] for
 <[sendRequest()]> with the request as the only argument sends a write command for which the
 server sends no reply. Errors of the command are not reported.
 
+    Document entry;
+    entry.add("level", "info").add("text", "started");
+
     OpMsgMessage request("shop", "log");
     request.setCommandName(OpMsgMessage::CMD_INSERT);
-    request.documents().push_back(entry);
+    request.addDocument(entry);
     connection.sendRequest(request);
 
 Note: Only <*insert*>, <*update*>, <*delete*> and <*createIndexes*> are sent in this way. Another
@@ -445,7 +450,7 @@ is sent. To send the message again with a reply, call <[setAcknowledgedRequest(t
         if (!response.responseOk())
             throw Poco::RuntimeException("MongoDB query failed", response.body().toString());
 
-        for (const Document::Ptr& order: response.documents())
+        for (const Document::Ptr& order: response.responseDocuments())
             std::cout << order->toString() << '\n';
     }
     while (cursor.cursorID() != 0);
@@ -465,7 +470,7 @@ the reply that the cursor holds after each call of <[next()]>:
         if (!response.responseOk())
             throw Poco::RuntimeException("MongoDB query failed", response.body().toString());
 
-        for (const Document::Ptr& order: response.documents())
+        for (const Document::Ptr& order: response.responseDocuments())
             std::cout << order->toString() << '\n';
 
         cursor.next(connection);
@@ -499,8 +504,8 @@ the <*killCursors*> command of <[kill()]> repeats the last three. Other members 
 Both commands use the collection of the namespace that the server reports for the cursor.
 
 Note: A command that returns a cursor, such as <*find*> or <*listIndexes*>, and that is sent
-without a cursor object returns the first batch only, in <[documents()]>, and leaves the cursor open
-on the server if there are more documents.
+without a cursor object returns the first batch only, in <[responseDocuments()]>, and leaves the
+cursor open on the server if there are more documents.
 
 
 !!!Indexes
@@ -539,14 +544,20 @@ error reply.
 
 !!!Limits
 
-  - A document that is sent with <[documents()]> or <[addDocument()]> has at most 16 MiB + 16 KiB.
+  - A document that is added with <[addDocument()]> or <[addDocuments()]> has at most 16 MiB +
+    16 KiB.
   - A message has at most 48,000,000 bytes (<[MAX_MESSAGE_SIZE_BYTES]>) in either direction.
   - Documents and arrays are nested at most 512 levels deep.
 
-A request above a limit throws <[Poco::InvalidArgumentException]> before anything is sent, and a
-reply above it <[Poco::DataFormatException]>. The nesting of BSON that is added with
-<[addDocument()]>, <[appendBody()]> or <[bodyWriter()]> is not checked. A program that inserts many
-documents divides them into several requests. The server has
+A request above a limit throws <[Poco::InvalidArgumentException]>: a document when it is added, a
+message before anything is sent. A reply above a limit throws <[Poco::DataFormatException]>.
+<[addDocument()]>, <[addDocuments()]> and <[appendBody()]> check the nesting when the document is
+added; a <[DocumentView]> or raw bytes nested too deeply throw <[Poco::DataFormatException]>
+there. The nesting of BSON that is written
+with <[bodyWriter()]> is not checked. A program that inserts many documents divides them into
+several requests: the server accepts at most 100,000 documents in one request
+(<[MAX_WRITE_BATCH_SIZE]>), and <[documentCount()]> returns the number of documents of a request.
+The server has
 [[https://www.mongodb.com/docs/manual/reference/limits/ limits]] of its own.
 
 
@@ -556,7 +567,7 @@ documents divides them into several requests. The server has
 used by one thread at a time. Several threads can use a <[ReplicaSet]> or a pool at the same time.
 
 Note: This applies to reading as well: a const function of <[Document]> or <[OpMsgMessage]> can change
-the internal state of the object. The documents that <[documents()]> of a reply returns can be used by
+the internal state of the object. The documents that <[responseDocuments()]> returns can be used by
 different threads, each document by one of them.
 
 

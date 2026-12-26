@@ -118,14 +118,14 @@ void basicExample()
 
 		// Insert a test document
 		std::cout << "Inserting test document..." << std::endl;
-		Document::Ptr doc = new Document();
-		doc->add("name", "Replica Set Example");
-		doc->add("timestamp", static_cast<Poco::Int64>(time(nullptr)));
-		doc->add("message", "Hello from Poco::MongoDB replica set!");
+		Document doc;
+		doc.add("name", "Replica Set Example");
+		doc.add("timestamp", static_cast<Poco::Int64>(time(nullptr)));
+		doc.add("message", "Hello from Poco::MongoDB replica set!");
 
 		OpMsgMessage insertRequest("test", "poco_samples");
 		insertRequest.setCommandName(OpMsgMessage::CMD_INSERT);
-		insertRequest.documents().push_back(doc);
+		insertRequest.addDocument(doc);
 
 		OpMsgMessage response;
 		conn->sendRequest(insertRequest, response);
@@ -241,13 +241,13 @@ void failoverExample()
 
 			try
 			{
-				Document::Ptr doc = new Document();
-				doc->add("iteration", i);
-				doc->add("timestamp", static_cast<Poco::Int64>(time(nullptr)));
+				Document doc;
+				doc.add("iteration", i);
+				doc.add("timestamp", static_cast<Poco::Int64>(time(nullptr)));
 
 				OpMsgMessage insertRequest("test", "poco_failover");
 				insertRequest.setCommandName(OpMsgMessage::CMD_INSERT);
-				insertRequest.documents().push_back(doc);
+				insertRequest.addDocument(doc);
 
 				OpMsgMessage response;
 				rsConn->sendRequest(insertRequest, response);
@@ -315,13 +315,13 @@ void poolExample()
 
 			std::cout << "  Operation " << (i + 1) << ": ";
 
-			Document::Ptr doc = new Document();
-			doc->add("pool_test", i);
-			doc->add("timestamp", static_cast<Poco::Int64>(time(nullptr)));
+			Document doc;
+			doc.add("pool_test", i);
+			doc.add("timestamp", static_cast<Poco::Int64>(time(nullptr)));
 
 			OpMsgMessage insertRequest("test", "poco_pool");
 			insertRequest.setCommandName(OpMsgMessage::CMD_INSERT);
-			insertRequest.documents().push_back(doc);
+			insertRequest.addDocument(doc);
 
 			OpMsgMessage response;
 			conn->sendRequest(insertRequest, response);
