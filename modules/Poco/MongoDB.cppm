@@ -87,6 +87,7 @@ export namespace Poco::MongoDB {
 	using Poco::MongoDB::BSON_MIN_STRING_SIZE;
 	using Poco::MongoDB::DEFAULT_LOCAL_THRESHOLD_US;
 	using Poco::MongoDB::MAX_MESSAGE_SIZE_BYTES;
+	using Poco::MongoDB::MAX_WRITE_BATCH_SIZE;
 
 	#endif
 }

@@ -17,10 +17,35 @@
 #include "Poco/MongoDB/Binary.h"
 #include "Poco/MongoDB/Document.h"
 #include "Poco/BSON/DocumentView.h"
+#include "Poco/BSON/Fields.h"
 #include "Poco/BinaryWriter.h"
 #include "Poco/Bugcheck.h"
 #include <sstream>
 #include <string>
+
+
+struct Part
+	/// An application type that is written as the document {_id: id, name: name}.
+{
+	Poco::Int32 id;
+	std::string name;
+};
+
+
+template <>
+struct Poco::BSON::Fields<Part>
+{
+	static constexpr auto value = fields(field("_id", &Part::id), field("name", &Part::name));
+};
+
+
+[[nodiscard]] inline Poco::MongoDB::Document partDocument(Poco::Int32 id, const std::string& name)
+	/// Returns {_id: id, name: name}, as Part{id, name} is written.
+{
+	Poco::MongoDB::Document document;
+	document.add(std::string("_id"), id).add(std::string("name"), name);
+	return document;
+}
 
 
 inline Poco::MongoDB::Document::Ptr sizedDocument(Poco::Int32 id, Poco::Int32 size)

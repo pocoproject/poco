@@ -242,7 +242,7 @@ void MongoDBTest::testDBCount()
 	Document::Ptr player = new Document();
 	player->add("lastname"s, "TestPlayer"s);
 	player->add("firstname"s, "Test"s);
-	request->documents().push_back(player);
+	request->addDocument(*player);
 
 	OpMsgMessage response;
 	_mongo->sendRequest(*request, response);
@@ -257,7 +257,7 @@ void MongoDBTest::testDBCount()
 	request->setCommandName(OpMsgMessage::CMD_DELETE);
 	Document::Ptr del = new Document();
 	del->add("limit"s, 0).addNewDocument("q").add("lastname"s, "TestPlayer"s);
-	request->documents().push_back(del);
+	request->addDocument(*del);
 	_mongo->sendRequest(*request, response);
 }
 
@@ -325,6 +325,7 @@ CppUnit::Test* MongoDBTest::suite()
 		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawAggregateOut);
 		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawUnacknowledgedInsert);
 		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawUnacknowledgedCreateIndexes);
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdInsertDocumentSources);
 
 		// Commands of a cursor after the first one
 		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdCursorStableAPI);

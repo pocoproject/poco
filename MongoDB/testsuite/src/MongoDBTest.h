@@ -62,6 +62,7 @@ public:
 	void testOpCmdRawAggregateOut();
 	void testOpCmdRawUnacknowledgedInsert();
 	void testOpCmdRawUnacknowledgedCreateIndexes();
+	void testOpCmdInsertDocumentSources();
 	void testDBCount();
 
 	static CppUnit::Test* suite();

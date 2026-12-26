@@ -224,7 +224,7 @@ namespace
 		{
 			Document::Ptr doc = new Document();
 			doc->add("_id"s, 1);
-			documents().push_back(doc);
+			addDocument(*doc);
 		}
 	};
 
@@ -495,7 +495,7 @@ namespace
 		OpMsgMessage& response = cursor.next(connection);
 		for (int calls = 1; cursor.isActive() && calls < 10; ++calls)
 		{
-			count += static_cast<int>(response.documents().size());
+			count += static_cast<int>(response.responseDocuments().size());
 			response = cursor.next(connection);
 		}
 		return count;
@@ -844,7 +844,7 @@ void ReplicaSetConnectionTest::testGetMoreNotResentAfterNoReply()
 
 	OpMsgMessage& first = cursor.next(fx.connection());
 	assertTrue(first.responseOk());
-	assertEqual(1, static_cast<int>(first.documents().size()));
+	assertEqual(1, static_cast<int>(first.responseDocuments().size()));
 	expectThrows<Poco::IOException>([&]() { cursor.next(fx.connection()); },
 		"getMore must not be sent again when no reply arrives"s);
 
@@ -1466,7 +1466,7 @@ void ReplicaSetConnectionTest::testCursorRunsNewQueryAfterLastBatch()
 	{
 		cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
 		cursor.query().body().add("limit"s, limit);
-		assertEqual(3, static_cast<int>(cursor.next(fx.connection()).documents().size()));
+		assertEqual(3, static_cast<int>(cursor.next(fx.connection()).responseDocuments().size()));
 		const Document::Ptr find = fx.server().lastRequest("find"s);
 		assertTrue(!find.isNull());
 		assertEqual(limit, find->get<Poco::Int32>("limit"s, 0));

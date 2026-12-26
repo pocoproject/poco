@@ -118,6 +118,9 @@ constexpr static int BATCH_DOCUMENT_LEVEL { 3 };
 // The body of a message that was neither sent nor received: the size and the terminator.
 constexpr static std::array<char, BSON::MIN_DOCUMENT_SIZE> EMPTY_DOCUMENT { static_cast<char>(BSON::MIN_DOCUMENT_SIZE), '\0', '\0', '\0', '\0' };
 
+static_assert(!BSON::IsDocumentSource<Document&> && !BSON::IsDocumentSource<const Document&>,
+	"Document must not satisfy IsDocumentSource, so that addDocument(const Document&) takes it");
+
 
 [[noreturn]] static void throwDocumentTooLarge(std::size_t size)
 {
@@ -297,6 +300,7 @@ OpMsgMessage::OpMsgMessage(const OpMsgMessage& other):
 	_body(other._body),
 	_documents(other._documents),
 	_decoded(other._decoded),
+	_documentCount(other._documentCount),
 	_documentViews(other._documentViews),
 	_sequenceViewCount(other._sequenceViewCount),
 	_bodyOffset(other._bodyOffset),
@@ -328,6 +332,7 @@ OpMsgMessage::OpMsgMessage(OpMsgMessage&& other) noexcept:
 	_decoded(other._decoded),
 	_bodyElements(std::move(other._bodyElements)),
 	_sequence(std::move(other._sequence)),
+	_documentCount(other._documentCount),
 	_encoded(std::move(other._encoded)),
 	_received(std::move(other._received)),
 	_receivedShared(other._receivedShared),
@@ -381,6 +386,7 @@ void OpMsgMessage::swap(OpMsgMessage& other) noexcept
 	std::swap(_decoded, other._decoded);
 	std::swap(_bodyElements, other._bodyElements);
 	std::swap(_sequence, other._sequence);
+	std::swap(_documentCount, other._documentCount);
 	std::swap(_encoded, other._encoded);
 	_received.swap(other._received);
 	std::swap(_receivedShared, other._receivedShared);
@@ -421,10 +427,12 @@ void OpMsgMessage::setCommandName(const std::string& command, const std::string&
 		_acknowledged = true;
 		_flags &= ~MSG_MORE_TO_COME;
 	}
+	// The Documents of a received message are not part of a request.
+	_documents.clear();
 	if (commandIdentifier(_commandName).empty())
 	{
-		_documents.clear();
 		_sequence.clear();
+		_documentCount = 0;
 	}
 
 	// IMPORTANT: Command name must be first
@@ -450,6 +458,7 @@ void OpMsgMessage::setCursor(Poco::Int64 cursorID, Poco::Int32 batchSize, const 
 	_bodyElements.clear();
 	_documents.clear();
 	_sequence.clear();
+	_documentCount = 0;
 
 	// IMPORTANT: Command name must be first
 	_body.add(_commandName, cursorID);
@@ -508,24 +517,52 @@ UInt32 OpMsgMessage::flags() const
 }
 
 
-void OpMsgMessage::appendBody(const BSON::DocumentView& elements)
-{
-	// The elements lie between the size field and the terminator.
-	_bodyElements.appendRaw(elements.bytes().subspan(BSON::Impl::INT32_SIZE, elements.size() - BSON::MIN_DOCUMENT_SIZE));
-}
-
-
 BSON::Writer& OpMsgMessage::bodyWriter()
 {
 	return _bodyElements;
 }
 
 
-void OpMsgMessage::addDocument(const BSON::DocumentView& document)
+void OpMsgMessage::addDocument(const Document& document)
 {
-	if (document.size() > MAX_SEQUENCE_DOCUMENT_SIZE)
-		throwDocumentTooLarge(document.size());
-	_sequence.appendRaw(document.bytes());
+	const std::size_t start = _sequence.size();
+	document.write(_sequence);
+	documentAdded(start);
+}
+
+
+void OpMsgMessage::addDocuments(std::span<const char> bytes)
+{
+	const std::size_t start = _sequence.size();
+	const std::size_t count = _documentCount;
+	try
+	{
+		std::size_t offset = 0;
+		while (offset < bytes.size())
+		{
+			const BSON::DocumentView document(bytes.subspan(offset));
+			addDocument(document);
+			offset += document.size();
+		}
+	}
+	catch (...)
+	{
+		_sequence.truncate(start);
+		_documentCount = count;
+		throw;
+	}
+}
+
+
+void OpMsgMessage::documentAdded(std::size_t start)
+{
+	const std::size_t size = _sequence.size() - start;
+	if (size > MAX_SEQUENCE_DOCUMENT_SIZE)
+	{
+		_sequence.truncate(start);
+		throwDocumentTooLarge(size);
+	}
+	++_documentCount;
 }
 
 
@@ -572,14 +609,7 @@ const Document& OpMsgMessage::body() const
 }
 
 
-Document::Vector& OpMsgMessage::documents()
-{
-	decodeReceived();
-	return _documents;
-}
-
-
-const Document::Vector& OpMsgMessage::documents() const
+const Document::Vector& OpMsgMessage::responseDocuments() const
 {
 	decodeReceived();
 	return _documents;
@@ -613,6 +643,7 @@ void OpMsgMessage::clear()
 	_decoded = false;
 	_bodyElements.clear();
 	_sequence.clear();
+	_documentCount = 0;
 	_encoded.clear();
 	// Bytes that were handed out are never written again.
 	if (_receivedShared)
@@ -707,7 +738,7 @@ void OpMsgMessage::assemble(std::span<const char> element)
 	_encoded.endDocument(bodyOffset);
 	const std::size_t bodySize = _encoded.size() - bodyOffset;
 
-	if (!_documents.empty() || _sequence.size() != 0)
+	if (_sequence.size() != 0)
 		appendSequence();
 
 	// The server closes the connection instead of replying to a larger message.
@@ -757,21 +788,10 @@ void OpMsgMessage::appendSequence()
 	static constexpr std::array<char, BSON::Impl::INT32_SIZE> SIZE_PLACEHOLDER {};
 	_encoded.appendRaw(SIZE_PLACEHOLDER);
 	_encoded.appendRaw({identifier.c_str(), identifier.size() + 1});
-
-	for (const auto& doc: _documents)
-	{
-		const std::size_t start = _encoded.size();
-		doc->write(_encoded);
-		const std::size_t size = _encoded.size() - start;
-		if (size > MAX_SEQUENCE_DOCUMENT_SIZE)
-			throwDocumentTooLarge(size);
-		// Checked per document, so that the message cannot grow past what an Int32 holds.
-		if (_encoded.size() > MAX_MESSAGE_SIZE_BYTES)
-			throwMessageTooLarge(_encoded.size());
-	}
+	const std::size_t size = _encoded.size() + _sequence.size();
+	if (size > MAX_MESSAGE_SIZE_BYTES)
+		throwMessageTooLarge(size);
 	_encoded.appendRaw(_sequence.bytes());
-	if (_encoded.size() > MAX_MESSAGE_SIZE_BYTES)
-		throwMessageTooLarge(_encoded.size());
 	_encoded.patchInt32(sizeOffset, static_cast<Poco::Int32>(_encoded.size() - sizeOffset));
 }
 

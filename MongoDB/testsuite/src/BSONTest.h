@@ -133,8 +133,6 @@ public:
 	void testDocumentWriteFailureKeepsWriter();
 	void testBinaryOldSubtypeWrite();
 	void testRegularExpressionOptionsWrittenSorted();
-	void testOpMsgSendRejectsOversizedMessage();
-	void testOpMsgSendRejectsOversizedSequenceDocument();
 	void testConnectionClosedAfterUnreadableReply();
 	void testConnectionKeptAfterUnsupportedType();
 	void testSendAfterDisconnectThrows();
@@ -202,6 +200,11 @@ public:
 	void testDocumentOwnBytesSharedWithHandedOut();
 	void testDocumentOwnBytesOfReplacedDocument();
 	void testDynamicDocuments();
+	void testOpMsgAddDocumentSources();
+	void testOpMsgAddDocumentRejectsInvalidView();
+	void testOpMsgAddDocuments();
+	void testOpMsgAddDocumentsRejectsInvalidBytes();
+	void testOpMsgAppendBodySources();
 
 	static CppUnit::Test* suite();
 };
