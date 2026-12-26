@@ -26,6 +26,7 @@
 #include "Poco/Format.h"
 #include <openssl/x509v3.h>
 #include <openssl/err.h>
+#include <cerrno>
 
 
 using Poco::IOException;
@@ -37,6 +38,23 @@ using Poco::Timespan;
 
 namespace Poco {
 namespace Net {
+
+
+namespace
+{
+	// Called before SSL_do_handshake(): SSL_get_error() inspects the thread's error
+	// queue (OpenSSL < 4.0), and mustRetry() and handleError() inspect the socket
+	// error code. An error left there by unrelated code would falsify the result.
+	void clearSSLErrors()
+	{
+		::ERR_clear_error();
+#if defined(_WIN32)
+		::WSASetLastError(0);
+#else
+		errno = 0;
+#endif
+	}
+}
 
 
 SecureSocketImpl::SecureSocketImpl(Poco::AutoPtr<SocketImpl> pSocketImpl, Context::Ptr pContext):
@@ -204,35 +222,18 @@ void SecureSocketImpl::connectSSL(bool performHandshake)
 
 	try
 	{
+		::SSL_set_connect_state(_pSSL);
 		if (performHandshake && _pSocket->getBlocking())
 		{
-			int ret;
-			const auto recvTimeout = _pSocket->getReceiveTimeout();
-			Poco::Timestamp tsStart;
-			while (true)
-			{
-				// SSL_get_error() inspects the thread's error queue (OpenSSL < 4.0): an entry
-				// left there by unrelated code would turn a retry condition into a fatal error.
-				::ERR_clear_error();
-				ret = ::SSL_connect(_pSSL);
-				if (!mustRetry(ret))
-					break;
-
-				// As in completeHandshake(): without a receive timeout the first
-				// failed retry ends the handshake, so that a socket that has
-				// become invalid cannot keep the loop going (GH #3557).
-				if (tsStart.isElapsed(recvTimeout.totalMicroseconds()))
-					throw Poco::TimeoutException();
-			};
 			// The peer is verified once the handshake is complete: anything
 			// else that handleError() lets pass is no connection.
-			if (handleError(ret) != 1)
+			if (handleError(runHandshake()) != 1)
 				throw SSLException("TLS handshake not completed");
 			verifyPeerCertificate();
+			_needHandshake = false;
 		}
 		else
 		{
-			::SSL_set_connect_state(_pSSL);
 			_needHandshake = true;
 		}
 	}
@@ -477,25 +478,34 @@ int SecureSocketImpl::completeHandshake()
 	poco_assert (_pSocket->initialized());
 	poco_check_ptr (_pSSL);
 
-	int rc;
-	const auto recvTimeout = _pSocket->getReceiveTimeout();
-	Poco::Timestamp tsStart;
-	while (true)
-	{
-		::ERR_clear_error();
-		rc = ::SSL_do_handshake(_pSSL);
-		if (!mustRetry(rc))
-			break;
-
-		if (tsStart.isElapsed(recvTimeout.totalMicroseconds()))
-			throw Poco::TimeoutException();
-	};
+	const int rc = runHandshake();
 	if (rc <= 0)
 	{
 		return handleError(rc);
 	}
 	_needHandshake = false;
 	return rc;
+}
+
+
+int SecureSocketImpl::runHandshake()
+{
+	const Poco::Timespan recvTimeout = _pSocket->getReceiveTimeout();
+	const Poco::Timestamp tsStart;
+	while (true)
+	{
+		clearSSLErrors();
+		const int rc = ::SSL_do_handshake(_pSSL);
+		const bool interrupted = SocketImpl::lastError() == POCO_EINTR;
+		if (!mustRetry(rc))
+			return rc;
+
+		// Without a receive timeout the first failed retry ends the handshake,
+		// so that a socket that has become invalid cannot keep the loop going.
+		// A retry after a signal is not such a failure.
+		if (!(interrupted && recvTimeout == 0) && tsStart.isElapsed(recvTimeout.totalMicroseconds()))
+			throw Poco::TimeoutException();
+	}
 }
 
 
@@ -596,9 +606,13 @@ bool SecureSocketImpl::mustRetry(int rc)
 			}
 			break;
 		case SSL_ERROR_SYSCALL:
-			return socketError == POCO_EAGAIN || socketError == POCO_EINTR;
+			// On POSIX systems, OpenSSL reports EINTR as a retry condition.
+			// On Windows, WSAEINTR means that closesocket() of another thread
+			// has cancelled the call, and a retry would use the closed socket.
+			return socketError == POCO_EAGAIN;
 		default:
-			return socketError == POCO_EINTR;
+			// every other result is final
+			break;
 		}
 	}
 	return false;
@@ -662,8 +676,10 @@ int SecureSocketImpl::handleError(int rc)
 			// SSL_ERROR_SYSCALL, nothing was added to the error stack, and
 			// errno was 0.  Since OpenSSL 3.0 the returned error is
 			// SSL_ERROR_SSL with a meaningful error on the error stack.
+			// SSL_ERROR_SYSCALL without an error on the stack and without a
+			// socket error is an unexpected EOF with every version.
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
-			if (sslError == SSL_ERROR_SSL)
+			if (sslError == SSL_ERROR_SSL || lastError == 0)
 #else
 			if (lastError == 0)
 #endif

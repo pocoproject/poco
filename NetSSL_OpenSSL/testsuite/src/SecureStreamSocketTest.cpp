@@ -18,6 +18,7 @@
 #include "Poco/Net/TCPServerParams.h"
 #include "Poco/Net/SecureStreamSocket.h"
 #include "Poco/Net/SecureServerSocket.h"
+#include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/Context.h"
 #include "Poco/Net/RejectCertificateHandler.h"
 #include "Poco/Net/AcceptCertificateHandler.h"
@@ -37,7 +38,14 @@
 #include <openssl/bio.h>
 #include <openssl/err.h>
 #include <openssl/pem.h>
+#include <cerrno>
+#include <functional>
 #include <iostream>
+#include <utility>
+#if defined(POCO_OS_FAMILY_UNIX)
+#include <csignal>
+#include <pthread.h>
+#endif
 
 
 using Poco::Net::TCPServer;
@@ -45,9 +53,11 @@ using Poco::Net::TCPServerConnection;
 using Poco::Net::TCPServerConnectionFactory;
 using Poco::Net::TCPServerConnectionFactoryImpl;
 using Poco::Net::TCPServerParams;
+using Poco::Net::Socket;
 using Poco::Net::StreamSocket;
 using Poco::Net::SecureStreamSocket;
 using Poco::Net::SecureServerSocket;
+using Poco::Net::ServerSocket;
 using Poco::Net::SocketAddress;
 using Poco::Net::Context;
 using Poco::Net::Session;
@@ -163,6 +173,8 @@ namespace
 		{
 			try
 			{
+				if (!_socket.poll(Poco::Timespan(10, 0), Socket::SELECT_READ))
+					return;
 				// the handshake of an accepted socket is made with its first data
 				StreamSocket socket = _socket.acceptConnection();
 				_proceed.wait(30000);
@@ -186,6 +198,131 @@ namespace
 		Poco::FastMutex _mutex;
 		std::string _received;
 	};
+
+	class HelperThread
+		/// Runs a test helper, such as a server, on its own thread. The
+		/// helper uses objects of the test function, so the thread is
+		/// joined before they are destroyed, also when the test ends with
+		/// an exception.
+	{
+	public:
+		explicit HelperThread(Poco::Runnable& helper, std::function<void()> release = {}):
+			_release(std::move(release))
+		{
+			_thread.start(helper);
+		}
+
+		~HelperThread()
+		{
+			join();
+		}
+
+		HelperThread(const HelperThread&) = delete;
+		HelperThread& operator = (const HelperThread&) = delete;
+
+		void join()
+			/// Releases the helper with the release function and joins the
+			/// thread. Does nothing after the first call.
+		{
+			if (_joined) return;
+			_joined = true;
+			if (_release) _release();
+			_thread.join();
+		}
+
+	private:
+		Thread _thread;
+		std::function<void()> _release;
+		bool _joined = false;
+	};
+
+	StreamSocket answerWithoutTLS(ServerSocket& server)
+		/// Takes the pending connection and answers the TLS handshake
+		/// with data that is not TLS, which ends the handshake of the
+		/// client with an error. The connection stays open as long as
+		/// the returned socket exists.
+	{
+		if (!server.poll(Poco::Timespan(10, 0), Socket::SELECT_READ))
+			throw Poco::TimeoutException("no connection to take");
+		StreamSocket socket = server.acceptConnection();
+		const std::string data("this is not a TLS record");
+		socket.sendBytes(data.data(), static_cast<int>(data.size()));
+		return socket;
+	}
+
+	void setLastSocketError(int code)
+		/// Sets the last socket error of the calling thread, as an earlier
+		/// unrelated failed call does.
+	{
+#if defined(_WIN32)
+		::WSASetLastError(code);
+#else
+		errno = code;
+#endif
+	}
+
+#if defined(POCO_OS_FAMILY_UNIX)
+	class Interrupter: public Poco::Runnable
+		/// Sends SIGUSR1 to a thread every 50 milliseconds for up to five
+		/// seconds or until stopped, interrupting a blocking system call
+		/// of that thread. Calls the done function after the fifth signal.
+	{
+	public:
+		Interrupter(pthread_t target, std::function<void()> done):
+			_target(target),
+			_done(std::move(done))
+		{
+		}
+
+		void stop()
+		{
+			_stop.set();
+		}
+
+		void run() override
+		{
+			for (int i = 0; i < 100 && !_stop.tryWait(50); ++i)
+			{
+				::pthread_kill(_target, SIGUSR1);
+				if (i == 4) _done();
+			}
+		}
+
+	private:
+		pthread_t _target;
+		std::function<void()> _done;
+		Poco::Event _stop;
+	};
+
+	extern "C" void ignoreSignal(int)
+	{
+	}
+
+	class InterruptingSignal
+		/// Installs a handler for SIGUSR1 that does not restart an
+		/// interrupted system call, for the lifetime of the object.
+	{
+	public:
+		InterruptingSignal()
+		{
+			struct sigaction action = {};
+			action.sa_handler = ignoreSignal;
+			sigemptyset(&action.sa_mask); // a macro on macOS
+			::sigaction(SIGUSR1, &action, &_previous);
+		}
+
+		~InterruptingSignal()
+		{
+			::sigaction(SIGUSR1, &_previous, nullptr);
+		}
+
+		InterruptingSignal(const InterruptingSignal&) = delete;
+		InterruptingSignal& operator = (const InterruptingSignal&) = delete;
+
+	private:
+		struct sigaction _previous = {};
+	};
+#endif
 }
 
 
@@ -578,6 +715,261 @@ void SecureStreamSocketTest::testHandshakeTimeout()
 }
 
 
+void SecureStreamSocketTest::testReceiveAfterCloseNotifyStaleError()
+{
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", svs.address().port()), Poco::Timespan(10, 0));
+	ss.setReceiveTimeout(Poco::Timespan(2, 0));
+
+	// 1 means that the close_notify of the peer was received
+	assertEqual (1, ss.shutdown());
+
+	// the receive ends in OpenSSL without a call that would set the error code
+	setLastSocketError(POCO_EINTR);
+	char buffer[256];
+	int n = -1;
+	const Poco::Timestamp start;
+	try
+	{
+		n = ss.receiveBytes(buffer, sizeof(buffer));
+	}
+	catch (Poco::TimeoutException&)
+	{
+	}
+	const Poco::Timespan elapsed = start.elapsed();
+
+	assertEqual (0, n);
+	assertTrue (elapsed < Poco::Timespan(1, 0));
+}
+
+
+void SecureStreamSocketTest::testSendAfterShutdownStaleError()
+{
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", svs.address().port()), Poco::Timespan(10, 0));
+	ss.setReceiveTimeout(Poco::Timespan(10, 0));
+	ss.setSendTimeout(Poco::Timespan(2, 0));
+
+	assertEqual (1, ss.shutdown());
+
+	// OpenSSL refuses the send without a call that would set the error code
+	setLastSocketError(POCO_EINTR);
+	std::string outcome("sent");
+	const Poco::Timestamp start;
+	try
+	{
+		ss.sendBytes("x", 1);
+	}
+	catch (Poco::TimeoutException&)
+	{
+		outcome = "timeout";
+	}
+	catch (Poco::Exception&)
+	{
+		outcome = "refused";
+	}
+	const Poco::Timespan elapsed = start.elapsed();
+
+	assertEqual (std::string("refused"), outcome);
+	assertTrue (elapsed < Poco::Timespan(1, 0));
+}
+
+
+void SecureStreamSocketTest::testHandshakeAfterErrorStaleError()
+{
+	ErrorQueueCleaner cleaner;
+
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	SecureStreamSocket ss;
+	ss.setLazyHandshake(true);
+	ss.connect(server.address(), Poco::Timespan(10, 0));
+	ss.setReceiveTimeout(Poco::Timespan(1, 0));
+	const StreamSocket peer = answerWithoutTLS(server);
+	try
+	{
+		ss.completeHandshake();
+		fail("the peer does not use TLS - must throw");
+	}
+	catch (Poco::Net::SSLException&)
+	{
+	}
+
+	// the handshake has failed: OpenSSL returns without a call that would set the error code
+	setLastSocketError(POCO_EINTR);
+	const Poco::Timestamp start;
+	try
+	{
+		ss.completeHandshake();
+		fail("handshake after an error - must throw");
+	}
+	catch (Poco::Net::SSLException&)
+	{
+	}
+	assertTrue (start.elapsed() < Poco::Timespan(0, 500000).totalMicroseconds());
+}
+
+
+void SecureStreamSocketTest::testSendAfterHandshakeErrorNB()
+{
+	ErrorQueueCleaner cleaner;
+
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	SecureStreamSocket ss;
+	ss.connectNB(server.address());
+	const StreamSocket peer = answerWithoutTLS(server);
+
+	const Poco::Timespan timeout(10, 0);
+	assertTrue (ss.poll(timeout, Socket::SELECT_WRITE));
+	try
+	{
+		int rc = ss.sendBytes("hello", 5);
+		const Poco::Timestamp start;
+		while (rc < 0 && !start.isElapsed(timeout.totalMicroseconds()))
+		{
+			ss.poll(Poco::Timespan(0, 100000), Socket::SELECT_READ);
+			rc = ss.sendBytes("hello", 5);
+		}
+		fail("the peer does not use TLS - must throw");
+	}
+	catch (Poco::Net::SSLException&)
+	{
+	}
+
+	// a negative result would tell the caller to try again, without end
+	const int staleErrors[] = {0, POCO_EINTR};
+	for (const int staleError: staleErrors)
+	{
+		setLastSocketError(staleError);
+		try
+		{
+			ss.sendBytes("hello", 5);
+			fail("send after a failed handshake - must throw");
+		}
+		catch (Poco::Net::SSLException&)
+		{
+		}
+	}
+}
+
+
+#if defined(POCO_OS_FAMILY_UNIX)
+void SecureStreamSocketTest::testHandshakeInterruptedNoTimeout()
+{
+	InterruptingSignal signal;
+	HeldBackServer server;
+	HelperThread serverThread(server, [&server]() { server.proceed(); });
+
+	SecureStreamSocket ss;
+	ss.setLazyHandshake(true);
+	ss.connect(SocketAddress("127.0.0.1", server.port()), Poco::Timespan(10, 0));
+	ss.setReceiveTimeout(Poco::Timespan());
+
+	// the server answers only after five signals, and the signals go on until the send returns
+	Interrupter interrupter(::pthread_self(), [&server]() { server.proceed(); });
+	HelperThread interrupterThread(interrupter, [&interrupter]() { interrupter.stop(); });
+
+	int rc = -1;
+	bool timedOut = false;
+	try
+	{
+		rc = ss.completeHandshake();
+		ss.sendBytes("ping", 4);
+	}
+	catch (Poco::TimeoutException&)
+	{
+		timedOut = true;
+	}
+	catch (Poco::Exception&)
+	{
+		// the threads use objects of this function
+	}
+
+	interrupterThread.join();
+	ss.close();
+	serverThread.join();
+
+	assertFalse (timedOut);
+	assertEqual (1, rc);
+	assertEqual (std::string("ping"), server.received());
+}
+
+
+void SecureStreamSocketTest::testConnectInterruptedNoTimeout()
+{
+	InterruptingSignal signal;
+	HeldBackServer server;
+	HelperThread serverThread(server, [&server]() { server.proceed(); });
+
+	// the server answers only after five signals, and the signals go on until connect() returns
+	Interrupter interrupter(::pthread_self(), [&server]() { server.proceed(); });
+	HelperThread interrupterThread(interrupter, [&interrupter]() { interrupter.stop(); });
+
+	SecureStreamSocket ss;
+	std::string outcome("connected");
+	bool handshakeCompleted = false;
+	try
+	{
+		ss.connect(SocketAddress("127.0.0.1", server.port()));
+		handshakeCompleted = ss.havePeerCertificate();
+	}
+	catch (Poco::Exception& exc)
+	{
+		outcome = exc.displayText();
+	}
+
+	interrupterThread.join();
+	ss.close();
+	serverThread.join();
+
+	assertEqual (std::string("connected"), outcome);
+	assertTrue (handshakeCompleted);
+}
+
+
+void SecureStreamSocketTest::testConnectInterruptedWithTimeout()
+{
+	InterruptingSignal signal;
+	HeldBackServer server;
+	HelperThread serverThread(server, [&server]() { server.proceed(); });
+
+	Interrupter interrupter(::pthread_self(), []() {});
+	HelperThread interrupterThread(interrupter, [&interrupter]() { interrupter.stop(); });
+
+	SecureStreamSocket ss;
+	std::string outcome("connected");
+	const Poco::Timestamp start;
+	try
+	{
+		ss.connect(SocketAddress("127.0.0.1", server.port()), Poco::Timespan(0, 300000));
+	}
+	catch (Poco::TimeoutException&)
+	{
+		outcome = "timeout";
+	}
+	catch (Poco::Exception& exc)
+	{
+		outcome = exc.displayText();
+	}
+	const Poco::Timespan elapsed = start.elapsed();
+
+	interrupterThread.join();
+	serverThread.join();
+
+	// the signals go on for five seconds and do not extend the time allowed for connecting
+	assertEqual (std::string("timeout"), outcome);
+	assertTrue (elapsed < Poco::Timespan(2, 0));
+}
+#endif
+
+
 void SecureStreamSocketTest::setUp()
 {
 }
@@ -601,6 +993,15 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testShutdownBidirectional);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testStaleErrorQueue);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testHandshakeTimeout);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReceiveAfterCloseNotifyStaleError);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendAfterShutdownStaleError);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testHandshakeAfterErrorStaleError);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendAfterHandshakeErrorNB);
+#if defined(POCO_OS_FAMILY_UNIX)
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testHandshakeInterruptedNoTimeout);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testConnectInterruptedNoTimeout);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testConnectInterruptedWithTimeout);
+#endif
 
 	return pSuite;
 }

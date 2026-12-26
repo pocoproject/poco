@@ -292,6 +292,14 @@ private:
 	SecureSocketImpl(const SecureSocketImpl&);
 	SecureSocketImpl& operator = (const SecureSocketImpl&);
 
+	[[nodiscard]] int runHandshake();
+		/// Calls SSL_do_handshake() until it returns a final result,
+		/// and returns that result.
+		///
+		/// On a blocking socket, throws a Poco::TimeoutException if the
+		/// result is not final within the receive timeout, or, without a
+		/// receive timeout, at the first retry that no signal has caused.
+
 	std::atomic<SSL*> _pSSL;
 	Poco::AutoPtr<SocketImpl> _pSocket;
 	Context::Ptr _pContext;
