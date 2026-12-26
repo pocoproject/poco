@@ -65,7 +65,7 @@ public:
 		ostr << "{";
 		ostr << "  if (\"WebSocket\" in window)";
 		ostr << "  {";
-		ostr << "    var ws = new WebSocket(\"ws://" << request.serverAddress().toString() << "/ws\");";
+		ostr << "    var ws = new WebSocket(\"ws://\" + window.location.host + \"/ws\");";
 		ostr << "    ws.onopen = function()";
 		ostr << "      {";
 		ostr << "        ws.send(\"Hello, world!\");";
@@ -132,6 +132,11 @@ public:
 			case WebSocket::WS_ERR_HANDSHAKE_NO_VERSION:
 			case WebSocket::WS_ERR_HANDSHAKE_NO_KEY:
 				response.setStatusAndReason(HTTPResponse::HTTP_BAD_REQUEST);
+				response.setContentLength(0);
+				response.send();
+				break;
+			case WebSocket::WS_ERR_ORIGIN_NOT_ALLOWED:
+				response.setStatusAndReason(HTTPResponse::HTTP_FORBIDDEN);
 				response.setContentLength(0);
 				response.send();
 				break;

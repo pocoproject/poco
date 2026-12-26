@@ -27,6 +27,7 @@
 #include "Poco/String.h"
 #include "Poco/Random.h"
 #include "Poco/StreamCopier.h"
+#include "Poco/URI.h"
 #include "WebSocketHandshake.h"
 #include <sstream>
 #include <utility>
@@ -38,13 +39,56 @@ using namespace std::string_literals;
 namespace Poco::Net {
 
 
+namespace
+{
+	[[nodiscard]] bool isOwnPage(const std::string& origin, const std::string& host, bool secure)
+		/// Returns true if origin is that of a page of the host that a request
+		/// names in its Host header, over https if the request came so.
+	{
+		try
+		{
+			const Poco::URI page(origin);
+			// A connection that is not secure can be that of a proxy, where the
+			// page and the request came over https.
+			if (page.getScheme() != "https" && (secure || page.getScheme() != "http")) return false;
+			const Poco::URI own(page.getScheme() + "://" + host);
+			return !page.getHost().empty() && Poco::icompare(page.getHost(), own.getHost()) == 0 && page.getPort() == own.getPort();
+		}
+		catch (const Poco::URISyntaxException&)
+		{
+			return false;
+		}
+	}
+
+
+	[[nodiscard]] bool allowsOrigin(const HTTPServerRequest& request, const std::vector<std::string>& allowedOrigins)
+		/// Returns true if a page of the origin of the request may open a
+		/// WebSocket, and for a request without an Origin header.
+	{
+		if (!request.has("Origin"s)) return true;
+		const std::string& origin = request.get("Origin"s);
+		for (const std::string& allowed: allowedOrigins)
+		{
+			if (allowed == "*" || Poco::icompare(allowed, origin) == 0) return true;
+		}
+		return isOwnPage(origin, request.get(HTTPRequest::HOST, ""s), request.secure());
+	}
+} // namespace
+
+
 const std::string WebSocket::WEBSOCKET_GUID("258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
 const std::string WebSocket::WEBSOCKET_VERSION("13");
 HTTPCredentials WebSocket::_defaultCreds;
 
 
 WebSocket::WebSocket(HTTPServerRequest& request, HTTPServerResponse& response):
-	StreamSocket(accept(request, response))
+	StreamSocket(accept(request, response, {}))
+{
+}
+
+
+WebSocket::WebSocket(HTTPServerRequest& request, HTTPServerResponse& response, const std::vector<std::string>& allowedOrigins):
+	StreamSocket(accept(request, response, allowedOrigins))
 {
 }
 
@@ -177,7 +221,7 @@ int WebSocket::getAllowedRSVBits() const
 }
 
 
-WebSocketImpl* WebSocket::accept(HTTPServerRequest& request, HTTPServerResponse& response)
+WebSocketImpl* WebSocket::accept(HTTPServerRequest& request, HTTPServerResponse& response, const std::vector<std::string>& allowedOrigins)
 {
 	if (isWebSocketHandshake(request))
 	{
@@ -187,6 +231,7 @@ WebSocketImpl* WebSocket::accept(HTTPServerRequest& request, HTTPServerResponse&
 		std::string key = request.get("Sec-WebSocket-Key"s, ""s);
 		Poco::trimInPlace(key);
 		if (key.empty()) throw WebSocketException("Missing Sec-WebSocket-Key in handshake request", WS_ERR_HANDSHAKE_NO_KEY);
+		if (!allowsOrigin(request, allowedOrigins)) throw WebSocketException("Origin of handshake request not allowed", request.get("Origin"s), WS_ERR_ORIGIN_NOT_ALLOWED);
 
 		response.setStatusAndReason(HTTPResponse::HTTP_SWITCHING_PROTOCOLS);
 		response.set("Upgrade"s, "websocket"s);

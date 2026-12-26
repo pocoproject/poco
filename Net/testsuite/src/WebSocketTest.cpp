@@ -134,6 +134,70 @@ namespace
 		std::size_t _bufSize;
 	};
 
+	class OriginRequestHandlerFactory: public Poco::Net::HTTPRequestHandlerFactory
+		/// Its handlers open a WebSocket for the requests of pages of
+		/// allowedOrigins, too, and answer a refused origin with 403.
+	{
+	public:
+		explicit OriginRequestHandlerFactory(const std::vector<std::string>& allowedOrigins): _allowedOrigins(allowedOrigins)
+		{
+		}
+
+		Poco::Net::HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
+		{
+			return new Handler(_allowedOrigins);
+		}
+
+	private:
+		class Handler: public Poco::Net::HTTPRequestHandler
+		{
+		public:
+			explicit Handler(const std::vector<std::string>& allowedOrigins): _allowedOrigins(allowedOrigins)
+			{
+			}
+
+			void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
+			{
+				try
+				{
+					WebSocket ws = _allowedOrigins.empty() ? WebSocket(request, response) : WebSocket(request, response, _allowedOrigins);
+				}
+				catch (const WebSocketException& exc)
+				{
+					response.setStatusAndReason(exc.code() == WebSocket::WS_ERR_ORIGIN_NOT_ALLOWED ? HTTPResponse::HTTP_FORBIDDEN : HTTPResponse::HTTP_BAD_REQUEST);
+					response.setContentLength(0);
+					response.send();
+				}
+			}
+
+		private:
+			std::vector<std::string> _allowedOrigins;
+		};
+
+		std::vector<std::string> _allowedOrigins;
+	};
+
+	bool acceptsOrigin(Poco::UInt16 port, const std::string& host, const std::string& origin)
+		/// Returns true if the server at port accepts a handshake request with
+		/// these Host and Origin headers, false if it refuses the origin.
+	{
+		HTTPClientSession cs("127.0.0.1", port);
+		HTTPRequest request(HTTPRequest::HTTP_GET, "/ws", HTTPRequest::HTTP_1_1);
+		HTTPResponse response;
+		request.set("Host", host);
+		request.set("Origin", origin);
+		try
+		{
+			WebSocket ws(cs, request, response);
+		}
+		catch (const WebSocketException&)
+		{
+			if (response.getStatus() != HTTPResponse::HTTP_FORBIDDEN) throw;
+			return false;
+		}
+		return true;
+	}
+
 	template <typename Receive>
 	int receiveFrameNB(WebSocket& ws, Receive receive)
 		/// Calls receive(), which receives a frame from the non-blocking
@@ -1547,6 +1611,61 @@ void WebSocketTest::testMaskingKeyDiffersPerConnection()
 }
 
 
+void WebSocketTest::testOrigin()
+{
+	Poco::Net::ServerSocket ss(0);
+	Poco::Net::HTTPServer server(new OriginRequestHandlerFactory({}), ss, new Poco::Net::HTTPServerParams);
+	server.start();
+	const Poco::UInt16 port = ss.address().port();
+
+	// pages of the host that the request is sent to
+	assertTrue (acceptsOrigin(port, "www.example.com", "http://www.example.com"));
+	assertTrue (acceptsOrigin(port, "WWW.Example.com:80", "http://www.example.com"));
+	assertTrue (acceptsOrigin(port, "localhost:9980", "http://localhost:9980"));
+	assertTrue (acceptsOrigin(port, "[::1]:9980", "http://[::1]:9980"));
+	// a proxy has ended TLS
+	assertTrue (acceptsOrigin(port, "www.example.com", "https://www.example.com"));
+
+	// pages of other hosts
+	assertFalse (acceptsOrigin(port, "www.example.com", "http://example.com"));
+	assertFalse (acceptsOrigin(port, "www.example.com", "http://www.example.com.example.org"));
+	assertFalse (acceptsOrigin(port, "www.example.com", "http://www.example.com:8080"));
+	assertFalse (acceptsOrigin(port, "localhost:9980", "http://localhost"));
+	assertFalse (acceptsOrigin(port, "www.example.com", "ftp://www.example.com"));
+	// sandboxed documents and local files
+	assertFalse (acceptsOrigin(port, "www.example.com", "null"));
+	assertFalse (acceptsOrigin(port, "www.example.com", ""));
+	assertFalse (acceptsOrigin(port, "", "null"));
+	assertFalse (acceptsOrigin(port, "www.example.com", "http://www.example.com:port"));
+
+	server.stop();
+}
+
+
+void WebSocketTest::testAllowedOrigins()
+{
+	Poco::Net::ServerSocket ss(0);
+	Poco::Net::HTTPServer server(new OriginRequestHandlerFactory({"https://www.example.com", "http://localhost:8080"}), ss, new Poco::Net::HTTPServerParams);
+	server.start();
+	const Poco::UInt16 port = ss.address().port();
+
+	assertTrue (acceptsOrigin(port, "backend:9980", "https://www.example.com"));
+	assertTrue (acceptsOrigin(port, "backend:9980", "http://localhost:8080"));
+	assertTrue (acceptsOrigin(port, "backend:9980", "http://backend:9980"));
+	assertFalse (acceptsOrigin(port, "backend:9980", "http://www.example.com"));
+	assertFalse (acceptsOrigin(port, "backend:9980", "http://localhost"));
+	assertFalse (acceptsOrigin(port, "backend:9980", "null"));
+	server.stop();
+
+	Poco::Net::ServerSocket ssAny(0);
+	Poco::Net::HTTPServer serverAny(new OriginRequestHandlerFactory({"*"}), ssAny, new Poco::Net::HTTPServerParams);
+	serverAny.start();
+	assertTrue (acceptsOrigin(ssAny.address().port(), "backend:9980", "https://www.example.com"));
+	assertTrue (acceptsOrigin(ssAny.address().port(), "backend:9980", "null"));
+	serverAny.stop();
+}
+
+
 void WebSocketTest::setUp()
 {
 }
@@ -1596,6 +1715,8 @@ CppUnit::Test* WebSocketTest::suite()
 	CppUnit_addTest(pSuite, WebSocketTest, testMalformedFrameControlPing127Rejected);
 	CppUnit_addTest(pSuite, WebSocketTest, testMalformedFrameClientRejectsMaskedServerFrame);
 	CppUnit_addTest(pSuite, WebSocketTest, testMaskingKeyDiffersPerConnection);
+	CppUnit_addTest(pSuite, WebSocketTest, testOrigin);
+	CppUnit_addTest(pSuite, WebSocketTest, testAllowedOrigins);
 
 	return pSuite;
 }

@@ -81,6 +81,11 @@ namespace
 					response.setContentLength(0);
 					response.send();
 					break;
+				case WebSocket::WS_ERR_ORIGIN_NOT_ALLOWED:
+					response.setStatusAndReason(HTTPResponse::HTTP_FORBIDDEN);
+					response.setContentLength(0);
+					response.send();
+					break;
 				}
 			}
 		}
@@ -269,6 +274,42 @@ void WebSocketTest::testSendFileNB()
 }
 
 
+void WebSocketTest::testOrigin()
+{
+	Poco::Net::SecureServerSocket ss(0);
+	Poco::Net::HTTPServer server(new WebSocketRequestHandlerFactory, ss, new Poco::Net::HTTPServerParams);
+	server.start();
+
+	{
+		HTTPSClientSession cs("127.0.0.1", ss.address().port());
+		HTTPRequest request(HTTPRequest::HTTP_GET, "/ws", HTTPRequest::HTTP_1_1);
+		HTTPResponse response;
+		request.set("Host", "www.example.com");
+		request.set("Origin", "https://www.example.com");
+		WebSocket ws(cs, request, response);
+		assertTrue (response.getStatus() == HTTPResponse::HTTP_SWITCHING_PROTOCOLS);
+	}
+
+	// a page that came in the clear can be anyone's
+	HTTPSClientSession cs("127.0.0.1", ss.address().port());
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/ws", HTTPRequest::HTTP_1_1);
+	HTTPResponse response;
+	request.set("Host", "www.example.com:443");
+	request.set("Origin", "http://www.example.com:443");
+	try
+	{
+		WebSocket ws(cs, request, response);
+		failmsg("The page did not come over https - must throw");
+	}
+	catch (const WebSocketException&)
+	{
+	}
+	assertTrue (response.getStatus() == HTTPResponse::HTTP_FORBIDDEN);
+
+	server.stop();
+}
+
+
 void WebSocketTest::setUp()
 {
 }
@@ -286,6 +327,7 @@ CppUnit::Test* WebSocketTest::suite()
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocket);
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocketLarge);
 	CppUnit_addTest(pSuite, WebSocketTest, testSendFileNB);
+	CppUnit_addTest(pSuite, WebSocketTest, testOrigin);
 
 	return pSuite;
 }

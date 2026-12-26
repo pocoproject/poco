@@ -22,6 +22,8 @@
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/HTTPCredentials.h"
 #include "Poco/Buffer.h"
+#include <string>
+#include <vector>
 
 
 namespace Poco::Net {
@@ -139,6 +141,8 @@ public:
 			/// No Sec-WebSocket-Accept header or wrong value.
 		WS_ERR_UNAUTHORIZED                   = 6,
 			/// The server rejected the username or password for authentication.
+		WS_ERR_ORIGIN_NOT_ALLOWED             = 7,
+			/// The Origin header of the handshake request is not that of an allowed page.
 		WS_ERR_PAYLOAD_TOO_BIG                = 10,
 			/// Payload too big for supplied buffer.
 		WS_ERR_INCOMPLETE_FRAME               = 11,
@@ -157,6 +161,33 @@ public:
 		///
 		/// Throws an exception if the request is not a proper WebSocket
 		/// upgrade request.
+		///
+		/// A browser lets a page of any site open a WebSocket to this host,
+		/// and sends the cookies of this host with the request. Therefore a
+		/// request with an Origin header is only accepted from a page of the
+		/// host that the request is sent to: the page has the host and port of
+		/// the Host header, and came over https if the connection of the
+		/// request is secure. For any other page a WebSocketException with the
+		/// code WS_ERR_ORIGIN_NOT_ALLOWED is thrown, and no response is sent.
+		/// A request without an Origin header, which does not come from a
+		/// browser, is accepted.
+		///
+		/// Use the constructor with allowedOrigins for pages of other hosts,
+		/// or behind a proxy that replaces the Host header.
+		///
+		/// Another site can point a host name of its own at the address of this
+		/// host (DNS rebinding), and its page is then accepted. A server that
+		/// does not authenticate its clients should also check the Host header.
+
+	WebSocket(HTTPServerRequest& request, HTTPServerResponse& response, const std::vector<std::string>& allowedOrigins);
+		/// Creates a server-side WebSocket from within a
+		/// HTTPRequestHandler, and also accepts requests from pages of
+		/// allowedOrigins.
+		///
+		/// An origin has the form in which a browser sends it: scheme://host,
+		/// and :port unless it is the default one, e.g. https://www.example.com.
+		/// "*" allows every origin. Use it only if the connection is not
+		/// authenticated by cookies or by the address of the client.
 
 	WebSocket(HTTPClientSession& cs, HTTPRequest& request, HTTPResponse& response);
 		/// Creates a client-side WebSocket, using the given
@@ -429,7 +460,7 @@ public:
 		/// The WebSocket protocol version supported (13).
 
 protected:
-	static WebSocketImpl* accept(HTTPServerRequest& request, HTTPServerResponse& response);
+	static WebSocketImpl* accept(HTTPServerRequest& request, HTTPServerResponse& response, const std::vector<std::string>& allowedOrigins);
 	static WebSocketImpl* connect(HTTPClientSession& cs, HTTPRequest& request, HTTPResponse& response, HTTPCredentials& credentials);
 	static WebSocketImpl* completeHandshake(HTTPClientSession& cs, HTTPResponse& response, const std::string& key);
 	static std::string computeAccept(const std::string& key);
