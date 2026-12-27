@@ -753,8 +753,8 @@ constraints. The breaking changes below say what to write instead.
     <*request.socket()*> can send less than it was given, and overtakes output that is kept.
   - GH #5378 <*HTTPServerResponse::sendFile()*> of a <*Poco::Net::HTTPReactorServer*> in the
     synchronous mode can return before the file is sent. The file stays open until then: do not
-    change it, and on Windows it cannot be removed. With handler threads the call returns after
-    the file is sent.
+    change it, and on Windows it cannot be removed. With handler threads, it is not specified
+    whether the file is sent when the call returns.
   - GH #5378 <*Poco::Net::HTTPReactorServer*> takes the socket of a WebSocket, or in the
     synchronous mode one that a handler detaches, out of the reactor and sets
     <*HTTPServerParams::getTimeout()*> as its receive timeout, as with <*HTTPServer*>. In the
