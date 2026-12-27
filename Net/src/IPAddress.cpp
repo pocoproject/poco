@@ -109,21 +109,11 @@ IPAddress::IPAddress(const std::string& addr)
 }
 
 
-IPAddress::IPAddress(const std::string& addr, Family family)
+IPAddress::IPAddress(const std::string& addr, Family family):
+	IPAddress(family)
 {
-	if (family == IPv4)
-	{
-		IPv4AddressImpl addr4(IPv4AddressImpl::parse(addr));
-		setIPv4(addr4.addr());
-		return;
-	}
-	else if (family == IPv6)
-	{
-		IPv6AddressImpl addr6(IPv6AddressImpl::parse(addr));
-		setIPv6(addr6.addr(), addr6.scope());
-		return;
-	}
-	else throw Poco::InvalidArgumentException("Invalid or unsupported address family passed to IPAddress()");
+	if (!addr.empty() && (!tryParse(addr, *this) || this->family() != family))
+		throw InvalidAddressException(addr);
 }
 
 
