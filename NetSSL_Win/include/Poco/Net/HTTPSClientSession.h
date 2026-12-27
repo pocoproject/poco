@@ -68,6 +68,16 @@ class NetSSL_Win_API HTTPSClientSession: public HTTPClientSession
 	/// to the HTTPSClientSession, the HTTPSClientSession class will
 	/// attempt to reuse a previously obtained Session object in
 	/// case of a reconnect.
+	///
+	/// On each connection, the server's certificate is checked against the
+	/// current host of the session (see setHost()), unless the verification
+	/// mode is Context::VERIFY_NONE. If a peer host name has been set on the
+	/// session's socket with SecureStreamSocket::setPeerHostName(), that name
+	/// is used instead, except for a connection through a proxy.
+	///
+	/// The host is not kept as peer host name of the socket. For an additional
+	/// check, call SecureStreamSocket::verifyPeerCertificate() with the host
+	/// name.
 {
 public:
 	enum

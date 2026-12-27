@@ -62,8 +62,6 @@ HTTPSClientSession::HTTPSClientSession(const std::string& host, Poco::UInt16 por
 {
 	setHost(host);
 	setPort(port);
-	SecureStreamSocket sss(socket());
-	sss.setPeerHostName(host);
 }
 
 
@@ -88,8 +86,6 @@ HTTPSClientSession::HTTPSClientSession(const std::string& host, Poco::UInt16 por
 {
 	setHost(host);
 	setPort(port);
-	SecureStreamSocket sss(socket());
-	sss.setPeerHostName(host);
 }
 
 
@@ -100,8 +96,6 @@ HTTPSClientSession::HTTPSClientSession(const std::string& host, Poco::UInt16 por
 {
 	setHost(host);
 	setPort(port);
-	SecureStreamSocket sss(socket());
-	sss.setPeerHostName(host);
 }
 
 
@@ -150,7 +144,20 @@ void HTTPSClientSession::connect(const SocketAddress& address)
 		{
 			sss.useSession(_pSession);
 		}
-		HTTPSession::connect(address);
+		// The host is set only while connecting: a peer host name found here
+		// has been set by the caller, and setHost() applies to the next connection.
+		const bool useHost = sss.getPeerHostName().empty();
+		if (useHost) sss.setPeerHostName(getHost());
+		try
+		{
+			HTTPSession::connect(address);
+		}
+		catch (...)
+		{
+			if (useHost) sss.setPeerHostName(std::string());
+			throw;
+		}
+		if (useHost) sss.setPeerHostName(std::string());
 		if (_pContext->sessionCacheEnabled())
 		{
 			_pSession = sss.currentSession();
@@ -160,6 +167,7 @@ void HTTPSClientSession::connect(const SocketAddress& address)
 	{
 		StreamSocket proxySocket(proxyConnect());
 		SecureStreamSocket secureSocket = SecureStreamSocket::attach(proxySocket, getHost(), _pContext, _pSession);
+		secureSocket.setPeerHostName(std::string()); // as above, the name is not kept after connecting
 		attachSocket(secureSocket);
 		if (_pContext->sessionCacheEnabled())
 		{

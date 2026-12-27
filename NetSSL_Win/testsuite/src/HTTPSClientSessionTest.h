@@ -35,6 +35,11 @@ public:
 	void testKeepAlive();
 	void testInterop();
 	void testProxy();
+	void testServerNameFollowsHost();
+	void testReconnectKeepsSocketPeerHostName();
+	void testServerNameOfDefaultSession();
+	void testHostNotKeptOnSocket();
+	void testHostNotKeptOnProxySocket();
 	void testCachedSession();
 
 	void setUp();

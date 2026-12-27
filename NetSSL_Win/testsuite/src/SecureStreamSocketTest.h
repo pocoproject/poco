@@ -27,6 +27,8 @@ public:
 	void testSendReceive();
 	void testPeek();
 	void testNB();
+	void testPeerHostNameKeptOnClose();
+	void testPeerHostNameNotTakenFromAddress();
 
 	void setUp();
 	void tearDown();
