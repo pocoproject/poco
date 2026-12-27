@@ -349,6 +349,25 @@ void HTTPCredentialsTest::testExtractCredentials()
 	HTTPCredentials::extractCredentials(uri, username, password);
 	assertTrue (username == "user");
 	assertTrue (password == "s3cr3t");
+
+	uri = "http://us%3Aer:p%40ss%2Fw%25rd@host.com/";
+	HTTPCredentials::extractCredentials(uri, username, password);
+	assertTrue (username == "us:er");
+	assertTrue (password == "p@ss/w%rd");
+
+	HTTPCredentials::extractCredentials("us%65r", username, password);
+	assertTrue (username == "user");
+	assertTrue (password.empty());
+
+	try
+	{
+		HTTPCredentials::extractCredentials(std::string("user:secret%"), username, password);
+		fail("malformed percent-encoding - must throw");
+	}
+	catch (Poco::URISyntaxException& exc)
+	{
+		assertTrue (exc.displayText().find("secret") == std::string::npos);
+	}
 }
 
 

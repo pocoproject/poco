@@ -14,6 +14,7 @@
 
 #include "Poco/Net/FTPStreamFactory.h"
 #include "Poco/Net/FTPClientSession.h"
+#include "Poco/Net/HTTPCredentials.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/URI.h"
 #include "Poco/URIStreamOpener.h"
@@ -171,13 +172,7 @@ FTPPasswordProvider* FTPStreamFactory::getPasswordProvider()
 
 void FTPStreamFactory::splitUserInfo(const std::string& userInfo, std::string& username, std::string& password)
 {
-	std::string::size_type pos = userInfo.find(':');
-	if (pos != std::string::npos)
-	{
-		username.assign(userInfo, 0, pos++);
-		password.assign(userInfo, pos, userInfo.size() - pos);
-	}
-	else username = userInfo;
+	HTTPCredentials::extractCredentials(userInfo, username, password);
 }
 
 

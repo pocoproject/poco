@@ -85,9 +85,12 @@ public:
 		/// Destroys the HTTPCredentials.
 
 	void fromUserInfo(const std::string& userInfo);
-		/// Parses username:password string and sets username and password of
-		/// the credentials object.
-		/// Throws SyntaxException on invalid user information.
+		/// Parses the user-info of a URI ("user:password") and sets username
+		/// and password of the credentials object. The percent-encoded
+		/// characters of both are decoded; use setUsername() and setPassword()
+		/// for text that is not percent-encoded.
+		/// Throws a URISyntaxException if a percent-encoded character is malformed
+		/// or a control character.
 
 	void fromURI(const URI& uri);
 		/// Extracts username and password from the given URI and sets username
@@ -172,10 +175,14 @@ public:
 		/// Returns true if a Proxy-Authorization header with Digest credentials is present in the request.
 
 	static void extractCredentials(const std::string& userInfo, std::string& username, std::string& password);
-		/// Extracts username and password from user:password information string.
+		/// Extracts username and password from the user-info of a URI ("user:password").
+		/// The percent-encoded characters of both are decoded.
+		/// Throws a URISyntaxException if a percent-encoded character is malformed
+		/// or a control character.
 
 	static void extractCredentials(const Poco::URI& uri, std::string& username, std::string& password);
 		/// Extracts username and password from the given URI (e.g.: "http://user:pass@sample.com/secret").
+		/// The percent-encoded characters of both are decoded.
 
 	[[nodiscard]] static bool isSameOrigin(const Poco::URI& uri, const Poco::URI& otherURI);
 		/// Returns true if both URIs have the same scheme, host and port.
