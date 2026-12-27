@@ -21,6 +21,7 @@
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/StreamSocketImpl.h"
 #include "Poco/Format.h"
+#include "Poco/String.h"
 #include "Poco/UnicodeConverter.h"
 #include <wininet.h>
 #include <cstring>
@@ -364,8 +365,13 @@ int SecureSocketImpl::stateToReturnValue(State state)
 
 bool SecureSocketImpl::isLocalHost(const std::string& hostName)
 {
-	SocketAddress addr(hostName, 0);
-	return addr.host().isLoopback();
+	// The name service must not decide whether the certificate is verified.
+	if (Poco::icompare(hostName, "localhost") == 0)
+	{
+		return true;
+	}
+	IPAddress address;
+	return IPAddress::tryParse(hostName, address) && address.isLoopback();
 }
 
 

@@ -30,6 +30,8 @@ public:
 	void testNB();
 	void testPeerHostNameKeptOnClose();
 	void testPeerHostNameNotTakenFromAddress();
+	void testLoopbackPeerHostName();
+	void testResolvedLoopbackNameIsVerified();
 
 	void setUp();
 	void tearDown();

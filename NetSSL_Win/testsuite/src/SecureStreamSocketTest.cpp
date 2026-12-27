@@ -19,6 +19,7 @@
 #include "Poco/Net/SecureStreamSocket.h"
 #include "Poco/Net/SecureServerSocket.h"
 #include "Poco/Net/Context.h"
+#include "Poco/Net/SSLException.h"
 #include "Poco/Net/RejectCertificateHandler.h"
 #include "Poco/Net/AcceptCertificateHandler.h"
 #include "Poco/Net/Session.h"
@@ -275,6 +276,74 @@ void SecureStreamSocketTest::testPeerHostNameNotTakenFromAddress()
 }
 
 
+void SecureStreamSocketTest::testLoopbackPeerHostName()
+{
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+	const SocketAddress address("127.0.0.1", svs.address().port());
+
+	// the certificate of the test server is issued by a CA that is not trusted:
+	// verifyPeerCertificate() throws unless it leaves the verification out
+	const std::vector<std::string> names = {"localhost", "LocalHost", "127.0.0.1", "::1"};
+	for (const auto& name: names)
+	{
+		SecureStreamSocket ss;
+		ss.setPeerHostName(name);
+		ss.connect(address, Poco::Timespan(10, 0));
+		// The handshake accepts the certificate, as the configured AcceptCertificateHandler
+		// ignores the errors; this handler is notified after it and makes them fail.
+		Poco::Net::RejectCertificateHandler rejectHandler(false);
+		ss.verifyPeerCertificate();
+	}
+}
+
+
+void SecureStreamSocketTest::testResolvedLoopbackNameIsVerified()
+{
+	// names that a host may resolve to a loopback address without being "localhost"
+	const std::vector<std::string> candidates = {"localhost.", "ip6-localhost", "localhost.localdomain", "poco-test.localhost"};
+	std::string name;
+	for (const auto& candidate: candidates)
+	{
+		try
+		{
+			if (SocketAddress(candidate, 0).host().isLoopback())
+			{
+				name = candidate;
+				break;
+			}
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	}
+	if (name.empty())
+	{
+		std::cout << "no name other than localhost resolves to a loopback address; test skipped" << std::endl;
+		return;
+	}
+
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket ss;
+	ss.setPeerHostName(name);
+	ss.connect(SocketAddress("127.0.0.1", svs.address().port()), Poco::Timespan(10, 0));
+	Poco::Net::RejectCertificateHandler rejectHandler(false);
+	try
+	{
+		// the certificate of the test server (CN=*) is issued by a CA that is not trusted
+		ss.verifyPeerCertificate();
+		fail("certificate not trusted, name resolves to loopback - must throw");
+	}
+	catch (Poco::Net::SSLException&)
+	{
+	}
+}
+
+
 void SecureStreamSocketTest::setUp()
 {
 }
@@ -295,6 +364,8 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testNB);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeerHostNameKeptOnClose);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeerHostNameNotTakenFromAddress);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testLoopbackPeerHostName);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testResolvedLoopbackNameIsVerified);
 
 	return pSuite;
 }

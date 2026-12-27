@@ -332,6 +332,9 @@ protected:
 	void setState(State st);
 	static int stateToReturnValue(State state);
 	static bool isLocalHost(const std::string& hostName);
+		/// Returns true iff the given host name is "localhost"
+		/// (in any letter case) or a loopback IP address literal.
+		/// The name is not resolved.
 
 #ifdef ENABLE_PRINT_STATE
 	void printState(const std::string& msg);
