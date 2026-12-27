@@ -19,17 +19,10 @@
 			</xsd:complexType>
 			<xsd:complexType name="Pizza">
 				<xsd:sequence>
-					<xsd:element name="basePrice" type="xsd:unsignedInt"/>
-					<xsd:element name="details" type="ts:PizzaDetails"/>
 					<xsd:element name="name" type="xsd:string"/>
 					<xsd:element maxOccurs="unbounded" minOccurs="0" name="toppings" type="ts:ExtTopping"/>
-				</xsd:sequence>
-			</xsd:complexType>
-			<xsd:complexType name="PizzaDetails">
-				<xsd:sequence>
-					<xsd:element name="calories" type="xsd:double"/>
-					<xsd:element name="carboHydrates" type="xsd:double"/>
-					<xsd:element name="percentFat" type="xsd:double"/>
+					<xsd:element name="basePrice" type="xsd:unsignedInt"/>
+					<xsd:element name="details" type="ts:PizzaDetails"/>
 				</xsd:sequence>
 			</xsd:complexType>
 			<xsd:complexType name="ExtTopping">
@@ -45,6 +38,13 @@
 				<xsd:sequence>
 					<xsd:element name="name" type="xsd:string"/>
 					<xsd:element name="price" type="xsd:unsignedInt"/>
+				</xsd:sequence>
+			</xsd:complexType>
+			<xsd:complexType name="PizzaDetails">
+				<xsd:sequence>
+					<xsd:element name="calories" type="xsd:double"/>
+					<xsd:element name="percentFat" type="xsd:double"/>
+					<xsd:element name="carboHydrates" type="xsd:double"/>
 				</xsd:sequence>
 			</xsd:complexType>
 			<xsd:complexType name="getMostPopularToppingRequest"/>
@@ -79,14 +79,14 @@
 			</xsd:complexType>
 			<xsd:complexType name="DeliveryAddress">
 				<xsd:sequence>
-					<xsd:element name="cityName" type="xsd:string"/>
-					<xsd:element name="details" type="ts:DeliveryAddressDetails"/>
-					<xsd:element name="houseNo" type="xsd:short"/>
-					<xsd:element name="state" type="xsd:string"/>
-					<xsd:element name="streetName" type="xsd:string"/>
 					<xsd:element name="personName" type="xsd:string"/>
-					<xsd:element name="phoneNo" type="xsd:string"/>
+					<xsd:element name="streetName" type="xsd:string"/>
+					<xsd:element name="houseNo" type="xsd:short"/>
+					<xsd:element name="cityName" type="xsd:string"/>
 					<xsd:element name="zip" type="xsd:string"/>
+					<xsd:element name="state" type="xsd:string"/>
+					<xsd:element name="phoneNo" type="xsd:string"/>
+					<xsd:element name="details" type="ts:DeliveryAddressDetails"/>
 				</xsd:sequence>
 			</xsd:complexType>
 			<xsd:complexType name="DeliveryAddressDetails">
@@ -379,12 +379,12 @@
 	</binding>
 	<service name="PizzaDeliveryService">
 		<port binding="wts:PizzaDeliveryServiceSoapBinding" name="PizzaDeliveryService">
-			<soap:address location="http://localhost:8080/soap/PizzaDeliveryService/ThePizzeria"/>
+			<soap:address location="http://localhost:8080/soap/Pizzeria.PizzaDeliveryService/ThePizzeria"/>
 		</port>
 	</service>
 	<service name="PizzaDeliveryService12">
 		<port binding="wts:PizzaDeliveryServiceSoap12Binding" name="PizzaDeliveryService12">
-			<soap12:address location="http://localhost:8080/soap/PizzaDeliveryService/ThePizzeria"/>
+			<soap12:address location="http://localhost:8080/soap/Pizzeria.PizzaDeliveryService/ThePizzeria"/>
 		</port>
 	</service>
 </definitions>

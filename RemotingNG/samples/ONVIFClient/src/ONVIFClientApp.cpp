@@ -3,6 +3,9 @@
 //
 // This sample implements a client for ONVIF network cameras.
 //
+// The password is read from the environment, because every user of the computer
+// can see the command line arguments of a program in the process list.
+//
 // Copyright (c) 2024, Applied Informatics Software Engineering GmbH.
 // All rights reserved.
 //
@@ -20,19 +23,30 @@
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
+#include "Poco/Net/HTTPAuthenticationParams.h"
 #include "Poco/Net/HTTPCredentials.h"
+#include "Poco/Net/HTTPDigestCredentials.h"
+#include "Poco/Net/NetException.h"
 #include "Poco/Util/Application.h"
 #include "Poco/Util/Option.h"
 #include "Poco/Util/OptionSet.h"
 #include "Poco/Util/IntValidator.h"
 #include "Poco/Util/HelpFormatter.h"
+#include "Poco/Environment.h"
 #include "Poco/NumberParser.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/FileStream.h"
 #include "Poco/NullStream.h"
 #include "Poco/Format.h"
+#include "Poco/Path.h"
+#include "Poco/String.h"
+#include "Poco/URI.h"
+#include "Poco/Exception.h"
+#include <algorithm>
 #include <iostream>
 #include <iomanip>
+#include <string>
+#include <vector>
 
 
 using Poco::Util::Application;
@@ -72,10 +86,15 @@ public:
 protected:
 	int main(const std::vector<std::string>& args) override
 	{
-		if (_helpRequested || args.empty())
+		if (_helpRequested)
 		{
 			displayHelp();
 			return Application::EXIT_OK;
+		}
+		if (args.empty())
+		{
+			std::cerr << "No command specified. Use --help for a list of commands." << std::endl;
+			return Application::EXIT_USAGE;
 		}
 		
 		try
@@ -98,6 +117,11 @@ protected:
 				{
 					doSnapshot();
 				}
+				else
+				{
+					std::cerr << "Unknown command: " << arg << std::endl;
+					return Application::EXIT_USAGE;
+				}
 			}
 		}
 		catch (Poco::RemotingNG::SOAP::SOAPFaultException& exc)
@@ -106,10 +130,12 @@ protected:
 				<< exc.displayText() << "\n"
 				<< "  Code:   " << exc.faultCode() << "\n"
 				<< "  Reason: " << exc.faultReason() << std::endl;
+			return Application::EXIT_SOFTWARE;
 		}
 		catch (Poco::Exception& exc)
 		{
 			std::cerr << exc.displayText() << std::endl;
+			return Application::EXIT_SOFTWARE;
 		}
 
 		return Application::EXIT_OK;
@@ -354,10 +380,6 @@ protected:
 				pMedia->getSnapshotUri(_profile, mediaUri);
 				Poco::URI uri = mediaUri.getUri();
 				std::string filename = _snapshotFileName;
-				if (filename.empty())
-				{
-					filename = _profile;
-				}
 				std::cout << "Downloading snapshot from " << uri.toString() << std::endl;
 				downloadImage(uri, _username, _password, filename);
 				std::cout << "Snapshot saved to " << filename << std::endl;
@@ -367,35 +389,52 @@ protected:
 
 	void downloadImage(const Poco::URI& uri, const std::string& username, const std::string& password, std::string& filename)
 	{
+		if (uri.getScheme() != "http")
+			throw Poco::UnknownURISchemeException("Only http is supported for snapshots", uri.toString());
+
 		Poco::Net::HTTPClientSession cs(uri.getHost(), uri.getPort());
 		Poco::Net::HTTPRequest req(Poco::Net::HTTPRequest::HTTP_GET, uri.getPathEtc(), Poco::Net::HTTPMessage::HTTP_1_1);
 		Poco::Net::HTTPResponse res;
-		Poco::Net::HTTPCredentials creds(username, password);
 		cs.sendRequest(req);
 		std::istream* pResStream = &cs.receiveResponse(res);
 		if (res.getStatus() == Poco::Net::HTTPResponse::HTTP_UNAUTHORIZED)
 		{
 			Poco::NullOutputStream nullStream;
 			Poco::StreamCopier::copyStream(*pResStream, nullStream);
-			creds.authenticate(req, res);
+			if (username.empty())
+				throw Poco::Net::HTTPException("The device requires a username and a password for snapshots");
+			checkCredentialsHost(uri);
+			// Basic authentication, which a device can offer too, would send the password in readable form.
+			const auto itChallenge = std::find_if(res.begin(), res.end(), [](const auto& header)
+			{
+				return Poco::icompare(header.first, Poco::Net::HTTPAuthenticationParams::WWW_AUTHENTICATE) == 0
+					&& Poco::Net::HTTPCredentials::isDigestCredentials(header.second);
+			});
+			if (itChallenge == res.end())
+				throw Poco::Net::HTTPException("Only Digest authentication is supported for snapshots");
+			const Poco::Net::HTTPAuthenticationParams params(
+				itChallenge->second.substr(Poco::Net::HTTPDigestCredentials::SCHEME.size()));
+			Poco::Net::HTTPDigestCredentials(username, password).authenticate(req, params);
 			cs.sendRequest(req);
 			pResStream = &cs.receiveResponse(res);
 		}
-		if (res.getStatus() == Poco::Net::HTTPResponse::HTTP_OK)
+		if (res.getStatus() != Poco::Net::HTTPResponse::HTTP_OK)
+			throw Poco::Net::HTTPException("Cannot download the snapshot", res.getReason(), res.getStatus());
+
+		Poco::Path p(filename);
+		if (p.getExtension().empty())
 		{
-			Poco::Path p(filename);
-			if (p.getExtension().empty())
-			{
-				const std::string contentType = res.getContentType();
-				if (contentType == "image/jpeg")
-					p.setExtension("jpeg"s);
-				else if (contentType == "image/png")
-					p.setExtension("png"s);
-				filename = p.toString();
-			}
-			Poco::FileOutputStream ostr(filename);
-			Poco::StreamCopier::copyStream(*pResStream, ostr);
+			const std::string contentType = res.getContentType();
+			if (contentType == "image/jpeg")
+				p.setExtension("jpeg"s);
+			else if (contentType == "image/png")
+				p.setExtension("png"s);
+			filename = p.toString();
 		}
+		Poco::FileOutputStream ostr(filename);
+		Poco::StreamCopier::copyStream(*pResStream, ostr);
+		ostr.close();
+		if (!ostr.good()) throw Poco::WriteFileException(filename);
 	}
 
 	static std::string toString(const std::vector<ONVIF::OnvifVersion>& versions)
@@ -409,20 +448,37 @@ protected:
 		return result;
 	}
 
+	Poco::URI deviceURI() const
+	{
+		return Poco::URI(Poco::format("http://%s:%hu/onvif/device_service"s, _host, _port));
+	}
+
+	void checkCredentialsHost(const Poco::URI& uri) const
+		/// Throws an HTTPException if the URI, which the device specifies,
+		/// has another host than the device. Only the device gets the credentials.
+	{
+		if (uri.getHost() != deviceURI().getHost())
+			throw Poco::Net::HTTPException("The credentials are not sent to another host than --host", uri.getHost());
+	}
+
 	ONVIF::Device::IDeviceBinding::Ptr getDeviceBinding() const
 	{
-		return ONVIF::Device::DeviceBindingClientHelper::find(Poco::format("http://%s:%hu/onvif/device_service"s, _host, _port), "soap-1.2"s);
+		return ONVIF::Device::DeviceBindingClientHelper::find(deviceURI().toString(), "soap-1.2"s);
 	}
 
 	ONVIF::Media::IMediaBinding::Ptr getMediaBinding(const Poco::URI& uri)
 	{
 		auto pMedia = ONVIF::Media::MediaBindingClientHelper::find(uri.toString(), "soap-1.2"s);
-		auto& mediaTransport = transportFromInterface(pMedia);
-		mediaTransport.setAuthentication(Poco::RemotingNG::SOAP::Transport::AUTH_WSSE_DIGEST);
-		Poco::RemotingNG::Credentials creds;
-		creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_USERNAME, _username);
-		creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD, _password);
-		mediaTransport.setCredentials(creds);
+		if (!_username.empty())
+		{
+			checkCredentialsHost(uri);
+			auto& mediaTransport = transportFromInterface(pMedia);
+			mediaTransport.setAuthentication(Poco::RemotingNG::SOAP::Transport::AUTH_WSSE_DIGEST);
+			Poco::RemotingNG::Credentials creds;
+			creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_USERNAME, _username);
+			creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD, _password);
+			mediaTransport.setCredentials(creds);
+		}
 		return pMedia;
 	}
 
@@ -453,17 +509,10 @@ protected:
 
 		options.addOption(
 			Option("username"s, "u"s, "Specify camera username for authentication."s)
-				.required(true)
+				.required(false)
 				.repeatable(false)
 				.argument("username"s)
 				.callback(OptionCallback<ONVIFClientApp>(this, &ONVIFClientApp::handleUsername)));
-
-		options.addOption(
-			Option("password"s, "p"s, "Specify camera password for authentication."s)
-				.required(true)
-				.repeatable(false)
-				.argument("password"s)
-				.callback(OptionCallback<ONVIFClientApp>(this, &ONVIFClientApp::handlePassword)));
 
 		options.addOption(
 			Option("profile"s, ""s, "Specify media profile name for snapshot image download."s)
@@ -491,12 +540,13 @@ protected:
 			"A simple client for ONVIF-capable network cameras.\n\n"
 			"The following options are supported:");
 		helpFormatter.setFooter(Poco::format(
+			"The environment variable %[1]s holds the camera password.\n\n"
 			"Examples:\n"
 			"  %[0]s --host 192.168.1.234 dateTime\n"
 			"    -> Show camera system date and time.\n"
-			"  %[0]s --host 192.168.1.234 --username onvif --password s3cr3t snapshot\n"
+			"  %[0]s --host 192.168.1.234 --username onvif snapshot\n"
 			"    -> Download a snapshot image.\n"s,
-			commandName()));
+			commandName(), std::string(PASSWORD_VARIABLE)));
 		helpFormatter.format(std::cout);
 	}
 	
@@ -521,11 +571,6 @@ protected:
 		_username = value;
 	}
 
-	void handlePassword(const std::string& name, const std::string& value)
-	{
-		_password = value;
-	}
-
 	void handleProfile(const std::string& name, const std::string& value)
 	{
 		_profile = value;
@@ -537,12 +582,14 @@ protected:
 	}
 
 private:
+	static constexpr const char* PASSWORD_VARIABLE = "ONVIF_PASSWORD";
+
 	std::string _host;
 	Poco::UInt16 _port = 80;
 	std::string _username;
-	std::string _password;
+	std::string _password = Poco::Environment::get(PASSWORD_VARIABLE, "");
 	std::string _profile;
-	std::string _snapshotFileName;
+	std::string _snapshotFileName = "snapshot";
 	bool _helpRequested = false;
 };
 

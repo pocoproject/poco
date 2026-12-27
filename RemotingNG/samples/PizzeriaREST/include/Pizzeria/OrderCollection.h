@@ -16,6 +16,7 @@
 
 #include "Pizzeria/Order.h"
 #include "Poco/Mutex.h"
+#include <cstddef>
 #include <vector>
 
 
@@ -25,6 +26,9 @@ namespace Pizzeria {
 class OrderCollection
 {
 public:
+	static constexpr std::size_t MAX_ORDERS = 1000;
+		/// The largest number of orders in the collection.
+
 	OrderCollection();
 		/// Creates the OrderCollection.
 		
@@ -33,6 +37,10 @@ public:
 		
 	Order add(const Order& order);
 		/// Adds an Order.
+		///
+		/// Throws an HTTPException with the status 503 (Service Unavailable),
+		/// which the REST transport sends to the client, if the collection
+		/// has MAX_ORDERS orders.
 		
 	Order get(int orderNumber) const;
 		/// Returns the Order with the given orderNumber.

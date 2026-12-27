@@ -10,6 +10,8 @@
 
 #include "TimeService.h"
 #include "Poco/Util/TimerTask.h"
+#include "Poco/Exception.h"
+#include <cstddef>
 
 
 namespace Services {
@@ -18,6 +20,9 @@ namespace Services {
 class WakeUpTask: public Poco::Util::TimerTask
 {
 public:
+	static constexpr std::size_t MAX_PENDING_TASKS = 100;
+		/// The largest number of tasks that wait for their time.
+
 	WakeUpTask(TimeService& owner, const std::string& message):
 		_owner(owner),
 		_message(message)
@@ -52,6 +57,9 @@ Poco::DateTime TimeService::currentTime() const
 
 void TimeService::wakeMeUp(const Poco::DateTime& time, const std::string& message)
 {
+	if (_timer.taskCount() >= WakeUpTask::MAX_PENDING_TASKS)
+		throw Poco::ResourceLimitException("Too many pending wake-up calls");
+
 	_timer.schedule(new WakeUpTask(*this, message), time.timestamp());
 }
 

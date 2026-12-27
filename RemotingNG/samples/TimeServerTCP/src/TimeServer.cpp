@@ -14,6 +14,7 @@
 #include "Poco/Util/Option.h"
 #include "Poco/Util/OptionSet.h"
 #include "Poco/Util/HelpFormatter.h"
+#include "Poco/RemotingNG/TCP/ConnectionManager.h"
 #include "Poco/RemotingNG/TCP/Listener.h"
 #include "Poco/RemotingNG/TCP/TransportFactory.h"
 #include "Poco/RemotingNG/ORB.h"
@@ -85,7 +86,9 @@ protected:
 			Poco::RemotingNG::TCP::TransportFactory::registerFactory();
 
 			// register TCP listener
-			Poco::RemotingNG::TCP::Listener::Ptr pListener = new Poco::RemotingNG::TCP::Listener("0.0.0.0:7777");
+			// only programs on the same computer can connect, unless the configuration names another address
+			const std::string endpoint = config().getString("TimeServer.endpoint", DEFAULT_ENDPOINT);
+			Poco::RemotingNG::TCP::Listener::Ptr pListener = new Poco::RemotingNG::TCP::Listener(endpoint);
 			std::string listener = Poco::RemotingNG::ORB::instance().registerListener(pListener);
 
 			// register TimeService service object
@@ -96,13 +99,17 @@ protected:
 			
 			// wait for CTRL-C or kill
 			waitForTerminationRequest();
-			// Stop the HTTPServer
+			// stop the listener and remove the registered objects
 			Poco::RemotingNG::ORB::instance().shutdown();
+			// close the connections, otherwise the default thread pool waits for their threads
+			Poco::RemotingNG::TCP::ConnectionManager::defaultManager().shutdown();
 		}
 		return Application::EXIT_OK;
 	}
 	
 private:
+	static constexpr const char* DEFAULT_ENDPOINT = "127.0.0.1:7777";
+
 	bool _helpRequested = false;
 };
 

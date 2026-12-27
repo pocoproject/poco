@@ -65,7 +65,7 @@ const Pizzeria::Pizza& PizzaPickupServiceProxy::getAnyPizza() const
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("getAnyPizzaReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Pizzeria::Pizza >::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _getAnyPizzaRet);
+	Poco::RemotingNG::TypeDeserializer<Pizzeria::Pizza>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _getAnyPizzaRet);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
@@ -90,7 +90,7 @@ const Pizzeria::ExtTopping& PizzaPickupServiceProxy::getMostPopularTopping() con
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("getMostPopularToppingReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Pizzeria::ExtTopping >::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _getMostPopularToppingRet);
+	Poco::RemotingNG::TypeDeserializer<Pizzeria::ExtTopping>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _getMostPopularToppingRet);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
@@ -98,7 +98,7 @@ const Pizzeria::ExtTopping& PizzaPickupServiceProxy::getMostPopularTopping() con
 }
 
 
-const std::set < std::string >& PizzaPickupServiceProxy::getPizzaNames() const
+const std::set<std::string>& PizzaPickupServiceProxy::getPizzaNames() const
 {
 	using namespace std::string_literals;
 	
@@ -120,7 +120,7 @@ const std::set < std::string >& PizzaPickupServiceProxy::getPizzaNames() const
 	static const std::string REMOTING__REPLY_NAME("getPizzaNamesReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	_getPizzaNamesRet.clear();
-	Poco::RemotingNG::TypeDeserializer<std::set < std::string > >::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _getPizzaNamesRet);
+	Poco::RemotingNG::TypeDeserializer<std::set<std::string>>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _getPizzaNamesRet);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	_cache.add(REMOTING__NAMES[0], Poco::ExpirationDecorator<int>(0, 28800000));
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
@@ -129,7 +129,7 @@ const std::set < std::string >& PizzaPickupServiceProxy::getPizzaNames() const
 }
 
 
-const std::vector < Pizzeria::Pizza >& PizzaPickupServiceProxy::getPizzas() const
+const std::vector<Pizzeria::Pizza>& PizzaPickupServiceProxy::getPizzas() const
 {
 	using namespace std::string_literals;
 	
@@ -151,7 +151,7 @@ const std::vector < Pizzeria::Pizza >& PizzaPickupServiceProxy::getPizzas() cons
 	static const std::string REMOTING__REPLY_NAME("getPizzasReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	_getPizzasRet.clear();
-	Poco::RemotingNG::TypeDeserializer<std::vector < Pizzeria::Pizza > >::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _getPizzasRet);
+	Poco::RemotingNG::TypeDeserializer<std::vector<Pizzeria::Pizza>>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _getPizzasRet);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	_cache.add(REMOTING__NAMES[0], Poco::ExpirationDecorator<int>(0, 28800000));
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
@@ -160,7 +160,7 @@ const std::vector < Pizzeria::Pizza >& PizzaPickupServiceProxy::getPizzas() cons
 }
 
 
-const std::vector < Pizzeria::ExtTopping >& PizzaPickupServiceProxy::getToppings() const
+const std::vector<Pizzeria::ExtTopping>& PizzaPickupServiceProxy::getToppings() const
 {
 	using namespace std::string_literals;
 	
@@ -182,7 +182,7 @@ const std::vector < Pizzeria::ExtTopping >& PizzaPickupServiceProxy::getToppings
 	static const std::string REMOTING__REPLY_NAME("getToppingsReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	_getToppingsRet.clear();
-	Poco::RemotingNG::TypeDeserializer<std::vector < Pizzeria::ExtTopping > >::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _getToppingsRet);
+	Poco::RemotingNG::TypeDeserializer<std::vector<Pizzeria::ExtTopping>>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _getToppingsRet);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	_getToppingsResultIsSet = true;
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
@@ -212,7 +212,7 @@ Poco::Timespan PizzaPickupServiceProxy::getWaitTime() const
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("getWaitTimeReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Poco::Timespan >::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _getWaitTimeRet);
+	Poco::RemotingNG::TypeDeserializer<Poco::Timespan>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _getWaitTimeRet);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	_cache.add(REMOTING__NAMES[0], Poco::ExpirationDecorator<int>(0, 300000));
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
@@ -233,8 +233,8 @@ Poco::DateTime PizzaPickupServiceProxy::order(const Pizzeria::Pizza& pizza, cons
 	Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.beginRequest(remoting__objectId(), remoting__typeId(), REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
 	remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, remoting__namespace);
 	remoting__ser.serializeMessageBegin(REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
-	Poco::RemotingNG::TypeSerializer<Pizzeria::DeliveryAddress >::serialize(REMOTING__NAMES[1], deliverTo, remoting__ser);
-	Poco::RemotingNG::TypeSerializer<Pizzeria::Pizza >::serialize(REMOTING__NAMES[2], pizza, remoting__ser);
+	Poco::RemotingNG::TypeSerializer<Pizzeria::DeliveryAddress>::serialize(REMOTING__NAMES[1], deliverTo, remoting__ser);
+	Poco::RemotingNG::TypeSerializer<Pizzeria::Pizza>::serialize(REMOTING__NAMES[2], pizza, remoting__ser);
 	remoting__ser.serializeMessageEnd(REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
 	remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	Poco::RemotingNG::Deserializer& remoting__deser = remoting__trans.sendRequest(remoting__objectId(), remoting__typeId(), REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
@@ -262,8 +262,8 @@ Poco::DateTime PizzaPickupServiceProxy::orderForSelfPickup(const Pizzeria::Pizza
 	Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.beginRequest(remoting__objectId(), remoting__typeId(), REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
 	remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, remoting__namespace);
 	remoting__ser.serializeMessageBegin(REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
-	Poco::RemotingNG::TypeSerializer<std::string >::serialize(REMOTING__NAMES[1], phoneNumber, remoting__ser);
-	Poco::RemotingNG::TypeSerializer<Pizzeria::Pizza >::serialize(REMOTING__NAMES[2], pizza, remoting__ser);
+	Poco::RemotingNG::TypeSerializer<std::string>::serialize(REMOTING__NAMES[1], phoneNumber, remoting__ser);
+	Poco::RemotingNG::TypeSerializer<Pizzeria::Pizza>::serialize(REMOTING__NAMES[2], pizza, remoting__ser);
 	remoting__ser.serializeMessageEnd(REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
 	remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	Poco::RemotingNG::Deserializer& remoting__deser = remoting__trans.sendRequest(remoting__objectId(), remoting__typeId(), REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);

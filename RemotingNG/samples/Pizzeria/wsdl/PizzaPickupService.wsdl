@@ -427,12 +427,12 @@
 	</binding>
 	<service name="PizzaPickupService">
 		<port binding="wts:PizzaPickupServiceSoapBinding" name="PizzaPickupService">
-			<soap:address location="http://localhost:8080/soap/PizzaPickupService/ThePizzeria"/>
+			<soap:address location="http://localhost:8080/soap/Pizzeria.PizzaPickupService/ThePizzeria"/>
 		</port>
 	</service>
 	<service name="PizzaPickupService12">
 		<port binding="wts:PizzaPickupServiceSoap12Binding" name="PizzaPickupService12">
-			<soap12:address location="http://localhost:8080/soap/PizzaPickupService/ThePizzeria"/>
+			<soap12:address location="http://localhost:8080/soap/Pizzeria.PizzaPickupService/ThePizzeria"/>
 		</port>
 	</service>
 </definitions>

@@ -81,7 +81,9 @@ protected:
 		if (!_helpRequested)
 		{
 			// register SOAP listener
-			Poco::RemotingNG::SOAP::Listener::Ptr pListener = new Poco::RemotingNG::SOAP::Listener("0.0.0.0:8080", "wsdl");
+			// only programs on the same computer can connect, unless the configuration names another address
+			const std::string endpoint = config().getString("TimeServer.endpoint", DEFAULT_ENDPOINT);
+			Poco::RemotingNG::SOAP::Listener::Ptr pListener = new Poco::RemotingNG::SOAP::Listener(endpoint, config().getString("application.dir") + "wsdl");
 			pListener->enableCompression(true); // not really necessary, for demonstration only
 			std::string listener = Poco::RemotingNG::ORB::instance().registerListener(pListener);
 			std::cout << listener << std::endl;
@@ -92,13 +94,15 @@ protected:
 			
 			// wait for CTRL-C or kill
 			waitForTerminationRequest();
-			// Stop the HTTPServer
+			// stop the listener and remove the registered objects
 			Poco::RemotingNG::ORB::instance().shutdown();
 		}
 		return Application::EXIT_OK;
 	}
 	
 private:
+	static constexpr const char* DEFAULT_ENDPOINT = "127.0.0.1:8080";
+
 	bool _helpRequested = false;
 };
 

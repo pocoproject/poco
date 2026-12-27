@@ -1,5 +1,5 @@
 //
-// Server.cpp
+// PizzeriaServer.cpp
 //
 // Copyright (c) 2006-2016, Applied Informatics Software Engineering GmbH.
 // All rights reserved.
@@ -83,7 +83,9 @@ protected:
 		if (!_helpRequested)
 		{
 			// create and register SOAP listener
-			Poco::RemotingNG::SOAP::Listener::Ptr pListener = new Poco::RemotingNG::SOAP::Listener("0.0.0.0:8080", "wsdl");
+			// only programs on the same computer can connect, unless the configuration names another address
+			const std::string endpoint = config().getString("PizzeriaServer.endpoint", DEFAULT_ENDPOINT);
+			Poco::RemotingNG::SOAP::Listener::Ptr pListener = new Poco::RemotingNG::SOAP::Listener(endpoint, config().getString("application.dir") + "wsdl");
 			pListener->enableCompression(true);
 			std::string listener = Poco::RemotingNG::ORB::instance().registerListener(pListener);
 
@@ -97,13 +99,15 @@ protected:
 			Pizzeria::PizzaDeliveryServiceServerHelper::unregisterObject(uri1);
 			Pizzeria::PizzaPickupServiceServerHelper::unregisterObject(uri2);
 
-			// Stop the HTTPServer
+			// stop the listener and remove the registered objects
 			Poco::RemotingNG::ORB::instance().shutdown();
 		}
 		return Application::EXIT_OK;
 	}
 
 private:
+	static constexpr const char* DEFAULT_ENDPOINT = "127.0.0.1:8080";
+
 	bool _helpRequested = false;
 };
 

@@ -15,6 +15,8 @@
 #include "Poco/Nullable.h"
 #include "Poco/Optional.h"
 #include "Poco/SharedPtr.h"
+#include <string>
+#include <vector>
 
 
 namespace Pizzeria {
@@ -32,13 +34,19 @@ public:
 
 	virtual ~OrderReply();
 
+	//@ return={xsdType=dateTime}
 	const Poco::DateTime& getReturn() const;
 
+	//@ $val={xsdType=dateTime}
 	void setReturn(const Poco::DateTime& val);
+
+	//@ $val={xsdType=dateTime}
+	void setReturn(Poco::DateTime&& val);
 
 private:
 	//@ name=return
 	//@ order=0
+	//@ xsdType=dateTime
 	Poco::DateTime _return;
 
 };
@@ -53,6 +61,12 @@ inline const Poco::DateTime& OrderReply::getReturn() const
 inline void OrderReply::setReturn(const Poco::DateTime& val)
 {
 	_return = val;
+}
+
+
+inline void OrderReply::setReturn(Poco::DateTime&& val)
+{
+	_return = std::move(val);
 }
 
 

@@ -379,12 +379,12 @@
 	</binding>
 	<service name="PizzaDeliveryService">
 		<port binding="wts:PizzaDeliveryServiceSoapBinding" name="PizzaDeliveryService">
-			<soap:address location="http://localhost:8080/soap/PizzaDeliveryService/ThePizzeria"/>
+			<soap:address location="http://localhost:8080/soap/Pizzeria.PizzaDeliveryService/ThePizzeria"/>
 		</port>
 	</service>
 	<service name="PizzaDeliveryService12">
 		<port binding="wts:PizzaDeliveryServiceSoap12Binding" name="PizzaDeliveryService12">
-			<soap12:address location="http://localhost:8080/soap/PizzaDeliveryService/ThePizzeria"/>
+			<soap12:address location="http://localhost:8080/soap/Pizzeria.PizzaDeliveryService/ThePizzeria"/>
 		</port>
 	</service>
 </definitions>

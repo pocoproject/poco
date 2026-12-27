@@ -14,19 +14,19 @@ namespace Pizzeria {
 
 
 Pizza::Pizza():
-	_basePrice(),
-	_details(),
 	_name(),
-	_toppings()
+	_toppings(),
+	_basePrice(),
+	_details()
 {
 }
 
 
-Pizza::Pizza(Poco::UInt32 basePrice, const PizzaDetails& details, const std::string& name, const std::vector<ExtTopping>& toppings):
-	_basePrice(basePrice),
-	_details(details),
+Pizza::Pizza(const std::string& name, const std::vector<ExtTopping>& toppings, Poco::UInt32 basePrice, const PizzaDetails& details):
 	_name(name),
-	_toppings(toppings)
+	_toppings(toppings),
+	_basePrice(basePrice),
+	_details(details)
 {
 }
 

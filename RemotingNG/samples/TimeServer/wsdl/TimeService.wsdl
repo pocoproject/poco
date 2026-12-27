@@ -139,12 +139,12 @@
 	</binding>
 	<service name="TimeService">
 		<port binding="wts:TimeServiceSoapBinding" name="TimeService">
-			<soap:address location="http://localhost:8080/soap/TimeService/TheClock"/>
+			<soap:address location="http://localhost:8080/soap/Services.TimeService/TheClock"/>
 		</port>
 	</service>
 	<service name="TimeService12">
 		<port binding="wts:TimeServiceSoap12Binding" name="TimeService12">
-			<soap12:address location="http://localhost:8080/soap/TimeService/TheClock"/>
+			<soap12:address location="http://localhost:8080/soap/Services.TimeService/TheClock"/>
 		</port>
 	</service>
 </definitions>
