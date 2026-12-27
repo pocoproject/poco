@@ -139,6 +139,19 @@ public:
 		/// a domain name that matches the domain name
 		/// of the host.
 		///
+		/// A wildcard must be the complete leftmost label ("*.example.com"),
+		/// followed by at least two labels, and stands for exactly one label.
+		/// Any other wildcard ("f*.example.com", "*.com") matches no host name.
+		/// The common name of the subject is considered only if the
+		/// subject alternative names contain no domain name.
+		///
+		/// An internationalized domain name in the subject alternative names
+		/// matches the host name in its encoded form ("xn--...") and in UTF-8.
+		///
+		/// If hostName is an IP address, it matches an IP address in the subject
+		/// alternative names, or a name that consists of the same text. The names
+		/// in the certificate are not resolved.
+		///
 		/// Returns true if verification succeeded, or false otherwise.
 
 	static bool verify(const Poco::Net::X509Certificate& cert, const std::string& hostName);
@@ -147,6 +160,8 @@ public:
 		/// For this check to be successful, the certificate must contain
 		/// a domain name that matches the domain name
 		/// of the host.
+		///
+		/// See verify(hostName) for the matching rules.
 		///
 		/// Returns true if verification succeeded, or false otherwise.
 
@@ -169,6 +184,10 @@ protected:
 
 	static bool containsWildcards(const std::string& commonName);
 	static bool matchWildcard(const std::string& alias, const std::string& hostName);
+		/// Returns true if alias is a wildcard name whose wildcard is the
+		/// complete leftmost label ("*.example.com"), followed by at least
+		/// two labels, and hostName matches it with exactly one label in
+		/// place of the wildcard. Names are compared case-insensitively.
 
 private:
 	std::string _issuerName;
