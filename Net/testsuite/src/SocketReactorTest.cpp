@@ -81,6 +81,15 @@ namespace
 	static_assert(IsReactorClass<SocketReactor>);
 	static_assert(!IsReactorClass<StreamSocket>);
 
+	class DerivedParallelReactor: public ParallelSocketReactor<SocketReactor>
+		/// Its constructor and destructor run while the reactor thread is running.
+	{
+	public:
+		~DerivedParallelReactor() override;
+	};
+
+	DerivedParallelReactor::~DerivedParallelReactor() = default;
+
 	template <typename T>
 	concept IsAcceptorReactor = requires { typename ParallelSocketAcceptor<StreamSocket, T>; };
 
@@ -1051,6 +1060,14 @@ void SocketReactorTest::testParallelSocketReactor()
 }
 
 
+void SocketReactorTest::testRunningParallelReactorSubclass()
+{
+	// Only ThreadSanitizer shows the defect: a data race on the vptr between the constructor or the
+	// destructor of the derived class and a virtual call of run() in the reactor thread.
+	const DerivedParallelReactor reactor;
+}
+
+
 void SocketReactorTest::testSocketConnectorFail()
 {
 	SocketReactor reactor;
@@ -1977,6 +1994,7 @@ CppUnit::Test* SocketReactorTest::suite()
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketReactor);
 	CppUnit_addTest(pSuite, SocketReactorTest, testSetSocketReactor);
 	CppUnit_addTest(pSuite, SocketReactorTest, testParallelSocketReactor);
+	CppUnit_addTest(pSuite, SocketReactorTest, testRunningParallelReactorSubclass);
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketConnectorFail);
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketConnectorTimeout);
 	CppUnit_addTest(pSuite, SocketReactorTest, testDataCollection);

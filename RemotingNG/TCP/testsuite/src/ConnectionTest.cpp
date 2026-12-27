@@ -19,6 +19,7 @@
 #include "Poco/RemotingNG/TCP/Listener.h"
 #include "Poco/RemotingNG/TCP/PlainClientAuthenticator.h"
 #include "Poco/RemotingNG/TCP/SCRAMClientAuthenticator.h"
+#include "Poco/RemotingNG/TCP/Timer.h"
 #include "Poco/RemotingNG/TCP/Transport.h"
 #include "Poco/RemotingNG/Authenticator.h"
 #include "Poco/RemotingNG/Credentials.h"
@@ -57,6 +58,7 @@ using Poco::RemotingNG::TCP::FrameHandler;
 using Poco::RemotingNG::TCP::Listener;
 using Poco::RemotingNG::TCP::PlainClientAuthenticator;
 using Poco::RemotingNG::TCP::SCRAMClientAuthenticator;
+using Poco::RemotingNG::TCP::Timer;
 using Poco::RemotingNG::TCP::Transport;
 using Poco::Net::ServerSocket;
 using Poco::Net::SocketAddress;
@@ -350,6 +352,18 @@ namespace
 			{Credentials::ATTR_SALT, "salt"},
 			{Credentials::ATTR_ITERATIONS, "4096"}});
 	}
+
+
+	class DerivedTimer: public Timer
+		/// Its constructor and destructor run while the timer thread is running.
+	{
+	public:
+		DerivedTimer() = default;
+		~DerivedTimer() override;
+	};
+
+
+	DerivedTimer::~DerivedTimer() = default;
 }
 
 
@@ -696,6 +710,14 @@ void ConnectionTest::testTruncatedAuthenticationRequest()
 }
 
 
+void ConnectionTest::testRunningTimerSubclass()
+{
+	// Only ThreadSanitizer shows the defect: a data race on the vptr between the constructor or the
+	// destructor of the derived class and a virtual call of run() in the timer thread.
+	const DerivedTimer timer;
+}
+
+
 void ConnectionTest::setUp()
 {
 }
@@ -720,6 +742,7 @@ CppUnit::Test* ConnectionTest::suite()
 	CppUnit_addTest(pSuite, ConnectionTest, testAuthenticationWrongSignature);
 	CppUnit_addTest(pSuite, ConnectionTest, testTruncatedAuthenticationResponse);
 	CppUnit_addTest(pSuite, ConnectionTest, testTruncatedAuthenticationRequest);
+	CppUnit_addTest(pSuite, ConnectionTest, testRunningTimerSubclass);
 
 	return pSuite;
 }

@@ -25,6 +25,7 @@ public:
 	~UDPServerTest() override;
 
 	void testServer();
+	void testRunningSubclass();
 
 	void setUp() override;
 	void tearDown() override;

@@ -181,7 +181,7 @@ private:
 
 Timer::Timer()
 {
-	_thread.start(*this);
+	_thread.startFunc([this]() { Timer::run(); });
 }
 
 
