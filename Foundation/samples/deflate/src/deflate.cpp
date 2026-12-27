@@ -11,12 +11,15 @@
 
 
 #include "Poco/DeflatingStream.h"
+#include "Poco/FileStream.h"
 #include "Poco/StreamCopier.h"
+#include "Poco/Exception.h"
 #include <iostream>
-#include <fstream>
 
 
 using Poco::DeflatingOutputStream;
+using Poco::FileInputStream;
+using Poco::FileOutputStream;
 using Poco::StreamCopier;
 
 
@@ -29,27 +32,23 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
-	std::ifstream istr(argv[1], std::ios::binary);
-	if (!istr)
+	try
 	{
-		std::cerr << "cannot open input file: " << argv[1] << std::endl;
-		return 2;
+		FileInputStream istr(argv[1]);
+		FileOutputStream ostr(argv[2]);
+
+		DeflatingOutputStream deflater(ostr);
+		// copyStream() ends at an error without an exception; the state of the streams shows it.
+		StreamCopier::copyStream(istr, deflater);
+		if (istr.bad()) throw Poco::ReadFileException(argv[1]);
+		if (deflater.bad() || deflater.close() != 0) throw Poco::WriteFileException(argv[2]);
+		ostr.close();
+		if (!ostr) throw Poco::WriteFileException(argv[2]);
 	}
-
-	std::ofstream ostr(argv[2], std::ios::binary);
-	if (!ostr)
+	catch (const Poco::Exception& exc)
 	{
-		std::cerr << "cannot open output file: " << argv[2] << std::endl;
-		return 3;
-	}
-
-	DeflatingOutputStream deflater(ostr);
-	StreamCopier::copyStream(istr, deflater);
-
-	if (!ostr)
-	{
-		std::cerr << "error writing output file: " << argv[2] << std::endl;
-		return 4;
+		std::cerr << exc.displayText() << std::endl;
+		return 1;
 	}
 
 	return 0;

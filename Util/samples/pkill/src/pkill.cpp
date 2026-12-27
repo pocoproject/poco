@@ -16,7 +16,9 @@
 #include "Poco/Util/HelpFormatter.h"
 #include "Poco/Process.h"
 #include "Poco/NumberParser.h"
+#include "Poco/Exception.h"
 #include <iostream>
+#include <utility>
 
 
 using Poco::Util::Application;
@@ -66,7 +68,7 @@ protected:
 		helpFormatter.setCommand(commandName());
 		helpFormatter.setUsage("[options] <pid> ...");
 		helpFormatter.setHeader("A utility application to kill processes.");
-		helpFormatter.setFooter("Note that the friendly option only works with applications using Poco::Util::ServerApplication::waitForTerminationRequest().");
+		helpFormatter.setFooter("On Windows, the friendly option only works with applications using Poco::Util::ServerApplication::waitForTerminationRequest().");
 		helpFormatter.format(std::cout);
 	}
 
@@ -75,19 +77,32 @@ protected:
 		if (_helpRequested || args.empty())
 		{
 			displayHelp();
+			return _helpRequested ? Application::EXIT_OK : Application::EXIT_USAGE;
 		}
-		else
+
+		int rc = Application::EXIT_OK;
+		for (auto& arg: args)
 		{
-			for (auto& arg: args)
+			try
 			{
-				Poco::Process::PID pid = Poco::NumberParser::parseUnsigned(arg);
+				// 0 and negative numbers mean groups of processes
+				const unsigned value = Poco::NumberParser::parseUnsigned(arg);
+				if (value == 0 || !std::in_range<Poco::Process::PID>(value))
+					throw Poco::InvalidArgumentException("Not a process number");
+
+				const auto pid = static_cast<Poco::Process::PID>(value);
 				if (_friendly)
 					Poco::Process::requestTermination(pid);
 				else
 					Poco::Process::kill(pid);
 			}
+			catch (const Poco::Exception& exc)
+			{
+				logger().error(arg + ": " + exc.displayText());
+				rc = Application::EXIT_SOFTWARE;
+			}
 		}
-		return Application::EXIT_OK;
+		return rc;
 	}
 
 private:

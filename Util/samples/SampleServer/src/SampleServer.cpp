@@ -61,13 +61,6 @@ protected:
 	{
 		loadConfiguration(); // load default configuration files, if present
 		ServerApplication::initialize(self);
-		logger().information("starting up");
-	}
-
-	void uninitialize() override
-	{
-		logger().information("shutting down");
-		ServerApplication::uninitialize();
 	}
 
 	void defineOptions(OptionSet& options) override
@@ -101,9 +94,15 @@ protected:
 	{
 		if (!_helpRequested)
 		{
+			logger().information("starting up");
 			TaskManager tm;
-			static_cast<void>(tm.start(new SampleTask));
+			if (!tm.start(new SampleTask))
+			{
+				logger().error("The sample task was not started, the server ends.");
+				return Application::EXIT_SOFTWARE;
+			}
 			waitForTerminationRequest();
+			logger().information("shutting down");
 			tm.cancelAll();
 			tm.joinAll();
 		}

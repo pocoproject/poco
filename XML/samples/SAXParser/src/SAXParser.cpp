@@ -1,7 +1,8 @@
 //
 // SAXParser.cpp
 //
-// This sample demonstrates the SAXParser class.
+// This sample demonstrates the SAXParser class. Its argument names the
+// document, for example XML/samples/data/sample.xml.
 //
 // Copyright (c) 2004-2006, Applied Informatics Software Engineering GmbH.
 // and Contributors.
@@ -59,7 +60,7 @@ public:
 		std::cout << "Attributes: " << std::endl;
 		for (int i = 0; i < attributes.getLength(); ++i)
 		{
-			std::cout << attributes.getLocalName(i) << "=" << attributes.getValue(i) << std::endl;
+			std::cout << attributes.getQName(i) << "=" << attributes.getValue(i) << std::endl;
 		}
 	}
 
@@ -148,9 +149,9 @@ protected:
 			std::cout << " in "
 			          << _pLocator->getSystemId()
 			          << ", line " << _pLocator->getLineNumber()
-			          << ", col " << _pLocator->getColumnNumber()
-			          << std::endl;
+			          << ", col " << _pLocator->getColumnNumber();
 		}
+		std::cout << std::endl;
 	}
 
 private:

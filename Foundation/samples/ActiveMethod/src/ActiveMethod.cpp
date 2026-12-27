@@ -50,6 +50,11 @@ int main(int argc, char** argv)
 	ActiveMethodExample::AddArgs args = {1, 2};
 	ActiveResult<int> result = example.activeAdd(args);
 	result.wait();
+	if (result.failed())
+	{
+		std::cerr << result.error() << std::endl;
+		return 1;
+	}
 	std::cout << result.data() << std::endl;
 
 	return 0;

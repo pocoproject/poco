@@ -39,6 +39,11 @@ int main(int argc, char** argv)
 			uuid = UUIDGenerator::defaultGenerator().createV7();
 		else if (arg.empty())
 			uuid = UUIDGenerator::defaultGenerator().create();
+		else if (arg.starts_with('-'))
+		{
+			std::cout << "usage: " << argv[0] << ": [-random | -v6 | -v7 | <name>]" << std::endl;
+			return 1;
+		}
 		else
 			uuid = UUIDGenerator::defaultGenerator().createFromName(UUID::uri(), arg);
 

@@ -143,7 +143,7 @@ protected:
 			}
 			logger().information(ostr.str());
 			logger().information("Arguments to main():");
-			for (const auto& arg: argv())
+			for (const auto& arg: args)
 			{
 				logger().information(arg);
 			}
@@ -155,27 +155,21 @@ protected:
 
 	void printProperties(const std::string& base)
 	{
-		auto keys = config().keys(base);
-		if (keys.empty())
+		// a property can have a value and subkeys
+		if (!base.empty() && config().hasProperty(base))
 		{
-			if (config().hasProperty(base))
-			{
-				std::string msg;
-				msg.append(base);
-				msg.append(" = ");
-				msg.append(config().getString(base));
-				logger().information(msg);
-			}
+			std::string msg;
+			msg.append(base);
+			msg.append(" = ");
+			msg.append(config().getString(base));
+			logger().information(msg);
 		}
-		else
+		for (const auto& key: config().keys(base))
 		{
-			for (const auto& key : keys)
-			{
-				std::string fullKey = base;
-				if (!fullKey.empty()) fullKey += '.';
-				fullKey.append(key);
-				printProperties(fullKey);
-			}
+			std::string fullKey = base;
+			if (!fullKey.empty()) fullKey += '.';
+			fullKey.append(key);
+			printProperties(fullKey);
 		}
 	}
 

@@ -31,9 +31,14 @@ int main(int argc, char** argv)
 
 	std::string str = DateTimeFormatter::format(now, DateTimeFormat::ISO8601_FORMAT);
 	DateTime dt;
-	int tzd;
+	int tzd = 0;
 	DateTimeParser::parse(DateTimeFormat::ISO8601_FORMAT, str, dt, tzd);
 	dt.makeUTC(tzd);
 	LocalDateTime ldt(tzd, dt);
+
+	std::cout << "Local time:        " << str << std::endl
+			  << "Converted to UTC:  " << DateTimeFormatter::format(dt, DateTimeFormat::ISO8601_FORMAT) << std::endl
+			  << "Back to local:     " << DateTimeFormatter::format(ldt, DateTimeFormat::ISO8601_FORMAT) << std::endl;
+
 	return 0;
 }

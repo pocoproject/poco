@@ -12,16 +12,20 @@
 
 
 #include "Poco/LineEndingConverter.h"
+#include "Poco/File.h"
 #include "Poco/FileStream.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/String.h"
-#include <sstream>
+#include "Poco/Exception.h"
+#include <filesystem>
 #include <iostream>
+#include <system_error>
 
 
 using Poco::InputLineEndingConverter;
 using Poco::LineEnding;
 using Poco::StreamCopier;
+using Poco::File;
 using Poco::FileInputStream;
 using Poco::FileOutputStream;
 using Poco::icompare;
@@ -41,30 +45,49 @@ inline void unixToDos(std::istream& input, std::ostream& output)
 }
 
 
+inline bool isSameFile(const char* path1, const char* path2)
+	/// Also finds two paths that lead to the same file, for example through a link.
+{
+	std::error_code ec;
+	return File(path1) == File(path2) || std::filesystem::equivalent(path1, path2, ec);
+}
+
+
 inline int usage()
 {
-	std::cout << "Usage: LineEndingConverter {u2d | d2u} filename" << std::endl;
-	return -1;
+	std::cout << "Usage: LineEndingConverter {u2d | d2u} <input_file> <output_file>" << std::endl
+			  << "       <input_file> and <output_file> must be different files" << std::endl;
+	return 1;
 }
 
 
 int main(int argc, char** argv)
 {
-	if (argc < 3) return usage();
-	if (strlen(argv[1]) != 3) return usage();
+	if (argc != 4) return usage();
 
-	std::string conv(argv[1]);
+	const std::string conv(argv[1]);
+	const bool toDos = 0 == icompare(conv, "u2d");
+	if (!toDos && 0 != icompare(conv, "d2u")) return usage();
+	if (isSameFile(argv[2], argv[3])) return usage();
 
-	FileInputStream fis(argv[2]);
-	std::stringstream ss;
-	StreamCopier::copyStream(fis, ss);
-	fis.close();
+	try
+	{
+		FileInputStream istr(argv[2]);
+		FileOutputStream ostr(argv[3]);
 
-	FileOutputStream fos(argv[2]);
-	if (0 == icompare(conv, "u2d")) unixToDos(ss, fos);
-	else if (0 == icompare(conv, "d2u")) dosToUnix(ss, fos);
-	else return usage();
-	fos.flush();
+		if (toDos) unixToDos(istr, ostr);
+		else dosToUnix(istr, ostr);
+
+		// copyStream() ends at an error without an exception; the state of the streams shows it.
+		if (istr.bad()) throw Poco::ReadFileException(argv[2]);
+		ostr.close();
+		if (!ostr) throw Poco::WriteFileException(argv[3]);
+	}
+	catch (const Poco::Exception& exc)
+	{
+		std::cerr << exc.displayText() << std::endl;
+		return 1;
+	}
 
 	return 0;
 }
