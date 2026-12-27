@@ -29,6 +29,7 @@ public:
 	void testMultiConnections();
 	void testReuseSocket();
 	void testReuseSession();
+	void testReuseSessionDefaultIdContext();
 	void testReuseSessionTLS13();
 	void testNoSessionTicketsTLS13();
 	void testClientClosesWithoutReadingTLS13();
