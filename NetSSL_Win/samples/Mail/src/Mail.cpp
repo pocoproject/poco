@@ -45,16 +45,21 @@ using Poco::Exception;
 class SSLInitializer
 {
 public:
-	SSLInitializer()
-	{
-		Poco::Net::initializeSSL();
-	}
-
-	~SSLInitializer()
-	{
-		Poco::Net::uninitializeSSL();
-	}
+	SSLInitializer();
+	~SSLInitializer();
 };
+
+
+SSLInitializer::SSLInitializer()
+{
+	Poco::Net::initializeSSL();
+}
+
+
+SSLInitializer::~SSLInitializer()
+{
+	Poco::Net::uninitializeSSL();
+}
 
 
 const unsigned char PocoLogo[] =

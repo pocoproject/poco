@@ -23,23 +23,28 @@ public:
 	static constexpr std::size_t MAX_PENDING_TASKS = 100;
 		/// The largest number of tasks that wait for their time.
 
-	WakeUpTask(TimeService& owner, const std::string& message):
-		_owner(owner),
-		_message(message)
-	{
-	}
-
-	void run() override
-	{
-		WakeUpEvent wakeUp;
-		wakeUp.message = _message;
-		_owner.wakeUp(this, wakeUp);
-	}
+	WakeUpTask(TimeService& owner, const std::string& message);
+	void run() override;
 
 private:
 	TimeService& _owner;
 	std::string _message;
 };
+
+
+WakeUpTask::WakeUpTask(TimeService& owner, const std::string& message):
+	_owner(owner),
+	_message(message)
+{
+}
+
+
+void WakeUpTask::run()
+{
+	WakeUpEvent wakeUp;
+	wakeUp.message = _message;
+	_owner.wakeUp(this, wakeUp);
+}
 
 
 TimeService::TimeService() = default;

@@ -36,60 +36,70 @@ using Poco::Data::JSONRowFormatter;
 class HTMLTableFormatter : public RowFormatter
 {
 public:
-	HTMLTableFormatter()
-	{
-		std::ostringstream os;
-		os << "<TABLE border=\"1\" cellspacing=\"0\">" << std::endl;
-		setPrefix(os.str());
-
-		os.str("");
-		os << "</TABLE>" << std::endl;
-		setPostfix(os.str());
-	}
-
-	std::string& formatNames(const NameVecPtr pNames, std::string& formattedNames) override
-	{
-		std::ostringstream str;
-
-		str << "\t<TR>" << std::endl;
-		for (const auto& name: *pNames) str << "\t\t<TH align=\"center\">" << escape(name) << "</TH>" << std::endl;
-		str << "\t</TR>" << std::endl;
-
-		return formattedNames = str.str();
-	}
-
-	std::string& formatValues(const ValueVec& vals, std::string& formattedValues) override
-	{
-		std::ostringstream str;
-
-		str << "\t<TR>" << std::endl;
-		for (const auto& value: vals)
-		{
-			if (value.isNumeric() || value.isBoolean())
-				str << "\t\t<TD align=\"right\">";
-			else
-				str << "\t\t<TD align=\"left\">";
-
-			if (!value.isEmpty()) str << escape(value.convert<std::string>()); // a NULL value gives an empty cell
-			str << "</TD>" << std::endl;
-		}
-		str << "\t</TR>" << std::endl;
-
-		return formattedValues = str.str();
-	}
+	HTMLTableFormatter();
+	std::string& formatNames(const NameVecPtr pNames, std::string& formattedNames) override;
+	std::string& formatValues(const ValueVec& vals, std::string& formattedValues) override;
 
 private:
-	[[nodiscard]] static std::string escape(const std::string& text)
+	[[nodiscard]] static std::string escape(const std::string& text);
 		/// Replaces the characters that have a meaning in HTML.
-	{
-		std::string html = Poco::replace(text, "&", "&amp;"); // first, because the other replacements contain it
-		Poco::replaceInPlace(html, "<", "&lt;");
-		Poco::replaceInPlace(html, ">", "&gt;");
-		Poco::replaceInPlace(html, "\"", "&quot;");
-		Poco::replaceInPlace(html, "'", "&#39;");
-		return html;
-	}
 };
+
+
+HTMLTableFormatter::HTMLTableFormatter()
+{
+	std::ostringstream os;
+	os << "<TABLE border=\"1\" cellspacing=\"0\">" << std::endl;
+	setPrefix(os.str());
+
+	os.str("");
+	os << "</TABLE>" << std::endl;
+	setPostfix(os.str());
+}
+
+
+std::string& HTMLTableFormatter::formatNames(const NameVecPtr pNames, std::string& formattedNames)
+{
+	std::ostringstream str;
+
+	str << "\t<TR>" << std::endl;
+	for (const auto& name: *pNames) str << "\t\t<TH align=\"center\">" << escape(name) << "</TH>" << std::endl;
+	str << "\t</TR>" << std::endl;
+
+	return formattedNames = str.str();
+}
+
+
+std::string& HTMLTableFormatter::formatValues(const ValueVec& vals, std::string& formattedValues)
+{
+	std::ostringstream str;
+
+	str << "\t<TR>" << std::endl;
+	for (const auto& value: vals)
+	{
+		if (value.isNumeric() || value.isBoolean())
+			str << "\t\t<TD align=\"right\">";
+		else
+			str << "\t\t<TD align=\"left\">";
+
+		if (!value.isEmpty()) str << escape(value.convert<std::string>()); // a NULL value gives an empty cell
+		str << "</TD>" << std::endl;
+	}
+	str << "\t</TR>" << std::endl;
+
+	return formattedValues = str.str();
+}
+
+
+std::string HTMLTableFormatter::escape(const std::string& text)
+{
+	std::string html = Poco::replace(text, "&", "&amp;"); // first, because the other replacements contain it
+	Poco::replaceInPlace(html, "<", "&lt;");
+	Poco::replaceInPlace(html, ">", "&gt;");
+	Poco::replaceInPlace(html, "\"", "&quot;");
+	Poco::replaceInPlace(html, "'", "&#39;");
+	return html;
+}
 
 
 int main(int argc, char** argv)

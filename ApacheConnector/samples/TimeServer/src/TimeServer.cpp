@@ -43,35 +43,39 @@ class TimeRequestHandler: public HTTPRequestHandler
 {
 public:
 	TimeRequestHandler() = default;
-
-	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
-	{
-		Timestamp now;
-		std::string dt(DateTimeFormatter::format(now, DateTimeFormat::SORTABLE_FORMAT));
-
-		response.setChunkedTransferEncoding(true);
-		response.setContentType("text/html");
-
-		std::ostream& ostr = response.send();
-		ostr << "<html><head><title>TimeServer powered by POCO ApacheConnector</title>";
-		ostr << "<meta http-equiv=\"refresh\" content=\"1\"></head>";
-		ostr << "<body><p style=\"text-align: center; font-size: 48px;\">";
-		ostr << dt;
-		ostr << "</p></body></html>";
-	}
+	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override;
 };
+
+
+void TimeRequestHandler::handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+{
+	Timestamp now;
+	std::string dt(DateTimeFormatter::format(now, DateTimeFormat::SORTABLE_FORMAT));
+
+	response.setChunkedTransferEncoding(true);
+	response.setContentType("text/html");
+
+	std::ostream& ostr = response.send();
+	ostr << "<html><head><title>TimeServer powered by POCO ApacheConnector</title>";
+	ostr << "<meta http-equiv=\"refresh\" content=\"1\"></head>";
+	ostr << "<body><p style=\"text-align: center; font-size: 48px;\">";
+	ostr << dt;
+	ostr << "</p></body></html>";
+}
 
 
 class TimeRequestHandlerFactory: public HTTPRequestHandlerFactory
 {
 public:
 	TimeRequestHandlerFactory() = default;
-
-	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
-	{
-		return new TimeRequestHandler;
-	}
+	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override;
 };
+
+
+HTTPRequestHandler* TimeRequestHandlerFactory::createRequestHandler(const HTTPServerRequest& request)
+{
+	return new TimeRequestHandler;
+}
 
 
 POCO_BEGIN_MANIFEST(HTTPRequestHandlerFactory)

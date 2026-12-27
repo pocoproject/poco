@@ -54,32 +54,37 @@ namespace
 	class ClientConnection: public TCPServerConnection
 	{
 	public:
-		explicit ClientConnection(const StreamSocket& s): TCPServerConnection(s)
-		{
-		}
-
-		void run() override
-		{
-			StreamSocket& ss = socket();
-			try
-			{
-				char buffer[256];
-				int n = ss.receiveBytes(buffer, sizeof(buffer));
-				while (n > 0)
-				{
-					std::cout << "Received " << n << " bytes:" << std::endl;
-					std::string msg;
-					Logger::formatDump(msg, buffer, n);
-					std::cout << msg << std::endl;
-					n = ss.receiveBytes(buffer, sizeof(buffer));
-				}
-			}
-			catch (Exception& exc)
-			{
-				std::cerr << "ClientConnection: " << exc.displayText() << std::endl;
-			}
-		}
+		explicit ClientConnection(const StreamSocket& s);
+		void run() override;
 	};
+
+
+	ClientConnection::ClientConnection(const StreamSocket& s): TCPServerConnection(s)
+	{
+	}
+
+
+	void ClientConnection::run()
+	{
+		StreamSocket& ss = socket();
+		try
+		{
+			char buffer[256];
+			int n = ss.receiveBytes(buffer, sizeof(buffer));
+			while (n > 0)
+			{
+				std::cout << "Received " << n << " bytes:" << std::endl;
+				std::string msg;
+				Logger::formatDump(msg, buffer, n);
+				std::cout << msg << std::endl;
+				n = ss.receiveBytes(buffer, sizeof(buffer));
+			}
+		}
+		catch (Exception& exc)
+		{
+			std::cerr << "ClientConnection: " << exc.displayText() << std::endl;
+		}
+	}
 
 	using TCPFactory = TCPServerConnectionFactoryImpl<ClientConnection>;
 #if defined(POCO_OS_FAMILY_WINDOWS)

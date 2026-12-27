@@ -40,38 +40,46 @@ class DecompressHandler
 {
 public:
 	DecompressHandler() = default;
-
 	~DecompressHandler() = default;
-
-	void onError(const void*, std::pair<const ZipLocalFileHeader, const std::string>& info)
-	{
-		Poco::Util::Application::instance().logger().error("ERR: " + printable(info.second));
-		_failed = true;
-	}
-
-	void onOk(const void*, std::pair<const ZipLocalFileHeader, const Poco::Path>& info)
-	{
-		Poco::Util::Application::instance().logger().information(
-			"OK: " + printable(info.second.toString(Poco::Path::PATH_UNIX)));
-	}
-
-	bool failed() const
+	void onError(const void*, std::pair<const ZipLocalFileHeader, const std::string>& info);
+	void onOk(const void*, std::pair<const ZipLocalFileHeader, const Poco::Path>& info);
+	bool failed() const;
 		/// Returns true if an entry was not extracted.
-	{
-		return _failed;
-	}
 
-	static std::string printable(std::string text)
+	static std::string printable(std::string text);
 		/// Returns the text from the archive with its control characters replaced.
-	{
-		std::replace_if(text.begin(), text.end(),
-			[](char c) { return Poco::Ascii::hasProperties(c, Poco::Ascii::ACP_CONTROL); }, '?');
-		return text;
-	}
 
 private:
 	bool _failed = false;
 };
+
+
+void DecompressHandler::onError(const void*, std::pair<const ZipLocalFileHeader, const std::string>& info)
+{
+	Poco::Util::Application::instance().logger().error("ERR: " + printable(info.second));
+	_failed = true;
+}
+
+
+void DecompressHandler::onOk(const void*, std::pair<const ZipLocalFileHeader, const Poco::Path>& info)
+{
+	Poco::Util::Application::instance().logger().information(
+		"OK: " + printable(info.second.toString(Poco::Path::PATH_UNIX)));
+}
+
+
+bool DecompressHandler::failed() const
+{
+	return _failed;
+}
+
+
+std::string DecompressHandler::printable(std::string text)
+{
+	std::replace_if(text.begin(), text.end(),
+		[](char c) { return Poco::Ascii::hasProperties(c, Poco::Ascii::ACP_CONTROL); }, '?');
+	return text;
+}
 
 
 class UnzipApp: public Application
@@ -84,88 +92,102 @@ public:
 	UnzipApp() = default;
 
 protected:
-	void initialize(Application& self) override
-	{
-		loadConfiguration(); // load default configuration files, if present
-		Application::initialize(self);
-	}
-
-	void defineOptions(OptionSet& options) override
-	{
-		Application::defineOptions(options);
-
-		options.addOption(
-			Option("help", "h", "display help information on command line arguments")
-				.required(false)
-				.repeatable(false)
-				.callback(OptionCallback<UnzipApp>(this, &UnzipApp::handleHelp)));
-
-		options.addOption(
-			Option("file", "f", "specifies the input zip file")
-				.required(true)
-				.repeatable(false)
-				.argument("filename")
-				.callback(OptionCallback<UnzipApp>(this, &UnzipApp::handleFile)));
-	}
-
-	void handleHelp(const std::string& name, const std::string& value)
-	{
-		_helpRequested = true;
-		displayHelp();
-		stopOptionsProcessing();
-	}
-
-	void handleFile(const std::string& name, const std::string& value)
-	{
-		_zipFile = value;
-	}
-
-	void displayHelp()
-	{
-		HelpFormatter helpFormatter(options());
-		helpFormatter.setCommand(commandName());
-		helpFormatter.setUsage("OPTIONS outdir");
-		helpFormatter.setHeader("An application that demonstrates usage of Poco::Zip::Decompress class.");
-		helpFormatter.format(std::cout);
-	}
+	void initialize(Application& self) override;
+	void defineOptions(OptionSet& options) override;
+	void handleHelp(const std::string& name, const std::string& value);
+	void handleFile(const std::string& name, const std::string& value);
+	void displayHelp();
 
 
-	int main(const std::vector<std::string>& args) override
-	{
-		if (!_helpRequested)
-		{
-			Poco::Path outputDir;
-			if (!args.empty())
-				outputDir.parseDirectory(args[0]);
-
-			Poco::FileInputStream in(_zipFile);
-			Poco::Zip::Decompress c(in, outputDir);
-			// By default, a symbolic link becomes a file.
-			// setSymbolicLinkMode(SymbolicLinkMode::CONTAINED) creates the link.
-			DecompressHandler handler;
-			c.EError += Poco::delegate(&handler, &DecompressHandler::onError);
-			c.EOk += Poco::delegate(&handler, &DecompressHandler::onOk);
-			try
-			{
-				c.decompressAllFiles();
-			}
-			catch (const Poco::Exception& exc)
-			{
-				// The message can contain the name of an entry.
-				logger().error(DecompressHandler::printable(exc.displayText()));
-				return Application::EXIT_DATAERR;
-			}
-			c.EError -= Poco::delegate(&handler, &DecompressHandler::onError);
-			c.EOk -= Poco::delegate(&handler, &DecompressHandler::onOk);
-			if (handler.failed()) return Application::EXIT_DATAERR;
-		}
-		return Application::EXIT_OK;
-	}
+	int main(const std::vector<std::string>& args) override;
 
 private:
 	bool _helpRequested = false;
 	std::string _zipFile;
 };
+
+
+void UnzipApp::initialize(Application& self)
+{
+	loadConfiguration(); // load default configuration files, if present
+	Application::initialize(self);
+}
+
+
+void UnzipApp::defineOptions(OptionSet& options)
+{
+	Application::defineOptions(options);
+
+	options.addOption(
+		Option("help", "h", "display help information on command line arguments")
+			.required(false)
+			.repeatable(false)
+			.callback(OptionCallback<UnzipApp>(this, &UnzipApp::handleHelp)));
+
+	options.addOption(
+		Option("file", "f", "specifies the input zip file")
+			.required(true)
+			.repeatable(false)
+			.argument("filename")
+			.callback(OptionCallback<UnzipApp>(this, &UnzipApp::handleFile)));
+}
+
+
+void UnzipApp::handleHelp(const std::string& name, const std::string& value)
+{
+	_helpRequested = true;
+	displayHelp();
+	stopOptionsProcessing();
+}
+
+
+void UnzipApp::handleFile(const std::string& name, const std::string& value)
+{
+	_zipFile = value;
+}
+
+
+void UnzipApp::displayHelp()
+{
+	HelpFormatter helpFormatter(options());
+	helpFormatter.setCommand(commandName());
+	helpFormatter.setUsage("OPTIONS outdir");
+	helpFormatter.setHeader("An application that demonstrates usage of Poco::Zip::Decompress class.");
+	helpFormatter.format(std::cout);
+}
+
+
+int UnzipApp::main(const std::vector<std::string>& args)
+{
+	if (!_helpRequested)
+	{
+		Poco::Path outputDir;
+		if (!args.empty())
+			outputDir.parseDirectory(args[0]);
+
+		Poco::FileInputStream in(_zipFile);
+		Poco::Zip::Decompress c(in, outputDir);
+		// By default, a symbolic link becomes a file.
+		// setSymbolicLinkMode(SymbolicLinkMode::CONTAINED) creates the link.
+		DecompressHandler handler;
+		c.EError += Poco::delegate(&handler, &DecompressHandler::onError);
+		c.EOk += Poco::delegate(&handler, &DecompressHandler::onOk);
+		try
+		{
+			c.decompressAllFiles();
+		}
+		catch (const Poco::Exception& exc)
+		{
+			// The message can contain the name of an entry.
+			logger().error(DecompressHandler::printable(exc.displayText()));
+			return Application::EXIT_DATAERR;
+		}
+		c.EError -= Poco::delegate(&handler, &DecompressHandler::onError);
+		c.EOk -= Poco::delegate(&handler, &DecompressHandler::onOk);
+		if (handler.failed()) return Application::EXIT_DATAERR;
+	}
+	return Application::EXIT_OK;
+}
 
 
 POCO_APP_MAIN(UnzipApp)

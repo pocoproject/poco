@@ -50,51 +50,61 @@ class TimeServerConnection: public TCPServerConnection
 	/// A string with the current date and time is sent back to the client.
 {
 public:
-	TimeServerConnection(const StreamSocket& s, const std::string& format):
-		TCPServerConnection(s),
-		_format(format)
-	{
-	}
-
-	void run() override
-	{
-		Application& app = Application::instance();
-		app.logger().information("Request from " + this->socket().peerAddress().toString());
-		try
-		{
-			Timestamp now;
-			std::string dt(DateTimeFormatter::format(now, _format));
-			dt.append("\r\n");
-			socket().sendBytes(dt.data(), static_cast<int>(dt.length()));
-		}
-		catch (Poco::Exception& exc)
-		{
-			app.logger().log(exc);
-		}
-	}
+	TimeServerConnection(const StreamSocket& s, const std::string& format);
+	void run() override;
 
 private:
 	std::string _format;
 };
+
+
+TimeServerConnection::TimeServerConnection(const StreamSocket& s, const std::string& format):
+	TCPServerConnection(s),
+	_format(format)
+{
+}
+
+
+void TimeServerConnection::run()
+{
+	Application& app = Application::instance();
+	app.logger().information("Request from " + this->socket().peerAddress().toString());
+	try
+	{
+		Timestamp now;
+		std::string dt(DateTimeFormatter::format(now, _format));
+		dt.append("\r\n");
+		socket().sendBytes(dt.data(), static_cast<int>(dt.length()));
+	}
+	catch (Poco::Exception& exc)
+	{
+		app.logger().log(exc);
+	}
+}
 
 
 class TimeServerConnectionFactory: public TCPServerConnectionFactory
 	/// A factory for TimeServerConnection.
 {
 public:
-	explicit TimeServerConnectionFactory(const std::string& format):
-		_format(format)
-	{
-	}
-
-	TCPServerConnection* createConnection(const StreamSocket& socket) override
-	{
-		return new TimeServerConnection(socket, _format);
-	}
+	explicit TimeServerConnectionFactory(const std::string& format);
+	TCPServerConnection* createConnection(const StreamSocket& socket) override;
 
 private:
 	std::string _format;
 };
+
+
+TimeServerConnectionFactory::TimeServerConnectionFactory(const std::string& format):
+	_format(format)
+{
+}
+
+
+TCPServerConnection* TimeServerConnectionFactory::createConnection(const StreamSocket& socket)
+{
+	return new TimeServerConnection(socket, _format);
+}
 
 
 class TimeServer: public Poco::Util::ServerApplication
@@ -118,69 +128,14 @@ class TimeServer: public Poco::Util::ServerApplication
 {
 public:
 	TimeServer() = default;
-
 	~TimeServer() override = default;
 
 protected:
-	void initialize(Application& self) override
-	{
-		loadConfiguration(); // load default configuration files, if present
-		ServerApplication::initialize(self);
-	}
-
-	void defineOptions(OptionSet& options) override
-	{
-		ServerApplication::defineOptions(options);
-
-		options.addOption(
-			Option("help", "h", "display help information on command line arguments")
-				.required(false)
-				.repeatable(false));
-	}
-
-	void handleOption(const std::string& name, const std::string& value) override
-	{
-		ServerApplication::handleOption(name, value);
-
-		if (name == "help")
-			_helpRequested = true;
-	}
-
-	void displayHelp()
-	{
-		HelpFormatter helpFormatter(options());
-		helpFormatter.setCommand(commandName());
-		helpFormatter.setUsage("OPTIONS");
-		helpFormatter.setHeader("A server application that serves the current date and time.");
-		helpFormatter.format(std::cout);
-	}
-
-	int main(const std::vector<std::string>& args) override
-	{
-		if (_helpRequested)
-		{
-			displayHelp();
-		}
-		else
-		{
-			// get parameters from configuration file
-			const std::string address = config().getString("TimeServer.address", DEFAULT_ADDRESS);
-			const Poco::UInt16 port = config().getUInt16("TimeServer.port", DEFAULT_PORT);
-			std::string format(config().getString("TimeServer.format", DateTimeFormat::ISO8601_FORMAT));
-
-			// set-up a server socket
-			ServerSocket svs(SocketAddress(address, port));
-			// set-up a TCPServer instance
-			TCPServer srv(new TimeServerConnectionFactory(format), svs);
-			// start the TCPServer
-			srv.start();
-			// wait for CTRL-C or kill
-			waitForTerminationRequest();
-			// Stop the TCPServer
-			srv.stop();
-		}
-		return Application::EXIT_OK;
-	}
+	void initialize(Application& self) override;
+	void defineOptions(OptionSet& options) override;
+	void handleOption(const std::string& name, const std::string& value) override;
+	void displayHelp();
+	int main(const std::vector<std::string>& args) override;
 
 private:
 	static constexpr const char* DEFAULT_ADDRESS = "127.0.0.1";
@@ -188,6 +143,71 @@ private:
 
 	bool _helpRequested = false;
 };
+
+
+void TimeServer::initialize(Application& self)
+{
+	loadConfiguration(); // load default configuration files, if present
+	ServerApplication::initialize(self);
+}
+
+
+void TimeServer::defineOptions(OptionSet& options)
+{
+	ServerApplication::defineOptions(options);
+
+	options.addOption(
+		Option("help", "h", "display help information on command line arguments")
+			.required(false)
+			.repeatable(false));
+}
+
+
+void TimeServer::handleOption(const std::string& name, const std::string& value)
+{
+	ServerApplication::handleOption(name, value);
+
+	if (name == "help")
+		_helpRequested = true;
+}
+
+
+void TimeServer::displayHelp()
+{
+	HelpFormatter helpFormatter(options());
+	helpFormatter.setCommand(commandName());
+	helpFormatter.setUsage("OPTIONS");
+	helpFormatter.setHeader("A server application that serves the current date and time.");
+	helpFormatter.format(std::cout);
+}
+
+
+int TimeServer::main(const std::vector<std::string>& args)
+{
+	if (_helpRequested)
+	{
+		displayHelp();
+	}
+	else
+	{
+		// get parameters from configuration file
+		const std::string address = config().getString("TimeServer.address", DEFAULT_ADDRESS);
+		const Poco::UInt16 port = config().getUInt16("TimeServer.port", DEFAULT_PORT);
+		std::string format(config().getString("TimeServer.format", DateTimeFormat::ISO8601_FORMAT));
+
+		// set-up a server socket
+		ServerSocket svs(SocketAddress(address, port));
+		// set-up a TCPServer instance
+		TCPServer srv(new TimeServerConnectionFactory(format), svs);
+		// start the TCPServer
+		srv.start();
+		// wait for CTRL-C or kill
+		waitForTerminationRequest();
+		// Stop the TCPServer
+		srv.stop();
+	}
+	return Application::EXIT_OK;
+}
 
 
 POCO_SERVER_MAIN(TimeServer)

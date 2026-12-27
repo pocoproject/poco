@@ -44,16 +44,21 @@ using Poco::Net::ConsoleCertificateHandler;
 class SSLInitializer
 {
 public:
-	SSLInitializer()
-	{
-		Poco::Net::initializeSSL();
-	}
-
-	~SSLInitializer()
-	{
-		Poco::Net::uninitializeSSL();
-	}
+	SSLInitializer();
+	~SSLInitializer();
 };
+
+
+SSLInitializer::SSLInitializer()
+{
+	Poco::Net::initializeSSL();
+}
+
+
+SSLInitializer::~SSLInitializer()
+{
+	Poco::Net::uninitializeSSL();
+}
 
 
 int main(int argc, char** argv)

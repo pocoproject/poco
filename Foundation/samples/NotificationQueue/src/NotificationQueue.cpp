@@ -37,19 +37,24 @@ class WorkNotification: public Notification
 public:
 	using Ptr = AutoPtr<WorkNotification>;
 
-	explicit WorkNotification(int data):
-		_data(data)
-	{
-	}
-
-	int data() const
-	{
-		return _data;
-	}
+	explicit WorkNotification(int data);
+	int data() const;
 
 private:
 	int _data;
 };
+
+
+WorkNotification::WorkNotification(int data):
+	_data(data)
+{
+}
+
+
+int WorkNotification::data() const
+{
+	return _data;
+}
 
 
 class Worker: public Runnable
@@ -57,39 +62,44 @@ class Worker: public Runnable
 	// from a NotificationQueue.
 {
 public:
-	Worker(const std::string& name, NotificationQueue& queue):
-		_name(name),
-		_queue(queue)
-	{
-	}
-
-	void run() override
-	{
-		Poco::Random rnd;
-		while (true)
-		{
-			Notification::Ptr pNf(_queue.waitDequeueNotification());
-			if (pNf != nullptr)
-			{
-				WorkNotification::Ptr pWorkNf = pNf.cast<WorkNotification>();
-				if (pWorkNf != nullptr)
-				{
-					{
-						FastMutex::ScopedLock lock(_mutex);
-						std::cout << _name << " got work notification " << pWorkNf->data() << std::endl;
-					}
-					Thread::sleep(rnd.next(200));
-				}
-			}
-			else break;
-		}
-	}
+	Worker(const std::string& name, NotificationQueue& queue);
+	void run() override;
 
 private:
 	std::string        _name;
 	NotificationQueue& _queue;
 	static FastMutex   _mutex;
 };
+
+
+Worker::Worker(const std::string& name, NotificationQueue& queue):
+	_name(name),
+	_queue(queue)
+{
+}
+
+
+void Worker::run()
+{
+	Poco::Random rnd;
+	while (true)
+	{
+		Notification::Ptr pNf(_queue.waitDequeueNotification());
+		if (pNf != nullptr)
+		{
+			WorkNotification::Ptr pWorkNf = pNf.cast<WorkNotification>();
+			if (pWorkNf != nullptr)
+			{
+				{
+					FastMutex::ScopedLock lock(_mutex);
+					std::cout << _name << " got work notification " << pWorkNf->data() << std::endl;
+				}
+				Thread::sleep(rnd.next(200));
+			}
+		}
+		else break;
+	}
+}
 
 
 FastMutex Worker::_mutex;

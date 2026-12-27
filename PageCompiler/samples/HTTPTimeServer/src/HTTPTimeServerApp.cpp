@@ -44,14 +44,17 @@ using Poco::Util::HelpFormatter;
 class TimeRequestHandlerFactory: public HTTPRequestHandlerFactory
 {
 public:
-	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
-	{
-		if (request.getURI() == "/")
-			return new TimeHandler;
-		else
-			return nullptr;
-	}
+	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override;
 };
+
+
+HTTPRequestHandler* TimeRequestHandlerFactory::createRequestHandler(const HTTPServerRequest& request)
+{
+	if (request.getURI() == "/")
+		return new TimeHandler;
+	else
+		return nullptr;
+}
 
 
 class HTTPTimeServerApp: public Poco::Util::ServerApplication
@@ -72,68 +75,14 @@ class HTTPTimeServerApp: public Poco::Util::ServerApplication
 {
 public:
 	HTTPTimeServerApp() = default;
-
 	~HTTPTimeServerApp() override = default;
 
 protected:
-	void initialize(Application& self) override
-	{
-		loadConfiguration(); // load default configuration files, if present
-		ServerApplication::initialize(self);
-	}
-
-	void defineOptions(OptionSet& options) override
-	{
-		ServerApplication::defineOptions(options);
-
-		options.addOption(
-			Option("help", "h", "display help information on command line arguments")
-				.required(false)
-				.repeatable(false));
-	}
-
-	void handleOption(const std::string& name, const std::string& value) override
-	{
-		ServerApplication::handleOption(name, value);
-
-		if (name == "help")
-			_helpRequested = true;
-	}
-
-	void displayHelp()
-	{
-		HelpFormatter helpFormatter(options());
-		helpFormatter.setCommand(commandName());
-		helpFormatter.setUsage("OPTIONS");
-		helpFormatter.setHeader("A web server that serves the current date and time.");
-		helpFormatter.format(std::cout);
-	}
-
-	int main(const std::vector<std::string>& args) override
-	{
-		if (_helpRequested)
-		{
-			displayHelp();
-		}
-		else
-		{
-			// get parameters from configuration file
-			const std::string address = config().getString("HTTPTimeServer.address", DEFAULT_ADDRESS);
-			const Poco::UInt16 port = config().getUInt16("HTTPTimeServer.port", DEFAULT_PORT);
-
-			// set-up a server socket
-			ServerSocket svs(SocketAddress(address, port));
-			// set-up a HTTPServer instance
-			HTTPServer srv(new TimeRequestHandlerFactory, svs, new HTTPServerParams);
-			// start the HTTPServer
-			srv.start();
-			// wait for CTRL-C or kill
-			waitForTerminationRequest();
-			// Stop the HTTPServer
-			srv.stop();
-		}
-		return Application::EXIT_OK;
-	}
+	void initialize(Application& self) override;
+	void defineOptions(OptionSet& options) override;
+	void handleOption(const std::string& name, const std::string& value) override;
+	void displayHelp();
+	int main(const std::vector<std::string>& args) override;
 
 private:
 	static constexpr const char* DEFAULT_ADDRESS = "127.0.0.1";
@@ -141,6 +90,70 @@ private:
 
 	bool _helpRequested = false;
 };
+
+
+void HTTPTimeServerApp::initialize(Application& self)
+{
+	loadConfiguration(); // load default configuration files, if present
+	ServerApplication::initialize(self);
+}
+
+
+void HTTPTimeServerApp::defineOptions(OptionSet& options)
+{
+	ServerApplication::defineOptions(options);
+
+	options.addOption(
+		Option("help", "h", "display help information on command line arguments")
+			.required(false)
+			.repeatable(false));
+}
+
+
+void HTTPTimeServerApp::handleOption(const std::string& name, const std::string& value)
+{
+	ServerApplication::handleOption(name, value);
+
+	if (name == "help")
+		_helpRequested = true;
+}
+
+
+void HTTPTimeServerApp::displayHelp()
+{
+	HelpFormatter helpFormatter(options());
+	helpFormatter.setCommand(commandName());
+	helpFormatter.setUsage("OPTIONS");
+	helpFormatter.setHeader("A web server that serves the current date and time.");
+	helpFormatter.format(std::cout);
+}
+
+
+int HTTPTimeServerApp::main(const std::vector<std::string>& args)
+{
+	if (_helpRequested)
+	{
+		displayHelp();
+	}
+	else
+	{
+		// get parameters from configuration file
+		const std::string address = config().getString("HTTPTimeServer.address", DEFAULT_ADDRESS);
+		const Poco::UInt16 port = config().getUInt16("HTTPTimeServer.port", DEFAULT_PORT);
+
+		// set-up a server socket
+		ServerSocket svs(SocketAddress(address, port));
+		// set-up a HTTPServer instance
+		HTTPServer srv(new TimeRequestHandlerFactory, svs, new HTTPServerParams);
+		// start the HTTPServer
+		srv.start();
+		// wait for CTRL-C or kill
+		waitForTerminationRequest();
+		// Stop the HTTPServer
+		srv.stop();
+	}
+	return Application::EXIT_OK;
+}
 
 
 POCO_SERVER_MAIN(HTTPTimeServerApp)

@@ -44,35 +44,47 @@ class TypeHandler<Person>
 	/// to use the Person struct in use and into clauses.
 {
 public:
-	static std::size_t size()
-	{
-		return 4;
-	}
-
-	static void bind(std::size_t pos, const Person& person, AbstractBinder::Ptr pBinder, AbstractBinder::Direction dir)
-	{
-		TypeHandler<std::string>::bind(pos++, person.name, pBinder, dir);
-		TypeHandler<std::string>::bind(pos++, person.address, pBinder, dir);
-		TypeHandler<int>::bind(pos++, person.age, pBinder, dir);
-		TypeHandler<DateTime>::bind(pos++, person.birthday, pBinder, dir);
-	}
-
-	static void extract(std::size_t pos, Person& person, const Person& deflt, AbstractExtractor::Ptr pExtr)
-	{
-		TypeHandler<std::string>::extract(pos++, person.name, deflt.name, pExtr);
-		TypeHandler<std::string>::extract(pos++, person.address, deflt.address, pExtr);
-		TypeHandler<int>::extract(pos++, person.age, deflt.age, pExtr);
-		TypeHandler<DateTime>::extract(pos++, person.birthday, deflt.birthday, pExtr);
-	}
-
-	static void prepare(std::size_t pos, const Person& person, AbstractPreparator::Ptr pPrep)
-	{
-		TypeHandler<std::string>::prepare(pos++, person.name, pPrep);
-		TypeHandler<std::string>::prepare(pos++, person.address, pPrep);
-		TypeHandler<int>::prepare(pos++, person.age, pPrep);
-		TypeHandler<DateTime>::prepare(pos++, person.birthday, pPrep);
-	}
+	static std::size_t size();
+	static void bind(std::size_t pos, const Person& person, AbstractBinder::Ptr pBinder, AbstractBinder::Direction dir);
+	static void extract(std::size_t pos, Person& person, const Person& deflt, AbstractExtractor::Ptr pExtr);
+	static void prepare(std::size_t pos, const Person& person, AbstractPreparator::Ptr pPrep);
 };
+
+
+// The functions of a full specialization are no templates: in a header file, they need inline.
+
+
+std::size_t TypeHandler<Person>::size()
+{
+	return 4;
+}
+
+
+void TypeHandler<Person>::bind(std::size_t pos, const Person& person, AbstractBinder::Ptr pBinder, AbstractBinder::Direction dir)
+{
+	TypeHandler<std::string>::bind(pos++, person.name, pBinder, dir);
+	TypeHandler<std::string>::bind(pos++, person.address, pBinder, dir);
+	TypeHandler<int>::bind(pos++, person.age, pBinder, dir);
+	TypeHandler<DateTime>::bind(pos++, person.birthday, pBinder, dir);
+}
+
+
+void TypeHandler<Person>::extract(std::size_t pos, Person& person, const Person& deflt, AbstractExtractor::Ptr pExtr)
+{
+	TypeHandler<std::string>::extract(pos++, person.name, deflt.name, pExtr);
+	TypeHandler<std::string>::extract(pos++, person.address, deflt.address, pExtr);
+	TypeHandler<int>::extract(pos++, person.age, deflt.age, pExtr);
+	TypeHandler<DateTime>::extract(pos++, person.birthday, deflt.birthday, pExtr);
+}
+
+
+void TypeHandler<Person>::prepare(std::size_t pos, const Person& person, AbstractPreparator::Ptr pPrep)
+{
+	TypeHandler<std::string>::prepare(pos++, person.name, pPrep);
+	TypeHandler<std::string>::prepare(pos++, person.address, pPrep);
+	TypeHandler<int>::prepare(pos++, person.age, pPrep);
+	TypeHandler<DateTime>::prepare(pos++, person.birthday, pPrep);
+}
 
 
 } // namespace Poco::Data

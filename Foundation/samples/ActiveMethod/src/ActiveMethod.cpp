@@ -28,19 +28,25 @@ public:
 		int b;
 	};
 
-	ActiveMethodExample():
-		activeAdd(this, &ActiveMethodExample::activeAddImp)
-	{
-	}
+	ActiveMethodExample();
 
 	ActiveMethod<int, AddArgs, ActiveMethodExample> activeAdd;
 
 private:
-	int activeAddImp(const AddArgs& args)
-	{
-		return args.a + args.b;
-	}
+	int activeAddImp(const AddArgs& args);
 };
+
+
+ActiveMethodExample::ActiveMethodExample():
+	activeAdd(this, &ActiveMethodExample::activeAddImp)
+{
+}
+
+
+int ActiveMethodExample::activeAddImp(const AddArgs& args)
+{
+	return args.a + args.b;
+}
 
 
 int main(int argc, char** argv)
