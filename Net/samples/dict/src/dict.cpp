@@ -13,15 +13,19 @@
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/SocketStream.h"
 #include "Poco/Net/SocketAddress.h"
+#include "Poco/Ascii.h"
 #include "Poco/StreamCopier.h"
+#include "Poco/String.h"
 #include "Poco/Path.h"
 #include "Poco/Exception.h"
+#include <algorithm>
 #include <iostream>
 
 
 using Poco::Net::StreamSocket;
 using Poco::Net::SocketStream;
 using Poco::Net::SocketAddress;
+using Poco::Ascii;
 using Poco::StreamCopier;
 using Poco::Path;
 using Poco::Exception;
@@ -30,7 +34,7 @@ using Poco::Exception;
 int main(int argc, char** argv)
 {
 	const std::string HOST("dict.org");
-	const unsigned short PORT = 2628;
+	constexpr Poco::UInt16 PORT = 2628;
 
 	if (argc != 2)
 	{
@@ -43,11 +47,19 @@ int main(int argc, char** argv)
 
 	try
 	{
+		// a line break would end the command and start another one
+		if (std::any_of(term.begin(), term.end(), [](char c) { return Ascii::hasProperties(c, Ascii::ACP_CONTROL); }))
+			throw Poco::InvalidArgumentException("The term contains a control character");
+
+		// a quoted string of RFC 2229, which can contain spaces
+		Poco::replaceInPlace(term, "\\", "\\\\");
+		Poco::replaceInPlace(term, "\"", "\\\"");
+
 		SocketAddress sa(HOST, PORT);
 		StreamSocket sock(sa);
 		SocketStream str(sock);
 
-		str << "DEFINE ! " << term << "\r\n" << std::flush;
+		str << "DEFINE ! \"" << term << "\"\r\n" << std::flush;
 		str << "QUIT\r\n" << std::flush;
 
 		sock.shutdownSend();

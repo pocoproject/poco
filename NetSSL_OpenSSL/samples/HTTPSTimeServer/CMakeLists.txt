@@ -1,5 +1,6 @@
 poco_add_executable(HTTPSTimeServer src/HTTPSTimeServer.cpp)
 target_link_libraries(HTTPSTimeServer PUBLIC Poco::NetSSL Poco::Util Poco::XML)
+poco_sample_files(HTTPSTimeServer HTTPSTimeServer.properties HTTPSTimeServer.pem)
 if(MSVC)
 	target_link_libraries(HTTPSTimeServer PRIVATE OpenSSL::applink)
 endif()

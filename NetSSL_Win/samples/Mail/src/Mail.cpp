@@ -3,6 +3,9 @@
 //
 // This sample demonstrates the MailMessage and SecureSMTPClientSession classes.
 //
+// The password is read from the environment, because every user of the computer
+// can see the command line arguments of a program in the process list.
+//
 // Copyright (c) 2005-2011, Applied Informatics Software Engineering GmbH.
 // and Contributors.
 //
@@ -14,9 +17,11 @@
 #include "Poco/Net/MailRecipient.h"
 #include "Poco/Net/SecureSMTPClientSession.h"
 #include "Poco/Net/StringPartSource.h"
+#include "Poco/Net/NetException.h"
 #include "Poco/Net/SSLManager.h"
 #include "Poco/Net/ConsoleCertificateHandler.h"
 #include "Poco/Net/PrivateKeyPassphraseHandler.h"
+#include "Poco/Environment.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Path.h"
 #include "Poco/Exception.h"
@@ -58,31 +63,42 @@ const unsigned char PocoLogo[] =
 };
 
 
+constexpr Poco::UInt16 SUBMISSION_PORT = 587;
+constexpr const char* PASSWORD_VARIABLE = "MAIL_PASSWORD";
+
+
 int main(int argc, char** argv)
 {
 	SSLInitializer sslInitializer;
 
-	if (argc < 4)
+	if (argc != 4 && argc != 5)
 	{
 		Path p(argv[0]);
-		std::cerr << "usage: " << p.getBaseName() << " <mailhost> <sender> <recipient> [<username> <password>]" << std::endl;
+		std::cerr << "usage: " << p.getBaseName() << " <mailhost> <sender> <recipient> [<username>]" << std::endl;
 		std::cerr << "       Send an email greeting from <sender> to <recipient>," << std::endl;
 		std::cerr << "       using a secure connection to the SMTP server at <mailhost>." << std::endl;
+		std::cerr << "       The port is 587 with a user name, otherwise 25." << std::endl;
+		std::cerr << "       The environment variable " << PASSWORD_VARIABLE << " holds the password." << std::endl;
 		return 1;
 	}
 
 	std::string mailhost(argv[1]);
 	std::string sender(argv[2]);
 	std::string recipient(argv[3]);
-	std::string username(argc >= 5 ? argv[4] : "");
-	std::string password(argc >= 6 ? argv[5] : "");
+	std::string username(argc == 5 ? argv[4] : "");
+	std::string password(Poco::Environment::get(PASSWORD_VARIABLE, ""));
+	if (!username.empty() && password.empty())
+	{
+		std::cerr << "The environment variable " << PASSWORD_VARIABLE << " must hold the password." << std::endl;
+		return 1;
+	}
 
 	try
 	{
-		// Note: we must create the passphrase handler prior Context
-		SharedPtr<InvalidCertificateHandler> pCert = new ConsoleCertificateHandler(false); // ask the user via console
+		// ask the user via console
+		SharedPtr<InvalidCertificateHandler> pCertificateHandler = new ConsoleCertificateHandler(false);
 		Context::Ptr pContext = new Context(Context::TLS_CLIENT_USE, "");
-		SSLManager::instance().initializeClient(nullptr, pCert, pContext);
+		SSLManager::instance().initializeClient(nullptr, pCertificateHandler, pContext);
 
 		MailMessage message;
 		message.setSender(sender);
@@ -97,9 +113,9 @@ int main(int argc, char** argv)
 		message.addContent(new StringPartSource(content));
 		message.addAttachment("logo", new StringPartSource(logo, "image/gif"));
 
-		SecureSMTPClientSession session(mailhost);
+		SecureSMTPClientSession session(mailhost, username.empty() ? SMTPClientSession::SMTP_PORT : SUBMISSION_PORT);
 		session.login();
-		session.startTLS(pContext);
+		if (!session.startTLS(pContext)) throw Poco::Net::SMTPException("The server does not support STARTTLS");
 		if (!username.empty())
 		{
 			session.login(SMTPClientSession::AUTH_LOGIN, username, password);

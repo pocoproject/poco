@@ -15,6 +15,7 @@
 #include "Poco/Net/SocketNotification.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/SocketAddress.h"
 #include "Poco/NObserver.h"
 #include "Poco/Exception.h"
 #include "Poco/Thread.h"
@@ -33,6 +34,7 @@ using Poco::Net::ReadableNotification;
 using Poco::Net::WritableNotification;
 using Poco::Net::ShutdownNotification;
 using Poco::Net::ServerSocket;
+using Poco::Net::SocketAddress;
 using Poco::Net::StreamSocket;
 using Poco::NObserver;
 using Poco::AutoPtr;
@@ -47,30 +49,34 @@ using Poco::Util::HelpFormatter;
 
 
 class EchoServiceHandler
-	/// I/O handler class. This class (un)registers handlers for I/O based on
-	/// data availability. To ensure non-blocking behavior and alleviate spurious
-	/// socket writability callback triggering when no data to be sent is available,
-	/// FIFO buffers are used. I/O FIFOBuffer sends notifications on transitions
-	/// from [1] non-readable (i.e. empty) to readable, [2] writable to non-writable
-	/// (i.e. full) and [3] non-writable (i.e. full) to writable.
-	/// Based on these notifications, the handler member functions react by
-	/// enabling/disabling respective reactor framework notifications.
+	/// I/O handler class. The socket is non-blocking. The data received is stored
+	/// in a FIFO buffer and sent back from there.
+	///
+	/// The FIFOBuffer sends notifications when it becomes empty or full, and when
+	/// it is no longer empty or full. Based on these notifications, the handler
+	/// (un)registers its handlers for I/O: it waits for a readable socket only
+	/// while the buffer has space, and for a writable socket only while the buffer
+	/// has data.
+	///
+	/// At the end of the input, the handler stops reading, sends the rest of the
+	/// buffer and deletes itself.
 {
 public:
 	EchoServiceHandler(StreamSocket& socket, SocketReactor& reactor):
 		_socket(socket),
 		_reactor(reactor),
-		_fifoIn(BUFFER_SIZE, true),
-		_fifoOut(BUFFER_SIZE, true)
+		_fifo(BUFFER_SIZE, true)
 	{
 		Application& app = Application::instance();
 		app.logger().information("Connection from " + socket.peerAddress().toString());
 
+		_socket.setBlocking(false);
+
 		_reactor.addEventHandler(_socket, NObserver<EchoServiceHandler, ReadableNotification>(*this, &EchoServiceHandler::onSocketReadable));
 		_reactor.addEventHandler(_socket, NObserver<EchoServiceHandler, ShutdownNotification>(*this, &EchoServiceHandler::onSocketShutdown));
 
-		_fifoOut.readable += delegate(this, &EchoServiceHandler::onFIFOOutReadable);
-		_fifoIn.writable += delegate(this, &EchoServiceHandler::onFIFOInWritable);
+		_fifo.readable += delegate(this, &EchoServiceHandler::onBufferReadable);
+		_fifo.writable += delegate(this, &EchoServiceHandler::onBufferWritable);
 	}
 
 	~EchoServiceHandler()
@@ -87,11 +93,11 @@ public:
 		_reactor.removeEventHandler(_socket, NObserver<EchoServiceHandler, WritableNotification>(*this, &EchoServiceHandler::onSocketWritable));
 		_reactor.removeEventHandler(_socket, NObserver<EchoServiceHandler, ShutdownNotification>(*this, &EchoServiceHandler::onSocketShutdown));
 
-		_fifoOut.readable -= delegate(this, &EchoServiceHandler::onFIFOOutReadable);
-		_fifoIn.writable -= delegate(this, &EchoServiceHandler::onFIFOInWritable);
+		_fifo.readable -= delegate(this, &EchoServiceHandler::onBufferReadable);
+		_fifo.writable -= delegate(this, &EchoServiceHandler::onBufferWritable);
 	}
 
-	void onFIFOOutReadable(bool& b)
+	void onBufferReadable(bool& b)
 	{
 		if (b)
 			_reactor.addEventHandler(_socket, NObserver<EchoServiceHandler, WritableNotification>(*this, &EchoServiceHandler::onSocketWritable));
@@ -99,7 +105,7 @@ public:
 			_reactor.removeEventHandler(_socket, NObserver<EchoServiceHandler, WritableNotification>(*this, &EchoServiceHandler::onSocketWritable));
 	}
 
-	void onFIFOInWritable(bool& b)
+	void onBufferWritable(bool& b)
 	{
 		if (b)
 			_reactor.addEventHandler(_socket, NObserver<EchoServiceHandler, ReadableNotification>(*this, &EchoServiceHandler::onSocketReadable));
@@ -111,14 +117,12 @@ public:
 	{
 		try
 		{
-			int len = _socket.receiveBytes(_fifoIn);
-			if (len > 0)
+			// A value below 0 means that there is nothing to receive yet.
+			if (_socket.receiveBytes(_fifo) == 0)
 			{
-				_fifoIn.drain(_fifoOut.write(_fifoIn.buffer(), _fifoIn.used()));
-			}
-			else
-			{
-				delete this;
+				// The buffer is no longer writable, which removes the handler for readable events.
+				_fifo.setEOF();
+				if (_fifo.isEOF()) delete this;
 			}
 		}
 		catch (Poco::Exception& exc)
@@ -133,7 +137,8 @@ public:
 	{
 		try
 		{
-			_socket.sendBytes(_fifoOut);
+			_socket.sendBytes(_fifo);
+			if (_fifo.isEOF()) delete this;
 		}
 		catch (Poco::Exception& exc)
 		{
@@ -153,8 +158,7 @@ private:
 
 	StreamSocket   _socket;
 	SocketReactor& _reactor;
-	FIFOBuffer     _fifoIn;
-	FIFOBuffer     _fifoOut;
+	FIFOBuffer     _fifo;
 };
 
 
@@ -167,13 +171,13 @@ class EchoServer: public Poco::Util::ServerApplication
 	/// option (/help on Windows, --help on Unix) for
 	/// the available command line options.
 	///
-	/// To use the sample configuration file (EchoServer.properties),
-	/// copy the file to the directory where the EchoServer executable
-	/// resides. If you start the debug version of the EchoServer
-	/// (EchoServerd[.exe]), you must also create a copy of the configuration
-	/// file named EchoServerd.properties. In the configuration file, you
+	/// The build copies EchoServer.properties next to the program,
+	/// which reads it at the start. In the configuration file, you
 	/// can specify the port on which the server is listening (default
-	/// 9977) and the format of the date/time string sent back to the client.
+	/// 9977).
+	///
+	/// Only programs on the same computer can connect, unless EchoServer.address
+	/// names another address; 0.0.0.0 stands for all network interfaces.
 	///
 	/// To test the EchoServer you can use any telnet client (telnet localhost 9977).
 {
@@ -187,11 +191,6 @@ protected:
 	{
 		loadConfiguration(); // load default configuration files, if present
 		ServerApplication::initialize(self);
-	}
-
-	void uninitialize() override
-	{
-		ServerApplication::uninitialize();
 	}
 
 	void defineOptions(OptionSet& options) override
@@ -230,10 +229,11 @@ protected:
 		else
 		{
 			// get parameters from configuration file
-			unsigned short port = static_cast<unsigned short>(config().getInt("EchoServer.port", 9977));
+			const std::string address = config().getString("EchoServer.address", DEFAULT_ADDRESS);
+			const Poco::UInt16 port = config().getUInt16("EchoServer.port", DEFAULT_PORT);
 
 			// set-up a server socket
-			ServerSocket svs(port);
+			ServerSocket svs(SocketAddress(address, port));
 			// set-up a SocketReactor...
 			SocketReactor reactor;
 			// ... and a SocketAcceptor
@@ -252,12 +252,11 @@ protected:
 	}
 
 private:
+	static constexpr const char* DEFAULT_ADDRESS = "127.0.0.1";
+	static constexpr Poco::UInt16 DEFAULT_PORT = 9977;
+
 	bool _helpRequested = false;
 };
 
 
-int main(int argc, char** argv)
-{
-	EchoServer app;
-	return app.run(argc, argv);
-}
+POCO_SERVER_MAIN(EchoServer)

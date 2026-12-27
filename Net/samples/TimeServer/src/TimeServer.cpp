@@ -16,6 +16,7 @@
 #include "Poco/Net/TCPServerParams.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/SocketAddress.h"
 #include "Poco/Timestamp.h"
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/DateTimeFormat.h"
@@ -28,6 +29,7 @@
 
 
 using Poco::Net::ServerSocket;
+using Poco::Net::SocketAddress;
 using Poco::Net::StreamSocket;
 using Poco::Net::TCPServerConnection;
 using Poco::Net::TCPServerConnectionFactory;
@@ -104,13 +106,13 @@ class TimeServer: public Poco::Util::ServerApplication
 	/// option (/help on Windows, --help on Unix) for
 	/// the available command line options.
 	///
-	/// To use the sample configuration file (TimeServer.properties),
-	/// copy the file to the directory where the TimeServer executable
-	/// resides. If you start the debug version of the TimeServer
-	/// (TimeServerd[.exe]), you must also create a copy of the configuration
-	/// file named TimeServerd.properties. In the configuration file, you
+	/// The build copies TimeServer.properties next to the program,
+	/// which reads it at the start. In the configuration file, you
 	/// can specify the port on which the server is listening (default
 	/// 9911) and the format of the date/time string sent back to the client.
+	///
+	/// Only programs on the same computer can connect, unless TimeServer.address
+	/// names another address; 0.0.0.0 stands for all network interfaces.
 	///
 	/// To test the TimeServer you can use any telnet client (telnet localhost 9911).
 {
@@ -124,11 +126,6 @@ protected:
 	{
 		loadConfiguration(); // load default configuration files, if present
 		ServerApplication::initialize(self);
-	}
-
-	void uninitialize() override
-	{
-		ServerApplication::uninitialize();
 	}
 
 	void defineOptions(OptionSet& options) override
@@ -167,11 +164,12 @@ protected:
 		else
 		{
 			// get parameters from configuration file
-			unsigned short port = static_cast<unsigned short>(config().getInt("TimeServer.port", 9911));
+			const std::string address = config().getString("TimeServer.address", DEFAULT_ADDRESS);
+			const Poco::UInt16 port = config().getUInt16("TimeServer.port", DEFAULT_PORT);
 			std::string format(config().getString("TimeServer.format", DateTimeFormat::ISO8601_FORMAT));
 
 			// set-up a server socket
-			ServerSocket svs(port);
+			ServerSocket svs(SocketAddress(address, port));
 			// set-up a TCPServer instance
 			TCPServer srv(new TimeServerConnectionFactory(format), svs);
 			// start the TCPServer
@@ -185,12 +183,11 @@ protected:
 	}
 
 private:
+	static constexpr const char* DEFAULT_ADDRESS = "127.0.0.1";
+	static constexpr Poco::UInt16 DEFAULT_PORT = 9911;
+
 	bool _helpRequested = false;
 };
 
 
-int main(int argc, char** argv)
-{
-	TimeServer app;
-	return app.run(argc, argv);
-}
+POCO_SERVER_MAIN(TimeServer)

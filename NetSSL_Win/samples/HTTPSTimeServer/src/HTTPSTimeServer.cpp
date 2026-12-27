@@ -1,7 +1,7 @@
 //
-// TimeServer.cpp
+// HTTPSTimeServer.cpp
 //
-// This sample demonstrates the HTTPServer and related classes.
+// This sample demonstrates the HTTPServer and related classes with TLS.
 //
 // Copyright (c) 2006, Applied Informatics Software Engineering GmbH.
 // and Contributors.
@@ -16,25 +16,22 @@
 #include "Poco/Net/HTTPServerParams.h"
 #include "Poco/Net/HTTPServerRequestImpl.h"
 #include "Poco/Net/HTTPServerResponse.h"
-#include "Poco/Net/HTTPServerParams.h"
 #include "Poco/Net/SecureStreamSocket.h"
 #include "Poco/Net/SecureServerSocket.h"
+#include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/X509Certificate.h"
 #include "Poco/Timestamp.h"
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/DateTimeFormat.h"
-#include "Poco/Exception.h"
-#include "Poco/SharedPtr.h"
 #include "Poco/Util/ServerApplication.h"
 #include "Poco/Util/Option.h"
 #include "Poco/Util/OptionSet.h"
 #include "Poco/Util/HelpFormatter.h"
-#include "Poco/Net/SSLManager.h"
-#include "Poco/Net/AcceptCertificateHandler.h"
 #include <iostream>
 
 
 using Poco::Net::SecureServerSocket;
+using Poco::Net::SocketAddress;
 using Poco::Net::SecureStreamSocket;
 using Poco::Net::HTTPRequestHandler;
 using Poco::Net::HTTPRequestHandlerFactory;
@@ -47,16 +44,11 @@ using Poco::Net::HTTPServerParams;
 using Poco::Timestamp;
 using Poco::DateTimeFormatter;
 using Poco::DateTimeFormat;
-using Poco::SharedPtr;
 using Poco::Util::ServerApplication;
 using Poco::Util::Application;
 using Poco::Util::Option;
 using Poco::Util::OptionSet;
 using Poco::Util::HelpFormatter;
-using Poco::Net::SSLManager;
-using Poco::Net::Context;
-using Poco::Net::InvalidCertificateHandler;
-using Poco::Net::AcceptCertificateHandler;
 
 
 class TimeRequestHandler: public HTTPRequestHandler
@@ -91,7 +83,7 @@ public:
 		response.setContentType("text/html");
 
 		std::ostream& ostr = response.send();
-		ostr << "<html><head><title>HTTPTimeServer powered by POCO C++ Libraries</title>";
+		ostr << "<html><head><title>HTTPSTimeServer powered by POCO C++ Libraries</title>";
 		ostr << "<meta http-equiv=\"refresh\" content=\"1\"></head>";
 		ostr << "<body><p style=\"text-align: center; font-size: 48px;\">";
 		ostr << dt;
@@ -129,17 +121,17 @@ class HTTPSTimeServer: public Poco::Util::ServerApplication
 	///
 	/// This class handles command-line arguments and
 	/// configuration files.
-	/// Start the HTTPTimeServer executable with the help
+	/// Start the HTTPSTimeServer-win executable with the help
 	/// option (/help on Windows, --help on Unix) for
 	/// the available command line options.
 	///
-	/// To use the sample configuration file (HTTPTimeServer.properties),
-	/// copy the file to the directory where the HTTPTimeServer executable
-	/// resides. If you start the debug version of the HTTPTimeServer
-	/// (HTTPTimeServerd[.exe]), you must also create a copy of the configuration
-	/// file named HTTPTimeServerd.properties. In the configuration file, you
-	/// can specify the port on which the server is listening (default
+	/// The build copies HTTPSTimeServer-win.properties and the certificate file
+	/// next to the program, which reads them at the start. In the configuration
+	/// file, you can specify the port on which the server is listening (default
 	/// 9443) and the format of the date/time string sent back to the client.
+	///
+	/// Only programs on the same computer can connect, unless HTTPSTimeServer.address
+	/// names another address; 0.0.0.0 stands for all network interfaces.
 	///
 	/// To test the TimeServer you can use any web browser (https://localhost:9443/).
 {
@@ -159,11 +151,6 @@ protected:
 	{
 		loadConfiguration(); // load default configuration files, if present
 		ServerApplication::initialize(self);
-	}
-
-	void uninitialize() override
-	{
-		ServerApplication::uninitialize();
 	}
 
 	void defineOptions(OptionSet& options) override
@@ -202,11 +189,12 @@ protected:
 		else
 		{
 			// get parameters from configuration file
-			unsigned short port = static_cast<unsigned short>(config().getInt("HTTPSTimeServer.port", 9443));
+			const std::string address = config().getString("HTTPSTimeServer.address", DEFAULT_ADDRESS);
+			const Poco::UInt16 port = config().getUInt16("HTTPSTimeServer.port", DEFAULT_PORT);
 			std::string format(config().getString("HTTPSTimeServer.format", DateTimeFormat::SORTABLE_FORMAT));
 
 			// set-up a server socket
-			SecureServerSocket svs(port);
+			SecureServerSocket svs(SocketAddress(address, port));
 			// set-up a HTTPServer instance
 			HTTPServer srv(new TimeRequestHandlerFactory(format), svs, new HTTPServerParams);
 			// start the HTTPServer
@@ -220,12 +208,11 @@ protected:
 	}
 
 private:
+	static constexpr const char* DEFAULT_ADDRESS = "127.0.0.1";
+	static constexpr Poco::UInt16 DEFAULT_PORT = 9443;
+
 	bool _helpRequested = false;
 };
 
 
-int main(int argc, char** argv)
-{
-	HTTPSTimeServer app;
-	return app.run(argc, argv);
-}
+POCO_SERVER_MAIN(HTTPSTimeServer)

@@ -16,12 +16,11 @@
 #include "Poco/Net/HTTPServerParams.h"
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerResponse.h"
-#include "Poco/Net/HTTPServerParams.h"
 #include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/SocketAddress.h"
 #include "Poco/Timestamp.h"
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/DateTimeFormat.h"
-#include "Poco/Exception.h"
 #include "Poco/ThreadPool.h"
 #include "Poco/Util/ServerApplication.h"
 #include "Poco/Util/Option.h"
@@ -31,6 +30,7 @@
 
 
 using Poco::Net::ServerSocket;
+using Poco::Net::SocketAddress;
 using Poco::Net::HTTPRequestHandler;
 using Poco::Net::HTTPRequestHandlerFactory;
 using Poco::Net::HTTPServer;
@@ -67,11 +67,10 @@ public:
 
 		response.setChunkedTransferEncoding(true);
 		response.setContentType("text/html");
-		response.set("Clear-Site-Data", "\"cookies\"");
 
 		std::ostream& ostr = response.send();
 		ostr << "<html><head><title>HTTPTimeServer powered by POCO C++ Libraries</title>";
-		ostr << "</head>";
+		ostr << "<meta http-equiv=\"refresh\" content=\"1\"></head>";
 		ostr << "<body><p style=\"text-align: center; font-size: 48px;\">";
 		ostr << dt;
 		ostr << "</p></body></html>";
@@ -112,13 +111,13 @@ class HTTPTimeServer: public Poco::Util::ServerApplication
 	/// option (/help on Windows, --help on Unix) for
 	/// the available command line options.
 	///
-	/// To use the sample configuration file (HTTPTimeServer.properties),
-	/// copy the file to the directory where the HTTPTimeServer executable
-	/// resides. If you start the debug version of the HTTPTimeServer
-	/// (HTTPTimeServerd[.exe]), you must also create a copy of the configuration
-	/// file named HTTPTimeServerd.properties. In the configuration file, you
+	/// The build copies HTTPTimeServer.properties next to the program,
+	/// which reads it at the start. In the configuration file, you
 	/// can specify the port on which the server is listening (default
 	/// 9980) and the format of the date/time string sent back to the client.
+	///
+	/// Only programs on the same computer can connect, unless HTTPTimeServer.address
+	/// names another address; 0.0.0.0 stands for all network interfaces.
 	///
 	/// To test the TimeServer you can use any web browser (http://localhost:9980/).
 {
@@ -132,11 +131,6 @@ protected:
 	{
 		loadConfiguration(); // load default configuration files, if present
 		ServerApplication::initialize(self);
-	}
-
-	void uninitialize() override
-	{
-		ServerApplication::uninitialize();
 	}
 
 	void defineOptions(OptionSet& options) override
@@ -175,18 +169,19 @@ protected:
 		else
 		{
 			// get parameters from configuration file
-			unsigned short port = static_cast<unsigned short>(config().getInt("HTTPTimeServer.port", 9980));
+			const std::string address = config().getString("HTTPTimeServer.address", DEFAULT_ADDRESS);
+			const Poco::UInt16 port = config().getUInt16("HTTPTimeServer.port", DEFAULT_PORT);
 			std::string format(config().getString("HTTPTimeServer.format", DateTimeFormat::SORTABLE_FORMAT));
 			int maxQueued  = config().getInt("HTTPTimeServer.maxQueued", 100);
 			int maxThreads = config().getInt("HTTPTimeServer.maxThreads", 16);
 			ThreadPool::defaultPool().addCapacity(maxThreads);
 
-			HTTPServerParams* pParams = new HTTPServerParams;
+			HTTPServerParams::Ptr pParams = new HTTPServerParams;
 			pParams->setMaxQueued(maxQueued);
 			pParams->setMaxThreads(maxThreads);
 
 			// set-up a server socket
-			ServerSocket svs(port);
+			ServerSocket svs(SocketAddress(address, port));
 			// set-up a HTTPServer instance
 			HTTPServer srv(new TimeRequestHandlerFactory(format), svs, pParams);
 			// start the HTTPServer
@@ -200,12 +195,11 @@ protected:
 	}
 
 private:
+	static constexpr const char* DEFAULT_ADDRESS = "127.0.0.1";
+	static constexpr Poco::UInt16 DEFAULT_PORT = 9980;
+
 	bool _helpRequested = false;
 };
 
 
-int main(int argc, char** argv)
-{
-	HTTPTimeServer app;
-	return app.run(argc, argv);
-}
+POCO_SERVER_MAIN(HTTPTimeServer)

@@ -3,6 +3,11 @@
 //
 // This sample demonstrates a TCP server.
 //
+// Usage: tcpserver [<port> [<address>]]
+//
+// Only programs on the same computer can connect to the default address
+// 127.0.0.1; 0.0.0.0 stands for all network interfaces.
+//
 // Copyright (c) 2005-2018, Applied Informatics Software Engineering GmbH.
 // and Contributors.
 //
@@ -13,12 +18,17 @@
 #include "Poco/Net/TCPServer.h"
 #include "Poco/Net/TCPServerConnection.h"
 #include "Poco/Net/TCPServerConnectionFactory.h"
+#include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/NumberParser.h"
 #include "Poco/Logger.h"
 #include "Poco/Process.h"
 #include "Poco/NamedEvent.h"
+#include "Poco/Event.h"
+#include "Poco/Exception.h"
 #include <iostream>
+#include <limits>
 
 
 using Poco::Net::TCPServer;
@@ -26,6 +36,8 @@ using Poco::Net::TCPServerConnectionFilter;
 using Poco::Net::TCPServerConnection;
 using Poco::Net::TCPServerConnectionFactory;
 using Poco::Net::TCPServerConnectionFactoryImpl;
+using Poco::Net::ServerSocket;
+using Poco::Net::SocketAddress;
 using Poco::Net::StreamSocket;
 using Poco::UInt16;
 using Poco::NumberParser;
@@ -82,12 +94,14 @@ int main(int argc, char** argv)
 {
 	try
 	{
-		Poco::UInt16 port = NumberParser::parse((argc > 1) ? argv[1] : "2001");
+		const unsigned port = NumberParser::parseUnsigned((argc > 1) ? argv[1] : "2001");
+		if (port > std::numeric_limits<UInt16>::max()) throw Poco::RangeException("port number", argv[1]);
 
-		TCPServer srv(new TCPFactory(), port);
+		const SocketAddress address((argc > 2) ? argv[2] : "127.0.0.1", static_cast<UInt16>(port));
+		TCPServer srv(new TCPFactory(), ServerSocket(address));
 		srv.start();
 
-		std::cout << "TCP server listening on port " << port << '.'
+		std::cout << "TCP server listening on " << address.toString() << '.'
 			 << std::endl << "Press Ctrl-C to quit." << std::endl;
 
 		terminator.wait();

@@ -1,7 +1,7 @@
 //
 // Ping.cpp
 //
-// This sample demonstrates the Application class.
+// This sample demonstrates the ICMPClient class.
 //
 // Copyright (c) 2004-2006, Applied Informatics Software Engineering GmbH.
 // and Contributors.
@@ -14,12 +14,9 @@
 #include "Poco/Util/Option.h"
 #include "Poco/Util/OptionSet.h"
 #include "Poco/Util/HelpFormatter.h"
-#include "Poco/Util/AbstractConfiguration.h"
-#include "Poco/Net/ICMPSocket.h"
 #include "Poco/Net/ICMPClient.h"
 #include "Poco/Net/IPAddress.h"
 #include "Poco/Net/ICMPEventArgs.h"
-#include "Poco/AutoPtr.h"
 #include "Poco/NumberParser.h"
 #include "Poco/Delegate.h"
 #include <iostream>
@@ -30,12 +27,9 @@ using Poco::Util::Application;
 using Poco::Util::Option;
 using Poco::Util::OptionSet;
 using Poco::Util::HelpFormatter;
-using Poco::Util::AbstractConfiguration;
-using Poco::Net::ICMPSocket;
 using Poco::Net::ICMPClient;
 using Poco::Net::IPAddress;
 using Poco::Net::ICMPEventArgs;
-using Poco::AutoPtr;
 using Poco::NumberParser;
 using Poco::Delegate;
 
@@ -43,6 +37,12 @@ using Poco::Delegate;
 class Ping: public Application
 	/// This sample demonstrates the Poco::Net::ICMPClient in conjunction with
 	/// Poco Foundation C#-like events functionality.
+	///
+	/// The raw socket needs the privileges of an administrator (on Linux,
+	/// the capability CAP_NET_RAW is sufficient).
+	///
+	/// The build copies Ping.properties next to the program,
+	/// which reads it at the start.
 	///
 	/// Try Ping --help (on Unix platforms) or Ping /help (elsewhere) for
 	/// more information.
@@ -117,7 +117,9 @@ protected:
 		helpFormatter.setUsage("OPTIONS");
 		helpFormatter.setHeader(
 			"A sample application that demonstrates the functionality of the "
-			"Poco::Net::ICMPClient class in conjunction with Poco::Events package functionality.");
+			"Poco::Net::ICMPClient class in conjunction with Poco::Events package functionality. "
+			"It needs the privileges of an administrator for the raw socket. "
+			"The target is an IPv4 address or host name.");
 		helpFormatter.format(std::cout);
 	}
 
@@ -126,8 +128,8 @@ protected:
 	{
 		if (_helpRequested)
 			displayHelp();
-		else
-			static_cast<void>(_icmpClient.ping(_target, _repetitions));
+		else if (_icmpClient.ping(_target, _repetitions) == 0)
+			return Application::EXIT_UNAVAILABLE;
 
 		return Application::EXIT_OK;
 	}
@@ -155,7 +157,7 @@ protected:
 	{
 		std::ostringstream os;
 		os << args.error();
-		logger().information(os.str());
+		logger().error(os.str());
 	}
 
 	void onEnd(const void* pSender, ICMPEventArgs& args)
@@ -179,17 +181,4 @@ private:
 };
 
 
-int main(int argc, char** argv)
-{
-	AutoPtr<Ping> pApp = new Ping;
-	try
-	{
-		pApp->init(argc, argv);
-	}
-	catch (Poco::Exception& exc)
-	{
-		pApp->logger().log(exc);
-		return Application::EXIT_CONFIG;
-	}
-	return pApp->run();
-}
+POCO_APP_MAIN(Ping)

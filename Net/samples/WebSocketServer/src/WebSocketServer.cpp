@@ -16,19 +16,22 @@
 #include "Poco/Net/HTTPServerParams.h"
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerResponse.h"
-#include "Poco/Net/HTTPServerParams.h"
 #include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/WebSocket.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Util/ServerApplication.h"
 #include "Poco/Util/Option.h"
 #include "Poco/Util/OptionSet.h"
 #include "Poco/Util/HelpFormatter.h"
+#include "Poco/Buffer.h"
 #include "Poco/Format.h"
+#include "Poco/String.h"
 #include <iostream>
 
 
 using Poco::Net::ServerSocket;
+using Poco::Net::SocketAddress;
 using Poco::Net::WebSocket;
 using Poco::Net::WebSocketException;
 using Poco::Net::HTTPRequestHandler;
@@ -38,8 +41,6 @@ using Poco::Net::HTTPServerRequest;
 using Poco::Net::HTTPResponse;
 using Poco::Net::HTTPServerResponse;
 using Poco::Net::HTTPServerParams;
-using Poco::Timestamp;
-using Poco::ThreadPool;
 using Poco::Util::ServerApplication;
 using Poco::Util::Application;
 using Poco::Util::Option;
@@ -99,6 +100,8 @@ public:
 
 class WebSocketRequestHandler: public HTTPRequestHandler
 	/// Handle a WebSocket connection.
+	///
+	/// Sends every message back, and answers a ping with a pong.
 {
 public:
 	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
@@ -108,17 +111,39 @@ public:
 		{
 			WebSocket ws(request, response);
 			app.logger().information("WebSocket connection established.");
-			char buffer[1024];
-			int flags;
-			int n;
-			do
+
+			constexpr int MAX_PAYLOAD_SIZE = 65536;
+			constexpr int PONG_FLAGS = static_cast<int>(WebSocket::FRAME_FLAG_FIN) |
+				static_cast<int>(WebSocket::FRAME_OP_PONG);
+			ws.setMaxPayloadSize(MAX_PAYLOAD_SIZE);
+			try
 			{
-				n = ws.receiveFrame(buffer, sizeof(buffer), flags);
-				app.logger().information(Poco::format("Frame received (length=%d, flags=0x%x).", n,
-					static_cast<unsigned>(flags)));
-				ws.sendFrame(buffer, n, flags);
+				Poco::Buffer<char> buffer(MAX_PAYLOAD_SIZE);
+				int opcode = 0;
+				do
+				{
+					// receiveFrame() appends to the buffer
+					buffer.resize(0);
+					int flags = 0;
+					const int n = ws.receiveFrame(buffer, flags);
+					// an empty message has flags, the end of the connection has none
+					if (n == 0 && flags == 0) break;
+
+					app.logger().information(Poco::format("Frame received (length=%d, flags=0x%x).", n,
+						static_cast<unsigned>(flags)));
+					opcode = flags & WebSocket::FRAME_OP_BITMASK;
+					if (opcode == WebSocket::FRAME_OP_PING)
+						ws.sendFrame(buffer.begin(), n, PONG_FLAGS);
+					else if (opcode != WebSocket::FRAME_OP_PONG)
+						ws.sendFrame(buffer.begin(), n, flags);
+				}
+				while (opcode != WebSocket::FRAME_OP_CLOSE);
 			}
-			while (n > 0 && (flags & WebSocket::FRAME_OP_BITMASK) != WebSocket::FRAME_OP_CLOSE);
+			catch (const WebSocketException& exc)
+			{
+				if (exc.code() == WebSocket::WS_ERR_PAYLOAD_TOO_BIG) ws.shutdown(WebSocket::WS_PAYLOAD_TOO_BIG);
+				throw;
+			}
 			app.logger().information("WebSocket connection closed.");
 		}
 		catch (WebSocketException& exc)
@@ -159,6 +184,10 @@ public:
 
 		for (const auto& [name, value]: request)
 		{
+			// The log does not contain credentials.
+			if (Poco::icompare(name, HTTPServerRequest::COOKIE) == 0) continue;
+			if (Poco::icompare(name, HTTPServerRequest::AUTHORIZATION) == 0) continue;
+			if (Poco::icompare(name, HTTPServerRequest::PROXY_AUTHORIZATION) == 0) continue;
 			app.logger().information(name + ": " + value);
 		}
 
@@ -179,13 +208,11 @@ class WebSocketServer: public Poco::Util::ServerApplication
 	/// option (/help on Windows, --help on Unix) for
 	/// the available command line options.
 	///
-	/// To use the sample configuration file (WebSocketServer.properties),
-	/// copy the file to the directory where the WebSocketServer executable
-	/// resides. If you start the debug version of the WebSocketServer
-	/// (WebSocketServerd[.exe]), you must also create a copy of the configuration
-	/// file named WebSocketServerd.properties. In the configuration file, you
-	/// can specify the port on which the server is listening (default
-	/// 9980) and the format of the date/time string sent back to the client.
+	/// The server is listening on port 9980. A different port can be specified as
+	/// WebSocketServer.port in the file WebSocketServer.properties next to the program.
+	///
+	/// Only programs on the same computer can connect, unless WebSocketServer.address
+	/// names another address; 0.0.0.0 stands for all network interfaces.
 	///
 	/// To test the WebSocketServer you can use any web browser (http://localhost:9980/).
 {
@@ -199,11 +226,6 @@ protected:
 	{
 		loadConfiguration(); // load default configuration files, if present
 		ServerApplication::initialize(self);
-	}
-
-	void uninitialize() override
-	{
-		ServerApplication::uninitialize();
 	}
 
 	void defineOptions(OptionSet& options) override
@@ -242,10 +264,11 @@ protected:
 		else
 		{
 			// get parameters from configuration file
-			unsigned short port = static_cast<unsigned short>(config().getInt("WebSocketServer.port", 9980));
+			const std::string address = config().getString("WebSocketServer.address", DEFAULT_ADDRESS);
+			const Poco::UInt16 port = config().getUInt16("WebSocketServer.port", DEFAULT_PORT);
 
 			// set-up a server socket
-			ServerSocket svs(port);
+			ServerSocket svs(SocketAddress(address, port));
 			// set-up a HTTPServer instance
 			HTTPServer srv(new RequestHandlerFactory, svs, new HTTPServerParams);
 			// start the HTTPServer
@@ -259,6 +282,9 @@ protected:
 	}
 
 private:
+	static constexpr const char* DEFAULT_ADDRESS = "127.0.0.1";
+	static constexpr Poco::UInt16 DEFAULT_PORT = 9980;
+
 	bool _helpRequested = false;
 };
 

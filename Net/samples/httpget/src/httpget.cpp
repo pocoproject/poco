@@ -14,10 +14,12 @@
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/HTTPCredentials.h"
+#include "Poco/Net/NetException.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/NullStream.h"
 #include "Poco/Path.h"
 #include "Poco/URI.h"
+#include "Poco/Environment.h"
 #include "Poco/Exception.h"
 #include <iostream>
 
@@ -32,6 +34,10 @@ using Poco::URI;
 using Poco::Exception;
 
 
+constexpr const char* USERNAME_VARIABLE = "HTTPGET_USERNAME";
+constexpr const char* PASSWORD_VARIABLE = "HTTPGET_PASSWORD";
+
+
 bool doRequest(Poco::Net::HTTPClientSession& session, Poco::Net::HTTPRequest& request, Poco::Net::HTTPResponse& response)
 {
 	session.sendRequest(request);
@@ -40,6 +46,10 @@ bool doRequest(Poco::Net::HTTPClientSession& session, Poco::Net::HTTPRequest& re
 	if (response.getStatus() != Poco::Net::HTTPResponse::HTTP_UNAUTHORIZED)
 	{
 		StreamCopier::copyStream(rs, std::cout);
+		// A response that does not announce its length ends with the connection.
+		const bool hasLength = response.hasContentLength() || response.getChunkedTransferEncoding();
+		if (rs.bad() || (hasLength && !session.responseComplete()))
+			throw Poco::Net::NetException("The response may be incomplete");
 		return true;
 	}
 	else
@@ -58,31 +68,54 @@ int main(int argc, char** argv)
 		Path p(argv[0]);
 		std::cout << "usage: " << p.getBaseName() << " <uri>" << std::endl;
 		std::cout << "       fetches the resource identified by <uri> and print it to the standard output" << std::endl;
+		std::cout << "       works with http URIs, see the download sample of NetSSL for https" << std::endl;
+		std::cout << "       The environment variables " << USERNAME_VARIABLE << " and " << PASSWORD_VARIABLE << std::endl;
+		std::cout << "       hold the credentials for a server that requires them." << std::endl;
 		return 1;
 	}
 
 	try
 	{
 		URI uri(argv[1]);
+		if (uri.getScheme() != "http")
+		{
+			std::cerr << "Not an http URI, its scheme is \"" << uri.getScheme() << "\"" << std::endl;
+			return 1;
+		}
+		if (!uri.getUserInfo().empty())
+		{
+			std::cerr << "The credentials must be in the environment variables, not in the URI" << std::endl;
+			return 1;
+		}
 		std::string path(uri.getPathAndQuery());
 		if (path.empty()) path = "/";
 
-		std::string username;
-		std::string password;
-		Poco::Net::HTTPCredentials::extractCredentials(uri, username, password);
-		Poco::Net::HTTPCredentials credentials(username, password);
+		Poco::Net::HTTPCredentials credentials(
+			Poco::Environment::get(USERNAME_VARIABLE, ""),
+			Poco::Environment::get(PASSWORD_VARIABLE, ""));
 
 		HTTPClientSession session(uri.getHost(), uri.getPort());
 		HTTPRequest request(HTTPRequest::HTTP_GET, path, HTTPMessage::HTTP_1_1);
 		HTTPResponse response;
 		if (!doRequest(session, request, response))
 		{
+			if (credentials.empty())
+			{
+				std::cerr << "The server requires credentials, set the environment variables "
+						  << USERNAME_VARIABLE << " and " << PASSWORD_VARIABLE << std::endl;
+				return 1;
+			}
 			credentials.authenticate(request, response);
 			if (!doRequest(session, request, response))
 			{
-				std::cerr << "Invalid username or password" << std::endl;
+				std::cerr << "Invalid username or password, or unsupported authentication scheme" << std::endl;
 				return 1;
 			}
+		}
+		if (response.getStatus() != HTTPResponse::HTTP_OK)
+		{
+			std::cerr << "The server did not return the resource" << std::endl;
+			return 1;
 		}
 	}
 	catch (Exception& exc)

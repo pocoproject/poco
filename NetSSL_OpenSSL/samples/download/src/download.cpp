@@ -21,8 +21,8 @@
 #include "Poco/Net/FTPStreamFactory.h"
 #include "Poco/Net/FTPSStreamFactory.h"
 #include "Poco/Net/SSLManager.h"
-#include "Poco/Net/KeyConsoleHandler.h"
 #include "Poco/Net/ConsoleCertificateHandler.h"
+#include "Poco/Net/PrivateKeyPassphraseHandler.h"
 #include <memory>
 #include <iostream>
 
@@ -39,8 +39,6 @@ using Poco::Net::FTPStreamFactory;
 using Poco::Net::FTPSStreamFactory;
 using Poco::Net::SSLManager;
 using Poco::Net::Context;
-using Poco::Net::KeyConsoleHandler;
-using Poco::Net::PrivateKeyPassphraseHandler;
 using Poco::Net::InvalidCertificateHandler;
 using Poco::Net::ConsoleCertificateHandler;
 
@@ -73,20 +71,21 @@ int main(int argc, char** argv)
 		Path p(argv[0]);
 		std::cerr << "usage: " << p.getBaseName() << " <uri>" << std::endl;
 		std::cerr << "       Download <uri> to standard output." << std::endl;
-		std::cerr << "       Works with http, https, ftp and file URIs." << std::endl;
+		std::cerr << "       Works with http, https, ftp, ftps and file URIs." << std::endl;
 		return 1;
 	}
 
-	// Note: we must create the passphrase handler prior Context
-	SharedPtr<InvalidCertificateHandler> ptrCert = new ConsoleCertificateHandler(false); // ask the user via console
-	Context::Ptr ptrContext = new Context(Context::TLS_CLIENT_USE, "", "", "rootcert.pem", Context::VERIFY_RELAXED, 9, false);
-	SSLManager::instance().initializeClient(nullptr, ptrCert, ptrContext);
-
 	try
 	{
+		// ask the user via console
+		SharedPtr<InvalidCertificateHandler> pCertificateHandler = new ConsoleCertificateHandler(false);
+		Context::Ptr pContext = new Context(Context::TLS_CLIENT_USE, "", Context::VERIFY_RELAXED, 9, true);
+		SSLManager::instance().initializeClient(nullptr, pCertificateHandler, pContext);
+
 		URI uri(argv[1]);
 		std::unique_ptr<std::istream> pStr(URIStreamOpener::defaultOpener().open(uri));
-		StreamCopier::copyStream(*pStr.get(), std::cout);
+		StreamCopier::copyStream(*pStr, std::cout);
+		if (pStr->bad() || !std::cout.flush()) throw Poco::IOException("The download is incomplete");
 	}
 	catch (Exception& exc)
 	{
