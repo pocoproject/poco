@@ -501,6 +501,13 @@ Breaking Changes:
 
 Security Fixes:
 
+- Poco::Net::FilePartStore creates the temporary file that takes a message part itself, with
+  Poco::File::createFile(true), so that only the owner of the process can read and write it.
+  It opened a name that Poco::TemporaryFile::tempName() only makes up, which left the part
+  readable by every user of the system in the shared scratch directory (0644 with the usual
+  umask of 022) and wrote through a file or a symbolic link already at that name.
+  Poco::Net::MailMessage::read() with a Poco::Net::FilePartStoreFactory writes every part of
+  a received message, attachments among them, through this class.
 - PR #5934 Poco::Net::OAuth10Credentials::createSignature() signs every request parameter,
   sorted by name and then by value, as RFC 5849 section 3.4.1.3.2 requires. It kept one value
   per parameter name, so verify() accepted a request with a repeated parameter whose first

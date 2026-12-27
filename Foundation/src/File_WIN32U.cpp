@@ -510,7 +510,7 @@ void FileImpl::removeImpl()
 }
 
 
-bool FileImpl::createFileImpl(bool createDirectories)
+bool FileImpl::createFileImpl(bool createDirectories, bool /* ownerOnly */)
 {
 	poco_assert (!_path.empty());
 
@@ -519,6 +519,9 @@ bool FileImpl::createFileImpl(bool createDirectories)
 		p.makeDirectory();
 	}
 
+	// ownerOnly needs no flag here: a new file inherits the inheritable entries
+	// of the access control list of its directory, and the directory that
+	// Path::temp() names belongs to the user the process runs as.
 	HANDLE hFile = ::CreateFileW(_upath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
 	if (hFile != INVALID_HANDLE_VALUE)
 	{

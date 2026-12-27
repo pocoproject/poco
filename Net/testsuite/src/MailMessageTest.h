@@ -31,6 +31,7 @@ public:
 	void testWriteMultiPart();
 	void testReadWriteMultiPart();
 	void testReadWriteMultiPartStore();
+	void testPartStoreFilePermissions();
 	void testReadDefaultTransferEncoding();
 	void testReadQP();
 	void testRead8Bit();

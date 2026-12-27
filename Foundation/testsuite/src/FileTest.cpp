@@ -316,6 +316,31 @@ void FileTest::testCreateFile()
 }
 
 
+void FileTest::testCreateFileOwnerOnly()
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	// The umask of the process is cleared, because it would hide the
+	// permissions the file is created with.
+	struct ClearedUMask
+	{
+		ClearedUMask(): _saved(::umask(0)) {}
+		~ClearedUMask() { ::umask(_saved); }
+		mode_t _saved;
+	};
+
+	const ClearedUMask clearedUMask;
+	File f("testfile-owner-only.dat");
+	if (f.exists()) f.remove();
+	assertTrue (f.createFile(true));
+	struct stat st {};
+	assertTrue (::stat(f.path().c_str(), &st) == 0);
+	assertTrue ((st.st_mode & 07777) == (S_IRUSR | S_IWUSR));
+	assertTrue (!f.createFile(true));
+	f.remove();
+#endif
+}
+
+
 void FileTest::testExists()
 {
 	assertFalse (File("").exists());
@@ -1604,6 +1629,7 @@ CppUnit::Test* FileTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("FileTest");
 
 	CppUnit_addTest(pSuite, FileTest, testCreateFile);
+	CppUnit_addTest(pSuite, FileTest, testCreateFileOwnerOnly);
 	CppUnit_addTest(pSuite, FileTest, testExists);
 	CppUnit_addTest(pSuite, FileTest, testFileAttributes1);
 	CppUnit_addTest(pSuite, FileTest, testFileAttributes2);

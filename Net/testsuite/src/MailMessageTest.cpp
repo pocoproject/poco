@@ -31,6 +31,10 @@
 #include <memory>
 #include <sstream>
 #include <vector>
+#if defined(POCO_OS_FAMILY_UNIX)
+#include <sys/stat.h>
+#include <sys/types.h>
+#endif
 
 
 using Poco::Net::MailMessage;
@@ -1044,6 +1048,30 @@ void MailMessageTest::testReadWriteMultiPart()
 }
 
 
+void MailMessageTest::testPartStoreFilePermissions()
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	// Every user of the system can read the scratch directory a part goes to,
+	// so group and others must have no permission on the file. The umask of
+	// the process is cleared, because it would hide the permissions the file
+	// is created with.
+	struct ClearedUMask
+	{
+		ClearedUMask(): _saved(::umask(0)) {}
+		~ClearedUMask() { ::umask(_saved); }
+		mode_t _saved;
+	};
+
+	const ClearedUMask clearedUMask;
+	FilePartStore store("This is some binary data. Really.", "application/octet-stream", "sample.dat");
+	struct stat st {};
+	assertTrue (::stat(store.path().c_str(), &st) == 0);
+	assertTrue (S_ISREG(st.st_mode));
+	assertTrue ((st.st_mode & 07777) == (S_IRUSR | S_IWUSR));
+#endif
+}
+
+
 void MailMessageTest::testReadWriteMultiPartStore()
 {
 	std::string msgin(
@@ -1912,6 +1940,7 @@ CppUnit::Test* MailMessageTest::suite()
 	CppUnit_addTest(pSuite, MailMessageTest, testReadMultiPartNoFinalBoundaryFromFile);
 	CppUnit_addTest(pSuite, MailMessageTest, testReadWriteMultiPart);
 	CppUnit_addTest(pSuite, MailMessageTest, testReadWriteMultiPartStore);
+	CppUnit_addTest(pSuite, MailMessageTest, testPartStoreFilePermissions);
 	CppUnit_addTest(pSuite, MailMessageTest, testEncodeWord);
 	CppUnit_addTest(pSuite, MailMessageTest, testReadMultiPartEmptyBoundary);
 	CppUnit_addTest(pSuite, MailMessageTest, testReadMultiPartWithContentLength);

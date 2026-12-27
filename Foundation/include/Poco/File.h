@@ -253,11 +253,18 @@ public:
 		/// file is a directory, recursively deletes all
 		/// files in the directory.
 
-	[[nodiscard]] bool createFile();
+	[[nodiscard]] bool createFile(bool ownerOnly = false);
 		/// Creates a new, empty file in an atomic operation.
 		/// Returns true if the file has been created and false
 		/// if the file already exists. Throws an exception if
 		/// an error occurs.
+		///
+		/// If ownerOnly is true, only the owner of the new file can read
+		/// and write it. A file that takes content which others on the
+		/// system must not see needs this, because the permissions a new
+		/// file gets otherwise depend on the umask of the process. On
+		/// Windows the flag changes nothing: a new file inherits the
+		/// access control list of its directory.
 
 	[[nodiscard]] bool createDirectory();
 		/// Creates a directory. Returns true if the directory

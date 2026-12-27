@@ -62,7 +62,7 @@ protected:
 	void renameToImpl(const std::string& path, int options = 0);
 	void linkToImpl(const std::string& path, int type) const;
 	void removeImpl();
-	bool createFileImpl(bool createDirectories = false);
+	bool createFileImpl(bool createDirectories = false, bool ownerOnly = false);
 	bool createDirectoryImpl();
 	[[nodiscard]] FileSizeImpl totalSpaceImpl() const;
 	[[nodiscard]] FileSizeImpl usableSpaceImpl() const;

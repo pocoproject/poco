@@ -26,6 +26,7 @@ public:
 
 	void testFileAttributes1();
 	void testCreateFile();
+	void testCreateFileOwnerOnly();
 	void testExists();
 	void testFileAttributes2();
 	void testFileAttributes3();

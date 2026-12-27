@@ -347,7 +347,7 @@ void FileImpl::removeImpl()
 }
 
 
-bool FileImpl::createFileImpl(bool createDirectories)
+bool FileImpl::createFileImpl(bool createDirectories, bool ownerOnly)
 {
 	poco_assert (!_path.empty());
 
@@ -355,7 +355,8 @@ bool FileImpl::createFileImpl(bool createDirectories)
 		Path p(_path);
 		p.makeDirectory();
 	}
-	int n = open(_path.c_str(), O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IWOTH);
+	const mode_t mode = ownerOnly ? (S_IRUSR | S_IWUSR) : (S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IWOTH);
+	int n = open(_path.c_str(), O_WRONLY | O_CREAT | O_EXCL, mode);
 	if (n != -1)
 	{
 		close(n);
