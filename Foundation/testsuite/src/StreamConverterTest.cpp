@@ -15,9 +15,13 @@
 #include "Poco/StreamConverter.h"
 #include "Poco/ASCIIEncoding.h"
 #include "Poco/Latin1Encoding.h"
+#include "Poco/Exception.h"
 #include "Poco/UTF8Encoding.h"
 #include "Poco/StreamCopier.h"
+#include "Poco/UnbufferedStreamBuf.h"
+#include <cstddef>
 #include <sstream>
+#include <string>
 #include <type_traits>
 
 
@@ -25,6 +29,7 @@ using Poco::InputStreamConverter;
 using Poco::OutputStreamConverter;
 using Poco::StreamConverterBuf;
 using Poco::StreamConverterIOS;
+using Poco::UnbufferedStreamBuf;
 using Poco::Latin1Encoding;
 using Poco::UTF8Encoding;
 using Poco::ASCIIEncoding;
@@ -62,6 +67,82 @@ static_assert(!std::is_constructible_v<StreamConverterIOS, std::ostream&, UTF8En
 static_assert(!std::is_constructible_v<StreamConverterIOS, std::ostream&, const UTF8Encoding&, ASCIIEncoding>);
 static_assert(!std::is_constructible_v<StreamConverterIOS, std::ostream&, UTF8Encoding, ASCIIEncoding>,
 	"stream converters must not accept temporary encodings, as they would dangle");
+
+
+namespace
+{
+	class OneByteStreamBuf: public UnbufferedStreamBuf
+		/// Delivers a text one byte at a time.
+	{
+	public:
+		explicit OneByteStreamBuf(const std::string& text);
+
+	protected:
+		int readFromDevice() override;
+
+	private:
+		const std::string& _text;
+		std::size_t _pos = 0;
+	};
+
+
+	OneByteStreamBuf::OneByteStreamBuf(const std::string& text):
+		_text(text)
+	{
+	}
+
+
+	int OneByteStreamBuf::readFromDevice()
+	{
+		return (_pos < _text.size()) ? charToInt(_text[_pos++]) : -1;
+	}
+
+
+	class RecordingConverterBuf: public StreamConverterBuf
+		/// Records the bytes that are written to it.
+	{
+	public:
+		using StreamConverterBuf::StreamConverterBuf;
+
+		[[nodiscard]] const std::string& written() const;
+
+	protected:
+		int writeToDevice(char c) override;
+
+	private:
+		std::string _written;
+	};
+
+
+	const std::string& RecordingConverterBuf::written() const
+	{
+		return _written;
+	}
+
+
+	int RecordingConverterBuf::writeToDevice(char c)
+	{
+		_written += c;
+		return StreamConverterBuf::writeToDevice(c);
+	}
+
+
+	class ThrowingEncoding: public Latin1Encoding
+		/// Throws an exception for the byte that it cannot decode.
+	{
+	public:
+		static constexpr char INVALID = '!';
+
+		int queryConvert(const unsigned char* bytes, int length) const override;
+	};
+
+
+	int ThrowingEncoding::queryConvert(const unsigned char* bytes, int length) const
+	{
+		if (bytes[0] == INVALID) throw Poco::DataFormatException();
+		return Latin1Encoding::queryConvert(bytes, length);
+	}
+}
 
 
 StreamConverterTest::StreamConverterTest(const std::string& name): CppUnit::TestCase(name)
@@ -315,7 +396,9 @@ void StreamConverterTest::testErrorsOut()
 	std::ostringstream ostr1;
 	OutputStreamConverter converter1(ostr1, utf8Encoding, latin1Encoding);
 	converter1 << badText;
-	assertTrue (converter1.errors() == 1);
+	assertTrue (converter1.good());
+	assertEqual (ostr1.str(), "ab?c?");
+	assertEqual (converter1.errors(), 2);
 }
 
 
@@ -341,21 +424,19 @@ void StreamConverterTest::testErrorRecoveryOut()
 	std::ostringstream ostr1;
 	OutputStreamConverter converter1(ostr1, utf8Encoding, latin1Encoding);
 	converter1 << "a\xFF";
-	assertTrue (converter1.bad());
-	converter1.clear();
+	assertTrue (converter1.good());
 	converter1 << "bc";
 	assertTrue (converter1.good());
-	assertEqual (ostr1.str(), "abc");
+	assertEqual (ostr1.str(), "a?bc");
 	assertEqual (converter1.errors(), 1);
 
 	// Every invalid byte is an error of its own.
 	for (int i = 0; i < 10; ++i)
 	{
 		converter1 << "\xFF";
-		converter1.clear();
 	}
 	converter1 << "d";
-	assertEqual (ostr1.str(), "abcd");
+	assertEqual (ostr1.str(), "a?bc??????????d");
 	assertEqual (converter1.errors(), 11);
 }
 
@@ -396,6 +477,25 @@ void StreamConverterTest::testFaultyEncodingIn()
 }
 
 
+void StreamConverterTest::testThrowingEncodingOut()
+{
+	// The stream can be used again after an exception of the encoding.
+	const ThrowingEncoding throwingEncoding;
+	const Latin1Encoding latin1Encoding;
+	std::ostringstream ostr;
+	OutputStreamConverter converter(ostr, throwingEncoding, latin1Encoding);
+	for (int i = 0; i < 2*TextEncoding::MAX_SEQUENCE_LENGTH; ++i)
+	{
+		converter.put(ThrowingEncoding::INVALID);
+		assertTrue (converter.bad());
+		converter.clear();
+		converter.put('a');
+		assertTrue (converter.good());
+	}
+	assertEqual (std::string(2*TextEncoding::MAX_SEQUENCE_LENGTH, 'a'), ostr.str());
+}
+
+
 void StreamConverterTest::testFaultyEncodingOut()
 {
 	FaultyEncoding faultyEncoding(-2);
@@ -404,12 +504,11 @@ void StreamConverterTest::testFaultyEncodingOut()
 	std::ostringstream ostr1;
 	OutputStreamConverter converter1(ostr1, faultyEncoding, latin1Encoding);
 	converter1 << "ab";
-	assertTrue (converter1.bad());
+	assertTrue (converter1.good());
 	assertEqual (converter1.errors(), 1);
-	converter1.clear();
 	converter1 << "cd";
 	assertEqual (converter1.errors(), 2);
-	assertEqual (ostr1.str(), "");
+	assertEqual (ostr1.str(), "??");
 
 	FaultyEncoding longEncoding(-TextEncoding::MAX_SEQUENCE_LENGTH - 1);
 	std::ostringstream ostr2;
@@ -417,25 +516,148 @@ void StreamConverterTest::testFaultyEncodingOut()
 	for (int i = 0; i < TextEncoding::MAX_SEQUENCE_LENGTH + 2; ++i)
 	{
 		converter2 << "a";
-		assertTrue (converter2.bad());
-		converter2.clear();
+		assertTrue (converter2.good());
 	}
 	assertEqual (converter2.errors(), TextEncoding::MAX_SEQUENCE_LENGTH + 2);
-	assertEqual (ostr2.str(), "");
+	assertEqual (ostr2.str(), std::string(converter2.errors(), '?'));
 
 	// The encoding asks for more bytes until the request no longer fits
-	// into the buffer; the sequence is then an error.
+	// into the buffer. The first byte is then an error, and the others
+	// start the next sequence.
 	GrowingEncoding growingEncoding;
 	std::ostringstream ostr3;
 	OutputStreamConverter converter3(ostr3, growingEncoding, latin1Encoding);
 	for (int i = 0; i < 3; ++i)
 	{
 		converter3 << std::string(TextEncoding::MAX_SEQUENCE_LENGTH, 'a');
-		assertTrue (converter3.bad());
-		assertEqual (converter3.errors(), i + 1);
-		converter3.clear();
+		assertTrue (converter3.good());
+		assertEqual (converter3.errors(), i*TextEncoding::MAX_SEQUENCE_LENGTH + 1);
 	}
-	assertEqual (ostr3.str(), "");
+	assertEqual (ostr3.str(), std::string(converter3.errors(), '?'));
+}
+
+
+void StreamConverterTest::testInvalidSequencesIn()
+{
+	checkDecodingIn(invalidTexts());
+}
+
+
+void StreamConverterTest::testInvalidSequencesOut()
+{
+	checkDecodingOut(invalidTexts());
+}
+
+
+void StreamConverterTest::testTruncatedSequencesIn()
+{
+	checkDecodingIn(truncatedTexts());
+}
+
+
+void StreamConverterTest::testTruncatedOut()
+{
+	UTF8Encoding utf8Encoding;
+
+	// The converter does not know that the output ends here, so it
+	// waits for the rest of the last sequence.
+	std::ostringstream ostr1;
+	OutputStreamConverter converter1(ostr1, utf8Encoding, utf8Encoding);
+	converter1 << "\xE2\x82\xAC\xE2\x82";
+	assertTrue (converter1.good());
+	assertEqual (ostr1.str(), "\xE2\x82\xAC");
+	assertEqual (converter1.errors(), 0);
+}
+
+
+void StreamConverterTest::testDerivedOut()
+{
+	UTF8Encoding utf8Encoding;
+	const std::string text("\xE2" "abcd");
+
+	// An override gets each byte once, also those that are decoded again
+	// after an invalid sequence.
+	std::ostringstream ostr1;
+	RecordingConverterBuf buf(ostr1, utf8Encoding, utf8Encoding);
+	std::ostream converter1(&buf);
+	converter1 << text;
+	assertEqual ("?abcd", ostr1.str());
+	assertEqual (text, buf.written());
+}
+
+
+void StreamConverterTest::testReadAheadIn()
+{
+	UTF8Encoding utf8Encoding;
+
+	// The converter reads the three bytes that the first one announces
+	// from the stream, and no more.
+	std::istringstream istr1("\xE2" "abcdef");
+	InputStreamConverter converter1(istr1, utf8Encoding, utf8Encoding);
+	assertTrue (converter1.get() == '?');
+	assertTrue (istr1.tellg() == std::streampos(3));
+
+	std::ostringstream ostr1;
+	StreamCopier::copyStream(converter1, ostr1);
+	assertEqual ("abcdef", ostr1.str());
+	assertEqual (1, converter1.errors());
+}
+
+
+void StreamConverterTest::testUserEncodingsIn()
+{
+	checkDecodingIn(userEncodingTexts());
+}
+
+
+void StreamConverterTest::testUserEncodingsOut()
+{
+	checkDecodingOut(userEncodingTexts());
+}
+
+
+void StreamConverterTest::checkDecodingIn(const std::vector<DecodingCase>& cases)
+{
+	const UTF8Encoding utf8Encoding;
+	for (const auto& [encoding, text, expected, errors]: cases)
+	{
+		std::istringstream istr1(text);
+		std::ostringstream ostr1;
+		InputStreamConverter converter1(istr1, encoding, utf8Encoding);
+		StreamCopier::copyStream(converter1, ostr1);
+		assertEqual (expected, ostr1.str());
+		assertEqual (errors, converter1.errors());
+
+		OneByteStreamBuf buf(text);
+		std::istream istr2(&buf);
+		std::ostringstream ostr2;
+		InputStreamConverter converter2(istr2, encoding, utf8Encoding);
+		StreamCopier::copyStreamUnbuffered(converter2, ostr2);
+		assertEqual (expected, ostr2.str());
+		assertEqual (errors, converter2.errors());
+	}
+}
+
+
+void StreamConverterTest::checkDecodingOut(const std::vector<DecodingCase>& cases)
+{
+	const UTF8Encoding utf8Encoding;
+	for (const auto& [encoding, text, expected, errors]: cases)
+	{
+		std::ostringstream ostr1;
+		OutputStreamConverter converter1(ostr1, encoding, utf8Encoding);
+		converter1 << text;
+		assertTrue (converter1.good());
+		assertEqual (expected, ostr1.str());
+		assertEqual (errors, converter1.errors());
+
+		std::ostringstream ostr2;
+		OutputStreamConverter converter2(ostr2, encoding, utf8Encoding);
+		for (const char c: text) converter2.put(c);
+		assertTrue (converter2.good());
+		assertEqual (expected, ostr2.str());
+		assertEqual (errors, converter2.errors());
+	}
 }
 
 
@@ -466,7 +688,16 @@ CppUnit::Test* StreamConverterTest::suite()
 	CppUnit_addTest(pSuite, StreamConverterTest, testTruncatedIn);
 	CppUnit_addTest(pSuite, StreamConverterTest, testErrorRecoveryOut);
 	CppUnit_addTest(pSuite, StreamConverterTest, testFaultyEncodingIn);
+	CppUnit_addTest(pSuite, StreamConverterTest, testThrowingEncodingOut);
 	CppUnit_addTest(pSuite, StreamConverterTest, testFaultyEncodingOut);
+	CppUnit_addTest(pSuite, StreamConverterTest, testInvalidSequencesIn);
+	CppUnit_addTest(pSuite, StreamConverterTest, testInvalidSequencesOut);
+	CppUnit_addTest(pSuite, StreamConverterTest, testTruncatedSequencesIn);
+	CppUnit_addTest(pSuite, StreamConverterTest, testTruncatedOut);
+	CppUnit_addTest(pSuite, StreamConverterTest, testDerivedOut);
+	CppUnit_addTest(pSuite, StreamConverterTest, testReadAheadIn);
+	CppUnit_addTest(pSuite, StreamConverterTest, testUserEncodingsIn);
+	CppUnit_addTest(pSuite, StreamConverterTest, testUserEncodingsOut);
 
 	return pSuite;
 }

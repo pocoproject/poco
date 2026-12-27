@@ -13,10 +13,88 @@
 
 
 #include "Poco/UTF8Encoding.h"
+#include "Poco/Ascii.h"
 #include "Poco/String.h"
+#include <algorithm>
 
 
 namespace Poco {
+
+
+namespace {
+	// The largest code points in sequences of one to four bytes.
+	constexpr int MAX_ONE_BYTE = 0x7F;
+	constexpr int MAX_TWO_BYTES = 0x7FF;
+	constexpr int MAX_THREE_BYTES = 0xFFFF;
+	constexpr int MAX_CODE_POINT = 0x10FFFF;
+
+	// The marker bits of a lead byte.
+	constexpr int LEAD_OF_TWO = 0xC0;
+	constexpr int LEAD_OF_THREE = 0xE0;
+	constexpr int LEAD_OF_FOUR = 0xF0;
+	constexpr int LEAD_PAYLOAD_MASK = 0x7F; // shifted right by the length of the sequence
+
+	constexpr int CONTINUATION_BITS = 0x80;
+	constexpr int CONTINUATION_MASK = 0xC0;
+	constexpr int PAYLOAD_MASK = 0x3F;
+	constexpr int PAYLOAD_SHIFT = 6;
+
+	constexpr int FIRST_LEAD = 0xC2; // a smaller one starts only overlong sequences
+	constexpr int LAST_LEAD = 0xF4; // a larger one exceeds MAX_CODE_POINT
+	constexpr int SURROGATE_LEAD = 0xED;
+
+	// The limits of the second byte after some lead bytes.
+	constexpr int MIN_SECOND_OF_THREE = 0xA0; // U+0800
+	constexpr int MIN_SURROGATE_SECOND = 0xA0; // U+D800
+	constexpr int MIN_SECOND_OF_FOUR = 0x90; // U+10000
+	constexpr int MIN_EXCESSIVE_SECOND = 0x90; // U+110000
+
+
+	[[nodiscard]] inline bool isContinuation(unsigned char byte)
+	{
+		return (byte & CONTINUATION_MASK) == CONTINUATION_BITS;
+	}
+
+
+	[[nodiscard]] inline unsigned char continuationByte(int ch)
+		/// Returns the continuation byte for the lowest bits of ch.
+	{
+		return static_cast<unsigned char>(CONTINUATION_BITS | (ch & PAYLOAD_MASK));
+	}
+
+
+	[[nodiscard]] inline bool isSecondByte(unsigned char lead, unsigned char byte)
+		/// Returns true if byte can follow lead, the first byte of a
+		/// sequence of two to four bytes.
+	{
+		if (!isContinuation(byte)) return false;
+		switch (lead)
+		{
+		case LEAD_OF_THREE:
+			return byte >= MIN_SECOND_OF_THREE;
+		case SURROGATE_LEAD:
+			return byte < MIN_SURROGATE_SECOND;
+		case LEAD_OF_FOUR:
+			return byte >= MIN_SECOND_OF_FOUR;
+		case LAST_LEAD:
+			return byte < MIN_EXCESSIVE_SECOND;
+		default:
+			return true;
+		}
+	}
+
+
+	[[nodiscard]] inline int validLength(const unsigned char* bytes, int length)
+		/// Returns how many of the length bytes can start a valid sequence,
+		/// 0 if the first one cannot. The length is at least 1.
+	{
+		if (!Ascii::isAscii(*bytes) && (*bytes < FIRST_LEAD || *bytes > LAST_LEAD)) return 0;
+		if (length == 1 || !isSecondByte(bytes[0], bytes[1])) return 1;
+		int n = 2;
+		while (n < length && isContinuation(bytes[n])) ++n;
+		return n;
+	}
+} // namespace
 
 
 const char* UTF8Encoding::_names[] =
@@ -79,67 +157,45 @@ const TextEncoding::CharacterMap& UTF8Encoding::characterMap() const
 
 int UTF8Encoding::convert(const unsigned char* bytes) const
 {
-	int n = _charMap[*bytes];
-	int uc;
-
-	switch (n)
-	{
-	case -1:
-		return -1;
-	case -4:
-	case -3:
-	case -2:
-		if (!isLegal(bytes, -n)) return -1;
-		uc = *bytes & ((0x07 << (n + 4)) | 0x03);
-		break;
-	default:
-		return n;
-	}
-
-	while (n++ < -1)
-	{
-		uc <<= 6;
-		uc |= (*++bytes & 0x3F);
-	}
-	return uc;
+	return UTF8Encoding::queryConvert(bytes, MAX_SEQUENCE_LENGTH);
 }
 
 
 int UTF8Encoding::convert(int ch, unsigned char* bytes, int length) const
 {
-	if (ch <= 0x7F)
+	if (ch <= MAX_ONE_BYTE)
 	{
 		if (bytes != nullptr && length >= 1)
 			*bytes = static_cast<unsigned char>(ch);
 		return 1;
 	}
-	else if (ch <= 0x7FF)
+	else if (ch <= MAX_TWO_BYTES)
 	{
 		if (bytes != nullptr && length >= 2)
 		{
-			*bytes++ = static_cast<unsigned char>(((ch >> 6) & 0x1F) | 0xC0);
-			*bytes   = static_cast<unsigned char>((ch & 0x3F) | 0x80);
+			*bytes++ = static_cast<unsigned char>(LEAD_OF_TWO | (ch >> PAYLOAD_SHIFT));
+			*bytes   = continuationByte(ch);
 		}
 		return 2;
 	}
-	else if (ch <= 0xFFFF)
+	else if (ch <= MAX_THREE_BYTES)
 	{
 		if (bytes != nullptr && length >= 3)
 		{
-			*bytes++ = static_cast<unsigned char>(((ch >> 12) & 0x0F) | 0xE0);
-			*bytes++ = static_cast<unsigned char>(((ch >> 6) & 0x3F) | 0x80);
-			*bytes   = static_cast<unsigned char>((ch & 0x3F) | 0x80);
+			*bytes++ = static_cast<unsigned char>(LEAD_OF_THREE | (ch >> 2*PAYLOAD_SHIFT));
+			*bytes++ = continuationByte(ch >> PAYLOAD_SHIFT);
+			*bytes   = continuationByte(ch);
 		}
 		return 3;
 	}
-	else if (ch <= 0x10FFFF)
+	else if (ch <= MAX_CODE_POINT)
 	{
 		if (bytes != nullptr && length >= 4)
 		{
-			*bytes++ = static_cast<unsigned char>(((ch >> 18) & 0x07) | 0xF0);
-			*bytes++ = static_cast<unsigned char>(((ch >> 12) & 0x3F) | 0x80);
-			*bytes++ = static_cast<unsigned char>(((ch >> 6) & 0x3F) | 0x80);
-			*bytes   = static_cast<unsigned char>((ch & 0x3F) | 0x80);
+			*bytes++ = static_cast<unsigned char>(LEAD_OF_FOUR | (ch >> 3*PAYLOAD_SHIFT));
+			*bytes++ = continuationByte(ch >> 2*PAYLOAD_SHIFT);
+			*bytes++ = continuationByte(ch >> PAYLOAD_SHIFT);
+			*bytes   = continuationByte(ch);
 		}
 		return 4;
 	}
@@ -149,96 +205,35 @@ int UTF8Encoding::convert(int ch, unsigned char* bytes, int length) const
 
 int UTF8Encoding::queryConvert(const unsigned char* bytes, int length) const
 {
-	int n = _charMap[*bytes];
-	int uc;
-	if (-n > length)
+	const int n = _charMap[*bytes];
+	if (n >= MALFORMED_SEQUENCE || -n > length) return n;
+	if (validLength(bytes, -n) != -n) return MALFORMED_SEQUENCE;
+
+	int uc = *bytes & (LEAD_PAYLOAD_MASK >> -n);
+	for (int i = 1; i < -n; ++i)
 	{
-		return n;
+		uc = (uc << PAYLOAD_SHIFT) | (bytes[i] & PAYLOAD_MASK);
 	}
-	else
-	{
-		switch (n)
-		{
-		case -1:
-			return -1;
-		case -4:
-		case -3:
-		case -2:
-			if (!isLegal(bytes, -n)) return -1;
-			uc = *bytes & ((0x07 << (n + 4)) | 0x03);
-			break;
-		default:
-			return n;
-		}
-		while (n++ < -1)
-		{
-			uc <<= 6;
-			uc |= (*++bytes & 0x3F);
-		}
-		return uc;
-	}
+	return uc;
 }
 
 
 int UTF8Encoding::sequenceLength(const unsigned char* bytes, int length) const
 {
-	if (1 <= length)
-	{
-		int cc = _charMap[*bytes];
-		if (cc >= 0)
-			return 1;
-		else
-			return -cc;
-	}
-	else return -1;
+	if (length < 1) return -1; // one byte is needed
+
+	// The first byte that does not fit ends the sequence.
+	const int needed = std::max(-_charMap[*bytes], 1);
+	const int available = std::min(length, needed);
+	const int valid = validLength(bytes, available);
+	return valid == available ? needed : std::max(valid, 1);
 }
 
 
 bool UTF8Encoding::isLegal(const unsigned char *bytes, int length)
 {
-	// Note: The following is loosely based on the isLegalUTF8 function
-	// from ftp://ftp.unicode.org/Public/PROGRAMS/CVTUTF/ConvertUTF.c
-	// Excuse the ugliness...
-
-	if (nullptr == bytes || 0 == length) return false;
-
-	unsigned char a;
-	const unsigned char* srcptr = bytes + length;
-	switch (length)
-	{
-	default:
-		return false;
-		// Everything else falls through when true.
-	case 4:
-		if ((a = (*--srcptr)) < 0x80 || a > 0xBF) return false;
-		[[fallthrough]];
-	case 3:
-		if ((a = (*--srcptr)) < 0x80 || a > 0xBF) return false;
-		[[fallthrough]];
-	case 2:
-		a = (*--srcptr);
-		switch (*bytes)
-		{
-		case 0xE0:
-			if (a < 0xA0 || a > 0xBF) return false;
-			break;
-		case 0xED:
-			if (a < 0x80 || a > 0x9F) return false;
-			break;
-		case 0xF0:
-			if (a < 0x90 || a > 0xBF) return false;
-			break;
-		case 0xF4:
-			if (a < 0x80 || a > 0x8F) return false;
-			break;
-		default:
-			if (a < 0x80 || a > 0xBF) return false;
-		}
-		[[fallthrough]];
-	case 1:
-		if (*bytes >= 0x80 && *bytes < 0xC2) return false;
-	}
-	return *bytes <= 0xF4;
+	if (bytes == nullptr || length < 1 || length > MAX_SEQUENCE_LENGTH) return false;
+	return validLength(bytes, length) == length;
 }
 
 

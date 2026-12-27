@@ -14,6 +14,7 @@
 
 #include "Poco/TextConverter.h"
 #include "Poco/TextEncoding.h"
+#include "TextConversion.h"
 #include <functional>
 
 
@@ -62,39 +63,17 @@ std::size_t TextConverter::convert(
 
 	while (it < end)
 	{
-		int n = _inEncoding.queryConvert(it, 1);
-		int uc;
-		int read = 1;
-
-		while (-1 > n && -n > read && (end - it) >= -n)
-		{
-			read = -n;
-			n = _inEncoding.queryConvert(it, read);
-		}
-
-		if (-1 > n && (end - it) < -n)
-		{
-			it = end;
-		}
-		else
-		{
-			it += read;
-		}
-
-		if (-1 >= n)
+		const DecodedSequence sequence = decodeSequence(_inEncoding, it, end - it);
+		it += advanceLength(_inEncoding, it, sequence);
+		int uc = sequence.character;
+		if (uc < 0)
 		{
 			uc = _defaultChar;
 			++errors;
 		}
-		else
-		{
-			uc = n;
-		}
 
 		if (trans != NO_TRANSFORM) uc = trans(uc);
-		n = _outEncoding.convert(uc, buffer, sizeof(buffer));
-		if (n == 0) n = _outEncoding.convert(_defaultChar, buffer, sizeof(buffer));
-		poco_assert (static_cast<std::size_t>(n) <= sizeof(buffer));
+		const int n = encodeCharacter(_outEncoding, uc, _defaultChar, buffer);
 		destination.append(reinterpret_cast<const char*>(buffer), n);
 	}
 	return errors;

@@ -65,6 +65,10 @@ protected:
 	int writeToDevice(char c) override;
 
 private:
+	[[nodiscard]] int takePending();
+	void writeCharacter(int ch);
+	void replaceInvalidSequence(int length);
+
 	std::istream*       _pIstr;
 	std::ostream*       _pOstr;
 	const TextEncoding& _inEncoding;
@@ -74,6 +78,8 @@ private:
 	int                 _sequenceLength = 0;
 	int                 _pos = 0;
 	int                 _errors = 0;
+	unsigned char       _pending[TextEncoding::MAX_SEQUENCE_LENGTH - 1] = {}; // the last _pendingLength bytes are read, but not converted
+	int                 _pendingLength = 0;
 };
 
 
@@ -133,6 +139,10 @@ class Foundation_API OutputStreamConverter: public StreamConverterIOS, public st
 	/// is used instead.
 	/// If a byte sequence written to the stream is not valid in inEncoding,
 	/// defaultChar is used instead and the encoding error count is incremented.
+	///
+	/// The bytes of a sequence are held back until as many as its first byte
+	/// announces are written. They are lost if the stream is destroyed
+	/// before that.
 {
 public:
 	OutputStreamConverter(std::ostream& ostr, const TextEncoding& inEncoding, const TextEncoding& outEncoding, int defaultChar = '?');

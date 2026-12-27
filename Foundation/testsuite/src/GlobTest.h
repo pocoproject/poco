@@ -27,6 +27,7 @@ public:
 
 	void testMatchChars();
 	void testMatchQM();
+	void testMatchQMInvalidSequence();
 	void testMatchAsterisk();
 	void testMatchRange();
 	void testMisc();

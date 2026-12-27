@@ -443,6 +443,20 @@ void XMLWriterTest::testEmptyCharacters()
 }
 
 
+void XMLWriterTest::testInvalidCharacters()
+{
+	std::ostringstream str;
+	XMLWriter writer(str, 0);
+	writer.startDocument();
+	writer.startElement("", "", "r");
+	writer.dataElement("", "", "a", "caf\xE9 au lait"); // ISO-8859-1, not UTF-8
+	writer.dataElement("", "", "b", "next");
+	writer.endElement("", "", "r");
+	writer.endDocument();
+	assertEqual ("<r><a>caf? au lait</a><b>next</b></r>", str.str());
+}
+
+
 void XMLWriterTest::testCDATA()
 {
 	std::ostringstream str;
@@ -851,6 +865,7 @@ CppUnit::Test* XMLWriterTest::suite()
 	CppUnit_addTest(pSuite, XMLWriterTest, testCharacters);
 	CppUnit_addTest(pSuite, XMLWriterTest, testCharactersCR);
 	CppUnit_addTest(pSuite, XMLWriterTest, testEmptyCharacters);
+	CppUnit_addTest(pSuite, XMLWriterTest, testInvalidCharacters);
 	CppUnit_addTest(pSuite, XMLWriterTest, testCDATA);
 	CppUnit_addTest(pSuite, XMLWriterTest, testCDATATerminator);
 	CppUnit_addTest(pSuite, XMLWriterTest, testCDATATerminatorAfterRawCharacters);

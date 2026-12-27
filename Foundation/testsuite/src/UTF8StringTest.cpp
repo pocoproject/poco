@@ -94,7 +94,7 @@ void UTF8StringTest::testTransform()
 
 	// a mix of invalid sequences
 	std::string str = "\xC2\xE5\xF0\xF8\xE8\xED\xFB+-++";
-	assertTrue ("???+-++" == UTF8::toLower(str));
+	assertTrue ("???????+-++" == UTF8::toLower(str));
 }
 
 
@@ -117,6 +117,10 @@ void UTF8StringTest::testInvalidSequence()
 
 	// TextIterator yields -1 for the invalid byte 0xFF.
 	assertTrue (UTF8::icompare(std::string("a\xFF"), std::string("A\xFF")) == 0);
+
+	// The character after a truncated sequence is compared.
+	assertTrue (UTF8::icompare(std::string("\xC3" "a"), std::string("\xC3" "b")) < 0);
+	assertTrue (UTF8::icompare(std::string("\xC3" "a"), std::string("\xC3" "A")) == 0);
 }
 
 
