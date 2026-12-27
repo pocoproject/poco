@@ -38,9 +38,7 @@ namespace Poco::ActiveRecord::Compiler {
 class CompilerApp: public Application
 {
 public:
-	CompilerApp()
-	{
-	}
+	CompilerApp() = default;
 
 protected:
 	void initialize(Application& self) override

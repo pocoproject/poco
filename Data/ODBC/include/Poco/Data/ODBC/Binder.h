@@ -60,16 +60,18 @@ class ODBC_API Binder: public Poco::Data::AbstractBinder
 public:
 	using AbstractBinder::bind;
 
-	typedef AbstractBinder::Direction Direction;
-	typedef std::map<SQLPOINTER, SQLLEN> ParamMap;
+	using Direction = AbstractBinder::Direction;
+	using ParamMap = std::map<SQLPOINTER, SQLLEN>;
 
 	static constexpr size_t DEFAULT_PARAM_SIZE = 1024;
 
-	enum ParameterBinding
+	enum class ParameterBinding
 	{
 		PB_IMMEDIATE,
 		PB_AT_EXEC
 	};
+
+	using enum ParameterBinding;
 
 	Binder(const StatementHandle& rStmt,
 		std::size_t maxFieldSize,
@@ -420,26 +422,26 @@ private:
 		SQLLEN* pLength;      /// the length or indicator the driver returns
 	};
 
-	typedef std::vector<SQLLEN*>                             LengthPtrVec;
-	typedef std::vector<SQLLEN>                              LengthVec;
-	typedef std::vector<LengthVec*>                          LengthVecVec;
-	typedef std::vector<char*>                               CharPtrVec;
-	typedef std::vector<UTF16Char*>                          UTF16CharPtrVec;
-	typedef std::vector<bool*>                               BoolPtrVec;
-	typedef std::vector<SQL_DATE_STRUCT>                     DateVec;
-	typedef std::vector<DateVec*>                            DateVecVec;
-	typedef std::vector<SQL_TIME_STRUCT>                     TimeVec;
-	typedef std::vector<TimeVec*>                            TimeVecVec;
-	typedef std::vector<SQL_TIMESTAMP_STRUCT>                DateTimeVec;
-	typedef std::vector<DateTimeVec*>                        DateTimeVecVec;
-	typedef std::vector<Poco::Any>                           AnyVec;
-	typedef std::vector<AnyVec>                              AnyVecVec;
+	using LengthPtrVec    = std::vector<SQLLEN*>;
+	using LengthVec       = std::vector<SQLLEN>;
+	using LengthVecVec    = std::vector<LengthVec*>;
+	using CharPtrVec      = std::vector<char*>;
+	using UTF16CharPtrVec = std::vector<UTF16Char*>;
+	using BoolPtrVec      = std::vector<bool*>;
+	using DateVec         = std::vector<SQL_DATE_STRUCT>;
+	using DateVecVec      = std::vector<DateVec*>;
+	using TimeVec         = std::vector<SQL_TIME_STRUCT>;
+	using TimeVecVec      = std::vector<TimeVec*>;
+	using DateTimeVec     = std::vector<SQL_TIMESTAMP_STRUCT>;
+	using DateTimeVecVec  = std::vector<DateTimeVec*>;
+	using AnyVec          = std::vector<Poco::Any>;
+	using AnyVecVec       = std::vector<AnyVec>;
 	using StringMap = std::map<char*, OutString<std::string>>;
 	using UTF16StringMap = std::map<UTF16Char*, OutString<UTF16String>>;
-	typedef std::map<char*, UUID*>                           UUIDMap;
-	typedef std::map<SQL_DATE_STRUCT*, Date*>                DateMap;
-	typedef std::map<SQL_TIME_STRUCT*, Time*>                TimeMap;
-	typedef std::map<SQL_TIMESTAMP_STRUCT*, DateTime*>       TimestampMap;
+	using UUIDMap         = std::map<char*, UUID*>;
+	using DateMap         = std::map<SQL_DATE_STRUCT*, Date*>;
+	using TimeMap         = std::map<SQL_TIME_STRUCT*, Time*>;
+	using TimestampMap    = std::map<SQL_TIMESTAMP_STRUCT*, DateTime*>;
 
 	void describeParameter(std::size_t pos);
 		/// Sets the description field for the parameter, if needed.
@@ -465,13 +467,13 @@ private:
 		_lengthIndicator.push_back(nullptr);
 
 		if (Utility::isError(SQLBindParameter(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			cDataType,
 			Utility::sqlDataType(cDataType),
 			colSize,
 			decDigits,
-			(SQLPOINTER) &val, 0, nullptr)))
+			const_cast<void*>(static_cast<const void*>(&val)), 0, nullptr)))
 		{
 			throw StatementException(_rStmt, "ODBC::Binder::SQLBindParameter()");
 		}
@@ -484,7 +486,7 @@ private:
 		if (isOutBound(dir) || !isInBound(dir))
 			throw NotImplementedException("LOB parameter type can only be inbound.");
 
-		SQLPOINTER pVal = (SQLPOINTER) val.rawContent();
+		SQLPOINTER pVal = const_cast<typename L::ValueType*>(val.rawContent());
 		// the length is passed to the driver as an SQLINTEGER
 		if (val.size() > static_cast<std::size_t>(std::numeric_limits<SQLINTEGER>::max()))
 			throw LengthExceededException("ODBC::Binder::bindImplLOB(): the value is too long.");
@@ -505,7 +507,7 @@ private:
 		_lengthIndicator.push_back(pLenIn);
 
 		if (Utility::isError(SQLBindParameter(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			SQL_PARAM_INPUT,
 			SQL_C_BINARY,
 			TypeInfo::sqlDataType<SQL_C_BINARY>(),
@@ -538,13 +540,13 @@ private:
 		}
 
 		if (Utility::isError(SQLBindParameter(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			cDataType,
 			Utility::sqlDataType(cDataType),
 			colSize,
 			decDigits,
-			(SQLPOINTER) &val[0],
+			const_cast<T*>(&val[0]),
 			0,
 			&(*_vecLengthIndicator[pos])[0])))
 		{
@@ -558,7 +560,7 @@ private:
 		/// Creates, fills and stores the reference to the replacement std::vector container
 		/// for std::deque and std::list. Calls std::vector binding.
 	{
-		typedef typename C::value_type Type;
+		using Type = typename C::value_type;
 
 		if (_containers.size() <= pos)
 			_containers.resize(pos + 1);
@@ -599,13 +601,13 @@ private:
 		for (int i = 0; it != end; ++it, ++i) _boolPtrs[pos][i] = *it;
 
 		if (Utility::isError(SQLBindParameter(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			cDataType,
 			Utility::sqlDataType(cDataType),
 			colSize,
 			decDigits,
-			(SQLPOINTER) &_boolPtrs[pos][0],
+			static_cast<SQLPOINTER>(&_boolPtrs[pos][0]),
 			0,
 			&(*_vecLengthIndicator[pos])[0])))
 		{
@@ -628,7 +630,7 @@ private:
 		const C* pVal = &valC;
 		if (transcodeRequired())
 		{
-			pTranscoded.reset(new C(valC.size()));
+			pTranscoded = std::make_unique<C>(valC.size());
 			typename C::const_iterator valIt = valC.begin();
 			typename C::const_iterator valEnd = valC.end();
 			typename C::iterator tcIt = pTranscoded->begin();
@@ -691,14 +693,14 @@ private:
 		}
 
 		if (Utility::isError(SQLBindParameter(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			SQL_C_CHAR,
 			TypeInfo::sqlDataType<SQL_C_CHAR>(),
 			getStringColSize(size),
 			0,
 			_charPtrs[pos],
-			(SQLINTEGER) size,
+			static_cast<SQLINTEGER>(size),
 			&(*_vecLengthIndicator[pos])[0])))
 		{
 			throw StatementException(_rStmt, "SQLBindParameter(std::vector<std::string>)");
@@ -772,7 +774,7 @@ private:
 		}
 
 		if (Utility::isError(SQLBindParameter(_rStmt,
-			(SQLUSMALLINT)pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			SQL_C_WCHAR,
 			TypeInfo::sqlDataType<SQL_C_WCHAR>(),
@@ -789,8 +791,8 @@ private:
 	template <typename C>
 	void bindImplContainerLOB(std::size_t pos, const C& val, Direction dir)
 	{
-		typedef typename C::value_type LOBType;
-		typedef typename LOBType::ValueType CharType;
+		using LOBType = typename C::value_type;
+		using CharType = typename LOBType::ValueType;
 
 		if (isOutBound(dir) || !isInBound(dir))
 			throw NotImplementedException("ODBC::Binder::bindImplContainerLOB():BLOB container parameter type can only be inbound.");
@@ -833,26 +835,24 @@ private:
 
 		std::size_t blobSize;
 		std::size_t offset = 0;
-		cIt = val.begin();
-		typename C::const_iterator cEnd = val.end();
-		for (; cIt != cEnd; ++cIt)
+		for (const auto& lob: val)
 		{
-			blobSize = cIt->size();
+			blobSize = lob.size();
 			if (blobSize > size)
 				throw LengthExceededException("ODBC::Binder::bindImplContainerLOB():SQLBindParameter(std::vector<BLOB>)");
-			std::memcpy(_charPtrs[pos] + offset, cIt->rawContent(), blobSize * sizeof(CharType));
+			std::memcpy(_charPtrs[pos] + offset, lob.rawContent(), blobSize * sizeof(CharType));
 			offset += size;
 		}
 
 		if (Utility::isError(SQLBindParameter(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			SQL_PARAM_INPUT,
 			SQL_C_BINARY,
 			TypeInfo::sqlDataType<SQL_C_BINARY>(),
-			(SQLUINTEGER) size,
+			static_cast<SQLUINTEGER>(size),
 			0,
 			_charPtrs[pos],
-			(SQLINTEGER) size,
+			static_cast<SQLINTEGER>(size),
 			&(*_vecLengthIndicator[pos])[0])))
 		{
 			throw StatementException(_rStmt, "ODBC::Binder::bindImplContainerLOB():SQLBindParameter(std::vector<BLOB>)");
@@ -894,13 +894,13 @@ private:
 		getColSizeAndPrecision(pos, SQL_TYPE_DATE, colSize, decDigits);
 
 		if (Utility::isError(SQLBindParameter(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			SQL_C_TYPE_DATE,
 			TypeInfo::sqlDataType<SQL_C_TYPE_DATE>(),
 			colSize,
 			decDigits,
-			(SQLPOINTER) &(*_dateVecVec[pos])[0],
+			static_cast<SQLPOINTER>(&(*_dateVecVec[pos])[0]),
 			0,
 			&(*_vecLengthIndicator[pos])[0])))
 		{
@@ -942,13 +942,13 @@ private:
 		getColSizeAndPrecision(pos, SQL_TYPE_TIME, colSize, decDigits);
 
 		if (Utility::isError(SQLBindParameter(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			SQL_C_TYPE_TIME,
 			TypeInfo::sqlDataType<SQL_C_TYPE_TIME>(),
 			colSize,
 			decDigits,
-			(SQLPOINTER) &(*_timeVecVec[pos])[0],
+			static_cast<SQLPOINTER>(&(*_timeVecVec[pos])[0]),
 			0,
 			&(*_vecLengthIndicator[pos])[0])))
 		{
@@ -991,13 +991,13 @@ private:
 		getColSizeAndPrecision(pos, SQL_TYPE_TIMESTAMP, colSize, decDigits);
 
 		if (Utility::isError(SQLBindParameter(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			SQL_C_TYPE_TIMESTAMP,
 			TypeInfo::sqlDataType<SQL_C_TYPE_TIMESTAMP>(),
 			colSize,
 			decDigits,
-			(SQLPOINTER) &(*_dateTimeVecVec[pos])[0],
+			static_cast<SQLPOINTER>(&(*_dateTimeVecVec[pos])[0]),
 			0,
 			&(*_vecLengthIndicator[pos])[0])))
 		{
@@ -1033,10 +1033,10 @@ private:
 
 		_charPtrs[pos] = static_cast<char*>(Utility::allocArray(val.size(), static_cast<std::size_t>(size), sizeof(char)));
 		std::size_t offset = 0;
-		for (typename C::const_iterator it = val.begin(); it != val.end(); ++it)
+		for (const auto& uuid: val)
 		{
 			std::vector<char> bytes(16);
-			it->copyTo(bytes.data()); // Extract 16-byte binary data
+			uuid.copyTo(bytes.data()); // Extract 16-byte binary data
 			if (bytes.size() != static_cast<std::size_t>(size))
 				throw LengthExceededException("Invalid UUID size");
 			std::memcpy(_charPtrs[pos] + offset, bytes.data(), size);
@@ -1048,14 +1048,14 @@ private:
 		getColSizeAndPrecision(pos, SQL_C_BINARY, colSize, decDigits);
 
 		if (Utility::isError(SQLBindParameter(_rStmt,
-			(SQLUSMALLINT)pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			SQL_C_BINARY,
 			SQL_GUID,
 			colSize,
 			decDigits,
 			_charPtrs[pos],
-			(SQLINTEGER)size,
+			static_cast<SQLINTEGER>(size),
 			&(*_vecLengthIndicator[pos])[0])))
 		{
 			throw StatementException(_rStmt, "ODBC::Binder::bindImplContainerUUID():SQLBindParameter(UUID[])");
@@ -1090,7 +1090,7 @@ private:
 		getColSizeAndPrecision(pos, SQL_C_CHAR, colSize, decDigits);
 
 		if (Utility::isError(SQLBindParameter(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			SQL_PARAM_INPUT,
 			SQL_C_CHAR,
 			TypeInfo::sqlDataType<SQL_C_CHAR>(),
@@ -1140,7 +1140,7 @@ private:
 		getColSizeAndPrecision(pos, SQL_C_CHAR, colSize, decDigits);
 
 		if (Utility::isError(SQLBindParameter(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			SQL_PARAM_INPUT,
 			SQL_C_CHAR,
 			TypeInfo::sqlDataType<SQL_C_CHAR>(),
@@ -1203,11 +1203,9 @@ private:
 		/// Lengths count characters, as column sizes do.
 	{
 		std::size_t maxSize = 0;
-		typename T::const_iterator it = val.begin();
-		typename T::const_iterator end = val.end();
-		for (; it != end; ++it)
+		for (const auto& element: val)
 		{
-			std::size_t sz = it->size();
+			std::size_t sz = element.size();
 			if (sz > _maxFieldSize)
 				throw LengthExceededException("ODBC::Binder::getMinValueSize(%s, %d)", std::string(typeid(T).name()), static_cast<int>(size));
 
@@ -1246,7 +1244,7 @@ private:
 	UTF16CharPtrVec  _utf16CharPtrs;
 	BoolPtrVec       _boolPtrs;
 	const TypeInfo*  _pTypeInfo;
-	SQLINTEGER       _paramSetSize;
+	SQLINTEGER       _paramSetSize = 0;
 	std::size_t      _maxFieldSize;
 	AnyVecVec        _containers;
 	CharPtrVec       _transcodedStrings;

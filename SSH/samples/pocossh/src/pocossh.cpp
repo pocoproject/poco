@@ -193,7 +193,7 @@ int main(int argc, char* argv[])
 		}
 
 		ssh_channel channel = client.openShellChannel();
-		if (!channel)
+		if (channel == nullptr)
 		{
 			std::cerr << "Failed to open shell channel." << std::endl;
 			return 1;
@@ -215,8 +215,8 @@ int main(int argc, char* argv[])
 			int nbytes = ssh_channel_read_nonblocking(channel, buf, sizeof(buf), 0);
 			if (nbytes > 0)
 			{
-				const ssize_t written = write(STDOUT_FILENO, buf, nbytes);
-				(void)written; // best-effort echo; channel may disappear next loop
+				// best-effort echo; the channel may disappear in the next loop
+				[[maybe_unused]] const ssize_t written = write(STDOUT_FILENO, buf, nbytes);
 			}
 			else if (nbytes < 0)
 			{

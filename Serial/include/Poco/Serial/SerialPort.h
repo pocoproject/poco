@@ -58,11 +58,13 @@ class Serial_API SerialPort: private SerialPortImpl
 	/// blocked read does not delay a write.
 {
 public:
-	enum FlowControl
+	enum class FlowControl
 	{
 		FLOW_NONE,   /// No flow control
 		FLOW_RTSCTS  /// Hardware (RTS/CTS) flow control
 	};
+
+	using enum FlowControl;
 
 	static constexpr std::size_t DEFAULT_BUFFER_SIZE = 4096;
 		/// Default size for the internal buffer.
@@ -81,12 +83,12 @@ public:
 		///
 		/// Throws a Poco::InvalidArgumentException if bufferSize is zero.
 
-	SerialPort(Poco::Logger& logger, std::size_t bufferSize = DEFAULT_BUFFER_SIZE);
+	explicit SerialPort(Poco::Logger& logger, std::size_t bufferSize = DEFAULT_BUFFER_SIZE);
 		/// Creates the SerialPort, using the given logger and buffer size.
 		///
 		/// Throws a Poco::InvalidArgumentException if bufferSize is zero.
 
-	SerialPort(const std::string& device, int baudRate = -1, const std::string& parameters = "8N1", FlowControl flowControl = FLOW_NONE, std::size_t bufferSize = DEFAULT_BUFFER_SIZE);
+	explicit SerialPort(const std::string& device, int baudRate = -1, const std::string& parameters = "8N1", FlowControl flowControl = FLOW_NONE, std::size_t bufferSize = DEFAULT_BUFFER_SIZE);
 		/// Creates and opens the SerialPort, using the given parameters.
 		///
 		/// See open() for a description of the parameters.
@@ -299,9 +301,9 @@ protected:
 
 private:
 	std::string _device;
-	int _baudRate;
+	int _baudRate = -1;
 	std::string _parameters;
-	FlowControl _flowControl;
+	FlowControl _flowControl = FLOW_NONE;
 	Poco::Logger& _logger;
 	Poco::Buffer<char> _buffer;
 	char* _end;

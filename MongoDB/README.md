@@ -2,7 +2,7 @@
 
 C++ client library for MongoDB. It sends commands as BSON documents over
 `Poco::Net` sockets and has helpers for authentication, cursors, indexes and
-replica sets. It needs MongoDB 3.6 or later, and 5.1 or later for replica sets.
+replica sets. It supports MongoDB 5.1 or later.
 
 ## Documentation
 

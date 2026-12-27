@@ -33,9 +33,7 @@ NamedEvent::NamedEvent(const std::string& name):
 }
 
 
-NamedEvent::~NamedEvent()
-{
-}
+NamedEvent::~NamedEvent() = default;
 
 
 } // namespace Poco

@@ -25,7 +25,7 @@ namespace Pizzeria {
 class ToppingCollectionEndpoint
 {
 public:
-	ToppingCollectionEndpoint(const std::vector<ExtTopping>& toppings);
+	explicit ToppingCollectionEndpoint(const std::vector<ExtTopping>& toppings);
 		/// Creates the ToppingCollectionEndpoint.
 
 	std::vector<ExtTopping> get() const;

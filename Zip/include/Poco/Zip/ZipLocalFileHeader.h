@@ -166,51 +166,48 @@ private:
 	void setCompressionLevel(ZipCommon::CompressionLevel cl);
 
 private:
-	enum
-	{
-		HEADER_POS = 0,
-		VERSION_SIZE = 2,
-		VERSION_POS = HEADER_POS + static_cast<int>(ZipCommon::HEADER_SIZE),
-		GENERAL_PURPOSE_SIZE = 2,
-		GENERAL_PURPOSE_POS = VERSION_POS + VERSION_SIZE,
-		COMPR_METHOD_SIZE = 2,
-		COMPR_METHOD_POS = GENERAL_PURPOSE_POS + GENERAL_PURPOSE_SIZE,
-		LASTMODEFILETIME_SIZE = 2,
-		LASTMODEFILETIME_POS = COMPR_METHOD_POS + COMPR_METHOD_SIZE,
-		LASTMODEFILEDATE_SIZE = 2,
-		LASTMODEFILEDATE_POS = LASTMODEFILETIME_POS + LASTMODEFILETIME_SIZE,
-		CRC32_SIZE = 4,
-		CRC32_POS = LASTMODEFILEDATE_POS + LASTMODEFILEDATE_SIZE,
-		COMPRESSED_SIZE_SIZE = 4,
-		COMPRESSED_SIZE_POS = CRC32_POS + CRC32_SIZE,
-		UNCOMPRESSED_SIZE_SIZE = 4,
-		UNCOMPRESSED_SIZE_POS = COMPRESSED_SIZE_POS + COMPRESSED_SIZE_SIZE,
-		FILE_LENGTH_SIZE = 2,
-		FILE_LENGTH_POS = UNCOMPRESSED_SIZE_POS + UNCOMPRESSED_SIZE_SIZE,
-		EXTRA_FIELD_LENGTH = 2,
-		EXTRA_FIELD_POS = FILE_LENGTH_POS + FILE_LENGTH_SIZE,
-		FULLHEADER_SIZE = 30,
+	static constexpr int HEADER_POS = 0;
+	static constexpr int VERSION_SIZE = 2;
+	static constexpr int VERSION_POS = HEADER_POS + ZipCommon::HEADER_SIZE;
+	static constexpr int GENERAL_PURPOSE_SIZE = 2;
+	static constexpr int GENERAL_PURPOSE_POS = VERSION_POS + VERSION_SIZE;
+	static constexpr int COMPR_METHOD_SIZE = 2;
+	static constexpr int COMPR_METHOD_POS = GENERAL_PURPOSE_POS + GENERAL_PURPOSE_SIZE;
+	static constexpr int LASTMODEFILETIME_SIZE = 2;
+	static constexpr int LASTMODEFILETIME_POS = COMPR_METHOD_POS + COMPR_METHOD_SIZE;
+	static constexpr int LASTMODEFILEDATE_SIZE = 2;
+	static constexpr int LASTMODEFILEDATE_POS = LASTMODEFILETIME_POS + LASTMODEFILETIME_SIZE;
+	static constexpr int CRC32_SIZE = 4;
+	static constexpr int CRC32_POS = LASTMODEFILEDATE_POS + LASTMODEFILEDATE_SIZE;
+	static constexpr int COMPRESSED_SIZE_SIZE = 4;
+	static constexpr int COMPRESSED_SIZE_POS = CRC32_POS + CRC32_SIZE;
+	static constexpr int UNCOMPRESSED_SIZE_SIZE = 4;
+	static constexpr int UNCOMPRESSED_SIZE_POS = COMPRESSED_SIZE_POS + COMPRESSED_SIZE_SIZE;
+	static constexpr int FILE_LENGTH_SIZE = 2;
+	static constexpr int FILE_LENGTH_POS = UNCOMPRESSED_SIZE_POS + UNCOMPRESSED_SIZE_SIZE;
+	static constexpr int EXTRA_FIELD_LENGTH = 2;
+	static constexpr int EXTRA_FIELD_POS = FILE_LENGTH_POS + FILE_LENGTH_SIZE;
+	static constexpr int FULLHEADER_SIZE = 30;
 
-		EXTRA_DATA_TAG_SIZE = 2,
-		EXTRA_DATA_TAG_POS = 0,
-		EXTRA_DATA_SIZE_SIZE = 2,
-		EXTRA_DATA_SIZE_POS = EXTRA_DATA_TAG_POS + EXTRA_DATA_TAG_SIZE,
-		EXTRA_DATA_POS = EXTRA_DATA_SIZE_POS + EXTRA_DATA_SIZE_SIZE,
-		EXTRA_DATA_UNCOMPRESSED_SIZE_SIZE = 8,
-		EXTRA_DATA_COMPRESSED_SIZE_SIZE = 8,
-		FULLEXTRA_DATA_SIZE = 20
-	};
+	static constexpr int EXTRA_DATA_TAG_SIZE = 2;
+	static constexpr int EXTRA_DATA_TAG_POS = 0;
+	static constexpr int EXTRA_DATA_SIZE_SIZE = 2;
+	static constexpr int EXTRA_DATA_SIZE_POS = EXTRA_DATA_TAG_POS + EXTRA_DATA_TAG_SIZE;
+	static constexpr int EXTRA_DATA_POS = EXTRA_DATA_SIZE_POS + EXTRA_DATA_SIZE_SIZE;
+	static constexpr int EXTRA_DATA_UNCOMPRESSED_SIZE_SIZE = 8;
+	static constexpr int EXTRA_DATA_COMPRESSED_SIZE_SIZE = 8;
+	static constexpr int FULLEXTRA_DATA_SIZE = 20;
 
 	bool		   _forceZip64;
-	char           _rawHeader[FULLHEADER_SIZE];
+	char           _rawHeader[FULLHEADER_SIZE] = {};
 	std::streamoff _startPos;
-	std::streamoff _endPos;
+	std::streamoff _endPos = -1;
 	std::string    _fileName;
 	Poco::DateTime _lastModifiedAt;
 	std::string    _extraField;
-	Poco::UInt32   _crc32;
-	Poco::UInt64   _compressedSize;
-	Poco::UInt64   _uncompressedSize;
+	Poco::UInt32   _crc32 = 0;
+	Poco::UInt64   _compressedSize = 0;
+	Poco::UInt64   _uncompressedSize = 0;
 
 	friend class ZipStreamBuf;
 };

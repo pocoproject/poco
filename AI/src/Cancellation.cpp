@@ -21,13 +21,12 @@ namespace Poco::AI {
 
 
 Cancellation::Request::Request(Cancellation& cancellation, std::function<void()> abort):
-	_cancellation(cancellation),
-	_id(0)
+	_cancellation(cancellation)
 {
 	Poco::FastMutex::ScopedLock lock(_cancellation._mutex);
 	_id = ++_cancellation._nextId;
 	auto it = _cancellation._aborts.emplace(_id, std::move(abort)).first;
-	if (_cancellation._cancelled && it->second)
+	if (_cancellation._cancelled && it->second != nullptr)
 	{
 		try
 		{
@@ -69,7 +68,7 @@ void Cancellation::cancel()
 	_cancelled = true;
 	for (const auto& entry: _aborts)
 	{
-		if (!entry.second) continue;
+		if (entry.second == nullptr) continue;
 		try
 		{
 			entry.second();

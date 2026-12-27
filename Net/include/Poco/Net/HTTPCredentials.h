@@ -78,6 +78,9 @@ public:
 	HTTPCredentials(const std::string& username, const std::string& password);
 		/// Creates an HTTPCredentials object with the given username and password.
 
+	HTTPCredentials(const HTTPCredentials&) = delete;
+	HTTPCredentials& operator = (const HTTPCredentials&) = delete;
+
 	~HTTPCredentials();
 		/// Destroys the HTTPCredentials.
 
@@ -187,9 +190,6 @@ public:
 		/// same origin.
 
 private:
-	HTTPCredentials(const HTTPCredentials&);
-	HTTPCredentials& operator = (const HTTPCredentials&);
-
 	HTTPDigestCredentials _digest;
 	HTTPNTLMCredentials _ntlm;
 };

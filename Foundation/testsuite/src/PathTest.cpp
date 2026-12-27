@@ -16,6 +16,7 @@
 #include "Poco/Random.h"
 #include "Poco/Environment.h"
 #include <atomic>
+#include <concepts>
 #include <iostream>
 #include <thread>
 #include <vector>
@@ -59,9 +60,7 @@ PathTest::PathTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-PathTest::~PathTest()
-{
-}
+PathTest::~PathTest() = default;
 
 
 void PathTest::testParseUnix1()
@@ -1733,9 +1732,9 @@ void PathTest::testListRoots()
 	std::vector<std::string> devs;
 	Path::listRoots(devs);
 	assertTrue (devs.size() > 0);
-	for (std::vector<std::string>::iterator it = devs.begin(); it != devs.end(); ++it)
+	for (const auto& dev: devs)
 	{
-		std::cout << *it << std::endl;
+		std::cout << dev << std::endl;
 	}
 }
 
@@ -1876,6 +1875,15 @@ void PathTest::testRejectEmbeddedNul()
 }
 
 
+void PathTest::testConversions()
+{
+	static_assert(std::constructible_from<Path, bool> && !std::convertible_to<bool, Path>);
+	static_assert(!std::convertible_to<int*, Path>);
+	static_assert(std::convertible_to<const char*, Path>);
+	static_assert(std::convertible_to<std::string, Path>);
+}
+
+
 void PathTest::setUp()
 {
 }
@@ -1929,6 +1937,7 @@ CppUnit::Test* PathTest::suite()
 	CppUnit_addTest(pSuite, PathTest, testWindowsSystem);
 	CppUnit_addTest(pSuite, PathTest, testSelf);
 	CppUnit_addTest(pSuite, PathTest, testRejectEmbeddedNul);
+	CppUnit_addTest(pSuite, PathTest, testConversions);
 
 	return pSuite;
 }

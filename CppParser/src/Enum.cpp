@@ -15,6 +15,7 @@
 #include "Poco/CppParser/Enum.h"
 #include "Poco/CppParser/EnumValue.h"
 #include "Poco/NumberFormatter.h"
+#include <algorithm>
 #include <sstream>
 
 
@@ -42,9 +43,7 @@ Enum::Enum(const std::string& name, NameSpace* pNameSpace, const std::string& ba
 }
 
 
-Enum::~Enum()
-{
-}
+Enum::~Enum() = default;
 
 
 void Enum::addValue(EnumValue* pValue)
@@ -52,6 +51,13 @@ void Enum::addValue(EnumValue* pValue)
 	poco_check_ptr (pValue);
 
 	_values.push_back(pValue);
+}
+
+
+EnumValue* Enum::findValue(const std::string& name) const
+{
+	const auto it = std::ranges::find(_values, name, &EnumValue::name);
+	return it != _values.end() ? *it : nullptr;
 }
 
 
@@ -93,9 +99,9 @@ std::string Enum::toString() const
 	ostr << name();
 	if (!_baseType.empty()) ostr << ": " << _baseType;
 	ostr << "\n{\n";
-	for (Iterator it = begin(); it != end(); ++it)
+	for (const auto* pValue: *this)
 	{
-		ostr << "\t" << (*it)->toString() << "\n";
+		ostr << "\t" << pValue->toString() << "\n";
 	}
 	ostr << "};";
 	return ostr.str();

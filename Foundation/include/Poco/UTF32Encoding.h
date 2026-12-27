@@ -33,17 +33,19 @@ class Foundation_API UTF32Encoding: public TextEncoding
 	/// are not combined into one Unicode character.
 {
 public:
-	enum ByteOrderType
+	enum class ByteOrderType
 	{
 		BIG_ENDIAN_BYTE_ORDER,
 		LITTLE_ENDIAN_BYTE_ORDER,
 		NATIVE_BYTE_ORDER
 	};
 
-	UTF32Encoding(ByteOrderType byteOrder = NATIVE_BYTE_ORDER);
+	using enum ByteOrderType;
+
+	explicit UTF32Encoding(ByteOrderType byteOrder = NATIVE_BYTE_ORDER);
 		/// Creates and initializes the encoding for the given byte order.
 
-	UTF32Encoding(int byteOrderMark);
+	explicit UTF32Encoding(int byteOrderMark);
 		/// Creates and initializes the encoding for the byte-order
 		/// indicated by the given byte-order mark, which is the Unicode
 		/// character 0xFEFF.

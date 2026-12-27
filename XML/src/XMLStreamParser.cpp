@@ -32,12 +32,15 @@ namespace Poco::XML {
 
 struct StreamExceptionController
 {
-	StreamExceptionController(std::istream& is):
+	explicit StreamExceptionController(std::istream& is):
 		_istr(is),
 		_oldState(_istr.exceptions())
 	{
 		_istr.exceptions(_oldState & ~std::istream::failbit);
 	}
+
+	StreamExceptionController(const StreamExceptionController&) = delete;
+	StreamExceptionController& operator = (const StreamExceptionController&) = delete;
 
 	~StreamExceptionController()
 	{
@@ -60,10 +63,6 @@ struct StreamExceptionController
 	}
 
 private:
-	StreamExceptionController(const StreamExceptionController&);
-	StreamExceptionController& operator = (const StreamExceptionController&);
-
-private:
 	std::istream& _istr;
 	std::istream::iostate _oldState;
 };
@@ -84,7 +83,7 @@ static constexpr const char* parserEventStrings[] =
 
 std::ostream& operator << (std::ostream& os, XMLStreamParser::EventType e)
 {
-	return os << parserEventStrings[e];
+	return os << parserEventStrings[static_cast<int>(e)];
 }
 
 
@@ -112,7 +111,7 @@ XMLStreamParser::XMLStreamParser(const void* data, std::size_t size, const std::
 
 XMLStreamParser::~XMLStreamParser()
 {
-	if (_parser) XML_ParserFree(_parser);
+	if (_parser != nullptr) XML_ParserFree(_parser);
 }
 
 
@@ -139,7 +138,7 @@ void XMLStreamParser::init()
 	// Allocate the XMLStreamParser. Make sure nothing else can throw after
 	// this call since otherwise we will leak it.
 	//
-	_parser = XML_ParserCreateNS(nullptr, XML_Char(' '));
+	_parser = XML_ParserCreateNS(nullptr, static_cast<XML_Char>(' '));
 
 	if (_parser == nullptr)
 		throw std::bad_alloc();
@@ -252,7 +251,7 @@ XMLStreamParser::EventType XMLStreamParser::next()
 
 const std::string& XMLStreamParser::attribute(const QName& qn) const
 {
-	if (const ElementEntry* e = getElement())
+	if (const ElementEntry* e = getElement(); e != nullptr)
 	{
 		AttributeMapType::const_iterator i(e->attributeMap.find(qn));
 
@@ -273,7 +272,7 @@ const std::string& XMLStreamParser::attribute(const QName& qn) const
 
 std::string XMLStreamParser::attribute(const QName& qn, const std::string& dv) const
 {
-	if (const ElementEntry* e = getElement())
+	if (const ElementEntry* e = getElement(); e != nullptr)
 	{
 		AttributeMapType::const_iterator i(e->attributeMap.find(qn));
 
@@ -294,7 +293,7 @@ std::string XMLStreamParser::attribute(const QName& qn, const std::string& dv) c
 
 bool XMLStreamParser::attributePresent(const QName& qn) const
 {
-	if (const ElementEntry* e = getElement())
+	if (const ElementEntry* e = getElement(); e != nullptr)
 	{
 		AttributeMapType::const_iterator i(e->attributeMap.find(qn));
 
@@ -316,14 +315,14 @@ bool XMLStreamParser::attributePresent(const QName& qn) const
 void XMLStreamParser::nextExpect(EventType e)
 {
 	if (next() != e)
-		throw XMLStreamParserException(*this, std::string(parserEventStrings[e]) + " expected");
+		throw XMLStreamParserException(*this, std::string(parserEventStrings[static_cast<int>(e)]) + " expected");
 }
 
 
 void XMLStreamParser::nextExpect(EventType e, const std::string& ns, const std::string& n)
 {
 	if (next() != e || namespaceURI() != ns || localName() != n)
-		throw XMLStreamParserException(*this, std::string(parserEventStrings[e]) + " '" + QName(ns, n).toString() + "' expected");
+		throw XMLStreamParserException(*this, std::string(parserEventStrings[static_cast<int>(e)]) + " '" + QName(ns, n).toString() + "' expected");
 }
 
 
@@ -436,7 +435,7 @@ XMLStreamParser::EventType XMLStreamParser::nextImpl(bool peek)
 	}
 	case EV_START_ELEMENT:
 	{
-		if (const ElementEntry* pEntry = getElement())
+		if (const ElementEntry* pEntry = getElement(); pEntry != nullptr)
 		{
 			switch (pEntry->content)
 			{

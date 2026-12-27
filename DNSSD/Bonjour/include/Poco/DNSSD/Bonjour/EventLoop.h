@@ -41,10 +41,7 @@ class DNSSD_Bonjour_API EventLoop: public Poco::Runnable
 public:
 	using ScopedLock = Poco::ScopedLock<EventLoop>;
 
-	enum
-	{
-		EVENTLOOP_TIMEOUT = 250
-	};
+	static constexpr int EVENTLOOP_TIMEOUT = 250;
 
 	EventLoop();
 		/// Creates the EventLoop.
@@ -84,7 +81,7 @@ private:
 	RefToSock   _refs;
 	SockToRef   _sockets;
 	RefSet      _invalidatedRefs;
-	bool        _stop;
+	bool        _stop = false;
 	Poco::Event _refAdded;
 	Poco::Mutex _mutex;
 };

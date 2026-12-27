@@ -48,7 +48,7 @@ class MongoDB_API ServerDescription
 	/// if instances are accessed from multiple threads.
 {
 public:
-	enum ServerType
+	enum class ServerType
 		/// MongoDB server type enumeration
 	{
 		Unknown,       /// Server type not yet determined
@@ -56,10 +56,12 @@ public:
 		RsPrimary,     /// Replica set primary (writable)
 		RsSecondary,   /// Replica set secondary (read-only)
 		RsArbiter,     /// Replica set arbiter (no data, votes only)
-		RsOther,       /// Other replica set member type
+		RsOther,       /// Hidden member, or a member without a role (starting up or recovering)
 		RsGhost,       /// Ghost member (removed or not yet initialized)
 		Mongos         /// MongoDB sharding router
 	};
+
+	using enum ServerType;
 
 	ServerDescription();
 		/// Creates an Unknown server description.
@@ -82,11 +84,11 @@ public:
 	ServerDescription& operator=(ServerDescription&& other) noexcept;
 		/// Move assignment operator.
 
-	bool operator==(const ServerDescription& other) const;
+	[[nodiscard]] bool operator==(const ServerDescription& other) const;
 		/// Equality comparison operator.
 		/// Compares type, address, setName, and error state.
 
-	bool operator!=(const ServerDescription& other) const;
+	[[nodiscard]] bool operator!=(const ServerDescription& other) const;
 		/// Inequality comparison operator.
 
 	[[nodiscard]] ServerType type() const;
@@ -110,6 +112,7 @@ public:
 
 	[[nodiscard]] const std::string& setName() const;
 		/// Returns the replica set name, or empty string if not in a replica set.
+		/// The name is also empty for the types RsGhost and Unknown.
 
 	[[nodiscard]] bool isWritable() const;
 		/// Returns true if this server can accept write operations.
@@ -137,11 +140,12 @@ public:
 		/// The rttMicros parameter should contain the round-trip time
 		/// of the hello command in microseconds.
 		/// Returns a list of all replica set members (hosts, passives, arbiters)
-		/// discovered in the hello response.
+		/// discovered in the hello response; the list is empty for the type RsGhost.
 
 	void markError(const std::string& errorMessage);
 		/// Marks this server as having an error.
-		/// This sets the type to Unknown and stores the error message.
+		/// This resets the server description as reset() does, so that round-trip time, set
+		/// name, tags and last write date are lost, and stores the error message and the time.
 
 	void setAddress(const Net::SocketAddress& address);
 		/// Sets the server address.
@@ -156,7 +160,7 @@ public:
 
 private:
 	void parseServerType(const Document& doc);
-	std::vector<Net::SocketAddress> parseHosts(const Document& doc);
+	[[nodiscard]] std::vector<Net::SocketAddress> parseHosts(const Document& doc);
 	void parseTags(const Document& doc);
 
 	Net::SocketAddress _address;

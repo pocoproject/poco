@@ -26,9 +26,7 @@ StopwatchTest::StopwatchTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-StopwatchTest::~StopwatchTest()
-{
-}
+StopwatchTest::~StopwatchTest() = default;
 
 
 void StopwatchTest::testStopwatch()

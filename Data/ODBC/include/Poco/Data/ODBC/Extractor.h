@@ -49,7 +49,7 @@ class ODBC_API Extractor: public Poco::Data::AbstractExtractor
 	/// If NULL is received, the incoming val value is not changed and false is returned
 {
 public:
-	typedef Preparator::Ptr PreparatorPtr;
+	using PreparatorPtr = Preparator::Ptr;
 
 	Extractor(const StatementHandle& rStmt,
 		Preparator::Ptr pPreparator,
@@ -477,7 +477,7 @@ private:
 	template <typename C>
 	bool extractBoundImplContainer(std::size_t pos, C& val)
 	{
-		typedef typename C::value_type Type;
+		using Type = typename C::value_type;
 		poco_assert_dbg (typeid(std::vector<Type>) == _pPreparator->at(pos).type());
 		std::vector<Type>& v = RefAnyCast<std::vector<Type> >(_pPreparator->at(pos));
 		val.assign(v.begin(), v.end());
@@ -500,9 +500,9 @@ private:
 	template <typename C>
 	bool extractBoundImplContainerString(std::size_t pos, C& values)
 	{
-		typedef typename C::value_type StringType;
-		typedef typename C::iterator ItType;
-		typedef typename StringType::value_type CharType;
+		using StringType = typename C::value_type;
+		using ItType = typename C::iterator;
+		using CharType = typename StringType::value_type;
 
 		// throws BadCastException if the column is bound to another type
 		CharType* pBuffer = AnyCast<CharType*>(_pPreparator->at(pos));
@@ -540,9 +540,9 @@ private:
 	template <typename C>
 	bool extractBoundImplContainerLOB(std::size_t pos, C& values)
 	{
-		typedef typename C::value_type LOBType;
-		typedef typename LOBType::ValueType CharType;
-		typedef typename C::iterator ItType;
+		using LOBType = typename C::value_type;
+		using CharType = typename LOBType::ValueType;
+		using ItType = typename C::iterator;
 		static_assert(sizeof(CharType) == 1, "bound LOB lengths and strides are byte counts");
 
 		// throws BadCastException if the column is bound to another type
@@ -594,7 +594,7 @@ private:
 		resizeLengths(pos);
 
 		rc = SQLGetData(_rStmt,
-			(SQLUSMALLINT) pos + 1,
+			static_cast<SQLUSMALLINT>(pos) + 1,
 			cType,  //C data type
 			&value, //returned value
 			0,      //buffer length (ignored)
@@ -888,13 +888,13 @@ inline void Extractor::reset()
 inline void Extractor::resizeLengths(std::size_t pos)
 {
 	if (pos >= _lengths.size())
-		_lengths.resize(pos + 1, (SQLLEN) 0);
+		_lengths.resize(pos + 1, static_cast<SQLLEN>(0));
 }
 
 
 inline bool Extractor::isNullLengthIndicator(SQLLEN val) const
 {
-	return SQL_NULL_DATA == (int) val;
+	return SQL_NULL_DATA == static_cast<int>(val);
 }
 
 

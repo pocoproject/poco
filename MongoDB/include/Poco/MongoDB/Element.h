@@ -19,20 +19,16 @@
 
 
 #include "Poco/BSON/BSONTimestamp.h"
-#include "Poco/BSON/Format.h"
 #include "Poco/BSON/Writer.h"
-#include "Poco/BinaryReader.h"
-#include "Poco/BinaryWriter.h"
 #include "Poco/DateTime.h"
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/Exception.h"
-#include "Poco/MongoDB/BSONReader.h"
-#include "Poco/MongoDB/BSONWriter.h"
 #include "Poco/MongoDB/MongoDB.h"
 #include "Poco/Nullable.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Timestamp.h"
+#include <cmath>
 #include <cstdio>
 #include <limits>
 #include <string>
@@ -97,10 +93,12 @@ struct ElementTraits
 template<>
 struct ElementTraits<double>
 {
-	enum { TypeId = 0x01 };
+	static constexpr int TypeId = 0x01;
 
 	static std::string toString(const double& value, int indent = 0)
 	{
+		if (std::isnan(value)) return R"({"$numberDouble": "NaN"})";
+		if (std::isinf(value)) return value > 0 ? R"({"$numberDouble": "Infinity"})" : R"({"$numberDouble": "-Infinity"})";
 		return Poco::NumberFormatter::format(value);
 	}
 
@@ -117,7 +115,7 @@ struct ElementTraits<double>
 template<>
 struct ElementTraits<std::string>
 {
-	enum { TypeId = 0x02 };
+	static constexpr int TypeId = 0x02;
 
 	static std::string toString(const std::string& value, int indent = 0)
 	{
@@ -126,7 +124,7 @@ struct ElementTraits<std::string>
 		for (char c : value)
 		{
 			if (c == '"' || c == '\\' || c == '\b' || c == '\f' ||
-			    c == '\n' || c == '\r' || c == '\t' || (c > 0 && c <= 0x1F))
+			    c == '\n' || c == '\r' || c == '\t' || static_cast<unsigned char>(c) <= 0x1F)
 			{
 				needsEscaping = true;
 				break;
@@ -175,7 +173,7 @@ struct ElementTraits<std::string>
 				result += "\\t";
 				break;
 			default:
-				if (c > 0 && c <= 0x1F)
+				if (static_cast<unsigned char>(c) <= 0x1F)
 				{
 					// Unicode escape sequence
 					char buf[7];  // "\uXXXX" + null terminator
@@ -200,30 +198,12 @@ struct ElementTraits<std::string>
 };
 
 
-template<>
-inline void BSONReader::read<std::string>(std::string& to)
-{
-	Int32 available = MAX_MESSAGE_SIZE_BYTES;
-	to = readString(available);
-}
-
-
-template<>
-inline void BSONWriter::write<std::string>(const std::string& from)
-{
-	// Unlike a cstring, a string may contain null characters: its length is written first.
-	_writer << static_cast<Poco::Int32>(from.length() + 1);
-	_writer.writeRaw(from);
-	_writer << static_cast<unsigned char>(0x00);
-}
-
-
 // BSON bool
 // spec: "\x00" "\x01"
 template<>
 struct ElementTraits<bool>
 {
-	enum { TypeId = 0x08 };
+	static constexpr int TypeId = 0x08;
 
 	static std::string toString(const bool& value, int indent = 0)
 	{
@@ -237,29 +217,12 @@ struct ElementTraits<bool>
 };
 
 
-template<>
-inline void BSONReader::read<bool>(bool& to)
-{
-	unsigned char b;
-	_reader >> b;
-	to = b != 0;
-}
-
-
-template<>
-inline void BSONWriter::write<bool>(const bool& from)
-{
-	unsigned char b = from ? 0x01 : 0x00;
-	_writer << b;
-}
-
-
 // BSON 32-bit integer
 // spec: int32
 template<>
 struct ElementTraits<Int32>
 {
-	enum { TypeId = 0x10 };
+	static constexpr int TypeId = 0x10;
 
 
 	static std::string toString(const Int32& value, int indent = 0)
@@ -279,7 +242,7 @@ struct ElementTraits<Int32>
 template<>
 struct ElementTraits<Timestamp>
 {
-	enum { TypeId = 0x09 };
+	static constexpr int TypeId = 0x09;
 
 	static std::string toString(const Timestamp& value, int indent = 0)
 	{
@@ -298,22 +261,6 @@ struct ElementTraits<Timestamp>
 };
 
 
-template<>
-inline void BSONReader::read<Timestamp>(Timestamp& to)
-{
-	Poco::Int64 value = 0;
-	_reader >> value;
-	to = Poco::BSON::timestampFromMilliseconds(value);
-}
-
-
-template<>
-inline void BSONWriter::write<Timestamp>(const Timestamp& from)
-{
-	_writer << Poco::BSON::millisecondsFromTimestamp(from);
-}
-
-
 using NullValue = Nullable<unsigned char>;
 
 
@@ -322,7 +269,7 @@ using NullValue = Nullable<unsigned char>;
 template<>
 struct ElementTraits<NullValue>
 {
-	enum { TypeId = 0x0A };
+	static constexpr int TypeId = 0x0A;
 
 	static std::string toString(const NullValue& value, int indent = 0)
 	{
@@ -336,18 +283,6 @@ struct ElementTraits<NullValue>
 };
 
 
-template<>
-inline void BSONReader::read<NullValue>(NullValue& to)
-{
-}
-
-
-template<>
-inline void BSONWriter::write<NullValue>(const NullValue& from)
-{
-}
-
-
 using BSONTimestamp = Poco::BSON::BSONTimestamp;
 	/// Poco::BSON::BSONTimestamp under its MongoDB name.
 
@@ -357,7 +292,7 @@ using BSONTimestamp = Poco::BSON::BSONTimestamp;
 template<>
 struct ElementTraits<BSONTimestamp>
 {
-	enum { TypeId = 0x11 };
+	static constexpr int TypeId = 0x11;
 
 	static std::string toString(const BSONTimestamp& value, int indent = 0)
 	{
@@ -378,28 +313,12 @@ struct ElementTraits<BSONTimestamp>
 };
 
 
-template<>
-inline void BSONReader::read<BSONTimestamp>(BSONTimestamp& to)
-{
-	Poco::UInt64 value = 0;
-	_reader >> value;
-	to = Poco::BSON::decodeTimestamp(value);
-}
-
-
-template<>
-inline void BSONWriter::write<BSONTimestamp>(const BSONTimestamp& from)
-{
-	_writer << Poco::BSON::encodeTimestamp(from);
-}
-
-
 // BSON 64-bit integer
 // spec: int64
 template<>
 struct ElementTraits<Int64>
 {
-	enum { TypeId = 0x12 };
+	static constexpr int TypeId = 0x12;
 
 	static std::string toString(const Int64& value, int indent = 0)
 	{
@@ -432,7 +351,7 @@ public:
 	~ConcreteElement() override = default;
 
 
-	const T& value() const noexcept
+	[[nodiscard]] const T& value() const noexcept
 	{
 		return _value;
 	}

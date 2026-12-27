@@ -18,14 +18,10 @@
 namespace Poco {
 
 
-NullStreamBuf::NullStreamBuf()
-{
-}
+NullStreamBuf::NullStreamBuf() = default;
 
 
-NullStreamBuf::~NullStreamBuf()
-{
-}
+NullStreamBuf::~NullStreamBuf() = default;
 
 
 int NullStreamBuf::readFromDevice()
@@ -52,9 +48,7 @@ NullIOS::NullIOS()
 }
 
 
-NullIOS::~NullIOS()
-{
-}
+NullIOS::~NullIOS() = default;
 
 
 NullInputStream::NullInputStream(): std::istream(&_buf)
@@ -62,9 +56,7 @@ NullInputStream::NullInputStream(): std::istream(&_buf)
 }
 
 
-NullInputStream::~NullInputStream()
-{
-}
+NullInputStream::~NullInputStream() = default;
 
 
 NullOutputStream::NullOutputStream(): std::ostream(&_buf)
@@ -72,9 +64,7 @@ NullOutputStream::NullOutputStream(): std::ostream(&_buf)
 }
 
 
-NullOutputStream::~NullOutputStream()
-{
-}
+NullOutputStream::~NullOutputStream() = default;
 
 
 } // namespace Poco

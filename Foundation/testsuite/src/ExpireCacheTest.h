@@ -20,7 +20,7 @@
 class ExpireCacheTest: public CppUnit::TestCase
 {
 public:
-	ExpireCacheTest(const std::string& name);
+	explicit ExpireCacheTest(const std::string& name);
 	~ExpireCacheTest() override;
 
 	void testClear();

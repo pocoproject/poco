@@ -37,9 +37,7 @@ using Poco::NumberFormatter;
 class File2PageApp: public Application
 {
 public:
-	File2PageApp(): _helpRequested(false)
-	{
-	}
+	File2PageApp() = default;
 
 protected:
 	void initialize(Application& self) override
@@ -216,7 +214,7 @@ protected:
 			ch = istr.get();
 		}
 		Poco::File f(path);
-		Poco::DateTime lm = f.getLastModified();
+		const Poco::DateTime lm(f.getLastModified());
 		ostr << "\n};\n\n\n";
 		ostr << "static bool checkModified(Poco::Net::HTTPServerRequest& request)\n"
 		     << "{\n"
@@ -272,16 +270,16 @@ protected:
 	{
 		if (!_helpRequested)
 		{
-			for (std::vector<std::string>::const_iterator it = args.begin(); it != args.end(); ++it)
+			for (const auto& arg: args)
 			{
-				convert(*it);
+				convert(arg);
 			}
 		}
 		return Application::EXIT_OK;
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 	std::string _contentType;
 	std::string _contentLang;
 	std::string _clazz;

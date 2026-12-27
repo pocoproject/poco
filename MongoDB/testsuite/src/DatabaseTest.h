@@ -29,6 +29,14 @@ public:
 	void testSCRAMRefusesLowIterationCount();
 	void testSCRAMRefusesForeignServerNonce();
 	void testSCRAMAcceptsMinimumIterationCount();
+	void testAuthenticateEscapesUserName();
+	void testAuthenticateErrorReplies();
+	void testAuthenticateNegotiatesMechanism();
+	void testAuthenticateHelloErrorReply();
+	void testAuthenticateNonASCIIPassword();
+	void testConnectURIAuthenticates();
+	void testConnectURIAuthenticationDatabase();
+	void testConnectURIFailedAuthenticationDisconnects();
 	void testCreateIndexSendsVersionAsV();
 
 	void setUp() override;

@@ -171,9 +171,7 @@ MailStreamTest::MailStreamTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-MailStreamTest::~MailStreamTest()
-{
-}
+MailStreamTest::~MailStreamTest() = default;
 
 
 void MailStreamTest::testMailInputStream()

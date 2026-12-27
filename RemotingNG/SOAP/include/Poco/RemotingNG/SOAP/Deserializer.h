@@ -65,6 +65,9 @@ public:
 	Deserializer();
 		/// Creates the Deserializer.
 
+	Deserializer(const Deserializer&) = delete;
+	Deserializer& operator = (const Deserializer&) = delete;
+
 	~Deserializer() override;
 		/// Destroys the Deserializer.
 
@@ -130,9 +133,6 @@ protected:
 	void setupImpl(std::istream& istr) override;
 
 private:
-	Deserializer(const Deserializer&);
-	Deserializer& operator = (const Deserializer&);
-
 	void deserializeMethodStart(const std::string& methodName);
 		/// Throws an exception if the methodName doesn't match.
 

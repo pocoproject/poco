@@ -22,7 +22,7 @@
 namespace Poco::Data {
 
 
-RowFilter::RowFilter(RecordSet* pRecordSet): _pRecordSet(pRecordSet), _not(false)
+RowFilter::RowFilter(RecordSet* pRecordSet): _pRecordSet(pRecordSet)
 {
 	poco_check_ptr(pRecordSet);
 	init();
@@ -32,8 +32,7 @@ RowFilter::RowFilter(RecordSet* pRecordSet): _pRecordSet(pRecordSet), _not(false
 
 
 RowFilter::RowFilter(Ptr pParent, LogicOperator op): _pRecordSet(nullptr),
-	_pParent(pParent),
-	_not(false)
+	_pParent(pParent)
 {
 	poco_check_ptr(_pParent.get());
 	init();
@@ -60,8 +59,8 @@ RowFilter::~RowFilter()
 {
 	try
 	{
-		if (_pRecordSet) _pRecordSet->filter(nullptr);
-		if (_pParent && _pParent->has(this))
+		if (_pRecordSet != nullptr) _pRecordSet->filter(nullptr);
+		if (_pParent != nullptr && _pParent->has(this))
 			_pParent->removeFilter(this);
 		release();
 	}
@@ -83,20 +82,18 @@ bool RowFilter::isAllowed(std::size_t row, const RecordSet& rs) const
 	Poco::Dynamic::Var retVal;
 
 	std::size_t columns = rs.columnCount();
-	ComparisonMap::const_iterator it = _comparisonMap.begin();
-	ComparisonMap::const_iterator end = _comparisonMap.end();
-	for (; it != end; ++it)
+	for (const auto& entry: _comparisonMap)
 	{
 		for (std::size_t col = 0; col < columns; ++col)
 		{
 			const std::string name = toUpper(rs.metaColumn(static_cast<UInt32>(col)).name());
-			if (_comparisonMap.find(name) == _comparisonMap.end()) continue;
+			if (!_comparisonMap.contains(name)) continue;
 
 			Poco::Dynamic::Var ret;
 			CompT compOp = nullptr;
 			Poco::Dynamic::Var val = rs.value(col, row, false);
 
-			switch (it->second.get<1>())
+			switch (entry.second.get<1>())
 			{
 			case VALUE_LESS_THAN:
 				compOp = less; break;
@@ -116,30 +113,28 @@ bool RowFilter::isAllowed(std::size_t row, const RecordSet& rs) const
 				throw IllegalStateException("Unsupported comparison criteria.");
 			}
 
-			doCompare(ret, val, compOp, it->second);
+			doCompare(ret, val, compOp, entry.second);
 			if (retVal.isEmpty()) retVal = ret;
 			else retVal = retVal || ret;
 		}
 	}
 
 	// iterate through children
-	FilterMap::const_iterator fIt = _filterMap.begin();
-	FilterMap::const_iterator fEnd = _filterMap.end();
-	for (; fIt != fEnd; ++fIt)
+	for (const auto& [pFilter, op]: _filterMap)
 	{
-		if (OP_OR == fIt->second)
+		if (OP_OR == op)
 		{
 			if (retVal.isEmpty())
-				retVal = fIt->first->isAllowed(row, rs);
+				retVal = pFilter->isAllowed(row, rs);
 			else
-				retVal = retVal || fIt->first->isAllowed(row, rs);
+				retVal = retVal || pFilter->isAllowed(row, rs);
 		}
-		else if (OP_AND == fIt->second)
+		else if (OP_AND == op)
 		{
 			if (retVal.isEmpty())
-				retVal = fIt->first->isAllowed(row, rs);
+				retVal = pFilter->isAllowed(row, rs);
 			else
-				retVal = retVal && fIt->first->isAllowed(row, rs);
+				retVal = retVal && pFilter->isAllowed(row, rs);
 		}
 		else
 			throw IllegalStateException("Unknown logical operation.");
@@ -204,10 +199,10 @@ void RowFilter::doCompare(Poco::Dynamic::Var& ret,
 
 RecordSet& RowFilter::recordSet() const
 {
-	if (!_pRecordSet)
+	if (_pRecordSet == nullptr)
 	{
 		Ptr pParent = _pParent;
-		while (pParent && !_pRecordSet)
+		while (pParent != nullptr && _pRecordSet == nullptr)
 		{
 			_pRecordSet = pParent->_pRecordSet;
 			pParent = pParent->_pParent;
@@ -220,7 +215,7 @@ RecordSet& RowFilter::recordSet() const
 
 void RowFilter::rewindRecordSet()
 {
-	if (_pRecordSet) _pRecordSet->moveFirst();
+	if (_pRecordSet != nullptr) _pRecordSet->moveFirst();
 }
 
 

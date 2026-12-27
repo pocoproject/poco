@@ -37,9 +37,7 @@ namespace
 	class StringPartHandler: public PartHandler
 	{
 	public:
-		StringPartHandler()
-		{
-		}
+		StringPartHandler() = default;
 
 		void handlePart(const MessageHeader& header, std::istream& stream) override
 		{
@@ -48,7 +46,7 @@ namespace
 			int ch = stream.get();
 			while (ch > 0)
 			{
-				_data += (char) ch;
+				_data += static_cast<char>(ch);
 				ch = stream.get();
 			}
 		}
@@ -81,9 +79,7 @@ HTMLFormTest::HTMLFormTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-HTMLFormTest::~HTMLFormTest()
-{
-}
+HTMLFormTest::~HTMLFormTest() = default;
 
 
 void HTMLFormTest::testWriteUrl()

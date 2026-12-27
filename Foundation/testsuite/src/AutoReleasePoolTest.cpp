@@ -22,7 +22,7 @@ namespace
 	class TestObj
 	{
 	public:
-		TestObj(): _rc(1)
+		TestObj()
 		{
 			++_count;
 		}
@@ -55,7 +55,7 @@ namespace
 		}
 
 	private:
-		int _rc;
+		int _rc = 1;
 		static int _count;
 	};
 
@@ -68,9 +68,7 @@ AutoReleasePoolTest::AutoReleasePoolTest(const std::string& name): CppUnit::Test
 }
 
 
-AutoReleasePoolTest::~AutoReleasePoolTest()
-{
-}
+AutoReleasePoolTest::~AutoReleasePoolTest() = default;
 
 
 void AutoReleasePoolTest::testAutoReleasePool()

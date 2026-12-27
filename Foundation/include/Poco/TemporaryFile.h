@@ -49,7 +49,7 @@ public:
 	TemporaryFile();
 		/// Creates the TemporaryFile.
 
-	TemporaryFile(const std::string& tempDir);
+	explicit TemporaryFile(const std::string& tempDir);
 		/// Creates the TemporaryFile using the given directory.
 
 	~TemporaryFile() override;
@@ -78,7 +78,7 @@ public:
 		/// otherwise.
 
 private:
-	bool _keep;
+	bool _keep = false;
 };
 
 

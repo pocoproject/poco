@@ -24,7 +24,7 @@
 class SQLParserTest: public CppUnit::TestCase
 {
 public:
-	SQLParserTest(const std::string& name);
+	explicit SQLParserTest(const std::string& name);
 	~SQLParserTest() override;
 
 	void testSQLParser();

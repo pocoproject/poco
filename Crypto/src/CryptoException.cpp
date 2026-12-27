@@ -47,21 +47,13 @@ OpenSSLException::OpenSSLException(const std::string& msg, const Poco::Exception
 }
 
 
-OpenSSLException::OpenSSLException(const OpenSSLException& exc): CryptoException(exc)
-{
-}
+OpenSSLException::OpenSSLException(const OpenSSLException& exc) = default;
 
 
-OpenSSLException::~OpenSSLException() noexcept
-{
-}
+OpenSSLException::~OpenSSLException() noexcept = default;
 
 
-OpenSSLException& OpenSSLException::operator = (const OpenSSLException& exc)
-{
-	CryptoException::operator = (exc);
-	return *this;
-}
+OpenSSLException& OpenSSLException::operator = (const OpenSSLException& exc) = default;
 
 
 const char* OpenSSLException::name() const noexcept

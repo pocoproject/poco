@@ -21,7 +21,7 @@
 class SocketStreamTest: public CppUnit::TestCase
 {
 public:
-	SocketStreamTest(const std::string& name);
+	explicit SocketStreamTest(const std::string& name);
 	~SocketStreamTest() override;
 
 	void testStreamEcho();

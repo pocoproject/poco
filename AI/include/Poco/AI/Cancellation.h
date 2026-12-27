@@ -67,7 +67,7 @@ public:
 
 	private:
 		Cancellation& _cancellation;
-		Poco::UInt64 _id;
+		Poco::UInt64 _id = 0;
 	};
 
 	Cancellation();

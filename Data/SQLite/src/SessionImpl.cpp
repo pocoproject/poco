@@ -67,12 +67,7 @@ const std::string SessionImpl::SQLITE_READ_COMMITTED  = "PRAGMA read_uncommitted
 SessionImpl::SessionImpl(const std::string& fileName, std::size_t loginTimeout):
 	Poco::Data::AbstractSessionImpl<SessionImpl>(fileName, loginTimeout),
 	_connector(Connector::KEY),
-	_pDB(nullptr),
-	_connected(false),
-	_isTransaction(false),
-	_transactionType(TransactionType::DEFERRED),
-	_timeout(busyTimeout(loginTimeout)),
-	_transactionIsolationLevel(Session::TRANSACTION_READ_COMMITTED)
+	_timeout(busyTimeout(loginTimeout))
 {
 	open();
 	addFeature("autoCommit",

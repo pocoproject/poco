@@ -57,9 +57,7 @@ CppParserTest::CppParserTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-CppParserTest::~CppParserTest()
-{
-}
+CppParserTest::~CppParserTest() = default;
 
 
 void CppParserTest::testParseDir()
@@ -72,12 +70,9 @@ void CppParserTest::testParseDir()
 	std::vector<std::string> exc;
 	Utility::parseDir(inc, exc, st, linker, options, path);
 
-	NameSpace::SymbolTable::const_iterator it = st.begin();
-	NameSpace::SymbolTable::const_iterator itEnd = st.end();
-	for (; it != itEnd; ++it)
+	for (const auto& [name, pSym]: st)
 	{
-		std::cout << it->first << ": ";
-		Symbol* pSym = it->second;
+		std::cout << name << ": ";
 		std::cout << pSym->name() << ", " << pSym->getDocumentation() << "\n";
 
 	}
@@ -438,9 +433,9 @@ void CppParserTest::parseFollowedByPlainDeclarations(const std::string& code, Na
 	// it skip the declarations after it, so the code is followed by a plain
 	// class and a plain function that must be found.
 	parseString(code + "\nclass After\n{\npublic:\n\tint value() const;\n};\n\nint afterFunc(int x);\n", st);
-	assertTrue (st.find("After") != st.end());
-	assertTrue (st.find("value") != st.end());
-	assertTrue (st.find("afterFunc") != st.end());
+	assertTrue (st.contains("After"));
+	assertTrue (st.contains("value"));
+	assertTrue (st.contains("afterFunc"));
 }
 
 
@@ -522,7 +517,7 @@ struct CacheLine
 };
 )", st);
 	// The parser must not hang on alignas(...) and must find the struct
-	assertTrue (st.find("CacheLine") != st.end());
+	assertTrue (st.contains("CacheLine"));
 }
 
 
@@ -530,7 +525,7 @@ void CppParserTest::testParseNoexceptExpr()
 {
 	NameSpace::SymbolTable st;
 	parseString("void func() noexcept(true);\n", st);
-	assertTrue (st.find("func") != st.end());
+	assertTrue (st.contains("func"));
 
 	Symbol* pSym = st.find("func")->second;
 	Function* pFunc = dynamic_cast<Function*>(pSym);
@@ -550,7 +545,7 @@ public:
     Foo(const Foo&) = delete;
 };
 )", st);
-	assertTrue (st.find("Foo") != st.end());
+	assertTrue (st.contains("Foo"));
 
 	// The class and its constructors have the same name; the class is declared first.
 	Symbol* pSym = st.lower_bound("Foo")->second;
@@ -560,10 +555,10 @@ public:
 	// Find the default constructor and deleted copy constructor
 	bool foundDefault = false;
 	bool foundDeleted = false;
-	for (auto it = pClass->begin(); it != pClass->end(); ++it)
+	for (const auto& symbol: *pClass)
 	{
-		Function* pFunc = dynamic_cast<Function*>(it->second);
-		if (pFunc && pFunc->name() == "Foo")
+		Function* pFunc = dynamic_cast<Function*>(symbol.second);
+		if (pFunc != nullptr && pFunc->name() == "Foo")
 		{
 			if (pFunc->isDefault())
 				foundDefault = true;
@@ -593,9 +588,9 @@ public:
 	assertTrue (pClass != nullptr);
 
 	bool foundExplicit = false;
-	for (auto it = pClass->begin(); it != pClass->end(); ++it)
+	for (const auto& symbol: *pClass)
 	{
-		const auto* pFunc = dynamic_cast<const Function*>(it->second);
+		const auto* pFunc = dynamic_cast<const Function*>(symbol.second);
 		if (pFunc != nullptr && pFunc->name() == "Foo")
 		{
 			assertTrue (pFunc->isConstructor());
@@ -615,6 +610,42 @@ public:
 }
 
 
+void CppParserTest::testParseConditionallyExplicitConstructor()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+class Foo
+{
+public:
+	template <typename T>
+	explicit(!std::convertible_to<T, int>)
+	Foo(const T& value): _value(static_cast<int>(value)) {}
+
+	constexpr explicit(sizeof(int) > 2) Foo(int x, int y);
+
+private:
+	int _value;
+};
+)", st);
+
+	const auto* pClass = dynamic_cast<const Struct*>(st.lower_bound("Foo")->second);
+	assertTrue (pClass != nullptr);
+
+	int constructors = 0;
+	for (const auto& [name, pSymbol]: *pClass)
+	{
+		const auto* pFunc = dynamic_cast<const Function*>(pSymbol);
+		if (pFunc == nullptr) continue;
+		++constructors;
+		assertTrue (pFunc->name() == "Foo");
+		assertTrue (pFunc->isConstructor());
+		assertTrue ((pFunc->flags() & Function::FN_EXPLICIT) != 0);
+		assertTrue (pFunc->getReturnParameter().empty());
+	}
+	assertEqual (2, constructors);
+}
+
+
 void CppParserTest::testParseOverrideIsVirtual()
 {
 	// The base class is not known to the parser, as std::streambuf is not when PocoDoc parses POCO headers.
@@ -631,7 +662,7 @@ public:
 };
 )", st);
 
-	assertTrue (st.find("Derived") != st.end());
+	assertTrue (st.contains("Derived"));
 	const auto* pClass = dynamic_cast<const Struct*>(st.lower_bound("Derived")->second);
 	assertTrue (pClass != nullptr);
 	assertTrue (pClass->hasVirtualDestructor());
@@ -678,7 +709,7 @@ public:
     int value() const;
 };
 )", st);
-	assertTrue (st.find("Foo") != st.end());
+	assertTrue (st.contains("Foo"));
 
 	Symbol* pSym = st.find("Foo")->second;
 	Struct* pClass = dynamic_cast<Struct*>(pSym);
@@ -686,9 +717,9 @@ public:
 
 	// The member function after the friend declaration should be visible
 	bool foundValue = false;
-	for (auto it = pClass->begin(); it != pClass->end(); ++it)
+	for (const auto& symbol: *pClass)
 	{
-		if (it->second->name() == "value")
+		if (symbol.second->name() == "value")
 			foundValue = true;
 	}
 	assertTrue (foundValue);
@@ -710,7 +741,7 @@ namespace A::B::C
 )", st);
 	
 	// Check that namespace A exists
-	assertTrue (st.find("A") != st.end());
+	assertTrue (st.contains("A"));
 	Symbol* pSymA = st.find("A")->second;
 	NameSpace* pNSA = dynamic_cast<NameSpace*>(pSymA);
 	assertTrue (pNSA != nullptr);
@@ -790,7 +821,7 @@ namespace A::inline B::C
 )", st);
 	
 	// Check that namespace A exists
-	assertTrue (st.find("A") != st.end());
+	assertTrue (st.contains("A"));
 	Symbol* pSymA = st.find("A")->second;
 	NameSpace* pNSA = dynamic_cast<NameSpace*>(pSymA);
 	assertTrue (pNSA != nullptr);
@@ -831,7 +862,7 @@ namespace A::B
 }
 )", st);
 
-	assertTrue (st.find("A") != st.end());
+	assertTrue (st.contains("A"));
 	NameSpace* pNSA = dynamic_cast<NameSpace*>(st.find("A")->second);
 	assertTrue (pNSA != nullptr);
 
@@ -899,7 +930,7 @@ namespace Solo
 }
 )", st);
 
-	assertTrue (st.find("Solo") != st.end());
+	assertTrue (st.contains("Solo"));
 	NameSpace* pNSSolo = dynamic_cast<NameSpace*>(st.find("Solo")->second);
 	assertTrue (pNSSolo != nullptr);
 
@@ -922,7 +953,7 @@ namespace A::B::C::D::E
 class GlobalAfter {};
 )", st);
 
-	assertTrue (st.find("A") != st.end());
+	assertTrue (st.contains("A"));
 	NameSpace* pNSA = dynamic_cast<NameSpace*>(st.find("A")->second);
 	assertTrue (pNSA != nullptr);
 
@@ -942,7 +973,7 @@ class GlobalAfter {};
 	assertTrue (pDeep->fullName() == "A::B::C::D::E::Deep");
 
 	// Verify parser state after namespace pop loop by checking a following global symbol.
-	assertTrue (st.find("GlobalAfter") != st.end());
+	assertTrue (st.contains("GlobalAfter"));
 	Symbol* pSymGlobalAfter = st.find("GlobalAfter")->second;
 	assertTrue (pSymGlobalAfter != nullptr);
 	Struct* pGlobalAfter = dynamic_cast<Struct*>(pSymGlobalAfter);
@@ -1524,7 +1555,7 @@ template <typename T> requires requires (const T& t) { t.size(); }
 std::size_t count(const T& t);
 )", st);
 
-	assertTrue (st.find("requires") == st.end());
+	assertTrue (!st.contains("requires"));
 
 	const auto itHalf = st.find("half");
 	assertTrue (itHalf != st.end());
@@ -1570,7 +1601,7 @@ template <typename T>
 void keep(T v) requires (!std::is_pointer_v<T> && sizeof(T) > 1);
 )", st);
 
-	assertTrue (st.find("requires") == st.end());
+	assertTrue (!st.contains("requires"));
 
 	const auto itStore = st.find("store");
 	assertTrue (itStore != st.end());
@@ -1582,6 +1613,37 @@ void keep(T v) requires (!std::is_pointer_v<T> && sizeof(T) > 1);
 	const auto itKeep = st.find("keep");
 	assertTrue (itKeep != st.end());
 	assertTrue (dynamic_cast<const Function*>(itKeep->second) != nullptr);
+}
+
+
+void CppParserTest::testParseSpecifierAfterRequires()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+class Holder
+{
+public:
+	template <typename T> requires (sizeof(T) > 1)
+	explicit Holder(const T& value);
+
+	template <typename T> requires (sizeof(T) > 1)
+	static int size(const T& value);
+};
+)", st);
+
+	const auto* pHolder = dynamic_cast<const Struct*>(st.lower_bound("Holder")->second);
+	assertTrue (pHolder != nullptr);
+
+	int functions = 0;
+	for (const auto& [name, pSymbol]: *pHolder)
+	{
+		const auto* pFunc = dynamic_cast<const Function*>(pSymbol);
+		if (pFunc == nullptr) continue;
+		++functions;
+		assertTrue ((pFunc->flags() & (pFunc->isConstructor() ? Function::FN_EXPLICIT : Function::FN_STATIC)) != 0);
+		assertTrue (pFunc->declaration().find(pFunc->isConstructor() ? "> 1) explicit Holder" : "> 1) static int size") != std::string::npos);
+	}
+	assertEqual (2, functions);
 }
 
 
@@ -1605,7 +1667,7 @@ template <typename T> requires std::is_integral<T>::type::value && Outer<int>::I
 T nested(T v) requires std::is_integral<T>::type::value && Outer<int>::Inner<T>::value;
 )", st);
 
-	assertTrue (st.find("requires") == st.end());
+	assertTrue (!st.contains("requires"));
 
 	const auto itAlways = st.find("always");
 	assertTrue (itAlways != st.end());
@@ -1778,8 +1840,8 @@ template <typename T> requires Integral<T>
 bool operator == (const T& a, const T& b);
 )", st);
 
-	assertTrue (st.find("operator ()") == st.end());
-	assertTrue (st.find("operator []") == st.end());
+	assertTrue (!st.contains("operator ()"));
+	assertTrue (!st.contains("operator []"));
 
 	const auto itCallOp = st.find("HasCallOp");
 	assertTrue (itCallOp != st.end());
@@ -1812,7 +1874,7 @@ template <typename T> requires std::bool_constant<(sizeof(T) > sizeof(int))>::va
 void large(T v);
 )", st);
 
-	assertTrue (st.find("sizeof") == st.end());
+	assertTrue (!st.contains("sizeof"));
 
 	const auto itSmall = st.find("small");
 	assertTrue (itSmall != st.end());
@@ -1837,7 +1899,7 @@ template <typename T>
 void either(T v) requires (Integral<T>) or HasSize<T>;
 )", st);
 
-	assertTrue (st.find("and") == st.end());
+	assertTrue (!st.contains("and"));
 
 	const auto itBoth = st.find("both");
 	assertTrue (itBoth != st.end());
@@ -1885,7 +1947,7 @@ template <typename T> requires (sizeof("\")") > 1 && ')' != '(')
 void escaped(T v);
 )code", st);
 
-	assertTrue (st.find("sizeof") == st.end());
+	assertTrue (!st.contains("sizeof"));
 
 	const auto itQuoted = st.find("quoted");
 	assertTrue (itQuoted != st.end());
@@ -1924,7 +1986,7 @@ struct Checked
 		assertTrue (it != st.end());
 		assertTrue (it->second->kind() == Symbol::SYM_VARIABLE);
 	}
-	assertTrue (st.find("afterChecks") != st.end());
+	assertTrue (st.contains("afterChecks"));
 }
 
 
@@ -2059,7 +2121,7 @@ static const std::size_t N = sizeof(T) * N_ELEMENTS;
 	const auto itValue = st.find("VALUE");
 	assertTrue (itValue != st.end());
 	assertTrue (itValue->second->kind() == Symbol::SYM_VARIABLE);
-	assertTrue (st.find("DEFAULT_PTR") == st.end());
+	assertTrue (!st.contains("DEFAULT_PTR"));
 
 	const auto itN = st.find("N");
 	assertTrue (itN != st.end());
@@ -2534,7 +2596,7 @@ union [[deprecated("u")]] U
 	assertTrue (pX != nullptr);
 	assertTrue (pX->fullName() == "A::x");
 
-	assertTrue (st.find("F") == st.end());
+	assertTrue (!st.contains("F"));
 	findStruct("AfterForward");
 	findStruct("AfterSpecialization");
 
@@ -2684,6 +2746,280 @@ enum W
 	const auto* pW2 = findValue("W2");
 	assertTrue (pW2->getAttributeList().empty());
 	assertTrue (pW2->value().empty());
+}
+
+
+void CppParserTest::testParseUsingEnum()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+class UsingEnumFile
+{
+public:
+	enum class Mode
+	{
+		READ, /// read only
+		WRITE
+	};
+
+	using enum Mode;
+		/// using-enum doc
+
+	void usingEnumClose();
+		/// Closes the file.
+};
+
+namespace UsingEnumScope {
+using enum UsingEnumFile::Mode;
+	/// using-enum doc
+
+int afterUsingEnum();
+}
+)", st);
+
+	const auto itClose = st.find("usingEnumClose");
+	assertTrue (itClose != st.end());
+	assertTrue (itClose->second->fullName() == "UsingEnumFile::usingEnumClose");
+	assertTrue (itClose->second->getDocumentation() == " Closes the file.");
+	const auto itAfter = st.find("afterUsingEnum");
+	assertTrue (itAfter != st.end());
+	assertTrue (itAfter->second->fullName() == "UsingEnumScope::afterUsingEnum");
+	assertTrue (itAfter->second->getDocumentation().empty());
+
+	// The declaration does not copy the enumerators.
+	assertTrue (st.count("READ") == 1);
+	const auto* pScope = dynamic_cast<const NameSpace*>(NameSpace::root()->lookupMember("UsingEnumScope"));
+	assertTrue (pScope != nullptr);
+	assertTrue (pScope->lookupMember("READ") == nullptr);
+
+	parseExpectingSyntaxError("using enum;");
+	parseExpectingSyntaxError("using enum 1;");
+	parseExpectingSyntaxError("using enum UsingEnumFile::;");
+	parseExpectingSyntaxError("using enum UsingEnumFile::Mode");
+}
+
+
+void CppParserTest::testLookupImportedEnumerator()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+namespace ImportedEnumerator {
+struct Source
+{
+	enum class Mode { READ, WRITE };
+};
+class OfOtherClass { public: using enum Source::Mode; };
+class OfAbsoluteName { public: using enum ::ImportedEnumerator::Source::Mode; };
+class OfMissingEnum { public: using enum Missing; using enum Source::Missing; using enum Missing::Mode; };
+class OfLaterEnum { public: using enum Later::Mode; };
+class WithOwnMember { public: using enum Source::Mode; void WRITE(); };
+class MutualFirst { public: using enum MutualSecond::Mode; };
+class MutualSecond { public: using enum MutualFirst::Mode; };
+namespace Scope { using enum Source::Mode; class Nested {}; }
+}
+)", st);
+
+	const auto check = [this](const std::string& name, const std::string& expected)
+	{
+		const auto* pSymbol = NameSpace::root()->lookup("ImportedEnumerator::" + name);
+		const std::string found = pSymbol != nullptr ? pSymbol->fullName() : "";
+		if (found != expected) failmsg(name + " resolves to '" + found + "'");
+	};
+
+	check("OfOtherClass::READ", "ImportedEnumerator::Source::READ");
+	check("OfOtherClass::MISSING", "");
+	check("OfAbsoluteName::WRITE", "ImportedEnumerator::Source::WRITE");
+	check("OfMissingEnum::READ", "");
+	check("WithOwnMember::READ", "ImportedEnumerator::Source::READ");
+	check("WithOwnMember::WRITE", "ImportedEnumerator::WithOwnMember::WRITE");
+	check("MutualFirst::READ", "");
+	check("MutualSecond::READ", "");
+	check("Scope::READ", "ImportedEnumerator::Source::READ");
+
+	const auto* pNested = dynamic_cast<const Struct*>(NameSpace::root()->lookup("ImportedEnumerator::Scope::Nested"));
+	assertTrue (pNested != nullptr);
+	const auto* pRead = pNested->lookup("READ");
+	assertTrue (pRead != nullptr);
+	assertTrue (pRead->fullName() == "ImportedEnumerator::Source::READ");
+
+	// The enumeration can be in a header that is parsed after the one that imports it.
+	check("OfLaterEnum::LATE", "");
+	NameSpace::SymbolTable stLater;
+	parseString("namespace ImportedEnumerator { struct Later { enum class Mode { LATE }; }; }", stLater);
+	check("OfLaterEnum::LATE", "ImportedEnumerator::Later::LATE");
+}
+
+
+void CppParserTest::testLookupEnumQualifiedEnumerator()
+{
+	NameSpace::SymbolTable st;
+	parseString(R"(
+namespace EnumQualified {
+class Channel
+{
+public:
+	enum class Input { NONE = 1, OPEN = 2 };
+	enum class Output { NONE = 3 };
+	enum Plain { PLAIN = 4 };
+};
+}
+)", st);
+
+	const auto check = [this](const std::string& name, const std::string& expectedValue)
+	{
+		const auto* pValue = dynamic_cast<const EnumValue*>(NameSpace::root()->lookup("EnumQualified::Channel::" + name));
+		assertTrue (pValue != nullptr);
+		assertEqual (expectedValue, pValue->value());
+	};
+	check("Input::NONE", "1");
+	check("Input::OPEN", "2");
+	check("Output::NONE", "3");
+	check("Plain::PLAIN", "4");
+	assertTrue (NameSpace::root()->lookup("EnumQualified::Channel::Output::OPEN") == nullptr);
+	assertTrue (NameSpace::root()->lookup("EnumQualified::Channel::Input::NONE::NONE") == nullptr);
+}
+
+
+void CppParserTest::testParseFunctionPointerAlias()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+class AliasOwner
+{
+public:
+	using FunctionAlias = void (*)(int, const std::string&);
+		/// Function pointer.
+	using MemberAlias = int (AliasOwner::*)(int) const;
+	using SignatureAlias = void(int);
+	using ObjectAlias = std::function<void(int)>;
+};
+)", st);
+
+	const auto findAlias = [this, &st](const std::string& name) -> const TypeAlias*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		const auto* pAlias = dynamic_cast<const TypeAlias*>(it->second);
+		assertTrue (pAlias != nullptr);
+		assertTrue (pAlias->fullName() == "AliasOwner::" + name);
+		return pAlias;
+	};
+
+	const auto* pFunction = findAlias("FunctionAlias");
+	assertTrue (pFunction->getDocumentation() == " Function pointer.");
+	assertEqual (std::string("void (*)(int, const std::string &)"), pFunction->baseType());
+	findAlias("MemberAlias");
+	findAlias("SignatureAlias");
+	findAlias("ObjectAlias");
+}
+
+
+void CppParserTest::testParseOpaqueEnum()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+//@ opaqueAttr
+enum class OpaqueMode: int;
+	/// opaque declaration doc
+
+int afterOpaqueEnum();
+
+enum class [[nodiscard]] OpaqueOnly;
+
+class OpaqueOwner
+{
+public:
+	enum class Kind: std::uint8_t;
+};
+
+enum class OpaqueMode: int
+	/// The mode.
+{
+	OPAQUE_ON
+};
+)", st);
+
+	const auto itAfter = st.find("afterOpaqueEnum");
+	assertTrue (itAfter != st.end());
+	assertTrue (itAfter->second->getDocumentation().empty());
+	assertTrue (!itAfter->second->getAttributes().has("opaqueAttr"));
+
+	assertTrue (st.count("OpaqueMode") == 1);
+	const auto* pMode = dynamic_cast<const Enum*>(st.find("OpaqueMode")->second);
+	assertTrue (pMode != nullptr);
+	assertTrue (pMode->getDocumentation() == " The mode.");
+	assertEqual (1, std::ranges::distance(*pMode));
+	assertTrue (!st.contains("OpaqueOnly"));
+	assertTrue (!st.contains("Kind"));
+
+	parseExpectingSyntaxError("enum;");
+	parseExpectingSyntaxError("enum class;");
+}
+
+
+void CppParserTest::testParseEnumValueBrackets()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+enum class BracketValues
+{
+	BRACKET_CALL = compute(1, 2),
+	BRACKET_BRACES = int{3},
+	BRACKET_NESTED = (compute(1, int{2}) << 1) | 1,
+	BRACKET_LAST
+};
+)", st);
+
+	const auto check = [this, &st](const std::string& name, const std::string& expectedValue)
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		const auto* pValue = dynamic_cast<const EnumValue*>(it->second);
+		assertTrue (pValue != nullptr);
+		assertEqual (expectedValue, pValue->value());
+	};
+	check("BRACKET_CALL", "compute (1, 2)");
+	check("BRACKET_BRACES", "int { 3 }");
+	check("BRACKET_NESTED", "(compute (1, int { 2 })<< 1)| 1");
+	check("BRACKET_LAST", "");
+
+	parseExpectingSyntaxError("enum class BracketUnclosed { BRACKET_OPEN = compute(1 };");
+}
+
+
+void CppParserTest::testParseMemberNamedLikeOuterSymbol()
+{
+	NameSpace::SymbolTable st;
+	parseString(R"(
+namespace OuterSymbol {
+inline constexpr int SIZE = 3;
+enum class Level { LOW };
+class Buffer
+{
+public:
+	static constexpr int SIZE = 11;
+		/// Size of the buffer.
+	static const Level LOW;
+};
+const Level Buffer::LOW = Level::LOW;
+}
+)", st);
+
+	const auto* pScope = dynamic_cast<const NameSpace*>(NameSpace::root()->lookupMember("OuterSymbol"));
+	assertTrue (pScope != nullptr);
+	const auto* pBuffer = dynamic_cast<const Struct*>(pScope->lookupMember("Buffer"));
+	assertTrue (pBuffer != nullptr);
+
+	const auto* pSize = dynamic_cast<const Variable*>(pBuffer->lookupMember("SIZE"));
+	assertTrue (pSize != nullptr);
+	assertTrue (pSize->declaration() == "static constexpr int SIZE = 11");
+	assertTrue (pSize->getDocumentation() == " Size of the buffer.");
+	assertTrue (dynamic_cast<const Variable*>(pBuffer->lookupMember("LOW")) != nullptr);
+
+	// The definition of a static member outside its class adds no symbol to
+	// SIZE, Level, LOW and Buffer in the namespace, and SIZE and LOW in the class.
+	assertEqual (4, std::ranges::distance(*pScope));
+	assertEqual (2, std::ranges::distance(*pBuffer));
 }
 
 
@@ -3077,6 +3413,62 @@ struct BitFields
 }
 
 
+void CppParserTest::testParseArraySizes()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+template <typename T>
+struct Arrays
+{
+	alignas(T) std::byte aligned[sizeof(T)];
+	char arrSizeof[sizeof(T)];
+	const char* arrTwo[2][sizeof(T)] = {};
+	int arrNested[SIZES[0]];
+	int arrCondition[(N < 4) ? 4 : N];
+	int arrPlain[4] = {f(1), 2};
+	std::unique_ptr<char[]> pArray;
+	Holder<int[A < B]> arrArgument(int a);
+	void* operator new[](std::size_t size);
+	int operator [] (int index) const;
+	int arrAfter;
+};
+)", st);
+
+	const auto findVar = [this, &st](const std::string& name) -> const Variable*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		const auto* pVar = dynamic_cast<const Variable*>(it->second);
+		assertTrue (pVar != nullptr);
+		return pVar;
+	};
+
+	const auto isAligned = [](const auto& entry)
+	{
+		const auto* pVar = dynamic_cast<const Variable*>(entry.second);
+		return pVar != nullptr && pVar->declaration().ends_with("aligned[sizeof (T)]");
+	};
+	assertTrue (std::ranges::count_if(st, isAligned) == 1);
+	assertEqual ("char", findVar("arrSizeof")->declType());
+	assertEqual ("char arrSizeof[sizeof (T)]", findVar("arrSizeof")->declaration());
+	assertEqual ("char", findVar("arrTwo")->declType());
+	assertTrue (findVar("arrTwo")->isPointer());
+	assertEqual ("int arrNested[SIZES[0]]", findVar("arrNested")->declaration());
+	assertEqual ("int", findVar("arrCondition")->declType());
+	assertEqual ("int", findVar("arrPlain")->declType());
+	findVar("pArray");
+	findVar("arrAfter");
+
+	const auto countFunctions = [&st](const std::string& name)
+	{
+		return std::ranges::count_if(st, [&name](const auto& entry) { return entry.first == name && entry.second->kind() == Symbol::SYM_FUNCTION; });
+	};
+	assertTrue (countFunctions("arrArgument") == 1);
+	assertTrue (countFunctions("operator new") == 1);
+	assertTrue (countFunctions("operator []") == 1);
+}
+
+
 void CppParserTest::testParseSkippedDeclarationComments()
 {
 	NameSpace::SymbolTable st;
@@ -3361,6 +3753,7 @@ CppUnit::Test* CppParserTest::suite()
 	CppUnit_addTest(pSuite, CppParserTest, testParseNoexceptExpr);
 	CppUnit_addTest(pSuite, CppParserTest, testParseDeleteDefault);
 	CppUnit_addTest(pSuite, CppParserTest, testParseExplicitConstructor);
+	CppUnit_addTest(pSuite, CppParserTest, testParseConditionallyExplicitConstructor);
 	CppUnit_addTest(pSuite, CppParserTest, testParseOverrideIsVirtual);
 	CppUnit_addTest(pSuite, CppParserTest, testParseAnonymousNamespace);
 	CppUnit_addTest(pSuite, CppParserTest, testParseFriendInline);
@@ -3388,6 +3781,7 @@ CppUnit::Test* CppParserTest::suite()
 	CppUnit_addTest(pSuite, CppParserTest, testParseFunctionTemplateHeadRequires);
 	CppUnit_addTest(pSuite, CppParserTest, testParseFunctionBothRequires);
 	CppUnit_addTest(pSuite, CppParserTest, testParseParenthesizedRequires);
+	CppUnit_addTest(pSuite, CppParserTest, testParseSpecifierAfterRequires);
 	CppUnit_addTest(pSuite, CppParserTest, testParseRequiresConjunction);
 	CppUnit_addTest(pSuite, CppParserTest, testParseClassTemplateRequires);
 	CppUnit_addTest(pSuite, CppParserTest, testParseMemberTemplateRequires);
@@ -3416,10 +3810,18 @@ CppUnit::Test* CppParserTest::suite()
 	CppUnit_addTest(pSuite, CppParserTest, testParseClassHeadAttributes);
 	CppUnit_addTest(pSuite, CppParserTest, testParseAliasAttributes);
 	CppUnit_addTest(pSuite, CppParserTest, testParseEnumAttributes);
+	CppUnit_addTest(pSuite, CppParserTest, testParseUsingEnum);
+	CppUnit_addTest(pSuite, CppParserTest, testLookupImportedEnumerator);
+	CppUnit_addTest(pSuite, CppParserTest, testLookupEnumQualifiedEnumerator);
+	CppUnit_addTest(pSuite, CppParserTest, testParseFunctionPointerAlias);
+	CppUnit_addTest(pSuite, CppParserTest, testParseOpaqueEnum);
+	CppUnit_addTest(pSuite, CppParserTest, testParseEnumValueBrackets);
+	CppUnit_addTest(pSuite, CppParserTest, testParseMemberNamedLikeOuterSymbol);
 	CppUnit_addTest(pSuite, CppParserTest, testSymbolIsDeprecated);
 	CppUnit_addTest(pSuite, CppParserTest, testParseBraceInitializers);
 	CppUnit_addTest(pSuite, CppParserTest, testParseQualifiedClassDefinition);
 	CppUnit_addTest(pSuite, CppParserTest, testParseBitFields);
+	CppUnit_addTest(pSuite, CppParserTest, testParseArraySizes);
 	CppUnit_addTest(pSuite, CppParserTest, testParseSkippedDeclarationComments);
 	CppUnit_addTest(pSuite, CppParserTest, testOtherFilesAreNotParsed);
 	CppUnit_addTest(pSuite, CppParserTest, testLineMarkerForms);

@@ -30,9 +30,7 @@ XMLConfigurationTest::XMLConfigurationTest(const std::string& name): AbstractCon
 }
 
 
-XMLConfigurationTest::~XMLConfigurationTest()
-{
-}
+XMLConfigurationTest::~XMLConfigurationTest() = default;
 
 
 void XMLConfigurationTest::testLoad()

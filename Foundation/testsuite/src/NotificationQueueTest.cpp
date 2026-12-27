@@ -11,6 +11,7 @@
 #include "NotificationQueueTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "ReleaseProbe.h"
 #include "Poco/NotificationQueue.h"
 #include "Poco/Notification.h"
 #include "Poco/Thread.h"
@@ -40,12 +41,10 @@ namespace
 	class QTestNotification: public Notification
 	{
 	public:
-		QTestNotification(const std::string& data): _data(data)
+		explicit QTestNotification(const std::string& data): _data(data)
 		{
 		}
-		~QTestNotification() override
-		{
-		}
+		~QTestNotification() override = default;
 		const std::string& data() const
 		{
 			return _data;
@@ -71,9 +70,7 @@ NotificationQueueTest::NotificationQueueTest(const std::string& name): CppUnit::
 }
 
 
-NotificationQueueTest::~NotificationQueueTest()
-{
-}
+NotificationQueueTest::~NotificationQueueTest() = default;
 
 
 void NotificationQueueTest::testQueueDequeue()
@@ -204,9 +201,9 @@ void NotificationQueueTest::testThreads()
 	t3.join();
 	assertTrue (queueEmptied);
 	assertTrue (_handled.size() == NOTIFICATION_COUNT);
-	assertTrue (_handled.count("thread1") > 0);
-	assertTrue (_handled.count("thread2") > 0);
-	assertTrue (_handled.count("thread3") > 0);
+	assertTrue (_handled.contains("thread1"));
+	assertTrue (_handled.contains("thread2"));
+	assertTrue (_handled.contains("thread3"));
 }
 
 
@@ -234,7 +231,7 @@ void NotificationQueueTest::work()
 	Poco::Random rnd;
 	Thread::sleep(50);
 	Notification* pNf = _queue.waitDequeueNotification();
-	while (pNf)
+	while (pNf != nullptr)
 	{
 		pNf->release();
 		_mutex.lock();
@@ -263,7 +260,7 @@ void NotificationQueueTest::testWakeUpAllBeforeWait()
 	auto worker = [&queue, &exited]()
 	{
 		Notification* pNf = queue.waitDequeueNotification();
-		if (!pNf) ++exited;
+		if (pNf == nullptr) ++exited;
 	};
 
 	std::vector<Thread*> threads;
@@ -318,10 +315,10 @@ void NotificationQueueTest::testWakeUpAllBeforeWait()
 	auto reusableWorker = [&queue, &gotNotification, &receivedData]()
 	{
 		Notification* pNf = queue.waitDequeueNotification(5000);
-		if (pNf)
+		if (pNf != nullptr)
 		{
 			QTestNotification* pTNf = dynamic_cast<QTestNotification*>(pNf);
-			if (pTNf) receivedData = pTNf->data();
+			if (pTNf != nullptr) receivedData = pTNf->data();
 			pNf->release();
 			gotNotification = true;
 		}
@@ -341,7 +338,7 @@ void NotificationQueueTest::testWakeUpAllBeforeWait()
 	auto timeoutWorker = [&queue, &timedOut]()
 	{
 		Notification* pNf = queue.waitDequeueNotification(100);
-		if (!pNf) timedOut = true;
+		if (pNf == nullptr) timedOut = true;
 	};
 	LambdaRunnable timeoutRun(timeoutWorker);
 	t2.start(timeoutRun);
@@ -456,6 +453,18 @@ void NotificationQueueTest::testDequeueAllConcurrentProducers()
 }
 
 
+void NotificationQueueTest::testClearReleasesOutsideLock()
+{
+	NotificationQueue queue;
+	Poco::Thread thread;
+	bool used = false;
+	queue.enqueueNotification(new ReleaseProbe([&queue] { static_cast<void>(queue.size()); }, thread, used));
+	queue.clear();
+	thread.join();
+	assertTrue (used);
+}
+
+
 CppUnit::Test* NotificationQueueTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("NotificationQueueTest");
@@ -470,6 +479,7 @@ CppUnit::Test* NotificationQueueTest::suite()
 	CppUnit_addTest(pSuite, NotificationQueueTest, testDequeueAllOrder);
 	CppUnit_addTest(pSuite, NotificationQueueTest, testDequeueAllKeepsWaitingThread);
 	CppUnit_addTest(pSuite, NotificationQueueTest, testDequeueAllConcurrentProducers);
+	CppUnit_addTest(pSuite, NotificationQueueTest, testClearReleasesOutsideLock);
 
 	return pSuite;
 }

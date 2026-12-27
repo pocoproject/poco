@@ -21,7 +21,7 @@
 class PartialStreamTest: public CppUnit::TestCase
 {
 public:
-	PartialStreamTest(const std::string& name);
+	explicit PartialStreamTest(const std::string& name);
 	~PartialStreamTest() override;
 
 	void testReading();

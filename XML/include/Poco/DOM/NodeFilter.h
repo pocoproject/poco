@@ -45,21 +45,18 @@ class XML_API NodeFilter
 	/// a number of different kinds of traversals, encouraging code reuse.
 {
 public:
-	enum
-	{
-		FILTER_ACCEPT = 1,
-			/// Accept the node. Navigation methods defined for NodeIterator or TreeWalker will return this node.
+	static constexpr int FILTER_ACCEPT = 1;
+		/// Accept the node. Navigation methods defined for NodeIterator or TreeWalker will return this node.
 
-		FILTER_REJECT = 2,
-			/// Reject the node. Navigation methods defined for NodeIterator or TreeWalker
-			/// will not return this node. For TreeWalker, the children of this node will
-			/// also be rejected. NodeIterators treat this as a synonym for FILTER_SKIP.
+	static constexpr int FILTER_REJECT = 2;
+		/// Reject the node. Navigation methods defined for NodeIterator or TreeWalker
+		/// will not return this node. For TreeWalker, the children of this node will
+		/// also be rejected. NodeIterators treat this as a synonym for FILTER_SKIP.
 
-		FILTER_SKIP   = 3
-			/// Skip this single node. Navigation methods defined for NodeIterator or TreeWalker
-			/// will not return this node. For both NodeIterator and TreeWalker, the children
-			/// of this node will still be considered.
-	};
+	static constexpr int FILTER_SKIP   = 3;
+		/// Skip this single node. Navigation methods defined for NodeIterator or TreeWalker
+		/// will not return this node. For both NodeIterator and TreeWalker, the children
+		/// of this node will still be considered.
 
 	enum WhatToShow
 		/// These are the available values for the whatToShow parameter used in TreeWalkers

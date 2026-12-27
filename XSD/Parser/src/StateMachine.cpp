@@ -143,7 +143,7 @@ StateMachine::State StateMachine::state(const std::string& uri, const std::strin
 
 void StateMachine::defineStateAll()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_ALL)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_ALL)));
 
 	//Content: (annotation?, element*)
 	
@@ -160,7 +160,7 @@ void StateMachine::defineStateAll()
 
 void StateMachine::defineStateAnnotation()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_ANNOTATION)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_ANNOTATION)));
 
 	//Content: (appinfo | documentation)*
 
@@ -177,7 +177,7 @@ void StateMachine::defineStateAnnotation()
 
 void StateMachine::defineStateAny()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_ANY)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_ANY)));
 
 	// Content: (annotation?)
 	
@@ -193,7 +193,7 @@ void StateMachine::defineStateAny()
 
 void StateMachine::defineStateAnyAttribute()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_ANYATTRIBUTE)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_ANYATTRIBUTE)));
 
 	// Content: (annotation?)
 	
@@ -209,7 +209,7 @@ void StateMachine::defineStateAnyAttribute()
 
 void StateMachine::defineStateAppInfo()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_APPINFO)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_APPINFO)));
 
 	// Content: ({any})*
 	
@@ -225,7 +225,7 @@ void StateMachine::defineStateAppInfo()
 
 void StateMachine::defineStateAttribute()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_ATTRIBUTE)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_ATTRIBUTE)));
 
 	//Content: (annotation?, simpleType?)
 	
@@ -242,7 +242,7 @@ void StateMachine::defineStateAttribute()
 
 void StateMachine::defineStateAttributeGroup()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_ATTRIBUTEGROUP)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_ATTRIBUTEGROUP)));
 
 	//Content: (annotation?, ((attribute | attributeGroup)*, anyAttribute?))
 	
@@ -261,7 +261,7 @@ void StateMachine::defineStateAttributeGroup()
 
 void StateMachine::defineStateChoice()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_CHOICE)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_CHOICE)));
 
 	//  Content: (annotation?, (element | group | choice | sequence | any)*)
 	
@@ -282,7 +282,7 @@ void StateMachine::defineStateChoice()
 
 void StateMachine::defineStateComplexContent()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_COMPLEXCONTENT)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_COMPLEXCONTENT)));
 
 	//  Content: (annotation?, (restriction | extension))
 	
@@ -300,7 +300,7 @@ void StateMachine::defineStateComplexContent()
 
 void StateMachine::defineStateComplexType()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_COMPLEXTYPE)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_COMPLEXTYPE)));
 
 	//  Content: (annotation?, (simpleContent | complexContent | ((group | all | choice | sequence)?, ((attribute | attributeGroup)*, anyAttribute?))))
 	
@@ -338,7 +338,7 @@ void StateMachine::defineStateDocument()
 
 void StateMachine::defineStateDocumentation()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_DOCUMENTATION)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_DOCUMENTATION)));
 
 	//  Content: ({any})*
 	
@@ -354,7 +354,7 @@ void StateMachine::defineStateDocumentation()
 
 void StateMachine::defineStateElement()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_ELEMENT)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_ELEMENT)));
 
 	//  Content: (annotation?, ((simpleType | complexType)?, (unique | key | keyref)*))
 	
@@ -375,7 +375,7 @@ void StateMachine::defineStateElement()
 
 void StateMachine::defineStateSimpleExtension()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_SIMPLEEXTENSION)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_SIMPLEEXTENSION)));
 
 	//parent is simpleContent
 	//  Content: (annotation?, ((attribute | attributeGroup)*, anyAttribute?))
@@ -395,7 +395,7 @@ void StateMachine::defineStateSimpleExtension()
 
 void StateMachine::defineStateComplexExtension()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_COMPLEXEXTENSION)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_COMPLEXEXTENSION)));
 
 	//parent is complexContent:
 	//  Content: (annotation?, ((group | all | choice | sequence)?, ((attribute | attributeGroup)*, anyAttribute?)))
@@ -419,7 +419,7 @@ void StateMachine::defineStateComplexExtension()
 
 void StateMachine::defineStateField()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_FIELD)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_FIELD)));
 
 	//  Content: (annotation?)
 	
@@ -435,7 +435,7 @@ void StateMachine::defineStateField()
 
 void StateMachine::defineStateGroup()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_GROUP)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_GROUP)));
 
 	//  Content: (annotation?, (all | choice | sequence)?)
 	
@@ -454,7 +454,7 @@ void StateMachine::defineStateGroup()
 
 void StateMachine::defineStateXSDImport()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_IMPORT)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_IMPORT)));
 
 	//  Content: (annotation?)
 	
@@ -470,7 +470,7 @@ void StateMachine::defineStateXSDImport()
 
 void StateMachine::defineStateInclude()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_INCLUDE)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_INCLUDE)));
 
 	//  Content: (annotation?)
 	
@@ -486,7 +486,7 @@ void StateMachine::defineStateInclude()
 
 void StateMachine::defineStateKey()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_KEY)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_KEY)));
 
 	//  Content: (annotation?, (selector, field+))
 	
@@ -504,7 +504,7 @@ void StateMachine::defineStateKey()
 
 void StateMachine::defineStateKeyref()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_KEYREF)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_KEYREF)));
 
 	//  Content: (annotation?, (selector, field+))
 	
@@ -522,7 +522,7 @@ void StateMachine::defineStateKeyref()
 
 void StateMachine::defineStateList()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_LIST)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_LIST)));
 
 	//  Content: (annotation?, simpleType?)
 	
@@ -539,7 +539,7 @@ void StateMachine::defineStateList()
 
 void StateMachine::defineStateNotation()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_NOTATION)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_NOTATION)));
 
 	//  Content: (annotation?)
 	
@@ -555,7 +555,7 @@ void StateMachine::defineStateNotation()
 
 void StateMachine::defineStateRedefine()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_REDEFINE)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_REDEFINE)));
 
 	//  Content: (annotation | (simpleType | complexType | group | attributeGroup))*
 	
@@ -575,7 +575,7 @@ void StateMachine::defineStateRedefine()
 
 void StateMachine::defineStateSimpleTypeRestriction()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_SIMPLETYPERESTRICTION)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_SIMPLETYPERESTRICTION)));
 
 	// parent is SimpleType
 	//  Content: (annotation?, (simpleType?, (minExclusive | minInclusive | maxExclusive | maxInclusive | totalDigits | fractionDigits | length | minLength | maxLength | enumeration | whiteSpace | pattern)*))
@@ -604,7 +604,7 @@ void StateMachine::defineStateSimpleTypeRestriction()
 
 void StateMachine::defineStateSimpleContentRestriction()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_SIMPLECONTENTRESTRICTION)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_SIMPLECONTENTRESTRICTION)));
 
 	// parent is simpleContent 
 	//Content: (annotation?, (simpleType?, (minExclusive | minInclusive | maxExclusive | maxInclusive | 
@@ -638,7 +638,7 @@ void StateMachine::defineStateSimpleContentRestriction()
 
 void StateMachine::defineStateComplexRestriction()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_COMPLEXRESTRICTION)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_COMPLEXRESTRICTION)));
 
 	//  Content: (annotation?, ((group | all | choice | sequence)?, ((attribute | attributeGroup)*, anyAttribute?)))
 	
@@ -661,7 +661,7 @@ void StateMachine::defineStateComplexRestriction()
 
 void StateMachine::defineStateSchema()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_SCHEMA)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_SCHEMA)));
 
 	//  Content: ((include | import | redefine | annotation)*, (((simpleType | complexType | group | attributeGroup) | element | attribute | notation), annotation*)*)
 	
@@ -687,7 +687,7 @@ void StateMachine::defineStateSchema()
 
 void StateMachine::defineStateSelector()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_SELECTOR)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_SELECTOR)));
 
 	//  Content: (annotation?)
 	
@@ -703,7 +703,7 @@ void StateMachine::defineStateSelector()
 
 void StateMachine::defineStateSequence()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_SEQUENCE)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_SEQUENCE)));
 
 	//  Content: (annotation?, (element | group | choice | sequence | any)*)
 	
@@ -724,7 +724,7 @@ void StateMachine::defineStateSequence()
 
 void StateMachine::defineStateSimpleContent()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_SIMPLECONTENT)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_SIMPLECONTENT)));
 
 	//  Content: (annotation?, (restriction | extension))
 	
@@ -742,7 +742,7 @@ void StateMachine::defineStateSimpleContent()
 
 void StateMachine::defineStateSimpleType()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_SIMPLETYPE)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_SIMPLETYPE)));
 
 	//  Content: (annotation?, (restriction | list | union))
 	
@@ -761,7 +761,7 @@ void StateMachine::defineStateSimpleType()
 
 void StateMachine::defineStateUnion()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_UNION)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_UNION)));
 
 	//  Content: (annotation?, simpleType*)
 	
@@ -778,7 +778,7 @@ void StateMachine::defineStateUnion()
 
 void StateMachine::defineStateUnique()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_UNIQUE)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_UNIQUE)));
 
 	//  Content: (annotation?, (selector, field+))
 	
@@ -796,7 +796,7 @@ void StateMachine::defineStateUnique()
 
 void StateMachine::defineStateEnumeration()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_ENUMERATION)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_ENUMERATION)));
 
 	//  Content: (annotation?)
 	
@@ -812,7 +812,7 @@ void StateMachine::defineStateEnumeration()
 
 void StateMachine::defineStateFractionDigits()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_FRACTIONDIGITS)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_FRACTIONDIGITS)));
 
 	//  Content: (annotation?)
 	
@@ -828,7 +828,7 @@ void StateMachine::defineStateFractionDigits()
 
 void StateMachine::defineStateLength()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_LENGTH)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_LENGTH)));
 
 	//  Content: (annotation?)
 	
@@ -844,7 +844,7 @@ void StateMachine::defineStateLength()
 
 void StateMachine::defineStateMaxExclusive()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_MAXEXCLUSIVE)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_MAXEXCLUSIVE)));
 
 	//  Content: (annotation?)
 	
@@ -860,7 +860,7 @@ void StateMachine::defineStateMaxExclusive()
 
 void StateMachine::defineStateMaxInclusive()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_MAXINCLUSIVE)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_MAXINCLUSIVE)));
 
 	//  Content: (annotation?)
 	
@@ -876,7 +876,7 @@ void StateMachine::defineStateMaxInclusive()
 
 void StateMachine::defineStateMaxLength()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_MAXLENGTH)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_MAXLENGTH)));
 
 	//  Content: (annotation?)
 	
@@ -892,7 +892,7 @@ void StateMachine::defineStateMaxLength()
 
 void StateMachine::defineStateMinExclusive()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_MINEXCLUSIVE)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_MINEXCLUSIVE)));
 
 	//  Content: (annotation?)
 	
@@ -908,7 +908,7 @@ void StateMachine::defineStateMinExclusive()
 
 void StateMachine::defineStateMinInclusive()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_MININCLUSIVE)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_MININCLUSIVE)));
 
 	//  Content: (annotation?)
 	
@@ -924,7 +924,7 @@ void StateMachine::defineStateMinInclusive()
 
 void StateMachine::defineStateMinLength()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_MINLENGTH)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_MINLENGTH)));
 
 	//  Content: (annotation?)
 	
@@ -940,7 +940,7 @@ void StateMachine::defineStateMinLength()
 
 void StateMachine::defineStatePattern()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_PATTERN)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_PATTERN)));
 
 	//  Content: (annotation?)
 	
@@ -956,7 +956,7 @@ void StateMachine::defineStatePattern()
 
 void StateMachine::defineStateTotalDigits()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_TOTALDIGITS)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_TOTALDIGITS)));
 
 	//  Content: (annotation?)
 	
@@ -982,7 +982,7 @@ void StateMachine::defineStateUninitialized()
 
 void StateMachine::defineStateWhiteSpace()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_WHITESPACE)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_WHITESPACE)));
 
 	//  Content: (annotation?)
 	
@@ -999,7 +999,7 @@ void StateMachine::defineStateWhiteSpace()
 
 void StateMachine::defineStateMetaAny()
 {
-	poco_assert_dbg(_states.find(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_METAANY)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_METAANY)));
 
 	// Content: (annotation?)
 	
@@ -1014,7 +1014,7 @@ void StateMachine::defineStateMetaAny()
 
 void StateMachine::defineStateDefinitions()
 {
-	poco_assert_dbg(_states.find(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_DEFINITIONS)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_DEFINITIONS)));
 
 	_states.try_emplace(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_DEFINITIONS), ST_INDEFINITIONS);
 
@@ -1035,7 +1035,7 @@ void StateMachine::defineStateDefinitions()
 
 void StateMachine::defineStateWSDLImport()
 {
-	poco_assert_dbg(_states.find(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_IMPORT)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_IMPORT)));
 
 	//  Content: (annotation?)
 
@@ -1049,7 +1049,7 @@ void StateMachine::defineStateWSDLImport()
 
 void StateMachine::defineStateTypes()
 {
-	poco_assert_dbg(_states.find(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_TYPES)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_TYPES)));
 
 	_states.try_emplace(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_TYPES), ST_INTYPES);
 
@@ -1064,7 +1064,7 @@ void StateMachine::defineStateTypes()
 
 void StateMachine::defineStateMessage()
 {
-	poco_assert_dbg(_states.find(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_MESSAGE)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_MESSAGE)));
 
 	_states.try_emplace(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_MESSAGE), ST_INMESSAGE);
 
@@ -1079,7 +1079,7 @@ void StateMachine::defineStateMessage()
 
 void StateMachine::defineStatePart()
 {
-	poco_assert_dbg(_states.find(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_PART)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_PART)));
 
 	_states.try_emplace(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_PART), ST_INPART);
 
@@ -1093,7 +1093,7 @@ void StateMachine::defineStatePart()
 
 void StateMachine::defineStatePortType()
 {
-	poco_assert_dbg(_states.find(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_PORTTYPE)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_PORTTYPE)));
 
 	_states.try_emplace(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_PORTTYPE), ST_INPORTTYPE);
 
@@ -1108,7 +1108,7 @@ void StateMachine::defineStatePortType()
 
 void StateMachine::defineStateOperation()
 {
-	poco_assert_dbg(_states.find(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_OPERATION)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_OPERATION)));
 
 	_states.try_emplace(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_OPERATION), ST_INOPERATION);
 
@@ -1127,7 +1127,7 @@ void StateMachine::defineStateOperation()
 
 void StateMachine::defineStateWSDLDocumentation()
 {
-	poco_assert_dbg(_states.find(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_DOCUMENTATION)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_DOCUMENTATION)));
 
 	//  Content: ({any})*
 	
@@ -1143,7 +1143,7 @@ void StateMachine::defineStateWSDLDocumentation()
 
 void StateMachine::defineStateInput()
 {
-	poco_assert_dbg(_states.find(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_INPUT)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_INPUT)));
 
 	_states.try_emplace(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_INPUT), ST_ININPUT);
 
@@ -1160,7 +1160,7 @@ void StateMachine::defineStateInput()
 
 void StateMachine::defineStateOutput()
 {
-	poco_assert_dbg(_states.find(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_OUTPUT)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_OUTPUT)));
 
 	_states.try_emplace(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_OUTPUT), ST_INOUTPUT);
 
@@ -1177,7 +1177,7 @@ void StateMachine::defineStateOutput()
 
 void StateMachine::defineStateFault()
 {
-	poco_assert_dbg(_states.find(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_FAULT)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_FAULT)));
 
 	_states.try_emplace(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_FAULT), ST_INFAULT);
 
@@ -1193,7 +1193,7 @@ void StateMachine::defineStateFault()
 
 void StateMachine::defineStateBinding()
 {
-	poco_assert_dbg(_states.find(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_BINDING)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_BINDING)));
 
 	_states.try_emplace(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_BINDING), ST_INBINDING);
 
@@ -1209,7 +1209,7 @@ void StateMachine::defineStateBinding()
 
 void StateMachine::defineStateSoapBinding()
 {
-	poco_assert_dbg(_states.find(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_BINDING)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_BINDING)));
 
 	_states.try_emplace(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_BINDING), ST_INSOAPBINDING);
 
@@ -1223,7 +1223,7 @@ void StateMachine::defineStateSoapBinding()
 
 void StateMachine::defineStateSoapOperation()
 {
-	poco_assert_dbg(_states.find(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_OPERATION)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_OPERATION)));
 
 	_states.try_emplace(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_OPERATION), ST_INSOAPOPERATION);
 
@@ -1237,7 +1237,7 @@ void StateMachine::defineStateSoapOperation()
 
 void StateMachine::defineStateSoapHeader()
 {
-	poco_assert_dbg(_states.find(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_HEADER)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_HEADER)));
 
 	_states.try_emplace(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_HEADER), ST_INSOAPHEADER);
 
@@ -1252,7 +1252,7 @@ void StateMachine::defineStateSoapHeader()
 
 void StateMachine::defineStateSoapHeaderFault()
 {
-	poco_assert_dbg(_states.find(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_HEADERFAULT)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_HEADERFAULT)));
 
 	_states.try_emplace(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_HEADERFAULT), ST_INSOAPHEADERFAULT);
 
@@ -1266,7 +1266,7 @@ void StateMachine::defineStateSoapHeaderFault()
 
 void StateMachine::defineStateSoapBody()
 {
-	poco_assert_dbg(_states.find(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_BODY)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_BODY)));
 
 	_states.try_emplace(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_BODY), ST_INSOAPBODY);
 
@@ -1280,7 +1280,7 @@ void StateMachine::defineStateSoapBody()
 
 void StateMachine::defineStateSoapFault()
 {
-	poco_assert_dbg(_states.find(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_FAULT)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_FAULT)));
 
 	_states.try_emplace(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_FAULT), ST_INSOAPFAULT);
 
@@ -1294,7 +1294,7 @@ void StateMachine::defineStateSoapFault()
 
 void StateMachine::defineStateSoap12Binding()
 {
-	poco_assert_dbg(_states.find(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_BINDING)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_BINDING)));
 
 	_states.try_emplace(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_BINDING), ST_INSOAP12BINDING);
 
@@ -1308,7 +1308,7 @@ void StateMachine::defineStateSoap12Binding()
 
 void StateMachine::defineStateSoap12Operation()
 {
-	poco_assert_dbg(_states.find(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_OPERATION)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_OPERATION)));
 
 	_states.try_emplace(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_OPERATION), ST_INSOAP12OPERATION);
 
@@ -1322,7 +1322,7 @@ void StateMachine::defineStateSoap12Operation()
 
 void StateMachine::defineStateSoap12Header()
 {
-	poco_assert_dbg(_states.find(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_HEADER)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_HEADER)));
 
 	_states.try_emplace(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_HEADER), ST_INSOAPHEADER);
 
@@ -1337,7 +1337,7 @@ void StateMachine::defineStateSoap12Header()
 
 void StateMachine::defineStateSoap12HeaderFault()
 {
-	poco_assert_dbg(_states.find(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_HEADERFAULT)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_HEADERFAULT)));
 
 	_states.try_emplace(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_HEADERFAULT), ST_INSOAP12HEADERFAULT);
 
@@ -1351,7 +1351,7 @@ void StateMachine::defineStateSoap12HeaderFault()
 
 void StateMachine::defineStateSoap12Body()
 {
-	poco_assert_dbg(_states.find(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_BODY)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_BODY)));
 
 	_states.try_emplace(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_BODY), ST_INSOAP12BODY);
 
@@ -1365,7 +1365,7 @@ void StateMachine::defineStateSoap12Body()
 
 void StateMachine::defineStateSoap12Fault()
 {
-	poco_assert_dbg(_states.find(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_FAULT)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_FAULT)));
 
 	_states.try_emplace(cat(Constants::SOAP12_NAMESPACE_URI, Constants::SOAP_FAULT), ST_INSOAP12FAULT);
 
@@ -1379,7 +1379,7 @@ void StateMachine::defineStateSoap12Fault()
 
 void StateMachine::defineStateService()
 {
-	poco_assert_dbg(_states.find(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_SERVICE)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_SERVICE)));
 
 	_states.try_emplace(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_SERVICE), ST_INSERVICE);
 
@@ -1395,7 +1395,7 @@ void StateMachine::defineStateService()
 
 void StateMachine::defineStatePort()
 {
-	poco_assert_dbg(_states.find(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_PORT)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_PORT)));
 
 	_states.try_emplace(cat(Constants::WSDL_NAMESPACE_URI, Constants::WSDL_PORT), ST_INPORT);
 
@@ -1411,7 +1411,7 @@ void StateMachine::defineStatePort()
 
 void StateMachine::defineStateSoapAddress()
 {
-	poco_assert_dbg(_states.find(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_ADDRESS)) == _states.end());
+	poco_assert_dbg(!_states.contains(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_ADDRESS)));
 
 	_states.try_emplace(cat(Constants::SOAP_NAMESPACE_URI, Constants::SOAP_ADDRESS), ST_INSOAPADDRESS);
 
@@ -1439,7 +1439,7 @@ StateMachine::StateInfo::StateInfo(StateMachine::State aState, StateMachine::Sta
 {
 	// check if any or anyAttribute is contained in successor, 
 	// note that if the state is any or anyAttribute, they are automatically part of the successor
-	if (_state == StateMachine::ST_INMETAANY || _successors.count(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_METAANY)) > 0)
+	if (_state == StateMachine::ST_INMETAANY || _successors.contains(cat(Constants::XSD_NAMESPACE_URI, Constants::XSD_METAANY)))
 	{
 		_containsAnySuccessor = true;
 	}

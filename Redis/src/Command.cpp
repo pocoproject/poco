@@ -27,20 +27,16 @@ Command::Command(const std::string& command): Array()
 }
 
 
-Command::Command(const Command& copy): Array(copy)
-{
-}
+Command::Command(const Command& copy) = default;
 
 
-Command::~Command()
-{
-}
+Command::~Command() = default;
 
 
 Command& Command::operator=(const Command&) = default;
 
 
-Command& Command::operator=(Command&&) = default;
+Command& Command::operator=(Command&&) noexcept = default;
 
 
 Command Command::append(const std::string& key, const std::string& value)

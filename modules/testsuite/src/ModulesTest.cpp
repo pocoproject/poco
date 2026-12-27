@@ -363,6 +363,16 @@ void ModulesTest::testPostgreSQL()
 }
 
 
+void ModulesTest::testBSON()
+{
+#ifdef ENABLE_BSON
+	const Poco::Dynamic::Var idVar(Poco::BSON::ObjectId("507f1f77bcf86cd799439011"));
+	assertEqual("{ \"$oid\": \"507f1f77bcf86cd799439011\" }", idVar.convert<std::string>());
+	assertEqual("507f1f77bcf86cd799439011", idVar.extract<Poco::BSON::ObjectId>().toString());
+#endif
+}
+
+
 void ModulesTest::testMongoDB()
 {
 #ifdef ENABLE_MONGODB
@@ -761,6 +771,9 @@ CppUnit::Test* ModulesTest::suite()
 #endif
 #ifdef ENABLE_DATA_POSTGRESQL
 	CppUnit_addTest(pSuite, ModulesTest, testPostgreSQL);
+#endif
+#ifdef ENABLE_BSON
+	CppUnit_addTest(pSuite, ModulesTest, testBSON);
 #endif
 #ifdef ENABLE_MONGODB
 	CppUnit_addTest(pSuite, ModulesTest, testMongoDB);

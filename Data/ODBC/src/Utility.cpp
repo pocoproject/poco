@@ -56,8 +56,8 @@ Utility::DriverMap& Utility::drivers(Utility::DriverMap& driverMap)
 	{
 		do
 		{
-			driverMap.insert(DSNMap::value_type(std::string((char *) desc),
-				std::string((char *) attr)));
+			driverMap.insert(DSNMap::value_type(std::string(reinterpret_cast<char*>(desc)),
+				std::string(reinterpret_cast<char*>(attr))));
 			std::memset(desc, 0, length);
 			std::memset(attr, 0, length);
 			len2 = length;
@@ -101,7 +101,8 @@ Utility::DSNMap& Utility::dataSources(Utility::DSNMap& dsnMap)
 		len2,
 		&len2)))
 	{
-		dsnMap.insert(DSNMap::value_type(std::string((char *) dsn), std::string((char *) desc)));
+		dsnMap.insert(DSNMap::value_type(std::string(reinterpret_cast<char*>(dsn)),
+			std::string(reinterpret_cast<char*>(desc))));
 		std::memset(dsn, 0, dsnLength);
 		std::memset(desc, 0, length);
 		len2 = length;

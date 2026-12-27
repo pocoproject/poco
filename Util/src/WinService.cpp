@@ -33,20 +33,18 @@ const std::string WinService::REGISTRY_DESCRIPTION("Description");
 
 
 WinService::WinService(const std::string& name):
-	_name(name),
-	_svcHandle(nullptr)
+	_name(name)
 {
 	_scmHandle = OpenSCManager(nullptr, nullptr, SC_MANAGER_ALL_ACCESS);
-	if (!_scmHandle) throw SystemException("cannot open Service Control Manager");
+	if (_scmHandle == nullptr) throw SystemException("cannot open Service Control Manager");
 }
 
 
 WinService::WinService(SC_HANDLE scmHandle, const std::string& name):
 	_scmHandle(scmHandle),
-	_name(name),
-	_svcHandle(nullptr)
+	_name(name)
 {
-	if (!_scmHandle) throw SystemException("Service Control Manager not connected");
+	if (_scmHandle == nullptr) throw SystemException("Service Control Manager not connected");
 }
 
 
@@ -104,7 +102,7 @@ void WinService::registerService(const std::string& path, const std::string& dis
 		SERVICE_ERROR_NORMAL,
 		upath.c_str(),
 		nullptr, nullptr, nullptr, nullptr, nullptr);
-	if (!_svcHandle)
+	if (_svcHandle == nullptr)
 		throw SystemException("cannot register service", _name);
 }
 
@@ -294,15 +292,16 @@ WinService::FailureActionTypeVector WinService::getFailureActions() const {
 	open();
 	int size = 4096;
 	DWORD bytesNeeded;
-	POCO_LPSERVICE_FAILURE_ACTION pSvcFailureAction = (POCO_LPSERVICE_FAILURE_ACTION)LocalAlloc(LPTR, size);
-	if (!pSvcFailureAction) throw OutOfMemoryException("cannot allocate service failure action buffer");
+	POCO_LPSERVICE_FAILURE_ACTION pSvcFailureAction =
+		static_cast<POCO_LPSERVICE_FAILURE_ACTION>(LocalAlloc(LPTR, size));
+	if (pSvcFailureAction == nullptr) throw OutOfMemoryException("cannot allocate service failure action buffer");
 	try {
-		while (!QueryServiceConfig2W(_svcHandle, SERVICE_CONFIG_FAILURE_ACTIONS, (LPBYTE)pSvcFailureAction, size, &bytesNeeded))
+		while (!QueryServiceConfig2W(_svcHandle, SERVICE_CONFIG_FAILURE_ACTIONS, reinterpret_cast<LPBYTE>(pSvcFailureAction), size, &bytesNeeded))
 		{
 			if (GetLastError() == ERROR_INSUFFICIENT_BUFFER) {
 				LocalFree(pSvcFailureAction);
 				size = bytesNeeded;
-				pSvcFailureAction = (POCO_LPSERVICE_FAILURE_ACTION)LocalAlloc(LPTR, size);
+				pSvcFailureAction = static_cast<POCO_LPSERVICE_FAILURE_ACTION>(LocalAlloc(LPTR, size));
 			} else throw SystemException("cannot query service configuration", _name);
 		}
 	}
@@ -366,7 +365,7 @@ void WinService::open() const
 
 bool WinService::tryOpen() const
 {
-	if (!_svcHandle)
+	if (_svcHandle == nullptr)
 	{
 		std::wstring uname;
 		Poco::UnicodeConverter::toUTF16(_name, uname);
@@ -378,7 +377,7 @@ bool WinService::tryOpen() const
 
 void WinService::close() const
 {
-	if (_svcHandle)
+	if (_svcHandle != nullptr)
 	{
 		CloseServiceHandle(_svcHandle);
 		_svcHandle = nullptr;
@@ -391,8 +390,8 @@ POCO_LPQUERY_SERVICE_CONFIG WinService::config() const
 	open();
 	int size = 4096;
 	DWORD bytesNeeded;
-	POCO_LPQUERY_SERVICE_CONFIG pSvcConfig = (POCO_LPQUERY_SERVICE_CONFIG) LocalAlloc(LPTR, size);
-	if (!pSvcConfig) throw OutOfMemoryException("cannot allocate service config buffer");
+	POCO_LPQUERY_SERVICE_CONFIG pSvcConfig = static_cast<POCO_LPQUERY_SERVICE_CONFIG>(LocalAlloc(LPTR, size));
+	if (pSvcConfig == nullptr) throw OutOfMemoryException("cannot allocate service config buffer");
 	try
 	{
 		while (!QueryServiceConfigW(_svcHandle, pSvcConfig, size, &bytesNeeded))
@@ -401,7 +400,7 @@ POCO_LPQUERY_SERVICE_CONFIG WinService::config() const
 			{
 				LocalFree(pSvcConfig);
 				size = bytesNeeded;
-				pSvcConfig = (POCO_LPQUERY_SERVICE_CONFIG) LocalAlloc(LPTR, size);
+				pSvcConfig = static_cast<POCO_LPQUERY_SERVICE_CONFIG>(LocalAlloc(LPTR, size));
 			}
 			else throw SystemException("cannot query service configuration", _name);
 		}

@@ -32,7 +32,7 @@ class JSON_API ParseHandler: public Handler
 	/// on the handlers called by the Parser.
 {
 public:
-	ParseHandler(bool preserveObjectOrder = false);
+	explicit ParseHandler(bool preserveObjectOrder = false);
 		/// Creates the ParseHandler.
 		///
 		/// If preserveObjectOrder is true, the order of properties

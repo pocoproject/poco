@@ -34,16 +34,14 @@ namespace Poco::Net {
 class FTPStreamBuf: public UnbufferedStreamBuf
 {
 public:
-	FTPStreamBuf(std::istream& istr):
+	explicit FTPStreamBuf(std::istream& istr):
 		_istr(istr)
 	{
 		// make sure exceptions from underlying string propagate
 		_istr.exceptions(std::ios::badbit);
 	}
 
-	~FTPStreamBuf() override
-	{
-	}
+	~FTPStreamBuf() override = default;
 
 private:
 	int readFromDevice() override
@@ -58,15 +56,13 @@ private:
 class FTPIOS: public virtual std::ios
 {
 public:
-	FTPIOS(std::istream& istr):
+	explicit FTPIOS(std::istream& istr):
 		_buf(istr)
 	{
 		poco_ios_init(&_buf);
 	}
 
-	~FTPIOS() override
-	{
-	}
+	~FTPIOS() override = default;
 
 	FTPStreamBuf* rdbuf()
 	{
@@ -98,28 +94,20 @@ private:
 };
 
 
-FTPPasswordProvider::FTPPasswordProvider()
-{
-}
+FTPPasswordProvider::FTPPasswordProvider() = default;
 
 
-FTPPasswordProvider::~FTPPasswordProvider()
-{
-}
+FTPPasswordProvider::~FTPPasswordProvider() = default;
 
 
 std::string          FTPStreamFactory::_anonymousPassword("poco@localhost");
 FTPPasswordProvider* FTPStreamFactory::_pPasswordProvider(nullptr);
 
 
-FTPStreamFactory::FTPStreamFactory()
-{
-}
+FTPStreamFactory::FTPStreamFactory() = default;
 
 
-FTPStreamFactory::~FTPStreamFactory()
-{
-}
+FTPStreamFactory::~FTPStreamFactory() = default;
 
 
 std::istream* FTPStreamFactory::open(const URI& uri)
@@ -203,7 +191,7 @@ void FTPStreamFactory::getUserInfo(const URI& uri, std::string& username, std::s
 	}
 	else if (password.empty())
 	{
-		if (_pPasswordProvider)
+		if (_pPasswordProvider != nullptr)
 			password = _pPasswordProvider->password(username, uri.getHost());
 		else
 			throw FTPException(std::string("Password required for ") + username + "@" + uri.getHost());

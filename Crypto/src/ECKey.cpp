@@ -56,22 +56,13 @@ ECKey::ECKey(std::istream* pPublicKeyStream, std::istream* pPrivateKeyStream, co
 }
 
 
-ECKey::ECKey(const ECKey& other) noexcept:
-	KeyPair(other)
-{
-}
+ECKey::ECKey(const ECKey& other) noexcept = default;
 
 
-ECKey::~ECKey()
-{
-}
+ECKey::~ECKey() = default;
 
 
-ECKey& ECKey::operator = (const ECKey& other) noexcept
-{
-	KeyPair::operator = (other);
-	return *this;
-}
+ECKey& ECKey::operator = (const ECKey& other) noexcept = default;
 
 
 } // namespace Poco::Crypto

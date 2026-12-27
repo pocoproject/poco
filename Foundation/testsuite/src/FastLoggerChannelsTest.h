@@ -22,7 +22,7 @@
 class FastLoggerChannelsTest: public CppUnit::TestCase
 {
 public:
-	FastLoggerChannelsTest(const std::string& name);
+	explicit FastLoggerChannelsTest(const std::string& name);
 	~FastLoggerChannelsTest() override;
 
 	void testNullChannel();

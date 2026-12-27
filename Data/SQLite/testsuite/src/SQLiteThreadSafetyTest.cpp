@@ -314,7 +314,7 @@ void SQLiteThreadSafetyTest::testInterrupt()
 		Poco::Data::Statement query(session);
 		query << "WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL "
 			"SELECT n+1 FROM seq WHERE n<100) SELECT n FROM seq", limit(1);
-		assertEqual (std::size_t(1), query.execute());
+		assertEqual (static_cast<std::size_t>(1), query.execute());
 		assertTrue (!query.done());
 		if (fromWorker)
 		{

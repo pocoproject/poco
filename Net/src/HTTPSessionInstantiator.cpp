@@ -23,14 +23,10 @@ using Poco::URI;
 namespace Poco::Net {
 
 
-HTTPSessionInstantiator::HTTPSessionInstantiator()
-{
-}
+HTTPSessionInstantiator::HTTPSessionInstantiator() = default;
 
 
-HTTPSessionInstantiator::~HTTPSessionInstantiator()
-{
-}
+HTTPSessionInstantiator::~HTTPSessionInstantiator() = default;
 
 
 HTTPClientSession* HTTPSessionInstantiator::createClientSession(const Poco::URI& uri)

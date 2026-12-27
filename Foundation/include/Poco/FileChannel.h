@@ -172,7 +172,7 @@ public:
 	FileChannel();
 		/// Creates the FileChannel.
 
-	FileChannel(const std::string& path);
+	explicit FileChannel(const std::string& path);
 		/// Creates the FileChannel for a file with the given path.
 
 	void open() override;
@@ -281,11 +281,11 @@ private:
 	std::string      _times;
 	std::string      _rotation;
 	std::string      _archive;
-	bool             _compress;
+	bool             _compress = false;
 	std::string      _purgeAge;
 	std::string      _purgeCount;
-	bool             _flush;
-	bool             _rotateOnOpen;
+	bool             _flush = false;
+	bool             _rotateOnOpen = false;
 	std::atomic<LogFile*> _pFile;
 	RotateStrategy*  _pRotateStrategy;
 	ArchiveStrategy* _pArchiveStrategy;

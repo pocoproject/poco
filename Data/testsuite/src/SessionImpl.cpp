@@ -44,9 +44,7 @@ void SessionImpl::releaseRollback()
 
 
 SessionImpl::SessionImpl(const std::string& init, std::size_t timeout):
-	Poco::Data::AbstractSessionImpl<SessionImpl>(init, timeout),
-	_f(false),
-	_connected(true)
+	Poco::Data::AbstractSessionImpl<SessionImpl>(init, timeout)
 {
 	addFeature("f1", &SessionImpl::setF, &SessionImpl::getF);
 	addFeature("f2", nullptr, &SessionImpl::getF);
@@ -62,9 +60,7 @@ SessionImpl::SessionImpl(const std::string& init, std::size_t timeout):
 }
 
 
-SessionImpl::~SessionImpl()
-{
-}
+SessionImpl::~SessionImpl() = default;
 
 
 void SessionImpl::open(const std::string& connectionString)

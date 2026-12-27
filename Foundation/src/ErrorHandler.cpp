@@ -22,14 +22,10 @@ ErrorHandler* ErrorHandler::_pHandler = ErrorHandler::defaultHandler();
 FastMutex ErrorHandler::_mutex;
 
 
-ErrorHandler::ErrorHandler()
-{
-}
+ErrorHandler::ErrorHandler() = default;
 
 
-ErrorHandler::~ErrorHandler()
-{
-}
+ErrorHandler::~ErrorHandler() = default;
 
 
 void ErrorHandler::exception(const Exception& exc)
@@ -85,6 +81,28 @@ void ErrorHandler::handle()
 	}
 	catch (...)
 	{
+	}
+}
+
+
+void ErrorHandler::handle(const std::exception_ptr& pException)
+{
+	poco_assert (pException != nullptr);
+	try
+	{
+		std::rethrow_exception(pException);
+	}
+	catch (const Exception& exc)
+	{
+		handle(exc);
+	}
+	catch (const std::exception& exc)
+	{
+		handle(exc);
+	}
+	catch (...)
+	{
+		handle();
 	}
 }
 

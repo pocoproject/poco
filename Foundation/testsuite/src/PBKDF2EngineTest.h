@@ -21,7 +21,7 @@
 class PBKDF2EngineTest: public CppUnit::TestCase
 {
 public:
-	PBKDF2EngineTest(const std::string& name);
+	explicit PBKDF2EngineTest(const std::string& name);
 	~PBKDF2EngineTest() override;
 
 	void testPBKDF2a();

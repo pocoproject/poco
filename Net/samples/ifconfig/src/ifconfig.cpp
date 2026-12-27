@@ -35,10 +35,9 @@ int main(int argc, char** argv)
 	try
 	{
 		const NetworkInterface::Map map = NetworkInterface::map();
-		for ( NetworkInterface::Map::const_iterator it = map.begin();
-		it != map.end(); ++it)
+		for (const auto& entry: map)
 		{
-			const NetworkInterface& intf = it->second;
+			const NetworkInterface& intf = entry.second;
 			std::string sep("");
 			std::cout << intf.name() << " [" << intf.index() << "]: ";
 			std::cout << "<";
@@ -100,15 +99,13 @@ int main(int argc, char** argv)
 
 			const NetworkInterface::AddressList& ipList = intf.addressList();
 
-			NetworkInterface::AddressList::const_iterator ipIt = ipList.begin();
-			NetworkInterface::AddressList::const_iterator ipEnd = ipList.end();
-			for (; ipIt != ipEnd; ++ipIt)
+			for (const auto& address: ipList)
 			{
-				std::cout << "  " << ipIt->get<NetworkInterface::IP_ADDRESS>().toString();
+				std::cout << "  " << address.get<NetworkInterface::IP_ADDRESS>().toString();
 				IPAddress addr;
-				addr = ipIt->get<NetworkInterface::SUBNET_MASK>();
+				addr = address.get<NetworkInterface::SUBNET_MASK>();
 				if (!addr.isWildcard()) std::cout << '/' << addr.toString() << " (" << addr.prefixLength() << ')';
-				addr = ipIt->get<NetworkInterface::BROADCAST_ADDRESS>();
+				addr = address.get<NetworkInterface::BROADCAST_ADDRESS>();
 				if (!addr.isWildcard()) std::cout << (intf.isPointToPoint() ? "  dest  " : "  bcast  ") << addr.toString();
 				std::cout << std::endl;
 			}

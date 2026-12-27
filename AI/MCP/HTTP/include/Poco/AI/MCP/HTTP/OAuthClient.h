@@ -501,7 +501,7 @@ private:
 	std::vector<std::string> _forgotten;
 		/// The access tokens that forget() dropped the last time: the present
 		/// one and the one before.
-	Poco::Clock _nextRenewal = 0;
+	Poco::Clock _nextRenewal{0};
 		/// renew() does nothing before that time: the last renewal failed.
 	std::vector<std::string> _requestedScopes;
 };

@@ -35,7 +35,7 @@ using RegularExpression = Poco::BSON::RegularExpression;
 template<>
 struct ElementTraits<RegularExpression::Ptr>
 {
-	enum { TypeId = 0x0B };
+	static constexpr int TypeId = 0x0B;
 
 	static std::string toString(const RegularExpression::Ptr& value, int indent = 0)
 	{
@@ -59,24 +59,6 @@ struct ElementTraits<RegularExpression::Ptr>
 		writer.appendRegularExpression(name, value->getPattern(), value->getOptions());
 	}
 };
-
-
-template<>
-inline void BSONReader::read<RegularExpression::Ptr>(RegularExpression::Ptr& to)
-{
-	std::string pattern = readCString();
-	std::string options = readCString();
-
-	to = new RegularExpression(pattern, options);
-}
-
-
-template<>
-inline void BSONWriter::write<RegularExpression::Ptr>(const RegularExpression::Ptr& from)
-{
-	writeCString(from->getPattern());
-	writeCString(from->getOptions());
-}
 
 
 } // namespace Poco::MongoDB

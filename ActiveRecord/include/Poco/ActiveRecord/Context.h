@@ -38,6 +38,9 @@ public:
 	Context(const std::string& connector, const std::string& connectionString);
 		/// Creates the Context from a connector name and connection string.
 
+	Context(const Context&) = delete;
+	Context& operator = (const Context&) = delete;
+
 	~Context() override;
 		/// Destroys the Context.
 
@@ -48,10 +51,6 @@ public:
 		/// Returns a new StatementPlaceholderProvider.
 
 private:
-	Context() = delete;
-	Context(const Context&) = delete;
-	Context& operator = (const Context&) = delete;
-
 	Poco::Data::Session _session;
 };
 

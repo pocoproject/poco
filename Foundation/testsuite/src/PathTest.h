@@ -21,7 +21,7 @@
 class PathTest: public CppUnit::TestCase
 {
 public:
-	PathTest(const std::string& name);
+	explicit PathTest(const std::string& name);
 	~PathTest() override;
 
 	void testParseUnix1();
@@ -63,6 +63,7 @@ public:
 	void testWindowsSystem();
 	void testSelf();
 	void testRejectEmbeddedNul();
+	void testConversions();
 
 	void setUp() override;
 	void tearDown() override;

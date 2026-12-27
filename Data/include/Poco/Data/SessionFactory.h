@@ -81,9 +81,9 @@ private:
 
 	struct SessionInfo
 	{
-		int cnt;
+		int cnt = 1;
 		Poco::SharedPtr<Connector> ptrSI;
-		SessionInfo(Connector* pSI);
+		explicit SessionInfo(Connector* pSI);
 	};
 
 	using Connectors = std::map<std::string, SessionInfo, Poco::CILess>;

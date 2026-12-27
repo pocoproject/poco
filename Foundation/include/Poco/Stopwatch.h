@@ -31,6 +31,8 @@ class Foundation_API Stopwatch
 {
 public:
 	Stopwatch();
+	Stopwatch(const Stopwatch&) = delete;
+	Stopwatch& operator = (const Stopwatch&) = delete;
 	~Stopwatch();
 
 	void start();
@@ -57,12 +59,9 @@ public:
 		/// Returns the resolution of the stopwatch.
 
 private:
-	Stopwatch(const Stopwatch&);
-	Stopwatch& operator = (const Stopwatch&);
-
 	Clock            _start;
-	Clock::ClockDiff _elapsed;
-	bool             _running;
+	Clock::ClockDiff _elapsed = 0;
+	bool             _running = false;
 };
 
 
@@ -92,7 +91,7 @@ inline void Stopwatch::stop()
 
 inline int Stopwatch::elapsedSeconds() const
 {
-	return int(elapsed()/resolution());
+	return static_cast<int>(elapsed()/resolution());
 }
 
 

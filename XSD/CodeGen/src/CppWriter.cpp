@@ -513,7 +513,7 @@ void CppWriter::allIncludeFiles(const ClassInfo& info, std::set<std::string>& in
 	{
 		const std::map<int, Parameter>& params = mi.getParameters();
 		Poco::SharedPtr<Parameter> pRet = mi.getReturnParameter();
-		if (pRet)
+		if (pRet != nullptr)
 		{
 			if (canForwardDeclare(*pRet))
 				fwdDecl.insert (pRet->getType().getFullName());
@@ -919,7 +919,7 @@ void CppWriter::writeMethodHeader(std::ostream& out, const MethodInfo& mi)
 	if (mi.isAbstract() || mi.isVirtual())
 		out << "virtual ";
 	Poco::SharedPtr<Parameter> pRet = mi.getReturnParameter();
-	if (pRet)
+	if (pRet != nullptr)
 		writeParameter(out, *pRet, true);
 	else
 		out << "void ";
@@ -948,7 +948,7 @@ void CppWriter::writeMethodSrc(std::ostream& out, const ClassInfo& info, const M
 	if (writeInline)
 		out << "inline ";
 	Poco::SharedPtr<Parameter> pRet = mi.getReturnParameter();
-	if (pRet)
+	if (pRet != nullptr)
 		writeParameter(out, *pRet, true);
 	else
 		out << "void ";
@@ -1050,7 +1050,7 @@ void CppWriter::writeMethodRemotingAttributes(std::ostream& out, const MethodInf
 	// then for each parameter
 	writeRemotingAttributes(out, mi.getAll(), indent);
 	Poco::SharedPtr<Parameter> pReturn = mi.getReturnParameter();
-	if (pReturn)
+	if (pReturn != nullptr)
 	{
 		if (!pReturn->getAll().empty())
 		{

@@ -42,13 +42,8 @@ public:
 	{
 	}
 
-	Resource(const Resource& other):
-		_pPDF(other._pPDF),
-		_resource(other._resource),
-		_name(other._name)
+	Resource(const Resource& other) = default;
 		/// Copy creates the resource.
-	{
-	}
 
 	virtual ~Resource()
 		/// Destroys the resource.
@@ -105,7 +100,6 @@ private:
 // typedefs
 //
 
-//typedef Resource<HPDF_Annotation>  Annotation;
 using ExtGraphicsState = Resource<HPDF_ExtGState>;
 
 

@@ -18,9 +18,7 @@
 namespace Poco::XML {
 
 
-DTDHandler::~DTDHandler()
-{
-}
+DTDHandler::~DTDHandler() = default;
 
 
 } // namespace Poco::XML

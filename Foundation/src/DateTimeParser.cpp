@@ -477,24 +477,24 @@ int DateTimeParser::parseTZD(std::string::const_iterator& it, const std::string:
 			if (it != end && Ascii::isAlpha(*it)) designator += *it++;
 			if (it != end && Ascii::isAlpha(*it)) designator += *it++;
 			if (it != end && Ascii::isAlpha(*it)) designator += *it++;
-			for (unsigned i = 0; i < sizeof(zones)/sizeof(Zone); ++i)
+			for (const auto& knownZone: zones)
 			{
-				if (designator == zones[i].designator)
+				if (designator == knownZone.designator)
 				{
-					zone = &(zones[i]);
+					zone = &knownZone;
 					tzd = zone->timeZoneDifferential;
 					break;
 				}
 			}
 		}
-		if (!designator.empty() && !zone)
+		if (!designator.empty() && zone == nullptr)
 			throw SyntaxException("Unknown timezone designator "s + designator);
 
 		if (it != end && (*it == '+' || *it == '-'))
 		{
 			// Time difference is allowed only for some timezone designators in general
 			// Some formats prevent even that with regular expression
-			if (zone && !zone->allowsDifference)
+			if (zone != nullptr && !zone->allowsDifference)
 				throw SyntaxException("Timezone does not allow difference "s + zone->designator);
 
 			int sign = *it == '+' ? 1 : -1;
@@ -545,7 +545,7 @@ int DateTimeParser::parseMonth(std::string::const_iterator& it, const std::strin
 	if (month.length() < 3) throw SyntaxException("Month name must be at least three characters long", month);
 	for (int i = 0; i < 12; ++i)
 	{
-		if (DateTimeFormat::MONTH_NAMES[i].find(month) == 0)
+		if (DateTimeFormat::MONTH_NAMES[i].starts_with(month))
 			return i + 1;
 	}
 	throw SyntaxException("Not a valid month name", month);
@@ -566,7 +566,7 @@ int DateTimeParser::parseDayOfWeek(std::string::const_iterator& it, const std::s
 	if (dow.length() < 3) throw SyntaxException("Weekday name must be at least three characters long", dow);
 	for (int i = 0; i < 7; ++i)
 	{
-		if (DateTimeFormat::WEEKDAY_NAMES[i].find(dow) == 0)
+		if (DateTimeFormat::WEEKDAY_NAMES[i].starts_with(dow))
 			return i;
 	}
 	throw SyntaxException("Not a valid weekday name", dow);

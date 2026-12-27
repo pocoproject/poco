@@ -78,11 +78,9 @@ public:
 		/// and its exit code is lost, as wait() does.
 
 protected:
-	ProcessHandle(ProcessHandleImpl* pImpl);
+	explicit ProcessHandle(ProcessHandleImpl* pImpl);
 
 private:
-	ProcessHandle();
-
 	ProcessHandleImpl* _pImpl;
 
 	friend class Process;

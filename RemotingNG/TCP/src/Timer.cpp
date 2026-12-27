@@ -37,7 +37,7 @@ void TimerTask::cancel()
 class TimerNotification: public Poco::Notification
 {
 public:
-	TimerNotification(Poco::TimedNotificationQueue& queue):
+	explicit TimerNotification(Poco::TimedNotificationQueue& queue):
 		_queue(queue)
 	{
 	}
@@ -59,7 +59,7 @@ private:
 class StopNotification: public TimerNotification
 {
 public:
-	StopNotification(Poco::TimedNotificationQueue& queue):
+	explicit StopNotification(Poco::TimedNotificationQueue& queue):
 		TimerNotification(queue)
 	{
 	}
@@ -77,7 +77,7 @@ public:
 class CancelNotification: public TimerNotification
 {
 public:
-	CancelNotification(Poco::TimedNotificationQueue& queue):
+	explicit CancelNotification(Poco::TimedNotificationQueue& queue):
 		TimerNotification(queue)
 	{
 	}

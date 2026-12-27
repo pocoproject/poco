@@ -59,7 +59,6 @@ const std::string SSLManager::CFG_SESSION_ID_CONTEXT("sessionIdContext");
 const std::string SSLManager::CFG_SESSION_CACHE_SIZE("sessionCacheSize");
 const std::string SSLManager::CFG_SESSION_TIMEOUT("sessionTimeout");
 const std::string SSLManager::CFG_EXTENDED_VERIFICATION("extendedVerification");
-const bool        SSLManager::VAL_EXTENDED_VERIFICATION(true);
 const std::string SSLManager::CFG_REQUIRE_TLSV1("requireTLSv1");
 const std::string SSLManager::CFG_REQUIRE_TLSV1_1("requireTLSv1_1");
 const std::string SSLManager::CFG_REQUIRE_TLSV1_2("requireTLSv1_2");
@@ -137,7 +136,7 @@ Context::Ptr SSLManager::defaultServerContext()
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	if (!_ptrDefaultServerContext)
+	if (_ptrDefaultServerContext == nullptr)
 		initDefaultContext(true);
 
 	return _ptrDefaultServerContext;
@@ -148,7 +147,7 @@ Context::Ptr SSLManager::defaultClientContext()
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	if (!_ptrDefaultClientContext)
+	if (_ptrDefaultClientContext == nullptr)
 	{
 		try
 		{
@@ -170,7 +169,7 @@ SSLManager::PrivateKeyPassphraseHandlerPtr SSLManager::serverPassphraseHandler()
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	if (!_ptrServerPassphraseHandler)
+	if (_ptrServerPassphraseHandler == nullptr)
 		initPassphraseHandler(true);
 
 	return _ptrServerPassphraseHandler;
@@ -181,7 +180,7 @@ SSLManager::PrivateKeyPassphraseHandlerPtr SSLManager::clientPassphraseHandler()
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	if (!_ptrClientPassphraseHandler)
+	if (_ptrClientPassphraseHandler == nullptr)
 		initPassphraseHandler(false);
 
 	return _ptrClientPassphraseHandler;
@@ -192,7 +191,7 @@ SSLManager::InvalidCertificateHandlerPtr SSLManager::serverCertificateHandler()
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	if (!_ptrServerCertificateHandler)
+	if (_ptrServerCertificateHandler == nullptr)
 		initCertificateHandler(true);
 
 	return _ptrServerCertificateHandler;
@@ -203,7 +202,7 @@ SSLManager::InvalidCertificateHandlerPtr SSLManager::clientCertificateHandler()
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	if (!_ptrClientCertificateHandler)
+	if (_ptrClientCertificateHandler == nullptr)
 		initCertificateHandler(false);
 
 	return _ptrClientCertificateHandler;
@@ -216,12 +215,12 @@ int SSLManager::verifyCallback(bool server, int ok, X509_STORE_CTX* pStore)
 	{
 		SSLManager& sslManager = SSLManager::instance();
 		SSL* pSSL = reinterpret_cast<SSL*>(X509_STORE_CTX_get_ex_data(pStore, SSL_get_ex_data_X509_STORE_CTX_idx()));
-		poco_assert_dbg (pSSL);
+		poco_assert_dbg (pSSL != nullptr);
 		SSL_CTX* pSSLContext = SSL_get_SSL_CTX(pSSL);
-		poco_assert_dbg (pSSLContext);
+		poco_assert_dbg (pSSLContext != nullptr);
 
 		Context* pContext = reinterpret_cast<Context*>(SSL_CTX_get_ex_data(pSSLContext, sslManager.contextIndex()));
-		poco_assert_dbg (pContext);
+		poco_assert_dbg (pContext != nullptr);
 
 		X509* pCert = X509_STORE_CTX_get_current_cert(pStore);
 		// Not every verification error has a certificate (e.g. a policy failure);
@@ -235,11 +234,11 @@ int SSLManager::verifyCallback(bool server, int ok, X509_STORE_CTX* pStore)
 		VerificationErrorArgs args(Context::Ptr(pContext, true), x509, depth, err, error);
 		if (server)
 		{
-			if (pContext->getInvalidCertificateHandler())
+			if (pContext->getInvalidCertificateHandler() != nullptr)
 			{
 				pContext->getInvalidCertificateHandler()->onInvalidCertificate(&sslManager, args);
 			}
-			else if (sslManager._ptrServerCertificateHandler)
+			else if (sslManager._ptrServerCertificateHandler != nullptr)
 			{
 				sslManager._ptrServerCertificateHandler->onInvalidCertificate(&sslManager, args);
 			}
@@ -247,11 +246,11 @@ int SSLManager::verifyCallback(bool server, int ok, X509_STORE_CTX* pStore)
 		}
 		else
 		{
-			if (pContext->getInvalidCertificateHandler())
+			if (pContext->getInvalidCertificateHandler() != nullptr)
 			{
 				pContext->getInvalidCertificateHandler()->onInvalidCertificate(&sslManager, args);
 			}
-			else if (sslManager._ptrClientCertificateHandler)
+			else if (sslManager._ptrClientCertificateHandler != nullptr)
 			{
 				sslManager._ptrClientCertificateHandler->onInvalidCertificate(&sslManager, args);
 			}
@@ -269,7 +268,7 @@ int SSLManager::privateKeyPassphraseCallback(char* pBuf, int size, int flag, voi
 	std::string pwd;
 	SSLManager::instance().PrivateKeyPassphraseRequired.notify(&SSLManager::instance(), pwd);
 
-	strncpy(pBuf, (char *)(pwd.c_str()), size);
+	strncpy(pBuf, pwd.c_str(), size);
 	pBuf[size - 1] = '\0';
 	if (static_cast<std::size_t>(size) > pwd.length())
 		size = static_cast<int>(pwd.length());
@@ -289,14 +288,14 @@ int SSLManager::verifyOCSPResponseCallback(SSL* pSSL, void* arg)
 
 	const unsigned char* pResp;
 	int len = SSL_get_tlsext_status_ocsp_resp(pSSL, &pResp);
-	if (!pResp)
+	if (pResp == nullptr)
 	{
 		// OCSP response not received
 		return ocspVerifyFlag ? 0 : 1;
 	}
 
 	OCSP_RESPONSE* pOcspResp = d2i_OCSP_RESPONSE(nullptr, &pResp, len);
-	if (!pOcspResp) return 0;
+	if (pOcspResp == nullptr) return 0;
 
 	if (OCSP_response_status(pOcspResp) != OCSP_RESPONSE_STATUS_SUCCESSFUL)
 	{
@@ -305,7 +304,7 @@ int SSLManager::verifyOCSPResponseCallback(SSL* pSSL, void* arg)
 	}
 
 	OCSP_BASICRESP* pBasicResp = OCSP_response_get1_basic(pOcspResp);
-	if (!pBasicResp)
+	if (pBasicResp == nullptr)
 	{
 		OCSP_RESPONSE_free(pOcspResp);
 		return 0;
@@ -316,7 +315,7 @@ int SSLManager::verifyOCSPResponseCallback(SSL* pSSL, void* arg)
 #else
 	X509* pPeerCert = SSL_get_peer_certificate(pSSL);
 #endif
-	if (!pPeerCert)
+	if (pPeerCert == nullptr)
 	{
 		OCSP_BASICRESP_free(pBasicResp);
 		OCSP_RESPONSE_free(pOcspResp);
@@ -349,7 +348,7 @@ int SSLManager::verifyOCSPResponseCallback(SSL* pSSL, void* arg)
 	// and want-write states, so a later read would be reported as a fatal error.
 	ERR_clear_error();
 
-	if (!pPeerIssuerCert)
+	if (pPeerIssuerCert == nullptr)
 	{
 		X509_free(pPeerCert);
 		OCSP_BASICRESP_free(pBasicResp);
@@ -358,10 +357,10 @@ int SSLManager::verifyOCSPResponseCallback(SSL* pSSL, void* arg)
 	}
 
 	STACK_OF(X509)* pCerts = sk_X509_new_null();
-	if (pCerts)
+	if (pCerts != nullptr)
 	{
 		X509* pCert = X509_dup(pPeerIssuerCert);
-		if (pCert && !sk_X509_push(pCerts, pCert))
+		if (pCert != nullptr && !sk_X509_push(pCerts, pCert))
 		{
 			X509_free(pCert);
 			sk_X509_free(pCerts);
@@ -386,7 +385,7 @@ int SSLManager::verifyOCSPResponseCallback(SSL* pSSL, void* arg)
 	}
 
 	OCSP_CERTID* pCertId = OCSP_cert_to_id(nullptr, pPeerCert, pPeerIssuerCert);
-	if (!pCertId)
+	if (pCertId == nullptr)
 	{
 		X509_free(pPeerCert);
 		OCSP_BASICRESP_free(pBasicResp);
@@ -434,8 +433,8 @@ int SSLManager::verifyOCSPResponseCallback(SSL* pSSL, void* arg)
 
 void SSLManager::initDefaultContext(bool server)
 {
-	if (server && _ptrDefaultServerContext) return;
-	if (!server && _ptrDefaultClientContext) return;
+	if (server && _ptrDefaultServerContext != nullptr) return;
+	if (!server && _ptrDefaultClientContext != nullptr) return;
 
 	Poco::Crypto::OpenSSLInitializer openSSLInitializer;
 	initEvents(server);
@@ -475,7 +474,7 @@ void SSLManager::initDefaultContext(bool server)
 	if (config.hasProperty(prefix + CFG_SECURITY_LEVEL))
 	{
 		const int level = config.getInt(prefix + CFG_SECURITY_LEVEL);
-		if (level < Context::SECURITY_LEVEL_NONE || level > Context::SECURITY_LEVEL_256_BITS)
+		if (level < static_cast<int>(Context::SECURITY_LEVEL_NONE) || level > static_cast<int>(Context::SECURITY_LEVEL_256_BITS))
 			throw SSLException("Configuration error: invalid security level", prefix + CFG_SECURITY_LEVEL);
 		params.securityLevel = static_cast<Context::SecurityLevel>(level);
 	}
@@ -500,19 +499,19 @@ void SSLManager::initDefaultContext(bool server)
 	std::string disabledProtocolsList = config.getString(prefix + CFG_DISABLE_PROTOCOLS, "");
 	Poco::StringTokenizer dpTok(disabledProtocolsList, ";,", Poco::StringTokenizer::TOK_TRIM | Poco::StringTokenizer::TOK_IGNORE_EMPTY);
 	int disabledProtocols = 0;
-	for (Poco::StringTokenizer::Iterator it = dpTok.begin(); it != dpTok.end(); ++it)
+	for (const auto& protocol: dpTok)
 	{
-		if (*it == "sslv2")
+		if (protocol == "sslv2")
 			disabledProtocols |= Context::PROTO_SSLV2;
-		else if (*it == "sslv3")
+		else if (protocol == "sslv3")
 			disabledProtocols |= Context::PROTO_SSLV3;
-		else if (*it == "tlsv1")
+		else if (protocol == "tlsv1")
 			disabledProtocols |= Context::PROTO_TLSV1;
-		else if (*it == "tlsv1_1")
+		else if (protocol == "tlsv1_1")
 			disabledProtocols |= Context::PROTO_TLSV1_1;
-		else if (*it == "tlsv1_2")
+		else if (protocol == "tlsv1_2")
 			disabledProtocols |= Context::PROTO_TLSV1_2;
-		else if (*it == "tlsv1_3")
+		else if (protocol == "tlsv1_3")
 			disabledProtocols |= Context::PROTO_TLSV1_3;
 	}
 	pContext->disableProtocols(disabledProtocols);
@@ -564,8 +563,8 @@ void SSLManager::initEvents(bool server)
 
 void SSLManager::initPassphraseHandler(bool server)
 {
-	if (server && _ptrServerPassphraseHandler) return;
-	if (!server && _ptrClientPassphraseHandler) return;
+	if (server && _ptrServerPassphraseHandler != nullptr) return;
+	if (!server && _ptrClientPassphraseHandler != nullptr) return;
 
 	std::string prefix = server ? CFG_SERVER_PREFIX : CFG_CLIENT_PREFIX;
 	Poco::Util::AbstractConfiguration& config = appConfig();
@@ -578,7 +577,7 @@ void SSLManager::initPassphraseHandler(bool server)
 		pFactory = privateKeyFactoryMgr().getFactory(className);
 	}
 
-	if (pFactory)
+	if (pFactory != nullptr)
 	{
 		if (server)
 			_ptrServerPassphraseHandler = pFactory->create(server);
@@ -591,8 +590,8 @@ void SSLManager::initPassphraseHandler(bool server)
 
 void SSLManager::initCertificateHandler(bool server)
 {
-	if (server && _ptrServerCertificateHandler) return;
-	if (!server && _ptrClientCertificateHandler) return;
+	if (server && _ptrServerCertificateHandler != nullptr) return;
+	if (!server && _ptrClientCertificateHandler != nullptr) return;
 
 	std::string prefix = server ? CFG_SERVER_PREFIX : CFG_CLIENT_PREFIX;
 	Poco::Util::AbstractConfiguration& config = appConfig();
@@ -605,7 +604,7 @@ void SSLManager::initCertificateHandler(bool server)
 		pFactory = certificateHandlerFactoryMgr().getFactory(className);
 	}
 
-	if (pFactory)
+	if (pFactory != nullptr)
 	{
 		if (server)
 			_ptrServerCertificateHandler = pFactory->create(true);

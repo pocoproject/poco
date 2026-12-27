@@ -56,20 +56,14 @@ CodeGenerator::~CodeGenerator() = default;
 
 void CodeGenerator::writeIncludes()
 {
-	CodeGenerator::IncludeSet::const_iterator it = systemIncludes().begin();
-	CodeGenerator::IncludeSet::const_iterator itEnd = systemIncludes().end();
-	for (; it != itEnd; ++it)
-		writeSystemInclude(*it);
+	for (const auto& include: systemIncludes())
+		writeSystemInclude(include);
 
-	it = includes().begin();
-	itEnd = includes().end();
-	for (; it != itEnd; ++it)
-		writeInclude(*it, true);
+	for (const auto& include: includes())
+		writeInclude(include, true);
 
-	it = _srcIncludes.begin();
-	itEnd = _srcIncludes.end();
-	for (; it != itEnd; ++it)
-		writeInclude(*it, false);
+	for (const auto& include: _srcIncludes)
+		writeInclude(include, false);
 
 	writeFwdDecls(_fwdDecls);
 }

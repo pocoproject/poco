@@ -61,6 +61,8 @@ class Net_API SocketProactor final: public Poco::Runnable
 	/// This class implements the proactor pattern.
 	/// It may also contain a simple work executor (enabled by default),
 	/// which executes submitted workload.
+	///
+	/// A socket must stay open until its pending operations have completed.
 {
 public:
 	using Buffer = std::vector<std::uint8_t>;
@@ -210,7 +212,7 @@ public:
 	void addSend(Socket sock, Buffer&& message, Callback&& onCompletion);
 		/// Adds the stream socket and the completion handler to the I/O send queue.
 
-	bool hasSocketHandlers() const;
+	[[nodiscard]] bool hasSocketHandlers() const;
 		/// Returns true if proactor had at least one I/O completion handler.
 
 	[[nodiscard]] bool has(const Socket& sock) const;
@@ -374,17 +376,20 @@ private:
 		/// them from the handlers list after the operation
 		/// successfully completes.
 
-	[[nodiscard]] bool hasHandlers(SubscriberMap& handlers, int sockfd);
 	void deleteHandler(IOHandlerList& handlers, IOHandlerList::iterator& it);
 
 	template <typename T>
-	int errorImpl(Socket& sock, T& handlerMap, Poco::Mutex& mutex)
+	[[nodiscard]] int errorImpl(Socket& sock, int& err, T& handlerMap, Poco::Mutex& mutex)
+		/// err is read from the socket if it is 0, and passed on to the next call.
 	{
 		Poco::Mutex::ScopedLock l(mutex);
 		auto hIt = handlerMap.find(sock.impl()->sockfd());
 		if (hIt == handlerMap.end()) return 0;
-		unsigned err = 0;
-		sock.getOption(SOL_SOCKET, SO_ERROR, err);
+		if (err == 0) sock.getOption(SOL_SOCKET, SO_ERROR, err);
+#if defined(POCO_OS_FAMILY_WINDOWS)
+		// Winsock leaves SO_ERROR at 0 when an established connection is reset.
+		if (err == 0) err = POCO_ECONNRESET;
+#endif
 		IOHandlerList& handlers = hIt->second;
 		int handled = static_cast<int>(handlers.size());
 		auto it = handlers.begin();
@@ -443,13 +448,13 @@ private:
 	Poco::Timespan    _requestedTimeout;
 	mutable Poco::FastMutex _timeoutMutex; // for the three above
 	PollSet           _pollSet;
-	Poco::Thread*     _pThread;
+	Poco::Thread*     _pThread = nullptr;
 
 	SubscriberMap _readHandlers;
 	SubscriberMap _writeHandlers;
 	IOCompletion  _ioCompletion;
-	Poco::Mutex   _writeMutex;
-	Poco::Mutex   _readMutex;
+	mutable Poco::Mutex _writeMutex;
+	mutable Poco::Mutex _readMutex;
 
 	std::unique_ptr<Worker> _pWorker;
 	friend class Worker;
@@ -479,7 +484,7 @@ inline void SocketProactor::removeSocket(const Socket& sock)
 
 inline void SocketProactor::enqueueIONotification(Callback&& onCompletion, int n, int err)
 {
-	if (onCompletion)
+	if (onCompletion != nullptr)
 	{
 		_ioCompletion.enqueue(new IONotification(
 				std::move(onCompletion), n,

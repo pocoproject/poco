@@ -63,9 +63,7 @@ DialogSocketTest::DialogSocketTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-DialogSocketTest::~DialogSocketTest()
-{
-}
+DialogSocketTest::~DialogSocketTest() = default;
 
 
 void DialogSocketTest::testDialogSocket()
@@ -283,12 +281,6 @@ void DialogSocketTest::testMoveFromSocket()
 	assertTrue (ds2.receiveMessage(message));
 	assertEqual ("hello", message);
 
-	Socket s2 = StreamSocket(server.address());
-	const SocketImpl* pImpl3 = s2.impl();
-	const DialogSocket ds3 = std::move(s2);
-	assertTrue (ds3.impl() == pImpl3);
-	assertTrue (s2.isNull()); // NOLINT(bugprone-use-after-move)
-
 	Socket datagram = DatagramSocket();
 	try
 	{
@@ -318,7 +310,7 @@ void DialogSocketTest::testMovedFromThrows()
 	char buffer[1] = {};
 	try
 	{
-		(void) a.get(); // NOLINT(bugprone-use-after-move)
+		static_cast<void>(a.get()); // NOLINT(bugprone-use-after-move)
 		fail("get() - must throw");
 	}
 	catch (InvalidSocketException&)
@@ -327,7 +319,7 @@ void DialogSocketTest::testMovedFromThrows()
 
 	try
 	{
-		(void) a.peek();
+		static_cast<void>(a.peek());
 		fail("peek() - must throw");
 	}
 	catch (InvalidSocketException&)
@@ -453,7 +445,7 @@ void DialogSocketTest::testBaseMovedOut()
 	char buffer[1] = {};
 	try
 	{
-		(void) a.get(); // NOLINT(bugprone-use-after-move)
+		static_cast<void>(a.get()); // NOLINT(bugprone-use-after-move)
 		fail("get() - must throw");
 	}
 	catch (InvalidSocketException&)
@@ -462,7 +454,7 @@ void DialogSocketTest::testBaseMovedOut()
 
 	try
 	{
-		(void) a.peek();
+		static_cast<void>(a.peek());
 		fail("peek() - must throw");
 	}
 	catch (InvalidSocketException&)

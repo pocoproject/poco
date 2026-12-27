@@ -37,11 +37,13 @@ class RemotingNGSOAP_API Listener: public Poco::RemotingNG::Listener
 public:
 	using Ptr = Poco::AutoPtr<Listener>;
 
-	enum Protocol
+	enum class Protocol
 	{
 		PROTO_HTTP,
 		PROTO_HTTPS
 	};
+
+	using enum Protocol;
 
 	using RequestHeaderInterceptor = Deserializer::HeaderInterceptor;
 
@@ -148,10 +150,10 @@ public:
 private:
 	bool _secure;
 	Poco::SharedPtr<Poco::Net::HTTPServer> _pHTTPServer;
-	bool _enableChunkedTransferEncoding;
-	bool _enableCompression;
-	bool _enableMTOM;
-	bool _enableWSSE;
+	bool _enableChunkedTransferEncoding = true;
+	bool _enableCompression = true;
+	bool _enableMTOM = false;
+	bool _enableWSSE = false;
 	std::vector<RequestHeaderInterceptor::Ptr> _requestHeaderInterceptors;
 };
 

@@ -183,9 +183,7 @@ FIFOBufferStream::FIFOBufferStream(std::size_t length):
 }
 
 
-FIFOBufferStream::~FIFOBufferStream()
-{
-}
+FIFOBufferStream::~FIFOBufferStream() = default;
 
 
 } // namespace Poco

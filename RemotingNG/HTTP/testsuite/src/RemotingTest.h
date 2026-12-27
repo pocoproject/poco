@@ -25,7 +25,7 @@
 class RemotingTest: public CppUnit::TestCase
 {
 public:
-	RemotingTest(const std::string& name);
+	explicit RemotingTest(const std::string& name);
 	~RemotingTest() override;
 	
 	void testRegistration();
@@ -80,7 +80,7 @@ protected:
 class RemotingTestHTTP: public RemotingTest
 {
 public:
-	RemotingTestHTTP(const std::string& name);
+	explicit RemotingTestHTTP(const std::string& name);
 	~RemotingTestHTTP() override;
 
 	void setUp() override;
@@ -92,7 +92,7 @@ public:
 class RemotingTestHTTPCompressed: public RemotingTest
 {
 public:
-	RemotingTestHTTPCompressed(const std::string& name);
+	explicit RemotingTestHTTPCompressed(const std::string& name);
 	~RemotingTestHTTPCompressed() override;
 
 	void setUp() override;
@@ -107,7 +107,7 @@ protected:
 class RemotingTestHTTPNonChunked: public RemotingTest
 {
 public:
-	RemotingTestHTTPNonChunked(const std::string& name);
+	explicit RemotingTestHTTPNonChunked(const std::string& name);
 	~RemotingTestHTTPNonChunked() override;
 
 	void setUp() override;
@@ -122,7 +122,7 @@ protected:
 class RemotingTestHTTPAuth: public RemotingTest
 {
 public:
-	RemotingTestHTTPAuth(const std::string& name);
+	explicit RemotingTestHTTPAuth(const std::string& name);
 	~RemotingTestHTTPAuth() override;
 
 	void setUp() override;
@@ -144,7 +144,7 @@ private:
 class RemotingTestHTTPAuthChunked: public RemotingTestHTTPAuth
 {
 public:
-	RemotingTestHTTPAuthChunked(const std::string& name);
+	explicit RemotingTestHTTPAuthChunked(const std::string& name);
 	~RemotingTestHTTPAuthChunked() override;
 	
 	static CppUnit::Test* suite();

@@ -107,7 +107,7 @@ public:
 		/// Throws NullPointerException if the handle is closed.
 
 private:
-	MYSQL*                   _pHandle;
+	MYSQL*                   _pHandle = nullptr;
 	std::shared_ptr<Counter> _pGeneration;
 };
 

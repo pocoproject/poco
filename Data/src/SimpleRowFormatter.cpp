@@ -21,7 +21,7 @@ namespace Poco::Data {
 
 
 SimpleRowFormatter::SimpleRowFormatter(std::streamsize columnWidth, std::streamsize spacing):
-	_colWidth(columnWidth), _spacing(spacing), _rowCount(0)
+	_colWidth(columnWidth), _spacing(spacing)
 {
 }
 
@@ -29,15 +29,12 @@ SimpleRowFormatter::SimpleRowFormatter(std::streamsize columnWidth, std::streams
 SimpleRowFormatter::SimpleRowFormatter(const SimpleRowFormatter& other):
 	RowFormatter(other.prefix(), other.postfix()),
 	_colWidth(other._colWidth),
-	_spacing(other._spacing),
-	_rowCount(0)
+	_spacing(other._spacing)
 {
 }
 
 
-SimpleRowFormatter::~SimpleRowFormatter()
-{
-}
+SimpleRowFormatter::~SimpleRowFormatter() = default;
 
 
 SimpleRowFormatter& SimpleRowFormatter::operator = (const SimpleRowFormatter& row)
@@ -63,7 +60,8 @@ std::string& SimpleRowFormatter::formatNames(const NameVecPtr pNames, std::strin
 	_rowCount = 0;
 
 	std::ostringstream str;
-	std::string line(std::string::size_type(pNames->size()*_colWidth + (pNames->size() - 1)*_spacing), '-');
+	std::string line(static_cast<std::string::size_type>(pNames->size()*_colWidth + (pNames->size() - 1)*_spacing),
+		'-');
 	std::string space(_spacing, ' ');
 	NameVec::const_iterator it = pNames->begin();
 	NameVec::const_iterator end = pNames->end();

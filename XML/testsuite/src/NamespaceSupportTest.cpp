@@ -22,9 +22,7 @@ NamespaceSupportTest::NamespaceSupportTest(const std::string& name): CppUnit::Te
 }
 
 
-NamespaceSupportTest::~NamespaceSupportTest()
-{
-}
+NamespaceSupportTest::~NamespaceSupportTest() = default;
 
 
 void NamespaceSupportTest::testNamespaceSupport()
@@ -33,13 +31,13 @@ void NamespaceSupportTest::testNamespaceSupport()
 	NamespaceSupport::PrefixSet prefixes;
 	ns.getDeclaredPrefixes(prefixes);
 	assertTrue (prefixes.size() == 2);
-	assertTrue (prefixes.find("xml") != prefixes.end());
-	assertTrue (prefixes.find("xmlns") != prefixes.end());
+	assertTrue (prefixes.contains("xml"));
+	assertTrue (prefixes.contains("xmlns"));
 
 	ns.getPrefixes(prefixes);
 	assertTrue (prefixes.size() == 2);
-	assertTrue (prefixes.find("xml") != prefixes.end());
-	assertTrue (prefixes.find("xmlns") != prefixes.end());
+	assertTrue (prefixes.contains("xml"));
+	assertTrue (prefixes.contains("xmlns"));
 
 	ns.pushContext();
 	ns.declarePrefix("ns1", "urn:ns1");
@@ -47,29 +45,29 @@ void NamespaceSupportTest::testNamespaceSupport()
 
 	ns.getDeclaredPrefixes(prefixes);
 	assertTrue (prefixes.size() == 2);
-	assertTrue (prefixes.find("ns1") != prefixes.end());
-	assertTrue (prefixes.find("ns2") != prefixes.end());
+	assertTrue (prefixes.contains("ns1"));
+	assertTrue (prefixes.contains("ns2"));
 
 	ns.pushContext();
 	ns.declarePrefix("ns3", "urn:ns3");
 
 	ns.getDeclaredPrefixes(prefixes);
 	assertTrue (prefixes.size() == 1);
-	assertTrue (prefixes.find("ns3") != prefixes.end());
+	assertTrue (prefixes.contains("ns3"));
 
 	ns.getPrefixes(prefixes);
 	assertTrue (prefixes.size() == 5);
-	assertTrue (prefixes.find("xml") != prefixes.end());
-	assertTrue (prefixes.find("xmlns") != prefixes.end());
-	assertTrue (prefixes.find("ns1") != prefixes.end());
-	assertTrue (prefixes.find("ns2") != prefixes.end());
-	assertTrue (prefixes.find("ns3") != prefixes.end());
+	assertTrue (prefixes.contains("xml"));
+	assertTrue (prefixes.contains("xmlns"));
+	assertTrue (prefixes.contains("ns1"));
+	assertTrue (prefixes.contains("ns2"));
+	assertTrue (prefixes.contains("ns3"));
 
 	ns.popContext();
 	ns.getDeclaredPrefixes(prefixes);
 	assertTrue (prefixes.size() == 2);
-	assertTrue (prefixes.find("ns1") != prefixes.end());
-	assertTrue (prefixes.find("ns2") != prefixes.end());
+	assertTrue (prefixes.contains("ns1"));
+	assertTrue (prefixes.contains("ns2"));
 
 	assertTrue (ns.isMapped("urn:ns1"));
 	assertTrue (ns.isMapped("urn:ns2"));
@@ -78,7 +76,7 @@ void NamespaceSupportTest::testNamespaceSupport()
 
 	ns.getPrefixes("urn:ns2", prefixes);
 	assertTrue (prefixes.size() == 1);
-	assertTrue (prefixes.find("ns2") != prefixes.end());
+	assertTrue (prefixes.contains("ns2"));
 
 	ns.pushContext();
 	ns.declarePrefix("", "urn:ns3");
@@ -86,21 +84,21 @@ void NamespaceSupportTest::testNamespaceSupport()
 
 	ns.getPrefixes("urn:ns2", prefixes);
 	assertTrue (prefixes.size() == 2);
-	assertTrue (prefixes.find("ns2") != prefixes.end());
-	assertTrue (prefixes.find("NS2") != prefixes.end());
+	assertTrue (prefixes.contains("ns2"));
+	assertTrue (prefixes.contains("NS2"));
 
 	ns.getPrefixes(prefixes);
 	assertTrue (prefixes.size() == 5);
-	assertTrue (prefixes.find("xml") != prefixes.end());
-	assertTrue (prefixes.find("xmlns") != prefixes.end());
-	assertTrue (prefixes.find("ns1") != prefixes.end());
-	assertTrue (prefixes.find("ns2") != prefixes.end());
-	assertTrue (prefixes.find("NS2") != prefixes.end());
+	assertTrue (prefixes.contains("xml"));
+	assertTrue (prefixes.contains("xmlns"));
+	assertTrue (prefixes.contains("ns1"));
+	assertTrue (prefixes.contains("ns2"));
+	assertTrue (prefixes.contains("NS2"));
 
 	ns.getDeclaredPrefixes(prefixes);
 	assertTrue (prefixes.size() == 2);
-	assertTrue (prefixes.find("") != prefixes.end());
-	assertTrue (prefixes.find("NS2") != prefixes.end());
+	assertTrue (prefixes.contains(""));
+	assertTrue (prefixes.contains("NS2"));
 
 	assertTrue (ns.getPrefix("urn:ns3") == "");
 	assertTrue (ns.getPrefix("urn:ns2") == "NS2");

@@ -29,23 +29,23 @@ namespace
 	class MatchData
 	{
 	public:
-		MatchData(pcre2_code* code):
+		explicit MatchData(pcre2_code* code):
 			_match(pcre2_match_data_create_from_pattern(reinterpret_cast<pcre2_code*>(code), nullptr))
 		{
-			if (!_match) throw Poco::RegularExpressionException("cannot create match data");
+			if (_match == nullptr) throw Poco::RegularExpressionException("cannot create match data");
 		}
 
 		~MatchData()
 		{
-			if (_match) pcre2_match_data_free(_match);
+			if (_match != nullptr) pcre2_match_data_free(_match);
 		}
 
-		std::uint32_t count() const
+		[[nodiscard]] std::uint32_t count() const
 		{
 			return pcre2_get_ovector_count(_match);
 		}
 
-		const PCRE2_SIZE* data() const
+		[[nodiscard]] const PCRE2_SIZE* data() const
 		{
 			return pcre2_get_ovector_pointer(_match);
 		}
@@ -130,7 +130,7 @@ namespace
 namespace Poco {
 
 
-RegularExpression::RegularExpression(const std::string& pattern, int options, bool /*study*/): _pcre(nullptr)
+RegularExpression::RegularExpression(const std::string& pattern, int options, bool /*study*/)
 {
 	int errorCode;
 	PCRE2_SIZE errorOffset;
@@ -139,7 +139,7 @@ RegularExpression::RegularExpression(const std::string& pattern, int options, bo
 	unsigned char* nameTable;
 
 	pcre2_compile_context* context = pcre2_compile_context_create(nullptr);
-	if (!context) throw Poco::RegularExpressionException("cannot create compile context");
+	if (context == nullptr) throw Poco::RegularExpressionException("cannot create compile context");
 
 	constexpr unsigned RE_NEWLINE_MASK = 0x00f00000;
 	switch (options & RE_NEWLINE_MASK)
@@ -165,7 +165,7 @@ RegularExpression::RegularExpression(const std::string& pattern, int options, bo
 	_pcre = pcre2_compile(reinterpret_cast<PCRE2_SPTR>(pattern.c_str()), pattern.length(), compileOptions(options), &errorCode, &errorOffset, context);
 	pcre2_compile_context_free(context);
 
-	if (!_pcre)
+	if (_pcre == nullptr)
 	{
 		PCRE2_UCHAR buffer[256];
 		pcre2_get_error_message(errorCode, buffer, sizeof(buffer));
@@ -189,7 +189,7 @@ RegularExpression::RegularExpression(const std::string& pattern, int options, bo
 
 RegularExpression::~RegularExpression()
 {
-	if (_pcre) pcre2_code_free(reinterpret_cast<pcre2_code*>(_pcre));
+	if (_pcre != nullptr) pcre2_code_free(reinterpret_cast<pcre2_code*>(_pcre));
 }
 
 

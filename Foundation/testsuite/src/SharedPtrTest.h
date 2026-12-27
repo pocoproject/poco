@@ -21,7 +21,7 @@
 class SharedPtrTest: public CppUnit::TestCase
 {
 public:
-	SharedPtrTest(const std::string& name);
+	explicit SharedPtrTest(const std::string& name);
 	~SharedPtrTest() override;
 
 	void testSharedPtr();
@@ -30,6 +30,12 @@ public:
 	void testExplicitCast();
 	void testSelfMoveAssign();
 	void testMoveAssignFromOwnedPointer();
+	void testConvertsFromDerivedOnly();
+	void testDerivedToBase();
+	void testDerivedToSecondBase();
+	void testOtherReleasePolicy();
+	void testCastReferenceCount();
+	void testForwardDeclared();
 
 	void setUp() override;
 	void tearDown() override;

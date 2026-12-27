@@ -31,7 +31,7 @@ class ODBCAccessTest: public CppUnit::TestCase
 	///	4.00.6305.00| Jet 4.0	| MS Windows XP Professional x64 v.2003/SP1
 {
 public:
-	ODBCAccessTest(const std::string& name);
+	explicit ODBCAccessTest(const std::string& name);
 	~ODBCAccessTest() override;
 
 	void testSimpleAccess();

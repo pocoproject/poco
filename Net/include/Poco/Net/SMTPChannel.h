@@ -87,11 +87,11 @@ private:
 	std::string _mailHost;
 	std::string _sender;
 	std::string _recipient;
-	bool        _local;
+	bool        _local = true;
 	std::string _attachment;
 	std::string _type;
-	bool        _delete;
-	bool        _throw;
+	bool        _delete = false;
+	bool        _throw = false;
 };
 
 

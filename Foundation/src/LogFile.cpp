@@ -44,9 +44,7 @@ LogFile::LogFile(const std::string& path):
 }
 
 
-LogFile::~LogFile()
-{
-}
+LogFile::~LogFile() = default;
 
 
 void LogFile::write(const std::string& text, bool flush)

@@ -34,7 +34,7 @@ public:
 	HTTPStreamFactory();
 		/// Creates the HTTPStreamFactory.
 
-	HTTPStreamFactory(const std::string& proxyHost, Poco::UInt16 proxyPort = HTTPSession::HTTP_PORT);
+	explicit HTTPStreamFactory(const std::string& proxyHost, Poco::UInt16 proxyPort = HTTPSession::HTTP_PORT);
 		/// Creates the HTTPStreamFactory.
 		///
 		/// HTTP connections will use the given proxy.
@@ -49,7 +49,7 @@ public:
 	~HTTPStreamFactory() override;
 		/// Destroys the HTTPStreamFactory.
 
-	std::istream* open(const Poco::URI& uri) override;
+	[[nodiscard]] std::istream* open(const Poco::URI& uri) override;
 		/// Creates and opens a HTTP stream for the given URI.
 		/// The URI must be a http://... URI.
 		///
@@ -73,10 +73,7 @@ public:
 		/// default URIStreamOpener instance.
 
 private:
-	enum
-	{
-		MAX_REDIRECTS = 10
-	};
+	static constexpr int MAX_REDIRECTS = 10;
 
 	std::string  _proxyHost;
 	Poco::UInt16 _proxyPort;

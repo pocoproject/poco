@@ -48,7 +48,7 @@ public:
 	using EncoderContainer = std::map<std::string, Encoder>;
 	using ImageContainer = std::map<std::string, Image>;
 
-	enum Info
+	enum class Info
 	{
 		INFO_CREATION_DATE = 0,
 		INFO_MOD_DATE,
@@ -59,6 +59,8 @@ public:
 		INFO_SUBJECT,
 		INFO_KEYWORDS
 	};
+
+	using enum Info;
 
 	enum Permission
 	{
@@ -74,7 +76,7 @@ public:
 			/// User can add or modify the annotations and form fields of the document.
 	};
 
-	enum PageLayout
+	enum class PageLayout
 	{
 		PAGE_LAYOUT_SINGLE = 0,
 			/// Only one page is displayed.
@@ -86,8 +88,10 @@ public:
 			/// Display the pages in two column. The page of the odd number is displayed right.
 	};
 
+	using enum PageLayout;
 
-	enum PageMode
+
+	enum class PageMode
 	{
 		PAGE_MODE_USE_NONE = 0,
 			/// Display the document with neither outline nor thumbnail.
@@ -98,6 +102,8 @@ public:
 		PAGE_MODE_FULL_SCREEN
 			/// Display the document with full screen mode.
 	};
+
+	using enum PageMode;
 
 	enum Compression
 	{
@@ -114,7 +120,7 @@ public:
 			/// (Same as HPDF_COMP_TEXT | HPDF_COMP_IMAGE | HPDF_COMP_METADATA)
 	};
 
-	enum Encryption
+	enum class Encryption
 	{
 		ENCRYPT_R2 = 2,
 			/// Use "Revision 2" algorithm.
@@ -124,7 +130,9 @@ public:
 			/// Between 5(40bit) and 16(128bit) can be specified for length of the key.
 	};
 
-	enum PageNumberStyle
+	using enum Encryption;
+
+	enum class PageNumberStyle
 	{
 		PAGE_NUM_STYLE_DECIMAL = 0,
 			/// Page label is displayed by Arabic numerals.
@@ -138,14 +146,16 @@ public:
 			/// Page label is displayed by Lowercase letters (using a to z).
 	};
 
-	Document(const std::string fileName = "",
+	using enum PageNumberStyle;
+
+	explicit Document(const std::string fileName = "",
 		Poco::UInt32 pageCount = 1,
 		Page::Size pageSize = Page::PAGE_SIZE_LETTER,
 		Page::Orientation orientation = Page::ORIENTATION_PORTRAIT);
 		/// Creates the Document, sets the file name to the specified value and
 		/// creates the specified number of pages.
 
-	Document(Poco::UInt32 pageCount,
+	explicit Document(Poco::UInt32 pageCount,
 		Page::Size pageSize = Page::PAGE_SIZE_LETTER,
 		Page::Orientation orientation = Page::ORIENTATION_PORTRAIT);
 		/// Creates the Document, sets the file name to the specified value and
@@ -335,8 +345,8 @@ private:
 
 	HPDF_Doc         _pdf;
 	std::string      _fileName;
-	DataPtr          _pRawData;
-	SizeType         _size;
+	DataPtr          _pRawData = nullptr;
+	SizeType         _size = 0;
 	PageContainer    _pages;
 	FontContainer    _fonts;
 	EncoderContainer _encoders;

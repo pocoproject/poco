@@ -86,8 +86,8 @@ public:
 
 private:
 	std::string         _encodingName;
-	Poco::TextEncoding* _pTextEncoding;
-	int                 _options;
+	Poco::TextEncoding* _pTextEncoding = nullptr;
+	int                 _options = 0;
 	std::string         _newLine;
 	std::string         _indent;
 };

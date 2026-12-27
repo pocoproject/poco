@@ -121,7 +121,7 @@ class Foundation_API NDCScope
 	/// the context at the end of the scope.
 {
 public:
-	POCO_NODISCARD_CTOR NDCScope(const std::string& info);
+	POCO_NODISCARD_CTOR explicit NDCScope(const std::string& info);
 		/// Pushes a context on the stack.
 
 	POCO_NODISCARD_CTOR NDCScope(const std::string& info, LineNumber line, const char* filename);

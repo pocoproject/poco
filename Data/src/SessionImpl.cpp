@@ -27,9 +27,7 @@ SessionImpl::SessionImpl(const std::string& connectionString, std::size_t loginT
 }
 
 
-SessionImpl::~SessionImpl()
-{
-}
+SessionImpl::~SessionImpl() = default;
 
 
 void SessionImpl::reconnect()

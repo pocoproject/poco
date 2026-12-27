@@ -20,8 +20,8 @@ class CppUnit_API TextTestResult: public TestResult
 {
 public:
 	TextTestResult();
-	TextTestResult(const std::string& ignore);
-	TextTestResult(std::ostream& ostr);
+	explicit TextTestResult(const std::string& ignore);
+	explicit TextTestResult(std::ostream& ostr);
 	TextTestResult(std::ostream& ostr, const std::string& ignore);
 
 	void addError(Test* test, CppUnitException* e) override;

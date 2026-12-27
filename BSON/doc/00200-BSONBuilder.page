@@ -131,6 +131,8 @@ converts to another does not count.
   - <[std::variant]> of values other than <[std::optional]> and <[when()]>: the alternative that
     it holds. A valueless variant throws <[std::bad_variant_access]>.
   - Types with a <[Converter]> or <[Fields]>: see Application Types.
+  - <[Poco::Dynamic::Var]>, <[Poco::DynamicStruct]> and <[Poco::OrderedDynamicStruct]>: see
+    Dynamic Values.
   - Contiguous sized ranges of <[unsigned char]> or <[std::byte]> (<[std::vector<unsigned char>]>,
     <[std::span<const unsigned char>]>, <[Poco::Buffer<unsigned char>]>): BINARY of the
     subtype 0.
@@ -647,6 +649,76 @@ The three types are values, and a type with <[Fields]> is a member source:
     writeDocument(writer, R"({"_id": 1, ?})"_bson(order));        // the fields as members
 
 
+!!!Dynamic Values
+
+<[Poco/BSON/DynamicValue.h]>, which <[Poco/BSON/Encode.h]> and <[Poco/BSON/Decode.h]>
+include, makes a <[Poco::Dynamic::Var]> a value and reads documents into
+<[Poco::DynamicStruct]> and <[Poco::OrderedDynamicStruct]>. <[Poco/BSON/Builder.h]> alone does
+not make a <[Var]> a value: include <[Poco/BSON/DynamicValue.h]>, or <[Poco/BSON/Encode.h]> or
+<[Poco/BSON/Decode.h]>.
+
+A <[Var]> is written as the value it holds is written (see Value Types):
+
+  - an empty <[Var]>: NULL_VALUE;
+  - <[bool]>, the integers, <[double]>, <[float]>, <[std::string]>, <[Poco::Timestamp]>,
+    <[Poco::DateTime]>, <[Poco::UUID]> and the BSON value classes: as their types;
+  - <[DynamicStruct]> and <[OrderedDynamicStruct]>: a document, with the members in the order
+    of the struct;
+  - <[std::vector]>, <[std::deque]> and <[std::list]> of <[Var]>: an array.
+
+Any other type, for example a <[char]>, a <[long double]>, a <[Poco::LocalDateTime]>, a
+<[Poco::UTF16String]> or a <[std::vector<int>]>, throws <[Poco::BadCastException]>. The structs
+are documents and member sources wherever the builder takes one:
+
+    Poco::OrderedDynamicStruct order;
+    order["customer"] = "Anna";
+    order["quantity"] = 3;
+    order["items"] = std::vector<Poco::Dynamic::Var>{"bolt", "nut"};
+
+    writeDocument(writer, order);
+    writeDocument(writer, R"({"insert": "orders", "documents": [?]})"_bson(order));
+    writeDocument(writer, R"({"_id": 1, ?})"_bson(order));        // the members of order
+
+<[decode()]> adds the elements of a document to a struct. A nested document becomes a struct of
+the same type as the target, an array a <[std::vector<Var>]>, INT32 and INT64 a
+<[Poco::Int32]> and a <[Poco::Int64]>, DATE_TIME a <[Poco::Timestamp]> clamped to the years 0 to
+9999, BINARY of the subtype 4 with 16 bytes a <[Poco::UUID]>, other BINARY a
+<[Binary]>, NULL_VALUE an empty <[Var]>, and the other types their value classes. A name that
+occurs twice keeps the last value; a member that the target has gets the new value, and keeps its
+position in an <[OrderedDynamicStruct]>.
+
+    Poco::OrderedDynamicStruct row;
+    decode(DocumentView(writer.bytes()), row);
+    int quantity = row["quantity"];
+
+The values are copied: the struct does not refer to the bytes of the document. If
+<[decode()]> throws, the target keeps the members added before the element that failed; a member
+with the name of that element keeps its previous value, or stays absent.
+
+A <[Var]> that holds a BSON value class converts to a string, and to nothing else: to the
+canonical Extended JSON v2 text of the value, written as the type wrappers above, with the
+spacing of Foundation. A BINARY has its Base64 without line breaks, also for a UUID. The holders
+of these classes are in <[Poco/BSON/VarHolder.h]>, which <[Poco/BSON/DynamicValue.h]> includes;
+code that puts a BSON value class into a <[Var]> without that header does not compile.
+
+    Poco::Dynamic::Var id(ObjectId("507f1f77bcf86cd799439011"));
+    std::string text = id.toString();                     // { "$oid": "507f1f77bcf86cd799439011" }
+    std::string hex = id.extract<ObjectId>().toString();  // 507f1f77bcf86cd799439011
+
+<[toString()]> of a decoded struct is therefore JSON, and a literal that writes the same values for
+the value classes, strings, booleans, null and finite numbers: a DATE_TIME becomes an ISO 8601
+string, clamped to the years 0 to 9999, a UUID a string, a NaN or an infinite DOUBLE null, a
+DOUBLE without a fractional part, also -0.0, an integer that a literal reads back as INT32 or
+INT64, and an INT64 in the range of INT32 an INT32.
+
+NOTE: Two <[Var]> objects that hold values of one BSON value class compare by their text: equal
+ObjectIds are equal, and Decimal128 and BSONTimestamp values are not in numeric order. A value
+class is unequal to a value of another type, and the order between them is
+implementation-defined. A value class is no operand of the operators of <[Var]>: some
+comparisons, such as <[var == id]> with an <[ObjectId]>, do not compile. Read the value with
+<[extract()]> or <[extractIf()]>.
+
+
 !!!Reading with extract()
 
 <[extract(view, pattern)]> reads members of a document into variables, its targets. The
@@ -783,11 +855,14 @@ Duplicate names in the document are not reported; the first member counts.
     written by <[writeDocument()]>.
   - <[Poco::DataFormatException]>, <[Poco::NotImplementedException]>: a view value or an
     <[extend()]> source that is malformed; the view is checked completely before it is copied.
+  - <[Poco::BadCastException]>: a <[Poco::Dynamic::Var]> that holds a type that is not written
+    (see Dynamic Values).
   - <[extract()]>: <[Poco::NotFoundException]> for a missing member or group,
     <[Poco::BadCastException]> for a member of another type, <[Poco::RangeException]> for a
     number or a datetime that the variable does not hold, <[Poco::DataFormatException]> for
     malformed bytes and for nesting deeper than <[MAX_DEPTH]>, and
-    <[Poco::NotImplementedException]> for an element type that the library does not read.
+    <[Poco::NotImplementedException]> for an element type that the library does not read;
+    <[decode()]> throws the last two in the same cases.
   - Exceptions of callables, iterators, projections and converters are passed on.
 
 A literal adds no error at run time; its values throw as above. Direct calls on the writer

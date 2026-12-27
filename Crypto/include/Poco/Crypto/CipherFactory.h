@@ -38,6 +38,9 @@ public:
 	CipherFactory();
 		/// Creates a new CipherFactory object.
 
+	CipherFactory(const CipherFactory&) = delete;
+	CipherFactory& operator = (const CipherFactory&) = delete;
+
 	virtual ~CipherFactory();
 		/// Destroys the CipherFactory.
 
@@ -66,10 +69,6 @@ public:
 
 	[[nodiscard]] static CipherFactory& defaultFactory();
 		/// Returns the default CipherFactory.
-
-private:
-	CipherFactory(const CipherFactory&);
-	CipherFactory& operator = (const CipherFactory&);
 };
 
 

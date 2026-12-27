@@ -32,10 +32,7 @@ public:
 	[[nodiscard]] static char* allocate(std::streamsize size);
 	static void deallocate(char* ptr, std::streamsize size) noexcept;
 
-	enum
-	{
-		BUFFER_SIZE = 4096
-	};
+	static constexpr int BUFFER_SIZE = 4096;
 };
 
 

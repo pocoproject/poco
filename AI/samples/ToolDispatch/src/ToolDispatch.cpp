@@ -209,7 +209,7 @@ ChatResult ToolDispatchProvider::match(const std::string& question, const Conten
 		pCall->set("function", pFunction);
 		pCalls->add(pCall);
 		result.toolCalls.push_back(call);
-		if (onEvent)
+		if (onEvent != nullptr)
 		{
 			ContentEvent event;
 			event.type = ContentEvent::Type::TOOL_USE;

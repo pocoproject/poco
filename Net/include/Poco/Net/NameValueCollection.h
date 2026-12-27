@@ -119,7 +119,7 @@ public:
 	[[nodiscard]] bool empty() const;
 		/// Returns true iff the header does not have any content.
 
-	std::size_t size() const;
+	[[nodiscard]] std::size_t size() const;
 		/// Returns the number of name-value pairs in the
 		/// collection.
 

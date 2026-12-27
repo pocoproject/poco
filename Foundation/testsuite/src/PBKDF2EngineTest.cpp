@@ -22,14 +22,22 @@ using Poco::SHA1Engine;
 using Poco::DigestEngine;
 
 
+namespace
+{
+	template <typename T>
+	concept IsPBKDF2Function = requires { typename PBKDF2Engine<T>; };
+
+	static_assert(IsPBKDF2Function<HMACEngine<SHA1Engine>>);
+	static_assert(!IsPBKDF2Function<std::string>);
+}
+
+
 PBKDF2EngineTest::PBKDF2EngineTest(const std::string& name): CppUnit::TestCase(name)
 {
 }
 
 
-PBKDF2EngineTest::~PBKDF2EngineTest()
-{
-}
+PBKDF2EngineTest::~PBKDF2EngineTest() = default;
 
 
 void PBKDF2EngineTest::testPBKDF2a()

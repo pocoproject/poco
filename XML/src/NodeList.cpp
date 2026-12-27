@@ -18,9 +18,7 @@
 namespace Poco::XML {
 
 
-NodeList::~NodeList()
-{
-}
+NodeList::~NodeList() = default;
 
 
 } // namespace Poco::XML

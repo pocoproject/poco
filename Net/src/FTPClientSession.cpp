@@ -28,16 +28,7 @@ namespace Poco::Net {
 
 
 FTPClientSession::FTPClientSession(Poco::UInt16 activeDataPort):
-	_pControlSocket(nullptr),
-	_pDataStream(nullptr),
-	_port(FTP_PORT),
-	_activeDataPort(activeDataPort),
-	_passiveMode(true),
-	_fileType(TYPE_BINARY),
-	_supports1738(true),
-	_serverReady(false),
-	_isLoggedIn(false),
-	_timeout(DEFAULT_TIMEOUT)
+	_activeDataPort(activeDataPort)
 {
 }
 
@@ -46,16 +37,9 @@ FTPClientSession::FTPClientSession(const StreamSocket& socket,
 	bool readWelcomeMessage,
 	Poco::UInt16 activeDataPort):
 	_pControlSocket(new DialogSocket(socket)),
-	_pDataStream(nullptr),
 	_host(socket.address().host().toString()),
 	_port(socket.address().port()),
-	_activeDataPort(activeDataPort),
-	_passiveMode(true),
-	_fileType(TYPE_BINARY),
-	_supports1738(true),
-	_serverReady(false),
-	_isLoggedIn(false),
-	_timeout(DEFAULT_TIMEOUT)
+	_activeDataPort(activeDataPort)
 {
 	// The destructor does not run if the constructor throws, so the control
 	// socket has to be released here to close the connection.
@@ -85,16 +69,9 @@ FTPClientSession::FTPClientSession(const std::string& host,
 	const std::string& password,
 	Poco::UInt16 activeDataPort):
 	_pControlSocket(new DialogSocket(SocketAddress(host, port))),
-	_pDataStream(nullptr),
 	_host(host),
 	_port(port),
-	_activeDataPort(activeDataPort),
-	_passiveMode(true),
-	_fileType(TYPE_BINARY),
-	_supports1738(true),
-	_serverReady(false),
-	_isLoggedIn(false),
-	_timeout(DEFAULT_TIMEOUT)
+	_activeDataPort(activeDataPort)
 {
 	// The destructor does not run if the constructor throws, so the control
 	// socket has to be released here to close the connection.
@@ -166,7 +143,7 @@ void FTPClientSession::open(const std::string& host,
 	}
 	else
 	{
-		if (!_pControlSocket)
+		if (_pControlSocket == nullptr)
 		{
 			_pControlSocket = new DialogSocket(SocketAddress(_host, _port));
 			_pControlSocket->setReceiveTimeout(_timeout);
@@ -198,7 +175,7 @@ void FTPClientSession::login(const std::string& username, const std::string& pas
 
 	int status = FTP_POSITIVE_COMPLETION * 100;
 	std::string response;
-	if (!_pControlSocket)
+	if (_pControlSocket == nullptr)
 	{
 		_pControlSocket = new DialogSocket(SocketAddress(_host, _port));
 		_pControlSocket->setReceiveTimeout(_timeout);
@@ -247,7 +224,7 @@ void FTPClientSession::close()
 	{
 	}
 	_serverReady = false;
-	if (_pControlSocket)
+	if (_pControlSocket != nullptr)
 	{
 		_pControlSocket->close();
 		delete _pControlSocket;
@@ -640,7 +617,7 @@ void FTPClientSession::parseExtAddress(const std::string& str, SocketAddress& ad
 
 void FTPClientSession::endTransfer()
 {
-	if (_pDataStream)
+	if (_pDataStream != nullptr)
 	{
 		delete _pDataStream;
 		_pDataStream = nullptr;

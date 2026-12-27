@@ -37,7 +37,7 @@ public:
 	StreamTokenizer();
 		/// Creates a StreamTokenizer with no attached stream.
 
-	StreamTokenizer(std::istream& istr);
+	explicit StreamTokenizer(std::istream& istr);
 		/// Creates a StreamTokenizer with no attached stream.
 
 	virtual ~StreamTokenizer();

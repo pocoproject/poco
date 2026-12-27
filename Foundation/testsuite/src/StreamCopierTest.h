@@ -21,7 +21,7 @@
 class StreamCopierTest: public CppUnit::TestCase
 {
 public:
-	StreamCopierTest(const std::string& name);
+	explicit StreamCopierTest(const std::string& name);
 	~StreamCopierTest() override;
 
 	void testBufferedCopy();

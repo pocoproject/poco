@@ -95,14 +95,14 @@ void TypesManager::fixupSchemas()
 bool TypesManager::hasSchema(const std::string& ns) const
 {
 	Poco::Mutex::ScopedLock lock(_mutex);
-	return _schemas.find(ns) != _schemas.end();
+	return _schemas.contains(ns);
 }
 
 
 bool TypesManager::hasDefinitions(const std::string& ns) const
 {
 	Poco::Mutex::ScopedLock lock(_mutex);
-	return _definitions.find(ns) != _definitions.end();
+	return _definitions.contains(ns);
 }
 
 

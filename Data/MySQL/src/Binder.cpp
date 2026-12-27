@@ -18,9 +18,7 @@
 namespace Poco::Data::MySQL {
 
 
-Binder::Binder()
-{
-}
+Binder::Binder() = default;
 
 
 Binder::~Binder()

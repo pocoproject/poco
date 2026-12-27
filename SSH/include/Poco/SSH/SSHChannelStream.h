@@ -28,8 +28,7 @@
 #include <string>
 
 
-namespace Poco {
-namespace SSH {
+namespace Poco::SSH {
 
 
 class SSH_API SSHChannelStreamBuf: public std::streambuf
@@ -129,7 +128,7 @@ inline constexpr std::chrono::milliseconds DEFAULT_READ_LINE_TIMEOUT = std::chro
 	/// arrived within the timeout.
 
 
-} } // namespace Poco::SSH
+} // namespace Poco::SSH
 
 
 #endif // SSH_SSHChannelStream_INCLUDED

@@ -54,12 +54,12 @@ bool FilesystemConfiguration::getRaw(const std::string& key, std::string& value)
 	File f(p);
 	if (f.exists())
 	{
-		value.reserve((std::string::size_type) f.getSize());
+		value.reserve(static_cast<std::string::size_type>(f.getSize()));
 		Poco::FileInputStream istr(p.toString());
 		int c = istr.get();
 		while (c != std::char_traits<char>::eof())
 		{
-			value += (char) c;
+			value += static_cast<char>(c);
 			c = istr.get();
 		}
 		return true;
@@ -75,7 +75,7 @@ void FilesystemConfiguration::setRaw(const std::string& key, const std::string& 
 	dir.createDirectories();
 	p.setFileName("data"s);
 	Poco::FileOutputStream ostr(p.toString());
-	ostr.write(value.data(), (std::streamsize) value.length());
+	ostr.write(value.data(), static_cast<std::streamsize>(value.length()));
 }
 
 

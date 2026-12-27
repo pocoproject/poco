@@ -116,7 +116,7 @@ private:
 
 	std::vector<std::shared_ptr<Connection>> _connections;
 	std::map<std::string, std::string> _owners;
-	Naming _naming;
+	Naming _naming = Naming::REMOTE;
 };
 
 

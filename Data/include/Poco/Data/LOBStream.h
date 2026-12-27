@@ -33,16 +33,14 @@ class LOBStreamBuf: public BasicUnbufferedStreamBuf<T, std::char_traits<T>>
 	/// This is the streambuf class used for reading from and writing to a LOB.
 {
 public:
-	LOBStreamBuf(LOB<T>& lob): _lob(lob), _it(_lob.begin())
+	explicit LOBStreamBuf(LOB<T>& lob): _lob(lob), _it(_lob.begin())
 		/// Creates LOBStreamBuf.
 	{
 	}
 
 
-	~LOBStreamBuf() override
+	~LOBStreamBuf() override = default;
 		/// Destroys LOBStreamBuf.
-	{
-	}
 
 protected:
 	using TraitsType = std::char_traits<T>;
@@ -83,10 +81,8 @@ public:
 		poco_ios_init(&_buf);
 	}
 
-	~LOBIOS() override
+	~LOBIOS() override = default;
 		/// Destroys the LOBIOS.
-	{
-	}
 
 	[[nodiscard]] LOBStreamBuf<T>* rdbuf()
 		/// Returns a pointer to the internal LOBStreamBuf.
@@ -104,17 +100,15 @@ class LOBOutputStream: public LOBIOS<T>, public std::basic_ostream<T, std::char_
 	/// An output stream for writing to a LOB.
 {
 public:
-	LOBOutputStream(LOB<T>& lob):
+	explicit LOBOutputStream(LOB<T>& lob):
 		LOBIOS<T>(lob, std::ios::out),
 		std::ostream(LOBIOS<T>::rdbuf())
 		/// Creates the LOBOutputStream with the given LOB.
 	{
 	}
 
-	~LOBOutputStream() override
+	~LOBOutputStream() override = default;
 		/// Destroys the LOBOutputStream.
-	{
-	}
 };
 
 
@@ -123,17 +117,15 @@ class LOBInputStream: public LOBIOS<T>, public std::basic_istream<T, std::char_t
 	/// An input stream for reading from a LOB.
 {
 public:
-	LOBInputStream(LOB<T>& lob):
+	explicit LOBInputStream(LOB<T>& lob):
 		LOBIOS<T>(lob, std::ios::in),
 		std::istream(LOBIOS<T>::rdbuf())
 		/// Creates the LOBInputStream with the given LOB.
 	{
 	}
 
-	~LOBInputStream() override
+	~LOBInputStream() override = default;
 		/// Destroys the LOBInputStream.
-	{
-	}
 };
 
 

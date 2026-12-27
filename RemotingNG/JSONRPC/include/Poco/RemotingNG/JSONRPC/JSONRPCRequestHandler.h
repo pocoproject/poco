@@ -31,7 +31,7 @@ class RemotingNGJSONRPC_API JSONRPCRequestHandler: public Poco::Net::HTTPRequest
 	/// The HTTPRequestHandler implementation for RemotingNG JSONRPC.
 {
 public:
-	JSONRPCRequestHandler(Listener& listener);
+	explicit JSONRPCRequestHandler(Listener& listener);
 		/// Creates a JSONRPCRequestHandler, using the given Listener.
 
 	~JSONRPCRequestHandler() override;

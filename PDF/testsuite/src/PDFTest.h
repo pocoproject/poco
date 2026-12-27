@@ -21,7 +21,7 @@
 class PDFTest: public CppUnit::TestCase
 {
 public:
-	PDFTest(const std::string& name);
+	explicit PDFTest(const std::string& name);
 	~PDFTest() override;
 
 	void testDocument();

@@ -41,6 +41,9 @@ public:
 	Deserializer();
 		/// Creates the Deserializer.
 
+	Deserializer(const Deserializer&) = delete;
+	Deserializer& operator = (const Deserializer&) = delete;
+
 	~Deserializer() override;
 		/// Destroys the Deserializer.
 
@@ -86,10 +89,6 @@ protected:
 	void resetImpl() override;
 	void setupImpl(std::istream& inStream) override;
 	[[nodiscard]] Poco::SharedPtr<Poco::RemotingNG::Deserializer> subDeserializer();
-
-private:
-	Deserializer(const Deserializer&);
-	Deserializer& operator = (const Deserializer&);
 
 private:
 	std::istream* _pStream;

@@ -113,7 +113,7 @@ void IniFileConfiguration::enumerate(const std::string& key, Keys& range) const
 				subKey = p.first.substr(psize);
 			else
 				subKey = p.first.substr(psize, end - psize);
-			if (keys.find(subKey) == keys.end())
+			if (!keys.contains(subKey))
 			{
 				range.push_back(subKey);
 				keys.insert(subKey);
@@ -163,18 +163,18 @@ void IniFileConfiguration::parseLine(std::istream& istr)
 		{
 			std::string key;
 			c = istr.get();
-			while (c != eof && c != ']' && c != '\n') { key += (char) c; c = istr.get(); }
+			while (c != eof && c != ']' && c != '\n') { key += static_cast<char>(c); c = istr.get(); }
 			_sectionKey = trim(key);
 		}
 		else
 		{
 			std::string key;
-			while (c != eof && c != '=' && c != '\n') { key += (char) c; c = istr.get(); }
+			while (c != eof && c != '=' && c != '\n') { key += static_cast<char>(c); c = istr.get(); }
 			std::string value;
 			if (c == '=')
 			{
 				c = istr.get();
-				while (c != eof && c != '\n') { value += (char) c; c = istr.get(); }
+				while (c != eof && c != '\n') { value += static_cast<char>(c); c = istr.get(); }
 			}
 			std::string fullKey = _sectionKey;
 			if (!fullKey.empty()) fullKey += '.';

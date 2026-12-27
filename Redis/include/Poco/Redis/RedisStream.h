@@ -34,7 +34,7 @@ class RedisStreamBuf: public BufferedStreamBuf
 	/// BufferedStreamBuf for Redis.
 {
 public:
-	RedisStreamBuf(Net::StreamSocket& redis);
+	explicit RedisStreamBuf(Net::StreamSocket& redis);
 		/// Constructor
 
 	~RedisStreamBuf() override;
@@ -54,7 +54,7 @@ private:
 class RedisIOS: public virtual std::ios
 {
 public:
-	RedisIOS(Net::StreamSocket& redis);
+	explicit RedisIOS(Net::StreamSocket& redis);
 		/// Creates the RedisIOS with the given socket.
 
 	~RedisIOS() override;
@@ -77,7 +77,7 @@ class Redis_API RedisOutputStream: public RedisIOS, public std::ostream
 	/// An output stream for writing to a Redis server.
 {
 public:
-	RedisOutputStream(Net::StreamSocket& redis);
+	explicit RedisOutputStream(Net::StreamSocket& redis);
 		/// Creates the RedisOutputStream with the given socket.
 
 	~RedisOutputStream() override;
@@ -123,7 +123,7 @@ public:
 		RedisInputStream& _stream;
 	};
 
-	RedisInputStream(Net::StreamSocket& redis);
+	explicit RedisInputStream(Net::StreamSocket& redis);
 		/// Creates the RedisInputStream with the given socket.
 
 	~RedisInputStream() override;

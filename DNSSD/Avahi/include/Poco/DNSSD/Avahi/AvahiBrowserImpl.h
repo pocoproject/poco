@@ -36,7 +36,7 @@ class DNSSD_Avahi_API AvahiBrowserImpl: public DNSSDBrowser
 	/// The DNSSDBrowser implementation for Avahi.
 {
 public:
-	AvahiBrowserImpl(AvahiResponderImpl& responder);
+	explicit AvahiBrowserImpl(AvahiResponderImpl& responder);
 		/// Creates the AvahiBrowserImpl.
 
 	~AvahiBrowserImpl() override;
@@ -71,7 +71,7 @@ protected:
 	static void escape(const char* str, std::string& escaped);
 
 private:
-	typedef std::map<std::string, Poco::Net::IPAddress> AddressMap;
+	using AddressMap = std::map<std::string, Poco::Net::IPAddress>;
 
 	AvahiResponderImpl& _responder;
 	AddressMap _addressMap;

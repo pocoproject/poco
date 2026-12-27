@@ -21,7 +21,7 @@
 class QuotedPrintableTest: public CppUnit::TestCase
 {
 public:
-	QuotedPrintableTest(const std::string& name);
+	explicit QuotedPrintableTest(const std::string& name);
 	~QuotedPrintableTest() override;
 
 	void testEncode();

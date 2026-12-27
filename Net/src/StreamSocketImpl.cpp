@@ -20,9 +20,7 @@
 namespace Poco::Net {
 
 
-StreamSocketImpl::StreamSocketImpl()
-{
-}
+StreamSocketImpl::StreamSocketImpl() = default;
 
 
 StreamSocketImpl::StreamSocketImpl(SocketAddress::Family family)
@@ -44,9 +42,7 @@ StreamSocketImpl::StreamSocketImpl(poco_socket_t sockfd): SocketImpl(sockfd)
 }
 
 
-StreamSocketImpl::~StreamSocketImpl()
-{
-}
+StreamSocketImpl::~StreamSocketImpl() = default;
 
 
 int StreamSocketImpl::sendBytes(const void* buffer, int length, int flags)

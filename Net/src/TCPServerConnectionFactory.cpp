@@ -24,9 +24,7 @@ TCPServerConnectionFactory::TCPServerConnectionFactory():
 }
 
 
-TCPServerConnectionFactory::~TCPServerConnectionFactory()
-{
-}
+TCPServerConnectionFactory::~TCPServerConnectionFactory() = default;
 
 
 } // namespace Poco::Net

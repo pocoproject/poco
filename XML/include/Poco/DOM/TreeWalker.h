@@ -156,8 +156,6 @@ protected:
 	[[nodiscard]] Node* previous(Node* pNode) const;
 
 private:
-	TreeWalker();
-
 	Node*         _pRoot;
 	unsigned long _whatToShow;
 	NodeFilter*   _pFilter;

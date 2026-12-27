@@ -31,13 +31,13 @@ AttributeGroup::~AttributeGroup() = default;
 
 void AttributeGroup::add(AttributeContent::Ptr ptr)
 {
-	if (!ptr)
+	if (ptr == nullptr)
 		throw NullPointerException("AttributeGroup: adding null content");
 
 	if (ptr->isAny())
 	{
 		_pAny = ptr.cast<AnyAttribute>();
-		poco_assert_dbg (_pAny);
+		poco_assert_dbg (_pAny != nullptr);
 		return;
 	}
 

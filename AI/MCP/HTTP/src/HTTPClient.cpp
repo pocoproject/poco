@@ -53,7 +53,7 @@ namespace Poco::AI::MCP::HTTP {
 struct HTTPClient::Attempt
 	/// One POST of a request, and the answer to it.
 {
-	Poco::Clock deadline = 0;
+	Poco::Clock deadline{0};
 	Request::Id id;
 	std::string method;
 	std::string token;
@@ -220,7 +220,7 @@ namespace
 			if (!pSession->socket().poll(Poco::Timespan(0), Poco::Net::Socket::SELECT_READ)) return nullptr;
 			auto pAnswer = std::make_unique<EarlyAnswerSession>(pSession->socket());
 			std::istream& stream = pAnswer->receiveAnswer(request, response);
-			(void) pSession->detachSocket();
+			static_cast<void>(pSession->detachSocket());
 			pSession = std::move(pAnswer);
 			return &stream;
 		}
@@ -268,10 +268,7 @@ namespace
 
 HTTPClient::HTTPClient(const Poco::URI& endpoint, SessionFactory sessionFactory):
 	_uri(endpoint),
-	_sessionFactory(std::move(sessionFactory)),
-	_maxResponseSize(DEFAULT_MAX_MESSAGE_SIZE),
-	_maxResponseValues(DEFAULT_MAX_MESSAGE_VALUES),
-	_sessionUsed(false)
+	_sessionFactory(std::move(sessionFactory))
 {
 }
 
@@ -503,7 +500,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 		attempt.maxSize = _maxResponseSize;
 		attempt.maxValues = _maxResponseValues;
 	}
-	if (hook) hook(httpRequest);
+	if (hook != nullptr) hook(httpRequest);
 
 	prepareSession(attempt);
 	try
@@ -530,7 +527,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	{
 		dropSession(attempt);
 		// A step whose own timeout comes before the watchdog is late too.
-		(void) left(deadline, attempt.method, attempt.sent);
+		static_cast<void>(left(deadline, attempt.method, attempt.sent));
 		throw;
 	}
 	_sessionUsed = true;

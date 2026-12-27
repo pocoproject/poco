@@ -334,7 +334,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 			if (!text.empty())
 			{
 				result.text += text;
-				if (onEvent)
+				if (onEvent != nullptr)
 				{
 					ContentEvent textEvent;
 					textEvent.text = text;
@@ -398,7 +398,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 			for (const auto& [name, value]: accumulator.members) pCall->set(name, value);
 			pCalls->add(pCall);
 			result.toolCalls.push_back(toolCall);
-			if (onEvent)
+			if (onEvent != nullptr)
 			{
 				ContentEvent toolEvent;
 				toolEvent.type = ContentEvent::Type::TOOL_USE;
@@ -484,7 +484,7 @@ std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::str
 	const Array::Ptr pData = pRoot == nullptr ? Array::Ptr() : pRoot->getArray("data");
 	if (pData == nullptr || pData->size() != texts.size())
 	{
-		throw Poco::DataFormatException(Poco::format("embeddings response has %z vectors for %z inputs", std::size_t(pData == nullptr ? 0 : pData->size()), texts.size()));
+		throw Poco::DataFormatException(Poco::format("embeddings response has %z vectors for %z inputs", static_cast<std::size_t>(pData == nullptr ? 0 : pData->size()), texts.size()));
 	}
 	try
 	{

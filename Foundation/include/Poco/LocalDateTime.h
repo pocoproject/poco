@@ -80,7 +80,7 @@ public:
 		///   * millisecond is from 0 to 999.
 		///   * microsecond is from 0 to 999.
 
-	LocalDateTime(const DateTime& dateTime);
+	explicit LocalDateTime(const DateTime& dateTime);
 		/// Creates a LocalDateTime from the UTC time given in dateTime,
 		/// using the time zone differential of the current time zone.
 
@@ -94,7 +94,7 @@ public:
 		/// using the given time zone differential. If adjust is true,
 		/// adjusts dateTime for the given time zone differential.
 
-	LocalDateTime(double julianDay);
+	explicit LocalDateTime(double julianDay);
 		/// Creates a LocalDateTime for the given Julian day in the local time zone.
 
 	LocalDateTime(int tzd, double julianDay);
@@ -144,7 +144,7 @@ public:
 		/// Assigns a Julian day in the time zone denoted by the
 		/// time zone differential in tzd.
 
-	void swap(LocalDateTime& dateTime);
+	void swap(LocalDateTime& dateTime) noexcept;
 		/// Swaps the LocalDateTime with another one.
 
 	[[nodiscard]] int year() const;
@@ -360,13 +360,13 @@ inline Timestamp LocalDateTime::timestamp() const
 
 inline Timestamp::UtcTimeVal LocalDateTime::utcTime() const
 {
-	return _dateTime.utcTime() - ((Timestamp::TimeDiff) _tzd)*10000000;
+	return _dateTime.utcTime() - static_cast<Timestamp::TimeDiff>(_tzd)*10000000;
 }
 
 
 inline void LocalDateTime::adjustForTzd()
 {
-	_dateTime += Timespan(((Timestamp::TimeDiff) _tzd)*Timespan::SECONDS);
+	_dateTime += Timespan(static_cast<Timestamp::TimeDiff>(_tzd)*Timespan::SECONDS);
 }
 
 

@@ -48,6 +48,8 @@ public:
 	using PurgeCallback = std::function<void()>;
 
 	ArchiveStrategy();
+	ArchiveStrategy(const ArchiveStrategy&) = delete;
+	ArchiveStrategy& operator = (const ArchiveStrategy&) = delete;
 	virtual ~ArchiveStrategy();
 
 	[[nodiscard]] virtual LogFile* open(LogFile* pFile) = 0;
@@ -80,15 +82,11 @@ protected:
 	Poco::FastMutex _rotateMutex;
 
 	// Log rotation must wait until all of the compression tasks complete
-	int _compressingCount;
+	int _compressingCount = 0;
 	Poco::Condition _compressingComplete;
 
 private:
-
 	friend class ArchiveCompressor;
-
-	ArchiveStrategy(const ArchiveStrategy&);
-	ArchiveStrategy& operator = (const ArchiveStrategy&);
 
 	void compressFile(const std::string& path);
 
@@ -158,7 +156,7 @@ public:
 
 		// If no compression was started, invoke purge callback now.
 		// Otherwise, it will be invoked when compression completes.
-		if (_compressingCount == 0 && _purgeCallback)
+		if (_compressingCount == 0 && _purgeCallback != nullptr)
 			_purgeCallback();
 
 		return new LogFile(path);

@@ -50,10 +50,8 @@ public:
 	{
 	}
 
-	~Error()
+	~Error() = default;
 		/// Destroys the Error.
-	{
-	}
 
 	Error& operator = (const Error& other)
 		/// Assigns another Error to this one.
@@ -118,8 +116,6 @@ public:
 	}
 
 private:
-	Error();
-
 	std::unique_ptr<Diagnostics<H, handleType>> _pDiag;
 };
 

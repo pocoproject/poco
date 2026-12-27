@@ -21,7 +21,7 @@
 class LogStreamTest: public CppUnit::TestCase
 {
 public:
-	LogStreamTest(const std::string& name);
+	explicit LogStreamTest(const std::string& name);
 	~LogStreamTest() override;
 
 	void testLogStream();

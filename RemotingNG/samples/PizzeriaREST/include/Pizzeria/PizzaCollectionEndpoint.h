@@ -25,7 +25,7 @@ namespace Pizzeria {
 class PizzaCollectionEndpoint
 {
 public:
-	PizzaCollectionEndpoint(const std::vector<Pizza>& pizzas);
+	explicit PizzaCollectionEndpoint(const std::vector<Pizza>& pizzas);
 		/// Creates the PizzaCollectionEndpoint.
 
 	std::vector<Pizza> get() const;

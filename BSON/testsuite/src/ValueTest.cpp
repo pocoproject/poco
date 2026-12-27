@@ -207,6 +207,18 @@ void ValueTest::testBinaryNotUUID()
 }
 
 
+void ValueTest::testBinaryToStringHasNoLineBreaks()
+{
+	// 54 bytes give 72 characters, the default line length of Poco::Base64Encoder.
+	const Binary line(std::string(54, 'a'));
+	assertEqual("\"YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFh\""s, line.toString());
+
+	const std::string text = Binary(std::string(200, 'a')).toString();
+	assertEqual(std::size_t{270}, text.size());
+	assertTrue(text.find_first_of("\r\n") == std::string::npos);
+}
+
+
 void ValueTest::testDecimal128FromString()
 {
 	assertEqual("0"s, Decimal128().toString());
@@ -365,6 +377,7 @@ CppUnit::Test* ValueTest::suite()
 	CppUnit_addTest(pSuite, ValueTest, testBinaryFromString);
 	CppUnit_addTest(pSuite, ValueTest, testBinaryFromUUID);
 	CppUnit_addTest(pSuite, ValueTest, testBinaryNotUUID);
+	CppUnit_addTest(pSuite, ValueTest, testBinaryToStringHasNoLineBreaks);
 	CppUnit_addTest(pSuite, ValueTest, testDecimal128FromString);
 	CppUnit_addTest(pSuite, ValueTest, testDecimal128SpecialValues);
 	CppUnit_addTest(pSuite, ValueTest, testDecimal128InvalidString);

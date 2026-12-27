@@ -360,12 +360,12 @@ namespace Poco::Net {
 
 
 #if defined(POCO_OS_FAMILY_WINDOWS)
-	typedef WSABUF SocketBuf;
+	using SocketBuf = WSABUF;
 #elif defined(POCO_OS_FAMILY_UNIX) // TODO: may need more refinement
-	typedef iovec SocketBuf;
+	using SocketBuf = iovec;
 #endif
 
-typedef std::vector<SocketBuf> SocketBufVec;
+using SocketBufVec = std::vector<SocketBuf>;
 
 [[nodiscard]] inline int SocketBufVecSize(const SocketBufVec& sbv)
 	/// Returns total length of all SocketBufs in the vector.
@@ -386,7 +386,7 @@ struct AddressFamily
 	/// AddressFamily::Family replaces the previously used IPAddress::Family
 	/// enumeration and is now used for IPAddress::Family and SocketAddress::Family.
 {
-	enum Family
+	enum class Family
 		/// Possible address families for socket addresses.
 	{
 		UNKNOWN = AF_UNSPEC,
@@ -400,6 +400,8 @@ struct AddressFamily
 		IPv6 = AF_INET6
 			/// IPv6 address family.
 	};
+
+	using enum Family;
 };
 
 

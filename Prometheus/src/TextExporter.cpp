@@ -74,7 +74,7 @@ namespace
 			stream << '}';
 		}
 		stream << ' ' << value;
-		if (timestamp != 0)
+		if (timestamp != Poco::Timestamp(0))
 		{
 			stream << ' ' << timestamp.epochMicroseconds()/1000;
 		}

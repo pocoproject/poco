@@ -31,7 +31,7 @@ class Foundation_API MutexImpl
 {
 protected:
 	MutexImpl();
-	MutexImpl(bool fast);
+	explicit MutexImpl(bool fast);
 	~MutexImpl();
 	void lockImpl();
 	bool tryLockImpl();

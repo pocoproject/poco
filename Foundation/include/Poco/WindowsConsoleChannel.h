@@ -57,8 +57,8 @@ protected:
 	~WindowsConsoleChannel() override;
 
 private:
-	HANDLE _hConsole;
-	bool   _isFile;
+	HANDLE _hConsole = INVALID_HANDLE_VALUE;
+	bool   _isFile = false;
 };
 
 
@@ -172,9 +172,9 @@ protected:
 	void initColors();
 
 private:
-	bool _enableColors;
-	HANDLE _hConsole;
-	bool   _isFile;
+	bool _enableColors = true;
+	HANDLE _hConsole = INVALID_HANDLE_VALUE;
+	bool   _isFile = false;
 	WORD   _colors[9];
 };
 

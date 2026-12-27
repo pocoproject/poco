@@ -51,7 +51,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 		response.getCookies(cookies);
 		for (const auto& cookie : cookies)
 		{
-			(void) cookie.toString();
+			static_cast<void>(cookie.toString());
 		}
 	}
 	catch (const SyntaxException&)

@@ -57,7 +57,7 @@ class Data_API AbstractBinder
 public:
 	using Ptr = SharedPtr<AbstractBinder>;
 
-	enum Direction
+	enum class Direction
 		/// Binding direction for a parameter.
 	{
 		PD_IN,
@@ -65,7 +65,9 @@ public:
 		PD_IN_OUT
 	};
 
-	AbstractBinder(Poco::TextEncoding::Ptr pFromEncoding = nullptr,
+	using enum Direction;
+
+	explicit AbstractBinder(Poco::TextEncoding::Ptr pFromEncoding = nullptr,
 		Poco::TextEncoding::Ptr pDBEncoding = nullptr);
 		/// Creates the AbstractBinder.
 
@@ -398,7 +400,7 @@ inline bool AbstractBinder::isInBound(Direction dir)
 
 inline bool AbstractBinder::transcodeRequired() const
 {
-	return _pTranscoder.operator bool();
+	return _pTranscoder != nullptr;
 }
 
 

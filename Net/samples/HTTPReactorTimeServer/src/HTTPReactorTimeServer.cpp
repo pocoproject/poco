@@ -164,13 +164,9 @@ class HTTPReactorTimeServer: public Poco::Util::ServerApplication
 	/// To test the TimeServer you can use any web browser (http://localhost:9980/).
 {
 public:
-	HTTPReactorTimeServer(): _helpRequested(false)
-	{
-	}
+	HTTPReactorTimeServer() = default;
 
-	~HTTPReactorTimeServer() override
-	{
-	}
+	~HTTPReactorTimeServer() override = default;
 
 protected:
 	void initialize(Application& self) override
@@ -220,19 +216,19 @@ protected:
 		else
 		{
 			// get parameters from configuration file
-			unsigned short port = (unsigned short) config().getInt("HTTPReactorTimeServer.port", 9980);
+			unsigned short port = static_cast<unsigned short>(config().getInt("HTTPReactorTimeServer.port", 9980));
 			std::string format(config().getString("HTTPReactorTimeServer.format", DateTimeFormat::SORTABLE_FORMAT));
 			int delay  = config().getInt("HTTPReactorTimeServer.delay", 0);
-			int maxQueued  = config().getInt("HTTPReactorTimeServer.maxQueued", 100);
 			int maxThreads = config().getInt("HTTPReactorTimeServer.maxThreads", 4);
+			int handlerThreads = config().getInt("HTTPReactorTimeServer.handlerThreads", 0);
 			ThreadPool::defaultPool().addCapacity(maxThreads);
 
 			HTTPServerParams* pParams = new HTTPServerParams;
-			pParams->setMaxQueued(maxQueued);
 			pParams->setMaxThreads(maxThreads);
 			pParams->setReactorMode(true);
 			pParams->setAcceptorNum(1);
 			pParams->setUseSelfReactor(false);
+			pParams->setHandlerThreads(handlerThreads);
 
 			// set-up a reactor HTTPServer instance
 			Poco::Net::HTTPReactorServer server(port, pParams, new TimeRequestHandlerFactory(format, delay));
@@ -248,7 +244,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 };
 
 

@@ -38,12 +38,7 @@ MediaType::MediaType(const std::string& type, const std::string& subType):
 }
 
 
-MediaType::MediaType(const MediaType& mediaType):
-	_type(mediaType._type),
-	_subType(mediaType._subType),
-	_parameters(mediaType._parameters)
-{
-}
+MediaType::MediaType(const MediaType& mediaType) = default;
 
 
 MediaType::MediaType(MediaType&& mediaType) noexcept:
@@ -54,9 +49,7 @@ MediaType::MediaType(MediaType&& mediaType) noexcept:
 }
 
 
-MediaType::~MediaType()
-{
-}
+MediaType::~MediaType() = default;
 
 
 MediaType& MediaType::operator = (const MediaType& mediaType)
@@ -138,12 +131,12 @@ std::string MediaType::toString() const
 	result.append(_type);
 	result.append("/");
 	result.append(_subType);
-	for (NameValueCollection::ConstIterator it = _parameters.begin(); it != _parameters.end(); ++it)
+	for (const auto& [name, value]: _parameters)
 	{
 		result.append("; ");
-		result.append(it->first);
+		result.append(name);
 		result.append("=");
-		MessageHeader::quote(it->second, result);
+		MessageHeader::quote(value, result);
 	}
 	return result;
 }

@@ -79,7 +79,7 @@ void TransportFactoryManager::unregisterFactory(const std::string& protocol)
 bool TransportFactoryManager::hasFactory(const std::string& protocol) const
 {
 	FastMutex::ScopedLock lock(_mutex);
-	return _factories.find(protocol) != _factories.end();
+	return _factories.contains(protocol);
 
 }
 

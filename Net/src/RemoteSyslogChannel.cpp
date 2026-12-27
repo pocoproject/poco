@@ -77,15 +77,8 @@ RemoteSyslogChannel::RemoteSyslogChannel():
 	_name("-"),
 	_facility(SYSLOG_USER),
 	_bsdFormat(false),
-	_buffer(0),
-	_transport(TRANSPORT_UDP),
-	_framing(FRAMING_NEWLINE),
 	_timeout(DEFAULT_TIMEOUT),
-	_retryInterval(DEFAULT_RETRY_INTERVAL),
-	_open(false),
-	_connected(false),
-	_closedAtOnce(0),
-	_failed(false)
+	_retryInterval(DEFAULT_RETRY_INTERVAL)
 {
 }
 
@@ -95,15 +88,8 @@ RemoteSyslogChannel::RemoteSyslogChannel(const std::string& address, const std::
 	_name(name),
 	_facility(facility),
 	_bsdFormat(bsdFormat),
-	_buffer(0),
-	_transport(TRANSPORT_UDP),
-	_framing(FRAMING_NEWLINE),
 	_timeout(DEFAULT_TIMEOUT),
-	_retryInterval(DEFAULT_RETRY_INTERVAL),
-	_open(false),
-	_connected(false),
-	_closedAtOnce(0),
-	_failed(false)
+	_retryInterval(DEFAULT_RETRY_INTERVAL)
 {
 	if (_name.empty()) _name = "-";
 }
@@ -150,7 +136,7 @@ void RemoteSyslogChannel::openChannel()
 
 void RemoteSyslogChannel::lookUpHostName()
 {
-	if (!_pHostNameLookup)
+	if (_pHostNameLookup == nullptr)
 	{
 		auto pLookup = std::make_shared<HostNameLookup>();
 		HostNameSource source = hostNameSource();
@@ -167,7 +153,7 @@ void RemoteSyslogChannel::lookUpHostName()
 				{
 				}
 				{
-					std::lock_guard<std::mutex> lock(pLookup->mutex);
+					std::scoped_lock lock(pLookup->mutex);
 					pLookup->name = std::move(name);
 					pLookup->done = true;
 				}
@@ -182,9 +168,9 @@ void RemoteSyslogChannel::lookUpHostName()
 	}
 
 	bool answered = false;
-	if (_pHostNameLookup)
+	if (_pHostNameLookup != nullptr)
 	{
-		std::unique_lock<std::mutex> lock(_pHostNameLookup->mutex);
+		std::unique_lock lock(_pHostNameLookup->mutex);
 		const HostNameLookup& lookup = *_pHostNameLookup;
 		answered = _pHostNameLookup->answered.wait_for(lock, std::chrono::microseconds(_timeout.totalMicroseconds()), [&lookup] { return lookup.done; });
 		if (answered) _host = lookup.name;
@@ -216,7 +202,7 @@ void RemoteSyslogChannel::takeHostName()
 {
 	std::string name;
 	{
-		std::lock_guard<std::mutex> lock(_pHostNameLookup->mutex);
+		std::scoped_lock lock(_pHostNameLookup->mutex);
 		if (!_pHostNameLookup->done) return;
 		name = _pHostNameLookup->name;
 	}
@@ -266,14 +252,14 @@ void RemoteSyslogChannel::log(const Message& msg)
 		sendMessage(msg);
 		std::swap(pReport, _pendingReport);
 	}
-	if (pReport) report(pReport);
+	if (pReport != nullptr) Poco::ErrorHandler::handle(pReport);
 }
 
 
 void RemoteSyslogChannel::sendMessage(const Message& msg)
 {
 	openChannel();
-	if (_pHostNameLookup) takeHostName();
+	if (_pHostNameLookup != nullptr) takeHostName();
 
 	std::string m;
 	m.reserve(1024);
@@ -422,27 +408,6 @@ void RemoteSyslogChannel::serverAway(std::exception_ptr pException)
 }
 
 
-void RemoteSyslogChannel::report(std::exception_ptr pException)
-{
-	try
-	{
-		std::rethrow_exception(pException);
-	}
-	catch (Poco::Exception& exc)
-	{
-		Poco::ErrorHandler::handle(exc);
-	}
-	catch (std::exception& exc)
-	{
-		Poco::ErrorHandler::handle(exc);
-	}
-	catch (...)
-	{
-		Poco::ErrorHandler::handle();
-	}
-}
-
-
 void RemoteSyslogChannel::disconnect()
 {
 	try
@@ -479,7 +444,7 @@ void RemoteSyslogChannel::sendFrame(const std::string& frame, std::size_t& sent)
 			// A secure socket may have to read before it can write: it says
 			// so with -2 (SecureStreamSocket::ERR_SSL_WANT_READ).
 			const int mode = n == -2 ? Socket::SELECT_READ : Socket::SELECT_WRITE;
-			(void) _streamSocket.poll(Poco::Timespan(timeout - elapsed), mode);
+			_streamSocket.poll(Poco::Timespan(timeout - elapsed), mode);
 		}
 	}
 }

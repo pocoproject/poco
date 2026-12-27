@@ -53,12 +53,9 @@ class NetSSL_API SecureStreamSocket: public StreamSocket
 	/// or a Poco::Buffer throw a Poco::InvalidAccessException.
 {
 public:
-	enum
-	{
-		ERR_SSL_WOULD_BLOCK = -1,
-		ERR_SSL_WANT_READ  = -2,
-		ERR_SSL_WANT_WRITE = -3
-	};
+	static constexpr int ERR_SSL_WOULD_BLOCK = -1;
+	static constexpr int ERR_SSL_WANT_READ   = -2;
+	static constexpr int ERR_SSL_WANT_WRITE  = -3;
 
 	SecureStreamSocket();
 		/// Creates an unconnected secure stream socket
@@ -111,7 +108,7 @@ public:
 		///
 		/// The given host name is used for certificate verification.
 
-	SecureStreamSocket(const std::string& hostName);
+	explicit SecureStreamSocket(const std::string& hostName);
 		/// Creates a secure stream socket using the default
 		/// client SSL context. The created socket is not connected.
 		///
@@ -141,18 +138,17 @@ public:
 		/// caching is enabled for the given Context, and the server
 		/// agrees to reuse the session).
 
-	SecureStreamSocket(const Socket& socket);
+	explicit SecureStreamSocket(const Socket& socket);
 		/// Creates the SecureStreamSocket with the SocketImpl
 		/// from another socket. The SocketImpl must be
 		/// a SecureStreamSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
-	SecureStreamSocket(Socket&& socket);
+	explicit SecureStreamSocket(Socket&& socket);
 		/// Creates the SecureStreamSocket with the SocketImpl
 		/// taken from another socket. The SocketImpl must be
 		/// a SecureStreamSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown and socket keeps its SocketImpl.
-		/// The conversion is implicit.
 
 	SecureStreamSocket(const SecureStreamSocket& socket) noexcept;
 		/// Creates the SecureStreamSocket with the SocketImpl
@@ -342,7 +338,7 @@ public:
 		/// TCP connection. No orderly SSL shutdown is performed.
 
 protected:
-	SecureStreamSocket(SocketImpl* pImpl);
+	explicit SecureStreamSocket(SocketImpl* pImpl);
 
 	friend class SecureServerSocket;
 };

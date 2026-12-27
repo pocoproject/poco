@@ -39,7 +39,7 @@ class RemotingNG_API RemoteObject: public Identifiable
 public:
 	using Ptr = Poco::AutoPtr<RemoteObject>;
 
-	RemoteObject(const Poco::RemotingNG::Identifiable::ObjectId& oid);
+	explicit RemoteObject(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a RemoteObject.
 
 	~RemoteObject() override;

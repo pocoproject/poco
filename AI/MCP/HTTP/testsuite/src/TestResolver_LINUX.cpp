@@ -85,7 +85,7 @@ namespace
 
 	TestResolver::TestResolver()
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		_pInstance = this;
 	}
 
@@ -93,7 +93,7 @@ namespace
 	TestResolver::~TestResolver()
 	{
 		setDuration(std::chrono::milliseconds(0));
-		std::unique_lock<std::mutex> lock(_mutex);
+		std::unique_lock lock(_mutex);
 		_pInstance = nullptr;
 		_changed.wait(lock, [this]() { return _answering == 0; });
 	}
@@ -101,7 +101,7 @@ namespace
 
 	void TestResolver::set(const std::string& name, const Answers& answers)
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		_names[name].answers = answers;
 	}
 
@@ -109,7 +109,7 @@ namespace
 	void TestResolver::setDuration(std::chrono::milliseconds duration)
 	{
 		{
-			std::lock_guard<std::mutex> lock(_mutex);
+			std::scoped_lock lock(_mutex);
 			_duration = duration;
 		}
 		_changed.notify_all();
@@ -118,7 +118,7 @@ namespace
 
 	int TestResolver::lookups(const std::string& name) const
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		return _names.at(name).lookups;
 	}
 
@@ -126,7 +126,7 @@ namespace
 	bool TestResolver::answer(const std::string& name, std::vector<std::string>& addresses)
 	{
 		const auto start = std::chrono::steady_clock::now();
-		std::unique_lock<std::mutex> lock(_mutex);
+		std::unique_lock lock(_mutex);
 		TestResolver* pInstance = _pInstance;
 		if (pInstance == nullptr || !pInstance->_names.contains(name)) return false;
 		Name& asked = pInstance->_names.at(name);
@@ -136,7 +136,7 @@ namespace
 		++pInstance->_answering;
 		while (std::chrono::steady_clock::now() < start + pInstance->_duration)
 		{
-			(void) _changed.wait_until(lock, start + pInstance->_duration);
+			_changed.wait_until(lock, start + pInstance->_duration);
 		}
 		--pInstance->_answering;
 		// With the lock held: the instance may be gone after it.

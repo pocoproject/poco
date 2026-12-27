@@ -27,25 +27,21 @@ namespace Poco::Net {
 
 MultipartWriter::MultipartWriter(std::ostream& ostr):
 	_ostr(ostr),
-	_boundary(createBoundary()),
-	_firstPart(true)
+	_boundary(createBoundary())
 {
 }
 
 
 MultipartWriter::MultipartWriter(std::ostream& ostr, const std::string& boundary):
 	_ostr(ostr),
-	_boundary(boundary),
-	_firstPart(true)
+	_boundary(boundary)
 {
 	if (_boundary.empty())
 		_boundary = createBoundary();
 }
 
 
-MultipartWriter::~MultipartWriter()
-{
-}
+MultipartWriter::~MultipartWriter() = default;
 
 
 void MultipartWriter::nextPart(const MessageHeader& header)

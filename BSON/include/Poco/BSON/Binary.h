@@ -65,17 +65,17 @@ public:
 	Binary(Poco::Int32 size, unsigned char subtype);
 		/// Creates a Binary with a buffer of the given size and the given subtype.
 
-	Binary(const UUID& uuid);
+	explicit Binary(const UUID& uuid);
 		/// Creates a Binary containing an UUID.
 
 	Binary(const UUID& uuid, UUIDRepresentation representation);
 		/// Creates a Binary containing an UUID in the given representation:
 		/// subtype 0x04 for STANDARD, subtype 0x03 for the legacy representations.
 
-	Binary(const char* data, unsigned char subtype = 0);
+	explicit Binary(const char* data, unsigned char subtype = 0);
 		/// Creates a Binary with the contents of the given C-string and the given subtype.
 
-	Binary(const std::string& data, unsigned char subtype = 0);
+	explicit Binary(const std::string& data, unsigned char subtype = 0);
 		/// Creates a Binary with the contents of the given string and the given subtype.
 
 	Binary(const void* data, Poco::Int32 size, unsigned char subtype);
@@ -84,7 +84,7 @@ public:
 	virtual ~Binary();
 		/// Destroys the Binary.
 
-	const Buffer<unsigned char>& buffer() const;
+	[[nodiscard]] const Buffer<unsigned char>& buffer() const;
 		/// Returns a reference to the internal buffer
 
 	Buffer<unsigned char>& buffer();
@@ -97,10 +97,10 @@ public:
 		/// Sets the subtype.
 
 	[[nodiscard]] std::string toString(int indent = 0) const;
-		/// Returns the contents of the Binary as a string.
+		/// Returns the contents of the Binary as a string in double quotes.
 		/// For UUID subtype (SUBTYPE_UUID), returns a formatted UUID string
-		/// wrapped in UUID() (e.g., UUID("550e8400-e29b-41d4-a716-446655440000")).
-		/// For other subtypes, returns Base64-encoded data.
+		/// wrapped in UUID() (e.g., "UUID(550e8400-e29b-41d4-a716-446655440000)").
+		/// For other subtypes, returns Base64-encoded data without line breaks.
 
 	[[nodiscard]] std::string toRawString() const;
 		/// Returns the raw content of the Binary as a string.
@@ -155,6 +155,30 @@ inline std::string Binary::toRawString() const
 
 
 } // namespace Poco::BSON
+
+
+//
+// VarHolderImpl<Binary>
+//
+
+
+namespace Poco::Dynamic {
+
+
+template <typename T>
+class VarHolderImpl;
+
+
+template <>
+class VarHolderImpl<Poco::BSON::Binary>;
+	// Defined in Poco/BSON/VarHolder.h. Without this declaration, code that puts a Binary
+	// into a Var without including that header would compile the generic holder of
+	// Foundation: the program would contain two different classes VarHolderImpl<Binary>,
+	// and the linker would pick one of their convert() functions. With it, such code
+	// fails to compile with an incomplete type.
+
+
+} // namespace Poco::Dynamic
 
 
 #endif // BSON_Binary_INCLUDED

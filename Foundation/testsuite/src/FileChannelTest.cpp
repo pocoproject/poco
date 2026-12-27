@@ -186,6 +186,11 @@ namespace
 	private:
 		std::shared_ptr<State> _pState;
 	};
+
+
+	template <typename DT, typename Now>
+	concept HasRotateAtTimeStrategy = requires { typename Poco::RotateAtTimeStrategy<DT, Now>; };
+		/// True if RotateAtTimeStrategy takes the time type DT and the clock type Now.
 }
 
 
@@ -194,9 +199,7 @@ FileChannelTest::FileChannelTest(const std::string& name): CppUnit::TestCase(nam
 }
 
 
-FileChannelTest::~FileChannelTest()
-{
-}
+FileChannelTest::~FileChannelTest() = default;
 
 
 void FileChannelTest::testRotateNever()
@@ -393,9 +396,9 @@ void FileChannelTest::testConcurrentOpenClose()
 			{
 				try
 				{
-					(void) pChannel->size();
-					(void) pChannel->creationDate();
-					(void) pChannel->getProperty(FileChannel::PROP_PATH);
+					static_cast<void>(pChannel->size());
+					static_cast<void>(pChannel->creationDate());
+					static_cast<void>(pChannel->getProperty(FileChannel::PROP_PATH));
 					pChannel->setRotationStrategy(new Poco::NullRotateStrategy);
 				}
 				catch (...)
@@ -1235,6 +1238,16 @@ private:
 };
 
 
+void FileChannelTest::testRotateAtTimeTypes()
+{
+	static_assert(HasRotateAtTimeStrategy<DateTime, Timestamp>, "RotateAtTimeStrategy must take DateTime");
+	static_assert(HasRotateAtTimeStrategy<LocalDateTime, Timestamp>, "RotateAtTimeStrategy must take LocalDateTime");
+	static_assert(HasRotateAtTimeStrategy<DateTime, RotationTestClock>, "RotateAtTimeStrategy must take a subclass of Timestamp");
+	static_assert(!HasRotateAtTimeStrategy<int, Timestamp>, "RotateAtTimeStrategy must reject a type that no DateTime converts to");
+	static_assert(!HasRotateAtTimeStrategy<DateTime, int>, "RotateAtTimeStrategy must reject a clock that is no Timestamp");
+}
+
+
 void FileChannelTest::testRotateByStrategy()
 {
 	std::string name = filename();
@@ -1419,7 +1432,7 @@ void FileChannelTest::testCompressedRotation()
 	if (logsDir.exists())
 		logsDir.remove(true);
 
-	(void) logsDir.createDirectory();
+	assertTrue (logsDir.createDirectory());
 	logsPath.append("test.log");
 
 	Poco::AutoPtr<Poco::FileChannel> fileChannel = new Poco::FileChannel("ABC");
@@ -1717,17 +1730,17 @@ void FileChannelTest::remove(const std::string& baseName)
 	std::vector<std::string> files;
 	while (it != end)
 	{
-		if (it.name().find(baseName) == 0)
+		if (it.name().starts_with(baseName))
 		{
 			files.push_back(it.name());
 		}
 		++it;
 	}
-	for (std::vector<std::string>::iterator it = files.begin(); it != files.end(); ++it)
+	for (const auto& file: files)
 	{
 		try
 		{
-			File f(*it);
+			File f(file);
 			f.remove();
 		} catch (...)
 		{
@@ -1817,6 +1830,7 @@ CppUnit::Test* FileChannelTest::suite()
 	CppUnit_addTest(pSuite, FileChannelTest, testPurgeByCountByTimestampAfterClockJumpBack);
 	CppUnit_addTest(pSuite, FileChannelTest, testPurgeByCountSameTime);
 	CppUnit_addTest(pSuite, FileChannelTest, testRotateAtTimeInvalid);
+	CppUnit_addTest(pSuite, FileChannelTest, testRotateAtTimeTypes);
 	CppUnit_addTest(pSuite, FileChannelTest, testRotateByStrategy);
 	CppUnit_addTest(pSuite, FileChannelTest, testArchive);
 	CppUnit_addTest(pSuite, FileChannelTest, testArchiveByStrategy);

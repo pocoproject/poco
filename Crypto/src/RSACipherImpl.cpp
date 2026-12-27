@@ -68,9 +68,9 @@ namespace
 		RSAEncryptImpl(EVP_PKEY* pKey, RSAPaddingMode paddingMode);
 		~RSAEncryptImpl() override;
 
-		std::size_t blockSize() const override;
-		std::size_t maxDataSize() const;
-		std::string getTag(std::size_t) override;
+		[[nodiscard]] std::size_t blockSize() const override;
+		[[nodiscard]] std::size_t maxDataSize() const;
+		[[nodiscard]] std::string getTag(std::size_t) override;
 		void setTag(const std::string&) override;
 
 		std::streamsize transform(
@@ -85,17 +85,15 @@ namespace
 		EVP_PKEY*       _pKey;
 		EVP_PKEY_CTX*   _pCtx;
 		RSAPaddingMode  _paddingMode;
-		std::streamsize _pos;
-		unsigned char*  _pBuf;
+		std::streamsize _pos = 0;
+		unsigned char*  _pBuf = nullptr;
 	};
 
 
 	RSAEncryptImpl::RSAEncryptImpl(EVP_PKEY* pKey, RSAPaddingMode paddingMode):
 			_pKey(pKey),
 			_pCtx(EVP_PKEY_CTX_new(pKey, nullptr)),
-			_paddingMode(paddingMode),
-			_pos(0),
-			_pBuf(nullptr)
+			_paddingMode(paddingMode)
 	{
 		if (_pCtx == nullptr) throwError();
 		try
@@ -140,7 +138,7 @@ namespace
 			size -= 11;
 			break;
 		case RSA_PADDING_PKCS1_OAEP:
-			size -= 41;
+			size -= 42;
 			break;
 		default:
 			break;
@@ -223,8 +221,8 @@ namespace
 		RSADecryptImpl(EVP_PKEY* pKey, RSAPaddingMode paddingMode);
 		~RSADecryptImpl() override;
 
-		std::size_t blockSize() const override;
-		std::string getTag(std::size_t) override;
+		[[nodiscard]] std::size_t blockSize() const override;
+		[[nodiscard]] std::string getTag(std::size_t) override;
 		void setTag(const std::string&) override;
 
 		std::streamsize transform(
@@ -241,17 +239,15 @@ namespace
 		EVP_PKEY*       _pKey;
 		EVP_PKEY_CTX*   _pCtx;
 		RSAPaddingMode  _paddingMode;
-		std::streamsize _pos;
-		unsigned char*  _pBuf;
+		std::streamsize _pos = 0;
+		unsigned char*  _pBuf = nullptr;
 	};
 
 
 	RSADecryptImpl::RSADecryptImpl(EVP_PKEY* pKey, RSAPaddingMode paddingMode):
 			_pKey(pKey),
 			_pCtx(EVP_PKEY_CTX_new(pKey, nullptr)),
-			_paddingMode(paddingMode),
-			_pos(0),
-			_pBuf(nullptr)
+			_paddingMode(paddingMode)
 	{
 		if (_pCtx == nullptr) throwError();
 		try
@@ -361,8 +357,8 @@ namespace
 		RSAEncryptImpl(const RSA* pRSA, RSAPaddingMode paddingMode);
 		~RSAEncryptImpl();
 
-		std::size_t blockSize() const;
-		std::size_t maxDataSize() const;
+		[[nodiscard]] std::size_t blockSize() const;
+		[[nodiscard]] std::size_t maxDataSize() const;
 		std::string getTag(std::size_t);
 		void setTag(const std::string&);
 
@@ -377,16 +373,14 @@ namespace
 	private:
 		const RSA*      _pRSA;
 		RSAPaddingMode  _paddingMode;
-		std::streamsize _pos;
-		unsigned char*  _pBuf;
+		std::streamsize _pos = 0;
+		unsigned char*  _pBuf = nullptr;
 	};
 
 
 	RSAEncryptImpl::RSAEncryptImpl(const RSA* pRSA, RSAPaddingMode paddingMode):
 			_pRSA(pRSA),
-			_paddingMode(paddingMode),
-			_pos(0),
-			_pBuf(nullptr)
+			_paddingMode(paddingMode)
 	{
 		_pBuf = new unsigned char[blockSize()];
 	}
@@ -413,7 +407,7 @@ namespace
 			size -= 11;
 			break;
 		case RSA_PADDING_PKCS1_OAEP:
-			size -= 41;
+			size -= 42;
 			break;
 		default:
 			break;
@@ -497,7 +491,7 @@ namespace
 		RSADecryptImpl(const RSA* pRSA, RSAPaddingMode paddingMode);
 		~RSADecryptImpl();
 
-		std::size_t blockSize() const;
+		[[nodiscard]] std::size_t blockSize() const;
 		std::string getTag(std::size_t);
 		void setTag(const std::string&);
 
@@ -514,16 +508,14 @@ namespace
 	private:
 		const RSA*      _pRSA;
 		RSAPaddingMode  _paddingMode;
-		std::streamsize _pos;
-		unsigned char*  _pBuf;
+		std::streamsize _pos = 0;
+		unsigned char*  _pBuf = nullptr;
 	};
 
 
 	RSADecryptImpl::RSADecryptImpl(const RSA *pRSA, RSAPaddingMode paddingMode) :
 			_pRSA(pRSA),
-			_paddingMode(paddingMode),
-			_pos(0),
-			_pBuf(nullptr)
+			_paddingMode(paddingMode)
 	{
 		_pBuf = new unsigned char[blockSize()];
 	}
@@ -621,9 +613,7 @@ RSACipherImpl::RSACipherImpl(const RSAKey& key, RSAPaddingMode paddingMode):
 }
 
 
-RSACipherImpl::~RSACipherImpl()
-{
-}
+RSACipherImpl::~RSACipherImpl() = default;
 
 
 CryptoTransform::Ptr RSACipherImpl::createEncryptor()

@@ -47,9 +47,7 @@ AbstractConfigurationTest::AbstractConfigurationTest(const std::string& name): C
 }
 
 
-AbstractConfigurationTest::~AbstractConfigurationTest()
-{
-}
+AbstractConfigurationTest::~AbstractConfigurationTest() = default;
 
 
 void AbstractConfigurationTest::testHasProperty()
@@ -104,7 +102,7 @@ void AbstractConfigurationTest::testGetInt()
 
 	try
 	{
-		(void) pConf->getInt("prop1");
+		static_cast<void>(pConf->getInt("prop1"));
 		fail("not a number - must throw");
 	}
 	catch (Poco::SyntaxException&)
@@ -129,7 +127,7 @@ void AbstractConfigurationTest::testGetInt16()
 	
 	try
 	{
-		(void) pConf->getInt16("prop1");
+		static_cast<void>(pConf->getInt16("prop1"));
 		fail("not a number - must throw");
 	}
 	catch (Poco::SyntaxException&)
@@ -138,7 +136,7 @@ void AbstractConfigurationTest::testGetInt16()
 
 	try
 	{
-		(void) pConf->getInt16("prop4.notint16");
+		static_cast<void>(pConf->getInt16("prop4.notint16"));
 		fail("too big for UInt16 - must throw");
 	}
 	catch (Poco::RangeException&)
@@ -147,7 +145,7 @@ void AbstractConfigurationTest::testGetInt16()
 
 	try
 	{
-		(void) pConf->getUInt16("prop4.notuint16");
+		static_cast<void>(pConf->getUInt16("prop4.notuint16"));
 		fail("too big for UInt16 - must throw");
 	}
 	catch (Poco::RangeException&)
@@ -174,7 +172,7 @@ void AbstractConfigurationTest::testGetInt64()
 
 	try
 	{
-		(void) pConf->getInt64("prop1");
+		static_cast<void>(pConf->getInt64("prop1"));
 		fail("not a number - must throw");
 	}
 	catch (Poco::SyntaxException&)
@@ -197,7 +195,7 @@ void AbstractConfigurationTest::testGetDouble()
 
 	try
 	{
-		(void) pConf->getDouble("prop1");
+		static_cast<void>(pConf->getDouble("prop1"));
 		fail("not a number - must throw");
 	}
 	catch (Poco::SyntaxException&)
@@ -225,7 +223,7 @@ void AbstractConfigurationTest::testGetBool()
 
 	try
 	{
-		(void) pConf->getBool("prop1");
+		static_cast<void>(pConf->getBool("prop1"));
 		fail("not a boolean - must throw");
 	}
 	catch (Poco::SyntaxException&)
@@ -248,7 +246,7 @@ void AbstractConfigurationTest::testExpand()
 
 	try
 	{
-		(void) pConf->getString("ref3");
+		static_cast<void>(pConf->getString("ref3"));
 		fail("circular reference - must throw");
 	}
 	catch (Poco::CircularReferenceException&)
@@ -303,7 +301,7 @@ void AbstractConfigurationTest::testExpandReferenceLimit()
 	pConf->setString("fanout.level4", repeat("${fanout.level3}", FAN_OUT));
 	try
 	{
-		(void) pConf->getString("fanout.level4");
+		static_cast<void>(pConf->getString("fanout.level4"));
 		fail("too many resolved references - must throw");
 	}
 	catch (Poco::CircularReferenceException&)
@@ -311,7 +309,7 @@ void AbstractConfigurationTest::testExpandReferenceLimit()
 	}
 	try
 	{
-		(void) pConf->expand("${fanout.level4}");
+		static_cast<void>(pConf->expand("${fanout.level4}"));
 		fail("too many resolved references - must throw");
 	}
 	catch (Poco::CircularReferenceException&)
@@ -326,7 +324,7 @@ void AbstractConfigurationTest::testExpandReferenceLimit()
 	assertTrue (pConf->getString("limit.max") == std::string(MAX_RESOLVED_REFERENCES, 'x'));
 	try
 	{
-		(void) pConf->getString("limit.over");
+		static_cast<void>(pConf->getString("limit.over"));
 		fail("too many resolved references - must throw");
 	}
 	catch (Poco::CircularReferenceException&)
@@ -368,7 +366,7 @@ void AbstractConfigurationTest::testExpandReferenceLimit()
 	{
 		try
 		{
-			(void) pConf->getString(key);
+			static_cast<void>(pConf->getString(key));
 			fail("expanded value too long - must throw");
 		}
 		catch (Poco::CircularReferenceException&)
@@ -412,7 +410,7 @@ void AbstractConfigurationTest::testExpandUnresolvedReferenceLimit()
 	{
 		try
 		{
-			(void) pConf->getString(key);
+			static_cast<void>(pConf->getString(key));
 			fail("too many unresolved references - must throw");
 		}
 		catch (Poco::CircularReferenceException&)
@@ -446,7 +444,7 @@ void AbstractConfigurationTest::testExpandReferencedTextLimit()
 	assertTrue (pConf->getString("text.max").empty());
 	try
 	{
-		(void) pConf->getString("text.over");
+		static_cast<void>(pConf->getString("text.over"));
 		fail("referenced values too long - must throw");
 	}
 	catch (Poco::CircularReferenceException&)
@@ -464,7 +462,7 @@ void AbstractConfigurationTest::testExpandReferencedTextLimit()
 	pConf->setString("text.longcycle", std::string(LONG_VALUE_SIZE, 'x') + "${text.longcycle}");
 	try
 	{
-		(void) pConf->getString("text.shortcycle");
+		static_cast<void>(pConf->getString("text.shortcycle"));
 		fail("circular reference - must throw");
 	}
 	catch (Poco::CircularReferenceException&)
@@ -472,7 +470,7 @@ void AbstractConfigurationTest::testExpandReferencedTextLimit()
 	}
 	try
 	{
-		(void) pConf->getString("text.longcycle");
+		static_cast<void>(pConf->getString("text.longcycle"));
 		fail("referenced values too long - must throw");
 	}
 	catch (Poco::CircularReferenceException&)
@@ -491,7 +489,7 @@ void AbstractConfigurationTest::testExpandReferencedTextLimit()
 	}
 	try
 	{
-		(void) pConf->getString("text.level" + std::to_string(MAX_REFERENCE_DEPTH));
+		static_cast<void>(pConf->getString("text.level" + std::to_string(MAX_REFERENCE_DEPTH)));
 		fail("too many nested references - must throw");
 	}
 	catch (Poco::CircularReferenceException&)
@@ -499,7 +497,7 @@ void AbstractConfigurationTest::testExpandReferencedTextLimit()
 	}
 	try
 	{
-		(void) pConf->getString("text.level" + std::to_string(MAX_REFERENCE_DEPTH - 1));
+		static_cast<void>(pConf->getString("text.level" + std::to_string(MAX_REFERENCE_DEPTH - 1)));
 		fail("referenced values too long - must throw");
 	}
 	catch (Poco::CircularReferenceException&)

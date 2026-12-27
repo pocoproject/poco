@@ -21,7 +21,7 @@
 class DateTimeParserTest: public CppUnit::TestCase
 {
 public:
-	DateTimeParserTest(const std::string& name);
+	explicit DateTimeParserTest(const std::string& name);
 	~DateTimeParserTest() override;
 
 	void testISO8601();

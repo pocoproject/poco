@@ -30,7 +30,7 @@
 class JSONTest: public CppUnit::TestCase
 {
 public:
-	JSONTest(const std::string& name);
+	explicit JSONTest(const std::string& name);
 	~JSONTest() override;
 
 	void testNullProperty();

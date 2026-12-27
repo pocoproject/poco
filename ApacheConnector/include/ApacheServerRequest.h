@@ -69,7 +69,7 @@ protected:
 
 private:
 	ApacheRequestRec*        _pApacheRequest;
-	ApacheServerResponse*    _pResponse;
+	ApacheServerResponse*    _pResponse = nullptr;
 	ApacheInputStream*       _pStream;
 	Poco::Net::SocketAddress _serverAddress;
 	Poco::Net::SocketAddress _clientAddress;

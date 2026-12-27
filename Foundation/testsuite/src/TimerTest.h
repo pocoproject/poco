@@ -23,7 +23,7 @@
 class TimerTest: public CppUnit::TestCase
 {
 public:
-	TimerTest(const std::string& name);
+	explicit TimerTest(const std::string& name);
 	~TimerTest() override;
 
 	void testTimer();

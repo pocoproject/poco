@@ -30,7 +30,7 @@ class ODBCSQLiteTest: public ODBCTest
 	///	00.70.00.00	| SQLite 3.*	| MS Windows XP Professional x64 v.2003/SP1
 {
 public:
-	ODBCSQLiteTest(const std::string& name);
+	explicit ODBCSQLiteTest(const std::string& name);
 	~ODBCSQLiteTest() override;
 
 	void testBareboneODBC() override;

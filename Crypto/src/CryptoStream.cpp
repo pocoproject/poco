@@ -32,7 +32,6 @@ CryptoStreamBuf::CryptoStreamBuf(std::istream& istr, CryptoTransform::Ptr pTrans
 	_pTransform(pTransform),
 	_pIstr(&istr),
 	_pOstr(nullptr),
-	_eof(false),
 	_buffer(static_cast<std::size_t>(bufferSize))
 {
 	poco_check_ptr (pTransform);
@@ -45,7 +44,6 @@ CryptoStreamBuf::CryptoStreamBuf(std::ostream& ostr, CryptoTransform::Ptr pTrans
 	_pTransform(pTransform),
 	_pIstr(nullptr),
 	_pOstr(&ostr),
-	_eof(false),
 	_buffer(static_cast<std::size_t>(bufferSize))
 {
 	poco_check_ptr (pTransform);
@@ -69,11 +67,11 @@ void CryptoStreamBuf::close()
 {
 	sync();
 
-	if (_pIstr)
+	if (_pIstr != nullptr)
 	{
 		_pIstr = nullptr;
 	}
-	else if (_pOstr)
+	else if (_pOstr != nullptr)
 	{
 		// Close can be called multiple times. By zeroing the pointer we make
 		// sure that we call finalize() only once, even if an exception is
@@ -96,7 +94,7 @@ void CryptoStreamBuf::close()
 
 std::streamsize CryptoStreamBuf::readFromDevice(char* buffer, std::streamsize length)
 {
-	if (!_pIstr)
+	if (_pIstr == nullptr)
 		return 0;
 
 	std::streamsize count = 0;
@@ -145,7 +143,7 @@ std::streamsize CryptoStreamBuf::readFromDevice(char* buffer, std::streamsize le
 
 std::streamsize CryptoStreamBuf::writeToDevice(const char* buffer, std::streamsize length)
 {
-	if (!_pOstr)
+	if (_pOstr == nullptr)
 		return 0;
 
 	std::size_t maxChunkSize = _buffer.size()/2;
@@ -201,9 +199,7 @@ CryptoIOS::CryptoIOS(std::ostream& ostr, CryptoTransform::Ptr pTransform, std::s
 }
 
 
-CryptoIOS::~CryptoIOS()
-{
-}
+CryptoIOS::~CryptoIOS() = default;
 
 
 CryptoStreamBuf* CryptoIOS::rdbuf()
@@ -231,9 +227,7 @@ CryptoInputStream::CryptoInputStream(std::istream& istr, Cipher& cipher, std::st
 }
 
 
-CryptoInputStream::~CryptoInputStream()
-{
-}
+CryptoInputStream::~CryptoInputStream() = default;
 
 
 //
@@ -255,9 +249,7 @@ CryptoOutputStream::CryptoOutputStream(std::ostream& ostr, Cipher& cipher, std::
 }
 
 
-CryptoOutputStream::~CryptoOutputStream()
-{
-}
+CryptoOutputStream::~CryptoOutputStream() = default;
 
 
 void CryptoOutputStream::close()
@@ -278,9 +270,7 @@ EncryptingInputStream::EncryptingInputStream(std::istream& istr, Cipher& cipher,
 }
 
 
-EncryptingInputStream::~EncryptingInputStream()
-{
-}
+EncryptingInputStream::~EncryptingInputStream() = default;
 
 
 //
@@ -295,9 +285,7 @@ EncryptingOutputStream::EncryptingOutputStream(std::ostream& ostr, Cipher& ciphe
 }
 
 
-EncryptingOutputStream::~EncryptingOutputStream()
-{
-}
+EncryptingOutputStream::~EncryptingOutputStream() = default;
 
 
 void EncryptingOutputStream::close()
@@ -318,9 +306,7 @@ DecryptingInputStream::DecryptingInputStream(std::istream& istr, Cipher& cipher,
 }
 
 
-DecryptingInputStream::~DecryptingInputStream()
-{
-}
+DecryptingInputStream::~DecryptingInputStream() = default;
 
 
 //
@@ -335,9 +321,7 @@ DecryptingOutputStream::DecryptingOutputStream(std::ostream& ostr, Cipher& ciphe
 }
 
 
-DecryptingOutputStream::~DecryptingOutputStream()
-{
-}
+DecryptingOutputStream::~DecryptingOutputStream() = default;
 
 
 void DecryptingOutputStream::close()

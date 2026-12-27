@@ -309,7 +309,7 @@ private:
 	template <typename T>
 	void resetDynStruct(T& pStruct) const
 	{
-		if (!pStruct)
+		if (pStruct == nullptr)
 			pStruct = new typename T::Type;
 		else
 			pStruct->clear();
@@ -633,7 +633,7 @@ public:
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	const JSON::Object::Ptr& value() const
+	[[nodiscard]] const JSON::Object::Ptr& value() const
 	{
 		return _val;
 	}

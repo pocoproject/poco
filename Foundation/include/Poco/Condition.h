@@ -44,6 +44,9 @@ public:
 	Condition();
 		/// Creates the Condition.
 
+	Condition(const Condition&) = delete;
+	Condition& operator = (const Condition&) = delete;
+
 	~Condition();
 		/// Destroys the Condition.
 
@@ -121,9 +124,6 @@ protected:
 	void dequeue(Event& event);
 
 private:
-	Condition(const Condition&);
-	Condition& operator = (const Condition&);
-
 	using WaitQueue = std::deque<Event *>;
 
 	FastMutex _mutex;

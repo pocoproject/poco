@@ -62,12 +62,9 @@ class NetSSL_Win_API SecureStreamSocket: public StreamSocket
 	/// or a Poco::Buffer throw a Poco::InvalidAccessException.
 {
 public:
-	enum
-	{
-		ERR_SSL_WOULD_BLOCK = -1,
-		ERR_SSL_WANT_READ  = -2,
-		ERR_SSL_WANT_WRITE = -3
-	};
+	static constexpr int ERR_SSL_WOULD_BLOCK = -1;
+	static constexpr int ERR_SSL_WANT_READ   = -2;
+	static constexpr int ERR_SSL_WANT_WRITE  = -3;
 
 	SecureStreamSocket();
 		/// Creates an unconnected secure stream socket
@@ -138,18 +135,17 @@ public:
 		/// caching is enabled for the given Context, and the server
 		/// agrees to reuse the session).
 
-	SecureStreamSocket(const Socket& socket);
+	explicit SecureStreamSocket(const Socket& socket);
 		/// Creates the SecureStreamSocket with the SocketImpl
 		/// from another socket. The SocketImpl must be
 		/// a SecureStreamSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
-	SecureStreamSocket(Socket&& socket);
+	explicit SecureStreamSocket(Socket&& socket);
 		/// Creates the SecureStreamSocket with the SocketImpl
 		/// taken from another socket. The SocketImpl must be
 		/// a SecureStreamSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown and socket keeps its SocketImpl.
-		/// The conversion is implicit.
 
 	SecureStreamSocket(const SecureStreamSocket& socket) noexcept;
 		/// Creates the SecureStreamSocket with the SocketImpl
@@ -186,7 +182,7 @@ public:
 		/// Returns true iff the peer has presented a
 		/// certificate.
 
-	X509Certificate peerCertificate() const;
+	[[nodiscard]] X509Certificate peerCertificate() const;
 		/// Returns the peer's X509 certificate.
 		///
 		/// Throws a SSLException if the peer did not
@@ -198,7 +194,7 @@ public:
 	[[nodiscard]] const std::string& getPeerHostName() const;
 		/// Returns the peer's host name used for certificate validation.
 
-	static SecureStreamSocket attach(const StreamSocket& streamSocket);
+	[[nodiscard]] static SecureStreamSocket attach(const StreamSocket& streamSocket);
 		/// Creates a SecureStreamSocket over an existing socket
 		/// connection. The given StreamSocket must be connected.
 		/// A SSL handshake will be performed.
@@ -206,12 +202,12 @@ public:
 		/// For a socket connected through a proxy tunnel, use the attach()
 		/// overload with the tunneled argument; its pSession can be null.
 
-	static SecureStreamSocket attach(const StreamSocket& streamSocket, Context::Ptr pContext);
+	[[nodiscard]] static SecureStreamSocket attach(const StreamSocket& streamSocket, Context::Ptr pContext);
 		/// Creates a SecureStreamSocket over an existing socket
 		/// connection. The given StreamSocket must be connected.
 		/// A SSL handshake will be performed.
 
-	static SecureStreamSocket attach(const StreamSocket& streamSocket, Context::Ptr pContext, Session::Ptr pSession);
+	[[nodiscard]] static SecureStreamSocket attach(const StreamSocket& streamSocket, Context::Ptr pContext, Session::Ptr pSession);
 		/// Creates a SecureStreamSocket over an existing socket
 		/// connection. The given StreamSocket must be connected.
 		/// A SSL handshake will be performed.
@@ -220,17 +216,17 @@ public:
 		/// caching is enabled for the given Context, and the server
 		/// agrees to reuse the session).
 
-	static SecureStreamSocket attach(const StreamSocket& streamSocket, const std::string& peerHostName);
+	[[nodiscard]] static SecureStreamSocket attach(const StreamSocket& streamSocket, const std::string& peerHostName);
 		/// Creates a SecureStreamSocket over an existing socket
 		/// connection. The given StreamSocket must be connected.
 		/// A SSL handshake will be performed.
 
-	static SecureStreamSocket attach(const StreamSocket& streamSocket, const std::string& peerHostName, Context::Ptr pContext);
+	[[nodiscard]] static SecureStreamSocket attach(const StreamSocket& streamSocket, const std::string& peerHostName, Context::Ptr pContext);
 		/// Creates a SecureStreamSocket over an existing socket
 		/// connection. The given StreamSocket must be connected.
 		/// A SSL handshake will be performed.
 
-	static SecureStreamSocket attach(const StreamSocket& streamSocket, const std::string& peerHostName, Context::Ptr pContext, Session::Ptr pSession, bool tunneled = false);
+	[[nodiscard]] static SecureStreamSocket attach(const StreamSocket& streamSocket, const std::string& peerHostName, Context::Ptr pContext, Session::Ptr pSession, bool tunneled = false);
 		/// Creates a SecureStreamSocket over an existing socket
 		/// connection. The given StreamSocket must be connected.
 		/// A SSL handshake will be performed.
@@ -311,7 +307,7 @@ public:
 		/// TCP connection. No orderly SSL shutdown is performed.
 
 protected:
-	SecureStreamSocket(SocketImpl* pImpl);
+	explicit SecureStreamSocket(SocketImpl* pImpl);
 
 	friend class SecureServerSocket;
 };

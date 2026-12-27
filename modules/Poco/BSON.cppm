@@ -83,6 +83,7 @@ export namespace Poco::BSON {
 	using Poco::BSON::Writer;
 	using Poco::BSON::writeDocument;
 	using Poco::BSON::arrayOf;
+	using Poco::BSON::decode;
 	using Poco::BSON::decodeTimestamp;
 	using Poco::BSON::encodeTimestamp;
 	using Poco::BSON::except;

@@ -55,8 +55,11 @@ class Foundation_API NamedEvent: public NamedEventImpl
 	/// interfere with each other.
 {
 public:
-	NamedEvent(const std::string& name);
+	explicit NamedEvent(const std::string& name);
 		/// Creates the event.
+
+	NamedEvent(const NamedEvent&) = delete;
+	NamedEvent& operator = (const NamedEvent&) = delete;
 
 	~NamedEvent();
 		/// Destroys the event.
@@ -68,11 +71,6 @@ public:
 
 	void wait();
 		/// Waits for the event to become signalled.
-
-private:
-	NamedEvent();
-	NamedEvent(const NamedEvent&);
-	NamedEvent& operator = (const NamedEvent&);
 };
 
 

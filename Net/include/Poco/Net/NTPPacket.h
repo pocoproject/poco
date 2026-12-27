@@ -32,7 +32,7 @@ public:
 	NTPPacket();
 		/// Creates an NTPPacket.
 
-	NTPPacket(Poco::UInt8 *packet);
+	explicit NTPPacket(Poco::UInt8 *packet);
 		/// Creates an NTPPacket.
 		///
 		/// Assumed to have at least 48 bytes.

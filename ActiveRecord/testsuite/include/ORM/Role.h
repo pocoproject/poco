@@ -25,10 +25,10 @@ public:
 	Role(const Role& other);
 	~Role() override = default;
 
-	const std::string& name() const;
+	[[nodiscard]] const std::string& name() const;
 	Role& name(const std::string& value);
 
-	const std::string& description() const;
+	[[nodiscard]] const std::string& description() const;
 	Role& description(const std::string& value);
 
 	static Ptr find(Poco::ActiveRecord::Context::Ptr pContext, const ID& id);

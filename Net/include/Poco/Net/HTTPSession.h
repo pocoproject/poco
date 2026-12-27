@@ -32,6 +32,13 @@
 #include <optional>
 
 
+namespace Poco {
+
+class FileInputStream;
+
+} // namespace Poco
+
+
 namespace Poco::Net {
 
 
@@ -46,6 +53,9 @@ class Net_API HTTPSession
 	/// HTTPServerSession must be used instead.
 {
 public:
+	HTTPSession(const HTTPSession&) = delete;
+	HTTPSession& operator = (const HTTPSession&) = delete;
+
 	void setKeepAlive(bool keepAlive);
 		/// Sets the keep-alive flag for this session.
 		///
@@ -136,12 +146,9 @@ public:
 		/// or an empty Poco::Any if no user data has been
 		/// attached.
 
-	enum
-	{
-		HTTP_PORT = 80
-	};
+	static constexpr int HTTP_PORT = 80;
 
-	StreamSocket detachSocket();
+	[[nodiscard]] virtual StreamSocket detachSocket();
 		/// Detaches the socket from the session.
 		///
 		/// The socket is returned, and a new, uninitialized socket is
@@ -187,7 +194,7 @@ protected:
 		/// Creates a HTTP session using an
 		/// unconnected stream socket.
 
-	HTTPSession(const StreamSocket& socket);
+	explicit HTTPSession(const StreamSocket& socket);
 		/// Creates a HTTP session using the
 		/// given socket. The session takes ownership
 		/// of the socket and closes it when it's no
@@ -223,10 +230,21 @@ protected:
 	virtual int write(const char* buffer, std::streamsize length);
 		/// Writes data to the socket.
 
+	[[nodiscard]] virtual std::streamsize sendFile(std::unique_ptr<Poco::FileInputStream> pFile, const std::string& path, std::streamsize count);
+		/// Sends count bytes of the file from its start; pFile must not be null, and
+		/// count must be greater than 0.
+		/// Returns the number of bytes sent or taken for sending, which is less than
+		/// count if the file is shorter. path is for the error messages of an override;
+		/// this implementation does not use it.
+		/// This implementation throws a NetException on a non-blocking socket.
+
+	virtual void shutdownSend();
+		/// Shuts down the sending side of the socket at the end of a message without a length.
+
 	int receive(char* buffer, int length);
 		/// Reads up to length bytes.
 
-	int buffered() const;
+	[[nodiscard]] int buffered() const;
 		/// Returns the number of bytes in the buffer.
 
 	[[nodiscard]] bool dataPending() const;
@@ -274,25 +292,19 @@ protected:
 		/// Removes the deadline set with setReadDeadline().
 
 private:
-	enum
-	{
-		HTTP_DEFAULT_TIMEOUT = 60000000,
-		HTTP_DEFAULT_CONNECTION_TIMEOUT = 30000000
-	};
-
-	HTTPSession(const HTTPSession&);
-	HTTPSession& operator = (const HTTPSession&);
+	static constexpr int HTTP_DEFAULT_TIMEOUT = 60000000;
+	static constexpr int HTTP_DEFAULT_CONNECTION_TIMEOUT = 30000000;
 
 	StreamSocket                   _socket;
 	std::unique_ptr<char[]>        _pBuffer;
-	char*                          _pCurrent;
-	char*                          _pEnd;
+	char*                          _pCurrent = nullptr;
+	char*                          _pEnd = nullptr;
 	bool                           _keepAlive;
 	Poco::Timespan                 _connectionTimeout;
 	Poco::Timespan                 _receiveTimeout;
 	Poco::Timespan                 _sendTimeout;
 	std::optional<Poco::Clock>     _readDeadline;
-	Poco::Exception*               _pException;
+	Poco::Exception*               _pException = nullptr;
 	MessageHeader                  _requestTrailer;
 	MessageHeader                  _responseTrailer;
 	Poco::Any                      _data;
@@ -302,6 +314,7 @@ private:
 	friend class HTTPFixedLengthStreamBuf;
 	friend class HTTPChunkedStreamBuf;
 	friend class HTTPServerRequestImpl;
+	friend class HTTPServerResponseImpl;
 	friend class HTTPServerConnection;
 };
 

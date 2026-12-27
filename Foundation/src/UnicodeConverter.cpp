@@ -34,14 +34,14 @@ void UnicodeConverter::convert(const std::string& utf8String, UTF32String& utf32
 	while (it != end)
 	{
 		int cc = *it++;
-		utf32String += (UTF32Char) cc;
+		utf32String += static_cast<UTF32Char>(cc);
 	}
 }
 
 
 void UnicodeConverter::convert(const char* utf8String, std::size_t length, UTF32String& utf32String)
 {
-	if (!utf8String || !length)
+	if (utf8String == nullptr || !length)
 	{
 		utf32String.clear();
 		return;
@@ -53,7 +53,7 @@ void UnicodeConverter::convert(const char* utf8String, std::size_t length, UTF32
 
 void UnicodeConverter::convert(const char* utf8String, UTF32String& utf32String)
 {
-	if (!utf8String || !std::strlen(utf8String))
+	if (utf8String == nullptr || !std::strlen(utf8String))
 	{
 		utf32String.clear();
 		return;
@@ -74,13 +74,13 @@ void UnicodeConverter::convert(const std::string& utf8String, UTF16String& utf16
 		int cc = *it++;
 		if (cc <= 0xffff)
 		{
-			utf16String += (UTF16Char) cc;
+			utf16String += static_cast<UTF16Char>(cc);
 		}
 		else
 		{
 			cc -= 0x10000;
-			utf16String += (UTF16Char) ((cc >> 10) & 0x3ff) | 0xd800;
-			utf16String += (UTF16Char) (cc & 0x3ff) | 0xdc00;
+			utf16String += static_cast<UTF16Char>((cc >> 10) & 0x3ff) | 0xd800;
+			utf16String += static_cast<UTF16Char>(cc & 0x3ff) | 0xdc00;
 		}
 	}
 }
@@ -88,7 +88,7 @@ void UnicodeConverter::convert(const std::string& utf8String, UTF16String& utf16
 
 void UnicodeConverter::convert(const char* utf8String,  std::size_t length, UTF16String& utf16String)
 {
-	if (!utf8String || !length)
+	if (utf8String == nullptr || !length)
 	{
 		utf16String.clear();
 		return;
@@ -100,7 +100,7 @@ void UnicodeConverter::convert(const char* utf8String,  std::size_t length, UTF1
 
 void UnicodeConverter::convert(const char* utf8String, UTF16String& utf16String)
 {
-	if (!utf8String || !std::strlen(utf8String))
+	if (utf8String == nullptr || !std::strlen(utf8String))
 	{
 		utf16String.clear();
 		return;

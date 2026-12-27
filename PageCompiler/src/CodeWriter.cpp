@@ -26,9 +26,7 @@ CodeWriter::CodeWriter(const Page& page, const std::string& clazz):
 }
 
 
-CodeWriter::~CodeWriter()
-{
-}
+CodeWriter::~CodeWriter() = default;
 
 
 void CodeWriter::writeHeader(std::ostream& ostr, const std::string& headerFileName)
@@ -109,11 +107,7 @@ void CodeWriter::beginNamespace(std::ostream& ostr)
 	if (!ns.empty())
 	{
 		StringTokenizer tok(ns, ":", StringTokenizer::TOK_IGNORE_EMPTY | StringTokenizer::TOK_TRIM);
-		for (StringTokenizer::Iterator it = tok.begin(); it != tok.end(); ++it)
-		{
-			ostr << "namespace " << *it << " {\n";
-		}
-		ostr << "\n\n";
+		ostr << "namespace " << Poco::cat(std::string("::"), tok.begin(), tok.end()) << " {\n\n\n";
 	}
 }
 
@@ -122,13 +116,7 @@ void CodeWriter::endNamespace(std::ostream& ostr)
 	std::string ns = _page.get("page.namespace", "");
 	if (!ns.empty())
 	{
-		ostr << "\n\n";
-		StringTokenizer tok(ns, ":", StringTokenizer::TOK_IGNORE_EMPTY | StringTokenizer::TOK_TRIM);
-		for (StringTokenizer::Iterator it = tok.begin(); it != tok.end(); ++it)
-		{
-			ostr << "} ";
-		}
-		ostr << "// namespace " << ns << "\n";
+		ostr << "\n\n} // namespace " << ns << "\n";
 	}
 }
 

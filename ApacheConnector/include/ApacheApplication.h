@@ -38,7 +38,7 @@ public:
 		/// Returns the application instance.
 
 private:
-	bool _ready;
+	bool _ready = false;
 	ApacheRequestHandlerFactory _factory;
 	Poco::FastMutex _mutex;
 };

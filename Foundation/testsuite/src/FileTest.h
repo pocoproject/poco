@@ -21,7 +21,7 @@
 class FileTest: public CppUnit::TestCase
 {
 public:
-	FileTest(const std::string& name);
+	explicit FileTest(const std::string& name);
 	~FileTest() override;
 
 	void testFileAttributes1();
@@ -47,6 +47,7 @@ public:
 	void testRename();
 	void testRenameFailIfExists();
 	void testRejectEmbeddedNul();
+	void testConversionsAreExplicit();
 	void testRootDir();
 	void testLongPath();
 	void testLongPathUNC();

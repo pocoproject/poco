@@ -79,7 +79,7 @@ bool SystemConfiguration::getRaw(const std::string& key, std::string& value) con
 		value = it->second();
 		return true;
 	}
-	else if (key.compare(0, ENV.size(), ENV) == 0)
+	else if (key.starts_with(ENV))
 	{
 		return getEnv(key.substr(ENV.size()), value);
 	}

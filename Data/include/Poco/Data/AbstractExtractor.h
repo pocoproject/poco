@@ -57,7 +57,7 @@ class Data_API AbstractExtractor
 public:
 	using Ptr = SharedPtr<AbstractExtractor>;
 
-	AbstractExtractor(Poco::TextEncoding::Ptr pDBEncoding = nullptr,
+	explicit AbstractExtractor(Poco::TextEncoding::Ptr pDBEncoding = nullptr,
 		Poco::TextEncoding::Ptr pToEncoding = nullptr);
 		/// Creates the AbstractExtractor.
 
@@ -456,7 +456,7 @@ inline void AbstractExtractor::reset()
 
 inline bool AbstractExtractor::transcodeRequired() const
 {
-	return _pTranscoder.operator bool();
+	return _pTranscoder != nullptr;
 }
 
 

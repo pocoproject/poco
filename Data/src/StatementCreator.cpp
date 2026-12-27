@@ -19,9 +19,7 @@
 namespace Poco::Data {
 
 
-StatementCreator::StatementCreator()
-{
-}
+StatementCreator::StatementCreator() = default;
 
 
 StatementCreator::StatementCreator(Poco::AutoPtr<SessionImpl> ptrImpl):
@@ -30,10 +28,7 @@ StatementCreator::StatementCreator(Poco::AutoPtr<SessionImpl> ptrImpl):
 }
 
 
-StatementCreator::StatementCreator(const StatementCreator& other):
-	_ptrImpl(other._ptrImpl)
-{
-}
+StatementCreator::StatementCreator(const StatementCreator& other) = default;
 
 
 StatementCreator::StatementCreator(StatementCreator&& other) noexcept:
@@ -59,9 +54,7 @@ StatementCreator& StatementCreator::operator = (StatementCreator&& other) noexce
 }
 
 
-StatementCreator::~StatementCreator()
-{
-}
+StatementCreator::~StatementCreator() = default;
 
 
 } // namespace Poco::Data

@@ -21,7 +21,7 @@
 class SHA2EngineTest: public CppUnit::TestCase
 {
 public:
-	SHA2EngineTest(const std::string& name);
+	explicit SHA2EngineTest(const std::string& name);
 	~SHA2EngineTest() override;
 
 	void testSHA224();

@@ -45,11 +45,14 @@ public:
 	static const std::string CANT_SET_ATTR_SQLSTATE;
 	static const std::string NOT_OPEN_SQLSTATE;
 
-	ConnectionHandle(const std::string& connectString = "", SQLULEN loginTimeout = 0, SQLULEN timeout = 0);
+	explicit ConnectionHandle(const std::string& connectString = "", SQLULEN loginTimeout = 0, SQLULEN timeout = 0);
 		/// Creates the ConnectionHandle.
 		///
 		/// NOTE: some drivers/DBMS do not distinguish between login and connection timeouts,
 		/// and setting one timeout overwrites the other.
+
+	ConnectionHandle(const ConnectionHandle&) = delete;
+	const ConnectionHandle& operator=(const ConnectionHandle&) = delete;
 
 	~ConnectionHandle();
 		/// Creates the ConnectionHandle.
@@ -95,7 +98,7 @@ public:
 	[[nodiscard]] operator const SQLHDBC& () const;
 		/// Const conversion operator into reference to native type.
 
-	[[nodiscard]] operator bool();
+	[[nodiscard]] explicit operator bool();
 		/// Returns true if handles are not null.
 		/// True value is not a guarantee that the connection is valid.
 
@@ -139,9 +142,6 @@ private:
 	[[nodiscard]] SQLRETURN closeConnection();
 		/// Rolls back an open transaction and disconnects,
 		/// but does not free the handle.
-
-	ConnectionHandle(const ConnectionHandle&);
-	const ConnectionHandle& operator=(const ConnectionHandle&);
 
 	const EnvironmentHandle* _pEnvironment = nullptr;
 	SQLHDBC                  _hdbc = POCO_ODBC_NULL_HDBC;

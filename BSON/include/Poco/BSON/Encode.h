@@ -20,6 +20,7 @@
 
 #include "Poco/BSON/BSON.h"
 #include "Poco/BSON/Builder.h"
+#include "Poco/BSON/DynamicValue.h"
 #include "Poco/BSON/Literal.h"
 #include "Poco/BSON/Writer.h"
 

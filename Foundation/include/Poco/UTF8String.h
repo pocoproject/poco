@@ -37,7 +37,7 @@ struct Foundation_API UTF8
 	/// removeBOM() removes the UTF-8 Byte Order Mark sequence (0xEF, 0xBB, 0xBF)
 	/// from the beginning of the given string, if it's there.
 {
-	enum NormalizationForm
+	enum class NormalizationForm
 		/// Normalization form for normalize().
 	{
 		NORMALIZATION_FORM_D,  /// Canonical Decomposition
@@ -45,6 +45,8 @@ struct Foundation_API UTF8
 		NORMALIZATION_FORM_KD, /// Compatibility Decomposition
 		NORMALIZATION_FORM_KC  /// Compatibility Decomposition, followed by Canonical Composition
 	};
+
+	using enum NormalizationForm;
 
 	[[nodiscard]] static int icompare(const std::string& str, std::string::size_type pos, std::string::size_type n, std::string::const_iterator it2, std::string::const_iterator end2);
 	[[nodiscard]] static int icompare(const std::string& str1, const std::string& str2);

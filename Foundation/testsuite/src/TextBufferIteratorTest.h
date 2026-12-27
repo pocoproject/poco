@@ -21,7 +21,7 @@
 class TextBufferIteratorTest: public CppUnit::TestCase
 {
 public:
-	TextBufferIteratorTest(const std::string& name);
+	explicit TextBufferIteratorTest(const std::string& name);
 	~TextBufferIteratorTest() override;
 
 	void testEmptyLatin1();

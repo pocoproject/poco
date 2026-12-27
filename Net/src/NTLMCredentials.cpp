@@ -132,16 +132,16 @@ std::vector<unsigned char> NTLMCredentials::createNTLMv2Response(const std::vect
 
 	Poco::MemoryOutputStream blobStream(reinterpret_cast<char*>(&blob[16]), blob.size() - 16);
 	Poco::BinaryWriter writer(blobStream, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
-	writer << Poco::UInt32(0x0101);
-	writer << Poco::UInt32(0);
+	writer << static_cast<Poco::UInt32>(0x0101);
+	writer << static_cast<Poco::UInt32>(0);
 	writer << timestamp;
 	writer.writeRaw(reinterpret_cast<const char*>(&nonce[0]), nonce.size());
-	writer << Poco::UInt32(0);
+	writer << static_cast<Poco::UInt32>(0);
 	if (targetInfo.size() > 0)
 	{
 		writer.writeRaw(reinterpret_cast<const char*>(&targetInfo[0]), targetInfo.size());
 	}
-	writer << Poco::UInt32(0);
+	writer << static_cast<Poco::UInt32>(0);
 
 	poco_assert_dbg (blobStream.charsWritten() == blob.size() - 16);
 
@@ -188,7 +188,7 @@ std::vector<unsigned char> NTLMCredentials::formatNegotiateMessage(const Negotia
 	Poco::MemoryOutputStream bufferStream(reinterpret_cast<char*>(&buffer[0]), buffer.size());
 	Poco::BinaryWriter writer(bufferStream, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
 	writer.writeRaw(NTLMSSP.c_str(), 8);
-	writer << Poco::UInt32(NTLM_MESSAGE_TYPE_NEGOTIATE);
+	writer << static_cast<Poco::UInt32>(NTLM_MESSAGE_TYPE_NEGOTIATE);
 	writer << flags;
 	writeBufferDesc(writer, domainDesc);
 	writeBufferDesc(writer, workstDesc);
@@ -301,7 +301,7 @@ std::vector<unsigned char> NTLMCredentials::formatAuthenticateMessage(const Auth
 	Poco::MemoryOutputStream bufferStream(reinterpret_cast<char*>(&buffer[0]), buffer.size());
 	Poco::BinaryWriter writer(bufferStream, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
 	writer.writeRaw(NTLMSSP.c_str(), 8);
-	writer << Poco::UInt32(NTLM_MESSAGE_TYPE_AUTHENTICATE);
+	writer << static_cast<Poco::UInt32>(NTLM_MESSAGE_TYPE_AUTHENTICATE);
 	writeBufferDesc(writer, lmDesc);
 	writeBufferDesc(writer, ntlmDesc);
 	writeBufferDesc(writer, targetDesc);

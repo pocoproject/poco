@@ -31,7 +31,7 @@ class DialogServer;
 class FTPSClientSessionTest: public CppUnit::TestCase
 {
 public:
-	FTPSClientSessionTest(const std::string& name);
+	explicit FTPSClientSessionTest(const std::string& name);
 	~FTPSClientSessionTest() override;
 
 	void testLogin1();

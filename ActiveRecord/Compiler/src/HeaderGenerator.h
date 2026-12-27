@@ -40,10 +40,10 @@ public:
 	void writeInlineSetterImpl(const Property& property) const;
 	void writeInlineReferencingGetterImpl(const Property& property) const;
 	void writeInlineReferencingSetterImpl(const Property& property) const;
-	const Class& referencedClass(const Property& property) const;
+	[[nodiscard]] const Class& referencedClass(const Property& property) const;
 
 protected:
-	std::string includeGuard(const std::string& nameSpace, const std::string& name) const;
+	[[nodiscard]] std::string includeGuard(const std::string& nameSpace, const std::string& name) const;
 
 private:
 	Class _class;

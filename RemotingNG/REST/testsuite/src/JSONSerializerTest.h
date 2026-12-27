@@ -21,7 +21,7 @@
 class JSONSerializerTest: public CppUnit::TestCase
 {
 public:
-	JSONSerializerTest(const std::string& name);
+	explicit JSONSerializerTest(const std::string& name);
 	~JSONSerializerTest() override;
 
 	void testError();

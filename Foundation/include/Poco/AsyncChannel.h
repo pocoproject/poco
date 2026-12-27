@@ -42,6 +42,17 @@ class Foundation_API AsyncChannel: public Channel, public Runnable
 	/// All log messages are put into a queue and this queue is
 	/// then processed by a separate thread.
 	///
+	/// Before the channel is destroyed, it delivers the messages in
+	/// the queue, as close() does. At exit this includes a channel that
+	/// is attached to a Logger, except in a Windows DLL build: there the
+	/// system ends the thread before the channel is released, and the
+	/// messages are lost unless the program has let go of the channel
+	/// before, as described for Logger::shutdown(). They are also lost
+	/// if the target channel calls exit(). It must not do that when the
+	/// program is already ending, nor while another thread that a static
+	/// object waits for is releasing this channel, for example in
+	/// Logger::setChannel() or Logger::shutdown().
+	///
 	/// An exception thrown by the target channel is passed to the
 	/// ErrorHandler and the message is dropped; the thread continues
 	/// with the next message. Messages that the ErrorHandler logs
@@ -51,7 +62,7 @@ class Foundation_API AsyncChannel: public Channel, public Runnable
 public:
 	using Ptr = AutoPtr<AsyncChannel>;
 
-	AsyncChannel(Channel::Ptr pChannel = nullptr, Thread::Priority prio = Thread::PRIO_NORMAL);
+	explicit AsyncChannel(Channel::Ptr pChannel = nullptr, Thread::Priority prio = Thread::PRIO_NORMAL);
 	/// Creates the AsyncChannel and connects it to
 	/// the given channel.
 

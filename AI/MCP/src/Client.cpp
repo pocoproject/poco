@@ -150,11 +150,7 @@ namespace
 
 Client::Client():
 	_clientInfo(Implementation::library()),
-	_timeout(DEFAULT_TIMEOUT),
-	_maxPages(DEFAULT_MAX_PAGES),
-	_maxListValues(DEFAULT_MAX_LIST_VALUES),
-	_maxInputRounds(DEFAULT_MAX_INPUT_ROUNDS),
-	_nextId(1)
+	_timeout(DEFAULT_TIMEOUT)
 {
 }
 
@@ -201,7 +197,7 @@ void Client::setInputHandler(const std::string& capability, const Poco::JSON::Ob
 	Input input{declaration != nullptr ? declaration : Poco::JSON::Object::Ptr(new Poco::JSON::Object), std::move(handler)};
 	decltype(_inputs)::node_type withdrawn;
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	if (!input.handler)
+	if (input.handler == nullptr)
 	{
 		withdrawn = _inputs.extract(capability);
 		return;
@@ -515,7 +511,7 @@ ToolResult Client::callTool(const std::string& name, const Poco::JSON::Object::P
 	// A transport that carries arguments in headers the tool's definition
 	// names (Streamable HTTP) had a definition that is missing or out of date:
 	// listed again, the tool is called once more.
-	(void) listTools();
+	static_cast<void>(listTools());
 	return ToolResult::fromObject(call("tools/call", pParams));
 }
 

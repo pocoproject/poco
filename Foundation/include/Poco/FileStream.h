@@ -108,7 +108,7 @@ public:
 	FileInputStream();
 		/// Creates an unopened FileInputStream.
 
-	FileInputStream(const std::string& path, std::ios::openmode mode = std::ios::in);
+	explicit FileInputStream(const std::string& path, std::ios::openmode mode = std::ios::in);
 		/// Creates the FileInputStream for the file given by path, using
 		/// the given mode.
 		///
@@ -146,7 +146,7 @@ public:
 	FileOutputStream();
 		/// Creates an unopened FileOutputStream.
 
-	FileOutputStream(const std::string& path, std::ios::openmode mode = std::ios::out | std::ios::trunc);
+	explicit FileOutputStream(const std::string& path, std::ios::openmode mode = std::ios::out | std::ios::trunc);
 		/// Creates the FileOutputStream for the file given by path, using
 		/// the given mode.
 		///
@@ -198,7 +198,7 @@ public:
 	FileStream();
 		/// Creates an unopened FileStream.
 
-	FileStream(const std::string& path, std::ios::openmode mode = std::ios::out | std::ios::in);
+	explicit FileStream(const std::string& path, std::ios::openmode mode = std::ios::out | std::ios::in);
 		/// Creates the FileStream for the file given by path, using
 		/// the given mode.
 		///

@@ -114,10 +114,9 @@ using UIntPtr = std::uintptr_t;
 	static constexpr const char* prefixes[] = {"class ", "struct ", "enum ", "union "};
 	for (const char* prefix : prefixes)
 	{
-		std::size_t len = std::strlen(prefix);
-		if (result.compare(0, len, prefix) == 0)
+		if (result.starts_with(prefix))
 		{
-			result.erase(0, len);
+			result.erase(0, std::strlen(prefix));
 			break;
 		}
 	}

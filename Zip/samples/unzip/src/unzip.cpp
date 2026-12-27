@@ -39,13 +39,9 @@ using Poco::AutoPtr;
 class DecompressHandler
 {
 public:
-	DecompressHandler()
-	{
-	}
+	DecompressHandler() = default;
 
-	~DecompressHandler()
-	{
-	}
+	~DecompressHandler() = default;
 
 	void onError(const void*, std::pair<const ZipLocalFileHeader, const std::string>& info)
 	{
@@ -67,9 +63,7 @@ class UnzipApp: public Application
 	/// more information.
 {
 public:
-	UnzipApp(): _helpRequested(false)
-	{
-	}
+	UnzipApp() = default;
 
 protected:
 	void initialize(Application& self) override
@@ -152,7 +146,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 	std::string _zipFile;
 };
 

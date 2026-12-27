@@ -71,7 +71,7 @@ public:
 	public:
 		using Pair = std::pair<std::string, const Manif *>;
 
-		Iterator(const typename LibraryMap::const_iterator& it)
+		explicit Iterator(const typename LibraryMap::const_iterator& it)
 		{
 			_it = it;
 		}
@@ -166,12 +166,12 @@ public:
 				pocoBuildManifestSymbol.append(manifest);
 				if (li.pLibrary->hasSymbol("pocoInitializeLibrary"))
 				{
-					InitializeLibraryFunc initializeLibrary = (InitializeLibraryFunc) li.pLibrary->getSymbol("pocoInitializeLibrary");
+					auto initializeLibrary = reinterpret_cast<InitializeLibraryFunc>(li.pLibrary->getSymbol("pocoInitializeLibrary"));
 					initializeLibrary();
 				}
 				if (li.pLibrary->hasSymbol(pocoBuildManifestSymbol))
 				{
-					BuildManifestFunc buildManifest = (BuildManifestFunc) li.pLibrary->getSymbol(pocoBuildManifestSymbol);
+					BuildManifestFunc buildManifest = reinterpret_cast<BuildManifestFunc>(li.pLibrary->getSymbol(pocoBuildManifestSymbol));
 					if (buildManifest(const_cast<Manif*>(li.pManifest)))
 						_map[path] = li;
 					else
@@ -231,7 +231,7 @@ public:
 			{
 				if (it->second.pLibrary->hasSymbol("pocoUninitializeLibrary"))
 				{
-					UninitializeLibraryFunc uninitializeLibrary = (UninitializeLibraryFunc) it->second.pLibrary->getSymbol("pocoUninitializeLibrary");
+					auto uninitializeLibrary = reinterpret_cast<UninitializeLibraryFunc>(it->second.pLibrary->getSymbol("pocoUninitializeLibrary"));
 					uninitializeLibrary();
 				}
 				delete it->second.pManifest;
@@ -265,7 +265,7 @@ public:
 		/// is not known.
 	{
 		const Meta* pMeta = findClass(className);
-		if (pMeta)
+		if (pMeta != nullptr)
 			return *pMeta;
 		else
 			throw NotFoundException(className);
@@ -328,7 +328,7 @@ public:
 		/// Throws a NotFoundException if the library has not been loaded.
 	{
 		const Manif* pManif = findManifest(path);
-		if (pManif)
+		if (pManif != nullptr)
 			return *pManif;
 		else
 			throw NotFoundException(path);

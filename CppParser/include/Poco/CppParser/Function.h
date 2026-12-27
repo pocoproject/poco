@@ -149,7 +149,7 @@ public:
 
 private:
 	Parameters  _params;
-	int         _flags;
+	int         _flags = 0;
 	std::string _retParam;
 	std::string _requiresClause;
 };

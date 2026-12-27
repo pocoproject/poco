@@ -32,7 +32,7 @@ class TimerTaskAdapter: public TimerTask
 	/// of an object to be called as task.
 {
 public:
-	typedef void (C::*Callback)(TimerTask&);
+	using Callback = void (C::*)(TimerTask&);
 
 	TimerTaskAdapter() = delete;
 

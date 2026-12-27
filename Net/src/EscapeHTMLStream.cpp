@@ -24,9 +24,7 @@ EscapeHTMLStreamBuf::EscapeHTMLStreamBuf(std::ostream& ostr):
 }
 
 
-EscapeHTMLStreamBuf::~EscapeHTMLStreamBuf()
-{
-}
+EscapeHTMLStreamBuf::~EscapeHTMLStreamBuf() = default;
 
 
 int EscapeHTMLStreamBuf::readFromDevice()
@@ -84,9 +82,7 @@ EscapeHTMLIOS::EscapeHTMLIOS(std::ostream& ostr): _buf(ostr)
 }
 
 
-EscapeHTMLIOS::~EscapeHTMLIOS()
-{
-}
+EscapeHTMLIOS::~EscapeHTMLIOS() = default;
 
 
 EscapeHTMLStreamBuf* EscapeHTMLIOS::rdbuf()
@@ -102,9 +98,7 @@ EscapeHTMLOutputStream::EscapeHTMLOutputStream(std::ostream& ostr):
 }
 
 
-EscapeHTMLOutputStream::~EscapeHTMLOutputStream()
-{
-}
+EscapeHTMLOutputStream::~EscapeHTMLOutputStream() = default;
 
 
 } // namespace Poco::Net

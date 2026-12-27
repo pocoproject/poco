@@ -44,7 +44,7 @@ int main(int argc, char** argv)
 
 		NodeIterator it(pDoc, NodeFilter::SHOW_ALL);
 		Node* pNode = it.nextNode();
-		while (pNode)
+		while (pNode != nullptr)
 		{
 			std::cout << pNode->nodeName() << ":" << pNode->nodeValue() << std::endl;
 			pNode = it.nextNode();

@@ -29,9 +29,7 @@ DataURIStreamTest::DataURIStreamTest(const std::string& name): CppUnit::TestCase
 }
 
 
-DataURIStreamTest::~DataURIStreamTest()
-{
-}
+DataURIStreamTest::~DataURIStreamTest() = default;
 
 
 void DataURIStreamTest::testWithBase64()

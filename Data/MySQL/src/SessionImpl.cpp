@@ -46,13 +46,7 @@ const std::string SessionImpl::MYSQL_SERIALIZABLE = "SERIALIZABLE";
 SessionImpl::SessionImpl(const std::string& connectionString, std::size_t loginTimeout) :
 	Poco::Data::AbstractSessionImpl<SessionImpl>(connectionString, loginTimeout),
 	_connector("MySQL"),
-	_handle(nullptr),
-	_reset(false),
-	_connected(false),
-	_inTransaction(false),
-	_failIfInnoReadOnly(false),
-	_timeout(CONNECTION_TIMEOUT_DEFAULT),
-	_lastError(0)
+	_handle(nullptr)
 {
 	addProperty("insertId", &SessionImpl::setInsertId, &SessionImpl::getInsertId);
 	addFeature("failIfInnoReadOnly", &SessionImpl::setFailIfInnoReadOnly, &SessionImpl::getFailIfInnoReadOnly);
@@ -294,19 +288,17 @@ Poco::UInt32 SessionImpl::getTransactionIsolation() const
 
 	if (serverInfo.find(MARIADB_SERVERINFO) != std::string::npos) //MariaDB
 	{
-		(void)getSetting("tx_isolation", isolation);
-		isolation = isolation.c_str();
+		static_cast<void>(getSetting("tx_isolation", isolation));
 	}
 	else //MySQL
 	{
 		if (version >= 80000)
 		{
-			(void)getSetting("transaction_isolation", isolation);
-			isolation = isolation.c_str();
+			static_cast<void>(getSetting("transaction_isolation", isolation));
 		}
 		else
 		{
-			(void)getSetting("tx_isolation", isolation);
+			static_cast<void>(getSetting("tx_isolation", isolation));
 		}
 	}
 	Poco::replaceInPlace(isolation, "-", " ");

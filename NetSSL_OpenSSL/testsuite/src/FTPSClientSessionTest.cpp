@@ -42,7 +42,7 @@ namespace
 	class ActiveDownloader
 	{
 	public:
-		ActiveDownloader(FTPSClientSession& session):
+		explicit ActiveDownloader(FTPSClientSession& session):
 			download(this, &ActiveDownloader::downloadImp),
 			_session(session)
 		{
@@ -71,9 +71,7 @@ FTPSClientSessionTest::FTPSClientSessionTest(const std::string& name): CppUnit::
 }
 
 
-FTPSClientSessionTest::~FTPSClientSessionTest()
-{
-}
+FTPSClientSessionTest::~FTPSClientSessionTest() = default;
 
 
 void FTPSClientSessionTest::login(DialogServer& server, FTPSClientSession& session)
@@ -425,16 +423,16 @@ void FTPSClientSessionTest::testDownloadPORT()
 	ActiveResult<std::string> result = dl.download("test.txt");
 
 	std::string cmd = server.popCommandWait();
-	assertTrue (cmd.substr(0, 4) == "EPRT");
+	assertTrue (cmd.starts_with("EPRT"));
 
 	cmd = server.popCommandWait();
-	assertTrue (cmd.substr(0, 4) == "PORT");
+	assertTrue (cmd.starts_with("PORT"));
 
 	std::string dummy;
 	int x, lo, hi;
-	for (std::string::iterator it = cmd.begin(); it != cmd.end(); ++it)
+	for (auto& c: cmd)
 	{
-		if (*it == ',') *it = ' ';
+		if (c == ',') c = ' ';
 	}
 	std::istringstream istr(cmd);
 	istr >> dummy >> x >> x >> x >> x >> hi >> lo;
@@ -443,7 +441,7 @@ void FTPSClientSessionTest::testDownloadPORT()
 	cmd = server.popCommandWait();
 	assertTrue (cmd == "RETR test.txt");
 
-	SocketAddress sa("127.0.0.1", (Poco::UInt16) port);
+	SocketAddress sa("127.0.0.1", static_cast<Poco::UInt16>(port));
 	DialogSocket dataSock;
 	dataSock.connect(sa);
 
@@ -480,7 +478,7 @@ void FTPSClientSessionTest::testDownloadEPRT()
 	ActiveResult<std::string> result = dl.download("test.txt");
 
 	std::string cmd = server.popCommandWait();
-	assertTrue (cmd.substr(0, 4) == "EPRT");
+	assertTrue (cmd.starts_with("EPRT"));
 
 	std::string dummy;
 	char c;
@@ -492,7 +490,7 @@ void FTPSClientSessionTest::testDownloadEPRT()
 	cmd = server.popCommandWait();
 	assertTrue (cmd == "RETR test.txt");
 
-	SocketAddress sa("127.0.0.1", (Poco::UInt16) port);
+	SocketAddress sa("127.0.0.1", static_cast<Poco::UInt16>(port));
 	DialogSocket dataSock;
 	dataSock.connect(sa);
 
@@ -570,7 +568,7 @@ void FTPSClientSessionTest::testDownloadEPSV()
 	assertTrue (s == "This is some data\r\n");
 
 	std::string cmd = server.popCommand();
-	assertTrue (cmd.substr(0, 4) == "EPSV");
+	assertTrue (cmd.starts_with("EPSV"));
 	cmd = server.popCommand();
 	assertTrue (cmd == "RETR test.txt");
 
@@ -604,7 +602,7 @@ void FTPSClientSessionTest::testUpload()
 	assertTrue (s == "This is some data");
 
 	std::string cmd = server.popCommand();
-	assertTrue (cmd.substr(0, 4) == "EPSV");
+	assertTrue (cmd.starts_with("EPSV"));
 	cmd = server.popCommand();
 	assertTrue (cmd == "STOR test.txt");
 
@@ -640,7 +638,7 @@ void FTPSClientSessionTest::testUploadSSL()
 	//assertTrue (s == "This is some data");
 
 	std::string cmd = server.popCommand();
-	assertTrue (cmd.substr(0, 4) == "EPSV");
+	assertTrue (cmd.starts_with("EPSV"));
 	cmd = server.popCommand();
 	assertTrue (cmd == "STOR test.txt");
 
@@ -676,7 +674,7 @@ void FTPSClientSessionTest::testList()
 	assertTrue (s == "file1\r\nfile2\r\n");
 
 	std::string cmd = server.popCommand();
-	assertTrue (cmd.substr(0, 4) == "EPSV");
+	assertTrue (cmd.starts_with("EPSV"));
 	cmd = server.popCommand();
 	assertTrue (cmd == "NLST");
 

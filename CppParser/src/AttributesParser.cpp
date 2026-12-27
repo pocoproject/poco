@@ -31,9 +31,7 @@ AttributesParser::AttributesParser(Attributes& attrs, std::istream& istr):
 }
 
 
-AttributesParser::~AttributesParser()
-{
-}
+AttributesParser::~AttributesParser() = default;
 
 
 void AttributesParser::parse()

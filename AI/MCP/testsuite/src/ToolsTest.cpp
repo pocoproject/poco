@@ -144,7 +144,7 @@ namespace
 	{
 		try
 		{
-			(void) toolResult.content();
+			static_cast<void>(toolResult.content());
 			return true;
 		}
 		catch (const Poco::NullPointerException&)
@@ -418,7 +418,7 @@ void ToolsTest::testMissingCapability()
 	assertEqual(code(ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY), errorCode(pReply));
 	assertEqual(3, pReply->getValue<int>("id"));
 	const Object::Ptr pRequired = pReply->getObject("error")->getObject("data")->getObject("requiredCapabilities");
-	assertEqual(std::size_t(1), pRequired->size());
+	assertEqual(static_cast<std::size_t>(1), pRequired->size());
 	assertTrue(pRequired->isObject("sampling"));
 
 	Object::Ptr pParams = new Object;
@@ -471,7 +471,7 @@ void ToolsTest::testProgress()
 	Object::Ptr pRequest = request(Id(1), "tools/call", pParams);
 	MCPTest::metaOf(pRequest)->set("progressToken", "token-1");
 	assertEqual(0, errorCode(server.handle(pRequest, context)));
-	assertEqual(std::size_t(2), notifications.size());
+	assertEqual(static_cast<std::size_t>(2), notifications.size());
 	assertEqual(std::string("notifications/progress"), notifications[0]->getValue<std::string>("method"));
 	assertTrue(!notifications[0]->has("id"));
 	Object::Ptr pProgress = notifications[0]->getObject("params");
@@ -488,7 +488,7 @@ void ToolsTest::testProgress()
 	notifications.clear();
 	MCPTest::metaOf(pRequest)->set("progressToken", 17);
 	assertEqual(0, errorCode(server.handle(pRequest, context)));
-	assertEqual(std::size_t(2), notifications.size());
+	assertEqual(static_cast<std::size_t>(2), notifications.size());
 	assertTrue(notifications[0]->getObject("params")->get("progressToken").isInteger());
 	assertEqual(17, notifications[0]->getObject("params")->getValue<int>("progressToken"));
 
@@ -510,7 +510,7 @@ void ToolsTest::testProgress()
 	Object::Ptr pBrokenRequest = request(Id(2), "tools/call", pBroken);
 	MCPTest::metaOf(pBrokenRequest)->set("progressToken", "token-3");
 	assertEqual(0, errorCode(server.handle(pBrokenRequest, context)));
-	assertEqual(std::size_t(1), notifications.size());
+	assertEqual(static_cast<std::size_t>(1), notifications.size());
 	assertEqual(1.0, notifications[0]->getObject("params")->getValue<double>("progress"));
 	assertTrue(!notifications[0]->getObject("params")->has("total"));
 
@@ -582,8 +582,8 @@ void ToolsTest::testReplacedHandlerEndsAfterTheLock()
 		Poco::Thread other;
 		other.startFunc([&server, &ending, &answered]()
 		{
-			(void) ending.tryWait(10000);
-			(void) server.findTool("t");
+			ending.tryWait(10000);
+			static_cast<void>(server.findTool("t"));
 			answered.set();
 		});
 		registerHandler(server, nullptr);
@@ -687,7 +687,7 @@ void ToolsTest::testHeaderAnnotations()
 	tool.inputSchema = parse("{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"number\",\"x-mcp-header\":\"N\"}}}");
 	try
 	{
-		(void) tool.headerAnnotations();
+		static_cast<void>(tool.headerAnnotations());
 		fail("an annotation on a number is not valid");
 	}
 	catch (const Poco::DataFormatException&)
@@ -717,7 +717,7 @@ void ToolsTest::testSchemaHeldByValue()
 	tool.inputSchema->set("type", "object");
 	tool.inputSchema->set("properties", pProperties);
 	const std::vector<Tool::HeaderAnnotation> annotations = tool.headerAnnotations();
-	assertEqual(std::size_t(1), annotations.size());
+	assertEqual(static_cast<std::size_t>(1), annotations.size());
 	assertEqual(std::string("Region"), annotations[0].name);
 	assertTrue(annotations[0].path == std::vector<std::string>({"route", "region"}));
 
@@ -746,7 +746,7 @@ void ToolsTest::testSchemaHeldByValue()
 		pProperties->set("route", pRoute);
 		try
 		{
-			(void) tool.headerAnnotations();
+			static_cast<void>(tool.headerAnnotations());
 			fail("an annotation that is not reached through properties alone is not valid");
 		}
 		catch (const Poco::DataFormatException&)
@@ -762,12 +762,12 @@ void ToolsTest::testHeaderAnnotationLimits()
 	const std::string longest(Tool::MAX_ANNOTATION_PATH - 2, 'x');
 	assertEqual(Tool::MAX_HEADER_ANNOTATIONS, annotatedTool("parent", Tool::MAX_HEADER_ANNOTATIONS).headerAnnotations().size());
 	const std::vector<Tool::HeaderAnnotation> annotations = annotatedTool(longest, 1).headerAnnotations();
-	assertEqual(std::size_t(1), annotations.size());
+	assertEqual(static_cast<std::size_t>(1), annotations.size());
 	assertTrue(annotations[0].path == std::vector<std::string>({longest, "p0"}));
 	// The longest name, which makes a header name of 256 characters.
 	const std::string name(Tool::MAX_ANNOTATION_NAME, 'N');
 	assertEqual(name, namedTool(name).headerAnnotations().at(0).name);
-	assertEqual(std::size_t(256), ("Mcp-Param-" + name).size());
+	assertEqual(static_cast<std::size_t>(256), ("Mcp-Param-" + name).size());
 
 	// Beyond the limits, a definition is not valid, and a server refuses it.
 	const Tool beyond[] = {
@@ -780,7 +780,7 @@ void ToolsTest::testHeaderAnnotationLimits()
 	{
 		try
 		{
-			(void) tool.headerAnnotations();
+			static_cast<void>(tool.headerAnnotations());
 			fail("a definition beyond the limits is not valid");
 		}
 		catch (const Poco::DataFormatException&)
@@ -910,7 +910,7 @@ void ToolsTest::testToolResultFromObject()
 	{
 		try
 		{
-			(void) ToolResult::fromObject(parse(text));
+			static_cast<void>(ToolResult::fromObject(parse(text)));
 			fail(std::string("must be refused: ") + text);
 		}
 		catch (const Poco::DataFormatException&)
@@ -935,24 +935,25 @@ void ToolsTest::testToolResultCopied()
 	copy.addText("second");
 	copy.content().getObject(0)->set("text", "changed");
 	copy.structuredContent().extract<Object::Ptr>()->getArray("list")->add(3);
-	assertEqual(std::size_t(2), copy.content().size());
-	assertEqual(std::size_t(1), original.content().size());
+	assertEqual(static_cast<std::size_t>(2), copy.content().size());
+	assertEqual(static_cast<std::size_t>(1), original.content().size());
 	assertEqual(std::string("first"), textOf(original, 0));
-	assertEqual(std::size_t(2), original.structuredContent().extract<Object::Ptr>()->getArray("list")->size());
+	assertEqual(static_cast<std::size_t>(2),
+		original.structuredContent().extract<Object::Ptr>()->getArray("list")->size());
 
 	ToolResult assigned = ToolResult::error("replaced");
 	assigned = copy;
 	assigned.addText("third");
 	assigned.content().getObject(0)->set("text", "changed again");
 	assigned.structuredContent().extract<Object::Ptr>()->getArray("list")->clear();
-	assertEqual(std::size_t(3), assigned.content().size());
-	assertEqual(std::size_t(2), copy.content().size());
+	assertEqual(static_cast<std::size_t>(3), assigned.content().size());
+	assertEqual(static_cast<std::size_t>(2), copy.content().size());
 	assertEqual(std::string("changed"), textOf(copy, 0));
-	assertEqual(std::size_t(3), copy.structuredContent().extract<Object::Ptr>()->getArray("list")->size());
+	assertEqual(static_cast<std::size_t>(3), copy.structuredContent().extract<Object::Ptr>()->getArray("list")->size());
 
 	const ToolResult& same = copy;
 	copy = same;
-	assertEqual(std::size_t(2), copy.content().size());
+	assertEqual(static_cast<std::size_t>(2), copy.content().size());
 	assertEqual(std::string("second"), textOf(copy, 1));
 
 	// A copy of a result without structured content has none.
@@ -987,7 +988,7 @@ void ToolsTest::testToolResultMoved()
 	}
 	try
 	{
-		(void) original.toObject();
+		static_cast<void>(original.toObject());
 		fail("a result that was moved from must not be serialized");
 	}
 	catch (const Poco::NullPointerException&)
@@ -999,8 +1000,8 @@ void ToolsTest::testToolResultMoved()
 	// It takes the content of another result, by copy or by move.
 	original = moved;
 	original.addText("more");
-	assertEqual(std::size_t(2), original.content().size());
-	assertEqual(std::size_t(1), moved.content().size());
+	assertEqual(static_cast<std::size_t>(2), original.content().size());
+	assertEqual(static_cast<std::size_t>(1), moved.content().size());
 	ToolResult assigned;
 	assigned = std::move(moved);
 	assertTrue(&assigned.content() == pContent);

@@ -43,11 +43,11 @@ void initVersionInfo()
 	cachedVersionInfo.dwOSVersionInfoSize = sizeof(cachedVersionInfo);
 
 	// RtlGetVersion is always available in ntdll.dll (loaded in every process)
-	if (HMODULE hNtdll = GetModuleHandleW(L"ntdll.dll"))
+	if (HMODULE hNtdll = GetModuleHandleW(L"ntdll.dll"); hNtdll != nullptr)
 	{
 		using RtlGetVersionFunc = LONG (WINAPI *)(OSVERSIONINFOEXW*);
 		if (auto pRtlGetVersion = reinterpret_cast<RtlGetVersionFunc>(
-				GetProcAddress(hNtdll, "RtlGetVersion")))
+				GetProcAddress(hNtdll, "RtlGetVersion")); pRtlGetVersion != nullptr)
 		{
 			if (pRtlGetVersion(&cachedVersionInfo) == 0) // STATUS_SUCCESS
 			{
@@ -79,7 +79,7 @@ std::string EnvironmentImpl::getImpl(const std::string& name)
 {
 	std::wstring uname;
 	UnicodeConverter::toUTF16(name, uname);
-	DWORD len = GetEnvironmentVariableW(uname.c_str(), 0, 0);
+	DWORD len = GetEnvironmentVariableW(uname.c_str(), nullptr, 0);
 	if (len == 0) throw NotFoundException(name);
 	Buffer<wchar_t> buffer(len);
 	GetEnvironmentVariableW(uname.c_str(), buffer.begin(), len);
@@ -93,7 +93,7 @@ bool EnvironmentImpl::hasImpl(const std::string& name)
 {
 	std::wstring uname;
 	UnicodeConverter::toUTF16(name, uname);
-	DWORD len = GetEnvironmentVariableW(uname.c_str(), 0, 0);
+	DWORD len = GetEnvironmentVariableW(uname.c_str(), nullptr, 0);
 	return len > 0;
 }
 
@@ -284,7 +284,7 @@ void EnvironmentImpl::nodeIdImpl(NodeId& id)
 	}
 
 	IP_ADAPTER_ADDRESSES* pAdapter = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.get());
-	while (pAdapter)
+	while (pAdapter != nullptr)
 	{
 		if (pAdapter->IfType == IF_TYPE_ETHERNET_CSMACD && pAdapter->PhysicalAddressLength == sizeof(id))
 		{
@@ -298,7 +298,7 @@ void EnvironmentImpl::nodeIdImpl(NodeId& id)
 
 	// if an ethernet adapter was not found, search for a wifi adapter
 	pAdapter = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.get());
-	while (pAdapter)
+	while (pAdapter != nullptr)
 	{
 		if (pAdapter->IfType == IF_TYPE_IEEE80211 && pAdapter->PhysicalAddressLength == sizeof(id))
 		{

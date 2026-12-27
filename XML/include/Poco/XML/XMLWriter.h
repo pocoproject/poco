@@ -301,8 +301,8 @@ public:
 		/// > 1 for every element nested within the document element.
 
 protected:
-	typedef std::map<XMLString, XMLString> AttributeMap;
-	typedef std::map<XMLString, std::pair<XMLString, XMLString>> CanonicalAttributeMap;
+	using AttributeMap = std::map<XMLString, XMLString>;
+	using CanonicalAttributeMap = std::map<XMLString, std::pair<XMLString, XMLString>>;
 
 	void writeStartElement(const XMLString& namespaceURI, const XMLString& localName, const XMLString& qname, const Attributes& attributes);
 	void writeCanonicalStartElement(const XMLString& namespaceURI, const XMLString& localName, const XMLString& qname, const Attributes& attributes);
@@ -339,27 +339,27 @@ private:
 		XMLString prefix;
 		XMLString namespaceURI;
 	};
-	typedef std::vector<Name> ElementStack;
+	using ElementStack = std::vector<Name>;
 
-	Poco::OutputStreamConverter* _pTextConverter;
+	Poco::OutputStreamConverter* _pTextConverter = nullptr;
 	Poco::TextEncoding*          _pInEncoding;
 	Poco::TextEncoding*          _pOutEncoding;
 	int              _options;
 	std::string      _encoding;
 	std::string      _newLine;
-	int              _depth;
-	int              _elementCount;
-	bool             _inFragment;
-	bool             _inCDATA;
-	int              _cdataBrackets;
-	bool             _inDTD;
-	bool             _inInternalDTD;
-	bool             _contentWritten;
-	bool             _unclosedStartTag;
+	int              _depth = -1;
+	int              _elementCount = 0;
+	bool             _inFragment = false;
+	bool             _inCDATA = false;
+	int              _cdataBrackets = 0;
+	bool             _inDTD = false;
+	bool             _inInternalDTD = false;
+	bool             _contentWritten = false;
+	bool             _unclosedStartTag = false;
 	ElementStack     _elementStack;
 	NamespaceSupport _namespaces;
-	int              _prefix;
-	bool             _nsContextPushed;
+	int              _prefix = 0;
+	bool             _nsContextPushed = false;
 	std::string      _indent;
 
 	static const std::string MARKUP_QUOTENC;

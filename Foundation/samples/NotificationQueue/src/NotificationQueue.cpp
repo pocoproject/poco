@@ -35,9 +35,9 @@ class WorkNotification: public Notification
 	// The notification sent to worker threads.
 {
 public:
-	typedef AutoPtr<WorkNotification> Ptr;
+	using Ptr = AutoPtr<WorkNotification>;
 
-	WorkNotification(int data):
+	explicit WorkNotification(int data):
 		_data(data)
 	{
 	}
@@ -69,10 +69,10 @@ public:
 		while (true)
 		{
 			Notification::Ptr pNf(_queue.waitDequeueNotification());
-			if (pNf)
+			if (pNf != nullptr)
 			{
 				WorkNotification::Ptr pWorkNf = pNf.cast<WorkNotification>();
-				if (pWorkNf)
+				if (pWorkNf != nullptr)
 				{
 					{
 						FastMutex::ScopedLock lock(_mutex);

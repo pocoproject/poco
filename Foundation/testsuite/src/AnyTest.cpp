@@ -69,6 +69,11 @@ struct ThrowingMove
 };
 
 
+template <typename T, typename A>
+concept IsTestedForNullPtr = requires (A any) { AnyHoldsNullPtr<T>(any); };
+	/// True if AnyHoldsNullPtr<T>() takes an A.
+
+
 }
 
 
@@ -77,9 +82,7 @@ AnyTest::AnyTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-AnyTest::~AnyTest()
-{
-}
+AnyTest::~AnyTest() = default;
 
 
 void AnyTest::testAnyDefaultCtor()
@@ -184,14 +187,14 @@ void AnyTest::testAnyCastToReference()
 
 	try
 	{
-		(void) AnyCast<char &>(a);
+		static_cast<void>(AnyCast<char &>(a));
 		failmsg ("AnyCast to incorrect reference type");
 	}
 	catch (BadCastException&) { }
 
 	try
 	{
-		(void) AnyCast<const char &>(b);
+		static_cast<void>(AnyCast<const char &>(b));
 		failmsg ("AnyCast to incorrect const reference type");
 	}
 	catch (BadCastException&) { }
@@ -205,7 +208,7 @@ void AnyTest::testAnyBadCast()
 
 	try
 	{
-		(void) AnyCast<const char *>(value);
+		static_cast<void>(AnyCast<const char *>(value));
 		fail ("must throw");
 	}
 	catch (BadCastException&) { }
@@ -412,7 +415,7 @@ void AnyTest::testAnyPointer()
 	assertTrue (AnyHoldsNullPtr<std::nullptr_t>(&nullPtr));
 	try
 	{
-		(void) AnyHoldsNullPtr<void*>(nullPtr);
+		static_cast<void>(AnyHoldsNullPtr<void*>(nullPtr));
 		fail ("AnyCast must fail", __LINE__, __FILE__);
 	}
 	catch(const Poco::BadCastException&) {}
@@ -430,7 +433,7 @@ void AnyTest::testAnyPointer()
 	assertTrue (AnyHoldsNullPtr<void*>(nullVoidPtr));
 	try
 	{
-		(void) AnyHoldsNullPtr<std::nullptr_t>(voidPtr);
+		static_cast<void>(AnyHoldsNullPtr<std::nullptr_t>(voidPtr));
 		fail ("AnyCast must fail", __LINE__, __FILE__);
 	}
 	catch(const Poco::BadCastException&) {}
@@ -441,7 +444,7 @@ void AnyTest::testAnyPointer()
 	assertTrue (AnyHoldsNullPtr<FP>(funcPtr));
 	try
 	{
-		(void) AnyHoldsNullPtr<FP>(voidPtr);
+		static_cast<void>(AnyHoldsNullPtr<FP>(voidPtr));
 		fail ("AnyCast must fail", __LINE__, __FILE__);
 	}
 	catch(const Poco::BadCastException&) {}
@@ -455,7 +458,7 @@ void AnyTest::testAnyPointer()
 	objPtr = &AnyTest::_dummyObject;
 	try
 	{
-		(void) AnyHoldsNullPtr<OP>(funcPtr);
+		static_cast<void>(AnyHoldsNullPtr<OP>(funcPtr));
 		fail ("AnyCast must fail", __LINE__, __FILE__);
 	}
 	catch(const Poco::BadCastException&) {}
@@ -469,12 +472,28 @@ void AnyTest::testAnyPointer()
 	memPtr = &AnyTest::_dummy;
 	try
 	{
-		(void) AnyHoldsNullPtr<MP>(objPtr);
+		static_cast<void>(AnyHoldsNullPtr<MP>(objPtr));
 		fail ("AnyCast must fail", __LINE__, __FILE__);
 	}
 	catch(const Poco::BadCastException&) {}
 
 	assertFalse (AnyHoldsNullPtr<MP>(memPtr));
+}
+
+
+void AnyTest::testNullPtrTypes()
+{
+	static_assert(IsTestedForNullPtr<int*, const Any&>, "AnyHoldsNullPtr() must take a pointer type");
+	static_assert(IsTestedForNullPtr<int Any::*, const Any&>, "AnyHoldsNullPtr() must take a pointer to a member");
+	static_assert(IsTestedForNullPtr<std::nullptr_t, const Any&>, "AnyHoldsNullPtr() must take std::nullptr_t");
+	static_assert(!IsTestedForNullPtr<int, const Any&>, "AnyHoldsNullPtr() must reject a number type");
+	static_assert(!IsTestedForNullPtr<std::string, const Any&>, "AnyHoldsNullPtr() must reject a class type");
+
+	static_assert(IsTestedForNullPtr<int*, const Any*>, "AnyHoldsNullPtr() must take a pointer type");
+	static_assert(IsTestedForNullPtr<int Any::*, const Any*>, "AnyHoldsNullPtr() must take a pointer to a member");
+	static_assert(IsTestedForNullPtr<std::nullptr_t, const Any*>, "AnyHoldsNullPtr() must take std::nullptr_t");
+	static_assert(!IsTestedForNullPtr<int, const Any*>, "AnyHoldsNullPtr() must reject a number type");
+	static_assert(!IsTestedForNullPtr<std::string, const Any*>, "AnyHoldsNullPtr() must reject a class type");
 }
 
 
@@ -1183,6 +1202,7 @@ CppUnit::Test* AnyTest::suite()
 	CppUnit_addTest(pSuite, AnyTest, testAnyEmptyCopy);
 	CppUnit_addTest(pSuite, AnyTest, testAnyCastToReference);
 	CppUnit_addTest(pSuite, AnyTest, testAnyPointer);
+	CppUnit_addTest(pSuite, AnyTest, testNullPtrTypes);
 	CppUnit_addTest(pSuite, AnyTest, testAnyInt);
 	CppUnit_addTest(pSuite, AnyTest, testAnyComplexType);
 	CppUnit_addTest(pSuite, AnyTest, testAnyVector);

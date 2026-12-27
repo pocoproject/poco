@@ -21,7 +21,7 @@
 class ParserWriterTest: public CppUnit::TestCase
 {
 public:
-	ParserWriterTest(const std::string& name);
+	explicit ParserWriterTest(const std::string& name);
 	~ParserWriterTest() override;
 
 	void testParseWriteXHTML();

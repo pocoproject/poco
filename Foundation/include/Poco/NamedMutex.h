@@ -59,8 +59,11 @@ public:
 	using ScopedLock = Poco::ScopedLock<NamedMutex>;
 	using ScopedLockWithUnlock = Poco::ScopedLockWithUnlock<NamedMutex>;
 
-	NamedMutex(const std::string& name);
+	explicit NamedMutex(const std::string& name);
 		/// creates the Mutex.
+
+	NamedMutex(const NamedMutex&) = delete;
+	NamedMutex& operator = (const NamedMutex&) = delete;
 
 	~NamedMutex();
 		/// destroys the Mutex.
@@ -77,11 +80,6 @@ public:
 	void unlock();
 		/// Unlocks the mutex so that it can be acquired by
 		/// other threads.
-
-private:
-	NamedMutex();
-	NamedMutex(const NamedMutex&);
-	NamedMutex& operator = (const NamedMutex&);
 };
 
 

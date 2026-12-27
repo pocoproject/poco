@@ -21,7 +21,7 @@
 class DNSTest: public CppUnit::TestCase
 {
 public:
-	DNSTest(const std::string& name);
+	explicit DNSTest(const std::string& name);
 	~DNSTest() override;
 
 	void testHostByName();

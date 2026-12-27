@@ -137,7 +137,7 @@ Poco::UInt64 CredentialsStore::generateAuthToken()
 		token = static_cast<Poco::UInt64>(r1)*static_cast<Poco::UInt64>(r2);
 		token ^= static_cast<Poco::UInt64>(r3) << 32;
 	}
-	while (token == 0 || _credentials.find(token) != _credentials.end());
+	while (token == 0 || _credentials.contains(token));
 	return token;
 }
 

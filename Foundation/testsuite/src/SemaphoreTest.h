@@ -21,7 +21,7 @@
 class SemaphoreTest: public CppUnit::TestCase
 {
 public:
-	SemaphoreTest(const std::string& name);
+	explicit SemaphoreTest(const std::string& name);
 	~SemaphoreTest() override;
 
 	void testInitZero();

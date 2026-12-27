@@ -234,7 +234,7 @@ private:
 		}
 		testColWidth += 2;  // Padding
 
-		size_t baselineColWidth = std::max(baselineImpl.length(), size_t(12)) + 2;
+		size_t baselineColWidth = std::max(baselineImpl.length(), static_cast<size_t>(12)) + 2;
 		size_t implColWidth = 12;
 		for (const auto& impl : otherImpls)
 		{
@@ -370,11 +370,6 @@ class BenchmarkApp: public Application
 {
 public:
 	BenchmarkApp():
-		_helpRequested(false),
-		_listTests(false),
-		_reportAggregatesOnly(false),
-		_countersTabular(false),
-		_repetitions(0),
 		_format("console"),
 		_outFormat("console")
 	{
@@ -539,7 +534,7 @@ protected:
 		// Check for unprocessed args that look like -- options (common mistake on Windows)
 		for (const auto& arg : args)
 		{
-			if (arg.substr(0, 2) == "--")
+			if (arg.starts_with("--"))
 			{
 				std::cerr << "Error: Unknown option '" << arg << "'\n"
 				          << "Note: On Windows, use '/' prefix (e.g., /filter) or single dash (e.g., -f).\n"
@@ -622,11 +617,11 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
-	bool _listTests;
-	bool _reportAggregatesOnly;
-	bool _countersTabular;
-	int _repetitions;
+	bool _helpRequested = false;
+	bool _listTests = false;
+	bool _reportAggregatesOnly = false;
+	bool _countersTabular = false;
+	int _repetitions = 0;
 	std::string _filter;
 	std::string _minTime;
 	std::string _format;

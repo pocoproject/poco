@@ -21,7 +21,7 @@
 class JSONFormatterTest: public CppUnit::TestCase
 {
 public:
-	JSONFormatterTest(const std::string& name);
+	explicit JSONFormatterTest(const std::string& name);
 	~JSONFormatterTest() override;
 
 	void testJSONFormatter();

@@ -54,13 +54,15 @@ class TestHTTPHost
 	/// Serves a Poco::AI::MCP::Server over HTTP on an ephemeral 127.0.0.1 port.
 {
 public:
-	enum ReplyMode
+	enum class ReplyMode
 	{
 		REPLY_JSON,         /// One JSON object per request
 		REPLY_EVENT_STREAM  /// An event stream per request
 	};
 
-	enum Fault
+	using enum ReplyMode;
+
+	enum class Fault
 	{
 		FAULT_NONE,
 		FAULT_CUT_STREAM,       /// An event stream that ends before the reply
@@ -94,6 +96,8 @@ public:
 		FAULT_BROKEN_EVENT,     /// Sends an event stream with a message that cannot be parsed, and keeps it open
 		FAULT_FORBIDDEN         /// Answers 403 with an error for the request, and no challenge
 	};
+
+	using enum Fault;
 
 	using Interceptor = std::function<bool (Poco::Net::HTTPServerRequest&, Poco::Net::HTTPServerResponse&)>;
 		/// Gets a request before its body is read. Returns true if it has
@@ -378,7 +382,7 @@ inline void TestHTTPHost::Handler::handleRequest(Poco::Net::HTTPServerRequest& r
 		_state.lastHeaders.clear();
 		for (const auto& header: request) _state.lastHeaders.add(header.first, header.second);
 	}
-	if (_state.interceptor && _state.interceptor(request, response)) return;
+	if (_state.interceptor != nullptr && _state.interceptor(request, response)) return;
 
 	std::string body;
 	Poco::StreamCopier::copyToString(request.stream(), body);
@@ -520,11 +524,11 @@ inline void TestHTTPHost::Handler::handleRequest(Poco::Net::HTTPServerRequest& r
 		return;
 	case FAULT_STREAM_STAYS:
 		sendEventChunk(request, text, "");
-		(void) _state.stopping.tryWait(STALL_MILLISECONDS);
+		_state.stopping.tryWait(STALL_MILLISECONDS);
 		return;
 	case FAULT_STREAM_HALF_ENDS:
 		sendEventChunk(request, text, "0\r\n");
-		(void) _state.stopping.tryWait(STALL_MILLISECONDS);
+		_state.stopping.tryWait(STALL_MILLISECONDS);
 		return;
 	default:
 		break;
@@ -605,7 +609,7 @@ inline void TestHTTPHost::Handler::stallBody(Poco::Net::HTTPServerResponse& resp
 	std::ostream& out = response.send();
 	out << text.substr(0, text.size() / 2);
 	out.flush();
-	(void) stopping.tryWait(STALL_MILLISECONDS);
+	stopping.tryWait(STALL_MILLISECONDS);
 }
 
 
@@ -686,7 +690,7 @@ inline void TestHTTPHost::Handler::stallHead(Poco::Net::HTTPServerRequest& reque
 	try
 	{
 		socket.sendBytes(begin.data(), static_cast<int>(begin.size()));
-		(void) stopping.tryWait(STALL_MILLISECONDS);
+		stopping.tryWait(STALL_MILLISECONDS);
 	}
 	catch (const Poco::Exception&)
 	{
@@ -732,7 +736,7 @@ inline void TestHTTPHost::Handler::streamAndStay(Poco::Net::HTTPServerResponse& 
 	std::ostream& out = response.send();
 	out << events;
 	out.flush();
-	(void) stopping.tryWait(STALL_MILLISECONDS);
+	stopping.tryWait(STALL_MILLISECONDS);
 }
 
 

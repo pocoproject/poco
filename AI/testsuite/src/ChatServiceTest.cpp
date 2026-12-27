@@ -237,12 +237,12 @@ namespace
 			Poco::FastMutex::ScopedLock lock(_pState->mutex);
 			onListing = _pState->onListing;
 		}
-		if (onListing) onListing(_baseUrl);
+		if (onListing != nullptr) onListing(_baseUrl);
 		bool hold = false;
 		{
 			Poco::FastMutex::ScopedLock lock(_pState->mutex);
 			_pState->listings.push_back(_baseUrl);
-			if (_pState->unreachable.count(_baseUrl) > 0)
+			if (_pState->unreachable.contains(_baseUrl))
 			{
 				// Named as a socket names the server it cannot reach.
 				const Poco::URI uri(_baseUrl);
@@ -294,7 +294,7 @@ namespace
 		}
 		++_round;
 		_pState->started.set();
-		if (hold) (void) _pState->releaseCall.tryWait(MAX_HOLD_MILLISECONDS);
+		if (hold) _pState->releaseCall.tryWait(MAX_HOLD_MILLISECONDS);
 		if (noAnswer) throw Poco::TimeoutException("no answer in time");
 		ChatResult result;
 		if (connectFails)
@@ -624,7 +624,7 @@ namespace
 				service.chat(conversation, who(user), "c1", events.sink());
 				return events;
 			});
-		(void) pStarted->tryWait(MAX_WAIT_MILLISECONDS);
+		pStarted->tryWait(MAX_WAIT_MILLISECONDS);
 		return turn;
 	}
 
@@ -1288,7 +1288,7 @@ namespace
 		std::string line;
 		while (std::getline(in, line))
 		{
-			if (line.compare(0, 6, "data: ") != 0 || line == "data: [DONE]") continue;
+			if (!line.starts_with("data: ") || line == "data: [DONE]") continue;
 			result.push_back(parse(line.substr(6)));
 		}
 		return result;
@@ -1471,8 +1471,8 @@ void ChatServiceTest::testModels()
 	params.modelsLifetime = 0s;
 	{
 		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true)}), params);
-		(void) service.models();
-		(void) service.models();
+		static_cast<void>(service.models());
+		static_cast<void>(service.models());
 		assertEqual(3u, static_cast<unsigned>(pState->listed().size()));
 	}
 
@@ -1488,7 +1488,7 @@ void ChatServiceTest::testModels()
 	assertEqual(5u, static_cast<unsigned>(pState->listed().size()));
 	try
 	{
-		(void) service.retry("anthropic");
+		static_cast<void>(service.retry("anthropic"));
 		fail("a provider that is not enabled cannot be retried");
 	}
 	catch (const Poco::NotFoundException&)
@@ -1779,7 +1779,7 @@ void ChatServiceTest::testTurnsDuringRetries()
 					Poco::FastMutex::ScopedLock lock(pState->mutex);
 					pState->unreachable = {baseUrl};
 				}
-				(void) service.retry("lab");
+				static_cast<void>(service.retry("lab"));
 			}
 		}
 	});
@@ -1809,7 +1809,7 @@ void ChatServiceTest::testSettingsChangeDuringListing()
 	lab.baseUrl = "http://[server]:11434/v1";
 	lab.servers = {"a", "b"};
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({lab}), params);
-	assertEqual(std::size_t(2), service.models().size());
+	assertEqual(static_cast<std::size_t>(2), service.models().size());
 	pState->unreachable = {"http://a:11434/v1"};
 	pState->unlisted = {"http://b:11434/v1"};
 	ProviderSettings changed = lab;
@@ -1855,8 +1855,8 @@ void ChatServiceTest::testSettingsChangeDuringTurns()
 	done = true;
 	changer.join();
 	const std::vector<std::string> calls = pState->called();
-	assertEqual(std::size_t(TURNS), calls.size());
-	assertEqual(std::ptrdiff_t(TURNS), std::count_if(calls.begin(), calls.end(),
+	assertEqual(static_cast<std::size_t>(TURNS), calls.size());
+	assertEqual(static_cast<std::ptrdiff_t>(TURNS), std::count_if(calls.begin(), calls.end(),
 		[](const std::string& call) { return call == "http://a.test/v1|model-a" || call == "http://b.test/v1|model-b"; }));
 }
 
@@ -1870,7 +1870,7 @@ void ChatServiceTest::testOtherProviderChanges()
 	lab.baseUrl = "http://[server]:11434/v1";
 	lab.servers = {"a", "b"};
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({lab, entry("openai", true, {"o1"})}), fakeParams(pState));
-	assertEqual(std::size_t(2), service.models().size());
+	assertEqual(static_cast<std::size_t>(2), service.models().size());
 	std::atomic<bool> done(false);
 	Poco::Thread changer;
 	changer.startFunc([&service, &done]()
@@ -1885,8 +1885,8 @@ void ChatServiceTest::testOtherProviderChanges()
 	}
 	done = true;
 	changer.join();
-	assertEqual(std::size_t(TURNS), pState->called().size());
-	assertEqual(std::size_t(1), pState->listed().size());
+	assertEqual(static_cast<std::size_t>(TURNS), pState->called().size());
+	assertEqual(static_cast<std::size_t>(1), pState->listed().size());
 }
 
 
@@ -2347,16 +2347,16 @@ void ChatServiceTest::testTraceOnlyInLog()
 
 	assertEqual(std::string("http://a:11434/v1: Connection refused: a; http://b:11434/v1: Connection refused: b"), unreachable);
 	assertEqual(unreachable, unreachableStatus);
-	assertEqual(std::size_t(2), unreachableTraces);
+	assertEqual(static_cast<std::size_t>(2), unreachableTraces);
 	assertEqual(std::string("Not implemented: no listing"), unlisted);
 	assertEqual(std::string(), unlistedStatus);
-	assertEqual(std::size_t(3), unlistedTraces);
+	assertEqual(static_cast<std::size_t>(3), unlistedTraces);
 	assertEqual(std::string("connection refused"), failed);
 	assertEqual(failed, failedStatus);
-	assertEqual(std::size_t(4), failedTraces);
+	assertEqual(static_cast<std::size_t>(4), failedTraces);
 	assertEqual(std::string("Cannot open file: /etc/chat/license"), unusable);
 	assertEqual(std::string(), unusableStatus);
-	assertEqual(std::size_t(5), unusableTraces);
+	assertEqual(static_cast<std::size_t>(5), unusableTraces);
 }
 
 
@@ -3068,7 +3068,7 @@ void ChatServiceTest::testSettingsJSON()
 	{
 		try
 		{
-			(void) ChatSettings::fromJSON(parse(json));
+			static_cast<void>(ChatSettings::fromJSON(parse(json)));
 			fail("settings of the wrong types must be refused");
 		}
 		catch (const Poco::DataFormatException&)
@@ -3101,7 +3101,7 @@ void ChatServiceTest::testProviderDetail()
 	logger.setChannel(pChannel);
 	assertTrue(status.reachable);
 	assertEqual(std::string("http://b:11434/v1"), status.detail);
-	assertEqual(std::size_t(1), texts.size());
+	assertEqual(static_cast<std::size_t>(1), texts.size());
 	assertTrue(texts[0].find("http://a:11434/v1") != std::string::npos);
 	assertTrue(texts[0].find("secret") == std::string::npos);
 
@@ -3151,7 +3151,7 @@ void ChatServiceTest::testOneProbeAtATime()
 	assertTrue(asked);
 	assertTrue(meanwhile.empty());
 	assertTrue(!status.probed);
-	assertEqual(std::size_t(1), listings);
+	assertEqual(static_cast<std::size_t>(1), listings);
 	assertTrue(models == std::vector<std::string>({"m1", "m2"}));
 	// What the one caller learnt serves the others.
 	assertTrue(service.models() == models);
@@ -3224,7 +3224,7 @@ void ChatServiceTest::testTurnsWaitForFailure()
 		pState->onListing = [&pState, &started, &release](const std::string& baseUrl)
 		{
 			started.set();
-			(void) release.tryWait(MAX_HOLD_MILLISECONDS);
+			release.tryWait(MAX_HOLD_MILLISECONDS);
 			Poco::FastMutex::ScopedLock lock(pState->mutex);
 			pState->unreachable.insert(baseUrl);
 		};
@@ -3371,7 +3371,7 @@ void ChatServiceTest::testSettingsChangeDuringWait()
 		assertEqual(std::string("text,done"), asker.get().types());
 		assertEqual(std::string("text,done"), waiting.get().types());
 		const std::vector<std::string> calls = pState->called();
-		assertEqual(std::size_t(3), calls.size());
+		assertEqual(static_cast<std::size_t>(3), calls.size());
 		assertEqual(std::string("http://elsewhere.test/v1|m1"), calls[0]);
 		assertEqual(calls[1], calls[2]);
 		assertTrue(calls[1].find("elsewhere.test") == std::string::npos);
@@ -3616,13 +3616,13 @@ void ChatServiceTest::testEndpointFailureDetail()
 	assertTrue(events[0]->getValue<std::string>("content").find("10.20.30.40") == std::string::npos);
 	assertEqual(std::string("server_error"), events[0]->getValue<std::string>("code"));
 	assertEqual(std::string("req_1"), events[0]->getValue<std::string>("requestId"));
-	assertEqual(std::size_t(1), texts.size());
+	assertEqual(static_cast<std::size_t>(1), texts.size());
 	assertTrue(texts[0].find("10.20.30.40") != std::string::npos);
 	assertTrue(texts[0].find("req_1") != std::string::npos);
 	assertEqual(2u, static_cast<unsigned>(managerEvents.size()));
 	assertTrue(managerEvents[0]->getValue<std::string>("detail").find("10.20.30.40") != std::string::npos);
 	assertEqual(events[0]->getValue<std::string>("content"), managerEvents[0]->getValue<std::string>("content"));
-	assertEqual(std::size_t(1), laterTexts.size());
+	assertEqual(static_cast<std::size_t>(1), laterTexts.size());
 }
 
 
@@ -3646,7 +3646,7 @@ void ChatServiceTest::testEndpointHealth()
 	assertTrue(!pFeatures->getValue<bool>("manage"));
 	assertTrue(!pFeatures->getValue<bool>("keys"));
 	// Only what the endpoint knows: no features of a user interface.
-	assertEqual(std::size_t(2), pFeatures->size());
+	assertEqual(static_cast<std::size_t>(2), pFeatures->size());
 	assertTrue(host.send("GET", "health", "", "root", true).json()->getObject("features")->getValue<bool>("manage"));
 
 	assertEqual(405, host.send("POST", "health", "{}").status);
@@ -4460,14 +4460,14 @@ void ChatServiceTest::testEndpointBodyFailed()
 	assertEqual(std::string("400 the body broke off"), replies[0]);
 	assertEqual(std::string("400 the body broke off"), replies[1]);
 	assertEqual(std::string("400 the body did not come in time"), replies[2]);
-	assertEqual(std::size_t(0), logged);
+	assertEqual(static_cast<std::size_t>(0), logged);
 	// Any other failure is still one of the server.
 	assertEqual(std::string("500 "), replies[3]);
 	assertEqual(std::string("500 "), replies[4]);
-	assertEqual(std::size_t(2), failed);
+	assertEqual(static_cast<std::size_t>(2), failed);
 	// The reason is in the log at the level debug.
 	assertEqual(std::string("400 the body broke off"), replies[5]);
-	assertEqual(std::size_t(3), pCollector->texts().size());
+	assertEqual(static_cast<std::size_t>(3), pCollector->texts().size());
 	assertTrue(pCollector->texts().back().find("192.0.2.1:5001") != std::string::npos);
 }
 
@@ -4730,10 +4730,10 @@ void ChatServiceTest::testEndpointTraceOnlyInLog()
 	assertEqual(std::string("400 no such model"), invalid);
 	assertEqual(std::string("404 no volume"), notFound);
 	assertEqual(std::string("404 without detail"), onlyTrace);
-	assertEqual(std::size_t(0), refusedTraces);
+	assertEqual(static_cast<std::size_t>(0), refusedTraces);
 	assertEqual(std::string("500 Cannot write file: /srv/chat"), failed);
 	assertEqual(std::string("500 no space left"), failedStandard);
-	assertEqual(std::size_t(2), failedTraces);
+	assertEqual(static_cast<std::size_t>(2), failedTraces);
 }
 
 
@@ -4785,7 +4785,7 @@ void ChatServiceTest::testLogOfServerText()
 	assertTrue(!service.retry("lab").reachable);
 	logger.setChannel(pChannel);
 	const std::vector<std::string> texts = pCollector->texts();
-	assertEqual(std::size_t(1), texts.size());
+	assertEqual(static_cast<std::size_t>(1), texts.size());
 	assertTrue(texts[0].find("red") != std::string::npos);
 	assertTrue(std::none_of(texts[0].begin(), texts[0].end(), [](unsigned char c) { return c < 0x20; }));
 }
@@ -4816,7 +4816,7 @@ void ChatServiceTest::testLogOfHostText()
 	logger.setChannel(pChannel);
 	assertEqual(500, static_cast<int>(response.getStatus()));
 	const std::vector<std::string> texts = pCollector->texts();
-	assertEqual(std::size_t(1), texts.size());
+	assertEqual(static_cast<std::size_t>(1), texts.size());
 	assertTrue(texts[0].starts_with("AI chat request models failed: Cannot write file: /srv/chat\\nforged"));
 	assertTrue(texts[0].find('\n') == std::string::npos);
 }

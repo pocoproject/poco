@@ -29,9 +29,7 @@ AbstractBinding::AbstractBinding(const std::string& name,
 }
 
 
-AbstractBinding::~AbstractBinding()
-{
-}
+AbstractBinding::~AbstractBinding() = default;
 
 
 void AbstractBinding::setBinder(BinderPtr pBinder)

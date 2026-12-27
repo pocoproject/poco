@@ -123,7 +123,7 @@ public:
 
 		if (n <= 0 && unconsumed == 0) return 0;
 
-		std::streamsize total = unconsumed + std::max(n, std::streamsize(0));
+		std::streamsize total = unconsumed + std::max(n, static_cast<std::streamsize>(0));
 		setg(_buf.data(), _buf.data() + putback, _buf.data() + putback + total);
 		return total;
 	}
@@ -193,16 +193,12 @@ private:
 MultipartStreamBuf::MultipartStreamBuf(std::istream& istr, const std::string& boundary):
 	BufferedStreamBuf(STREAM_BUFFER_SIZE, std::ios::in),
 	_istr(istr),
-	_boundary(boundary),
-	_lastPart(false),
-	_boundaryFound(false)
+	_boundary(boundary)
 {
 }
 
 
-MultipartStreamBuf::~MultipartStreamBuf()
-{
-}
+MultipartStreamBuf::~MultipartStreamBuf() = default;
 
 
 std::streamsize MultipartStreamBuf::readFromDevice(char* buffer, std::streamsize length)
@@ -427,9 +423,7 @@ MultipartInputStream::MultipartInputStream(std::istream& istr, const std::string
 }
 
 
-MultipartInputStream::~MultipartInputStream()
-{
-}
+MultipartInputStream::~MultipartInputStream() = default;
 
 
 //
@@ -453,9 +447,7 @@ MultipartReader::MultipartReader(std::istream& istr, const std::string& boundary
 }
 
 
-MultipartReader::~MultipartReader()
-{
-}
+MultipartReader::~MultipartReader() = default;
 
 
 void MultipartReader::nextPart(MessageHeader& messageHeader)
@@ -469,7 +461,7 @@ void MultipartReader::nextPart(MessageHeader& messageHeader)
 
 		// Create the ReadWindow now that the first boundary has been consumed.
 		// Putback area is sized for over-read bytes from boundary scanning.
-		if (!_window)
+		if (_window == nullptr)
 		{
 			_window = std::make_unique<ReadWindow>(*_istr.rdbuf());
 			_windowStr = std::make_unique<std::istream>(_window.get());
@@ -490,8 +482,8 @@ void MultipartReader::nextPart(MessageHeader& messageHeader)
 
 bool MultipartReader::hasNextPart()
 {
-	if (_pMPI && _pMPI->lastPart()) return false;
-	if (_window && _window->available() > 0) return true;
+	if (_pMPI != nullptr && _pMPI->lastPart()) return false;
+	if (_window != nullptr && _window->available() > 0) return true;
 	return _istr.good();
 }
 
@@ -542,7 +534,7 @@ void MultipartReader::guessBoundary()
 		// RFC 2046 limits boundary to 70 chars; we accept up to 128 for robustness
 		while (ch != eof && ch != '\r' && ch != '\n' && _boundary.size() < 128)
 		{
-			_boundary += (char) _istr.get();
+			_boundary += static_cast<char>(_istr.get());
 			ch = _istr.peek();
 		}
 		if (_boundary.empty() || (ch != '\r' && ch != '\n'))
@@ -578,7 +570,7 @@ bool MultipartReader::readLine(std::string& line, std::string::size_type n)
 	int length = 0;
 	while (ch != eof && ch != '\r' && ch != '\n' && length < maxLength)
 	{
-		ch = (char) _istr.get();
+		ch = static_cast<char>(_istr.get());
 		if (line.length() < n) line += ch;
 		ch = _istr.peek();
 		length++;

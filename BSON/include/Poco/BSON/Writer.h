@@ -32,7 +32,6 @@
 #include "Poco/Types.h"
 #include "Poco/UUID.h"
 #include <array>
-#include <concepts>
 #include <cstddef>
 #include <memory>
 #include <span>
@@ -148,10 +147,6 @@ public:
 
 	void appendDateTime(ElementName name, const Poco::Timestamp& value);
 		/// Appends a DATE_TIME element with the value that millisecondsFromTimestamp() returns.
-
-	template <std::integral I>
-	void appendDateTime(ElementName name, I value) = delete;
-		/// Deleted: an integer would convert implicitly to the microseconds of a Poco::Timestamp.
 
 	void appendUUID(ElementName name, const Poco::UUID& value);
 		/// Appends a BINARY element of the subtype Binary::SUBTYPE_UUID.

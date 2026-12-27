@@ -67,6 +67,22 @@ class LOB;
 } // namespace Poco::Data
 
 
+namespace Poco::BSON {
+
+
+class Binary;
+struct BSONTimestamp;
+class Decimal128;
+class JavaScriptCode;
+struct MaxKey;
+struct MinKey;
+class ObjectId;
+class RegularExpression;
+
+
+} // namespace Poco::BSON
+
+
 namespace Poco::Dynamic {
 
 
@@ -129,7 +145,15 @@ private:
 		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::DATA_DATE, Poco::Data::Date>,
 		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::DATA_TIME, Poco::Data::Time>,
 		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::DATA_BLOB, Poco::Data::LOB<unsigned char>>,
-		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::DATA_CLOB, Poco::Data::LOB<char>>>;
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::DATA_CLOB, Poco::Data::LOB<char>>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::BSON_OBJECT_ID, Poco::BSON::ObjectId>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::BSON_BINARY, Poco::BSON::Binary>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::BSON_DECIMAL128, Poco::BSON::Decimal128>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::BSON_TIMESTAMP, Poco::BSON::BSONTimestamp>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::BSON_REGULAR_EXPRESSION, Poco::BSON::RegularExpression>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::BSON_JAVASCRIPT_CODE, Poco::BSON::JavaScriptCode>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::BSON_MIN_KEY, Poco::BSON::MinKey>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::BSON_MAX_KEY, Poco::BSON::MaxKey>>;
 
 	static_assert(List::isValid(), "every type id belongs to one value type");
 

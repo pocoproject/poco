@@ -44,7 +44,7 @@ protected:
 
 	const Node* _pParent;
 	XMLString   _name;
-	mutable unsigned long _count;
+	mutable unsigned long _count = 0;
 
 	friend class AbstractContainerNode;
 	friend class Element;
@@ -71,7 +71,7 @@ protected:
 	const Node* _pParent;
 	XMLString   _localName;
 	XMLString   _namespaceURI;
-	mutable unsigned long _count;
+	mutable unsigned long _count = 0;
 
 	friend class AbstractContainerNode;
 	friend class Element;

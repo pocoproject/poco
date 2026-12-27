@@ -36,9 +36,9 @@ bool ZipCommon::isValidPath(const std::string& path)
 
 	if (path == "..")
 		return false;
-	if ((path.size() >= 3) && path.compare(0, 3, "../") == 0)
+	if (path.starts_with("../"))
 		return false;
-	if ((path.size() >= 3) && path.compare(0, 3, "..\\") == 0)
+	if (path.starts_with("..\\"))
 		return false;
 	if (path.find("/../") != std::string::npos)
 		return false;
@@ -48,7 +48,7 @@ bool ZipCommon::isValidPath(const std::string& path)
 		return false;
 	if (path.find("\\../") != std::string::npos)
 		return false;
-	if ((path.size() >= 2) && path.compare(0, 2, "~/") == 0)
+	if (path.starts_with("~/"))
 		return false;
 
 	return true;

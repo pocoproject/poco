@@ -21,7 +21,7 @@
 
 
 class CountingErrorHandler: public Poco::ErrorHandler
-	/// Counts the exceptions reported to it.
+	/// Counts the exceptions reported to it, in total and by kind.
 {
 public:
 	CountingErrorHandler() = default;
@@ -34,12 +34,23 @@ public:
 	[[nodiscard]] int reports() const;
 		/// Returns the number of exceptions reported so far.
 
+	[[nodiscard]] int pocoExceptions() const;
+		/// Returns the number of Poco::Exception objects reported so far.
+
+	[[nodiscard]] int stdExceptions() const;
+		/// Returns the number of other std::exception objects reported so far.
+
+	[[nodiscard]] int otherExceptions() const;
+		/// Returns the number of exceptions of other types reported so far.
+
 protected:
 	virtual void reported();
-		/// Called for every reported exception; counts it.
+		/// Called after a reported exception has been counted. Does nothing.
 
 private:
-	std::atomic<int> _reports{0};
+	std::atomic<int> _pocoExceptions{0};
+	std::atomic<int> _stdExceptions{0};
+	std::atomic<int> _otherExceptions{0};
 };
 
 
@@ -48,31 +59,51 @@ private:
 //
 inline void CountingErrorHandler::exception(const Poco::Exception&)
 {
+	++_pocoExceptions;
 	reported();
 }
 
 
 inline void CountingErrorHandler::exception(const std::exception&)
 {
+	++_stdExceptions;
 	reported();
 }
 
 
 inline void CountingErrorHandler::exception()
 {
+	++_otherExceptions;
 	reported();
 }
 
 
 inline int CountingErrorHandler::reports() const
 {
-	return _reports;
+	return _pocoExceptions + _stdExceptions + _otherExceptions;
+}
+
+
+inline int CountingErrorHandler::pocoExceptions() const
+{
+	return _pocoExceptions;
+}
+
+
+inline int CountingErrorHandler::stdExceptions() const
+{
+	return _stdExceptions;
+}
+
+
+inline int CountingErrorHandler::otherExceptions() const
+{
+	return _otherExceptions;
 }
 
 
 inline void CountingErrorHandler::reported()
 {
-	++_reports;
 }
 
 

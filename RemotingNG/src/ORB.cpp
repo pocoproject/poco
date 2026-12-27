@@ -52,11 +52,9 @@ void ORB::shutdown()
 	_logger.information("Shutting down"s);
 	_enabled = false;
 
-	ListenerMap::iterator it = _listeners.begin();
-	ListenerMap::iterator itEnd = _listeners.end();
-	for (; it != itEnd; ++it)
+	for (auto& [endPoint, pListener]: _listeners)
 	{
-		it->second->stop();
+		pListener->stop();
 	}
 
 	_listeners.clear();
@@ -157,7 +155,7 @@ Identifiable::Ptr ORB::findObject(const std::string& uri) const
 	URIUtility::parseURIPath(uri, oid, tid, protocol);
 
 	RemoteObjectInfo::Ptr pRemoteObjectInfo = findLocalObject(tid, oid, protocol);
-	if (pRemoteObjectInfo && pRemoteObjectInfo->pListener->handlesURI(uri))
+	if (pRemoteObjectInfo != nullptr && pRemoteObjectInfo->pListener->handlesURI(uri))
 		return pRemoteObjectInfo->pRemoteObject;
 	else
 		return _proxyFactories.createProxy(tid, oid, protocol, uri);
@@ -431,8 +429,7 @@ std::string ORB::registerObject(RemoteObject::Ptr pRemoteObject, const std::stri
 
 	const std::string objectPath = makeObjectPath(*pListener, pRemoteObject->remoting__typeId(), pRemoteObject->remoting__objectId());
 
-	RemoteObjects::iterator it = _remoteObjects.find(objectPath);
-	if (it != _remoteObjects.end())
+	if (_remoteObjects.contains(objectPath))
 	{
 		throw RemotingException("The RemoteObject has already been registered", pRemoteObject->remoting__typeId());
 	}
@@ -594,7 +591,7 @@ EventDispatcher::Ptr ORB::findEventDispatcher(const std::string& uri, const std:
 		pRemoteObjectInfo = findLocalObject(tid, oid, proto);
 		if (eventProto.empty()) eventProto = proto;
 	}
-	if (pRemoteObjectInfo)
+	if (pRemoteObjectInfo != nullptr)
 	{
 		EventDispatchers::const_iterator itED = pRemoteObjectInfo->eventDispatchers.find(eventProto);
 		if (itED != pRemoteObjectInfo->eventDispatchers.end())

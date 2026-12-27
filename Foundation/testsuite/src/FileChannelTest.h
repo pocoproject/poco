@@ -21,14 +21,16 @@
 class FileChannelTest: public CppUnit::TestCase
 {
 public:
-	enum TimeRotation
+	enum class TimeRotation
 	{
 		DAY_HOUR_MIN = 0,
 		HOUR_MIN,
 		MIN
 	};
 
-	FileChannelTest(const std::string& name);
+	using enum TimeRotation;
+
+	explicit FileChannelTest(const std::string& name);
 	~FileChannelTest() override;
 
 	void testRotateNever();
@@ -68,6 +70,8 @@ public:
 	void testPurgeByCountSameTime();
 		/// Checks that of files with the same time the highest numbers are purged.
 	void testRotateAtTimeInvalid();
+	void testRotateAtTimeTypes();
+		/// Checks which time and clock types the strategy takes.
 	void testRotateByStrategy();
 	void testArchive();
 	void testArchiveByStrategy();

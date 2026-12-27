@@ -66,7 +66,7 @@ class TimeRequestHandler: public HTTPRequestHandler
 	/// Return a HTML document with the current date and time.
 {
 public:
-	TimeRequestHandler(const std::string& format):
+	explicit TimeRequestHandler(const std::string& format):
 		_format(format)
 	{
 	}
@@ -98,7 +98,7 @@ private:
 class TimeRequestHandlerFactory: public HTTPRequestHandlerFactory
 {
 public:
-	TimeRequestHandlerFactory(const std::string& format):
+	explicit TimeRequestHandlerFactory(const std::string& format):
 		_format(format)
 	{
 	}
@@ -136,7 +136,7 @@ class HTTPTimeServer: public Poco::Util::ServerApplication
 	/// To test the TimeServer you can use any web browser (http://localhost:9980/).
 {
 public:
-	HTTPTimeServer(): _helpRequested(false)
+	HTTPTimeServer()
 	{
 		Poco::DNSSD::initializeDNSSD();
 	}
@@ -237,7 +237,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 };
 
 

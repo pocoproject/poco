@@ -21,7 +21,7 @@
 class ListMapTest: public CppUnit::TestCase
 {
 public:
-	ListMapTest(const std::string& name);
+	explicit ListMapTest(const std::string& name);
 	~ListMapTest() override;
 
 	void testInsert();

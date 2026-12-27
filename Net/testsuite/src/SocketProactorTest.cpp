@@ -34,6 +34,7 @@
 #include <stdexcept>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 using Poco::Net::SocketProactor;
 using Poco::Net::StreamSocket;
@@ -138,9 +139,7 @@ SocketProactorTest::SocketProactorTest(const std::string& name): CppUnit::TestCa
 }
 
 
-SocketProactorTest::~SocketProactorTest()
-{
-}
+SocketProactorTest::~SocketProactorTest() = default;
 
 
 void SocketProactorTest::testTCPSocketProactor()
@@ -175,7 +174,7 @@ void SocketProactorTest::testTCPSocketProactor()
 	{
 		if (sw.elapsedSeconds() > 1)
 			fail("SocketProactor receive completion timed out.", __LINE__, __FILE__);
-		(void) proactor.poll();
+		static_cast<void>(proactor.poll());
 	}
 
 	assertTrue (sent);
@@ -200,7 +199,7 @@ void SocketProactorTest::testTCPSocketProactor()
 	{
 		if (sw.elapsedSeconds() > 1)
 			fail("SocketProactor receive completion timed out.", __LINE__, __FILE__);
-		(void) proactor.poll(&handled);
+		static_cast<void>(proactor.poll(&handled));
 		handledTot += handled;
 	}
 	while (handledTot < 2);
@@ -226,9 +225,10 @@ void SocketProactorTest::testTCPSocketProactor()
 	sw.restart();
 	while (!error)
 	{
-		if (sw.elapsedSeconds() > 1)
+		// Windows repeats a refused SYN, by default 4 times, 500 ms apart.
+		if (sw.elapsedSeconds() > 9)
 			fail("SocketProactor send completion timed out.", __LINE__, __FILE__);
-		(void) proactor.poll();
+		static_cast<void>(proactor.poll());
 	}
 	assertTrue (error);
 	assertTrue(errorPassed);
@@ -273,7 +273,7 @@ void SocketProactorTest::testUDPSocketProactor()
 	{
 		if (sw.elapsedSeconds() > 1)
 			fail("SocketProactor receive completion timed out.", __LINE__, __FILE__);
-		(void) proactor.poll();
+		static_cast<void>(proactor.poll());
 	}
 
 	assertTrue (sent);
@@ -301,7 +301,7 @@ void SocketProactorTest::testUDPSocketProactor()
 	{
 		if (sw.elapsedSeconds() > 1)
 			fail("SocketProactor receiveFrom timed out.", __LINE__, __FILE__);
-		(void) proactor.poll(&handled);
+		static_cast<void>(proactor.poll(&handled));
 		handledTot += handled;
 	} while (handledTot < 2);
 
@@ -353,7 +353,7 @@ void SocketProactorTest::testSocketProactorStartStop()
 	{
 		if (sw.elapsedSeconds() > 1)
 			fail("SocketProactor receiveFrom timed out.", __LINE__, __FILE__);
-		(void) proactor.poll();
+		static_cast<void>(proactor.poll());
 	}
 
 	assertTrue (sent);
@@ -385,7 +385,7 @@ void SocketProactorTest::testSocketProactorStartStop()
 	{
 		if (sw.elapsedSeconds() > 1)
 			fail("SocketProactor receiveFrom timed out.", __LINE__, __FILE__);
-		(void) proactor.poll();
+		static_cast<void>(proactor.poll());
 	}
 
 	assertTrue(std::string(buf.begin(), buf.end()) == hello);
@@ -870,6 +870,90 @@ void SocketProactorTest::testSocketWithoutImpl()
 }
 
 
+void SocketProactorTest::testResetReportsError()
+{
+#if (defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_POLL)) && (POCO_OS != POCO_OS_NET_BSD)
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket s;
+	s.connect(server.address());
+	StreamSocket peer = server.acceptConnection();
+
+	std::atomic<int> receiveError(-1);
+	std::atomic<int> sendError(-1);
+	SocketProactor::Buffer buf(1, 0);
+	SocketProactor proactor(false);
+	proactor.addReceive(s, buf, [&](std::error_code err, int) { receiveError = err.value(); });
+	// The socket is polled for reading only: the reset completes the send.
+	proactor.addSend(s, SocketProactor::Buffer(1, 0), [&](std::error_code err, int) { sendError = err.value(); });
+	peer.setLinger(true, 0);
+	peer.close();
+
+	Stopwatch sw;
+	sw.start();
+	while (receiveError < 0 || sendError < 0)
+	{
+		if (sw.elapsedSeconds() > 4)
+			fail("SocketProactor error completion timed out.", __LINE__, __FILE__);
+		static_cast<void>(proactor.poll());
+	}
+	assertEqual (POCO_ECONNRESET, receiveError.load());
+	assertEqual (POCO_ECONNRESET, sendError.load());
+#else // the PollSet does not report a reset as an error
+	std::cout << "not supported";
+#endif
+}
+
+
+void SocketProactorTest::testHandlersAddedWhilePolling()
+{
+	static constexpr int SOCKET_COUNT = 50;
+
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	std::vector<StreamSocket> sockets;
+	std::vector<StreamSocket> peers;
+	for (int i = 0; i < SOCKET_COUNT; ++i)
+	{
+		sockets.emplace_back(server.address());
+		peers.push_back(server.acceptConnection());
+		peers.back().sendBytes("x", 1);
+	}
+
+	std::atomic<int> received(0);
+	std::atomic<int> sent(0);
+	std::atomic<int> errors(0);
+	const auto onReceived = [&](std::error_code err, int bytes)
+	{
+		if (err.value() != 0 || bytes != 1) ++errors;
+		++received;
+	};
+	const auto onSent = [&](std::error_code err, int bytes)
+	{
+		if (err.value() != 0 || bytes != 1) ++errors;
+		++sent;
+	};
+	std::vector<SocketProactor::Buffer> buffers(SOCKET_COUNT, SocketProactor::Buffer(1, 0));
+	SocketProactor proactor;
+	std::atomic<bool> stop(false);
+	Thread thread;
+	thread.startFunc([&]
+	{
+		while (!stop) static_cast<void>(proactor.poll());
+	});
+	for (int i = 0; i < SOCKET_COUNT; ++i)
+	{
+		proactor.addSocket(sockets[i], SocketProactor::POLL_READ | SocketProactor::POLL_WRITE);
+		proactor.addReceive(sockets[i], buffers[i], onReceived);
+		proactor.addSend(sockets[i], SocketProactor::Buffer(1, 0), onSent);
+	}
+	const bool completed = CppUnit::waitForCondition([&] { return received == SOCKET_COUNT && sent == SOCKET_COUNT; }, 10000);
+
+	stop = true;
+	thread.join();
+	assertTrue (completed);
+	assertEqual (0, errors.load());
+}
+
+
 void SocketProactorTest::setUp()
 {
 }
@@ -902,6 +986,8 @@ CppUnit::Test* SocketProactorTest::suite()
 	CppUnit_addTest(pSuite, SocketProactorTest, testTimeout);
 	CppUnit_addTest(pSuite, SocketProactorTest, testLowerTimeoutWhileIdle);
 	CppUnit_addTest(pSuite, SocketProactorTest, testSocketWithoutImpl);
+	CppUnit_addTest(pSuite, SocketProactorTest, testResetReportsError);
+	CppUnit_addTest(pSuite, SocketProactorTest, testHandlersAddedWhilePolling);
 
 	return pSuite;
 }

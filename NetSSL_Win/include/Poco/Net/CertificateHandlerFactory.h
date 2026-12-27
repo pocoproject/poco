@@ -19,6 +19,7 @@
 
 
 #include "Poco/Net/NetSSL.h"
+#include <concepts>
 
 
 namespace Poco::Net {
@@ -58,20 +59,18 @@ public:
 };
 
 
-template <typename T>
+template <class T>
 class CertificateHandlerFactoryImpl: public Poco::Net::CertificateHandlerFactory
 {
 public:
-	CertificateHandlerFactoryImpl()
-	{
-	}
+	CertificateHandlerFactoryImpl() = default;
 
-	~CertificateHandlerFactoryImpl() override
-	{
-	}
+	~CertificateHandlerFactoryImpl() override = default;
 
 	[[nodiscard]] InvalidCertificateHandler* create(bool server) const override
 	{
+		static_assert(std::derived_from<T, InvalidCertificateHandler>,
+			"CertificateHandlerFactoryImpl requires a class that derives publicly from InvalidCertificateHandler");
 		return new T(server);
 	}
 };

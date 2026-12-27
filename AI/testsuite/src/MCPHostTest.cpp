@@ -239,9 +239,9 @@ void MCPHostTest::testRegisterIntoOverHTTP()
 
 	MCPHost mcpHost;
 	mcpHost.addServer("web", std::make_unique<HTTPClient>(Poco::URI(host.url())));
-	assertEqual(std::size_t(1), mcpHost.serverCount());
+	assertEqual(static_cast<std::size_t>(1), mcpHost.serverCount());
 	ToolRegistry registry;
-	assertEqual(std::size_t(1), mcpHost.registerInto(registry));
+	assertEqual(static_cast<std::size_t>(1), mcpHost.registerInto(registry));
 	assertTrue(registry.hasTool("web_echo"));
 	assertEqual(std::string("web"), mcpHost.toolOwners().at("web_echo"));
 	ToolResult result = registry.executeTool("web_echo", Poco::JSON::Parser().parse("{\"message\":\"over http\"}").extract<Object::Ptr>());
@@ -258,7 +258,7 @@ void MCPHostTest::testRegisterIntoOverStreams()
 	MCPHost mcpHost;
 	mcpHost.addServer("local", streams.client());
 	ToolRegistry registry;
-	assertEqual(std::size_t(1), mcpHost.registerInto(registry));
+	assertEqual(static_cast<std::size_t>(1), mcpHost.registerInto(registry));
 	ToolResult result = registry.executeTool("local_echo", Poco::JSON::Parser().parse("{\"message\":\"over streams\"}").extract<Object::Ptr>());
 	assertEqual(std::string("over streams"), result.content().getObject(0)->getValue<std::string>("text"));
 }
@@ -277,10 +277,10 @@ void MCPHostTest::testNamesTheModelsRefuse()
 	mcpHost.addServer("odd", std::make_unique<HTTPClient>(Poco::URI(host.url())));
 	ToolRegistry registry;
 	std::vector<std::string> skipped;
-	assertEqual(std::size_t(1), mcpHost.registerInto(registry, &skipped));
+	assertEqual(static_cast<std::size_t>(1), mcpHost.registerInto(registry, &skipped));
 	assertTrue(registry.hasTool("good-name_1"));
 	assertEqual(2u, static_cast<unsigned>(skipped.size()));
-	assertTrue(skipped[0].find("odd: fs.read") == 0 || skipped[1].find("odd: fs.read") == 0);
+	assertTrue(skipped[0].starts_with("odd: fs.read") || skipped[1].starts_with("odd: fs.read"));
 }
 
 
@@ -302,7 +302,7 @@ void MCPHostTest::testCollisions()
 	mcpHost.addServer("one", std::make_unique<HTTPClient>(Poco::URI(firstHost.url())));
 	mcpHost.addServer("two", std::make_unique<HTTPClient>(Poco::URI(secondHost.url())));
 	std::vector<std::string> skipped;
-	assertEqual(std::size_t(1), mcpHost.registerInto(registry, &skipped));
+	assertEqual(static_cast<std::size_t>(1), mcpHost.registerInto(registry, &skipped));
 	assertEqual(std::string("one"), mcpHost.toolOwners().at("shared"));
 	assertEqual(2u, static_cast<unsigned>(skipped.size()));
 	// The first server owns the name; the native tool is untouched.
@@ -333,7 +333,7 @@ void MCPHostTest::testResultPassesThrough()
 	MCPHost mcpHost;
 	mcpHost.addServer("s", std::make_unique<HTTPClient>(Poco::URI(host.url())));
 	ToolRegistry registry;
-	(void) mcpHost.registerInto(registry);
+	mcpHost.registerInto(registry);
 	// The tool keeps its output schema and annotations.
 	const Poco::AI::MCP::Tool registered = registry.tools()[0];
 	assertTrue(registered.outputSchema != nullptr);
@@ -357,7 +357,7 @@ void MCPHostTest::testAddServerFailure()
 	catch (const Poco::Exception&)
 	{
 	}
-	assertEqual(std::size_t(0), mcpHost.serverCount());
+	assertEqual(static_cast<std::size_t>(0), mcpHost.serverCount());
 	try
 	{
 		mcpHost.addServer("none", std::unique_ptr<Poco::AI::MCP::Client>());
@@ -385,7 +385,7 @@ void MCPHostTest::testDuplicateLabel()
 	catch (const Poco::InvalidArgumentException&)
 	{
 	}
-	assertEqual(std::size_t(1), mcpHost.serverCount());
+	assertEqual(static_cast<std::size_t>(1), mcpHost.serverCount());
 }
 
 
@@ -396,11 +396,11 @@ void MCPHostTest::testServerWithoutTools()
 	ToollessClient& client = *pClient;
 	MCPHost mcpHost;
 	mcpHost.addServer("docs", std::move(pClient));
-	assertEqual(std::size_t(1), mcpHost.serverCount());
+	assertEqual(static_cast<std::size_t>(1), mcpHost.serverCount());
 	assertEqual(1u, static_cast<unsigned>(client.methods.size()));
 	assertEqual(std::string("server/discover"), client.methods[0]);
 	ToolRegistry registry;
-	assertEqual(std::size_t(0), mcpHost.registerInto(registry));
+	assertEqual(static_cast<std::size_t>(0), mcpHost.registerInto(registry));
 }
 
 
@@ -426,7 +426,7 @@ void MCPHostTest::testPrefixedNames()
 	mcpHost.addServer("two hosts", std::make_unique<HTTPClient>(Poco::URI(secondHost.url())));
 	ToolRegistry registry;
 	std::vector<std::string> skipped;
-	assertEqual(std::size_t(2), mcpHost.registerInto(registry, &skipped));
+	assertEqual(static_cast<std::size_t>(2), mcpHost.registerInto(registry, &skipped));
 	assertTrue(skipped.empty());
 	assertEqual(std::string("first"), registry.executeTool("one_fs_read", nullptr).content().getObject(0)->getValue<std::string>("text"));
 	assertEqual(std::string("second"), registry.executeTool("two_hosts_fs_read", nullptr).content().getObject(0)->getValue<std::string>("text"));
@@ -459,7 +459,7 @@ void MCPHostTest::testPrefixOfAnotherServer()
 	mcpHost.addServer("git hub", std::make_unique<HTTPClient>(Poco::URI(secondHost.url())));
 	ToolRegistry registry;
 	std::vector<std::string> skipped;
-	assertEqual(std::size_t(2), mcpHost.registerInto(registry, &skipped));
+	assertEqual(static_cast<std::size_t>(2), mcpHost.registerInto(registry, &skipped));
 	assertEqual(std::string("git hub"), mcpHost.toolOwners().at("git_hub_create"));
 	assertEqual(std::string("second"), firstText(registry.executeTool("git_hub_create", nullptr)));
 	assertEqual(std::string("git"), mcpHost.toolOwners().at("git_status"));
@@ -472,7 +472,7 @@ void MCPHostTest::testPrefixOfAnotherServer()
 	remoteNames.addServer("a", std::make_unique<HTTPClient>(Poco::URI(firstHost.url())));
 	remoteNames.addServer("hub", std::make_unique<HTTPClient>(Poco::URI(secondHost.url())));
 	ToolRegistry other;
-	assertEqual(std::size_t(4), remoteNames.registerInto(other));
+	assertEqual(static_cast<std::size_t>(4), remoteNames.registerInto(other));
 	assertEqual(std::string("a"), remoteNames.toolOwners().at("hub_create"));
 }
 
@@ -488,7 +488,7 @@ void MCPHostTest::testCancelledRunCallsNoTool()
 	MCPHost mcpHost;
 	mcpHost.addServer("s", std::make_unique<HTTPClient>(Poco::URI(host.url())));
 	ToolRegistry registry;
-	(void) mcpHost.registerInto(registry);
+	mcpHost.registerInto(registry);
 
 	RequestContext context;
 	context.cancelled = []() { return true; };
@@ -500,7 +500,7 @@ void MCPHostTest::testCancelledRunCallsNoTool()
 	context.cancelled = [&asked]() { return ++asked > 1; };
 	assertTrue(registry.executeTool("count", nullptr, context).isError());
 	assertEqual(0, calls);
-	(void) registry.executeTool("count", nullptr);
+	static_cast<void>(registry.executeTool("count", nullptr));
 	assertEqual(1, calls);
 }
 
@@ -518,7 +518,7 @@ void MCPHostTest::testCancelWhileServerIsBusy()
 	{
 		++calls;
 		called.set();
-		(void) release.tryWait(30000);
+		release.tryWait(30000);
 		return ToolResult();
 	});
 	TestHTTPHost host(server);
@@ -526,7 +526,7 @@ void MCPHostTest::testCancelWhileServerIsBusy()
 	MCPHost mcpHost;
 	mcpHost.addServer("s", std::make_unique<HTTPClient>(Poco::URI(host.url())));
 	ToolRegistry registry;
-	(void) mcpHost.registerInto(registry);
+	mcpHost.registerInto(registry);
 
 	ToolRun busy;
 	ToolRun stopped;
@@ -566,7 +566,7 @@ void MCPHostTest::testFailedCallFreesServer()
 	MCPHost mcpHost;
 	mcpHost.addServer("web", std::make_unique<HTTPClient>(Poco::URI(host.url())));
 	ToolRegistry registry;
-	assertEqual(std::size_t(2), mcpHost.registerInto(registry));
+	assertEqual(static_cast<std::size_t>(2), mcpHost.registerInto(registry));
 
 	assertTrue(registry.executeTool("gone", nullptr).isError());
 	const Poco::Clock start;
@@ -600,12 +600,12 @@ void MCPHostTest::testFailedCallNamesNoAddress()
 	auto pClient = std::make_unique<HTTPClient>(Poco::URI(host.url()));
 	pClient->setRequestHook([&failure](Poco::Net::HTTPRequest&)
 	{
-		if (failure) failure();
+		if (failure != nullptr) failure();
 	});
 	MCPHost mcpHost;
 	mcpHost.addServer("web", std::move(pClient));
 	ToolRegistry registry;
-	(void) mcpHost.registerInto(registry);
+	mcpHost.registerInto(registry);
 	std::ostringstream log;
 	Poco::Logger& logger = Poco::Logger::get("AI.MCPHost");
 	const Poco::Channel::Ptr pChannel = logger.getChannel();
@@ -649,12 +649,12 @@ void MCPHostTest::testExceptionsOfTheClient()
 	auto pClient = std::make_unique<HTTPClient>(Poco::URI(host.url()));
 	pClient->setRequestHook([&failure](Poco::Net::HTTPRequest&)
 	{
-		if (failure) failure();
+		if (failure != nullptr) failure();
 	});
 	MCPHost mcpHost;
 	mcpHost.addServer("web", std::move(pClient));
 	ToolRegistry registry;
-	assertEqual(std::size_t(1), mcpHost.registerInto(registry));
+	assertEqual(static_cast<std::size_t>(1), mcpHost.registerInto(registry));
 	std::ostringstream log;
 	Poco::Logger& logger = Poco::Logger::get("AI.MCPHost");
 	const Poco::Channel::Ptr pChannel = logger.getChannel();
@@ -673,7 +673,7 @@ void MCPHostTest::testExceptionsOfTheClient()
 	const std::vector<Poco::AI::MCP::Tool> tools = registry.tools();
 	try
 	{
-		(void) tools[0].handler(new Object, RequestContext());
+		tools[0].handler(new Object, RequestContext());
 		fail("the question must reach the caller of the tool");
 	}
 	catch (const Poco::AI::MCP::InputRequiredException& exc)

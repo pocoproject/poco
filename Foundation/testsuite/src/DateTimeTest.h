@@ -21,7 +21,7 @@
 class DateTimeTest: public CppUnit::TestCase
 {
 public:
-	DateTimeTest(const std::string& name);
+	explicit DateTimeTest(const std::string& name);
 	~DateTimeTest() override;
 
 	void testTimestamp();
@@ -48,6 +48,7 @@ public:
 	void testInvalidAssignJulianDay();
 	void testInvalidJulianDay();
 	void testInvalidArithmetics();
+	void testConversionsAreExplicit();
 
 	void setUp() override;
 	void tearDown() override;

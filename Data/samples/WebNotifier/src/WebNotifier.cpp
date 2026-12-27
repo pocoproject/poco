@@ -63,7 +63,7 @@ using Poco::Data::RecordSet;
 using Poco::Data::SQLite::Notifier;
 
 
-#define PROMPT "sql>"
+constexpr const char* PROMPT = "sql>";
 
 
 class PageRequestHandler: public HTTPRequestHandler
@@ -88,9 +88,7 @@ class WebSocketRequestHandler: public HTTPRequestHandler
 	/// Handler for the WebSocket connection.
 {
 public:
-	WebSocketRequestHandler() : _pWS(nullptr), _flags(0)
-	{
-	}
+	WebSocketRequestHandler() = default;
 
 	~WebSocketRequestHandler() override
 	{
@@ -99,7 +97,7 @@ public:
 
 	void shutdown()
 	{
-		if (_pWS)
+		if (_pWS != nullptr)
 		{
 			_pWS->shutdown();
 			delete _pWS;
@@ -110,7 +108,7 @@ public:
 		/// Pushes data to web client.
 	{
 		std::cout << "Sending data: " << buffer << std::endl;
-		_pWS->sendFrame(buffer.data(), (int) buffer.size(), _flags);
+		_pWS->sendFrame(buffer.data(), static_cast<int>(buffer.size()), _flags);
 	}
 
 	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
@@ -118,7 +116,7 @@ public:
 	{
 		try
 		{
-			if (!_pWS)
+			if (_pWS == nullptr)
 			{
 				_pWS = new WebSocket(request, response);
 				Timespan ts(600, 0);
@@ -143,7 +141,7 @@ public:
 			{
 			case WebSocket::WS_ERR_HANDSHAKE_UNSUPPORTED_VERSION:
 				response.set("Sec-WebSocket-Version", WebSocket::WEBSOCKET_VERSION);
-				// fallthrough
+				[[fallthrough]];
 			case WebSocket::WS_ERR_NO_HANDSHAKE:
 			case WebSocket::WS_ERR_HANDSHAKE_NO_VERSION:
 			case WebSocket::WS_ERR_HANDSHAKE_NO_KEY:
@@ -156,8 +154,8 @@ public:
 	}
 
 public:
-	WebSocket* _pWS;
-	int        _flags;
+	WebSocket* _pWS = nullptr;
+	int        _flags = 0;
 };
 
 
@@ -165,9 +163,7 @@ class RequestHandlerFactory: public HTTPRequestHandlerFactory
 	/// Web request handler factory.
 {
 public:
-	RequestHandlerFactory() : _pHandler(nullptr)
-	{
-	}
+	RequestHandlerFactory() = default;
 
 	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 	{
@@ -178,7 +174,7 @@ public:
 		}
 		else if (uri == "/ws")
 		{
-			if (!_pHandler) _pHandler = new WebSocketRequestHandler;
+			if (_pHandler == nullptr) _pHandler = new WebSocketRequestHandler;
 			return _pHandler;
 		}
 
@@ -190,12 +186,12 @@ public:
 
 	WebSocketRequestHandler& handler()
 	{
-		if (!_pHandler) throw NullPointerException("WebSocket not connected.");
+		if (_pHandler == nullptr) throw NullPointerException("WebSocket not connected.");
 		return *_pHandler;
 	}
 
 private:
-	WebSocketRequestHandler* _pHandler;
+	WebSocketRequestHandler* _pHandler = nullptr;
 };
 
 
@@ -232,7 +228,7 @@ class DBEventHandler
 	/// Handler for DB insert/update events.
 {
 public:
-	DBEventHandler(RequestHandlerFactory& factory):
+	explicit DBEventHandler(RequestHandlerFactory& factory):
 		_session("SQLite", "sample.db"),
 		_factory(factory),
 		_notifier(_session)

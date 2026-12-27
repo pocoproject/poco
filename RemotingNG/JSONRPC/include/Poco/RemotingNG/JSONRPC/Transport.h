@@ -61,7 +61,7 @@ public:
 	static const std::string PROTOCOL;
 	static const std::string CONTENT_TYPE;
 	
-	enum AuthMode
+	enum class AuthMode
 		/// Authentication mode.
 	{
 		AUTH_NONE    = 0, /// No authentication.
@@ -69,6 +69,8 @@ public:
 		AUTH_DIGEST  = 2, /// HTTP Digest Authentication only.
 		AUTH_ANY     = 3  /// HTTP Basic or Digest authentication (whichever the server requests).
 	};
+
+	using enum AuthMode;
 
 	Transport();
 		/// Creates a Transport for JSON-RPC 2.0.

@@ -21,10 +21,12 @@
 #include "Poco/Foundation.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Types.h"
+#include "Poco/ValueTypeId.h"
 #include "Poco/Dynamic/VarHolder.h"
 #include "Poco/Dynamic/VarIterator.h"
 #include <cmath>
 #include <compare>
+#include <concepts>
 #include <cstddef>
 #include <typeinfo>
 #include <map>
@@ -50,16 +52,16 @@ namespace Impl {
 
 
 template <typename T>
-concept StoredAsString = std::is_same_v<std::decay_t<T>, char*> || std::is_same_v<std::decay_t<T>, const char*> ||
-	std::is_same_v<std::remove_cv_t<T>, std::string_view>;
+concept IsStoredAsString = std::same_as<std::decay_t<T>, char*> || std::same_as<std::decay_t<T>, const char*> ||
+	std::same_as<std::remove_cv_t<T>, std::string_view>;
 	/// A character pointer, a character array or a std::string_view,
 	/// which Var stores as a std::string (see Var(const char*), Var(std::string_view)).
 
 
 template <typename T>
-concept MovableIntoVar = std::is_same_v<T, std::remove_cvref_t<T>> &&
-	!std::is_same_v<T, Var> && !std::is_pointer_v<T> && !std::is_null_pointer_v<T> && !std::is_array_v<T> &&
-	!StoredAsString<T> && !requires (const T& value) { value.operator Var(); };
+concept IsMovableIntoVar = std::same_as<T, std::remove_cvref_t<T>> &&
+	!std::same_as<T, Var> && !std::is_pointer_v<T> && !std::is_null_pointer_v<T> && !std::is_array_v<T> &&
+	!IsStoredAsString<T> && !requires (const T& value) { value.operator Var(); };
 	/// The type of an rvalue that Var(T&&) and operator = (T&&) move into a Var:
 	/// a deduced T that is neither a reference nor const, and not a Var, a pointer,
 	/// std::nullptr_t, an array, a std::string_view or a type with a conversion operator to Var.
@@ -83,8 +85,8 @@ inline constexpr bool IS_VAR_CONTAINER<Struct<K, M, S>> = true;
 
 
 template <typename T>
-concept StringOperand = !std::is_arithmetic_v<T> && !std::is_null_pointer_v<T> &&
-	std::is_convertible_v<const T&, std::string_view>;
+concept IsStringOperand = !std::is_arithmetic_v<T> && !std::is_null_pointer_v<T> &&
+	std::convertible_to<const T&, std::string_view>;
 	/// A string operand of the arithmetic and comparison operators of Var: std::string,
 	/// a C string, a character array, std::string_view or a type that converts to it.
 
@@ -97,42 +99,45 @@ concept HasVarTypeId = VarHolder::holderTypeId<VarHolderImpl<T>, T>() != Poco::I
 
 
 template <typename T>
-concept VarOperand = !std::is_same_v<std::remove_cv_t<T>, Var> &&
-	(std::is_arithmetic_v<T> || std::is_enum_v<T> || StringOperand<T> || HasVarTypeId<T>);
-	/// The type of an operand of the arithmetic and comparison operators of Var
-	/// that is not a Var: a number, an enumeration, a string or a type that Var
-	/// recognizes by a type id.
-	/// The operators treat it as a Var holding it, a string as a Var holding a std::string
-	/// (see operandOf()). A comparison with an operand of another type that converts to Var,
-	/// for example through a conversion operator, uses the operators that take a Var; for
-	/// arithmetic with another type, see ValueOperand.
+concept HasOperandTypeId = HasVarTypeId<T> &&
+	!(VarHolder::holderTypeId<VarHolderImpl<T>, T>() >= static_cast<unsigned char>(Poco::Impl::ValueTypeId::BSON_OBJECT_ID) &&
+	VarHolder::holderTypeId<VarHolderImpl<T>, T>() <= static_cast<unsigned char>(Poco::Impl::ValueTypeId::BSON_MAX_KEY));
+	/// A type that Var recognizes by a type id and takes as an operand: not a BSON value
+	/// class, which converts only to its Extended JSON text, so that var == id would compare texts.
 
 
 template <typename T>
-concept ScopedEnum = std::is_enum_v<T> && !std::is_convertible_v<T, std::underlying_type_t<T>>;
+concept IsVarOperand = !std::same_as<std::remove_cv_t<T>, Var> &&
+	(std::is_arithmetic_v<T> || std::is_enum_v<T> || IsStringOperand<T> || HasOperandTypeId<T>);
+	/// The type of an operand of the arithmetic and comparison operators of Var
+	/// that is not a Var: a number, an enumeration, a string or a type that Var
+	/// recognizes by a type id and converts.
+	/// The operators treat it as a Var holding it, a string as a Var holding a std::string
+	/// (see operandOf()). A comparison with an operand of another type that converts to Var,
+	/// for example through a conversion operator, uses the operators that take a Var; for
+	/// arithmetic with another type, see IsValueOperand.
+
+
+template <typename T>
+concept IsScopedEnum = std::is_enum_v<T> && !std::convertible_to<T, std::underlying_type_t<T>>;
 	/// A scoped enumeration, which is not an arithmetic operand, as in C++.
 
 
 template <typename T>
-concept VarLeftOperand = (std::is_arithmetic_v<T> || std::is_enum_v<T> || StringOperand<T>) && VarOperand<T> &&
-	!ScopedEnum<T>;
+concept IsVarLeftOperand = (std::is_arithmetic_v<T> || std::is_enum_v<T> || IsStringOperand<T>) && IsVarOperand<T> &&
+	!IsScopedEnum<T>;
 	/// The type of the left operand of an arithmetic operator with a Var right operand:
 	/// a number, an unscoped enumeration or a string. Other types are excluded, so that the operators of types
 	/// associated with Var, such as iterators of containers of Var, stay unambiguous.
 
 
 template <typename T>
-concept ValueOperand = !std::is_same_v<std::remove_cv_t<T>, Var> && !std::is_arithmetic_v<T> && !std::is_enum_v<T> &&
-	!StringOperand<T>;
+concept IsValueOperand = !std::same_as<std::remove_cv_t<T>, Var> && !std::is_arithmetic_v<T> && !std::is_enum_v<T> &&
+	!IsStringOperand<T>;
 	/// The type of an operand of the arithmetic operators of Var that is not a Var, a number, an
 	/// enumeration or a string, such as a Timestamp. Arithmetic with it is the operation of its type
 	/// in C++ on the value that the Var converts to; without that conversion or operation, it is not
 	/// an operand.
-
-
-template <typename T>
-concept ConvertsFromVar = requires (const VarHolder& holder, T& value) { holder.convert(value); };
-	/// A type to which convert<T>() converts a Var through its holder.
 
 
 template <typename T>
@@ -161,18 +166,28 @@ concept HasModulo = requires (const T& left, const T& right) { Var(left % right)
 
 
 template <typename T>
-concept VarAssignmentTarget = isNumericType<T>() && ConversionTarget<T>;
+concept IsVarAssignmentTarget = isNumericType<T>() && ConvertsFromVar<T>;
 	/// The built-in type of the left operand of a compound assignment operator
 	/// with a Var right operand: an arithmetic type other than bool to which a Var converts.
 
 
 template <typename T>
-concept IntegerIndex = std::is_integral_v<T> && NumericValue<T>;
+concept IsIntegerIndex = std::integral<T> && IsNumericValue<T>;
 	/// An integer type other than bool and the character types, which operator [] of Var
 	/// takes as the index of an array or the key of a struct with integer keys.
 
 
-template <IntegerIndex T>
+template <typename T>
+concept IsVarIndex = IsIntegerIndex<T> || IsStringOperand<T>;
+	/// The type of an index of an array or a key of a struct that operator [] of Var takes.
+
+
+template <typename T>
+concept IsRejectedVarIndex = std::is_arithmetic_v<T> && !IsIntegerIndex<T>;
+	/// A floating-point type, bool or a character type, for which operator [] of Var is deleted.
+
+
+template <IsIntegerIndex T>
 [[nodiscard]] std::size_t indexOf(T n)
 	/// Returns n as the index that operator [] of Var passes to the holder.
 	/// Throws a RangeException if n is negative or does not fit into std::size_t.
@@ -288,17 +303,20 @@ public:
 	Var();
 		/// Creates an empty Var.
 
-	template <typename T> requires (!Impl::StoredAsString<T>)
+	template <typename T>
+		requires (!Impl::IsStoredAsString<T>)
 	Var(const T& val)
 		/// Creates the Var from the given value.
+		/// The conversion is implicit.
 	{
 		construct(val);
 	}
 
-	template <Impl::MovableIntoVar T>
+	template <Impl::IsMovableIntoVar T>
 	Var(T&& val)
 		/// Creates the Var from the given rvalue, which is moved into the Var,
 		/// or copied if T is not move constructible.
+		/// The conversion is implicit.
 	{
 		moveIn(std::forward<T>(val));
 	}
@@ -306,11 +324,13 @@ public:
 	Var(const char* pVal);
 		/// Creates the Var holding a std::string copy of the null-terminated string pVal.
 		/// A char* and a character array are stored the same way.
+		/// The conversion is implicit.
 		///
 		/// Throws an InvalidArgumentException if pVal is null.
 
 	Var(std::string_view val);
 		/// Creates the Var holding a std::string copy of val.
+		/// The conversion is implicit.
 
 	Var(std::nullptr_t) = delete;
 		/// A Var does not hold a null pointer; Var() creates an empty Var.
@@ -361,7 +381,7 @@ public:
 	{
 		VarHolder* pHolder = content();
 
-		if (!pHolder)
+		if (pHolder == nullptr)
 			throwEmptyConversion();
 
 		pHolder->convert(val);
@@ -387,7 +407,7 @@ public:
 
 		VarHolder* pHolder = content();
 
-		if (!pHolder)
+		if (pHolder == nullptr)
 			throwEmptyConversion();
 
 		T result;
@@ -395,8 +415,9 @@ public:
 		return result;
 	}
 
-	template <typename T> requires (!std::is_same_v<std::remove_cv_t<T>, std::string_view> && !std::is_pointer_v<T> &&
-		!std::is_null_pointer_v<T>)
+	template <typename T>
+		requires (!std::same_as<std::remove_cv_t<T>, std::string_view> && !std::is_pointer_v<T> &&
+			!std::is_null_pointer_v<T>)
 	[[nodiscard]] operator T () const
 		/// Safe conversion operator for implicit type
 		/// conversions. If the requested type T is same as the
@@ -446,17 +467,25 @@ public:
 		return const_cast<T&>(std::as_const(*this).extract<T>());
 	}
 
+	template <typename T>
+	[[nodiscard]] const T* extractIf() const noexcept
+		/// Returns a pointer to the value if the Var holds a T, otherwise nullptr.
+		/// Like extract(), it requires the exact type of the stored value.
+	{
+		const VarHolderImpl<T>* pHolderImpl = holderOf<T>();
+		return pHolderImpl != nullptr ? &pHolderImpl->value() : nullptr;
+	}
+
 	template <typename T, typename... Args>
+		requires std::same_as<T, std::remove_cvref_t<T>> && (!std::is_pointer_v<T>) && (!std::is_array_v<T>) &&
+			(!std::same_as<T, Var>)
 	T& emplace(Args&&... args)
 		/// Replaces the content with a T constructed from args and
 		/// returns a reference to it. The arguments may refer to the
 		/// current content. If the construction throws, the Var is unchanged.
 		/// Use it instead of constructing a temporary T and assigning it to the Var.
 	{
-		static_assert(std::is_same_v<T, std::remove_cvref_t<T>> && !std::is_pointer_v<T> && !std::is_array_v<T>,
-			"emplace() requires a type that is not a reference, cv-qualified, a pointer or an array");
-		static_assert(!std::is_same_v<T, Var>, "a Var cannot hold a Var");
-		static_assert(!Impl::StoredAsString<T>, "emplace() of a string view can dangle; use emplace<std::string>()");
+		static_assert(!Impl::IsStoredAsString<T>, "emplace() of a string view can dangle; use emplace<std::string>()");
 		T value(std::forward<Args>(args)...);
 		// Nothing can throw after the old content is destroyed: the value is already taken out,
 		// and a locally stored holder is built from it without an exception.
@@ -474,7 +503,8 @@ public:
 		return extract<T>();
 	}
 
-	template <typename T> requires (!Impl::StoredAsString<T> && !std::is_null_pointer_v<T>)
+	template <typename T>
+		requires (!Impl::IsStoredAsString<T> && !std::is_null_pointer_v<T>)
 	Var& operator = (const T& other)
 		/// Assignment operator for assigning POD to Var.
 		/// A Var does not hold a null pointer; v = {} and clear() empty a Var.
@@ -483,7 +513,7 @@ public:
 		return *this;
 	}
 
-	template <Impl::MovableIntoVar T>
+	template <Impl::IsMovableIntoVar T>
 	Var& operator = (T&& other)
 		/// Assignment operator that moves the given rvalue into the Var.
 	{
@@ -491,7 +521,7 @@ public:
 		return *this;
 	}
 
-	template <Impl::StoredAsString T>
+	template <Impl::IsStoredAsString T>
 	Var& operator = (const T& other)
 		/// Assigns a std::string copy of the characters of a C string,
 		/// a character array or a std::string_view, as Var(const char*)
@@ -519,260 +549,270 @@ public:
 		/// Returns the sum of two numbers or, if this Var holds a string, the concatenation
 		/// of the string conversions (see the class documentation for the rules and the exceptions).
 
-	template <Impl::VarLeftOperand T>
+	template <Impl::IsVarLeftOperand T>
 	[[nodiscard]] Var operator + (const T& other) const
 		/// Returns *this + Var(other), where other drives.
 	{
 		return calculate(*this, Impl::Operation::ADD, Impl::operandOf(other), Driving::RIGHT);
 	}
 
-	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasAddition<T>
+	template <Impl::IsValueOperand T>
+		requires Impl::ConvertsFromVar<T> && Impl::HasAddition<T>
 	[[nodiscard]] Var operator + (const T& other) const
 		/// Returns convert<T>() + other, the operation of T.
 	{
 		return convert<T>() + other;
 	}
 
-	template <Impl::ValueOperand T>
+	template <Impl::IsValueOperand T>
 	Var operator + (const T& other) const = delete;
 		/// A value of a type that a Var does not convert to, or without this operation in C++, is
 		/// not an operand.
 
-	template <Impl::ScopedEnum T>
+	template <Impl::IsScopedEnum T>
 	Var operator + (const T& other) const = delete;
 		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 	[[nodiscard]] Var operator - (const Var& other) const;
 		/// Returns the difference of two numbers.
 
-	template <Impl::VarLeftOperand T>
+	template <Impl::IsVarLeftOperand T>
 	[[nodiscard]] Var operator - (const T& other) const
 		/// Returns *this - Var(other), where other drives.
 	{
 		return calculate(*this, Impl::Operation::SUBTRACT, Impl::operandOf(other), Driving::RIGHT);
 	}
 
-	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasSubtraction<T>
+	template <Impl::IsValueOperand T>
+		requires Impl::ConvertsFromVar<T> && Impl::HasSubtraction<T>
 	[[nodiscard]] Var operator - (const T& other) const
 		/// Returns convert<T>() - other, the operation of T.
 	{
 		return convert<T>() - other;
 	}
 
-	template <Impl::ValueOperand T>
+	template <Impl::IsValueOperand T>
 	Var operator - (const T& other) const = delete;
 		/// A value of a type that a Var does not convert to, or without this operation in C++, is
 		/// not an operand.
 
-	template <Impl::ScopedEnum T>
+	template <Impl::IsScopedEnum T>
 	Var operator - (const T& other) const = delete;
 		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 	[[nodiscard]] Var operator * (const Var& other) const;
 		/// Returns the product of two numbers.
 
-	template <Impl::VarLeftOperand T>
+	template <Impl::IsVarLeftOperand T>
 	[[nodiscard]] Var operator * (const T& other) const
 		/// Returns *this * Var(other), where other drives.
 	{
 		return calculate(*this, Impl::Operation::MULTIPLY, Impl::operandOf(other), Driving::RIGHT);
 	}
 
-	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasMultiplication<T>
+	template <Impl::IsValueOperand T>
+		requires Impl::ConvertsFromVar<T> && Impl::HasMultiplication<T>
 	[[nodiscard]] Var operator * (const T& other) const
 		/// Returns convert<T>() * other, the operation of T.
 	{
 		return convert<T>() * other;
 	}
 
-	template <Impl::ValueOperand T>
+	template <Impl::IsValueOperand T>
 	Var operator * (const T& other) const = delete;
 		/// A value of a type that a Var does not convert to, or without this operation in C++, is
 		/// not an operand.
 
-	template <Impl::ScopedEnum T>
+	template <Impl::IsScopedEnum T>
 	Var operator * (const T& other) const = delete;
 		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 	[[nodiscard]] Var operator / (const Var& other) const;
 		/// Returns the quotient of two numbers.
 
-	template <Impl::VarLeftOperand T>
+	template <Impl::IsVarLeftOperand T>
 	[[nodiscard]] Var operator / (const T& other) const
 		/// Returns *this / Var(other), where other drives.
 	{
 		return calculate(*this, Impl::Operation::DIVIDE, Impl::operandOf(other), Driving::RIGHT);
 	}
 
-	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasDivision<T>
+	template <Impl::IsValueOperand T>
+		requires Impl::ConvertsFromVar<T> && Impl::HasDivision<T>
 	[[nodiscard]] Var operator / (const T& other) const
 		/// Returns convert<T>() / other, the operation of T.
 	{
 		return convert<T>() / other;
 	}
 
-	template <Impl::ValueOperand T>
+	template <Impl::IsValueOperand T>
 	Var operator / (const T& other) const = delete;
 		/// A value of a type that a Var does not convert to, or without this operation in C++, is
 		/// not an operand.
 
-	template <Impl::ScopedEnum T>
+	template <Impl::IsScopedEnum T>
 	Var operator / (const T& other) const = delete;
 		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 	[[nodiscard]] Var operator % (const Var& other) const;
 		/// Returns the remainder of the division of two numbers.
 
-	template <Impl::VarLeftOperand T>
+	template <Impl::IsVarLeftOperand T>
 	[[nodiscard]] Var operator % (const T& other) const
 		/// Returns *this % Var(other), where other drives.
 	{
 		return calculate(*this, Impl::Operation::MODULO, Impl::operandOf(other), Driving::RIGHT);
 	}
 
-	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasModulo<T>
+	template <Impl::IsValueOperand T>
+		requires Impl::ConvertsFromVar<T> && Impl::HasModulo<T>
 	[[nodiscard]] Var operator % (const T& other) const
 		/// Returns convert<T>() % other, the operation of T.
 	{
 		return convert<T>() % other;
 	}
 
-	template <Impl::ValueOperand T>
+	template <Impl::IsValueOperand T>
 	Var operator % (const T& other) const = delete;
 		/// A value of a type that a Var does not convert to, or without this operation in C++, is
 		/// not an operand.
 
-	template <Impl::ScopedEnum T>
+	template <Impl::IsScopedEnum T>
 	Var operator % (const T& other) const = delete;
 		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 	Var& operator += (const Var& other);
 		/// Assigns *this + other to this Var. If it throws, this Var is unchanged.
 
-	template <Impl::VarLeftOperand T>
+	template <Impl::IsVarLeftOperand T>
 	Var& operator += (const T& other)
 		/// Assigns *this + Var(other) to this Var, where other drives.
 	{
 		return assignResult(Impl::Operation::ADD, Impl::operandOf(other), Driving::RIGHT);
 	}
 
-	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasAddition<T>
+	template <Impl::IsValueOperand T>
+		requires Impl::ConvertsFromVar<T> && Impl::HasAddition<T>
 	Var& operator += (const T& other)
 		/// Assigns convert<T>() + other, the operation of T, to this Var.
 	{
 		return *this = convert<T>() + other;
 	}
 
-	template <Impl::ValueOperand T>
+	template <Impl::IsValueOperand T>
 	Var& operator += (const T& other) = delete;
 		/// A value of a type that a Var does not convert to, or without this operation in C++, is
 		/// not an operand.
 
-	template <Impl::ScopedEnum T>
+	template <Impl::IsScopedEnum T>
 	Var& operator += (const T& other) = delete;
 		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 	Var& operator -= (const Var& other);
 		/// Assigns *this - other to this Var. If it throws, this Var is unchanged.
 
-	template <Impl::VarLeftOperand T>
+	template <Impl::IsVarLeftOperand T>
 	Var& operator -= (const T& other)
 		/// Assigns *this - Var(other) to this Var, where other drives.
 	{
 		return assignResult(Impl::Operation::SUBTRACT, Impl::operandOf(other), Driving::RIGHT);
 	}
 
-	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasSubtraction<T>
+	template <Impl::IsValueOperand T>
+		requires Impl::ConvertsFromVar<T> && Impl::HasSubtraction<T>
 	Var& operator -= (const T& other)
 		/// Assigns convert<T>() - other, the operation of T, to this Var.
 	{
 		return *this = convert<T>() - other;
 	}
 
-	template <Impl::ValueOperand T>
+	template <Impl::IsValueOperand T>
 	Var& operator -= (const T& other) = delete;
 		/// A value of a type that a Var does not convert to, or without this operation in C++, is
 		/// not an operand.
 
-	template <Impl::ScopedEnum T>
+	template <Impl::IsScopedEnum T>
 	Var& operator -= (const T& other) = delete;
 		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 	Var& operator *= (const Var& other);
 		/// Assigns *this * other to this Var. If it throws, this Var is unchanged.
 
-	template <Impl::VarLeftOperand T>
+	template <Impl::IsVarLeftOperand T>
 	Var& operator *= (const T& other)
 		/// Assigns *this * Var(other) to this Var, where other drives.
 	{
 		return assignResult(Impl::Operation::MULTIPLY, Impl::operandOf(other), Driving::RIGHT);
 	}
 
-	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasMultiplication<T>
+	template <Impl::IsValueOperand T>
+		requires Impl::ConvertsFromVar<T> && Impl::HasMultiplication<T>
 	Var& operator *= (const T& other)
 		/// Assigns convert<T>() * other, the operation of T, to this Var.
 	{
 		return *this = convert<T>() * other;
 	}
 
-	template <Impl::ValueOperand T>
+	template <Impl::IsValueOperand T>
 	Var& operator *= (const T& other) = delete;
 		/// A value of a type that a Var does not convert to, or without this operation in C++, is
 		/// not an operand.
 
-	template <Impl::ScopedEnum T>
+	template <Impl::IsScopedEnum T>
 	Var& operator *= (const T& other) = delete;
 		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 	Var& operator /= (const Var& other);
 		/// Assigns *this / other to this Var. If it throws, this Var is unchanged.
 
-	template <Impl::VarLeftOperand T>
+	template <Impl::IsVarLeftOperand T>
 	Var& operator /= (const T& other)
 		/// Assigns *this / Var(other) to this Var, where other drives.
 	{
 		return assignResult(Impl::Operation::DIVIDE, Impl::operandOf(other), Driving::RIGHT);
 	}
 
-	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasDivision<T>
+	template <Impl::IsValueOperand T>
+		requires Impl::ConvertsFromVar<T> && Impl::HasDivision<T>
 	Var& operator /= (const T& other)
 		/// Assigns convert<T>() / other, the operation of T, to this Var.
 	{
 		return *this = convert<T>() / other;
 	}
 
-	template <Impl::ValueOperand T>
+	template <Impl::IsValueOperand T>
 	Var& operator /= (const T& other) = delete;
 		/// A value of a type that a Var does not convert to, or without this operation in C++, is
 		/// not an operand.
 
-	template <Impl::ScopedEnum T>
+	template <Impl::IsScopedEnum T>
 	Var& operator /= (const T& other) = delete;
 		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 	Var& operator %= (const Var& other);
 		/// Assigns *this % other to this Var. If it throws, this Var is unchanged.
 
-	template <Impl::VarLeftOperand T>
+	template <Impl::IsVarLeftOperand T>
 	Var& operator %= (const T& other)
 		/// Assigns *this % Var(other) to this Var, where other drives.
 	{
 		return assignResult(Impl::Operation::MODULO, Impl::operandOf(other), Driving::RIGHT);
 	}
 
-	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasModulo<T>
+	template <Impl::IsValueOperand T>
+		requires Impl::ConvertsFromVar<T> && Impl::HasModulo<T>
 	Var& operator %= (const T& other)
 		/// Assigns convert<T>() % other, the operation of T, to this Var.
 	{
 		return *this = convert<T>() % other;
 	}
 
-	template <Impl::ValueOperand T>
+	template <Impl::IsValueOperand T>
 	Var& operator %= (const T& other) = delete;
 		/// A value of a type that a Var does not convert to, or without this operation in C++, is
 		/// not an operand.
 
-	template <Impl::ScopedEnum T>
+	template <Impl::IsScopedEnum T>
 	Var& operator %= (const T& other) = delete;
 		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
@@ -791,7 +831,7 @@ public:
 	[[nodiscard]] bool operator == (const Var& other) const;
 		/// Returns std::is_eq(*this <=> other). Operator != is rewritten from it.
 
-	template <Impl::VarOperand T>
+	template <Impl::IsVarOperand T>
 	[[nodiscard]] bool operator == (const T& other) const
 		/// Returns *this == Var(other), where other drives (see the class documentation);
 		/// also used for other == *this.
@@ -807,7 +847,7 @@ public:
 			if (const VarHolderImpl<T>* pHolder = holderOf<T>(); pHolder != nullptr)
 				return pHolder->value() == other;
 		}
-		else if constexpr (Impl::StringOperand<T>)
+		else if constexpr (Impl::IsStringOperand<T>)
 		{
 			if (const VarHolderImpl<std::string>* pHolder = holderOf<std::string>(); pHolder != nullptr)
 				return pHolder->value() == viewOf(other);
@@ -822,7 +862,7 @@ public:
 		/// Throws a BadCastException if two values of the same type that compare by their
 		/// string conversion do not convert to a string.
 
-	template <Impl::VarOperand T>
+	template <Impl::IsVarOperand T>
 	[[nodiscard]] std::partial_ordering operator <=> (const T& other) const
 		/// Returns *this <=> Var(other), where other drives (see the class documentation);
 		/// also used for other <=> *this.
@@ -838,7 +878,7 @@ public:
 			if (const VarHolderImpl<T>* pHolder = holderOf<T>(); pHolder != nullptr)
 				return pHolder->value() <=> other;
 		}
-		else if constexpr (Impl::StringOperand<T>)
+		else if constexpr (Impl::IsStringOperand<T>)
 		{
 			if (const VarHolderImpl<std::string>* pHolder = holderOf<std::string>(); pHolder != nullptr)
 				return std::string_view(pHolder->value()) <=> viewOf(other);
@@ -870,7 +910,7 @@ public:
 		/// Var containing a std::string.
 
 
-	template <typename T> requires (Impl::IntegerIndex<T> || Impl::StringOperand<T>)
+	template <Impl::IsVarIndex T>
 	[[nodiscard]] Var& operator [] (const T& n)
 		/// Returns the element at the index n of an array or the member with the key n
 		/// of a struct, which is inserted if it is missing; n is an integer other than
@@ -881,11 +921,11 @@ public:
 		/// RangeException if an index is out of the range of an array or the key
 		/// type of a struct.
 	{
-		if constexpr (Impl::IntegerIndex<T>) return getAt(Impl::indexOf(n));
+		if constexpr (Impl::IsIntegerIndex<T>) return getAt(Impl::indexOf(n));
 		else return getAt(n);
 	}
 
-	template <typename T> requires (Impl::IntegerIndex<T> || Impl::StringOperand<T>)
+	template <Impl::IsVarIndex T>
 	[[nodiscard]] const Var& operator [] (const T& n) const
 		/// Returns the element at the index n of an array or the member with the key n
 		/// of a struct, which is not inserted if it is missing.
@@ -894,16 +934,16 @@ public:
 		/// RangeException if an index is out of the range of an array or the key
 		/// type of a struct, NotFoundException if the struct has no such member.
 	{
-		if constexpr (Impl::IntegerIndex<T>) return getAt(Impl::indexOf(n));
+		if constexpr (Impl::IsIntegerIndex<T>) return getAt(Impl::indexOf(n));
 		else return getAt(n);
 	}
 
-	template <typename T> requires (std::is_arithmetic_v<T> && !Impl::IntegerIndex<T>)
+	template <Impl::IsRejectedVarIndex T>
 	Var& operator [] (const T& n) = delete;
 		/// A floating-point number, a bool or a character is not an index, also not
 		/// through the conversion to the Var key of operator [] (const Var&).
 
-	template <typename T> requires (std::is_arithmetic_v<T> && !Impl::IntegerIndex<T>)
+	template <Impl::IsRejectedVarIndex T>
 	const Var& operator [] (const T& n) const = delete;
 		/// A floating-point number, a bool or a character is not an index, also not
 		/// through the conversion to the Var key of operator [] (const Var&).
@@ -1095,13 +1135,14 @@ private:
 		/// placeholder, any other holder by its type().
 	{
 		constexpr unsigned char expected = Placeholder<VarHolder>::holderTypeId<VarHolderImpl<T>, T>();
+		const unsigned char typeId = _placeholder.typeId();
 		if constexpr (expected != Poco::Impl::TYPE_ID_OTHER)
 		{
-			const unsigned char typeId = _placeholder.typeId();
 			if (typeId == expected) return static_cast<VarHolderImpl<T>*>(content());
-			// A holder derived from VarHolderImpl<T> has no type id.
-			if (typeId != Poco::Impl::TYPE_ID_OTHER) return nullptr;
 		}
+		// A holder with a type id is the VarHolderImpl of the type of its id;
+		// a holder derived from VarHolderImpl<T> has no type id.
+		if (typeId != Poco::Impl::TYPE_ID_OTHER) return nullptr;
 		// A holder without a type id may return typeid(T) from type() without being a VarHolderImpl<T>.
 		return static_cast<VarHolderImpl<T>*>(contentOfType(typeid(T), &holderImplOf<T>));
 	}
@@ -1158,7 +1199,7 @@ private:
 		/// which is moved if T is move constructible and copied otherwise.
 	{
 		static_assert(!std::is_reference_v<T>, "moveIn() requires an rvalue");
-		// Not part of MovableIntoVar: there, the check recurses for types
+		// Not part of IsMovableIntoVar: there, the check recurses for types
 		// that convert to Var, such as Poco::Tuple<Var, ...>.
 		if constexpr (std::is_move_constructible_v<T>)
 			_placeholder.create<VarHolderImpl<T>, T>(std::forward<T>(value));
@@ -1251,7 +1292,7 @@ inline std::string Var::copyOf(const char* pVal)
 inline void Var::construct(const Var& other)
 {
 	if (!other.isEmpty())
-		(void) other.content()->clone(&_placeholder);
+		static_cast<void>(other.content()->clone(&_placeholder));
 }
 
 
@@ -1580,7 +1621,7 @@ template <typename T>
 inline Var Impl::operandOf(const T& value)
 {
 	// A character pointer goes through Var(const char*), which rejects a null pointer.
-	if constexpr (Impl::StringOperand<T> && !std::is_same_v<T, std::string> && !Impl::StoredAsString<T>)
+	if constexpr (Impl::IsStringOperand<T> && !std::same_as<T, std::string> && !Impl::IsStoredAsString<T>)
 		return Var(std::string(std::string_view(value)));
 	else
 		return Var(value);
@@ -1594,7 +1635,7 @@ inline void swap(Var& var1, Var& var2) noexcept
 }
 
 
-template <Impl::VarLeftOperand T>
+template <Impl::IsVarLeftOperand T>
 [[nodiscard]] inline Var operator + (const T& left, const Var& right)
 	/// Returns Var(left) + right.
 {
@@ -1602,12 +1643,12 @@ template <Impl::VarLeftOperand T>
 }
 
 
-template <Impl::ScopedEnum T>
+template <Impl::IsScopedEnum T>
 Var operator + (const T& left, const Var& right) = delete;
 	/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 
-template <Impl::VarLeftOperand T>
+template <Impl::IsVarLeftOperand T>
 [[nodiscard]] inline Var operator - (const T& left, const Var& right)
 	/// Returns Var(left) - right.
 {
@@ -1615,12 +1656,12 @@ template <Impl::VarLeftOperand T>
 }
 
 
-template <Impl::ScopedEnum T>
+template <Impl::IsScopedEnum T>
 Var operator - (const T& left, const Var& right) = delete;
 	/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 
-template <Impl::VarLeftOperand T>
+template <Impl::IsVarLeftOperand T>
 [[nodiscard]] inline Var operator * (const T& left, const Var& right)
 	/// Returns Var(left) * right.
 {
@@ -1628,12 +1669,12 @@ template <Impl::VarLeftOperand T>
 }
 
 
-template <Impl::ScopedEnum T>
+template <Impl::IsScopedEnum T>
 Var operator * (const T& left, const Var& right) = delete;
 	/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 
-template <Impl::VarLeftOperand T>
+template <Impl::IsVarLeftOperand T>
 [[nodiscard]] inline Var operator / (const T& left, const Var& right)
 	/// Returns Var(left) / right.
 {
@@ -1641,12 +1682,12 @@ template <Impl::VarLeftOperand T>
 }
 
 
-template <Impl::ScopedEnum T>
+template <Impl::IsScopedEnum T>
 Var operator / (const T& left, const Var& right) = delete;
 	/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 
-template <Impl::VarLeftOperand T>
+template <Impl::IsVarLeftOperand T>
 [[nodiscard]] inline Var operator % (const T& left, const Var& right)
 	/// Returns Var(left) % right.
 {
@@ -1654,12 +1695,12 @@ template <Impl::VarLeftOperand T>
 }
 
 
-template <Impl::ScopedEnum T>
+template <Impl::IsScopedEnum T>
 Var operator % (const T& left, const Var& right) = delete;
 	/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 
-template <Impl::VarAssignmentTarget T>
+template <Impl::IsVarAssignmentTarget T>
 inline T& operator += (T& left, const Var& right)
 	/// Assigns Var(left) + right, converted to T, to left.
 {
@@ -1668,7 +1709,7 @@ inline T& operator += (T& left, const Var& right)
 }
 
 
-template <Impl::VarAssignmentTarget T>
+template <Impl::IsVarAssignmentTarget T>
 inline T& operator -= (T& left, const Var& right)
 	/// Assigns Var(left) - right, converted to T, to left.
 {
@@ -1677,7 +1718,7 @@ inline T& operator -= (T& left, const Var& right)
 }
 
 
-template <Impl::VarAssignmentTarget T>
+template <Impl::IsVarAssignmentTarget T>
 inline T& operator *= (T& left, const Var& right)
 	/// Assigns Var(left) * right, converted to T, to left.
 {
@@ -1686,7 +1727,7 @@ inline T& operator *= (T& left, const Var& right)
 }
 
 
-template <Impl::VarAssignmentTarget T>
+template <Impl::IsVarAssignmentTarget T>
 inline T& operator /= (T& left, const Var& right)
 	/// Assigns Var(left) / right, converted to T, to left.
 {
@@ -1695,7 +1736,7 @@ inline T& operator /= (T& left, const Var& right)
 }
 
 
-template <Impl::VarAssignmentTarget T>
+template <Impl::IsVarAssignmentTarget T>
 inline T& operator %= (T& left, const Var& right)
 	/// Assigns Var(left) % right, converted to T, to left.
 {

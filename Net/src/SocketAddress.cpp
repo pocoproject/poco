@@ -402,7 +402,7 @@ Poco::UInt16 SocketAddress::resolveService(const std::string& service)
 	const auto [pEnd, error] = std::from_chars(service.data(), serviceEnd, port);
 	if (error == std::errc() && pEnd == serviceEnd && port <= 0xFFFF)
 	{
-		return (UInt16) port;
+		return static_cast<UInt16>(port);
 	}
 	else
 	{
@@ -411,7 +411,7 @@ Poco::UInt16 SocketAddress::resolveService(const std::string& service)
 #else
 		requireNetwork();
 		struct servent* se = getservbyname(service.c_str(), nullptr);
-		if (se)
+		if (se != nullptr)
 			return ntohs(se->s_port);
 		else
 			throw ServiceNotFoundException(service);

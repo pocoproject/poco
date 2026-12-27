@@ -97,7 +97,7 @@ namespace
 			return std::nullopt;
 		if (!result.isValid())
 			throw Poco::InvalidArgumentException(std::string("Utility::boundSQL: ") +
-				(result.errorMsg() ? result.errorMsg() : "parse failed"));
+				(result.errorMsg() != nullptr ? result.errorMsg() : "parse failed"));
 
 		std::vector<const hsql::Expr*> phs(result.parameters().begin(), result.parameters().end());
 		std::sort(phs.begin(), phs.end(),

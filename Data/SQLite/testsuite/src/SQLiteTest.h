@@ -28,7 +28,7 @@ class Session;
 class SQLiteTest: public CppUnit::TestCase
 {
 public:
-	SQLiteTest(const std::string& name);
+	explicit SQLiteTest(const std::string& name);
 	~SQLiteTest() override;
 
 	void testBind();

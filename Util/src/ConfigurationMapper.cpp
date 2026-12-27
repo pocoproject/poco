@@ -54,7 +54,7 @@ void ConfigurationMapper::enumerate(const std::string& key, Keys& range) const
 	std::string::size_type keyLen = cKey.length();
 	if (keyLen < _toPrefix.length())
 	{
-		if (_toPrefix.compare(0, keyLen, cKey) == 0)
+		if (_toPrefix.starts_with(cKey))
 		{
 			std::string::size_type pos = _toPrefix.find_first_of('.', keyLen);
 			poco_assert_dbg(pos != std::string::npos);
@@ -86,7 +86,7 @@ void ConfigurationMapper::removeRaw(const std::string& key)
 std::string ConfigurationMapper::translateKey(const std::string& key) const
 {
 	std::string result(key);
-	if (result.compare(0, _toPrefix.size(), _toPrefix) == 0)
+	if (result.starts_with(_toPrefix))
 		result.replace(0, _toPrefix.size(), _fromPrefix);
 	return result;
 }

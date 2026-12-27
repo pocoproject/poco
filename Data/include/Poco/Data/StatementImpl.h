@@ -50,7 +50,7 @@ class Data_API StatementImpl
 public:
 	using Ptr = Poco::SharedPtr<StatementImpl>;
 
-	enum State
+	enum class State
 	{
 		ST_INITIALIZED,
 		ST_COMPILED,
@@ -60,7 +60,9 @@ public:
 		ST_RESET
 	};
 
-	enum Storage
+	using enum State;
+
+	enum class Storage
 	{
 		STORAGE_DEQUE_IMPL,
 		STORAGE_VECTOR_IMPL,
@@ -68,7 +70,9 @@ public:
 		STORAGE_UNKNOWN_IMPL
 	};
 
-	enum BulkType
+	using enum Storage;
+
+	enum class BulkType
 	{
 		BULK_UNDEFINED,
 			/// Bulk mode not defined yet.
@@ -86,6 +90,8 @@ public:
 			/// configured as non-bulk.
 	};
 
+	using enum BulkType;
+
 	static const std::string DEQUE;
 	static const std::string VECTOR;
 	static const std::string LIST;
@@ -93,8 +99,11 @@ public:
 
 	static constexpr int USE_CURRENT_DATA_SET = -1;
 
-	StatementImpl(SessionImpl& rSession);
+	explicit StatementImpl(SessionImpl& rSession);
 		/// Creates the StatementImpl.
+
+	StatementImpl(const StatementImpl& stmt) = delete;
+	StatementImpl& operator = (const StatementImpl& stmt) = delete;
 
 	virtual ~StatementImpl();
 		/// Destroys the StatementImpl.
@@ -341,7 +350,7 @@ private:
 	{
 		C* pData = new C;
 		Column<C>* pCol = new Column<C>(mc, pData);
-		return new InternalExtraction<C>(*pData, pCol, Poco::UInt32(currentDataSet()));
+		return new InternalExtraction<C>(*pData, pCol, Position(static_cast<Poco::UInt32>(currentDataSet())));
 	}
 
 	template <class C>
@@ -447,24 +456,21 @@ private:
 
 	void assignSubTotal(bool reset);
 
-	StatementImpl(const StatementImpl& stmt);
-	StatementImpl& operator = (const StatementImpl& stmt);
-
 	using CountVec = std::vector<std::size_t>;
 
 	std::atomic<State>       _state;
 	std::atomic<bool>        _executing = false;
 	Limit                    _extrLimit;
-	std::size_t              _lowerLimit;
+	std::size_t              _lowerLimit = 0;
 	std::vector<int>         _columnsExtracted;
 	SessionImpl&             _rSession;
-	Storage                  _storage;
+	Storage                  _storage = STORAGE_UNKNOWN_IMPL;
 	std::ostringstream       _ostr;
 	AbstractBindingVec       _bindings;
 	AbstractExtractionVecVec _extractors;
-	std::size_t              _curDataSet;
-	BulkType                 _bulkBinding;
-	BulkType                 _bulkExtraction;
+	std::size_t              _curDataSet = 0;
+	BulkType                 _bulkBinding = BULK_UNDEFINED;
+	BulkType                 _bulkExtraction = BULK_UNDEFINED;
 	CountVec                 _subTotalRowCount;
 
 	friend class Statement;

@@ -21,7 +21,7 @@
 class IPAddressTest: public CppUnit::TestCase
 {
 public:
-	IPAddressTest(const std::string& name);
+	explicit IPAddressTest(const std::string& name);
 	~IPAddressTest() override;
 
 	void testStringConv();

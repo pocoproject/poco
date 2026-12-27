@@ -21,7 +21,7 @@
 class WinConfigurationTest: public CppUnit::TestCase
 {
 public:
-	WinConfigurationTest(const std::string& name);
+	explicit WinConfigurationTest(const std::string& name);
 	~WinConfigurationTest() override;
 
 	void testConfiguration();

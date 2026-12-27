@@ -221,7 +221,7 @@ void X509Certificate::swap(X509Certificate& cert) noexcept
 
 X509Certificate::~X509Certificate()
 {
-	if (_pCert) CertFreeCertificateContext(_pCert);
+	if (_pCert != nullptr) CertFreeCertificateContext(_pCert);
 }
 
 
@@ -443,7 +443,8 @@ void X509Certificate::loadCertificate(const std::string& certName, const std::st
 	else
 		hCertStore = CertOpenSystemStoreW(0, wcertStoreName.c_str());
 
-	if (!hCertStore) throw CertificateException("Failed to open certificate store", certStoreName, GetLastError());
+	if (hCertStore == nullptr)
+		throw CertificateException("Failed to open certificate store", certStoreName, GetLastError());
 
 	CERT_RDN_ATTR cert_rdn_attr;
 	char cmnName[] = szOID_COMMON_NAME;
@@ -457,7 +458,7 @@ void X509Certificate::loadCertificate(const std::string& certName, const std::st
 	cert_rdn.rgRDNAttr = &cert_rdn_attr;
 
 	_pCert = CertFindCertificateInStore(hCertStore, X509_ASN_ENCODING, 0, CERT_FIND_SUBJECT_ATTR, &cert_rdn, nullptr);
-	if (!_pCert)
+	if (_pCert == nullptr)
 	{
 		CertCloseStore(hCertStore, 0);
 		throw NoCertificateException(Poco::format("Failed to find certificate %s in store %s", certName, certStoreName));
@@ -531,7 +532,7 @@ void X509Certificate::importPEMCertificate(const char* pBuffer, std::size_t size
 void X509Certificate::importDERCertificate(const char* pBuffer, std::size_t size)
 {
 	_pCert = CertCreateCertificateContext(X509_ASN_ENCODING, reinterpret_cast<const BYTE*>(pBuffer), static_cast<DWORD>(size));
-	if (!_pCert)
+	if (_pCert == nullptr)
 	{
 		throw Poco::DataFormatException("Failed to load certificate from file", GetLastError());
 	}
@@ -590,7 +591,7 @@ bool X509Certificate::containsWildcards(const std::string& commonName)
 
 bool X509Certificate::matchWildcard(const std::string& wildcard, const std::string& hostName)
 {
-	if (wildcard.compare(0, 2, "*.") != 0) return false;
+	if (!wildcard.starts_with("*.")) return false;
 	const std::string suffix = wildcard.substr(2);
 	// at least two labels after the wildcard, none of them empty
 	if (containsWildcards(suffix) || suffix.find('.') == std::string::npos) return false;

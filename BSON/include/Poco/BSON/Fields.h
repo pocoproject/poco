@@ -73,7 +73,8 @@ template <typename C, typename M>
 [[nodiscard]] consteval Field<C, M> field(ElementName name, M C::* member);
 	/// Returns the field of the data member member, named name in BSON.
 
-template <typename... F>
+template <IsField... F>
+	requires (sizeof...(F) > 0)
 [[nodiscard]] consteval std::tuple<F...> fields(F... table);
 	/// Returns the field table of Fields<T>::value; at least one Field.
 
@@ -88,10 +89,10 @@ consteval Field<C, M> field(ElementName name, M C::* member)
 }
 
 
-template <typename... F>
+template <IsField... F>
+	requires (sizeof...(F) > 0)
 consteval std::tuple<F...> fields(F... table)
 {
-	static_assert(sizeof...(F) > 0 && (IsField<F> && ...), "fields() requires at least one field(), and fields only");
 	return std::tuple<F...>(table...);
 }
 

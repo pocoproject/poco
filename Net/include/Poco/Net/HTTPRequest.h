@@ -191,13 +191,10 @@ protected:
 		/// this request to the given header.
 
 private:
-	enum Limits
-	{
-		MAX_METHOD_LENGTH  = 32,
-		MAX_URI_LENGTH     = 16384,
-		MAX_VERSION_LENGTH = 8,
-		MAX_COOKIES        = 1000
-	};
+	static constexpr int MAX_METHOD_LENGTH  = 32;
+	static constexpr int MAX_URI_LENGTH     = 16384;
+	static constexpr int MAX_VERSION_LENGTH = 8;
+	static constexpr int MAX_COOKIES        = 1000;
 
 	std::string _method;
 	std::string _uri;

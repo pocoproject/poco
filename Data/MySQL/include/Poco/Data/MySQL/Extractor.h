@@ -43,7 +43,7 @@ class MySQL_API Extractor: public Poco::Data::AbstractExtractor
 	/// If NULL is received, the incoming val value is not changed and false is returned
 {
 public:
-	typedef SharedPtr<Extractor> Ptr;
+	using Ptr = SharedPtr<Extractor>;
 
 	Extractor(StatementExecutor& st, ResultMetadata& md);
 		/// Creates the Extractor.
@@ -199,7 +199,7 @@ public:
 	bool extract(std::size_t pos, Poco::Nullable<Poco::Dynamic::Var>& val) override;
 		/// Extracts a nullable Var.
 
-	bool isNull(std::size_t col, std::size_t row) override;
+	[[nodiscard]] bool isNull(std::size_t col, std::size_t row) override;
 		/// Returns true if the value at [col,row] position is null.
 
 	void reset() override;

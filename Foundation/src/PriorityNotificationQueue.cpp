@@ -70,7 +70,7 @@ Notification* PriorityNotificationQueue::waitDequeueNotification()
 	{
 		FastMutex::ScopedLock lock(_mutex);
 		pNf = dequeueOne();
-		if (pNf) return pNf.duplicate();
+		if (pNf != nullptr) return pNf.duplicate();
 		if (_wokeUp) return nullptr;
 		pWI = new WaitInfo;
 		_waitQueue.push_back(pWI);
@@ -89,7 +89,7 @@ Notification* PriorityNotificationQueue::waitDequeueNotification(long millisecon
 	{
 		FastMutex::ScopedLock lock(_mutex);
 		pNf = dequeueOne();
-		if (pNf) return pNf.duplicate();
+		if (pNf != nullptr) return pNf.duplicate();
 		if (_wokeUp) return nullptr;
 		pWI = new WaitInfo;
 		_waitQueue.push_back(pWI);
@@ -120,7 +120,7 @@ void PriorityNotificationQueue::dispatch(NotificationCenter& notificationCenter)
 {
 	FastMutex::ScopedLock lock(_mutex);
 	Notification::Ptr pNf = dequeueOne();
-	while (pNf)
+	while (pNf != nullptr)
 	{
 		notificationCenter.postNotification(pNf);
 		pNf = dequeueOne();
@@ -156,8 +156,9 @@ int PriorityNotificationQueue::size() const
 
 void PriorityNotificationQueue::clear()
 {
+	NfQueue discarded;
 	FastMutex::ScopedLock lock(_mutex);
-	_nfQueue.clear();
+	discarded.swap(_nfQueue);
 }
 
 

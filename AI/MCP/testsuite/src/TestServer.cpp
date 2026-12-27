@@ -101,7 +101,7 @@ int main(int argc, char** argv)
 		onTerminationRequest(SIG_IGN);
 		if (mode == "--deaf")
 		{
-			(void) std::cin.get();
+			std::cin.get();
 			std::ofstream made(argv[2]);
 		}
 		Poco::Thread::sleep(20000);
@@ -116,12 +116,12 @@ int main(int argc, char** argv)
 	}
 	if (leave)
 	{
-		(void) std::cin.get();
+		std::cin.get();
 		return 7;
 	}
 	if (mode == "--failing")
 	{
-		(void) std::cin.get();
+		std::cin.get();
 		return -1;
 	}
 	if (mode == "--unreadable")

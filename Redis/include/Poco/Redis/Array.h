@@ -47,7 +47,7 @@ public:
 		/// Destroys the Array.
 
 	Array& operator=(const Array&);
-	Array& operator=(Array&&);
+	Array& operator=(Array&&) noexcept;
 
 	template<typename T>
 	Array& operator<<(const T& arg)
@@ -274,7 +274,7 @@ inline size_t Array::size() const
 template<>
 struct RedisTypeTraits<Array>
 {
-	enum { TypeId = RedisType::REDIS_ARRAY };
+	static constexpr int TypeId = RedisType::REDIS_ARRAY;
 
 	static constexpr char marker = '*';
 

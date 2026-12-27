@@ -36,11 +36,11 @@ public:
 	void writeRemove() const;
 	void writeColumns() const;
 	void writeTable() const;
-	const Class& referencedClass(const Property& property) const;
+	[[nodiscard]] const Class& referencedClass(const Property& property) const;
 
 protected:
-	const Property& keyProperty(const Class& clazz) const;
-	std::string includeGuard(const std::string& nameSpace, const std::string& name) const;
+	[[nodiscard]] const Property& keyProperty(const Class& clazz) const;
+	[[nodiscard]] std::string includeGuard(const std::string& nameSpace, const std::string& name) const;
 
 private:
 	Class _class;

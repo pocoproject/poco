@@ -21,7 +21,7 @@
 class TextConverterTest: public CppUnit::TestCase
 {
 public:
-	TextConverterTest(const std::string& name);
+	explicit TextConverterTest(const std::string& name);
 	~TextConverterTest() override;
 
 	void testIdentityASCII();

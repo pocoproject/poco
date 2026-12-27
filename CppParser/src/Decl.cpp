@@ -32,9 +32,7 @@ Decl::Decl(const std::string& decl, std::size_t declaratorLength, NameSpace* pNa
 }
 
 
-Decl::~Decl()
-{
-}
+Decl::~Decl() = default;
 
 
 std::string Decl::toString() const

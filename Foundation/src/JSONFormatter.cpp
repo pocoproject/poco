@@ -55,7 +55,7 @@ void JSONFormatter::format(const Message& msg, std::string& text)
 		text += ",\"thread\":";
 		text += getThread(msg);
 	}
-	if (msg.getSourceFile())
+	if (msg.getSourceFile() != nullptr)
 	{
 		text += ",\"file\":";
 		text += toJSON(msg.getSourceFile());

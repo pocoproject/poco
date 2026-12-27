@@ -38,11 +38,7 @@ using Poco::icompare;
 namespace Poco::Util {
 
 
-AbstractConfiguration::AbstractConfiguration():
-	_depth(0),
-	_eventsEnabled(true)
-{
-}
+AbstractConfiguration::AbstractConfiguration() = default;
 
 
 bool AbstractConfiguration::hasProperty(const std::string& key) const
@@ -454,7 +450,7 @@ namespace
 	class AutoCounter
 	{
 	public:
-		AutoCounter(int& count): _count(count)
+		explicit AutoCounter(int& count): _count(count)
 		{
 			++_count;
 		}
@@ -626,7 +622,7 @@ void AbstractConfiguration::uncheckedExpand(std::string::const_iterator it, std:
 
 int AbstractConfiguration::parseInt(const std::string& value)
 {
-	if ((value.compare(0, 2, "0x") == 0) || (value.compare(0, 2, "0X") == 0))
+	if (value.starts_with("0x") || value.starts_with("0X"))
 		return static_cast<int>(NumberParser::parseHex(value));
 	else
 		return NumberParser::parse(value);
@@ -635,7 +631,7 @@ int AbstractConfiguration::parseInt(const std::string& value)
 
 unsigned AbstractConfiguration::parseUInt(const std::string& value)
 {
-	if ((value.compare(0, 2, "0x") == 0) || (value.compare(0, 2, "0X") == 0))
+	if (value.starts_with("0x") || value.starts_with("0X"))
 		return NumberParser::parseHex(value);
 	else
 		return NumberParser::parseUnsigned(value);
@@ -645,7 +641,7 @@ unsigned AbstractConfiguration::parseUInt(const std::string& value)
 Poco::Int16 AbstractConfiguration::parseInt16(const std::string& value)
 {
 	int intValue = 0;
-	if ((value.compare(0, 2, "0x") == 0) || (value.compare(0, 2, "0X") == 0))
+	if (value.starts_with("0x") || value.starts_with("0X"))
 		intValue = static_cast<int>(NumberParser::parseHex(value));
 	else
 		intValue = NumberParser::parse(value);
@@ -659,7 +655,7 @@ Poco::Int16 AbstractConfiguration::parseInt16(const std::string& value)
 Poco::UInt16 AbstractConfiguration::parseUInt16(const std::string& value)
 {
 	unsigned uintValue;
-	if ((value.compare(0, 2, "0x") == 0) || (value.compare(0, 2, "0X") == 0))
+	if (value.starts_with("0x") || value.starts_with("0X"))
 		uintValue = NumberParser::parseHex(value);
 	else
 		uintValue = NumberParser::parseUnsigned(value);
@@ -672,7 +668,7 @@ Poco::UInt16 AbstractConfiguration::parseUInt16(const std::string& value)
 
 Int64 AbstractConfiguration::parseInt64(const std::string& value)
 {
-	if ((value.compare(0, 2, "0x") == 0) || (value.compare(0, 2, "0X") == 0))
+	if (value.starts_with("0x") || value.starts_with("0X"))
 		return static_cast<Int64>(NumberParser::parseHex64(value));
 	else
 		return NumberParser::parse64(value);
@@ -681,7 +677,7 @@ Int64 AbstractConfiguration::parseInt64(const std::string& value)
 
 UInt64 AbstractConfiguration::parseUInt64(const std::string& value)
 {
-	if ((value.compare(0, 2, "0x") == 0) || (value.compare(0, 2, "0X") == 0))
+	if (value.starts_with("0x") || value.starts_with("0X"))
 		return NumberParser::parseHex64(value);
 	else
 		return NumberParser::parseUnsigned64(value);

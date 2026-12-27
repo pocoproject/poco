@@ -38,14 +38,14 @@ class Data_API PooledSessionImpl: public SessionImpl
 	/// management to SessionImpl objects.
 {
 public:
-	PooledSessionImpl(PooledSessionHolder* pHolder);
+	explicit PooledSessionImpl(PooledSessionHolder* pHolder);
 		/// Creates the PooledSessionImpl.
 		/// Throws NullPointerException if pHolder is null.
 
 	~PooledSessionImpl() override;
 		/// Destroys the PooledSessionImpl.
 
-	StatementImpl::Ptr createStatementImpl() override;
+	[[nodiscard]] StatementImpl::Ptr createStatementImpl() override;
 	void begin() override;
 	void commit() override;
 	void rollback() override;
@@ -70,7 +70,7 @@ public:
 	[[nodiscard]] bool hasTransactionIsolation(Poco::UInt32) const override;
 	[[nodiscard]] bool isTransactionIsolation(Poco::UInt32) const override;
 	[[nodiscard]] const std::string& connectorName() const override;
-	bool hasFeature(const std::string& name) const override;
+	[[nodiscard]] bool hasFeature(const std::string& name) const override;
 	void setFeature(const std::string& name, bool state) override;
 	[[nodiscard]] bool getFeature(const std::string& name) const override;
 	[[nodiscard]] bool hasProperty(const std::string& name) const override;

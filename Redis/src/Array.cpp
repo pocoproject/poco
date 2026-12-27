@@ -20,26 +20,19 @@
 namespace Poco::Redis {
 
 
-Array::Array()
-{
-}
+Array::Array() = default;
 
 
-Array::Array(const Array& copy):
-	_elements(copy._elements)
-{
-}
+Array::Array(const Array& copy) = default;
 
 
-Array::~Array()
-{
-}
+Array::~Array() = default;
 
 
 Array& Array::operator=(const Array&) = default;
 
 
-Array& Array::operator=(Array&&) = default;
+Array& Array::operator=(Array&&) noexcept = default;
 
 
 Array& Array::addRedisType(RedisType::Ptr value)

@@ -24,20 +24,14 @@ namespace Poco::RemotingNG::JSONRPC {
 
 Listener::Listener(const std::string& endPoint, Protocol proto):
 	Poco::RemotingNG::Listener(endPoint),
-	_secure(proto == PROTO_HTTPS),
-	_enableChunkedTransferEncoding(true),
-	_enableCompression(true),
-	_enableCORS(false)
+	_secure(proto == PROTO_HTTPS)
 {
 }
 
 
 Listener::Listener(const std::string& endPoint, Poco::Net::HTTPServerParams::Ptr pParams):
 	Poco::RemotingNG::Listener(endPoint),
-	_secure(false),
-	_enableChunkedTransferEncoding(true),
-	_enableCompression(true),
-	_enableCORS(false)
+	_secure(false)
 {
 	Poco::Net::SocketAddress addr(endPoint);
 	Poco::Net::ServerSocket socket(addr);
@@ -47,10 +41,7 @@ Listener::Listener(const std::string& endPoint, Poco::Net::HTTPServerParams::Ptr
 
 Listener::Listener(const std::string& endPoint, const Poco::Net::ServerSocket& socket, Poco::Net::HTTPServerParams::Ptr pParams):
 	Poco::RemotingNG::Listener(endPoint),
-	_secure(socket.secure()),
-	_enableChunkedTransferEncoding(true),
-	_enableCompression(true),
-	_enableCORS(false)
+	_secure(socket.secure())
 {
 	_pHTTPServer = new Poco::Net::HTTPServer(new JSONRPCRequestHandlerFactory(*this), socket, pParams);
 }
@@ -85,13 +76,13 @@ void Listener::setCORSAllowedOrigin(const std::string& origin)
 
 void Listener::start()
 {
-	if (_pHTTPServer) _pHTTPServer->start();
+	if (_pHTTPServer != nullptr) _pHTTPServer->start();
 }
 
 
 void Listener::stop()
 {
-	if (_pHTTPServer) _pHTTPServer->stop();
+	if (_pHTTPServer != nullptr) _pHTTPServer->stop();
 }
 
 

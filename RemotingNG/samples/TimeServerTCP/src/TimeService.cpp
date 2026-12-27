@@ -37,14 +37,10 @@ private:
 };
 
 
-TimeService::TimeService()
-{
-}
+TimeService::TimeService() = default;
 
 
-TimeService::~TimeService()
-{
-}
+TimeService::~TimeService() = default;
 
 
 Poco::DateTime TimeService::currentTime() const

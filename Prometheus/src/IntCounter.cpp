@@ -14,6 +14,7 @@
 
 #include "Poco/Prometheus/IntCounter.h"
 #include "Poco/Prometheus/Exporter.h"
+#include "Poco/Timestamp.h"
 #include <vector>
 
 
@@ -31,7 +32,7 @@ void IntCounter::exportTo(Exporter& exporter) const
 	const std::vector<std::string> EMPTY_VEC;
 
 	exporter.writeHeader(*this);
-	exporter.writeSample(*this, EMPTY_VEC, EMPTY_VEC, _value, 0);
+	exporter.writeSample(*this, EMPTY_VEC, EMPTY_VEC, _value, Poco::Timestamp(0));
 }
 
 

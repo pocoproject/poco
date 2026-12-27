@@ -105,8 +105,6 @@ public:
 		/// Swaps the RowIterator with another one.
 
 private:
-	RowIterator();
-
 	void increment() const;
 		/// Increments the iterator position by one.
 		/// Throws RangeException if position is out of range.

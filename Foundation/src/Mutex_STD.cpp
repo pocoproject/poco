@@ -29,20 +29,16 @@
 namespace Poco {
 
 
-	MutexImpl::MutexImpl() : _mutex()
-	{
-	}
+	MutexImpl::MutexImpl() = default;
 
-	MutexImpl::~MutexImpl()
-	{
-	}
+	MutexImpl::~MutexImpl() = default;
 
 
 	bool MutexImpl::tryLockImpl(long milliseconds)
 	{
 		constexpr int sleepMillis = 5;
 		Timestamp now;
-		Timestamp::TimeDiff diff(Timestamp::TimeDiff(milliseconds)*1000);
+		Timestamp::TimeDiff diff(static_cast<Timestamp::TimeDiff>(milliseconds)*1000);
 		do
 		{
 			bool rc = false;
@@ -74,20 +70,16 @@ namespace Poco {
 	}
 
 
-	FastMutexImpl::FastMutexImpl(): _mutex()
-	{
-	}
+	FastMutexImpl::FastMutexImpl() = default;
 
 
-	FastMutexImpl::~FastMutexImpl()
-	{
-	}
+	FastMutexImpl::~FastMutexImpl() = default;
 
 	bool FastMutexImpl::tryLockImpl(long milliseconds)
 	{
 		constexpr int sleepMillis = 5;
 		Timestamp now;
-		Timestamp::TimeDiff diff(Timestamp::TimeDiff(milliseconds)*1000);
+		Timestamp::TimeDiff diff(static_cast<Timestamp::TimeDiff>(milliseconds)*1000);
 		do
 		{
 			bool rc = false;

@@ -146,7 +146,7 @@ private:
 	std::string _decl;
 	BaseClasses _bases;
 	StructVec   _derived;
-	int         _flags;
+	int         _flags = 0;
 	bool        _isClass;
 };
 

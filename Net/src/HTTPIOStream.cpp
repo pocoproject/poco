@@ -30,9 +30,7 @@ HTTPResponseStreamBuf::HTTPResponseStreamBuf(std::istream& istr):
 }
 
 
-HTTPResponseStreamBuf::~HTTPResponseStreamBuf()
-{
-}
+HTTPResponseStreamBuf::~HTTPResponseStreamBuf() = default;
 
 
 HTTPResponseIOS::HTTPResponseIOS(std::istream& istr):
@@ -42,9 +40,7 @@ HTTPResponseIOS::HTTPResponseIOS(std::istream& istr):
 }
 
 
-HTTPResponseIOS::~HTTPResponseIOS()
-{
-}
+HTTPResponseIOS::~HTTPResponseIOS() = default;
 
 
 HTTPResponseStream::HTTPResponseStream(std::istream& istr, HTTPClientSession* pSession):

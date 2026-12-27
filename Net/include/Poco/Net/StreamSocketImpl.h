@@ -36,7 +36,7 @@ public:
 		/// Creates a SocketImpl, with the underlying
 		/// socket initialized for the given address family.
 
-	StreamSocketImpl(poco_socket_t sockfd);
+	explicit StreamSocketImpl(poco_socket_t sockfd);
 		/// Creates a StreamSocketImpl using the given native socket.
 
 	int sendBytes(const void* buffer, int length, int flags = 0) override;

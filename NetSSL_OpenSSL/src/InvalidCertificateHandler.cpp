@@ -28,9 +28,7 @@ InvalidCertificateHandler::InvalidCertificateHandler(bool handleErrorsOnServerSi
 }
 
 
-InvalidCertificateHandler::~InvalidCertificateHandler()
-{
-}
+InvalidCertificateHandler::~InvalidCertificateHandler() = default;
 
 
 } // namespace Poco::Net

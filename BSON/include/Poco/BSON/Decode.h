@@ -20,6 +20,7 @@
 
 #include "Poco/BSON/BSON.h"
 #include "Poco/BSON/DocumentView.h"
+#include "Poco/BSON/DynamicValue.h"
 #include "Poco/BSON/Extract.h"
 #include "Poco/BSON/Validator.h"
 

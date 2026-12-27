@@ -42,7 +42,7 @@ public:
 		///
 		/// Passive mode will be used for data transfers.
 
-	FTPSClientSession(const StreamSocket& socket, bool readWelcomeMessage = true, bool enableFTPS = true, Context::Ptr pContext = nullptr);
+	explicit FTPSClientSession(const StreamSocket& socket, bool readWelcomeMessage = true, bool enableFTPS = true, Context::Ptr pContext = nullptr);
 		/// Creates an FTPSClientSession using the given
 		/// connected socket for the control connection.
 		///
@@ -53,7 +53,7 @@ public:
 		///
 		/// Passive mode will be used for data transfers.
 
-	FTPSClientSession(const std::string& host, Poco::UInt16 port = FTP_PORT, const std::string& username = "", const std::string& password = "", Context::Ptr pContext = nullptr);
+	explicit FTPSClientSession(const std::string& host, Poco::UInt16 port = FTP_PORT, const std::string& username = "", const std::string& password = "", Context::Ptr pContext = nullptr);
 		/// Creates an FTPSClientSession using a socket connected
 		/// to the given host and port. If username is supplied,
 		/// login is attempted.

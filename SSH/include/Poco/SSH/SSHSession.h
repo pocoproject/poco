@@ -29,8 +29,7 @@
 #include <string>
 
 
-namespace Poco {
-namespace SSH {
+namespace Poco::SSH {
 
 
 class SSHServer;
@@ -71,7 +70,7 @@ protected:
 		/// Override in subclasses to implement session logic.
 		/// SSHServer::stop() asks the handler to return, see stopRequested().
 
-	const SSHServerConfig& config() const;
+	[[nodiscard]] const SSHServerConfig& config() const;
 
 	[[nodiscard]] bool stopRequested() const;
 		/// Returns true after SSHServer::stop() has asked the session to end.
@@ -119,7 +118,7 @@ inline void SSHSession::requestStop()
 }
 
 
-} } // namespace Poco::SSH
+} // namespace Poco::SSH
 
 
 #endif // SSH_SSHSession_INCLUDED

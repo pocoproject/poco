@@ -149,12 +149,9 @@ std::string Utility::createIncludeGuard(const std::string& libraryName, const st
 
 void Utility::writeLines(std::ostream& ostr, const std::vector<std::string>& lines, bool appendNewLine)
 {
-	std::vector<std::string>::const_iterator it = lines.begin();
-	std::vector<std::string>::const_iterator itEnd = lines.end();
-
-	for (; it != itEnd; ++it)
+	for (const auto& line: lines)
 	{
-		ostr << *it;
+		ostr << line;
 		if (appendNewLine)
 			ostr << "\n";
 	}
@@ -180,27 +177,27 @@ void Utility::writeAttributes(std::ostream& out, const Poco::CppParser::Attribut
 		prefix.append("\t");
 	}
 
-	for (Poco::CppParser::Attributes::Iterator it = attrs.begin(); it != attrs.end(); ++it)
+	for (const auto& [name, value]: attrs)
 	{
-		out << prefix << "//@ " << it->first;
-		if (!it->second.empty())
+		out << prefix << "//@ " << name;
+		if (!value.empty())
 		{
 			out << "=";
 			bool mustQuote = false;
-			if (it->second[0] != '{')
+			if (value[0] != '{')
 			{
-				for (std::string::const_iterator itv = it->second.begin(); itv != it->second.end(); ++itv)
+				for (char c: value)
 				{
-					bool isAlNum = (*itv >= '0' && *itv <= '9')
-						|| (*itv >= 'a' && *itv <= 'z')
-						|| (*itv >= 'A' && *itv <= 'Z')
-						|| (*itv == '_');
+					bool isAlNum = (c >= '0' && c <= '9')
+						|| (c >= 'a' && c <= 'z')
+						|| (c >= 'A' && c <= 'Z')
+						|| (c == '_');
 					if (!isAlNum) mustQuote = true;
 
 				}
 			}
 			std::string quote(mustQuote ? "\"" : "");
-			out << quote << it->second << quote << std::endl;
+			out << quote << value << quote << std::endl;
 		}
 		else out << std::endl;
 	}
@@ -305,7 +302,7 @@ bool Utility::hasAnyRemoteProperty(const Poco::CppParser::Struct* pStruct)
 {
 	CodeGenerator::Properties classProperties;
 	GeneratorEngine::parseProperties(pStruct,classProperties);
-	bool remote = (classProperties.find(REMOTE) != classProperties.end());
+	bool remote = classProperties.contains(REMOTE);
 	if (remote)
 		return remote;
 
@@ -313,13 +310,11 @@ bool Utility::hasAnyRemoteProperty(const Poco::CppParser::Struct* pStruct)
 
 	Poco::CppParser::Struct::Functions functions;
 	pStruct->methods(Poco::CppParser::Symbol::ACC_PUBLIC, functions);
-	Poco::CppParser::Struct::Functions::const_iterator it = functions.begin();
-	Poco::CppParser::Struct::Functions::const_iterator itEnd = functions.end();
-	for (; it != itEnd; ++it)
+	for (const auto* pFunc: functions)
 	{
 		CodeGenerator::Properties methodProperties;
-		GeneratorEngine::parseProperties(*it, methodProperties);
-		remote = (methodProperties.find(REMOTE) != methodProperties.end());
+		GeneratorEngine::parseProperties(pFunc, methodProperties);
+		remote = methodProperties.contains(REMOTE);
 		if (remote)
 			return remote;
 	}
@@ -404,13 +399,13 @@ std::string Utility::createInclude(const std::string& filePath, bool flatInclude
 
 void Utility::handleBaseClassesInclude(const Poco::CppParser::Struct* pStruct, CodeGenerator& gen)
 {
-	poco_assert_dbg(pStruct);
+	poco_assert_dbg(pStruct != nullptr);
 	Poco::CppParser::Struct::BaseIterator itB = pStruct->baseBegin();
 	Poco::CppParser::Struct::BaseIterator itBEnd = pStruct->baseEnd();
 	for (; itB != itBEnd; ++itB)
 	{
 		const Poco::CppParser::Struct* pParent = itB->pClass;
-		if (pParent)
+		if (pParent != nullptr)
 			Utility::handleInclude(pParent, gen);
 		else
 		{
@@ -437,7 +432,7 @@ std::string Utility::resolveType(const Poco::CppParser::NameSpace* pParent, cons
 
 std::string Utility::resolveTypeImpl(const Poco::CppParser::NameSpace* pParent, const std::string& name)
 {
-	if (!pParent) return name;
+	if (pParent == nullptr) return name;
 
 	static int recursionCount = 0;
 	RecursionGuard recursionGuard(recursionCount, Poco::RuntimeException("Recursion limit reached resolving type", name));
@@ -484,7 +479,7 @@ std::string Utility::resolveTypeImpl(const Poco::CppParser::NameSpace* pParent, 
 	}
 
 	std::string core(Poco::trim(name));
-	bool isConst = (core.find("const") == 0) && std::isspace(core[5]);
+	bool isConst = core.starts_with("const") && std::isspace(core[5]);
 	std::size_t constPos = isConst? 5 : 0;
 	std::string result;
 	if (isConst)
@@ -500,7 +495,7 @@ std::string Utility::resolveTypeImpl(const Poco::CppParser::NameSpace* pParent, 
 	std::string type(core.substr(constPos, endPos-constPos));
 	Poco::trimInPlace(type);
 	Poco::CppParser::Symbol* pSym = pParent->lookup(type);
-	if (!pSym)
+	if (pSym == nullptr)
 	{
 		return result + type + post;
 	}
@@ -545,11 +540,9 @@ void Utility::writeNameSpaceBegin(std::ostream& out, const std::string& nameSpac
 	if (!nameSpace.empty())
 	{
 		Poco::StringTokenizer aTok(nameSpace, ":", Poco::StringTokenizer::TOK_IGNORE_EMPTY | Poco::StringTokenizer::TOK_TRIM);
-		int nsCnt = static_cast<int>(aTok.count());
-
-		for (int i = 0; i < nsCnt; ++i)
+		for (const auto& name: aTok)
 		{
-			out << "namespace " << aTok[i] << " {" << std::endl;
+			out << "namespace " << name << " {" << std::endl;
 		}
 	}
 }

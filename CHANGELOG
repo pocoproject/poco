@@ -64,6 +64,8 @@ Breaking Changes:
   rather than an enumerator, so an expression that mixes it with a signed value changes type
   without a diagnostic; and poll(), available(), device(), baudRate(), parameters(), flowControl()
   and getRTS() are [[nodiscard]].
+- GH #5965 Poco::ProcessRunner::error() returns a copy, and result() is -1 while a process runs or
+  when none was created. See doc/99100-ReleaseNotes.page.
 - On Windows, the environment variables given to Poco::Process::launch() are added to the
   environment of the parent instead of replacing it. A caller that wants the child to get only
   those variables passes PROCESS_CLEAR_ENVIRONMENT.
@@ -126,6 +128,9 @@ Breaking Changes:
   the path by value, read under the mutex of the channel. Callers that keep a reference, a
   string_view or the c_str() of the result must copy it. Poco::SimpleFileChannel::size() and
   creationDate() read the log file under the mutex as well.
+- GH #5967 A channel that passes its messages on in a thread of its own, and waits for that thread
+  in its destructor, has to create a Poco::Channel::BackgroundThread object in the thread. See
+  doc/99100-ReleaseNotes.page.
 - GH #5520 Poco::AsyncChannel: close() delivers the queued messages and stops the worker thread
   without polling, a message logged while close() runs no longer starts the worker again,
   open() after close() makes the channel accept messages again, and the queue size limit and
@@ -348,6 +353,11 @@ Breaking Changes:
   icompare(str, pos, n, ptr). See the release notes.
 - GH #5751 The BSON value classes of Poco::MongoDB (Binary, ObjectId, BSONTimestamp and others) are
   aliases of classes of the new BSON component, and PocoMongoDB links PocoBSON. See the release notes.
+- GH #5751 An application's Poco::Dynamic::VarHolderImpl specialization of a BSON value class
+  (Poco::BSON::ObjectId, Binary, Decimal128, BSONTimestamp, RegularExpression, JavaScriptCode,
+  MinKey and MaxKey, also through the Poco::MongoDB names) no longer compiles: Poco/BSON/VarHolder.h
+  defines these specializations. Code that puts a BSON value class into a Var includes that header,
+  or Poco/BSON/Encode.h or Poco/BSON/Decode.h, which include it.
 - GH #5540 The build option POCO_NET_NO_IPv6 is removed; Net did not compile with it, and defining
   it is a compile error. Net requires IPv6 support from the platform: POCO_HAVE_IPv6 is 1 on all
   platforms, defined in Poco/Config.h and exported by the CMake target Poco::Foundation, and
@@ -381,6 +391,104 @@ Breaking Changes:
   toString() throws for a malformed nested document read from BSON.
   RegularExpression options are written sorted, and a binary of the old subtype whose inner
   length disagrees with its data is rejected. See the release notes.
+- Poco::MongoDB::Document::toString() and Array::toString() return valid JSON if the names and
+  strings are valid UTF-8: element names and null characters are escaped, and NaN and infinity are
+  written as {"$numberDouble": "NaN"}, {"$numberDouble": "Infinity"} and
+  {"$numberDouble": "-Infinity"}. Poco::BSON::Binary::toString() writes Base64 without line breaks.
+- Poco::MongoDB::Connection::sendRequest(request, response) throws InvalidArgumentException, before
+  anything is written, for a one-way request (MSG_MORE_TO_COME is set), as it gets no reply;
+  ReplicaSetConnection::sendRequest(request, response) does the same.
+- Poco::MongoDB::Database::authenticate() without a method, and a URI without authMechanism, use the
+  mechanism that the server reports for the user, SCRAM-SHA-256 if it is listed and SCRAM-SHA-1
+  otherwise, with one more round trip. authenticate() returns false only for rejected credentials and
+  throws ProtocolException for any other error reply; Connection::connect(uri) passes it on.
+  authenticate() escapes the characters , and = of a user name, which a program passes as they are.
+- Poco::MongoDB::Connection::connect(uri), which takes one host, and ReplicaSetURI percent-decode user
+  name and password and check the scheme (mongodb:// in lower case), user information, hosts, database
+  name and options. An invalid URI throws; the text has no part of the URI. See the release notes.
+- Poco::MongoDB::Connection::connect(uri) and ReplicaSetURI read the names of URI options without
+  case (TLS=true is read as tls=true), a ; between options as & (a ; of a value is written %3B),
+  and a # as text, not as the start of a fragment; a # in a host throws.
+- Poco::MongoDB::ReplicaSetURI::toString() writes <redacted> in place of the user name and of the
+  password; toStringWithCredentials() returns the complete connection string. See the release notes.
+- Poco::MongoDB::ReplicaSet and TopologyDescription with a set name, given or taken from the reply of
+  a member, remove a server that reports another set name or none; it is asked again only if a member
+  lists it. A server of the type RsGhost is kept. A ReplicaSet with a configured set name gives no
+  connection to a standalone server.
+  TopologyDescription::updateServer() returns ServerDescription by value. The topology type after the
+  last server was removed, also through removeServer(), is ReplicaSetNoPrimary if there is a set name.
+- Poco::MongoDB::ServerDescription: a hidden member and a recovering member have the type RsOther and
+  are not selected. A member that is not initiated has the type RsGhost; the set name of a ghost is
+  empty, and a ghost does not change the topology type. markError() resets the description, including
+  round-trip time, set name, tags and last write date.
+- Poco::MongoDB::ReplicaSet: every request on a connection that was selected with a read preference
+  other than Primary ends with $readPreference, except on a connection to a standalone server. Reads
+  work on a secondary, and a secondary accepts an aggregate with $out or $merge, whose writes it
+  sends to the primary. OpMsgMessage::bodyView() of a sent request shows the element, body() does
+  not. A program that adds $readPreference itself removes it: the server rejects a request that has
+  it twice with the error code 40413.
+- Poco::MongoDB::ReplicaSet::getConnection(), waitForServerAvailability() and ReplicaSetConnection
+  throw InvalidArgumentException for the read preference Primary with tags or a positive maximum
+  staleness, and in a replica set for another one with a maximum staleness, other than
+  NO_MAX_STALENESS, below 90 seconds or below the heartbeat interval plus 10 seconds.
+- Poco::MongoDB::ReplicaSet uses the credentials of a URI: it authenticates every connection that it
+  returns, with three or four more round trips and one key derivation. Rejected credentials throw
+  NoPermissionException; a connection from a pool throws it at the first request, if
+  serverReconnectRetries is not 0. Any failure of the authentication marks the server Unknown. A
+  program removes its call of Database::authenticate() for these connections, or the credentials
+  from the URI. The constructors throw for a user name without a password and for a non-ASCII
+  password without authMechanism=SCRAM-SHA-1.
+- Poco::MongoDB::ReplicaSetURI reads the options readPreferenceTags and maxStalenessSeconds. It
+  throws for a tag without :, for a second readPreferenceTags, for a maxStalenessSeconds that is not
+  a positive number, -1 or empty, and for tags or a positive maxStalenessSeconds without a
+  readPreference other than primary. toString() throws InvalidArgumentException for tags that a URI
+  cannot express.
+- GH #5760 Poco::AsyncNotificationCenter in NOTIFY and BOTH mode notifies an observer in the order
+  of posting, from one worker at a time (DispatchMode::PARALLEL for parallel calls), passes an
+  exception of a handler to the ErrorHandler and ignores notifications posted after stop().
+  Poco::Net::HTTPObserver has no mutex, and its protected function mutex() is removed. See the
+  release notes.
+- GH #5378 Poco::Net::HTTPReactorServer without handler threads: request.socket() is non-blocking,
+  HTTPServerResponse::sendFile() can return before the file is sent, and stop() discards the output
+  that is kept. HTTPReactorServer::onMessage() is private. HTTPServer::stopAll() stops only the
+  connections of its own server, also when servers share a request handler factory. See the
+  release notes.
+- GH #5378 Poco::Net::SocketReactor keeps the observers of a socket by its SocketImpl: remove them
+  with that socket or a copy of it. The Net library no longer links mswsock.lib on Windows.
+- GH #5880 Poco::Net::HTTPReactorServer uses the timeouts and the maximum number of requests of
+  HTTPServerParams, answers every exception of a request handler with status 500, and has no
+  function onError(). HTTPServer and HTTPReactorServer end the connection after a response with
+  status 101 if the handler has not taken the socket. See the release notes.
+- GH #5903 Poco::Net::HTTPReactorServer answers a request with a malformed header or Content-Length
+  with status 400 and ends the connection. HTTPRequest::read() requires the method, the URI and
+  the version in one line, and a LF after every CR. See the release notes.
+- GH #5973 Poco::Redis::PooledConnection cannot be copied; it has a move constructor. A copy
+  returned the client to the pool a second time, and two borrowers then got the same connection.
+- GH #5751 Poco::MongoDB::BSONReader and BSONWriter are removed; Poco::BSON::DocumentView,
+  Poco::BSON::Writer, the BSON builder and Poco::BSON::decode() replace them.
+- GH #5904 Constructors that can be called with one argument are explicit, those of the exception
+  classes included: File f = path; becomes File f(path);. Conversions that stay say so in the
+  documentation of the constructor. See the release notes.
+- GH #5904 Poco::Timestamp and Poco::Clock do not convert from a number: write Timestamp(0) and
+  Clock(0) in comparisons, arguments and return values. std::vector<Timestamp> v{0} still compiles
+  and is an empty vector, because 0 is the size; other containers and DateTime behave the same.
+- GH #5904 Enumerations are scoped (enum class), except sets of flags and those that name integers
+  of a protocol or a C interface. The enumerators keep their names, values and scope
+  (Path::PATH_UNIX), and need a static_cast where an integer is expected.
+- GH #5904 Constants that were enumerators of unnamed enumerations are static constexpr members,
+  most of them of type int. An overload or a template sees that type.
+- GH #5904 More functions are [[nodiscard]]. The result of a call that is ignored on purpose is
+  discarded with static_cast<void>(f()); an override in user code needs its own attribute.
+- GH #5904 Removed: the conversions of Poco::Nullable to NullType (use isNull()) and of
+  Poco::Data::SQLite::MemoryDB to Session (use session()), Poco::XML::Content::value,
+  Poco::Tuple::TupleLengthType, Poco::Data::Limit::Type and the unused Poco::Impl::Ptr.
+- GH #5943 Poco/MetaProgramming.h and the macros poco_static_assert() and poco_static_assert_ptr()
+  are removed; use <type_traits> and static_assert. The replacements are in the release notes.
+- GH #5943 Public templates state what they require of a type as a constraint, and concepts and
+  overload resolution see it. Almost all types that are rejected did not compile before either.
+- GH #5943 Poco::Buffer and Poco::BasicFIFOBuffer accept only trivially copyable element types;
+  use std::vector for others. The class given to HMACEngine, PBKDF2Engine and
+  ParallelSocketReactor must be complete and derive publicly from the required base class.
 
 Security Fixes:
 
@@ -399,6 +507,12 @@ Security Fixes:
 - PR #5871 Upgrade bundled zlib to 1.4 (CVE-2026-85091, CVE-2026-4738)
 - PR #5871 Upgrade bundled PCRE2 to 10.49 (CVE-2026-103111, GH #5515; it concerns the JIT API,
   which POCO does not use, and the bundled build has no JIT)
+- Upgrade bundled PCRE2 to 10.50 (12 upstream advisories without CVE numbers). The two rated
+  high, GHSA-46fg-xrp3-pq67 and GHSA-xp6h-2mfg-88g9, concern the JIT, which the bundled build
+  does not have. A very large untrusted pattern could make Poco::RegularExpression write out of
+  bounds: on 32-bit systems (GHSA-33wj-pvmj-x8j8, GHSA-q7wc-m69v-h7mm, GHSA-v3wh-xwxv-7vgr,
+  GHSA-x6g7-56qr-5xwv), on 64-bit systems only with a pattern of about 4 GB
+  (GHSA-x6g7-56qr-5xwv).
 - PR #5871 Upgrade bundled SQLite to 3.55.0 (CVE-2026-119371, CVE-2026-119372, CVE-2026-119373,
   CVE-2026-119374, CVE-2026-119375, CVE-2026-119376, CVE-2026-119377, CVE-2026-119378,
   CVE-2026-119379, CVE-2026-119591)
@@ -415,7 +529,9 @@ Bundled Third-Party Library Upgrades:
   SQLITE_CORE and SQLITE_VEC_STATIC; disabled by default
 - zlib 1.3.2 -> 1.4 (2 CVEs; see Security Fixes). The version has two components
   ("1.4", ZLIB_VERNUM 0x1400).
-- pcre2 10.48 -> 10.49 (CVE-2026-103111; see Security Fixes)
+- pcre2 10.48 -> 10.50 (CVE-2026-103111 and 12 upstream advisories; see Security Fixes).
+  10.50 corrects missed matches, for example of patterns with two different negated Unicode
+  properties such as \P{L}+\P{N}.
 - utf8proc 2.11.3 -> 2.12.0 (Unicode 18)
 - sqlite3 3.53.4 -> 3.55.0 (10 CVEs; see Security Fixes). SQLite 3.54.0 needs Windows Vista or
   later; in 3.55.0 JSON integers that do not fit into 64 bits become floating-point values.
@@ -535,6 +651,29 @@ Features:
   Documents write themselves straight into a Poco::BSON::Writer, and OpMsgMessage writes them into
   the message buffer. Document::ownBytes() gives a document its own copy of the bytes of the reply
   it was read from. See the release notes.
+- Poco::MongoDB::ReplicaSetURI reads and writes the options readPreferenceTags, with one tag set,
+  and maxStalenessSeconds.
+- Poco::MongoDB::ReplicaSet::Config has the members username, password, authSource and
+  authMechanism, with which a ReplicaSet authenticates the connections that it returns. A URI sets
+  them.
+- GH #5760 Poco::AsyncNotificationCenter has observer names, the slowHandler event and
+  observerStatus(); Poco::ErrorHandler::handle() takes a std::exception_ptr.
+- GH #5378 Poco::Net::HTTPReactorServer sends responses without blocking the reactor thread, or
+  runs the request handlers in a pool of threads (HTTPServerParams::setHandlerThreads()).
+  TCPReactorServerConnection has send() and sendFile(), which keep what a non-blocking socket does
+  not take, and SocketImpl::sendFile() works on a non-blocking socket that is not secure. See
+  the release notes.
+- GH #5751 Poco::BSON writes a Poco::Dynamic::Var as the value it holds, and DynamicStruct and
+  OrderedDynamicStruct as documents; decode() reads a document into either struct, without
+  Poco::MongoDB::Document. Poco::Dynamic::Var::extractIf<T>() returns a pointer to the value, or
+  nullptr if the Var holds another type. A Var holding a BSON value class converts to a string,
+  its canonical Extended JSON v2 text, so toString() of a decoded struct gives JSON; two such Vars
+  of one class compare by that text. See the BSON Literals page, section Dynamic Values.
+- GH #5943 Poco::AutoPtr and Poco::SharedPtr convert only from a pointer to a class whose pointer
+  converts, so std::is_convertible_v and the choice between overloads are right.
+- GH #5904 Poco::CppParser reads using enum and opaque enumeration declarations, and parentheses
+  and braces in the value of an enumerator or in the size of an array. NameSpace::lookup() finds an
+  enumerator through the name of its enumeration, and Enum::findValue() by its own name.
 
 New Components:
 
@@ -650,6 +789,24 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- Poco::Crypto::Cipher: encrypt(), encryptString(), decrypt() and decryptString() throw if the
+  cipher, the decoding of Base64 or BinHex text, the source or the sink fails. They returned an
+  empty or truncated result, for example encryptString() without padding when the size is not a
+  multiple of the block size, and decryptString() for a damaged Base64 text with AES-CTR.
+- Poco::Crypto: in XTS mode, Cipher encrypts and decrypts 16 to 4096 bytes, and one call of
+  CryptoTransform::transform() up to 16 MiB. A second call of transform() throws an
+  IllegalStateException: it started again with the same IV, so the result was not XTS, and
+  encryptString() returned data that decryptString() could not decrypt. Such data must be decrypted
+  in the same pieces, each with a new decryptor: 4096 bytes each for CryptoOutputStream; 4093, 2046,
+  1023, 512, ... bytes for encryptString() and CryptoInputStream.
+- Poco::Crypto::Cipher encrypts data of any size with an RSA key and OAEP padding. More than 214
+  bytes with a 2048-bit key gave an empty result.
+- Poco::Crypto::Envelope::seal() throws an IllegalStateException if the Envelope has no key.
+- GH #5656 Poco::Crypto::X509Certificate does not use the functions deprecated in OpenSSL 4.1.
+- Poco::Net::SecureSocketImpl (NetSSL_Win): a certificate chain is released when the
+  ClientVerificationError handler ignores the error.
+- GH #5904 Poco::AtomicFlag can be used on Windows with POCO built as DLLs. The Foundation DLL did
+  not export it, and the program did not link.
 - GH #5963 Poco::Net::SocketProactor does not keep a CPU busy after its first I/O, and run() runs
   again after a stop(). No completion is lost or leaked when the proactor is stopped or a handler
   throws. setTimeout() lasts longer than the next I/O, and getTimeout() returns what has been set.
@@ -661,6 +818,13 @@ Bug Fixes and Improvements:
 - GH #5424 Poco::Data::MySQL: reading a TINYTEXT, TEXT or MEDIUMTEXT column into a std::string
   no longer frees the buffer that MySQL writes the next row to. A query with more than one row
   wrote to freed memory. A compiled statement returns complete values after a column was widened.
+- GH #5965 Poco::ProcessRunner: stop() joins the thread that waits for the process in every case,
+  and accepts that the process ends meanwhile. start() throws if the process cannot be created,
+  can be called again after it has failed, and ends a process whose launch took longer than the
+  timeout, with PROCESS_KILL_TREE its whole tree.
+- GH #5965 On Windows, Poco::Process::isRunning() and tryWait() no longer take a process that has
+  ended with the exit code 259 for a running one. A process that was killed counts as running until
+  it has ended completely.
 - GH #5626 Poco::Data: the function get_strbuf() of the SQL parser is not exported from the library.
 - GH #5640 Poco::Crypto::OpenSSLInitializer::uninitialize() keeps the settings of the OpenSSL
   configuration file. After the last Poco::Net::Context or Crypto object was released, every
@@ -699,6 +863,21 @@ Bug Fixes and Improvements:
   document is not sent again. kill() also discards a query that was not sent or received no batch.
 - GH #5751 Poco::MongoDB::Database::createIndex() sends a requested index version as v; the server
   rejected the field version.
+- Poco::MongoDB::OpMsgCursor repeats lsid, txnNumber, autocommit, apiVersion, apiStrict and
+  apiDeprecationErrors of the first command in getMore, and the last three in killCursors. Both name
+  the collection of the namespace that the server reports for the cursor, so that a cursor of a
+  command without a collection, such as listCollections, is read to its end.
+- Poco::MongoDB::Connection::connect(uri) supports the option authSource and closes the connection if
+  the authentication does not succeed. ReplicaSetURI has accessors for authSource and authMechanism,
+  percent-encodes user name, password, database and the replica set name when it writes them, and
+  parse() leaves the object unchanged when it throws. Both ignore an integer or boolean option with
+  an empty value.
+- Poco::MongoDB::ReplicaSet::waitForServerAvailability(): threads wait at the same time and share the
+  topology refreshes, and an observer of TopologyChangeNotification may call it.
+- Poco::MongoDB::TopologyChangeNotification describes the change since the last notification: the
+  refresh after a failed connection to the primary reports "Primary lost" if the primary does not
+  answer it, and "Primary elected" is reported only if the primary was not known or was reported as
+  lost.
 - GH #5751 Poco::BSON::filtered() parses the selected nested members of its source once instead of
   twice.
 - PR #5925 POCO_MSVS_VERSION and POCO_MSVC_VERSION are 2026 and 145 with Visual Studio 2026.
@@ -820,6 +999,15 @@ Bug Fixes and Improvements:
   and counts no reference for every message; a channel or formatter that is replaced is released
   when no message can still be on its way to it. Logging through a shared Logger scales with the
   number of threads again.
+- GH #5967 Poco::AsyncChannel delivers its queue when a Poco::Logger lets go of it.
+  Logger::shutdown() and the end of a program wait for the messages that other threads are logging,
+  a few seconds at most. See the documentation of Poco::Logger.
+- GH #5967 The target of a Poco::AsyncChannel can call exit(): the thread of the channel waited for
+  itself for ever. The messages left in the queue are lost. See the documentation for the limits.
+- GH #5967 Poco::Util::LoggingSubsystem clears the LoggingRegistry before it calls
+  Logger::shutdown(): a registered AsyncChannel with a Logger as its target lost its queue.
+- GH #5967 Poco::LoggingRegistry releases a channel after it has unlocked its mutex. The thread of
+  an AsyncChannel that asked the registry for something at that moment waited for ever.
 - GH #5526 Poco::RemotingNG::TCP::ConnectionManager: a connection whose handshake fails is reported
   to the caller at once, with the exception that made it fail, and no longer as a TimeoutException
   16 seconds later; the time a handshake is waited for follows setHandshakeTimeout(). New:
@@ -986,3 +1174,32 @@ Bug Fixes and Improvements:
   that follow a request line or field line whose length without CR LF is a multiple of 4092
   characters; they took the CR LF of that line for the end of the header, and the fields were
   lost.
+- GH #5760 clear() of Poco::NotificationQueue, PriorityNotificationQueue and TimedNotificationQueue
+  releases the notifications after it unlocks the queue; removeObserver() and stop() of
+  Poco::AsyncNotificationCenter release the pending ones after they unlock the center.
+  Poco::AsyncObserver::disable() returns also when notifications are posted meanwhile.
+- GH #5378 Poco::Net::PollSet on Windows reports a connection reset by the peer as POLL_ERROR, and
+  with poll() on macOS no longer reports a half-closed one so; SocketProactor passes the error of a
+  connection to both pending operations; SocketReactor removes the observers of a socket also
+  after it was closed, and adds and removes them in several threads; SocketImpl::sendFile() on a
+  blocking socket throws a TimeoutException when the send timeout ends and continues after a
+  signal; WebSocket::sendFile() sends the file in frames; on macOS, SocketImpl::shutdown() ends a
+  send of another thread also after the peer has shut down its sending side, and peerAddress() of
+  a socket that has been shut down throws a NetException. See the release notes.
+- GH #5880 Poco::Net::HTTPServer and HTTPReactorServer answer an exception of any type with
+  status 500, leave a chunked response without its last chunk when the handler fails, and discard
+  outstanding input before they close a connection without TLS. HTTPReactorServer answers a request
+  that it cannot read with status 400. See the release notes.
+- GH #5903 Poco::Net::HTTPReactorServer keeps its position in a request between two reads.
+- GH #5973 Poco::Data::ODBC::SessionImpl::getCursorUse() does not write past its variable on 64-bit
+  platforms, and throws a ConnectionException when the cursor use cannot be read.
+- GH #5973 Poco::Data::MySQL: with fail-readonly=true, a session is not good when the server does
+  not say whether it is read-only; it was taken as writable. getTransactionIsolation() works with
+  MySQL before 8.0, where it threw an InvalidArgumentException.
+- GH #5973 Poco::Timezone on Windows: when the time zone cannot be read, utcOffset() keeps the last
+  offset that was read, or 0, and the names are empty. They came from uninitialized memory.
+- GH #5904 Poco::CppParser: the alias of a function pointer has the name of the alias, a class
+  constant with the name of a symbol in an enclosing scope is no longer left out, and explicit with
+  a condition is parsed.
+- GH #5904 RemoteGenNG: std::shared_ptr is mapped to the type it points to in XML schema, WSDL and
+  OpenAPI documents, like Poco::SharedPtr. It stopped with an error for such a type.

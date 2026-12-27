@@ -33,13 +33,7 @@ namespace
 EventStreamReader::EventStreamReader(std::istream& in, std::size_t maxEventSize):
 	_in(in),
 	_maxEventSize(maxEventSize),
-	_maxLineSize(maxEventSize > std::numeric_limits<std::size_t>::max() - LINE_OVERHEAD ? std::numeric_limits<std::size_t>::max() : maxEventSize + LINE_OVERHEAD),
-	_skipLF(false),
-	_ended(false),
-	_cut(false),
-	_bomBytes(0),
-	_begin(0),
-	_end(0)
+	_maxLineSize(maxEventSize > std::numeric_limits<std::size_t>::max() - LINE_OVERHEAD ? std::numeric_limits<std::size_t>::max() : maxEventSize + LINE_OVERHEAD)
 {
 }
 
@@ -52,7 +46,7 @@ void EventStreamReader::setReadGuard(ReadGuard guard)
 
 void EventStreamReader::beforeRead() const
 {
-	if (_guard) _guard();
+	if (_guard != nullptr) _guard();
 }
 
 

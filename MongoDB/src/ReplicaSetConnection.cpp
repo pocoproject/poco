@@ -306,7 +306,7 @@ Connection::Ptr ReplicaSetConnection::selectConnection(bool waitForServer)
 
 	if (connection.isNull() && waitForServer)
 	{
-		// ReplicaSet coordinates the sleep and refresh cycle across threads.
+		// ReplicaSet sleeps and refreshes; threads that wait at the same time share the refreshes.
 		connection = _hasTimeouts
 			? _replicaSet.waitForServerAvailability(_readPreference, _connectTimeout, _socketTimeout)
 			: _replicaSet.waitForServerAvailability(_readPreference);
@@ -375,7 +375,7 @@ void ReplicaSetConnection::executeWithRetry(OpMsgMessage& request, OpMsgMessage&
 			}
 			if (_connection.isNull())
 			{
-				if (lastException)
+				if (lastException != nullptr)
 				{
 					try
 					{
@@ -431,7 +431,7 @@ void ReplicaSetConnection::executeWithRetry(OpMsgMessage& request, OpMsgMessage&
 		break;
 	}
 
-	if (lastException)
+	if (lastException != nullptr)
 		std::rethrow_exception(lastException);
 	// Every exit of the loop other than a return records a failure, so this is unreachable.
 	poco_bugcheck_msg("executeWithRetry ended without a recorded failure");

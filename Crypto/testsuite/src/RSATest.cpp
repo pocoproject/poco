@@ -88,9 +88,7 @@ RSATest::RSATest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-RSATest::~RSATest()
-{
-}
+RSATest::~RSATest() = default;
 
 
 void RSATest::testNewKeys()
@@ -260,12 +258,24 @@ void RSATest::testRSACipherLarge()
 	sizes.push_back (16385);
 
 	Cipher::Ptr pCipher = CipherFactory::defaultFactory().createCipher(RSAKey(RSAKey::KL_1024, RSAKey::EXP_SMALL));
-	for (std::vector<std::size_t>::const_iterator it = sizes.begin(); it != sizes.end(); ++it)
+	for (const auto size: sizes)
 	{
-		std::string val(*it, 'x');
+		std::string val(size, 'x');
 		std::string enc = pCipher->encryptString(val);
 		std::string dec = pCipher->decryptString(enc);
 		assertTrue (dec == val);
+	}
+}
+
+
+void RSATest::testRSACipherLargeOAEP()
+{
+	const RSAKey key(RSAKey::KL_2048, RSAKey::EXP_LARGE);
+	Cipher::Ptr pCipher = CipherFactory::defaultFactory().createCipher(key, RSA_PADDING_PKCS1_OAEP);
+	for (const std::size_t size: {214, 215, 8192, 20000})
+	{
+		const std::string val(size, 'x');
+		assertTrue (pCipher->decryptString(pCipher->encryptString(val)) == val);
 	}
 }
 
@@ -523,6 +533,7 @@ CppUnit::Test* RSATest::suite()
 	CppUnit_addTest(pSuite, RSATest, testSignManipulated);
 	CppUnit_addTest(pSuite, RSATest, testRSACipher);
 	CppUnit_addTest(pSuite, RSATest, testRSACipherLarge);
+	CppUnit_addTest(pSuite, RSATest, testRSACipherLargeOAEP);
 	CppUnit_addTest(pSuite, RSATest, testCertificate);
 	CppUnit_addTest(pSuite, RSATest, testPublicKeyDecryptionExponent);
 	CppUnit_addTest(pSuite, RSATest, testGenerateInvalidKeyLength);

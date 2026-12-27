@@ -267,9 +267,9 @@ struct Poco::BSON::Converter<std::filesystem::path>
 
 
 template <>
-struct Poco::BSON::Converter<Dynamic>
+struct Poco::BSON::Converter<::Dynamic>
 {
-	static void write(ValueWriter& writer, const Dynamic& dynamic)
+	static void write(ValueWriter& writer, const ::Dynamic& dynamic)
 	{
 		if (dynamic.value < 0)
 			writer.write("negative");
@@ -472,6 +472,55 @@ static_assert(IsDocumentSource<decltype(filtered(std::declval<const DocumentView
 static_assert(!IsDocumentSource<std::optional<std::optional<DocumentView>>> && !IsDocumentSource<std::optional<int>>);
 static_assert(IsLazyValue<decltype([] { return std::map<std::string, int>(); })>);
 
+
+template <typename... S>
+[[nodiscard]] consteval bool exceptTakes()
+	// Returns true if except() takes names of the types S.
+{
+	return requires (const S&... names) { except(names...); };
+}
+
+static_assert(exceptTakes<std::string, const char*>());
+static_assert(!exceptTakes<std::string, int>());
+static_assert(!exceptTakes<>());
+
+
+template <typename... S>
+[[nodiscard]] consteval bool onlyTakes()
+	// Returns true if only() takes names of the types S.
+{
+	return requires (const S&... names) { only(names...); };
+}
+
+static_assert(onlyTakes<std::string, const char*>());
+static_assert(!onlyTakes<std::string, int>());
+static_assert(!onlyTakes<>());
+
+
+template <typename R, typename P>
+[[nodiscard]] consteval bool arrayOfTakes()
+	// Returns true if arrayOf() takes a range R and a projection P.
+{
+	return requires (R& range, P projection) { arrayOf(range, projection); };
+}
+
+static_assert(arrayOfTakes<std::vector<Item>, int Item::*>());
+static_assert(!arrayOfTakes<std::vector<Item>, int Point::*>());
+static_assert(!arrayOfTakes<int, int Item::*>());
+
+
+template <typename... F>
+[[nodiscard]] consteval bool fieldsTakes()
+	// Returns true if fields() takes a table of the types F.
+{
+	return requires (F... table) { Poco::BSON::fields(table...); };
+}
+
+static_assert(fieldsTakes<Poco::BSON::Field<Item, int>, Poco::BSON::Field<Item, std::string>>());
+static_assert(!fieldsTakes<Poco::BSON::Field<Item, int>, int>());
+static_assert(!fieldsTakes<>());
+
+
 // Sizes and element types of values.
 static_assert(fixedValueSize<short>() == 4 && fixedValueSize<unsigned>() == 8 && fixedValueSize<Poco::DateTime>() == 8);
 static_assert(fixedValueSize<BSONTimestamp>() == 8 && fixedValueSize<Poco::UUID>() == 21 && fixedValueSize<std::monostate>() == 0);
@@ -578,7 +627,7 @@ void BuilderTest::testScalarValues()
 
 	const std::string bytes = documentOf([&](SubDocument& members)
 	{
-		members.add("b", true).add("i", -7).add("l", Poco::Int64(std::numeric_limits<Poco::Int32>::max()) + 1).add("d", 2.5).add("f", 1.5F)
+		members.add("b", true).add("i", -7).add("l", static_cast<Poco::Int64>(std::numeric_limits<Poco::Int32>::max()) + 1).add("d", 2.5).add("f", 1.5F)
 			.add("s", text).add("v", std::string_view("view")).add("c", pPointer).add("m", pMutable).add("a", "literal")
 			.add("t", timestamp).add("dt", dateTime).add("tp", timePoint).add("u", uuid).add("n", nullptr).add("ms", std::monostate())
 			.add("o", objectId).add("bin", binary).add("dec", decimal).add("re", regex).add("js", code).add("ts", bsonTimestamp)
@@ -589,7 +638,7 @@ void BuilderTest::testScalarValues()
 	{
 		writer.appendBool("b", true);
 		writer.appendInt32("i", -7);
-		writer.appendInt64("l", Poco::Int64(std::numeric_limits<Poco::Int32>::max()) + 1);
+		writer.appendInt64("l", static_cast<Poco::Int64>(std::numeric_limits<Poco::Int32>::max()) + 1);
 		writer.appendDouble("d", 2.5);
 		writer.appendDouble("f", 1.5);
 		writer.appendString("s", "text");
@@ -621,8 +670,9 @@ void BuilderTest::testIntegerWidths()
 {
 	const std::string bytes = documentOf([](SubDocument& members)
 	{
-		members.add("i8", Poco::Int8(-8)).add("u8", Poco::UInt8(200)).add("i16", Poco::Int16(-16))
-			.add("u16", Poco::UInt16(65535)).add("i32", std::numeric_limits<Poco::Int32>::min())
+		members.add("i8", static_cast<Poco::Int8>(-8)).add("u8", static_cast<Poco::UInt8>(200))
+			.add("i16", static_cast<Poco::Int16>(-16))
+			.add("u16", static_cast<Poco::UInt16>(65535)).add("i32", std::numeric_limits<Poco::Int32>::min())
 			.add("u32", std::numeric_limits<Poco::UInt32>::max()).add("i64", std::numeric_limits<Poco::Int64>::min())
 			.add("u64", static_cast<Poco::UInt64>(std::numeric_limits<Poco::Int64>::max()));
 	});

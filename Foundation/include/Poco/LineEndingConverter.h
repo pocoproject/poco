@@ -48,11 +48,11 @@ class Foundation_API LineEndingConverterStreamBuf: public UnbufferedStreamBuf
 	/// target newline sequence.
 {
 public:
-	LineEndingConverterStreamBuf(std::istream& istr);
+	explicit LineEndingConverterStreamBuf(std::istream& istr);
 		/// Creates the LineEndingConverterStreamBuf and connects it
 		/// to the given input stream.
 
-	LineEndingConverterStreamBuf(std::ostream& ostr);
+	explicit LineEndingConverterStreamBuf(std::ostream& ostr);
 		/// Creates the LineEndingConverterStreamBuf and connects it
 		/// to the given output stream.
 
@@ -85,7 +85,7 @@ private:
 	std::ostream*               _pOstr;
 	std::string                 _newLine;
 	std::string::const_iterator _it;
-	char                        _lastChar;
+	char                        _lastChar = 0;
 };
 
 
@@ -96,11 +96,11 @@ class Foundation_API LineEndingConverterIOS: public virtual std::ios
 	/// the correct initialization order of the stream buffer and base classes.
 {
 public:
-	LineEndingConverterIOS(std::istream& istr);
+	explicit LineEndingConverterIOS(std::istream& istr);
 		/// Creates the LineEndingConverterIOS and connects it
 		/// to the given input stream.
 
-	LineEndingConverterIOS(std::ostream& ostr);
+	explicit LineEndingConverterIOS(std::ostream& ostr);
 		/// Creates the LineEndingConverterIOS and connects it
 		/// to the given output stream.
 
@@ -142,7 +142,7 @@ class Foundation_API InputLineEndingConverter: public LineEndingConverterIOS, pu
 	/// target newline sequence.
 {
 public:
-	InputLineEndingConverter(std::istream& istr);
+	explicit InputLineEndingConverter(std::istream& istr);
 		/// Creates the LineEndingConverterInputStream and connects it
 		/// to the given input stream.
 
@@ -164,7 +164,7 @@ class Foundation_API OutputLineEndingConverter: public LineEndingConverterIOS, p
 	/// target newline sequence.
 {
 public:
-	OutputLineEndingConverter(std::ostream& ostr);
+	explicit OutputLineEndingConverter(std::ostream& ostr);
 		/// Creates the LineEndingConverterOutputStream and connects it
 		/// to the given input stream.
 

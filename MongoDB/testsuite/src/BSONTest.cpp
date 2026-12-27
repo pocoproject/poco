@@ -28,8 +28,11 @@
 #include "Poco/MongoDB/RegularExpression.h"
 #include "Poco/MongoDB/ServerDescription.h"
 #include "Poco/MongoDB/JavaScriptCode.h"
+#include "Poco/BSON/Decode.h"
 #include "Poco/BSON/DocumentView.h"
+#include "Poco/BSON/Encode.h"
 #include "Poco/BSON/Writer.h"
+#include "Poco/Dynamic/Struct.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/BinaryReader.h"
@@ -54,9 +57,11 @@
 #include <type_traits>
 #include <typeinfo>
 #include <utility>
+#include <vector>
 
 
 using namespace Poco::MongoDB;
+using namespace Poco::BSON::Literals;
 using namespace std::string_literals;
 
 
@@ -94,9 +99,7 @@ BSONTest::BSONTest(const std::string& name):
 }
 
 
-BSONTest::~BSONTest()
-{
-}
+BSONTest::~BSONTest() = default;
 
 
 void BSONTest::setUp()
@@ -445,7 +448,7 @@ void BSONTest::testArrayGetInteger()
 
 	try
 	{
-		(void) arr->getInteger(4);
+		static_cast<void>(arr->getInteger(4));
 		fail("getInteger() must throw for a missing element");
 	}
 	catch (const Poco::NotFoundException&)
@@ -454,7 +457,7 @@ void BSONTest::testArrayGetInteger()
 
 	try
 	{
-		(void) arr->getInteger(3);
+		static_cast<void>(arr->getInteger(3));
 		fail("getInteger() must throw for an element that is not a number");
 	}
 	catch (const Poco::BadCastException&)
@@ -532,7 +535,7 @@ void BSONTest::testString()
 	doc->add("withSpecial", "!@#$%^&*()"s);
 	doc->add("withNewline", "line1\nline2"s);
 	doc->add("withTab", "col1\tcol2"s);
-	doc->add("unicode", "Hello 世界"s);
+	doc->add("unicode", "Hello \xE4\xB8\x96\xE7\x95\x8C"s);
 
 	// Using const char* overload
 	doc->add("literal", "test");
@@ -543,7 +546,7 @@ void BSONTest::testString()
 	assertEqual(doc->get<std::string>("withSpecial"), "!@#$%^&*()");
 	assertEqual(doc->get<std::string>("withNewline"), "line1\nline2");
 	assertEqual(doc->get<std::string>("withTab"), "col1\tcol2");
-	assertEqual(doc->get<std::string>("unicode"), "Hello 世界");
+	assertEqual(doc->get<std::string>("unicode"), "Hello \xE4\xB8\x96\xE7\x95\x8C");
 	assertEqual(doc->get<std::string>("literal"), "test");
 
 	assertTrue(doc->isType<std::string>("simple"));
@@ -634,7 +637,7 @@ void BSONTest::testGetIntegerDoubleRange()
 	{
 		try
 		{
-			(void) doc.getInteger(name);
+			static_cast<void>(doc.getInteger(name));
 			fail("getInteger() must reject the double " + name);
 		}
 		catch (Poco::RangeException&)
@@ -777,7 +780,7 @@ void BSONTest::testBSONTimestampSerializeDocument()
 		doc.add("ts"s, timestamp);
 		try
 		{
-			(void) serialize(doc);
+			static_cast<void>(serialize(doc));
 			failmsg("expected RangeException for " + std::to_string(time));
 		}
 		catch (const Poco::RangeException&)
@@ -1261,8 +1264,8 @@ void BSONTest::testAuthSCRAM256RejectsNonAscii()
 
 	try
 	{
-		db.authenticate(conn, "alice", nonAsciiPassword,
-			Poco::MongoDB::Database::AUTH_SCRAM_SHA256);
+		static_cast<void>(db.authenticate(conn, "alice", nonAsciiPassword,
+			Poco::MongoDB::Database::AUTH_SCRAM_SHA256));
 		failmsg("expected NotImplementedException on non-ASCII password");
 	}
 	catch (const Poco::NotImplementedException&)
@@ -1475,7 +1478,7 @@ void BSONTest::testComplexDocumentSerialization()
 }
 
 
-void BSONTest::testDocumentSameBytesAsBSONWriter()
+void BSONTest::testDocumentSameBytesAsWriter()
 {
 	static constexpr std::array<unsigned char, 3> DATA = {1, 2, 3};
 	const Poco::UUID uuid("550e8400-e29b-41d4-a716-446655440000");
@@ -1778,6 +1781,81 @@ void BSONTest::testArrayToString()
 }
 
 
+void BSONTest::testToStringEscapesNames()
+{
+	const std::string name = "a\"b\\c\n"s;
+	Document document;
+	document.add(name, 1);
+	document.addNewDocument("nested"s).add(name, 2);
+
+	assertEqual(R"({"a\"b\\c\n":1,"nested":{"a\"b\\c\n":2}})"s, document.toString());
+	assertEqual(R"({
+  "a\"b\\c\n" : 1,
+  "nested" : {
+    "a\"b\\c\n" : 2
+  }
+})"s, document.toString(2));
+
+	// Every position of a name of 20 bytes.
+	const std::vector<std::pair<char, std::string>> escapes {
+		{ '"', R"(\")"s }, { '\\', R"(\\)"s }, { '\x01', R"(\u0001)"s }, { '\x1F', R"(\u001F)"s }
+	};
+	const std::string plainName(20, 'n');
+	for (std::size_t position = 0; position < plainName.size(); ++position)
+	{
+		for (const auto& [character, escaped]: escapes)
+		{
+			std::string escapedName = plainName;
+			escapedName[position] = character;
+			Document positions;
+			positions.add(escapedName, 1);
+			assertEqual("{\""s + plainName.substr(0, position) + escaped + plainName.substr(position + 1) + "\":1}"s,
+				positions.toString());
+		}
+	}
+
+	// DEL and the bytes of a UTF-8 sequence are not escaped.
+	const std::string unescapedName = "n\x7F\xC3\xA9 in a name of 26 bytes"s;
+	Document unescaped;
+	unescaped.add(unescapedName, 1);
+	assertEqual("{\""s + unescapedName + "\":1}"s, unescaped.toString());
+}
+
+
+void BSONTest::testToStringNonFiniteDouble()
+{
+	constexpr double QUIET_NAN = std::numeric_limits<double>::quiet_NaN();
+	constexpr double POSITIVE_INFINITY = std::numeric_limits<double>::infinity();
+
+	Document document;
+	document.add("a"s, QUIET_NAN);
+	document.add("b"s, POSITIVE_INFINITY);
+	document.add("c"s, -POSITIVE_INFINITY);
+	document.add("d"s, 1.5);
+	assertEqual(R"({"a":{"$numberDouble": "NaN"},"b":{"$numberDouble": "Infinity"},"c":{"$numberDouble": "-Infinity"},"d":1.5})"s,
+		document.toString());
+
+	Array array;
+	array.add(QUIET_NAN);
+	array.add(POSITIVE_INFINITY);
+	array.add(-POSITIVE_INFINITY);
+	assertEqual(R"([{"$numberDouble": "NaN"},{"$numberDouble": "Infinity"},{"$numberDouble": "-Infinity"}])"s, array.toString());
+}
+
+
+void BSONTest::testToStringEscapesNullCharacter()
+{
+	const std::string text("a\0b", 3);
+	JavaScriptCode::Ptr code = new JavaScriptCode();
+	code->setCode(text);
+
+	Document document;
+	document.add("s"s, text);
+	document.add("js"s, code);
+	assertEqual(R"({"s":"a\u0000b","js":"a\u0000b"})"s, document.toString());
+}
+
+
 void BSONTest::testGetNonExistent()
 {
 	Document::Ptr doc = new Document();
@@ -1786,7 +1864,7 @@ void BSONTest::testGetNonExistent()
 	// Test get throws NotFoundException
 	try
 	{
-		(void)doc->get<std::string>("nonexistent");
+		doc->get<std::string>("nonexistent");
 		fail("Should have thrown NotFoundException");
 	}
 	catch (Poco::NotFoundException&)
@@ -1801,7 +1879,7 @@ void BSONTest::testGetNonExistent()
 	// Test getInteger throws NotFoundException
 	try
 	{
-		(void)doc->getInteger("nonexistent");
+		static_cast<void>(doc->getInteger("nonexistent"));
 		fail("Should have thrown NotFoundException");
 	}
 	catch (Poco::NotFoundException&)
@@ -1820,7 +1898,7 @@ void BSONTest::testBadCast()
 	// Try to get string as number
 	try
 	{
-		(void)doc->get<Poco::Int32>("string");
+		doc->get<Poco::Int32>("string");
 		fail("Should have thrown BadCastException");
 	}
 	catch (Poco::BadCastException&)
@@ -1831,7 +1909,7 @@ void BSONTest::testBadCast()
 	// Try to get number as string
 	try
 	{
-		(void)doc->get<std::string>("number");
+		doc->get<std::string>("number");
 		fail("Should have thrown BadCastException");
 	}
 	catch (Poco::BadCastException&)
@@ -2269,7 +2347,7 @@ void BSONTest::testDocumentReadFailureKeepsIndexConsistent()
 	// that throws does not leave the index describing a different element list.
 	Document d;
 	d.add("a"s, 1);
-	(void) d.getInteger("a"s);
+	static_cast<void>(d.getInteger("a"s));
 
 	std::istringstream istr(bsonDocument(element('\x10', "b"s, int32LE(2)) + element('\x20', "c"s, ""s)));
 	Poco::BinaryReader reader(istr, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
@@ -2350,8 +2428,7 @@ void BSONTest::testDocumentReadDepth()
 
 void BSONTest::testDocumentReadWithTextEncoding()
 {
-	// BSONReader and BSONWriter copy the given reader and writer; the copies
-	// share their TextConverter instead of deleting it a second time.
+	// A reader and a writer with a text encoding read and write the same bytes as without one.
 	Document doc;
 	doc.add("i"s, 1);
 	doc.add("j"s, 2);
@@ -2364,8 +2441,8 @@ void BSONTest::testDocumentReadWithTextEncoding()
 	assertEqual(2, copy.get<Poco::Int32>("j"s));
 
 	std::ostringstream ostr;
-	const Poco::BinaryWriter writer(ostr, encoding, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
-	BSONWriter(writer).write(Document::Ptr(new Document(doc)));
+	Poco::BinaryWriter writer(ostr, encoding, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
+	doc.write(writer);
 	assertEqual(serialize(doc), ostr.str());
 }
 
@@ -2427,27 +2504,6 @@ void BSONTest::testRegularExpressionAndJavaScriptRoundTrip()
 	assertEqual("^a.*z$"s, copy.get<RegularExpression::Ptr>("r"s)->getPattern());
 	assertEqual("im"s, copy.get<RegularExpression::Ptr>("r"s)->getOptions());
 	assertEqual("function() { return 1; }"s, copy.get<JavaScriptCode::Ptr>("c"s)->getCode());
-}
-
-
-void BSONTest::testBinaryReadTruncated()
-{
-	// The length of a binary that is not there must not size the buffer.
-	for (const std::string& data: {""s, "\xff\xff\xff"s})
-	{
-		std::istringstream istr(data);
-		Poco::BinaryReader reader(istr, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
-		Binary::Ptr binary = new Binary();
-		try
-		{
-			BSONReader(reader).read(binary);
-			fail("truncated binary accepted");
-		}
-		catch (Poco::DataFormatException&)
-		{
-		}
-		assertEqual(0, static_cast<int>(binary->buffer().size()));
-	}
 }
 
 
@@ -2567,7 +2623,7 @@ void BSONTest::testBinaryOldSubtypeWrite()
 		invalid.add("b"s, Binary::Ptr(new Binary(mismatch, Binary::SUBTYPE_BINARY_OLD)));
 		try
 		{
-			(void) serialize(invalid);
+			static_cast<void>(serialize(invalid));
 			fail("old binary subtype with a wrong inner length written");
 		}
 		catch (Poco::InvalidArgumentException&)
@@ -2868,73 +2924,6 @@ void BSONTest::testLargeDocumentRemoveAndAdd()
 }
 
 
-void BSONTest::testBSONReaderBounds()
-{
-	// The public readers bound every length, also outside a document.
-	const std::string strings[] = {
-		// Shorter than its length, without a terminator, of 2 GiB
-		int32LE(8) + "abcdef\0"s,
-		int32LE(3) + "abc"s,
-		int32LE(0x7FFFFFFF) + "ab"s
-	};
-	for (const auto& data: strings)
-	{
-		std::istringstream istr(data);
-		Poco::BinaryReader reader(istr, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
-		std::string value;
-		try
-		{
-			BSONReader(reader).read(value);
-			fail("malformed BSON string accepted: " + value);
-		}
-		catch (Poco::DataFormatException&)
-		{
-		}
-	}
-
-	const std::string binaries[] = {
-		// Longer than a message, and shorter than its length
-		int32LE(MAX_MESSAGE_SIZE_BYTES + 1) + "\0ab"s,
-		int32LE(16) + "\0abc"s
-	};
-	for (const auto& data: binaries)
-	{
-		std::istringstream istr(data);
-		Poco::BinaryReader reader(istr, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
-		Binary::Ptr binary;
-		try
-		{
-			BSONReader(reader).read(binary);
-			fail("malformed BSON binary accepted");
-		}
-		catch (Poco::DataFormatException&)
-		{
-		}
-	}
-
-	// A null target is allocated when the binary is complete.
-	std::istringstream complete(int32LE(2) + "\0ab"s);
-	Poco::BinaryReader completeReader(complete, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
-	Binary::Ptr binary;
-	BSONReader(completeReader).read(binary);
-	assertFalse(binary.isNull());
-	assertEqual("ab"s, binary->toRawString());
-
-	// A cstring that is not terminated before the end of the stream
-	std::istringstream cstring("abc"s);
-	Poco::BinaryReader cstringReader(cstring, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
-	BSONReader bsonReader(cstringReader);
-	try
-	{
-		(void) bsonReader.readCString();
-		fail("unterminated BSON cstring accepted");
-	}
-	catch (Poco::DataFormatException&)
-	{
-	}
-}
-
-
 void BSONTest::testOpMsgRawRequestSameBytes()
 {
 	const Document first = idDocument(1);
@@ -3050,7 +3039,7 @@ void BSONTest::testOpMsgCursorGetMoreWithoutRawBody()
 	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
 	cursor.query().bodyWriter().appendInt32("raw", 1);
 	assertEqual(static_cast<std::size_t>(1), cursor.next(connection).documentViews().size());
-	assertEqual(Poco::Int64(7), cursor.cursorID());
+	assertEqual(static_cast<Poco::Int64>(7), cursor.cursorID());
 	assertTrue(cursor.next(connection).documentViews().empty());
 
 	OpMsgMessage find;
@@ -3059,7 +3048,7 @@ void BSONTest::testOpMsgCursorGetMoreWithoutRawBody()
 	assertTrue(find.bodyView().exists("raw"));
 	OpMsgMessage getMore;
 	getMore.read(peer);
-	assertEqual(Poco::Int64(7), getMore.bodyView().get<Poco::Int64>("getMore"));
+	assertEqual(static_cast<Poco::Int64>(7), getMore.bodyView().get<Poco::Int64>("getMore"));
 	assertFalse(getMore.bodyView().exists("raw"));
 }
 
@@ -3444,7 +3433,7 @@ namespace
 			return OpMsgMessage(std::move(source));
 		OpMsgMessage target("other"s, "names"s);
 		readFromString(target, batchReply("nextBatch"s, serialize(idDocument(9))));
-		(void) target.documents();
+		static_cast<void>(target.documents());
 		target = std::move(source);
 		return target;
 	}
@@ -3817,6 +3806,165 @@ void BSONTest::testConnectionSendsOneWayRequestWithMoreToCome()
 }
 
 
+void BSONTest::testConnectionRejectsOneWayRequestWithResponse()
+{
+	Poco::Net::ServerSocket server(Poco::Net::SocketAddress("127.0.0.1"s, 0));
+	Connection connection;
+	connection.connect(server.address(), SOCKET_TIMEOUT, SOCKET_TIMEOUT);
+	Poco::Net::StreamSocket peer = server.acceptConnection();
+	peer.setReceiveTimeout(SOCKET_TIMEOUT);
+
+	OpMsgMessage insert("db"s, "c"s);
+	insert.setCommandName(OpMsgMessage::CMD_INSERT);
+	insert.documents().push_back(new Document(idDocument(1)));
+	connection.sendRequest(insert);
+
+	OpMsgMessage ping("db"s, "c"s, OpMsgMessage::MSG_MORE_TO_COME);
+	ping.setCommandName(OpMsgMessage::CMD_PING);
+
+	OpMsgMessage response;
+	for (OpMsgMessage* pRequest: {&insert, &ping})
+	{
+		readFromString(response, markerReply("previous"s));
+		try
+		{
+			connection.sendRequest(*pRequest, response);
+			fail("a one-way request waits for a reply");
+		}
+		catch (Poco::InvalidArgumentException& e)
+		{
+			assertMessageEqual("MongoDB command \"" + pRequest->commandName() + "\" is a one-way request and gets no reply", e.message());
+		}
+		std::vector<std::string> names;
+		pRequest->body().elementNames(names);
+		assertFalse(names.empty());
+		assertEqual(pRequest->commandName(), names.front());
+		assertTrue(connection.isConnected());
+		assertTrue(response.bodyView().empty());
+		assertEqual(static_cast<Poco::UInt32>(OpMsgMessage::MSG_MORE_TO_COME), pRequest->flags());
+	}
+
+	const std::string reply = markerReply("inserted"s);
+	peer.sendBytes(reply.data(), static_cast<int>(reply.size()));
+	insert.setAcknowledgedRequest(true);
+	connection.sendRequest(insert, response);
+	assertEqual("inserted"s, response.bodyView().get<std::string>("marker"));
+
+	// The peer received the first and the last request, and nothing of the rejected ones.
+	OpMsgMessage received;
+	received.read(peer);
+	assertEqual(static_cast<Poco::UInt32>(OpMsgMessage::MSG_MORE_TO_COME), received.flags());
+	received.read(peer);
+	assertEqual(static_cast<Poco::UInt32>(0), received.flags());
+	assertTrue(received.bodyView().exists("insert"));
+}
+
+
+namespace
+{
+	[[nodiscard]] std::string emptyBatchReply(const std::string& batchName, Poco::Int64 cursorId)
+		/// Returns a reply with an empty batch of the cursor cursorId on db.c.
+	{
+		Document body;
+		Document& cursor = body.addNewDocument("cursor"s);
+		cursor.addNewArray(batchName);
+		cursor.add("id"s, cursorId);
+		cursor.add("ns"s, "db.c"s);
+		body.add("ok"s, 1.0);
+		return opMsg(bodySection(serialize(body)));
+	}
+
+
+	[[nodiscard]] std::string cursorKilledReply(Poco::Int64 cursorId)
+		/// Returns the reply to killCursors that lists cursorId as killed.
+	{
+		Document body;
+		body.addNewArray("cursorsKilled"s).add(cursorId);
+		body.add("ok"s, 1.0);
+		return opMsg(bodySection(serialize(body)));
+	}
+
+
+	void setFindWithUnreadableElement(OpMsgMessage& query)
+		/// Sets find with apiVersion, an element of the type symbol, which the library
+		/// does not support, and apiStrict.
+	{
+		const std::string comment = "\x0E" "comment\0"s + int32LE(2) + "x\0"s;
+		query.setCommandName(OpMsgMessage::CMD_FIND);
+		query.bodyWriter().appendString("apiVersion", "1");
+		query.bodyWriter().appendRaw(comment);
+		query.bodyWriter().appendBool("apiStrict", true);
+	}
+
+
+	[[nodiscard]] bool receivesUnreadableElement(Poco::Net::StreamSocket& peer)
+		/// Reads one message; returns true if it has an element of a type that the
+		/// library does not support.
+	{
+		OpMsgMessage message;
+		try
+		{
+			message.read(peer);
+		}
+		catch (Poco::NotImplementedException&)
+		{
+			return true;
+		}
+		return false;
+	}
+}
+
+
+void BSONTest::testCursorRepeatsElementsBeforeUnreadableElement()
+{
+	Poco::Net::ServerSocket server(Poco::Net::SocketAddress("127.0.0.1"s, 0));
+	Connection connection;
+	connection.connect(server.address(), SOCKET_TIMEOUT, SOCKET_TIMEOUT);
+	Poco::Net::StreamSocket peer = server.acceptConnection();
+	peer.setReceiveTimeout(SOCKET_TIMEOUT);
+
+	constexpr Poco::Int64 CURSOR_ID = 42;
+	const std::string replies = emptyBatchReply("firstBatch"s, CURSOR_ID) +
+		emptyBatchReply("nextBatch"s, CURSOR_ID) + cursorKilledReply(CURSOR_ID);
+	peer.sendBytes(replies.data(), static_cast<int>(replies.size()));
+
+	OpMsgCursor cursor("db"s, "c"s);
+	setFindWithUnreadableElement(cursor.query());
+	assertTrue(cursor.next(connection).responseOk());
+	assertTrue(cursor.next(connection).responseOk());
+	assertEqual(CURSOR_ID, cursor.cursorID());
+	cursor.kill(connection);
+
+	assertTrue(receivesUnreadableElement(peer));
+	OpMsgMessage received;
+	received.read(peer);
+	assertEqual(CURSOR_ID, received.bodyView().get<Poco::Int64>("getMore"));
+	assertEqual("1"s, received.bodyView().get<std::string>("apiVersion"));
+	assertFalse(received.bodyView().exists("apiStrict"));
+	received.read(peer);
+	assertEqual("c"s, received.bodyView().get<std::string>("killCursors"));
+	assertEqual("1"s, received.bodyView().get<std::string>("apiVersion"));
+
+	// kill() after the first batch reads the body of find.
+	{
+		const std::string killReplies = emptyBatchReply("firstBatch"s, CURSOR_ID) + cursorKilledReply(CURSOR_ID);
+		peer.sendBytes(killReplies.data(), static_cast<int>(killReplies.size()));
+
+		OpMsgCursor killedCursor("db"s, "c"s);
+		setFindWithUnreadableElement(killedCursor.query());
+		assertTrue(killedCursor.next(connection).responseOk());
+		assertEqual(CURSOR_ID, killedCursor.cursorID());
+		killedCursor.kill(connection);
+
+		assertTrue(receivesUnreadableElement(peer));
+		received.read(peer);
+		assertEqual("c"s, received.bodyView().get<std::string>("killCursors"));
+		assertEqual("1"s, received.bodyView().get<std::string>("apiVersion"));
+		assertFalse(received.bodyView().exists("apiStrict"));
+	}
+}
+
+
 namespace
 {
 	[[nodiscard]] Document documentFromBytes(const std::string& bytes)
@@ -3926,8 +4074,8 @@ void BSONTest::testDocumentReadAccessorsMatchBuilt()
 		assertTrue(document.get<NullValue>("n"s) == NullValue(0));
 		assertTrue(document.isType<MinKey>("min"s));
 		assertTrue(document.isType<MaxKey>("max"s));
-		(void) document.get<MinKey>("min"s);
-		(void) document.get<MaxKey>("max"s);
+		document.get<MinKey>("min"s);
+		document.get<MaxKey>("max"s);
 		assertTrue(document.isType<Document::Ptr>("doc"s));
 		assertFalse(document.isType<Poco::Int32>("s"s));
 		assertFalse(document.isType<Poco::Int32>("missing"s));
@@ -3946,7 +4094,7 @@ void BSONTest::testDocumentReadAccessorsMatchBuilt()
 		}
 		try
 		{
-			(void) document.get<NullValue>("i"s);
+			document.get<NullValue>("i"s);
 			fail("Int32 read as null");
 		}
 		catch (Poco::BadCastException&)
@@ -3954,7 +4102,7 @@ void BSONTest::testDocumentReadAccessorsMatchBuilt()
 		}
 		try
 		{
-			(void) document.get<Poco::Timestamp>("ts"s);
+			document.get<Poco::Timestamp>("ts"s);
 			fail("BSON timestamp read as a date");
 		}
 		catch (Poco::BadCastException&)
@@ -3976,7 +4124,7 @@ void BSONTest::testDocumentReadAccessorsMatchBuilt()
 		{
 			try
 			{
-				(void) document.getInteger(name);
+				static_cast<void>(document.getInteger(name));
 				fail("double outside the range of Int64 read as an integer");
 			}
 			catch (Poco::RangeException&)
@@ -3985,7 +4133,7 @@ void BSONTest::testDocumentReadAccessorsMatchBuilt()
 		}
 		try
 		{
-			(void) document.getInteger("s"s);
+			static_cast<void>(document.getInteger("s"s));
 			fail("string read as an integer");
 		}
 		catch (Poco::BadCastException&)
@@ -4142,7 +4290,7 @@ void BSONTest::testDocumentReadWriteDepth()
 	outer.add("m"s, malformed);
 	try
 	{
-		(void) serialize(outer);
+		static_cast<void>(serialize(outer));
 		fail("malformed nested document written");
 	}
 	catch (Poco::DataFormatException&)
@@ -4231,7 +4379,7 @@ void BSONTest::testDocumentReadCorruptNestedDocument()
 	}
 	try
 	{
-		(void) document.toString();
+		static_cast<void>(document.toString());
 		fail("malformed nested document shown");
 	}
 	catch (Poco::DataFormatException&)
@@ -4409,7 +4557,7 @@ void BSONTest::testTagsDoNotHoldReply()
 		OpMsgMessage response;
 		readFromString(response, opMsg(bodySection(serialize(body))));
 		received = response.receivedBytes();
-		(void) description.updateFromHelloResponse(response.body(), 100);
+		static_cast<void>(description.updateFromHelloResponse(response.body(), 100));
 		preference.emplace(ReadPreference::Nearest, *response.body().get<Document::Ptr>("tags"s));
 		assertFalse(received.expired());
 	}
@@ -4552,7 +4700,7 @@ void BSONTest::testDocumentReadHandedOutChangeKept()
 		[](Document& document) { return serialize(Document(document)); },
 		[](Document& document) { Document assigned; assigned = document; return serialize(assigned); },
 		[](Document& document) { Document swapped; std::swap(swapped, document); return serialize(swapped); },
-		[](Document& document) { (void) document.get("i"s); return serialize(document); },
+		[](Document& document) { static_cast<void>(document.get("i"s)); return serialize(document); },
 		[](Document& document) { document.add("j"s, 2); return serialize(document); },
 		[](Document& document) { document.remove("i"s); return serialize(document); },
 		[](Document& document) { document.ownBytes(); return serialize(document); }
@@ -4579,9 +4727,9 @@ void BSONTest::testDocumentReadHandOutBesideMalformedSibling()
 	const Document::Ptr good = document.get<Document::Ptr>("good"s);
 	assertEqual(1, good->get<Poco::Int32>("x"s));
 	const std::vector<std::function<void()>> levelCalls = {
-		[&document]() { (void) document.get("x"s); },
-		[&document]() { (void) document.toString(); },
-		[&document]() { (void) serialize(document); },
+		[&document]() { static_cast<void>(document.get("x"s)); },
+		[&document]() { static_cast<void>(document.toString()); },
+		[&document]() { static_cast<void>(serialize(document)); },
 		[&document]() { document.add("y"s, 2); }
 	};
 	for (const auto& call: levelCalls)
@@ -4888,6 +5036,44 @@ void BSONTest::testDocumentOwnBytesOfReplacedDocument()
 }
 
 
+void BSONTest::testDynamicDocuments()
+{
+	// The examples of the MongoDB guide, section Dynamic Documents.
+	Poco::OrderedDynamicStruct order;
+	order["customer"] = "Carla";
+	order["status"] = "open";
+	order["quantity"] = 5;
+
+	Poco::BSON::Writer writer;
+	Poco::BSON::writeDocument(writer, order);
+
+	OpMsgMessage insert("shop", "orders");
+	insert.setCommandName(OpMsgMessage::CMD_INSERT);
+	insert.addDocument(Poco::BSON::DocumentView(writer.bytes()));
+	Poco::BSON::Writer inserted;
+	Poco::BSON::writeDocument(inserted, R"({"customer": "Carla", "status": "open", "quantity": 5})"_bson);
+	assertEqual(std::string(inserted.bytes().data(), inserted.bytes().size()), std::string(writer.bytes().data(), writer.bytes().size()));
+
+	// The reply of a find, with the _id that the server adds first.
+	Poco::BSON::Writer body;
+	Poco::BSON::writeDocument(body, R"({"cursor": {"firstBatch": [{"_id": ?, ?}], "id": ?, "ns": "shop.orders"}, "ok": 1.0})"_bson(
+		ObjectId("507f1f77bcf86cd799439011"), order, Poco::Int64{0}));
+	OpMsgMessage batch;
+	readFromString(batch, opMsg(bodySection(std::string(body.bytes().data(), body.bytes().size()))));
+	assertEqual(1, static_cast<int>(batch.documentViews().size()));
+
+	for (const Poco::BSON::DocumentView& document: batch.documentViews())
+	{
+		Poco::OrderedDynamicStruct decoded;
+		Poco::BSON::decode(document, decoded);
+		const ObjectId id = decoded["_id"].extract<ObjectId>();
+		assertEqual("507f1f77bcf86cd799439011"s, id.toString());
+		assertEqual(R"({ "_id": { "$oid": "507f1f77bcf86cd799439011" }, "customer": "Carla", "status": "open", "quantity": 5 })"s,
+			decoded.toString());
+	}
+}
+
+
 CppUnit::Test* BSONTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("BSONTest");
@@ -4956,7 +5142,7 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testDocumentDeserialization);
 	CppUnit_addTest(pSuite, BSONTest, testArraySerialization);
 	CppUnit_addTest(pSuite, BSONTest, testComplexDocumentSerialization);
-	CppUnit_addTest(pSuite, BSONTest, testDocumentSameBytesAsBSONWriter);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentSameBytesAsWriter);
 
 	// toString tests
 	CppUnit_addTest(pSuite, BSONTest, testSimpleDocumentToString);
@@ -4965,6 +5151,9 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testComplexDocumentToString);
 	CppUnit_addTest(pSuite, BSONTest, testToStringIndentation);
 	CppUnit_addTest(pSuite, BSONTest, testArrayToString);
+	CppUnit_addTest(pSuite, BSONTest, testToStringEscapesNames);
+	CppUnit_addTest(pSuite, BSONTest, testToStringNonFiniteDouble);
+	CppUnit_addTest(pSuite, BSONTest, testToStringEscapesNullCharacter);
 
 	// Failure/Error tests
 	CppUnit_addTest(pSuite, BSONTest, testGetNonExistent);
@@ -4987,7 +5176,6 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testDocumentReadWithTextEncoding);
 	CppUnit_addTest(pSuite, BSONTest, testDateTimeOutsideTimestampRange);
 	CppUnit_addTest(pSuite, BSONTest, testRegularExpressionAndJavaScriptRoundTrip);
-	CppUnit_addTest(pSuite, BSONTest, testBinaryReadTruncated);
 
 	CppUnit_addTest(pSuite, BSONTest, testDocumentWriteRejectsInvalidStructure);
 	CppUnit_addTest(pSuite, BSONTest, testDocumentWriteFailureKeepsWriter);
@@ -5002,7 +5190,6 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testOpMsgSendReadRoundTrip);
 	CppUnit_addTest(pSuite, BSONTest, testOpMsgSendRejectsChecksumFlag);
 	CppUnit_addTest(pSuite, BSONTest, testLargeDocumentRemoveAndAdd);
-	CppUnit_addTest(pSuite, BSONTest, testBSONReaderBounds);
 
 	// Raw requests and reply views
 	CppUnit_addTest(pSuite, BSONTest, testOpMsgRawRequestSameBytes);
@@ -5033,6 +5220,8 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testOpMsgSocketReadStopsAtMessageEnd);
 	CppUnit_addTest(pSuite, BSONTest, testConnectionRejectsOneWayCommand);
 	CppUnit_addTest(pSuite, BSONTest, testConnectionSendsOneWayRequestWithMoreToCome);
+	CppUnit_addTest(pSuite, BSONTest, testConnectionRejectsOneWayRequestWithResponse);
+	CppUnit_addTest(pSuite, BSONTest, testCursorRepeatsElementsBeforeUnreadableElement);
 
 	CppUnit_addTest(pSuite, BSONTest, testDocumentReadWriteSameBytes);
 	CppUnit_addTest(pSuite, BSONTest, testDocumentReadAccessorsMatchBuilt);
@@ -5059,6 +5248,7 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testDocumentOwnBytesHandedOut);
 	CppUnit_addTest(pSuite, BSONTest, testDocumentOwnBytesSharedWithHandedOut);
 	CppUnit_addTest(pSuite, BSONTest, testDocumentOwnBytesOfReplacedDocument);
+	CppUnit_addTest(pSuite, BSONTest, testDynamicDocuments);
 
 	return pSuite;
 }

@@ -34,6 +34,9 @@ public:
 	ULIDGenerator();
 		/// Creates the ULIDGenerator.
 
+	ULIDGenerator(const ULIDGenerator&) = delete;
+	ULIDGenerator& operator = (const ULIDGenerator&) = delete;
+
 	~ULIDGenerator();
 		/// Destroys the ULIDGenerator.
 
@@ -63,9 +66,6 @@ private:
 	Poco::UInt64 _lastTime = 0;
 	Poco::UInt16 _lastRandomHi = 0;
 	Poco::UInt64 _lastRandomLo = 0;
-
-	ULIDGenerator(const ULIDGenerator&);
-	ULIDGenerator& operator = (const ULIDGenerator&);
 };
 
 

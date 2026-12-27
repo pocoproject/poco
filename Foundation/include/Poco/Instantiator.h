@@ -19,6 +19,7 @@
 
 
 #include "Poco/Foundation.h"
+#include <concepts>
 
 
 namespace Poco {
@@ -64,6 +65,7 @@ public:
 
 	[[nodiscard]] Base* createInstance() const override
 	{
+		static_assert(std::derived_from<C, Base>, "Instantiator requires a class that derives publicly from Base");
 		return new C;
 	}
 };

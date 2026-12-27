@@ -22,6 +22,7 @@
 #include "Poco/Exception.h"
 #include "Poco/AtomicCounter.h"
 #include <algorithm>
+#include <concepts>
 #include <cstddef>
 
 
@@ -46,7 +47,7 @@ public:
 		return --_cnt;
 	}
 
-	int referenceCount() const
+	[[nodiscard]] int referenceCount() const
 	{
 		return _cnt.value();
 	}
@@ -123,8 +124,10 @@ public:
 	}
 
 	SharedPtr(C* ptr)
+		/// Creates the SharedPtr, which takes over the ownership of ptr.
+		/// The conversion is implicit.
 	try:
-		_pCounter(ptr ? new RC : nullptr),
+		_pCounter(ptr != nullptr ? new RC : nullptr),
 		_ptr(ptr)
 	{
 	}
@@ -134,18 +137,21 @@ public:
 	}
 
 	template <class Other, class OtherRP>
+		requires std::convertible_to<Other*, C*>
 	SharedPtr(const SharedPtr<Other, RC, OtherRP>& ptr):
 		_pCounter(ptr._pCounter),
 		_ptr(const_cast<Other*>(ptr.get()))
+		/// Creates the SharedPtr from a SharedPtr to a derived class.
+		/// The conversion is implicit.
 	{
-		if (_pCounter) _pCounter->duplicate();
+		if (_pCounter != nullptr) _pCounter->duplicate();
 	}
 
 	SharedPtr(const SharedPtr& ptr):
 		_pCounter(ptr._pCounter),
 		_ptr(ptr._ptr)
 	{
-		if (_pCounter) _pCounter->duplicate();
+		if (_pCounter != nullptr) _pCounter->duplicate();
 	}
 
 	SharedPtr(SharedPtr&& ptr) noexcept:
@@ -182,6 +188,7 @@ public:
 	}
 
 	template <class Other, class OtherRP>
+		requires std::convertible_to<Other*, C*>
 	SharedPtr& assign(const SharedPtr<Other, RC, OtherRP>& ptr)
 	{
 		if (ptr.get() != _ptr)
@@ -208,6 +215,7 @@ public:
 	}
 
 	template <class Other, class OtherRP>
+		requires std::convertible_to<Other*, C*>
 	void reset(const SharedPtr<Other, RC, OtherRP>& ptr)
 	{
 		assign<Other, OtherRP>(ptr);
@@ -231,6 +239,7 @@ public:
 	}
 
 	template <class Other, class OtherRP>
+		requires std::convertible_to<Other*, C*>
 	SharedPtr& operator = (const SharedPtr<Other, RC, OtherRP>& ptr)
 	{
 		return assign<Other>(ptr);
@@ -252,7 +261,7 @@ public:
 		///    poco_assert (sub.get());
 	{
 		Other* pOther = dynamic_cast<Other*>(_ptr);
-		if (pOther)
+		if (pOther != nullptr)
 			return SharedPtr<Other, RC, RP>(_pCounter, pOther);
 		return SharedPtr<Other, RC, RP>();
 	}
@@ -421,13 +430,13 @@ public:
 
 	[[nodiscard]] int referenceCount() const
 	{
-		return _pCounter ? _pCounter->referenceCount() : 0;
+		return _pCounter != nullptr ? _pCounter->referenceCount() : 0;
 	}
 
 private:
 	[[nodiscard]] C* deref() const
 	{
-		if (!_ptr)
+		if (_ptr == nullptr)
 			throw NullPointerException();
 
 		return _ptr;
@@ -435,7 +444,7 @@ private:
 
 	void release() noexcept
 	{
-		if (_pCounter && _pCounter->release() == 0)
+		if (_pCounter != nullptr && _pCounter->release() == 0)
 		{
 			RP::release(_ptr);
 			_ptr = nullptr;
@@ -448,7 +457,7 @@ private:
 	SharedPtr(RC* pCounter, C* ptr): _pCounter(pCounter), _ptr(ptr)
 		/// for cast operation
 	{
-		poco_assert_dbg (_pCounter);
+		poco_assert_dbg (_pCounter != nullptr);
 		_pCounter->duplicate();
 	}
 
@@ -461,7 +470,7 @@ private:
 
 
 template <class C, class RC, class RP>
-inline void swap(SharedPtr<C, RC, RP>& p1, SharedPtr<C, RC, RP>& p2)
+inline void swap(SharedPtr<C, RC, RP>& p1, SharedPtr<C, RC, RP>& p2) noexcept
 {
 	p1.swap(p2);
 }

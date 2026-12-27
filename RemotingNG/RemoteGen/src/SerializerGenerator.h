@@ -26,13 +26,15 @@ public:
 	using VarGet = std::map<std::string, std::pair<Poco::CppParser::Variable*, Poco::CppParser::Function*>>;
 	using OrderedVars = std::multimap<Poco::UInt32, VarGet::const_iterator>;
 
-	enum SerializationOrder
+	enum class SerializationOrder
 	{
 		SERIALIZE_LEXICAL = 0,
 		SERIALIZE_AS_DECLARED = 1,
 	};
 
-	SerializerGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
+	using enum SerializationOrder;
+
+	explicit SerializerGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
 		/// Creates the SerializerGenerator.
 
 	~SerializerGenerator() override;

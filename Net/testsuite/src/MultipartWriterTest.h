@@ -21,7 +21,7 @@
 class MultipartWriterTest: public CppUnit::TestCase
 {
 public:
-	MultipartWriterTest(const std::string& name);
+	explicit MultipartWriterTest(const std::string& name);
 	~MultipartWriterTest() override;
 
 	void testWriteOnePart();

@@ -124,11 +124,9 @@ namespace
 			count = 0;
 			errCount = 0;
 			Poco::Thread::sleep(10);
-			Poco::Net::UDPHandler::Iterator it = handlers.begin();
-			Poco::Net::UDPHandler::Iterator end = handlers.end();
-			for (; it != end; ++it)
+			for (auto& pHandler: handlers)
 			{
-				count += dynamic_cast<TestUDPHandler &>(*(*it)).counter.value();
+				count += dynamic_cast<TestUDPHandler &>(*pHandler).counter.value();
 				errCount += count / 10;
 			}
 		} while (count < i);
@@ -138,11 +136,9 @@ namespace
 					<< ", received: " << count << std::endl;
 			return false;
 		}
-		Poco::Net::UDPHandler::Iterator it = handlers.begin();
-		Poco::Net::UDPHandler::Iterator end = handlers.end();
-		for (; it != end; ++it)
+		for (auto& pHandler: handlers)
 		{
-			TestUDPHandler &h = dynamic_cast<TestUDPHandler &>(*(*it));
+			TestUDPHandler &h = dynamic_cast<TestUDPHandler &>(*pHandler);
 			count = h.counter.value();
 			errCount = h.errCounter.value();
 			if (errCount < count / 10)
@@ -169,9 +165,7 @@ UDPServerTest::UDPServerTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-UDPServerTest::~UDPServerTest()
-{
-}
+UDPServerTest::~UDPServerTest() = default;
 
 
 void UDPServerTest::testServer()

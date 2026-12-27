@@ -35,6 +35,7 @@
 #include "Poco/UUID.h"
 #include <algorithm>
 #include <bit>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -223,6 +224,20 @@ private:
 };
 
 
+namespace Impl {
+
+
+template <typename F>
+concept IsElementVisitor = std::invocable<F&, const ElementView&> &&
+	(std::is_void_v<std::invoke_result_t<F&, const ElementView&>> ||
+	std::same_as<std::invoke_result_t<F&, const ElementView&>, bool>);
+	/// The visitor of DocumentView::forEach() and ArrayView::forEach(): a function that takes a
+	/// const ElementView& and returns void or bool.
+
+
+} // namespace Impl
+
+
 template <typename H>
 concept IsDocumentHandler = requires (
 	H& handler,
@@ -342,7 +357,7 @@ public:
 		/// Returns true if there is an element with the name and ElementView::isType<T>() is true
 		/// for the first one.
 
-	template <typename F>
+	template <Impl::IsElementVisitor F>
 	void forEach(F&& visit) const;
 		/// Calls visit(const ElementView&), which returns void or bool, for every element, in order.
 		/// A visit that returns bool ends the traversal when it returns false.
@@ -420,7 +435,7 @@ private:
 	[[noreturn]] static void throwUnsupportedType(std::string_view name, ElementType type);
 
 	const char* _data;
-	std::size_t _size;
+	std::size_t _size = 0;
 
 	friend class ElementIterator;
 };
@@ -484,7 +499,7 @@ public:
 		/// Returns true if there is an element at the position and ElementView::isType<T>()
 		/// is true for it.
 
-	template <typename F>
+	template <Impl::IsElementVisitor F>
 	void forEach(F&& visit) const;
 		/// Calls visit(const ElementView&), which returns void or bool, for every element, in order.
 		/// A visit that returns bool ends the traversal when it returns false.
@@ -903,9 +918,6 @@ struct ValueTraits<RegularExpressionValue>
 
 	[[nodiscard]] static std::size_t size(const RegularExpressionValue& value);
 	static char* store(char* target, const RegularExpressionValue& value) noexcept;
-
-private:
-	static constexpr std::size_t INSERTION_SORT_LIMIT = 16;
 };
 
 
@@ -1122,8 +1134,7 @@ inline bool ElementIterator::operator == (const ElementIterator& other) const no
 
 
 inline DocumentView::DocumentView(const char* data, std::size_t available):
-	_data(data),
-	_size(0)
+	_data(data)
 {
 	// Inline, as it runs for every nested document that is read.
 	if (available < MIN_DOCUMENT_SIZE)
@@ -1225,12 +1236,10 @@ bool DocumentView::isType(std::string_view name) const
 }
 
 
-template <typename F>
+template <Impl::IsElementVisitor F>
 void DocumentView::forEach(F&& visit) const
 {
-	static_assert(std::is_invocable_v<F&, const ElementView&>, "forEach() requires a function that takes a const ElementView&");
 	using Result = std::invoke_result_t<F&, const ElementView&>;
-	static_assert(std::is_void_v<Result> || std::is_same_v<Result, bool>, "forEach() requires a function that returns void or bool");
 	// A copy, so that a visitor that assigns to this view does not change the traversal.
 	const DocumentView document(*this);
 	std::size_t offset = FIRST_ELEMENT;
@@ -1533,7 +1542,7 @@ bool ArrayView::isType(std::size_t position) const
 }
 
 
-template <typename F>
+template <Impl::IsElementVisitor F>
 void ArrayView::forEach(F&& visit) const
 {
 	_document.forEach(std::forward<F>(visit));
@@ -2051,22 +2060,7 @@ inline char* ValueTraits<RegularExpressionValue>::store(char* target, const Regu
 	*target++ = '\0';
 	char* const pOptions = target;
 	target = storeBytes(target, value.options.data(), value.options.size());
-	// Sorted as unsigned bytes, so that the order does not depend on the signedness of char.
-	// An insertion sort for the usual few options, as std::ranges::sort is not inlined.
-	const auto unsignedByte = [](char option) { return static_cast<unsigned char>(option); };
-	if (value.options.size() > INSERTION_SORT_LIMIT)
-		std::ranges::sort(pOptions, target, {}, unsignedByte);
-	else
-	{
-		for (char* pNext = pOptions + 1; pNext < target; ++pNext)
-		{
-			const char option = *pNext;
-			char* pHole = pNext;
-			for (; pHole > pOptions && unsignedByte(pHole[-1]) > unsignedByte(option); --pHole)
-				*pHole = pHole[-1];
-			*pHole = option;
-		}
-	}
+	sortRegexOptions(std::span<char>(pOptions, target));
 	*target++ = '\0';
 	return target;
 }

@@ -26,16 +26,12 @@ namespace Poco::Net {
 
 HTTPHeaderStreamBuf::HTTPHeaderStreamBuf(HTTPSession& session, openmode mode):
 	HTTPBasicStreamBuf(HTTPBufferAllocator::BUFFER_SIZE, mode),
-	_session(session),
-	_end(false),
-	_atLineStart(true)
+	_session(session)
 {
 }
 
 
-HTTPHeaderStreamBuf::~HTTPHeaderStreamBuf()
-{
-}
+HTTPHeaderStreamBuf::~HTTPHeaderStreamBuf() = default;
 
 
 std::streamsize HTTPHeaderStreamBuf::readFromDevice(char* buffer, std::streamsize length)
@@ -49,12 +45,12 @@ std::streamsize HTTPHeaderStreamBuf::readFromDevice(char* buffer, std::streamsiz
 	int ch = _session.get();
 	while (ch != eof && ch != '\n' && n < length - 1)
 	{
-		*buffer++ = (char) ch; ++n;
+		*buffer++ = static_cast<char>(ch); ++n;
 		ch = _session.get();
 	}
 	if (ch != eof)
 	{
-		*buffer++ = (char) ch; ++n;
+		*buffer++ = static_cast<char>(ch); ++n;
 		// A line longer than the buffer comes in parts; its last part can be a CR LF alone.
 		if (_atLineStart && n == 2 && buffer[-2] == '\r' && ch == '\n') _end = true;
 	}
@@ -111,9 +107,7 @@ HTTPHeaderInputStream::HTTPHeaderInputStream(HTTPSession& session):
 }
 
 
-HTTPHeaderInputStream::~HTTPHeaderInputStream()
-{
-}
+HTTPHeaderInputStream::~HTTPHeaderInputStream() = default;
 
 
 //
@@ -128,9 +122,7 @@ HTTPHeaderOutputStream::HTTPHeaderOutputStream(HTTPSession& session):
 }
 
 
-HTTPHeaderOutputStream::~HTTPHeaderOutputStream()
-{
-}
+HTTPHeaderOutputStream::~HTTPHeaderOutputStream() = default;
 
 
 } // namespace Poco::Net

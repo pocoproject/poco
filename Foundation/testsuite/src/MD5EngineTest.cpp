@@ -26,9 +26,7 @@ MD5EngineTest::MD5EngineTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-MD5EngineTest::~MD5EngineTest()
-{
-}
+MD5EngineTest::~MD5EngineTest() = default;
 
 
 void MD5EngineTest::testEmptyUpdate()

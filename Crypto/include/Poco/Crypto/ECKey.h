@@ -42,16 +42,16 @@ class Crypto_API ECKey: public KeyPair
 	/// or computing secure digital signatures.
 {
 public:
-	ECKey(const EVPPKey& key);
+	explicit ECKey(const EVPPKey& key);
 		/// Constructs ECKeyImpl by extracting the EC key.
 
-	ECKey(const X509Certificate& cert);
+	explicit ECKey(const X509Certificate& cert);
 		/// Extracts the EC public key from the given certificate.
 
-	ECKey(const PKCS12Container& cert);
+	explicit ECKey(const PKCS12Container& cert);
 		/// Extracts the EC private key from the given certificate.
 
-	ECKey(const std::string& eccGroup);
+	explicit ECKey(const std::string& eccGroup);
 		/// Creates the ECKey. Creates a new public/private keypair using the given parameters.
 		/// Can be used to sign data and verify signatures.
 
@@ -64,7 +64,7 @@ public:
 		/// If a private key is specified, you don't need to specify a public key file.
 		/// OpenSSL will auto-create the public key from the private key.
 
-	ECKey(std::istream* pPublicKeyStream, std::istream* pPrivateKeyStream = nullptr, const std::string& privateKeyPassphrase = "");
+	explicit ECKey(std::istream* pPublicKeyStream, std::istream* pPrivateKeyStream = nullptr, const std::string& privateKeyPassphrase = "");
 		/// Creates the ECKey, by reading public and private key from the given streams and
 		/// using the given passphrase for the private key.
 		///

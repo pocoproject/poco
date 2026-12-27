@@ -62,13 +62,15 @@ class NetSSL_API Context: public Poco::RefCountedObject
 public:
 	using Ptr = Poco::AutoPtr<Context>;
 
-	enum Usage
+	enum class Usage
 	{
 		TLS_CLIENT_USE,     /// Context is used by a client for TLSv1 or higher. Use requireMinimumProtocol() or disableProtocols() to disable undesired older versions.
 		TLS_SERVER_USE      /// Context is used by a server for TLSv1 or higher. Use requireMinimumProtocol() or disableProtocols() to disable undesired older versions.
 	};
 
-	enum VerificationMode
+	using enum Usage;
+
+	enum class VerificationMode
 	{
 		VERIFY_NONE    = SSL_VERIFY_NONE,
 			/// Server: The server will not send a client certificate
@@ -115,6 +117,8 @@ public:
 			/// Client: Same as VERIFY_RELAXED.
 	};
 
+	using enum VerificationMode;
+
 	enum Protocols
 	{
 		PROTO_SSLV2   = 0x01,
@@ -125,7 +129,7 @@ public:
 		PROTO_TLSV1_3 = 0x20
 	};
 
-	enum SecurityLevel
+	enum class SecurityLevel
 	{
 		SECURITY_LEVEL_DEFAULT  = -1,
 			/// The security level that OpenSSL and its configuration
@@ -138,13 +142,15 @@ public:
 		SECURITY_LEVEL_256_BITS = 5
 	};
 
+	using enum SecurityLevel;
+
 	static constexpr const char* DEFAULT_CIPHER_LIST = "ALL:!aNULL:!LOW:!EXP:!MD5:!3DES:!IDEA:@STRENGTH";
 		/// The default cipher list excludes the cipher suites without
 		/// authentication (anonymous DH and ECDH), which accept a server
 		/// without a certificate, and those using 3DES or IDEA. It applies
 		/// only to TLS 1.2 and earlier.
 
-	enum KeyDHGroup
+	enum class KeyDHGroup
 	{
 		// MODP
 		//KEY_DH_GROUP_768  = 1,  // (768-bit)
@@ -159,9 +165,11 @@ public:
 		//KEY_DH_GROUP_521 = 21  // (521-bit random)
 	};
 
+	using enum KeyDHGroup;
+
 	struct NetSSL_API Params
 	{
-		Params(KeyDHGroup dhBits = KEY_DH_GROUP_2048);
+		explicit Params(KeyDHGroup dhBits = KEY_DH_GROUP_2048);
 			/// Initializes the struct with default values.
 
 		std::string privateKeyFile;
@@ -179,20 +187,20 @@ public:
 			/// Can be empty if the OpenSSL builtin CA certificates
 			/// are used (see loadDefaultCAs).
 
-		VerificationMode verificationMode;
+		VerificationMode verificationMode = VERIFY_RELAXED;
 			/// Specifies whether and how peer certificates are validated.
 			/// Defaults to VERIFY_RELAXED.
 
-		int verificationDepth;
+		int verificationDepth = 9;
 			/// Sets the upper limit for verification chain sizes. Verification
 			/// will fail if a certificate chain larger than this is encountered.
 			/// Defaults to 9.
 
-		bool loadDefaultCAs;
+		bool loadDefaultCAs = false;
 			/// Specifies whether the builtin CA certificates from OpenSSL are used.
 			/// Defaults to false.
 
-		bool ocspStaplingVerification;
+		bool ocspStaplingVerification = false;
 			/// Specifies whether Client should verify OCSP Response
 			/// Defaults to false.
 
@@ -250,7 +258,7 @@ public:
 			///   on the group names defined by OpenSSL. Defaults to
 			///   "X448:X25519:ffdhe4096:ffdhe3072:ffdhe2048:ffdhe6144:ffdhe8192:P-521:P-384:P-256"
 
-		SecurityLevel securityLevel;
+		SecurityLevel securityLevel = SECURITY_LEVEL_DEFAULT;
 			/// Defines minimal number of security bits allowed.
 			/// Requires OpenSSL >= 1.1 to be effective.
 			/// Defaults to SECURITY_LEVEL_DEFAULT.
@@ -561,9 +569,9 @@ private:
 
 	Usage _usage;
 	VerificationMode _mode;
-	SSL_CTX* _pSSLContext;
-	bool _extendedCertificateVerification;
-	bool _ocspStaplingResponseVerification;
+	SSL_CTX* _pSSLContext = nullptr;
+	bool _extendedCertificateVerification = true;
+	bool _ocspStaplingResponseVerification = false;
 	InvalidCertificateHandlerPtr _pInvalidCertificateHandler;
 };
 

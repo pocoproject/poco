@@ -49,22 +49,30 @@ public:
 		/// on the given port.
 
 	void stop();
+		/// Stops the reactors and ends the connections. Kept output is
+		/// discarded: such a connection is reset if closeAfterResponse() was
+		/// called for it or a send failed, otherwise closed gracefully. A thread
+		/// that holds the buffer of a connection
+		/// (TCPReactorServerConnection::holdBuffer()) must have finished before
+		/// the server is destroyed.
 
-	int port() const { return _port; }
+	[[nodiscard]] int port() const { return _port; }
 
 	void setRecvMessageCallback(const RecvMessageCallback& cb);
 
 	void setCloseCallback(const CloseCallback& cb);
 		/// Sets the callback that every connection calls once when it
-		/// closes, on the thread of the reactor that serves it. The buffer
-		/// of the connection still holds what was received and not taken
-		/// out of it. Must be called before start().
+		/// closes (see TCPReactorServerConnection::setCloseCallback()).
+		/// Must be called before start().
 
 	void setAcceptCallback(const AcceptCallback& cb);
 		/// Sets the callback that is asked, on the thread of the reactor
 		/// that accepted it, whether a connection that has just been
 		/// accepted is taken. A connection that it declines is closed at
-		/// once and never served. Must be called before start().
+		/// once and never served. The callback can set limits and callbacks
+		/// of the connection, which replace those of the server; it must not
+		/// call send() or sendFile() on a non-blocking connection. Must be
+		/// called before start().
 
 	void setTimeoutCallback(const TimeoutCallback& cb);
 		/// Sets the callback that is called, on the thread of the reactor

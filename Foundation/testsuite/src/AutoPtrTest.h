@@ -21,7 +21,7 @@
 class AutoPtrTest: public CppUnit::TestCase
 {
 public:
-	AutoPtrTest(const std::string& name);
+	explicit AutoPtrTest(const std::string& name);
 	~AutoPtrTest() override;
 
 	void testAutoPtr();
@@ -29,6 +29,11 @@ public:
 	void testMakeAuto();
 	void testSelfMoveAssign();
 	void testMoveAssignFromOwnedPointer();
+	void testConvertsFromDerivedOnly();
+	void testDerivedToBase();
+	void testDerivedToSecondBase();
+	void testCast();
+	void testForwardDeclared();
 
 	void setUp() override;
 	void tearDown() override;

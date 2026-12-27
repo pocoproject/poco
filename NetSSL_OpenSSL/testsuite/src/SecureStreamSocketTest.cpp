@@ -20,6 +20,8 @@
 #include "Poco/Net/SecureStreamSocketImpl.h"
 #include "Poco/Net/SecureServerSocket.h"
 #include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/SocketNotification.h"
+#include "Poco/Net/SocketReactor.h"
 #include "Poco/Net/SocketStream.h"
 #include "Poco/Net/StreamSocketImpl.h"
 #include "Poco/Net/Context.h"
@@ -43,6 +45,8 @@
 #include "Poco/File.h"
 #include "Poco/TemporaryFile.h"
 #include "Poco/FileStream.h"
+#include "Poco/AutoPtr.h"
+#include "Poco/NObserver.h"
 #include <openssl/bio.h>
 #include <openssl/err.h>
 #include <openssl/pem.h>
@@ -70,6 +74,8 @@ using Poco::Net::SecureStreamSocket;
 using Poco::Net::ServerSocket;
 using Poco::Net::SecureServerSocket;
 using Poco::Net::SocketAddress;
+using Poco::Net::SocketReactor;
+using Poco::Net::ReadableNotification;
 using Poco::Net::Context;
 using Poco::Net::Session;
 using Poco::Net::SSLManager;
@@ -101,7 +107,7 @@ namespace
 	class EchoConnection: public TCPServerConnection
 	{
 	public:
-		EchoConnection(const StreamSocket& s): TCPServerConnection(s)
+		explicit EchoConnection(const StreamSocket& s): TCPServerConnection(s)
 		{
 		}
 
@@ -128,7 +134,7 @@ namespace
 	class CopyToStringConnection: public TCPServerConnection
 	{
 	public:
-		CopyToStringConnection(const StreamSocket& s): 
+		explicit CopyToStringConnection(const StreamSocket& s):
 			TCPServerConnection(s)
 		{
 		}
@@ -353,7 +359,7 @@ namespace
 		{
 			if (_joined) return;
 			_joined = true;
-			if (_release) _release();
+			if (_release != nullptr) _release();
 			_thread.join();
 		}
 
@@ -363,6 +369,47 @@ namespace
 		bool _joined = false;
 	};
 
+	class StartTLSHandler
+		/// Answers the first data of a plain connection and changes the connection
+		/// to TLS, then echoes what it receives.
+	{
+	public:
+		StartTLSHandler(const StreamSocket& socket, SocketReactor& reactor);
+		StartTLSHandler() = delete;
+
+		void onPlainReadable(const Poco::AutoPtr<ReadableNotification>&);
+		void onSecureReadable(const Poco::AutoPtr<ReadableNotification>&);
+
+	private:
+		StreamSocket _socket;
+		SocketReactor& _reactor;
+	};
+
+	StartTLSHandler::StartTLSHandler(const StreamSocket& socket, SocketReactor& reactor):
+		_socket(socket),
+		_reactor(reactor)
+	{
+		_reactor.addEventHandler(_socket, Poco::NObserver<StartTLSHandler, ReadableNotification>(*this, &StartTLSHandler::onPlainReadable));
+	}
+
+	void StartTLSHandler::onPlainReadable(const Poco::AutoPtr<ReadableNotification>&)
+	{
+		StreamSocket plain = _socket;
+		char buffer[256];
+		plain.receiveBytes(buffer, sizeof(buffer));
+		_socket = SecureStreamSocket::attach(plain, SSLManager::instance().defaultServerContext());
+		_reactor.addEventHandler(_socket, Poco::NObserver<StartTLSHandler, ReadableNotification>(*this, &StartTLSHandler::onSecureReadable));
+		_reactor.removeEventHandler(plain, Poco::NObserver<StartTLSHandler, ReadableNotification>(*this, &StartTLSHandler::onPlainReadable));
+		plain.sendBytes("OK", 2);
+	}
+
+	void StartTLSHandler::onSecureReadable(const Poco::AutoPtr<ReadableNotification>&)
+	{
+		char buffer[256];
+		const int n = _socket.receiveBytes(buffer, sizeof(buffer));
+		if (n > 0) _socket.sendBytes(buffer, n);
+	}
+
 	class DelayedReader: public Poco::Runnable
 		/// Takes one connection and completes the TLS handshake. When told
 		/// to, waits the given delay, then reads until the peer ends the
@@ -371,8 +418,7 @@ namespace
 	public:
 		explicit DelayedReader(const Poco::Timespan& delay):
 			_socket(SocketAddress("127.0.0.1", 0)),
-			_delay(delay),
-			_closedByAlert(false)
+			_delay(delay)
 		{
 			_socket.setReceiveBufferSize(4096);
 		}
@@ -423,7 +469,7 @@ namespace
 		SecureServerSocket _socket;
 		Poco::Timespan _delay;
 		Poco::Event _read;
-		bool _closedByAlert;
+		bool _closedByAlert = false;
 	};
 
 	class GatedSocketImpl: public Poco::Net::StreamSocketImpl
@@ -795,24 +841,24 @@ namespace
 		// No :: prefix: macOS defines these functions as macros.
 		sigemptyset(&_signals);
 		sigaddset(&_signals, SIGPIPE);
-		(void) ::pthread_sigmask(SIG_BLOCK, &_signals, &_previous);
+		::pthread_sigmask(SIG_BLOCK, &_signals, &_previous);
 	}
 
 
 	BlockedPipeSignal::~BlockedPipeSignal()
 	{
-		(void) raised();
-		(void) ::pthread_sigmask(SIG_SETMASK, &_previous, nullptr);
+		static_cast<void>(raised());
+		::pthread_sigmask(SIG_SETMASK, &_previous, nullptr);
 	}
 
 
 	bool BlockedPipeSignal::raised()
 	{
 		sigset_t pending{};
-		(void) ::sigpending(&pending);
+		::sigpending(&pending);
 		if (sigismember(&pending, SIGPIPE) == 0) return false;
 		int signal = 0;
-		(void) ::sigwait(&_signals, &signal);
+		::sigwait(&_signals, &signal);
 		return true;
 	}
 #endif
@@ -839,9 +885,7 @@ SecureStreamSocketTest::SecureStreamSocketTest(const std::string& name): CppUnit
 }
 
 
-SecureStreamSocketTest::~SecureStreamSocketTest()
-{
-}
+SecureStreamSocketTest::~SecureStreamSocketTest() = default;
 
 
 void SecureStreamSocketTest::testSendReceive()
@@ -1030,7 +1074,7 @@ void SecureStreamSocketTest::testMoveConversion()
 	const StreamSocket taken(std::move(stream));
 	try
 	{
-		(void) SecureStreamSocket::attach(stream); // NOLINT(bugprone-use-after-move)
+		static_cast<void>(SecureStreamSocket::attach(stream)); // NOLINT(bugprone-use-after-move)
 		fail("must throw");
 	}
 	catch (Poco::Net::InvalidSocketException&)
@@ -1102,7 +1146,7 @@ void SecureStreamSocketTest::testAttachWithoutContext()
 	assertEqual (2, pImpl->referenceCount());
 	try
 	{
-		(void) SecureStreamSocket::attach(socket, Poco::Net::Context::Ptr());
+		static_cast<void>(SecureStreamSocket::attach(socket, Poco::Net::Context::Ptr()));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -1296,6 +1340,35 @@ void SecureStreamSocketTest::testLazyHandshake()
 }
 
 
+void SecureStreamSocketTest::testAttachInSocketReactor()
+{
+	const Poco::Timespan RECEIVE_TIMEOUT(10, 0);
+
+	ServerSocket listener(SocketAddress("127.0.0.1", 0));
+	StreamSocket plain(listener.address());
+	plain.setReceiveTimeout(RECEIVE_TIMEOUT);
+	StreamSocket accepted = listener.acceptConnection();
+	accepted.setReceiveTimeout(RECEIVE_TIMEOUT);
+	SocketReactor reactor;
+	StartTLSHandler handler(accepted, reactor);
+	HelperThread thread(reactor, [&reactor]() { reactor.stop(); });
+
+	plain.sendBytes("STARTTLS", 8);
+	char buffer[256];
+	int n = plain.receiveBytes(buffer, sizeof(buffer));
+	assertEqual ("OK", std::string(buffer, n));
+
+	SecureStreamSocket ss = SecureStreamSocket::attach(plain, "127.0.0.1");
+	for (const std::string data: {"hello", "world"})
+	{
+		ss.sendBytes(data.data(), static_cast<int>(data.size()));
+		n = ss.receiveBytes(buffer, sizeof(buffer));
+		assertEqual (data, std::string(buffer, n));
+	}
+	thread.join();
+}
+
+
 void SecureStreamSocketTest::testBindClient()
 {
 	bindAndConnect(SocketAddress("127.0.0.1", 0), false);
@@ -1453,6 +1526,84 @@ void SecureStreamSocketTest::testSendFileRange()
 	srv.stop();
 
 	assertTrue (CopyToStringConnection::data() == fileData.substr(offset, count));
+}
+
+
+void SecureStreamSocketTest::testSendFileFromStartAfterRead()
+{
+	SecureServerSocket svs(0);
+	TCPServer srv(new TCPServerConnectionFactoryImpl<CopyToStringConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", srv.port()));
+
+	std::string content(30000, '\0');
+	for (std::size_t i = 0; i < content.size(); ++i)
+	{
+		content[i] = static_cast<char>(i % 251);
+	}
+	Poco::TemporaryFile file;
+	Poco::FileOutputStream ostr(file.path());
+	ostr.write(content.data(), static_cast<std::streamsize>(content.size()));
+	ostr.close();
+
+	Poco::FileInputStream istr(file.path());
+	std::string data(content.size() + 1, '\0');
+	istr.read(data.data(), static_cast<std::streamsize>(data.size()));
+	assertTrue (istr.eof());
+
+	// more than two of the blocks in which a file is sent
+	constexpr std::streamsize COUNT = 20000;
+	const std::streamsize sent = ss.sendFile(istr, 0, COUNT);
+	ss.close();
+
+	const std::string expected = content.substr(0, COUNT);
+	const bool received = CppUnit::waitForCondition([&expected] { return CopyToStringConnection::data() == expected; }, 10000);
+	srv.stop();
+
+	assertTrue (sent == COUNT);
+	assertTrue (received);
+}
+
+
+void SecureStreamSocketTest::testSendFileNonBlockingRefused()
+{
+	SecureServerSocket svs(0);
+	TCPServer srv(new TCPServerConnectionFactoryImpl<CopyToStringConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", srv.port()));
+
+	Poco::TemporaryFile file;
+	Poco::FileOutputStream ostr(file.path());
+	ostr << "file";
+	ostr.close();
+
+	Poco::FileInputStream istr(file.path());
+	ss.setBlocking(false);
+	bool refused = false;
+	try
+	{
+		ss.sendFile(istr);
+	}
+	catch (const Poco::Net::NetException&)
+	{
+		refused = true;
+	}
+	ss.setBlocking(true);
+
+	// The peer receives this alone.
+	const std::string data("after");
+	ss.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss.close();
+
+	const bool received = CppUnit::waitForCondition([&data] { return CopyToStringConnection::data() == data; }, 10000);
+	srv.stop();
+
+	assertTrue (refused);
+	assertTrue (received);
 }
 
 
@@ -3169,11 +3320,14 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReleaseSocketRefused);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testNB);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testLazyHandshake);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAttachInSocketReactor);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testBindClient);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testBindClientIPv6);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFile);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileLarge);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileRange);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileFromStartAfterRead);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileNonBlockingRefused);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testShutdownBidirectional);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeerHostNameTooLong);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testStaleErrorQueue);

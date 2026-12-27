@@ -38,7 +38,10 @@ public:
 	URIStreamFactory();
 		/// Creates the URIStreamFactory.
 
-	virtual std::istream* open(const URI& uri) = 0;
+	URIStreamFactory(const URIStreamFactory&) = delete;
+	URIStreamFactory& operator = (const URIStreamFactory&) = delete;
+
+	[[nodiscard]] virtual std::istream* open(const URI& uri) = 0;
 		/// Tries to create and open an input stream for the
 		/// resource specified by the given URI.
 		///
@@ -53,9 +56,6 @@ protected:
 		/// Destroys the URIStreamFactory.
 
 private:
-	URIStreamFactory(const URIStreamFactory&);
-	URIStreamFactory& operator = (const URIStreamFactory&);
-
 	friend class URIStreamOpener;
 };
 
@@ -66,7 +66,7 @@ class Foundation_API URIRedirection
 	/// (such as a MOVED PERMANENTLY in HTTP).
 {
 public:
-	URIRedirection(const std::string& uri);
+	explicit URIRedirection(const std::string& uri);
 	URIRedirection(const URIRedirection& redir);
 
 	URIRedirection& operator = (const URIRedirection& redir);
@@ -76,8 +76,6 @@ public:
 		/// Returns the new URI.
 
 private:
-	URIRedirection();
-
 	std::string _uri;
 };
 

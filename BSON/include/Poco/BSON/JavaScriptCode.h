@@ -67,4 +67,28 @@ inline const std::string& JavaScriptCode::getCode() const noexcept
 } // namespace Poco::BSON
 
 
+//
+// VarHolderImpl<JavaScriptCode>
+//
+
+
+namespace Poco::Dynamic {
+
+
+template <typename T>
+class VarHolderImpl;
+
+
+template <>
+class VarHolderImpl<Poco::BSON::JavaScriptCode>;
+	// Defined in Poco/BSON/VarHolder.h. Without this declaration, code that puts a JavaScriptCode
+	// into a Var without including that header would compile the generic holder of
+	// Foundation: the program would contain two different classes VarHolderImpl<JavaScriptCode>,
+	// and the linker would pick one of their convert() functions. With it, such code
+	// fails to compile with an incomplete type.
+
+
+} // namespace Poco::Dynamic
+
+
 #endif // BSON_JavaScriptCode_INCLUDED

@@ -81,13 +81,13 @@ private:
 //
 inline bool NamespaceManager::hasNamespace(const std::string& ns) const
 {
-	return _namespaceToId.find(ns) != _namespaceToId.end();
+	return _namespaceToId.contains(ns);
 }
 
 
 inline bool NamespaceManager::hasNamespace(NamespaceManager::NamespaceId id) const
 {
-	return _idToNamespace.find(id) != _idToNamespace.end();
+	return _idToNamespace.contains(id);
 }
 
 

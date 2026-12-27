@@ -56,8 +56,6 @@ public:
 		/// Returns true if column allows null values, false otherwise.
 
 private:
-	Parameter() = delete;
-
 	void init();
 
 	SQLSMALLINT _dataType;

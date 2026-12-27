@@ -45,7 +45,7 @@ public:
 		/// Locks the object. Blocks if the object
 		/// is locked by another thread.
 
-	bool tryLock() const;
+	[[nodiscard]] bool tryLock() const;
 		/// Tries to lock the object. Returns false immediately
 		/// if the object is already locked by another thread
 		/// Returns true if the object was successfully locked.

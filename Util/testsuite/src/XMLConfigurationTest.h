@@ -21,7 +21,7 @@
 class XMLConfigurationTest: public AbstractConfigurationTest
 {
 public:
-	XMLConfigurationTest(const std::string& name);
+	explicit XMLConfigurationTest(const std::string& name);
 	~XMLConfigurationTest() override;
 
 	void testLoad();

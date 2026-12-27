@@ -29,7 +29,7 @@ class Data_API Position
 	/// indicate the recordset position in batch SQL statements.
 {
 public:
-	Position(Poco::UInt32 value);
+	explicit Position(Poco::UInt32 value);
 		/// Creates the Position.
 
 	~Position();
@@ -39,8 +39,6 @@ public:
 		/// Returns the position value.
 
 private:
-	Position();
-
 	Poco::UInt32 _value;
 };
 

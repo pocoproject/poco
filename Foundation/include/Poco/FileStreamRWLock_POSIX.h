@@ -42,7 +42,7 @@ protected:
 private:
 	FileStream::NativeHandle _fd;
 	struct flock _flock;
-	int _lockMode;
+	int _lockMode = 0;
 };
 
 

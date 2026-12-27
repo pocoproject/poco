@@ -19,7 +19,7 @@ namespace Poco {
 
 
 FileStreamRWLockImpl::FileStreamRWLockImpl(const FileStream::NativeHandle &fd, Poco::UInt64 offset, Poco::UInt64 size):
-	_fd(fd), _lockMode(0)
+	_fd(fd)
 {
 	_flock.l_whence = SEEK_SET;
 	_flock.l_start = offset;
@@ -28,9 +28,7 @@ FileStreamRWLockImpl::FileStreamRWLockImpl(const FileStream::NativeHandle &fd, P
 }
 
 
-FileStreamRWLockImpl::~FileStreamRWLockImpl()
-{
-}
+FileStreamRWLockImpl::~FileStreamRWLockImpl() = default;
 
 
 } // namespace Poco

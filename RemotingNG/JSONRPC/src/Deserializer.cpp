@@ -59,7 +59,7 @@ void Deserializer::deserializeMessageBegin(const std::string& /*name*/, Serializ
 			{
 				_indexStack.push_back(0);
 			}
-			if (_pAssociatedSerializer) _pAssociatedSerializer->resetId(_id);
+			if (_pAssociatedSerializer != nullptr) _pAssociatedSerializer->resetId(_id);
 		}
 		break;
 

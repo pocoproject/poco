@@ -36,4 +36,28 @@ struct MaxKey
 } // namespace Poco::BSON
 
 
+//
+// VarHolderImpl<MaxKey>
+//
+
+
+namespace Poco::Dynamic {
+
+
+template <typename T>
+class VarHolderImpl;
+
+
+template <>
+class VarHolderImpl<Poco::BSON::MaxKey>;
+	// Defined in Poco/BSON/VarHolder.h. Without this declaration, code that puts a MaxKey
+	// into a Var without including that header would compile the generic holder of
+	// Foundation: the program would contain two different classes VarHolderImpl<MaxKey>,
+	// and the linker would pick one of their convert() functions. With it, such code
+	// fails to compile with an incomplete type.
+
+
+} // namespace Poco::Dynamic
+
+
 #endif // BSON_MaxKey_INCLUDED

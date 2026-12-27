@@ -281,10 +281,10 @@ private:
 	Implementation _clientInfo;
 	std::map<std::string, Input> _inputs;
 	std::chrono::milliseconds _timeout;
-	int _maxPages;
-	std::size_t _maxListValues;
-	int _maxInputRounds;
-	Poco::Int64 _nextId;
+	int _maxPages = DEFAULT_MAX_PAGES;
+	std::size_t _maxListValues = DEFAULT_MAX_LIST_VALUES;
+	int _maxInputRounds = DEFAULT_MAX_INPUT_ROUNDS;
+	Poco::Int64 _nextId = 1;
 };
 
 

@@ -60,10 +60,10 @@ class SQLite_API Notifier
 	/// disables them.
 {
 public:
-	typedef unsigned char EnabledEventType;
+	using EnabledEventType = unsigned char;
 		/// A type definition for events-enabled bitmap.
 
-	typedef Poco::BasicEvent<void> Event;
+	using Event = Poco::BasicEvent<void>;
 
 	//
 	// Events
@@ -79,7 +79,7 @@ public:
 	static constexpr EnabledEventType SQLITE_NOTIFY_COMMIT   = 2;
 	static constexpr EnabledEventType SQLITE_NOTIFY_ROLLBACK = 4;
 
-	Notifier(const Session& session,
+	explicit Notifier(const Session& session,
 		EnabledEventType enabled = SQLITE_NOTIFY_UPDATE | SQLITE_NOTIFY_COMMIT | SQLITE_NOTIFY_ROLLBACK);
 			/// Creates a Notifier and enables all callbacks.
 			/// Throws NullPointerException if a callback is to be enabled and the session is not connected.
@@ -89,6 +89,9 @@ public:
 		EnabledEventType enabled = SQLITE_NOTIFY_UPDATE | SQLITE_NOTIFY_COMMIT | SQLITE_NOTIFY_ROLLBACK);
 			/// Creates a Notifier, assigns the value to the internal storage and and enables all callbacks.
 			/// Throws NullPointerException if a callback is to be enabled and the session is not connected.
+
+	Notifier(const Notifier&) = delete;
+	Notifier& operator=(const Notifier&) = delete;
 
 	~Notifier();
 		/// Disables all callbacks and destroys the Notifier.
@@ -172,10 +175,6 @@ public:
 	}
 
 private:
-	Notifier() = delete;
-	Notifier(const Notifier&) = delete;
-	Notifier& operator=(const Notifier&) = delete;
-
 	void init(EnabledEventType enabled);
 		/// Enables the given callbacks. If one of them cannot be enabled,
 		/// disables those already enabled and rethrows.

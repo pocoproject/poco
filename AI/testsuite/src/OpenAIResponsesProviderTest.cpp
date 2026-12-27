@@ -331,7 +331,7 @@ void OpenAIResponsesProviderTest::testRequestBody()
 	request.systemPrompt = "Be brief.";
 	request.tools.push_back(weatherTool());
 	Cancellation cancellation;
-	(void) provider.chat(request, ContentEventCallback(), cancellation);
+	static_cast<void>(provider.chat(request, ContentEventCallback(), cancellation));
 	assertEqual(std::string("/v1/responses"), server.path());
 	assertEqual(std::string("Bearer sk-test"), server.header("Authorization"));
 	assertEqual(SSE, server.header("Accept"));
@@ -350,16 +350,16 @@ void OpenAIResponsesProviderTest::testRequestBody()
 	assertEqual(std::string("other-model"), unlimited.getModel());
 	request.systemPrompt.clear();
 	request.toolChoice = ChatRequest::ToolChoice::NONE;
-	(void) unlimited.chat(request, ContentEventCallback(), cancellation);
+	static_cast<void>(unlimited.chat(request, ContentEventCallback(), cancellation));
 	Object::Ptr pBody = parse(server.request());
 	assertEqual(std::string("other-model"), pBody->getValue<std::string>("model"));
 	assertEqual(std::string("none"), pBody->getValue<std::string>("tool_choice"));
-	assertEqual(std::size_t(1), pBody->getArray("tools")->size());
-	assertEqual(std::size_t(1), pBody->getArray("input")->size());
+	assertEqual(static_cast<std::size_t>(1), pBody->getArray("tools")->size());
+	assertEqual(static_cast<std::size_t>(1), pBody->getArray("input")->size());
 	assertTrue(!pBody->has("max_output_tokens"));
 	assertTrue(!server.hasHeader("Authorization"));
 
-	(void) unlimited.chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+	static_cast<void>(unlimited.chat(userRequest("Hi"), ContentEventCallback(), cancellation));
 	pBody = parse(server.request());
 	assertTrue(!pBody->has("tools") && !pBody->has("tool_choice"));
 }
@@ -377,7 +377,7 @@ void OpenAIResponsesProviderTest::testToolSchemaRoot()
 		request.tools.push_back(weatherTool());
 		request.tools[0].inputSchema = parse("{\"type\":\"object\",\"" + keyword + "\":[{\"required\":[\"city\"]}]}");
 		Cancellation cancellation;
-		(void) provider.chat(request, ContentEventCallback(), cancellation);
+		static_cast<void>(provider.chat(request, ContentEventCallback(), cancellation));
 		const Object::Ptr pTool = parse(server.request())->getArray("tools")->getObject(0);
 		assertTrue(!pTool->getObject("parameters")->has(keyword));
 		assertTrue(pTool->getObject("parameters")->isObject("properties"));
@@ -394,7 +394,7 @@ void OpenAIResponsesProviderTest::testRequestMembersAndHeaders()
 	settings.headers.set("OpenAI-Organization", "org-1");
 	OpenAIResponsesProvider provider(settings);
 	Cancellation cancellation;
-	(void) provider.chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+	static_cast<void>(provider.chat(userRequest("Hi"), ContentEventCallback(), cancellation));
 	const Object::Ptr pBody = parse(server.request());
 	assertEqual(std::string("low"), pBody->getObject("reasoning")->getValue<std::string>("effort"));
 	assertTrue(pBody->getValue<bool>("store"));
@@ -421,13 +421,13 @@ void OpenAIResponsesProviderTest::testStreamedText()
 	const Call call(textStream());
 	assertEqual(std::string("Hello"), call.result.text);
 	assertEqual(std::string("Hello"), call.events.text());
-	assertEqual(std::size_t(2), call.events.events.size());
+	assertEqual(static_cast<std::size_t>(2), call.events.events.size());
 	assertTrue(call.result.stopReason == StopReason::END_TURN);
 	assertEqual(std::string("completed"), call.result.stopDetail);
 	assertTrue(call.result.toolCalls.empty());
-	assertEqual(Poco::UInt64(11), call.result.usage.inputTokens);
-	assertEqual(Poco::UInt64(2), call.result.usage.outputTokens);
-	assertEqual(Poco::UInt64(3), call.result.usage.cachedInputTokens);
+	assertEqual(static_cast<Poco::UInt64>(11), call.result.usage.inputTokens);
+	assertEqual(static_cast<Poco::UInt64>(2), call.result.usage.outputTokens);
+	assertEqual(static_cast<Poco::UInt64>(3), call.result.usage.cachedInputTokens);
 	assertEqual(turn(message("Hello")), call.turn());
 }
 
@@ -449,7 +449,7 @@ void OpenAIResponsesProviderTest::testToolCalls()
 	assertTrue(call.result.stopReason == StopReason::TOOL_USE);
 	assertTrue(call.result.text.empty());
 	assertEqual(std::string(R"(call_1:weather{"city":"Paris"} call_2:weather{"city":"Rome"})"), call.events.calls());
-	assertEqual(std::size_t(2), call.result.toolCalls.size());
+	assertEqual(static_cast<std::size_t>(2), call.result.toolCalls.size());
 	assertEqual(std::string("call_2"), call.result.toolCalls[1].id);
 	assertEqual(turn(REASONING + "," + PARIS + "," + ROME), call.turn());
 
@@ -459,7 +459,7 @@ void OpenAIResponsesProviderTest::testToolCalls()
 	request.messages.add(parse(call.turn()));
 	call.provider.appendToolResult(request.messages, "call_1", Poco::AI::MCP::ToolResult().addText("sunny"));
 	call.provider.appendToolResult(request.messages, "call_2", Poco::AI::MCP::ToolResult::error("no such city"));
-	(void) call.provider.chat(request, ContentEventCallback(), call.cancellation);
+	static_cast<void>(call.provider.chat(request, ContentEventCallback(), call.cancellation));
 	const std::string expected = R"([{"role":"user","content":"Weather?"},)" + REASONING + "," + PARIS + "," + ROME
 		+ R"(,{"type":"function_call_output","call_id":"call_1","output":"sunny"},{"type":"function_call_output","call_id":"call_2","output":"no such city"}])";
 	assertEqual(sorted(expected), textOf(parse(call.server.request())->getArray("input")));
@@ -539,7 +539,7 @@ void OpenAIResponsesProviderTest::testIncomplete()
 	// The agent loop answers the calls of such a turn, and runs none.
 	const Call tools(itemsDone({PARIS}) + incomplete(CASES[0].details));
 	assertTrue(tools.result.stopReason == StopReason::MAX_TOKENS);
-	assertEqual(std::size_t(1), tools.result.toolCalls.size());
+	assertEqual(static_cast<std::size_t>(1), tools.result.toolCalls.size());
 	assertEqual(turn(PARIS), tools.turn());
 
 	// It would run those of an answer that stopped for an unknown reason.
@@ -696,13 +696,13 @@ void OpenAIResponsesProviderTest::testUnreachable()
 {
 	OpenAIResponsesProvider provider(params("http://192.0.2.1:443/v1"), [](const Poco::URI& uri)
 	{
-		return std::unique_ptr<Poco::Net::HTTPClientSession>(new RefusedSession(uri.getHost(), uri.getPort()));
+		return std::make_unique<RefusedSession>(uri.getHost(), uri.getPort());
 	});
 	Events events;
 	Cancellation cancellation;
 	try
 	{
-		(void) provider.chat(userRequest("Hi"), events.callback(), cancellation);
+		static_cast<void>(provider.chat(userRequest("Hi"), events.callback(), cancellation));
 		fail("a request that does not go out must throw");
 	}
 	catch (const Poco::Net::NetException&)
@@ -742,7 +742,7 @@ void OpenAIResponsesProviderTest::testHttpErrors()
 		Events events;
 		Cancellation cancellation;
 		assertTrue(provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason == StopReason::FAILURE);
-		assertEqual(std::size_t(1), events.events.size());
+		assertEqual(static_cast<std::size_t>(1), events.events.size());
 		assertTrue(events.failure() == c.code);
 		assertTrue(events.events[0].text.find(c.error) != std::string::npos);
 		assertTrue(events.events[0].retryAfter == 1500ms);
@@ -787,7 +787,7 @@ void OpenAIResponsesProviderTest::testAppendToolResult()
 	{
 		Array messages;
 		provider.appendToolResult(messages, "call_1", result);
-		assertEqual(std::size_t(1), messages.size());
+		assertEqual(static_cast<std::size_t>(1), messages.size());
 		assertEqual(std::string("function_call_output"), messages.getObject(0)->getValue<std::string>("type"));
 		assertEqual(std::string("call_1"), messages.getObject(0)->getValue<std::string>("call_id"));
 		return textOf(messages.getObject(0)->get("output"));
@@ -836,7 +836,7 @@ void OpenAIResponsesProviderTest::testAgentLoop()
 	// Two calls of the model for the first turn, as it calls the tool.
 	assertEqual(3, server.requests());
 	const Array::Ptr pInput = parse(server.request())->getArray("input");
-	assertEqual(std::size_t(9), pInput->size());
+	assertEqual(static_cast<std::size_t>(9), pInput->size());
 	assertEqual(std::string("sunny in Rome"), pInput->getObject(6)->getValue<std::string>("output"));
 }
 
@@ -871,7 +871,7 @@ void OpenAIResponsesProviderTest::testCallbackEndsRun()
 	}
 	assertTrue(started.elapsed() < MAX_END_TIME);
 	assertTrue(stopReason == StopReason::CANCELLED);
-	assertEqual(std::size_t(1), conversation.size());
+	assertEqual(static_cast<std::size_t>(1), conversation.size());
 }
 
 
@@ -898,7 +898,7 @@ void OpenAIResponsesProviderTest::testListModels()
 	OpenAIResponsesProvider limited(settings);
 	try
 	{
-		(void) limited.listModels(cancellation);
+		static_cast<void>(limited.listModels(cancellation));
 		fail("a listing over the limit must throw");
 	}
 	catch (const Poco::DataFormatException&)
@@ -991,7 +991,7 @@ void OpenAIResponsesProviderTest::testCutErrorText()
 			Events events;
 			Cancellation cancellation;
 			assertTrue(provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason == StopReason::FAILURE);
-			assertEqual(std::size_t(1), events.events.size());
+			assertEqual(static_cast<std::size_t>(1), events.events.size());
 			const ContentEvent& failure = events.events[0];
 			assertTrue(failure.code == code);
 			assertEqual("OpenAI API error " + std::to_string(status) + ": " + CannedServer::CUT_TEXT, failure.text);

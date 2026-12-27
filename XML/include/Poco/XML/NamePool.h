@@ -39,11 +39,14 @@ class XML_API NamePool
 	/// local name and a qualified name.
 {
 public:
-	NamePool(unsigned long size = POCO_XML_NAMEPOOL_DEFAULT_SIZE);
+	explicit NamePool(unsigned long size = POCO_XML_NAMEPOOL_DEFAULT_SIZE);
 		/// Creates a name pool with room for up to size strings.
 		///
 		/// The given size should be a suitable prime number,
 		/// e.g. 251, 509, 1021 or 4093.
+
+	NamePool(const NamePool&) = delete;
+	NamePool& operator = (const NamePool&) = delete;
 
 	const Name& insert(const XMLString& qname, const XMLString& namespaceURI, const XMLString& localName);
 		/// Returns a const reference to an Name for the given names.
@@ -66,13 +69,10 @@ protected:
 	~NamePool();
 
 private:
-	NamePool(const NamePool&);
-	NamePool& operator = (const NamePool&);
-
 	NamePoolItem* _pItems;
 	unsigned long _size;
-	unsigned long _salt;
-	int           _rc;
+	unsigned long _salt = 0;
+	int           _rc = 1;
 };
 
 

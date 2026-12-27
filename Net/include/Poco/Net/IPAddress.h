@@ -111,11 +111,11 @@ public:
 			/// Creates an IPAddress mask with the given length of prefix.
 
 #if defined(_WIN32)
-	IPAddress(const SOCKET_ADDRESS& socket_address);
+	explicit IPAddress(const SOCKET_ADDRESS& socket_address);
 			/// Creates an IPAddress from Windows SOCKET_ADDRESS structure.
 #endif
 
-	IPAddress(const struct sockaddr& sockaddr);
+	explicit IPAddress(const struct sockaddr& sockaddr);
 		/// Same for struct sock_addr on POSIX.
 
 	[[nodiscard]] bool isV4() const;
@@ -354,12 +354,8 @@ public:
 	[[nodiscard]] static IPAddress broadcast();
 		/// Returns a broadcast IPv4 address (255.255.255.255).
 
-	enum
-	{
-		MAX_ADDRESS_LENGTH =
-			sizeof(struct in6_addr)
-			/// Maximum length in bytes of a socket address.
-	};
+	static constexpr int MAX_ADDRESS_LENGTH = sizeof(struct in6_addr);
+		/// Maximum length in bytes of a socket address.
 
 private:
 	union Storage
@@ -419,7 +415,7 @@ inline const void* IPAddress::addr() const
 
 inline int IPAddress::af() const
 {
-	return _family;
+	return static_cast<int>(_family);
 }
 
 

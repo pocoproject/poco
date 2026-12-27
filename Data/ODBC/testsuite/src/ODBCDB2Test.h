@@ -27,7 +27,7 @@ class ODBCDB2Test: public ODBCTest
 	///	9.01.00.356 | DB2 Express-C 9.1	| MS Windows XP Professional x64 v.2003/SP1
 {
 public:
-	ODBCDB2Test(const std::string& name);
+	explicit ODBCDB2Test(const std::string& name);
 	~ODBCDB2Test() override;
 
 	void testBareboneODBC() override;

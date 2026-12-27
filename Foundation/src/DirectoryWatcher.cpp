@@ -53,7 +53,7 @@ namespace Poco {
 class DirectoryWatcherStrategy
 {
 public:
-	DirectoryWatcherStrategy(DirectoryWatcher& owner):
+	explicit DirectoryWatcherStrategy(DirectoryWatcher& owner):
 		_owner(owner)
 	{
 	}
@@ -71,7 +71,7 @@ public:
 
 	virtual void run() = 0;
 	virtual void stop() = 0;
-	virtual bool supportsMoveEvents() const = 0;
+	[[nodiscard]] virtual bool supportsMoveEvents() const = 0;
 
 protected:
 	struct ItemInfo
@@ -182,11 +182,11 @@ private:
 class WindowsDirectoryWatcherStrategy: public DirectoryWatcherStrategy
 {
 public:
-	WindowsDirectoryWatcherStrategy(DirectoryWatcher& owner):
+	explicit WindowsDirectoryWatcherStrategy(DirectoryWatcher& owner):
 		DirectoryWatcherStrategy(owner)
 	{
 		_hStopped = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-		if (!_hStopped)
+		if (_hStopped == nullptr)
 			throw SystemException("cannot create event");
 	}
 
@@ -264,7 +264,7 @@ public:
 		SetEvent(_hStopped);
 	}
 
-	bool supportsMoveEvents() const override
+	[[nodiscard]] bool supportsMoveEvents() const override
 	{
 		return false;
 	}
@@ -280,7 +280,7 @@ private:
 class LinuxDirectoryWatcherStrategy: public DirectoryWatcherStrategy
 {
 public:
-	LinuxDirectoryWatcherStrategy(DirectoryWatcher& owner):
+	explicit LinuxDirectoryWatcherStrategy(DirectoryWatcher& owner):
 		DirectoryWatcherStrategy(owner),
 		_fd(-1),
 		_stopped(false)
@@ -391,7 +391,7 @@ public:
 		_stopped = true;
 	}
 
-	bool supportsMoveEvents() const override
+	[[nodiscard]] bool supportsMoveEvents() const override
 	{
 		return true;
 	}
@@ -408,10 +408,8 @@ private:
 class BSDDirectoryWatcherStrategy: public DirectoryWatcherStrategy
 {
 public:
-	BSDDirectoryWatcherStrategy(DirectoryWatcher& owner):
+	explicit BSDDirectoryWatcherStrategy(DirectoryWatcher& owner):
 		DirectoryWatcherStrategy(owner),
-		_queueFD(-1),
-		_dirFD(-1),
 		_stopped(false)
 	{
 		_dirFD = open(owner.directory().path().c_str(), O_EVTONLY);
@@ -480,14 +478,14 @@ public:
 		_stopped = true;
 	}
 
-	bool supportsMoveEvents() const override
+	[[nodiscard]] bool supportsMoveEvents() const override
 	{
 		return false;
 	}
 
 private:
-	int _queueFD;
-	int _dirFD;
+	int _queueFD = -1;
+	int _dirFD = -1;
 	std::atomic<bool> _stopped;
 };
 
@@ -498,14 +496,12 @@ private:
 class PollingDirectoryWatcherStrategy: public DirectoryWatcherStrategy
 {
 public:
-	PollingDirectoryWatcherStrategy(DirectoryWatcher& owner):
+	explicit PollingDirectoryWatcherStrategy(DirectoryWatcher& owner):
 		DirectoryWatcherStrategy(owner)
 	{
 	}
 
-	~PollingDirectoryWatcherStrategy() override
-	{
-	}
+	~PollingDirectoryWatcherStrategy() override = default;
 
 	void run() override
 	{
@@ -532,7 +528,7 @@ public:
 		_stopped.set();
 	}
 
-	bool supportsMoveEvents() const override
+	[[nodiscard]] bool supportsMoveEvents() const override
 	{
 		return false;
 	}

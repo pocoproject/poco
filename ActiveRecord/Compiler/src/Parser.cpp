@@ -24,9 +24,7 @@ using namespace std::string_literals;
 namespace Poco::ActiveRecord::Compiler {
 
 
-Parser::Parser()
-{
-}
+Parser::Parser() = default;
 
 
 ClassMap Parser::parse(const std::string& systemId, std::istream& stream)
@@ -158,7 +156,7 @@ void Parser::handleProperty(const Poco::XML::Attributes& attributes)
 
 std::string Parser::where() const
 {
-	if (_pLocator)
+	if (_pLocator != nullptr)
 	{
 		if (_pLocator->getSystemId().empty())
 			return Poco::format("Line %d, column %d"s,

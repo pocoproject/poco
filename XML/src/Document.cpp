@@ -39,10 +39,9 @@ const XMLString Document::NODE_NAME = toXMLString("#document");
 
 Document::Document(NamePool* pNamePool):
 	AbstractContainerNode(nullptr),
-	_pDocumentType(nullptr),
-	_eventSuspendLevel(0)
+	_pDocumentType(nullptr)
 {
-	if (pNamePool)
+	if (pNamePool != nullptr)
 	{
 		_pNamePool = pNamePool;
 		_pNamePool->duplicate();
@@ -57,18 +56,16 @@ Document::Document(NamePool* pNamePool):
 Document::Document(unsigned long namePoolSize):
 	AbstractContainerNode(nullptr),
 	_pDocumentType(nullptr),
-	_pNamePool(new NamePool(namePoolSize)),
-	_eventSuspendLevel(0)
+	_pNamePool(new NamePool(namePoolSize))
 {
 }
 
 
 Document::Document(DocumentType* pDocumentType, NamePool* pNamePool):
 	AbstractContainerNode(nullptr),
-	_pDocumentType(pDocumentType),
-	_eventSuspendLevel(0)
+	_pDocumentType(pDocumentType)
 {
-	if (pNamePool)
+	if (pNamePool != nullptr)
 	{
 		_pNamePool = pNamePool;
 		_pNamePool->duplicate();
@@ -77,7 +74,7 @@ Document::Document(DocumentType* pDocumentType, NamePool* pNamePool):
 	{
 		_pNamePool = new NamePool;
 	}
-	if (_pDocumentType)
+	if (_pDocumentType != nullptr)
 	{
 		_pDocumentType->duplicate();
 		_pDocumentType->setOwnerDocument(this);
@@ -88,10 +85,9 @@ Document::Document(DocumentType* pDocumentType, NamePool* pNamePool):
 Document::Document(DocumentType* pDocumentType, unsigned long namePoolSize):
 	AbstractContainerNode(nullptr),
 	_pDocumentType(pDocumentType),
-	_pNamePool(new NamePool(namePoolSize)),
-	_eventSuspendLevel(0)
+	_pNamePool(new NamePool(namePoolSize))
 {
-	if (_pDocumentType)
+	if (_pDocumentType != nullptr)
 	{
 		_pDocumentType->duplicate();
 		_pDocumentType->setOwnerDocument(this);
@@ -101,7 +97,7 @@ Document::Document(DocumentType* pDocumentType, unsigned long namePoolSize):
 
 Document::~Document()
 {
-	if (_pDocumentType) _pDocumentType->release();
+	if (_pDocumentType != nullptr) _pDocumentType->release();
 	_pNamePool->release();
 }
 
@@ -142,7 +138,7 @@ Element* Document::documentElement() const
 {
 	// Skip non-element nodes before the document element
 	Node* pCur = firstChild();
-	while (pCur)
+	while (pCur != nullptr)
 	{
 		if (pCur->nodeType() == Node::ELEMENT_NODE)
 			return static_cast<Element*>(pCur);
@@ -272,9 +268,9 @@ Node* Document::copyNode(bool deep, Document* pOwnerDocument) const
 
 void Document::setDoctype(DocumentType* pDoctype)
 {
-	if (_pDocumentType) _pDocumentType->release();
+	if (_pDocumentType != nullptr) _pDocumentType->release();
 	_pDocumentType = pDoctype;
-	if (_pDocumentType)
+	if (_pDocumentType != nullptr)
 	{
 		_pDocumentType->duplicate();
 		_pDocumentType->setOwnerDocument(this);
@@ -309,7 +305,7 @@ Notation* Document::createNotation(const XMLString& name, const XMLString& publi
 Element* Document::getElementById(const XMLString& elementId, const XMLString& idAttribute) const
 {
 	Element* pElem = documentElement();
-	if (pElem) pElem = pElem->getElementById(elementId, idAttribute);
+	if (pElem != nullptr) pElem = pElem->getElementById(elementId, idAttribute);
 	return pElem;
 }
 
@@ -317,7 +313,7 @@ Element* Document::getElementById(const XMLString& elementId, const XMLString& i
 Element* Document::getElementByIdNS(const XMLString& elementId, const XMLString& idAttributeURI, const XMLString& idAttributeLocalName) const
 {
 	Element* pElem = documentElement();
-	if (pElem) pElem = pElem->getElementByIdNS(elementId, idAttributeURI, idAttributeLocalName);
+	if (pElem != nullptr) pElem = pElem->getElementByIdNS(elementId, idAttributeURI, idAttributeLocalName);
 	return pElem;
 }
 

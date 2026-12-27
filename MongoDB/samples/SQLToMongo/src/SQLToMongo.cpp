@@ -80,7 +80,7 @@ void sample1(Poco::MongoDB::Connection& connection)
 	docs.push_back(doc);
 
 	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Piqué").add("firstname", "Gerard").add("birthyear", 1987);
+	doc->add("lastname", "Piqu\xC3\xA9").add("firstname", "Gerard").add("birthyear", 1987);
 	docs.push_back(doc);
 
 	doc = new Poco::MongoDB::Document();
@@ -88,7 +88,7 @@ void sample1(Poco::MongoDB::Connection& connection)
 	docs.push_back(doc);
 
 	doc = new Poco::MongoDB::Document();
-	doc->add("lastname", "Fabrégas").add("firstname", "Cesc").add("birthyear", 1987);
+	doc->add("lastname", "Fabr\xC3\xA9gas").add("firstname", "Cesc").add("birthyear", 1987);
 	docs.push_back(doc);
 
 	doc = new Poco::MongoDB::Document();

@@ -43,9 +43,7 @@ PostgreSQLException::PostgreSQLException(const PostgreSQLException& anException)
 }
 
 
-PostgreSQLException::~PostgreSQLException() noexcept
-{
-}
+PostgreSQLException::~PostgreSQLException() noexcept = default;
 
 
 //

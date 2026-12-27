@@ -32,10 +32,7 @@ using Poco::XML::Locator;
 class MyHandler: public ContentHandler, public LexicalHandler
 {
 public:
-	MyHandler():
-		_pLocator(0)
-	{
-	}
+	MyHandler() = default;
 
 	// ContentHandler
 	void setDocumentLocator(const Locator* loc) override
@@ -146,7 +143,7 @@ protected:
 	void where(const std::string& meth)
 	{
 		std::cout << "*** " << meth;
-		if (_pLocator)
+		if (_pLocator != nullptr)
 		{
 			std::cout << " in "
 			          << _pLocator->getSystemId()
@@ -157,7 +154,7 @@ protected:
 	}
 
 private:
-	const Locator* _pLocator;
+	const Locator* _pLocator = nullptr;
 };
 
 

@@ -24,9 +24,7 @@ Message::Message(MessageHeader::OpCode opcode):
 }
 
 
-Message::~Message()
-{
-}
+Message::~Message() = default;
 
 
 } // namespace Poco::MongoDB

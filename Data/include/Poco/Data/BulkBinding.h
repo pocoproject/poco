@@ -40,18 +40,15 @@ class BulkBinding: public AbstractBinding
 public:
 	BulkBinding(const T& val, Poco::UInt32 bulkSize, const std::string& name = "", Direction direction = PD_IN):
 		AbstractBinding(name, direction, bulkSize),
-		_val(val),
-		_bound(false)
+		_val(val)
 		/// Creates the BulkBinding.
 	{
 		if (0 == _val.size())
 			throw BindingException("Zero size containers not allowed.");
 	}
 
-	~BulkBinding() override
+	~BulkBinding() override = default;
 		/// Destroys the BulkBinding.
-	{
-	}
 
 	[[nodiscard]] std::size_t numOfColumnsHandled() const override
 	{
@@ -85,7 +82,7 @@ public:
 
 private:
 	const T& _val;
-	bool     _bound;
+	bool     _bound = false;
 };
 
 

@@ -35,7 +35,7 @@ AbstractBinder::AbstractBinder(Poco::TextEncoding::Ptr pFromEncoding,
 
 AbstractBinder::~AbstractBinder()
 {
-	if (_pStrings)
+	if (_pStrings != nullptr)
 	{
 		for (auto& s : *_pStrings)
 			delete s;
@@ -45,21 +45,21 @@ AbstractBinder::~AbstractBinder()
 
 void AbstractBinder::transcode(const std::string& from, std::string& to)
 {
-	if (_pTranscoder)
+	if (_pTranscoder != nullptr)
 		_pTranscoder->transcode(from, to);
 }
 
 
 void AbstractBinder::reverseTranscode(const std::string& from, std::string& to)
 {
-	if (_pTranscoder)
+	if (_pTranscoder != nullptr)
 		_pTranscoder->reverseTranscode(from, to);
 }
 
 
 const std::string& AbstractBinder::toString(const UUID& uuid)
 {
-	if (!_pStrings) _pStrings.reset(new StringList);
+	if (_pStrings == nullptr) _pStrings = std::make_unique<StringList>();
 	_pStrings->push_back(new std::string(uuid.toString()));
 	return *_pStrings->back();
 }

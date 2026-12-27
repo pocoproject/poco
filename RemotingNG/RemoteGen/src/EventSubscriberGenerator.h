@@ -25,7 +25,7 @@ class EventSubscriberGenerator: public AbstractGenerator
 {
 public:
 
-	EventSubscriberGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
+	explicit EventSubscriberGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
 		/// Creates the EventSubscriberGenerator.
 
 	~EventSubscriberGenerator() override;
@@ -112,7 +112,7 @@ inline std::string EventSubscriberGenerator::newClassName(const Poco::CppParser:
 
 inline const Poco::CppParser::Function* EventSubscriberGenerator::getCurrentFct() const
 {
-	poco_assert (_pCurrent);
+	poco_assert (_pCurrent != nullptr);
 	return _pCurrent;
 }
 

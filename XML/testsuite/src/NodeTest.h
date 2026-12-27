@@ -21,7 +21,7 @@
 class NodeTest: public CppUnit::TestCase
 {
 public:
-	NodeTest(const std::string& name);
+	explicit NodeTest(const std::string& name);
 	~NodeTest() override;
 
 	void testInsert();

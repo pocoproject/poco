@@ -63,9 +63,7 @@ DNSTest::DNSTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-DNSTest::~DNSTest()
-{
-}
+DNSTest::~DNSTest() = default;
 
 
 void DNSTest::testHostByName()

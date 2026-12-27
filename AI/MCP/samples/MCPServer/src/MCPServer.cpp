@@ -159,16 +159,12 @@ private:
 	[[nodiscard]] int runStdIO(Poco::AI::MCP::Server& server) const;
 	[[nodiscard]] static int runSelfTest();
 
-	bool _selftest;
-	bool _helpRequested;
+	bool _selftest = false;
+	bool _helpRequested = false;
 };
 
 
-MCPSampleServer::MCPSampleServer():
-	_selftest(false),
-	_helpRequested(false)
-{
-}
+MCPSampleServer::MCPSampleServer() = default;
 
 
 void MCPSampleServer::defineOptions(OptionSet& options)

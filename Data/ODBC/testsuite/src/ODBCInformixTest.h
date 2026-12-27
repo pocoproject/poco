@@ -27,7 +27,7 @@ class ODBCInformixTest: public ODBCTest
 	///	Informix ODBC Driver| Informix Developer Edition 14.10	| Linux
 {
 public:
-	ODBCInformixTest(const std::string& name);
+	explicit ODBCInformixTest(const std::string& name);
 	~ODBCInformixTest() override;
 
 	void testBareboneODBC() override;

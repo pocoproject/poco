@@ -44,6 +44,7 @@ cp bin/DataSQLite-sql-fuzzer $OUT/datasqlite_sql_fuzzer
 cp bin/Util-properties-fuzzer $OUT/util_properties_fuzzer
 cp bin/Util-ini-fuzzer $OUT/util_ini_fuzzer
 cp bin/Util-xml-config-fuzzer $OUT/util_xml_config_fuzzer
+cp bin/BSON-dynamic-value-fuzzer $OUT/bson_dynamic_value_fuzzer
 
 # Seed corpus
 zip -q -r -j $OUT/mail_message_fuzzer_seed_corpus.zip $SRC/poco/Net/fuzzing/seed/Mail
@@ -73,6 +74,7 @@ zip -q -r -j $OUT/datasqlite_sql_fuzzer_seed_corpus.zip $SRC/poco/Data/SQLite/fu
 zip -q -r -j $OUT/util_properties_fuzzer_seed_corpus.zip $SRC/poco/Util/fuzzing/seed/Properties
 zip -q -r -j $OUT/util_ini_fuzzer_seed_corpus.zip $SRC/poco/Util/fuzzing/seed/Ini
 zip -q -r -j $OUT/util_xml_config_fuzzer_seed_corpus.zip $SRC/poco/Util/fuzzing/seed/XMLConfig
+zip -q -r -j $OUT/bson_dynamic_value_fuzzer_seed_corpus.zip $SRC/poco/BSON/fuzzing/seed/Document
 
 # Dictionaries
 cp $SRC/poco/XML/fuzzing/xml.dict $OUT/xml_parser_fuzzer.dict
@@ -99,3 +101,4 @@ cp $SRC/poco/Data/SQLite/fuzzing/sql.dict $OUT/datasqlite_sql_fuzzer.dict
 cp $SRC/poco/Util/fuzzing/properties.dict $OUT/util_properties_fuzzer.dict
 cp $SRC/poco/Util/fuzzing/ini.dict $OUT/util_ini_fuzzer.dict
 cp $SRC/poco/XML/fuzzing/xml.dict $OUT/util_xml_config_fuzzer.dict
+cp $SRC/poco/BSON/fuzzing/bson.dict $OUT/bson_dynamic_value_fuzzer.dict

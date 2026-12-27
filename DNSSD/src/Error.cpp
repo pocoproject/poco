@@ -35,9 +35,7 @@ Error::Error(Poco::Int32 networkInterface, Poco::Int32 code, const std::string& 
 }
 
 
-Error::~Error()
-{
-}
+Error::~Error() = default;
 
 
 } // namespace Poco::DNSSD

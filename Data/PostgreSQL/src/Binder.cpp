@@ -21,14 +21,10 @@
 namespace Poco::Data::PostgreSQL {
 
 
-Binder::Binder()
-{
-}
+Binder::Binder() = default;
 
 
-Binder::~Binder()
-{
-}
+Binder::~Binder() = default;
 
 
 void Binder::bind(std::size_t pos, const Poco::Int8& val, Direction dir)
@@ -204,107 +200,104 @@ Binder::bindVector() const
 
 void Binder::updateBindVectorToCurrentValues()
 {
-	InputParameterVector::iterator itr    = _bindVector.begin();
-	InputParameterVector::iterator itrEnd = _bindVector.end();
-
-	for (; itr != itrEnd; ++itr)
+	for (auto& param: _bindVector)
 	{
-		switch (itr->fieldType())
+		switch (param.fieldType())
 		{
 		case Poco::Data::MetaColumn::FDT_INT8:
-			itr->setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const Poco::Int8*>(itr->pData())));
+			param.setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const Poco::Int8*>(param.pData())));
 			break;
 
 		case Poco::Data::MetaColumn::FDT_UINT8:
-			itr->setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const Poco::UInt8*>(itr->pData())));
+			param.setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const Poco::UInt8*>(param.pData())));
 			break;
 
 		case Poco::Data::MetaColumn::FDT_INT16:
-			itr->setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const Poco::Int16*>(itr->pData())));
+			param.setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const Poco::Int16*>(param.pData())));
 			break;
 
 		case Poco::Data::MetaColumn::FDT_UINT16:
-			itr->setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const Poco::UInt16*>(itr->pData())));
+			param.setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const Poco::UInt16*>(param.pData())));
 			break;
 
 		case Poco::Data::MetaColumn::FDT_INT32:
-			itr->setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const Poco::Int32*>(itr->pData())));
+			param.setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const Poco::Int32*>(param.pData())));
 			break;
 
 		case Poco::Data::MetaColumn::FDT_UINT32:
-			itr->setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const Poco::UInt32*>(itr->pData())));
+			param.setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const Poco::UInt32*>(param.pData())));
 			break;
 
 		case Poco::Data::MetaColumn::FDT_INT64:
-			itr->setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const Poco::Int64*>(itr->pData())));
+			param.setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const Poco::Int64*>(param.pData())));
 			break;
 
 		case Poco::Data::MetaColumn::FDT_UINT64:
-			itr->setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const Poco::UInt64*>(itr->pData())));
+			param.setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const Poco::UInt64*>(param.pData())));
 			break;
 
 		case Poco::Data::MetaColumn::FDT_BOOL:
 			{
-				const bool currentBoolValue = * static_cast<const bool*>(itr->pData());
-				itr->setStringVersionRepresentation(currentBoolValue ? "TRUE" : "FALSE");
+				const bool currentBoolValue = * static_cast<const bool*>(param.pData());
+				param.setStringVersionRepresentation(currentBoolValue ? "TRUE" : "FALSE");
 			}
 			break;
 
 		case Poco::Data::MetaColumn::FDT_FLOAT:
-			itr->setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const float*>(itr->pData())));
+			param.setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const float*>(param.pData())));
 			break;
 
 		case Poco::Data::MetaColumn::FDT_DOUBLE:
-			itr->setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const double*>(itr->pData())));
+			param.setStringVersionRepresentation(Poco::NumberFormatter::format(* static_cast<const double*>(param.pData())));
 			break;
 
 //		case Poco::Data::MetaColumn::FDT_CHAR:
-//			itr->setStringVersionRepresentation(std::string(static_cast<const char*>(itr->pData()), 1));  // single character string
+//			param.setStringVersionRepresentation(std::string(static_cast<const char*>(param.pData()), 1));  // single character string
 //			break;
 
 		case Poco::Data::MetaColumn::FDT_STRING:
-			itr->setStringVersionRepresentation(* static_cast<const std::string*>(itr->pData()));
+			param.setStringVersionRepresentation(* static_cast<const std::string*>(param.pData()));
 			break;
 
 		case Poco::Data::MetaColumn::FDT_TIMESTAMP:
 			{
-				const Poco::DateTime& dateTime = * static_cast<const Poco::DateTime*>(itr->pData());
-				itr->setStringVersionRepresentation(DateTimeFormatter::format(dateTime, Poco::DateTimeFormat::ISO8601_FRAC_FORMAT));
+				const Poco::DateTime& dateTime = * static_cast<const Poco::DateTime*>(param.pData());
+				param.setStringVersionRepresentation(DateTimeFormatter::format(dateTime, Poco::DateTimeFormat::ISO8601_FRAC_FORMAT));
 			}
 			break;
 
 		case Poco::Data::MetaColumn::FDT_DATE:
 			{
-				const Poco::Data::Date& date = * static_cast<const Poco::Data::Date*>(itr->pData());
-				itr->setStringVersionRepresentation(DateTimeFormatter::format(Poco::DateTime(date.year(), date.month(), date.day()), "%Y-%m-%d"));
+				const Poco::Data::Date& date = * static_cast<const Poco::Data::Date*>(param.pData());
+				param.setStringVersionRepresentation(DateTimeFormatter::format(Poco::DateTime(date.year(), date.month(), date.day()), "%Y-%m-%d"));
 			}
 			break;
 
 		case Poco::Data::MetaColumn::FDT_TIME:
 			{
-				const Poco::Data::Time& time = * static_cast<const Poco::Data::Time*>(itr->pData());
-				itr->setStringVersionRepresentation(DateTimeFormatter::format(Poco::DateTime(0, 1, 1, time.hour(), time.minute(), time.second()), "%H:%M:%s%z"));
+				const Poco::Data::Time& time = * static_cast<const Poco::Data::Time*>(param.pData());
+				param.setStringVersionRepresentation(DateTimeFormatter::format(Poco::DateTime(0, 1, 1, time.hour(), time.minute(), time.second()), "%H:%M:%s%z"));
 			}
 			break;
 
 		case Poco::Data::MetaColumn::FDT_BLOB:
 			{
-				const Poco::Data::BLOB& blob = * static_cast<const Poco::Data::BLOB*>(itr->pData());
-				itr->setNonStringVersionRepresentation(static_cast<const void*> (blob.rawContent()), blob.size());
+				const Poco::Data::BLOB& blob = * static_cast<const Poco::Data::BLOB*>(param.pData());
+				param.setNonStringVersionRepresentation(static_cast<const void*> (blob.rawContent()), blob.size());
 			}
 			break;
 
 		case Poco::Data::MetaColumn::FDT_CLOB:
 			{
-				const Poco::Data::CLOB& clob = * static_cast<const Poco::Data::CLOB*>(itr->pData());
-				itr->setNonStringVersionRepresentation(static_cast<const void*> (clob.rawContent()), clob.size());
+				const Poco::Data::CLOB& clob = * static_cast<const Poco::Data::CLOB*>(param.pData());
+				param.setNonStringVersionRepresentation(static_cast<const void*> (clob.rawContent()), clob.size());
 			}
 			break;
 
 		case Poco::Data::MetaColumn::FDT_UUID:
 			{
-				const Poco::UUID& uuid = * static_cast<const Poco::UUID*>(itr->pData());
-				itr->setStringVersionRepresentation(uuid.toString());
+				const Poco::UUID& uuid = * static_cast<const Poco::UUID*>(param.pData());
+				param.setStringVersionRepresentation(uuid.toString());
 			}
 			break;
 

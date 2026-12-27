@@ -102,15 +102,16 @@ public:
 		/// otherwise false.
 
 	[[nodiscard]] std::string toString(int indent = 0) const override;
-		/// Returns a string representation of the Array. Throws DataFormatException for a
-		/// malformed nested document read from BSON.
+		/// Returns the Array as JSON text for logs, which is valid if the names and strings
+		/// in it are valid UTF-8, as Document::toString() does. It is not Extended JSON.
+		///
+		/// Throws DataFormatException for a malformed nested document read from BSON.
 
 private:
 	Array(std::shared_ptr<const Poco::Buffer<char>> buffer, Poco::UInt32 offset, int depthBound);
 		/// Creates an array read from BSON, as the Document constructor with these arguments.
 
 	friend class Document;
-	friend void BSONReader::read<Array::Ptr>(Array::Ptr& to);
 };
 
 
@@ -152,7 +153,7 @@ bool Array::isType(std::size_t pos) const
 template<>
 struct ElementTraits<Array::Ptr>
 {
-	enum { TypeId = 0x04 };
+	static constexpr int TypeId = 0x04;
 
 	static std::string toString(const Array::Ptr& value, int indent = 0)
 	{
@@ -164,20 +165,6 @@ struct ElementTraits<Array::Ptr>
 		Document::writeNested(writer, name, value.get(), depth + 1, true);
 	}
 };
-
-
-template<>
-inline void BSONReader::read<Array::Ptr>(Array::Ptr& to)
-{
-	to->read(_reader);
-}
-
-
-template<>
-inline void BSONWriter::write<Array::Ptr>(const Array::Ptr& from)
-{
-	from->write(_writer);
-}
 
 
 } // namespace Poco::MongoDB

@@ -25,6 +25,7 @@ public:
 	explicit ContextTest(const std::string& name);
 	~ContextTest() override;
 
+	void testHandlerFactoriesInClass();
 	void testImportPKCS12FileWithChain();
 	void testImportPKCS12FileWithNonASCIIPassword();
 	void testDisableProtocolsKeepsMinimum();

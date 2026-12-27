@@ -367,7 +367,7 @@ std::string IPv6AddressImpl::toString() const
 			NumberFormatter::append(result, _scope);
 #else
 			char buffer[IFNAMSIZ];
-			if (if_indextoname(_scope, buffer))
+			if (if_indextoname(_scope, buffer) != nullptr)
 			{
 				result.append(buffer);
 			}

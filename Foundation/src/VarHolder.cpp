@@ -938,21 +938,21 @@ std::string VarHolderImpl<UTF16String>::toStdString() const
 //
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 const std::type_info& Impl::TimeVarHolder<T>::type() const
 {
 	return typeid(T);
 }
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::convert(Int64& val) const
 {
 	val = utcTimestamp().epochMicroseconds();
 }
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::convert(UInt64& val) const
 {
 	val = Impl::convertNumber<UInt64>(utcTimestamp().epochMicroseconds());
@@ -962,14 +962,14 @@ void Impl::TimeVarHolder<T>::convert(UInt64& val) const
 #ifdef POCO_INT64_IS_LONG
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::convert(long long& val) const
 {
 	val = utcTimestamp().epochMicroseconds();
 }
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::convert(unsigned long long& val) const
 {
 	val = Impl::convertNumber<unsigned long long>(utcTimestamp().epochMicroseconds());
@@ -979,7 +979,7 @@ void Impl::TimeVarHolder<T>::convert(unsigned long long& val) const
 #endif
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::convert(std::string& val) const
 {
 	if constexpr (std::is_same_v<T, Timestamp>)
@@ -995,14 +995,14 @@ void Impl::TimeVarHolder<T>::convert(std::string& val) const
 }
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::appendJSON(std::string& json) const
 {
 	appendStringAsJSON(json);
 }
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::convert(DateTime& val) const
 {
 	// A Timestamp, and the UTC time of a LocalDateTime near the end of the range of DateTime, can be outside it.
@@ -1013,7 +1013,7 @@ void Impl::TimeVarHolder<T>::convert(DateTime& val) const
 }
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::convert(LocalDateTime& ldt) const
 {
 	if constexpr (std::is_same_v<T, LocalDateTime>)
@@ -1023,14 +1023,14 @@ void Impl::TimeVarHolder<T>::convert(LocalDateTime& ldt) const
 }
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::convert(Timestamp& ts) const
 {
 	ts = utcTimestamp();
 }
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 Timestamp Impl::TimeVarHolder<T>::utcTimestamp() const
 {
 	if constexpr (std::is_same_v<T, Timestamp>)

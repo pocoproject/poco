@@ -46,7 +46,7 @@ class SQLiteThreadSafetyTest: public CppUnit::TestCase
 	/// temporarily reverting the wrap and rerunning this test under TSan).
 {
 public:
-	SQLiteThreadSafetyTest(const std::string& name);
+	explicit SQLiteThreadSafetyTest(const std::string& name);
 	~SQLiteThreadSafetyTest() override;
 
 	void testRaceHasNextVsAttach();

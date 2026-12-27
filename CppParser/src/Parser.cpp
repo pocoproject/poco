@@ -128,10 +128,7 @@ Parser::Parser(NameSpace::SymbolTable& gst, const std::string& file, std::istrea
 	_istr(istr),
 	_tokenizer(_istr),
 	_file(file),
-	_currentDirectory(Path::current()),
-	_inFile(false),
-	_pCurrentSymbol(nullptr),
-	_access(Symbol::ACC_PUBLIC)
+	_currentDirectory(Path::current())
 {
 	Path p(file);
 	p.makeAbsolute(_currentDirectory);
@@ -142,9 +139,7 @@ Parser::Parser(NameSpace::SymbolTable& gst, const std::string& file, std::istrea
 }
 
 
-Parser::~Parser()
-{
-}
+Parser::~Parser() = default;
 
 
 inline bool Parser::isIdentifier(const Token* pToken)
@@ -351,7 +346,8 @@ const Token* Parser::parseNameSpace(const Token* pNext, bool isInline)
 		for (size_t i = 0; i < namespaceNames.size(); ++i)
 		{
 			auto* pSym = currentNameSpace()->lookupMember(namespaceNames[i]);
-			auto* pNS = (pSym && (pSym->kind() == Symbol::SYM_NAMESPACE || pSym->kind() == Symbol::SYM_STRUCT))
+			auto* pNS = (pSym != nullptr &&
+				(pSym->kind() == Symbol::SYM_NAMESPACE || pSym->kind() == Symbol::SYM_STRUCT))
 				? static_cast<NameSpace*>(pSym) : nullptr;
 			const bool undefined = (pNS == nullptr);
 			if (undefined) 
@@ -664,7 +660,11 @@ const Token* Parser::parseTemplate(const Token* pNext)
 		expectOperator(pNext, OperatorToken::OP_LT, "<");
 		pNext = parseTemplateArgs(pNext, decl);
 		if (isKeyword(pNext, IdentifierToken::KW_REQUIRES))
+		{
 			pNext = parseRequiresClause(pNext, decl);
+			// append() adds no space after a parenthesis, and the next specifier must stay a word of its own
+			if (decl.ends_with(')')) decl += ' ';
+		}
 	}
 	while (isKeyword(pNext, IdentifierToken::KW_TEMPLATE));
 	if (isKeyword(pNext, IdentifierToken::KW_CONCEPT))
@@ -816,6 +816,15 @@ const Token* Parser::parseUsing(const Token* pNext)
 		}
 		else syntaxError("identifier");
 	}
+	else if (isKeyword(pNext, IdentifierToken::KW_ENUM))
+	{
+		pNext = next();
+		if (!isIdentifier(pNext))
+			syntaxError("enumeration name");
+		std::string name;
+		pNext = parseIdentifier(pNext, name);
+		currentNameSpace()->importEnum(name);
+	}
 	else
 	{
 		if (isIdentifier(pNext))
@@ -912,7 +921,7 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 		}
 		const auto isDeclaratorName = [&decl](const Token* pToken) { return pToken->is(Token::IDENTIFIER_TOKEN) && !decl.empty() && !decl.ends_with("::"); };
 		bool endsWithName = isDeclaratorName(pNext);
-		if (!isOperator(pNext, OperatorToken::OP_COLON) && !isKeyword(pNext, IdentifierToken::KW_DECLTYPE))
+		if (!isOperator(pNext, OperatorToken::OP_COLON) && !isKeyword(pNext, IdentifierToken::KW_DECLTYPE) && !isKeyword(pNext, IdentifierToken::KW_EXPLICIT))
 		{
 			// an inline namespace begins like an inline variable or function
 			const bool startsWithInline = isKeyword(pNext, IdentifierToken::KW_INLINE);
@@ -946,12 +955,30 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 				isOperatorKeyword = false;
 				continue;
 			}
+			if (isKeyword(pNext, IdentifierToken::KW_EXPLICIT))
+			{
+				// the parentheses after explicit hold its condition, which is left out; they do not start a parameter list
+				append(decl, pNext);
+				pNext = next();
+				if (isOperator(pNext, OperatorToken::OP_OPENPARENT))
+					pNext = parseBalanced(pNext, nullptr);
+				continue;
+			}
+			if (!isOperatorKeyword && isOperator(pNext, OperatorToken::OP_OPENBRACKET))
+			{
+				// the size of an array can contain parentheses, which do not start a parameter list
+				if (tmplDepth == 0)
+					declaratorLength = std::min(declaratorLength, decl.size());
+				pNext = parseBalanced(pNext, &decl);
+				endsWithName = false;
+				continue;
+			}
 			if (!isOperatorKeyword && tmplDepth == 0 && (isOperator(pNext, OperatorToken::OP_ASSIGN) || isOperator(pNext, OperatorToken::OP_OPENBRACE) || isOperator(pNext, OperatorToken::OP_COLON)))
 			{
 				// The initializer of a variable, after '=' or in braces, and a bit-field width after ':' can contain parentheses,
 				// which do not start a parameter list, and ';' in braces (a requires-expression, a lambda).
 				isUnnamedBitField = isOperator(pNext, OperatorToken::OP_COLON) && !endsWithName;
-				declaratorLength = decl.size();
+				declaratorLength = std::min(declaratorLength, decl.size());
 				while (!isOperator(pNext, OperatorToken::OP_SEMICOLON) && !isEOF(pNext))
 				{
 					if (isOperator(pNext, OperatorToken::OP_OPENPARENT) || isOperator(pNext, OperatorToken::OP_OPENBRACE))
@@ -987,7 +1014,11 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 		if (isOperator(pNext, OperatorToken::OP_SEMICOLON))
 		{
 			std::string name = Symbol::extractName(decl.substr(0, declaratorLength));
-			if (!isUnnamedBitField && currentNameSpace()->lookup(name) == nullptr)
+			// A qualified name belongs to the definition of a static member, which the class declares. Another variable
+			// can have the name of a symbol in an enclosing scope.
+			const auto* pScope = currentNameSpace();
+			const auto* pDeclared = name.find(':') == std::string::npos ? pScope->lookupMember(name) : pScope->lookup(name);
+			if (!isUnnamedBitField && pDeclared == nullptr)
 			{
 				Variable* pVar = new Variable(decl, declaratorLength, currentNameSpace());
 				pVar->setAttributeList(attrs);
@@ -1067,7 +1098,7 @@ const Token* Parser::parseFunc(const Token* pNext, const std::string& attrs, std
 		if (isKeyword(pNext, IdentifierToken::KW_CONST))
 		{
 			isConst = true;
-			if (pFunc) pFunc->makeConst();
+			if (pFunc != nullptr) pFunc->makeConst();
 			pNext = next();
 			continue;
 		}
@@ -1079,7 +1110,7 @@ const Token* Parser::parseFunc(const Token* pNext, const std::string& attrs, std
 		}
 		else if (isKeyword(pNext, IdentifierToken::KW_NOEXCEPT))
 		{
-			if (pFunc) pFunc->makeNoexcept();
+			if (pFunc != nullptr) pFunc->makeNoexcept();
 			pNext = next();
 			if (isOperator(pNext, OperatorToken::OP_OPENPARENT))
 			{
@@ -1088,12 +1119,12 @@ const Token* Parser::parseFunc(const Token* pNext, const std::string& attrs, std
 		}
 		else if (isIdentifier(pNext) && pNext->asString() == ID_OVERRIDE)
 		{
-			if (pFunc) pFunc->makeOverride();
+			if (pFunc != nullptr) pFunc->makeOverride();
 			pNext = next();
 		}
 		else if (isIdentifier(pNext) && pNext->asString() == ID_FINAL)
 		{
-			if (pFunc) pFunc->makeFinal();
+			if (pFunc != nullptr) pFunc->makeFinal();
 			pNext = next();
 		}
 		else if (isKeyword(pNext, IdentifierToken::KW_REQUIRES))
@@ -1116,16 +1147,16 @@ const Token* Parser::parseFunc(const Token* pNext, const std::string& attrs, std
 			syntaxError("0, default or delete");
 		if (isKeyword(pNext, IdentifierToken::KW_DEFAULT))
 		{
-			if (pFunc) pFunc->makeDefault();
+			if (pFunc != nullptr) pFunc->makeDefault();
 			else isDefinition = true;
 		}
 		else if (isKeyword(pNext, IdentifierToken::KW_DELETE))
 		{
-			if (pFunc) pFunc->makeDelete();
+			if (pFunc != nullptr) pFunc->makeDelete();
 		}
 		else
 		{
-			if (pFunc) pFunc->makePureVirtual();
+			if (pFunc != nullptr) pFunc->makePureVirtual();
 		}
 		pNext = next();
 		expectOperator(pNext, OperatorToken::OP_SEMICOLON, ";");
@@ -1274,6 +1305,15 @@ const Token* Parser::parseEnum(const Token* pNext)
 		}
 	}
 
+	if (!name.empty() && isOperator(pNext, OperatorToken::OP_SEMICOLON))
+	{
+		// an opaque declaration creates no symbol: its attributes and its documentation must not go to the next one
+		_attrs.clear();
+		pNext = next();
+		_doc.clear();
+		return pNext;
+	}
+
 	expectOperator(pNext, OperatorToken::OP_OPENBRACE, "{");
 	Enum* pEnum = new Enum(name, currentNameSpace(), baseType, flags);
 	pEnum->setAttributeList(attrs);
@@ -1307,8 +1347,15 @@ const Token* Parser::parseEnumValue(const Token* pNext, Enum* pEnum)
 		pNext = next();
 		while (!isOperator(pNext, OperatorToken::OP_COMMA) && !isOperator(pNext, OperatorToken::OP_CLOSBRACE) && !isEOF(pNext))
 		{
-			append(value, pNext);
-			pNext = next();
+			if (isOperator(pNext, OperatorToken::OP_OPENPARENT) || isOperator(pNext, OperatorToken::OP_OPENBRACE))
+			{
+				pNext = parseBalanced(pNext, &value);
+			}
+			else
+			{
+				append(value, pNext);
+				pNext = next();
+			}
 		}
 	}
 	EnumValue* pValue = new EnumValue(name, value, pEnum);
@@ -1411,10 +1458,14 @@ const Poco::Token* Parser::parseAttributes(const Poco::Token* pNext, std::string
 
 const Token* Parser::parseBalanced(const Token* pNext, std::string* pDecl)
 {
-	poco_assert (isOperator(pNext, OperatorToken::OP_OPENPARENT) || isOperator(pNext, OperatorToken::OP_OPENBRACE));
+	poco_assert (isOperator(pNext, OperatorToken::OP_OPENPARENT) || isOperator(pNext, OperatorToken::OP_OPENBRACE) || isOperator(pNext, OperatorToken::OP_OPENBRACKET));
 
 	const int open = pNext->asInteger();
-	const int close = (open == OperatorToken::OP_OPENPARENT) ? OperatorToken::OP_CLOSPARENT : OperatorToken::OP_CLOSBRACE;
+	int close = OperatorToken::OP_CLOSBRACE;
+	if (open == OperatorToken::OP_OPENPARENT)
+		close = OperatorToken::OP_CLOSPARENT;
+	else if (open == OperatorToken::OP_OPENBRACKET)
+		close = OperatorToken::OP_CLOSBRACKET;
 	int depth = 0;
 	do
 	{
@@ -1422,6 +1473,8 @@ const Token* Parser::parseBalanced(const Token* pNext, std::string* pDecl)
 			++depth;
 		else if (isOperator(pNext, close))
 			--depth;
+		else if (open == OperatorToken::OP_OPENBRACKET && isOperator(pNext, OperatorToken::OP_DBL_CLOSBRACKET))
+			depth -= 2;
 		if (pDecl != nullptr) append(*pDecl, pNext);
 		pNext = next();
 	}
@@ -1556,7 +1609,7 @@ const Token* Parser::nextToken()
 	{
 		if (pNext->is(Token::SPECIAL_COMMENT_TOKEN))
 		{
-			if (_pCurrentSymbol)
+			if (_pCurrentSymbol != nullptr)
 			{
 				_pCurrentSymbol->addDocumentation(pNext->asString());
 				_doc.clear();
@@ -1570,16 +1623,16 @@ const Token* Parser::nextToken()
 		else if (pNext->is(Token::COMMENT_TOKEN) && _inFile)
 		{
 			const std::string& comment = pNext->tokenString();
-			if (comment.compare(0, 3, "//@") == 0)
+			if (comment.starts_with("//@"))
 			{
 				_attrs.append(comment.substr(3));
 			}
-			else if (comment.compare(0, 11, "// Package:") == 0)
+			else if (comment.starts_with("// Package:"))
 			{
 				_package = comment.substr(11);
 				trimInPlace(_package);
 			}
-			else if (comment.compare(0, 11, "// Library:") == 0)
+			else if (comment.starts_with("// Library:"))
 			{
 				_library = comment.substr(11);
 				trimInPlace(_library);

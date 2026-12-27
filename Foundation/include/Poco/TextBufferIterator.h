@@ -69,7 +69,7 @@ public:
 		/// The encoding object must not be deleted as long as the iterator
 		/// is in use.
 
-	TextBufferIterator(const char* end);
+	explicit TextBufferIterator(const char* end);
 		/// Creates an end TextBufferIterator for the given buffer.
 
 	~TextBufferIterator() = default;

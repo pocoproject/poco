@@ -19,6 +19,7 @@
 
 #include "Poco/Geo/Geo.h"
 #include <algorithm>
+#include <numbers>
 #include <string>
 
 
@@ -37,7 +38,7 @@ class Geo_API Angle
 	/// be considered.
 {
 public:
-	static constexpr double PI = 3.141592653589793238462643383279502884197;
+	static constexpr double PI = std::numbers::pi;
 	static constexpr double DEGREES_TO_RADIANS = PI/180.0;
 	static constexpr double RADIANS_TO_DEGREES = 180.0/PI;
 	static constexpr double PI_OVER_2 = PI/2;

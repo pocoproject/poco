@@ -55,7 +55,7 @@ public:
 
 	using ThreadImpl::Callable;
 
-	enum Priority
+	enum class Priority
 		/// Thread priorities.
 	{
 		PRIO_LOWEST  = PRIO_LOWEST_IMPL, /// The lowest thread priority.
@@ -65,12 +65,14 @@ public:
 		PRIO_HIGHEST = PRIO_HIGHEST_IMPL /// The highest thread priority.
 	};
 
+	using enum Priority;
+
 	enum Policy
 	{
 		POLICY_DEFAULT = POLICY_DEFAULT_IMPL
 	};
 
-	Thread(uint32_t sigMask = 0);
+	explicit Thread(uint32_t sigMask = 0);
 		/// Creates a thread. Call start() to start it.
 		///
 		/// The optional sigMask parameter specifies which signals should be blocked.
@@ -79,7 +81,7 @@ public:
 		///
 		/// Available on POSIX platforms only
 
-	Thread(const std::string& name, uint32_t sigMask = 0);
+	explicit Thread(const std::string& name, uint32_t sigMask = 0);
 		/// Creates a named thread. Call start() to start it.
 		///
 		/// The optional sigMask parameter specifies which signals should be blocked.
@@ -87,6 +89,9 @@ public:
 		/// Multiple bits can be set in the mask to block multiple signals if needed.
 		///
 		/// Available on POSIX platforms only
+
+	Thread(const Thread&) = delete;
+	Thread& operator = (const Thread&) = delete;
 
 	~Thread();
 		/// Destroys the thread.
@@ -321,12 +326,12 @@ protected:
 	class FunctorRunnable: public Runnable
 	{
 	public:
-		FunctorRunnable(const Functor& functor):
+		explicit FunctorRunnable(const Functor& functor):
 			_functor(functor)
 		{
 		}
 
-		FunctorRunnable(Functor&& functor):
+		explicit FunctorRunnable(Functor&& functor):
 			_functor(std::move(functor))
 		{
 		}
@@ -343,11 +348,8 @@ protected:
 	};
 
 private:
-	Thread(const Thread&);
-	Thread& operator = (const Thread&);
-
 	int                 _id;
-	ThreadLocalStorage* _pTLS;
+	ThreadLocalStorage* _pTLS = nullptr;
 	Event               _event;
 	std::atomic_bool    _interruptionRequested;
 
@@ -453,12 +455,11 @@ inline long Thread::currentOsTid()
 	return currentOsTidImpl();
 }
 
-inline void Thread::setCurrentName(const std::string& name)
+inline void Thread::setCurrentName([[maybe_unused]] const std::string& name)
 {
 #ifndef POCO_NO_THREADNAME
 	setCurrentNameImpl(name);
 #else
-	(void)name;
 #endif
 }
 

@@ -21,7 +21,7 @@
 class TreeWalkerTest: public CppUnit::TestCase
 {
 public:
-	TreeWalkerTest(const std::string& name);
+	explicit TreeWalkerTest(const std::string& name);
 	~TreeWalkerTest() override;
 
 	void testShowAll();

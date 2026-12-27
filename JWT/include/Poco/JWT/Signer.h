@@ -75,6 +75,9 @@ public:
 		/// Call setAlgorithms() or addAlgorithm() to allow additional
 		/// algorithms for verification.
 
+	Signer(const Signer&) = delete;
+	Signer& operator = (const Signer&) = delete;
+
 	~Signer();
 		/// Destroys the Signer.
 
@@ -126,7 +129,7 @@ public:
 		/// If successful, returns a Token object.
 		/// If not successful, throws a SignatureVerificationException.
 
-	bool tryVerify(const std::string& jwt, Token& token) const;
+	[[nodiscard]] bool tryVerify(const std::string& jwt, Token& token) const;
 		/// Verifies the given serialized JSON Web Token and stores
 		/// it in the given Token object.
 		///
@@ -150,9 +153,6 @@ protected:
 	static Poco::DigestEngine::Digest decode(const std::string& signature);
 
 private:
-	Signer(const Signer&);
-	Signer& operator = (const Signer&);
-
 	std::set<std::string> _algorithms;
 	std::string _hmacKey;
 	Poco::SharedPtr<Poco::Crypto::RSAKey> _pRSAKey;

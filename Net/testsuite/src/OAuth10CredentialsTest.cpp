@@ -51,9 +51,7 @@ OAuth10CredentialsTest::OAuth10CredentialsTest(const std::string& name): CppUnit
 }
 
 
-OAuth10CredentialsTest::~OAuth10CredentialsTest()
-{
-}
+OAuth10CredentialsTest::~OAuth10CredentialsTest() = default;
 
 
 void OAuth10CredentialsTest::testCallback()

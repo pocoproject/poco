@@ -54,6 +54,16 @@ std::string toString(const unsigned char* pData, int length)
 	return std::string(reinterpret_cast<const char*>(pData), static_cast<std::size_t>(length));
 }
 
+[[nodiscard]] std::string toString(const ASN1_STRING* pString)
+{
+#if POCO_OPENSSL_VERSION_PREREQ(4, 1, 0)
+	const int length = static_cast<int>(ASN1_STRING_get_length(pString));
+#else
+	const int length = ASN1_STRING_length(pString);
+#endif
+	return toString(ASN1_STRING_get0_data(pString), length);
+}
+
 // Returns the first entry of pName with the given NID as UTF-8, or as it is
 // stored if OpenSSL cannot convert it; empty if there is no such entry.
 std::string nameEntryText(const X509_NAME* pName, int nid)
@@ -78,7 +88,7 @@ std::string nameEntryText(const X509_NAME* pName, int nid)
 	const int length = ASN1_STRING_to_UTF8(&pConverted, pData);
 	ERR_pop_to_mark();
 	const std::unique_ptr<unsigned char, OpenSSLFree> pUTF8(pConverted);
-	if (length < 0) return toString(ASN1_STRING_get0_data(pData), ASN1_STRING_length(pData));
+	if (length < 0) return toString(pData);
 
 	return toString(pUTF8.get(), length);
 }
@@ -172,24 +182,24 @@ void X509Certificate::swap(X509Certificate& cert) noexcept
 
 X509Certificate::~X509Certificate()
 {
-	if (_pCert) X509_free(_pCert);
+	if (_pCert != nullptr) X509_free(_pCert);
 }
 
 
 void X509Certificate::load(std::istream& istr)
 {
-	poco_assert (!_pCert);
+	poco_assert (_pCert == nullptr);
 
 	std::stringstream certStream;
 	Poco::StreamCopier::copyStream(istr, certStream);
 	std::string cert = certStream.str();
 
 	BIO *pBIO = BIO_new_mem_buf(const_cast<char*>(cert.data()), static_cast<int>(cert.size()));
-	if (!pBIO) throw Poco::IOException("Cannot create BIO for reading certificate");
+	if (pBIO == nullptr) throw Poco::IOException("Cannot create BIO for reading certificate");
 	_pCert = PEM_read_bio_X509(pBIO, nullptr, nullptr, nullptr);
 	BIO_free(pBIO);
 
-	if (!_pCert) throw Poco::IOException("Failed to load certificate from stream");
+	if (_pCert == nullptr) throw Poco::IOException("Failed to load certificate from stream");
 
 	init();
 }
@@ -197,10 +207,10 @@ void X509Certificate::load(std::istream& istr)
 
 void X509Certificate::load(const std::string& path)
 {
-	poco_assert (!_pCert);
+	poco_assert (_pCert == nullptr);
 
 	BIO *pBIO = BIO_new(BIO_s_file());
-	if (!pBIO) throw Poco::IOException("Cannot create BIO for reading certificate file", path);
+	if (pBIO == nullptr) throw Poco::IOException("Cannot create BIO for reading certificate file", path);
 	if (!BIO_read_filename(pBIO, path.c_str()))
 	{
 		BIO_free(pBIO);
@@ -220,7 +230,7 @@ void X509Certificate::save(std::ostream& stream) const
 {
 	X509* pCert = checkedCertificate();
 	BIO *pBIO = BIO_new(BIO_s_mem());
-	if (!pBIO) throw Poco::IOException("Cannot create BIO for writing certificate");
+	if (pBIO == nullptr) throw Poco::IOException("Cannot create BIO for writing certificate");
 	try
 	{
 		if (!PEM_write_bio_X509(pBIO, pCert))
@@ -244,7 +254,7 @@ void X509Certificate::save(const std::string& path) const
 {
 	X509* pCert = checkedCertificate();
 	BIO *pBIO = BIO_new(BIO_s_file());
-	if (!pBIO) throw Poco::IOException("Cannot create BIO for reading certificate file", path);
+	if (pBIO == nullptr) throw Poco::IOException("Cannot create BIO for reading certificate file", path);
 	if (!BIO_write_filename(pBIO, const_cast<char*>(path.c_str())))
 	{
 		BIO_free(pBIO);
@@ -320,16 +330,16 @@ std::string X509Certificate::commonName() const
 
 std::string X509Certificate::issuerName(NID nid) const
 {
-	if (auto issuer = X509_get_issuer_name(checkedCertificate()))
-		return nameEntryText(issuer, nid);
+	if (auto issuer = X509_get_issuer_name(checkedCertificate()); issuer != nullptr)
+		return nameEntryText(issuer, static_cast<int>(nid));
 	return std::string();
 }
 
 
 std::string X509Certificate::subjectName(NID nid) const
 {
-	if (auto subj = X509_get_subject_name(checkedCertificate()))
-		return nameEntryText(subj, nid);
+	if (auto subj = X509_get_subject_name(checkedCertificate()); subj != nullptr)
+		return nameEntryText(subj, static_cast<int>(nid));
 	return std::string();
 }
 
@@ -338,15 +348,15 @@ void X509Certificate::extractNames(std::string& cmnName, std::set<std::string>& 
 {
 	domainNames.clear();
 	int critical = -1;
-	if (STACK_OF(GENERAL_NAME) *names = static_cast<STACK_OF(GENERAL_NAME) *>( X509_get_ext_d2i(checkedCertificate(), NID_subject_alt_name, &critical, nullptr))) {
+	if (STACK_OF(GENERAL_NAME)* names = static_cast<STACK_OF(GENERAL_NAME)*>(
+			X509_get_ext_d2i(checkedCertificate(), NID_subject_alt_name, &critical, nullptr)); names != nullptr)
+	{
 		for (int i = 0; i < sk_GENERAL_NAME_num(names); ++i)
 		{
 			const GENERAL_NAME* name = sk_GENERAL_NAME_value(names, i);
 			if (name->type == GEN_DNS)
 			{
-				const char* data = reinterpret_cast<const char*>(ASN1_STRING_get0_data(name->d.ia5));
-				std::size_t len = ASN1_STRING_length(name->d.ia5);
-				domainNames.insert(std::string(data, len));
+				domainNames.insert(toString(name->d.ia5));
 			}
 		}
 		GENERAL_NAMES_free(names);
@@ -369,7 +379,7 @@ Poco::DateTime X509Certificate::validFrom() const
 {
 	const ASN1_TIME* certTime = X509_get0_notBefore(checkedCertificate());
 	auto certTimeType = ASN1_STRING_type(certTime);
-	std::string dateTime(reinterpret_cast<const char*>(ASN1_STRING_get0_data(certTime)), ASN1_STRING_length(certTime));
+	std::string dateTime = toString(certTime);
 	int tzd;
 	if (certTimeType == V_ASN1_UTCTIME)
 	{
@@ -390,7 +400,7 @@ Poco::DateTime X509Certificate::expiresOn() const
 {
 	const ASN1_TIME* certTime = X509_get0_notAfter(checkedCertificate());
 	auto certTimeType = ASN1_STRING_type(certTime);
-	std::string dateTime(reinterpret_cast<const char*>(ASN1_STRING_get0_data(certTime)), ASN1_STRING_length(certTime));
+	std::string dateTime = toString(certTime);
 	int tzd;
 	if (certTimeType == V_ASN1_UTCTIME)
 	{
@@ -412,7 +422,7 @@ Poco::DigestEngine::Digest X509Certificate::fingerprint(const std::string& algor
 	unsigned char buffer[EVP_MAX_MD_SIZE];
 	unsigned int length;
 	const EVP_MD* md = EVP_get_digestbyname(algorithm.c_str());
-	if (!md) throw Poco::InvalidArgumentException(algorithm);
+	if (md == nullptr) throw Poco::InvalidArgumentException(algorithm);
 
 	if (X509_digest(checkedCertificate(), md, buffer, &length))
 	{
@@ -469,7 +479,7 @@ std::string X509Certificate::signatureAlgorithm() const
 	if (sigNID != NID_undef)
 	{
 		const char* pAlgName = OBJ_nid2ln(sigNID);
-		if (pAlgName) return std::string(pAlgName);
+		if (pAlgName != nullptr) return std::string(pAlgName);
 		else throw OpenSSLException(Poco::format("X509Certificate::"
 				"signatureAlgorithm(): OBJ_nid2ln(%d)", sigNID));
 	}
@@ -519,11 +529,9 @@ void X509Certificate::writePEM(const std::string& pemFileName, const List& list)
 {
 	BIO* pBIO = BIO_new_file(pemFileName.c_str(), "a");
 	if (pBIO == nullptr) throw OpenFileException(Poco::format("X509Certificate::writePEM(%s)", pemFileName));
-	List::const_iterator it = list.begin();
-	List::const_iterator end = list.end();
-	for (; it != end; ++it)
+	for (const auto& cert: list)
 	{
-		if (!PEM_write_bio_X509(pBIO, const_cast<X509*>(it->certificate())))
+		if (!PEM_write_bio_X509(pBIO, const_cast<X509*>(cert.certificate())))
 		{
 			BIO_free(pBIO);
 			throw OpenSSLException(Poco::format("X509Certificate::writePEM(%s)", pemFileName));

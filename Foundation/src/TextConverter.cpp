@@ -56,8 +56,8 @@ std::size_t TextConverter::convert(
 	poco_check_ptr (source);
 
 	std::size_t errors = 0;
-	const unsigned char* it  = (const unsigned char*) source;
-	const unsigned char* end = (const unsigned char*) source + length;
+	const unsigned char* it  = static_cast<const unsigned char*>(source);
+	const unsigned char* end = static_cast<const unsigned char*>(source) + length;
 	unsigned char buffer[TextEncoding::MAX_SEQUENCE_LENGTH];
 
 	while (it < end)
@@ -95,7 +95,7 @@ std::size_t TextConverter::convert(
 		n = _outEncoding.convert(uc, buffer, sizeof(buffer));
 		if (n == 0) n = _outEncoding.convert(_defaultChar, buffer, sizeof(buffer));
 		poco_assert (static_cast<std::size_t>(n) <= sizeof(buffer));
-		destination.append((const char*) buffer, n);
+		destination.append(reinterpret_cast<const char*>(buffer), n);
 	}
 	return errors;
 }

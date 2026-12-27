@@ -33,7 +33,7 @@ class RemotingNGJSONRPC_API JSONRPCRequestHandlerFactory: public Poco::Net::HTTP
 	/// A factory for JSONRPCRequestHandler objects.
 {
 public:
-	JSONRPCRequestHandlerFactory(Listener& listener);
+	explicit JSONRPCRequestHandlerFactory(Listener& listener);
 		/// Creates the JSONRPCRequestHandlerFactory.
 
 	~JSONRPCRequestHandlerFactory() override;

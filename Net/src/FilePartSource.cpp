@@ -59,9 +59,7 @@ FilePartSource::FilePartSource(const std::string& path, const std::string& filen
 }
 
 
-FilePartSource::~FilePartSource()
-{
-}
+FilePartSource::~FilePartSource() = default;
 
 
 std::istream& FilePartSource::stream()

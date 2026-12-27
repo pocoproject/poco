@@ -23,7 +23,7 @@
 class AbstractConfigurationTest: public CppUnit::TestCase
 {
 public:
-	AbstractConfigurationTest(const std::string& name);
+	explicit AbstractConfigurationTest(const std::string& name);
 	~AbstractConfigurationTest() override;
 
 	void testHasProperty();

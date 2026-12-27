@@ -438,7 +438,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 					const std::string text = stringOf(pDelta, "text");
 					block.text += text;
 					result.text += text;
-					if (!text.empty() && onEvent)
+					if (!text.empty() && onEvent != nullptr)
 					{
 						ContentEvent textEvent;
 						textEvent.text = text;
@@ -532,7 +532,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 				toolCall.name = stringOf(block.pStart, "name");
 				toolCall.input = pInput;
 				result.toolCalls.push_back(toolCall);
-				if (onEvent)
+				if (onEvent != nullptr)
 				{
 					ContentEvent toolEvent;
 					toolEvent.type = ContentEvent::Type::TOOL_USE;

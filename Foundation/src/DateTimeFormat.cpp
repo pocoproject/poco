@@ -131,7 +131,7 @@ const std::string DateTimeFormat::MONTH_NAMES[] =
 
 bool DateTimeFormat::hasFormat(const std::string& fmt)
 {
-	return FORMAT_LIST.find(fmt) != FORMAT_LIST.end();
+	return FORMAT_LIST.contains(fmt);
 }
 
 

@@ -24,9 +24,7 @@ AcceptCertificateHandler::AcceptCertificateHandler(bool server): InvalidCertific
 }
 
 
-AcceptCertificateHandler::~AcceptCertificateHandler()
-{
-}
+AcceptCertificateHandler::~AcceptCertificateHandler() = default;
 
 
 void AcceptCertificateHandler::onInvalidCertificate(const void*, VerificationErrorArgs& errorCert)

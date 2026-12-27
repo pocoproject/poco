@@ -45,7 +45,7 @@ class CppUnit_API TestRunner
 
 public:
 	TestRunner();
-	TestRunner(std::ostream& ostr);
+	explicit TestRunner(std::ostream& ostr);
 	~TestRunner();
 
 	bool run(const std::vector<std::string>& args, const Test::Callback& callback = nullptr);
@@ -94,7 +94,7 @@ private:
 	{ \
 		std::string text; \
 		const Poco::Exception* pEx = dynamic_cast<const Poco::Exception*>(&ex); \
-		if (pEx) text = pEx->displayText(); \
+		if (pEx != nullptr) text = pEx->displayText(); \
 		else text = ex.what(); \
 		return text; \
 	}
@@ -111,7 +111,7 @@ private:
 // CppUnit's own translation units.
 #define CppUnitInstallTerminateHandler() \
 	std::set_terminate([] { \
-		try { if (auto e = std::current_exception()) std::rethrow_exception(e); } \
+		try { if (auto e = std::current_exception(); e != nullptr) std::rethrow_exception(e); } \
 		catch (const Poco::Exception& ex) { std::cerr << "terminate: " << ex.displayText() << std::endl; } \
 		catch (const std::exception& ex) { std::cerr << "terminate: " << ex.what() << std::endl; } \
 		catch (...) { std::cerr << "terminate: unknown exception" << std::endl; } \

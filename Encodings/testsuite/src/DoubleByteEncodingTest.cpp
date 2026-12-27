@@ -20,9 +20,7 @@ DoubleByteEncodingTest::DoubleByteEncodingTest(const std::string& name): CppUnit
 }
 
 
-DoubleByteEncodingTest::~DoubleByteEncodingTest()
-{
-}
+DoubleByteEncodingTest::~DoubleByteEncodingTest() = default;
 
 
 void DoubleByteEncodingTest::testSingleByte()

@@ -21,7 +21,7 @@
 class WinRegistryTest: public CppUnit::TestCase
 {
 public:
-	WinRegistryTest(const std::string& name);
+	explicit WinRegistryTest(const std::string& name);
 	~WinRegistryTest() override;
 
 	void testRegistry();

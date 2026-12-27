@@ -25,9 +25,7 @@ MemoryIOS::MemoryIOS(char* pBuffer, std::streamsize bufferSize):
 }
 
 
-MemoryIOS::~MemoryIOS()
-{
-}
+MemoryIOS::~MemoryIOS() = default;
 
 
 MemoryInputStream::MemoryInputStream(const char* pBuffer, std::streamsize bufferSize):
@@ -37,9 +35,7 @@ MemoryInputStream::MemoryInputStream(const char* pBuffer, std::streamsize buffer
 }
 
 
-MemoryInputStream::~MemoryInputStream()
-{
-}
+MemoryInputStream::~MemoryInputStream() = default;
 
 
 MemoryOutputStream::MemoryOutputStream(char* pBuffer, std::streamsize bufferSize):
@@ -49,9 +45,7 @@ MemoryOutputStream::MemoryOutputStream(char* pBuffer, std::streamsize bufferSize
 }
 
 
-MemoryOutputStream::~MemoryOutputStream()
-{
-}
+MemoryOutputStream::~MemoryOutputStream() = default;
 
 
 } // namespace Poco

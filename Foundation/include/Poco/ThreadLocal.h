@@ -43,6 +43,7 @@ class TLSSlot: public TLSAbstractSlot
 	/// must not create instances of it yourself.
 {
 public:
+	// _value{} would reject an aggregate with a member whose default constructor is explicit.
 	TLSSlot():
 		_value()
 	{
@@ -138,7 +139,7 @@ public:
 		/// The reference can be used to modify the object.
 	{
 		TLSAbstractSlot*& p = ThreadLocalStorage::current().get(this);
-		if (!p) p = new Slot;
+		if (p == nullptr) p = new Slot;
 		return static_cast<Slot*>(p)->value();
 	}
 };

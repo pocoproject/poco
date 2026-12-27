@@ -21,7 +21,7 @@
 class HTTPCredentialsTest: public CppUnit::TestCase
 {
 public:
-	HTTPCredentialsTest(const std::string& name);
+	explicit HTTPCredentialsTest(const std::string& name);
 	~HTTPCredentialsTest() override;
 
 	void testBasicCredentials();

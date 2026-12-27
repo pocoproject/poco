@@ -31,9 +31,7 @@ PartStore::PartStore(const std::string& mediaType): PartSource(mediaType)
 }
 
 
-PartStore::~PartStore()
-{
-}
+PartStore::~PartStore() = default;
 
 
 //

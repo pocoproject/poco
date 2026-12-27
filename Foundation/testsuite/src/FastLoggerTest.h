@@ -21,7 +21,7 @@
 class FastLoggerTest: public CppUnit::TestCase
 {
 public:
-	FastLoggerTest(const std::string& name);
+	explicit FastLoggerTest(const std::string& name);
 	~FastLoggerTest() override;
 
 	void testLogger();

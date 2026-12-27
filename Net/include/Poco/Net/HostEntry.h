@@ -39,10 +39,10 @@ public:
 	HostEntry();
 		/// Creates an empty HostEntry.
 
-	HostEntry(struct hostent* entry);
+	explicit HostEntry(struct hostent* entry);
 		/// Creates the HostEntry from the data in a hostent structure.
 
-	HostEntry(struct addrinfo* info);
+	explicit HostEntry(struct addrinfo* info);
 		/// Creates the HostEntry from the data in an addrinfo structure.
 
 #if defined(POCO_VXWORKS)

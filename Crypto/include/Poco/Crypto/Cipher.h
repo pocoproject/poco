@@ -79,12 +79,20 @@ class Crypto_API Cipher: public Poco::RefCountedObject
 	///     // Always close output streams to flush all internal buffers
 	///     encryptor.close();
 	///     sink.close();
+	///
+	/// The encrypt and decrypt functions throw an exception if the encryption,
+	/// the decryption, the decoding, or an access to the source or the sink fails.
+	/// The sink can then contain a part of the output.
+	///
+	/// NOTE: In XTS mode, the encrypt and decrypt functions accept 16 to 4096 bytes
+	/// of data. Larger data, up to 16 MiB, must be passed to
+	/// CryptoTransform::transform() in one call.
 {
 public:
 	using Ptr = Poco::AutoPtr<Cipher>;
 	using ByteVec = std::vector<unsigned char>;
 
-	enum Encoding
+	enum class Encoding
 		/// Transport encoding to use for encryptString() and decryptString().
 	{
 		ENC_NONE         = 0x00, /// Plain binary output
@@ -94,16 +102,21 @@ public:
 		ENC_BINHEX_NO_LF = 0x82  /// BinHex-encoded output, no linefeeds
 	};
 
+	using enum Encoding;
+
+	Cipher(const Cipher&) = delete;
+	Cipher& operator = (const Cipher&) = delete;
+
 	~Cipher() override;
 		/// Destroys the Cipher.
 
 	[[nodiscard]] virtual const std::string& name() const = 0;
 		/// Returns the name of the Cipher.
 
-	virtual CryptoTransform::Ptr createEncryptor() = 0;
+	[[nodiscard]] virtual CryptoTransform::Ptr createEncryptor() = 0;
 		/// Creates an encryptor object to be used with a CryptoStream.
 
-	virtual CryptoTransform::Ptr createDecryptor() = 0;
+	[[nodiscard]] virtual CryptoTransform::Ptr createDecryptor() = 0;
 		/// Creates a decryptor object to be used with a CryptoStream.
 
 	[[nodiscard]] virtual std::string encryptString(const std::string& str, Encoding encoding = ENC_NONE, bool padding = true);
@@ -121,10 +134,6 @@ public:
 protected:
 	Cipher();
 		/// Creates a new Cipher object.
-
-private:
-	Cipher(const Cipher&);
-	Cipher& operator = (const Cipher&);
 };
 
 

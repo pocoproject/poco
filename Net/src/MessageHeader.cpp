@@ -143,28 +143,10 @@ namespace
 
 
 
-MessageHeader::MessageHeader():
-	_fieldLimit(DFL_FIELD_LIMIT),
-	_nameLengthLimit(DFL_NAME_LENGTH_LIMIT),
-	_valueLengthLimit(DFL_VALUE_LENGTH_LIMIT),
-	_autoDecode(true),
-	_decodedOnRead(false),
-	_strictParsing(false)
-{
-}
+MessageHeader::MessageHeader() = default;
 
 
-MessageHeader::MessageHeader(const MessageHeader& messageHeader):
-	NameValueCollection(messageHeader),
-	_fieldLimit(messageHeader._fieldLimit),
-	_nameLengthLimit(messageHeader._nameLengthLimit),
-	_valueLengthLimit(messageHeader._valueLengthLimit),
-	_autoDecode(messageHeader._autoDecode),
-	_decodedOnRead(messageHeader._decodedOnRead),
-	_strictParsing(messageHeader._strictParsing),
-	_receivedFields(messageHeader._receivedFields)
-{
-}
+MessageHeader::MessageHeader(const MessageHeader& messageHeader) = default;
 
 
 MessageHeader::MessageHeader(MessageHeader&& messageHeader) noexcept:
@@ -180,23 +162,10 @@ MessageHeader::MessageHeader(MessageHeader&& messageHeader) noexcept:
 }
 
 
-MessageHeader::~MessageHeader()
-{
-}
+MessageHeader::~MessageHeader() = default;
 
 
-MessageHeader& MessageHeader::operator = (const MessageHeader& messageHeader)
-{
-	NameValueCollection::operator = (messageHeader);
-	_fieldLimit = messageHeader._fieldLimit;
-	_nameLengthLimit = messageHeader._nameLengthLimit;
-	_valueLengthLimit = messageHeader._valueLengthLimit;
-	_autoDecode = messageHeader._autoDecode;
-	_decodedOnRead = messageHeader._decodedOnRead;
-	_strictParsing = messageHeader._strictParsing;
-	_receivedFields = messageHeader._receivedFields;
-	return *this;
-}
+MessageHeader& MessageHeader::operator = (const MessageHeader& messageHeader) = default;
 
 
 MessageHeader& MessageHeader::operator = (MessageHeader&& messageHeader) noexcept

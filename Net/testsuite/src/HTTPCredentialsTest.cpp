@@ -40,9 +40,7 @@ HTTPCredentialsTest::HTTPCredentialsTest(const std::string& name): CppUnit::Test
 }
 
 
-HTTPCredentialsTest::~HTTPCredentialsTest()
-{
-}
+HTTPCredentialsTest::~HTTPCredentialsTest() = default;
 
 
 void HTTPCredentialsTest::testBasicCredentials()

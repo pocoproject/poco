@@ -25,15 +25,12 @@ RowFormatter::RowFormatter(const std::string& prefix,
 	Mode mode):
 	_prefix(prefix),
 	_postfix(postfix),
-	_mode(mode),
-	_totalRowCount(0)
+	_mode(mode)
 {
 }
 
 
-RowFormatter::~RowFormatter()
-{
-}
+RowFormatter::~RowFormatter() = default;
 
 
 std::string& RowFormatter::formatNames(const NameVecPtr pNames, std::string& formattedNames)

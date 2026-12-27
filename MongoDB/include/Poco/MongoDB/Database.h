@@ -60,22 +60,29 @@ public:
 	[[nodiscard]] const std::string& name() const;
 		/// Database name
 
-	bool authenticate(Connection& connection, const std::string& username, const std::string& password, const std::string& method = AUTH_SCRAM_SHA256);
+	[[nodiscard]] bool authenticate(Connection& connection, const std::string& username, const std::string& password, const std::string& method = std::string());
 		/// Authenticates against the database using the given connection,
 		/// username and password, and authentication method:
 		///
 		///   - "SCRAM-SHA-256" (MongoDB 4.0+)
 		///   - "SCRAM-SHA-1"   (MongoDB 3.0+)
 		///
+		/// With an empty method, the mechanism is the one that the server
+		/// reports for the user: SCRAM-SHA-256 if it is listed, otherwise
+		/// SCRAM-SHA-1.
+		///
 		/// MONGODB-CR is not supported (requires the legacy wire protocol).
 		///
 		/// SCRAM-SHA-256 accepts ASCII passwords only; SASLprep (RFC 4013)
 		/// is not implemented. Non-ASCII throws Poco::NotImplementedException.
 		///
-		/// Returns true on success, false on invalid credentials. Throws
-		/// Poco::ProtocolException on other failures, among them a server
-		/// nonce that does not extend the client nonce and an iteration
-		/// count below 4096 (RFC 5802, section 5.1).
+		/// Returns true on success, and false only if the server rejects the
+		/// credentials. Throws Poco::ProtocolException for any other error
+		/// reply, with the message and the code of the server, for example
+		/// when the user has no credentials for the method, and for a reply
+		/// that fails the checks of the mechanism, among them a server nonce
+		/// that does not extend the client nonce and an iteration count below
+		/// 4096 (RFC 5802, section 5.1).
 
 	[[nodiscard]] Document::Ptr queryBuildInfo(Connection& connection) const;
 		/// Queries server build info using OP_MSG protocol.
@@ -209,10 +216,10 @@ public:
 	};
 
 protected:
-	bool authSCRAM(Connection& connection, const std::string& username, const std::string& password);
+	[[nodiscard]] bool authSCRAM(Connection& connection, const std::string& username, const std::string& password);
 		/// Performs SCRAM-SHA-1 authentication.
 
-	bool authSCRAM256(Connection& connection, const std::string& username, const std::string& password);
+	[[nodiscard]] bool authSCRAM256(Connection& connection, const std::string& username, const std::string& password);
 		/// Performs SCRAM-SHA-256 authentication. ASCII passwords only.
 
 private:

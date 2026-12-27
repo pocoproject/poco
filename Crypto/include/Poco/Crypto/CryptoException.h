@@ -36,8 +36,8 @@ class Crypto_API OpenSSLException : public CryptoException
 	/// queue to the message and leave the queue empty.
 {
 public:
-	OpenSSLException(int code = 0);
-	OpenSSLException(const std::string& msg, int code = 0);
+	explicit OpenSSLException(int code = 0);
+	explicit OpenSSLException(const std::string& msg, int code = 0);
 	OpenSSLException(const std::string& msg, const std::string& arg, int code = 0);
 	OpenSSLException(const std::string& msg, const Poco::Exception& exc, int code = 0);
 	OpenSSLException(const OpenSSLException& exc);

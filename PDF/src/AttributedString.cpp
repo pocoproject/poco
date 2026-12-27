@@ -11,8 +11,7 @@ namespace Poco::PDF {
 AttributedString::AttributedString():
 	_align(ALIGN_LEFT),
 	_style(STYLE_PLAIN),
-	_fontName("Helvetica"),
-	_fontSize(10)
+	_fontName("Helvetica")
 {
 }
 
@@ -21,8 +20,7 @@ AttributedString::AttributedString(const char* content):
 	_content(content),
 	_align(ALIGN_LEFT),
 	_style(STYLE_PLAIN),
-	_fontName("Helvetica"),
-	_fontSize(10)
+	_fontName("Helvetica")
 {
 }
 
@@ -31,8 +29,7 @@ AttributedString::AttributedString(const std::string& content, Alignment align, 
 	_content(content),
 	_align(align),
 	_style(static_cast<Style>(style)),
-	_fontName("Helvetica"),
-	_fontSize(10)
+	_fontName("Helvetica")
 {
 }
 

@@ -21,7 +21,7 @@
 class StopwatchTest: public CppUnit::TestCase
 {
 public:
-	StopwatchTest(const std::string& name);
+	explicit StopwatchTest(const std::string& name);
 	~StopwatchTest() override;
 
 	void testStopwatch();

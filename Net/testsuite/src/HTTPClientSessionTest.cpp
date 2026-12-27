@@ -252,6 +252,44 @@ namespace
 	private:
 		bool _failed = false;
 	};
+
+	class DestructorRequest
+		/// Sends a complete chunked request when it is destroyed.
+	{
+	public:
+		DestructorRequest() = delete;
+		explicit DestructorRequest(Poco::UInt16 port);
+		DestructorRequest(const DestructorRequest&) = delete;
+		DestructorRequest(DestructorRequest&&) = delete;
+		~DestructorRequest();
+		DestructorRequest& operator = (const DestructorRequest&) = delete;
+		DestructorRequest& operator = (DestructorRequest&&) = delete;
+
+	private:
+		Poco::UInt16 _port;
+	};
+
+
+	DestructorRequest::DestructorRequest(Poco::UInt16 port):
+		_port(port)
+	{
+	}
+
+
+	DestructorRequest::~DestructorRequest()
+	{
+		try
+		{
+			HTTPClientSession session("127.0.0.1", _port);
+			HTTPRequest request(HTTPRequest::HTTP_POST, "/upload", HTTPMessage::HTTP_1_1);
+			request.setChunkedTransferEncoding(true);
+			session.sendRequest(request) << "sent";
+		}
+		catch (...)
+		{
+			// The test fails, because the server does not receive the request.
+		}
+	}
 }
 
 
@@ -260,9 +298,7 @@ HTTPClientSessionTest::HTTPClientSessionTest(const std::string& name): CppUnit::
 }
 
 
-HTTPClientSessionTest::~HTTPClientSessionTest()
-{
-}
+HTTPClientSessionTest::~HTTPClientSessionTest() = default;
 
 
 void HTTPClientSessionTest::testGetSmall()
@@ -345,7 +381,7 @@ void HTTPClientSessionTest::testPostSmallIdentity()
 	HTTPClientSession s("127.0.0.1", srv.port());
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/echo");
 	std::string body("this is a random request body\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	s.sendRequest(request) << body;
 	HTTPResponse response;
 	std::istream& rs = s.receiveResponse(response);
@@ -363,7 +399,7 @@ void HTTPClientSessionTest::testPostLargeIdentity()
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/echo");
 	std::string body(8000, 'x');
 	body.append("\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	s.sendRequest(request) << body;
 	HTTPResponse response;
 	std::istream& rs = s.receiveResponse(response);
@@ -555,7 +591,7 @@ void HTTPClientSessionTest::testExpectContinue()
 	HTTPClientSession s("127.0.0.1", srv.port());
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/expect");
 	std::string body("this is a random request body\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	request.setExpectContinue(true);
 	s.sendRequest(request) << body;
 	HTTPResponse response;
@@ -576,7 +612,7 @@ void HTTPClientSessionTest::testExpectContinueFail()
 	HTTPClientSession s("127.0.0.1", srv.port());
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/fail");
 	std::string body("this is a random request body\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	request.setExpectContinue(true);
 	s.sendRequest(request) << body;
 	HTTPResponse response;
@@ -852,7 +888,7 @@ void HTTPClientSessionTest::testGlobalProxyTunnel()
 	}
 	HTTPClientSession::setGlobalProxyConfig(ProxyConfig());
 	const std::string connectLine("CONNECT www.somehost.com:443 HTTP/1.1\r\n");
-	assertTrue (received.get().compare(0, connectLine.size(), connectLine) == 0);
+	assertTrue (received.get().starts_with(connectLine));
 }
 
 
@@ -1027,7 +1063,7 @@ void HTTPClientSessionTest::testInvalidRequestKeepsConnection()
 	cs.sendRequest(request).flush();
 	const int n = connection.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
-	assertTrue (std::string(buffer, n).compare(0, 15, "GET / HTTP/1.1\r") == 0);
+	assertTrue (std::string(buffer, n).starts_with("GET / HTTP/1.1\r"));
 }
 
 
@@ -1318,7 +1354,7 @@ void HTTPClientSessionTest::testProxyTunnelIgnoresPreviousResponse()
 	char buffer[1024];
 	const int n = tunnel.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
-	assertTrue (std::string(buffer, n).compare(0, 4, "GET ") == 0);
+	assertTrue (std::string(buffer, n).starts_with("GET "));
 }
 
 
@@ -1950,6 +1986,43 @@ void HTTPClientSessionTest::testFailedChunkedHeaderSendThrows()
 }
 
 
+void HTTPClientSessionTest::testExceptionLeavesOnlyItsChunkedRequestIncomplete()
+{
+	const std::string chunk("\r\n\r\n4\r\nsent\r\n");
+	const std::string lastChunk("0\r\n\r\n");
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	try
+	{
+		HTTPClientSession cs("127.0.0.1", server.address().port());
+		HTTPRequest request(HTTPRequest::HTTP_POST, "/upload", HTTPMessage::HTTP_1_1);
+		request.setChunkedTransferEncoding(true);
+		std::ostream& ostr = cs.sendRequest(request);
+		ostr << "sent";
+		ostr.flush();
+		ostr << "buffered";
+		throw Poco::RuntimeException("the body is not available");
+	}
+	catch (const Poco::RuntimeException&)
+	{
+	}
+	assertTrue (server.poll(Poco::Timespan(5, 0), Socket::SELECT_READ));
+	StreamSocket incomplete = server.acceptConnection();
+	assertTrue (receiveUntilClosed(incomplete).ends_with(chunk));
+
+	try
+	{
+		const DestructorRequest request(server.address().port());
+		throw Poco::RuntimeException("destroys the request");
+	}
+	catch (const Poco::RuntimeException&)
+	{
+	}
+	assertTrue (server.poll(Poco::Timespan(5, 0), Socket::SELECT_READ));
+	StreamSocket complete = server.acceptConnection();
+	assertTrue (receiveUntilClosed(complete).ends_with(chunk + lastChunk));
+}
+
+
 void HTTPClientSessionTest::testFailedReconnectIsNotRetried()
 {
 	ServerSocket server(SocketAddress("127.0.0.1", 0));
@@ -2180,7 +2253,7 @@ void HTTPClientSessionTest::testProxyTunnelIgnoresServerKeepAliveTimeout()
 
 	cs.sendRequest(request).flush();
 	assertTrue (!proxy.poll(Poco::Timespan(), Socket::SELECT_READ));
-	assertTrue (receiveHeader(tunnel).compare(0, GET_REQUEST_START.size(), GET_REQUEST_START) == 0);
+	assertTrue (receiveHeader(tunnel).starts_with(GET_REQUEST_START));
 }
 
 
@@ -2402,7 +2475,7 @@ std::string HTTPClientSessionTest::sendWithShortWrite(const std::string& body)
 	assertTrue (received.size() == static_cast<std::size_t>(cs.shortWriteLength()));
 	const std::size_t headerEnd = received.find("\r\n\r\n");
 	assertTrue (headerEnd != std::string::npos);
-	assertTrue (received.compare(0, 6, "POST /") == 0);
+	assertTrue (received.starts_with("POST /"));
 	assertTrue (received.find("POST /", 1) == std::string::npos);
 	return received.substr(headerEnd + 4);
 }
@@ -2493,6 +2566,7 @@ CppUnit::Test* HTTPClientSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testIncompleteRequestBodyWithoutResponseReconnects);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testShortRequestWriteClosesConnection);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testFailedChunkedHeaderSendThrows);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testExceptionLeavesOnlyItsChunkedRequestIncomplete);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testFailedReconnectIsNotRetried);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testServerKeepAliveTimeoutReconnects);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testServerKeepAliveTimeoutKeepsConnection);

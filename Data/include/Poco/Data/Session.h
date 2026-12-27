@@ -163,7 +163,7 @@ public:
 	static constexpr Poco::UInt32 TRANSACTION_REPEATABLE_READ  = 0x00000004L;
 	static constexpr Poco::UInt32 TRANSACTION_SERIALIZABLE     = 0x00000008L;
 
-	Session(Poco::AutoPtr<SessionImpl> ptrImpl);
+	explicit Session(Poco::AutoPtr<SessionImpl> ptrImpl);
 		/// Creates the Session from SessionImpl.
 
 	Session(const std::string& connector,
@@ -172,7 +172,7 @@ public:
 		/// Creates a new session, using the given connector (which must have
 		/// been registered), and connectionString.
 
-	Session(const std::string& connection,
+	explicit Session(const std::string& connection,
 		std::size_t loginTimeout = LOGIN_TIMEOUT_DEFAULT);
 		/// Creates a new session, using the given connection (must be in
 		/// "connection:///connectionString" format).
@@ -212,7 +212,7 @@ public:
 		/// implementation.
 		/// Defaults to "unknown".
 
-	SharedPtr<StatementImpl> createStatementImpl();
+	[[nodiscard]] SharedPtr<StatementImpl> createStatementImpl();
 		/// Creates a StatementImpl.
 
 	void open(const std::string& connect = "");
@@ -352,8 +352,6 @@ public:
 		/// Returns nullptr for a moved-from session.
 
 private:
-	Session();
-
 	Poco::AutoPtr<SessionImpl> _pImpl;
 	StatementCreator _statementCreator;
 	bool _wasAutoCommit = false;

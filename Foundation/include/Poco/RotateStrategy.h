@@ -39,15 +39,13 @@ class Foundation_API RotateStrategy
 {
 public:
 	RotateStrategy();
+	RotateStrategy(const RotateStrategy&) = delete;
+	RotateStrategy& operator = (const RotateStrategy&) = delete;
 	virtual ~RotateStrategy();
 
 	[[nodiscard]] virtual bool mustRotate(LogFile* pFile) = 0;
 		/// Returns true if the given log file must
 		/// be rotated, false otherwise.
-
-private:
-	RotateStrategy(const RotateStrategy&);
-	RotateStrategy& operator = (const RotateStrategy&);
 };
 
 
@@ -58,7 +56,7 @@ public:
 };
 
 
-template <class DT, class Now = Timestamp>
+template <std::constructible_from<const DateTime&> DT, std::derived_from<Timestamp> Now = Timestamp>
 class RotateAtTimeStrategy: public RotateStrategy
 	/// The file is rotated at specified [day,][hour]:minute.
 	/// If several rotation times have passed, the file is rotated once.
@@ -80,9 +78,6 @@ public:
 	[[nodiscard]] bool mustRotate(LogFile*) override;
 
 private:
-	static_assert(std::derived_from<Now, Timestamp>, "Now must be Timestamp or a class derived from it");
-	static_assert(std::constructible_from<DT, const DateTime&>, "DT must be constructible from a UTC DateTime");
-
 	void schedule(const Timestamp& now);
 		/// Sets the next rotation time after now.
 
@@ -103,20 +98,17 @@ private:
 
 	Timestamp _scheduledFrom;
 	Timestamp _threshold;
-	int _day;
-	int _hour;
-	int _minute;
+	int _day = -1;
+	int _hour = -1;
+	int _minute = 0;
 };
 
 
 //
 // inlines
 //
-template <class DT, class Now>
-RotateAtTimeStrategy<DT, Now>::RotateAtTimeStrategy(const std::string& rtime):
-	_day(-1),
-	_hour(-1),
-	_minute(0)
+template <std::constructible_from<const DateTime&> DT, std::derived_from<Timestamp> Now>
+RotateAtTimeStrategy<DT, Now>::RotateAtTimeStrategy(const std::string& rtime)
 {
 	if (rtime.empty())
 		throw InvalidArgumentException("Rotation time must be specified.");
@@ -154,7 +146,7 @@ RotateAtTimeStrategy<DT, Now>::RotateAtTimeStrategy(const std::string& rtime):
 }
 
 
-template <class DT, class Now>
+template <std::constructible_from<const DateTime&> DT, std::derived_from<Timestamp> Now>
 bool RotateAtTimeStrategy<DT, Now>::mustRotate(LogFile*)
 {
 	const Now now;
@@ -169,7 +161,7 @@ bool RotateAtTimeStrategy<DT, Now>::mustRotate(LogFile*)
 }
 
 
-template <class DT, class Now>
+template <std::constructible_from<const DateTime&> DT, std::derived_from<Timestamp> Now>
 void RotateAtTimeStrategy<DT, Now>::schedule(const Timestamp& now)
 {
 	_threshold = Timestamp::fromUtcTime(nextRollover(DT(DateTime(now))).utcTime());
@@ -177,7 +169,7 @@ void RotateAtTimeStrategy<DT, Now>::schedule(const Timestamp& now)
 }
 
 
-template <class DT, class Now>
+template <std::constructible_from<const DateTime&> DT, std::derived_from<Timestamp> Now>
 DT RotateAtTimeStrategy<DT, Now>::nextRollover(const DT& time) const
 {
 	// Steps at a fixed UTC offset; if the offset changes on the way, steps in real time.
@@ -196,7 +188,7 @@ DT RotateAtTimeStrategy<DT, Now>::nextRollover(const DT& time) const
 }
 
 
-template <class DT, class Now>
+template <std::constructible_from<const DateTime&> DT, std::derived_from<Timestamp> Now>
 DateTime RotateAtTimeStrategy<DT, Now>::wallTime(const DT& time)
 {
 	return DateTime(time.year(), time.month(), time.day(), time.hour(), time.minute(),
@@ -204,7 +196,7 @@ DateTime RotateAtTimeStrategy<DT, Now>::wallTime(const DT& time)
 }
 
 
-template <class DT, class Now>
+template <std::constructible_from<const DateTime&> DT, std::derived_from<Timestamp> Now>
 template <class T>
 T RotateAtTimeStrategy<DT, Now>::nextMatch(T time) const
 {
@@ -223,7 +215,7 @@ T RotateAtTimeStrategy<DT, Now>::nextMatch(T time) const
 }
 
 
-template <class DT, class Now>
+template <std::constructible_from<const DateTime&> DT, std::derived_from<Timestamp> Now>
 template <class T>
 bool RotateAtTimeStrategy<DT, Now>::matches(const T& time) const
 {
@@ -246,7 +238,7 @@ class Foundation_API RotateByIntervalStrategy: public RotateStrategy
 	/// back leaves it, is rotated at once.
 {
 public:
-	RotateByIntervalStrategy(const Timespan& span);
+	explicit RotateByIntervalStrategy(const Timespan& span);
 	~RotateByIntervalStrategy() override;
 	[[nodiscard]] bool mustRotate(LogFile* pFile) override;
 
@@ -262,7 +254,7 @@ class Foundation_API RotateBySizeStrategy: public RotateStrategy
 	/// exceeds a given size.
 {
 public:
-	RotateBySizeStrategy(UInt64 size);
+	explicit RotateBySizeStrategy(UInt64 size);
 	~RotateBySizeStrategy() override;
 	[[nodiscard]] bool mustRotate(LogFile* pFile) override;
 

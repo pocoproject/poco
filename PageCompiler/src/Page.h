@@ -24,6 +24,9 @@ public:
 	Page();
 		/// Creates a Page.
 
+	Page(const Page&) = delete;
+	Page& operator = (const Page&) = delete;
+
 	~Page() override;
 		/// Destroys the Page.
 
@@ -66,9 +69,6 @@ public:
 		/// Returns the integer value of the given property.
 
 private:
-	Page(const Page&);
-	Page& operator = (const Page&);
-
 	std::stringstream _headerDecls;
 	std::stringstream _implDecls;
 	std::stringstream _handler;

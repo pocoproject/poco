@@ -21,7 +21,7 @@
 class PropertyFileConfigurationTest: public AbstractConfigurationTest
 {
 public:
-	PropertyFileConfigurationTest(const std::string& name);
+	explicit PropertyFileConfigurationTest(const std::string& name);
 	~PropertyFileConfigurationTest() override;
 
 	void testLoad();

@@ -12,18 +12,24 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "EchoServer.h"
+#include "JoinGuard.h"
+#include "Throws.h"
+#include "WriteFile.h"
 #include "Poco/Net/Socket.h"
 #include "Poco/Net/SocketDefs.h"
 #include "Poco/Net/StreamSocket.h"
+#include "Poco/Net/StreamSocketImpl.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/DatagramSocket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/IPAddress.h"
 #include "Poco/Net/SocketImpl.h"
+#include "Poco/Net/StreamSocketImpl.h"
 #include "Poco/Net/TCPServerConnection.h"
 #include "Poco/Net/TCPServerConnectionFactory.h"
 #include "Poco/Net/TCPServer.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/AutoPtr.h"
 #include "Poco/Exception.h"
 #include "Poco/Timespan.h"
 #include "Poco/Stopwatch.h"
@@ -42,6 +48,8 @@
 #include <functional>
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <concepts>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -56,11 +64,13 @@
 
 using Poco::Net::Socket;
 using Poco::Net::StreamSocket;
+using Poco::Net::StreamSocketImpl;
 using Poco::Net::ServerSocket;
 using Poco::Net::DatagramSocket;
 using Poco::Net::SocketAddress;
 using Poco::Net::IPAddress;
 using Poco::Net::SocketImpl;
+using Poco::Net::StreamSocketImpl;
 using Poco::Net::NetException;
 using Poco::Net::ConnectionAbortedException;
 using Poco::Net::ConnectionRefusedException;
@@ -124,7 +134,7 @@ namespace
 	class Interrupter: public Poco::Runnable
 		/// Sends a signal to a thread every 50 milliseconds, to interrupt
 		/// its blocking system calls, until it is stopped or three seconds
-		/// have passed.
+		/// have passed. Counts the signals.
 	{
 	public:
 		explicit Interrupter(pthread_t target):
@@ -137,17 +147,24 @@ namespace
 			_stop.set();
 		}
 
+		[[nodiscard]] int count() const
+		{
+			return _count;
+		}
+
 		void run() override
 		{
 			for (int i = 0; i < 60 && !_stop.tryWait(50); i++)
 			{
 				pthread_kill(_target, SIGUSR1);
+				++_count;
 			}
 		}
 
 	private:
 		pthread_t _target;
 		Poco::Event _stop;
+		std::atomic<int> _count {0};
 	};
 
 	bool timesOutWhileInterrupted(const std::function<void()>& blockingCall, Timespan& elapsed)
@@ -217,7 +234,7 @@ namespace
 	class CopyToStringConnection: public TCPServerConnection
 	{
 	public:
-		CopyToStringConnection(const StreamSocket& s): 
+		explicit CopyToStringConnection(const StreamSocket& s):
 			TCPServerConnection(s)
 		{
 		}
@@ -288,6 +305,57 @@ namespace
 	protected:
 		~SocketErrorReporter() override = default;
 	};
+
+	class FailedSecureSocketImpl: public StreamSocketImpl
+		/// A blocking secure socket that sends nothing, as after an error of its connection.
+	{
+	public:
+		using StreamSocketImpl::sendBytes;
+
+		int sendBytes(const void* buffer, int length, int flags) override;
+		[[nodiscard]] bool secure() const override;
+
+	protected:
+		~FailedSecureSocketImpl() override = default;
+	};
+
+	int FailedSecureSocketImpl::sendBytes(const void*, int, int)
+	{
+		return 0;
+	}
+
+	bool FailedSecureSocketImpl::secure() const
+	{
+		return true;
+	}
+
+	class ImplChecker: public Socket
+		/// Makes the protected templates of Socket callable from the tests.
+	{
+	public:
+		using Socket::checkImpl;
+		using Socket::moveChecked;
+
+		ImplChecker() = delete;
+	};
+
+	class PrivatelyDerivedImpl: private SocketImpl
+	{
+	};
+
+	template <typename T>
+	concept IsCheckedImpl = requires (const Socket& socket) { ImplChecker::checkImpl<T>(socket); };
+
+	static_assert(IsCheckedImpl<StreamSocketImpl>);
+	static_assert(!IsCheckedImpl<StreamSocket>);
+	static_assert(!IsCheckedImpl<PrivatelyDerivedImpl>);
+
+	template <typename T>
+	concept IsMovedImpl = requires (Socket&& socket) { ImplChecker::moveChecked<T>(std::move(socket)); };
+
+	static_assert(IsMovedImpl<StreamSocketImpl>);
+	static_assert(!IsMovedImpl<StreamSocket>);
+	static_assert(!IsMovedImpl<PrivatelyDerivedImpl>);
 
 	[[nodiscard]] bool echoes(StreamSocket& client, StreamSocket& peer)
 		/// Returns true if a byte sent on each end arrives at the other end.
@@ -388,7 +456,7 @@ namespace
 			socket.impl()->abortConnection();
 			ended = caller.tryJoin(10);
 		}
-		if (!ended && release) release();
+		if (!ended && release != nullptr) release();
 		caller.join();
 		return ended;
 	}
@@ -419,6 +487,51 @@ namespace
 		}
 		if (!full) std::cout << "Every connect gets an answer, test skipped." << std::endl;
 		return full;
+	}
+
+#if defined(POCO_OS_FAMILY_UNIX)
+	[[nodiscard]] bool openSmallConnection(StreamSocket& client, StreamSocket& peer)
+		/// As openConnection(), with buffers of 8 KB: a long send waits for the reader.
+	{
+		ServerSocket server(SocketAddress("127.0.0.1", 0));
+		// the accepted peer inherits the receive buffer
+		server.setReceiveBufferSize(8192);
+		client = StreamSocket(IPAddress::IPv4);
+		client.setSendBufferSize(8192);
+		return openConnection(server, client, peer);
+	}
+#endif
+
+	[[nodiscard]] std::string patternedContent(std::size_t size)
+		/// Returns data in which a lost, repeated or misplaced part is noticed.
+	{
+		std::string content(size, '\0');
+		for (std::size_t i = 0; i < content.size(); ++i)
+		{
+			content[i] = static_cast<char>(i % 251);
+		}
+		return content;
+	}
+
+	[[nodiscard]] std::string receiveAll(StreamSocket& socket)
+		/// Returns what arrives until the other end shuts down its sending
+		/// side or a receive fails.
+	{
+		std::string received;
+		try
+		{
+			char buffer[8192];
+			int n = socket.receiveBytes(buffer, sizeof(buffer));
+			while (n > 0)
+			{
+				received.append(buffer, n);
+				n = socket.receiveBytes(buffer, sizeof(buffer));
+			}
+		}
+		catch (Poco::Exception&)
+		{
+		}
+		return received;
 	}
 
 	[[nodiscard]] bool raceShutdownAndClose(std::vector<StreamSocket>& published, Poco::FastMutex& mutex, std::size_t index, int connections)
@@ -550,9 +663,7 @@ SocketTest::SocketTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-SocketTest::~SocketTest()
-{
-}
+SocketTest::~SocketTest() = default;
 
 
 void SocketTest::testEcho()
@@ -759,28 +870,28 @@ void SocketTest::testMovedFromSocketThrows()
 
 	try
 	{
-		(void) s.impl(); // NOLINT(bugprone-use-after-move)
+		static_cast<void>(s.impl()); // NOLINT(bugprone-use-after-move)
 		fail("must throw");
 	}
 	catch (InvalidSocketException& exc)
 	{
 		assertMessageEqual ("the socket has no SocketImpl", exc.message());
 	}
-	assertTrue (throwsInvalidSocket([&]() { (void) s.type(); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.isStream(); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.isDatagram(); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.isRaw(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.type()); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.isStream()); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.isDatagram()); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.isRaw()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.poll(Timespan(0, 0), Socket::SELECT_READ); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.available(); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getError(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.available()); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getError()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setSendBufferSize(1024); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getSendBufferSize(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getSendBufferSize()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setReceiveBufferSize(1024); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getReceiveBufferSize(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getReceiveBufferSize()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setSendTimeout(Timespan(1, 0)); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getSendTimeout(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getSendTimeout()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setReceiveTimeout(Timespan(1, 0)); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getReceiveTimeout(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getReceiveTimeout()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setOption(SOL_SOCKET, SO_KEEPALIVE, 1); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setOption(SOL_SOCKET, SO_KEEPALIVE, 1u); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setOption(SOL_SOCKET, SO_KEEPALIVE, static_cast<unsigned char>(1)); }));
@@ -800,20 +911,20 @@ void SocketTest::testMovedFromSocketThrows()
 	assertTrue (throwsInvalidSocket([&]() { s.setLinger(true, 1); }));
 	assertTrue (throwsInvalidSocket([&]() { s.getLinger(on, intValue); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setNoDelay(true); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getNoDelay(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getNoDelay()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setKeepAlive(true); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getKeepAlive(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getKeepAlive()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setReuseAddress(true); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getReuseAddress(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getReuseAddress()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setReusePort(true); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getReusePort(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getReusePort()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setOOBInline(true); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getOOBInline(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getOOBInline()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.setBlocking(false); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.getBlocking(); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.address(); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.peerAddress(); }));
-	assertTrue (throwsInvalidSocket([&]() { (void) s.secure(); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.getBlocking()); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.address()); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.peerAddress()); }));
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(s.secure()); }));
 	assertTrue (throwsInvalidSocket([&]() { s.init(AF_INET); }));
 
 	s.close();
@@ -830,7 +941,7 @@ void SocketTest::testMovedFromSocketThrows()
 	StreamSocket dsPeer = server.acceptConnection();
 	const Socket dsDestination(std::move(ds));
 	assertTrue (dsDestination.peerAddress() == dsPeer.address());
-	assertTrue (throwsInvalidSocket([&]() { (void) ds.sockfd(); })); // NOLINT(bugprone-use-after-move)
+	assertTrue (throwsInvalidSocket([&]() { static_cast<void>(ds.sockfd()); })); // NOLINT(bugprone-use-after-move)
 
 	StreamSocket a(server.address());
 	StreamSocket aPeer = server.acceptConnection();
@@ -913,13 +1024,6 @@ void SocketTest::testMoveConversion()
 	assertTrue (b.impl() == pImpl);
 	assertTrue (s.isNull()); // NOLINT(bugprone-use-after-move)
 
-	const StreamSocket ss2(server.address());
-	Socket s2(ss2);
-	const SocketImpl* pImpl2 = s2.impl();
-	const StreamSocket c = std::move(s2);
-	assertTrue (c.impl() == pImpl2);
-	assertTrue (s2.isNull()); // NOLINT(bugprone-use-after-move)
-
 	DatagramSocket ds;
 	Socket& ref = ds;
 	try
@@ -946,7 +1050,7 @@ void SocketTest::testMoveConversion()
 	}
 	assertFalse (ds.isNull());
 	assertTrue (target.impl() == pTargetImpl);
-	target = std::move(s2);
+	target = std::move(s);
 	assertTrue (target.isNull());
 	Socket s3(ss);
 	target = std::move(s3);
@@ -976,6 +1080,18 @@ void SocketTest::testMoveSubclass()
 	const MovableSocket n(std::move(m));
 	assertTrue (n.impl() == pMovableImpl);
 	assertTrue (m.isNull()); // NOLINT(bugprone-use-after-move)
+}
+
+
+void SocketTest::testConversionsAreExplicit()
+{
+	static_assert(std::constructible_from<StreamSocket, const Socket&> && !std::convertible_to<const Socket&, StreamSocket>);
+	static_assert(std::constructible_from<StreamSocket, Socket> && !std::convertible_to<Socket, StreamSocket>);
+	static_assert(std::constructible_from<ServerSocket, const Socket&> && !std::convertible_to<const Socket&, ServerSocket>);
+	static_assert(std::constructible_from<ServerSocket, Socket> && !std::convertible_to<Socket, ServerSocket>);
+	static_assert(std::constructible_from<DatagramSocket, const Socket&> && !std::convertible_to<const Socket&, DatagramSocket>);
+	static_assert(std::constructible_from<DatagramSocket, Socket> && !std::convertible_to<Socket, DatagramSocket>);
+	static_assert(std::convertible_to<StreamSocket, Socket>);
 }
 
 
@@ -1640,6 +1756,43 @@ void SocketTest::testOptionsAfterShutdown()
 }
 
 
+void SocketTest::testPeerAddressAfterPeerReset()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket reset(server.address());
+	{
+		StreamSocket accepted = server.acceptConnection();
+		accepted.setLinger(true, 0);
+	}
+	assertTrue (reset.poll(Timespan(10, 0), Socket::SELECT_READ | Socket::SELECT_ERROR));
+
+#if POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_MAC_OS_X
+	try
+	{
+		static_cast<void>(reset.peerAddress());
+		fail("the peer has reset the connection - must throw");
+	}
+	catch (const NetException& exc)
+	{
+		assertTrue (exc.code() == POCO_ENOTCONN);
+	}
+#else
+	// Elsewhere getpeername() can report the reset itself, or still the address.
+	try
+	{
+		static_cast<void>(reset.peerAddress());
+	}
+	catch (const InvalidArgumentException&)
+	{
+		fail("the peer has reset the connection - must not throw InvalidArgumentException");
+	}
+	catch (const NetException&)
+	{
+	}
+#endif
+}
+
+
 void SocketTest::testKeepAliveParams()
 {
 	EchoServer echoServer;
@@ -1892,12 +2045,12 @@ void SocketTest::testUseFd()
 	struct addrinfo* addr_result;
 	getaddrinfo(nullptr, "0", &addr_hint, &addr_result);
 	poco_socket_t listenfd = socket(addr_result->ai_family, addr_result->ai_socktype, addr_result->ai_protocol);
-	bind(listenfd, addr_result->ai_addr, (int)addr_result->ai_addrlen);
+	bind(listenfd, addr_result->ai_addr, static_cast<int>(addr_result->ai_addrlen));
 	freeaddrinfo(addr_result);
 	listen(listenfd, SOMAXCONN);
 	SOCKADDR_IN serv_addr;
 	int addr_len = sizeof(serv_addr);
-	getsockname(listenfd, (SOCKADDR*)&serv_addr, &addr_len);
+	getsockname(listenfd, reinterpret_cast<SOCKADDR*>(&serv_addr), &addr_len);
 	auto server_port = ntohs(serv_addr.sin_port);
 #elif defined(POCO_OS_FAMILY_UNIX)
 	poco_socket_t listenfd = socket(AF_INET, SOCK_STREAM, 0);
@@ -1905,10 +2058,10 @@ void SocketTest::testUseFd()
 	serv_addr.sin_family = AF_INET;
 	serv_addr.sin_addr.s_addr = htonl(INADDR_ANY);
 	serv_addr.sin_port = htons(0);
-	bind(listenfd, (struct sockaddr*)&serv_addr, sizeof(serv_addr));
+	bind(listenfd, reinterpret_cast<struct sockaddr*>(&serv_addr), sizeof(serv_addr));
 	listen(listenfd, 1);
 	socklen_t len = sizeof(serv_addr);
-	getsockname(listenfd, (struct sockaddr*)&serv_addr, &len);
+	getsockname(listenfd, reinterpret_cast<struct sockaddr*>(&serv_addr), &len);
 	auto server_port = ntohs(serv_addr.sin_port);
 #else
 	std::cout << "[USE FD TEST DISABLED]";
@@ -2120,6 +2273,204 @@ void SocketTest::testSendFileTruncated()
 }
 
 
+void SocketTest::testSendFileNonBlocking()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	// the accepted peer inherits the receive buffer
+	server.setReceiveBufferSize(8192);
+	StreamSocket ss(IPAddress::IPv4);
+	ss.setSendBufferSize(8192);
+	ss.connect(server.address());
+	assertTrue (server.poll(Timespan(5, 0), Socket::SELECT_READ));
+	StreamSocket peer = server.acceptConnection();
+	peer.setReceiveTimeout(Timespan(5, 0));
+
+	const std::string content = patternedContent(4*1024*1024);
+	Poco::TemporaryFile file;
+	writeFile(file.path(), content);
+
+	Poco::FileInputStream istr(file.path());
+	const auto size = static_cast<std::streamsize>(content.size());
+	// a send that waits by mistake ends with a TimeoutException
+	ss.setSendTimeout(Timespan(5, 0));
+	ss.setBlocking(false);
+	std::streamsize n = ss.sendFile(istr, 0, size);
+	assertTrue (n > 0 && n < size);
+	std::streamoff offset = n;
+
+	// The peer does not read, so one of the next calls is refused;
+	// acknowledgements in flight can free a little space before.
+	bool refused = false;
+	for (int i = 0; i < 100 && !refused; ++i)
+	{
+		n = ss.sendFile(istr, offset, size - offset);
+		assertTrue (n != 0);
+		if (n < 0) refused = true;
+		else offset += n;
+	}
+	assertTrue (refused);
+
+	std::string received;
+	{
+		Poco::Thread reader;
+		reader.startFunc([&peer, &received] { received = receiveAll(peer); });
+		const JoinGuard joinReader(reader);
+
+		Poco::Clock lastProgress;
+		while (offset < size)
+		{
+			assertTrue (ss.poll(Timespan(5, 0), Socket::SELECT_WRITE));
+			n = ss.sendFile(istr, offset, size - offset);
+			// 0 would mean that the file ends before its size
+			assertTrue (n != 0);
+			if (n > 0)
+			{
+				offset += n;
+				lastProgress.update();
+			}
+			else
+			{
+				// a socket that is writable but refuses every send must not hang the test
+				assertTrue (!lastProgress.isElapsed(5*Timespan::SECONDS));
+			}
+		}
+		assertTrue (ss.sendFile(istr, size, 0) == 0);
+		ss.shutdownSend();
+	}
+	assertTrue (received == content);
+}
+
+
+void SocketTest::testSendFileTimeout()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	// the accepted peer inherits the receive buffer
+	server.setReceiveBufferSize(8192);
+	StreamSocket ss(IPAddress::IPv4);
+	ss.setSendBufferSize(8192);
+	ss.connect(server.address());
+	assertTrue (server.poll(Timespan(5, 0), Socket::SELECT_READ));
+	const StreamSocket peer = server.acceptConnection();
+
+	constexpr std::size_t FILE_SIZE = 4*1024*1024;
+	Poco::TemporaryFile file;
+	Poco::FileOutputStream ostr(file.path());
+	ostr << std::string(FILE_SIZE, 'x');
+	ostr.close();
+
+	Poco::FileInputStream istr(file.path());
+	ss.setSendTimeout(Timespan(0, 200000));
+	const Poco::Clock start;
+	assertTrue (throws<TimeoutException>([&ss, &istr] { ss.sendFile(istr); }));
+	assertTrue (!start.isElapsed(10*Timespan::SECONDS));
+}
+
+
+void SocketTest::testSendFileFromStartAfterRead()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket ss;
+	StreamSocket peer;
+	assertTrue (openConnection(server, ss, peer));
+
+	const std::string content = patternedContent(400000);
+	Poco::TemporaryFile file;
+	writeFile(file.path(), content);
+
+	Poco::FileInputStream istr(file.path());
+	std::string data(content.size() + 1, '\0');
+	istr.read(data.data(), static_cast<std::streamsize>(data.size()));
+	assertTrue (istr.eof());
+
+	// more than two of the blocks in which a file is sent
+	constexpr std::streamsize COUNT = 300000;
+	std::streamsize sent = -1;
+	std::string received;
+	{
+		Poco::Thread reader;
+		reader.startFunc([&peer, &received] { received = receiveAll(peer); });
+		const JoinGuard joinReader(reader);
+		sent = ss.sendFile(istr, 0, COUNT);
+		ss.shutdownSend();
+	}
+	assertTrue (sent == COUNT);
+	assertTrue (received == content.substr(0, COUNT));
+}
+
+
+void SocketTest::testSendFileToSeveralPeers()
+{
+	const std::string content = patternedContent(4*1024*1024);
+	Poco::TemporaryFile file;
+	writeFile(file.path(), content);
+
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	std::array<StreamSocket, 3> clients;
+	std::array<StreamSocket, 3> peers;
+	for (std::size_t i = 0; i < clients.size(); ++i)
+	{
+		assertTrue (openConnection(server, clients[i], peers[i]));
+	}
+
+	std::array<std::streamsize, 3> sent {-1, -1, -1};
+	const auto sendContent = [&clients, &sent, &file](std::size_t i)
+	{
+		try
+		{
+			Poco::FileInputStream istr(file.path());
+			sent[i] = clients[i].sendFile(istr);
+			clients[i].shutdownSend();
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	};
+
+	// a transfer has started when its first data arrives
+	std::array<Poco::Thread, 3> senders;
+	senders[0].startFunc([&sendContent] { sendContent(0); });
+	const bool firstStarted = peers[0].poll(Timespan(5, 0), Socket::SELECT_READ);
+	senders[1].startFunc([&sendContent] { sendContent(1); });
+	const bool secondStarted = peers[1].poll(Timespan(5, 0), Socket::SELECT_READ);
+
+	std::array<std::string, 3> received;
+	const Poco::Clock start;
+	senders[2].startFunc([&sendContent] { sendContent(2); });
+	received[2] = receiveAll(peers[2]);
+	const bool inTime = !start.isElapsed(10*Timespan::SECONDS);
+	// ends a transfer that is not complete
+	peers[2].close();
+
+	received[0] = receiveAll(peers[0]);
+	peers[0].close();
+	received[1] = receiveAll(peers[1]);
+	peers[1].close();
+	for (auto& sender: senders)
+	{
+		sender.join();
+	}
+
+	assertTrue (firstStarted);
+	assertTrue (secondStarted);
+	assertTrue (inTime);
+	for (std::size_t i = 0; i < received.size(); ++i)
+	{
+		assertTrue (sent[i] == static_cast<std::streamsize>(content.size()));
+		assertTrue (received[i] == content);
+	}
+}
+
+
+void SocketTest::testSendFileFailedConnection()
+{
+	Poco::TemporaryFile file;
+	writeFile(file.path(), "content");
+	Poco::FileInputStream istr(file.path());
+	Poco::AutoPtr<FailedSecureSocketImpl> pImpl(new FailedSecureSocketImpl);
+	assertTrue (throws<NetException>([&pImpl, &istr] { pImpl->sendFile(istr); }));
+}
+
+
 void SocketTest::testCloseOnExec()
 {
 	ServerSocket server(SocketAddress("127.0.0.1", 0));
@@ -2246,7 +2597,7 @@ void SocketTest::testSelectNegativeTimeoutBelowOneMillisecond()
 void SocketTest::testSelectTimeoutBeyondIntMilliseconds()
 {
 	// 2^32 milliseconds, which is 0 when it is converted to int without a limit
-	static constexpr Timespan::TimeDiff TIMEOUT = (Timespan::TimeDiff(1) << 32) * Timespan::MILLISECONDS;
+	static constexpr Timespan::TimeDiff TIMEOUT = (static_cast<Timespan::TimeDiff>(1) << 32) * Timespan::MILLISECONDS;
 	static constexpr long SEND_AFTER_MS = 200;
 	static constexpr long MIN_ELAPSED_MS = 150;
 
@@ -2508,6 +2859,35 @@ void SocketTest::testAbortConnectionDuringSend()
 }
 
 
+void SocketTest::testAbortConnectionDuringSendFile()
+{
+	// The peer reads nothing and keeps the connection, and the file does not fit into the buffers.
+	constexpr int BUFFER_SIZE = 64*1024;
+	Poco::TemporaryFile file;
+	Poco::FileOutputStream ostr(file.path());
+	ostr << std::string(4*1024*1024, 'x');
+	ostr.close();
+
+	ServerSocket listener(SocketAddress("127.0.0.1", 0));
+	listener.setReceiveBufferSize(BUFFER_SIZE);
+	for (const long delay: ABORT_DELAYS)
+	{
+		StreamSocket ss;
+		StreamSocket peer;
+		assertTrue (openConnection(listener, ss, peer));
+		ss.setSendBufferSize(BUFFER_SIZE);
+		ss.setSendTimeout(Timespan(5, 0));
+		Poco::FileInputStream istr(file.path());
+
+		const AbortedCall send = abortDuring(ss, [&ss, &istr]() { ss.sendFile(istr); }, delay);
+
+		assertTrue (send.abortTime < Timespan(0, 100000));
+		assertTrue (send.ended);
+		assertFalse (send.timedOut);
+	}
+}
+
+
 #if defined(POCO_OS_FAMILY_WINDOWS) || (POCO_OS == POCO_OS_LINUX)
 // Not every other system ends an accept when the listening socket is shut down.
 void SocketTest::testAbortConnectionDuringAccept()
@@ -2760,6 +3140,61 @@ void SocketTest::testSendRaisesNoSignal()
 }
 
 
+// Not on Windows: Winsock does not end a blocked send at a shutdown.
+void SocketTest::testShutdownEndsSendAfterPeerShutdownSend()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket client(server.address());
+	StreamSocket ss = server.acceptConnection();
+	ss.setReceiveTimeout(Timespan(5, 0));
+	client.shutdownSend();
+	char c = 0;
+	assertTrue (ss.receiveBytes(&c, 1) == 0);
+
+	std::atomic<int> sends{0};
+	Poco::Thread sender;
+	sender.startFunc([&ss, &sends]()
+	{
+		const std::vector<char> block(65536, 'x');
+		try
+		{
+			while (ss.sendBytes(block.data(), static_cast<int>(block.size())) > 0) ++sends;
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	});
+
+	// the client does not read, so the sender blocks
+	int current = 0;
+	const bool senderBlocked = CppUnit::waitForCondition([&sends, &current]
+	{
+		const int previous = std::exchange(current, sends.load());
+		return previous > 0 && previous == current;
+	}, 10000);
+
+	bool isShutDown = true;
+	try
+	{
+		ss.shutdown();
+	}
+	catch (Poco::Exception&)
+	{
+		isShutDown = false;
+	}
+	const bool senderEnded = sender.tryJoin(10000);
+
+	// ends the sender if the shutdown did not
+	client.setLinger(true, 0);
+	client.close();
+	sender.join();
+
+	assertTrue (senderBlocked);
+	assertTrue (isShutDown);
+	assertTrue (senderEnded);
+}
+
+
 void SocketTest::testReceiveInterruptedWithTimeout()
 {
 	ServerSocket server(SocketAddress("127.0.0.1", 0));
@@ -2855,6 +3290,124 @@ void SocketTest::testSendInterruptedWithTimeout()
 
 	assertTrue (timedOut);
 	assertTrue (elapsed < Timespan(2, 0));
+}
+
+
+void SocketTest::testSendFileInterrupted()
+{
+	const std::string content = patternedContent(4*1024*1024);
+	Poco::TemporaryFile file;
+	writeFile(file.path(), content);
+
+	InterruptingSignal signal;
+	for (const Timespan& sendTimeout: {Timespan(), Timespan(30, 0)})
+	{
+		StreamSocket ss;
+		StreamSocket peer;
+		assertTrue (openSmallConnection(ss, peer));
+		ss.setSendTimeout(sendTimeout);
+
+		Poco::FileInputStream istr(file.path());
+		std::streamsize sent = -1;
+		bool interrupted = false;
+		std::string received;
+		{
+			Interrupter interrupter(pthread_self());
+			Poco::Thread interrupterThread;
+			interrupterThread.start(interrupter);
+			const JoinGuard joinInterrupter(interrupterThread);
+
+			// the peer reads only after five signals, and the signals go on until the send returns
+			Poco::Thread reader;
+			reader.startFunc([&interrupter, &interrupted, &peer, &received]
+			{
+				interrupted = CppUnit::waitForCondition([&interrupter] { return interrupter.count() >= 5; }, 10000, 10);
+				received = receiveAll(peer);
+				// ends a transfer that is not complete
+				peer.close();
+			});
+			const JoinGuard joinReader(reader);
+
+			try
+			{
+				sent = ss.sendFile(istr);
+			}
+			catch (Poco::Exception&)
+			{
+			}
+			interrupter.stop();
+			ss.shutdownSend();
+		}
+		assertTrue (sent == static_cast<std::streamsize>(content.size()));
+		assertTrue (interrupted);
+		assertTrue (received == content);
+	}
+}
+
+
+void SocketTest::testSendFileInterruptedTimeout()
+{
+	StreamSocket ss;
+	StreamSocket peer;
+	assertTrue (openSmallConnection(ss, peer));
+	ss.setSendTimeout(Timespan(0, 500000));
+
+	Poco::TemporaryFile file;
+	writeFile(file.path(), std::string(4*1024*1024, 'x'));
+	Poco::FileInputStream istr(file.path());
+
+	Timespan elapsed;
+	const bool timedOut = timesOutWhileInterrupted([&ss, &istr] { ss.sendFile(istr); }, elapsed);
+
+	assertTrue (timedOut);
+	assertTrue (elapsed < Timespan(2, 0));
+}
+
+
+void SocketTest::testSendFileInterruptedSlowReader()
+{
+	StreamSocket ss;
+	StreamSocket peer;
+	assertTrue (openSmallConnection(ss, peer));
+	ss.setSendTimeout(Timespan(4, 0));
+
+	const std::string content = patternedContent(1024*1024);
+	Poco::TemporaryFile file;
+	writeFile(file.path(), content);
+	Poco::FileInputStream istr(file.path());
+
+	InterruptingSignal signal;
+	std::streamsize sent = -1;
+	std::string received;
+	{
+		const pthread_t sender = pthread_self();
+		Poco::Thread reader;
+		reader.startFunc([&peer, &received, sender]
+		{
+			// After the first signal the sender waits without progress. The second one leaves
+			// less of the send timeout than the reader pauses, but the pause is shorter than the timeout.
+			Poco::Thread::sleep(100);
+			pthread_kill(sender, SIGUSR1);
+			Poco::Thread::sleep(2600);
+			pthread_kill(sender, SIGUSR1);
+			std::string part(65536, '\0');
+			const int n = peer.receiveBytes(part.data(), static_cast<int>(part.size()));
+			received.assign(part, 0, static_cast<std::size_t>(std::max(n, 0)));
+			Poco::Thread::sleep(2400);
+			received += receiveAll(peer);
+		});
+		const JoinGuard joinReader(reader);
+		try
+		{
+			sent = ss.sendFile(istr);
+		}
+		catch (Poco::Exception&)
+		{
+		}
+		ss.shutdownSend();
+	}
+	assertTrue (sent == static_cast<std::streamsize>(content.size()));
+	assertTrue (received == content);
 }
 
 
@@ -3328,6 +3881,7 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testMoveHolderInVector);
 	CppUnit_addTest(pSuite, SocketTest, testMoveConversion);
 	CppUnit_addTest(pSuite, SocketTest, testMoveSubclass);
+	CppUnit_addTest(pSuite, SocketTest, testConversionsAreExplicit);
 	CppUnit_addTest(pSuite, SocketTest, testSocketWithoutImpl);
 	CppUnit_addTest(pSuite, SocketTest, testSwap);
 	CppUnit_addTest(pSuite, SocketTest, testMovedFromAddress);
@@ -3351,6 +3905,7 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testBufferSize);
 	CppUnit_addTest(pSuite, SocketTest, testOptions);
 	CppUnit_addTest(pSuite, SocketTest, testOptionsAfterShutdown);
+	CppUnit_addTest(pSuite, SocketTest, testPeerAddressAfterPeerReset);
 	CppUnit_addTest(pSuite, SocketTest, testKeepAliveParams);
 
 #if defined(POCO_TEST_DEPRECATED)
@@ -3367,6 +3922,11 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testSendFileLarge);
 	CppUnit_addTest(pSuite, SocketTest, testSendFileRange);
 	CppUnit_addTest(pSuite, SocketTest, testSendFileTruncated);
+	CppUnit_addTest(pSuite, SocketTest, testSendFileNonBlocking);
+	CppUnit_addTest(pSuite, SocketTest, testSendFileTimeout);
+	CppUnit_addTest(pSuite, SocketTest, testSendFileFromStartAfterRead);
+	CppUnit_addTest(pSuite, SocketTest, testSendFileToSeveralPeers);
+	CppUnit_addTest(pSuite, SocketTest, testSendFileFailedConnection);
 	CppUnit_addTest(pSuite, SocketTest, testCloseOnExec);
 	CppUnit_addTest(pSuite, SocketTest, testReceiveNonBlockingIgnoresTimeout);
 	CppUnit_addTest(pSuite, SocketTest, testPollNegativeTimeoutBelowOneMillisecond);
@@ -3377,6 +3937,7 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testShutdownCloseStress);
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringReceive);
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringSend);
+	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringSendFile);
 #if defined(POCO_OS_FAMILY_WINDOWS) || (POCO_OS == POCO_OS_LINUX)
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringAccept);
 #endif
@@ -3390,9 +3951,13 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionClosed);
 #if defined(POCO_OS_FAMILY_UNIX)
 	CppUnit_addTest(pSuite, SocketTest, testSendRaisesNoSignal);
+	CppUnit_addTest(pSuite, SocketTest, testShutdownEndsSendAfterPeerShutdownSend);
 	CppUnit_addTest(pSuite, SocketTest, testReceiveInterruptedWithTimeout);
 	CppUnit_addTest(pSuite, SocketTest, testReceiveWaitAllInterruptedKeepsTimeout);
 	CppUnit_addTest(pSuite, SocketTest, testSendInterruptedWithTimeout);
+	CppUnit_addTest(pSuite, SocketTest, testSendFileInterrupted);
+	CppUnit_addTest(pSuite, SocketTest, testSendFileInterruptedTimeout);
+	CppUnit_addTest(pSuite, SocketTest, testSendFileInterruptedSlowReader);
 	CppUnit_addTest(pSuite, SocketTest, testReceiveFromInterruptedWithTimeout);
 	CppUnit_addTest(pSuite, SocketTest, testAcceptInterruptedWithTimeout);
 	CppUnit_addTest(pSuite, SocketTest, testReceiveInterruptedNoTimeout);

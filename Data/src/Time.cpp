@@ -160,7 +160,7 @@ Var::operator Time () const
 {
 	VarHolder* pHolder = content();
 
-	if (!pHolder)
+	if (pHolder == nullptr)
 		throw InvalidAccessException("Can not convert empty value.");
 
 	if (typeid(Time) == pHolder->type())

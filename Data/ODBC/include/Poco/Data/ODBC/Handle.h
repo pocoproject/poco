@@ -36,9 +36,8 @@ class Handle
 /// ODBC handle class template
 {
 public:
-	Handle(const ConnectionHandle& rConnection):
+	explicit Handle(const ConnectionHandle& rConnection):
 		_rConnection(rConnection),
-		_handle(nullptr),
 		_pGeneration(rConnection.generation()),
 		_generation(*_pGeneration)
 			/// Creates the Handle.
@@ -50,6 +49,9 @@ public:
 			throw ODBCException("Could not allocate statement handle.");
 		}
 	}
+
+	Handle(const Handle&) = delete;
+	const Handle& operator=(const Handle&) = delete;
 
 	~Handle()
 		/// Destroys the Handle.
@@ -86,9 +88,6 @@ public:
 	}
 
 private:
-	Handle(const Handle&) = delete;
-	const Handle& operator=(const Handle&) = delete;
-
 	[[nodiscard]] operator H& ()
 		/// Conversion operator into reference to native type.
 	{
@@ -102,7 +101,7 @@ private:
 	}
 
 	const ConnectionHandle& _rConnection;
-	H _handle;
+	H _handle = nullptr;
 	std::shared_ptr<const ConnectionHandle::Counter> _pGeneration;
 	Poco::UInt32 _generation;
 
@@ -110,8 +109,8 @@ private:
 };
 
 
-typedef Handle<SQLHSTMT, SQL_HANDLE_STMT> StatementHandle;
-typedef Handle<SQLHDESC, SQL_HANDLE_DESC> DescriptorHandle;
+using StatementHandle = Handle<SQLHSTMT, SQL_HANDLE_STMT>;
+using DescriptorHandle = Handle<SQLHDESC, SQL_HANDLE_DESC>;
 
 
 } // namespace Poco::Data::ODBC

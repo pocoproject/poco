@@ -45,14 +45,12 @@ DigestBuf::DigestBuf(DigestEngine& eng, std::ostream& ostr):
 }
 
 
-DigestBuf::~DigestBuf()
-{
-}
+DigestBuf::~DigestBuf() = default;
 
 
 std::streamsize DigestBuf::readFromDevice(char* buffer, std::streamsize length)
 {
-	if (_pIstr && _pIstr->good())
+	if (_pIstr != nullptr && _pIstr->good())
 	{
 		_pIstr->read(buffer, length);
 		std::streamsize n = _pIstr->gcount();
@@ -65,8 +63,8 @@ std::streamsize DigestBuf::readFromDevice(char* buffer, std::streamsize length)
 
 std::streamsize DigestBuf::writeToDevice(const char* buffer, std::streamsize length)
 {
-	_eng.update(buffer, (unsigned) length);
-	if (_pOstr) _pOstr->write(buffer, length);
+	_eng.update(buffer, static_cast<unsigned>(length));
+	if (_pOstr != nullptr) _pOstr->write(buffer, length);
 	return length;
 }
 
@@ -74,7 +72,7 @@ std::streamsize DigestBuf::writeToDevice(const char* buffer, std::streamsize len
 void DigestBuf::close()
 {
 	sync();
-	if (_pOstr) _pOstr->flush();
+	if (_pOstr != nullptr) _pOstr->flush();
 }
 
 
@@ -96,9 +94,7 @@ DigestIOS::DigestIOS(DigestEngine& eng, std::ostream& ostr): _buf(eng, ostr)
 }
 
 
-DigestIOS::~DigestIOS()
-{
-}
+DigestIOS::~DigestIOS() = default;
 
 
 DigestBuf* DigestIOS::rdbuf()
@@ -114,9 +110,7 @@ DigestInputStream::DigestInputStream(DigestEngine& eng, std::istream& istr):
 }
 
 
-DigestInputStream::~DigestInputStream()
-{
-}
+DigestInputStream::~DigestInputStream() = default;
 
 
 DigestOutputStream::DigestOutputStream(DigestEngine& eng):
@@ -133,9 +127,7 @@ DigestOutputStream::DigestOutputStream(DigestEngine& eng, std::ostream& ostr):
 }
 
 
-DigestOutputStream::~DigestOutputStream()
-{
-}
+DigestOutputStream::~DigestOutputStream() = default;
 
 
 void DigestOutputStream::close()

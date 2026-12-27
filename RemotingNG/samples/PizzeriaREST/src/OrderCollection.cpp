@@ -21,9 +21,7 @@ OrderCollection::OrderCollection():
 }
 
 	
-OrderCollection::~OrderCollection()
-{
-}
+OrderCollection::~OrderCollection() = default;
 
 	
 Order OrderCollection::add(const Order& order)
@@ -43,10 +41,10 @@ Order OrderCollection::get(int orderNumber) const
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	
-	for (std::vector<Order>::const_iterator it = _orders.begin(); it != _orders.end(); ++it)
+	for (const auto& order: _orders)
 	{
-		if (it->orderNumber.value() == orderNumber)
-			return *it;
+		if (order.orderNumber.value() == orderNumber)
+			return order;
 	}
 	throw Poco::NotFoundException();
 }
@@ -56,13 +54,13 @@ Order OrderCollection::update(int orderNumber, const Order& newOrder)
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	
-	for (std::vector<Order>::iterator it = _orders.begin(); it != _orders.end(); ++it)
+	for (auto& order: _orders)
 	{
-		if (it->orderNumber.value() == orderNumber)
+		if (order.orderNumber.value() == orderNumber)
 		{
-			it->pizza = newOrder.pizza;
-			it->deliveryAddress = newOrder.deliveryAddress;
-			return *it;
+			order.pizza = newOrder.pizza;
+			order.deliveryAddress = newOrder.deliveryAddress;
+			return order;
 		}
 	}
 	throw Poco::NotFoundException();

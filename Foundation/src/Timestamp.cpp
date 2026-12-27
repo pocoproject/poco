@@ -69,13 +69,13 @@ void Timestamp::swap(Timestamp& timestamp) noexcept
 
 Timestamp Timestamp::fromEpochTime(std::time_t t)
 {
-	return Timestamp(TimeVal(t)*resolution());
+	return Timestamp(static_cast<TimeVal>(t)*resolution());
 }
 
 
 Timestamp Timestamp::fromUtcTime(UtcTimeVal val)
 {
-	val -= (TimeDiff(0x01b21dd2) << 32) + 0x13814000;
+	val -= (static_cast<TimeDiff>(0x01b21dd2) << 32) + 0x13814000;
 	val /= 10;
 	return Timestamp(val);
 }
@@ -103,14 +103,14 @@ void Timestamp::update()
 	struct timespec ts;
 	if (clock_gettime(CLOCK_REALTIME, &ts))
 		throw SystemException("cannot get time of day");
-	_ts = TimeVal(ts.tv_sec)*resolution() + ts.tv_nsec/1000;
+	_ts = static_cast<TimeVal>(ts.tv_sec)*resolution() + ts.tv_nsec/1000;
 
 #else
 
 	struct timeval tv;
 	if (gettimeofday(&tv, nullptr))
 		throw SystemException("cannot get time of day");
-	_ts = TimeVal(tv.tv_sec)*resolution() + tv.tv_usec;
+	_ts = static_cast<TimeVal>(tv.tv_sec)*resolution() + tv.tv_usec;
 
 #endif
 }

@@ -25,6 +25,7 @@
 #include <optional>
 #include <set>
 #include <type_traits>
+#include <unordered_map>
 #include <vector>
 
 
@@ -148,6 +149,13 @@ public:
 	void erase(const SocketImpl* pImpl);
 		/// Removes the socket. While poll() waits, records it as removed.
 
+	void takeDescriptor(const SocketImpl* pImpl);
+		/// Makes the socket the one that the registration of its descriptor reports.
+
+	[[nodiscard]] bool hasDescriptor(const SocketImpl* pImpl) const;
+		/// Returns false if the registration of its descriptor reports
+		/// another socket of the set.
+
 	[[nodiscard]] bool empty() const;
 		/// Returns true if the set has no sockets.
 
@@ -166,6 +174,8 @@ private:
 
 	mutable Poco::FastMutex _mutex;
 	SocketMap               _socketMap;
+	// The socket that the registration of a descriptor reports
+	std::unordered_map<poco_socket_t, const SocketImpl*> _descriptors;
 	// The sockets removed since poll() started waiting, recorded only
 	// while _waiting is set, so that the set does not grow between polls
 	std::set<const void*>   _removedSockets;
@@ -239,7 +249,27 @@ void PollSetSockets::set(const Socket& socket, int mode)
 void PollSetSockets::erase(const SocketImpl* pImpl)
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
+	const auto it = _descriptors.find(pImpl->sockfd());
+	if (it != _descriptors.end() && it->second == pImpl) _descriptors.erase(it);
 	if (_socketMap.erase(pImpl) != 0 && _waiting) _removedSockets.insert(pImpl);
+}
+
+
+void PollSetSockets::takeDescriptor(const SocketImpl* pImpl)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	_descriptors[pImpl->sockfd()] = pImpl;
+}
+
+
+bool PollSetSockets::hasDescriptor(const SocketImpl* pImpl) const
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	const poco_socket_t fd = pImpl->sockfd();
+	const auto it = _descriptors.find(fd);
+	if (it == _descriptors.end() || it->second == pImpl) return true;
+	// A socket closed while in the set leaves its entry behind, also when it is removed and destroyed.
+	return !_socketMap.contains(it->second) || it->second->sockfd() != fd;
 }
 
 
@@ -270,6 +300,7 @@ std::vector<Socket> PollSetSockets::clear()
 			}
 		}
 		removed.swap(_socketMap);
+		_descriptors.clear();
 	}
 	std::vector<Socket> sockets;
 	sockets.reserve(removed.size());

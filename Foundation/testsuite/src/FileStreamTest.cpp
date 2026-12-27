@@ -49,9 +49,7 @@ FileStreamTest::FileStreamTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-FileStreamTest::~FileStreamTest()
-{
-}
+FileStreamTest::~FileStreamTest() = default;
 
 
 void FileStreamTest::testRead()
@@ -194,7 +192,7 @@ void FileStreamTest::testOpenModeIn()
 	{
 	}
 
-	(void) f.createFile();
+	assertTrue (f.createFile());
 	Poco::FileInputStream istr("nonexistent.txt");
 	assertTrue (istr.good());
 }

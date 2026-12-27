@@ -25,15 +25,10 @@ KeyPair::KeyPair(KeyPairImpl::Ptr pKeyPairImpl):
 }
 
 
-KeyPair::KeyPair(const KeyPair& other) noexcept:
-	_pImpl(other._pImpl)
-{
-}
+KeyPair::KeyPair(const KeyPair& other) noexcept = default;
 
 
-KeyPair::~KeyPair()
-{
-}
+KeyPair::~KeyPair() = default;
 
 
 KeyPair& KeyPair::operator = (const KeyPair& other) noexcept

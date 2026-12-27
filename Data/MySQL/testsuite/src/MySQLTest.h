@@ -36,7 +36,7 @@ class MySQLTest: public CppUnit::TestCase
 	///                 |                           |
 {
 public:
-	MySQLTest(const std::string& name);
+	explicit MySQLTest(const std::string& name);
 	~MySQLTest() override;
 
 	void testBareboneMySQL();
@@ -109,6 +109,7 @@ public:
 
 	void testSessionTransaction();
 	void testTransaction();
+	void testSettingWithoutRow();
 
 	void testReconnect();
 	void testClosedSession();

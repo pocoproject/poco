@@ -154,7 +154,6 @@ ProcessClient::ProcessClient(const std::string& command, const std::vector<std::
 	_pReader(std::make_shared<Reader>(_outPipe)),
 	_pWriter(std::make_shared<Writer>()),
 	_grace(DEFAULT_GRACE_PERIOD),
-	_closed(false),
 	_exitCode(UNKNOWN_EXIT_CODE)
 {
 	const int options = Poco::PROCESS_NEW_GROUP | (params.environment == Environment::CLEARED ? Poco::PROCESS_CLEAR_ENVIRONMENT : 0);
@@ -190,7 +189,7 @@ void ProcessClient::start(std::size_t maxMessageSize, std::size_t maxMessageValu
 	catch (...)
 	{
 		// The server must not outlive a client that could not be made.
-		if (!waitForExit(std::chrono::milliseconds::zero()).has_value()) (void) kill();
+		if (!waitForExit(std::chrono::milliseconds::zero()).has_value()) static_cast<void>(kill());
 		if (_readerThread.joinable()) _readerThread.detach();
 		throw;
 	}
@@ -409,7 +408,7 @@ void ProcessClient::abandon(const Id& id)
 	pParams->set("reason", "timeout");
 	try
 	{
-		(void) send(serialize(Request::makeNotification("notifications/cancelled", pParams)) + '\n', Poco::Clock(), std::chrono::milliseconds::zero(), false);
+		static_cast<void>(send(serialize(Request::makeNotification("notifications/cancelled", pParams)) + '\n', Poco::Clock(), std::chrono::milliseconds::zero(), false));
 	}
 	catch (const Poco::Exception&)
 	{
@@ -490,7 +489,7 @@ Poco::JSON::Object::Ptr ProcessClient::exchange(const Poco::JSON::Object::Ptr& r
 			const std::chrono::milliseconds left = timeLeft(start, timeout);
 			if (left.count() <= 0) break;
 			if (!isRunning(*_pHandle)) _pReader->output.serverEnded();
-			(void) _pReader->ready.tryWait(_pReader->mutex, nextWait(left));
+			_pReader->ready.tryWait(_pReader->mutex, nextWait(left));
 		}
 		_pReader->outstanding = Id();
 	}
@@ -578,7 +577,7 @@ int ProcessClient::close()
 		{
 			const std::chrono::milliseconds left = timeLeft(begin, grace);
 			if (left.count() <= 0) break;
-			(void) _pWriter->ready.tryWait(_pWriter->mutex, nextWait(left));
+			_pWriter->ready.tryWait(_pWriter->mutex, nextWait(left));
 		}
 	}
 	std::optional<int> exitCode = waitForExit(timeLeft(begin, grace));
@@ -601,7 +600,7 @@ int ProcessClient::close()
 			_pReader->output.serverEnded();
 			const std::chrono::milliseconds left = timeLeft(start, grace);
 			if (left.count() <= 0) break;
-			(void) ready.tryWait(mutex, nextWait(left));
+			ready.tryWait(mutex, nextWait(left));
 		}
 		return ended;
 	};

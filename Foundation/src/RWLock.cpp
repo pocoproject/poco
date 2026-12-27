@@ -29,14 +29,10 @@
 namespace Poco {
 
 
-RWLock::RWLock()
-{
-}
+RWLock::RWLock() = default;
 
 
-RWLock::~RWLock()
-{
-}
+RWLock::~RWLock() = default;
 
 
 } // namespace Poco

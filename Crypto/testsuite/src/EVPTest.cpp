@@ -196,16 +196,14 @@ EVPTest::EVPTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-EVPTest::~EVPTest()
-{
-}
+EVPTest::~EVPTest() = default;
 
 
 void EVPTest::testRSAEVPPKey()
 {
 	try
 	{
-		std::unique_ptr<RSAKey> key(new RSAKey(RSAKey::KL_1024, RSAKey::EXP_SMALL));
+		auto key = std::make_unique<RSAKey>(RSAKey::KL_1024, RSAKey::EXP_SMALL);
 		assertTrue(key->type() == Poco::Crypto::KeyPair::KT_RSA);
 		// construct EVPPKey from RSAKey
 		EVPPKey* pKey = new EVPPKey(evpPKeyFromKey(*key));
@@ -218,7 +216,7 @@ void EVPTest::testRSAEVPPKey()
 		assertTrue (pKey->type() == EVP_PKEY_RSA);
 
 		// construct RSAKey from const EVPPKey&
-		key.reset(new RSAKey(*pKey));
+		key = std::make_unique<RSAKey>(*pKey);
 		delete pKey;
 		assertTrue(key->type() == Poco::Crypto::KeyPair::KT_RSA);
 		// construct EVPPKey from RSAKey
@@ -1138,7 +1136,7 @@ void EVPTest::testKeyMovedFrom()
 
 	try
 	{
-		(void) movedFrom.name();
+		static_cast<void>(movedFrom.name());
 		fail("must throw");
 	}
 	catch (const Poco::NullPointerException&) {}
@@ -1159,14 +1157,14 @@ void EVPTest::testKeyMovedFrom()
 
 	try
 	{
-		(void) (movedFrom == moved);
+		static_cast<void>(movedFrom == moved);
 		fail("must throw");
 	}
 	catch (const Poco::NullPointerException&) {}
 
 	try
 	{
-		(void) (moved == movedFrom);
+		static_cast<void>(moved == movedFrom);
 		fail("must throw");
 	}
 	catch (const Poco::NullPointerException&) {}

@@ -43,7 +43,7 @@ namespace
 		{
 			throw Poco::InvalidArgumentException("A tool needs a name");
 		}
-		if (!tool.handler)
+		if (tool.handler == nullptr)
 		{
 			throw Poco::InvalidArgumentException("A tool needs a handler", tool.name);
 		}
@@ -131,7 +131,7 @@ bool ToolRegistry::registerToolIfAbsent(const Poco::AI::MCP::Tool& tool)
 
 void ToolRegistry::registerTool(const std::string& name, const std::string& description, const Poco::JSON::Object::Ptr& inputSchema, TextExecutor executor)
 {
-	if (!executor)
+	if (executor == nullptr)
 	{
 		throw Poco::InvalidArgumentException("A tool needs an executor", name);
 	}
@@ -189,7 +189,7 @@ Poco::AI::MCP::ToolResult ToolRegistry::executeTool(const std::string& name, con
 
 Poco::AI::MCP::ToolResult ToolRegistry::execute(const Poco::AI::MCP::Tool& tool, const Poco::JSON::Object::Ptr& input, const Poco::AI::MCP::RequestContext& context)
 {
-	if (!tool.handler)
+	if (tool.handler == nullptr)
 	{
 		return Poco::AI::MCP::ToolResult::error("The tool has no handler: " + tool.name);
 	}
@@ -215,7 +215,7 @@ Poco::AI::MCP::ToolResult ToolRegistry::execute(const Poco::AI::MCP::Tool& tool,
 bool ToolRegistry::hasTool(const std::string& name) const
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	return _tools.find(name) != _tools.end();
+	return _tools.contains(name);
 }
 
 

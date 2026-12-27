@@ -18,9 +18,7 @@
 namespace Poco::XML {
 
 
-EntityResolver::~EntityResolver()
-{
-}
+EntityResolver::~EntityResolver() = default;
 
 
 } // namespace Poco::XML

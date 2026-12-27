@@ -30,7 +30,6 @@ Transaction::Transaction(Poco::Data::Session& rSession, Poco::Logger* pLogger):
 
 Transaction::Transaction(Poco::Data::Session& rSession, bool start):
 	_rSession(rSession),
-	_pLogger(nullptr),
 	_autoCommit(_rSession.hasFeature("autoCommit") ? _rSession.getFeature("autoCommit") : false)
 {
 	if (start) begin();
@@ -59,19 +58,19 @@ void Transaction::rollbackIfActive(bool restoreAutoCommit)
 		{
 			try
 			{
-				if (_pLogger)
+				if (_pLogger != nullptr)
 					_pLogger->debug("Rolling back transaction.");
 
 				_rSession.rollback();
 			}
 			catch (Poco::Exception& exc)
 			{
-				if (_pLogger)
+				if (_pLogger != nullptr)
 					_pLogger->error("Error while rolling back database transaction: %s", exc.displayText());
 			}
 			catch (...)
 			{
-				if (_pLogger)
+				if (_pLogger != nullptr)
 					_pLogger->error("Error while rolling back database transaction.");
 			}
 		}
@@ -160,8 +159,8 @@ bool Transaction::execute(const std::vector<std::string>& sql, std::string* info
 	}
 	catch (Exception& ex)
 	{
-		if (_pLogger) _pLogger->log(ex);
-		if(info) *info = ex.displayText();
+		if (_pLogger != nullptr) _pLogger->log(ex);
+		if(info != nullptr) *info = ex.displayText();
 	}
 
 	rollback();
@@ -171,7 +170,7 @@ bool Transaction::execute(const std::vector<std::string>& sql, std::string* info
 
 void Transaction::commit()
 {
-	if (_pLogger)
+	if (_pLogger != nullptr)
 		_pLogger->debug("Committing transaction.");
 
 	_rSession.commit();
@@ -182,7 +181,7 @@ void Transaction::commit()
 
 void Transaction::rollback()
 {
-	if (_pLogger)
+	if (_pLogger != nullptr)
 		_pLogger->debug("Rolling back transaction.");
 
 	_rSession.rollback();

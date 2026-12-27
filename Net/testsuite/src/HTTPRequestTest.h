@@ -21,7 +21,7 @@
 class HTTPRequestTest: public CppUnit::TestCase
 {
 public:
-	HTTPRequestTest(const std::string& name);
+	explicit HTTPRequestTest(const std::string& name);
 	~HTTPRequestTest() override;
 
 	void testWrite1();
@@ -36,6 +36,7 @@ public:
 	void testInvalid2();
 	void testInvalid3();
 	void testInvalidControlCharacter();
+	void testLineEnds();
 	void testCookies();
 	void testCookiesNotDecoded();
 	void testReadNoAutoDecode();

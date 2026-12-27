@@ -33,7 +33,7 @@ using MaxKey = Poco::BSON::MaxKey;
 template<>
 struct ElementTraits<MaxKey>
 {
-	enum { TypeId = 0x7F };
+	static constexpr int TypeId = 0x7F;
 
 	static std::string toString(const MaxKey& /*value*/, int /*indent*/ = 0)
 	{
@@ -45,18 +45,6 @@ struct ElementTraits<MaxKey>
 		writer.appendMaxKey(name);
 	}
 };
-
-
-template<>
-inline void BSONReader::read<MaxKey>(MaxKey& /*to*/)
-{
-}
-
-
-template<>
-inline void BSONWriter::write<MaxKey>(const MaxKey& /*from*/)
-{
-}
 
 
 } // namespace Poco::MongoDB

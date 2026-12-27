@@ -403,10 +403,7 @@ int Symbol::_nextId = 0;
 
 Symbol::Symbol():
 	_id(_nextId++),
-	_pNameSpace(nullptr),
-	_access(ACC_PUBLIC),
-	_line(-1),
-	_order(0)
+	_pNameSpace(nullptr)
 {
 }
 
@@ -414,19 +411,14 @@ Symbol::Symbol():
 Symbol::Symbol(const std::string& name, NameSpace* pNameSpace):
 	_id(_nextId++),
 	_name(name),
-	_pNameSpace(pNameSpace),
-	_access(ACC_PUBLIC),
-	_line(-1),
-	_order(0)
+	_pNameSpace(pNameSpace)
 {
-	if (_pNameSpace)
+	if (_pNameSpace != nullptr)
 		_pNameSpace->addSymbol(this);
 }
 
 
-Symbol::~Symbol()
-{
-}
+Symbol::~Symbol() = default;
 
 
 void Symbol::setAccess(Access access)
@@ -494,7 +486,7 @@ void Symbol::setOrder(std::size_t order)
 std::string Symbol::fullName() const
 {
 	std::string fullName;
-	if (_pNameSpace)
+	if (_pNameSpace != nullptr)
 	{
 		fullName = _pNameSpace->fullName();
 		if (!fullName.empty()) fullName.append("::");
@@ -524,15 +516,15 @@ std::string Symbol::extractName(const std::string& decl)
 	// '(', '=' and operator names, which do not belong to the declarator.
 	const std::string::size_type clauseEnd = decl.size() - heads.size();
 
-	// A concept definition is any constant expression, so its name is not
-	// found by the rules for variables and functions below.
-	const std::string::size_type conceptPos = skipSpace(decl, clauseEnd);
-	if (clauseEnd > 0 && isKeywordAt(decl, conceptPos, CONCEPT_KEYWORD))
+	// A concept definition is any constant expression and the type of an alias any declarator,
+	// so their names are not found by the rules for variables and functions below.
+	const std::string::size_type keywordPos = skipSpace(decl, clauseEnd);
+	const bool isConcept = clauseEnd > 0 && isKeywordAt(decl, keywordPos, CONCEPT_KEYWORD);
+	if (isConcept || isKeywordAt(decl, keywordPos, USING_KEYWORD))
 	{
-		const std::string::size_type nameStart = skipSpace(decl, conceptPos + CONCEPT_KEYWORD.size());
-		std::string::size_type nameEnd = nameStart;
-		while (nameEnd < decl.size() && isIdentChar(decl[nameEnd])) ++nameEnd;
-		return decl.substr(nameStart, nameEnd - nameStart);
+		const std::string_view keyword = isConcept ? CONCEPT_KEYWORD : USING_KEYWORD;
+		const std::string::size_type nameStart = skipSpace(decl, keywordPos + keyword.size());
+		return decl.substr(nameStart, skipIdentifier(decl, nameStart) - nameStart);
 	}
 
 	// special cases: operator () and operator []

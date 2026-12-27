@@ -193,7 +193,7 @@ template <typename T, typename... Ts>
 	if (const Int64* pSigned = std::get_if<Int64>(&integer); pSigned != nullptr)
 	{
 		const auto magnitude = static_cast<UInt64>(*pSigned);
-		return (*pSigned < 0) ? std::pair(true, UInt64(0) - magnitude) : std::pair(false, magnitude);
+		return (*pSigned < 0) ? std::pair(true, static_cast<UInt64>(0) - magnitude) : std::pair(false, magnitude);
 	}
 	return {false, std::get<UInt64>(integer)};
 }
@@ -204,7 +204,7 @@ template <typename T, typename... Ts>
 	/// and absolute value. Throws a RangeException if it is outside the ranges of Int64 and UInt64, an
 	/// InvalidArgumentException for a division or a modulo by zero.
 {
-	constexpr UInt64 MAX_NEGATIVE_MAGNITUDE = UInt64(1) << 63;
+	constexpr UInt64 MAX_NEGATIVE_MAGNITUDE = static_cast<UInt64>(1) << 63;
 
 	const auto [leftNegative, leftMagnitude] = signAndMagnitudeOf(left);
 	const auto [rightNegative, rightMagnitude] = signAndMagnitudeOf(right);

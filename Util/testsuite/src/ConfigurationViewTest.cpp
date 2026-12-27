@@ -27,9 +27,7 @@ ConfigurationViewTest::ConfigurationViewTest(const std::string& name): AbstractC
 }
 
 
-ConfigurationViewTest::~ConfigurationViewTest()
-{
-}
+ConfigurationViewTest::~ConfigurationViewTest() = default;
 
 
 void ConfigurationViewTest::testView()

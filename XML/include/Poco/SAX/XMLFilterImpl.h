@@ -45,7 +45,7 @@ public:
 		/// configuration with setFeature or setProperty, unless you use this as a pure event consumer rather
 		/// than as an XMLReader.
 
-	XMLFilterImpl(XMLReader* pParent);
+	explicit XMLFilterImpl(XMLReader* pParent);
 		/// Construct an XML filter with the specified parent.
 
 	~XMLFilterImpl() override;
@@ -109,10 +109,10 @@ protected:
 
 private:
 	XMLReader*      _pParent;
-	EntityResolver* _pEntityResolver;
-	DTDHandler*     _pDTDHandler;
-	ContentHandler* _pContentHandler;
-	ErrorHandler*   _pErrorHandler;
+	EntityResolver* _pEntityResolver = nullptr;
+	DTDHandler*     _pDTDHandler = nullptr;
+	ContentHandler* _pContentHandler = nullptr;
+	ErrorHandler*   _pErrorHandler = nullptr;
 };
 
 

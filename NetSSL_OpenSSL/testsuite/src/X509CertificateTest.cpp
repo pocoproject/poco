@@ -200,9 +200,7 @@ X509CertificateTest::X509CertificateTest(const std::string& name): CppUnit::Test
 }
 
 
-X509CertificateTest::~X509CertificateTest()
-{
-}
+X509CertificateTest::~X509CertificateTest() = default;
 
 
 void X509CertificateTest::testVerifyWildcard()
@@ -321,7 +319,7 @@ void X509CertificateTest::testVerifyMovedFrom()
 	const X509Certificate& movedFrom = cert; // NOLINT(bugprone-use-after-move)
 	try
 	{
-		movedFrom.verify("foo.example.com");
+		static_cast<void>(movedFrom.verify("foo.example.com"));
 		fail("verify() of a moved-from certificate - must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -329,7 +327,7 @@ void X509CertificateTest::testVerifyMovedFrom()
 	}
 	try
 	{
-		X509Certificate::verify(movedFrom, "foo.example.com");
+		static_cast<void>(X509Certificate::verify(movedFrom, "foo.example.com"));
 		fail("verify() of a moved-from certificate - must throw");
 	}
 	catch (Poco::NullPointerException&)

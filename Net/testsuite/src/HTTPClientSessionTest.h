@@ -32,7 +32,7 @@ class StreamSocket;
 class HTTPClientSessionTest: public CppUnit::TestCase
 {
 public:
-	HTTPClientSessionTest(const std::string& name);
+	explicit HTTPClientSessionTest(const std::string& name);
 	~HTTPClientSessionTest() override;
 
 	void testGetSmall();
@@ -106,6 +106,7 @@ public:
 	void testIncompleteRequestBodyWithoutResponseReconnects();
 	void testShortRequestWriteClosesConnection();
 	void testFailedChunkedHeaderSendThrows();
+	void testExceptionLeavesOnlyItsChunkedRequestIncomplete();
 	void testFailedReconnectIsNotRetried();
 	void testServerKeepAliveTimeoutReconnects();
 	void testServerKeepAliveTimeoutKeepsConnection();

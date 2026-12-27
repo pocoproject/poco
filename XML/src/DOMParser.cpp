@@ -29,7 +29,7 @@ const XMLString DOMParser::FEATURE_FILTER_WHITESPACE = toXMLString("http://www.a
 DOMParser::DOMParser(NamePool* pNamePool):
 	_pNamePool(pNamePool)
 {
-	if (_pNamePool) _pNamePool->duplicate();
+	if (_pNamePool != nullptr) _pNamePool->duplicate();
 	_saxParser.setFeature(XMLReader::FEATURE_NAMESPACES, true);
 	_saxParser.setFeature(XMLReader::FEATURE_NAMESPACE_PREFIXES, true);
 }
@@ -45,7 +45,7 @@ DOMParser::DOMParser(unsigned long namePoolSize):
 
 DOMParser::~DOMParser()
 {
-	if (_pNamePool) _pNamePool->release();
+	if (_pNamePool != nullptr) _pNamePool->release();
 }
 
 

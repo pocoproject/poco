@@ -131,7 +131,7 @@ public:
 		{
 			if (_select.execute())
 			{
-				if (!_filter || _filter(*pObject))
+				if (_filter == nullptr || _filter(*pObject))
 				{
 					if (index >= _offset && (_limit == 0 || result.size() < _limit))
 					{

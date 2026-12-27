@@ -36,7 +36,7 @@ class RemotingNGJSONRPC_API JSValue: public Poco::RefCountedObject
 public:
 	using Ptr = Poco::AutoPtr<JSValue>;
 
-	enum Type
+	enum class Type
 	{
 		JS_OBJECT,
 		JS_ARRAY,
@@ -44,6 +44,8 @@ public:
 		JS_NUMBER,
 		JS_BOOL
 	};
+
+	using enum Type;
 
 	[[nodiscard]] virtual Type type() const = 0;
 		/// Returns the type of the object.

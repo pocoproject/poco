@@ -21,7 +21,7 @@
 class LoggingFactoryTest: public CppUnit::TestCase
 {
 public:
-	LoggingFactoryTest(const std::string& name);
+	explicit LoggingFactoryTest(const std::string& name);
 	~LoggingFactoryTest() override;
 
 	void testBuiltins();

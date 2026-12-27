@@ -31,7 +31,7 @@ class MongoDB_API TopologyChangeNotification : public Notification
 	/// Notification sent when MongoDB replica set topology changes.
 	///
 	/// This notification is posted to Poco::NotificationCenter::defaultCenter()
-	/// whenever a topology change is detected during topology refresh.
+	/// whenever a topology refresh finds a change since the last notification.
 	///
 	/// The notification contains a Dynamic::Struct with the following members:
 	/// - replicaSet (std::string): The replica set name
@@ -46,13 +46,13 @@ class MongoDB_API TopologyChangeNotification : public Notification
 public:
 	using Ptr = AutoPtr<TopologyChangeNotification>;
 
-	TopologyChangeNotification(const Dynamic::Struct<std::string>& data);
+	explicit TopologyChangeNotification(const Dynamic::Struct<std::string>& data);
 		/// Creates a TopologyChangeNotification with the given data.
 
-	const Dynamic::Struct<std::string>& data() const;
+	[[nodiscard]] const Dynamic::Struct<std::string>& data() const;
 		/// Returns the topology change data.
 
-	std::string name() const override;
+	[[nodiscard]] std::string name() const override;
 		/// Returns the notification name.
 
 private:

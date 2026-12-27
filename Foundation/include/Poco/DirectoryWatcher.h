@@ -97,10 +97,7 @@ public:
 			/// Disables all event types.
 	};
 
-	enum
-	{
-		DW_DEFAULT_SCAN_INTERVAL = 5 /// Default scan interval for platforms that don't provide a native notification mechanism.
-	};
+	static constexpr int DW_DEFAULT_SCAN_INTERVAL = 5; /// Default scan interval for platforms that don't provide a native notification mechanism.
 
 	struct DirectoryEvent
 	{
@@ -132,7 +129,7 @@ public:
 	BasicEvent<const Exception> scanError;
 		/// Fired when an error occurs while scanning for changes.
 
-	DirectoryWatcher(const std::string& path, int eventMask = DW_FILTER_ENABLE_ALL, int scanInterval = DW_DEFAULT_SCAN_INTERVAL, bool forceScan = false);
+	explicit DirectoryWatcher(const std::string& path, int eventMask = DW_FILTER_ENABLE_ALL, int scanInterval = DW_DEFAULT_SCAN_INTERVAL, bool forceScan = false);
 		/// Creates a DirectoryWatcher for the directory given in path.
 		/// To enable only specific events, an eventMask can be specified by
 		/// OR-ing the desired event IDs (e.g., DW_ITEM_ADDED | DW_ITEM_MODIFIED).
@@ -145,7 +142,7 @@ public:
 		/// for example for a directory on a network share, which does not
 		/// report changes made by other hosts.
 
-	DirectoryWatcher(const File& directory, int eventMask = DW_FILTER_ENABLE_ALL, int scanInterval = DW_DEFAULT_SCAN_INTERVAL, bool forceScan = false);
+	explicit DirectoryWatcher(const File& directory, int eventMask = DW_FILTER_ENABLE_ALL, int scanInterval = DW_DEFAULT_SCAN_INTERVAL, bool forceScan = false);
 		/// Creates a DirectoryWatcher for the specified directory
 		/// To enable only specific events, an eventMask can be specified by
 		/// OR-ing the desired event IDs (e.g., DW_ITEM_ADDED | DW_ITEM_MODIFIED).
@@ -155,6 +152,9 @@ public:
 		///
 		/// If forceScan is true, the directory is scanned every scanInterval
 		/// seconds also where native filesystem notifications are available.
+
+	DirectoryWatcher(const DirectoryWatcher&) = delete;
+	DirectoryWatcher& operator = (const DirectoryWatcher&) = delete;
 
 	~DirectoryWatcher() override;
 	/// Destroys the DirectoryWatcher.
@@ -192,10 +192,6 @@ protected:
 		/// final because an override would never be called.
 
 private:
-	DirectoryWatcher();
-	DirectoryWatcher(const DirectoryWatcher&);
-	DirectoryWatcher& operator = (const DirectoryWatcher&);
-
 	Thread _thread;
 	File _directory;
 	int _eventMask;

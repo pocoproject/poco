@@ -206,9 +206,7 @@ ZLibTest::ZLibTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ZLibTest::~ZLibTest()
-{
-}
+ZLibTest::~ZLibTest() = default;
 
 
 void ZLibTest::testDeflate1()
@@ -462,7 +460,7 @@ void ZLibTest::testGzip2()
 		0x7b, 0x0e, 0x00, 0x00, 0x00, 0x00
 	};
 
-	std::string gzstr((char*) gzdata, sizeof(gzdata));
+	std::string gzstr(reinterpret_cast<const char*>(gzdata), sizeof(gzdata));
 	std::istringstream istr(gzstr);
 	InflatingInputStream inflater(istr, InflatingStreamBuf::STREAM_GZIP);
 	std::string data;

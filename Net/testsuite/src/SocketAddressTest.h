@@ -21,7 +21,7 @@
 class SocketAddressTest: public CppUnit::TestCase
 {
 public:
-	SocketAddressTest(const std::string& name);
+	explicit SocketAddressTest(const std::string& name);
 	~SocketAddressTest() override;
 
 	void testSocketAddress();

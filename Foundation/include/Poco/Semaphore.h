@@ -48,7 +48,7 @@ class Foundation_API Semaphore: private SemaphoreImpl
 	/// The calling thread may continue when the value becomes positive again.
 {
 public:
-	Semaphore(int n);
+	explicit Semaphore(int n);
 	Semaphore(int n, int max);
 		/// Creates the semaphore. The current value
 		/// of the semaphore is given in n. The
@@ -60,6 +60,9 @@ public:
 		/// greater than zero, n must be greater than
 		/// or equal to zero and less than or equal
 		/// to max.
+
+	Semaphore(const Semaphore&) = delete;
+	Semaphore& operator = (const Semaphore&) = delete;
 
 	~Semaphore();
 		/// Destroys the semaphore.
@@ -95,11 +98,6 @@ public:
 		/// time interval, false otherwise.
 		/// Decrements the semaphore's value by one
 		/// if successful.
-
-private:
-	Semaphore();
-	Semaphore(const Semaphore&);
-	Semaphore& operator = (const Semaphore&);
 };
 
 

@@ -30,15 +30,13 @@ const XMLString AbstractContainerNode::WILDCARD(toXMLString("*"));
 
 
 AbstractContainerNode::AbstractContainerNode(Document* pOwnerDocument):
-	AbstractNode(pOwnerDocument),
-	_pFirstChild(nullptr)
+	AbstractNode(pOwnerDocument)
 {
 }
 
 
 AbstractContainerNode::AbstractContainerNode(Document* pOwnerDocument, const AbstractContainerNode& node):
-	AbstractNode(pOwnerDocument, node),
-	_pFirstChild(nullptr)
+	AbstractNode(pOwnerDocument, node)
 {
 }
 
@@ -46,7 +44,7 @@ AbstractContainerNode::AbstractContainerNode(Document* pOwnerDocument, const Abs
 AbstractContainerNode::~AbstractContainerNode()
 {
 	AbstractNode* pChild = static_cast<AbstractNode*>(_pFirstChild);
-	while (pChild)
+	while (pChild != nullptr)
 	{
 		AbstractNode* pDelNode = pChild;
 		pChild = pChild->_pNext;
@@ -66,9 +64,9 @@ Node* AbstractContainerNode::firstChild() const
 Node* AbstractContainerNode::lastChild() const
 {
 	AbstractNode* pChild = _pFirstChild;
-	if (pChild)
+	if (pChild != nullptr)
 	{
-		while (pChild->_pNext) pChild = pChild->_pNext;
+		while (pChild->_pNext != nullptr) pChild = pChild->_pNext;
 		return pChild;
 	}
 	return nullptr;
@@ -81,7 +79,7 @@ Node* AbstractContainerNode::insertBefore(Node* newChild, Node* refChild)
 
 	if (static_cast<AbstractNode*>(newChild)->_pOwner != _pOwner && static_cast<AbstractNode*>(newChild)->_pOwner != this)
 		throw DOMException(DOMException::WRONG_DOCUMENT_ERR);
-	if (refChild && static_cast<AbstractNode*>(refChild)->_pParent != this)
+	if (refChild != nullptr && static_cast<AbstractNode*>(refChild)->_pParent != this)
 		throw DOMException(DOMException::NOT_FOUND_ERR);
 	if (newChild == refChild)
 		return newChild;
@@ -95,9 +93,9 @@ Node* AbstractContainerNode::insertBefore(Node* newChild, Node* refChild)
 		AbstractContainerNode* pFrag = static_cast<AbstractContainerNode*>(newChild);
 		pFirst = pFrag->_pFirstChild;
 		pLast  = pFirst;
-		if (pFirst)
+		if (pFirst != nullptr)
 		{
-			while (pLast->_pNext)
+			while (pLast->_pNext != nullptr)
 			{
 				// CodeQL [cpp/local-address-stored]: DOM tree parent-child relationship; node lifetime managed by tree
 				pLast->_pParent = this;
@@ -112,13 +110,13 @@ Node* AbstractContainerNode::insertBefore(Node* newChild, Node* refChild)
 	{
 		newChild->duplicate();
 		AbstractContainerNode* pParent = static_cast<AbstractNode*>(newChild)->_pParent;
-		if (pParent) pParent->removeChild(newChild);
+		if (pParent != nullptr) pParent->removeChild(newChild);
 		pFirst = static_cast<AbstractNode*>(newChild);
 		pLast  = pFirst;
 		// CodeQL [cpp/local-address-stored]: DOM tree parent-child relationship; node lifetime managed by tree
 		pFirst->_pParent = this;
 	}
-	if (_pFirstChild && pFirst)
+	if (_pFirstChild != nullptr && pFirst != nullptr)
 	{
 		AbstractNode* pCur = _pFirstChild;
 		if (pCur == refChild)
@@ -128,8 +126,8 @@ Node* AbstractContainerNode::insertBefore(Node* newChild, Node* refChild)
 		}
 		else
 		{
-			while (pCur && pCur->_pNext != refChild) pCur = pCur->_pNext;
-			if (pCur)
+			while (pCur != nullptr && pCur->_pNext != refChild) pCur = pCur->_pNext;
+			if (pCur != nullptr)
 			{
 				pLast->_pNext = pCur->_pNext;
 				pCur->_pNext = pFirst;
@@ -141,7 +139,7 @@ Node* AbstractContainerNode::insertBefore(Node* newChild, Node* refChild)
 
 	if (events())
 	{
-		while (pFirst && pFirst != pLast->_pNext)
+		while (pFirst != nullptr && pFirst != pLast->_pNext)
 		{
 			pFirst->dispatchNodeInserted();
 			pFirst->dispatchNodeInsertedIntoDocument();
@@ -160,7 +158,7 @@ Node* AbstractContainerNode::insertAfterNP(Node* newChild, Node* refChild)
 
 	if (static_cast<AbstractNode*>(newChild)->_pOwner != _pOwner && static_cast<AbstractNode*>(newChild)->_pOwner != this)
 		throw DOMException(DOMException::WRONG_DOCUMENT_ERR);
-	if (refChild && static_cast<AbstractNode*>(refChild)->_pParent != this)
+	if (refChild != nullptr && static_cast<AbstractNode*>(refChild)->_pParent != this)
 		throw DOMException(DOMException::NOT_FOUND_ERR);
 	if (newChild == refChild)
 		return newChild;
@@ -174,9 +172,9 @@ Node* AbstractContainerNode::insertAfterNP(Node* newChild, Node* refChild)
 		AbstractContainerNode* pFrag = static_cast<AbstractContainerNode*>(newChild);
 		pFirst = pFrag->_pFirstChild;
 		pLast  = pFirst;
-		if (pFirst)
+		if (pFirst != nullptr)
 		{
-			while (pLast->_pNext)
+			while (pLast->_pNext != nullptr)
 			{
 				pLast->_pParent = this;
 				pLast = pLast->_pNext;
@@ -189,19 +187,19 @@ Node* AbstractContainerNode::insertAfterNP(Node* newChild, Node* refChild)
 	{
 		newChild->duplicate();
 		AbstractContainerNode* pParent = static_cast<AbstractNode*>(newChild)->_pParent;
-		if (pParent) pParent->removeChild(newChild);
+		if (pParent != nullptr) pParent->removeChild(newChild);
 		pFirst = static_cast<AbstractNode*>(newChild);
 		pLast  = pFirst;
 		pFirst->_pParent = this;
 	}
-	if (_pFirstChild && pFirst)
+	if (_pFirstChild != nullptr && pFirst != nullptr)
 	{
 		AbstractNode* pCur = _pFirstChild;
-		while (pCur && pCur != refChild)
+		while (pCur != nullptr && pCur != refChild)
 		{
 			pCur = pCur->_pNext;
 		}
-		if (pCur)
+		if (pCur != nullptr)
 		{
 			pLast->_pNext = pCur->_pNext;
 			pCur->_pNext = pFirst;
@@ -215,7 +213,7 @@ Node* AbstractContainerNode::insertAfterNP(Node* newChild, Node* refChild)
 
 	if (events())
 	{
-		while (pFirst && pFirst != pLast->_pNext)
+		while (pFirst != nullptr && pFirst != pLast->_pNext)
 		{
 			pFirst->dispatchNodeInserted();
 			pFirst->dispatchNodeInsertedIntoDocument();
@@ -251,7 +249,7 @@ Node* AbstractContainerNode::replaceChild(Node* newChild, Node* oldChild)
 	{
 		newChild->duplicate();
 		AbstractContainerNode* pParent = static_cast<AbstractNode*>(newChild)->_pParent;
-		if (pParent) pParent->removeChild(newChild);
+		if (pParent != nullptr) pParent->removeChild(newChild);
 
 		if (oldChild == _pFirstChild)
 		{
@@ -274,8 +272,8 @@ Node* AbstractContainerNode::replaceChild(Node* newChild, Node* oldChild)
 		else
 		{
 			AbstractNode* pCur = _pFirstChild;
-			while (pCur && pCur->_pNext != oldChild) pCur = pCur->_pNext;
-			if (pCur)
+			while (pCur != nullptr && pCur->_pNext != oldChild) pCur = pCur->_pNext;
+			if (pCur != nullptr)
 			{
 				poco_assert_dbg (pCur->_pNext == oldChild);
 
@@ -323,8 +321,8 @@ Node* AbstractContainerNode::removeChild(Node* oldChild)
 	else
 	{
 		AbstractNode* pCur = _pFirstChild;
-		while (pCur && pCur->_pNext != oldChild) pCur = pCur->_pNext;
-		if (pCur)
+		while (pCur != nullptr && pCur->_pNext != oldChild) pCur = pCur->_pNext;
+		if (pCur != nullptr)
 		{
 			if (doEvents)
 			{
@@ -353,7 +351,7 @@ void AbstractContainerNode::dispatchNodeRemovedFromDocument()
 {
 	AbstractNode::dispatchNodeRemovedFromDocument();
 	Node* pChild = firstChild();
-	while (pChild)
+	while (pChild != nullptr)
 	{
 		static_cast<AbstractNode*>(pChild)->dispatchNodeRemovedFromDocument();
 		pChild = pChild->nextSibling();
@@ -365,7 +363,7 @@ void AbstractContainerNode::dispatchNodeInsertedIntoDocument()
 {
 	AbstractNode::dispatchNodeInsertedIntoDocument();
 	Node* pChild = firstChild();
-	while (pChild)
+	while (pChild != nullptr)
 	{
 		static_cast<AbstractNode*>(pChild)->dispatchNodeInsertedIntoDocument();
 		pChild = pChild->nextSibling();
@@ -405,7 +403,7 @@ Node* AbstractContainerNode::getNodeByPath(const XMLString& path) const
 			{
 				XMLString::const_iterator beg = it;
 				const Node* pNode = findNode(beg, path.end(), pList->item(i), nullptr, indexBound);
-				if (pNode) return const_cast<Node*>(pNode);
+				if (pNode != nullptr) return const_cast<Node*>(pNode);
 			}
 			return nullptr;
 		}
@@ -447,7 +445,7 @@ Node* AbstractContainerNode::getNodeByPathNS(const XMLString& path, const NSMap&
 				{
 					XMLString::const_iterator beg = it;
 					const Node* pNode = findNode(beg, path.end(), pList->item(i), &nsMap, indexBound);
-					if (pNode) return const_cast<Node*>(pNode);
+					if (pNode != nullptr) return const_cast<Node*>(pNode);
 				}
 			}
 			return nullptr;
@@ -460,7 +458,7 @@ Node* AbstractContainerNode::getNodeByPathNS(const XMLString& path, const NSMap&
 const Node* AbstractContainerNode::findNode(XMLString::const_iterator& it, const XMLString::const_iterator& end, const Node* pNode, const NSMap* pNSMap, bool& indexBound)
 {
 	indexBound = false;
-	if (pNode && it != end)
+	if (pNode != nullptr && it != end)
 	{
 		if (*it == '[')
 		{
@@ -520,11 +518,11 @@ const Node* AbstractContainerNode::findNode(XMLString::const_iterator& it, const
 			XMLString::const_iterator itStart(it);
 			const Node* pFound = nullptr;
 			const Node* pElem = findElement(key, pNode->firstChild(), pNSMap);
-			while (!pFound && pElem)
+			while (pFound == nullptr && pElem != nullptr)
 			{
 				bool ib;
 				pFound = findNode(it, end, pElem, pNSMap, ib);
-				if (!pFound) pElem = ib ? nullptr : findElement(key, pElem->nextSibling(), pNSMap);
+				if (pFound == nullptr) pElem = ib ? nullptr : findElement(key, pElem->nextSibling(), pNSMap);
 				it = itStart;
 			}
 			return pFound;
@@ -536,7 +534,7 @@ const Node* AbstractContainerNode::findNode(XMLString::const_iterator& it, const
 
 const Node* AbstractContainerNode::findElement(const XMLString& name, const Node* pNode, const NSMap* pNSMap)
 {
-	while (pNode)
+	while (pNode != nullptr)
 	{
 		if (pNode->nodeType() == Node::ELEMENT_NODE && namesAreEqual(pNode, name, pNSMap))
 			return pNode;
@@ -552,7 +550,7 @@ const Node* AbstractContainerNode::findElement(int index, const Node* pNode, con
 	if (index > 0)
 	{
 		pNode = pNode->nextSibling();
-		while (pNode)
+		while (pNode != nullptr)
 		{
 			if (namesAreEqual(pNode, pRefNode, pNSMap))
 			{
@@ -569,15 +567,15 @@ const Node* AbstractContainerNode::findElement(const XMLString& attr, const XMLS
 {
 	const Node* pRefNode = pNode;
 	const auto* pElem = pNode->nodeType() == Node::ELEMENT_NODE ? static_cast<const Element*>(pNode) : nullptr;
-	if (!(pElem && pElem->hasAttributeValue(attr, value, pNSMap)))
+	if (!(pElem != nullptr && pElem->hasAttributeValue(attr, value, pNSMap)))
 	{
 		pNode = pNode->nextSibling();
-		while (pNode)
+		while (pNode != nullptr)
 		{
 			if (namesAreEqual(pNode, pRefNode, pNSMap))
 			{
 				pElem = pNode->nodeType() == Node::ELEMENT_NODE ? static_cast<const Element*>(pNode) : nullptr;
-				if (pElem && pElem->hasAttributeValue(attr, value, pNSMap)) break;
+				if (pElem != nullptr && pElem->hasAttributeValue(attr, value, pNSMap)) break;
 			}
 			pNode = pNode->nextSibling();
 		}
@@ -590,9 +588,9 @@ const Attr* AbstractContainerNode::findAttribute(const XMLString& name, const No
 {
 	const Attr* pResult(nullptr);
 	const auto* pElem = pNode->nodeType() == Node::ELEMENT_NODE ? static_cast<const Element*>(pNode) : nullptr;
-	if (pElem)
+	if (pElem != nullptr)
 	{
-		if (pNSMap)
+		if (pNSMap != nullptr)
 		{
 			XMLString namespaceURI;
 			XMLString localName;
@@ -613,13 +611,13 @@ const Attr* AbstractContainerNode::findAttribute(const XMLString& name, const No
 bool AbstractContainerNode::hasAttributeValue(const XMLString& name, const XMLString& value, const NSMap* pNSMap) const
 {
 	const Attr* pAttr = findAttribute(name, this, pNSMap);
-	return pAttr && pAttr->getValue() == value;
+	return pAttr != nullptr && pAttr->getValue() == value;
 }
 
 
 bool AbstractContainerNode::namesAreEqual(const Node* pNode1, const Node* pNode2, const NSMap* pNSMap)
 {
-	if (pNSMap)
+	if (pNSMap != nullptr)
 	{
 		return pNode1->localName() == pNode2->localName() && pNode1->namespaceURI() == pNode2->namespaceURI();
 	}
@@ -632,7 +630,7 @@ bool AbstractContainerNode::namesAreEqual(const Node* pNode1, const Node* pNode2
 
 bool AbstractContainerNode::namesAreEqual(const Node* pNode, const XMLString& name, const NSMap* pNSMap)
 {
-	if (pNSMap)
+	if (pNSMap != nullptr)
 	{
 		XMLString namespaceURI;
 		XMLString localName;

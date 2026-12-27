@@ -22,7 +22,7 @@
 class SecureStreamSocketTest: public CppUnit::TestCase
 {
 public:
-	SecureStreamSocketTest(const std::string& name);
+	explicit SecureStreamSocketTest(const std::string& name);
 	~SecureStreamSocketTest() override;
 
 	void testSendReceive();
@@ -36,11 +36,14 @@ public:
 	void testReleaseSocketRefused();
 	void testNB();
 	void testLazyHandshake();
+	void testAttachInSocketReactor();
 	void testBindClient();
 	void testBindClientIPv6();
 	void testSendFile();
 	void testSendFileLarge();
 	void testSendFileRange();
+	void testSendFileFromStartAfterRead();
+	void testSendFileNonBlockingRefused();
 	void testShutdownBidirectional();
 	void testPeerHostNameTooLong();
 	void testStaleErrorQueue();

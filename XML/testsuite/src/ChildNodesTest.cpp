@@ -29,9 +29,7 @@ ChildNodesTest::ChildNodesTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ChildNodesTest::~ChildNodesTest()
-{
-}
+ChildNodesTest::~ChildNodesTest() = default;
 
 
 void ChildNodesTest::testChildNodes()

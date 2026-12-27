@@ -23,9 +23,7 @@ SerializerTest::SerializerTest(const std::string& name):
 }
 
 
-SerializerTest::~SerializerTest()
-{
-}
+SerializerTest::~SerializerTest() = default;
 
 
 void SerializerTest::setUp()

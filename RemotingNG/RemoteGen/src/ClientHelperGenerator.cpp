@@ -36,7 +36,7 @@ ClientHelperGenerator::~ClientHelperGenerator() = default;
 
 std::string ClientHelperGenerator::generateClassName(const Poco::CppParser::Struct* pStruct)
 {
-	poco_assert_dbg (pStruct);
+	poco_assert_dbg (pStruct != nullptr);
 	std::string newClassName(pStruct->name());
 	newClassName.append("ClientHelper");
 	return newClassName;
@@ -170,7 +170,7 @@ void ClientHelperGenerator::singletonHolder(const Poco::CppParser::Function* /*p
 
 void ClientHelperGenerator::constructorCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	ClientHelperGenerator* pGen = dynamic_cast<ClientHelperGenerator*>(pAGen);
 	poco_check_ptr (pGen);
@@ -209,7 +209,7 @@ void ClientHelperGenerator::findCodeGen(const Poco::CppParser::Function* pFunc, 
 
 void ClientHelperGenerator::findImplCodeGen(const Poco::CppParser::Function* pFunc, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	ClientHelperGenerator* pGen = dynamic_cast<ClientHelperGenerator*>(pAGen);
 	poco_check_ptr (pGen);

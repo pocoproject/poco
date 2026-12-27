@@ -192,11 +192,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 		{
 			client.setInputHandler(capability, Poco::JSON::Object::Ptr(), answerInput);
 		}
-		attempt([&client]() { (void) client.discover(); });
-		attempt([&client]() { (void) client.listTools(); });
-		attemptParsing([&client]() { (void) client.callTool("echo"); });
-		attemptParsing([&client]() { (void) client.readResource("fuzz://resource"); });
-		attempt([&client]() { (void) client.getPrompt("prompt"); });
+		attempt([&client]() { static_cast<void>(client.discover()); });
+		attempt([&client]() { static_cast<void>(client.listTools()); });
+		attemptParsing([&client]() { static_cast<void>(client.callTool("echo")); });
+		attemptParsing([&client]() { static_cast<void>(client.readResource("fuzz://resource")); });
+		attempt([&client]() { static_cast<void>(client.getPrompt("prompt")); });
 	}
 
 	const Poco::JSON::Object::Ptr pObject = parseObject(input);

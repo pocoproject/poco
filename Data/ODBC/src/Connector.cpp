@@ -31,14 +31,10 @@ const std::string Connector::KEY("ODBC");
 bool Connector::_bindStringToLongVarChar(true);
 
 
-Connector::Connector()
-{
-}
+Connector::Connector() = default;
 
 
-Connector::~Connector()
-{
-}
+Connector::~Connector() = default;
 
 
 Poco::AutoPtr<Poco::Data::SessionImpl> Connector::createSession(const std::string& connectionString,

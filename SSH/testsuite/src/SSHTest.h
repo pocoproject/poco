@@ -21,7 +21,7 @@
 class SSHTest: public CppUnit::TestCase
 {
 public:
-	SSHTest(const std::string& name);
+	explicit SSHTest(const std::string& name);
 	~SSHTest() override;
 
 	void testHostKeyGeneration();

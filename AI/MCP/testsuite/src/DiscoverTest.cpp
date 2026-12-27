@@ -252,9 +252,10 @@ void DiscoverTest::testCacheHints()
 	// The longest time is the largest integer that every client reads as it
 	// is; a time below zero is none.
 	server.setCacheHints(std::chrono::milliseconds::max(), Server::CacheScope::PUBLIC);
-	assertEqual(Poco::Int64(9007199254740991), result(server.handle(request(Id(id), "tools/list")))->getValue<Poco::Int64>("ttlMs"));
+	assertEqual(static_cast<Poco::Int64>(9007199254740991), result(server.handle(request(Id(id), "tools/list")))->getValue<Poco::Int64>("ttlMs"));
 	server.setCacheHints(std::chrono::milliseconds::min(), Server::CacheScope::PUBLIC);
-	assertEqual(Poco::Int64(0), result(server.handle(request(Id(id), "tools/list")))->getValue<Poco::Int64>("ttlMs"));
+	assertEqual(static_cast<Poco::Int64>(0),
+		result(server.handle(request(Id(id), "tools/list")))->getValue<Poco::Int64>("ttlMs"));
 }
 
 

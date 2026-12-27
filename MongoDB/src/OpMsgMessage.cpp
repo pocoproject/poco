@@ -84,7 +84,7 @@ const std::string OpMsgMessage::CMD_SASL_START { "saslStart"s };
 const std::string OpMsgMessage::CMD_SASL_CONTINUE { "saslContinue"s };
 
 
-static const std::string& commandIdentifier(const std::string& command);
+[[nodiscard]] static const std::string& commandIdentifier(const std::string& command);
 	/// Commands have different names for the payload that is sent in a separate section
 
 
@@ -343,9 +343,7 @@ OpMsgMessage::OpMsgMessage(OpMsgMessage&& other) noexcept:
 }
 
 
-OpMsgMessage::~OpMsgMessage()
-{
-}
+OpMsgMessage::~OpMsgMessage() = default;
 
 
 OpMsgMessage& OpMsgMessage::operator = (const OpMsgMessage& other)
@@ -406,6 +404,12 @@ const std::string& OpMsgMessage::collectionName() const
 
 void OpMsgMessage::setCommandName(const std::string& command)
 {
+	setCommandName(command, _collectionName);
+}
+
+
+void OpMsgMessage::setCommandName(const std::string& command, const std::string& collection)
+{
 	decodeReceived();
 	_commandName = command;
 	_body.clear();
@@ -422,21 +426,21 @@ void OpMsgMessage::setCommandName(const std::string& command)
 	}
 
 	// IMPORTANT: Command name must be first
-	if (_collectionName.empty())
+	if (collection.empty())
 	{
 		// Collection is not specified. It is assumed that this particular command does
 		// not need it.
-		_body.add(_commandName, Int32(1));
+		_body.add(_commandName, static_cast<Int32>(1));
 	}
 	else
 	{
-		_body.add(_commandName, _collectionName);
+		_body.add(_commandName, collection);
 	}
 	_body.add(keyDb, _databaseName);
 }
 
 
-void OpMsgMessage::setCursor(Poco::Int64 cursorID, Poco::Int32 batchSize)
+void OpMsgMessage::setCursor(Poco::Int64 cursorID, Poco::Int32 batchSize, const std::string& collection)
 {
 	decodeReceived();
 	_commandName = OpMsgMessage::CMD_GET_MORE;
@@ -448,7 +452,7 @@ void OpMsgMessage::setCursor(Poco::Int64 cursorID, Poco::Int32 batchSize)
 	// IMPORTANT: Command name must be first
 	_body.add(_commandName, cursorID);
 	_body.add(keyDb, _databaseName);
-	_body.add(keyCollection, _collectionName);
+	_body.add(keyCollection, collection);
 	if (batchSize > 0)
 	{
 		_body.add(keyBatchSize, batchSize);
@@ -628,7 +632,7 @@ void OpMsgMessage::clear()
 
 void OpMsgMessage::send(std::ostream& ostr)
 {
-	assemble();
+	assemble({});
 	const std::span<const char> message = _encoded.bytes();
 	ostr.write(message.data(), static_cast<std::streamsize>(message.size()));
 	ostr.flush();
@@ -637,7 +641,13 @@ void OpMsgMessage::send(std::ostream& ostr)
 
 void OpMsgMessage::send(Poco::Net::StreamSocket& socket)
 {
-	assemble();
+	send(socket, {});
+}
+
+
+void OpMsgMessage::send(Poco::Net::StreamSocket& socket, std::span<const char> element)
+{
+	assemble(element);
 	const std::span<const char> message = _encoded.bytes();
 	try
 	{
@@ -669,7 +679,7 @@ void OpMsgMessage::read(Poco::Net::StreamSocket& socket)
 }
 
 
-void OpMsgMessage::assemble()
+void OpMsgMessage::assemble(std::span<const char> element)
 {
 	decodeReceived();
 	_encoded.clear();
@@ -691,6 +701,7 @@ void OpMsgMessage::assemble()
 	// The raw elements follow the elements of _body; endDocument() writes the terminator again.
 	_encoded.truncate(_encoded.size() - 1);
 	_encoded.appendRaw(_bodyElements.bytes());
+	_encoded.appendRaw(element);
 	_encoded.endDocument(bodyOffset);
 	const std::size_t bodySize = _encoded.size() - bodyOffset;
 

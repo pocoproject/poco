@@ -33,31 +33,31 @@ AttributeGroupRef::~AttributeGroupRef() = default;
 
 const AbstractAttributeGroup::Attributes& AttributeGroupRef::getAttributes() const
 {
-	poco_assert_dbg (_pGroup);
+	poco_assert_dbg (_pGroup != nullptr);
 	return _pGroup->getAttributes();
 }
 
 
 bool AttributeGroupRef::hasAnyAttribute() const
 {
-	poco_assert_dbg (_pGroup);
+	poco_assert_dbg (_pGroup != nullptr);
 	return _pGroup->hasAnyAttribute();
 }
 
 
 AnyAttribute::Ptr AttributeGroupRef::getAny() const
 {
-	poco_assert_dbg (_pGroup);
+	poco_assert_dbg (_pGroup != nullptr);
 	return _pGroup->getAny();
 }
 
 
 void AttributeGroupRef::fixup()
 {
-	if (!_pGroup)
+	if (_pGroup == nullptr)
 	{
 		_pGroup = TypesManager::instance().getAttributeGroup(_ref);
-		if (!_pGroup)
+		if (_pGroup == nullptr)
 			throw InvalidTypeException("AttributeGroupRef references invalid attribute group:" + _ref.name());
 		// check for possible infinite ref loop
 		if (dynamic_cast<const AttributeGroupRef*>(_pGroup) != nullptr)
@@ -68,7 +68,7 @@ void AttributeGroupRef::fixup()
 
 void AttributeGroupRef::accept(Visitor& v) const
 {
-	poco_assert_dbg (_pGroup);
+	poco_assert_dbg (_pGroup != nullptr);
 }
 
 

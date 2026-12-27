@@ -36,7 +36,7 @@ RemoteObjectGenerator::~RemoteObjectGenerator() = default;
 
 std::string RemoteObjectGenerator::generateClassName(const Poco::CppParser::Struct* pStruct)
 {
-	poco_assert_dbg (pStruct);
+	poco_assert_dbg (pStruct != nullptr);
 	std::string newClassName(pStruct->name());
 	newClassName.append("RemoteObject");
 	return newClassName;
@@ -126,19 +126,15 @@ void RemoteObjectGenerator::registerCallbacks(Poco::CodeGeneration::GeneratorEng
 		e.registerCallback("remoting__enableRemoteEvents", &RemoteObjectGenerator::enableRemoteEventsCodeGen);
 	}
 
-	std::vector<std::string>::const_iterator itE = _events.begin();
-	for (; itE != _events.end(); ++itE)
+	for (const auto& event: _events)
 	{
-		e.registerCallback(RemoteObjectGenerator::generateEventFunctionName(*itE), &RemoteObjectGenerator::eventCodeGen);
+		e.registerCallback(RemoteObjectGenerator::generateEventFunctionName(event), &RemoteObjectGenerator::eventCodeGen);
 	}
 
 	// now register others
-	std::map<std::string, Poco::CodeGeneration::GeneratorEngine::MethodGenerator>::const_iterator it = _codeInjectors.begin();
-	std::map<std::string, Poco::CodeGeneration::GeneratorEngine::MethodGenerator>::const_iterator itEnd = _codeInjectors.end();
-
-	for (; it != itEnd; ++it)
+	for (const auto& [name, generator]: _codeInjectors)
 	{
-		e.registerCallback(it->first, it->second);
+		e.registerCallback(name, generator);
 	}
 	_codeInjectors.clear();
 }
@@ -146,7 +142,7 @@ void RemoteObjectGenerator::registerCallbacks(Poco::CodeGeneration::GeneratorEng
 
 void RemoteObjectGenerator::methodStart(const Poco::CppParser::Function* pFuncOld, const CodeGenerator::Properties& properties)
 {
-	if (_functions.find(pFuncOld->name()) != _functions.end())
+	if (_functions.contains(pFuncOld->name()))
 		return;
 
 	if (GenUtility::isRemoteMethod(pFuncOld, properties))
@@ -222,7 +218,7 @@ void RemoteObjectGenerator::checkForEventMembers(const Poco::CppParser::Struct* 
 	for (; itB != itBEnd; ++itB)
 	{
 		const Poco::CppParser::Struct* pParent = itB->pClass;
-		if (pParent && Utility::hasAnyRemoteProperty(pParent))
+		if (pParent != nullptr && Utility::hasAnyRemoteProperty(pParent))
 		{
 			Poco::CodeGeneration::CodeGenerator::Properties parentProperties;
 			Poco::CodeGeneration::GeneratorEngine::parseProperties(pParent, parentProperties);
@@ -236,11 +232,9 @@ void RemoteObjectGenerator::checkForEventMembersImpl(const Poco::CppParser::Stru
 {
 	Poco::CppParser::NameSpace::SymbolTable tbl;
 	pStruct->variables(tbl);
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator it = tbl.begin();
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator itEnd = tbl.end();
-	for (; it != itEnd; ++it)
+	for (const auto& [name, pSymbol]: tbl)
 	{
-		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(it->second);
+		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(pSymbol);
 		Poco::CodeGeneration::CodeGenerator::Properties eventProperties(properties);
 		Poco::CodeGeneration::GeneratorEngine::parseProperties(pVar, eventProperties);
 		if (GenUtility::isRemoteEvent(pVar, eventProperties))
@@ -291,16 +285,15 @@ void RemoteObjectGenerator::constructorCodeGen(const Poco::CppParser::Function* 
 
 	const Poco::CppParser::Struct* pDataType = pProxy->_pStructIn; // returns the data type for which pStruct was generated
 	const std::vector<std::string>& events = pProxy->_events;
-	std::vector<std::string>::const_iterator it = events.begin();
-	for (; it != events.end(); ++it)
+	for (const auto& event: events)
 	{
 		std::string line("_pServiceObject->");
-		line.append(*it);
+		line.append(event);
 		line.append(" += ");
 		line.append("Poco::delegate(this, &");
 		line.append(RemoteObjectGenerator::generateClassName(pDataType));
 		line.append("::");
-		line.append(RemoteObjectGenerator::generateEventFunctionName(*it));
+		line.append(RemoteObjectGenerator::generateEventFunctionName(event));
 		line.append(");");
 		gen.writeMethodImplementation(line);
 	}
@@ -319,16 +312,15 @@ void RemoteObjectGenerator::destructorCodeGen(const Poco::CppParser::Function* /
 	gen.writeMethodImplementation("{");
 	const Poco::CppParser::Struct* pDataType = pProxy->_pStructIn; // returns the data type for which pStruct was generated
 	const std::vector<std::string>& events = pProxy->_events;
-	std::vector<std::string>::const_iterator it = events.begin();
-	for (; it != events.end(); ++it)
+	for (const auto& event: events)
 	{
 		std::string line("\t_pServiceObject->");
-		line.append(*it);
+		line.append(event);
 		line.append(" -= ");
 		line.append("Poco::delegate(this, &");
 		line.append(RemoteObjectGenerator::generateClassName(pDataType));
 		line.append("::");
-		line.append(RemoteObjectGenerator::generateEventFunctionName(*it));
+		line.append(RemoteObjectGenerator::generateEventFunctionName(event));
 		line.append(");");
 		gen.writeMethodImplementation(line);
 	}
@@ -350,17 +342,16 @@ void RemoteObjectGenerator::eventCodeGen(const Poco::CppParser::Function* pFunc,
 
 	const std::vector<std::string>& events = pProxy->_events;
 
-	std::vector<std::string>::const_iterator it = events.begin();
-	for (; it != events.end(); ++it)
+	for (const auto& event: events)
 	{
-		std::string name = RemoteObjectGenerator::generateEventFunctionName(*it);
+		std::string name = RemoteObjectGenerator::generateEventFunctionName(event);
 		if (name == pFunc->name())
 		{
 			// jep, we found the value
 			if (pFunc->countParameters() == 0) // void event
-				gen.writeMethodImplementation(*it + "(this);");
+				gen.writeMethodImplementation(event + "(this);");
 			else
-				gen.writeMethodImplementation(*it + "(this, data);");
+				gen.writeMethodImplementation(event + "(this, data);");
 			return;
 		}
 	}
@@ -381,7 +372,7 @@ void RemoteObjectGenerator::enableEventsCodeGen(const Poco::CppParser::Function*
 
 void RemoteObjectGenerator::enableRemoteEventsCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pAGen = reinterpret_cast<AbstractGenerator*>(addParam);
 	RemoteObjectGenerator* pGen = dynamic_cast<RemoteObjectGenerator*>(pAGen);
 	poco_check_ptr (pGen);

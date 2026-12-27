@@ -39,11 +39,13 @@ class Foundation_API SharedMemory
 	/// a single, reference counted SharedMemoryImpl object.
 {
 public:
-	enum AccessMode
+	enum class AccessMode
 	{
 		AM_READ = 0,
 		AM_WRITE
 	};
+
+	using enum AccessMode;
 
 	SharedMemory();
 		/// Default constructor creates an unmapped SharedMemory object.

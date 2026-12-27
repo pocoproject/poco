@@ -101,7 +101,7 @@ public:
 		/// are escaped per RFC 8259; control characters become `\uXXXX`.
 
 	template <typename T>
-	static std::string renderValue(const T& v)
+	static std::string renderValue([[maybe_unused]] const T& v)
 		/// Renders a single C++ value as a SQL literal. This is the single
 		/// source of truth for value → SQL-literal conversion; the
 		/// RenderingBinder dispatches through it for every captured scalar.
@@ -128,12 +128,10 @@ public:
 	{
 		if constexpr (std::is_same_v<std::remove_cv_t<T>, std::nullptr_t>)
 		{
-			(void)v;
 			return "NULL";
 		}
 		else if constexpr (std::is_same_v<std::remove_cv_t<T>, NullData>)
 		{
-			(void)v;
 			return "NULL";
 		}
 		else if constexpr (UtilityDetail::IsPocoNullable<std::remove_cv_t<T>>::value)
@@ -209,13 +207,12 @@ public:
 			// runtime branch out of the std::string / string_view fast path.
 			if constexpr (std::is_pointer_v<std::remove_cv_t<T>>)
 			{
-				if (!v) return "NULL";
+				if (v == nullptr) return "NULL";
 			}
 			return quoteString(std::string_view(v));
 		}
 		else
 		{
-			(void)v;
 			return "?";
 		}
 	}
@@ -363,7 +360,7 @@ public:
 			error = "unknown exception";
 		}
 
-		if (callback)
+		if (callback != nullptr)
 		{
 			ExecResult r;
 			r.sql             = std::move(rendered);

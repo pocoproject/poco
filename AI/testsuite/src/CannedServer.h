@@ -312,7 +312,7 @@ inline bool CannedServer::waitForRequests(int count, long milliseconds)
 	{
 		const long left = milliseconds - static_cast<long>(start.elapsed() / 1000);
 		if (left <= 0) return false;
-		(void) _pState->counted.tryWait(_pState->countMutex, left);
+		_pState->counted.tryWait(_pState->countMutex, left);
 	}
 	return true;
 }
@@ -353,7 +353,7 @@ inline void CannedServer::Handler::serve(Poco::Net::HTTPServerRequest& request, 
 	{
 		Poco::StreamCopier::copyToString(request.stream(), requestBody);
 	}
-	if (_pState->responder) canned = _pState->responder(requestBody);
+	if (_pState->responder != nullptr) canned = _pState->responder(requestBody);
 	{
 		Poco::FastMutex::ScopedLock lock(_pState->mutex);
 		_pState->path = request.getURI();

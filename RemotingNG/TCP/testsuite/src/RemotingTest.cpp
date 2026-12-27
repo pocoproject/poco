@@ -40,6 +40,7 @@
 #include "Poco/URI.h"
 #include "Poco/UUID.h"
 #include "Poco/AtomicCounter.h"
+#include "Poco/BinaryWriter.h"
 #include "Poco/MD5Engine.h"
 #include "Poco/SHA1Engine.h"
 #include "Poco/HMACEngine.h"
@@ -85,6 +86,8 @@
 #include <cstddef>
 #include <sstream>
 #include <thread>
+#include <concepts>
+#include <type_traits>
 #include <vector>
 
 
@@ -163,6 +166,33 @@ public:
 
 private:
 	Poco::Event _received;
+};
+
+
+class AuthenticationReplyCatcher: public Poco::RemotingNG::TCP::FrameHandler
+	/// Keeps the byte that states the result in the reply to an authentication request.
+{
+public:
+	using Ptr = Poco::AutoPtr<AuthenticationReplyCatcher>;
+
+	[[nodiscard]] bool handleFrame(Poco::RemotingNG::TCP::Connection::Ptr pConnection, Poco::RemotingNG::TCP::Frame::Ptr pFrame) override
+	{
+		if (pFrame->type() != Poco::RemotingNG::TCP::Frame::FRAME_TYPE_AUTR) return false;
+		_state = static_cast<unsigned char>(*pFrame->payloadBegin());
+		pConnection->returnFrame(pFrame);
+		_received.set();
+		return true;
+	}
+
+	[[nodiscard]] int state(long milliseconds)
+		/// Waits up to the given time for the reply, and returns its state byte, or -1 if there is none.
+	{
+		return _received.tryWait(milliseconds) ? _state : -1;
+	}
+
+private:
+	Poco::Event _received;
+	int _state = -1;
 };
 
 
@@ -516,6 +546,29 @@ namespace
 	{
 		Poco::RemotingNG::TCP::Frame::Ptr pFrame = createFrame(type, payload);
 		socket.sendBytes(pFrame->bufferBegin(), pFrame->frameSize());
+	}
+
+
+	[[nodiscard]] int authenticationReplyState(const std::string& objectURI, const std::string& mechanism, const Poco::RemotingNG::Credentials& creds)
+		/// Authenticates on a connection of its own, and returns the state byte of the first reply.
+	{
+		std::ostringstream payload;
+		Poco::BinaryWriter writer(payload, Poco::BinaryWriter::NETWORK_BYTE_ORDER);
+		writer << mechanism << static_cast<Poco::UInt8>(creds.countAttributes());
+		for (const auto& name: creds.enumerateAttributes())
+		{
+			writer << name << creds.getAttribute(name);
+		}
+		writer.flush();
+
+		Poco::RemotingNG::TCP::ConnectionManager connectionManager;
+		Poco::RemotingNG::TCP::Connection::Ptr pConnection = connectionManager.getConnection(Poco::URI(objectURI));
+		AuthenticationReplyCatcher::Ptr pCatcher = new AuthenticationReplyCatcher;
+		pConnection->pushFrameHandler(pCatcher);
+		pConnection->sendFrame(createFrame(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_AUTH, payload.str()));
+		const int state = pCatcher->state(EXPECT_TIMEOUT);
+		pConnection->popFrameHandler(pCatcher);
+		return state;
 	}
 }
 
@@ -1260,7 +1313,7 @@ bool operator == (const Struct4& s1, const Struct4& s2)
 		if (!(s1.vec[i] == s2.vec[i])) return false;
 	}
 	if (s1.ptr.isNull() != s2.ptr.isNull()) return false;
-	if (s1.ptr && s2.ptr && !(*s1.ptr == *s2.ptr)) return false;
+	if (s1.ptr != nullptr && s2.ptr != nullptr && !(*s1.ptr == *s2.ptr)) return false;
 	return true;
 }
 
@@ -1492,6 +1545,28 @@ void RemotingTest::testAuthenticatedNoCredentials()
 }
 
 
+void RemotingTest::testAuthenticationReplyState()
+{
+	using State = Poco::RemotingNG::AuthenticateResult::State;
+	static_assert(std::same_as<std::underlying_type_t<State>, Poco::UInt8>);
+	static_assert(!std::convertible_to<State, int>);
+
+	Poco::RemotingNG::Credentials creds;
+	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_USERNAME, "user");
+	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD, "pass");
+	Poco::RemotingNG::Credentials badCreds(creds);
+	badCreds.setAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD, "bad");
+	_pListener->setAuthenticator(new MockAuthenticator);
+	assertEqual (0x01, authenticationReplyState(_objectURI, "", creds));
+	assertEqual (0x80, authenticationReplyState(_objectURI, "", badCreds));
+
+	Poco::RemotingNG::TCP::SCRAMClientAuthenticator clientAuth;
+	const std::string mechanism = clientAuth.startAuthentication(creds);
+	_pListener->setAuthenticator(new MockSCRAMAuthenticator);
+	assertEqual (0x02, authenticationReplyState(_objectURI, mechanism, creds));
+}
+
+
 void RemotingTest::testAuthenticatedUpdatedCredentials()
 {
 	ITester::Ptr pTester = createProxy(_objectURI);
@@ -1715,6 +1790,7 @@ void RemotingTest::testSCRAMConversationOtherConnection()
 	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD, "s3cr3t");
 	std::string mechanism = clientAuth.startAuthentication(creds);
 	assert (mechanism == Poco::RemotingNG::TCP::SCRAMClientAuthenticator::SCRAM_SHA1);
+	assertFalse (clientAuth.isComplete());
 
 	Poco::RemotingNG::AuthenticateResult result;
 	{
@@ -1727,6 +1803,7 @@ void RemotingTest::testSCRAMConversationOtherConnection()
 
 	Poco::RemotingNG::Credentials clientCreds;
 	assert (clientAuth.continueAuthentication(result.credentials(), clientCreds));
+	assertFalse (clientAuth.isComplete());
 
 	// A wrong proof sent on another connection does not end the conversation.
 	Poco::RemotingNG::Credentials wrongCreds(clientCreds);
@@ -1744,6 +1821,11 @@ void RemotingTest::testSCRAMConversationOtherConnection()
 		result = pAuth->authenticate(clientCreds, conversationID);
 	}
 	assert (result.cont());
+	clientCreds.clearAttributes();
+	assertTrue (clientAuth.continueAuthentication(result.credentials(), clientCreds));
+	assertTrue (clientAuth.isComplete());
+	mechanism = clientAuth.startAuthentication(creds);
+	assertFalse (clientAuth.isComplete());
 
 	// A conversation can only be completed on the connection that started it.
 	{
@@ -2015,7 +2097,7 @@ void RemotingTest::onEventHeld(const void* /*pSender*/, std::string& arg)
 {
 	_eventArg = arg;
 	_eventReceived.set();
-	(void) _proceed.tryWait(20000);
+	_proceed.tryWait(20000);
 }
 
 
@@ -3930,6 +4012,7 @@ CppUnit::Test* RemotingTest::suite()
 	CppUnit_addTest(pSuite, RemotingTest, testAuthenticatedGoodCredentials);
 	CppUnit_addTest(pSuite, RemotingTest, testAuthenticatedBadCredentials);
 	CppUnit_addTest(pSuite, RemotingTest, testAuthenticatedNoCredentials);
+	CppUnit_addTest(pSuite, RemotingTest, testAuthenticationReplyState);
 	CppUnit_addTest(pSuite, RemotingTest, testAuthenticatedUpdatedCredentials);
 	CppUnit_addTest(pSuite, RemotingTest, testAuthenticatedGoodSCRAMCredentials);
 	CppUnit_addTest(pSuite, RemotingTest, testAuthenticatedBadSCRAMCredentials);

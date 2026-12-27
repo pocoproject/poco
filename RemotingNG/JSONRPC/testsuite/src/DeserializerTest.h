@@ -21,7 +21,7 @@
 class DeserializerTest: public CppUnit::TestCase
 {
 public:
-	DeserializerTest(const std::string& name);
+	explicit DeserializerTest(const std::string& name);
 	~DeserializerTest() override;
 
 	void testEmptyRequest();

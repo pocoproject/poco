@@ -21,7 +21,7 @@
 class TextIteratorTest: public CppUnit::TestCase
 {
 public:
-	TextIteratorTest(const std::string& name);
+	explicit TextIteratorTest(const std::string& name);
 	~TextIteratorTest() override;
 
 	void testEmptyLatin1();

@@ -18,7 +18,7 @@
 namespace Poco {
 
 
-RWLockImpl::RWLockImpl(): _readers(0), _writersWaiting(0), _writers(0)
+RWLockImpl::RWLockImpl()
 {
 	_mutex = CreateMutexW(nullptr, FALSE, nullptr);
 	if (_mutex == nullptr)

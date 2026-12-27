@@ -28,9 +28,7 @@
 #include <string.h> // FD_SET needs memset on some platforms, so we can't use <cstring>
 
 
-#if defined(POCO_OS_FAMILY_WINDOWS)
-	#include "mswsock.h"
-#elif defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_POLL)
+#if !defined(POCO_OS_FAMILY_WINDOWS) && (defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_POLL))
 	#include <poll.h>
 #endif
 
@@ -101,6 +99,13 @@ namespace
 	constexpr int SHUTDOWN_RECEIVE = SHUT_RD;
 	constexpr int SHUTDOWN_SEND = SHUT_WR;
 	constexpr int SHUTDOWN_BOTH = SHUT_RDWR;
+#endif
+
+	constexpr std::size_t SEND_FILE_BLOCK_SIZE = 8192;
+	// with 8 KB blocks, the cost of each read and send call dominates a non-blocking send
+	constexpr std::size_t NON_BLOCKING_SEND_FILE_BLOCK_SIZE = 65536;
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	constexpr std::size_t WINDOWS_SEND_FILE_BLOCK_SIZE = 131072;
 #endif
 
 	[[nodiscard]] bool dontWait(int flags)
@@ -184,8 +189,8 @@ public:
 	enum class Repeat
 		/// Whether the repeated system call can block again.
 	{
-		RETURNS,  /// The repeated call returns without blocking after the readiness poll;
-		          /// the timeout is left as it is.
+		RETURNS,  /// The repeated call returns without blocking after the readiness poll,
+		          /// or makes progress first as sendfile() does; the timeout is left as it is.
 		CAN_BLOCK /// The repeated call can block again (send() on a stream socket, recv()
 		          /// with MSG_WAITALL); the timeout is shortened to the time that is left.
 	};
@@ -627,11 +632,15 @@ void SocketImpl::shutdownNative(int how, bool cancelWaiting)
 	// without a look at it has a connection for the shutdown.
 	if (cancelWaiting) _aborted = true;
 	int rc = ::shutdown(sockfd, how);
+#if POCO_OS == POCO_OS_MAC_OS_X
+	// macOS refuses SHUT_RDWR after the peer has shut down its sending side.
+	if (rc != 0 && how == SHUTDOWN_BOTH && lastError() == POCO_ENOTCONN) rc = ::shutdown(sockfd, SHUTDOWN_SEND);
+#endif
 	const int err = (rc != 0) ? lastError() : POCO_ENOERR;
 #if defined(POCO_OS_FAMILY_WINDOWS)
 	// The cancel comes after the shutdown: a call that begins too late for
 	// it finds the connection shut down, and does not wait.
-	if (cancelWaiting) (void) ::CancelIoEx(reinterpret_cast<HANDLE>(sockfd), nullptr);
+	if (cancelWaiting) ::CancelIoEx(reinterpret_cast<HANDLE>(sockfd), nullptr);
 #endif
 	error(err);
 }
@@ -1094,7 +1103,16 @@ void SocketImpl::sendUrgent(unsigned char data)
 
 std::streamsize SocketImpl::sendFile(FileInputStream& fileInputStream, std::streamoff offset, std::streamsize count)
 {
-	if (!getBlocking()) throw NetException("sendFile() not supported for non-blocking sockets");
+	if (!getBlocking())
+	{
+		if (secure()) throw NetException("sendFile() not supported for non-blocking secure sockets");
+		// On Windows, sendFileNative() is for blocking sockets only.
+#if defined(POCO_HAVE_SENDFILE) && !defined(POCO_OS_FAMILY_WINDOWS)
+		return sendFileNative(fileInputStream, offset, count);
+#else
+		return sendFileBlockwise(fileInputStream, offset, count);
+#endif
+	}
 
 #ifdef POCO_HAVE_SENDFILE
 	if (secure())
@@ -1218,11 +1236,11 @@ bool SocketImpl::poll(const Poco::Timespan& timeout, int mode)
 	do
 	{
 		struct timeval tv;
-		tv.tv_sec  = (long) remainingTime.totalSeconds();
-		tv.tv_usec = (long) remainingTime.useconds();
+		tv.tv_sec  = static_cast<long>(remainingTime.totalSeconds());
+		tv.tv_usec = static_cast<long>(remainingTime.useconds());
 		Poco::Timestamp start;
 		// A negative timeout is passed as a null pointer, which select() takes as no timeout.
-		rc = ::select(int(sockfd) + 1, &fdRead, &fdWrite, &fdExcept, remainingTime < 0 ? nullptr : &tv);
+		rc = ::select(static_cast<int>(sockfd) + 1, &fdRead, &fdWrite, &fdExcept, remainingTime < 0 ? nullptr : &tv);
 		if (rc < 0 && (errorCode = lastError()) == POCO_EINTR && remainingTime > 0)
 		{
 			Poco::Timestamp end;
@@ -1290,7 +1308,7 @@ Poco::Timespan SocketImpl::getSendTimeout()
 #if defined(_WIN32) && !defined(POCO_BROKEN_TIMEOUTS)
 	int value;
 	getOption(SOL_SOCKET, SO_SNDTIMEO, value);
-	result = Timespan::TimeDiff(value)*1000;
+	result = static_cast<Timespan::TimeDiff>(value)*1000;
 #elif !defined(POCO_BROKEN_TIMEOUTS)
 	getOption(SOL_SOCKET, SO_SNDTIMEO, result);
 #endif
@@ -1313,7 +1331,7 @@ Poco::Timespan SocketImpl::getReceiveTimeout()
 #if defined(_WIN32) && !defined(POCO_BROKEN_TIMEOUTS)
 	int value;
 	getOption(SOL_SOCKET, SO_RCVTIMEO, value);
-	result = Timespan::TimeDiff(value)*1000;
+	result = static_cast<Timespan::TimeDiff>(value)*1000;
 #elif !defined(POCO_BROKEN_TIMEOUTS)
 	getOption(SOL_SOCKET, SO_RCVTIMEO, result);
 #endif
@@ -1362,8 +1380,12 @@ SocketAddress SocketImpl::peerAddress()
 	int rc = ::getpeername(_sockfd, pSA, &saLen);
 	if (rc == 0)
 		return SocketAddress(pSA, saLen);
-	else
-		error();
+	int err = lastError();
+#if POCO_OS == POCO_OS_MAC_OS_X
+	// macOS reports EINVAL for a socket that has been shut down.
+	if (err == POCO_EINVAL) err = POCO_ENOTCONN;
+#endif
+	error(err);
 	return SocketAddress();
 }
 
@@ -1395,8 +1417,8 @@ void SocketImpl::setOption(int level, int option, const IPAddress& value)
 void SocketImpl::setOption(int level, int option, const Poco::Timespan& value)
 {
 	struct timeval tv;
-	tv.tv_sec  = (long) value.totalSeconds();
-	tv.tv_usec = (long) value.useconds();
+	tv.tv_sec  = static_cast<long>(value.totalSeconds());
+	tv.tv_usec = static_cast<long>(value.useconds());
 
 	setRawOption(level, option, &tv, sizeof(tv));
 }
@@ -1645,7 +1667,7 @@ void SocketImpl::setBlocking(bool flag)
 	int arg = fcntl(F_GETFL);
 	long flags = arg & ~O_NONBLOCK;
 	if (!flag) flags |= O_NONBLOCK;
-	(void) fcntl(F_SETFL, flags);
+	fcntl(F_SETFL, flags);
 #endif
 	_blocking = flag;
 }
@@ -1864,42 +1886,30 @@ void SocketImpl::error(int code, const std::string& arg)
 
 std::streamsize SocketImpl::sendFileNative(FileInputStream& fileInputStream, std::streamoff offset, std::streamsize count)
 {
-	FileIOS::NativeHandle fd = fileInputStream.nativeHandle();
-	// TransmitFile() refuses a count beyond the end of the file, and takes 0 as the whole file.
-	const std::streamsize available = static_cast<std::streamsize>(fileInputStream.size()) - offset;
-	if (count == 0 || count > available) count = available;
-	if (count <= 0) return 0;
-	LARGE_INTEGER offsetHelper;
-	offsetHelper.QuadPart = offset;
-	OVERLAPPED overlapped;
-	memset(&overlapped, 0, sizeof(overlapped));
-	overlapped.Offset = offsetHelper.LowPart;
-	overlapped.OffsetHigh =  offsetHelper.HighPart;
-	overlapped.hEvent = CreateEvent(nullptr, TRUE, FALSE, nullptr);
-	if (overlapped.hEvent == nullptr)
+	// Not TransmitFile(): a wait for it has no send timeout.
+	const FileIOS::NativeHandle fd = fileInputStream.nativeHandle();
+	if (count == 0) count = static_cast<std::streamsize>(fileInputStream.size()) - offset;
+	Poco::Buffer<char> buffer(WINDOWS_SEND_FILE_BLOCK_SIZE);
+	std::streamsize sent = 0;
+	while (sent < count)
 	{
-		int err = GetLastError();
-		error(err);
-	}
-	bool result = TransmitFile(_sockfd, fd, count, 0, &overlapped, nullptr, 0);
-	if (!result)
-	{
-		int err = WSAGetLastError();
-		if ((err != ERROR_IO_PENDING) && (WSAGetLastError() != WSA_IO_PENDING)) 
+		LARGE_INTEGER position;
+		position.QuadPart = offset + sent;
+		OVERLAPPED overlapped {};
+		overlapped.Offset = position.LowPart;
+		overlapped.OffsetHigh = static_cast<DWORD>(position.HighPart);
+		const std::streamsize size = std::min(static_cast<std::streamsize>(buffer.size()), count - sent);
+		DWORD n = 0;
+		if (!::ReadFile(fd, buffer.begin(), static_cast<DWORD>(size), &n, &overlapped))
 		{
-			CloseHandle(overlapped.hEvent);
-			error(err);
+			const DWORD err = ::GetLastError();
+			if (err == ERROR_HANDLE_EOF) break;
+			error(static_cast<int>(err));
 		}
-		WaitForSingleObject(overlapped.hEvent, INFINITE);
+		if (n == 0) break;
+		sent += sendBytes(buffer.begin(), static_cast<int>(n));
 	}
-	// an asynchronous transfer can fail after it has started
-	DWORD transferred = 0;
-	DWORD flags = 0;
-	const bool completed = WSAGetOverlappedResult(_sockfd, &overlapped, &transferred, FALSE, &flags) != FALSE;
-	int err = completed ? 0 : WSAGetLastError();
-	CloseHandle(overlapped.hEvent);
-	if (!completed) error(err);
-	return static_cast<std::streamsize>(transferred);
+	return sent;
 }
 
 
@@ -1908,7 +1918,11 @@ std::streamsize SocketImpl::sendFileNative(FileInputStream& fileInputStream, std
 
 namespace
 {
-	std::streamoff sendFileUnix(poco_socket_t sd, FileIOS::NativeHandle fd, std::streamoff offset, std::streamsize count)
+	[[nodiscard]] std::streamoff sendFileUnix(poco_socket_t sd, FileIOS::NativeHandle fd, std::streamoff offset, std::streamsize count, [[maybe_unused]] bool blocking)
+		/// Returns the number of bytes sent, or -1 with errno set.
+		/// A call that fails after sending a part returns that part if a
+		/// signal interrupted it or, on a non-blocking socket, if it failed
+		/// with EAGAIN.
 	{
 		std::streamoff sent = 0;
 		#ifdef __USE_LARGEFILE64
@@ -1923,18 +1937,20 @@ namespace
 				int result = sendfile(fd, sd, offset, &len, nullptr, 0);
 				if (result < 0)
 				{
-					sent = -1;
+					const bool partial = len > 0 && (errno == POCO_EINTR || (!blocking && (errno == POCO_EAGAIN || errno == POCO_EWOULDBLOCK)));
+					sent = partial ? len : -1;
 				} 
 				else 
 				{
 					sent = len;
 				}
 			#elif POCO_OS == POCO_OS_FREE_BSD
-				off_t sbytes;
+				off_t sbytes = 0;
 				int result = sendfile(fd, sd, offset, count, nullptr, &sbytes, 0);
 				if (result < 0)
 				{
-					sent = -1;
+					const bool partial = sbytes > 0 && (errno == POCO_EINTR || (!blocking && (errno == POCO_EAGAIN || errno == POCO_EWOULDBLOCK)));
+					sent = partial ? sbytes : -1;
 				} 
 				else 
 				{
@@ -1953,20 +1969,43 @@ std::streamsize SocketImpl::sendFileNative(FileInputStream& fileInputStream, std
 {
 	FileIOS::NativeHandle fd = fileInputStream.nativeHandle();
 	if (count == 0) count = fileInputStream.size() - offset;
+	const bool blocking = getBlocking();
 	std::streamsize sent = 0;
 	while (count > 0)
 	{
-		std::streamoff rc = sendFileUnix(_sockfd, fd, offset, count);
+		Poco::Clock start(0);
+		if (blocking) start.update();
+		ShortenedTimeout timeout(*this, SELECT_WRITE, ShortenedTimeout::Repeat::RETURNS);
+		std::streamoff rc = -1;
+		bool interrupted = false;
+		do
+		{
+			rc = sendFileUnix(_sockfd, fd, offset, count, blocking);
+			interrupted = rc < 0 && errno == POCO_EINTR;
+			if (interrupted && blocking) waitAfterInterrupt(start, timeout);
+		}
+		while (interrupted);
 		if (rc > 0)
 		{
 			sent += rc;
 			offset += rc;
 			count -= rc;
+			// on a non-blocking socket a short count ends the call: the socket is full, the file ended or a signal came
+			if (!blocking && count > 0) break;
 		}
 		else if (rc == 0)
 		{
 			// the file is shorter than requested or was truncated
 			break;
+		}
+		else if (!blocking && (errno == POCO_EAGAIN || errno == POCO_EWOULDBLOCK))
+		{
+			// only the first call gets here: a short count ends the loop
+			return -1;
+		}
+		else if (errno == POCO_EAGAIN || errno == POCO_EWOULDBLOCK)
+		{
+			throw TimeoutException(errno);
 		}
 		else
 		{
@@ -1983,8 +2022,11 @@ std::streamsize SocketImpl::sendFileNative(FileInputStream& fileInputStream, std
 
 std::streamsize SocketImpl::sendFileBlockwise(FileInputStream& fileInputStream, std::streamoff offset, std::streamsize count)
 {
+	const bool blocking = getBlocking();
+	// an earlier read or call can have left the stream at its end
+	fileInputStream.clear();
 	fileInputStream.seekg(offset, std::ios_base::beg);
-	Poco::Buffer<char> buffer(8192);
+	Poco::Buffer<char> buffer(blocking ? SEND_FILE_BLOCK_SIZE : NON_BLOCKING_SEND_FILE_BLOCK_SIZE);
 	std::size_t bufferSize = buffer.size();
 	if (count > 0 && static_cast<std::streamsize>(bufferSize) > count) bufferSize = static_cast<std::size_t>(count);
 
@@ -1993,14 +2035,22 @@ std::streamsize SocketImpl::sendFileBlockwise(FileInputStream& fileInputStream, 
 	std::streamsize n = fileInputStream.gcount();
 	while (n > 0 && (count == 0 || len < count))
 	{
+		const int sent = sendBytes(buffer.begin(), static_cast<int>(n));
+		if (sent < n)
+		{
+			// a blocking send that does not take the whole block has found a failed connection
+			if (blocking) throw NetException("Cannot send the file, the connection has failed");
+			// the caller sends the rest of the block again, from its offset
+			if (sent > 0) len += sent;
+			return len > 0 ? len : -1;
+		}
 		len += n;
-		sendBytes(buffer.begin(), static_cast<int>(n));
 		if (count > 0 && len < count)
 		{
 			const std::size_t remaining = count - len;
 			if (bufferSize > remaining) bufferSize = remaining;
 		}
-		if (fileInputStream)
+		if (fileInputStream && (count == 0 || len < count))
 		{
 			fileInputStream.read(buffer.begin(), bufferSize);
 			n = fileInputStream.gcount();

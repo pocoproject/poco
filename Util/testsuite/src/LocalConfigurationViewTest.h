@@ -17,7 +17,7 @@
 
 class LocalConfigurationViewTest : public AbstractConfigurationTest {
    public:
-	LocalConfigurationViewTest(const std::string& name);
+	explicit LocalConfigurationViewTest(const std::string& name);
 	~LocalConfigurationViewTest() override;
 
 	void testLocalView();

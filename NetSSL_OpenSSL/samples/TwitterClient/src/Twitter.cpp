@@ -36,9 +36,7 @@ Twitter::Twitter(const std::string& twitterURI):
 }
 
 
-Twitter::~Twitter()
-{
-}
+Twitter::~Twitter() = default;
 
 
 void Twitter::login(const std::string& consumerKey, const std::string& consumerSecret, const std::string& token, const std::string& tokenSecret)

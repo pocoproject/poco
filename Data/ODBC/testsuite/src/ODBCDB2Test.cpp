@@ -72,14 +72,12 @@ ODBCDB2Test::ODBCDB2Test(const std::string& name):
 }
 
 
-ODBCDB2Test::~ODBCDB2Test()
-{
-}
+ODBCDB2Test::~ODBCDB2Test() = default;
 
 
 void ODBCDB2Test::testBareboneODBC()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	std::string tableCreateString = "CREATE TABLE Test "
 		"(First VARCHAR(30),"
@@ -109,7 +107,7 @@ void ODBCDB2Test::testBareboneODBC()
 
 void ODBCDB2Test::testBLOB()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	const std::size_t maxFldSize = 1000000;
 	_pSession->setProperty("maxFieldSize", Poco::Any(maxFldSize-1));
@@ -146,7 +144,7 @@ void ODBCDB2Test::testBLOB()
 
 void ODBCDB2Test::testFilter()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -161,7 +159,7 @@ void ODBCDB2Test::testFilter()
 
 void ODBCDB2Test::testStoredProcedure()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	for (int k = 0; k < 8;)
 	{
@@ -231,7 +229,7 @@ void ODBCDB2Test::testStoredProcedure()
 
 void ODBCDB2Test::testStoredProcedureAny()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	for (int k = 0; k < 8;)
 	{
@@ -267,7 +265,7 @@ void ODBCDB2Test::testStoredProcedureAny()
 
 void ODBCDB2Test::testStoredProcedureDynamicVar()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	for (int k = 0; k < 8;)
 	{
@@ -302,7 +300,7 @@ void ODBCDB2Test::testStoredProcedureDynamicVar()
 
 void ODBCDB2Test::testStoredFunction()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	for (int k = 0; k < 8;)
 	{
@@ -404,10 +402,9 @@ void ODBCDB2Test::dropObject(const std::string& type, const std::string& name)
 	{
 		bool ignoreError = false;
 		const StatementDiagnostics::FieldVec& flds = ex.diagnostics().fields();
-		StatementDiagnostics::Iterator it = flds.begin();
-		for (; it != flds.end(); ++it)
+		for (const auto& field: flds)
 		{
-			if (-204 == it->_nativeError)//(table does not exist)
+			if (-204 == field._nativeError)//(table does not exist)
 			{
 				ignoreError = true;
 				break;
@@ -585,7 +582,7 @@ void ODBCDB2Test::recreateLogTable()
 
 CppUnit::Test* ODBCDB2Test::suite()
 {
-	if ((_pSession = init(_driver, _dsn, _uid, _pwd, _connectString)))
+	if ((_pSession = init(_driver, _dsn, _uid, _pwd, _connectString)) != nullptr)
 	{
 		std::cout << "*** Connected to [" << _driver << "] test database." << std::endl;
 

@@ -64,12 +64,15 @@ class Foundation_API Timer: protected Runnable
 	/// there is a limit to the number of available concurrent timers.
 {
 public:
-	Timer(long startInterval = 0, long periodicInterval = 0);
+	explicit Timer(long startInterval = 0, long periodicInterval = 0);
 		/// Creates a new timer object. StartInterval and periodicInterval
 		/// are given in milliseconds. If a periodicInterval of zero is
 		/// specified, the callback will only be called once, after the
 		/// startInterval expires.
 		/// To start the timer, call the Start() method.
+
+	Timer(const Timer&) = delete;
+	Timer& operator = (const Timer&) = delete;
 
 	~Timer() override;
 		/// Stops and destroys the timer.
@@ -145,13 +148,10 @@ private:
 	long _periodicInterval;
 	Event         _wakeUp;
 	Event         _done;
-	long          _skipped;
-	AbstractTimerCallback* _pCallback;
+	long          _skipped = 0;
+	AbstractTimerCallback* _pCallback = nullptr;
 	Clock                  _nextInvocation;
 	mutable FastMutex      _mutex;
-
-	Timer(const Timer&);
-	Timer& operator = (const Timer&);
 };
 
 

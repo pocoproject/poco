@@ -23,8 +23,9 @@
 #include "Poco/Data/DataException.h"
 #include "Poco/Data/TypeHandler.h"
 #include "Poco/SharedPtr.h"
-#include "Poco/MetaProgramming.h"
 #include "Poco/Bugcheck.h"
+#include <concepts>
+#include <type_traits>
 #include <vector>
 #include <list>
 #include <deque>
@@ -94,7 +95,7 @@ public:
 	{
 		_bound = false;
 		AbstractBinder::Ptr pBinder = getBinder();
-		if (pBinder) pBinder->reset();
+		if (pBinder != nullptr) pBinder->reset();
 	}
 
 private:
@@ -160,7 +161,7 @@ public:
 	{
 		_bound = false;
 		AbstractBinder::Ptr pBinder = getBinder();
-		if (pBinder) pBinder->reset();
+		if (pBinder != nullptr) pBinder->reset();
 	}
 
 private:
@@ -183,7 +184,7 @@ public:
 		const std::string& name = "",
 		Direction direction = PD_IN):
 		AbstractBinding(name, direction),
-		_val(pVal ? pVal : throw NullPointerException() )
+		_val(pVal != nullptr ? pVal : throw NullPointerException() )
 		/// Creates the Binding by copying the passed string.
 	{
 	}
@@ -217,7 +218,7 @@ public:
 	{
 		_bound = false;
 		AbstractBinder::Ptr pBinder = getBinder();
-		if (pBinder) pBinder->reset();
+		if (pBinder != nullptr) pBinder->reset();
 	}
 
 private:
@@ -241,7 +242,7 @@ public:
 		const std::string& name = "",
 		Direction direction = PD_IN):
 		AbstractBinding(name, direction),
-		_val(pVal ? pVal : throw NullPointerException() )
+		_val(pVal != nullptr ? pVal : throw NullPointerException() )
 		/// Creates the Binding by copying the passed string.
 	{
 	}
@@ -275,7 +276,7 @@ public:
 	{
 		_bound = false;
 		AbstractBinder::Ptr pBinder = getBinder();
-		if (pBinder) pBinder->reset();
+		if (pBinder != nullptr) pBinder->reset();
 	}
 
 private:
@@ -1330,20 +1331,22 @@ namespace Keywords {
 
 
 template <typename T>
+	requires (!std::is_const_v<T>)
 [[nodiscard]] inline AbstractBinding::Ptr use(T& t, const std::string& name = "")
 	/// Convenience function for a more compact Binding creation.
+	///
+	/// t must not be const. For a const value, use bind(), which copies the value, or
+	/// useRef() if the value is guaranteed to exist when the statement is executed,
+	/// which can be much later.
 {
-	// If this fails to compile, a const ref was passed to use().
-	// This can be resolved by either (a) using bind (which will copy the value),
-	// or (b) if the const ref is guaranteed to exist when execute is called
-	// (which can be much later!), by using the "useRef" keyword instead
-	poco_static_assert (!IsConst<T>::VALUE);
 	return new Binding<T>(t, name, AbstractBinding::PD_IN);
 }
 
 
-[[nodiscard]] inline AbstractBinding::Ptr use(const NullData& t, const std::string& name = "")
-	/// NullData overload.
+template <std::same_as<NullData> T>
+[[nodiscard]] inline AbstractBinding::Ptr use(const T& t, const std::string& name = "")
+	/// NullData overload. A template, so that a const value that converts to NullData,
+	/// such as a Poco::Nullable, is rejected and not stored as null.
 {
 	return new Binding<NullData>(const_cast<NullData&>(t), name, AbstractBinding::PD_IN);
 }
@@ -1358,34 +1361,39 @@ template <typename T>
 
 
 template <typename T>
+	requires (!std::is_const_v<T>)
 [[nodiscard]] inline AbstractBinding::Ptr in(T& t, const std::string& name = "")
 	/// Convenience function for a more compact Binding creation.
+	/// t must not be const; see use().
 {
 	return use(t, name);
 }
 
 
-[[nodiscard]] inline AbstractBinding::Ptr in(const NullData& t, const std::string& name = "")
-	/// NullData overload.
+template <std::same_as<NullData> T>
+[[nodiscard]] inline AbstractBinding::Ptr in(const T& t, const std::string& name = "")
+	/// NullData overload; see use().
 {
 	return use(t, name);
 }
 
 
 template <typename T>
+	requires (!std::is_const_v<T>)
 [[nodiscard]] inline AbstractBinding::Ptr out(T& t)
 	/// Convenience function for a more compact Binding creation.
+	/// t must not be const: the statement writes to it.
 {
-	poco_static_assert (!IsConst<T>::VALUE);
 	return new Binding<T>(t, "", AbstractBinding::PD_OUT);
 }
 
 
 template <typename T>
+	requires (!std::is_const_v<T>)
 [[nodiscard]] inline AbstractBinding::Ptr io(T& t)
 	/// Convenience function for a more compact Binding creation.
+	/// t must not be const: the statement writes to it.
 {
-	poco_static_assert (!IsConst<T>::VALUE);
 	return new Binding<T>(t, "", AbstractBinding::PD_IN_OUT);
 }
 

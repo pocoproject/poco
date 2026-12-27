@@ -20,14 +20,18 @@
 
 #include "Poco/BSON/BSON.h"
 #include "Poco/BSON/BSONTimestamp.h"
+#include "Poco/Buffer.h"
 #include "Poco/ByteOrder.h"
 #include "Poco/Timespan.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Types.h"
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstring>
 #include <limits>
+#include <span>
+#include <string>
 #include <string_view>
 
 
@@ -122,6 +126,12 @@ inline constexpr Poco::Timestamp::TimeVal MAX_DATE_TIME = 253402300799999999;
 
 [[noreturn]] PocoBSON_API void throwNullCharacterInRegex();
 	/// Throws the Poco::InvalidArgumentException of a regular expression that contains a null character.
+
+void sortRegexOptions(std::span<char> options) noexcept;
+	/// Sorts the options of a regular expression in alphabetical order, as BSON requires.
+
+[[nodiscard]] std::string base64Of(const Buffer<unsigned char>& buffer);
+	/// Returns buffer in Base64, with padding and without line breaks.
 
 [[nodiscard]] Poco::Int32 loadInt32(const char* data) noexcept;
 	/// Returns the little-endian Int32 at data, which needs no alignment.
@@ -234,6 +244,28 @@ inline char* encodeElementHeader(char* target, ElementType type, std::string_vie
 	target = storeBytes(target, name.data(), name.size());
 	*target++ = '\0';
 	return target;
+}
+
+
+inline void sortRegexOptions(std::span<char> options) noexcept
+{
+	// Sorted as unsigned bytes, so that the order does not depend on the signedness of char.
+	// An insertion sort for the usual few options, as std::ranges::sort is not inlined.
+	constexpr std::size_t INSERTION_SORT_LIMIT = 16;
+	const auto unsignedByte = [](char option) { return static_cast<unsigned char>(option); };
+	if (options.size() > INSERTION_SORT_LIMIT)
+	{
+		std::ranges::sort(options, {}, unsignedByte);
+		return;
+	}
+	for (auto next = options.begin() + (options.empty() ? 0 : 1); next != options.end(); ++next)
+	{
+		const char option = *next;
+		auto hole = next;
+		for (; hole != options.begin() && unsignedByte(hole[-1]) > unsignedByte(option); --hole)
+			*hole = hole[-1];
+		*hole = option;
+	}
 }
 
 

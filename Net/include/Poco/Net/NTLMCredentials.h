@@ -39,38 +39,32 @@ class Net_API NTLMCredentials
 	/// [MS-NLMP] document by Microsoft.
 {
 public:
-	enum
-	{
-		NTLM_MESSAGE_TYPE_NEGOTIATE    = 0x01,
-		NTLM_MESSAGE_TYPE_CHALLENGE    = 0x02,
-		NTLM_MESSAGE_TYPE_AUTHENTICATE = 0x03
-	};
+	static constexpr int NTLM_MESSAGE_TYPE_NEGOTIATE    = 0x01;
+	static constexpr int NTLM_MESSAGE_TYPE_CHALLENGE    = 0x02;
+	static constexpr int NTLM_MESSAGE_TYPE_AUTHENTICATE = 0x03;
 
-	enum
-	{
-		NTLM_FLAG_NEGOTIATE_UNICODE     = 0x00000001,
-		NTLM_FLAG_NEGOTIATE_OEM         = 0x00000002,
-		NTLM_FLAG_REQUEST_TARGET        = 0x00000004,
-		NTLM_FLAG_NEGOTIATE_NTLM        = 0x00000200,
-		NTLM_FLAG_DOMAIN_SUPPLIED       = 0x00001000,
-		NTLM_FLAG_WORKST_SUPPLIED       = 0x00002000,
-		NTLM_FLAG_NEGOTIATE_LOCAL       = 0x00004000,
-		NTLM_FLAG_NEGOTIATE_ALWAYS_SIGN = 0x00008000,
-		NTLM_FLAG_NEGOTIATE_NTLM2_KEY   = 0x00080000,
-		NTLM_FLAG_TARGET_DOMAIN         = 0x00010000,
-		NTLM_FLAG_TARGET_SERVER         = 0x00020000,
-		NTLM_FLAG_TARGET_SHARE          = 0x00040000,
-		NTLM_FLAG_NEGOTIATE_TARGET      = 0x00800000,
-		NTLM_FLAG_NEGOTIATE_128         = 0x20000000,
-		NTLM_FLAG_NEGOTIATE_56          = 0x80000000
-	};
+	static constexpr Poco::UInt32 NTLM_FLAG_NEGOTIATE_UNICODE     = 0x00000001;
+	static constexpr Poco::UInt32 NTLM_FLAG_NEGOTIATE_OEM         = 0x00000002;
+	static constexpr Poco::UInt32 NTLM_FLAG_REQUEST_TARGET        = 0x00000004;
+	static constexpr Poco::UInt32 NTLM_FLAG_NEGOTIATE_NTLM        = 0x00000200;
+	static constexpr Poco::UInt32 NTLM_FLAG_DOMAIN_SUPPLIED       = 0x00001000;
+	static constexpr Poco::UInt32 NTLM_FLAG_WORKST_SUPPLIED       = 0x00002000;
+	static constexpr Poco::UInt32 NTLM_FLAG_NEGOTIATE_LOCAL       = 0x00004000;
+	static constexpr Poco::UInt32 NTLM_FLAG_NEGOTIATE_ALWAYS_SIGN = 0x00008000;
+	static constexpr Poco::UInt32 NTLM_FLAG_NEGOTIATE_NTLM2_KEY   = 0x00080000;
+	static constexpr Poco::UInt32 NTLM_FLAG_TARGET_DOMAIN         = 0x00010000;
+	static constexpr Poco::UInt32 NTLM_FLAG_TARGET_SERVER         = 0x00020000;
+	static constexpr Poco::UInt32 NTLM_FLAG_TARGET_SHARE          = 0x00040000;
+	static constexpr Poco::UInt32 NTLM_FLAG_NEGOTIATE_TARGET      = 0x00800000;
+	static constexpr Poco::UInt32 NTLM_FLAG_NEGOTIATE_128         = 0x20000000;
+	static constexpr Poco::UInt32 NTLM_FLAG_NEGOTIATE_56          = 0x80000000;
 
 	struct NegotiateMessage
 		/// This message is sent from the client to initiate NTLM authentication.
 	{
-		NegotiateMessage(): flags(0) {}
+		NegotiateMessage() = default;
 
-		Poco::UInt32 flags;
+		Poco::UInt32 flags = 0;
 		std::string domain;
 		std::string workstation;
 	};
@@ -78,9 +72,9 @@ public:
 	struct ChallengeMessage
 		/// This message is sent back by the server and contains the NTLM challenge.
 	{
-		ChallengeMessage(): flags(0) {}
+		ChallengeMessage() = default;
 
-		Poco::UInt32 flags;
+		Poco::UInt32 flags = 0;
 		std::vector<unsigned char> challenge;
 		std::string target;
 		std::vector<unsigned char> targetInfo;
@@ -90,9 +84,9 @@ public:
 		/// This message is sent from the client to authenticate itself by providing
 		/// a response to the server challenge.
 	{
-		AuthenticateMessage(): flags(0) {}
+		AuthenticateMessage() = default;
 
-		Poco::UInt32 flags;
+		Poco::UInt32 flags = 0;
 		std::vector<unsigned char> lmResponse;
 		std::vector<unsigned char> ntlmResponse;
 		std::string target;

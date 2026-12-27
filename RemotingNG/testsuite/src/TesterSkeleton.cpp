@@ -396,7 +396,7 @@ public:
 			remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, TesterSkeleton::DEFAULT_NS);
 			static const std::string REMOTING__REPLY_NAME("testEnum11Reply");
 			remoting__ser.serializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-			Poco::RemotingNG::TypeSerializer<int>::serialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, remoting__return, remoting__ser);
+			Poco::RemotingNG::TypeSerializer<int>::serialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, static_cast<int>(remoting__return), remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 			remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 		}
@@ -438,7 +438,7 @@ public:
 			remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, TesterSkeleton::DEFAULT_NS);
 			static const std::string REMOTING__REPLY_NAME("testEnum12Reply");
 			remoting__ser.serializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-			Poco::RemotingNG::TypeSerializer<int>::serialize(REMOTING__NAMES[1], e1, remoting__ser);
+			Poco::RemotingNG::TypeSerializer<int>::serialize(REMOTING__NAMES[1], static_cast<int>(e1), remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 			remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 		}
@@ -481,7 +481,7 @@ public:
 			remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, TesterSkeleton::DEFAULT_NS);
 			static const std::string REMOTING__REPLY_NAME("testEnum13Reply");
 			remoting__ser.serializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-			Poco::RemotingNG::TypeSerializer<int>::serialize(REMOTING__NAMES[2], e2, remoting__ser);
+			Poco::RemotingNG::TypeSerializer<int>::serialize(REMOTING__NAMES[2], static_cast<int>(e2), remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 			remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 		}
@@ -523,7 +523,7 @@ public:
 			remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, TesterSkeleton::DEFAULT_NS);
 			static const std::string REMOTING__REPLY_NAME("testEnum21Reply");
 			remoting__ser.serializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-			Poco::RemotingNG::TypeSerializer<int>::serialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, remoting__return, remoting__ser);
+			Poco::RemotingNG::TypeSerializer<int>::serialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, static_cast<int>(remoting__return), remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 			remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 		}
@@ -565,7 +565,7 @@ public:
 			remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, TesterSkeleton::DEFAULT_NS);
 			static const std::string REMOTING__REPLY_NAME("testEnum22Reply");
 			remoting__ser.serializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-			Poco::RemotingNG::TypeSerializer<int>::serialize(REMOTING__NAMES[1], e1, remoting__ser);
+			Poco::RemotingNG::TypeSerializer<int>::serialize(REMOTING__NAMES[1], static_cast<int>(e1), remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 			remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 		}
@@ -608,7 +608,7 @@ public:
 			remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, TesterSkeleton::DEFAULT_NS);
 			static const std::string REMOTING__REPLY_NAME("testEnum23Reply");
 			remoting__ser.serializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-			Poco::RemotingNG::TypeSerializer<int>::serialize(REMOTING__NAMES[2], e2, remoting__ser);
+			Poco::RemotingNG::TypeSerializer<int>::serialize(REMOTING__NAMES[2], static_cast<int>(e2), remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 			remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 		}
@@ -617,6 +617,133 @@ public:
 			if (!remoting__requestSucceeded)
 			{
 				reportAndReplyFault(remoting__trans, "Tester::testEnum23"s, REMOTING__NAMES[0]);
+			}
+		}
+	}
+
+};
+
+
+class TesterTestEnum31MethodHandler final: public Poco::RemotingNG::MethodHandler
+{
+public:
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
+	{
+		using namespace std::string_literals;
+		
+		static const std::string REMOTING__NAMES[] = {"testEnum31"s,"e1"s};
+		bool remoting__requestSucceeded = false;
+		try
+		{
+			ScopedEnum e1;
+			remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, TesterSkeleton::DEFAULT_NS);
+			remoting__deser.deserializeMessageBegin(REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
+			unsigned short remoting__e1Tmp;
+			Poco::RemotingNG::TypeDeserializer<unsigned short>::deserialize(REMOTING__NAMES[1], true, remoting__deser, remoting__e1Tmp);
+			e1 = static_cast<ScopedEnum>(remoting__e1Tmp);
+			remoting__deser.deserializeMessageEnd(REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
+			remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
+			TesterRemoteObject* remoting__pCastedRO = static_cast<TesterRemoteObject*>(remoting__pRemoteObject.get());
+			ScopedEnum remoting__return = remoting__pCastedRO->testEnum31(e1);
+			remoting__requestSucceeded = true;
+			Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
+			remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, TesterSkeleton::DEFAULT_NS);
+			static const std::string REMOTING__REPLY_NAME("testEnum31Reply");
+			remoting__ser.serializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
+			Poco::RemotingNG::TypeSerializer<unsigned short>::serialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, static_cast<unsigned short>(remoting__return), remoting__ser);
+			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
+			remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
+		}
+		catch (...)
+		{
+			if (!remoting__requestSucceeded)
+			{
+				reportAndReplyFault(remoting__trans, "Tester::testEnum31"s, REMOTING__NAMES[0]);
+			}
+		}
+	}
+
+};
+
+
+class TesterTestEnum32MethodHandler final: public Poco::RemotingNG::MethodHandler
+{
+public:
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
+	{
+		using namespace std::string_literals;
+		
+		static const std::string REMOTING__NAMES[] = {"testEnum32"s,"e1"s};
+		bool remoting__requestSucceeded = false;
+		try
+		{
+			ScopedEnum e1;
+			remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, TesterSkeleton::DEFAULT_NS);
+			remoting__deser.deserializeMessageBegin(REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
+			unsigned short remoting__e1Tmp;
+			Poco::RemotingNG::TypeDeserializer<unsigned short>::deserialize(REMOTING__NAMES[1], true, remoting__deser, remoting__e1Tmp);
+			e1 = static_cast<ScopedEnum>(remoting__e1Tmp);
+			remoting__deser.deserializeMessageEnd(REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
+			remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
+			TesterRemoteObject* remoting__pCastedRO = static_cast<TesterRemoteObject*>(remoting__pRemoteObject.get());
+			remoting__pCastedRO->testEnum32(e1);
+			remoting__requestSucceeded = true;
+			Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
+			remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, TesterSkeleton::DEFAULT_NS);
+			static const std::string REMOTING__REPLY_NAME("testEnum32Reply");
+			remoting__ser.serializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
+			Poco::RemotingNG::TypeSerializer<unsigned short>::serialize(REMOTING__NAMES[1], static_cast<unsigned short>(e1), remoting__ser);
+			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
+			remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
+		}
+		catch (...)
+		{
+			if (!remoting__requestSucceeded)
+			{
+				reportAndReplyFault(remoting__trans, "Tester::testEnum32"s, REMOTING__NAMES[0]);
+			}
+		}
+	}
+
+};
+
+
+class TesterTestEnum33MethodHandler final: public Poco::RemotingNG::MethodHandler
+{
+public:
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
+	{
+		using namespace std::string_literals;
+		
+		static const std::string REMOTING__NAMES[] = {"testEnum33"s,"e1"s,"e2"s};
+		bool remoting__requestSucceeded = false;
+		try
+		{
+			ScopedEnum e1;
+			ScopedEnum e2;
+			remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, TesterSkeleton::DEFAULT_NS);
+			remoting__deser.deserializeMessageBegin(REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
+			unsigned short remoting__e1Tmp;
+			Poco::RemotingNG::TypeDeserializer<unsigned short>::deserialize(REMOTING__NAMES[1], true, remoting__deser, remoting__e1Tmp);
+			e1 = static_cast<ScopedEnum>(remoting__e1Tmp);
+			remoting__deser.deserializeMessageEnd(REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
+			remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
+			TesterRemoteObject* remoting__pCastedRO = static_cast<TesterRemoteObject*>(remoting__pRemoteObject.get());
+			remoting__pCastedRO->testEnum33(e1, e2);
+			remoting__requestSucceeded = true;
+			Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
+			remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, TesterSkeleton::DEFAULT_NS);
+			static const std::string REMOTING__REPLY_NAME("testEnum33Reply");
+			remoting__ser.serializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
+			Poco::RemotingNG::TypeSerializer<unsigned short>::serialize(REMOTING__NAMES[2], static_cast<unsigned short>(e2), remoting__ser);
+			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
+			remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
+		}
+		catch (...)
+		{
+			if (!remoting__requestSucceeded)
+			{
+				reportAndReplyFault(remoting__trans, "Tester::testEnum33"s, REMOTING__NAMES[0]);
 			}
 		}
 	}
@@ -2112,6 +2239,9 @@ TesterSkeleton::TesterSkeleton():
 	addMethodHandler("testEnum21"s, new TesterTestEnum21MethodHandler);
 	addMethodHandler("testEnum22"s, new TesterTestEnum22MethodHandler);
 	addMethodHandler("testEnum23"s, new TesterTestEnum23MethodHandler);
+	addMethodHandler("testEnum31"s, new TesterTestEnum31MethodHandler);
+	addMethodHandler("testEnum32"s, new TesterTestEnum32MethodHandler);
+	addMethodHandler("testEnum33"s, new TesterTestEnum33MethodHandler);
 	addMethodHandler("testInt1"s, new TesterTestInt1MethodHandler);
 	addMethodHandler("testInt2"s, new TesterTestInt2MethodHandler);
 	addMethodHandler("testInt3"s, new TesterTestInt3MethodHandler);

@@ -56,9 +56,7 @@ ICMPSocket::ICMPSocket(SocketImpl* pImpl):
 }
 
 
-ICMPSocket::~ICMPSocket()
-{
-}
+ICMPSocket::~ICMPSocket() = default;
 
 
 ICMPSocket& ICMPSocket::operator = (const Socket& socket)

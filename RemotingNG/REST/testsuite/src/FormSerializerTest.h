@@ -21,7 +21,7 @@
 class FormSerializerTest: public CppUnit::TestCase
 {
 public:
-	FormSerializerTest(const std::string& name);
+	explicit FormSerializerTest(const std::string& name);
 	~FormSerializerTest() override;
 
 	void testGetRequest();

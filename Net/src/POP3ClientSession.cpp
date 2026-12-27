@@ -34,14 +34,12 @@ namespace Poco::Net {
 class DialogStreamBuf: public Poco::UnbufferedStreamBuf
 {
 public:
-	DialogStreamBuf(DialogSocket& socket):
+	explicit DialogStreamBuf(DialogSocket& socket):
 		_socket(socket)
 	{
 	}
 
-	~DialogStreamBuf() override
-	{
-	}
+	~DialogStreamBuf() override = default;
 
 private:
 	int readFromDevice() override
@@ -56,15 +54,13 @@ private:
 class DialogIOS: public virtual std::ios
 {
 public:
-	DialogIOS(DialogSocket& socket):
+	explicit DialogIOS(DialogSocket& socket):
 		_buf(socket)
 	{
 		poco_ios_init(&_buf);
 	}
 
-	~DialogIOS() override
-	{
-	}
+	~DialogIOS() override = default;
 
 	DialogStreamBuf* rdbuf()
 	{
@@ -79,28 +75,24 @@ protected:
 class DialogInputStream: public DialogIOS, public std::istream
 {
 public:
-	DialogInputStream(DialogSocket& socket):
+	explicit DialogInputStream(DialogSocket& socket):
 		DialogIOS(socket),
 		std::istream(&_buf)
 	{
 	}
 
-	~DialogInputStream() override
-	{
-	}
+	~DialogInputStream() override = default;
 };
 
 
 POP3ClientSession::POP3ClientSession(const StreamSocket& socket):
-	_socket(socket),
-	_isOpen(true)
+	_socket(socket)
 {
 }
 
 
 POP3ClientSession::POP3ClientSession(const std::string& host, Poco::UInt16 port):
-	_socket(SocketAddress(host, port)),
-	_isOpen(true)
+	_socket(SocketAddress(host, port))
 {
 }
 

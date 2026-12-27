@@ -91,7 +91,7 @@ class XML_API XMLStreamParser
 	///     }
 {
 public:
-	enum EventType
+	enum class EventType
 		/// Parsing events.
 	{
 		EV_START_ELEMENT,
@@ -103,6 +103,8 @@ public:
 		EV_END_NAMESPACE_DECL,
 		EV_EOF
 	};
+
+	using enum EventType;
 
 	using FeatureType = unsigned short;
 		/// If both receive_attributes_event and RECEIVE_ATTRIBUTE_MAP are
@@ -130,7 +132,7 @@ public:
 	{
 		using value_type = EventType;
 
-		Iterator(XMLStreamParser* p = nullptr, EventType e = EV_EOF):
+		explicit Iterator(XMLStreamParser* p = nullptr, EventType e = EV_EOF):
 			_parser(p),
 			_e(e)
 		{
@@ -189,6 +191,9 @@ public:
 	XMLStreamParser(const void* data, std::size_t size, const std::string& inputName, FeatureType = RECEIVE_DEFAULT);
 		/// Parse memory buffer that contains the whole document. Input name
 		/// is used in diagnostics to identify the document being parsed.
+
+	XMLStreamParser(const XMLStreamParser&) = delete;
+	XMLStreamParser& operator = (const XMLStreamParser&) = delete;
 
 	~XMLStreamParser();
 		/// Destroys the XMLStreamParser.
@@ -269,9 +274,6 @@ public:
 	[[nodiscard]] T element(const QName& qname, const T& deflt);
 
 private:
-	XMLStreamParser(const XMLStreamParser&);
-	XMLStreamParser& operator = (const XMLStreamParser&);
-
 	static void handleStartElement(void*, const XMLChar*, const XMLChar**);
 	static void handleEndElement(void*, const XMLChar*);
 	static void handleCharacters(void*, const XMLChar*, int);
@@ -294,11 +296,13 @@ private:
 	_data;
 #endif
 
-	enum ParserState
+	enum class ParserState
 	{
 		state_next, 
 		state_peek 
 	};
+
+	using enum ParserState;
 
 	std::size_t _size;
 	const std::string _inputName;
@@ -323,11 +327,11 @@ private:
 		std::string value;
 	};
 
-	typedef std::vector<AttributeType> attributes;
+	using attributes = std::vector<AttributeType>;
 	attributes _attributes;
 	attributes::size_type _currentAttributeIndex; // Index of the current attribute.
 
-	typedef std::vector<QName> NamespaceDecls;
+	using NamespaceDecls = std::vector<QName>;
 	NamespaceDecls _startNamespace;
 	NamespaceDecls::size_type _startNamespaceIndex;// Index of the current decl.
 	NamespaceDecls _endNamespace;
@@ -335,20 +339,19 @@ private:
 
 	struct ElementEntry
 	{
-		ElementEntry(std::size_t d, Content c = Content::Mixed):
+		explicit ElementEntry(std::size_t d, Content c = Content::Mixed):
 			depth(d),
-			content(c),
-			attributesUnhandled(0)
+			content(c)
 		{
 		}
 
 		std::size_t depth;
 		Content content;
 		AttributeMapType attributeMap;
-		mutable AttributeMapType::size_type attributesUnhandled;
+		mutable AttributeMapType::size_type attributesUnhandled = 0;
 	};
 
-	typedef std::vector<ElementEntry> ElementState;
+	using ElementState = std::vector<ElementEntry>;
 	std::vector<ElementEntry> _elementState;
 
 	const AttributeMapType _emptyAttrMap;
@@ -487,7 +490,7 @@ inline bool XMLStreamParser::attributePresent(const std::string& n) const
 
 inline const XMLStreamParser::AttributeMapType& XMLStreamParser::attributeMap() const
 {
-	if (const ElementEntry* e = getElement())
+	if (const ElementEntry* e = getElement(); e != nullptr)
 	{
 		e->attributesUnhandled = 0; // Assume all handled.
 		return e->attributeMap;
@@ -596,7 +599,7 @@ inline Content XMLStreamParser::content() const
 {
 	poco_assert(_parserState == state_next);
 
-	return !_elementState.empty() && _elementState.back().depth == _depth ? _elementState.back().content : Content(Content::Mixed);
+	return !_elementState.empty() && _elementState.back().depth == _depth ? _elementState.back().content : Content::Mixed;
 }
 
 
@@ -609,7 +612,7 @@ inline const XMLStreamParser::ElementEntry* XMLStreamParser::getElement() const
 template <typename T>
 T XMLStreamParser::attribute(const QName& qn, const T& dv) const
 {
-	if (const ElementEntry* e = getElement())
+	if (const ElementEntry* e = getElement(); e != nullptr)
 	{
 		AttributeMapType::const_iterator i(e->attributeMap.find(qn));
 

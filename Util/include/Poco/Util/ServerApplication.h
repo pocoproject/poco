@@ -204,12 +204,15 @@ private:
 	static Poco::Event _terminate;
 #endif
 #elif defined(POCO_OS_FAMILY_WINDOWS)
-	enum Action
+	enum class Action
 	{
 		SRV_RUN,
 		SRV_REGISTER,
 		SRV_UNREGISTER
 	};
+
+	using enum Action;
+
 	static BOOL __stdcall ConsoleCtrlHandler(DWORD ctrlType);
 	static void __stdcall ServiceControlHandler(DWORD control);
 	static void __stdcall ServiceMain(DWORD argc, LPWSTR* argv);

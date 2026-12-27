@@ -62,7 +62,7 @@ void Table::addRow(const TableRow& row)
 void Table::setCell(int col, int row, const Cell& cell)
 {
 	_cells[row][col] = cell;
-	if (_pFontMap && !cell.getFonts()) _cells[row][col].setFonts(_pFontMap);
+	if (_pFontMap != nullptr && cell.getFonts() == nullptr) _cells[row][col].setFonts(_pFontMap);
 }
 
 
@@ -74,7 +74,7 @@ void Table::setColumnWidth(int col, double width)
 void Table::setFonts(Cell::FontMapPtr pFontMap)
 {
 	_pFontMap = pFontMap;
-	if (_pFontMap) { poco_assert(_pFontMap->size() == 4); }
+	if (_pFontMap != nullptr) { poco_assert(_pFontMap->size() == 4); }
 }
 
 

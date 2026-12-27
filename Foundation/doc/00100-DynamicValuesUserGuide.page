@@ -74,6 +74,13 @@ A Var holds a value and converts it on request. <[convert<T>()]>, <[convert(T&)]
 implicit conversion <[operator T()]> convert the value to T; <[extract<T>()]> returns a
 reference to the value itself and, like AnyCast, requires its exact type.
 
+<[extractIf<T>()]> returns a pointer to the value if the Var holds exactly a T, otherwise
+<[nullptr]>; it throws no exception.
+
+    if (const int* pInt = v.extractIf<int>(); pInt != nullptr)
+        std::cout << *pInt << std::endl;
+----
+
 The implicit conversion has no <[std::string_view]>, pointer or <[std::nullptr_t]> target. A Var
 holds no view, so a Var used as a name selects the <[std::string]> lookups of a struct;
 <[std::less<>]> and <[std::ranges::less]> compare two Vars with <[operator <=>]> and not through
@@ -181,13 +188,13 @@ Types) also have a number, the type id, which is stored with the value. <[extrac
 conversion to the type held, the type tests such as <[isString()]> and the operators recognize
 these types by comparing the type id. Values of other types, enumerations and the structs other
 than Poco::DynamicStruct and <[Poco::Dynamic::Struct<int>]> among them, are recognized by
-comparing their <[std::type_info]>. POCO assigns the type ids, those of the JSON and Data value
-types among them, in one table in Foundation; an application type has none and needs none.
+comparing their <[std::type_info]>. POCO assigns the type ids, those of the JSON, Data and BSON
+value types among them, in one table in Foundation; an application type has none and needs none.
 
 !!Values Across Shared Libraries
 
 Foundation instantiates and exports the holders of the predefined value types of Any and Var; the
-JSON and Data libraries do the same for theirs. A value of these types created in one shared
+JSON, Data and BSON libraries do the same for theirs. A value of these types created in one shared
 library is therefore recognized in another, also with hidden visibility. With MinGW, each library
 instantiates the holders itself.
 
@@ -216,6 +223,11 @@ The value types for which Foundation has holders with conversions are:
 
 The JSON library adds Poco::JSON::Object and Poco::JSON::Array and their pointers; the Data
 library adds Poco::Data::Date, Poco::Data::Time, Poco::Data::BLOB and Poco::Data::CLOB.
+The BSON value classes (Poco::BSON::ObjectId, Poco::BSON::Binary, Poco::BSON::Decimal128,
+Poco::BSON::BSONTimestamp, Poco::BSON::RegularExpression, Poco::BSON::JavaScriptCode,
+Poco::BSON::MinKey and Poco::BSON::MaxKey) have type ids and convert to a string only, their
+canonical Extended JSON v2 text (see the BSON Literals page, Dynamic Values). A value class is no
+operand of the operators of Var: a comparison with one does not compile or compares two Vars.
 
 A <[const char*]>, a <[char*]>, a character array and a <[std::string_view]> are stored as a
 <[std::string]> copy, so a Var never refers to characters it does not own; a null

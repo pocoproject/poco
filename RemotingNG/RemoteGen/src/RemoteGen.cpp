@@ -478,18 +478,16 @@ protected:
 		Poco::CppParser::Utility::parseDir(inc, exc, _gst, compiler, opts, path);
 
 		// now generate the code
-		NameSpace::SymbolTable::const_iterator itS = _gst.begin();
-		NameSpace::SymbolTable::const_iterator itSEnd = _gst.end();
-		for (; itS != itSEnd; ++itS)
+		for (const auto& [name, pSymbol]: _gst)
 		{
-			if (itS->second->kind() == Symbol::SYM_NAMESPACE)
+			if (pSymbol->kind() == Symbol::SYM_NAMESPACE)
 			{
-				generateSymbolTable(static_cast<const Poco::CppParser::NameSpace*>(itS->second));
+				generateSymbolTable(static_cast<const Poco::CppParser::NameSpace*>(pSymbol));
 			}
-			else if (itS->second->kind() == Symbol::SYM_STRUCT)
+			else if (pSymbol->kind() == Symbol::SYM_STRUCT)
 			{
 				// Note that Codegeneration will change the content of _gst, thus copy all structs to a seperate vector
-				addStructToProcess(static_cast<const Poco::CppParser::Struct*>(itS->second));
+				addStructToProcess(static_cast<const Poco::CppParser::Struct*>(pSymbol));
 			}
 		}
 
@@ -498,19 +496,17 @@ protected:
 			"The configuration file element \"RemoteGen.files.include\" must contain the header files RemoteObject.h, Proxy.h and Skeleton.h. "
 			"Check the configuration file for the headers and verify their paths.");
 		Poco::CppParser::Symbol* pS = Poco::CppParser::NameSpace::root()->lookup("Poco::RemotingNG");
-		if (!pS) throw Poco::NotFoundException("namespace Poco::RemotingNG", helpMsg);
+		if (pS == nullptr) throw Poco::NotFoundException("namespace Poco::RemotingNG", helpMsg);
 		pS = Poco::CppParser::NameSpace::root()->lookup("Poco::RemotingNG::RemoteObject");
-		if (!pS) throw Poco::NotFoundException("class Poco::RemotingNG::RemoteObject", helpMsg);
+		if (pS == nullptr) throw Poco::NotFoundException("class Poco::RemotingNG::RemoteObject", helpMsg);
 		pS = Poco::CppParser::NameSpace::root()->lookup("Poco::RemotingNG::Proxy");
-		if (!pS) throw Poco::NotFoundException("class Poco::RemotingNG::Proxy", helpMsg);
+		if (pS == nullptr) throw Poco::NotFoundException("class Poco::RemotingNG::Proxy", helpMsg);
 		pS = Poco::CppParser::NameSpace::root()->lookup("Poco::RemotingNG::Skeleton");
-		if (!pS) throw Poco::NotFoundException("class Poco::RemotingNG::Skeleton", helpMsg);
+		if (pS == nullptr) throw Poco::NotFoundException("class Poco::RemotingNG::Skeleton", helpMsg);
 
-		std::vector<const Poco::CppParser::Struct*>::const_iterator itV = _structsToProcess.begin();
-		std::vector<const Poco::CppParser::Struct*>::const_iterator itVEnd = _structsToProcess.end();
-		for (; itV != itVEnd; ++itV)
+		for (const auto* pStruct: _structsToProcess)
 		{
-			handleStruct(*itV);
+			handleStruct(pStruct);
 		}
 
 		std::string swaggerPath = config().getString("RemoteGen.output.openAPI.path", "");
@@ -559,18 +555,16 @@ protected:
 	void generateSymbolTable(const Poco::CppParser::NameSpace* st)
 	{
 		// now generate the code
-		NameSpace::Iterator it = st->begin();
-		NameSpace::Iterator itEnd = st->end();
-		for (; it != itEnd; ++it)
+		for (const auto& [name, pSymbol]: *st)
 		{
-			if (it->second->kind() == Symbol::SYM_NAMESPACE)
+			if (pSymbol->kind() == Symbol::SYM_NAMESPACE)
 			{
-				generateSymbolTable(static_cast<const Poco::CppParser::NameSpace*>(it->second));
+				generateSymbolTable(static_cast<const Poco::CppParser::NameSpace*>(pSymbol));
 			}
-			else if (it->second->kind() == Symbol::SYM_STRUCT)
+			else if (pSymbol->kind() == Symbol::SYM_STRUCT)
 			{
 				// Note that Codegeneration will change the content of _gst, thus copy all structs to a seperate vector
-				addStructToProcess(static_cast<const Poco::CppParser::Struct*>(it->second));
+				addStructToProcess(static_cast<const Poco::CppParser::Struct*>(pSymbol));
 			}
 		}
 	}
@@ -585,24 +579,22 @@ protected:
 	void checkNameSpaceExists(const std::string& ns)
 	{
 		Poco::StringTokenizer aStr(ns, "::", Poco::StringTokenizer::TOK_TRIM | Poco::StringTokenizer::TOK_IGNORE_EMPTY);
-		Poco::StringTokenizer::Iterator it = aStr.begin();
 		Poco::CppParser::NameSpace* pRoot = Poco::CppParser::NameSpace::root();
 
-		while (it != aStr.end())
+		for (const auto& name: aStr)
 		{
 			Poco::CppParser::NameSpace::SymbolTable nameSpaces;
 			pRoot->nameSpaces(nameSpaces);
-			Poco::CppParser::NameSpace::Iterator itNS = nameSpaces.find(*it);
+			Poco::CppParser::NameSpace::Iterator itNS = nameSpaces.find(name);
 			if (itNS == nameSpaces.end())
 			{
-				Poco::CppParser::NameSpace* pNS = new Poco::CppParser::NameSpace(*it, pRoot);
+				Poco::CppParser::NameSpace* pNS = new Poco::CppParser::NameSpace(name, pRoot);
 				nameSpaces.clear();
 				pRoot->nameSpaces(nameSpaces);
-				itNS = nameSpaces.find(*it);
+				itNS = nameSpaces.find(name);
 				poco_assert (itNS != nameSpaces.end() && itNS->second == pNS);
 			}
 			pRoot = const_cast<Poco::CppParser::NameSpace*>(static_cast <const Poco::CppParser::NameSpace*> (itNS->second));
-			++it;
 		}
 	}
 
@@ -687,7 +679,7 @@ protected:
 							"The configuration file element \"RemoteGen.files.include\" must contain the header file EventSubscriber.h if events are being used in a remote interface. "
 							"Check the configuration file for the header and verify its path.");
 						Poco::CppParser::Symbol* pS = Poco::CppParser::NameSpace::root()->lookup("Poco::RemotingNG::EventSubscriber"s);
-						if (!pS) throw Poco::NotFoundException("Poco::RemotingNG::EventSubscriber"s, helpMsg);
+						if (pS == nullptr) throw Poco::NotFoundException("Poco::RemotingNG::EventSubscriber"s, helpMsg);
 						generateEventSubscriber(pStruct, incPath, srcPath, defaultNameSpace, libraryName, usePocoIncludeStyle, copyright);
 					}
 				}
@@ -701,7 +693,7 @@ protected:
 							"The configuration file element \"RemoteGen.files.include\" must contain the header file EventDispatcher.h if events are being used in a remote interface. "
 							"Check the configuration file for the header and verify its path.");
 						Poco::CppParser::Symbol* pS = Poco::CppParser::NameSpace::root()->lookup("Poco::RemotingNG::EventDispatcher"s);
-						if (!pS) throw Poco::NotFoundException("Poco::RemotingNG::EventDispatcher"s, helpMsg);
+						if (pS == nullptr) throw Poco::NotFoundException("Poco::RemotingNG::EventDispatcher"s, helpMsg);
 						generateEventDispatcher(pStruct, incPath, srcPath, defaultNameSpace, libraryName, usePocoIncludeStyle, copyright);
 					}
 					if (_enableBridge)
@@ -825,7 +817,7 @@ protected:
 
 		hOut.close();
 		cppOut.close();
-		if (pImplOut)
+		if (pImplOut != nullptr)
 		{
 			implOut.close();
 		}
@@ -1017,11 +1009,8 @@ protected:
 
 	void generateWSDL()
 	{
-		auto itV = _schemaGen.begin();
-		auto itVEnd = _schemaGen.end();
-		for (; itV != itVEnd; ++itV)
+		for (const auto* pStruct: _schemaGen)
 		{
-			const Poco::CppParser::Struct* pStruct = *itV;
 			const std::string& outFile = pStruct->getFile();
 			Poco::Path incPath(outFile);
 
@@ -1185,9 +1174,9 @@ protected:
 		{
 			try
 			{
-				for (std::vector<std::string>::const_iterator it = args.begin(); it != args.end(); ++it)
+				for (const auto& arg: args)
 				{
-					loadConfiguration(*it);
+					loadConfiguration(arg);
 				}
 
 				if (config().hasProperty("RemoteGen.files.include"s))
@@ -1209,11 +1198,9 @@ protected:
 			{
 				_errMsgs.push_back(exc.displayText());
 			}
-			std::vector<std::string>::const_iterator it = _errMsgs.begin();
-			std::vector<std::string>::const_iterator itEnd = _errMsgs.end();
-			for (; it != itEnd; ++it)
+			for (const auto& errMsg: _errMsgs)
 			{
-				std::cerr << *it << std::endl;
+				std::cerr << errMsg << std::endl;
 			}
 		}
 		return _errMsgs.empty() ? Application::EXIT_OK : Application::EXIT_SOFTWARE;

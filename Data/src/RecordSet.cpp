@@ -34,12 +34,10 @@ namespace Poco::Data {
 RecordSet::RecordSet(const Statement& rStatement,
 	RowFormatter::Ptr pRowFormatter):
 	Statement(rStatement),
-	_currentRow(0),
 	_pBegin(new RowIterator(this, 0 == rowsExtracted())),
-	_pEnd(new RowIterator(this, true)),
-	_totalRowCount(UNKNOWN_TOTAL_ROW_COUNT)
+	_pEnd(new RowIterator(this, true))
 {
-	if (pRowFormatter) setRowFormatter(pRowFormatter);
+	if (pRowFormatter != nullptr) setRowFormatter(pRowFormatter);
 }
 
 
@@ -47,12 +45,10 @@ RecordSet::RecordSet(Session& rSession,
 	const std::string& query,
 	RowFormatter::Ptr pRowFormatter):
 	Statement((rSession << query, now)),
-	_currentRow(0),
 	_pBegin(new RowIterator(this, 0 == rowsExtracted())),
-	_pEnd(new RowIterator(this, true)),
-	_totalRowCount(UNKNOWN_TOTAL_ROW_COUNT)
+	_pEnd(new RowIterator(this, true))
 {
-	if (pRowFormatter) setRowFormatter(pRowFormatter);
+	if (pRowFormatter != nullptr) setRowFormatter(pRowFormatter);
 }
 
 
@@ -519,7 +515,7 @@ Row& RecordSet::row(std::size_t pos)
 
 std::size_t RecordSet::rowCount() const
 {
-	if (!impl() || extractions().size() == 0) return 0;
+	if (impl() == nullptr || extractions().size() == 0) return 0;
 
 	std::size_t rc = subTotalRowCount();
 	if (!isFiltered()) return rc;
@@ -627,9 +623,7 @@ void RecordSet::setRowFormatter(RowFormatter::Ptr pRowFormatter)
 {
 	pRowFormatter->setTotalRowCount(static_cast<int>(getTotalRowCount()));
 	Statement::setRowFormatter(pRowFormatter);
-	RowMap::iterator it = _rowMap.begin();
-	RowMap::iterator end = _rowMap.end();
-	for (; it != end; ++it) it->second->setFormatter(getRowFormatter());
+	for (const auto& entry: _rowMap) entry.second->setFormatter(getRowFormatter());
 }
 
 
@@ -697,7 +691,7 @@ void RecordSet::filter(const Poco::AutoPtr<RowFilter>& pFilter)
 
 bool RecordSet::isFiltered() const
 {
-	return _pFilter && !_pFilter->isEmpty();
+	return _pFilter != nullptr && !_pFilter->isEmpty();
 }
 
 

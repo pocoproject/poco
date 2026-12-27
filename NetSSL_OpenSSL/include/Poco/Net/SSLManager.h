@@ -360,7 +360,7 @@ private:
 	static const std::string CFG_SESSION_CACHE_SIZE;
 	static const std::string CFG_SESSION_TIMEOUT;
 	static const std::string CFG_EXTENDED_VERIFICATION;
-	static const bool        VAL_EXTENDED_VERIFICATION;
+	static constexpr bool    VAL_EXTENDED_VERIFICATION = true;
 		/// Client-side default; servers default to false (see initDefaultContext()).
 	static const std::string CFG_REQUIRE_TLSV1;
 	static const std::string CFG_REQUIRE_TLSV1_1;

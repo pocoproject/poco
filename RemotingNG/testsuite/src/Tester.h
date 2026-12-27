@@ -238,6 +238,13 @@ public:
 	//@ $e2={direction=out}
 	void testEnum23(Struct1::Enum2 e1, Struct1::Enum2& e2);
 
+	ScopedEnum testEnum31(ScopedEnum e1);
+
+	void testEnum32(ScopedEnum& e1);
+
+	//@ $e2={direction=out}
+	void testEnum33(ScopedEnum e1, ScopedEnum& e2);
+
 	Struct1 testStruct11(const Struct1& s1);
 
 	void testStruct12(Struct1& s1);

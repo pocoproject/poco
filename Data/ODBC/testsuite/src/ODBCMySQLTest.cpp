@@ -75,14 +75,12 @@ ODBCMySQLTest::ODBCMySQLTest(const std::string& name):
 }
 
 
-ODBCMySQLTest::~ODBCMySQLTest()
-{
-}
+ODBCMySQLTest::~ODBCMySQLTest() = default;
 
 
 void ODBCMySQLTest::testBareboneODBC()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	std::string tableCreateString = "CREATE TABLE Test "
 		"(First VARCHAR(30),"
@@ -126,7 +124,7 @@ So, we skip this test.
 
 void ODBCMySQLTest::testBLOB()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	const std::size_t maxFldSize = 65534;
 	_pSession->setProperty("maxFieldSize", Poco::Any(maxFldSize-1));
@@ -163,7 +161,7 @@ void ODBCMySQLTest::testBLOB()
 
 void ODBCMySQLTest::testNull()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	// test for NOT NULL violation exception
 	for (int i = 0; i < 8;)
@@ -219,7 +217,7 @@ void ODBCMySQLTest::testMultipleResults()
 MySQL supports batch statements as of 3.51.18
 http://bugs.mysql.com/bug.php?id=7445
 
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -236,7 +234,7 @@ http://bugs.mysql.com/bug.php?id=7445
 
 void ODBCMySQLTest::testFilter()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -438,11 +436,11 @@ CppUnit::Test* ODBCMySQLTest::suite()
 			"UID=" MYSQL_UID ";"
 			"PWD=" MYSQL_PWD ";";
 
-		if ((_pSession = init(_driver, _dsn, _uid, _pwd, _connectString, _db, "", true)))
+		if ((_pSession = init(_driver, _dsn, _uid, _pwd, _connectString, _db, "", true)) != nullptr)
 			break;
 	}
 
-	if (!_pSession)
+	if (_pSession == nullptr)
 	{
 		std::cout << "MySQL/MariaDB ODBC driver NOT found, tests not available." << std::endl;
 		return nullptr;

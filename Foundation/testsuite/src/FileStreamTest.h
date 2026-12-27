@@ -21,7 +21,7 @@
 class FileStreamTest: public CppUnit::TestCase
 {
 public:
-	FileStreamTest(const std::string& name);
+	explicit FileStreamTest(const std::string& name);
 	~FileStreamTest() override;
 
 	void testRead();

@@ -21,6 +21,7 @@
 #include "Poco/Foundation.h"
 #include "Poco/Buffer.h"
 #include "Poco/MemoryStream.h"
+#include <concepts>
 #include <vector>
 #include <istream>
 #include <memory>
@@ -42,7 +43,7 @@ class Foundation_API BinaryReader
 	/// Use a BinaryWriter to create a stream suitable for a BinaryReader.
 {
 public:
-	enum StreamByteOrder
+	enum class StreamByteOrder
 	{
 		NATIVE_BYTE_ORDER        = 1,  /// the host's native byte-order
 		BIG_ENDIAN_BYTE_ORDER    = 2,  /// big-endian (network) byte-order
@@ -51,11 +52,13 @@ public:
 		UNSPECIFIED_BYTE_ORDER   = 4   /// unknown, byte-order will be determined by reading the byte-order mark
 	};
 
+	using enum StreamByteOrder;
+
 	static constexpr std::streamsize	DEFAULT_MAX_CSTR_LENGTH { 1024 };
 		/// The same as BinaryWriter::DEFAULT_MAX_CSTR_LENGTH, so that readCString()
 		/// reads back what writeCString() writes with the default limit.
 
-	BinaryReader(std::istream& istr, StreamByteOrder byteOrder = NATIVE_BYTE_ORDER);
+	explicit BinaryReader(std::istream& istr, StreamByteOrder byteOrder = NATIVE_BYTE_ORDER);
 		/// Creates the BinaryReader.
 
 	BinaryReader(std::istream& istr, TextEncoding& encoding, StreamByteOrder byteOrder = NATIVE_BYTE_ORDER);
@@ -172,12 +175,12 @@ private:
 };
 
 
-template <typename T>
+template <std::same_as<char> T>
 class BasicMemoryBinaryReader : public BinaryReader
 	/// A convenient wrapper for using Buffer and MemoryStream with BinaryReader.
 {
 public:
-	BasicMemoryBinaryReader(const Buffer<T>& data, StreamByteOrder byteOrder = NATIVE_BYTE_ORDER):
+	explicit BasicMemoryBinaryReader(const Buffer<T>& data, StreamByteOrder byteOrder = NATIVE_BYTE_ORDER):
 		BinaryReader(_istr, byteOrder),
 		_data(data),
 		_istr(data.begin(), data.capacity())

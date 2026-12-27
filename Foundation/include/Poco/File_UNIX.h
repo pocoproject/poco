@@ -36,7 +36,7 @@ protected:
 	using FileSizeImpl = UInt64;
 
 	FileImpl();
-	FileImpl(const std::string& path);
+	explicit FileImpl(const std::string& path);
 	virtual ~FileImpl();
 	void swapImpl(FileImpl& file);
 	void setPathImpl(const std::string& path);

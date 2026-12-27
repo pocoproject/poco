@@ -31,9 +31,7 @@ using Poco::FileOutputStream;
 namespace Poco {
 
 
-PIDFile::PIDFile()
-{
-}
+PIDFile::PIDFile() = default;
 
 
 PIDFile::PIDFile(const std::string& fileName, bool write):

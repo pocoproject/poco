@@ -39,7 +39,7 @@ class ODBCSQLServerTest: public ODBCTest
 	/// https://learn.microsoft.com/en-us/sql/connect/odbc/download-odbc-driver-for-sql-server?view=sql-server-ver16
 {
 public:
-	ODBCSQLServerTest(const std::string& name);
+	explicit ODBCSQLServerTest(const std::string& name);
 	~ODBCSQLServerTest() override;
 
 	void testBareboneODBC() override;

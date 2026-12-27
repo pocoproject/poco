@@ -56,9 +56,7 @@ RandomStreamTest::RandomStreamTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-RandomStreamTest::~RandomStreamTest()
-{
-}
+RandomStreamTest::~RandomStreamTest() = default;
 
 
 void RandomStreamTest::testStream()
@@ -75,12 +73,12 @@ void RandomStreamTest::testStream()
 		d[(c >> 4) & 0x0F]++;
 	}
 	int sum = 0;
-	for (int k = 0; k < n; ++k) sum += d[k];
+	for (const int count: d) sum += count;
 	int avg = sum/n;
 	int var = 0;
-	for (int k = 0; k < n; ++k) var += (d[k] - avg)*(d[k] - avg);
+	for (const int count: d) var += (count - avg)*(count - avg);
 	var /= n;
-	int sd = int(std::sqrt((double) var));
+	int sd = static_cast<int>(std::sqrt(static_cast<double>(var)));
 
 	assertTrue (110 < avg && avg < 140);
 	assertTrue (sd < 20);

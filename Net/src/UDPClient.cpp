@@ -21,7 +21,6 @@ namespace Poco::Net {
 
 UDPClient::UDPClient(const std::string& address, Poco::UInt16 port, bool listen):
 	_address(address, port),
-	_pThread(nullptr),
 	_stop(false)
 {
 	_socket.bind(SocketAddress(address, 0), true, true);
@@ -40,7 +39,7 @@ UDPClient::UDPClient(const std::string& address, Poco::UInt16 port, bool listen)
 UDPClient::~UDPClient()
 {
 	_stop = true;
-	if (_pThread)
+	if (_pThread != nullptr)
 	{
 		_pThread->join();
 		delete _pThread;

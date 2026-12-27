@@ -26,6 +26,8 @@ public:
 	~ApplicationTest() override;
 
 	void testConfigDirFollowsFirstLoadedFile();
+	void testAsyncChannelDeliversAtEnd();
+	void testAsyncChannelDeliversToLoggerAtEnd();
 
 	void setUp() override;
 	void tearDown() override;

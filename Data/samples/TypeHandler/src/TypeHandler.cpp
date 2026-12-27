@@ -136,12 +136,12 @@ int main(int argc, char** argv)
 		into(persons),
 		now;
 
-	for (std::vector<Person>::const_iterator it = persons.begin(); it != persons.end(); ++it)
+	for (const auto& p: persons)
 	{
-		std::cout << it->name << "\t"
-			<< it->address << "\t"
-			<< it->age << "\t"
-			<< DateTimeFormatter::format(it->birthday, "%b %d %Y")
+		std::cout << p.name << "\t"
+			<< p.address << "\t"
+			<< p.age << "\t"
+			<< DateTimeFormatter::format(p.birthday, "%b %d %Y")
 		<< std::endl;
 	}
 

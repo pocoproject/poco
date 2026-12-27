@@ -22,9 +22,7 @@ using namespace std::string_literals;
 namespace Poco::ActiveRecord {
 
 
-StatementPlaceholderProvider::~StatementPlaceholderProvider()
-{
-}
+StatementPlaceholderProvider::~StatementPlaceholderProvider() = default;
 
 
 void DefaultStatementPlaceholderProvider::reset()

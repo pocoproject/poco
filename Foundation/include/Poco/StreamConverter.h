@@ -71,9 +71,9 @@ private:
 	const TextEncoding& _outEncoding;
 	int                 _defaultChar;
 	unsigned char       _buffer[TextEncoding::MAX_SEQUENCE_LENGTH];
-	int                 _sequenceLength;
-	int                 _pos;
-	int                 _errors;
+	int                 _sequenceLength = 0;
+	int                 _pos = 0;
+	int                 _errors = 0;
 };
 
 

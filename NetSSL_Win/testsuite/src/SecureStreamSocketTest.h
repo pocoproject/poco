@@ -22,7 +22,7 @@
 class SecureStreamSocketTest: public CppUnit::TestCase
 {
 public:
-	SecureStreamSocketTest(const std::string& name);
+	explicit SecureStreamSocketTest(const std::string& name);
 	~SecureStreamSocketTest() override;
 
 	void testSendReceive();

@@ -42,7 +42,7 @@ public:
 	using DirectoryInfos = std::map<Poco::UInt16, ZipArchiveInfo>;
 	using DirectoryInfos64 = std::map<Poco::UInt32, ZipArchiveInfo64>;
 
-	ZipArchive(std::istream& in);
+	explicit ZipArchive(std::istream& in);
 		/// Creates the ZipArchive from a file. Note that the in stream will be in state failed after the constructor is finished
 
 	ZipArchive(std::istream& in, ParseCallback& callback);

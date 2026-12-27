@@ -14,6 +14,7 @@
 
 #include "Poco/RemotingNG/BinaryDeserializer.h"
 #include "Poco/RemotingNG/BinarySerializer.h"
+#include <algorithm>
 
 
 namespace Poco::RemotingNG {
@@ -267,12 +268,19 @@ bool BinaryDeserializer::deserialize(const std::string& /*name*/, bool /*isManda
 	bool ok = handleVector();
 	if (ok)
 	{
+		// Grown block by block, so that a stated length that never arrives does not fill memory.
+		static constexpr Poco::UInt32 BLOCK_SIZE = 64*1024;
+
 		Poco::UInt32 size;
 		_pReader->read7BitEncoded(size);
-		value.resize(size);
-		if (size > 0)
+		value.clear();
+		while (size > 0 && _pReader->good())
 		{
-			_pReader->readRaw(&value[0], size);
+			const Poco::UInt32 n = std::min(size, BLOCK_SIZE);
+			const std::size_t offset = value.size();
+			value.resize(offset + n);
+			_pReader->readRaw(&value[offset], n);
+			size -= n;
 		}
 	}
 	return ok && checkStream();
@@ -290,7 +298,7 @@ void BinaryDeserializer::resetImpl()
 
 void BinaryDeserializer::setupImpl(std::istream& istr)
 {
-	_pReader.reset(new Poco::BinaryReader(istr));
+	_pReader = std::make_unique<Poco::BinaryReader>(istr);
 	_pReader->readBOM();
 }
 

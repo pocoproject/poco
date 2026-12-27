@@ -36,15 +36,15 @@ static void fuzzPath(FuzzedDataProvider& dataProvider)
 	try
 	{
 		Path path1;
-		(void) path1.tryParse(dataProvider.ConsumeRandomLengthString());
+		static_cast<void>(path1.tryParse(dataProvider.ConsumeRandomLengthString()));
 
 		Path path2(path1, Path(dataProvider.ConsumeRandomLengthString()));
 		// The result must not depend on the working directory of the process.
 		Path path3 = path1.absolute(Path("/fuzz/base/dir/"));
 		Path path4 = Path::expand(dataProvider.ConsumeRandomLengthString());
 
-		const auto style1 = dataProvider.ConsumeIntegralInRange<char>(Path::PATH_UNIX, Path::PATH_GUESS);
-		const auto style2 = dataProvider.ConsumeIntegralInRange<char>(Path::PATH_UNIX, Path::PATH_GUESS);
+		const auto style1 = dataProvider.ConsumeIntegralInRange<char>(static_cast<char>(Path::PATH_UNIX), static_cast<char>(Path::PATH_GUESS));
+		const auto style2 = dataProvider.ConsumeIntegralInRange<char>(static_cast<char>(Path::PATH_UNIX), static_cast<char>(Path::PATH_GUESS));
 		path3.assign(path4.toString(static_cast<Path::Style>(style1)), static_cast<Path::Style>(style2));
 	}
 	catch (const std::exception&)
@@ -65,7 +65,7 @@ static void fuzzUUID(FuzzedDataProvider& dataProvider)
 			std::cerr << "The text form of a UUID does not parse back to the same UUID\n";
 			std::abort();
 		}
-		(void) uuid2.tryParse(dataProvider.ConsumeRandomLengthString());
+		static_cast<void>(uuid2.tryParse(dataProvider.ConsumeRandomLengthString()));
 	}
 	catch (const std::exception&)
 	{

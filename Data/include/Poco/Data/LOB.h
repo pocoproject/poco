@@ -21,6 +21,7 @@
 #include "Poco/Data/Data.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Dynamic/VarHolder.h"
+#include <concepts>
 #include <vector>
 #include <algorithm>
 #include <utility>
@@ -50,7 +51,7 @@ public:
 	{
 	}
 
-	LOB(const std::vector<T>& content):
+	explicit LOB(const std::vector<T>& content):
 		_pContent(new std::vector<T>(content))
 		/// Creates the LOB, content is deep-copied.
 	{
@@ -62,33 +63,29 @@ public:
 	{
 	}
 
-	template<typename U = T>
-	LOB(const std::enable_if_t<std::is_same_v<T, U> && std::is_same_v<U, char>, std::string>& content):
+	template <typename U = T>
+		requires (std::same_as<T, U> && std::same_as<U, char>)
+	explicit LOB(const std::string& content):
 		_pContent(new std::vector<T>(content.begin(), content.end()))
 		/// Creates a LOB from a string.
 	{
 	}
 
-	template<typename U = T>
-	LOB(const std::enable_if_t<std::is_same_v<T, U> && std::is_same_v<U, wchar_t>, std::wstring>& content):
+	template <typename U = T>
+		requires (std::same_as<T, U> && std::same_as<U, wchar_t>)
+	explicit LOB(const std::wstring& content):
 		_pContent(new std::vector<T>(content.begin(), content.end()))
 		/// Creates a LOB from a string.
 	{
 	}
 
-	LOB(const LOB& other): _pContent(other._pContent)
+	LOB(const LOB& other) = default;
 		/// Creates a LOB by copying another one.
-	{
-	}
 
-	LOB(LOB&& other) noexcept: _pContent(std::move(other._pContent))
-	{
-	}
+	LOB(LOB&& other) noexcept = default;
 
-	~LOB()
+	~LOB() = default;
 		/// Destroys the LOB.
-	{
-	}
 
 	LOB& operator = (const LOB& other)
 		/// Assignment operator.
@@ -161,7 +158,7 @@ public:
 	void assignRaw(const T* ptr, std::size_t count)
 		/// Assigns raw content to internal storage.
 	{
-		poco_assert_dbg (ptr);
+		poco_assert_dbg (ptr != nullptr);
 		LOB tmp(ptr, count);
 		swap(tmp);
 	}
@@ -169,7 +166,7 @@ public:
 	void appendRaw(const T* pChar, std::size_t count)
 		/// Assigns raw content to internal storage.
 	{
-		poco_assert_dbg (pChar);
+		poco_assert_dbg (pChar != nullptr);
 		_pContent->insert(_pContent->end(), pChar, pChar+count);
 	}
 
@@ -288,7 +285,6 @@ protected:
 	}
 
 private:
-	VarHolderImpl();
 	Poco::Data::BLOB _val;
 };
 
@@ -328,7 +324,6 @@ protected:
 	}
 
 private:
-	VarHolderImpl();
 	Poco::Data::CLOB _val;
 };
 

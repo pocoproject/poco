@@ -11,14 +11,10 @@
 #include "TestChannel.h"
 
 
-TestChannel::TestChannel()
-{
-}
+TestChannel::TestChannel() = default;
 
 
-TestChannel::~TestChannel()
-{
-}
+TestChannel::~TestChannel() = default;
 
 
 void TestChannel::log(const Poco::Message& msg)

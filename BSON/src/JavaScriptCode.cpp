@@ -18,15 +18,10 @@
 namespace Poco::BSON {
 
 
-JavaScriptCode::JavaScriptCode()
-{
-
-}
+JavaScriptCode::JavaScriptCode() = default;
 
 
-JavaScriptCode::~JavaScriptCode()
-{
-}
+JavaScriptCode::~JavaScriptCode() = default;
 
 
 } // namespace Poco::BSON

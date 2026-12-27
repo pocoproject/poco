@@ -48,8 +48,8 @@ A command that is not listed is used in the same way as the ones with the suppor
 <tr><td>Sending reads again after a failure</td><td>Function</td><td><tt>ReplicaSetConnection</tt></td></tr>
 <tr><td>Retryable writes</td><td>No</td><td><tt>ReplicaSetConnection</tt> sends a write again only if it was not executed</td></tr>
 <tr><td>Change streams</td><td>Command</td><td><tt>aggregate</tt> with an <tt>OpMsgCursor</tt>; the program stores the resume token and starts the stream again after a failure</td></tr>
-<tr><td>Sessions and transactions</td><td>Command</td><td>the program adds <tt>lsid</tt>, <tt>txnNumber</tt> and <tt>autocommit</tt> to each command of a transaction and <tt>startTransaction</tt> to the first one; <tt>OpMsgCursor</tt> does not send them with its <tt>getMore</tt> commands</td></tr>
-<tr><td>Stable API</td><td>Command</td><td>the program adds <tt>apiVersion</tt> to each command; <tt>OpMsgCursor</tt> does not send it with its <tt>getMore</tt> commands</td></tr>
+<tr><td>Sessions and transactions</td><td>Command</td><td>the program adds <tt>lsid</tt>, <tt>txnNumber</tt> and <tt>autocommit</tt> to each command of a transaction and <tt>startTransaction</tt> to the first one; <tt>OpMsgCursor</tt> repeats <tt>lsid</tt>, <tt>txnNumber</tt> and <tt>autocommit</tt> of the first command in its <tt>getMore</tt> commands</td></tr>
+<tr><td>Stable API</td><td>Command</td><td>the program adds <tt>apiVersion</tt> to each command; <tt>OpMsgCursor</tt> repeats <tt>apiVersion</tt>, <tt>apiStrict</tt> and <tt>apiDeprecationErrors</tt> of the first command in its <tt>getMore</tt> and <tt>killCursors</tt> commands</td></tr>
 <tr><td>GridFS</td><td>Command</td><td>the program reads and writes the documents of <tt>fs.files</tt> and <tt>fs.chunks</tt></td></tr>
 <tr><td>Client-side field level encryption, Queryable Encryption</td><td>No</td><td></td></tr>
 </table>

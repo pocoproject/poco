@@ -163,4 +163,28 @@ inline bool Decimal128::operator != (const Decimal128& other) const noexcept
 } // namespace Poco::BSON
 
 
+//
+// VarHolderImpl<Decimal128>
+//
+
+
+namespace Poco::Dynamic {
+
+
+template <typename T>
+class VarHolderImpl;
+
+
+template <>
+class VarHolderImpl<Poco::BSON::Decimal128>;
+	// Defined in Poco/BSON/VarHolder.h. Without this declaration, code that puts a Decimal128
+	// into a Var without including that header would compile the generic holder of
+	// Foundation: the program would contain two different classes VarHolderImpl<Decimal128>,
+	// and the linker would pick one of their convert() functions. With it, such code
+	// fails to compile with an incomplete type.
+
+
+} // namespace Poco::Dynamic
+
+
 #endif // BSON_Decimal128_INCLUDED

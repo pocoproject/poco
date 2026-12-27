@@ -53,13 +53,12 @@ class Foundation_API MD5Engine: public DigestEngine
 	/// described in RFC 1321.
 {
 public:
-	enum
-	{
-		BLOCK_SIZE  = 64,
-		DIGEST_SIZE = 16
-	};
+	static constexpr int BLOCK_SIZE  = 64;
+	static constexpr int DIGEST_SIZE = 16;
 
 	MD5Engine();
+	MD5Engine(const MD5Engine&) = delete;
+	MD5Engine& operator = (const MD5Engine&) = delete;
 	~MD5Engine() override;
 
 	[[nodiscard]] std::size_t digestLength() const override;
@@ -83,9 +82,6 @@ private:
 
 	Context _context;
 	DigestEngine::Digest _digest;
-
-	MD5Engine(const MD5Engine&);
-	MD5Engine& operator = (const MD5Engine&);
 };
 
 

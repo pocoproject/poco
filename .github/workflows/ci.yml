@@ -228,7 +228,7 @@ jobs:
         with:
           commands: redis-server:redis-server capsh:libcap2-bin
           packages: >-
-            libssl-dev libssh-dev libltdl-dev apache2-dev libapr1-dev libaprutil1-dev libavahi-client-dev
+            libssl-dev libssh-dev libltdl-dev apache2-dev apache2-bin libapr1-dev libaprutil1-dev libavahi-client-dev
             libsqlite3-dev libxml2-dev
       - run: >-
           cmake -S. -Bcmake-build -GNinja
@@ -239,6 +239,8 @@ jobs:
           ${{ env.POCO_CMAKE_FULL_LINUX_EXTRA }}
           ${{ matrix.extra_cmake }}
       - run: cmake --build cmake-build --target all --parallel $(nproc)
+      # CMake leaves out the ApacheConnector tests when it does not find Apache httpd.
+      - run: ctest --test-dir cmake-build -N | grep ApacheConnector
       - uses: ./.github/actions/retry-action
         with:
           timeout_minutes: 90

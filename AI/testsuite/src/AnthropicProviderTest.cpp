@@ -194,7 +194,7 @@ namespace
 
 	int PatientSession::write(const char* buffer, std::streamsize length)
 	{
-		if (_hasWritten) (void) socket().poll(Poco::Timespan(10, 0), Poco::Net::Socket::SELECT_READ);
+		if (_hasWritten) socket().poll(Poco::Timespan(10, 0), Poco::Net::Socket::SELECT_READ);
 		_hasWritten = true;
 		return Poco::Net::HTTPClientSession::write(buffer, length);
 	}
@@ -259,7 +259,7 @@ namespace
 			std::string peer;
 			std::string state;
 			fields >> slot >> local >> peer >> state;
-			if (state == "02" && peer.size() > remote.size() && peer.compare(peer.size() - remote.size(), remote.size(), remote) == 0) return true;
+			if (state == "02" && peer.size() > remote.size() && peer.ends_with(remote)) return true;
 		}
 		return false;
 	}
@@ -784,7 +784,7 @@ namespace
 				head += c;
 			}
 			_requestRead.set();
-			if (_mode == Mode::SILENT) (void) _joining.tryWait(MAX_WAIT_MILLISECONDS);
+			if (_mode == Mode::SILENT) _joining.tryWait(MAX_WAIT_MILLISECONDS);
 			const int n = _mode == Mode::STREAMING ? stream(socket) : drain(socket);
 			// A TCP close also reads as 0; only the client's alert lets shutdown() return 1.
 			_closedByAlert = (n == 0 && socket.shutdown() == 1);
@@ -855,7 +855,7 @@ void AnthropicProviderTest::testRequestBody()
 	request.tools.push_back(second);
 	request.toolChoice = ChatRequest::ToolChoice::NONE;
 	Cancellation cancellation;
-	(void) provider.chat(request, ContentEventCallback(), cancellation);
+	static_cast<void>(provider.chat(request, ContentEventCallback(), cancellation));
 
 	assertEqual(std::string("/v1/messages"), server.path());
 	assertEqual(std::string("test-key"), server.header("x-api-key"));
@@ -939,7 +939,7 @@ void AnthropicProviderTest::testCacheMarkers()
 	Poco::AI::MCP::ToolResult toolResult;
 	toolResult.addText("Sunny");
 	provider.appendToolResult(request.messages, "t1", toolResult);
-	(void) provider.chat(request, ContentEventCallback(), cancellation);
+	static_cast<void>(provider.chat(request, ContentEventCallback(), cancellation));
 	Array::Ptr pMessages = parse(server.request())->getArray("messages");
 	Object::Ptr pResult = pMessages->getObject(2)->getArray("content")->getObject(0);
 	assertEqual(std::string("tool_result"), pResult->getValue<std::string>("type"));
@@ -950,7 +950,7 @@ void AnthropicProviderTest::testCacheMarkers()
 	// Not on a thinking block.
 	ChatRequest thinking = userRequest("Hm");
 	thinking.messages.add(parse("{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"x\",\"signature\":\"s\"}]}"));
-	(void) provider.chat(thinking, ContentEventCallback(), cancellation);
+	static_cast<void>(provider.chat(thinking, ContentEventCallback(), cancellation));
 	Object::Ptr pThinking = parse(server.request())->getArray("messages")->getObject(1)->getArray("content")->getObject(0);
 	assertTrue(!pThinking->has("cache_control"));
 
@@ -962,7 +962,7 @@ void AnthropicProviderTest::testCacheMarkers()
 	pByValue->set("content", blocks);
 	ChatRequest byValue;
 	byValue.messages.add(pByValue);
-	(void) provider.chat(byValue, ContentEventCallback(), cancellation);
+	static_cast<void>(provider.chat(byValue, ContentEventCallback(), cancellation));
 	assertTrue(parse(server.request())->getArray("messages")->getObject(0)->getArray("content")->getObject(0)->has("cache_control"));
 }
 
@@ -975,7 +975,7 @@ void AnthropicProviderTest::testRequestMembersAndHeaders()
 	settings.headers.set("anthropic-beta", "test-beta");
 	AnthropicProvider provider(settings);
 	Cancellation cancellation;
-	(void) provider.chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+	static_cast<void>(provider.chat(userRequest("Hi"), ContentEventCallback(), cancellation));
 	Object::Ptr pBody = parse(server.request());
 	assertEqual(std::string("adaptive"), pBody->getObject("thinking")->getValue<std::string>("type"));
 	assertEqual(std::string("u1"), pBody->getObject("metadata")->getValue<std::string>("user_id"));
@@ -1013,17 +1013,17 @@ void AnthropicProviderTest::testWithoutKey()
 	Cancellation cancellation;
 	AnthropicProvider::Params settings = params(server.baseUrl());
 	settings.apiKey.clear();
-	(void) AnthropicProvider(settings).chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+	static_cast<void>(AnthropicProvider(settings).chat(userRequest("Hi"), ContentEventCallback(), cancellation));
 	assertTrue(!server.hasHeader("x-api-key"));
 	settings.headers.set("x-api-key", "gateway-key");
-	(void) AnthropicProvider(settings).chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+	static_cast<void>(AnthropicProvider(settings).chat(userRequest("Hi"), ContentEventCallback(), cancellation));
 	assertEqual(std::string("gateway-key"), server.header("x-api-key"));
 
 	settings.baseURI = Poco::URI(listing.baseUrl());
-	(void) AnthropicProvider(settings).listModels(cancellation);
+	static_cast<void>(AnthropicProvider(settings).listModels(cancellation));
 	assertEqual(std::string("gateway-key"), listing.header("x-api-key"));
 	settings.headers.clear();
-	(void) AnthropicProvider(settings).listModels(cancellation);
+	static_cast<void>(AnthropicProvider(settings).listModels(cancellation));
 	assertTrue(!listing.hasHeader("x-api-key"));
 }
 
@@ -1033,7 +1033,7 @@ void AnthropicProviderTest::testEmptySystemPrompt()
 	CannedServer server(SSE, textStream());
 	AnthropicProvider provider(params(server.baseUrl()));
 	Cancellation cancellation;
-	(void) provider.chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+	static_cast<void>(provider.chat(userRequest("Hi"), ContentEventCallback(), cancellation));
 	Object::Ptr pBody = parse(server.request());
 	assertTrue(!pBody->has("system"));
 	assertTrue(!pBody->has("tools"));
@@ -1046,7 +1046,7 @@ void AnthropicProviderTest::testURIJoin()
 	CannedServer server(SSE, textStream());
 	AnthropicProvider provider(params(server.baseUrl() + "/?beta=yes"));
 	Cancellation cancellation;
-	(void) provider.chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+	static_cast<void>(provider.chat(userRequest("Hi"), ContentEventCallback(), cancellation));
 	assertEqual(std::string("/v1/messages?beta=yes"), server.path());
 }
 
@@ -1064,9 +1064,9 @@ void AnthropicProviderTest::testStreamedText()
 	assertEqual(std::string("Hello"), result.text);
 	assertTrue(result.stopReason == StopReason::END_TURN);
 	assertEqual(std::string("end_turn"), result.stopDetail);
-	assertEqual(Poco::UInt64(14), result.usage.inputTokens);
-	assertEqual(Poco::UInt64(4), result.usage.cachedInputTokens);
-	assertEqual(Poco::UInt64(5), result.usage.outputTokens);
+	assertEqual(static_cast<Poco::UInt64>(14), result.usage.inputTokens);
+	assertEqual(static_cast<Poco::UInt64>(4), result.usage.cachedInputTokens);
+	assertEqual(static_cast<Poco::UInt64>(5), result.usage.outputTokens);
 	assertTrue(result.toolCalls.empty());
 	Array::Ptr pContent = result.assistantMessage->getArray("content");
 	assertEqual(std::string("assistant"), result.assistantMessage->getValue<std::string>("role"));
@@ -1123,7 +1123,7 @@ void AnthropicProviderTest::testThinkingRoundTrip()
 	Poco::AI::MCP::ToolResult toolResult;
 	toolResult.addText("Sunny");
 	provider.appendToolResult(request.messages, "toolu_9", toolResult);
-	(void) provider.chat(request, ContentEventCallback(), cancellation);
+	static_cast<void>(provider.chat(request, ContentEventCallback(), cancellation));
 	Array::Ptr pMessages = parse(server.request(1))->getArray("messages");
 	assertEqual(3u, static_cast<unsigned>(pMessages->size()));
 	Array::Ptr pSent = pMessages->getObject(1)->getArray("content");
@@ -1211,7 +1211,7 @@ void AnthropicProviderTest::testHttpErrors()
 		const std::string text = events.error().text;
 		assertTrue(text.find(std::to_string(c.status)) != std::string::npos);
 		assertTrue(text.size() >= 502);
-		assertTrue(text.compare(text.size() - 502, 502, std::string(499, 'x') + "...") == 0);
+		assertTrue(text.ends_with(std::string(499, 'x') + "..."));
 		assertTrue(events.error().retryAfter == 7s);
 		assertEqual(std::string("req_123"), events.error().requestId);
 	}
@@ -1226,7 +1226,7 @@ void AnthropicProviderTest::testHttpErrors()
 		AnthropicProvider provider(params(server.baseUrl()));
 		Events events;
 		Cancellation cancellation;
-		(void) provider.chat(userRequest("Hi"), events.callback(), cancellation);
+		static_cast<void>(provider.chat(userRequest("Hi"), events.callback(), cancellation));
 		return events.error().retryAfter;
 	};
 	assertTrue(retryAfter("99999999999999999999") == 0ms);
@@ -1242,7 +1242,7 @@ void AnthropicProviderTest::testHttpErrors()
 	AnthropicProvider quotaProvider(params(quota.baseUrl()));
 	Events quotaEvents;
 	Cancellation cancellation;
-	(void) quotaProvider.chat(userRequest("Hi"), quotaEvents.callback(), cancellation);
+	static_cast<void>(quotaProvider.chat(userRequest("Hi"), quotaEvents.callback(), cancellation));
 	assertTrue(quotaEvents.error().code == FailureCode::QUOTA_EXCEEDED);
 	assertTrue(quotaEvents.error().retryAfter == 0ms);
 
@@ -1251,7 +1251,7 @@ void AnthropicProviderTest::testHttpErrors()
 	AnthropicProvider rateLimitProvider(params(rateLimit.baseUrl()));
 	Events rateLimitEvents;
 	Cancellation rateLimitCancellation;
-	(void) rateLimitProvider.chat(userRequest("Hi"), rateLimitEvents.callback(), rateLimitCancellation);
+	static_cast<void>(rateLimitProvider.chat(userRequest("Hi"), rateLimitEvents.callback(), rateLimitCancellation));
 	assertTrue(rateLimitEvents.error().code == FailureCode::RATE_LIMITED);
 
 	// A spend limit the organization set itself is a 400, a rejected
@@ -1260,7 +1260,7 @@ void AnthropicProviderTest::testHttpErrors()
 	AnthropicProvider ownLimitProvider(params(ownLimit.baseUrl()));
 	Events ownLimitEvents;
 	Cancellation ownLimitCancellation;
-	(void) ownLimitProvider.chat(userRequest("Hi"), ownLimitEvents.callback(), ownLimitCancellation);
+	static_cast<void>(ownLimitProvider.chat(userRequest("Hi"), ownLimitEvents.callback(), ownLimitCancellation));
 	assertTrue(ownLimitEvents.error().code == FailureCode::REQUEST_REJECTED);
 	assertTrue(ownLimitEvents.error().text.find("You have reached your specified API usage limits.") != std::string::npos);
 }
@@ -1302,7 +1302,7 @@ void AnthropicProviderTest::testEarlyRefusal()
 		Events events;
 		Cancellation cancellation;
 		assertTrue(provider.chat(request, events.callback(), cancellation).stopReason == StopReason::FAILURE);
-		assertEqual(std::size_t(1), events.events.size());
+		assertEqual(static_cast<std::size_t>(1), events.events.size());
 		assertTrue(events.events[0].code == refusal.code);
 		assertTrue(Poco::startsWith(events.events[0].text, "Anthropic API error " + std::to_string(refusal.status) + ": {\"error\""));
 		assertEqual(std::string("req_123"), events.events[0].requestId);
@@ -1331,7 +1331,7 @@ void AnthropicProviderTest::testRefusalDuringUpload()
 	Events events;
 	Cancellation cancellation;
 	assertTrue(provider.chat(userRequest(std::string(8*1024*1024, 'x')), events.callback(), cancellation).stopReason == StopReason::FAILURE);
-	assertEqual(std::size_t(1), events.events.size());
+	assertEqual(static_cast<std::size_t>(1), events.events.size());
 	assertTrue(events.events[0].code == FailureCode::REQUEST_REJECTED);
 	assertEqual("Anthropic API error 413: " + response.body, events.events[0].text);
 }
@@ -1357,7 +1357,8 @@ void AnthropicProviderTest::testInterimAnswerDuringUpload()
 	const Poco::Timestamp started;
 	try
 	{
-		(void) provider.chat(userRequest(std::string(8*1024*1024, 'x')), ContentEventCallback(), cancellation);
+		static_cast<void>(provider.chat(
+			userRequest(std::string(8*1024*1024, 'x')), ContentEventCallback(), cancellation));
 		fail("a request that does not go out must throw");
 	}
 	catch (const Poco::Net::NetException& exc)
@@ -1413,7 +1414,7 @@ void AnthropicProviderTest::testAppendToolResult()
 	Array others;
 	others.add(pByValue);
 	provider.appendToolResult(others, "id-4", first);
-	assertEqual(std::size_t(2), others.size());
+	assertEqual(static_cast<std::size_t>(2), others.size());
 	assertEqual(std::string("id-4"), others.getObject(1)->getArray("content")->getObject(0)->getValue<std::string>("tool_use_id"));
 }
 
@@ -1501,7 +1502,7 @@ void AnthropicProviderTest::testListModels()
 	AnthropicProvider unauthorized(params(failing.baseUrl()));
 	try
 	{
-		(void) unauthorized.listModels(cancellation);
+		static_cast<void>(unauthorized.listModels(cancellation));
 		fail("a failed listing must throw");
 	}
 	catch (const Poco::Net::HTTPException& exc)
@@ -1516,7 +1517,7 @@ void AnthropicProviderTest::testListModels()
 		AnthropicProvider unlisted(params(without.baseUrl()));
 		try
 		{
-			(void) unlisted.listModels(cancellation);
+			static_cast<void>(unlisted.listModels(cancellation));
 			fail("a server without a listing lists no models");
 		}
 		catch (const Poco::NotImplementedException& exc)
@@ -1536,12 +1537,12 @@ void AnthropicProviderTest::testUnreachable()
 	brief.timeout = 1ms;
 	AnthropicProvider unreachable(brief, [](const Poco::URI& uri)
 		{
-			return std::unique_ptr<Poco::Net::HTTPClientSession>(new TimingOutSession(uri.getHost(), uri.getPort()));
+			return std::make_unique<TimingOutSession>(uri.getHost(), uri.getPort());
 		});
 	Cancellation cancellation;
 	try
 	{
-		(void) unreachable.chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+		static_cast<void>(unreachable.chat(userRequest("Hi"), ContentEventCallback(), cancellation));
 		fail("a request that does not go out must throw");
 	}
 	catch (const Poco::Net::NetException& exc)
@@ -1550,7 +1551,7 @@ void AnthropicProviderTest::testUnreachable()
 	}
 	try
 	{
-		(void) unreachable.listModels(cancellation);
+		static_cast<void>(unreachable.listModels(cancellation));
 		fail("a question that does not go out must throw");
 	}
 	catch (const Poco::Net::NetException& exc)
@@ -1566,7 +1567,7 @@ void AnthropicProviderTest::testUnreachable()
 	AnthropicProvider slowProvider(slow);
 	try
 	{
-		(void) slowProvider.chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+		static_cast<void>(slowProvider.chat(userRequest("Hi"), ContentEventCallback(), cancellation));
 		fail("a server that does not answer must make the call throw");
 	}
 	catch (const Poco::Net::NetException& exc)
@@ -1606,7 +1607,8 @@ void AnthropicProviderTest::testFailedUpload()
 		Cancellation cancellation;
 		try
 		{
-			(void) provider.chat(userRequest(std::string(upload.size, 'x')), ContentEventCallback(), cancellation);
+			static_cast<void>(provider.chat(
+				userRequest(std::string(upload.size, 'x')), ContentEventCallback(), cancellation));
 			fail("a request that does not go out must throw");
 		}
 		catch (const Poco::Net::NetException& exc)
@@ -1648,12 +1650,12 @@ void AnthropicProviderTest::testFailureWithoutMessage()
 	// timeout during a TLS handshake does: then its name tells what happened.
 	AnthropicProvider provider(params("http://127.0.0.1:1/v1"), [](const Poco::URI& uri)
 		{
-			return std::unique_ptr<Poco::Net::HTTPClientSession>(new SilentSession(uri.getHost(), uri.getPort()));
+			return std::make_unique<SilentSession>(uri.getHost(), uri.getPort());
 		});
 	Cancellation cancellation;
 	try
 	{
-		(void) provider.chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+		static_cast<void>(provider.chat(userRequest("Hi"), ContentEventCallback(), cancellation));
 		fail("a request that does not go out must throw");
 	}
 	catch (const Poco::Net::NetException& exc)
@@ -1662,7 +1664,7 @@ void AnthropicProviderTest::testFailureWithoutMessage()
 	}
 	try
 	{
-		(void) provider.listModels(cancellation);
+		static_cast<void>(provider.listModels(cancellation));
 		fail("a question that does not go out must throw");
 	}
 	catch (const Poco::Net::NetException& exc)
@@ -1689,7 +1691,7 @@ void AnthropicProviderTest::testListModelsAfterLateConnect()
 	Cancellation cancellation;
 	try
 	{
-		(void) provider.listModels(cancellation);
+		static_cast<void>(provider.listModels(cancellation));
 		fail("a server that does not answer must make the listing throw");
 	}
 	catch (const Poco::Net::NetException& exc)
@@ -1787,7 +1789,7 @@ void AnthropicProviderTest::testCutErrorText()
 			Events events;
 			Cancellation cancellation;
 			assertTrue(provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason == StopReason::FAILURE);
-			assertEqual(std::size_t(1), events.events.size());
+			assertEqual(static_cast<std::size_t>(1), events.events.size());
 			const ContentEvent& failure = events.events[0];
 			assertTrue(failure.code == code);
 			assertEqual("Anthropic API error " + std::to_string(status) + ": " + CannedServer::CUT_TEXT, failure.text);
@@ -1804,7 +1806,7 @@ void AnthropicProviderTest::testCutErrorText()
 	Cancellation cancellation;
 	try
 	{
-		(void) provider.listModels(cancellation);
+		static_cast<void>(provider.listModels(cancellation));
 		fail("an error status must throw");
 	}
 	catch (const Poco::Net::HTTPException& exc)
@@ -1859,7 +1861,7 @@ void AnthropicProviderTest::testProxyRefusal()
 	std::string failure;
 	try
 	{
-		(void) provider.listModels(cancellation);
+		static_cast<void>(provider.listModels(cancellation));
 	}
 	catch (const Poco::Net::HTTPException& exc)
 	{
@@ -2356,9 +2358,9 @@ void AnthropicProviderTest::testUsageDeltas()
 	AnthropicProvider provider(params(server.baseUrl()));
 	Cancellation cancellation;
 	const ChatResult result = provider.chat(userRequest("Something"), ContentEventCallback(), cancellation);
-	assertEqual(Poco::UInt64(10682 + 20 + 100), result.usage.inputTokens);
-	assertEqual(Poco::UInt64(100), result.usage.cachedInputTokens);
-	assertEqual(Poco::UInt64(510), result.usage.outputTokens);
+	assertEqual(static_cast<Poco::UInt64>(10682 + 20 + 100), result.usage.inputTokens);
+	assertEqual(static_cast<Poco::UInt64>(100), result.usage.cachedInputTokens);
+	assertEqual(static_cast<Poco::UInt64>(510), result.usage.outputTokens);
 }
 
 

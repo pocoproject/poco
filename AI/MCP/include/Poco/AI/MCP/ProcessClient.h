@@ -220,7 +220,7 @@ private:
 	Poco::FastMutex _closeMutex;
 	mutable Poco::FastMutex _mutex;
 	std::chrono::milliseconds _grace;
-	bool _closed;
+	bool _closed = false;
 	int _exitCode;
 };
 

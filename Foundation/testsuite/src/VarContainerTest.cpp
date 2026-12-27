@@ -83,9 +83,7 @@ VarContainerTest::VarContainerTest(const std::string& rName): CppUnit::TestCase(
 }
 
 
-VarContainerTest::~VarContainerTest()
-{
-}
+VarContainerTest::~VarContainerTest() = default;
 
 
 void VarContainerTest::testIsStruct()
@@ -479,7 +477,7 @@ void VarContainerTest::testDynamicStructInt()
 
 void VarContainerTest::testOrderedDynamicStructInt()
 {
-	typedef Struct<int, OrderedMap<int, Var>, OrderedSet<int> > OrderedStruct;
+	using OrderedStruct = Struct<int, OrderedMap<int, Var>, OrderedSet<int>>;
 	OrderedStruct aStruct;
 	aStruct[0] = "POCO";
 	aStruct[1] = "Junior";
@@ -599,7 +597,7 @@ void VarContainerTest::testIterator()
 	Var da;
 	try
 	{
-		(void) da.begin();
+		static_cast<void>(da.begin());
 		fail("calling begin() on empty Var must throw");
 	}
 	catch (const InvalidAccessException&) { }
@@ -691,7 +689,7 @@ void VarContainerTest::testConstElementAccessDoesNotInsert()
 	DynamicStruct ds;
 	ds["a"] = 1;
 	const Var sorted(ds);
-	try { (void) sorted["x"]; fail("must throw"); }
+	try { static_cast<void>(sorted["x"]); fail("must throw"); }
 	catch (NotFoundException&) {}
 	assertEqual (1, sorted.size());
 	assertTrue (sorted["a"] == 1);
@@ -699,20 +697,20 @@ void VarContainerTest::testConstElementAccessDoesNotInsert()
 	OrderedDynamicStruct ods;
 	ods["a"] = 1;
 	const Var ordered(ods);
-	try { (void) ordered["x"]; fail("must throw"); }
+	try { static_cast<void>(ordered["x"]); fail("must throw"); }
 	catch (NotFoundException&) {}
 	assertEqual (1, ordered.size());
 
 	Struct<int> is;
 	is[1] = 1;
 	const Var intKeys(is);
-	try { (void) intKeys[2]; fail("must throw"); }
+	try { static_cast<void>(intKeys[2]); fail("must throw"); }
 	catch (NotFoundException&) {}
 	assertEqual (1, intKeys.size());
 	assertTrue (intKeys[1] == 1);
 
 	const Var array(Poco::Dynamic::Array{1, 2});
-	try { (void) array[2]; fail("must throw"); }
+	try { static_cast<void>(array[2]); fail("must throw"); }
 	catch (RangeException&) {}
 	assertTrue (array[1] == 2);
 
@@ -740,7 +738,7 @@ void VarContainerTest::testConstElementAccessFromThreads()
 				int sum = 0;
 				for (const Var& member: shared) sum += member.convert<int>();
 				if (sum != 3 || shared["a"] != 1) ++errors;
-				(void) shared["missing"];
+				static_cast<void>(shared["missing"]);
 				++errors;
 			}
 			catch (NotFoundException&)
@@ -816,11 +814,11 @@ void VarContainerTest::testIteratorArithmeticAtEnd()
 	assertTrue (*(array.end() - 1) == 3);
 	assertTrue (*--array.end() == 3);
 	assertTrue (array.begin() + 3 == array.end());
-	try { (void) (array.end() + 1); fail("must throw"); }
+	try { static_cast<void>(array.end() + 1); fail("must throw"); }
 	catch (RangeException&) {}
-	try { (void) (array.begin() - 1); fail("must throw"); }
+	try { static_cast<void>(array.begin() - 1); fail("must throw"); }
 	catch (RangeException&) {}
-	try { (void) *array.end(); fail("must throw"); }
+	try { static_cast<void>(*array.end()); fail("must throw"); }
 	catch (InvalidAccessException&) {}
 
 	DynamicStruct ds;
@@ -829,7 +827,7 @@ void VarContainerTest::testIteratorArithmeticAtEnd()
 	const Var structVar(ds);
 	assertTrue (*(structVar.end() - 1) == 2);
 	assertTrue (*(structVar.end() - 2) == 1);
-	try { (void) (structVar.end() + 1); fail("must throw"); }
+	try { static_cast<void>(structVar.end() + 1); fail("must throw"); }
 	catch (RangeException&) {}
 }
 
@@ -894,9 +892,9 @@ void VarContainerTest::testIteratorIsRandomAccessRange()
 void VarContainerTest::testElementAccessOnNonContainerThrows()
 {
 	Var scalar(1);
-	try { (void) scalar[0]; fail("must throw"); }
+	try { static_cast<void>(scalar[0]); fail("must throw"); }
 	catch (InvalidAccessException&) {}
-	try { (void) std::as_const(scalar)["a"]; fail("must throw"); }
+	try { static_cast<void>(std::as_const(scalar)["a"]); fail("must throw"); }
 	catch (InvalidAccessException&) {}
 
 	int count = 0;
@@ -915,7 +913,7 @@ void VarContainerTest::testPairElementAccessByName()
 	assertTrue (pair["key"] == 5);
 	pair["key"] = 6;
 	assertTrue (std::as_const(pair)["key"] == 6);
-	try { (void) std::as_const(pair)["other"]; fail("must throw"); }
+	try { static_cast<void>(std::as_const(pair)["other"]); fail("must throw"); }
 	catch (NotFoundException&) {}
 }
 
@@ -982,7 +980,7 @@ void VarContainerTest::testIntStructLookupNamesKey()
 	const Struct<int> s;
 	try
 	{
-		(void) s[42];
+		static_cast<void>(s[42]);
 		fail("must throw");
 	}
 	catch (NotFoundException& exc)
@@ -994,7 +992,7 @@ void VarContainerTest::testIntStructLookupNamesKey()
 	const Struct<int, OrderedMap<int, Var>, OrderedSet<int>> ordered;
 	try
 	{
-		(void) ordered[-7];
+		static_cast<void>(ordered[-7]);
 		fail("must throw");
 	}
 	catch (NotFoundException& exc)
@@ -1005,7 +1003,7 @@ void VarContainerTest::testIntStructLookupNamesKey()
 	const Var var(s);
 	try
 	{
-		(void) var[42];
+		static_cast<void>(var[42]);
 		fail("must throw");
 	}
 	catch (NotFoundException& exc)
@@ -1024,7 +1022,7 @@ void VarContainerTest::checkAtThrowsNamingKey()
 	assertTrue (std::as_const(s).at("a") == 2);
 	try
 	{
-		(void) s.at("missing");
+		static_cast<void>(s.at("missing"));
 		fail("must throw");
 	}
 	catch (NotFoundException& exc)
@@ -1033,7 +1031,7 @@ void VarContainerTest::checkAtThrowsNamingKey()
 	}
 	try
 	{
-		(void) std::as_const(s).at("missing");
+		static_cast<void>(std::as_const(s).at("missing"));
 		fail("must throw");
 	}
 	catch (NotFoundException& exc)
@@ -1054,7 +1052,7 @@ void VarContainerTest::testStructAtThrowsNamingKey()
 	assertTrue (intKeys.at(1) == 1);
 	try
 	{
-		(void) intKeys.at(2);
+		static_cast<void>(intKeys.at(2));
 		fail("must throw");
 	}
 	catch (NotFoundException& exc)
@@ -1063,7 +1061,7 @@ void VarContainerTest::testStructAtThrowsNamingKey()
 	}
 	try
 	{
-		(void) intKeys.getVar(2);
+		static_cast<void>(intKeys.getVar(2));
 		fail("must throw");
 	}
 	catch (NotFoundException& exc)
@@ -1086,7 +1084,7 @@ void VarContainerTest::testStructWithoutTransparentLookupInVar()
 	assertTrue (constVar["a"] == 1);
 	try
 	{
-		(void) constVar["missing"];
+		static_cast<void>(constVar["missing"]);
 		fail("must throw");
 	}
 	catch (NotFoundException&)
@@ -1118,7 +1116,7 @@ void VarContainerTest::checkHeterogeneousLookup()
 	assertTrue (std::as_const(s)["second"] == 2);
 	try
 	{
-		(void) std::as_const(s)[third];
+		static_cast<void>(std::as_const(s)[third]);
 		fail("must throw");
 	}
 	catch (NotFoundException& exc)
@@ -1150,8 +1148,8 @@ template <typename S>
 void VarContainerTest::checkLookupByConvertibleName()
 {
 	S s;
-	(void) s["a"];
-	(void) s[std::string("b")];
+	static_cast<void>(s["a"]);
+	static_cast<void>(s[std::string("b")]);
 	assertEqual (2, s.size());
 	// A std::string_view name inserts into a non-const Struct as a string does.
 	s[std::string_view("c")] = 3;
@@ -1164,7 +1162,7 @@ void VarContainerTest::checkLookupByConvertibleName()
 	const S& constStruct = s;
 	try
 	{
-		(void) constStruct[std::string_view("e")];
+		static_cast<void>(constStruct[std::string_view("e")]);
 		fail ("must throw");
 	}
 	catch (NotFoundException&)
@@ -1192,7 +1190,7 @@ void VarContainerTest::checkLookupByConvertibleName()
 	s[mutableName] = 1;
 	try
 	{
-		(void) constStruct[name];
+		static_cast<void>(constStruct[name]);
 		fail ("must throw");
 	}
 	catch (NotFoundException& exc)
@@ -1221,7 +1219,7 @@ void VarContainerTest::testIndexOutOfRangeNamesContainer()
 	const Var deque(std::deque<Var>{1});
 	try
 	{
-		(void) vector[1];
+		static_cast<void>(vector[1]);
 		fail ("must throw");
 	}
 	catch (RangeException& exc)
@@ -1230,7 +1228,7 @@ void VarContainerTest::testIndexOutOfRangeNamesContainer()
 	}
 	try
 	{
-		(void) list[1];
+		static_cast<void>(list[1]);
 		fail ("must throw");
 	}
 	catch (RangeException& exc)
@@ -1239,7 +1237,7 @@ void VarContainerTest::testIndexOutOfRangeNamesContainer()
 	}
 	try
 	{
-		(void) deque[1];
+		static_cast<void>(deque[1]);
 		fail ("must throw");
 	}
 	catch (RangeException& exc)
@@ -1464,7 +1462,7 @@ void VarContainerTest::testStructAndPairCastMessages()
 	const Var pair(Pair<std::string>("key", 1));
 	try
 	{
-		(void) pair.convert<DateTime>();
+		static_cast<void>(pair.convert<DateTime>());
 		fail("must throw");
 	}
 	catch (BadCastException& exc)
@@ -1475,7 +1473,7 @@ void VarContainerTest::testStructAndPairCastMessages()
 	const Var ds(DynamicStruct{});
 	try
 	{
-		(void) ds.convert<Timestamp>();
+		static_cast<void>(ds.convert<Timestamp>());
 		fail("must throw");
 	}
 	catch (BadCastException& exc)
@@ -1600,13 +1598,14 @@ void VarContainerTest::testIndexWithVarKey()
 
 	Var numbers = std::vector<Var>{10, 20};
 	assertTrue (numbers[Var(1)] == 20);
-	assertTrue (std::as_const(numbers)[Var(Poco::UInt8(0))] == 10);
+	assertTrue (std::as_const(numbers)[Var(static_cast<Poco::UInt8>(0))] == 10);
 
 	assertTrue (throws<InvalidArgumentException>([&record] { return record[Var(1.5)]; }));
 	assertTrue (throws<InvalidArgumentException>([&numbers] { return std::as_const(numbers)[Var()]; }));
 	// A char is an integer, but not an index.
-	assertTrue (throws<InvalidArgumentException>([&numbers] { return numbers[Var(char(1))]; }));
-	assertTrue (throws<InvalidArgumentException>([&numbers] { return std::as_const(numbers)[Var(char(1))]; }));
+	assertTrue (throws<InvalidArgumentException>([&numbers] { return numbers[Var(static_cast<char>(1))]; }));
+	assertTrue (throws<InvalidArgumentException>(
+		[&numbers] { return std::as_const(numbers)[Var(static_cast<char>(1))]; }));
 }
 
 
@@ -1720,8 +1719,9 @@ void VarContainerTest::testIntStructKeyOutOfRange()
 	Var intKeys = Struct<int>();
 	intKeys[7] = "seven";
 	assertTrue (throws<RangeException>([&intKeys] { return intKeys[3000000000u]; }));
-	assertTrue (throws<RangeException>([&intKeys] { return std::as_const(intKeys)[Poco::UInt64(1) << 40]; }));
-	assertTrue (throws<RangeException>([&intKeys] { return intKeys[Var(Poco::UInt64(3000000000u))]; }));
+	assertTrue (throws<RangeException>(
+		[&intKeys] { return std::as_const(intKeys)[static_cast<Poco::UInt64>(1) << 40]; }));
+	assertTrue (throws<RangeException>([&intKeys] { return intKeys[Var(static_cast<Poco::UInt64>(3000000000u))]; }));
 	assertEqual (1, intKeys.size());
 	assertTrue (intKeys[7] == "seven");
 

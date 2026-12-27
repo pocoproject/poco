@@ -39,4 +39,10 @@ bool PlainClientAuthenticator::continueAuthentication(const Credentials&, Creden
 }
 
 
+bool PlainClientAuthenticator::isComplete() const
+{
+	return true;
+}
+
+
 } // namespace Poco::RemotingNG::TCP

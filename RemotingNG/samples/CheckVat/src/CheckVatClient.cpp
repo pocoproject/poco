@@ -24,7 +24,7 @@ template <class I>
 Poco::RemotingNG::SOAP::Transport& transportFromInterface(Poco::AutoPtr<I> pInterface)
 {
     Poco::RemotingNG::Proxy::Ptr pProxy = pInterface.template cast<Poco::RemotingNG::Proxy>();
-    if (pProxy)
+    if (pProxy != nullptr)
     {
         return static_cast<Poco::RemotingNG::SOAP::Transport&>(pProxy->remoting__transport());
     }

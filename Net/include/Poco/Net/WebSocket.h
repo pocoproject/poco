@@ -54,16 +54,27 @@ class Net_API WebSocket: public StreamSocket
 	/// Please refer to the sendFrame() and receiveFrame() documentation
 	/// for non-blocking behavior.
 	///
+	/// sendFile() sends the file in blocks of up to 64 KB, each as a binary message
+	/// of one frame: the peer needs a buffer of that size for receiveFrame().
+	/// Nothing marks the end of the file for the peer. A non-blocking WebSocket
+	/// is supported also over a secure connection. If it has not sent the whole
+	/// file, a part of the next frame can already be sent: call sendFile() again,
+	/// with the offset increased and a count other than 0 reduced by the number
+	/// of bytes sent, before anything else is sent or the WebSocket is made blocking.
+	/// The file must not change until all of it is sent.
+	///
 	/// TCP_NODELAY is automatically enabled on the underlying socket
 	/// to prevent delays from Nagle's algorithm when sending small
 	/// WebSocket frames.
 {
 public:
-	enum Mode
+	enum class Mode
 	{
 		WS_SERVER, /// Server-side WebSocket.
 		WS_CLIENT  /// Client-side WebSocket.
 	};
+
+	using enum Mode;
 
 	enum FrameFlags
 		/// Frame header flags.
@@ -182,15 +193,14 @@ public:
 		/// The HTTPClientSession session object must no longer be used after setting
 		/// up the WebSocket.
 
-	WebSocket(const Socket& socket);
+	explicit WebSocket(const Socket& socket);
 		/// Creates a WebSocket from another Socket, which must be a WebSocket,
 		/// otherwise a Poco::InvalidArgumentException will be thrown.
 
-	WebSocket(Socket&& socket);
+	explicit WebSocket(Socket&& socket);
 		/// Creates a WebSocket with the SocketImpl taken from another Socket,
 		/// which must be a WebSocket, otherwise a Poco::InvalidArgumentException
 		/// will be thrown and socket keeps its SocketImpl.
-		/// The conversion is implicit.
 
 	WebSocket(const WebSocket& socket) noexcept;
 		/// Creates a WebSocket from another WebSocket.
@@ -420,15 +430,13 @@ public:
 		/// The WebSocket protocol version supported (13).
 
 protected:
-	static WebSocketImpl* accept(HTTPServerRequest& request, HTTPServerResponse& response);
-	static WebSocketImpl* connect(HTTPClientSession& cs, HTTPRequest& request, HTTPResponse& response, HTTPCredentials& credentials);
-	static WebSocketImpl* completeHandshake(HTTPClientSession& cs, HTTPResponse& response, const std::string& key);
-	static std::string computeAccept(const std::string& key);
-	static std::string createKey();
+	[[nodiscard]] static WebSocketImpl* accept(HTTPServerRequest& request, HTTPServerResponse& response);
+	[[nodiscard]] static WebSocketImpl* connect(HTTPClientSession& cs, HTTPRequest& request, HTTPResponse& response, HTTPCredentials& credentials);
+	[[nodiscard]] static WebSocketImpl* completeHandshake(HTTPClientSession& cs, HTTPResponse& response, const std::string& key);
+	[[nodiscard]] static std::string computeAccept(const std::string& key);
+	[[nodiscard]] static std::string createKey();
 
 private:
-	WebSocket();
-
 	static const std::string WEBSOCKET_GUID;
 	static HTTPCredentials _defaultCreds;
 };

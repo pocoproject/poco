@@ -217,7 +217,7 @@ const Poco::CppParser::Symbol* SwaggerGenerator::resolveInnerType(const Poco::Cp
 	{
 		resolvedType = tt[tt.size() - 1];
 		pSymbol = pNamespace->lookup(resolvedType);
-		if (!pSymbol)
+		if (pSymbol == nullptr)
 			pSymbol = Poco::CppParser::NameSpace::root()->lookup(resolvedType);
 	}
 	else if (tt.size() > 0)
@@ -252,13 +252,13 @@ Poco::JSON::Object::Ptr SwaggerGenerator::createSchemaForType(const Poco::CppPar
 	else
 	{
 		const Poco::CppParser::Struct* pStruct = dynamic_cast<const Poco::CppParser::Struct*>(pSymbol);
-		if (pStruct)
+		if (pStruct != nullptr)
 		{
 			// create ref to schema
 			pSchema = new Poco::JSON::Object;
 			pSchema->set("$ref"s, "#/components/schemas/"s + translateTypeName(pStruct->fullName()));
 		}
-		else if (pSymbol && pSymbol->kind() == Poco::CppParser::Symbol::SYM_ENUM)
+		else if (pSymbol != nullptr && pSymbol->kind() == Poco::CppParser::Symbol::SYM_ENUM)
 		{
 			pSchema = createSchemaForBasicType("int"s);
 		}
@@ -309,7 +309,7 @@ void SwaggerGenerator::createSchemaForObject(const Poco::CppParser::Struct* pStr
 		const Poco::CppParser::Struct::Base& base = *itBase;
 		if (GenUtility::mustBeSerializable(base.name))
 		{
-			if (!base.pClass)
+			if (base.pClass == nullptr)
 				throw CodeGenerationException("Missing base class", base.name);
 			createSchemaForObject(base.pClass, pSchema);
 		}
@@ -355,10 +355,10 @@ void SwaggerGenerator::createSchemaForObject(const Poco::CppParser::Struct* pStr
 		Poco::CodeGeneration::GeneratorEngine::parseProperties(member.second->second.first, varProps);
 		variableProperties(member.second->second.first, isVector, isUniqueVector, isMandatory, isNullable, propertyName, resolvedType);
 		const Poco::CppParser::Symbol* pSymbol = Poco::CppParser::NameSpace::root()->lookup(resolvedType);
-		if (!pSymbol)
+		if (pSymbol == nullptr)
 		{
 			pSymbol = pStruct->lookup(resolvedType); // for inner classes
-			if (pSymbol)
+			if (pSymbol != nullptr)
 				resolvedType = pSymbol->fullName();
 		}
 
@@ -451,7 +451,7 @@ Poco::JSON::Object::Ptr SwaggerGenerator::createOperation(const Poco::CppParser:
 	}
 
 	const auto* pNamespace = pFunc->nameSpace();
-	if (pNamespace && !pNamespace->name().empty())
+	if (pNamespace != nullptr && !pNamespace->name().empty())
 	{
 		Poco::JSON::Array::Ptr pTags = new Poco::JSON::Array;
 		pTags->add(pFunc->nameSpace()->name());
@@ -806,10 +806,10 @@ Poco::JSON::Object::Ptr SwaggerGenerator::createRequestBody(const Poco::CppParse
 	parameterProperties(pFunc, pParam, isVector, isMandatory, isNullable, name, resolvedType);
 
 	const Poco::CppParser::Symbol* pSymbol = Poco::CppParser::NameSpace::root()->lookup(resolvedType);
-	if (!pSymbol)
+	if (pSymbol == nullptr)
 	{
 		pSymbol = _pStructIn->lookup(resolvedType); // for inner classes
-		if (pSymbol)
+		if (pSymbol != nullptr)
 			resolvedType = pSymbol->fullName();
 	}
 
@@ -852,10 +852,10 @@ Poco::JSON::Object::Ptr SwaggerGenerator::createResponseBodyContent(const std::s
 	typeProperties(type, isVector, isUniqueVector, isMandatory, isNullable, resolvedType);
 
 	const Poco::CppParser::Symbol* pSymbol = Poco::CppParser::NameSpace::root()->lookup(resolvedType);
-	if (!pSymbol)
+	if (pSymbol == nullptr)
 	{
 		pSymbol = _pStructIn->lookup(resolvedType); // for inner classes
-		if (pSymbol)
+		if (pSymbol != nullptr)
 			resolvedType = pSymbol->fullName();
 	}
 
@@ -961,7 +961,7 @@ void SwaggerGenerator::methodStart(const Poco::CppParser::Function* pFunc, const
 				if (operation == "delete_") operation = "delete";
 
 				Poco::JSON::Object::Ptr pPathObject = _pPaths->getObject(path);
-				if (!pPathObject)
+				if (pPathObject == nullptr)
 				{
 					pPathObject = new Poco::JSON::Object(Poco::JSON_PRESERVE_KEY_ORDER);
 					_pPaths->set(path, pPathObject);

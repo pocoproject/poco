@@ -21,7 +21,7 @@
 class StreamConverterTest: public CppUnit::TestCase
 {
 public:
-	StreamConverterTest(const std::string& name);
+	explicit StreamConverterTest(const std::string& name);
 	~StreamConverterTest() override;
 
 	void testIdentityASCIIIn();

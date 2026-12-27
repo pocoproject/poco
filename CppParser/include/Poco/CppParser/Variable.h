@@ -67,8 +67,8 @@ public:
 		/// Returns true iff the variable is static.
 
 private:
-	int _flags;
-	bool _isPointer;
+	int _flags = 0;
+	bool _isPointer = false;
 	std::string _type;
 };
 

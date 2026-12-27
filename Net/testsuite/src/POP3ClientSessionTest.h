@@ -21,7 +21,7 @@
 class POP3ClientSessionTest: public CppUnit::TestCase
 {
 public:
-	POP3ClientSessionTest(const std::string& name);
+	explicit POP3ClientSessionTest(const std::string& name);
 	~POP3ClientSessionTest() override;
 
 	void testLogin();

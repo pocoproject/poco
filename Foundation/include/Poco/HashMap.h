@@ -40,7 +40,7 @@ struct HashMapEntry
 	{
 	}
 
-	HashMapEntry(const Key& key):
+	explicit HashMapEntry(const Key& key):
 		first(key),
 		second()
 	{
@@ -103,7 +103,7 @@ public:
 
 	HashMap() = default;
 
-	HashMap(std::size_t initialReserve):
+	explicit HashMap(std::size_t initialReserve):
 		_table(initialReserve)
 		/// Creates the HashMap with room for initialReserve entries.
 	{
@@ -200,7 +200,8 @@ public:
 
 	[[nodiscard]] ConstReference operator [] (const KeyType& key) const
 	{
-		ConstIterator it = _table.find(key);
+		const ValueType value(key);
+		ConstIterator it = _table.find(value);
 		if (it != _table.end())
 			return it->second;
 		else

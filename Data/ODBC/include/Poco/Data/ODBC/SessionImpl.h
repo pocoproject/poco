@@ -40,19 +40,23 @@ class ODBC_API SessionImpl: public Poco::Data::AbstractSessionImpl<SessionImpl>
 public:
 	static constexpr std::size_t ODBC_MAX_FIELD_SIZE = 1024u;
 
-	enum TransactionCapability
+	enum class TransactionCapability
 	{
 		ODBC_TXN_CAPABILITY_UNKNOWN = -1,
 		ODBC_TXN_CAPABILITY_FALSE = 0,
 		ODBC_TXN_CAPABILITY_TRUE = 1
 	};
 
-	enum CursorUse
+	using enum TransactionCapability;
+
+	enum class CursorUse
 	{
 		ODBC_CURSOR_USE_ALWAYS = Poco::Data::SessionImpl::CURSOR_USE_ALWAYS,
 		ODBC_CURSOR_USE_IF_NEEDED = Poco::Data::SessionImpl::CURSOR_USE_IF_NEEDED,
 		ODBC_CURSOR_USE_NEVER = Poco::Data::SessionImpl::CURSOR_USE_NEVER
 	};
+
+	using enum CursorUse;
 
 	SessionImpl(const std::string& connect,
 		std::size_t loginTimeout,
@@ -65,7 +69,7 @@ public:
 	~SessionImpl() override;
 		/// Destroys the SessionImpl.
 
-	Poco::SharedPtr<Poco::Data::StatementImpl> createStatementImpl() override;
+	[[nodiscard]] Poco::SharedPtr<Poco::Data::StatementImpl> createStatementImpl() override;
 		/// Returns an ODBC StatementImpl
 
 	void addFeatures();
@@ -177,7 +181,8 @@ public:
 
 	[[nodiscard]] Poco::Any getCursorUse(const std::string&) const;
 		/// Returns the use of cursors.
-		/// Throws NullPointerException if the session has no connection handle, e.g. after close().
+		/// Throws NullPointerException if the session has no connection handle, e.g. after close(),
+		/// and ConnectionException if the use of cursors cannot be read.
 
 	int queryTimeout() const;
 		/// Returns the timeout (in seconds) for queries,
@@ -234,9 +239,9 @@ private:
 	bool                          _autoBind;
 	bool                          _autoExtract;
 	TypeInfo                      _dataTypes;
-	mutable TransactionCapability _canTransact;
+	mutable TransactionCapability _canTransact = ODBC_TXN_CAPABILITY_UNKNOWN;
 	std::atomic<bool>             _inTransaction;
-	int                           _queryTimeout;
+	int                           _queryTimeout = -1;
 	std::string                   _dbEncoding;
 	Poco::FastMutex               _mutex;
 };

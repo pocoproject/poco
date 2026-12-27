@@ -88,12 +88,7 @@ HTTPClientSession::HTTPClientSession():
 	_sourceAddress4(IPAddress::wildcard(IPAddress::IPv4), 0),
 	_sourceAddress6(IPAddress::wildcard(IPAddress::IPv6), 0),
 	_proxyConfig(_globalProxyConfig),
-	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0),
-	_reconnect(false),
-	_mustReconnect(false),
-	_expectResponseBody(false),
-	_responseReceived(false),
-	_ntlmProxyAuthenticated(false)
+	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0)
 {
 	initProxySessionFactory();
 }
@@ -105,12 +100,7 @@ HTTPClientSession::HTTPClientSession(const StreamSocket& socket):
 	_sourceAddress4(IPAddress::wildcard(IPAddress::IPv4), 0),
 	_sourceAddress6(IPAddress::wildcard(IPAddress::IPv6), 0),
 	_proxyConfig(_globalProxyConfig),
-	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0),
-	_reconnect(false),
-	_mustReconnect(false),
-	_expectResponseBody(false),
-	_responseReceived(false),
-	_ntlmProxyAuthenticated(false)
+	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0)
 {
 	initProxySessionFactory();
 }
@@ -122,12 +112,7 @@ HTTPClientSession::HTTPClientSession(const SocketAddress& address):
 	_sourceAddress4(IPAddress::wildcard(IPAddress::IPv4), 0),
 	_sourceAddress6(IPAddress::wildcard(IPAddress::IPv6), 0),
 	_proxyConfig(_globalProxyConfig),
-	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0),
-	_reconnect(false),
-	_mustReconnect(false),
-	_expectResponseBody(false),
-	_responseReceived(false),
-	_ntlmProxyAuthenticated(false)
+	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0)
 {
 	initProxySessionFactory();
 }
@@ -139,12 +124,7 @@ HTTPClientSession::HTTPClientSession(const std::string& host, Poco::UInt16 port)
 	_sourceAddress4(IPAddress::wildcard(IPAddress::IPv4), 0),
 	_sourceAddress6(IPAddress::wildcard(IPAddress::IPv6), 0),
 	_proxyConfig(_globalProxyConfig),
-	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0),
-	_reconnect(false),
-	_mustReconnect(false),
-	_expectResponseBody(false),
-	_responseReceived(false),
-	_ntlmProxyAuthenticated(false)
+	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0)
 {
 	initProxySessionFactory();
 }
@@ -156,12 +136,7 @@ HTTPClientSession::HTTPClientSession(const std::string& host, Poco::UInt16 port,
 	_sourceAddress4(IPAddress::wildcard(IPAddress::IPv4), 0),
 	_sourceAddress6(IPAddress::wildcard(IPAddress::IPv6), 0),
 	_proxyConfig(proxyConfig),
-	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0),
-	_reconnect(false),
-	_mustReconnect(false),
-	_expectResponseBody(false),
-	_responseReceived(false),
-	_ntlmProxyAuthenticated(false)
+	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0)
 {
 	initProxySessionFactory();
 }
@@ -173,12 +148,7 @@ HTTPClientSession::HTTPClientSession(const StreamSocket& socket, const ProxyConf
 	_sourceAddress4(IPAddress::wildcard(IPAddress::IPv4), 0),
 	_sourceAddress6(IPAddress::wildcard(IPAddress::IPv6), 0),
 	_proxyConfig(proxyConfig),
-	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0),
-	_reconnect(false),
-	_mustReconnect(false),
-	_expectResponseBody(false),
-	_responseReceived(false),
-	_ntlmProxyAuthenticated(false)
+	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0)
 {
 	initProxySessionFactory();
 }
@@ -435,7 +405,7 @@ std::ostream& HTTPClientSession::sendRequest(HTTPRequest& request)
 		{
 			std::string prefix = proxyRequestPrefix();
 			// CodeQL [cpp/auth-bypass]: proxy prefix rewriting, not authentication logic
-			if (!prefix.empty() && request.getURI().compare(0, 7, "http://") != 0 && request.getURI().compare(0, 8, "https://") != 0)
+			if (!prefix.empty() && !request.getURI().starts_with("http://") && !request.getURI().starts_with("https://"))
 				request.setURI(prefix + request.getURI());
 			if (keepAlive) request.set(HTTPMessage::PROXY_CONNECTION, HTTPMessage::CONNECTION_KEEP_ALIVE);
 			proxyAuthenticate(request);

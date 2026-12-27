@@ -28,13 +28,13 @@ namespace
 	const DWORD MS_VC_EXCEPTION = 0x406D1388;
 
 	#pragma pack(push,8)
-	typedef struct tagTHREADNAME_INFO
+	struct THREADNAME_INFO
 	{
 		DWORD dwType;     // Must be 0x1000.
 		LPCSTR szName;    // Pointer to name (in user addr space).
 		DWORD dwThreadID; // Thread ID (-1=caller thread).
 		DWORD dwFlags;    // Reserved for future use, must be zero.
-	} THREADNAME_INFO;
+	};
 	#pragma pack(pop)
 	
 	void setThreadName(DWORD dwThreadID, const std::string& threadName)
@@ -48,7 +48,7 @@ namespace
 #if !defined(POCO_COMPILER_MINGW)
 		__try
 		{
-			RaiseException(MS_VC_EXCEPTION, 0, sizeof(info)/sizeof(ULONG_PTR), (ULONG_PTR*)&info);
+			RaiseException(MS_VC_EXCEPTION, 0, sizeof(info)/sizeof(ULONG_PTR), reinterpret_cast<ULONG_PTR*>(&info));
 		}
 		__except (EXCEPTION_CONTINUE_EXECUTION)
 		{
@@ -64,18 +64,12 @@ namespace Poco {
 ThreadImpl::CurrentThreadHolder ThreadImpl::_currentThreadHolder;
 
 
-ThreadImpl::ThreadImpl():
-	_thread(0),
-	_threadId(0),
-	_prio(PRIO_NORMAL_IMPL),
-	_stackSize(POCO_THREAD_STACK_SIZE)
-{
-}
+ThreadImpl::ThreadImpl() = default;
 
 
 ThreadImpl::~ThreadImpl()
 {
-	if (_thread) CloseHandle(_thread);
+	if (_thread != nullptr) CloseHandle(_thread);
 }
 
 
@@ -114,7 +108,7 @@ void ThreadImpl::setPriorityImpl(int prio)
 {
 	if (prio != _prio)
 	{
-		if (_thread)
+		if (_thread != nullptr)
 		{
 			if (SetThreadPriority(_thread, prio) == 0)
 				throw SystemException("cannot set thread priority");
@@ -147,10 +141,11 @@ void ThreadImpl::createImpl(Entry ent, void* pData)
 	_thread = CreateThread(nullptr, _stackSize, ent, pData, applyPriority ? CREATE_SUSPENDED : 0, &_threadId);
 #else
 	unsigned threadId;
-	_thread = (HANDLE) _beginthreadex(nullptr, _stackSize, ent, this, applyPriority ? CREATE_SUSPENDED : 0, &threadId);
+	_thread = reinterpret_cast<HANDLE>(
+		_beginthreadex(nullptr, _stackSize, ent, this, applyPriority ? CREATE_SUSPENDED : 0, &threadId));
 	_threadId = static_cast<DWORD>(threadId);
 #endif
-	if (!_thread)
+	if (_thread == nullptr)
 		throw SystemException("cannot create thread");
 	if (applyPriority)
 	{
@@ -175,7 +170,7 @@ void ThreadImpl::createImpl(Entry ent, void* pData)
 
 void ThreadImpl::joinImpl()
 {
-	if (!_thread) return;
+	if (_thread == nullptr) return;
 
 	switch (WaitForSingleObject(_thread, INFINITE))
 	{
@@ -190,7 +185,7 @@ void ThreadImpl::joinImpl()
 
 bool ThreadImpl::joinImpl(long milliseconds)
 {
-	if (!_thread) return true;
+	if (_thread == nullptr) return true;
 
 	switch (WaitForSingleObject(_thread, milliseconds + 1))
 	{
@@ -207,7 +202,7 @@ bool ThreadImpl::joinImpl(long milliseconds)
 
 bool ThreadImpl::isRunningImpl() const
 {
-	if (_thread)
+	if (_thread != nullptr)
 	{
 		DWORD ec = 0;
 		return GetExitCodeThread(_thread, &ec) && ec == STILL_ACTIVE;
@@ -218,8 +213,8 @@ bool ThreadImpl::isRunningImpl() const
 
 void ThreadImpl::threadCleanup()
 {
-	if (!_thread) return;
-	if (CloseHandle(_thread)) _thread = 0;
+	if (_thread == nullptr) return;
+	if (CloseHandle(_thread)) _thread = nullptr;
 }
 
 
@@ -267,9 +262,9 @@ void ThreadImpl::setCurrentNameImpl(const std::string& threadName)
 {
 	// Try modern API first (Windows 10 1607+)
 	auto setDesc = getSetThreadDescriptionFunc();
-	if (setDesc)
+	if (setDesc != nullptr)
 	{
-		int wideLen = MultiByteToWideChar(CP_UTF8, 0, threadName.c_str(), -1, NULL, 0);
+		int wideLen = MultiByteToWideChar(CP_UTF8, 0, threadName.c_str(), -1, nullptr, 0);
 		if (wideLen > 0)
 		{
 			std::wstring wname(wideLen, L'\0');
@@ -287,18 +282,18 @@ void ThreadImpl::setCurrentNameImpl(const std::string& threadName)
 std::string ThreadImpl::getCurrentNameImpl()
 {
 	auto getDesc = getGetThreadDescriptionFunc();
-	if (!getDesc) return std::string();
+	if (getDesc == nullptr) return std::string();
 
 	PWSTR data = nullptr;
 	HRESULT hr = getDesc(GetCurrentThread(), &data);
-	if (SUCCEEDED(hr) && data)
+	if (SUCCEEDED(hr) && data != nullptr)
 	{
 		std::string result;
-		int convSize = WideCharToMultiByte(CP_UTF8, 0, data, -1, NULL, 0, NULL, NULL);
+		int convSize = WideCharToMultiByte(CP_UTF8, 0, data, -1, nullptr, 0, nullptr, nullptr);
 		if (convSize > 0)
 		{
 			result.resize(convSize);
-			WideCharToMultiByte(CP_UTF8, 0, data, -1, &result[0], convSize, NULL, NULL);
+			WideCharToMultiByte(CP_UTF8, 0, data, -1, &result[0], convSize, nullptr, nullptr);
 			// Remove null terminator from string
 			if (!result.empty() && result.back() == '\0')
 				result.pop_back();

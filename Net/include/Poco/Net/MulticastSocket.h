@@ -53,25 +53,24 @@ public:
 		/// The socket will be created for the
 		/// given address family.
 
-	MulticastSocket(const SocketAddress& address, bool reuseAddress = false);
+	explicit MulticastSocket(const SocketAddress& address, bool reuseAddress = false);
 		/// Creates a datagram socket and binds it
 		/// to the given address.
 		///
 		/// Depending on the address family, the socket
 		/// will be either an IPv4 or an IPv6 socket.
 
-	MulticastSocket(const Socket& socket);
+	explicit MulticastSocket(const Socket& socket);
 		/// Creates the DatagramSocket with the SocketImpl
 		/// from another socket. The SocketImpl must be
 		/// a DatagramSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
-	MulticastSocket(Socket&& socket);
+	explicit MulticastSocket(Socket&& socket);
 		/// Creates the MulticastSocket with the SocketImpl
 		/// taken from another socket. The SocketImpl must be
 		/// a DatagramSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown and socket keeps its SocketImpl.
-		/// The conversion is implicit.
 
 	MulticastSocket(const MulticastSocket& socket) noexcept;
 		/// Creates the MulticastSocket with the SocketImpl

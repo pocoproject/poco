@@ -38,8 +38,11 @@
 #include <array>
 #include <bit>
 #include <compare>
+#include <concepts>
 #include <cstdint>
 #include <functional>
+#include <map>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -268,6 +271,27 @@ void visitString(const std::string& value)
 {
 	visitedValue = value;
 }
+
+
+struct MoveOnlyHandler
+	/// A handler of int values that cannot be copied.
+{
+	void operator () (const int&) const
+	{
+	}
+
+	std::unique_ptr<int> pState;
+};
+
+
+template <typename F>
+concept IsIntHandler = requires (Visitor& visitor, F handler) { visitor.addHandler<int>(std::move(handler)); };
+	/// True if addHandler<int>() takes an F.
+
+
+template <typename T>
+concept IsEmplacedInVar = requires (Var& var) { var.emplace<T>(); };
+	/// True if a Var constructs a T in place.
 
 }
 
@@ -785,9 +809,7 @@ VarTest::VarTest(const std::string& rName): CppUnit::TestCase(rName)
 }
 
 
-VarTest::~VarTest()
-{
-}
+VarTest::~VarTest() = default;
 
 
 void VarTest::testUDT()
@@ -805,7 +827,7 @@ void VarTest::testUDT()
 
 	try
 	{
-		(void) static_cast<float>(da1);
+		static_cast<void>(static_cast<float>(da1));
 		fail ("must fail");
 	}
 	catch (BadCastException&) { }
@@ -833,7 +855,7 @@ void VarTest::testDate()
 	Poco::DateTime dtNow(2007, 3, 13, 8, 12, 15);
 
 	Poco::Timestamp tsNow = dtNow.timestamp();
-	Poco::LocalDateTime ldtNow(dtNow.timestamp());
+	Poco::LocalDateTime ldtNow(Poco::DateTime(dtNow.timestamp()));
 	Var dt(dtNow);
 	assertTrue (dt.isDate());
 	assertTrue (dt.isTime());
@@ -875,7 +897,7 @@ void VarTest::testUUID()
 	Var vstr2(std::string("notAnUUID"));
 	try
 	{
-		(void) vstr2.convert<Poco::UUID>();
+		static_cast<void>(vstr2.convert<Poco::UUID>());
 		fail("not a valid UUID, must fail");
 	}
 	catch (Poco::SyntaxException&)
@@ -946,13 +968,13 @@ void VarTest::testEmpty()
 
 	try
 	{
-		(void) static_cast<int>(da);
+		static_cast<void>(static_cast<int>(da));
 		fail ("must fail");
 	} catch (InvalidAccessException&) { }
 
 	try
 	{
-		(void) da.extract<int>();
+		static_cast<void>(da.extract<int>());
 		fail ("must fail");
 	} catch (InvalidAccessException&) { }
 }
@@ -993,7 +1015,7 @@ if (accepted) \
 else \
 { \
 	warn("handler already exists for " #Type "", __LINE__, __FILE__); \
-} void(0)
+}
 
 void VarTest::testVarVisitor()
 {
@@ -1219,6 +1241,17 @@ void VarTest::testEmplace()
 }
 
 
+void VarTest::testEmplaceTypes()
+{
+	static_assert(IsEmplacedInVar<std::string>, "emplace() must take a class type");
+	static_assert(!IsEmplacedInVar<int&>, "emplace() must reject a reference");
+	static_assert(!IsEmplacedInVar<const int>, "emplace() must reject a const type");
+	static_assert(!IsEmplacedInVar<int*>, "emplace() must reject a pointer");
+	static_assert(!IsEmplacedInVar<int[2]>, "emplace() must reject an array");
+	static_assert(!IsEmplacedInVar<Var>, "emplace() must reject a Var");
+}
+
+
 void VarTest::testExtractMutable()
 {
 	Var var = std::string("abc");
@@ -1227,7 +1260,7 @@ void VarTest::testExtractMutable()
 
 	try
 	{
-		(void) var.extract<int>();
+		static_cast<void>(var.extract<int>());
 		fail ("extract of a different type must throw");
 	}
 	catch (BadCastException&)
@@ -1237,7 +1270,7 @@ void VarTest::testExtractMutable()
 	Var empty;
 	try
 	{
-		(void) empty.extract<std::string>();
+		static_cast<void>(empty.extract<std::string>());
 		fail ("extract of an empty Var must throw");
 	}
 	catch (InvalidAccessException&)
@@ -1857,8 +1890,8 @@ void VarTest::testMoveKeepsValue()
 	checkMoveKeepsValue(2.5);
 	checkMoveKeepsValue(true);
 	checkMoveKeepsValue('a');
-	checkMoveKeepsValue(Poco::Int64(-64));
-	checkMoveKeepsValue(Poco::UInt64(64));
+	checkMoveKeepsValue(static_cast<Poco::Int64>(-64));
+	checkMoveKeepsValue(static_cast<Poco::UInt64>(64));
 	checkMoveKeepsValue(Poco::Timestamp(1000000));
 	checkMoveKeepsValue(Poco::LocalDateTime(2026, 11, 25, 12, 30, 15));
 	checkMoveKeepsValue(std::string("abc"));
@@ -1892,14 +1925,14 @@ void VarTest::testExtractPredefinedTypes()
 
 	checkExtractAndConvert(true);
 	checkExtractAndConvert('a');
-	checkExtractAndConvert(Poco::Int8(-8));
-	checkExtractAndConvert(Poco::UInt8(8));
-	checkExtractAndConvert(Poco::Int16(-16));
-	checkExtractAndConvert(Poco::UInt16(16));
-	checkExtractAndConvert(Poco::Int32(-32));
-	checkExtractAndConvert(Poco::UInt32(32));
-	checkExtractAndConvert(Poco::Int64(-64));
-	checkExtractAndConvert(Poco::UInt64(64));
+	checkExtractAndConvert(static_cast<Poco::Int8>(-8));
+	checkExtractAndConvert(static_cast<Poco::UInt8>(8));
+	checkExtractAndConvert(static_cast<Poco::Int16>(-16));
+	checkExtractAndConvert(static_cast<Poco::UInt16>(16));
+	checkExtractAndConvert(static_cast<Poco::Int32>(-32));
+	checkExtractAndConvert(static_cast<Poco::UInt32>(32));
+	checkExtractAndConvert(static_cast<Poco::Int64>(-64));
+	checkExtractAndConvert(static_cast<Poco::UInt64>(64));
 	checkExtractAndConvert(-1L);
 	checkExtractAndConvert(1UL);
 	checkExtractAndConvert(-2LL);
@@ -1962,21 +1995,21 @@ void VarTest::testExtractRejectsSimilarTypes()
 	checkExtractFails<int>(Var(1L));
 	if constexpr (!std::is_same_v<Poco::Int64, long>)
 	{
-		checkExtractFails<long>(Var(Poco::Int64(1)));
+		checkExtractFails<long>(Var(static_cast<Poco::Int64>(1)));
 		checkExtractFails<Poco::Int64>(Var(1L));
 	}
 	if constexpr (!std::is_same_v<Poco::Int64, long long>)
 	{
-		checkExtractFails<long long>(Var(Poco::Int64(1)));
+		checkExtractFails<long long>(Var(static_cast<Poco::Int64>(1)));
 		checkExtractFails<Poco::Int64>(Var(1LL));
 	}
 	checkExtractFails<unsigned>(Var(1));
 	checkExtractFails<Poco::Int8>(Var('a'));
 	checkExtractFails<Poco::UInt8>(Var('a'));
-	checkExtractFails<char>(Var(Poco::Int8(1)));
-	checkExtractFails<Poco::UInt8>(Var(Poco::Int8(1)));
-	checkExtractFails<char>(Var(Poco::UInt8(1)));
-	checkExtractFails<Poco::Int8>(Var(Poco::UInt8(1)));
+	checkExtractFails<char>(Var(static_cast<Poco::Int8>(1)));
+	checkExtractFails<Poco::UInt8>(Var(static_cast<Poco::Int8>(1)));
+	checkExtractFails<char>(Var(static_cast<Poco::UInt8>(1)));
+	checkExtractFails<Poco::Int8>(Var(static_cast<Poco::UInt8>(1)));
 	checkExtractFails<UTF16String>(Var(std::string("abc")));
 	checkExtractFails<std::string>(Var(UTF16String(3, u'x')));
 	checkExtractFails<std::list<Var>>(Var(std::vector<Var>{1}));
@@ -2002,6 +2035,42 @@ void VarTest::testExtractTypeWithoutTypeId()
 	const Var pair = Pair<std::string>("key", 1);
 	assertTrue (pair.extract<Pair<std::string>>().first() == "key");
 	checkExtractFails<Pair<int>>(pair);
+}
+
+
+void VarTest::testExtractIf()
+{
+	static_assert(noexcept(std::declval<const Var&>().extractIf<int>()));
+
+	const Var number(3);
+	const int* pNumber = number.extractIf<int>();
+	assertTrue (pNumber == &number.extract<int>());
+	assertTrue (number.extractIf<long>() == nullptr);
+	assertTrue (number.extractIf<CopyCounter>() == nullptr);
+	assertTrue (number.extractIf<OrderedDynamicStruct>() == nullptr);
+	assertTrue (Var().extractIf<int>() == nullptr);
+	assertTrue (Var().extractIf<CopyCounter>() == nullptr);
+
+	const Var counter = CopyCounter(4);
+	const CopyCounter* pCounter = counter.extractIf<CopyCounter>();
+	assertTrue (pCounter != nullptr);
+	assertTrue (pCounter->value() == 4);
+	assertTrue (counter.extractIf<int>() == nullptr);
+
+	OrderedDynamicStruct ordered;
+	ordered["k"] = 1;
+	const Var orderedVar = ordered;
+	const OrderedDynamicStruct* pOrdered = orderedVar.extractIf<OrderedDynamicStruct>();
+	assertTrue (pOrdered != nullptr);
+	assertTrue (pOrdered->size() == 1);
+	assertTrue (orderedVar.extractIf<DynamicStruct>() == nullptr);
+
+	// Holders without a type id: derived from VarHolderImpl<T>, or returning typeid(int) from type().
+	const Var extended = ExtendedStruct();
+	assertTrue (extended.extractIf<ExtendedStruct>() != nullptr);
+	assertTrue (extended.extractIf<DynamicStruct>() == nullptr);
+	const Var impostor(Impostor{7});
+	assertTrue (impostor.extractIf<int>() == nullptr);
 }
 
 
@@ -2070,7 +2139,7 @@ void VarTest::testTypeIdsAreDistinct()
 		Placeholder<VarHolder>::holderTypeId<VarHolderImpl<Int64Fundamental>, Int64Fundamental>()));
 	assertTrue ((Placeholder<VarHolder>::holderTypeId<VarHolderImpl<Poco::Int8>, Poco::Int8>() ==
 		Placeholder<VarHolder>::holderTypeId<VarHolderImpl<signed char>, signed char>()));
-	assertTrue (Var(Poco::Int64(1)).extract<Int64Fundamental>() == 1);
+	assertTrue (Var(static_cast<Poco::Int64>(1)).extract<Int64Fundamental>() == 1);
 	assertTrue (Var(static_cast<Int64Fundamental>(2)).extract<Poco::Int64>() == 2);
 }
 
@@ -2125,6 +2194,14 @@ void VarTest::testTypeIdValues()
 	assertEqual (161, static_cast<int>(ValueTypeId::DATA_TIME));
 	assertEqual (162, static_cast<int>(ValueTypeId::DATA_BLOB));
 	assertEqual (163, static_cast<int>(ValueTypeId::DATA_CLOB));
+	assertEqual (192, static_cast<int>(ValueTypeId::BSON_OBJECT_ID));
+	assertEqual (193, static_cast<int>(ValueTypeId::BSON_BINARY));
+	assertEqual (194, static_cast<int>(ValueTypeId::BSON_DECIMAL128));
+	assertEqual (195, static_cast<int>(ValueTypeId::BSON_TIMESTAMP));
+	assertEqual (196, static_cast<int>(ValueTypeId::BSON_REGULAR_EXPRESSION));
+	assertEqual (197, static_cast<int>(ValueTypeId::BSON_JAVASCRIPT_CODE));
+	assertEqual (198, static_cast<int>(ValueTypeId::BSON_MIN_KEY));
+	assertEqual (199, static_cast<int>(ValueTypeId::BSON_MAX_KEY));
 
 	assertEqual (0, static_cast<int>(Poco::Impl::TYPE_ID_OTHER));
 }
@@ -2132,9 +2209,17 @@ void VarTest::testTypeIdValues()
 
 void VarTest::testTypeIdsAreAssignedByPoco()
 {
-	// The JSON and Data types are only declared here.
+	// The JSON, Data and BSON types are only declared here.
 	static_assert(VarHolder::holderTypeId<VarHolderImpl<SharedPtr<JSON::Object>>, SharedPtr<JSON::Object>>() == 130);
 	static_assert(VarHolder::holderTypeId<VarHolderImpl<Data::Date>, Data::Date>() == 160);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<BSON::ObjectId>, BSON::ObjectId>() == 192);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<BSON::Binary>, BSON::Binary>() == 193);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<BSON::Decimal128>, BSON::Decimal128>() == 194);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<BSON::BSONTimestamp>, BSON::BSONTimestamp>() == 195);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<BSON::RegularExpression>, BSON::RegularExpression>() == 196);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<BSON::JavaScriptCode>, BSON::JavaScriptCode>() == 197);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<BSON::MinKey>, BSON::MinKey>() == 198);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<BSON::MaxKey>, BSON::MaxKey>() == 199);
 	static_assert(VarHolder::holderTypeId<VarHolderImpl<ForeignNumber>, ForeignNumber>() == Poco::Impl::TYPE_ID_OTHER);
 	static_assert(VarHolder::holderTypeId<VarHolderImpl<ExtendedStruct>, ExtendedStruct>() == Poco::Impl::TYPE_ID_OTHER);
 	static_assert(VarHolder::holderTypeId<VarHolderImpl<OrderedDynamicStruct>, OrderedDynamicStruct>() ==
@@ -2440,10 +2525,10 @@ void VarTest::testVisitorAcceptsAnyInvocable()
 	assertTrue (visitedValue == "text");
 	assertTrue (visitor.visit(Var(2.5)));
 	assertTrue (visitedValue == 2.5);
-	assertTrue (visitor.visit(Var(Poco::Int64(1))));
-	assertTrue (visitor.visit(Var(Poco::Int64(1))));
+	assertTrue (visitor.visit(Var(static_cast<Poco::Int64>(1))));
+	assertTrue (visitor.visit(Var(static_cast<Poco::Int64>(1))));
 	assertEqual (2, calls);
-	assertTrue (!visitor.visit(Var(Poco::Int8(1))));
+	assertTrue (!visitor.visit(Var(static_cast<Poco::Int8>(1))));
 	assertTrue (!visitor.visit(Var()));
 }
 
@@ -2458,6 +2543,13 @@ void VarTest::testVisitorRejectsNullHandler()
 	assertTrue (throws<InvalidArgumentException>([&visitor, pMember] { return visitor.addHandler<Dummy>(pMember); }));
 	assertTrue (!visitor.visit(Var(1)));
 	assertTrue (!visitor.visit(Var(Dummy(1))));
+}
+
+
+void VarTest::testVisitorRejectsMoveOnlyHandler()
+{
+	static_assert(IsIntHandler<void (*)(const int&)>, "addHandler() must take a copyable handler");
+	static_assert(!IsIntHandler<MoveOnlyHandler>, "addHandler() must reject a handler that cannot be copied");
 }
 
 
@@ -2677,6 +2769,23 @@ void VarTest::testHolderConstructorsAreExplicit()
 }
 
 
+void VarTest::testPairAndStructConversions()
+{
+	using StringPair = Pair<std::string>;
+	using IntPair = std::pair<std::string, int>;
+	using IntMap = std::map<std::string, int>;
+
+	static_assert(std::constructible_from<StringPair, StringPair::Data> && !std::convertible_to<StringPair::Data, StringPair>);
+	static_assert(std::constructible_from<StringPair, IntPair> && !std::convertible_to<IntPair, StringPair>);
+	static_assert(std::constructible_from<DynamicStruct, DynamicStruct::Data> && !std::convertible_to<DynamicStruct::Data, DynamicStruct>);
+	static_assert(std::constructible_from<DynamicStruct, IntMap> && !std::convertible_to<IntMap, DynamicStruct>);
+
+	const DynamicStruct members = {{"a", 1}, {"b", "text"}};
+	assertTrue (members.size() == 2);
+	assertTrue (members["a"] == 1);
+}
+
+
 void VarTest::setUp()
 {
 }
@@ -2700,6 +2809,7 @@ CppUnit::Test* VarTest::suite()
 	CppUnit_addTest(pSuite, VarTest, testVarVisitor);
 	CppUnit_addTest(pSuite, VarTest, testAssignFromOwnContent);
 	CppUnit_addTest(pSuite, VarTest, testEmplace);
+	CppUnit_addTest(pSuite, VarTest, testEmplaceTypes);
 	CppUnit_addTest(pSuite, VarTest, testExtractMutable);
 	CppUnit_addTest(pSuite, VarTest, testSwap);
 	CppUnit_addTest(pSuite, VarTest, testOverAlignedValue);
@@ -2726,6 +2836,7 @@ CppUnit::Test* VarTest::suite()
 	CppUnit_addTest(pSuite, VarTest, testExtractPredefinedTypes);
 	CppUnit_addTest(pSuite, VarTest, testExtractRejectsSimilarTypes);
 	CppUnit_addTest(pSuite, VarTest, testExtractTypeWithoutTypeId);
+	CppUnit_addTest(pSuite, VarTest, testExtractIf);
 	CppUnit_addTest(pSuite, VarTest, testDerivedHolderHasNoTypeId);
 	CppUnit_addTest(pSuite, VarTest, testPlaceholderTypeId);
 	CppUnit_addTest(pSuite, VarTest, testTypeIdsAreDistinct);
@@ -2745,6 +2856,7 @@ CppUnit::Test* VarTest::suite()
 	CppUnit_addTest(pSuite, VarTest, testAssignEmptyBracesEmpties);
 	CppUnit_addTest(pSuite, VarTest, testVisitorAcceptsAnyInvocable);
 	CppUnit_addTest(pSuite, VarTest, testVisitorRejectsNullHandler);
+	CppUnit_addTest(pSuite, VarTest, testVisitorRejectsMoveOnlyHandler);
 	CppUnit_addTest(pSuite, VarTest, testContainerAssignmentKeepsStorage);
 	CppUnit_addTest(pSuite, VarTest, testContainerAssignmentFromOwnContent);
 	CppUnit_addTest(pSuite, VarTest, testContainerAssignmentWithForeignHolder);
@@ -2753,6 +2865,7 @@ CppUnit::Test* VarTest::suite()
 	CppUnit_addTest(pSuite, VarTest, testQueriesDoNotThrow);
 	CppUnit_addTest(pSuite, VarTest, testIsString);
 	CppUnit_addTest(pSuite, VarTest, testHolderConstructorsAreExplicit);
+	CppUnit_addTest(pSuite, VarTest, testPairAndStructConversions);
 
 	return pSuite;
 }

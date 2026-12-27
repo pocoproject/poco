@@ -84,22 +84,21 @@ void ImplGenerator::writeClassMembers() const
 
 void ImplGenerator::writeCopyConstructor() const
 {
-	stream() << _class.name << "::" << _class.name << "(const " << _class.name << "& other):\n";
-	bool needComma = false;
+	stream() << _class.name << "::" << _class.name << "(const " << _class.name << "& other)";
 	if (!_class.key.empty())
 	{
-		stream() << "\tPoco::ActiveRecord::ActiveRecord<" << keyType(_class) << ">(other)";
-		needComma = true;
+		stream() << " = default;\n";
+		return;
 	}
 
+	// The base class of a class without a key cannot be copied: a defaulted copy constructor would be deleted.
+	stream() << ":\n";
+	bool needComma = false;
 	for (const auto& p: _class.properties)
 	{
-		if (p.name != _class.key)
-		{
-			if (needComma) stream() << ",\n";
-			stream() << "\t_" << p.name << "(other._" << p.name << ")";
-			needComma = true;
-		}
+		if (needComma) stream() << ",\n";
+		stream() << "\t_" << p.name << "(other._" << p.name << ")";
+		needComma = true;
 	}
 
 	stream()

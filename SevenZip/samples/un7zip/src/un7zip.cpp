@@ -34,12 +34,7 @@ using Poco::Util::OptionCallback;
 class Un7zipApp: public Application
 {
 public:
-	Un7zipApp():
-		_helpRequested(false),
-		_list(false),
-		_extract(false)
-	{
-	}
+	Un7zipApp() = default;
 
 protected:
 	void initialize(Application& self) override
@@ -142,16 +137,16 @@ protected:
 
 			if (_list)
 			{
-				for (Poco::SevenZip::Archive::ConstIterator it = archive.begin(); it != archive.end(); ++it)
+				for (const auto& entry: archive)
 				{
 					std::cout
-						<< (it->isFile() ? '-' : 'd')
+						<< (entry.isFile() ? '-' : 'd')
 						<< " "
-						<< Poco::DateTimeFormatter::format(it->lastModified(), Poco::DateTimeFormat::SORTABLE_FORMAT)
+						<< Poco::DateTimeFormatter::format(entry.lastModified(), Poco::DateTimeFormat::SORTABLE_FORMAT)
 						<< " "
-						<< std::setw(12) << it->size()
+						<< std::setw(12) << entry.size()
 						<< " "
-						<< it->path()
+						<< entry.path()
 						<< std::endl;
 				}
 			}
@@ -167,11 +162,11 @@ protected:
 				}
 				else
 				{
-					for (Poco::SevenZip::Archive::ConstIterator it = archive.begin(); it != archive.end(); ++it)
+					for (const auto& entry: archive)
 					{
-						if (it->path() == _extractFile)
+						if (entry.path() == _extractFile)
 						{
-							archive.extract(*it, _outputPath);
+							static_cast<void>(archive.extract(entry, _outputPath));
 						}
 					}
 				}
@@ -181,11 +176,11 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 	std::string _outputPath;
 	std::string _extractFile;
-	bool _list;
-	bool _extract;
+	bool _list = false;
+	bool _extract = false;
 };
 
 

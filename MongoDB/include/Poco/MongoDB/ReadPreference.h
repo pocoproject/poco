@@ -42,8 +42,9 @@ class MongoDB_API ReadPreference
 	/// - SecondaryPreferred: Read from secondary, fallback to primary
 	/// - Nearest: Read from a member (primary or secondary) with a low round-trip time
 	///
-	/// The read preference selects a server; it is not added to requests. A
-	/// secondary accepts a read only with the member $readPreference in its body.
+	/// The read preference selects a server. A connection of a ReplicaSet sends it
+	/// with every request, as the element $readPreference of the body, unless the mode
+	/// is Primary or the server is a standalone server.
 	///
 	/// Additional constraints:
 	/// - Tag sets: Target specific replica set members by tags
@@ -55,10 +56,13 @@ class MongoDB_API ReadPreference
 	/// See the page "MongoDB Replica Sets" of the user guide for examples.
 	///
 	/// THREAD SAFETY:
-	/// This class is immutable after construction and therefore thread-safe.
+	/// An object is not changed after construction. Without tags it can be used by
+	/// several threads at the same time. With tags, several threads can pass it to the
+	/// functions of one ReplicaSet at the same time; any other use of the object by
+	/// several threads, a copy included, is not safe, as for a Document.
 {
 public:
-	enum Mode
+	enum class Mode
 		/// Read preference mode enumeration
 	{
 		Primary,              /// Read from primary only
@@ -67,6 +71,8 @@ public:
 		SecondaryPreferred,   /// Read from secondary, fallback to primary
 		Nearest               /// Read from a member with a low round-trip time
 	};
+
+	using enum Mode;
 
 	static constexpr Poco::Int64 NO_MAX_STALENESS = -1;
 		/// Constant indicating no max staleness constraint
@@ -116,27 +122,27 @@ public:
 	[[nodiscard]] std::string toString() const;
 		/// Returns a string representation of the read preference.
 
-	static ReadPreference primary();
+	[[nodiscard]] static ReadPreference primary();
 		/// Factory method for Primary read preference.
 
-	static ReadPreference primaryPreferred();
+	[[nodiscard]] static ReadPreference primaryPreferred();
 		/// Factory method for PrimaryPreferred read preference.
 
-	static ReadPreference secondary();
+	[[nodiscard]] static ReadPreference secondary();
 		/// Factory method for Secondary read preference.
 
-	static ReadPreference secondaryPreferred();
+	[[nodiscard]] static ReadPreference secondaryPreferred();
 		/// Factory method for SecondaryPreferred read preference.
 
-	static ReadPreference nearest();
+	[[nodiscard]] static ReadPreference nearest();
 		/// Factory method for Nearest read preference.
 
 private:
-	bool matchesTags(const ServerDescription& server) const;
-	std::vector<ServerDescription> filterByTags(const std::vector<ServerDescription>& servers) const;
-	std::vector<ServerDescription> filterByMaxStaleness(const std::vector<ServerDescription>& servers,
+	[[nodiscard]] bool matchesTags(const ServerDescription& server) const;
+	[[nodiscard]] std::vector<ServerDescription> filterByTags(const std::vector<ServerDescription>& servers) const;
+	[[nodiscard]] std::vector<ServerDescription> filterByMaxStaleness(const std::vector<ServerDescription>& servers,
 		const ServerDescription& primary, Poco::Int64 heartbeatFrequencyUs) const;
-	std::vector<ServerDescription> selectByNearest(const std::vector<ServerDescription>& servers) const;
+	[[nodiscard]] std::vector<ServerDescription> selectByNearest(const std::vector<ServerDescription>& servers) const;
 
 	Mode _mode{Primary};
 	Document _tags;

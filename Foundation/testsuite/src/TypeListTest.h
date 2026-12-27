@@ -21,7 +21,7 @@
 class TypeListTest: public CppUnit::TestCase
 {
 public:
-	TypeListTest(const std::string& name);
+	explicit TypeListTest(const std::string& name);
 	~TypeListTest() override;
 
 	void testTypeList();

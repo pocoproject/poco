@@ -29,11 +29,7 @@ using Poco::Util::OptionCallback;
 class ProcessKillerApp: public Application
 {
 public:
-	ProcessKillerApp():
-		_helpRequested(false),
-		_friendly(false)
-	{
-	}
+	ProcessKillerApp() = default;
 
 protected:
 	void defineOptions(OptionSet& options) override
@@ -95,8 +91,8 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
-	bool _friendly;
+	bool _helpRequested = false;
+	bool _friendly = false;
 };
 
 

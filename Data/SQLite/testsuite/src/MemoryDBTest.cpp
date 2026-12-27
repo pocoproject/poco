@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <concepts>
 #include <cstddef>
 #include <exception>
 #include <iostream>
@@ -145,14 +146,14 @@ namespace
 
 	void LogCapture::Collector::log(const Poco::Message& msg)
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		_messages.emplace_back(msg.getPriority(), msg.getText());
 	}
 
 
 	std::size_t LogCapture::Collector::count(const std::string& text, Poco::Message::Priority lowest) const
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
+		std::scoped_lock lock(_mutex);
 		return static_cast<std::size_t>(std::count_if(_messages.begin(), _messages.end(),
 			[&text, lowest](const std::pair<Poco::Message::Priority, std::string>& m)
 			{
@@ -167,8 +168,12 @@ MemoryDBTest::MemoryDBTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-MemoryDBTest::~MemoryDBTest()
+MemoryDBTest::~MemoryDBTest() = default;
+
+
+void MemoryDBTest::testSessionConversion()
 {
+	static_assert(!std::convertible_to<MemoryDB&, Poco::Data::Session&>);
 }
 
 
@@ -195,7 +200,7 @@ void MemoryDBTest::testConnectorRegistrationBalanced()
 	// create() throws NotFoundException when the connector is absent.
 	auto registered = []() -> bool
 	{
-		try { (void)SessionFactory::instance().create(Connector::KEY, ":memory:"); return true; }
+		try { static_cast<void>(SessionFactory::instance().create(Connector::KEY, ":memory:")); return true; }
 		catch (const Poco::NotFoundException&) { return false; }
 	};
 
@@ -332,7 +337,7 @@ void MemoryDBTest::testSessionClosed()
 		db.session().reconnect();
 		try
 		{
-			(void) db.historyView("t");
+			db.historyView("t");
 			fail ("must fail");
 		}
 		catch (Poco::IllegalStateException&) { }
@@ -359,7 +364,7 @@ void MemoryDBTest::testSessionClosedShards()
 
 		// the shard functions need the connection of session() as well
 		db.session().close();
-		try { (void) db.attachArchived(ids[0]); fail ("must fail"); }
+		try { db.attachArchived(ids[0]); fail ("must fail"); }
 		catch (Poco::IllegalStateException&) { }
 
 		try { db.detachArchived(ids[0]); fail ("must fail"); }
@@ -371,19 +376,19 @@ void MemoryDBTest::testSessionClosedShards()
 		try { db.detachAllArchived(); fail ("must fail"); }
 		catch (Poco::IllegalStateException&) { }
 
-		try { (void) db.historyView("t", Poco::Timestamp(0), Poco::Timestamp()); fail ("must fail"); }
+		try { db.historyView("t", Poco::Timestamp(0), Poco::Timestamp()); fail ("must fail"); }
 		catch (Poco::IllegalStateException&) { }
 
 		try { db.deleteShard(ids[0]); fail ("must fail"); }
 		catch (Poco::IllegalStateException&) { }
 
-		try { (void) db.enforceRetention(); fail ("must fail"); }
+		try { db.enforceRetention(); fail ("must fail"); }
 		catch (Poco::IllegalStateException&) { }
 
-		try { (void) db.dropOlderThan(Poco::Timestamp()); fail ("must fail"); }
+		try { db.dropOlderThan(Poco::Timestamp()); fail ("must fail"); }
 		catch (Poco::IllegalStateException&) { }
 
-		try { (void) db.dropToFit(0); fail ("must fail"); }
+		try { db.dropToFit(0); fail ("must fail"); }
 		catch (Poco::IllegalStateException&) { }
 	}
 
@@ -2768,7 +2773,7 @@ void MemoryDBTest::testHistoryViewTimeRangeOverflow()
 
 	try
 	{
-		db.historyView("t", Poco::Timestamp(0), Poco::Timestamp::TimeVal(1) << 60);
+		db.historyView("t", Poco::Timestamp(0), Poco::Timestamp(static_cast<Poco::Timestamp::TimeVal>(1) << 60));
 		failmsg("requesting a range that exceeds SQLITE_LIMIT_ATTACHED must throw");
 	}
 	catch (Poco::RangeException&)
@@ -3064,9 +3069,9 @@ void MemoryDBTest::testConcurrentAccess()
 						switch (sub)
 						{
 						case 0: db.flush(); break;
-						case 1: (void) db.shards(); break;
-						case 2: (void) db.dirty(); break;
-						case 3: (void) db.shardCount(); break;
+						case 1: db.shards(); break;
+						case 2: db.dirty(); break;
+						case 3: db.shardCount(); break;
 						}
 					}
 					iters[idx].fetch_add(1, std::memory_order_relaxed);
@@ -3095,7 +3100,7 @@ void MemoryDBTest::testConcurrentAccess()
 						msg.find("another row available") != std::string::npos;
 					if (!transient)
 					{
-						std::lock_guard<std::mutex> lg(logMutex);
+						std::scoped_lock lg(logMutex);
 						std::cerr << "[concur] worker " << idx << " " << roleName(idx)
 							<< " Poco::Exception: " << msg << '\n';
 						errors.fetch_add(1, std::memory_order_relaxed);
@@ -3103,7 +3108,7 @@ void MemoryDBTest::testConcurrentAccess()
 				}
 				catch (std::exception& exc)
 				{
-					std::lock_guard<std::mutex> lg(logMutex);
+					std::scoped_lock lg(logMutex);
 					std::cerr << "[concur] worker " << idx << " " << roleName(idx)
 						<< " std::exception: " << exc.what() << '\n';
 					errors.fetch_add(1, std::memory_order_relaxed);
@@ -3123,8 +3128,8 @@ void MemoryDBTest::testConcurrentAccess()
 		std::this_thread::sleep_for(std::chrono::seconds(5));
 
 		stop.store(true, std::memory_order_relaxed);
-		for (int i = 0; i < workers; ++i)
-			threads[i].join();
+		for (auto& thread: threads)
+			thread.join();
 
 		assertTrue (errors.load() == 0);
 
@@ -3636,6 +3641,7 @@ CppUnit::Test* MemoryDBTest::suite()
 	CppUnit_addTest(pSuite, MemoryDBTest, testDetachDeferredUnderReadTxn);
 	CppUnit_addTest(pSuite, MemoryDBTest, testShardCeilingAutoDrop);
 	CppUnit_addTest(pSuite, MemoryDBTest, testConcurrentAccess);
+	CppUnit_addTest(pSuite, MemoryDBTest, testSessionConversion);
 
 	return pSuite;
 }

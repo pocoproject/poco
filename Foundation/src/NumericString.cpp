@@ -35,93 +35,19 @@
 #include "double-to-string.cc"
 #endif // !POCO_HAS_FLOAT_CHARCONV
 // --- double conversion ---
-poco_static_assert(POCO_MAX_FLT_STRING_LEN == double_conversion::kMaxSignificantDecimalDigits);
+static_assert(POCO_MAX_FLT_STRING_LEN == double_conversion::kMaxSignificantDecimalDigits,
+	"POCO_MAX_FLT_STRING_LEN must equal the limit of double_conversion");
 
 #include "Poco/String.h"
+#include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <concepts>
+#include <cstddef>
 #include <string_view>
 
 
 namespace {
-
-
-void pad(std::string& str, std::string::size_type precision, std::string::size_type width, char prefix = ' ', char decSep = '.')
-	/// Pads the string with prefix space and postfix 0.
-	/// Alternative prefix (e.g. zero instead of space) can be supplied by caller.
-	/// Used only internally.
-{
-	// these cases should never happen, if they do, it's a library bug
-	poco_assert_dbg (precision > 0);
-	poco_assert_dbg (str.length());
-
-	std::string::size_type decSepPos = str.find(decSep);
-	if (decSepPos == std::string::npos)
-	{
-		str.append(1, decSep);
-		decSepPos = str.size() - 1;
-	}
-
-	std::string::size_type frac = str.length() - decSepPos - 1;
-
-	const std::string::size_type ePos = str.find_first_of("eE");
-	std::string eStr;
-	if (ePos != std::string::npos)
-	{
-		eStr = str.substr(ePos);
-		frac -= eStr.length();
-		str.erase(ePos);
-	}
-
-	if (frac != precision)
-	{
-		if (frac < precision)
-		{
-			str.append(precision - frac, '0');
-		}
-		else if ((frac > precision) && (decSepPos != std::string::npos))
-		{
-			int pos = static_cast<int>(decSepPos + 1 + precision);
-			if (str[pos] >= '5') // we must round up
-			{
-				char carry = 0;
-				if(str[--pos] == '9')
-				{
-					str[pos] = '0';
-					carry = 1;
-				}
-				else
-				{
-					++str[pos];
-					carry = 0;
-				}
-				while (--pos >= 0)
-				{
-					if(str[pos] == decSep) continue;
-					if(carry)
-					{
-						if((str[pos] + carry) <= '9')
-						{
-							++str[pos];
-							carry = 0;
-						}
-						else
-						{
-							str[pos] = '0';
-							carry = 1;
-						}
-					}
-				}
-				if (carry) str.insert(str.begin(), 1, '1');
-			}
-			str = str.substr(0, decSepPos + 1 + precision);
-		}
-	}
-
-	if (!eStr.empty()) str += eStr;
-
-	if (width && (str.length() < width)) str.insert(str.begin(), width - str.length(), prefix);
-}
 
 
 void insertThousandSep(std::string& str, char thSep, char decSep = '.')
@@ -170,17 +96,7 @@ void insertThousandSep(std::string& str, char thSep, char decSep = '.')
 namespace Poco {
 
 
-#ifdef POCO_HAS_FLOAT_CHARCONV
-
 namespace {
-
-/// Returns 0 for -0: double-conversion writes -0 as 0 (UNIQUE_ZERO).
-template <typename T>
-T uniqueZero(T value)
-{
-	return value == T{0} ? T{0} : value;
-}
-
 
 /// Writes a NaN or an infinity as double-conversion does: POCO_FLT_NAN for a NaN of either
 /// sign, POCO_FLT_INF with the sign of an infinity.
@@ -194,6 +110,20 @@ void nonFiniteToStr(char* buffer, int bufferSize, T value)
 	std::memcpy(buffer, sign.data(), sign.size());
 	std::memcpy(buffer + sign.size(), name.data(), name.size());
 	buffer[sign.size() + name.size()] = '\0';
+}
+
+} // namespace
+
+
+#ifdef POCO_HAS_FLOAT_CHARCONV
+
+namespace {
+
+/// Returns 0 for -0: double-conversion writes -0 as 0 (UNIQUE_ZERO).
+template <typename T>
+T uniqueZero(T value)
+{
+	return value == T{0} ? T{0} : value;
 }
 
 
@@ -225,7 +155,7 @@ void toShortestStr(char* buffer, int bufferSize, T value, int lowDec, int highDe
 		nonFiniteToStr(buffer, bufferSize, value);
 		return;
 	}
-	if (value == T(0))
+	if (value == static_cast<T>(0))
 	{
 		auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, uniqueZero(value));
 		if (ec != std::errc()) { buffer[0] = '\0'; return; }
@@ -279,13 +209,99 @@ void toShortestStr(char* buffer, int bufferSize, T value, int lowDec, int highDe
 	}
 }
 
-/// Adjust a fixed-notation string to the requested precision by truncating
-/// or zero-padding the fractional digits. Uses round-half-up rounding to
-/// match double-conversion's behavior.
-void adjustPrecision(char* buffer, char* end, int precision)
+
+/// Writes a finite value in fixed notation with the fewest digits that identify it, an integer
+/// with all its digits. Returns the end of the text, which is not null-terminated. The buffer has
+/// at least POCO_MAX_FLT_STRING_LEN characters, in which every such text fits.
+template <std::floating_point T>
+[[nodiscard]] char* shortestFixedToStr(char* buffer, int bufferSize, T value)
+{
+	return std::to_chars(buffer, buffer + bufferSize, uniqueZero(value), std::chars_format::fixed).ptr;
+}
+
+} // namespace
+
+
+void floatToStr(char* buffer, int bufferSize, float value, int lowDec, int highDec)
+{
+	toShortestStr(buffer, bufferSize, value, lowDec, highDec);
+}
+
+#else // !POCO_HAS_FLOAT_CHARCONV
+
+namespace {
+
+/// Writes the same text as the version with std::to_chars.
+template <std::floating_point T>
+[[nodiscard]] char* shortestFixedToStr(char* buffer, int bufferSize, T value)
+{
+	using double_conversion::DoubleToStringConverter;
+
+	if (value < 0)
+	{
+		*buffer++ = '-';
+		--bufferSize;
+	}
+
+	// From 2^digits on, every value is an integer. SHORTEST can omit its last digits, FIXED writes all of them.
+	constexpr T INTEGERS_BEGIN = static_cast<T>(UInt64{1} << std::numeric_limits<T>::digits);
+	constexpr auto SHORTEST = std::same_as<T, float> ?
+		DoubleToStringConverter::SHORTEST_SINGLE : DoubleToStringConverter::SHORTEST;
+	const auto mode = std::fabs(value) < INTEGERS_BEGIN ? SHORTEST : DoubleToStringConverter::FIXED;
+	bool isNegative = false;
+	int length = 0;
+	int point = 0;
+	DoubleToStringConverter::DoubleToAscii(value, mode, 0, buffer, bufferSize, &isNegative, &length, &point);
+
+	if (point <= 0) // 0.00123
+	{
+		char* pDigits = buffer + 2 - point;
+		std::memmove(pDigits, buffer, length);
+		std::fill(buffer, pDigits, '0');
+		buffer[1] = '.';
+		return pDigits + length;
+	}
+	if (point < length) // 12.3
+	{
+		std::memmove(buffer + point + 1, buffer + point, length - point);
+		buffer[point] = '.';
+		return buffer + length + 1;
+	}
+	return std::fill_n(buffer + length, point - length, '0'); // 12300
+}
+
+} // namespace
+
+
+void floatToStr(char* buffer, int bufferSize, float value, int lowDec, int highDec)
+{
+	using namespace double_conversion;
+
+	StringBuilder builder(buffer, bufferSize);
+	int flags = DoubleToStringConverter::UNIQUE_ZERO | DoubleToStringConverter::EMIT_POSITIVE_EXPONENT_SIGN;
+	DoubleToStringConverter dc(flags, POCO_FLT_INF, POCO_FLT_NAN, POCO_FLT_EXP, lowDec, highDec, 0, 0);
+	dc.ToShortestSingle(value, &builder);
+	builder.Finalize();
+}
+
+#endif // POCO_HAS_FLOAT_CHARCONV
+
+
+namespace {
+
+/// Adjusts a fixed-notation string to the requested precision by rounding,
+/// half away from zero, or zero-padding the fractional digits. The string
+/// is empty if the result does not fit into the buffer.
+void adjustPrecision(char* buffer, int bufferSize, char* end, int precision)
 {
 	char* dot = static_cast<char*>(std::memchr(buffer, '.', end - buffer));
-	if (!dot)
+	const std::ptrdiff_t integerLength = (dot != nullptr ? dot : end) - buffer;
+	if (precision > 0 && precision >= bufferSize - integerLength - 1)
+	{
+		buffer[0] = '\0';
+		return;
+	}
+	if (dot == nullptr)
 	{
 		if (precision <= 0) return; // no decimal point needed
 		// Append decimal point and pad with zeros
@@ -356,73 +372,75 @@ void adjustPrecision(char* buffer, char* end, int precision)
 	}
 }
 
-} // namespace
 
-void floatToStr(char* buffer, int bufferSize, float value, int lowDec, int highDec)
-{
-	toShortestStr(buffer, bufferSize, value, lowDec, highDec);
-}
-
-
-// std::to_chars(fixed, precision) is 15-20% slower than std::to_chars(fixed)
-// without precision on both Apple Clang and GCC (benchmarked 2M random values):
-//   auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, value, std::chars_format::fixed, precision);
-// We use the faster no-precision overload and manually adjust to the requested
-// precision with round-half-up rounding, matching double-conversion's behavior.
-void floatToFixedStr(char* buffer, int bufferSize, float value, int precision)
+/// Rounds the shortest text of the value, so that 1.005 gives 1.01. std::to_chars with a precision
+/// and DoubleToStringConverter::ToFixed() round the binary value, 1.00499...
+template <std::floating_point T>
+void toFixedStr(char* buffer, int bufferSize, T value, int precision)
 {
 	if (!std::isfinite(value))
 	{
 		nonFiniteToStr(buffer, bufferSize, value);
 		return;
 	}
-	auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, uniqueZero(value), std::chars_format::fixed);
-	if (ec != std::errc()) { buffer[0] = '\0'; return; }
-	*ptr = '\0';
-	adjustPrecision(buffer, ptr, precision);
+	if (bufferSize < POCO_MAX_FLT_STRING_LEN)
+	{
+		// The shortest text can be longer than the rounded one and then not fit into buffer.
+		char text[POCO_MAX_FLT_STRING_LEN];
+		toFixedStr(text, POCO_MAX_FLT_STRING_LEN, value, precision);
+		const std::string_view result(text);
+		const std::size_t length = std::ssize(result) < bufferSize ? result.size() : 0;
+		result.copy(buffer, length);
+		buffer[length] = '\0';
+		return;
+	}
+
+	char* end = shortestFixedToStr(buffer, bufferSize, value);
+	*end = '\0';
+	adjustPrecision(buffer, bufferSize, end, precision);
 }
 
-#else // !POCO_HAS_FLOAT_CHARCONV
-
-void floatToStr(char* buffer, int bufferSize, float value, int lowDec, int highDec)
-{
-	using namespace double_conversion;
-
-	StringBuilder builder(buffer, bufferSize);
-	int flags = DoubleToStringConverter::UNIQUE_ZERO | DoubleToStringConverter::EMIT_POSITIVE_EXPONENT_SIGN;
-	DoubleToStringConverter dc(flags, POCO_FLT_INF, POCO_FLT_NAN, POCO_FLT_EXP, lowDec, highDec, 0, 0);
-	dc.ToShortestSingle(value, &builder);
-	builder.Finalize();
-}
+} // namespace
 
 
 void floatToFixedStr(char* buffer, int bufferSize, float value, int precision)
 {
-	using namespace double_conversion;
-
-	StringBuilder builder(buffer, bufferSize);
-	int flags = DoubleToStringConverter::UNIQUE_ZERO | DoubleToStringConverter::EMIT_POSITIVE_EXPONENT_SIGN;
-	DoubleToStringConverter dc(flags, POCO_FLT_INF, POCO_FLT_NAN, POCO_FLT_EXP, -std::numeric_limits<float>::digits10, std::numeric_limits<float>::digits10, 0, 0);
-	dc.ToFixed(value, precision, &builder);
-	builder.Finalize();
+	toFixedStr(buffer, bufferSize, value, precision);
 }
 
-#endif // POCO_HAS_FLOAT_CHARCONV
+
+void doubleToFixedStr(char* buffer, int bufferSize, double value, int precision)
+{
+	toFixedStr(buffer, bufferSize, value, precision);
+}
 
 
 namespace {
 
-/// Common implementation for float/double-to-string overloads.
-/// When precisionApplied is true (fixed-precision path), the char* overload
-/// already produced the correct precision via adjustPrecision, so only
-/// width-padding is applied. When false (shortest path), pad() handles
-/// both precision and width.
+/// Writes the text of floatToStr() or doubleToStr() with the requested precision.
+template <std::floating_point T>
+void toStrWithPrecision(char* buffer, int bufferSize, T value, int precision)
+{
+	if (precision == 0) value = std::round(value);
+	if constexpr (std::same_as<T, float>) floatToStr(buffer, bufferSize, value);
+	else doubleToStr(buffer, bufferSize, value);
+	if (precision <= 0 || !std::isfinite(value)) return;
+
+	char* end = buffer + std::strlen(buffer);
+	char* pExponent = std::find(buffer, end, POCO_FLT_EXP);
+	const std::string exponent(pExponent, end);
+	adjustPrecision(buffer, bufferSize - static_cast<int>(exponent.size()), pExponent, precision);
+	if (!exponent.empty() && buffer[0] != '\0')
+		std::memcpy(buffer + std::strlen(buffer), exponent.c_str(), exponent.size() + 1);
+}
+
+
+/// Common implementation for float/double-to-string overloads: inserts the
+/// separators into the text that charConvFn writes, and pads it to width.
 template <typename T, typename CharConvFn>
-std::string& floatToStrCommon(std::string& str, T value, int precision, int width,
-	char thSep, char decSep, bool precisionApplied, CharConvFn charConvFn)
+std::string& floatToStrCommon(std::string& str, T value, int width, char thSep, char decSep, CharConvFn charConvFn)
 {
 	if (!decSep) decSep = '.';
-	if (precision == 0) value = std::floor(value);
 
 	char buffer[POCO_MAX_FLT_STRING_LEN];
 	charConvFn(buffer, POCO_MAX_FLT_STRING_LEN, value);
@@ -433,15 +451,8 @@ std::string& floatToStrCommon(std::string& str, T value, int precision, int widt
 
 	if (thSep) insertThousandSep(str, thSep, decSep);
 
-	if (precisionApplied)
-	{
-		if (width && str.length() < static_cast<std::size_t>(width))
-			str.insert(str.begin(), width - str.length(), ' ');
-	}
-	else
-	{
-		if (precision > 0 || width) pad(str, precision, width, ' ', decSep ? decSep : '.');
-	}
+	if (width > 0 && !str.empty() && str.length() < static_cast<std::size_t>(width))
+		str.insert(str.begin(), width - str.length(), ' ');
 	return str;
 }
 
@@ -450,14 +461,14 @@ std::string& floatToStrCommon(std::string& str, T value, int precision, int widt
 
 std::string& floatToStr(std::string& str, float value, int precision, int width, char thSep, char decSep)
 {
-	return floatToStrCommon(str, value, precision, width, thSep, decSep, false,
-		[](char* buf, int sz, float v) { floatToStr(buf, sz, v); });
+	return floatToStrCommon(str, value, width, thSep, decSep,
+		[precision](char* buf, int sz, float v) { toStrWithPrecision(buf, sz, v, precision); });
 }
 
 
 std::string& floatToFixedStr(std::string& str, float value, int precision, int width, char thSep, char decSep)
 {
-	return floatToStrCommon(str, value, precision, width, thSep, decSep, true,
+	return floatToStrCommon(str, value, width, thSep, decSep,
 		[precision](char* buf, int sz, float v) { floatToFixedStr(buf, sz, v, precision); });
 }
 
@@ -467,20 +478,6 @@ std::string& floatToFixedStr(std::string& str, float value, int precision, int w
 void doubleToStr(char* buffer, int bufferSize, double value, int lowDec, int highDec)
 {
 	toShortestStr(buffer, bufferSize, value, lowDec, highDec);
-}
-
-
-void doubleToFixedStr(char* buffer, int bufferSize, double value, int precision)
-{
-	if (!std::isfinite(value))
-	{
-		nonFiniteToStr(buffer, bufferSize, value);
-		return;
-	}
-	auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, uniqueZero(value), std::chars_format::fixed);
-	if (ec != std::errc()) { buffer[0] = '\0'; return; }
-	*ptr = '\0';
-	adjustPrecision(buffer, ptr, precision);
 }
 
 
@@ -506,32 +503,19 @@ void doubleToStr(char* buffer, int bufferSize, double value, int lowDec, int hig
 	builder.Finalize();
 }
 
-
-void doubleToFixedStr(char* buffer, int bufferSize, double value, int precision)
-{
-	using namespace double_conversion;
-
-	StringBuilder builder(buffer, bufferSize);
-	int flags = DoubleToStringConverter::UNIQUE_ZERO | DoubleToStringConverter::EMIT_POSITIVE_EXPONENT_SIGN;
-	DoubleToStringConverter dc(flags, POCO_FLT_INF, POCO_FLT_NAN, POCO_FLT_EXP,
-			-std::numeric_limits<double>::digits10, std::numeric_limits<double>::digits10, 0, 0);
-	dc.ToFixed(value, precision, &builder);
-	builder.Finalize();
-}
-
 #endif // POCO_HAS_FLOAT_CHARCONV
 
 
 std::string& doubleToStr(std::string& str, double value, int precision, int width, char thSep, char decSep)
 {
-	return floatToStrCommon(str, value, precision, width, thSep, decSep, false,
-		[](char* buf, int sz, double v) { doubleToStr(buf, sz, v); });
+	return floatToStrCommon(str, value, width, thSep, decSep,
+		[precision](char* buf, int sz, double v) { toStrWithPrecision(buf, sz, v, precision); });
 }
 
 
 std::string& doubleToFixedStr(std::string& str, double value, int precision, int width, char thSep, char decSep)
 {
-	return floatToStrCommon(str, value, precision, width, thSep, decSep, true,
+	return floatToStrCommon(str, value, width, thSep, decSep,
 		[precision](char* buf, int sz, double v) { doubleToFixedStr(buf, sz, v, precision); });
 }
 

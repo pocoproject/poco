@@ -52,12 +52,14 @@ class Net_API SocketImpl: public Poco::RefCountedObject
 	/// You should not create any instances of this class.
 {
 public:
-	enum Type
+	enum class Type
 	{
 		SOCKET_TYPE_STREAM = SOCK_STREAM,
 		SOCKET_TYPE_DATAGRAM = SOCK_DGRAM,
 		SOCKET_TYPE_RAW = SOCK_RAW
 	};
+
+	using enum Type;
 
 	enum SelectMode
 	{
@@ -65,6 +67,9 @@ public:
 		SELECT_WRITE = 2,
 		SELECT_ERROR = 4
 	};
+
+	SocketImpl(const SocketImpl&) = delete;
+	SocketImpl& operator = (const SocketImpl&) = delete;
 
 	[[nodiscard]] virtual SocketImpl* acceptConnection(SocketAddress& clientAddr);
 		/// Get the next completed connection from the
@@ -345,26 +350,32 @@ public:
 
 	virtual std::streamsize sendFile(Poco::FileInputStream& FileInputStream, std::streamoff offset = 0, std::streamsize count = 0);
 		/// Sends the contents of a file over the socket, using operating
-		/// system-specific APIs, if available. The socket must not have
-		/// been set to non-blocking.
+		/// system-specific APIs, if available.
 		///
 		/// If count is != 0, sends the given number of bytes, otherwise
 		/// sends all bytes, starting from the given offset.
 		///
 		/// On Linux, macOS and FreeBSD systems, the implementation
 		/// uses sendfile() or sendfile64().
-		/// On Windows, the implementation uses TransmitFile().
+		/// On Windows, the file is read and sent in blocks.
 		///
-		/// If neither sendfile() nor TransmitFile() is available,
+		/// If sendfile() is not available,
 		/// or the socket is a secure one (secure() returne true),
 		/// falls back to reading the file block by block and calling sendBytes().
 		///
 		/// Returns the number of bytes sent, which is less than count
 		/// if the file ends before count bytes have been sent.
 		///
-		/// Throws NetException (or a subclass) in case of any errors.
-		/// Also throws a NetException if the socket has been set to
-		/// non-blocking.
+		/// On a non-blocking socket, sends what the socket takes without
+		/// waiting and returns the number of bytes sent, -1 if the socket
+		/// took nothing, or 0 if the file ends at offset. A non-blocking
+		/// secure socket throws a NetException.
+		///
+		/// On a blocking socket, throws a TimeoutException if the send timeout ends
+		/// before the socket takes something, on Windows a block of 128 KB.
+		/// Throws NetException (or a subclass) in case of any other errors.
+		///
+		/// The position of the stream is not specified afterwards.
 
 	[[nodiscard]] virtual int available();
 		/// Returns the number of bytes available that can be read
@@ -587,7 +598,7 @@ protected:
 	SocketImpl();
 		/// Creates a SocketImpl.
 
-	SocketImpl(poco_socket_t sockfd);
+	explicit SocketImpl(poco_socket_t sockfd);
 		/// Creates a SocketImpl using the given native socket.
 
 	~SocketImpl() override;
@@ -625,7 +636,8 @@ protected:
 
 	std::streamsize sendFileNative(Poco::FileInputStream& FileInputStream, std::streamoff offset, std::streamsize count);
 		/// Implements sendFile() using an OS-specific API like
-		/// sendfile() or TransmitFile().
+		/// sendfile(), or on Windows by reading blocks from the
+		/// file handle and calling sendBytes() for each block.
 
 	std::streamsize sendFileBlockwise(Poco::FileInputStream& FileInputStream, std::streamoff offset, std::streamsize count);
 		/// Implements sendFile() by reading the file blockwise and
@@ -647,9 +659,6 @@ protected:
 		/// Throws an appropriate exception for the given error code.
 
 private:
-	SocketImpl(const SocketImpl&);
-	SocketImpl& operator = (const SocketImpl&);
-
 	class ShortenedTimeout;
 
 	void throwIfCancelled() const;
@@ -763,9 +772,5 @@ inline bool SocketImpl::getBlocking() const
 
 } } // namespace Poco::Net
 
-
-#if defined(POCO_OS_FAMILY_WINDOWS)
-	#pragma comment(lib, "mswsock.lib")
-#endif
 
 #endif // Net_SocketImpl_INCLUDED

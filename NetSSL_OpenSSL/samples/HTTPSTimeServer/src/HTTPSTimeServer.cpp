@@ -66,7 +66,7 @@ class TimeRequestHandler: public HTTPRequestHandler
 	/// Return a HTML document with the current date and time.
 {
 public:
-	TimeRequestHandler(const std::string& format):
+	explicit TimeRequestHandler(const std::string& format):
 		_format(format)
 	{
 	}
@@ -76,7 +76,7 @@ public:
 		Application& app = Application::instance();
 		app.logger().information("Request from " + request.clientAddress().toString());
 
-		SecureStreamSocket socket = static_cast<HTTPServerRequestImpl&>(request).socket();
+		SecureStreamSocket socket(static_cast<HTTPServerRequestImpl&>(request).socket());
 		if (socket.havePeerCertificate())
 		{
 			X509Certificate cert = socket.peerCertificate();
@@ -109,7 +109,7 @@ private:
 class TimeRequestHandlerFactory: public HTTPRequestHandlerFactory
 {
 public:
-	TimeRequestHandlerFactory(const std::string& format):
+	explicit TimeRequestHandlerFactory(const std::string& format):
 		_format(format)
 	{
 	}
@@ -119,7 +119,7 @@ public:
 		if (request.getURI() == "/")
 			return new TimeRequestHandler(_format);
 		else
-			return 0;
+			return nullptr;
 	}
 
 private:
@@ -147,7 +147,7 @@ class HTTPSTimeServer: public Poco::Util::ServerApplication
 	/// To test the TimeServer you can use any web browser (https://localhost:9443/).
 {
 public:
-	HTTPSTimeServer(): _helpRequested(false)
+	HTTPSTimeServer()
 	{
 		Poco::Net::initializeSSL();
 	}
@@ -205,7 +205,7 @@ protected:
 		else
 		{
 			// get parameters from configuration file
-			unsigned short port = (unsigned short) config().getInt("HTTPSTimeServer.port", 9443);
+			unsigned short port = static_cast<unsigned short>(config().getInt("HTTPSTimeServer.port", 9443));
 			std::string format(config().getString("HTTPSTimeServer.format", DateTimeFormat::SORTABLE_FORMAT));
 
 			// set-up a server socket
@@ -223,7 +223,7 @@ protected:
 	}
 
 private:
-	bool _helpRequested;
+	bool _helpRequested = false;
 };
 
 

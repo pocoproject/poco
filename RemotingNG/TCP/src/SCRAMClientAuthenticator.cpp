@@ -99,9 +99,17 @@ bool SCRAMClientAuthenticator::continueAuthentication(const Credentials& serverC
 
 		reset();
 
-		return serverSignatureComputed == serverSignatureReceived;
+		if (serverSignatureComputed != serverSignatureReceived) return false;
+		_state = STATE_COMPLETE;
+		return true;
 	}	
 	return false;
+}
+
+
+bool SCRAMClientAuthenticator::isComplete() const
+{
+	return _state == STATE_COMPLETE;
 }
 
 

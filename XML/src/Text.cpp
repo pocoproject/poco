@@ -35,15 +35,13 @@ Text::Text(Document* pOwnerDocument, const Text& text):
 }
 
 
-Text::~Text()
-{
-}
+Text::~Text() = default;
 
 
 Text* Text::splitText(unsigned long offset)
 {
 	Node* pParent = parentNode();
-	if (!pParent) throw DOMException(DOMException::HIERARCHY_REQUEST_ERR);
+	if (pParent == nullptr) throw DOMException(DOMException::HIERARCHY_REQUEST_ERR);
 	int n = length() - offset;
 	Text* pNew = ownerDocument()->createTextNode(substringData(offset, n));
 	deleteData(offset, n);

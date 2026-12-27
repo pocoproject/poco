@@ -14,6 +14,7 @@
 #include "Poco/StringTokenizer.h"
 #include "Poco/Manifest.h"
 #include "Poco/File.h"
+#include <ranges>
 #include <vector>
 
 
@@ -21,37 +22,15 @@ using Poco::StringTokenizer;
 using Poco::FastMutex;
 
 
-ApacheRequestHandlerFactory::ApacheRequestHandlerFactory()
-{
-}
+ApacheRequestHandlerFactory::ApacheRequestHandlerFactory() = default;
 
 
-ApacheRequestHandlerFactory::~ApacheRequestHandlerFactory()
-{
-}
-
-
-Poco::Net::HTTPRequestHandler* ApacheRequestHandlerFactory::createRequestHandler(const Poco::Net::HTTPServerRequest& request)
+Poco::Net::HTTPRequestHandler* ApacheRequestHandlerFactory::createRequestHandler(const std::string& path, const Poco::Net::HTTPServerRequest& request)
 {
 	FastMutex::ScopedLock lock(_mutex);
 
-	// only if the given uri is found in _uris we are
-	// handling this request.
-	RequestHandlerFactories::iterator it = _requestHandlers.begin();
-	RequestHandlerFactories::iterator itEnd = _requestHandlers.end();
-	std::string uri = request.getURI();
-
-	// if any uri in our map is found at the beginning of the given
-	// uri -> then we handle it!!
-	for (; it != itEnd; it++)
-	{
-		if (uri.find(it->first) == 0 || it->first.find(uri) == 0)
-		{
-			return it->second->createRequestHandler(request);
-		}
-	}
-
-	return 0;
+	Poco::Net::HTTPRequestHandlerFactory* pFactory = findFactory(path);
+	return pFactory != nullptr ? pFactory->createRequestHandler(request) : nullptr;
 }
 
 
@@ -59,7 +38,7 @@ void ApacheRequestHandlerFactory::handleURIs(const std::string& uris)
 {
 	FastMutex::ScopedLock lock(_mutex);
 
-	StringTokenizer st(uris, " ", StringTokenizer::TOK_TRIM);
+	StringTokenizer st(uris, " \t", StringTokenizer::TOK_TRIM | StringTokenizer::TOK_IGNORE_EMPTY);
 	StringTokenizer::Iterator it = st.begin();
 	StringTokenizer::Iterator itEnd = st.end();
 	std::string factoryName = (*it);
@@ -89,26 +68,25 @@ void ApacheRequestHandlerFactory::addRequestHandlerFactory(const std::string& dl
 }
 
 
-bool ApacheRequestHandlerFactory::mustHandle(const std::string& uri)
+bool ApacheRequestHandlerFactory::mustHandle(const std::string& path)
 {
 	FastMutex::ScopedLock lock(_mutex);
 
-	// only if the given uri is found in _uris we are
-	// handling this request.
-	RequestHandlerFactories::iterator it = _requestHandlers.begin();
-	RequestHandlerFactories::iterator itEnd = _requestHandlers.end();
+	return findFactory(path) != nullptr;
+}
 
-	// if any uri in our map is found at the beginning of the given
-	// uri -> then we handle it!!
-	for (; it != itEnd; it++)
+
+Poco::Net::HTTPRequestHandlerFactory* ApacheRequestHandlerFactory::findFactory(const std::string& path) const
+{
+	// In reverse order, the longest of the matching paths comes first.
+	for (const auto& [registered, pFactory]: _requestHandlers | std::views::reverse)
 	{
-		// dealing with both cases:
-		// handler is registered with: /download
-		// uri: /download/xyz
-		// uri: /download
-		if (uri.find(it->first) == 0 || it->first.find(uri) == 0)
-			return true;
+		if (path.starts_with(registered)
+			&& (path.size() == registered.size() || registered.ends_with('/') || path[registered.size()] == '/'))
+		{
+			return pFactory;
+		}
 	}
 
-	return false;
+	return nullptr;
 }

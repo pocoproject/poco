@@ -286,7 +286,7 @@ void JSONDeserializerTest::testNullValue()
 	std::string value;
 	try
 	{
-		(void) deser.deserialize("value", true, value);
+		deser.deserialize("value", true, value);
 		fail("null value, must throw");
 	}
 	catch (Poco::NullValueException& exc)

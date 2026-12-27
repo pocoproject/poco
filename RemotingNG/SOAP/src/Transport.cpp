@@ -54,7 +54,7 @@ Poco::Net::HTTPSessionFactory Transport::_httpSessionFactory;
 class WSSEInterceptor: public Serializer::HeaderInterceptor
 {
 public:
-	WSSEInterceptor(const Transport& transport):
+	explicit WSSEInterceptor(const Transport& transport):
 		_transport(transport)
 	{
 	}
@@ -136,11 +136,6 @@ private:
 
 
 Transport::Transport():
-	_keepAlive(false),
-	_chunkedTransferEncoding(true),
-	_compression(false),
-	_mtom(false),
-	_authMode(AUTH_NONE),
 	_pCookieStore(new CookieStore)
 {
 }
@@ -148,11 +143,6 @@ Transport::Transport():
 
 Transport::Transport(Serializer::SOAPVersion soapVersion):
 	_serializer(soapVersion),
-	_keepAlive(false),
-	_chunkedTransferEncoding(true),
-	_compression(false),
-	_mtom(false),
-	_authMode(AUTH_NONE),
 	_pCookieStore(new CookieStore)
 {
 }
@@ -280,7 +270,7 @@ void Transport::removeCustomHeader(const std::string& name)
 
 bool Transport::hasCustomHeader(const std::string& name) const
 {
-	return _customHeaders.find(name) != _customHeaders.end();
+	return _customHeaders.contains(name);
 }
 
 
@@ -401,7 +391,7 @@ void Transport::sendMessage(const Poco::RemotingNG::Identifiable::ObjectId& /*oi
 
 	Poco::Net::HTTPResponse response;
 	std::istream& istr = _pSession->receiveResponse(response);
-	if (_pCookieStore)
+	if (_pCookieStore != nullptr)
 	{
 		_pCookieStore->updateCookies(response);
 	}
@@ -420,12 +410,12 @@ Poco::RemotingNG::Serializer& Transport::beginRequest(const Poco::RemotingNG::Id
 			_mtomContentType = _serializer.createMTOMContentType(getAttribute(PROP_ACTION, ""s));
 		}
 
-		if ((_authMode == AUTH_WSSE_TEXT || _authMode == AUTH_WSSE_DIGEST) && !_pWSSEInterceptor)
+		if ((_authMode == AUTH_WSSE_TEXT || _authMode == AUTH_WSSE_DIGEST) && _pWSSEInterceptor == nullptr)
 		{
 			_pWSSEInterceptor = new WSSEInterceptor(*this);
 			_serializer.addHeaderInterceptor(_pWSSEInterceptor);
 		}
-		else if (_authMode != AUTH_WSSE_TEXT && _authMode != AUTH_WSSE_DIGEST && _pWSSEInterceptor)
+		else if (_authMode != AUTH_WSSE_TEXT && _authMode != AUTH_WSSE_DIGEST && _pWSSEInterceptor != nullptr)
 		{
 			_serializer.removeHeaderInterceptor(_pWSSEInterceptor);
 			_pWSSEInterceptor.reset();
@@ -493,14 +483,14 @@ Poco::RemotingNG::Deserializer& Transport::sendRequest(const Poco::RemotingNG::I
 	{
 		pResponseStream = &_pSession->receiveResponse(response);
 	}
-	if (_pCookieStore)
+	if (_pCookieStore != nullptr)
 	{
 		_pCookieStore->updateCookies(response);
 	}
 
 	if (response.getStatus() == Poco::Net::HTTPResponse::HTTP_OK ||
 	    (response.getStatus() == Poco::Net::HTTPResponse::HTTP_INTERNAL_SERVER_ERROR &&
-	    (response.getContentType().find("text/xml") == 0 || response.getContentType().find("application/soap+xml") == 0 || Poco::icompare(response.getContentType(), 0, 17, "Multipart/Related") == 0)))
+	    (response.getContentType().starts_with("text/xml") || response.getContentType().starts_with("application/soap+xml") || Poco::icompare(response.getContentType(), 0, 17, "Multipart/Related") == 0)))
 	{
 		if (Poco::icompare(response.getContentType(), 0, 17, "Multipart/Related") == 0)
 		{
@@ -543,7 +533,7 @@ void Transport::endRequest()
 
 const Poco::Net::HTTPClientSession& Transport::requireSession() const
 {
-	if (_pSession)
+	if (_pSession != nullptr)
 		return *_pSession;
 	else
 		throw Poco::IllegalStateException("Transport not connected");
@@ -552,7 +542,7 @@ const Poco::Net::HTTPClientSession& Transport::requireSession() const
 
 Poco::Net::HTTPClientSession& Transport::requireSession()
 {
-	if (_pSession)
+	if (_pSession != nullptr)
 		return *_pSession;
 	else
 		throw Poco::IllegalStateException("Transport not connected");
@@ -607,7 +597,7 @@ void Transport::prepareRequest(Poco::Net::HTTPRequest& request, const std::strin
 	{
 		request.set(p.first, p.second);
 	}
-	if (_pCookieStore)
+	if (_pCookieStore != nullptr)
 	{
 		_pCookieStore->addCookies(request);
 	}

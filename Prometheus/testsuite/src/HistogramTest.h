@@ -20,7 +20,7 @@
 class HistogramTest: public CppUnit::TestCase
 {
 public:
-	HistogramTest(const std::string& name);
+	explicit HistogramTest(const std::string& name);
 	~HistogramTest() override = default;
 
 	void testNoBuckets();

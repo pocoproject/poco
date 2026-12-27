@@ -30,12 +30,9 @@ class Data_API Limit
 public:
 	using SizeT = Poco::UInt32;
 
-	enum Type
-	{
-		LIMIT_UNLIMITED = ~((SizeT) 0)
-	};
+	static constexpr SizeT LIMIT_UNLIMITED = ~SizeT{0};
 
-	Limit(SizeT value, bool hardLimit = false, bool isLowerLimit = false);
+	explicit Limit(SizeT value, bool hardLimit = false, bool isLowerLimit = false);
 		/// Creates the Limit.
 		///
 		/// Value contains the upper row hint, if hardLimit is set to true, the limit acts as a hard

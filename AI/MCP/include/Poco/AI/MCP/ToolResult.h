@@ -139,8 +139,8 @@ public:
 private:
 	Poco::JSON::Array::Ptr _pContent;
 	Poco::Dynamic::Var _structuredContent;
-	bool _hasStructuredContent;
-	bool _isError;
+	bool _hasStructuredContent = false;
+	bool _isError = false;
 };
 
 

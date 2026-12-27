@@ -171,7 +171,6 @@ module;
 #include "Poco/MemoryStream.h"
 #include "Poco/Message.h"
 #include "Poco/MetaObject.h"
-#include "Poco/MetaProgramming.h"
 #include "Poco/MPSCQueue.h"
 #include "Poco/Mutex.h"
 #include "Poco/NamedEvent.h"
@@ -525,8 +524,6 @@ export namespace Poco {
 	using Poco::InvalidAccessException;
 	using Poco::InvalidArgumentException;
 	using Poco::InvalidToken;
-	using Poco::IsConst;
-	using Poco::IsReference;
 	using Poco::JSONFormatter;
 	using Poco::JSONOptions;
 	using Poco::KeyValueArgs;
@@ -743,7 +740,6 @@ export namespace Poco {
 	using Poco::TypeGetter;
 	using Poco::TypeList;
 	using Poco::TypeListType;
-	using Poco::TypeWrapper;
 	using Poco::ULID;
 	using Poco::ULIDGenerator;
 	using Poco::URI;
@@ -926,7 +922,6 @@ export namespace Poco {
 	using Poco::trimRightInPlace;
 
 	namespace Impl {
-		using Poco::Impl::Ptr;
 		using Poco::Impl::hashCombine;
 	}
 

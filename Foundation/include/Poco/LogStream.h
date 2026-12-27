@@ -102,10 +102,10 @@ class Foundation_API LogStream: public LogIOS, public std::ostream
 public:
 	static constexpr std::size_t DEFAULT_BUFFER_CAPACITY = 255;
 
-	LogStream(Logger& logger, Message::Priority priority = Message::PRIO_INFORMATION, std::size_t bufferCapacity = DEFAULT_BUFFER_CAPACITY);
+	explicit LogStream(Logger& logger, Message::Priority priority = Message::PRIO_INFORMATION, std::size_t bufferCapacity = DEFAULT_BUFFER_CAPACITY);
 		/// Creates the LogStream, using the given logger and priority.
 
-	LogStream(const std::string& loggerName, Message::Priority priority = Message::PRIO_INFORMATION, std::size_t bufferCapacity = DEFAULT_BUFFER_CAPACITY);
+	explicit LogStream(const std::string& loggerName, Message::Priority priority = Message::PRIO_INFORMATION, std::size_t bufferCapacity = DEFAULT_BUFFER_CAPACITY);
 		/// Creates the LogStream, using the logger identified
 		/// by loggerName, and sets the priority.
 

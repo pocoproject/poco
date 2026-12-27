@@ -37,14 +37,12 @@ using Poco::Event;
 class MyRunnable: public Runnable
 {
 public:
-	MyRunnable(): _ran(false)
-	{
-	}
+	MyRunnable() = default;
 
 	void run() override
 	{
 		Thread* pThread = Thread::current();
-		if (pThread)
+		if (pThread != nullptr)
 		{
 			_threadName = pThread->name();
 #ifndef POCO_NO_THREADNAME
@@ -86,7 +84,7 @@ public:
 	static int _staticVar;
 
 private:
-	bool _ran;
+	bool _ran = false;
 	std::string _threadName;
 #ifndef POCO_NO_THREADNAME
 	std::string _osThreadName;
@@ -258,9 +256,7 @@ ThreadTest::ThreadTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-ThreadTest::~ThreadTest()
-{
-}
+ThreadTest::~ThreadTest() = default;
 
 
 void ThreadTest::testThread()
@@ -785,7 +781,7 @@ void ThreadTest::testSetPriorityFailureKeepsPriority()
 {
 	// Not a Thread::Priority value, but within the range of the enumeration: on a running thread,
 	// mapPrio() rejects it (POSIX) and SetThreadPriority() fails (Windows).
-	constexpr auto NO_SUCH_PRIORITY = static_cast<Thread::Priority>(Thread::PRIO_HIGHEST + 1);
+	constexpr auto NO_SUCH_PRIORITY = static_cast<Thread::Priority>(static_cast<int>(Thread::PRIO_HIGHEST) + 1);
 
 	Thread thread;
 	Event go;

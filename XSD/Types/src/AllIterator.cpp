@@ -95,7 +95,7 @@ bool AllIterator::end() const
 
 bool AllIterator::validNext(const std::string& name) const
 {
-	return (validNexts().find(name) != _nexts.end());
+	return validNexts().contains(name);
 }
 
 

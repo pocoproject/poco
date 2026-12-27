@@ -109,11 +109,9 @@ void GeneratorEngine::generate(const Poco::CppParser::Struct* pStruct, CodeGener
 	gen.variablesStart();
 	Poco::CppParser::NameSpace::SymbolTable vars;
 	pStruct->variables(vars);
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator itVar = vars.begin();
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator itVarEnd = vars.end();
-	for (; itVar != itVarEnd; ++itVar)
+	for (const auto& [name, pSymbol]: vars)
 	{
-		gen.variable(static_cast<const Poco::CppParser::Variable*>(itVar->second));
+		gen.variable(static_cast<const Poco::CppParser::Variable*>(pSymbol));
 	}
 	gen.variablesEnd();
 
@@ -142,13 +140,11 @@ void GeneratorEngine::generate(const Poco::CppParser::Struct* pStruct, CodeGener
 
 void GeneratorEngine::handleFunctions(const Poco::CppParser::Struct::Functions& functions, const Poco::CppParser::Struct* pStruct, void* addparam, const CodeGenerator::Properties& classProperties, CodeGenerator& gen)
 {
-	Poco::CppParser::Struct::Functions::const_iterator it = functions.begin();
-	Poco::CppParser::Struct::Functions::const_iterator itEnd = functions.end();
-	for (; it != itEnd; ++it)
+	for (const auto* pFunc: functions)
 	{
 		CodeGenerator::Properties methodProperties(classProperties);
-		parseProperties(*it, methodProperties);
-		handleFunction(*it, pStruct, addparam, methodProperties, gen);
+		parseProperties(pFunc, methodProperties);
+		handleFunction(pFunc, pStruct, addparam, methodProperties, gen);
 	}
 }
 
@@ -174,28 +170,24 @@ void GeneratorEngine::handleFunction(const Poco::CppParser::Function* pFunc, con
 
 void GeneratorEngine::handleTypedefs(const Poco::CppParser::NameSpace::SymbolTable& typedefs, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen)
 {
-	int cnt = 0;
-	Poco::CppParser::NameSpace::Iterator it = typedefs.begin();
-	for (; it != typedefs.end(); ++it, ++cnt)
+	for (const auto& [name, pSymbol]: typedefs)
 	{
-		const TypeDef* pDef = static_cast<const TypeDef*>(it->second);
+		const TypeDef* pDef = static_cast<const TypeDef*>(pSymbol);
 		gen.writeTypeDef(pDef);
 	}
-	if (cnt > 0)
+	if (!typedefs.empty())
 		gen.writeTypeDef(nullptr);
 }
 
 
 void GeneratorEngine::handleUsings(const Poco::CppParser::NameSpace::SymbolTable& usings, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen)
 {
-	int cnt = 0;
-	Poco::CppParser::NameSpace::Iterator it = usings.begin();
-	for (; it != usings.end(); ++it, ++cnt)
+	for (const auto& [name, pSymbol]: usings)
 	{
-		const TypeAlias* pDef = static_cast<const TypeAlias*>(it->second);
+		const TypeAlias* pDef = static_cast<const TypeAlias*>(pSymbol);
 		gen.writeUsing(pDef);
 	}
-	if (cnt > 0)
+	if (!usings.empty())
 		gen.writeUsing(nullptr);
 }
 
@@ -218,7 +210,7 @@ void GeneratorEngine::handleIncludes(const Poco::CppParser::Struct* pStruct, Cod
 
 void GeneratorEngine::handleIncludeFile(const Poco::CppParser::Struct* pStruct, const std::string& classDecl, const std::string& defaultLibrary, CodeGenerator& gen)
 {
-	if (pStruct)
+	if (pStruct != nullptr)
 	{
 		Utility::handleInclude(pStruct, gen);
 	}
@@ -278,17 +270,15 @@ void GeneratorEngine::handleSystemInclude(const std::string& typeDecl, CodeGener
 void GeneratorEngine::parseProperties(const Poco::CppParser::Symbol* pSym, CodeGenerator::Properties& props)
 {
 	const Poco::CppParser::Attributes& attrs = pSym->getAttributes();
-	Poco::CppParser::Attributes::Iterator it = attrs.begin();
-	Poco::CppParser::Attributes::Iterator itEnd = attrs.end();
 	CodeGenerator::Properties tmpProps;
-	for (;it != itEnd; ++it)
+	for (const auto& [name, value]: attrs)
 	{
 		// attrs can contain: name=value, var1.name=value, var1.type=attr
 		// -> convert to name=value, var1={name =value, type = attr
-		Poco::StringTokenizer tok(it->first, ".", Poco::StringTokenizer::TOK_IGNORE_EMPTY | Poco::StringTokenizer::TOK_TRIM);
+		Poco::StringTokenizer tok(name, ".", Poco::StringTokenizer::TOK_IGNORE_EMPTY | Poco::StringTokenizer::TOK_TRIM);
 		if (tok.count() == 1)
 		{
-			std::pair<CodeGenerator::Properties::iterator, bool> ok = tmpProps.insert(std::make_pair(tok[0], it->second));
+			std::pair<CodeGenerator::Properties::iterator, bool> ok = tmpProps.insert(std::make_pair(tok[0], value));
 			poco_assert (ok.second);
 		}
 		else
@@ -303,24 +293,22 @@ void GeneratorEngine::parseProperties(const Poco::CppParser::Symbol* pSym, CodeG
 
 			itSub->second.append(tok[1]);
 			itSub->second.append(" = ");
-			itSub->second.append(it->second);
+			itSub->second.append(value);
 		}
 	}
-	CodeGenerator::Properties::iterator itP = tmpProps.begin();
-	CodeGenerator::Properties::iterator itPEnd = tmpProps.end();
-	for (;itP != itPEnd; ++itP)
+	for (auto& [name, value]: tmpProps)
 	{
-		if (!itP->second.empty() && itP->second[0] == '{')
+		if (!value.empty() && value[0] == '{')
 		{
-			if (itP->second[itP->second.size() - 1] != '}')
+			if (value[value.size() - 1] != '}')
 			{
-				itP->second.append("}");
+				value.append("}");
 			}
 		}
-		std::pair<CodeGenerator::Properties::iterator, bool> ok = props.insert(std::make_pair(itP->first, itP->second));
+		std::pair<CodeGenerator::Properties::iterator, bool> ok = props.insert(std::make_pair(name, value));
 		if (!ok.second)
 		{
-			ok.first->second = itP->second;
+			ok.first->second = value;
 		}
 	}
 }
@@ -362,11 +350,8 @@ void GeneratorEngine::parseElementProperties(const std::string& elemVal, CodeGen
 
 	std::string prop = elemVal.substr(posStart+Utility::PROPERTYSTARTELEM.length(), posEnd-posStart-Utility::PROPERTYSTARTELEM.length());
 	Poco::StringTokenizer tok(prop, Utility::VAL_SEPARATOR, Poco::StringTokenizer::TOK_IGNORE_EMPTY | Poco::StringTokenizer::TOK_TRIM);
-	Poco::StringTokenizer::Iterator it = tok.begin();
-	Poco::StringTokenizer::Iterator itEnd = tok.end();
-	for (; it != itEnd; ++it)
+	for (const auto& keyValue: tok)
 	{
-		const std::string& keyValue = *it;
 		parseKeyValue(keyValue, props);
 	}
 }

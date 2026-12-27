@@ -38,7 +38,7 @@ RSAKey::RSAKey(const PKCS12Container& cont):
 
 
 RSAKey::RSAKey(KeyLength keyLength, Exponent exp):
-	KeyPair(new RSAKeyImpl(keyLength, (exp == EXP_LARGE) ? RSA_F4 : RSA_3))
+	KeyPair(new RSAKeyImpl(static_cast<int>(keyLength), (exp == EXP_LARGE) ? RSA_F4 : RSA_3))
 {
 }
 
@@ -55,22 +55,13 @@ RSAKey::RSAKey(std::istream* pPublicKeyStream, std::istream* pPrivateKeyStream, 
 }
 
 
-RSAKey::RSAKey(const RSAKey& other) noexcept:
-	KeyPair(other)
-{
-}
+RSAKey::RSAKey(const RSAKey& other) noexcept = default;
 
 
-RSAKey::~RSAKey()
-{
-}
+RSAKey::~RSAKey() = default;
 
 
-RSAKey& RSAKey::operator = (const RSAKey& other) noexcept
-{
-	KeyPair::operator = (other);
-	return *this;
-}
+RSAKey& RSAKey::operator = (const RSAKey& other) noexcept = default;
 
 
 RSAKeyImpl::ByteVec RSAKey::modulus() const

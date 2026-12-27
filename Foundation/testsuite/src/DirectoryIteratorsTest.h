@@ -24,7 +24,7 @@
 class DirectoryIteratorsTest: public CppUnit::TestCase
 {
 public:
-	DirectoryIteratorsTest(const std::string& name);
+	explicit DirectoryIteratorsTest(const std::string& name);
 	~DirectoryIteratorsTest() override;
 
 	void testDirectoryIterator();

@@ -29,7 +29,7 @@ class RemotingNGREST_API RawDeserializer: public Poco::RemotingNG::Deserializer
 	/// Deserialization of text-based or binary scalar values from a request body.
 {
 public:
-	RawDeserializer(std::istream& stream);
+	explicit RawDeserializer(std::istream& stream);
 		/// Creates the RawDeserializer using the given input stream.
 
 	~RawDeserializer() override;

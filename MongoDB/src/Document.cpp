@@ -20,9 +20,12 @@
 #include "Poco/NumberFormatter.h"
 #include "Poco/Timestamp.h"
 #include <algorithm>
+#include <cstring>
 #include <limits>
+#include <ostream>
 #include <span>
 #include <sstream>
+#include <string_view>
 #include <utility>
 
 
@@ -86,12 +89,61 @@ constexpr std::size_t MAX_LINEAR_SCAN_ELEMENTS = 64;
 }
 
 
+constexpr UInt64 BYTE_ONES = 0x0101010101010101ULL;
+constexpr UInt64 BYTE_HIGH_BITS = 0x8080808080808080ULL;
+constexpr unsigned char CONTROL_CHARACTERS_END = 0x20;
+
+
+[[nodiscard]] constexpr bool hasByteBelow(UInt64 word, UInt64 limit)
+	/// Returns true if one of the eight bytes of word is below limit, which is at most 0x80.
+{
+	return ((word - BYTE_ONES*limit) & ~word & BYTE_HIGH_BITS) != 0;
+}
+
+
+[[nodiscard]] constexpr bool hasByte(UInt64 word, unsigned char value)
+	/// Returns true if one of the eight bytes of word is value.
+{
+	return hasByteBelow(word ^ (BYTE_ONES*value), 1);
+}
+
+
+[[nodiscard]] bool needsEscape(std::string_view text)
+	/// Returns true if text has a character that ElementTraits<std::string>::toString()
+	/// escapes: '"', '\' or a control character.
+{
+	// Eight bytes at a time: toString() calls this for the name of every element.
+	while (text.size() >= sizeof(UInt64))
+	{
+		UInt64 word = 0;
+		std::memcpy(&word, text.data(), sizeof(word));
+		if (hasByteBelow(word, CONTROL_CHARACTERS_END) || hasByte(word, '"') || hasByte(word, '\\'))
+			return true;
+		text.remove_prefix(sizeof(word));
+	}
+	return std::ranges::any_of(text, [](unsigned char c) { return c < CONTROL_CHARACTERS_END || c == '"' || c == '\\'; });
+}
+
+
+void writeName(std::ostream& ostr, const std::string& name)
+	/// Writes the name of an element as a JSON string.
+{
+	if (needsEscape(name))
+	{
+		ostr << ElementTraits<std::string>::toString(name);
+		return;
+	}
+	// Unformatted output, without a copy of the name.
+	ostr.put('"');
+	ostr.write(name.data(), static_cast<std::streamsize>(name.size()));
+	ostr.put('"');
+}
+
+
 } // namespace
 
 
-Document::Document()
-{
-}
+Document::Document() = default;
 
 
 Document::Document(const Document& other):
@@ -144,9 +196,7 @@ Document::Document(std::shared_ptr<const Poco::Buffer<char>> buffer, Poco::UInt3
 }
 
 
-Document::~Document()
-{
-}
+Document::~Document() = default;
 
 
 Document& Document::operator = (const Document& other)
@@ -298,7 +348,7 @@ Int64 Document::getInteger(const std::string& name) const
 
 void Document::read(BinaryReader& reader)
 {
-	(void) read(reader, MAX_MESSAGE_SIZE_BYTES);
+	read(reader, MAX_MESSAGE_SIZE_BYTES);
 }
 
 
@@ -483,7 +533,7 @@ std::string Document::toString(int indent) const
 		}
 
 		const auto& element = *it;
-		oss << '"' << element->name() << '"';
+		writeName(oss, element->name());
 		oss << (indent > 0  ? " : " : ":");
 
 		oss << element->toString(indent > 0 ? indent + 2 : 0);

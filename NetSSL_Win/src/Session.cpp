@@ -24,14 +24,10 @@
 namespace Poco::Net {
 
 
-Session::Session()
-{
-}
+Session::Session() = default;
 
 
-Session::~Session()
-{
-}
+Session::~Session() = default;
 
 
 } // namespace Poco::Net

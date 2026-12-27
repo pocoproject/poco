@@ -42,20 +42,17 @@ protected:
 	std::streamsize writeToDevice(const char* buffer, std::streamsize length) override;
 
 private:
-	enum
-	{
-		STREAM_BUFFER_SIZE  = 1024
-	};
+	static constexpr int STREAM_BUFFER_SIZE = 1024;
 
 	std::istream*   _pIstr;
-	bool            _eofDetected;
-	int             _matchCnt;
+	bool            _eofDetected = false;
+	int             _matchCnt = 0;
 	std::string     _prefix;
 	std::string     _postfix;
 	bool            _reposition;
 	std::streamoff  _start;
 	bool            _needsZip64;
-	Poco::UInt64    _length;
+	Poco::UInt64    _length = 0;
 };
 
 

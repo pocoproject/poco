@@ -19,6 +19,7 @@
 
 
 #include "Poco/Net/NetSSL.h"
+#include <concepts>
 
 
 namespace Poco::Net {
@@ -59,20 +60,18 @@ public:
 };
 
 
-template<typename T>
+template <class T>
 class PrivateKeyFactoryImpl: public Poco::Net::PrivateKeyFactory
 {
 public:
-	PrivateKeyFactoryImpl()
-	{
-	}
+	PrivateKeyFactoryImpl() = default;
 
-	~PrivateKeyFactoryImpl() override
-	{
-	}
+	~PrivateKeyFactoryImpl() override = default;
 
 	[[nodiscard]] PrivateKeyPassphraseHandler* create(bool server) const override
 	{
+		static_assert(std::derived_from<T, PrivateKeyPassphraseHandler>,
+			"PrivateKeyFactoryImpl requires a class that derives publicly from PrivateKeyPassphraseHandler");
 		return new T(server);
 	}
 };

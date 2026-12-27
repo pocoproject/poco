@@ -18,9 +18,7 @@ ApacheCodeWriter::ApacheCodeWriter(const Page& page, const std::string& clazz):
 }
 
 
-ApacheCodeWriter::~ApacheCodeWriter()
-{
-}
+ApacheCodeWriter::~ApacheCodeWriter() = default;
 
 
 void ApacheCodeWriter::writeHeaderIncludes(std::ostream& ostr)

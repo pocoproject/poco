@@ -21,7 +21,7 @@
 class LocalDateTimeTest: public CppUnit::TestCase
 {
 public:
-	LocalDateTimeTest(const std::string& name);
+	explicit LocalDateTimeTest(const std::string& name);
 	~LocalDateTimeTest() override;
 
 	void testGregorian1();
@@ -40,6 +40,7 @@ public:
 	void testInvalidAssignJulianDay();
 	void testInvalidJulianDay();
 	void testInvalidAssignLocalTime();
+	void testConversionsAreExplicit();
 
 	void setUp() override;
 	void tearDown() override;

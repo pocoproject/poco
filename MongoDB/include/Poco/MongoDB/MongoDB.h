@@ -38,8 +38,7 @@
 // These constants are defined centrally so that all validation
 // code in the library uses the same values.
 
-namespace Poco {
-namespace MongoDB {
+namespace Poco::MongoDB {
 
 /// Maximum size of a document a client can insert or update (hello.maxBsonObjectSize).
 /// Replies can contain larger documents, such as oplog entries.
@@ -60,7 +59,7 @@ inline constexpr Poco::Int32 MAX_MESSAGE_SIZE_BYTES = 48000000;
 /// Servers within this threshold of the minimum RTT are eligible for selection.
 inline constexpr Poco::Int64 DEFAULT_LOCAL_THRESHOLD_US = 15000;
 
-} } // namespace Poco::MongoDB
+} // namespace Poco::MongoDB
 
 
 //

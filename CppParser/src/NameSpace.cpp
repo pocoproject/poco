@@ -13,6 +13,8 @@
 
 
 #include "Poco/CppParser/NameSpace.h"
+#include "Poco/CppParser/Enum.h"
+#include "Poco/CppParser/EnumValue.h"
 #include "Poco/Exception.h"
 #include <algorithm>
 #include <sstream>
@@ -26,9 +28,7 @@ using Poco::NotFoundException;
 namespace Poco::CppParser {
 
 
-NameSpace::NameSpace()
-{
-}
+NameSpace::NameSpace() = default;
 
 
 NameSpace::NameSpace(const std::string& name, NameSpace* pNameSpace, bool isInline):
@@ -80,6 +80,14 @@ void NameSpace::importNameSpace(const std::string& nameSpace)
 }
 
 
+void NameSpace::importEnum(const std::string& name)
+{
+	poco_assert (!name.empty());
+
+	_importedEnums.push_back(name);
+}
+
+
 NameSpace::Iterator NameSpace::begin() const
 {
 	return _symbols.begin();
@@ -113,7 +121,7 @@ Symbol* NameSpace::lookup(const std::string& name, std::set<const NameSpace*>& a
 	if (name.empty())
 		return pSymbol;
 
-	if (alreadyVisited.find(this) != alreadyVisited.end())
+	if (alreadyVisited.contains(this))
 		return pSymbol;
 	
 	std::string head;
@@ -146,6 +154,13 @@ Symbol* NameSpace::lookup(const std::string& name, std::set<const NameSpace*>& a
 		});
 		if (itScope != itEnd)
 			return static_cast<NameSpace*>(itScope->second)->lookup(tail, alreadyVisited, true);
+
+		const auto itEnum = std::ranges::find_if(it, itEnd, [](const auto& entry)
+		{
+			return entry.second->kind() == Symbol::SYM_ENUM;
+		});
+		if (itEnum != itEnd)
+			return static_cast<const Enum*>(itEnum->second)->findValue(tail);
 	}
 	else if (tail.empty())
 	{
@@ -154,11 +169,12 @@ Symbol* NameSpace::lookup(const std::string& name, std::set<const NameSpace*>& a
 			pSymbol = lookup(itAlias->second, alreadyVisited);
 		else
 		{
+			pSymbol = lookupImportedEnumerator(head);
 			for (const auto& ns : _importedNameSpaces)
 			{
-				if (pSymbol) break;
+				if (pSymbol != nullptr) break;
 				auto* pNS = lookup(ns, alreadyVisited);
-				if (pNS && pNS->kind() == Symbol::SYM_NAMESPACE)
+				if (pNS != nullptr && pNS->kind() == Symbol::SYM_NAMESPACE)
 				{
 					pSymbol = static_cast<NameSpace*>(pNS)->lookup(name, alreadyVisited);
 				}
@@ -174,6 +190,44 @@ Symbol* NameSpace::lookup(const std::string& name, std::set<const NameSpace*>& a
 		pSymbol = nameSpace()->lookup(name, alreadyVisited);
 	}
 	return pSymbol;
+}
+
+
+Symbol* NameSpace::lookupImportedEnumerator(const std::string& name) const
+{
+	for (const auto& enumName: _importedEnums)
+	{
+		// lookup() would search the imported enumerations again, without end for a name that is not found
+		const NameSpace* pScope = this;
+		const Enum* pEnum = findEnum(enumName);
+		while (pEnum == nullptr && pScope->nameSpace() != nullptr)
+		{
+			pScope = pScope->nameSpace();
+			pEnum = pScope->findEnum(enumName);
+		}
+		if (pEnum == nullptr) continue;
+		if (auto* pValue = pEnum->findValue(name); pValue != nullptr) return pValue;
+	}
+	return nullptr;
+}
+
+
+const Enum* NameSpace::findEnum(const std::string& name) const
+{
+	std::string head;
+	std::string tail;
+	splitName(name, head, tail);
+	if (head.empty()) return root()->findEnum(tail);
+
+	for (auto [it, itEnd] = _symbols.equal_range(head); it != itEnd; ++it)
+	{
+		const auto kind = it->second->kind();
+		if (tail.empty() && kind == Symbol::SYM_ENUM)
+			return static_cast<const Enum*>(it->second);
+		if (!tail.empty() && (kind == Symbol::SYM_NAMESPACE || kind == Symbol::SYM_STRUCT))
+			return static_cast<const NameSpace*>(it->second)->findEnum(tail);
+	}
+	return nullptr;
 }
 
 

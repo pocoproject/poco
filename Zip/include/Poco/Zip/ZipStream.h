@@ -59,10 +59,7 @@ protected:
 	std::streamsize writeToDevice(const char* buffer, std::streamsize length) override;
 
 private:
-	enum
-	{
-		STREAM_BUFFER_SIZE = 1024
-	};
+	static constexpr int STREAM_BUFFER_SIZE = 1024;
 
 	using PtrIStream = Poco::SharedPtr<std::istream>;
 	using PtrOStream = Poco::SharedPtr<std::ostream>;
@@ -74,10 +71,10 @@ private:
 	PtrIStream     _ptrHelper;
 	Poco::SharedPtr<PartialOutputStream> _ptrOHelper;
 	Poco::Checksum _crc32;
-	Poco::UInt32   _expectedCrc32;
+	Poco::UInt32   _expectedCrc32 = 0;
 	bool           _checkCRC;
 		/// Note: we do not check crc if we decompress a streaming zip file and the crc is stored in the directory header
-	Poco::UInt64   _bytesWritten;
+	Poco::UInt64   _bytesWritten = 0;
 	ZipLocalFileHeader* _pHeader;
 };
 

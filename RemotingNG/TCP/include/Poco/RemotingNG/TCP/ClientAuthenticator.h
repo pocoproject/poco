@@ -51,6 +51,14 @@ public:
 		///
 		/// Returns true if the authentication flow should be continued,
 		/// otherwise false.
+
+	[[nodiscard]] virtual bool isComplete() const = 0;
+		/// Returns true if the client part of the authentication process
+		/// is complete, so that the server may end the process.
+		///
+		/// The Transport calls this when the server reports success, and
+		/// refuses the server if the result is false. A mechanism that
+		/// verifies the server returns true only after it has done so.
 };
 
 

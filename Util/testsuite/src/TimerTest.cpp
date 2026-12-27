@@ -61,9 +61,7 @@ TimerTest::TimerTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-TimerTest::~TimerTest()
-{
-}
+TimerTest::~TimerTest() = default;
 
 
 void TimerTest::testScheduleTimestamp()
@@ -75,7 +73,7 @@ void TimerTest::testScheduleTimestamp()
 
 	TimerTask::Ptr pTask = new TimerTaskAdapter<TimerTest>(*this, &TimerTest::onTimer);
 
-	assertTrue (pTask->lastExecution() == 0);
+	assertTrue (pTask->lastExecution() == Timestamp(0));
 
 	timer.schedule(pTask, time);
 
@@ -97,7 +95,7 @@ void TimerTest::testScheduleClock()
 
 	TimerTask::Ptr pTask = new TimerTaskAdapter<TimerTest>(*this, &TimerTest::onTimer);
 
-	assertTrue (pTask->lastExecution() == 0);
+	assertTrue (pTask->lastExecution() == Timestamp(0));
 
 	timer.schedule(pTask, clock);
 
@@ -114,7 +112,7 @@ void TimerTest::testScheduleInterval()
 
 	TimerTask::Ptr pTask = new TimerTaskAdapter<TimerTest>(*this, &TimerTest::onTimer);
 
-	assertTrue (pTask->lastExecution() == 0);
+	assertTrue (pTask->lastExecution() == Timestamp(0));
 
 	timer.schedule(pTask, 500, 500);
 
@@ -143,7 +141,7 @@ void TimerTest::testScheduleIntervalTimestamp()
 
 	TimerTask::Ptr pTask = new TimerTaskAdapter<TimerTest>(*this, &TimerTest::onTimer);
 
-	assertTrue (pTask->lastExecution() == 0);
+	assertTrue (pTask->lastExecution() == Timestamp(0));
 
 	Timestamp scheduleTime;
 	scheduleTime += 500 * 1000;
@@ -175,7 +173,7 @@ void TimerTest::testScheduleIntervalClock()
 
 	TimerTask::Ptr pTask = new TimerTaskAdapter<TimerTest>(*this, &TimerTest::onTimer);
 
-	assertTrue (pTask->lastExecution() == 0);
+	assertTrue (pTask->lastExecution() == Timestamp(0));
 
 	Clock scheduleClock;
 	scheduleClock += 500 * 1000;
@@ -207,7 +205,7 @@ void TimerTest::testScheduleAtFixedRate()
 
 	TimerTask::Ptr pTask = new TimerTaskAdapter<TimerTest>(*this, &TimerTest::onTimer);
 
-	assertTrue (pTask->lastExecution() == 0);
+	assertTrue (pTask->lastExecution() == Timestamp(0));
 
 	timer.scheduleAtFixedRate(pTask, 500, 500);
 
@@ -236,7 +234,7 @@ void TimerTest::testCancel()
 
 	TimerTask::Ptr pTask = new TimerTaskAdapter<TimerTest>(*this, &TimerTest::onTimer);
 
-	assertTrue (pTask->lastExecution() == 0);
+	assertTrue (pTask->lastExecution() == Timestamp(0));
 
 	timer.scheduleAtFixedRate(pTask, 5000, 5000);
 

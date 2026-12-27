@@ -19,8 +19,8 @@ namespace Poco::PDF {
 class PDF_API XMLTemplate
 {
 public:
-	XMLTemplate(std::istream& xmlStream, const std::string& base = Poco::Path::current());
-	XMLTemplate(const std::string& path);
+	explicit XMLTemplate(std::istream& xmlStream, const std::string& base = Poco::Path::current());
+	explicit XMLTemplate(const std::string& path);
 
 	~XMLTemplate();
 
@@ -31,7 +31,7 @@ protected:
 
 private:
 	Poco::Path _base;
-	Document* _pDocument;
+	Document* _pDocument = nullptr;
 };
 
 

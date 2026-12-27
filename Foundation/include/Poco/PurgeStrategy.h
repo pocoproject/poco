@@ -33,6 +33,8 @@ class Foundation_API PurgeStrategy
 {
 public:
 	PurgeStrategy();
+	PurgeStrategy(const PurgeStrategy&) = delete;
+	PurgeStrategy& operator = (const PurgeStrategy&) = delete;
 	virtual ~PurgeStrategy();
 
 	virtual void purge(const std::string& path) = 0;
@@ -53,10 +55,6 @@ protected:
 		/// All files with the same name as the one given in path,
 		/// plus some suffix (e.g., .1, .20050929081500, .1.gz) are
 		/// considered archived files.
-
-private:
-	PurgeStrategy(const PurgeStrategy&);
-	PurgeStrategy& operator = (const PurgeStrategy&);
 };
 
 
@@ -79,7 +77,7 @@ class Foundation_API PurgeByAgeStrategy: public PurgeStrategy
 	/// Symbolic links are not changed.
 {
 public:
-	PurgeByAgeStrategy(const Timespan& age);
+	explicit PurgeByAgeStrategy(const Timespan& age);
 	~PurgeByAgeStrategy() override;
 
 	void purge(const std::string& path) override;
@@ -97,7 +95,7 @@ class Foundation_API PurgeByCountStrategy: public PurgeStrategy
 	/// (longer, then greater name) is deleted first.
 {
 public:
-	PurgeByCountStrategy(std::size_t count);
+	explicit PurgeByCountStrategy(std::size_t count);
 	~PurgeByCountStrategy() override;
 
 	void purge(const std::string& path) override;

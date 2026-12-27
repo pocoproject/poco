@@ -31,9 +31,7 @@ URITest::URITest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-URITest::~URITest()
-{
-}
+URITest::~URITest() = default;
 
 
 void URITest::testConstruction()

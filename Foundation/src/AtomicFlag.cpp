@@ -12,5 +12,5 @@
 //
 
 
-#include "Poco/AtomicCounter.h"
+#include "Poco/AtomicFlag.h"
 

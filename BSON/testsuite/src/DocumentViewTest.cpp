@@ -332,6 +332,23 @@ static_assert(IsDocumentHandler<ValueCounter>, "a handler whose beginDocument() 
 static_assert(!IsDocumentHandler<HandlerWithoutEndArray>, "a handler without endArray() does not satisfy IsDocumentHandler");
 
 
+template <typename V, typename F>
+[[nodiscard]] consteval bool forEachTakes()
+	// Returns true if forEach() of the view V takes a visitor F.
+{
+	return requires (const V& view, F visit) { view.forEach(visit); };
+}
+
+static_assert(forEachTakes<DocumentView, void (*)(const ElementView&)>());
+static_assert(forEachTakes<DocumentView, bool (*)(const ElementView&)>());
+static_assert(!forEachTakes<DocumentView, int (*)(const ElementView&)>());
+static_assert(!forEachTakes<DocumentView, void (*)(int)>());
+static_assert(forEachTakes<ArrayView, void (*)(const ElementView&)>());
+static_assert(forEachTakes<ArrayView, bool (*)(const ElementView&)>());
+static_assert(!forEachTakes<ArrayView, int (*)(const ElementView&)>());
+static_assert(!forEachTakes<ArrayView, void (*)(int)>());
+
+
 std::string everyType()
 	// A document with an element of every type that ElementType lists.
 {

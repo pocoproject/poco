@@ -112,9 +112,7 @@ ODBCSQLServerTest::ODBCSQLServerTest(const std::string& name):
 }
 
 
-ODBCSQLServerTest::~ODBCSQLServerTest()
-{
-}
+ODBCSQLServerTest::~ODBCSQLServerTest() = default;
 
 
 void ODBCSQLServerTest::testBareboneODBC()
@@ -179,7 +177,7 @@ void ODBCSQLServerTest::testTempTable()
 	stmt.executeDirect(query);
 	session() << "insert into #test select 1,2,3;", now;
 
-	typedef Poco::Tuple<int, int, int> testParam;
+	using testParam = Poco::Tuple<int, int, int>;
 	std::vector<testParam> testParams;
 	session() << ("select * from #test;"), into(testParams), now;
 
@@ -406,7 +404,7 @@ void ODBCSQLServerTest::testNullBulk()
 {
 try
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	_pSession->setFeature("autoBind", true);
 	_pSession->setFeature("autoExtract", true);
@@ -425,7 +423,7 @@ void ODBCSQLServerTest::testUUIDsBulk()
 {
 	try
 	{
-		if (!_pSession) fail("Test not available.");
+		if (_pSession == nullptr) fail("Test not available.");
 
 		_pSession->setFeature("autoBind", true);
 		_pSession->setFeature("autoExtract", true);
@@ -433,8 +431,9 @@ void ODBCSQLServerTest::testUUIDsBulk()
 		recreateUUIDsTable();
 		int rows = 1000;
 		std::vector<Poco::UUID> uuids(rows);
-		for (int i = 0; i < rows; ++i) {
-			uuids[i]= Poco::UUIDGenerator::defaultGenerator().createRandom();
+		for (auto& uuid: uuids)
+		{
+			uuid = Poco::UUIDGenerator::defaultGenerator().createRandom();
 		}
 
 		*_pSession << "INSERT INTO Strings VALUES (?)"s, use(uuids, bulk), Poco::Data::Keywords::now;
@@ -448,7 +447,7 @@ void ODBCSQLServerTest::testUUIDsBulk()
 
 void ODBCSQLServerTest::testBulk()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	_pSession->setFeature("autoBind", true);
 	_pSession->setFeature("autoExtract", true);
@@ -565,7 +564,7 @@ void ODBCSQLServerTest::testCursorStoredProcedure()
 			session().setFeature("autoExtract", bindValue(k+1));
 
 			recreatePersonTable();
-			typedef Tuple<std::string, std::string, std::string, int> Person;
+			using Person = Tuple<std::string, std::string, std::string, int>;
 			std::vector<Person> people;
 			people.push_back(Person("Simpson", "Homer", "Springfield", 42));
 			people.push_back(Person("Simpson", "Bart", "Springfield", 12));
@@ -673,7 +672,7 @@ void ODBCSQLServerTest::testStringOutputParameters()
 			}
 		}
 	} restore{*this, session().getProperty("maxFieldSize")};
-	session().setProperty("maxFieldSize", Poco::Any(std::size_t(1024)));
+	session().setProperty("maxFieldSize", Poco::Any(static_cast<std::size_t>(1024)));
 
 	dropObject("PROCEDURE", "storedProcedure");
 	session() << "CREATE PROCEDURE storedProcedure(@outParam VARCHAR(MAX) OUTPUT) AS "
@@ -1018,10 +1017,9 @@ void ODBCSQLServerTest::dropObject(const std::string& type, const std::string& n
 	catch (StatementException& ex)
 	{
 		const StatementDiagnostics::FieldVec& flds = ex.diagnostics().fields();
-		StatementDiagnostics::Iterator it = flds.begin();
-		for (; it != flds.end(); ++it)
+		for (const auto& field: flds)
 		{
-			if (3701 == it->_nativeError) // (does not exist)
+			if (3701 == field._nativeError) // (does not exist)
 				return;
 		}
 
@@ -1269,7 +1267,7 @@ void ODBCSQLServerTest::testBoundUTF16StringBulk()
 	// NULL as an empty string, both in a one-row and in a three-row batch.
 	Poco::UTF16String stale;
 	Poco::UnicodeConverter::convert(std::string("stale"), stale);
-	for (Poco::UInt32 rows: {Poco::UInt32(1), Poco::UInt32(3)})
+	for (Poco::UInt32 rows: {static_cast<Poco::UInt32>(1), static_cast<Poco::UInt32>(3)})
 	{
 		std::vector<Poco::UTF16String> output(rows, stale);
 		session() << Poco::format("SELECT TOP %u Text FROM BoundUTF16StringBulk ORDER BY Id", rows), into(output, bulk(rows)), now;
@@ -1336,11 +1334,11 @@ void ODBCSQLServerTest::testBulkStringLengths()
 
 CppUnit::Test* ODBCSQLServerTest::suite()
 {
-	if ((_pSession = init(_driver, _dsn, _uid, _pwd, _connectString, _db)))
+	if ((_pSession = init(_driver, _dsn, _uid, _pwd, _connectString, _db)) != nullptr)
 	{
 		std::cout << "*** Connected to [" << _driver << "] test database." << std::endl;
 		std::string enc = "Latin1";
-		if ((_pEncSession = init(_driver, _dsn, _uid, _pwd, _connectString, _db, enc)))
+		if ((_pEncSession = init(_driver, _dsn, _uid, _pwd, _connectString, _db, enc)) != nullptr)
 			std::cout << "*** Connected to [" << _driver << "] test database, encoding: [" << enc << "]." << std::endl;
 		// ...
 

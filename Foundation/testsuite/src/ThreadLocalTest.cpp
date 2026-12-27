@@ -11,6 +11,7 @@
 #include "ThreadLocalTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "Poco/Event.h"
 #include "Poco/ThreadLocal.h"
 #include "Poco/Thread.h"
 #include "Poco/Runnable.h"
@@ -24,7 +25,7 @@ using Poco::Runnable;
 class TLTestRunnable: public Runnable
 {
 public:
-	TLTestRunnable(int n): _n(n)
+	explicit TLTestRunnable(int n): _n(n)
 	{
 	}
 
@@ -55,6 +56,13 @@ struct TLTestStruct
 };
 
 
+struct TLTestAggregate
+{
+	Poco::Event event;	// its default constructor is explicit
+	int i;
+};
+
+
 ThreadLocal<int> TLTestRunnable::_count;
 
 
@@ -63,9 +71,7 @@ ThreadLocalTest::ThreadLocalTest(const std::string& name): CppUnit::TestCase(nam
 }
 
 
-ThreadLocalTest::~ThreadLocalTest()
-{
-}
+ThreadLocalTest::~ThreadLocalTest() = default;
 
 
 void ThreadLocalTest::testLocality()
@@ -101,6 +107,16 @@ void ThreadLocalTest::testAccessors()
 }
 
 
+void ThreadLocalTest::testAggregate()
+{
+	// static, because the value is stored under the address of the ThreadLocal and outlives it
+	static ThreadLocal<TLTestAggregate> aggregate;
+	assertEqual (0, aggregate->i);
+	aggregate->event.set();
+	assertTrue (aggregate->event.tryWait(0));
+}
+
+
 void ThreadLocalTest::setUp()
 {
 }
@@ -117,6 +133,7 @@ CppUnit::Test* ThreadLocalTest::suite()
 
 	CppUnit_addTest(pSuite, ThreadLocalTest, testLocality);
 	CppUnit_addTest(pSuite, ThreadLocalTest, testAccessors);
+	CppUnit_addTest(pSuite, ThreadLocalTest, testAggregate);
 
 	return pSuite;
 }

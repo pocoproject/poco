@@ -374,6 +374,7 @@ export namespace Poco::Net {
 	using Poco::Net::NullPartHandler;
 	using Poco::Net::OAuth10Credentials;
 	using Poco::Net::OAuth20Credentials;
+	using Poco::Net::OutputLimitException;
 	using Poco::Net::POP3ClientSession;
 	using Poco::Net::POP3Exception;
 	using Poco::Net::ParallelSocketAcceptor;
@@ -484,6 +485,7 @@ export namespace Poco::Net {
 
 	using Poco::Net::AcceptCallback;
 	using Poco::Net::CloseCallback;
+	using Poco::Net::OutputSentCallback;
 	using Poco::Net::RecvMessageCallback;
 	#if defined(POCO_OS_FAMILY_WINDOWS) || defined(POCO_OS_FAMILY_UNIX)
 	using Poco::Net::SocketBuf;

@@ -52,9 +52,7 @@ Base64Test::Base64Test(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-Base64Test::~Base64Test()
-{
-}
+Base64Test::~Base64Test() = default;
 
 
 void Base64Test::testEncoder()
@@ -383,20 +381,20 @@ void Base64Test::testEncodeDecode()
 		Base64Decoder decoder(str);
 		std::string s;
 		int c = decoder.get();
-		while (c != -1) { s += char(c); c = decoder.get(); }
+		while (c != -1) { s += static_cast<char>(c); c = decoder.get(); }
 		assertTrue (s == "The quick brown fox jumped over the lazy dog.");
 	}
 	{
 		std::string src;
-		for (int i = 0; i < 255; ++i) src += char(i);
+		for (int i = 0; i < 255; ++i) src += static_cast<char>(i);
 		std::stringstream str;
 		Base64Encoder encoder(str);
-		encoder.write(src.data(), (std::streamsize) src.size());
+		encoder.write(src.data(), static_cast<std::streamsize>(src.size()));
 		encoder.close();
 		Base64Decoder decoder(str);
 		std::string s;
 		int c = decoder.get();
-		while (c != -1) { s += char(c); c = decoder.get(); }
+		while (c != -1) { s += static_cast<char>(c); c = decoder.get(); }
 		assertTrue (s == src);
 	}
 }

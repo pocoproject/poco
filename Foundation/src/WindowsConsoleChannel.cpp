@@ -22,9 +22,7 @@
 namespace Poco {
 
 
-WindowsConsoleChannel::WindowsConsoleChannel():
-	_isFile(false),
-	_hConsole(INVALID_HANDLE_VALUE)
+WindowsConsoleChannel::WindowsConsoleChannel()
 {
 	_hConsole = GetStdHandle(STD_ERROR_HANDLE);
 	// check whether the console has been redirected
@@ -33,9 +31,7 @@ WindowsConsoleChannel::WindowsConsoleChannel():
 }
 
 
-WindowsConsoleChannel::~WindowsConsoleChannel()
-{
-}
+WindowsConsoleChannel::~WindowsConsoleChannel() = default;
 
 
 void WindowsConsoleChannel::log(const Message& msg)
@@ -58,10 +54,7 @@ void WindowsConsoleChannel::log(const Message& msg)
 }
 
 
-WindowsColorConsoleChannel::WindowsColorConsoleChannel():
-	_enableColors(true),
-	_isFile(false),
-	_hConsole(INVALID_HANDLE_VALUE)
+WindowsColorConsoleChannel::WindowsColorConsoleChannel()
 {
 	_hConsole = GetStdHandle(STD_ERROR_HANDLE);
 	// check whether the console has been redirected
@@ -71,9 +64,7 @@ WindowsColorConsoleChannel::WindowsColorConsoleChannel():
 }
 
 
-WindowsColorConsoleChannel::~WindowsColorConsoleChannel()
-{
-}
+WindowsColorConsoleChannel::~WindowsColorConsoleChannel() = default;
 
 
 void WindowsColorConsoleChannel::log(const Message& msg)

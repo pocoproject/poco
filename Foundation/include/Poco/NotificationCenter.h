@@ -57,8 +57,8 @@ class Foundation_API NotificationCenter
 	/// The NotificationCenter class is basically a C++ implementation of the NSNotificationCenter class
 	/// found in Apple's Cocoa (or OpenStep).
 	///
-	/// While handling a notification, an observer can unregister itself from the notification center,
-	/// or it can register or unregister other observers. Observers added during a dispatch cycle
+	/// While handling a notification, an observer (not an AsyncObserver) can unregister itself from the
+	/// notification center, or it can register or unregister other observers. Observers added during a dispatch cycle
 	/// will not receive the current notification.
 	///
 	/// The method receiving the notification is registered with addNObserver(), or with
@@ -82,9 +82,13 @@ public:
 		/// Usage:
 		///     NObserver<MyClass, MyNotification> obs(*this, &MyClass::handleNotification);
 		///     notificationCenter.addObserver(obs);
+		///
+		/// The observer is started before it is registered. An exception of its
+		/// start() is passed on, and the observer is not registered.
 
-	void removeObserver(const AbstractObserver& observer);
+	bool removeObserver(const AbstractObserver& observer);
 		/// Unregisters an observer with the NotificationCenter.
+		/// Returns true if the observer was registered.
 
 	template <class C, class N>
 	void addNObserver(C& object, void (C::*method)(const AutoPtr<N>&), bool (C::*matcher)(const std::string&) const = nullptr)

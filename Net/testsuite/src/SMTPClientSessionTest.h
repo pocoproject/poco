@@ -21,7 +21,7 @@
 class SMTPClientSessionTest: public CppUnit::TestCase
 {
 public:
-	SMTPClientSessionTest(const std::string& name);
+	explicit SMTPClientSessionTest(const std::string& name);
 	~SMTPClientSessionTest() override;
 
 	void testLoginEHLO();
