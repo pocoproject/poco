@@ -22,7 +22,6 @@
 #include "Poco/Timespan.h"
 #include "Poco/Exception.h"
 #include <algorithm>
-#include <compare>
 #include <ctime>
 #if defined(_WIN32)
 #include <time.h>
@@ -164,9 +163,33 @@ bool LocalDateTime::operator == (const LocalDateTime& dateTime) const
 }
 
 
-std::weak_ordering LocalDateTime::operator <=> (const LocalDateTime& dateTime) const
+bool LocalDateTime::operator != (const LocalDateTime& dateTime) const
 {
-	return utcTime() <=> dateTime.utcTime();
+	return utcTime() != dateTime.utcTime();
+}
+
+
+bool LocalDateTime::operator <  (const LocalDateTime& dateTime) const
+{
+	return utcTime() < dateTime.utcTime();
+}
+
+
+bool LocalDateTime::operator <= (const LocalDateTime& dateTime) const
+{
+	return utcTime() <= dateTime.utcTime();
+}
+
+
+bool LocalDateTime::operator >  (const LocalDateTime& dateTime) const
+{
+	return utcTime() > dateTime.utcTime();
+}
+
+
+bool LocalDateTime::operator >= (const LocalDateTime& dateTime) const
+{
+	return utcTime() >= dateTime.utcTime();
 }
 
 

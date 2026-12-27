@@ -22,6 +22,7 @@
 #include "Poco/Timestamp.h"
 #include <chrono>
 #include <compare>
+#include <concepts>
 
 
 namespace Poco {
@@ -81,14 +82,19 @@ public:
 	void swap(Timespan& timespan) noexcept;
 		/// Swaps the Timespan with another one.
 
-	[[nodiscard]] bool operator == (const Timespan& ts) const = default;
-	[[nodiscard]] std::strong_ordering operator <=> (const Timespan& ts) const = default;
-		/// Compares the time spans. Operators <, <=, > and >= are rewritten from it.
+	[[nodiscard]] bool operator == (const Timespan& ts) const;
+	[[nodiscard]] bool operator != (const Timespan& ts) const;
+	[[nodiscard]] bool operator >  (const Timespan& ts) const;
+	[[nodiscard]] bool operator >= (const Timespan& ts) const;
+	[[nodiscard]] bool operator <  (const Timespan& ts) const;
+	[[nodiscard]] bool operator <= (const Timespan& ts) const;
 
 	[[nodiscard]] bool operator == (TimeDiff microSeconds) const;
-	[[nodiscard]] std::strong_ordering operator <=> (TimeDiff microSeconds) const;
-		/// Compares the time span with a number of microseconds. Operators <, <=, > and >=
-		/// are rewritten from it, also with the number on the left.
+	[[nodiscard]] bool operator != (TimeDiff microSeconds) const;
+	[[nodiscard]] bool operator >  (TimeDiff microSeconds) const;
+	[[nodiscard]] bool operator >= (TimeDiff microSeconds) const;
+	[[nodiscard]] bool operator <  (TimeDiff microSeconds) const;
+	[[nodiscard]] bool operator <= (TimeDiff microSeconds) const;
 
 	Timespan operator + (const Timespan& d) const;
 	Timespan operator - (const Timespan& d) const;
@@ -224,15 +230,75 @@ inline Timespan::TimeDiff Timespan::totalMicroseconds() const
 }
 
 
+inline bool Timespan::operator == (const Timespan& ts) const
+{
+	return _span == ts._span;
+}
+
+
+inline bool Timespan::operator != (const Timespan& ts) const
+{
+	return _span != ts._span;
+}
+
+
+inline bool Timespan::operator >  (const Timespan& ts) const
+{
+	return _span > ts._span;
+}
+
+
+inline bool Timespan::operator >= (const Timespan& ts) const
+{
+	return _span >= ts._span;
+}
+
+
+inline bool Timespan::operator <  (const Timespan& ts) const
+{
+	return _span < ts._span;
+}
+
+
+inline bool Timespan::operator <= (const Timespan& ts) const
+{
+	return _span <= ts._span;
+}
+
+
 inline bool Timespan::operator == (TimeDiff microSeconds) const
 {
 	return _span == microSeconds;
 }
 
 
-inline std::strong_ordering Timespan::operator <=> (TimeDiff microSeconds) const
+inline bool Timespan::operator != (TimeDiff microSeconds) const
 {
-	return _span <=> microSeconds;
+	return _span != microSeconds;
+}
+
+
+inline bool Timespan::operator >  (TimeDiff microSeconds) const
+{
+	return _span > microSeconds;
+}
+
+
+inline bool Timespan::operator >= (TimeDiff microSeconds) const
+{
+	return _span >= microSeconds;
+}
+
+
+inline bool Timespan::operator <  (TimeDiff microSeconds) const
+{
+	return _span < microSeconds;
+}
+
+
+inline bool Timespan::operator <= (TimeDiff microSeconds) const
+{
+	return _span <= microSeconds;
 }
 
 
@@ -242,6 +308,16 @@ inline void swap(Timespan& s1, Timespan& s2) noexcept
 }
 
 inline Timespan::~Timespan() = default;
+
+
+template <std::same_as<Timespan> T, std::same_as<Timespan> U>
+[[nodiscard]] std::strong_ordering operator <=> (const T& a, const U& b)
+	/// Compares two time spans. Operators <, <=, > and >= do not use it. A template for
+	/// exactly this class, so that it takes part in no comparison with another class.
+{
+	return a.totalMicroseconds() <=> b.totalMicroseconds();
+}
+
 
 } // namespace Poco
 

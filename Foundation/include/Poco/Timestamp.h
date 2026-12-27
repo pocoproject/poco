@@ -20,6 +20,7 @@
 
 #include "Poco/Foundation.h"
 #include <compare>
+#include <concepts>
 #include <ctime>
 #include <limits>
 
@@ -88,9 +89,12 @@ public:
 	void update();
 		/// Updates the Timestamp with the current time.
 
-	[[nodiscard]] bool operator == (const Timestamp& ts) const = default;
-	[[nodiscard]] std::strong_ordering operator <=> (const Timestamp& ts) const = default;
-		/// Compares the time values. Operators <, <=, > and >= are rewritten from it.
+	[[nodiscard]] bool operator == (const Timestamp& ts) const;
+	[[nodiscard]] bool operator != (const Timestamp& ts) const;
+	[[nodiscard]] bool operator >  (const Timestamp& ts) const;
+	[[nodiscard]] bool operator >= (const Timestamp& ts) const;
+	[[nodiscard]] bool operator <  (const Timestamp& ts) const;
+	[[nodiscard]] bool operator <= (const Timestamp& ts) const;
 
 	Timestamp  operator +  (TimeDiff d) const;
 	Timestamp  operator +  (const Timespan& span) const;
@@ -155,6 +159,42 @@ private:
 //
 // inlines
 //
+inline bool Timestamp::operator == (const Timestamp& ts) const
+{
+	return _ts == ts._ts;
+}
+
+
+inline bool Timestamp::operator != (const Timestamp& ts) const
+{
+	return _ts != ts._ts;
+}
+
+
+inline bool Timestamp::operator >  (const Timestamp& ts) const
+{
+	return _ts > ts._ts;
+}
+
+
+inline bool Timestamp::operator >= (const Timestamp& ts) const
+{
+	return _ts >= ts._ts;
+}
+
+
+inline bool Timestamp::operator <  (const Timestamp& ts) const
+{
+	return _ts < ts._ts;
+}
+
+
+inline bool Timestamp::operator <= (const Timestamp& ts) const
+{
+	return _ts <= ts._ts;
+}
+
+
 inline Timestamp Timestamp::operator + (Timestamp::TimeDiff d) const
 {
 	return Timestamp(_ts + d);
@@ -235,6 +275,15 @@ inline void swap(Timestamp& s1, Timestamp& s2) noexcept
 inline Timestamp::TimeVal Timestamp::raw() const
 {
 	return _ts;
+}
+
+
+template <std::same_as<Timestamp> T, std::same_as<Timestamp> U>
+[[nodiscard]] std::strong_ordering operator <=> (const T& a, const U& b)
+	/// Compares two timestamps. Operators <, <=, > and >= do not use it. A template for
+	/// exactly this class, so that it takes part in no comparison with another class.
+{
+	return a.raw() <=> b.raw();
 }
 
 

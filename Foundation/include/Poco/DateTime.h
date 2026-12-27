@@ -21,7 +21,6 @@
 #include "Poco/Foundation.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Timespan.h"
-#include <compare>
 
 
 struct tm;
@@ -227,9 +226,11 @@ public:
 		/// Resolution is 100 nanoseconds.
 
 	[[nodiscard]] bool operator == (const DateTime& dateTime) const;
-	[[nodiscard]] std::weak_ordering operator <=> (const DateTime& dateTime) const;
-		/// Compares the UTC time values. The ordering is weak: a DateTime with a leap second
-		/// (second() returns 60) is equal to the DateTime with second 0 of the next minute.
+	[[nodiscard]] bool operator != (const DateTime& dateTime) const;
+	[[nodiscard]] bool operator <  (const DateTime& dateTime) const;
+	[[nodiscard]] bool operator <= (const DateTime& dateTime) const;
+	[[nodiscard]] bool operator >  (const DateTime& dateTime) const;
+	[[nodiscard]] bool operator >= (const DateTime& dateTime) const;
 
 	DateTime  operator +  (const Timespan& span) const;
 	DateTime  operator -  (const Timespan& span) const;
@@ -410,9 +411,33 @@ inline bool DateTime::operator == (const DateTime& dateTime) const
 }
 
 
-inline std::weak_ordering DateTime::operator <=> (const DateTime& dateTime) const
+inline bool DateTime::operator != (const DateTime& dateTime) const
 {
-	return _utcTime <=> dateTime._utcTime;
+	return _utcTime != dateTime._utcTime;
+}
+
+
+inline bool DateTime::operator <  (const DateTime& dateTime) const
+{
+	return _utcTime < dateTime._utcTime;
+}
+
+
+inline bool DateTime::operator <= (const DateTime& dateTime) const
+{
+	return _utcTime <= dateTime._utcTime;
+}
+
+
+inline bool DateTime::operator >  (const DateTime& dateTime) const
+{
+	return _utcTime > dateTime._utcTime;
+}
+
+
+inline bool DateTime::operator >= (const DateTime& dateTime) const
+{
+	return _utcTime >= dateTime._utcTime;
 }
 
 

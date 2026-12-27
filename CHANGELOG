@@ -23,9 +23,6 @@ Breaking Changes:
   arithmetic gives the C++ result type with the exact value, and an integer division by zero throws
   InvalidArgumentException; the strings "nan", "inf" and "-inf" convert to floating-point values;
   Var::parse() throws DataFormatException. See doc/99100-ReleaseNotes.page.
-- GH #5905 Poco::Timestamp, Timespan, Clock, DateTime and LocalDateTime have only operator == and
-  operator <=>. A comparison with a class on the left that converts to and from one of them, or
-  derives from it, can be ambiguous or call the POCO operator. See doc/99100-ReleaseNotes.page.
 - GH #5752 Poco::URI and Poco::Net::SocketAddress accept a port of decimal digits only: a sign,
   white space or thousands separator ("+80", " 80", "8,0"), which gave port 80, makes URI throw
   Poco::URISyntaxException and SocketAddress look the text up as a service name. Remove them
@@ -442,6 +439,8 @@ Features:
   enumeration, noexcept clear(), isEmpty() and type(), Struct(Data&&),
   Struct::at(), tryEmplace(), insertOrAssign() and eraseIf(); Poco::JSON::Object::find(). See
   Foundation/doc/00100-DynamicValuesUserGuide.page.
+- GH #5905 Poco::Timestamp, Timespan and Clock have operator <=>, so that a class with such a
+  member can default its own. Their other comparison operators do not change.
 - GH #5516 Poco::Net::RemoteSyslogChannel and RemoteSyslogListener speak syslog over TCP as well
   (RFC 6587, in both framings), and Poco::Net::SecureRemoteSyslogChannel and
   SecureRemoteSyslogListener (NetSSL_OpenSSL and NetSSL_Win) speak it over TLS (RFC 5425). The

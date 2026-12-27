@@ -20,6 +20,7 @@
 
 #include "Poco/Foundation.h"
 #include <compare>
+#include <concepts>
 #include <limits>
 
 
@@ -78,9 +79,12 @@ public:
 	void update();
 		/// Updates the Clock with the current system clock.
 
-	[[nodiscard]] bool operator == (const Clock& ts) const = default;
-	[[nodiscard]] std::strong_ordering operator <=> (const Clock& ts) const = default;
-		/// Compares the time values. Operators <, <=, > and >= are rewritten from it.
+	[[nodiscard]] bool operator == (const Clock& ts) const;
+	[[nodiscard]] bool operator != (const Clock& ts) const;
+	[[nodiscard]] bool operator >  (const Clock& ts) const;
+	[[nodiscard]] bool operator >= (const Clock& ts) const;
+	[[nodiscard]] bool operator <  (const Clock& ts) const;
+	[[nodiscard]] bool operator <= (const Clock& ts) const;
 
 	Clock  operator +  (ClockDiff d) const;
 	Clock  operator -  (ClockDiff d) const;
@@ -127,6 +131,42 @@ private:
 //
 // inlines
 //
+inline bool Clock::operator == (const Clock& ts) const
+{
+	return _clock == ts._clock;
+}
+
+
+inline bool Clock::operator != (const Clock& ts) const
+{
+	return _clock != ts._clock;
+}
+
+
+inline bool Clock::operator >  (const Clock& ts) const
+{
+	return _clock > ts._clock;
+}
+
+
+inline bool Clock::operator >= (const Clock& ts) const
+{
+	return _clock >= ts._clock;
+}
+
+
+inline bool Clock::operator <  (const Clock& ts) const
+{
+	return _clock < ts._clock;
+}
+
+
+inline bool Clock::operator <= (const Clock& ts) const
+{
+	return _clock <= ts._clock;
+}
+
+
 inline Clock Clock::operator + (Clock::ClockDiff d) const
 {
 	return Clock(_clock + d);
@@ -195,6 +235,15 @@ inline void swap(Clock& s1, Clock& s2) noexcept
 inline Clock::ClockVal Clock::raw() const
 {
 	return _clock;
+}
+
+
+template <std::same_as<Clock> T, std::same_as<Clock> U>
+[[nodiscard]] std::strong_ordering operator <=> (const T& a, const U& b)
+	/// Compares two clock values. Operators <, <=, > and >= do not use it. A template for
+	/// exactly this class, so that it takes part in no comparison with another class.
+{
+	return a.raw() <=> b.raw();
 }
 
 
