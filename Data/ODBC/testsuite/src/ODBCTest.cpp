@@ -1710,6 +1710,60 @@ void ODBCTest::testBoundLongValue()
 }
 
 
+void ODBCTest::testBoundFullColumn()
+{
+	if (_pSession == nullptr) failmsg ("Test not available.");
+
+	// The size of a character column is a number of characters. A value that fills
+	// the column is extracted, also if its characters take several bytes (UTF-8)
+	// or two code units (UTF-16).
+	_pSession->setFeature("autoBind", true);
+	_pSession->setFeature("autoExtract", true);
+	dropObject("TABLE", "BoundFullColumn");
+	session() << "CREATE TABLE BoundFullColumn (Id INTEGER, Str VARCHAR(10))", now;
+
+	// characters of 1, 2, 3 and 4 bytes
+	std::vector<std::string> expected;
+	for (const std::string character: {"a", "\xC3\xA4", "\xE2\x82\xAC", "\xF0\x9F\x98\x80"})
+	{
+		std::string value;
+		for (int i = 0; i < 10; ++i) value.append(character);
+		session() << format("INSERT INTO BoundFullColumn VALUES (%z, '%s')", expected.size(), value), now;
+		expected.push_back(value);
+	}
+
+	for (std::size_t id = 0; id < expected.size(); ++id)
+	{
+		const std::string query = format("SELECT Str FROM BoundFullColumn WHERE Id = %z", id);
+
+		std::string str;
+		session() << query, into(str), now;
+		assertEqual (expected[id], str);
+
+		Poco::UTF16String utf16;
+		session() << query, into(utf16), now;
+		Poco::UnicodeConverter::convert(utf16, str);
+		assertEqual (expected[id], str);
+
+		CLOB clob;
+		session() << query, into(clob), now;
+		assertEqual (expected[id], std::string(clob.begin(), clob.end()));
+	}
+
+	const std::string query("SELECT Str FROM BoundFullColumn ORDER BY Id");
+	std::vector<std::string> strings;
+	session() << query, into(strings, bulk(static_cast<Poco::UInt32>(expected.size()))), now;
+	assertTrue (strings == expected);
+
+	const Poco::Data::RecordSet rs(session(), query);
+	assertEqual (expected.size(), rs.rowCount());
+	for (std::size_t row = 0; row < expected.size(); ++row)
+		assertEqual (expected[row], rs.value(0, row).convert<std::string>());
+
+	dropObject("TABLE", "BoundFullColumn");
+}
+
+
 void ODBCTest::testBulkLongStrings()
 {
 	if (_pSession == nullptr) failmsg ("Test not available.");

@@ -962,6 +962,7 @@ CppUnit::Test* ODBCPostgreSQLTest::suite()
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testTranscodedBindingOwnership);
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testBindingOutlivesStatement);
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testBoundLongValue);
+	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testBoundFullColumn);
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testBulkLongStrings);
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testManualStringChunks);
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testDate);
