@@ -162,7 +162,7 @@ void Binder::bind(std::size_t pos, const std::string& val, Direction dir)
 	if (PB_AT_EXEC == _paramBinding)
 		*pLenIn = SQL_LEN_DATA_AT_EXEC(static_cast<SQLLEN>(parameterSize(pVal)));
 
-	int rc = SQLBindParameter(_rStmt,
+	int rc = SQLBindParameter(_rStmt.handle(),
 		static_cast<SQLUSMALLINT>(pos) + 1,
 		toODBCDirection(dir),
 		SQL_C_CHAR,
@@ -175,7 +175,7 @@ void Binder::bind(std::size_t pos, const std::string& val, Direction dir)
 
 	if (Utility::isError(rc))
 	{
-		throw StatementException(_rStmt, "ODBC::Binder::bind(string):SQLBindParameter(std::string)");
+		throw StatementException(_rStmt.handle(), "ODBC::Binder::bind(string):SQLBindParameter(std::string)");
 	}
 }
 
@@ -231,7 +231,7 @@ void Binder::bind(std::size_t pos, const UTF16String& val, Direction dir)
 		*pLenIn = SQL_LEN_DATA_AT_EXEC(static_cast<SQLLEN>(parameterSize(pVal)));
 	}
 
-	if (Utility::isError(SQLBindParameter(_rStmt,
+	if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 		static_cast<SQLUSMALLINT>(pos) + 1,
 		toODBCDirection(dir),
 		SQL_C_WCHAR,
@@ -242,7 +242,7 @@ void Binder::bind(std::size_t pos, const UTF16String& val, Direction dir)
 		static_cast<SQLINTEGER>(size),
 		_lengthIndicator.back())))
 	{
-		throw StatementException(_rStmt, "ODBC::Binder::bind(UTF16String):SQLBindParameter(std::string)");
+		throw StatementException(_rStmt.handle(), "ODBC::Binder::bind(UTF16String):SQLBindParameter(std::string)");
 	}
 }
 
@@ -265,7 +265,7 @@ void Binder::bind(std::size_t pos, const Date& val, Direction dir)
 	SQLSMALLINT decDigits = 0;
 	getColSizeAndPrecision(pos, SQL_TYPE_DATE, colSize, decDigits);
 
-	if (Utility::isError(SQLBindParameter(_rStmt,
+	if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 		static_cast<SQLUSMALLINT>(pos) + 1,
 		toODBCDirection(dir),
 		SQL_C_TYPE_DATE,
@@ -276,7 +276,7 @@ void Binder::bind(std::size_t pos, const Date& val, Direction dir)
 		0,
 		_lengthIndicator.back())))
 	{
-		throw StatementException(_rStmt, "ODBC::Binder::bind(Date):SQLBindParameter(Date)");
+		throw StatementException(_rStmt.handle(), "ODBC::Binder::bind(Date):SQLBindParameter(Date)");
 	}
 }
 
@@ -299,7 +299,7 @@ void Binder::bind(std::size_t pos, const Time& val, Direction dir)
 	SQLSMALLINT decDigits = 0;
 	getColSizeAndPrecision(pos, SQL_TYPE_TIME, colSize, decDigits);
 
-	if (Utility::isError(SQLBindParameter(_rStmt,
+	if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 		static_cast<SQLUSMALLINT>(pos) + 1,
 		toODBCDirection(dir),
 		SQL_C_TYPE_TIME,
@@ -310,7 +310,7 @@ void Binder::bind(std::size_t pos, const Time& val, Direction dir)
 		0,
 		_lengthIndicator.back())))
 	{
-		throw StatementException(_rStmt, "ODBC::Binder::bind(Time):SQLBindParameter(Time)");
+		throw StatementException(_rStmt.handle(), "ODBC::Binder::bind(Time):SQLBindParameter(Time)");
 	}
 }
 
@@ -333,7 +333,7 @@ void Binder::bind(std::size_t pos, const Poco::DateTime& val, Direction dir)
 	SQLSMALLINT decDigits = 0;
 	getColSizeAndPrecision(pos, SQL_TYPE_TIMESTAMP, colSize, decDigits);
 
-	if (Utility::isError(SQLBindParameter(_rStmt,
+	if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 		static_cast<SQLUSMALLINT>(pos) + 1,
 		toODBCDirection(dir),
 		SQL_C_TYPE_TIMESTAMP,
@@ -344,7 +344,7 @@ void Binder::bind(std::size_t pos, const Poco::DateTime& val, Direction dir)
 		0,
 		_lengthIndicator.back())))
 	{
-		throw StatementException(_rStmt, "ODBC::Binder::bind(DateTime):SQLBindParameter(DateTime)");
+		throw StatementException(_rStmt.handle(), "ODBC::Binder::bind(DateTime):SQLBindParameter(DateTime)");
 	}
 }
 
@@ -366,7 +366,7 @@ void Binder::bind(std::size_t pos, const UUID& val, Direction dir)
 	SQLINTEGER colSize = 0;
 	SQLSMALLINT decDigits = 0;
 
-	if (Utility::isError(SQLBindParameter(_rStmt,
+	if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 		static_cast<SQLUSMALLINT>(pos) + 1,
 		toODBCDirection(dir),
 		SQL_C_BINARY,
@@ -377,7 +377,7 @@ void Binder::bind(std::size_t pos, const UUID& val, Direction dir)
 		0,
 		_lengthIndicator.back())))
 	{
-		throw StatementException(_rStmt, "SQLBindParameter(UUID)");
+		throw StatementException(_rStmt.handle(), "SQLBindParameter(UUID)");
 	}
 }
 
@@ -399,7 +399,7 @@ void Binder::bind(std::size_t pos, const NullData& val, Direction dir)
 	SQLSMALLINT decDigits = 0;
 	getColSizeAndPrecision(pos, SQL_C_CHAR, colSize, decDigits);
 
-	if (Utility::isError(SQLBindParameter(_rStmt,
+	if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 		static_cast<SQLUSMALLINT>(pos) + 1,
 		SQL_PARAM_INPUT,
 		SQL_C_CHAR,
@@ -410,7 +410,7 @@ void Binder::bind(std::size_t pos, const NullData& val, Direction dir)
 		0,
 		_lengthIndicator.back())))
 	{
-		throw StatementException(_rStmt, "ODBC::Binder::bind(NullData):SQLBindParameter()");
+		throw StatementException(_rStmt.handle(), "ODBC::Binder::bind(NullData):SQLBindParameter()");
 	}
 }
 
@@ -538,7 +538,7 @@ void Binder::reset()
 		// parameter that is not bound again would be read from (or, for an
 		// output parameter, written to) freed memory. Unbound markers make the
 		// next execution fail instead. Nothing to do if this fails.
-		static_cast<void>(SQLFreeStmt(_rStmt, SQL_RESET_PARAMS));
+		static_cast<void>(SQLFreeStmt(_rStmt.handle(), SQL_RESET_PARAMS));
 	}
 	freeMemory();
 	LengthPtrVec().swap(_lengthIndicator);
@@ -563,7 +563,7 @@ void Binder::reset()
 	if (!_detached && _paramSetSize > 1 && _rStmt.isValid())
 	{
 		// the next execution may bind scalars only; nothing to do if this fails
-		static_cast<void>(Poco::Data::ODBC::SQLSetStmtAttr(_rStmt, SQL_ATTR_PARAMSET_SIZE, reinterpret_cast<SQLPOINTER>(static_cast<SQLULEN>(1)), SQL_IS_UINTEGER));
+		static_cast<void>(Poco::Data::ODBC::SQLSetStmtAttr(_rStmt.handle(), SQL_ATTR_PARAMSET_SIZE, reinterpret_cast<SQLPOINTER>(static_cast<SQLULEN>(1)), SQL_IS_UINTEGER));
 	}
 	_paramSetSize = 0;
 }
@@ -683,7 +683,7 @@ std::size_t Binder::getParamSizeDirect(std::size_t pos)
 //On Linux, PostgreSQL driver segfaults on SQLGetDescField, so this is disabled for now
 #ifdef POCO_OS_FAMILY_WINDOWS
 	SQLHDESC hIPD = nullptr;
-	if (!Utility::isError(SQLGetStmtAttr(_rStmt, SQL_ATTR_IMP_PARAM_DESC, &hIPD, SQL_IS_POINTER, nullptr)))
+	if (!Utility::isError(SQLGetStmtAttr(_rStmt.handle(), SQL_ATTR_IMP_PARAM_DESC, &hIPD, SQL_IS_POINTER, nullptr)))
 	{
 		SQLULEN sz = 0;
 		if (!Utility::isError(SQLGetDescField(hIPD, static_cast<SQLSMALLINT>(pos) + 1, SQL_DESC_LENGTH, &sz,
@@ -747,9 +747,9 @@ void Binder::setParamSetSize(std::size_t length)
 		throw InvalidArgumentException("ODBC::Binder: a single value and a parameter array can not be bound together.");
 	if (0 == _paramSetSize)
 	{
-		if (Utility::isError(Poco::Data::ODBC::SQLSetStmtAttr(_rStmt, SQL_ATTR_PARAM_BIND_TYPE, reinterpret_cast<SQLPOINTER>(SQL_PARAM_BIND_BY_COLUMN), SQL_IS_UINTEGER)) ||
-			Utility::isError(Poco::Data::ODBC::SQLSetStmtAttr(_rStmt, SQL_ATTR_PARAMSET_SIZE, reinterpret_cast<SQLPOINTER>(length), SQL_IS_UINTEGER)))
-				throw StatementException(_rStmt, "ODBC::Binder::setParamSetSize():SQLSetStmtAttr()");
+		if (Utility::isError(Poco::Data::ODBC::SQLSetStmtAttr(_rStmt.handle(), SQL_ATTR_PARAM_BIND_TYPE, reinterpret_cast<SQLPOINTER>(SQL_PARAM_BIND_BY_COLUMN), SQL_IS_UINTEGER)) ||
+			Utility::isError(Poco::Data::ODBC::SQLSetStmtAttr(_rStmt.handle(), SQL_ATTR_PARAMSET_SIZE, reinterpret_cast<SQLPOINTER>(length), SQL_IS_UINTEGER)))
+				throw StatementException(_rStmt.handle(), "ODBC::Binder::setParamSetSize():SQLSetStmtAttr()");
 
 		_paramSetSize = static_cast<SQLINTEGER>(length);
 	}

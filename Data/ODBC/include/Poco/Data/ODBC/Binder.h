@@ -466,7 +466,7 @@ private:
 
 		_lengthIndicator.push_back(nullptr);
 
-		if (Utility::isError(SQLBindParameter(_rStmt,
+		if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			cDataType,
@@ -475,7 +475,7 @@ private:
 			decDigits,
 			const_cast<void*>(static_cast<const void*>(&val)), 0, nullptr)))
 		{
-			throw StatementException(_rStmt, "ODBC::Binder::SQLBindParameter()");
+			throw StatementException(_rStmt.handle(), "ODBC::Binder::SQLBindParameter()");
 		}
 	}
 
@@ -506,7 +506,7 @@ private:
 
 		_lengthIndicator.push_back(pLenIn);
 
-		if (Utility::isError(SQLBindParameter(_rStmt,
+		if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			SQL_PARAM_INPUT,
 			SQL_C_BINARY,
@@ -517,7 +517,7 @@ private:
 			size,
 			_lengthIndicator.back())))
 		{
-			throw StatementException(_rStmt, "ODBC::Binder::SQLBindParameter(LOB)");
+			throw StatementException(_rStmt.handle(), "ODBC::Binder::SQLBindParameter(LOB)");
 		}
 	}
 
@@ -539,7 +539,7 @@ private:
 			_vecLengthIndicator[pos] = new LengthVec(length);
 		}
 
-		if (Utility::isError(SQLBindParameter(_rStmt,
+		if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			cDataType,
@@ -550,7 +550,7 @@ private:
 			0,
 			&(*_vecLengthIndicator[pos])[0])))
 		{
-			throw StatementException(_rStmt, "ODBC::Binder::SQLBindParameter()");
+			throw StatementException(_rStmt.handle(), "ODBC::Binder::SQLBindParameter()");
 		}
 	}
 
@@ -600,7 +600,7 @@ private:
 		typename C::const_iterator end = val.end();
 		for (int i = 0; it != end; ++it, ++i) _boolPtrs[pos][i] = *it;
 
-		if (Utility::isError(SQLBindParameter(_rStmt,
+		if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			cDataType,
@@ -611,7 +611,7 @@ private:
 			0,
 			&(*_vecLengthIndicator[pos])[0])))
 		{
-			throw StatementException(_rStmt, "ODBC::Binder::SQLBindParameter()");
+			throw StatementException(_rStmt.handle(), "ODBC::Binder::SQLBindParameter()");
 		}
 	}
 
@@ -692,7 +692,7 @@ private:
 			offset += size;
 		}
 
-		if (Utility::isError(SQLBindParameter(_rStmt,
+		if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			SQL_C_CHAR,
@@ -703,7 +703,7 @@ private:
 			static_cast<SQLINTEGER>(size),
 			&(*_vecLengthIndicator[pos])[0])))
 		{
-			throw StatementException(_rStmt, "SQLBindParameter(std::vector<std::string>)");
+			throw StatementException(_rStmt.handle(), "SQLBindParameter(std::vector<std::string>)");
 		}
 	}
 
@@ -773,7 +773,7 @@ private:
 			offset += size;
 		}
 
-		if (Utility::isError(SQLBindParameter(_rStmt,
+		if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			SQL_C_WCHAR,
@@ -784,7 +784,7 @@ private:
 			rowLength,
 			&(*_vecLengthIndicator[pos])[0])))
 		{
-			throw StatementException(_rStmt, "ODBC::Binder::bindImplContainerUTF16String:SQLBindParameter(std::vector<UTF16String>)");
+			throw StatementException(_rStmt.handle(), "ODBC::Binder::bindImplContainerUTF16String:SQLBindParameter(std::vector<UTF16String>)");
 		}
 	}
 
@@ -844,7 +844,7 @@ private:
 			offset += size;
 		}
 
-		if (Utility::isError(SQLBindParameter(_rStmt,
+		if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			SQL_PARAM_INPUT,
 			SQL_C_BINARY,
@@ -855,7 +855,7 @@ private:
 			static_cast<SQLINTEGER>(size),
 			&(*_vecLengthIndicator[pos])[0])))
 		{
-			throw StatementException(_rStmt, "ODBC::Binder::bindImplContainerLOB():SQLBindParameter(std::vector<BLOB>)");
+			throw StatementException(_rStmt.handle(), "ODBC::Binder::bindImplContainerLOB():SQLBindParameter(std::vector<BLOB>)");
 		}
 	}
 
@@ -893,7 +893,7 @@ private:
 		SQLSMALLINT decDigits = 0;
 		getColSizeAndPrecision(pos, SQL_TYPE_DATE, colSize, decDigits);
 
-		if (Utility::isError(SQLBindParameter(_rStmt,
+		if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			SQL_C_TYPE_DATE,
@@ -904,7 +904,7 @@ private:
 			0,
 			&(*_vecLengthIndicator[pos])[0])))
 		{
-			throw StatementException(_rStmt, "ODBC::Binder::bindImplContainerDate():SQLBindParameter(Date[])");
+			throw StatementException(_rStmt.handle(), "ODBC::Binder::bindImplContainerDate():SQLBindParameter(Date[])");
 		}
 	}
 
@@ -941,7 +941,7 @@ private:
 		SQLSMALLINT decDigits = 0;
 		getColSizeAndPrecision(pos, SQL_TYPE_TIME, colSize, decDigits);
 
-		if (Utility::isError(SQLBindParameter(_rStmt,
+		if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			SQL_C_TYPE_TIME,
@@ -952,7 +952,7 @@ private:
 			0,
 			&(*_vecLengthIndicator[pos])[0])))
 		{
-			throw StatementException(_rStmt, "ODBC::Binder::bindImplContainerTime():SQLBindParameter(Time[])");
+			throw StatementException(_rStmt.handle(), "ODBC::Binder::bindImplContainerTime():SQLBindParameter(Time[])");
 		}
 	}
 
@@ -990,7 +990,7 @@ private:
 		SQLSMALLINT decDigits = 0;
 		getColSizeAndPrecision(pos, SQL_TYPE_TIMESTAMP, colSize, decDigits);
 
-		if (Utility::isError(SQLBindParameter(_rStmt,
+		if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			SQL_C_TYPE_TIMESTAMP,
@@ -1001,7 +1001,7 @@ private:
 			0,
 			&(*_vecLengthIndicator[pos])[0])))
 		{
-			throw StatementException(_rStmt, "ODBC::Binder::bindImplContainerDateTime():SQLBindParameter(Time[])");
+			throw StatementException(_rStmt.handle(), "ODBC::Binder::bindImplContainerDateTime():SQLBindParameter(Time[])");
 		}
 	}
 
@@ -1047,7 +1047,7 @@ private:
 		SQLSMALLINT decDigits = 0;
 		getColSizeAndPrecision(pos, SQL_C_BINARY, colSize, decDigits);
 
-		if (Utility::isError(SQLBindParameter(_rStmt,
+		if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
 			SQL_C_BINARY,
@@ -1058,7 +1058,7 @@ private:
 			static_cast<SQLINTEGER>(size),
 			&(*_vecLengthIndicator[pos])[0])))
 		{
-			throw StatementException(_rStmt, "ODBC::Binder::bindImplContainerUUID():SQLBindParameter(UUID[])");
+			throw StatementException(_rStmt.handle(), "ODBC::Binder::bindImplContainerUUID():SQLBindParameter(UUID[])");
 		}
 	}
 
@@ -1089,7 +1089,7 @@ private:
 		SQLSMALLINT decDigits = 0;
 		getColSizeAndPrecision(pos, SQL_C_CHAR, colSize, decDigits);
 
-		if (Utility::isError(SQLBindParameter(_rStmt,
+		if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			SQL_PARAM_INPUT,
 			SQL_C_CHAR,
@@ -1100,7 +1100,7 @@ private:
 			0,
 			&(*_vecLengthIndicator[pos])[0])))
 		{
-			throw StatementException(_rStmt, "ODBC::Binder::bindImplNullContainer():SQLBindParameter()");
+			throw StatementException(_rStmt.handle(), "ODBC::Binder::bindImplNullContainer():SQLBindParameter()");
 		}
 	}
 
@@ -1139,7 +1139,7 @@ private:
 		SQLSMALLINT decDigits = 0;
 		getColSizeAndPrecision(pos, SQL_C_CHAR, colSize, decDigits);
 
-		if (Utility::isError(SQLBindParameter(_rStmt,
+		if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			SQL_PARAM_INPUT,
 			SQL_C_CHAR,
@@ -1150,7 +1150,7 @@ private:
 			0,
 			&(*_vecLengthIndicator[pos])[0])))
 		{
-			throw StatementException(_rStmt, "ODBC::Binder::bindImplNullContainer():SQLBindParameter()");
+			throw StatementException(_rStmt.handle(), "ODBC::Binder::bindImplNullContainer():SQLBindParameter()");
 		}
 	}
 

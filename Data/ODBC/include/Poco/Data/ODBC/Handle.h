@@ -43,7 +43,7 @@ public:
 			/// Creates the Handle.
 	{
 		if (Utility::isError(SQLAllocHandle(handleType,
-			_rConnection,
+			_rConnection.handle(),
 			&_handle)))
 		{
 			throw ODBCException("Could not allocate statement handle.");
@@ -69,12 +69,6 @@ public:
 		return *_pGeneration == _generation;
 	}
 
-	[[nodiscard]] operator const H& () const
-		/// Const conversion operator into reference to native type.
-	{
-		return handle();
-	}
-
 	[[nodiscard]] const H& handle() const
 		/// Returns const reference to native type.
 	{
@@ -88,24 +82,10 @@ public:
 	}
 
 private:
-	[[nodiscard]] operator H& ()
-		/// Conversion operator into reference to native type.
-	{
-		return handle();
-	}
-
-	[[nodiscard]] H& handle()
-		/// Returns reference to native type.
-	{
-		return _handle;
-	}
-
 	const ConnectionHandle& _rConnection;
 	H _handle = nullptr;
 	std::shared_ptr<const ConnectionHandle::Counter> _pGeneration;
 	Poco::UInt32 _generation;
-
-	friend class ODBCStatementImpl;
 };
 
 

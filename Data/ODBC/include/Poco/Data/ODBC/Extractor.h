@@ -593,7 +593,7 @@ private:
 
 		resizeLengths(pos);
 
-		rc = SQLGetData(_rStmt,
+		rc = SQLGetData(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			cType,  //C data type
 			&value, //returned value
@@ -601,7 +601,7 @@ private:
 			&_lengths[pos]);  //length indicator
 
 		if (Utility::isError(rc))
-			throw StatementException(_rStmt, "ODBC::Extractor::extractManualImpl():SQLGetData()");
+			throw StatementException(_rStmt.handle(), "ODBC::Extractor::extractManualImpl():SQLGetData()");
 
 		if (isNullLengthIndicator(_lengths[pos]))
 			return false;

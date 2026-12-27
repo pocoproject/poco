@@ -33,8 +33,8 @@ Preparator::Preparator(const StatementHandle& rStmt,
 	_dataExtraction(dataExtraction)
 {
 	SQLCHAR* pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(statement.c_str()));
-	if (Utility::isError(Poco::Data::ODBC::SQLPrepare(_rStmt, pStr, static_cast<SQLINTEGER>(statement.length()))))
-		throw StatementException(_rStmt, "ODBC::Preparator():SQLPrepare()");
+	if (Utility::isError(Poco::Data::ODBC::SQLPrepare(_rStmt.handle(), pStr, static_cast<SQLINTEGER>(statement.length()))))
+		throw StatementException(_rStmt.handle(), "ODBC::Preparator():SQLPrepare()");
 }
 
 
@@ -135,7 +135,7 @@ void Preparator::resize() const
 {
 	// once the connection of the statement is closed, SQLDisconnect has freed the handle
 	SQLSMALLINT nCol = 0;
-	if (_rStmt.isValid() && !Utility::isError(SQLNumResultCols(_rStmt, &nCol)) && 0 != nCol)
+	if (_rStmt.isValid() && !Utility::isError(SQLNumResultCols(_rStmt.handle(), &nCol)) && 0 != nCol)
 	{
 		_values.resize(nCol, 0);
 		_lengths.resize(nCol, 0);
@@ -219,14 +219,14 @@ void Preparator::prepareBoolArray(std::size_t pos, SQLSMALLINT valueType, std::s
 	_lenLengths[pos].resize(length);
 	_varLengthArrays.insert(IndexMap::value_type(pos, DT_BOOL_ARRAY));
 
-	if (Utility::isError(SQLBindCol(_rStmt,
+	if (Utility::isError(SQLBindCol(_rStmt.handle(),
 		static_cast<SQLUSMALLINT>(pos) + 1,
 		valueType,
 		static_cast<SQLPOINTER>(pArray),
 		static_cast<SQLINTEGER>(sizeof(bool)),
 		&_lenLengths[pos][0])))
 	{
-		throw StatementException(_rStmt, "ODBC::Preparator::prepareBoolArray():SQLBindCol()");
+		throw StatementException(_rStmt.handle(), "ODBC::Preparator::prepareBoolArray():SQLBindCol()");
 	}
 }
 

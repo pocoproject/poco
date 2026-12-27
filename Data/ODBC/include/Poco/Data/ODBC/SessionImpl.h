@@ -234,7 +234,7 @@ private:
 		/// Sets the back end DBMS name.
 
 	std::string                   _connector;
-	mutable ConnectionHandle      _db;
+	ConnectionHandle              _db;
 	Poco::Any                     _maxFieldSize;
 	bool                          _autoBind;
 	bool                          _autoExtract;
@@ -253,7 +253,7 @@ private:
 inline void SessionImpl::checkError(SQLRETURN rc, const std::string& msg) const
 {
 	if (Utility::isError(rc))
-		throw ConnectionException(_db, msg);
+		throw ConnectionException(_db.handle(), msg);
 }
 
 
