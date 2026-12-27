@@ -82,6 +82,26 @@ namespace
 
 	AtomicCounter TestUDPHandler::errors;
 
+	class DerivedUDPServer: public UDPServer
+		/// Its constructor and destructor run while the server thread is running.
+	{
+	public:
+		using UDPServer::UDPServer;
+		~DerivedUDPServer() override;
+	};
+
+	DerivedUDPServer::~DerivedUDPServer() = default;
+
+	class DerivedUDPClient: public UDPClient
+		/// Its constructor and destructor run while the client thread is running.
+	{
+	public:
+		using UDPClient::UDPClient;
+		~DerivedUDPClient() override;
+	};
+
+	DerivedUDPClient::~DerivedUDPClient() = default;
+
 	template<typename S>
 	bool server(int handlerCount, int reps, int port = 0)
 	{
@@ -177,6 +197,17 @@ void UDPServerTest::testServer()
 }
 
 
+void UDPServerTest::testRunningSubclass()
+{
+	// Only ThreadSanitizer shows the defect: a data race on the vptr between the constructor or the
+	// destructor of the derived class and a virtual call of run() in the thread.
+	UDPHandler::List handlers;
+	handlers.push_back(new TestUDPHandler);
+	const DerivedUDPServer srv(handlers, SocketAddress("127.0.0.1", 0));
+	const DerivedUDPClient client("127.0.0.1", srv.port(), true);
+}
+
+
 void UDPServerTest::setUp()
 {
 }
@@ -192,6 +223,7 @@ CppUnit::Test* UDPServerTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("UDPServerTest");
 
 	CppUnit_addTest(pSuite, UDPServerTest, testServer);
+	CppUnit_addTest(pSuite, UDPServerTest, testRunningSubclass);
 
 	return pSuite;
 }

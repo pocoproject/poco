@@ -34,6 +34,7 @@ public:
 	void testAuthenticationWrongSignature();
 	void testTruncatedAuthenticationResponse();
 	void testTruncatedAuthenticationRequest();
+	void testRunningTimerSubclass();
 
 	void setUp() override;
 	void tearDown() override;

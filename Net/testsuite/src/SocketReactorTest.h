@@ -35,6 +35,7 @@ public:
 	void testSocketReactor();
 	void testSetSocketReactor();
 	void testParallelSocketReactor();
+	void testRunningParallelReactorSubclass();
 	void testSocketConnectorFail();
 	void testSocketConnectorTimeout();
 	void testDataCollection();
