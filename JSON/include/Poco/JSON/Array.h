@@ -21,7 +21,6 @@
 #include "Poco/JSON/JSON.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Dynamic/Var.h"
-#include <atomic>
 #include <vector>
 #include <iosfwd>
 #include <cstddef>
@@ -76,9 +75,8 @@ class JSON_API Array
 	///    i = da[1]["test1"][1]; // i == 2
 	///    i = da[1]["test2"];    // i == 4
 	///
-	/// A write through a Dynamic::Var that holds the array (v[0] = 1, iteration)
-	/// is not seen by the cached Poco::Dynamic::Array conversion until set()
-	/// or mutableValue() marks it as stale.
+	/// The conversion returns a new value, which later changes of the array
+	/// do not affect. Keep the result in a variable when it is used more than once.
 	/// ----
 {
 public:
@@ -94,22 +92,19 @@ public:
 		/// stringified, all unicode characters will be escaped in the
 		/// resulting string.
 
-	Array(const Array& other);
+	Array(const Array& other) = default;
 		/// Creates an Array by copying another one.
-		///
-		/// The cached Dynamic::Array is not copied; it is generated
-		/// upon request.
 
-	Array(Array&& other) noexcept;
+	Array(Array&& other) noexcept = default;
 		/// Move constructor
 
-	Array& operator = (const Array& other);
+	Array& operator = (const Array& other) = default;
 		/// Assignment operator.
 
-	Array& operator = (Array&& other) noexcept;
+	Array& operator = (Array&& other) noexcept = default;
 		/// Move assignment operator.
 
-	~Array();
+	~Array() = default;
 		/// Destroys the Array.
 
 	void setEscapeUnicode(bool escape = true);
@@ -135,10 +130,7 @@ public:
 		/// Will return an empty value when the element doesn't exist.
 
 	[[nodiscard]] Dynamic::Var& mutableValue(std::size_t index);
-		/// Returns the element at the given index for writing and marks the
-		/// cached Poco::Dynamic::Array conversion as stale, so that the next
-		/// conversion rebuilds it. A write through a reference that is kept
-		/// across a later conversion is not seen by that conversion.
+		/// Returns the element at the given index for writing.
 		///
 		/// Throws RangeException if the element doesn't exist.
 
@@ -232,7 +224,7 @@ public:
 	void remove(unsigned int index);
 		/// Removes the element on the given index.
 
-	[[nodiscard]] operator const Poco::Dynamic::Array& () const;
+	[[nodiscard]] operator Poco::Dynamic::Array () const;
 		/// Conversion operator to Dynamic::Array.
 
 	[[nodiscard]] static Poco::Dynamic::Array makeArray(const JSON::Array::Ptr& arr);
@@ -242,24 +234,12 @@ public:
 		/// Clears the contents of the array.
 
 private:
-	void resetDynArray() const;
-
-	[[nodiscard]] Dynamic::Var& elementAt(std::size_t index);
-		/// Like mutableValue(), but keeps the cached conversion.
-
-	using ArrayPtr = SharedPtr<Poco::Dynamic::Array>;
-
 	ValueVec         _values;
-	mutable ArrayPtr _pArray;
-	mutable std::atomic<bool> _modified;
 	// Note:
 	//  The flags are the defaults for stringify(out, indent, step) and
 	//  Dynamic::Var::toString(), which have no options argument.
 	bool             _escapeUnicode;
 	bool             _lowercaseHex;
-
-	friend class Dynamic::VarHolderImpl<Ptr>;
-	friend class Dynamic::VarHolderImpl<Array>;
 };
 
 
@@ -317,14 +297,6 @@ inline bool Array::empty() const
 
 inline Dynamic::Var& Array::mutableValue(std::size_t index)
 {
-	Dynamic::Var& value = elementAt(index);
-	_modified.store(true, std::memory_order_relaxed);
-	return value;
-}
-
-
-inline Dynamic::Var& Array::elementAt(std::size_t index)
-{
 	if (index >= _values.size()) throw RangeException("Array index out of range");
 
 	return _values[index];
@@ -353,7 +325,6 @@ inline bool Array::isArray(ConstIterator& it) const
 inline Array& Array::add(const Dynamic::Var& value)
 {
 	_values.push_back(value);
-	_modified.store(true, std::memory_order_relaxed);
 	return *this;
 }
 
@@ -362,7 +333,6 @@ inline Array& Array::set(unsigned int index, const Dynamic::Var& value)
 {
 	if (index >= _values.size()) _values.resize(index + 1);
 	_values[index] = value;
-	_modified.store(true, std::memory_order_relaxed);
 	return *this;
 }
 
@@ -370,7 +340,6 @@ inline Array& Array::set(unsigned int index, const Dynamic::Var& value)
 inline void Array::remove(unsigned int index)
 {
 	_values.erase(_values.begin() + index);
-	_modified.store(true, std::memory_order_relaxed);
 }
 
 
@@ -427,7 +396,7 @@ protected:
 	{
 		if (_val.isNull()) throw RangeException("Array index out of range");
 
-		return _val->elementAt(index);
+		return _val->mutableValue(index);
 	}
 
 	[[nodiscard]] const Var& at(std::size_t index) const override
@@ -440,11 +409,6 @@ protected:
 	[[nodiscard]] const Var* element(const Impl::ElementCursor& /*cursor*/, std::size_t position) const override
 	{
 		return (!_val.isNull() && position < _val->size()) ? &_val->begin()[static_cast<std::ptrdiff_t>(position)] : nullptr;
-	}
-
-	[[nodiscard]] Var* element(const Impl::ElementCursor& /*cursor*/, std::size_t position) override
-	{
-		return (!_val.isNull() && position < _val->size()) ? &_val->elementAt(position) : nullptr;
 	}
 
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<JSON::Array::Ptr>) override
@@ -502,7 +466,7 @@ protected:
 
 	[[nodiscard]] Var& at(std::size_t index) override
 	{
-		return _val.elementAt(index);
+		return _val.mutableValue(index);
 	}
 
 	[[nodiscard]] const Var& at(std::size_t index) const override
@@ -515,11 +479,6 @@ protected:
 	[[nodiscard]] const Var* element(const Impl::ElementCursor& /*cursor*/, std::size_t position) const override
 	{
 		return (position < _val.size()) ? &_val.begin()[static_cast<std::ptrdiff_t>(position)] : nullptr;
-	}
-
-	[[nodiscard]] Var* element(const Impl::ElementCursor& /*cursor*/, std::size_t position) override
-	{
-		return (position < _val.size()) ? &_val.elementAt(position) : nullptr;
 	}
 
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<JSON::Array>) override

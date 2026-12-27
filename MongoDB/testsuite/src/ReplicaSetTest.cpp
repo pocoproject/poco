@@ -23,6 +23,7 @@
 #include "Poco/MongoDB/TopologyChangeNotification.h"
 #include <atomic>
 #include <chrono>
+#include <concepts>
 #include <functional>
 #include <future>
 #include <iostream>
@@ -54,6 +55,12 @@
 using namespace Poco::MongoDB;
 using namespace Poco::Net;
 using namespace std::string_literals;
+
+
+static_assert(!std::convertible_to<PooledConnection&, Connection::Ptr>);
+static_assert(std::constructible_from<Connection::Ptr, PooledConnection&>);
+static_assert(!std::convertible_to<PooledReplicaSetConnection&, ReplicaSetConnection::Ptr>);
+static_assert(std::constructible_from<ReplicaSetConnection::Ptr, PooledReplicaSetConnection&>);
 
 
 ReplicaSetTest::ReplicaSetTest(const std::string& name):
@@ -3234,6 +3241,39 @@ void ReplicaSetTest::testPlainConnectionPoolTimeoutWithUnreachableServer()
 }
 
 
+void ReplicaSetTest::testPooledConnectionAccess()
+{
+	const auto checkAccess = [this](auto& source, const auto& exhausted)
+	{
+		assertTrue(exhausted.isNull());
+		assertFalse(source.isNull());
+		assertTrue(source->isConnected());
+		const decltype(source.operator->()) pConnection(source);
+		assertTrue(&*source == pConnection.get());
+
+		auto target = std::move(source);
+		assertTrue(target.operator->() == pConnection);
+		assertTrue(source.isNull());
+		try { static_cast<void>(source->isConnected()); fail("must throw"); }
+		catch (const Poco::NullPointerException&) {}
+		try { static_cast<void>(*source); fail("must throw"); }
+		catch (const Poco::NullPointerException&) {}
+	};
+
+	MongoDBTestServer server;
+	Poco::PoolableObjectFactory<Connection, Connection::Ptr> factory(server.hostAndPort());
+	Poco::ObjectPool<Connection, Connection::Ptr> pool(factory, 1, 1);
+	PooledConnection connection(pool);
+	checkAccess(connection, PooledConnection(pool));
+
+	ReplicaSet rs(fakeServerConfig(server));
+	Poco::PoolableObjectFactory<ReplicaSetConnection, ReplicaSetConnection::Ptr> rsFactory(rs, ReadPreference::primary());
+	Poco::ObjectPool<ReplicaSetConnection, ReplicaSetConnection::Ptr> rsPool(rsFactory, 1, 1);
+	PooledReplicaSetConnection rsConnection(rsPool);
+	checkAccess(rsConnection, PooledReplicaSetConnection(rsPool));
+}
+
+
 // ============================================================================
 // Discovery and Monitoring Tests
 // ============================================================================
@@ -4681,6 +4721,7 @@ CppUnit::Test* ReplicaSetTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetMonitoringStopWithUnreachableServers);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testConnectionPoolTimeoutWithUnreachableServers);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testPlainConnectionPoolTimeoutWithUnreachableServer);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testPooledConnectionAccess);
 
 	// Discovery and monitoring tests
 	CppUnit_addTest(pSuite, ReplicaSetTest, testMonitorWaitsHeartbeatAfterConstruction);

@@ -314,7 +314,7 @@ void PKCS12ContainerTest::testCopyWithoutCertificate()
 {
 	const PKCS12Container fullContainer(getTestFilesPath("full"), "crypto");
 	EVPPKey key = fullContainer.getKey();
-	const PKCS12Container source = createContainer(static_cast<EVP_PKEY*>(key), nullptr, "crypto");
+	const PKCS12Container source = createContainer(key.handle(), nullptr, "crypto");
 	assertTrue (source.hasKey());
 	assertFalse (source.hasX509Certificate());
 

@@ -95,11 +95,11 @@ public:
 	void testStringifyKeepsFlags();
 	void testConcurrentStringify();
 	void testConcurrentIteration();
+	void testConcurrentConversion();
 	void testDoubleBeyondIntegerRangeRoundTrip();
 
 	void testCopy();
 	void testCopyAssign();
-	void testCopyStruct();
 	void testCopyArrayStruct();
 	void testMove();
 	void testRemove();
@@ -114,18 +114,15 @@ public:
 	void testArrayVarElementAccess();
 	void testObjectVarElementAccess();
 	void testObjectFind();
-	void testArrayVarWriteNotSeenByConversion();
-	void testObjectVarWriteNotSeenByConversion();
-	void testObjectIteratorWriteNotSeenByConversion();
-	void testObjectIterationKeepsConversion();
-	void testObjectVarReadKeepsConversion();
-	void testArrayVarReadKeepsConversion();
-	void testArrayCopiesDoNotShareConversion();
-	void testObjectCopiesDoNotShareConversion();
-	void testArrayRemoveUpdatesConversion();
+	void testArrayVarWriteSeenByConversion();
+	void testObjectVarWriteSeenByConversion();
+	void testObjectIteratorWriteSeenByConversion();
+	void testNestedWriteSeenByConversion();
+	void testConversionReturnsNewValue();
+	void testConversionOfTemporary();
+	void testConversionOfNullPointer();
 	void testVarConversionMessages();
 	void testOrderedObjectVarIteration();
-	void testEmptyContainerConversion();
 	void testVarOrderWithObject();
 
 	void setUp() override;

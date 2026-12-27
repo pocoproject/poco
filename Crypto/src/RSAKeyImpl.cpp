@@ -41,7 +41,7 @@ namespace Poco::Crypto {
 RSAKeyImpl::RSAKeyImpl(const EVPPKey& key):
 	KeyPairImpl("rsa", KT_RSA_IMPL)
 {
-	EVPPKey::duplicate(static_cast<const EVP_PKEY*>(key), &_pEVPPKey);
+	EVPPKey::duplicate(key.handle(), &_pEVPPKey);
 	ensureRSAKey(_pEVPPKey, "EVPPKey");
 }
 
@@ -61,7 +61,7 @@ RSAKeyImpl::RSAKeyImpl(const PKCS12Container& cont):
 	KeyPairImpl("rsa", KT_RSA_IMPL)
 {
 	EVPPKey key = cont.getKey();
-	EVPPKey::duplicate(static_cast<EVP_PKEY*>(key), &_pEVPPKey);
+	EVPPKey::duplicate(key.handle(), &_pEVPPKey);
 	ensureRSAKey(_pEVPPKey, "PKCS12Container");
 }
 
@@ -267,7 +267,7 @@ void RSAKeyImpl::save(std::ostream* pPublicKeyStream,
 
 RSAKeyImpl::RSAKeyImpl(const EVPPKey& key):
 	KeyPairImpl("rsa", KT_RSA_IMPL),
-	_pRSA(EVP_PKEY_get1_RSA(const_cast<EVP_PKEY*>(static_cast<const EVP_PKEY*>(key))))
+	_pRSA(EVP_PKEY_get1_RSA(const_cast<EVP_PKEY*>(key.handle())))
 {
 	if (_pRSA == nullptr) throw OpenSSLException();
 }
@@ -294,7 +294,7 @@ RSAKeyImpl::RSAKeyImpl(const PKCS12Container& cont):
 	_pRSA(nullptr)
 {
 	EVPPKey key = cont.getKey();
-	_pRSA = EVP_PKEY_get1_RSA(key);
+	_pRSA = EVP_PKEY_get1_RSA(key.handle());
 	if (_pRSA == nullptr)
 		throw OpenSSLException("RSAKeyImpl(const PKCS12Container&)");
 }

@@ -443,7 +443,7 @@ const Encoder& Document::setCurrentEncoder(const std::string& name)
 
 const Outline& Document::createOutline(const std::string& title, const Outline& parent, const Encoder& encoder)
 {
-	_outlines.emplace_back(&_pdf, HPDF_CreateOutline(_pdf, parent, title.c_str(), encoder));
+	_outlines.emplace_back(&_pdf, HPDF_CreateOutline(_pdf, parent.handle(), title.c_str(), encoder.handle()));
 	return _outlines.back();
 }
 

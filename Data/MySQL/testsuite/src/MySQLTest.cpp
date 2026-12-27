@@ -21,12 +21,16 @@
 #include "Poco/Data/Transaction.h"
 #include "Poco/Data/SessionPool.h"
 #include "Poco/Data/MySQL/Connector.h"
+#include "Poco/Data/MySQL/SessionHandle.h"
+#include "Poco/Data/MySQL/SessionImpl.h"
+#include "Poco/Data/MySQL/StatementExecutor.h"
 #include "Poco/Data/MySQL/Utility.h"
 #include "Poco/Data/MySQL/MySQLException.h"
 #include "Poco/Nullable.h"
 #include "Poco/Data/DataException.h"
 #include <mysql/errmsg.h>
 #include <mysql/mysqld_error.h>
+#include <concepts>
 #include <iostream>
 
 using namespace Poco::Data;
@@ -41,6 +45,11 @@ using Poco::Int32;
 using Poco::Nullable;
 using Poco::Tuple;
 using Poco::NamedTuple;
+
+
+static_assert(!std::constructible_from<MYSQL*, MySQL::SessionHandle&>);
+static_assert(!std::constructible_from<MYSQL_STMT*, MySQL::StatementExecutor&>);
+
 
 Poco::SharedPtr<Poco::Data::Session> MySQLTest::_pSession = nullptr;
 Poco::SharedPtr<SQLExecutor> MySQLTest::_pExecutor = nullptr;
@@ -668,6 +677,9 @@ void MySQLTest::testClosedSession()
 	try { session.rollback(); fail ("must fail"); }
 	catch (NotConnectedException&) { }
 
+	try { static_cast<void>(static_cast<MySQL::SessionImpl*>(session.impl())->handle().handle()); fail ("must fail"); }
+	catch (NullPointerException&) { }
+
 	try { session.impl()->begin(); fail ("must fail"); }
 	catch (NullPointerException&) { }
 
@@ -753,6 +765,7 @@ void MySQLTest::testOpenConnectedSession()
 	Session session(MySQL::Connector::KEY, _dbConnString);
 	MYSQL* pHandle = Utility::handle(session);
 	assertTrue (pHandle != nullptr);
+	assertTrue (static_cast<MySQL::SessionImpl*>(session.impl())->handle().handle() == pHandle);
 	Poco::UInt64 id = 0;
 	session << "SELECT CONNECTION_ID()", into(id), now;
 
@@ -1223,7 +1236,7 @@ CppUnit::Test* MySQLTest::suite()
 	std::cout << "*** Connected to [" << "MySQL" << "] test database." << std::endl;
 	dbInfo(*_pSession);
 
-	_pExecutor = new SQLExecutor("MySQL SQL Executor", _pSession);
+	_pExecutor = new SQLExecutor("MySQL SQL Executor", _pSession.get());
 
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("MySQLTest");
 

@@ -249,14 +249,13 @@ A connection is used by one thread at a time. Threads share connections through 
 
     {
         PooledConnection pooled(pool);
-        Connection::Ptr connection = pooled;
-        if (connection.isNull())
+        if (pooled.isNull())
             throw Poco::IOException("All MongoDB connections are in use");
-        connection->sendRequest(request, response);
+        pooled->sendRequest(request, response);
     }
 
-The pool keeps up to 10 idle connections and lends up to 20 at the same time; the pointer is
-null when all of them are lent. A connection that is closed when it is returned is discarded; idle
+The pool keeps up to 10 idle connections and lends up to 20 at the same time; <[isNull()]> returns
+true when all of them are lent. A connection that is closed when it is returned is discarded; idle
 connections are not checked before they are lent. The factory also takes a URI with a
 <[SocketFactory]>, so that the connections of the pool are authenticated and use TLS; the socket
 factory must exist as long as the pool.

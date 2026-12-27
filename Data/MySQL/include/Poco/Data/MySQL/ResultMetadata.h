@@ -18,6 +18,7 @@
 #define Data_MySQL_ResultMetadata_INCLUDED
 
 
+#include "Poco/Data/MySQL/MySQL.h"
 #include "Poco/Data/MetaColumn.h"
 #include <mysql/mysql.h>
 #include <vector>
@@ -34,7 +35,7 @@ using my_boolv = my_bool;
 namespace Poco::Data::MySQL {
 
 
-class ResultMetadata
+class MySQL_API ResultMetadata
 	/// MySQL result metadata
 {
 public:

@@ -51,7 +51,8 @@ public:
 
 	AttributedString& operator=(const std::string&);
 	AttributedString& operator=(const char*);
-	[[nodiscard]] operator const std::string&();
+	[[nodiscard]] const std::string& toString() const;
+		/// Returns the text without the attributes.
 
 	void setAttribute(int attr, const Poco::Dynamic::Var& value);
 	[[nodiscard]] Poco::Dynamic::Var getAttribute(int attr);

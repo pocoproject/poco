@@ -1342,7 +1342,7 @@ CppUnit::Test* ODBCSQLServerTest::suite()
 			std::cout << "*** Connected to [" << _driver << "] test database, encoding: [" << enc << "]." << std::endl;
 		// ...
 
-		_pExecutor = new SQLExecutor(_driver + " SQL Executor", _pSession, _pEncSession);
+		_pExecutor = new SQLExecutor(_driver + " SQL Executor", _pSession.get(), _pEncSession.get());
 
 		CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("ODBCSQLServerTest");
 

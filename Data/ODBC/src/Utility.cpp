@@ -45,7 +45,7 @@ Utility::DriverMap& Utility::drivers(Utility::DriverMap& driverMap)
 	SQLSMALLINT len2 = length;
 	RETCODE rc = 0;
 
-	if (!Utility::isError(rc = SQLDrivers(henv,
+	if (!Utility::isError(rc = SQLDrivers(henv.handle(),
 		SQL_FETCH_FIRST,
 		desc,
 		length,
@@ -61,7 +61,7 @@ Utility::DriverMap& Utility::drivers(Utility::DriverMap& driverMap)
 			std::memset(desc, 0, length);
 			std::memset(attr, 0, length);
 			len2 = length;
-		}while (!Utility::isError(rc = SQLDrivers(henv,
+		}while (!Utility::isError(rc = SQLDrivers(henv.handle(),
 			SQL_FETCH_NEXT,
 			desc,
 			length,
@@ -72,7 +72,7 @@ Utility::DriverMap& Utility::drivers(Utility::DriverMap& driverMap)
 	}
 
 	if (SQL_NO_DATA != rc)
-		throw EnvironmentException(henv);
+		throw EnvironmentException(henv.handle());
 
 	return driverMap;
 }
@@ -92,7 +92,7 @@ Utility::DSNMap& Utility::dataSources(Utility::DSNMap& dsnMap)
 	SQLSMALLINT len2 = length;
 	RETCODE rc = 0;
 
-	while (!Utility::isError(rc = Poco::Data::ODBC::SQLDataSources(henv,
+	while (!Utility::isError(rc = Poco::Data::ODBC::SQLDataSources(henv.handle(),
 		SQL_FETCH_NEXT,
 		dsn,
 		SQL_MAX_DSN_LENGTH,
@@ -109,7 +109,7 @@ Utility::DSNMap& Utility::dataSources(Utility::DSNMap& dsnMap)
 	}
 
 	if (SQL_NO_DATA != rc)
-		throw EnvironmentException(henv);
+		throw EnvironmentException(henv.handle());
 
 	return dsnMap;
 }

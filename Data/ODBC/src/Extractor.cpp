@@ -342,7 +342,7 @@ bool Extractor::extractManualImpl<std::string>(std::size_t pos, std::string& val
 	{
 		std::memset(pChar, 0, CHUNK_SIZE);
 		len = 0;
-		rc = SQLGetData(_rStmt,
+		rc = SQLGetData(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			cType, //C data type
 			pChar, //returned value
@@ -350,7 +350,7 @@ bool Extractor::extractManualImpl<std::string>(std::size_t pos, std::string& val
 			&len); //length indicator
 
 		if (SQL_NO_DATA != rc && Utility::isError(rc))
-			throw StatementException(_rStmt, "ODBC::Extractor::extractManualImpl(string):SQLGetData()");
+			throw StatementException(_rStmt.handle(), "ODBC::Extractor::extractManualImpl(string):SQLGetData()");
 
 		if (isNullLengthIndicator(len))
 		{
@@ -392,7 +392,7 @@ bool Extractor::extractManualImpl<UTF16String>(std::size_t pos, UTF16String& val
 	{
 		std::memset(pChar, 0, CHUNK_SIZE);
 		len = 0;
-		rc = SQLGetData(_rStmt,
+		rc = SQLGetData(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			cType, //C data type
 			pChar, //returned value
@@ -400,7 +400,7 @@ bool Extractor::extractManualImpl<UTF16String>(std::size_t pos, UTF16String& val
 			&len); //length indicator
 
 		if (SQL_NO_DATA != rc && Utility::isError(rc))
-			throw StatementException(_rStmt, "ODBC::Extractor::extractManualImpl(UTF16String):SQLGetData()");
+			throw StatementException(_rStmt.handle(), "ODBC::Extractor::extractManualImpl(UTF16String):SQLGetData()");
 
 		if (isNullLengthIndicator(len))
 		{
@@ -448,7 +448,7 @@ bool Extractor::extractManualImplLOB(std::size_t pos,
 	{
 		std::memset(pChar, 0, bufSize);
 		len = 0;
-		rc = SQLGetData(_rStmt,
+		rc = SQLGetData(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			cType, //C data type
 			pChar, //returned value
@@ -456,7 +456,7 @@ bool Extractor::extractManualImplLOB(std::size_t pos,
 			&len); //length indicator
 
 		if (SQL_NO_DATA != rc && Utility::isError(rc))
-			throw StatementException(_rStmt, "ODBC::Extractor::extractManualImplLOB():SQLGetData()");
+			throw StatementException(_rStmt.handle(), "ODBC::Extractor::extractManualImplLOB():SQLGetData()");
 
 		if (isNullLengthIndicator(len))
 		{
@@ -490,7 +490,7 @@ bool Extractor::extractManualImpl<Poco::Data::Date>(std::size_t pos,
 	SQL_DATE_STRUCT ds;
 	resizeLengths(pos);
 
-	SQLRETURN rc = SQLGetData(_rStmt,
+	SQLRETURN rc = SQLGetData(_rStmt.handle(),
 		static_cast<SQLUSMALLINT>(pos) + 1,
 		cType, //C data type
 		&ds, //returned value
@@ -498,7 +498,7 @@ bool Extractor::extractManualImpl<Poco::Data::Date>(std::size_t pos,
 		&_lengths[pos]); //length indicator
 
 	if (Utility::isError(rc))
-		throw StatementException(_rStmt, "ODBC::Extractor::extractManualImpl(Date):SQLGetData()");
+		throw StatementException(_rStmt.handle(), "ODBC::Extractor::extractManualImpl(Date):SQLGetData()");
 
 	if (isNullLengthIndicator(_lengths[pos]))
 		return false;
@@ -517,7 +517,7 @@ bool Extractor::extractManualImpl<Poco::Data::Time>(std::size_t pos,
 	SQL_TIME_STRUCT ts;
 	resizeLengths(pos);
 
-	SQLRETURN rc = SQLGetData(_rStmt,
+	SQLRETURN rc = SQLGetData(_rStmt.handle(),
 		static_cast<SQLUSMALLINT>(pos) + 1,
 		cType, //C data type
 		&ts, //returned value
@@ -525,7 +525,7 @@ bool Extractor::extractManualImpl<Poco::Data::Time>(std::size_t pos,
 		&_lengths[pos]); //length indicator
 
 	if (Utility::isError(rc))
-		throw StatementException(_rStmt, "ODBC::Extractor::extractManualImpl(Time):SQLGetData()");
+		throw StatementException(_rStmt.handle(), "ODBC::Extractor::extractManualImpl(Time):SQLGetData()");
 
 	if (isNullLengthIndicator(_lengths[pos]))
 		return false;
@@ -544,7 +544,7 @@ bool Extractor::extractManualImpl<Poco::DateTime>(std::size_t pos,
 	SQL_TIMESTAMP_STRUCT ts;
 	resizeLengths(pos);
 
-	SQLRETURN rc = SQLGetData(_rStmt,
+	SQLRETURN rc = SQLGetData(_rStmt.handle(),
 		static_cast<SQLUSMALLINT>(pos) + 1,
 		cType, //C data type
 		&ts, //returned value
@@ -552,7 +552,7 @@ bool Extractor::extractManualImpl<Poco::DateTime>(std::size_t pos,
 		&_lengths[pos]); //length indicator
 
 	if (Utility::isError(rc))
-		throw StatementException(_rStmt, "ODBC::Extractor::extractManualImpl(DateTime):SQLGetData()");
+		throw StatementException(_rStmt.handle(), "ODBC::Extractor::extractManualImpl(DateTime):SQLGetData()");
 
 	if (isNullLengthIndicator(_lengths[pos]))
 		return false;
@@ -571,7 +571,7 @@ bool Extractor::extractManualImpl<Poco::UUID>(std::size_t pos,
 	char buffer[16] = {};
 	resizeLengths(pos);
 
-	SQLRETURN rc = SQLGetData(_rStmt,
+	SQLRETURN rc = SQLGetData(_rStmt.handle(),
 		static_cast<SQLUSMALLINT>(pos) + 1,
 		cType, //C data type
 		&buffer, //returned value
@@ -579,7 +579,7 @@ bool Extractor::extractManualImpl<Poco::UUID>(std::size_t pos,
 		&_lengths[pos]); //length indicator
 
 	if (Utility::isError(rc))
-		throw StatementException(_rStmt, "SQLGetData()");
+		throw StatementException(_rStmt.handle(), "SQLGetData()");
 
 	if (isNullLengthIndicator(_lengths[pos]))
 		return false;

@@ -22,6 +22,7 @@
 #include "Poco/Data/StatementImpl.h"
 #include "Poco/Data/ODBC/ConnectionHandle.h"
 #include "Poco/Data/ODBC/Connector.h"
+#include "Poco/Data/ODBC/EnvironmentHandle.h"
 #include "Poco/Data/ODBC/Utility.h"
 #include "Poco/Data/ODBC/Diagnostics.h"
 #include "Poco/Data/ODBC/ODBCException.h"
@@ -54,7 +55,6 @@
 #include <memory>
 #include <string>
 #include <typeinfo>
-#include <utility>
 #include <vector>
 
 
@@ -88,6 +88,17 @@ static_assert(HasSizeOf<Poco::Data::Date> && HasSizeOf<Poco::Data::Time> && HasS
 static_assert(!HasSizeOf<int>);
 
 static_assert(!std::convertible_to<Poco::Data::ODBC::ConnectionHandle, bool>);
+static_assert(std::constructible_from<bool, Poco::Data::ODBC::ConnectionHandle&>);
+static_assert(std::constructible_from<bool, const Poco::Data::ODBC::ConnectionHandle&>);
+static_assert(!std::constructible_from<bool, const Poco::Data::ODBC::EnvironmentHandle&>);
+static_assert(!std::constructible_from<bool, const Poco::Data::ODBC::StatementHandle&>);
+
+static_assert(!std::constructible_from<SQLHDBC, Poco::Data::ODBC::ConnectionHandle&>);
+static_assert(!std::constructible_from<SQLHDBC, const Poco::Data::ODBC::ConnectionHandle&>);
+static_assert(!std::constructible_from<SQLHENV, Poco::Data::ODBC::EnvironmentHandle&>);
+static_assert(!std::constructible_from<SQLHENV, const Poco::Data::ODBC::EnvironmentHandle&>);
+static_assert(!std::constructible_from<SQLHSTMT, Poco::Data::ODBC::StatementHandle&>);
+static_assert(!std::constructible_from<SQLHSTMT, const Poco::Data::ODBC::StatementHandle&>);
 
 
 } // namespace
@@ -350,7 +361,7 @@ void ODBCTest::testNonASCIIText()
 	// completed connection string comes back in the output buffer
 	{
 		Poco::Data::ODBC::ConnectionHandle connection;
-		const SQLHDBC hdbc = std::as_const(connection).handle();
+		const SQLHDBC hdbc = connection.handle();
 		std::vector<SQLCHAR> connectOut(1024, 0);
 		SQLSMALLINT connectOutLength = 0;
 		const SQLRETURN rc = Poco::Data::ODBC::SQLDriverConnect(hdbc, nullptr,
@@ -371,7 +382,7 @@ void ODBCTest::testNonASCIIText()
 		const std::string dsn("POCO" + euros + "\xE2\x82\xAC\xE2\x82\xAC");
 		const std::string empty;
 		Poco::Data::ODBC::ConnectionHandle connection;
-		const SQLHDBC hdbc = std::as_const(connection).handle();
+		const SQLHDBC hdbc = connection.handle();
 		assertTrue (Utility::isError(Poco::Data::ODBC::SQLConnect(hdbc,
 			reinterpret_cast<SQLCHAR*>(const_cast<char*>(dsn.data())), static_cast<SQLSMALLINT>(dsn.size()),
 			reinterpret_cast<SQLCHAR*>(const_cast<char*>(empty.c_str())), 0,
@@ -2758,10 +2769,10 @@ void ODBCTest::testAnyBoundType()
 		new Poco::Data::ODBC::Preparator(stringStmt, "SELECT EmptyString FROM NullableTest", 1024);
 	assertTrue (1 == pPreparator->columns());
 	pPreparator->prepare(0, Var());
-	assertFalse (Utility::isError(SQLExecute(stringStmt)));
-	assertFalse (Utility::isError(SQLFetch(stringStmt)));
+	assertFalse (Utility::isError(SQLExecute(stringStmt.handle())));
+	assertFalse (Utility::isError(SQLFetch(stringStmt.handle())));
 	// closes the cursor; the fetched value stays in the bound buffer
-	assertFalse (Utility::isError(SQLFreeStmt(stringStmt, SQL_CLOSE)));
+	assertFalse (Utility::isError(SQLFreeStmt(stringStmt.handle(), SQL_CLOSE)));
 
 	Poco::Data::ODBC::Preparator integerPreparator(integerStmt, "SELECT EmptyInteger FROM NullableTest", 1024);
 	Poco::Data::ODBC::Extractor extractor(integerStmt, pPreparator);

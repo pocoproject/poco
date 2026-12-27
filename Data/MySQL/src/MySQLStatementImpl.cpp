@@ -118,7 +118,7 @@ void MySQLStatementImpl::compileImpl()
 	{
 		_metadata.reset();
 		_stmt.prepare(toString());
-		_metadata.init(_stmt);
+		_metadata.init(_stmt.handle());
 
 		if (_metadata.columnsReturned() > 0)
 			_stmt.bindResult(_metadata.row());

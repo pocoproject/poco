@@ -42,7 +42,7 @@ namespace Poco::Crypto {
 ECKeyImpl::ECKeyImpl(const EVPPKey& key):
 	KeyPairImpl("ec", KT_EC_IMPL)
 {
-	EVPPKey::duplicate(static_cast<const EVP_PKEY*>(key), &_pEVPPKey);
+	EVPPKey::duplicate(key.handle(), &_pEVPPKey);
 	safeCheckEC("ECKeyImpl(const EVPPKey&)", "EVP_PKEY_dup()");
 }
 
@@ -68,7 +68,7 @@ ECKeyImpl::ECKeyImpl(const PKCS12Container& cont):
 	KeyPairImpl("ec", KT_EC_IMPL)
 {
 	EVPPKey key = cont.getKey();
-	EVPPKey::duplicate(static_cast<EVP_PKEY*>(key), &_pEVPPKey);
+	EVPPKey::duplicate(key.handle(), &_pEVPPKey);
 	safeCheckEC("ECKeyImpl(const PKCS12Container&)", "EVP_PKEY_dup()");
 }
 
@@ -265,7 +265,7 @@ const EC_KEY* ECKeyImpl::getECKey() const
 
 ECKeyImpl::ECKeyImpl(const EVPPKey& key):
 	KeyPairImpl("ec", KT_EC_IMPL),
-	_pEC(EVP_PKEY_get1_EC_KEY(const_cast<EVP_PKEY*>(static_cast<const EVP_PKEY*>(key))))
+	_pEC(EVP_PKEY_get1_EC_KEY(const_cast<EVP_PKEY*>(key.handle())))
 {
 	checkEC("ECKeyImpl(const EVPPKey&)", "EVP_PKEY_get1_EC_KEY()");
 }
@@ -293,7 +293,7 @@ ECKeyImpl::ECKeyImpl(const X509Certificate& cert):
 
 ECKeyImpl::ECKeyImpl(const PKCS12Container& cont):
 	KeyPairImpl("ec", KT_EC_IMPL),
-	_pEC(EVP_PKEY_get1_EC_KEY(cont.getKey()))
+	_pEC(EVP_PKEY_get1_EC_KEY(cont.getKey().handle()))
 {
 	checkEC("ECKeyImpl(const PKCS12Container&)", "EVP_PKEY_get1_EC_KEY()");
 }

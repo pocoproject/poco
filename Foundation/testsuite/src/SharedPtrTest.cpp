@@ -12,14 +12,22 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/SharedPtr.h"
+#include "Poco/AutoPtr.h"
 #include "Poco/Exception.h"
+#include "Poco/RefCountedObject.h"
+#include <compare>
 #include <concepts>
+#include <functional>
+#include <memory>
+#include <set>
 #include <type_traits>
 #include <utility>
 
 
+using Poco::AutoPtr;
 using Poco::SharedPtr;
 using Poco::ReferenceCounter;
+using Poco::ReleaseArrayPolicy;
 using Poco::NullPointerException;
 
 
@@ -242,6 +250,31 @@ namespace
 	template <typename P, typename Q>
 	concept AcceptsInReset = requires (P& target, const Q& source) { target.reset(source); };
 		/// The member function reset() of P accepts a Q.
+
+	template <typename P>
+	concept HasElementAccess = requires (P& ptr) { ptr[0]; };
+		/// P has the subscript operator.
+
+	template <typename P, typename Q>
+	concept IsComparable = requires (const P& left, const Q& right) { left == right; left < right; };
+		/// P and Q have the relational operators.
+
+
+	class RefCounted: public Poco::RefCountedObject
+	{
+	};
+
+
+	[[nodiscard]] bool selectsRawPointer(RefCounted*)
+	{
+		return true;
+	}
+
+
+	[[nodiscard]] bool selectsRawPointer(SharedPtr<RefCounted>)
+	{
+		return false;
+	}
 
 
 	[[nodiscard]] bool selectsBase(SharedPtr<TestObject>)
@@ -573,6 +606,144 @@ void SharedPtrTest::testForwardDeclared()
 }
 
 
+void SharedPtrTest::testConvertsToBoolOnlyExplicitly()
+{
+	static_assert(!std::constructible_from<TestObject*, SharedPtr<TestObject>&>);
+	static_assert(!std::constructible_from<const TestObject*, SharedPtr<TestObject>&>);
+	static_assert(!std::constructible_from<const TestObject*, const SharedPtr<TestObject>&>);
+	static_assert(!std::constructible_from<std::unique_ptr<TestObject>, SharedPtr<TestObject>&>);
+	static_assert(!std::convertible_to<SharedPtr<TestObject>, bool>);
+	static_assert(std::constructible_from<bool, SharedPtr<TestObject>>);
+
+	const SharedPtr<TestObject> ptr = new TestObject("test");
+	const SharedPtr<TestObject> empty;
+
+	assertTrue (static_cast<bool>(ptr));
+	assertTrue (!empty);
+	assertTrue (!(ptr && empty));
+	assertTrue (ptr || empty);
+}
+
+
+void SharedPtrTest::testRejectsAutoPtr()
+{
+	static_assert(!std::constructible_from<SharedPtr<RefCounted>, AutoPtr<RefCounted>&>);
+	static_assert(!std::is_assignable_v<SharedPtr<RefCounted>&, AutoPtr<RefCounted>&>);
+	static_assert(!AcceptsInAssign<SharedPtr<RefCounted>, AutoPtr<RefCounted>&>);
+	static_assert(!AcceptsInReset<SharedPtr<RefCounted>, AutoPtr<RefCounted>&>);
+	static_assert(!std::constructible_from<AutoPtr<RefCounted>, SharedPtr<RefCounted>&>);
+	static_assert(!std::is_assignable_v<AutoPtr<RefCounted>&, SharedPtr<RefCounted>&>);
+
+	AutoPtr<RefCounted> autoPtr = new RefCounted;
+	const SharedPtr<RefCounted> sharedPtr = new RefCounted;
+	assertTrue (selectsRawPointer(autoPtr));
+	assertTrue (!selectsRawPointer(sharedPtr));
+	assertTrue (autoPtr != sharedPtr);
+	assertTrue (sharedPtr != autoPtr);
+	assertTrue (autoPtr->referenceCount() == 1);
+	assertTrue (sharedPtr.referenceCount() == 1);
+}
+
+
+void SharedPtrTest::testComparisonOperands()
+{
+	const SharedPtr<DerivedObject> derived = new DerivedObject("derived", 1);
+	const SharedPtr<TestObject> base = derived;
+	const SharedPtr<const TestObject> constBase = base;
+	const SharedPtr<TestObject> other = new TestObject("other");
+	const TestObject* pBase = base.get();
+	const DerivedObject* pDerived = derived.get();
+
+	static_assert(!IsComparable<SharedPtr<TestObject>, SharedPtr<RefCounted>>);
+	static_assert(IsComparable<SharedPtr<TestObject>, SharedPtr<const DerivedObject>>);
+
+	assertTrue (nullptr != base);
+	assertTrue (nullptr == SharedPtr<TestObject>());
+	assertTrue (pBase == base);
+	assertTrue (pBase != other);
+	assertTrue (pDerived == base);
+	assertTrue (pDerived != other);
+	assertTrue (derived == base);
+	assertTrue (base == derived);
+	assertTrue (derived != other);
+	assertTrue (other != derived);
+	assertTrue (constBase == base);
+	assertTrue (base == constBase);
+
+	const bool isLess = std::less<>()(pBase, other.get());
+	assertTrue ((pBase < other) == isLess);
+	assertTrue ((other > pBase) == isLess);
+	assertTrue ((pDerived < other) == isLess);
+	assertTrue ((derived < other) == isLess);
+	assertTrue ((other > derived) == isLess);
+	assertTrue ((constBase < other) == isLess);
+	assertTrue ((other > constBase) == isLess);
+	assertTrue (pBase <= base);
+	assertTrue (pBase >= base);
+	assertTrue (std::is_eq(derived <=> base));
+
+	// A temporary SharedPtr would make the comparison potentially throwing.
+	static_assert(noexcept(derived == base) && noexcept(derived < other));
+	static_assert(noexcept(pDerived == base) && noexcept(pDerived < other));
+	assertTrue (derived.referenceCount() == 3);
+	assertTrue (other.referenceCount() == 1);
+}
+
+
+void SharedPtrTest::testOrderedSetLookup()
+{
+	const SharedPtr<DerivedObject> derived = new DerivedObject("derived", 1);
+	const SharedPtr<TestObject> other = new TestObject("other");
+	const TestObject absent("absent");
+
+	const std::set<SharedPtr<TestObject>, std::less<>> objects{derived, other, derived};
+	assertTrue (objects.size() == 2);
+	assertTrue (objects.contains(derived));
+	assertTrue (objects.contains(derived.get()));
+	assertTrue (objects.contains(other.get()));
+	assertTrue (!objects.contains(&absent));
+	assertTrue (derived.referenceCount() == 2);
+}
+
+
+void SharedPtrTest::testArrayAccess()
+{
+	using IntArray = SharedPtr<int, ReferenceCounter, ReleaseArrayPolicy<int>>;
+
+	static_assert(HasElementAccess<IntArray>);
+	static_assert(!HasElementAccess<SharedPtr<int>>);
+	static_assert(std::same_as<decltype(std::declval<const IntArray&>()[0]), const int&>);
+
+	IntArray numbers = Poco::makeSharedArray<int>(3);
+	numbers[0] = 1;
+	numbers[2] = 9;
+	const IntArray constNumbers = numbers;
+	assertTrue (constNumbers[0] == 1);
+	assertTrue (constNumbers[2] == 9);
+	assertTrue (&numbers[2] == numbers.get() + 2);
+
+	numbers = nullptr;
+	try
+	{
+		numbers[0] = 1;
+		fail ("must throw NullPointerException");
+	}
+	catch (NullPointerException&)
+	{
+	}
+
+	const IntArray empty;
+	try
+	{
+		assertTrue (empty[0] == 0);
+		fail ("must throw NullPointerException");
+	}
+	catch (NullPointerException&)
+	{
+	}
+}
+
+
 void SharedPtrTest::setUp()
 {
 }
@@ -598,6 +769,11 @@ CppUnit::Test* SharedPtrTest::suite()
 	CppUnit_addTest(pSuite, SharedPtrTest, testOtherReleasePolicy);
 	CppUnit_addTest(pSuite, SharedPtrTest, testCastReferenceCount);
 	CppUnit_addTest(pSuite, SharedPtrTest, testForwardDeclared);
+	CppUnit_addTest(pSuite, SharedPtrTest, testConvertsToBoolOnlyExplicitly);
+	CppUnit_addTest(pSuite, SharedPtrTest, testRejectsAutoPtr);
+	CppUnit_addTest(pSuite, SharedPtrTest, testComparisonOperands);
+	CppUnit_addTest(pSuite, SharedPtrTest, testOrderedSetLookup);
+	CppUnit_addTest(pSuite, SharedPtrTest, testArrayAccess);
 
 	return pSuite;
 }

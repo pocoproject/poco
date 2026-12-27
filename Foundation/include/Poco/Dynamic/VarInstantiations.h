@@ -67,9 +67,8 @@ inline const Var& Impl::VarPosition::element() const
 
 inline Var& Impl::VarPosition::mutableElement() const
 {
-	if (const std::vector<Var>* pVector = vectorElements(); pVector != nullptr && _position < pVector->size())
-		return const_cast<Var&>((*pVector)[_position]);
-	return mutableHolderElement();
+	// Only a VarIterator calls this, and it is created from a non-const Var.
+	return const_cast<Var&>(element());
 }
 
 

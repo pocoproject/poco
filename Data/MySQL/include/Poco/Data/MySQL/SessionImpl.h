@@ -193,7 +193,7 @@ private:
 		ResultMetadata metadata;
 		metadata.reset();
 		ex.prepare(Poco::format("SELECT @@%s", name));
-		metadata.init(ex);
+		metadata.init(ex.handle());
 
 		if (metadata.columnsReturned() > 0)
 			ex.bindResult(metadata.row());
@@ -237,7 +237,7 @@ inline void SessionImpl::setInsertId(const std::string&, const Poco::Any&)
 
 inline Poco::Any SessionImpl::getInsertId(const std::string&) const
 {
-	return Poco::Any(static_cast<Poco::UInt64>(mysql_insert_id(_handle)));
+	return Poco::Any(static_cast<Poco::UInt64>(mysql_insert_id(_handle.handle())));
 }
 
 

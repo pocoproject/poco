@@ -36,6 +36,11 @@ public:
 	void testOtherReleasePolicy();
 	void testCastReferenceCount();
 	void testForwardDeclared();
+	void testConvertsToBoolOnlyExplicitly();
+	void testRejectsAutoPtr();
+	void testComparisonOperands();
+	void testOrderedSetLookup();
+	void testArrayAccess();
 
 	void setUp() override;
 	void tearDown() override;

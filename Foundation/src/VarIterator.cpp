@@ -23,23 +23,6 @@
 namespace Poco::Dynamic::Impl {
 
 
-namespace {
-
-
-template <typename V>
-V& elementAt(V& var, V* pElement, std::size_t position)
-{
-	if (pElement != nullptr) return *pElement;
-
-	if (position == 0) return var;
-
-	throw RangeException("Index out of bounds.");
-}
-
-
-} // namespace
-
-
 VarPosition::VarPosition(const Var* pVar, bool positionEnd):
 	_pVar(pVar)
 {
@@ -76,18 +59,12 @@ const Var& VarPosition::holderElement() const
 {
 	if (_position == POSITION_END) throw InvalidAccessException("End of iterator reached.");
 
-	const VarHolder& varHolder = holder();
-	return elementAt(*_pVar, varHolder.element(_cursor, _position), _position);
-}
+	const Var* pElement = holder().element(_cursor, _position);
+	if (pElement != nullptr) return *pElement;
 
+	if (_position == 0) return *_pVar;
 
-Var& VarPosition::mutableHolderElement() const
-{
-	if (_position == POSITION_END) throw InvalidAccessException("End of iterator reached.");
-
-	VarHolder& varHolder = holder();
-	// Only a VarIterator calls this, and it is created from a non-const Var.
-	return elementAt(const_cast<Var&>(*_pVar), varHolder.element(_cursor, _position), _position);
+	throw RangeException("Index out of bounds.");
 }
 
 
@@ -119,9 +96,9 @@ std::ptrdiff_t VarPosition::distance(const VarPosition& other) const
 }
 
 
-VarHolder& VarPosition::holder() const
+const VarHolder& VarPosition::holder() const
 {
-	VarHolder* pHolder = (_pVar != nullptr) ? _pVar->content() : nullptr;
+	const VarHolder* pHolder = (_pVar != nullptr) ? _pVar->content() : nullptr;
 	if (pHolder == nullptr) throw InvalidAccessException("Can not access empty value.");
 	return *pHolder;
 }

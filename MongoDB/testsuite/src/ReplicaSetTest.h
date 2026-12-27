@@ -100,6 +100,7 @@ public:
 	void testReplicaSetMonitoringStopWithUnreachableServers();
 	void testConnectionPoolTimeoutWithUnreachableServers();
 	void testPlainConnectionPoolTimeoutWithUnreachableServer();
+	void testPooledConnectionAccess();
 
 	void testMonitorWaitsHeartbeatAfterConstruction();
 	void testDiscoveryQueriesAddedMembers();

@@ -56,7 +56,7 @@ namespace
 			EVP_PKEY_CTX_free(_pCtx);
 		}
 
-		operator EVP_PKEY_CTX*()
+		[[nodiscard]] EVP_PKEY_CTX* get() const
 		{
 			return _pCtx;
 		}
@@ -75,10 +75,7 @@ namespace
 			std::string fmt = "EVPEncryptImpl():%s()";
 			poco_check_ptr(_pEVP);
 
-			if (_pCtx == nullptr)
-				throwError(Poco::format(fmt, std::string("EVP_PKEY_CTX_new")));
-
-			if (EVP_PKEY_encrypt_init(_pCtx) <= 0)
+			if (EVP_PKEY_encrypt_init(_pCtx.get()) <= 0)
 				throwError(Poco::format(fmt, std::string("EVP_PKEY_encrypt_init")));
 
 			_blockSize = EVP_PKEY_size(const_cast<EVP_PKEY*>(_pEVP));
@@ -123,9 +120,9 @@ namespace
 				{
 					poco_assert (outputLength >= evpSize);
 					std::size_t outLen;
-					if (EVP_PKEY_encrypt(_pCtx, nullptr, &outLen, _pBuf, static_cast<std::size_t>(maxSize)) <= 0)
+					if (EVP_PKEY_encrypt(_pCtx.get(), nullptr, &outLen, _pBuf, static_cast<std::size_t>(maxSize)) <= 0)
 						throwError(Poco::format(fmt, std::string("EVP_PKEY_encrypt(NULL)")));
-					if (EVP_PKEY_encrypt(_pCtx, output, &outLen, _pBuf, static_cast<std::size_t>(maxSize)) <= 0)
+					if (EVP_PKEY_encrypt(_pCtx.get(), output, &outLen, _pBuf, static_cast<std::size_t>(maxSize)) <= 0)
 						throwError(Poco::format(fmt, std::string("EVP_PKEY_encrypt")));
 					rc += static_cast<int>(outLen);
 					output += outLen;
@@ -153,9 +150,9 @@ namespace
 			std::size_t outLen = 0;
 			if (_pos > 0)
 			{
-				if (EVP_PKEY_encrypt(_pCtx, nullptr, &outLen, _pBuf, static_cast<std::size_t>(_pos)) <= 0)
+				if (EVP_PKEY_encrypt(_pCtx.get(), nullptr, &outLen, _pBuf, static_cast<std::size_t>(_pos)) <= 0)
 					throwError(Poco::format(fmt, std::string("EVP_PKEY_encrypt")));
-				if (EVP_PKEY_encrypt(_pCtx, output, &outLen, _pBuf, static_cast<std::size_t>(_pos)) <= 0)
+				if (EVP_PKEY_encrypt(_pCtx.get(), output, &outLen, _pBuf, static_cast<std::size_t>(_pos)) <= 0)
 					throwError(Poco::format(fmt, std::string("EVP_PKEY_encrypt")));
 			}
 			return static_cast<std::streamsize>(outLen);
@@ -166,7 +163,7 @@ namespace
 		{
 			std::string fmt = "EVPEncryptImpl::maxDataSize():%s()";
 			std::size_t outLength = 0;
-			if (EVP_PKEY_encrypt(_pCtx, nullptr, &outLength, pIO, length) <= 0)
+			if (EVP_PKEY_encrypt(_pCtx.get(), nullptr, &outLength, pIO, length) <= 0)
 				throwError(Poco::format(fmt, std::string("EVP_PKEY_encrypt")));
 			return outLength;
 		}
@@ -189,7 +186,7 @@ namespace
 			std::string fmt = "EVPDecryptImpl():%s()";
 			poco_check_ptr(_pEVP);
 
-			if (EVP_PKEY_decrypt_init(_pCtx) <= 0)
+			if (EVP_PKEY_decrypt_init(_pCtx.get()) <= 0)
 				throwError(Poco::format(fmt, std::string("EVP_PKEY_decrypt_init")));
 
 			_blockSize = EVP_PKEY_size(const_cast<EVP_PKEY*>(_pEVP));
@@ -232,9 +229,9 @@ namespace
 				if (missing == 0)
 				{
 					std::size_t outLen = 0;
-					if (EVP_PKEY_decrypt(_pCtx, nullptr, &outLen, _pBuf, static_cast<std::size_t>(_pos)) <= 0)
+					if (EVP_PKEY_decrypt(_pCtx.get(), nullptr, &outLen, _pBuf, static_cast<std::size_t>(_pos)) <= 0)
 						throwError(Poco::format(fmt, std::string("EVP_PKEY_decrypt(NULL)")));
-					if (EVP_PKEY_decrypt(_pCtx, output, &outLen, _pBuf, static_cast<std::size_t>(_pos)) <= 0)
+					if (EVP_PKEY_decrypt(_pCtx.get(), output, &outLen, _pBuf, static_cast<std::size_t>(_pos)) <= 0)
 						throwError(Poco::format(fmt, std::string("EVP_PKEY_decrypt")));
 					rc += static_cast<int>(outLen);
 					output += outLen;
@@ -258,12 +255,12 @@ namespace
 			poco_assert (length >= _blockSize);
 			std::string fmt = "EVPDecryptImpl::finalize():%s()";
 			std::size_t outLen = 0;
-			if (EVP_PKEY_decrypt(_pCtx, nullptr, &outLen, _pBuf, static_cast<std::size_t>(_pos)) <= 0)
+			if (EVP_PKEY_decrypt(_pCtx.get(), nullptr, &outLen, _pBuf, static_cast<std::size_t>(_pos)) <= 0)
 					throwError(Poco::format(fmt, std::string("EVP_PKEY_decrypt(NULL)")));
 			poco_assert (static_cast<std::size_t>(length) >= outLen);
 			if (_pos > 0)
 			{
-				if (EVP_PKEY_decrypt(_pCtx, output, &outLen, _pBuf, static_cast<std::size_t>(_pos)) <= 0)
+				if (EVP_PKEY_decrypt(_pCtx.get(), output, &outLen, _pBuf, static_cast<std::size_t>(_pos)) <= 0)
 					throwError(Poco::format(fmt, std::string("EVP_PKEY_decrypt")));
 			}
 			return outLen;
@@ -290,13 +287,13 @@ EVPCipherImpl::~EVPCipherImpl() = default;
 
 CryptoTransform::Ptr EVPCipherImpl::createEncryptor()
 {
-	return new EVPEncryptImpl(_key);
+	return new EVPEncryptImpl(_key.handle());
 }
 
 
 CryptoTransform::Ptr EVPCipherImpl::createDecryptor()
 {
-	return new EVPDecryptImpl(_key);
+	return new EVPDecryptImpl(_key.handle());
 }
 
 

@@ -188,7 +188,7 @@ public:
 	[[nodiscard]] std::string connectionString() const;
 		/// returns the string used to connect
 
-	[[nodiscard]] operator PGconn* ();
+	[[nodiscard]] PGconn* handle();
 		/// Get the PostgreSQL connection pointer
 
 	[[nodiscard]] Poco::FastMutex& mutex();
@@ -294,7 +294,7 @@ inline int SessionParameters::displaySize() const
 }
 
 
-inline SessionHandle::operator PGconn * ()
+inline PGconn* SessionHandle::handle()
 {
 	return _pConnection;
 }

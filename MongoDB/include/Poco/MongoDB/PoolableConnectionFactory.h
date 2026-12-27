@@ -18,6 +18,7 @@
 #define MongoDB_PoolableConnectionFactory_INCLUDED
 
 
+#include "Poco/MongoDB/MongoDB.h"
 #include "Poco/MongoDB/Connection.h"
 #include "Poco/ObjectPool.h"
 #include "Poco/Timespan.h"
@@ -112,7 +113,7 @@ private:
 namespace MongoDB {
 
 
-class PooledConnection
+class MongoDB_API PooledConnection
 	/// Helper class for borrowing and returning a connection automatically from a pool.
 	/// Note that the connection pool is not expected to be deleted during the lifetime
 	/// of an instance of PooledConnection.
@@ -138,7 +139,30 @@ public:
 		}
 	}
 
-	operator Connection::Ptr ()
+	[[nodiscard]] bool isNull() const
+		/// Returns true if the pool had no connection to lend
+		/// or the connection was moved to another object.
+	{
+		return _connection.isNull();
+	}
+
+	Connection::Ptr operator -> ()
+		/// Returns the pointer to the connection. Access to a member
+		/// through a null pointer throws a NullPointerException.
+	{
+		return _connection;
+	}
+
+	Connection& operator * ()
+		/// Returns the connection.
+		///
+		/// Throws a NullPointerException if isNull() is true.
+	{
+		return *_connection;
+	}
+
+	[[nodiscard]] explicit operator Connection::Ptr ()
+		/// Returns the pointer to the connection, which is null if isNull() is true.
 	{
 		return _connection;
 	}

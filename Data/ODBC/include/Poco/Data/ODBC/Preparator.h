@@ -553,14 +553,14 @@ private:
 		_values[pos] = Poco::Any(T());
 
 		T* pVal = AnyCast<T>(&_values[pos]);
-		if (Utility::isError(SQLBindCol(_rStmt,
+		if (Utility::isError(SQLBindCol(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			valueType,
 			static_cast<SQLPOINTER>(pVal),
 			static_cast<SQLINTEGER>(dataSize),
 			&_lengths[pos])))
 		{
-			throw StatementException(_rStmt, "ODBC::Preparator::prepareFixedSize():SQLBindCol()");
+			throw StatementException(_rStmt.handle(), "ODBC::Preparator::prepareFixedSize():SQLBindCol()");
 		}
 	}
 
@@ -582,14 +582,14 @@ private:
 		std::vector<T>& cache = RefAnyCast<std::vector<T>>(_values[pos]);
 		cache.resize(length);
 
-		if (Utility::isError(SQLBindCol(_rStmt,
+		if (Utility::isError(SQLBindCol(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			valueType,
 			static_cast<SQLPOINTER>(&cache[0]),
 			static_cast<SQLINTEGER>(dataSize),
 			&_lenLengths[pos][0])))
 		{
-			throw StatementException(_rStmt, "ODBC::Preparator::prepareFixedSize():SQLBindCol()");
+			throw StatementException(_rStmt.handle(), "ODBC::Preparator::prepareFixedSize():SQLBindCol()");
 		}
 	}
 
@@ -609,14 +609,14 @@ private:
 		_bufferSizes[pos] = size * sizeof(T);
 		_varLengthArrays.insert(IndexMap::value_type(pos, dt));
 
-		if (Utility::isError(SQLBindCol(_rStmt,
+		if (Utility::isError(SQLBindCol(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			valueType,
 			static_cast<SQLPOINTER>(pCache),
 			static_cast<SQLLEN>(_bufferSizes[pos]),
 			&_lengths[pos])))
 		{
-			throw StatementException(_rStmt, "ODBC::Preparator::prepareVariableLen():SQLBindCol()");
+			throw StatementException(_rStmt.handle(), "ODBC::Preparator::prepareVariableLen():SQLBindCol()");
 		}
 	}
 
@@ -647,14 +647,14 @@ private:
 		_bufferSizes[pos] = size * sizeof(T);
 		_varLengthArrays.insert(IndexMap::value_type(pos, DT));
 
-		if (Utility::isError(SQLBindCol(_rStmt,
+		if (Utility::isError(SQLBindCol(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			valueType,
 			static_cast<SQLPOINTER>(pArray),
 			static_cast<SQLLEN>(_bufferSizes[pos]),
 			&_lenLengths[pos][0])))
 		{
-			throw StatementException(_rStmt, "ODBC::Preparator::prepareCharArray():SQLBindCol()");
+			throw StatementException(_rStmt.handle(), "ODBC::Preparator::prepareCharArray():SQLBindCol()");
 		}
 	}
 

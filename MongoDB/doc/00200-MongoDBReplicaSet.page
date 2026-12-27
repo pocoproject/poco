@@ -342,11 +342,10 @@ Threads share replica set connections through a <[Poco::ObjectPool]> with the fa
     Poco::ObjectPool<ReplicaSetConnection, ReplicaSetConnection::Ptr> pool(factory, 10, 20);
 
     {
-        PooledReplicaSetConnection connection(pool);
-        ReplicaSetConnection::Ptr lent = connection;
-        if (lent.isNull())
+        PooledReplicaSetConnection pooled(pool);
+        if (pooled.isNull())
             throw Poco::IOException("All MongoDB connections are in use");
-        connection->sendRequest(request, response);
+        pooled->sendRequest(request, response);
     }
 
 The pool works as for a [[00100-MongoDBOverview.html single server]]. It also discards a returned

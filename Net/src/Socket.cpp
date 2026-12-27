@@ -200,9 +200,9 @@ int Socket::select(SocketList& readList, SocketList& writeList, SocketList& exce
 		const int milliseconds = infinite ? -1 : static_cast<int>(std::min<Poco::Int64>(remainingTime.totalMilliseconds(), std::numeric_limits<int>::max()));
 		Poco::Timestamp start;
 #ifdef _WIN32
-		rc = WSAPoll(pPollArr, nfd, milliseconds);
+		rc = WSAPoll(pPollArr.get(), nfd, milliseconds);
 #else
-		rc = ::poll(pPollArr, nfd, milliseconds);
+		rc = ::poll(pPollArr.get(), nfd, milliseconds);
 #endif
 		if (rc < 0 && SocketImpl::lastError() == POCO_EINTR && !infinite)
 		{
