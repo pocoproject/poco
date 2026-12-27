@@ -9,6 +9,7 @@
 
 
 #include "DocWriter.h"
+#include "Poco/Ascii.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/Path.h"
 #include "Poco/String.h"
@@ -648,6 +649,8 @@ std::string DocWriter::uriFor(const Symbol* pSymbol)
 		return fileNameFor(pSymbol->nameSpace());
 	else if (dynamic_cast<const NameSpace*>(pSymbol) != nullptr)
 		return fileNameFor(pSymbol);
+	else if (pSymbol->isPrivate() || pSymbol->nameSpace()->fullName().empty())
+		return "";
 	else
 		return fileNameFor(pSymbol->nameSpace()) + "#" + NumberFormatter::format(pSymbol->id());
 }
@@ -1224,7 +1227,7 @@ void DocWriter::writeText(std::ostream& ostr, std::string::const_iterator begin,
 	{
 		if (!writeSymbol(ostr, token, begin, end, pSstr) && !writeSpecial(ostr, token, begin, end))
 		{
-			if (token == "[[")
+			if (token == "[[" && isLink(begin, end))
 			{
 				std::string uri;
 				std::string text;
@@ -1551,6 +1554,14 @@ void DocWriter::nextToken(std::string::const_iterator& it, const std::string::co
 	{
 		token += *it++;
 	}
+}
+
+
+bool DocWriter::isLink(std::string::const_iterator it, const std::string::const_iterator& end)
+{
+	while (it != end && Poco::Ascii::isSpace(*it)) ++it;
+	while (it != end && !Poco::Ascii::isSpace(*it) && *it != ']' && *it != '"') ++it;
+	return it != end && Poco::Ascii::isSpace(*it);
 }
 
 
@@ -2211,7 +2222,11 @@ void DocWriter::writeLink(std::ostream& ostr, const std::string& uri, const std:
 
 void DocWriter::writeLink(std::ostream& ostr, const Symbol* pSymbol, const std::string& name, std::ostream* pSstr)
 {
-	ostr << "<a href=\"" << uriFor(pSymbol) << "\" title=\"" << titleFor(pSymbol) << "\">" << htmlizeName(name) << "</a>";
+	const std::string uri(uriFor(pSymbol));
+	if (!uri.empty())
+		ostr << "<a href=\"" << uri << "\" title=\"" << titleFor(pSymbol) << "\">" << htmlizeName(name) << "</a>";
+	else
+		ostr << htmlizeName(name);
 	if (pSstr != nullptr) *pSstr << name;
 }
 

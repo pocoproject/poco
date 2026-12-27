@@ -127,6 +127,8 @@ protected:
 	static std::string fileNameFor(const Poco::CppParser::Symbol* pNameSpace);
 	static std::string baseNameFor(const Poco::CppParser::Symbol* pNameSpace);
 	static std::string uriFor(const Poco::CppParser::Symbol* pSymbol);
+		/// Returns an empty string if the documentation does not contain the symbol: a private member
+		/// or a symbol of the global namespace, except classes and constructors.
 	static std::string makeFileName(const std::string& str);
 	static std::string headerFor(const Poco::CppParser::Symbol* pSymbol);
 	static std::string titleFor(const Poco::CppParser::Symbol* pSymbol);
@@ -157,6 +159,10 @@ protected:
 	bool writeSymbol(std::ostream& ostr, std::string& token, std::string::const_iterator& begin, const std::string::const_iterator& end, std::ostream* pSstr = nullptr);
 	bool writeSpecial(std::ostream& ostr, std::string& token, std::string::const_iterator& begin, const std::string::const_iterator& end);
 	void nextToken(std::string::const_iterator& it, const std::string::const_iterator& end, std::string& token);
+	[[nodiscard]] static bool isLink(std::string::const_iterator it, const std::string::const_iterator& end);
+		/// Returns true if the text after "[[" is a link or an image: a URI, white space and a text.
+		/// The URI must not contain ']' or '"', which excludes attributes such as [[nodiscard]] and
+		/// [[deprecated("reason")]].
 	void writeListItem(std::ostream& ostr, const std::string& text);
 	void writeOrderedListItem(std::ostream& ostr, const std::string& text);
 	void writeLiteral(std::ostream& ostr, const std::string& text);

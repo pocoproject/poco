@@ -35,6 +35,28 @@ jobs:
           doc="poco-$version-all-doc"
           tar -tzf "releases/$doc.tar.gz" "$doc/index.html" "$doc/Poco.html"
           unzip -t "releases/$doc.zip" "$doc/index.html" "$doc/Poco.html"
+      -
+        # Pages, anchors, images, style sheets and scripts of the documentation itself; ${...} is a template in a script.
+        name: Check documentation links
+        run: |
+          read -r version <VERSION
+          python3 - "releases/poco-$version-all-doc" <<'EOF'
+          import pathlib, re, sys
+          doc = pathlib.Path(sys.argv[1])
+          pages = {path.name: path.read_text() for path in doc.glob("*.html")}
+          dead = set()
+          for name, text in pages.items():
+              for uri in re.findall(r'<(?:a|img|link|script) [^>]*?(?:href|src)="([^"]*)"', text):
+                  if re.match(r"[a-z]+:|\$", uri):
+                      continue
+                  page, _, anchor = uri.partition("#")
+                  page = page or name
+                  if not uri or not (doc / page).exists() or (anchor and f'id="{anchor}"' not in pages[page]):
+                      dead.add(f"{name}: {uri}")
+          print(len(pages), "pages,", len(dead), "links without a target")
+          if dead or not pages:
+              sys.exit("\n".join(sorted(dead)))
+          EOF
 
   mkrelease_win:
     runs-on: ubuntu-26.04
