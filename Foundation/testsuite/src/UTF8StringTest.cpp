@@ -98,6 +98,48 @@ void UTF8StringTest::testTransform()
 }
 
 
+void UTF8StringTest::testCaseVariants()
+{
+	struct CaseMapping
+	{
+		int ch;
+		int upper;
+		int lower;
+	};
+
+	// letters with more than two case variants
+	static constexpr CaseMapping MAPPINGS[] =
+	{
+		{0x00B5, 0x039C, 0x00B5}, // micro sign
+		{0x039C, 0x039C, 0x03BC}, // Greek mu
+		{0x03BC, 0x039C, 0x03BC},
+		{0x0399, 0x0399, 0x03B9}, // Greek iota
+		{0x03B9, 0x0399, 0x03B9},
+		{0x03A3, 0x03A3, 0x03C3}, // Greek sigma
+		{0x03C3, 0x03A3, 0x03C3},
+		{0x03C2, 0x03A3, 0x03C2}, // Greek final sigma
+		{0x0432, 0x0412, 0x0432}, // Cyrillic ve
+		{0x1C80, 0x0412, 0x1C80}, // Cyrillic rounded ve
+		{0x01C4, 0x01C4, 0x01C6}, // DZ with caron
+		{0x01C5, 0x01C4, 0x01C6}, // title case
+		{0x01C6, 0x01C4, 0x01C6}
+	};
+
+	for (const auto& mapping: MAPPINGS)
+	{
+		assertEqual (mapping.upper, Unicode::toUpper(mapping.ch));
+		assertEqual (mapping.lower, Unicode::toLower(mapping.ch));
+	}
+
+	assertEqual (0x1F88, Unicode::toUpper(0x1F80)); // has a title case letter only
+	assertEqual (0x10FFFF, Unicode::toUpper(0x10FFFF));
+	assertEqual (0x110000, Unicode::toLower(0x110000));
+
+	// "mikros" with a final sigma
+	assertTrue (UTF8::toUpper("\xCE\xBC\xCE\xB9\xCE\xBA\xCF\x81\xCE\xBF\xCF\x82") == "\xCE\x9C\xCE\x99\xCE\x9A\xCE\xA1\xCE\x9F\xCE\xA3");
+}
+
+
 void UTF8StringTest::testInvalidSequence()
 {
 	Unicode::CharacterProperties props;
@@ -186,6 +228,7 @@ CppUnit::Test* UTF8StringTest::suite()
 
 	CppUnit_addTest(pSuite, UTF8StringTest, testCompare);
 	CppUnit_addTest(pSuite, UTF8StringTest, testTransform);
+	CppUnit_addTest(pSuite, UTF8StringTest, testCaseVariants);
 	CppUnit_addTest(pSuite, UTF8StringTest, testInvalidSequence);
 	CppUnit_addTest(pSuite, UTF8StringTest, testEscape);
 	CppUnit_addTest(pSuite, UTF8StringTest, testUnescape);

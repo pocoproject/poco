@@ -26,6 +26,7 @@ public:
 
 	void testCompare();
 	void testTransform();
+	void testCaseVariants();
 	void testInvalidSequence();
 
 	void testEscape();
