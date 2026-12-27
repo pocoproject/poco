@@ -104,7 +104,8 @@ public:
 		/// so a statement must not be used once the number has
 		/// changed since it was created.
 
-	[[nodiscard]] operator MYSQL* ();
+	[[nodiscard]] MYSQL* handle();
+		/// Returns the native connection handle.
 		/// Throws NullPointerException if the handle is closed.
 
 private:
@@ -123,7 +124,7 @@ inline std::shared_ptr<const SessionHandle::Counter> SessionHandle::generation()
 }
 
 
-inline SessionHandle::operator MYSQL* ()
+inline MYSQL* SessionHandle::handle()
 {
 	poco_check_ptr (_pHandle);
 	return _pHandle;

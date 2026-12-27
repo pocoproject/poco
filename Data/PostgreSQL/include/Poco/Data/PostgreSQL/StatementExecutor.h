@@ -82,8 +82,8 @@ public:
 	[[nodiscard]] const OutputParameter& resultColumn(std::size_t aPosition) const;
 		/// Returns the reference to the specified result - 0 based
 
-	[[nodiscard]] operator PGresult* ();
-		/// Cast operator to native result handle type.
+	[[nodiscard]] PGresult* handle();
+		/// Returns the native result handle.
 
 	void checkValid() const;
 		/// Throws NotConnectedException if the connection that prepared the
@@ -126,7 +126,7 @@ private:
 //
 
 
-inline StatementExecutor::operator PGresult* ()
+inline PGresult* StatementExecutor::handle()
 {
 	return _pResultHandle;
 }

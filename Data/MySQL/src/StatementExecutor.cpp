@@ -24,7 +24,7 @@ StatementExecutor::StatementExecutor(SessionHandle& handle)
 	: _pGeneration(handle.generation())
 	, _generation(*_pGeneration)
 {
-	if ((_pHandle = mysql_stmt_init(handle)) == nullptr)
+	if ((_pHandle = mysql_stmt_init(handle.handle())) == nullptr)
 		throw StatementException("mysql_stmt_init error");
 
 	_state = STMT_INITED;

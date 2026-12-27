@@ -77,8 +77,8 @@ public:
 		/// is still open. Once it has been closed, the statement is detached
 		/// from it and must not be used, even if the session has been opened again.
 
-	[[nodiscard]] operator MYSQL_STMT* ();
-		/// Cast operator to native handle type.
+	[[nodiscard]] MYSQL_STMT* handle();
+		/// Returns the native statement handle.
 
 private:
 	using GenerationPtr = std::shared_ptr<const SessionHandle::Counter>;
@@ -102,7 +102,7 @@ inline bool StatementExecutor::isValid() const
 }
 
 
-inline StatementExecutor::operator MYSQL_STMT* ()
+inline MYSQL_STMT* StatementExecutor::handle()
 {
 	return _pHandle;
 }
