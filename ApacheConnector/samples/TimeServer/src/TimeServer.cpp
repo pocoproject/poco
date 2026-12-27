@@ -1,6 +1,8 @@
 //
 // TimeServer.cpp
 //
+// This sample demonstrates a request handler for the ApacheConnector.
+//
 // Copyright (c) 2006-2011, Applied Informatics Software Engineering GmbH.
 // and Contributors.
 //
@@ -8,7 +10,6 @@
 //
 
 
-#include "Poco/Net/HTTPServer.h"
 #include "Poco/Net/HTTPRequestHandler.h"
 #include "Poco/Net/HTTPRequestHandlerFactory.h"
 #include "Poco/Net/HTTPServerRequest.h"
@@ -17,6 +18,8 @@
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/DateTimeFormat.h"
 #include "Poco/ClassLibrary.h"
+#include <ostream>
+#include <string>
 
 
 using Poco::Net::HTTPRequestHandler;
@@ -30,6 +33,13 @@ using Poco::DateTimeFormat;
 
 class TimeRequestHandler: public HTTPRequestHandler
 	/// Return a HTML document with the current date and time.
+	///
+	/// Directives for the Apache configuration:
+	///
+	///     LoadModule poco_module <directory>/libmod_poco.so
+	///     AddPocoRequestHandler TimeRequestHandlerFactory <directory>/libTimeServer-apache.so /time
+	///
+	/// In a debug build, the names of the libraries end in "d.so".
 {
 public:
 	TimeRequestHandler() = default;

@@ -1,6 +1,9 @@
 //
 // FormServer.cpp
 //
+// This sample demonstrates a request handler for the ApacheConnector
+// that processes HTML forms and file uploads.
+//
 // Copyright (c) 2006-2011, Applied Informatics Software Engineering GmbH.
 // and Contributors.
 //
@@ -8,17 +11,22 @@
 //
 
 
-#include "Poco/Net/HTTPServer.h"
 #include "Poco/Net/HTTPRequestHandler.h"
 #include "Poco/Net/HTTPRequestHandlerFactory.h"
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerResponse.h"
 #include "Poco/Net/HTMLForm.h"
+#include "Poco/Net/Net.h"
 #include "Poco/Net/PartHandler.h"
 #include "Poco/CountingStream.h"
 #include "Poco/NullStream.h"
 #include "Poco/StreamCopier.h"
+#include "Poco/String.h"
 #include "Poco/ClassLibrary.h"
+#include <ios>
+#include <istream>
+#include <ostream>
+#include <string>
 
 
 using Poco::Net::HTTPRequestHandler;
@@ -28,6 +36,7 @@ using Poco::Net::HTTPServerResponse;
 using Poco::Net::MessageHeader;
 using Poco::Net::HTMLForm;
 using Poco::Net::NameValueCollection;
+using Poco::Net::htmlize;
 using Poco::CountingInputStream;
 using Poco::NullOutputStream;
 using Poco::StreamCopier;
@@ -56,7 +65,7 @@ public:
 		_length = istr.chars();
 	}
 
-	int length() const
+	std::streamsize length() const
 	{
 		return _length;
 	}
@@ -77,7 +86,7 @@ public:
 	}
 
 private:
-	int _length = 0;
+	std::streamsize _length = 0;
 	std::string _type;
 	std::string _name;
 	std::string _fileName;
@@ -85,7 +94,14 @@ private:
 
 
 class FormRequestHandler: public HTTPRequestHandler
-	/// Return a HTML document with the current date and time.
+	/// Return a HTML document with forms and the data of the request.
+	///
+	/// Directives for the Apache configuration:
+	///
+	///     LoadModule poco_module <directory>/libmod_poco.so
+	///     AddPocoRequestHandler FormRequestHandlerFactory <directory>/libFormServer.so /form
+	///
+	/// In a debug build, the names of the libraries end in "d.so".
 {
 public:
 	FormRequestHandler() = default;
@@ -96,7 +112,7 @@ public:
 		HTMLForm form(request, request.stream(), partHandler);
 
 		response.setChunkedTransferEncoding(true);
-		response.setContentType("text/html");
+		response.setContentType("text/html; charset=utf-8");
 
 		std::ostream& ostr = response.send();
 
@@ -124,11 +140,15 @@ public:
 			"</form>\n";
 
 		ostr << "<h2>Request</h2><p>\n";
-		ostr << "Method: " << request.getMethod() << "<br>\n";
-		ostr << "URI: " << request.getURI() << "<br>\n";
+		ostr << "Method: " << htmlize(request.getMethod()) << "<br>\n";
+		ostr << "URI: " << htmlize(request.getURI()) << "<br>\n";
 		for (const auto& [name, value]: request)
 		{
-			ostr << name << ": " << value << "<br>\n";
+			// The page does not show credentials.
+			if (Poco::icompare(name, HTTPServerRequest::COOKIE) == 0) continue;
+			if (Poco::icompare(name, HTTPServerRequest::AUTHORIZATION) == 0) continue;
+			if (Poco::icompare(name, HTTPServerRequest::PROXY_AUTHORIZATION) == 0) continue;
+			ostr << htmlize(name) << ": " << htmlize(value) << "<br>\n";
 		}
 		ostr << "</p>";
 
@@ -137,7 +157,7 @@ public:
 			ostr << "<h2>Form</h2><p>\n";
 			for (const auto& [name, value]: form)
 			{
-				ostr << name << ": " << value << "<br>\n";
+				ostr << htmlize(name) << ": " << htmlize(value) << "<br>\n";
 			}
 			ostr << "</p>";
 		}
@@ -145,13 +165,13 @@ public:
 		if (!partHandler.name().empty())
 		{
 			ostr << "<h2>Upload</h2><p>\n";
-			ostr << "Name: " << partHandler.name() << "<br>\n";
-			ostr << "File Name: " << partHandler.fileName() << "<br>\n";
-			ostr << "Type: " << partHandler.contentType() << "<br>\n";
+			ostr << "Name: " << htmlize(partHandler.name()) << "<br>\n";
+			ostr << "File Name: " << htmlize(partHandler.fileName()) << "<br>\n";
+			ostr << "Type: " << htmlize(partHandler.contentType()) << "<br>\n";
 			ostr << "Size: " << partHandler.length() << "<br>\n";
 			ostr << "</p>";
 		}
-		ostr << "</body>\n";
+		ostr << "</body>\n</html>\n";
 	}
 };
 

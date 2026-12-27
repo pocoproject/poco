@@ -14,4 +14,4 @@ CMake: configure POCO with `-DENABLE_AI=ON -DENABLE_SAMPLES=ON`; the binary is `
 ToolDispatch http://127.0.0.1:11434/v1 llama3.2 "What time is it?"
 ```
 
-The arguments are the base URL of an OpenAI-compatible API (here ollama), the model, and the question. The sample has one tool, `current_time`, matched by the keywords `time` and `clock`. An API key, if the endpoint needs one, comes from the environment variable `OPENAI_API_KEY`.
+The arguments are the base URL of an OpenAI-compatible API (here ollama), the model, and the question. The base URL must use `http`: the sample supports neither `https` nor an API key. The sample has one tool, `current_time`, matched by the keywords `time` and `clock`. The exit code is 1 when the model call fails.

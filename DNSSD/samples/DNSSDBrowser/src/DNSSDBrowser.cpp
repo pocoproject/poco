@@ -1,8 +1,6 @@
 //
 // DNSSDBrowser.cpp
 //
-// $Id: //poco/1.7/DNSSD/samples/DNSSDBrowser/src/DNSSDBrowser.cpp#1 $
-//
 // This sample demonstrates the DNSSDBrowser and DNSSDResponder classes.
 //
 // Copyright (c) 2006-2024, Applied Informatics Software Engineering GmbH.
@@ -19,14 +17,18 @@
 #include "Poco/Util/IntValidator.h"
 #include "Poco/DNSSD/DNSSDResponder.h"
 #include "Poco/DNSSD/DNSSDBrowser.h"
-#if POCO_OS == POCO_OS_MAC_OS_X
+#if defined(DNSSD_SAMPLE_BONJOUR)
 #include "Poco/DNSSD/Bonjour/Bonjour.h"
 #else
 #include "Poco/DNSSD/Avahi/Avahi.h"
 #endif
+#include "Poco/Ascii.h"
 #include "Poco/Delegate.h"
 #include "Poco/NumberParser.h"
 #include "Poco/Thread.h"
+#include <algorithm>
+#include <atomic>
+#include <limits>
 #include <set>
 #include <iostream>
 
@@ -61,11 +63,6 @@ protected:
 	{
 		loadConfiguration(); // load default configuration files, if present
 		ServerApplication::initialize(self);
-	}
-
-	void uninitialize() override
-	{
-		ServerApplication::uninitialize();
 	}
 
 	void defineOptions(OptionSet& options) override
@@ -161,7 +158,7 @@ protected:
 				.required(false)
 				.repeatable(false)
 				.argument("<intf-index>")
-				.validator(new Poco::Util::IntValidator(0, 16))
+				.validator(new Poco::Util::IntValidator(0, std::numeric_limits<Poco::Int32>::max()))
 				.callback(OptionCallback<DNSSDBrowserApp>(this, &DNSSDBrowserApp::handleInterface)));
 	}
 
@@ -239,11 +236,19 @@ protected:
 			"A sample application demonstrating the use of the DNSSDBrowser and DNSSDResponder classes. "
 			"The following command line options are supported:");
 		helpFormatter.setFooter(
-			"For more information, please see the Applied Informatics C++ Libraries "
-			"and Tools documentation at <http://docs.appinf.com>."
+			"For more information, please see the POCO C++ Libraries "
+			"documentation at <https://docs.pocoproject.org>."
 		);
 		helpFormatter.setIndent(8);
 		helpFormatter.format(std::cout);
+	}
+
+	static std::string printable(std::string text)
+		/// Returns the text from the network with its control characters replaced.
+	{
+		std::replace_if(text.begin(), text.end(),
+			[](char c) { return Poco::Ascii::hasProperties(c, Poco::Ascii::ACP_CONTROL); }, '?');
+		return text;
 	}
 
 	void onError(const void* sender, const Poco::DNSSD::DNSSDBrowser::ErrorEventArgs& args)
@@ -254,51 +259,51 @@ protected:
 	void onServiceFound(const void* sender, const Poco::DNSSD::DNSSDBrowser::ServiceEventArgs& args)
 	{
 		std::cout << "Service Found: \n"
-			<< "  Name:      " << args.service.name() << "\n"
-			<< "  Domain:    " << args.service.domain() << "\n"
-			<< "  Type:      " << args.service.type() << "\n"
+			<< "  Name:      " << printable(args.service.name()) << "\n"
+			<< "  Domain:    " << printable(args.service.domain()) << "\n"
+			<< "  Type:      " << printable(args.service.type()) << "\n"
 			<< "  Interface: " << args.service.networkInterface() << "\n" << std::endl;
 
 		if (_autoResolve)
 		{
-			reinterpret_cast<Poco::DNSSD::DNSSDBrowser*>(const_cast<void*>(sender))->resolve(args.service);
+			static_cast<Poco::DNSSD::DNSSDBrowser*>(const_cast<void*>(sender))->resolve(args.service);
 		}
 	}
 
 	void onServiceRemoved(const void* sender, const Poco::DNSSD::DNSSDBrowser::ServiceEventArgs& args)
 	{
 		std::cout << "Service Removed: \n"
-			<< "  Name:      " << args.service.name() << "\n"
-			<< "  Domain:    " << args.service.domain() << "\n"
-			<< "  Type:      " << args.service.type() << "\n"
+			<< "  Name:      " << printable(args.service.name()) << "\n"
+			<< "  Domain:    " << printable(args.service.domain()) << "\n"
+			<< "  Type:      " << printable(args.service.type()) << "\n"
 			<< "  Interface: " << args.service.networkInterface() << "\n" << std::endl;
 	}
 
 	void onServiceResolved(const void* sender, const Poco::DNSSD::DNSSDBrowser::ServiceEventArgs& args)
 	{
 		std::cout << "Service Resolved: \n"
-			<< "  Name:      " << args.service.name() << "\n"
-			<< "  Full Name: " << args.service.fullName() << "\n"
-			<< "  Domain:    " << args.service.domain() << "\n"
-			<< "  Type:      " << args.service.type() << "\n"
+			<< "  Name:      " << printable(args.service.name()) << "\n"
+			<< "  Full Name: " << printable(args.service.fullName()) << "\n"
+			<< "  Domain:    " << printable(args.service.domain()) << "\n"
+			<< "  Type:      " << printable(args.service.type()) << "\n"
 			<< "  Interface: " << args.service.networkInterface() << "\n"
-			<< "  Host:      " << args.service.host() << "\n"
+			<< "  Host:      " << printable(args.service.host()) << "\n"
 			<< "  Port:      " << args.service.port() << "\n"
 			<< "  Properties: \n";
 
 		for (const auto& [name, value]: args.service.properties())
 		{
-			std::cout << "    " << name << ": " << value << "\n";
+			std::cout << "    " << printable(name) << ": " << printable(value) << "\n";
 		}
 		std::cout << std::endl;
 
-		reinterpret_cast<Poco::DNSSD::DNSSDBrowser*>(const_cast<void*>(sender))->resolveHost(args.service.host());
+		static_cast<Poco::DNSSD::DNSSDBrowser*>(const_cast<void*>(sender))->resolveHost(args.service.host());
 	}
 
 	void onHostResolved(const void* sender, const Poco::DNSSD::DNSSDBrowser::ResolveHostEventArgs& args)
 	{
 		std::cout << "Host Resolved: \n"
-			<< "  Host:      " << args.host << "\n"
+			<< "  Host:      " << printable(args.host) << "\n"
 			<< "  Interface: " << args.networkInterface << "\n"
 			<< "  Address:   " << args.address.toString() << "\n"
 			<< "  TTL:       " << args.ttl << "\n" << std::endl;
@@ -307,7 +312,7 @@ protected:
 	void onBrowseDomainFound(const void* sender, const Poco::DNSSD::DNSSDBrowser::DomainEventArgs& args)
 	{
 		std::cout << "Browse Domain Found:\n"
-			<< "  Name:      " << args.domain.name() << "\n"
+			<< "  Name:      " << printable(args.domain.name()) << "\n"
 			<< "  Interface: " << args.domain.networkInterface() << "\n"
 			<< "  Default:   " << args.domain.isDefault() << "\n" << std::endl;
 	}
@@ -315,7 +320,7 @@ protected:
 	void onBrowseDomainRemoved(const void* sender, const Poco::DNSSD::DNSSDBrowser::DomainEventArgs& args)
 	{
 		std::cout << "Browse Domain Removed:\n"
-			<< "  Name:      " << args.domain.name() << "\n"
+			<< "  Name:      " << printable(args.domain.name()) << "\n"
 			<< "  Interface: " << args.domain.networkInterface() << "\n"
 			<< "  Default:   " << args.domain.isDefault() << "\n" << std::endl;
 	}
@@ -323,7 +328,7 @@ protected:
 	void onRegistrationDomainFound(const void* sender, const Poco::DNSSD::DNSSDBrowser::DomainEventArgs& args)
 	{
 		std::cout << "Registration Domain Found:\n"
-			<< "  Name:      " << args.domain.name() << "\n"
+			<< "  Name:      " << printable(args.domain.name()) << "\n"
 			<< "  Interface: " << args.domain.networkInterface() << "\n"
 			<< "  Default:   " << args.domain.isDefault() << "\n" << std::endl;
 	}
@@ -331,9 +336,21 @@ protected:
 	void onRegistrationDomainRemoved(const void* sender, const Poco::DNSSD::DNSSDBrowser::DomainEventArgs& args)
 	{
 		std::cout << "Registration Domain Removed:\n"
-			<< "  Name:      " << args.domain.name() << "\n"
+			<< "  Name:      " << printable(args.domain.name()) << "\n"
 			<< "  Interface: " << args.domain.networkInterface() << "\n"
 			<< "  Default:   " << args.domain.isDefault() << "\n" << std::endl;
+	}
+
+	void onServiceRegistered(const void* sender, const DNSSDResponder::ServiceEventArgs& args)
+	{
+		std::cout << "Service Registered: " << printable(args.service.name()) << std::endl;
+	}
+
+	void onServiceRegistrationFailed(const void* sender, const DNSSDResponder::ErrorEventArgs& args)
+	{
+		std::cerr << "Service Registration Failed: "
+			<< args.error.message() << " (" << args.error.code() << ")" << std::endl;
+		_registrationFailed = true;
 	}
 
 	int main(const std::vector<std::string>& args) override
@@ -359,6 +376,10 @@ protected:
 			dnssdResponder.browser().registrationDomainRemoved += Poco::delegate(this, &DNSSDBrowserApp::onRegistrationDomainRemoved);
 			dnssdResponder.browser().hostResolveError          += Poco::delegate(this, &DNSSDBrowserApp::onError);
 			dnssdResponder.browser().hostResolved              += Poco::delegate(this, &DNSSDBrowserApp::onHostResolved);
+			dnssdResponder.serviceRegistered                   += Poco::delegate(this, &DNSSDBrowserApp::onServiceRegistered);
+			dnssdResponder.serviceRegistrationFailed           += Poco::delegate(this, &DNSSDBrowserApp::onServiceRegistrationFailed);
+
+			dnssdResponder.start();
 
 			std::vector<BrowseHandle> browseHandles;
 			for (const auto& type: _browseTypes)
@@ -379,13 +400,12 @@ protected:
 				serviceHandle = dnssdResponder.registerService(service);
 			}
 
-			dnssdResponder.start();
 			waitForTerminationRequest();
 
 			if (serviceHandle.isValid())
 			{
 				dnssdResponder.unregisterService(serviceHandle);
-				Poco::Thread::sleep(2500); // allow time for delivery of remove event
+				Poco::Thread::sleep(REMOVE_EVENT_DELAY); // allow time for delivery of remove event
 			}
 
 			for (auto& browseHandle: browseHandles)
@@ -408,12 +428,16 @@ protected:
 			dnssdResponder.browser().registrationDomainRemoved -= Poco::delegate(this, &DNSSDBrowserApp::onRegistrationDomainRemoved);
 			dnssdResponder.browser().hostResolveError          -= Poco::delegate(this, &DNSSDBrowserApp::onError);
 			dnssdResponder.browser().hostResolved              -= Poco::delegate(this, &DNSSDBrowserApp::onHostResolved);
+			dnssdResponder.serviceRegistered                   -= Poco::delegate(this, &DNSSDBrowserApp::onServiceRegistered);
+			dnssdResponder.serviceRegistrationFailed           -= Poco::delegate(this, &DNSSDBrowserApp::onServiceRegistrationFailed);
 		}
 
-		return Application::EXIT_OK;
+		return _registrationFailed ? Application::EXIT_UNAVAILABLE : Application::EXIT_OK;
 	}
 
 private:
+	static constexpr long REMOVE_EVENT_DELAY = 2500; // milliseconds
+
 	bool _helpRequested = false;
 	bool _autoResolve = false;
 	bool _enumerateDomains = false;
@@ -425,6 +449,7 @@ private:
 	Service::Properties _properties;
 	Poco::UInt16 _port = 0;
 	Poco::Int32 _interface = 0;
+	std::atomic<bool> _registrationFailed = false;
 };
 
 

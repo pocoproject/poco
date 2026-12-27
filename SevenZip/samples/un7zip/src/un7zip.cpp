@@ -15,10 +15,11 @@
 #include "Poco/Util/Option.h"
 #include "Poco/Util/OptionSet.h"
 #include "Poco/Util/HelpFormatter.h"
-#include "Poco/Util/AbstractConfiguration.h"
+#include "Poco/Ascii.h"
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/DateTimeFormat.h"
 #include "Poco/Delegate.h"
+#include <algorithm>
 #include <iostream>
 #include <iomanip>
 
@@ -27,7 +28,6 @@ using Poco::Util::Application;
 using Poco::Util::Option;
 using Poco::Util::OptionSet;
 using Poco::Util::HelpFormatter;
-using Poco::Util::AbstractConfiguration;
 using Poco::Util::OptionCallback;
 
 
@@ -41,19 +41,6 @@ protected:
 	{
 		loadConfiguration(); // load default configuration files, if present
 		Application::initialize(self);
-		// add your own initialization code here
-	}
-
-	void uninitialize() override
-	{
-		// add your own uninitialization code here
-		Application::uninitialize();
-	}
-
-	void reinitialize(Application& self) override
-	{
-		Application::reinitialize(self);
-		// add your own reinitialization code here
 	}
 
 	void defineOptions(OptionSet& options) override
@@ -115,24 +102,41 @@ protected:
 		HelpFormatter helpFormatter(options());
 		helpFormatter.setCommand(commandName());
 		helpFormatter.setUsage("OPTIONS archive");
-		helpFormatter.setHeader("A application that demonstrates usage of Poco::SevenZip::Archive.");
+		helpFormatter.setHeader("An application that demonstrates usage of Poco::SevenZip::Archive.");
 		helpFormatter.format(std::cout);
+	}
+
+	static std::string printable(std::string text)
+		/// Returns the text from the archive with its control characters replaced.
+	{
+		std::replace_if(text.begin(), text.end(),
+			[](char c) { return Poco::Ascii::hasProperties(c, Poco::Ascii::ACP_CONTROL); }, '?');
+		return text;
 	}
 
 	void onExtracted(const Poco::SevenZip::Archive::ExtractedEventArgs& args)
 	{
-		std::cout << "Extracted: " << args.entry.path() << " ===> " << args.extractedPath << std::endl;
+		std::cout << "Extracted: " << printable(args.entry.path())
+			<< " ===> " << printable(args.extractedPath) << std::endl;
 	}
 
 	void onFailed(const Poco::SevenZip::Archive::FailedEventArgs& args)
 	{
-		std::cout << "Failed: " << args.entry.path() << ": " << args.pException->displayText() << std::endl;
+		std::cerr << "Failed: " << printable(args.entry.path())
+			<< ": " << printable(args.pException->displayText()) << std::endl;
+		_failed = true;
 	}
 
 	int main(const std::vector<std::string>& args) override
 	{
-		if (!_helpRequested && !args.empty())
+		if (!_helpRequested)
 		{
+			if (args.empty() || (!_list && !_extract))
+			{
+				displayHelp();
+				return Application::EXIT_USAGE;
+			}
+
 			Poco::SevenZip::Archive archive(args[0]);
 
 			if (_list)
@@ -146,7 +150,7 @@ protected:
 						<< " "
 						<< std::setw(12) << entry.size()
 						<< " "
-						<< entry.path()
+						<< printable(entry.path())
 						<< std::endl;
 				}
 			}
@@ -159,15 +163,23 @@ protected:
 				if (_extractFile.empty())
 				{
 					archive.extract(_outputPath);
+					if (_failed) return Application::EXIT_SOFTWARE;
 				}
 				else
 				{
+					bool found = false;
 					for (const auto& entry: archive)
 					{
 						if (entry.path() == _extractFile)
 						{
-							static_cast<void>(archive.extract(entry, _outputPath));
+							found = true;
+							onExtracted({entry, archive.extract(entry, _outputPath)});
 						}
+					}
+					if (!found)
+					{
+						std::cerr << "Not found in the archive: " << _extractFile << std::endl;
+						return Application::EXIT_DATAERR;
 					}
 				}
 			}
@@ -181,6 +193,7 @@ private:
 	std::string _extractFile;
 	bool _list = false;
 	bool _extract = false;
+	bool _failed = false;
 };
 
 

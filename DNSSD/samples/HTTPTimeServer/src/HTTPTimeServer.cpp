@@ -1,8 +1,6 @@
 //
 // HTTPTimeServer.cpp
 //
-// $Id: //poco/1.7/DNSSD/samples/HTTPTimeServer/src/HTTPTimeServer.cpp#1 $
-//
 // This sample demonstrates how a web server can advertise itself
 // on the network using DNS Service Discovery.
 //
@@ -19,27 +17,23 @@
 #include "Poco/Net/HTTPServerParams.h"
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerResponse.h"
-#include "Poco/Net/HTTPServerParams.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/IPAddress.h"
-#include "Poco/Net/NetworkInterface.h"
-#include "Poco/Net/MulticastSocket.h"
 #include "Poco/Util/ServerApplication.h"
 #include "Poco/Util/Option.h"
 #include "Poco/Util/OptionSet.h"
 #include "Poco/Util/HelpFormatter.h"
 #include "Poco/DNSSD/DNSSDResponder.h"
-#if POCO_OS == POCO_OS_MAC_OS_X
+#if defined(DNSSD_SAMPLE_BONJOUR)
 #include "Poco/DNSSD/Bonjour/Bonjour.h"
 #else
 #include "Poco/DNSSD/Avahi/Avahi.h"
 #endif
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/DateTimeFormat.h"
-#include "Poco/StreamCopier.h"
-#include "Poco/Exception.h"
+#include "Poco/Delegate.h"
 #include "Poco/ThreadPool.h"
-#include <sstream>
+#include <atomic>
 #include <iostream>
 
 
@@ -125,13 +119,10 @@ class HTTPTimeServer: public Poco::Util::ServerApplication
 	/// option (/help on Windows, --help on Unix) for
 	/// the available command line options.
 	///
-	/// To use the sample configuration file (HTTPTimeServer.properties),
-	/// copy the file to the directory where the HTTPTimeServer executable
-	/// resides. If you start the debug version of the HTTPTimeServer
-	/// (HTTPTimeServerd[.exe]), you must also create a copy of the configuration
-	/// file named HTTPTimeServerd.properties. In the configuration file, you
-	/// can specify the port on which the server is listening (default
-	/// 9980) and the format of the date/time string sent back to the client.
+	/// The build copies DNSSDHTTPTimeServer.properties next to the program, which
+	/// reads it at the start. In the configuration file, you can specify the port
+	/// on which the server is listening (default 9980) and the format of the
+	/// date/time string sent back to the client.
 	///
 	/// To test the TimeServer you can use any web browser (http://localhost:9980/).
 {
@@ -151,11 +142,6 @@ protected:
 	{
 		loadConfiguration(); // load default configuration files, if present
 		ServerApplication::initialize(self);
-	}
-
-	void uninitialize() override
-	{
-		ServerApplication::uninitialize();
 	}
 
 	void defineOptions(OptionSet& options) override
@@ -181,8 +167,20 @@ protected:
 		HelpFormatter helpFormatter(options());
 		helpFormatter.setCommand(commandName());
 		helpFormatter.setUsage("OPTIONS");
-		helpFormatter.setHeader("A web server that serves the current date and time and announces itself via UPnP SSDP.");
+		helpFormatter.setHeader(
+			"A web server that serves the current date and time and announces itself via DNS Service Discovery.");
 		helpFormatter.format(std::cout);
+	}
+
+	void onServiceRegistered(const void* sender, const Poco::DNSSD::DNSSDResponder::ServiceEventArgs& args)
+	{
+		logger().information("Service registered: " + args.service.name());
+	}
+
+	void onServiceRegistrationFailed(const void* sender, const Poco::DNSSD::DNSSDResponder::ErrorEventArgs& args)
+	{
+		logger().error("Service not registered: " + args.error.message());
+		_registrationFailed = true;
 	}
 
 	int main(const std::vector<std::string>& args) override
@@ -194,7 +192,7 @@ protected:
 		else
 		{
 			// get parameters from configuration file
-			unsigned short httpPort = static_cast<unsigned short>(config().getInt("http.port", 9980));
+			const Poco::UInt16 httpPort = config().getUInt16("http.port", DEFAULT_PORT);
 			std::string format(config().getString("datetime.format", DateTimeFormat::SORTABLE_FORMAT));
 
 			Poco::Net::HTTPServerParams::Ptr pHTTPParams = new Poco::Net::HTTPServerParams;
@@ -208,7 +206,7 @@ protected:
 
 			ThreadPool::defaultPool().addCapacity(pHTTPParams->getMaxThreads());
 
-			// set-up a server socket
+			// set-up a server socket on all network interfaces, because other computers find the service with DNS-SD
 			SocketAddress httpSA(Poco::Net::IPAddress(), httpPort);
 			ServerSocket httpSocket(httpSA);
 			// set-up a HTTPServer instance
@@ -218,6 +216,9 @@ protected:
 
 			// register with DNSSDResponder
 			Poco::DNSSD::DNSSDResponder dnssdResponder;
+			dnssdResponder.serviceRegistered += Poco::delegate(this, &HTTPTimeServer::onServiceRegistered);
+			dnssdResponder.serviceRegistrationFailed +=
+				Poco::delegate(this, &HTTPTimeServer::onServiceRegistrationFailed);
 			dnssdResponder.start();
 
 			Poco::DNSSD::Service service("_http._tcp", httpPort);
@@ -226,23 +227,25 @@ protected:
 			// wait for CTRL-C or kill
 			waitForTerminationRequest();
 
-			// shut down UPnP
+			// shut down DNS-SD
 			dnssdResponder.unregisterService(serviceHandle);
 			dnssdResponder.stop();
+			dnssdResponder.serviceRegistered -= Poco::delegate(this, &HTTPTimeServer::onServiceRegistered);
+			dnssdResponder.serviceRegistrationFailed -=
+				Poco::delegate(this, &HTTPTimeServer::onServiceRegistrationFailed);
 
 			// Stop the HTTPServer
 			srv.stop();
 		}
-		return Application::EXIT_OK;
+		return _registrationFailed ? Application::EXIT_UNAVAILABLE : Application::EXIT_OK;
 	}
 
 private:
+	static constexpr Poco::UInt16 DEFAULT_PORT = 9980;
+
 	bool _helpRequested = false;
+	std::atomic<bool> _registrationFailed = false;
 };
 
 
-int main(int argc, char** argv)
-{
-	HTTPTimeServer app;
-	return app.run(argc, argv);
-}
+POCO_SERVER_MAIN(HTTPTimeServer)

@@ -70,6 +70,10 @@ cmake-build-*
 *.tar
 *.zip
 
+# Output of the samples #
+#########################
+PDF/samples/**/*.pdf
+
 # Logs and databases #
 ######################
 *.log*
