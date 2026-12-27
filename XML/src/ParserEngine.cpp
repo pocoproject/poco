@@ -884,7 +884,7 @@ int ParserEngine::handleUnknownEncoding(void* encodingHandlerData, const XML_Cha
 		if (it != pThis->_encodings.end())
 			knownEncoding = it->second;
 		else
-			knownEncoding = Poco::TextEncoding::find(fromXMLString(encoding));
+			knownEncoding = Poco::TextEncoding::find(fromXMLString(encoding)).get();
 
 		if (knownEncoding != nullptr)
 		{

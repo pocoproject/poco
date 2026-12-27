@@ -22,6 +22,7 @@
 #include "Poco/Exception.h"
 #include "Poco/AtomicCounter.h"
 #include <algorithm>
+#include <compare>
 #include <concepts>
 #include <cstddef>
 
@@ -86,6 +87,10 @@ public:
 };
 
 
+template <class C>
+class AutoPtr;
+
+
 template <class C, class RC = ReferenceCounter, class RP = ReleasePolicy<C>>
 class SharedPtr
 	/// SharedPtr is a "smart" pointer for classes implementing
@@ -110,9 +115,11 @@ class SharedPtr
 	/// SharedPtr supports dereferencing with both the ->
 	/// and the * operator. An attempt to dereference a null
 	/// SharedPtr results in a NullPointerException being thrown.
-	/// SharedPtr also implements all relational operators and
-	/// a cast operator in case dynamic casting of the encapsulated data types
-	/// is required.
+	/// SharedPtr also implements all relational operators, an
+	/// explicit conversion to bool, and cast() in case dynamic
+	/// casting of the encapsulated data types is required.
+	/// With ReleaseArrayPolicy, the [] operator gives access to
+	/// the elements of the array.
 {
 public:
 	using Type = C;
@@ -147,6 +154,11 @@ public:
 		if (_pCounter != nullptr) _pCounter->duplicate();
 	}
 
+	template <class Other>
+	explicit SharedPtr(const AutoPtr<Other>&) = delete;
+		/// A SharedPtr cannot be created from or assigned an AutoPtr,
+		/// because both would own the object.
+
 	SharedPtr(const SharedPtr& ptr):
 		_pCounter(ptr._pCounter),
 		_ptr(ptr._ptr)
@@ -166,6 +178,9 @@ public:
 	{
 		release();
 	}
+
+	template <class Other>
+	SharedPtr& assign(const AutoPtr<Other>&) = delete;
 
 	SharedPtr& assign(C* ptr)
 	{
@@ -199,6 +214,9 @@ public:
 		return *this;
 	}
 
+	template <class Other>
+	void reset(const AutoPtr<Other>&) = delete;
+
 	void reset()
 	{
 		assign(nullptr);
@@ -220,6 +238,9 @@ public:
 	{
 		assign<Other, OtherRP>(ptr);
 	}
+
+	template <class Other>
+	SharedPtr& operator = (const AutoPtr<Other>&) = delete;
 
 	SharedPtr& operator = (C* ptr)
 	{
@@ -298,6 +319,22 @@ public:
 		return *deref();
 	}
 
+	[[nodiscard]] C& operator [] (std::ptrdiff_t index) requires std::same_as<RP, ReleaseArrayPolicy<C>>
+		/// Returns the array element at the given index.
+		///
+		/// Throws a NullPointerException if the SharedPtr is null.
+	{
+		return deref()[index];
+	}
+
+	[[nodiscard]] const C& operator [] (std::ptrdiff_t index) const requires std::same_as<RP, ReleaseArrayPolicy<C>>
+		/// Returns the array element at the given index.
+		///
+		/// Throws a NullPointerException if the SharedPtr is null.
+	{
+		return deref()[index];
+	}
+
 	[[nodiscard]] C* get()
 	{
 		return _ptr;
@@ -308,19 +345,10 @@ public:
 		return _ptr;
 	}
 
-	[[nodiscard]] operator C* ()
+	[[nodiscard]] explicit operator bool () const noexcept
+		/// Returns true if the SharedPtr is not null.
 	{
-		return _ptr;
-	}
-
-	[[nodiscard]] operator const C* () const
-	{
-		return _ptr;
-	}
-
-	[[nodiscard]] bool operator ! () const
-	{
-		return _ptr == nullptr;
+		return _ptr != nullptr;
 	}
 
 	[[nodiscard]] bool isNull() const
@@ -328,104 +356,33 @@ public:
 		return _ptr == nullptr;
 	}
 
-	[[nodiscard]] bool operator == (const SharedPtr& ptr) const
+	template <class Other, class OtherRP>
+		requires std::equality_comparable_with<C*, Other*>
+	[[nodiscard]] bool operator == (const SharedPtr<Other, RC, OtherRP>& ptr) const noexcept
+		/// Returns true if both point to the same object.
 	{
-		return get() == ptr.get();
+		return _ptr == ptr._ptr;
 	}
 
-	[[nodiscard]] bool operator == (const C* ptr) const
+	[[nodiscard]] bool operator == (const C* ptr) const noexcept
+		/// Returns true if the SharedPtr points to the object at ptr,
+		/// or if both are null.
 	{
-		return get() == ptr;
+		return _ptr == ptr;
 	}
 
-	[[nodiscard]] bool operator == (C* ptr) const
+	template <class Other, class OtherRP>
+		requires std::three_way_comparable_with<C*, Other*>
+	[[nodiscard]] std::strong_ordering operator <=> (const SharedPtr<Other, RC, OtherRP>& ptr) const noexcept
+		/// Compares the addresses of the objects.
 	{
-		return get() == ptr;
+		return std::compare_three_way()(_ptr, ptr._ptr);
 	}
 
-	[[nodiscard]] bool operator == (std::nullptr_t ptr) const
+	[[nodiscard]] std::strong_ordering operator <=> (const C* ptr) const noexcept
+		/// Compares the address of the object with ptr.
 	{
-		return get() == ptr;
-	}
-
-	[[nodiscard]] bool operator != (const SharedPtr& ptr) const
-	{
-		return get() != ptr.get();
-	}
-
-	[[nodiscard]] bool operator != (const C* ptr) const
-	{
-		return get() != ptr;
-	}
-
-	[[nodiscard]] bool operator != (C* ptr) const
-	{
-		return get() != ptr;
-	}
-
-	[[nodiscard]] bool operator != (std::nullptr_t ptr) const
-	{
-		return get() != ptr;
-	}
-
-	[[nodiscard]] bool operator < (const SharedPtr& ptr) const
-	{
-		return get() < ptr.get();
-	}
-
-	[[nodiscard]] bool operator < (const C* ptr) const
-	{
-		return get() < ptr;
-	}
-
-	[[nodiscard]] bool operator < (C* ptr) const
-	{
-		return get() < ptr;
-	}
-
-	[[nodiscard]] bool operator <= (const SharedPtr& ptr) const
-	{
-		return get() <= ptr.get();
-	}
-
-	[[nodiscard]] bool operator <= (const C* ptr) const
-	{
-		return get() <= ptr;
-	}
-
-	[[nodiscard]] bool operator <= (C* ptr) const
-	{
-		return get() <= ptr;
-	}
-
-	[[nodiscard]] bool operator > (const SharedPtr& ptr) const
-	{
-		return get() > ptr.get();
-	}
-
-	[[nodiscard]] bool operator > (const C* ptr) const
-	{
-		return get() > ptr;
-	}
-
-	[[nodiscard]] bool operator > (C* ptr) const
-	{
-		return get() > ptr;
-	}
-
-	[[nodiscard]] bool operator >= (const SharedPtr& ptr) const
-	{
-		return get() >= ptr.get();
-	}
-
-	[[nodiscard]] bool operator >= (const C* ptr) const
-	{
-		return get() >= ptr;
-	}
-
-	[[nodiscard]] bool operator >= (C* ptr) const
-	{
-		return get() >= ptr;
+		return std::compare_three_way()(_ptr, ptr);
 	}
 
 	[[nodiscard]] int referenceCount() const

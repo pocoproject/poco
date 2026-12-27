@@ -1223,7 +1223,7 @@ CppUnit::Test* MySQLTest::suite()
 	std::cout << "*** Connected to [" << "MySQL" << "] test database." << std::endl;
 	dbInfo(*_pSession);
 
-	_pExecutor = new SQLExecutor("MySQL SQL Executor", _pSession);
+	_pExecutor = new SQLExecutor("MySQL SQL Executor", _pSession.get());
 
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("MySQLTest");
 

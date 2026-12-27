@@ -51,7 +51,7 @@ const CertificateHandlerFactory* CertificateHandlerFactoryMgr::getFactory(const 
 {
 	FactoriesMap::const_iterator it = _factories.find(name);
 	if (it != _factories.end())
-		return it->second;
+		return it->second.get();
 	else
 		return nullptr;
 }
