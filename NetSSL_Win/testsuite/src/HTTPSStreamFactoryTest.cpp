@@ -78,6 +78,29 @@ void HTTPSStreamFactoryTest::testRedirect()
 }
 
 
+void HTTPSStreamFactoryTest::testRedirectToOtherSchemeRejected()
+{
+	HTTPSTestServer server;
+	HTTPSTestServer otherServer;
+	HTTPSStreamFactory factory;
+
+	for (const char* scheme: {"ftp", "file", "data"})
+	{
+		URI uri("https://127.0.0.1/moved?to=" + std::string(scheme) + "://127.0.0.1:" + std::to_string(otherServer.port()) + "/small");
+		uri.setPort(server.port());
+		try
+		{
+			std::unique_ptr<std::istream> pStr(factory.open(uri));
+			fail("redirect to another scheme - must throw");
+		}
+		catch (Poco::UnknownURISchemeException&)
+		{
+		}
+		assertTrue (otherServer.lastRequest().empty());
+	}
+}
+
+
 void HTTPSStreamFactoryTest::testRedirectCredentials()
 {
 	// The credentials of the URI ("user:secret", base64 "dXNlcjpzZWNyZXQ=")
@@ -161,6 +184,7 @@ CppUnit::Test* HTTPSStreamFactoryTest::suite()
 	CppUnit_addTest(pSuite, HTTPSStreamFactoryTest, testNoRedirect);
 	CppUnit_addTest(pSuite, HTTPSStreamFactoryTest, testEmptyPath);
 	CppUnit_addTest(pSuite, HTTPSStreamFactoryTest, testRedirect);
+	CppUnit_addTest(pSuite, HTTPSStreamFactoryTest, testRedirectToOtherSchemeRejected);
 	CppUnit_addTest(pSuite, HTTPSStreamFactoryTest, testRedirectCredentials);
 	CppUnit_addTest(pSuite, HTTPSStreamFactoryTest, testProxy);
 	CppUnit_addTest(pSuite, HTTPSStreamFactoryTest, testError);
