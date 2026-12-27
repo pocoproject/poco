@@ -21,12 +21,14 @@
 #include "Poco/Path.h"
 #include "Poco/Ascii.h"
 #include <charconv>
+#include <string_view>
 #include <system_error>
 
 
 namespace Poco {
 
 
+const std::string URI::RESERVED_USER_INFO   = "@/?#";
 const std::string URI::RESERVED_PATH        = "?#";
 const std::string URI::RESERVED_QUERY       = "?#/:;+@";
 const std::string URI::RESERVED_QUERY_PARAM = "?#/:;+@&=";
@@ -362,10 +364,27 @@ void URI::setScheme(const std::string& scheme)
 
 void URI::setUserInfo(const std::string& userInfo)
 {
-	std::string decodedUserInfo;
-	decode(userInfo, decodedUserInfo);
-	checkControlChars(decodedUserInfo);
-	_userInfo = std::move(decodedUserInfo);
+	try
+	{
+		std::string decodedUserInfo;
+		decode(userInfo, decodedUserInfo);
+		checkControlChars(decodedUserInfo);
+	}
+	catch (const URISyntaxException&)
+	{
+		// The message leaves out the user-info, which can contain a password.
+		throw URISyntaxException("malformed percent-encoding or control character in the user-info");
+	}
+
+	// The characters in ILLEGAL that RFC 3986 allows in the user-info, and the '%' of an escape.
+	static constexpr std::string_view KEPT = "!$'()*,%";
+	std::string encodedUserInfo;
+	for (const char c: userInfo)
+	{
+		if (KEPT.find(c) != std::string_view::npos) encodedUserInfo += c;
+		else encodeChar(c, RESERVED_USER_INFO, encodedUserInfo);
+	}
+	_userInfo = std::move(encodedUserInfo);
 }
 
 
@@ -976,11 +995,10 @@ void URI::parseAuthority(std::string::const_iterator& it, const std::string::con
 		else part += *it;
 		++it;
 	}
-	checkControlChars(userInfo);
+	setUserInfo(userInfo);
 	std::string::const_iterator pbeg = part.begin();
 	std::string::const_iterator pend = part.end();
 	parseHostAndPort(pbeg, pend);
-	_userInfo = userInfo;
 }
 
 

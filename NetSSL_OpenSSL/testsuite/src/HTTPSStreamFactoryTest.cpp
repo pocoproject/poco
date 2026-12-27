@@ -94,6 +94,12 @@ void HTTPSStreamFactoryTest::testRedirectCredentials()
 	assertTrue (ostr.str() == HTTPSTestServer::SMALL_BODY);
 	assertTrue (server.lastRequest().find("Authorization: Basic dXNlcjpzZWNyZXQ=") != std::string::npos);
 
+	// percent-encoded, password "p@ss/w%rd"
+	uri = URI("https://user:p%40ss%2Fw%25rd@127.0.0.1/authRedirect?to=/auth");
+	uri.setPort(server.port());
+	pStr.reset(factory.open(uri));
+	assertTrue (server.lastRequest().find("Authorization: Basic dXNlcjpwQHNzL3clcmQ=\r\n") != std::string::npos);
+
 	// A 401 and then a redirect to another origin.
 	const std::string otherLocation("https://127.0.0.1:" + std::to_string(otherServer.port()) + "/auth");
 	uri = URI("https://user:secret@127.0.0.1/authRedirect?to=" + otherLocation);
