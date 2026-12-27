@@ -90,13 +90,21 @@ public:
 			/// If the verification process fails, the TLS/SSL handshake is
 			/// immediately terminated with an alert message containing the
 			/// reason for the verification failure.
+			///
+			/// SecureStreamSocket::verifyPeerCertificate() leaves out its check
+			/// if the peer host name is "localhost" or a loopback IP address
+			/// literal; the name is not resolved. The check that is part of the
+			/// handshake makes no such exception.
 
 		VERIFY_STRICT  = 2,
 			/// Server: If the client did not return a certificate, the TLS/SSL
 			/// handshake is immediately terminated with a handshake failure
 			/// alert.
 			///
-			/// Client: Same as VERIFY_RELAXED.
+			/// Client: Similar to VERIFY_RELAXED, but Windows also checks the
+			/// certificate itself, and
+			/// SecureStreamSocket::verifyPeerCertificate() makes no exception
+			/// for loopback host names.
 
 		VERIFY_ONCE    = 1
 			/// Same as VERIFY_RELAXED (provided for interface compatibility with

@@ -44,11 +44,15 @@ class NetSSL_Win_API SecureStreamSocket: public StreamSocket
 	/// as soon as data is available for reading (indicated by select()).
 	///
 	/// The SSL handshake is delayed until the first sendBytes() or
-	/// receiveBytes() operation is performed on the socket. No automatic
-	/// post connection check (checking the peer certificate for a valid
-	/// hostname) is performed when using nonblocking I/O. To manually
-	/// perform peer certificate validation, call verifyPeerCertificate()
-	/// after the SSL handshake has been completed.
+	/// receiveBytes() operation is performed on the socket.
+	///
+	/// The handshake of a client checks the server's certificate, also when
+	/// using nonblocking I/O, unless the verification mode is
+	/// Context::VERIFY_NONE. The certificate must match the host name set with
+	/// setPeerHostName(), or the IP address of the peer if none has been set.
+	/// The host name must be set before the handshake, and with nonblocking
+	/// I/O before connectNB(). If the check fails, a SSLException is thrown
+	/// and no data can be sent or received over the connection.
 {
 public:
 	enum
@@ -218,15 +222,16 @@ public:
 		/// using the peer host name set with setPeerHostName(), or the peer's
 		/// IP address string if no peer host name has been set.
 		///
-		/// Should only be used for non-blocking connections, after the
-		/// initial SSL handshake has been performed (see completeHandshake()).
+		/// This is an additional check, for use after the SSL handshake has been
+		/// completed. The handshake of a client makes its own check in any case.
+		/// See Context::VERIFY_RELAXED for loopback host names.
 
 	void verifyPeerCertificate(const std::string& hostName);
 		/// Performs post-connect (or post-accept) peer certificate validation
 		/// using the given host name.
 		///
-		/// Should only be used for non-blocking connections, after the
-		/// initial SSL handshake has been performed (see completeHandshake()).
+		/// Like verifyPeerCertificate() without a host name, this is an additional
+		/// check, for use after the SSL handshake has been completed.
 
 	int completeHandshake();
 		/// Completes the SSL handshake.
@@ -239,6 +244,11 @@ public:
 		/// ERR_SSL_WANT_WRITE if more data is required to complete the
 		/// handshake. In this case, completeHandshake() should be called
 		/// again, after the necessary condition has been met.
+		///
+		/// The handshake of a client includes the check of the server's
+		/// certificate, so the peer host name must be set before. Throws a
+		/// SSLException if the check fails; no data can be sent or received
+		/// over the connection afterwards.
 
 	Session::Ptr currentSession();
 		/// Returns the SSL session of the current connection,
