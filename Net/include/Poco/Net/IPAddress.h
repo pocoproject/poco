@@ -94,6 +94,11 @@ public:
 		/// Creates an IPAddress from the string containing
 		/// an IP address in presentation format (dotted decimal
 		/// for IPv4, hex string for IPv6).
+		///
+		/// An empty string gives the wildcard address of the family.
+		///
+		/// Throws an InvalidAddressException if addr is not an
+		/// address of the given family.
 
 	IPAddress(const void* addr, poco_socklen_t length);
 		/// Creates an IPAddress from a native internet address.

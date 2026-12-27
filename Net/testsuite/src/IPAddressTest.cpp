@@ -230,6 +230,52 @@ void IPAddressTest::testParse()
 }
 
 
+void IPAddressTest::testParseWithFamily()
+{
+	assertTrue (IPAddress("192.168.1.120", IPAddress::IPv4).toString() == "192.168.1.120");
+	assertTrue (IPAddress("255.255.255.255", IPAddress::IPv4).isBroadcast());
+	assertTrue (IPAddress("1080::8:600:200a:425c", IPAddress::IPv6).toString() == "1080::8:600:200a:425c");
+
+	for (const char* addr: {"", "0.0.0.0", " 0.0.0.0 ", "0"})
+	{
+		const IPAddress ip(addr, IPAddress::IPv4);
+		assertTrue (ip.family() == IPAddress::IPv4);
+		assertTrue (ip.isWildcard());
+	}
+	for (const char* addr: {"", "::", "0:0:0:0:0:0:0:0", "::0.0.0.0"})
+	{
+		const IPAddress ip(addr, IPAddress::IPv6);
+		assertTrue (ip.family() == IPAddress::IPv6);
+		assertTrue (ip.isWildcard());
+	}
+
+	const std::vector<std::pair<std::string, IPAddress::Family>> invalid
+	{
+		{"1.2.3.x", IPAddress::IPv4},
+		{"192.168.1.280", IPAddress::IPv4},
+		{"::1", IPAddress::IPv4},
+		{"::", IPAddress::IPv4},
+		{std::string("1.2.3.4\0junk", 12), IPAddress::IPv4},
+		{"::zz", IPAddress::IPv6},
+		{":::", IPAddress::IPv6},
+		{"192.168.1.120", IPAddress::IPv6},
+		{"0.0.0.0", IPAddress::IPv6},
+		{std::string("::\0junk", 7), IPAddress::IPv6}
+	};
+	for (const auto& [addr, family]: invalid)
+	{
+		try
+		{
+			const IPAddress ip(addr, family);
+			fail(addr + ": bad address - must throw");
+		}
+		catch (InvalidAddressException&)
+		{
+		}
+	}
+}
+
+
 void IPAddressTest::testParseEmbeddedNul()
 {
 	IPAddress ip;
@@ -1028,6 +1074,7 @@ CppUnit::Test* IPAddressTest::suite()
 	CppUnit_addTest(pSuite, IPAddressTest, testStringConv6);
 	CppUnit_addTest(pSuite, IPAddressTest, testStringConv6IPv4);
 	CppUnit_addTest(pSuite, IPAddressTest, testParse);
+	CppUnit_addTest(pSuite, IPAddressTest, testParseWithFamily);
 	CppUnit_addTest(pSuite, IPAddressTest, testParseEmbeddedNul);
 	CppUnit_addTest(pSuite, IPAddressTest, testClassification);
 	CppUnit_addTest(pSuite, IPAddressTest, testMCClassification);

@@ -28,6 +28,7 @@ public:
 	void testStringConv6();
 	void testStringConv6IPv4();
 	void testParse();
+	void testParseWithFamily();
 	void testParseEmbeddedNul();
 	void testClassification();
 	void testMCClassification();
