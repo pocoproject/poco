@@ -342,6 +342,13 @@ void TextConverterTest::testFaultyEncoding()
 	errors = converter.convert("abcd", result2);
 	assertEqual (result2, "??");
 	assertEqual (errors, 2);
+
+	// The encoding asks for more bytes than the longest sequence has.
+	const FaultyEncoding longEncoding(-TextEncoding::MAX_SEQUENCE_LENGTH - 1);
+	std::string result3;
+	errors = TextConverter(longEncoding, asciiEncoding).convert("abcdefg", result3);
+	assertEqual ("??", result3);
+	assertEqual (2, errors);
 }
 
 
@@ -436,6 +443,37 @@ void TextConverterTest::testErrors()
 }
 
 
+void TextConverterTest::testInvalidSequences()
+{
+	checkDecoding(invalidTexts());
+}
+
+
+void TextConverterTest::testTruncatedSequences()
+{
+	checkDecoding(truncatedTexts());
+}
+
+
+void TextConverterTest::testUserEncodings()
+{
+	checkDecoding(userEncodingTexts());
+}
+
+
+void TextConverterTest::checkDecoding(const std::vector<DecodingCase>& cases)
+{
+	const UTF8Encoding utf8Encoding;
+	for (const auto& [encoding, text, expected, expectedErrors]: cases)
+	{
+		std::string result;
+		const std::size_t errors = TextConverter(encoding, utf8Encoding).convert(text, result);
+		assertEqual (expected, result);
+		assertEqual (expectedErrors, errors);
+	}
+}
+
+
 void TextConverterTest::setUp()
 {
 }
@@ -464,6 +502,9 @@ CppUnit::Test* TextConverterTest::suite()
 	CppUnit_addTest(pSuite, TextConverterTest, testEmptyBuffer);
 	CppUnit_addTest(pSuite, TextConverterTest, testStringView);
 	CppUnit_addTest(pSuite, TextConverterTest, testErrors);
+	CppUnit_addTest(pSuite, TextConverterTest, testInvalidSequences);
+	CppUnit_addTest(pSuite, TextConverterTest, testTruncatedSequences);
+	CppUnit_addTest(pSuite, TextConverterTest, testUserEncodings);
 
 	return pSuite;
 }

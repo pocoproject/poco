@@ -15,13 +15,11 @@
 #include "Poco/TextIterator.h"
 #include "Poco/Latin1Encoding.h"
 #include "Poco/UTF8Encoding.h"
-#include "Poco/Exception.h"
 #include "Poco/UTF16Encoding.h"
 #include "Poco/UTF32Encoding.h"
 #include <type_traits>
 
 
-using Poco::AssertionViolationException;
 using Poco::TextEncoding;
 using Poco::TextIterator;
 using Poco::Latin1Encoding;
@@ -271,17 +269,14 @@ void TextIteratorTest::testFaultyEncoding1()
 
 void TextIteratorTest::testFaultyEncoding2()
 {
-	FaultyEncoding encoding(-TextEncoding::MAX_SEQUENCE_LENGTH - 1);
-	std::string text(TextEncoding::MAX_SEQUENCE_LENGTH + 1, 'a');
+	// The encoding asks for more bytes than the longest sequence has.
+	const FaultyEncoding encoding(-TextEncoding::MAX_SEQUENCE_LENGTH - 1);
+	const std::string text(TextEncoding::MAX_SEQUENCE_LENGTH + 1, 'a');
 	TextIterator it(text, encoding);
-	try
-	{
-		++it;
-		fail ("must fail");
-	}
-	catch (AssertionViolationException&)
-	{
-	}
+	const TextIterator end(text);
+	assertEqual (TextEncoding::MALFORMED_SEQUENCE, *it);
+	++it;
+	assertTrue (it == end);
 }
 
 
@@ -330,6 +325,51 @@ void TextIteratorTest::testUTF16Invalid()
 }
 
 
+void TextIteratorTest::testInvalidSequences()
+{
+	for (const auto& [encoding, text, expected, errors]: invalidTexts())
+	{
+		assertEqual (expected, decodeText(TextIterator(text, encoding), TextIterator(text)));
+	}
+}
+
+
+void TextIteratorTest::testTruncatedSequences()
+{
+	for (const auto& [encoding, text, expected, errors]: truncatedTexts())
+	{
+		assertEqual (expected, decodeText(TextIterator(text, encoding), TextIterator(text)));
+	}
+}
+
+
+void TextIteratorTest::testUserEncodings()
+{
+	for (const auto& [encoding, text, expected, errors]: userEncodingTexts())
+	{
+		assertEqual (expected, decodeText(TextIterator(text, encoding), TextIterator(text)));
+	}
+}
+
+
+void TextIteratorTest::testFaultySequenceLength()
+{
+	// An iterator advances by at least one byte and not past the bytes
+	// that were decoded.
+	const std::string text("ab");
+	const TextIterator end(text);
+	for (const int length: {0, TextEncoding::MAX_SEQUENCE_LENGTH, -TextEncoding::MAX_SEQUENCE_LENGTH})
+	{
+		const FaultyEncoding encoding(TextEncoding::MALFORMED_SEQUENCE, length);
+		TextIterator it(text, encoding);
+		++it;
+		assertTrue (it != end);
+		++it;
+		assertTrue (it == end);
+	}
+}
+
+
 void TextIteratorTest::setUp()
 {
 }
@@ -358,6 +398,10 @@ CppUnit::Test* TextIteratorTest::suite()
 	CppUnit_addTest(pSuite, TextIteratorTest, testUTF32Invalid1);
 	CppUnit_addTest(pSuite, TextIteratorTest, testUTF32Invalid2);
 	CppUnit_addTest(pSuite, TextIteratorTest, testUTF16Invalid);
+	CppUnit_addTest(pSuite, TextIteratorTest, testInvalidSequences);
+	CppUnit_addTest(pSuite, TextIteratorTest, testTruncatedSequences);
+	CppUnit_addTest(pSuite, TextIteratorTest, testUserEncodings);
+	CppUnit_addTest(pSuite, TextIteratorTest, testFaultySequenceLength);
 
 	return pSuite;
 }

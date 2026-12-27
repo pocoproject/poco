@@ -35,6 +35,10 @@ public:
 	void testFaultyEncoding1();
 	void testFaultyEncoding2();
 	void testSwap();
+	void testInvalidSequences();
+	void testTruncatedSequences();
+	void testUserEncodings();
+	void testFaultySequenceLength();
 
 	void setUp() override;
 	void tearDown() override;
