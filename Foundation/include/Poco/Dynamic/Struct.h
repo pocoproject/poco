@@ -680,8 +680,6 @@ protected:
 		Impl::moveCursor(_val, cursor, position);
 	}
 
-	using VarHolder::element;
-
 	[[nodiscard]] const Var* element(const Impl::ElementCursor& cursor, std::size_t position) const override
 	{
 		return (position < _val.size()) ? &Impl::cursorIterator(_val, cursor, position)->second : nullptr;

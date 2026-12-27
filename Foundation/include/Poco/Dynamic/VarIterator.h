@@ -69,9 +69,8 @@ public:
 		/// the element does not exist.
 
 	[[nodiscard]] Var& mutableElement() const;
-		/// Returns the element at the position like element(), for writing
-		/// (see VarHolder::element()). The position must have been created
-		/// from a non-const Var.
+		/// Returns the element at the position like element(), for writing.
+		/// The position must have been created from a non-const Var.
 
 	void advance(std::ptrdiff_t n);
 		/// Moves the position by n elements.
@@ -91,16 +90,13 @@ public:
 private:
 	static constexpr std::size_t POSITION_END = std::numeric_limits<std::size_t>::max();
 
-	[[nodiscard]] VarHolder& holder() const;
+	[[nodiscard]] const VarHolder& holder() const;
 
 	[[nodiscard]] const std::vector<Var>* vectorElements() const;
 		/// Returns the std::vector<Var> that the Var holds, or nullptr if it holds no such vector.
 
 	[[nodiscard]] const Var& holderElement() const;
 		/// Returns the element at the position like element(), through the VarHolder.
-
-	[[nodiscard]] Var& mutableHolderElement() const;
-		/// Returns the element at the position like mutableElement(), through the VarHolder.
 
 	void advanceInHolder(std::ptrdiff_t n);
 		/// Moves the position like advance(), through the VarHolder.

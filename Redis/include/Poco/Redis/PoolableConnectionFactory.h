@@ -106,7 +106,30 @@ public:
 		}
 	}
 
-	[[nodiscard]] operator Client::Ptr()
+	[[nodiscard]] bool isNull() const
+		/// Returns true if the pool had no client to lend
+		/// or the client was moved to another object.
+	{
+		return _client.isNull();
+	}
+
+	Client::Ptr operator -> ()
+		/// Returns the pointer to the client. Access to a member
+		/// through a null pointer throws a NullPointerException.
+	{
+		return _client;
+	}
+
+	Client& operator * ()
+		/// Returns the client.
+		///
+		/// Throws a NullPointerException if isNull() is true.
+	{
+		return *_client;
+	}
+
+	[[nodiscard]] explicit operator Client::Ptr ()
+		/// Returns the pointer to the client, which is null if isNull() is true.
 	{
 		return _client;
 	}

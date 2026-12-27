@@ -41,21 +41,16 @@ namespace Poco::JSON {
 Object::Object(int options):
 	_preserveInsOrder((options & Poco::JSON_PRESERVE_KEY_ORDER) != 0),
 	_escapeUnicode((options & Poco::JSON_ESCAPE_UNICODE) != 0),
-	_lowercaseHex((options & Poco::JSON_LOWERCASE_HEX) != 0),
-	_structModified(false),
-	_ordStructModified(false)
+	_lowercaseHex((options & Poco::JSON_LOWERCASE_HEX) != 0)
 {
 }
 
 
-// A copy builds its own cached conversions: shared ones would show the writes through one copy in the others.
 Object::Object(const Object& other) :
 	_values(other._values),
 	_preserveInsOrder(other._preserveInsOrder),
 	_escapeUnicode(other._escapeUnicode),
-	_lowercaseHex(other._lowercaseHex),
-	_structModified(true),
-	_ordStructModified(true)
+	_lowercaseHex(other._lowercaseHex)
 {
 	syncKeys(other._keys);
 }
@@ -65,11 +60,7 @@ Object::Object(Object&& other) noexcept(NOTHROW_MOVE_CONSTRUCTIBLE):
 	_keys(std::move(other._keys)),
 	_preserveInsOrder(other._preserveInsOrder),
 	_escapeUnicode(other._escapeUnicode),
-	_lowercaseHex(other._lowercaseHex),
-	_pStruct(std::move(other._pStruct)),
-	_pOrdStruct(std::move(other._pOrdStruct)),
-	_structModified(other._structModified.load(std::memory_order_relaxed)),
-	_ordStructModified(other._ordStructModified.load(std::memory_order_relaxed))
+	_lowercaseHex(other._lowercaseHex)
 {
 	// _values moves last: _keys refers to its nodes, and the move of _keys can throw.
 	_values.swap(other._values);
@@ -92,10 +83,6 @@ Object &Object::operator = (const Object &other)
 			_preserveInsOrder = other._preserveInsOrder;
 			_escapeUnicode = other._escapeUnicode;
 			_lowercaseHex = other._lowercaseHex;
-			_pStruct = nullptr;
-			_pOrdStruct = nullptr;
-			_structModified.store(true, std::memory_order_relaxed);
-			_ordStructModified.store(true, std::memory_order_relaxed);
 			syncKeys(other._keys);
 		}
 		catch (...)
@@ -115,10 +102,6 @@ Object& Object::operator = (Object&& other) noexcept
 	_preserveInsOrder = other._preserveInsOrder;
 	_escapeUnicode = other._escapeUnicode;
 	_lowercaseHex = other._lowercaseHex;
-	_pStruct = std::move(other._pStruct);
-	_pOrdStruct = std::move(other._pOrdStruct);
-	_structModified.store(other._structModified.load(std::memory_order_relaxed), std::memory_order_relaxed);
-	_ordStructModified.store(other._ordStructModified.load(std::memory_order_relaxed), std::memory_order_relaxed);
 
 	return *this;
 }
@@ -227,107 +210,31 @@ Object& Object::set(const std::string& key, const Dynamic::Var& value)
 {
 	const auto [it, inserted] = _values.insert_or_assign(key, value);
 	if (inserted && _preserveInsOrder) _keys.emplace_back(it);
-	_structModified.store(true, std::memory_order_relaxed);
-	_ordStructModified.store(true, std::memory_order_relaxed);
 	return *this;
 }
 
 
 Poco::DynamicStruct Object::makeStruct(const Object::Ptr& obj)
 {
-	return makeStructImpl<Poco::DynamicStruct>(obj);
+	return makeStructImpl<Poco::DynamicStruct>(*obj);
 }
 
 
 Poco::OrderedDynamicStruct Object::makeOrderedStruct(const Object::Ptr& obj)
 {
-	return makeStructImpl<Poco::OrderedDynamicStruct>(obj);
-}
-
-Object::operator const Poco::DynamicStruct& () const
-{
-	// Concurrent const conversions of an empty object must not write the cache.
-	static const Poco::DynamicStruct EMPTY_STRUCT;
-	if (_values.empty()) return EMPTY_STRUCT;
-
-	if (_structModified.load(std::memory_order_relaxed))
-	{
-		auto it = _values.begin();
-		const auto end = _values.end();
-		resetDynStruct(_pStruct);
-		for (; it != end; ++it)
-		{
-			if (isObject(it))
-			{
-				_pStruct->insert(it->first, makeStruct(getObject(it->first)));
-			}
-			else if (isArray(it))
-			{
-				_pStruct->insert(it->first, Poco::JSON::Array::makeArray(getArray(it->first)));
-			}
-			else
-			{
-				_pStruct->insert(it->first, it->second);
-			}
-		}
-		_structModified.store(false, std::memory_order_relaxed);
-	}
-
-	return *_pStruct;
+	return makeStructImpl<Poco::OrderedDynamicStruct>(*obj);
 }
 
 
-Object::operator const Poco::OrderedDynamicStruct& () const
+Object::operator Poco::DynamicStruct () const
 {
-	static const Poco::OrderedDynamicStruct EMPTY_STRUCT;
-	if (_values.empty()) return EMPTY_STRUCT;
+	return makeStructImpl<Poco::DynamicStruct>(*this);
+}
 
-	if (_ordStructModified.load(std::memory_order_relaxed))
-	{
-		if (_preserveInsOrder)
-		{
-			resetDynStruct(_pOrdStruct);
-			for (const auto& it: _keys)
-			{
-				if (isObject(it->first))
-				{
-					_pOrdStruct->insert(it->first, makeOrderedStruct(getObject(it->first)));
-				}
-				else if (isArray(it->first))
-				{
-					_pOrdStruct->insert(it->first, Poco::JSON::Array::makeArray(getArray(it->first)));
-				}
-				else
-				{
-					_pOrdStruct->insert(it->first, it->second);
-				}
-			}
-		}
-		else
-		{
-			auto it = _values.begin();
-			const auto end = _values.end();
-			resetDynStruct(_pOrdStruct);
-			for (; it != end; ++it)
-			{
-				if (isObject(it))
-				{
-					_pOrdStruct->insert(it->first, makeOrderedStruct(getObject(it->first)));
-				}
-				else if (isArray(it))
-				{
-					_pOrdStruct->insert(it->first, Poco::JSON::Array::makeArray(getArray(it->first)));
-				}
-				else
-				{
-					_pOrdStruct->insert(it->first, it->second);
-				}
-			}
-		}
-		_ordStructModified.store(false, std::memory_order_relaxed);
-	}
 
-	return *_pOrdStruct;
+Object::operator Poco::OrderedDynamicStruct () const
+{
+	return makeStructImpl<Poco::OrderedDynamicStruct>(*this);
 }
 
 
@@ -335,10 +242,6 @@ void Object::clear()
 {
 	_values.clear();
 	_keys.clear();
-	_pStruct = nullptr;
-	_pOrdStruct = nullptr;
-	_structModified.store(true, std::memory_order_relaxed);
-	_ordStructModified.store(true, std::memory_order_relaxed);
 }
 
 

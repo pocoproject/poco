@@ -444,7 +444,7 @@ void MongoDBTest::testOpCmdConnectionPool()
 
 	OpMsgMessage response;
 
-	static_cast<Connection::Ptr>(pooledConnection)->sendRequest(*request, response);
+	pooledConnection->sendRequest(*request, response);
 	assertTrue(response.responseOk());
 
 	const auto& doc = response.body();

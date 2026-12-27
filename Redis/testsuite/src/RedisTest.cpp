@@ -15,8 +15,10 @@
 #include "Poco/Redis/AsyncReader.h"
 #include "Poco/Redis/Command.h"
 #include "Poco/Redis/PoolableConnectionFactory.h"
+#include "Poco/Net/ServerSocket.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include <concepts>
 #include <iostream>
 #include <type_traits>
 #include <utility>
@@ -27,6 +29,8 @@ using namespace Poco::Redis;
 
 static_assert(!std::is_copy_constructible_v<PooledConnection> && !std::is_copy_assignable_v<PooledConnection>);
 static_assert(std::is_nothrow_move_constructible_v<PooledConnection>);
+static_assert(!std::convertible_to<PooledConnection&, Client::Ptr>);
+static_assert(std::constructible_from<Client::Ptr, PooledConnection&>);
 
 
 bool RedisTest::_connected = false;
@@ -2950,21 +2954,25 @@ void RedisTest::testPool()
 
 void RedisTest::testPooledConnectionMove()
 {
-	if (!_connected)
-	{
-		std::cout << "Not connected, test skipped." << std::endl;
-		return;
-	}
-
-	Poco::Net::SocketAddress sa(_host, static_cast<Poco::UInt16>(_port));
+	// The clients only connect, so a listening socket is enough.
+	const Poco::Net::ServerSocket server(Poco::Net::SocketAddress("127.0.0.1", 0));
+	Poco::Net::SocketAddress sa(server.address());
 	Poco::PoolableObjectFactory<Client, Client::Ptr> factory(sa);
 	Poco::ObjectPool<Client, Client::Ptr> pool(factory, 10, 15);
 
 	{
 		PooledConnection source(pool);
-		const Client::Ptr pClient = source;
+		assertFalse (source.isNull());
+		assertTrue (source->isConnected());
+		const Client::Ptr pClient(source);
+		assertTrue (&*source == pClient.get());
 		PooledConnection target(std::move(source));
 		assertTrue (static_cast<Client::Ptr>(target) == pClient);
+		assertTrue (source.isNull());
+		try { static_cast<void>(source->isConnected()); fail("must throw"); }
+		catch (Poco::NullPointerException&) {}
+		try { static_cast<void>(*source); fail("must throw"); }
+		catch (Poco::NullPointerException&) {}
 		assertTrue (pool.available() == 14);
 	}
 	// the client is returned once
@@ -2984,8 +2992,7 @@ void RedisTest::testPooledConnectionExhaustedPool()
 
 	{
 		PooledConnection pclient(pool, 0);
-		Client::Ptr pClient = pclient;
-		assertTrue (pClient == nullptr);
+		assertTrue (pclient.isNull());
 	}
 	assertTrue (pool.size() == 0);
 	assertTrue (pool.available() == 0);

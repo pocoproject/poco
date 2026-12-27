@@ -147,19 +147,32 @@ public:
 		}
 	}
 
-	operator ReplicaSetConnection::Ptr ()
+	[[nodiscard]] bool isNull() const
+		/// Returns true if the pool had no connection to lend
+		/// or the connection was moved to another object.
 	{
-		return _connection;
+		return _connection.isNull();
 	}
 
 	ReplicaSetConnection::Ptr operator->()
+		/// Returns the pointer to the connection. Access to a member
+		/// through a null pointer throws a NullPointerException.
 	{
 		return _connection;
 	}
 
 	ReplicaSetConnection& operator*()
+		/// Returns the connection.
+		///
+		/// Throws a NullPointerException if isNull() is true.
 	{
 		return *_connection;
+	}
+
+	[[nodiscard]] explicit operator ReplicaSetConnection::Ptr ()
+		/// Returns the pointer to the connection, which is null if isNull() is true.
+	{
+		return _connection;
 	}
 
 	// Disable copy to prevent unwanted release of resources
