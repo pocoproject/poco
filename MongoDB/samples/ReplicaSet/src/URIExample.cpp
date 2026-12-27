@@ -15,9 +15,10 @@
 #include "Poco/MongoDB/ReplicaSetURI.h"
 #include "Poco/MongoDB/Connection.h"
 #include "Poco/MongoDB/Database.h"
-#include "Poco/MongoDB/OpMsgMessage.h"
 #include "Poco/Exception.h"
 #include <iostream>
+#include <string>
+#include <vector>
 
 
 using namespace Poco::MongoDB;
@@ -98,7 +99,7 @@ int main(int argc, char** argv)
 		}
 		std::cout << std::endl;
 
-		std::cout << "Monitoring:       " << (rs.hasPrimary() ? "Active" : "Starting...") << std::endl;
+		std::cout << "Has primary:      " << (rs.hasPrimary() ? "Yes" : "No") << std::endl;
 
 		std::cout << std::endl;
 

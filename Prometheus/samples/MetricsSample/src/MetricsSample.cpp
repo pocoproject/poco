@@ -1,3 +1,16 @@
+//
+// MetricsSample.cpp
+//
+// This sample demonstrates the Prometheus library: it creates metrics of several
+// types and serves them over HTTP with the MetricsServer class, at the path /metrics.
+// The properties metrics.address and metrics.port set the address and the port.
+//
+// Copyright (c) 2022, Applied Informatics Software Engineering GmbH.
+// and Contributors.
+//
+// SPDX-License-Identifier:	BSL-1.0
+
+
 #include "Poco/Prometheus/Counter.h"
 #include "Poco/Prometheus/Gauge.h"
 #include "Poco/Prometheus/Histogram.h"
@@ -5,11 +18,16 @@
 #include "Poco/Prometheus/ProcessCollector.h"
 #include "Poco/Prometheus/ThreadPoolCollector.h"
 #include "Poco/Prometheus/MetricsServer.h"
+#include "Poco/Prometheus/Registry.h"
+#include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/SocketAddress.h"
 #include "Poco/Util/ServerApplication.h"
 #include <iostream>
-#include <cmath>
+#include <string>
 
 
+using Poco::Net::ServerSocket;
+using Poco::Net::SocketAddress;
 using Poco::Util::ServerApplication;
 using namespace std::string_literals;
 using namespace Poco::Prometheus;
@@ -34,16 +52,16 @@ protected:
 			counter1.inc();
 
 			Counter counter2("http_requests"s, {
-				/*.help = */"HTTP requests, grouped by method"s,
-				/*.labelNames =*/ {"method"s}
+				.help = "HTTP requests, grouped by method"s,
+				.labelNames = {"method"s}
 			});
 
 			counter2.labels({"POST"s}).inc();
 			counter2.labels({"GET"s}).inc();
 
 			Counter counter3("http_requests_uri"s, {
-				/*.help =*/ "HTTP requests, grouped by method and uri"s,
-				/*.labelNames =*/ {"method"s, "path"s}
+				.help = "HTTP requests, grouped by method and path"s,
+				.labelNames = {"method"s, "path"s}
 			});
 
 			counter3.labels({"POST"s, "/metrics"}).inc(3);
@@ -57,12 +75,12 @@ protected:
 
 			Gauge gauge1("sample_count"s);
 			gauge1.help("A sample gauge"s);
-			gauge1.set(-INFINITY);
+			gauge1.set(23.5);
 
 			Histogram histo("sample_histogram"s, {
-				/*.help =*/ "A histogram"s,
-				/*.labelNames =*/ {},
-				/*.buckets =*/ {1.0, 2.0, 3.0}
+				.help = "A histogram"s,
+				.labelNames = {},
+				.buckets = {1.0, 2.0, 3.0}
 			});
 
 			histo.observe(0.5);
@@ -73,8 +91,11 @@ protected:
 			ProcessCollector pc;
 			ThreadPoolCollector tpc;
 
-			const Poco::UInt16 metricsPort = static_cast<Poco::UInt16>(config().getInt("metrics.port"s, 9100));
-			MetricsServer server(metricsPort);
+			// only programs on the same computer can connect, unless the configuration names another address
+			const std::string metricsAddress = config().getString("metrics.address"s, DEFAULT_ADDRESS);
+			const Poco::UInt16 metricsPort = config().getUInt16("metrics.port"s, MetricsServer::DEFAULT_PORT);
+			ServerSocket socket(SocketAddress(metricsAddress, metricsPort));
+			MetricsServer server(Registry::defaultRegistry(), socket);
 			server.start();
 
 			waitForTerminationRequest();
@@ -89,6 +110,9 @@ protected:
 
 		return Application::EXIT_OK;
 	}
+
+private:
+	static constexpr const char* DEFAULT_ADDRESS = "127.0.0.1";
 };
 
 

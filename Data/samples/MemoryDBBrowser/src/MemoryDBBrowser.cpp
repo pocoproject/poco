@@ -9,21 +9,21 @@
 // nothing but flushed shard files, and merely holding one of those open blocks
 // the owner's atomic rename and defers its flushes. An inspector belongs to
 // whoever owns the database; that is what this sample demonstrates, and what
-// lets a service such as HubMonitor expose its own store the same way.
+// lets a service expose its own store the same way.
 //
 // The interesting part is not the HTTP: it is Store below, which is deliberately
 // written to show MemoryDBInspector's three-group threading contract, since
 // getting that wrong is the one way to misuse the class.
 //
-// The database directory comes from the command line (/db=DIR) or from
+// The database directory comes from the command line (--db=DIR) or from
 // MemoryDBBrowser.properties (memorydb.directory); everything else - bind
 // address, port, webroot, row cap, write policy - is configurable the same way.
 //
 // HTTP is served by Poco::Net::HTTPReactorServer: idle keep-alive connections
 // sit in a PollSet instead of pinning a thread, so several open browser tabs
-// cost almost nothing. There is no dispatch thread pool - handlers run inline on
-// the reactor worker thread that polled the socket readable - so several of them
-// can be inside Store at once, which is exactly why Store has a mutex.
+// cost almost nothing. The request handlers run in a pool of handler threads, so
+// a long query does not hold a reactor thread. Several of them can be inside
+// Store at once, which is exactly why Store has a mutex.
 //
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
@@ -40,6 +40,8 @@
 #include "Poco/Net/HTTPServerParams.h"
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerResponse.h"
+#include "Poco/Net/IPAddress.h"
+#include "Poco/Net/MediaType.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Parser.h"
@@ -47,15 +49,15 @@
 #include "Poco/Util/Option.h"
 #include "Poco/Util/OptionSet.h"
 #include "Poco/Util/ServerApplication.h"
+#include "Poco/Ascii.h"
 #include "Poco/Exception.h"
 #include "Poco/File.h"
 #include "Poco/JSONString.h"
 #include "Poco/Mutex.h"
 #include "Poco/Path.h"
-#include "Poco/StreamCopier.h"
 #include "Poco/String.h"
 #include "Poco/URI.h"
-#include <fstream>
+#include <algorithm>
 #include <iostream>
 #include <memory>
 #include <sstream>
@@ -72,7 +74,7 @@ namespace
 {
 
 
-std::string mimeType(const std::string& path)
+[[nodiscard]] std::string mimeType(const std::string& path)
 {
 	const auto pos = path.find_last_of('.');
 	if (pos == std::string::npos) return "application/octet-stream";
@@ -91,10 +93,34 @@ std::string mimeType(const std::string& path)
 }
 
 
+[[nodiscard]] bool isServerHost(const std::string& host, const std::string& address)
+	/// Returns true if the Host header of a request names the configured address,
+	/// localhost or a loopback address. The port is not compared.
+	///
+	/// A web page on another site can lead its own host name to this server and
+	/// read the answers, but the browser sends that name in the Host header.
+{
+	Poco::URI uri;
+	try
+	{
+		uri.setAuthority(host);
+	}
+	catch (const Poco::Exception&)
+	{
+		return false;
+	}
+
+	const std::string& name = uri.getHost();
+	Poco::Net::IPAddress ip;
+	return Poco::icompare(name, address) == 0 || Poco::icompare(name, "localhost") == 0 ||
+		(Poco::Net::IPAddress::tryParse(name, ip) && ip.isLoopback());
+}
+
+
 void sendJSON(Poco::Net::HTTPServerResponse& response, const std::string& body,
 	Poco::Net::HTTPResponse::HTTPStatus status = Poco::Net::HTTPResponse::HTTP_OK)
 {
-	response.setStatus(status);
+	response.setStatusAndReason(status);
 	response.setContentType("application/json; charset=utf-8");
 	response.set("Cache-Control", "no-store");
 	response.setContentLength(static_cast<std::streamsize>(body.size()));
@@ -144,10 +170,24 @@ public:
 		MemoryDBInspector::Schema schema;
 		{
 			Poco::FastMutex::ScopedLock lock(_mutex);
-			schema = _inspector.schema(MemoryDBInspector::RowCounts::EXACT);
+			schema = _inspector.schema(MemoryDBInspector::RowCounts::OMIT);
 		}
 		std::ostringstream os;
 		MemoryDBInspector::writeJSON(os, schema);
+		return os.str();
+	}
+
+	std::string rowCountJSON(const std::string& database, const std::string& table)
+		/// Group B. An exact count reads the whole table, so it is made for one
+		/// table on demand and not for every table of the schema.
+	{
+		MemoryDBInspector::RowCount rowCount;
+		{
+			Poco::FastMutex::ScopedLock lock(_mutex);
+			rowCount = _inspector.rowCount(database, table);
+		}
+		std::ostringstream os;
+		MemoryDBInspector::writeJSON(os, rowCount);
 		return os.str();
 	}
 
@@ -185,7 +225,8 @@ private:
 
 
 class ApiHandler: public Poco::Net::HTTPRequestHandler
-	/// GET /api/status, GET /api/schema, POST /api/query, POST /api/action.
+	/// GET /api/status, GET /api/schema, POST /api/rowcount, POST /api/query,
+	/// POST /api/action.
 {
 public:
 	ApiHandler(Store& store, std::string path): _store(store), _path(std::move(path)) {}
@@ -195,18 +236,26 @@ public:
 	{
 		try
 		{
+			const bool isPost = request.getMethod() == Poco::Net::HTTPRequest::HTTP_POST;
+			// A web page on another site can send a POST of another type without
+			// asking the server first.
+			if (isPost && !Poco::Net::MediaType(request.getContentType()).matches("application", "json"))
+			{
+				sendError(response, "application/json required",
+					Poco::Net::HTTPResponse::HTTP_UNSUPPORTED_MEDIA_TYPE);
+				return;
+			}
+
 			if (_path == "/api/status") { sendJSON(response, _store.statusJSON()); return; }
 			if (_path == "/api/schema") { sendJSON(response, _store.schemaJSON()); return; }
 
-			if (request.getMethod() != Poco::Net::HTTPRequest::HTTP_POST)
+			if (!isPost)
 			{
 				sendError(response, "POST required", Poco::Net::HTTPResponse::HTTP_METHOD_NOT_ALLOWED);
 				return;
 			}
 
-			// Poco::JSON is still the right tool for PARSING a request body. What
-			// moved into the library is JSON production, which is why this sample
-			// no longer builds a single response object by hand.
+			// Poco::JSON parses the request body; the inspector writes the responses.
 			Poco::JSON::Parser parser;
 			Poco::JSON::Object::Ptr body =
 				parser.parse(request.stream()).extract<Poco::JSON::Object::Ptr>();
@@ -223,11 +272,21 @@ public:
 				return;
 			}
 
+			if (_path == "/api/rowcount")
+			{
+				sendJSON(response, _store.rowCountJSON(
+					body->optValue<std::string>("database", "main"),
+					body->optValue<std::string>("table", "")));
+				return;
+			}
+
 			if (_path == "/api/action")
 			{
+				// getValue() throws for an id that is out of range, optValue() would
+				// return the default.
 				sendJSON(response, _store.actionJSON(
 					body->optValue<std::string>("action", ""),
-					static_cast<Poco::UInt32>(body->optValue<Poco::UInt64>("shardId", 0)),
+					body->has("shardId") ? body->getValue<Poco::UInt32>("shardId") : 0,
 					body->optValue<std::string>("table", "")));
 				return;
 			}
@@ -261,7 +320,7 @@ public:
 		if (_relpath.empty() || _relpath == "/") _relpath = "/index.html";
 		if (_relpath.find("..") != std::string::npos)
 		{
-			response.setStatus(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
+			response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
 			response.setContentLength(0);
 			response.send();
 			return;
@@ -269,26 +328,25 @@ public:
 
 		Poco::Path path(_webroot);
 		path.append(Poco::Path(_relpath, Poco::Path::PATH_UNIX));
-		const std::string full = path.toString();
+		std::string full = path.toString();
 
 		Poco::File file(full);
-		std::ifstream in(full.c_str(), std::ios::binary);
-		if (!file.exists() || !file.isFile() || !in)
+		if (!file.exists() || !file.isFile())
 		{
-			response.setStatus(Poco::Net::HTTPResponse::HTTP_NOT_FOUND);
+			std::replace_if(full.begin(), full.end(),
+				[](char c) { return Poco::Ascii::hasProperties(c, Poco::Ascii::ACP_CONTROL); }, '?');
+			Poco::Util::Application::instance().logger().information("File not found: %s", full);
+
+			response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_NOT_FOUND);
 			response.setContentType("text/plain; charset=utf-8");
-			const std::string body = "Not found: " + _relpath +
-				" (webroot: " + (_webroot.empty() ? "<unset>" : _webroot) + ")";
+			const std::string body = "Not found: " + _relpath;
 			response.setContentLength(static_cast<std::streamsize>(body.size()));
 			response.send().write(body.data(), static_cast<std::streamsize>(body.size()));
 			return;
 		}
 
-		response.setStatus(Poco::Net::HTTPResponse::HTTP_OK);
-		response.setContentType(mimeType(full));
-		response.setContentLength(static_cast<std::streamsize>(file.getSize()));
 		response.set("Cache-Control", "no-store");
-		Poco::StreamCopier::copyStream(in, response.send());
+		response.sendFile(full, mimeType(full));
 	}
 
 private:
@@ -297,15 +355,29 @@ private:
 };
 
 
+class ForbiddenHandler: public Poco::Net::HTTPRequestHandler
+	/// Refuses a request whose Host header does not name this server.
+{
+public:
+	void handleRequest(Poco::Net::HTTPServerRequest&,
+		Poco::Net::HTTPServerResponse& response) override
+	{
+		sendError(response, "unknown host", Poco::Net::HTTPResponse::HTTP_FORBIDDEN);
+	}
+};
+
+
 class HandlerFactory: public Poco::Net::HTTPRequestHandlerFactory
 {
 public:
-	HandlerFactory(Store& store, std::string webroot):
-		_store(store), _webroot(std::move(webroot)) {}
+	HandlerFactory(Store& store, std::string webroot, std::string address):
+		_store(store), _webroot(std::move(webroot)), _address(std::move(address)) {}
 
 	Poco::Net::HTTPRequestHandler* createRequestHandler(
 		const Poco::Net::HTTPServerRequest& request) override
 	{
+		if (!isServerHost(request.get(Poco::Net::HTTPRequest::HOST, ""), _address)) return new ForbiddenHandler;
+
 		Poco::URI uri;
 		try { uri = Poco::URI(request.getURI()); } catch (...) { uri = Poco::URI("/"); }
 		const std::string& path = uri.getPath();
@@ -317,6 +389,7 @@ public:
 private:
 	Store&      _store;
 	std::string _webroot;
+	std::string _address;
 };
 
 
@@ -401,8 +474,7 @@ protected:
 
 		// A bare positional argument is the database directory, so
 		// `MemoryDBBrowser /var/lib/myapp/db` works without any option syntax.
-		std::string dir = config().getString("memorydb.directory", "");
-		if (dir.empty() && !args.empty()) dir = args[0];
+		const std::string dir = args.empty() ? config().getString("memorydb.directory", "") : args[0];
 		if (dir.empty())
 		{
 			logger().error("No database directory. Pass one as an argument, as "
@@ -413,7 +485,7 @@ protected:
 
 		const bool allowWrites = config().getBool("memorydb.allowWrites", false);
 		const std::string bind = config().getString("memorydb.http.bind", "127.0.0.1");
-		const int port = config().getInt("memorydb.http.port", 9880);
+		const Poco::UInt16 port = config().getUInt16("memorydb.http.port", DEFAULT_PORT);
 		const std::string webroot = resolveWebroot();
 		const std::size_t maxRows =
 			static_cast<std::size_t>(config().getUInt64("memorydb.query.maxRows", 500));
@@ -431,31 +503,28 @@ protected:
 				maxRows);
 
 			Poco::Net::HTTPServerParams::Ptr params = new Poco::Net::HTTPServerParams;
-			// TCPReactorServer asserts on getAcceptorNum() unless reactor mode is
-			// on, so these two are mandatory, not tuning.
-			params->setReactorMode(true);
-			params->setAcceptorNum(1);
+			params->setReactorMode(true); // required by HTTPReactorServer
 			params->setKeepAlive(true);
 			params->setKeepAliveTimeout(Poco::Timespan(15, 0));
 			params->setServerName("MemoryDBBrowser");
-			params->setMaxThreads(4);
-			// A response larger than the maximum pending output size waits on the
-			// reactor thread for a client that stops reading, which would otherwise
-			// wedge that reactor and every connection assigned to it.
+			params->setMaxThreads(REACTOR_THREADS);
+			params->setHandlerThreads(HANDLER_THREADS);
+			// A client that stops reading its response holds a handler thread until
+			// the send timeout.
 			params->setSendTimeout(Poco::Timespan(30, 0));
 
 			Poco::Net::HTTPReactorServer server(
-				Poco::Net::SocketAddress(bind, static_cast<Poco::UInt16>(port)),
-				params, new HandlerFactory(store, webroot));
+				Poco::Net::SocketAddress(bind, port),
+				params, new HandlerFactory(store, webroot, bind));
 			server.start();
 
 			logger().information("MemoryDB directory: %s (SQL console is %s)", dir,
 				std::string(allowWrites ? "read-write" : "read-only"));
-			logger().information("Web UI on http://%s:%d/ (webroot=%s)", bind, port, webroot);
+			logger().information("Web UI on http://%s:%hu/ (webroot=%s)", bind, port, webroot);
 			if (!Poco::File(webroot).exists())
 			{
 				logger().warning("Webroot %s does not exist - the UI will 404. "
-					"Copy the webui directory next to the executable or pass /webroot=DIR.",
+					"Copy the webui directory next to the executable or pass --webroot=DIR.",
 					webroot);
 			}
 			std::cout << "MemoryDBBrowser listening on http://" << bind << ':' << port
@@ -502,6 +571,10 @@ private:
 			"directory open.");
 		formatter.format(std::cout);
 	}
+
+	static constexpr Poco::UInt16 DEFAULT_PORT = 9880;
+	static constexpr int REACTOR_THREADS = 4;
+	static constexpr int HANDLER_THREADS = 4;
 
 	bool _helpRequested = false;
 };

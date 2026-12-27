@@ -1,387 +1,552 @@
 //
 // WebNotifier.cpp
 //
-// This sample demonstrates a combination of Data and Net libraries by
-// creating a database, registering callbacks for insert/update events
-// and sending database modifications to the web client through web socket.
-// Since callbacks are only registered for session, in order to see the
-// effects, database updates should be done through the shell provided by
-// this example.
+// This sample demonstrates a combination of the Data and Net libraries: a shell
+// executes SQL statements in an SQLite database in memory, and every row of the
+// table Person that a statement inserts or updates is sent to all open web pages
+// by WebSocket.
 //
-// This is only a demo. For production-grade a better web socket management
-// facility as well as persisting notification functionality (e.g. via
-// triggers and external functions) should be used.
+// The server listens on 127.0.0.1:9980 and has threads for 16 connections; the
+// WebSocket of an open page takes one of them.
 //
 // Copyright (c) 2008, Applied Informatics Software Engineering GmbH.
 // and Contributors.
 //
 // SPDX-License-Identifier:	BSL-1.0
+//
 
 
-#include "Poco/Delegate.h"
-#include "Poco/Timespan.h"
-#include "Poco/Exception.h"
-#include "Poco/Net/HTTPServer.h"
+#include "Poco/Data/Session.h"
+#include "Poco/Data/Statement.h"
+#include "Poco/Data/SQLite/Connector.h"
+#include "Poco/Data/SQLite/Notifier.h"
+#include "Poco/JSON/Object.h"
 #include "Poco/Net/HTTPRequestHandler.h"
 #include "Poco/Net/HTTPRequestHandlerFactory.h"
+#include "Poco/Net/HTTPResponse.h"
+#include "Poco/Net/HTTPServer.h"
 #include "Poco/Net/HTTPServerParams.h"
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerResponse.h"
-#include "Poco/Net/HTTPServerParams.h"
-#include "Poco/Net/ServerSocket.h"
-#include "Poco/Net/WebSocket.h"
 #include "Poco/Net/NetException.h"
-#include "Poco/Data/Session.h"
-#include "Poco/Data/RowFormatter.h"
-#include "Poco/Data/RecordSet.h"
-#include "Poco/Data/SQLite/Notifier.h"
-#include "Poco/Data/SQLite/Connector.h"
+#include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/SocketAddress.h"
+#include "Poco/Net/SocketImpl.h"
+#include "Poco/Net/WebSocket.h"
+#include "Poco/Bugcheck.h"
+#include "Poco/Delegate.h"
+#include "Poco/Dynamic/Var.h"
+#include "Poco/Exception.h"
+#include "Poco/JSONString.h"
+#include "Poco/Mutex.h"
+#include "Poco/Path.h"
+#include "Poco/ThreadPool.h"
+#include "Poco/Timespan.h"
+#include "Poco/Types.h"
+#include <chrono>
+#include <cstddef>
 #include <iostream>
+#include <set>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
 
-
-using Poco::delegate;
-using Poco::Timespan;
-using Poco::Exception;
-using Poco::NullPointerException;
-
-using Poco::Net::ServerSocket;
-using Poco::Net::WebSocket;
-using Poco::Net::WebSocketException;
-using Poco::Net::HTTPRequestHandler;
-using Poco::Net::HTTPRequestHandlerFactory;
-using Poco::Net::HTTPServer;
-using Poco::Net::HTTPServerRequest;
-using Poco::Net::HTTPResponse;
-using Poco::Net::HTTPServerResponse;
-using Poco::Net::HTTPServerParams;
 
 using namespace Poco::Data::Keywords;
 using Poco::Data::Session;
 using Poco::Data::Statement;
-using Poco::Data::RowFormatter;
-using Poco::Data::RecordSet;
 using Poco::Data::SQLite::Notifier;
+using Poco::Net::HTTPRequestHandler;
+using Poco::Net::HTTPRequestHandlerFactory;
+using Poco::Net::HTTPResponse;
+using Poco::Net::HTTPServer;
+using Poco::Net::HTTPServerParams;
+using Poco::Net::HTTPServerRequest;
+using Poco::Net::HTTPServerResponse;
+using Poco::Net::ServerSocket;
+using Poco::Net::SocketAddress;
+using Poco::Net::WebSocket;
+using Poco::Net::WebSocketException;
 
 
+constexpr const char* ADDRESS = "127.0.0.1";
+constexpr Poco::UInt16 PORT = 9980;
 constexpr const char* PROMPT = "sql>";
 
 
-class PageRequestHandler: public HTTPRequestHandler
-	/// Return a HTML document with some JavaScript creating
-	/// a WebSocket connection.
+class WebSocketList
+	/// The WebSocket connections of all open pages.
+	///
+	/// Its lock covers every frame that is sent to a connection in the list, because
+	/// the shell and the handler of the connection send to the same socket.
 {
 public:
-	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
-	{
-		response.setChunkedTransferEncoding(true);
-		response.sendFile("WebNotifier.html", "text/html");
-	}
+	WebSocketList() = default;
+
+	[[nodiscard]] bool add(const WebSocket& webSocket);
+		/// Returns false, and does not add the connection, after closeAll().
+
+	void remove(const WebSocket& webSocket);
+		/// Removes the connection, if it is in the list.
+
+	void send(const std::string& text);
+		/// Sends the text to all connections. A connection that fails is ended and removed.
+
+	void sendFrame(WebSocket& webSocket, const char* pData, int length, int flags);
+		/// Sends a frame to one connection.
+
+	void closeAll();
+		/// Sends a close frame to all connections. No connection can be added afterwards.
+
+private:
+	Poco::FastMutex        _mutex;
+	std::vector<WebSocket> _webSockets;
+	bool                   _closed = false;
 };
 
 
-/////////////////
-//  WebSocket  //
-/////////////////
+bool WebSocketList::add(const WebSocket& webSocket)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+
+	if (_closed) return false;
+	_webSockets.push_back(webSocket);
+	return true;
+}
+
+
+void WebSocketList::remove(const WebSocket& webSocket)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+
+	std::erase(_webSockets, webSocket);
+}
+
+
+void WebSocketList::send(const std::string& text)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+
+	for (auto it = _webSockets.begin(); it != _webSockets.end();)
+	{
+		try
+		{
+			it->sendFrame(text.data(), static_cast<int>(text.size()), WebSocket::FRAME_TEXT);
+			++it;
+		}
+		catch (const Poco::Exception&)
+		{
+			// ends receiveFrame() in the handler of the connection
+			it->impl()->abortConnection();
+			it = _webSockets.erase(it);
+		}
+	}
+}
+
+
+void WebSocketList::sendFrame(WebSocket& webSocket, const char* pData, int length, int flags)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+
+	webSocket.sendFrame(pData, length, flags);
+}
+
+
+void WebSocketList::closeAll()
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+
+	_closed = true;
+	for (auto& webSocket: _webSockets)
+	{
+		try
+		{
+			webSocket.shutdown(WebSocket::WS_ENDPOINT_GOING_AWAY);
+		}
+		catch (const Poco::Exception&)
+		{
+			webSocket.impl()->abortConnection();
+		}
+	}
+}
+
+
+class PageRequestHandler: public HTTPRequestHandler
+	/// Returns the page WebNotifier.html, which opens the WebSocket. The build
+	/// copies the file next to the program.
+{
+public:
+	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override;
+};
+
+
+void PageRequestHandler::handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+{
+	response.sendFile(Poco::Path(Poco::Path::self()).setFileName("WebNotifier.html").toString(), "text/html");
+}
+
+
+class ErrorRequestHandler: public HTTPRequestHandler
+	/// Responds with the status 404 (Not Found).
+{
+public:
+	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override;
+};
+
+
+void ErrorRequestHandler::handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+{
+	response.setStatusAndReason(HTTPResponse::HTTP_NOT_FOUND);
+	response.setContentLength(0);
+	response.send();
+}
 
 
 class WebSocketRequestHandler: public HTTPRequestHandler
-	/// Handler for the WebSocket connection.
+	/// Accepts the WebSocket connection of a page, and keeps it in the list until it ends.
+	///
+	/// Answers a ping with a pong and ignores all other messages of the page.
 {
 public:
-	WebSocketRequestHandler() = default;
+	explicit WebSocketRequestHandler(WebSocketList& webSockets);
 
-	~WebSocketRequestHandler() override
-	{
-		shutdown();
-	}
+	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override;
 
-	void shutdown()
-	{
-		if (_pWS != nullptr)
-		{
-			_pWS->shutdown();
-			delete _pWS;
-		}
-	}
+private:
+	static constexpr int MAX_PAYLOAD_SIZE = 1024;
+	static constexpr int PONG_FLAGS = static_cast<int>(WebSocket::FRAME_FLAG_FIN) |
+		static_cast<int>(WebSocket::FRAME_OP_PONG);
+	static constexpr std::chrono::seconds SEND_TIMEOUT {2};
+		/// Limits the time that a page that does not read can block the shell.
 
-	void send(const std::string& buffer)
-		/// Pushes data to web client.
-	{
-		std::cout << "Sending data: " << buffer << std::endl;
-		_pWS->sendFrame(buffer.data(), static_cast<int>(buffer.size()), _flags);
-	}
+	[[nodiscard]] static bool isOwnOrigin(const std::string& origin);
+		/// Returns true if the origin is that of the page of this server.
 
-	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
-		/// Creates WebSocket and accepts the connection request from web client.
-	{
-		try
-		{
-			if (_pWS == nullptr)
-			{
-				_pWS = new WebSocket(request, response);
-				Timespan ts(600, 0);
-				_pWS->setReceiveTimeout(ts);
-				_pWS->setSendTimeout(ts);
-			}
-			std::cout << std::endl << "WebSocket connection established." << std::endl << PROMPT;
+	void receiveFrames(WebSocket& webSocket);
+		/// Receives until the connection ends, and removes it from the list.
 
-			char buffer[1024];
-			int n;
-			do
-			{
-				n = _pWS->receiveFrame(buffer, sizeof(buffer), _flags);
-			}
-			while (n > 0 || (_flags & WebSocket::FRAME_OP_BITMASK) != WebSocket::FRAME_OP_CLOSE);
-				std::cout << "WebSocket connection closed." << std::endl;
-		}
-		catch (WebSocketException& exc)
-		{
-			std::cout << exc.displayText() << std::endl;
-			switch (exc.code())
-			{
-			case WebSocket::WS_ERR_HANDSHAKE_UNSUPPORTED_VERSION:
-				response.set("Sec-WebSocket-Version", WebSocket::WEBSOCKET_VERSION);
-				[[fallthrough]];
-			case WebSocket::WS_ERR_NO_HANDSHAKE:
-			case WebSocket::WS_ERR_HANDSHAKE_NO_VERSION:
-			case WebSocket::WS_ERR_HANDSHAKE_NO_KEY:
-				response.setStatusAndReason(HTTPResponse::HTTP_BAD_REQUEST);
-				response.setContentLength(0);
-				response.send();
-				break;
-			}
-		}
-	}
-
-public:
-	WebSocket* _pWS = nullptr;
-	int        _flags = 0;
+	WebSocketList& _webSockets;
 };
+
+
+WebSocketRequestHandler::WebSocketRequestHandler(WebSocketList& webSockets):
+	_webSockets(webSockets)
+{
+}
+
+
+void WebSocketRequestHandler::handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+{
+	// A browser lets every page connect to this server, and names the origin of the page.
+	if (!isOwnOrigin(request.get("Origin", "")))
+	{
+		response.setStatusAndReason(HTTPResponse::HTTP_FORBIDDEN);
+		response.setContentLength(0);
+		response.send();
+		return;
+	}
+
+	try
+	{
+		WebSocket webSocket(request, response);
+		webSocket.setMaxPayloadSize(MAX_PAYLOAD_SIZE);
+		webSocket.setSendTimeout(SEND_TIMEOUT);
+		// The server has set a timeout, which would end the connection of a page that sends nothing.
+		webSocket.setReceiveTimeout(Poco::Timespan());
+		if (_webSockets.add(webSocket)) receiveFrames(webSocket);
+	}
+	catch (const WebSocketException& exc)
+	{
+		switch (exc.code())
+		{
+		case WebSocket::WS_ERR_HANDSHAKE_UNSUPPORTED_VERSION:
+			response.set("Sec-WebSocket-Version", WebSocket::WEBSOCKET_VERSION);
+			[[fallthrough]];
+		case WebSocket::WS_ERR_NO_HANDSHAKE:
+		case WebSocket::WS_ERR_HANDSHAKE_NO_VERSION:
+		case WebSocket::WS_ERR_HANDSHAKE_NO_KEY:
+			response.setStatusAndReason(HTTPResponse::HTTP_BAD_REQUEST);
+			response.setContentLength(0);
+			response.send();
+			break;
+		default:
+			// the connection has been accepted, and has ended with an error
+			break;
+		}
+	}
+}
+
+
+bool WebSocketRequestHandler::isOwnOrigin(const std::string& origin)
+{
+	const std::string port = std::to_string(PORT);
+	return origin == "http://localhost:" + port || origin == "http://127.0.0.1:" + port;
+}
+
+
+void WebSocketRequestHandler::receiveFrames(WebSocket& webSocket)
+{
+	char buffer[MAX_PAYLOAD_SIZE];
+	int n = 0;
+	int flags = 0;
+	int opcode = 0;
+	try
+	{
+		do
+		{
+			n = webSocket.receiveFrame(buffer, sizeof(buffer), flags);
+			opcode = flags & WebSocket::FRAME_OP_BITMASK;
+			if (opcode == WebSocket::FRAME_OP_PING) _webSockets.sendFrame(webSocket, buffer, n, PONG_FLAGS);
+		}
+		// an empty message has flags, the end of the connection has none
+		while ((n != 0 || flags != 0) && opcode != WebSocket::FRAME_OP_CLOSE);
+	}
+	catch (const WebSocketException& exc)
+	{
+		_webSockets.remove(webSocket);
+		if (exc.code() == WebSocket::WS_ERR_PAYLOAD_TOO_BIG) webSocket.shutdown(WebSocket::WS_PAYLOAD_TOO_BIG);
+		throw;
+	}
+	catch (...)
+	{
+		_webSockets.remove(webSocket);
+		throw;
+	}
+
+	// The shell must not send anything after the close frame.
+	_webSockets.remove(webSocket);
+	if (opcode == WebSocket::FRAME_OP_CLOSE) webSocket.sendFrame(buffer, n, flags);
+}
 
 
 class RequestHandlerFactory: public HTTPRequestHandlerFactory
-	/// Web request handler factory.
+	/// Creates the handler for the path of a request: "/" is the page, "/ws" its WebSocket.
 {
 public:
-	RequestHandlerFactory() = default;
+	explicit RequestHandlerFactory(WebSocketList& webSockets);
 
-	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
-	{
-		std::string uri = request.getURI();
-		if (uri == "/")
-		{
-			return new PageRequestHandler;
-		}
-		else if (uri == "/ws")
-		{
-			if (_pHandler == nullptr) _pHandler = new WebSocketRequestHandler;
-			return _pHandler;
-		}
-
-		if (uri != "/favicon.ico")
-			std::cout << "Unknown URI: " << uri << std::endl;
-
-		return nullptr;
-	}
-
-	WebSocketRequestHandler& handler()
-	{
-		if (_pHandler == nullptr) throw NullPointerException("WebSocket not connected.");
-		return *_pHandler;
-	}
+	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override;
 
 private:
-	WebSocketRequestHandler* _pHandler = nullptr;
+	WebSocketList& _webSockets;
 };
 
 
-////////////////
-//  Database  //
-////////////////
-
-
-class CSVFormatter : public RowFormatter
-	/// Formatter, passed to DB statement.
+RequestHandlerFactory::RequestHandlerFactory(WebSocketList& webSockets):
+	_webSockets(webSockets)
 {
-public:
-
-	std::string& formatValues(const ValueVec& vals, std::string& formattedValues) override
-		/// Formats the result into comma separated list of values.
-	{
-		std::ostringstream str;
-
-		ValueVec::const_iterator it = vals.begin();
-		ValueVec::const_iterator end = vals.end();
-		for (; it != end;)
-		{
-			str << it->convert<std::string>();
-			if (++it != end) str << ',';
-			else break;
-		}
-
-		return formattedValues = str.str();
-	}
-};
-
-
-class DBEventHandler
-	/// Handler for DB insert/update events.
-{
-public:
-	explicit DBEventHandler(RequestHandlerFactory& factory):
-		_session("SQLite", "sample.db"),
-		_factory(factory),
-		_notifier(_session)
-		/// Constructor; opens/initializes the database and associates
-		/// notification events with their respective handlers.
-	{
-		initDB();
-		_notifier.insert += delegate(this, &DBEventHandler::onInsert);
-		_notifier.update += delegate(this, &DBEventHandler::onUpdate);
-	}
-
-	~DBEventHandler()
-		/// Destructor; unregisters the notification events.
-	{
-		_notifier.insert -= delegate(this, &DBEventHandler::onInsert);
-		_notifier.update -= delegate(this, &DBEventHandler::onUpdate);
-	}
-
-	std::size_t execute(const std::string& sql)
-		/// Exectutes the SQL statement.
-	{
-		Statement stmt = (_session << sql);
-		return stmt.execute();
-	}
-
-	Session& session()
-	{
-		return _session;
-	}
-
-private:
-	void initDB()
-	{
-		_session << "DROP TABLE IF EXISTS Person", now;
-		_session << "CREATE TABLE Person (Name VARCHAR(30), Address VARCHAR, Age INTEGER(3))", now;
-	}
-
-	Notifier* notifier(const void* pSender)
-	{
-		return reinterpret_cast<Notifier*>(const_cast<void*>(pSender));
-	}
-
-	void notify(Poco::Int64 rowID)
-		/// Executes the query and sends the data to the web client.
-	{
-		std::ostringstream os;
-		CSVFormatter cf;
-		Statement stmt = (_session << "SELECT rowid, Name, Address, Age FROM Person WHERE rowid = ?", use(rowID), format(cf), now);
-		os << RecordSet(stmt);
-		_factory.handler().send(os.str());
-	}
-
-	void onInsert(const void* pSender)
-		/// Insert event handler; retrieves the data for the affected row
-		/// and calls notify.
-	{
-		Notifier* pN = notifier(pSender);
-		Poco::Int64 rowID = pN->getRow();
-		std::cout << "Inserted row " << rowID << std::endl;
-		notify(rowID);
-	}
-
-	void onUpdate(const void* pSender)
-		/// Update event handler; retrieves the data for the affected row
-		/// and calls notify.
-	{
-		Notifier* pN = notifier(pSender);
-		Poco::Int64 rowID = pN->getRow();
-		std::cout << "Updated row " << rowID << std::endl;
-		notify(rowID);
-	}
-
-	Session                _session;
-	RequestHandlerFactory& _factory;
-	Notifier               _notifier;
-};
-
-
-void doHelp()
-	/// Displays help.
-{
-	std::cout << "Poco Data/Net example - HTML Page notifications from DB events" << std::endl;
-	std::cout << "" << std::endl;
-	std::cout << "To observe the functionality, take following steps:" << std::endl;
-	std::cout << "" << std::endl;
-	std::cout << "1) Run a web browser and connect to http://localhost:9980 ." << std::endl;
-	std::cout << "2) Wait until \"WebSocket connection established.\" is displayed." << std::endl;
-	std::cout << "3) Issue SQL commands to see the web page updated, e.g.:" << std::endl;
-	std::cout << "\tINSERT INTO Person VALUES('Homer Simpson', 'Springfield', 42);" << std::endl;
-	std::cout << "\tINSERT INTO Person VALUES('bart Simpson', 'Springfield', 12);" << std::endl;
-	std::cout << "\tUPDATE Person SET Age=38 WHERE Name='Homer Simpson';" << std::endl;
-	std::cout << "\tUPDATE Person SET Name='Bart Simpson' WHERE Name='bart Simpson';" << std::endl;
-	std::cout << "" << std::endl;
-	std::cout << "To end the program, enter \"exit\"." << std::endl;
-	std::cout << "" << std::endl;
-	std::cout << "To view this help, enter \"help\" or \"?\"." << std::endl;
 }
 
 
-void doShell(DBEventHandler& dbEventHandler)
-	/// Displays the shell and dispatches commands.
+HTTPRequestHandler* RequestHandlerFactory::createRequestHandler(const HTTPServerRequest& request)
 {
-	doHelp();
+	if (request.getURI() == "/") return new PageRequestHandler;
+	if (request.getURI() == "/ws") return new WebSocketRequestHandler(_webSockets);
+	return new ErrorRequestHandler;
+}
 
-	while (true)
+
+class Database
+	/// The table Person, and the rows that the last statement changed.
+{
+public:
+	Database();
+	Database(const Database&) = delete;
+	Database(Database&&) = delete;
+	~Database();
+	Database& operator = (const Database&) = delete;
+	Database& operator = (Database&&) = delete;
+
+	std::size_t execute(const std::string& sql);
+		/// Executes the SQL statement and returns the number of affected rows.
+
+	[[nodiscard]] std::vector<std::string> changedRows();
+		/// Returns the rows of the table Person that were inserted or updated since
+		/// the last call, each as a JSON object. Rows that no longer exist are left out.
+
+private:
+	void onChange(const void* pSender);
+		/// Stores the number of the row that is inserted or updated. SQLite does not allow
+		/// a statement of the same session here, so changedRows() reads the row later.
+
+	Session               _session;
+	Notifier              _notifier;
+	std::set<Poco::Int64> _changed;
+};
+
+
+Database::Database():
+	_session("SQLite", ":memory:"),
+	_notifier(_session)
+{
+	_session << "CREATE TABLE Person (Name VARCHAR(30), Address VARCHAR, Age INTEGER(3))", now;
+	_notifier.insert += Poco::delegate(this, &Database::onChange);
+	_notifier.update += Poco::delegate(this, &Database::onChange);
+}
+
+
+Database::~Database()
+{
+	try
 	{
-		std::cout << PROMPT;
-		char cmd[512] = {0};
-		std::cin.getline(cmd, 512);
-		if (strncmp(cmd, "exit", 4) == 0)
-			break;
-		try
-		{
-			if ((strncmp(cmd, "help", 4) == 0) || cmd[0] == '?')
-				doHelp();
-			if (strlen(cmd) > 0)
-			{
-				std::size_t rows = dbEventHandler.execute(cmd);
-				std::cout << rows << " row" << ((rows != 1) ? "s" : "") << " affected." << std::endl;
-			}
-		}
-		catch(Exception& ex)
-		{
-			std::cout << ex.displayText() << std::endl;
-		}
+		_notifier.insert -= Poco::delegate(this, &Database::onChange);
+		_notifier.update -= Poco::delegate(this, &Database::onChange);
+	}
+	catch (...)
+	{
+		poco_unexpected();
 	}
 }
 
 
-///////////
-//  Main //
-///////////
+std::size_t Database::execute(const std::string& sql)
+{
+	Statement statement = (_session << sql);
+	return statement.execute();
+}
+
+
+std::vector<std::string> Database::changedRows()
+{
+	const std::set<Poco::Int64> changed = std::exchange(_changed, {});
+
+	Poco::Int64 id = 0;
+	Poco::Dynamic::Var name;
+	Poco::Dynamic::Var address;
+	Poco::Dynamic::Var age;
+	Statement select(_session);
+	select << "SELECT Name, Address, Age FROM Person WHERE rowid = ?",
+		into(name),
+		into(address),
+		into(age),
+		use(id);
+
+	std::vector<std::string> rows;
+	for (const auto rowID: changed)
+	{
+		id = rowID;
+		if (select.execute() > 0)
+		{
+			// the value of a NULL column is empty, and is written as null
+			Poco::JSON::Object row(Poco::JSON_PRESERVE_KEY_ORDER);
+			row.set("id", id);
+			row.set("name", name);
+			row.set("address", address);
+			row.set("age", age);
+			std::ostringstream ostr;
+			row.stringify(ostr);
+			rows.push_back(ostr.str());
+		}
+	}
+	return rows;
+}
+
+
+void Database::onChange(const void* pSender)
+{
+	if (_notifier.getTable() == "Person") _changed.insert(_notifier.getRow());
+}
+
+
+void printHelp()
+	/// Prints the help.
+{
+	std::cout <<
+		"Poco Data/Net example - HTML page notifications from database changes\n"
+		"\n"
+		"To observe the functionality, take the following steps:\n"
+		"\n"
+		"1) Open http://localhost:" << PORT << "/ in a web browser.\n"
+		"2) Wait until the page shows \"WebSocket opened.\"\n"
+		"3) Enter SQL statements to see the page updated, e.g.:\n"
+		"\tINSERT INTO Person VALUES('Alice Miller', 'Graz', 42);\n"
+		"\tINSERT INTO Person VALUES('bob Smith', 'Graz', 12);\n"
+		"\tUPDATE Person SET Age=38 WHERE Name='Alice Miller';\n"
+		"\tUPDATE Person SET Name='Bob Smith' WHERE Name='bob Smith';\n"
+		"\n"
+		"To end the program, enter \"exit\".\n"
+		"\n"
+		"To view this help, enter \"help\" or \"?\".\n";
+}
+
+
+void executeStatement(const std::string& sql, Database& database, WebSocketList& webSockets)
+	/// Executes the SQL statement and sends the changed rows to the pages.
+{
+	try
+	{
+		const std::size_t rows = database.execute(sql);
+		std::cout << rows << " row" << ((rows != 1) ? "s" : "") << " affected.\n";
+	}
+	catch (const Poco::Exception& exc)
+	{
+		std::cout << exc.displayText() << '\n';
+	}
+
+	// Also after an error: the statements before the one that failed have been executed.
+	try
+	{
+		for (const auto& row: database.changedRows())
+		{
+			std::cout << "Sending data: " << row << '\n';
+			webSockets.send(row);
+		}
+	}
+	catch (const Poco::Exception& exc)
+	{
+		std::cout << exc.displayText() << '\n';
+	}
+}
+
+
+void runShell(Database& database, WebSocketList& webSockets)
+	/// Executes the lines of the standard input until "exit" or the end of the input.
+{
+	printHelp();
+
+	std::string line;
+	std::cout << PROMPT << std::flush;
+	while (std::getline(std::cin, line) && line != "exit")
+	{
+		if (line == "help" || line == "?")
+			printHelp();
+		else if (!line.empty())
+			executeStatement(line, database, webSockets);
+		std::cout << PROMPT << std::flush;
+	}
+}
+
 
 int main(int argc, char** argv)
 {
-	// register SQLite connector
-	Poco::Data::SQLite::Connector::registerConnector();
+	try
+	{
+		constexpr int MIN_THREADS = 2;
+		constexpr int MAX_THREADS = 16;
 
-	// HTTPServer instance
-	RequestHandlerFactory* pFactory = new RequestHandlerFactory;
-	HTTPServer srv(pFactory, 9980);
+		Poco::Data::SQLite::Connector::registerConnector();
 
-	// DB stuff
-	DBEventHandler dbEventHandler(*pFactory);
+		// The handlers of the server use the list, so it is destroyed after the server and its threads.
+		Database database;
+		WebSocketList webSockets;
+		Poco::ThreadPool threadPool(MIN_THREADS, MAX_THREADS);
+		HTTPServer server(new RequestHandlerFactory(webSockets), threadPool,
+			ServerSocket(SocketAddress(ADDRESS, PORT)), new HTTPServerParams);
+		server.start();
 
-	// Start the HTTPServer
-	srv.start();
+		runShell(database, webSockets);
 
-	// Run shell
-	doShell(dbEventHandler);
-
-	// Stop the HTTPServer
-	srv.stop();
+		// stop() would leave idle connections open, and joinAll() would wait for their timeout.
+		webSockets.closeAll();
+		server.stopAll(true);
+		threadPool.joinAll();
+	}
+	catch (const Poco::Exception& exc)
+	{
+		std::cerr << exc.displayText() << '\n';
+		return 1;
+	}
 
 	return 0;
 }

@@ -1,5 +1,5 @@
 //
-// Binding.cpp
+// TypeHandler.cpp
 //
 // This sample demonstrates the Data library.
 //
@@ -9,12 +9,12 @@
 // SPDX-License-Identifier:	BSL-1.0
 
 
-#include "Poco/SharedPtr.h"
 #include "Poco/DateTimeFormatter.h"
-#include "Poco/Data/SessionFactory.h"
+#include "Poco/Exception.h"
 #include "Poco/Data/Session.h"
 #include "Poco/Data/TypeHandler.h"
 #include "Poco/Data/SQLite/Connector.h"
+#include <string>
 #include <vector>
 #include <iostream>
 
@@ -80,69 +80,79 @@ public:
 
 int main(int argc, char** argv)
 {
-	// register SQLite connector
-	Poco::Data::SQLite::Connector::registerConnector();
-
-	// create a session
-	Session session("SQLite", "sample.db");
-
-	// drop sample table, if it exists
-	session << "DROP TABLE IF EXISTS Person", now;
-
-	// (re)create table
-	session << "CREATE TABLE Person (Name VARCHAR(30), Address VARCHAR, Age INTEGER(3), Birthday DATE)", now;
-
-	// insert some rows
-	Person person =
+	try
 	{
-		"Bart Simpson",
-		"Springfield",
-		10,
-		DateTime(1980, 4, 1)
-	};
+		// register SQLite connector
+		Poco::Data::SQLite::Connector::registerConnector();
 
-	Statement insert(session);
-	insert << "INSERT INTO Person VALUES(?, ?, ?, ?)",
-		use(person);
+		// create a session
+		Session session("SQLite", "sample.db");
 
-	insert.execute();
+		// drop sample table, if it exists
+		session << "DROP TABLE IF EXISTS Person", now;
 
-	person.name    = "Lisa Simpson";
-	person.address = "Springfield";
-	person.age     = 8;
-	person.birthday = DateTime(1982, 5, 9);
+		// (re)create table
+		session << "CREATE TABLE Person (Name VARCHAR(30), Address VARCHAR, Age INTEGER(3), Birthday DATE)", now;
 
-	insert.execute();
+		// insert some rows
+		Person person =
+		{
+			"Bart Simpson",
+			"Springfield",
+			10,
+			DateTime(1980, 4, 1)
+		};
 
-	// a simple query
-	Statement select(session);
-	select << "SELECT Name, Address, Age, Birthday FROM Person",
-		into(person),
-		range(0, 1); //  iterate over result set one row at a time
+		Statement insert(session);
+		insert << "INSERT INTO Person VALUES(?, ?, ?, ?)",
+			use(person);
 
-	while (!select.done())
-	{
-		select.execute();
-		std::cout << person.name << "\t"
-			<< person.address << "\t"
-			<< person.age << "\t"
-			<< DateTimeFormatter::format(person.birthday, "%b %d %Y")
-		<< std::endl;
+		insert.execute();
+
+		person.name    = "Lisa Simpson";
+		person.address = "Springfield";
+		person.age     = 8;
+		person.birthday = DateTime(1982, 5, 9);
+
+		insert.execute();
+
+		// a simple query
+		Statement select(session);
+		select << "SELECT Name, Address, Age, Birthday FROM Person",
+			into(person),
+			range(0, 1); //  iterate over result set one row at a time
+
+		while (!select.done())
+		{
+			if (select.execute() > 0) // 0 if the table is empty
+			{
+				std::cout << person.name << "\t"
+					<< person.address << "\t"
+					<< person.age << "\t"
+					<< DateTimeFormatter::format(person.birthday, "%b %d %Y")
+				<< std::endl;
+			}
+		}
+
+		// another query - store the result in a container
+		std::vector<Person> persons;
+		session << "SELECT Name, Address, Age, Birthday FROM Person",
+			into(persons),
+			now;
+
+		for (const auto& p: persons)
+		{
+			std::cout << p.name << "\t"
+				<< p.address << "\t"
+				<< p.age << "\t"
+				<< DateTimeFormatter::format(p.birthday, "%b %d %Y")
+			<< std::endl;
+		}
 	}
-
-	// another query - store the result in a container
-	std::vector<Person> persons;
-	session << "SELECT Name, Address, Age, Birthday FROM Person",
-		into(persons),
-		now;
-
-	for (const auto& p: persons)
+	catch (const Poco::Exception& exc)
 	{
-		std::cout << p.name << "\t"
-			<< p.address << "\t"
-			<< p.age << "\t"
-			<< DateTimeFormatter::format(p.birthday, "%b %d %Y")
-		<< std::endl;
+		std::cerr << exc.displayText() << std::endl;
+		return 1;
 	}
 
 	return 0;

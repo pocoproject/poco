@@ -54,7 +54,7 @@
 .auto { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .auto input { accent-color: var(--accent-blue); }
 
-/* Stat tiles — label above value, the compact form the HubMonitor header uses. */
+/* Stat tiles - label above value. */
 .stats { display: flex; gap: 18px; flex-wrap: wrap; }
 .stat { display: flex; flex-direction: column; line-height: 1.25; }
 .stat .k {
@@ -70,7 +70,7 @@
 .hidden { display: none !important; }
 
 /* Read-only SQL policy: the header badge and the caveat line under the toolbar.
-   Amber rather than red — it is the default way to run, not an error. */
+   Amber rather than red - it is the default way to run, not an error. */
 .badge.ro {
   color: var(--accent-amber); border-color: var(--accent-amber);
   margin-right: 10px; letter-spacing: .06em;
