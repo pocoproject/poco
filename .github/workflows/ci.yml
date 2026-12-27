@@ -767,9 +767,10 @@ jobs:
       - uses: ./.github/actions/upload-test-report
 
   # Build-only probe with GCC: the full component set with the database
-  # connectors, as Debug with -D_DEBUG so that poco_assert_dbg and the other
-  # debug-only code is compiled. Tests are compiled, not run. Always runs: no
-  # other job compiles the connectors and the debug code on every pull request.
+  # connectors and the samples, as Debug with -D_DEBUG so that poco_assert_dbg
+  # and the other debug-only code is compiled. Tests are compiled, not run.
+  # Always runs: no other job compiles the connectors, the samples and the debug
+  # code on every pull request. The module sample needs Clang and is not built.
   linux-gcc-cmake-debug-build:
     runs-on: ubuntu-24.04
     steps:
@@ -783,6 +784,7 @@ jobs:
           ${{ env.POCO_CMAKE_FULL_COMMON }}
           ${{ env.POCO_CMAKE_FULL_LINUX_EXTRA }}
           -DENABLE_DATA_ODBC=ON -DENABLE_DATA_MYSQL=ON -DENABLE_DATA_POSTGRESQL=ON
+          -DENABLE_SAMPLES=ON
       - run: cmake --build cmake-build --target all --parallel $(nproc)
 
   # ------------------------------------------------------------------------
