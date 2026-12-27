@@ -264,14 +264,15 @@ public:
 		/// character.
 
 	[[nodiscard]] static int toLower(int ch);
-		/// If the given character is an uppercase character,
-		/// return its lowercase counterpart, otherwise return
-		/// the character.
+		/// If the given character is an uppercase or title case
+		/// character, return its lowercase counterpart, otherwise
+		/// return the character.
 
 	[[nodiscard]] static int toUpper(int ch);
-		/// If the given character is a lowercase character,
-		/// return its uppercase counterpart, otherwise return
-		/// the character.
+		/// If the given character is a lowercase or title case
+		/// character, return its uppercase counterpart, or its title
+		/// case counterpart if there is no uppercase one, otherwise
+		/// return the character.
 };
 
 

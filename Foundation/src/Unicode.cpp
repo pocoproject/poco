@@ -13,12 +13,37 @@
 
 
 #include "Poco/Unicode.h"
+#include <cstdint>
 
 
 extern "C"
 {
 #include <pcre2_config.h>
 #include <pcre2_internal.h>
+}
+
+
+namespace
+{
+	[[nodiscard]] int caseVariant(int ch, Poco::Unicode::CharacterType type)
+		/// Returns the case variant of ch that has the given type, or ch if there is none.
+	{
+		const auto hasType = [type](uint32_t variant)
+		{
+			return GET_UCD(variant)->chartype == static_cast<int>(type);
+		};
+
+		const uint32_t c = static_cast<uint32_t>(ch);
+		if (const uint32_t otherCase = UCD_OTHERCASE(c); hasType(otherCase))
+			return static_cast<int>(otherCase);
+
+		// The other case of a letter with more than two variants can be of the same type.
+		for (const uint32_t* pVariant = PRIV(ucd_caseless_sets) + UCD_CASESET(c); *pVariant != NOTACHAR; ++pVariant)
+		{
+			if (hasType(*pVariant)) return static_cast<int>(*pVariant);
+		}
+		return ch;
+	}
 }
 
 
@@ -37,8 +62,10 @@ void Unicode::properties(int ch, CharacterProperties& props)
 
 int Unicode::toLower(int ch)
 {
-	if (isUpper(ch))
-		return static_cast<int>(UCD_OTHERCASE(static_cast<unsigned>(ch)));
+	CharacterProperties props;
+	properties(ch, props);
+	if (props.type == UCP_UPPER_CASE_LETTER || props.type == UCP_TITLE_CASE_LETTER)
+		return caseVariant(ch, UCP_LOWER_CASE_LETTER);
 	else
 		return ch;
 }
@@ -46,10 +73,12 @@ int Unicode::toLower(int ch)
 
 int Unicode::toUpper(int ch)
 {
-	if (isLower(ch))
-		return static_cast<int>(UCD_OTHERCASE(static_cast<unsigned>(ch)));
-	else
+	CharacterProperties props;
+	properties(ch, props);
+	if (props.type != UCP_LOWER_CASE_LETTER && props.type != UCP_TITLE_CASE_LETTER)
 		return ch;
+	const int upper = caseVariant(ch, UCP_UPPER_CASE_LETTER);
+	return upper != ch ? upper : caseVariant(ch, UCP_TITLE_CASE_LETTER);
 }
 
 
