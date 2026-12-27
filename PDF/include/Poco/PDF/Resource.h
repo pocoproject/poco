@@ -57,8 +57,8 @@ public:
 		return *this;
 	}
 
-	[[nodiscard]] operator const Type& () const
-		/// Const conversion operator into reference to native type.
+	[[nodiscard]] const R& handle() const
+		/// Returns const reference to the native resource handle.
 	{
 		return _resource;
 	}
@@ -81,12 +81,6 @@ public:
 	[[nodiscard]] virtual const std::string& name() const
 	{
 		return _name;
-	}
-
-protected:
-	[[nodiscard]] const R& handle() const
-	{
-		return _resource;
 	}
 
 private:

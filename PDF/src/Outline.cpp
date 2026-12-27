@@ -52,7 +52,7 @@ void Outline::close()
 
 void Outline::destination(const Destination& dest)
 {
-	HPDF_Outline_SetDestination(handle(), dest);
+	HPDF_Outline_SetDestination(handle(), dest.handle());
 }
 
 

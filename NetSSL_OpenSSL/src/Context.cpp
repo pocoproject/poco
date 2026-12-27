@@ -362,7 +362,7 @@ void Context::usePrivateKey(const Poco::Crypto::RSAKey& key)
 
 void Context::usePrivateKey(const Poco::Crypto::EVPPKey& pkey)
 {
-	int errCode = SSL_CTX_use_PrivateKey(_pSSLContext, const_cast<EVP_PKEY*>(static_cast<const EVP_PKEY*>(pkey)));
+	int errCode = SSL_CTX_use_PrivateKey(_pSSLContext, const_cast<EVP_PKEY*>(pkey.handle()));
 	if (errCode != 1)
 	{
 		std::string msg = Utility::getLastError();

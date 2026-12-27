@@ -171,7 +171,7 @@ void Cell::draw(Page& page, float x, float y, float width, float height)
 		page.stroke();
 	}
 
-	std::string text = _content;
+	std::string text = _content.toString();
 	if (!text.empty())
 	{
 		Font originalFont = page.getFont();

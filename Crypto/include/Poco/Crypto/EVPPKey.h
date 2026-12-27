@@ -115,7 +115,7 @@ public:
 	EVPPKey(EVPPKey&& other) noexcept;
 		/// Move constructor.
 		/// The moved-from EVPPKey holds no key: it can be copied and assigned,
-		/// the conversion operators return a null pointer, type() returns NID_undef,
+		/// handle() returns a null pointer, type() returns NID_undef,
 		/// and calls that need the key throw NullPointerException.
 
 	EVPPKey& operator = (const EVPPKey& other);
@@ -170,11 +170,13 @@ public:
 	[[nodiscard]] bool isSupported(int type) const;
 		/// Returns true if OpenSSL type is supported
 
-	[[nodiscard]] operator const EVP_PKEY*() const;
-		/// Returns const pointer to the OpenSSL EVP_PKEY structure.
+	[[nodiscard]] const EVP_PKEY* handle() const;
+		/// Returns const pointer to the OpenSSL EVP_PKEY structure owned by
+		/// the EVPPKey, or null if the EVPPKey holds no key.
 
-	[[nodiscard]] operator EVP_PKEY*();
-		/// Returns pointer to the OpenSSL EVP_PKEY structure.
+	[[nodiscard]] EVP_PKEY* handle();
+		/// Returns pointer to the OpenSSL EVP_PKEY structure owned by
+		/// the EVPPKey, or null if the EVPPKey holds no key.
 
 	static EVP_PKEY* duplicate(const EVP_PKEY* pFromKey, EVP_PKEY** pToKey);
 		/// Duplicates pFromKey into *pToKey and returns
@@ -400,13 +402,13 @@ inline bool EVPPKey::isSupported(int type) const
 }
 
 
-inline EVPPKey::operator const EVP_PKEY*() const
+inline const EVP_PKEY* EVPPKey::handle() const
 {
 	return _pEVPPKey;
 }
 
 
-inline EVPPKey::operator EVP_PKEY*()
+inline EVP_PKEY* EVPPKey::handle()
 {
 	return _pEVPPKey;
 }

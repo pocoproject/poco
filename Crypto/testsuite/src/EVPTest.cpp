@@ -28,11 +28,13 @@
 #include "Poco/Exception.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include <concepts>
 #include <memory>
 #include <sstream>
 #include <fstream>
 #include <iostream>
 #include <cstring>
+#include <utility>
 #include <openssl/err.h>
 #include <openssl/bio.h>
 
@@ -62,6 +64,11 @@ inline Poco::Crypto::EVPPKey evpPKeyFromKey(Poco::Crypto::ECKey& key)
 	return Poco::Crypto::EVPPKey(&key);
 }
 #endif
+
+
+static_assert(!std::constructible_from<EVP_PKEY*, Poco::Crypto::EVPPKey&>);
+static_assert(!std::constructible_from<const EVP_PKEY*, const Poco::Crypto::EVPPKey&>);
+static_assert(std::same_as<decltype(std::declval<const Poco::Crypto::EVPPKey&>().handle()), const EVP_PKEY*>);
 
 } // namespace
 
@@ -225,23 +232,23 @@ void EVPTest::testRSAEVPPKey()
 
 		BIO* bioPriv1 = BIO_new(BIO_s_mem());
 		BIO* bioPub1 = BIO_new(BIO_s_mem());
-		assertTrue (0 != PEM_write_bio_PrivateKey(bioPriv1, *pKey, nullptr, nullptr, 0, nullptr, nullptr));
-		assertTrue (0 != PEM_write_bio_PUBKEY(bioPub1, *pKey));
+		assertTrue (0 != PEM_write_bio_PrivateKey(bioPriv1, pKey->handle(), nullptr, nullptr, 0, nullptr, nullptr));
+		assertTrue (0 != PEM_write_bio_PUBKEY(bioPub1, pKey->handle()));
 		char* pPrivData1;
 		long sizePriv1 = BIO_get_mem_data(bioPriv1, &pPrivData1);
 		char* pPubData1;
 		long sizePub1 = BIO_get_mem_data(bioPub1, &pPubData1);
 
 		// construct EVPPKey from EVP_PKEY*
-		EVPPKey evpPKey(pKey->operator EVP_PKEY*());
+		EVPPKey evpPKey(pKey->handle());
 		// EVPPKey makes duplicate, so freeing the original must be ok
 		delete pKey;
 		assertTrue (evpPKey.type() == EVP_PKEY_RSA);
 
 		BIO* bioPriv2 = BIO_new(BIO_s_mem());
 		BIO* bioPub2 = BIO_new(BIO_s_mem());
-		assertTrue ( 0 != PEM_write_bio_PrivateKey(bioPriv2, evpPKey, nullptr, nullptr, 0, nullptr, nullptr));
-		assertTrue (0 != PEM_write_bio_PUBKEY(bioPub2, evpPKey));
+		assertTrue ( 0 != PEM_write_bio_PrivateKey(bioPriv2, evpPKey.handle(), nullptr, nullptr, 0, nullptr, nullptr));
+		assertTrue (0 != PEM_write_bio_PUBKEY(bioPub2, evpPKey.handle()));
 		char* pPrivData2;
 		long sizePriv2 = BIO_get_mem_data(bioPriv2, &pPrivData2);
 		char* pPubData2;
@@ -260,8 +267,8 @@ void EVPTest::testRSAEVPPKey()
 		assertTrue (evpPKey2.type() == EVP_PKEY_RSA);
 		bioPriv2 = BIO_new(BIO_s_mem());
 		bioPub2 = BIO_new(BIO_s_mem());
-		assertTrue (0 != PEM_write_bio_PrivateKey(bioPriv2, evpPKey2, nullptr, nullptr, 0, nullptr, nullptr));
-		assertTrue (0 != PEM_write_bio_PUBKEY(bioPub2, evpPKey2));
+		assertTrue (0 != PEM_write_bio_PrivateKey(bioPriv2, evpPKey2.handle(), nullptr, nullptr, 0, nullptr, nullptr));
+		assertTrue (0 != PEM_write_bio_PUBKEY(bioPub2, evpPKey2.handle()));
 		sizePriv2 = BIO_get_mem_data(bioPriv2, &pPrivData2);
 		sizePub2 = BIO_get_mem_data(bioPub2, &pPubData2);
 
@@ -278,8 +285,8 @@ void EVPTest::testRSAEVPPKey()
 		assertTrue (evpPKey3.type() == EVP_PKEY_RSA);
 		bioPriv2 = BIO_new(BIO_s_mem());
 		bioPub2 = BIO_new(BIO_s_mem());
-		assertTrue (0 != PEM_write_bio_PrivateKey(bioPriv2, evpPKey3, nullptr, nullptr, 0, nullptr, nullptr));
-		assertTrue (0 != PEM_write_bio_PUBKEY(bioPub2, evpPKey3));
+		assertTrue (0 != PEM_write_bio_PrivateKey(bioPriv2, evpPKey3.handle(), nullptr, nullptr, 0, nullptr, nullptr));
+		assertTrue (0 != PEM_write_bio_PUBKEY(bioPub2, evpPKey3.handle()));
 		sizePriv2 = BIO_get_mem_data(bioPriv2, &pPrivData2);
 		sizePub2 = BIO_get_mem_data(bioPub2, &pPubData2);
 
@@ -387,23 +394,23 @@ void EVPTest::testECEVPPKey()
 
 			BIO* bioPriv1 = BIO_new(BIO_s_mem());
 			BIO* bioPub1 = BIO_new(BIO_s_mem());
-			assertTrue (0 != PEM_write_bio_PrivateKey(bioPriv1, *pKey, nullptr, nullptr, 0, nullptr, nullptr));
-			assertTrue (0 != PEM_write_bio_PUBKEY(bioPub1, *pKey));
+			assertTrue (0 != PEM_write_bio_PrivateKey(bioPriv1, pKey->handle(), nullptr, nullptr, 0, nullptr, nullptr));
+			assertTrue (0 != PEM_write_bio_PUBKEY(bioPub1, pKey->handle()));
 			char* pPrivData1;
 			long sizePriv1 = BIO_get_mem_data(bioPriv1, &pPrivData1);
 			char* pPubData1;
 			long sizePub1 = BIO_get_mem_data(bioPub1, &pPubData1);
 
 			// construct EVPPKey from EVP_PKEY*
-			EVPPKey evpPKey(pKey->operator EVP_PKEY*());
+			EVPPKey evpPKey(pKey->handle());
 			assertTrue (evpPKey.type() == EVP_PKEY_EC);
 			// EVPPKey makes duplicate, so freeing the original must be ok
 			delete pKey;
 
 			BIO* bioPriv2 = BIO_new(BIO_s_mem());
 			BIO* bioPub2 = BIO_new(BIO_s_mem());
-			assertTrue (0 != PEM_write_bio_PrivateKey(bioPriv2, evpPKey, nullptr, nullptr, 0, nullptr, nullptr));
-			assertTrue (0 != PEM_write_bio_PUBKEY(bioPub2, evpPKey));
+			assertTrue (0 != PEM_write_bio_PrivateKey(bioPriv2, evpPKey.handle(), nullptr, nullptr, 0, nullptr, nullptr));
+			assertTrue (0 != PEM_write_bio_PUBKEY(bioPub2, evpPKey.handle()));
 			char* pPrivData2;
 			long sizePriv2 = BIO_get_mem_data(bioPriv2, &pPrivData2);
 			char* pPubData2;
@@ -422,8 +429,8 @@ void EVPTest::testECEVPPKey()
 			assertTrue (evpPKey2.type() == EVP_PKEY_EC);
 			bioPriv2 = BIO_new(BIO_s_mem());
 			bioPub2 = BIO_new(BIO_s_mem());
-			assertTrue (0 != PEM_write_bio_PrivateKey( bioPriv2, evpPKey2, nullptr, nullptr, 0, nullptr, nullptr));
-			assertTrue (0 != PEM_write_bio_PUBKEY(bioPub2, evpPKey2));
+			assertTrue (0 != PEM_write_bio_PrivateKey( bioPriv2, evpPKey2.handle(), nullptr, nullptr, 0, nullptr, nullptr));
+			assertTrue (0 != PEM_write_bio_PUBKEY(bioPub2, evpPKey2.handle()));
 			sizePriv2 = BIO_get_mem_data(bioPriv2, &pPrivData2);
 			sizePub2 = BIO_get_mem_data(bioPub2, &pPubData2);
 
@@ -440,8 +447,8 @@ void EVPTest::testECEVPPKey()
 			assertTrue (evpPKey3.type() == EVP_PKEY_EC);
 			bioPriv2 = BIO_new(BIO_s_mem());
 			bioPub2 = BIO_new(BIO_s_mem());
-			assertTrue(0 != PEM_write_bio_PrivateKey( bioPriv2, evpPKey3, nullptr, nullptr, 0, nullptr, nullptr));
-			assertTrue (0 != PEM_write_bio_PUBKEY(bioPub2, evpPKey3));
+			assertTrue(0 != PEM_write_bio_PrivateKey( bioPriv2, evpPKey3.handle(), nullptr, nullptr, 0, nullptr, nullptr));
+			assertTrue (0 != PEM_write_bio_PUBKEY(bioPub2, evpPKey3.handle()));
 			sizePriv2 = BIO_get_mem_data(bioPriv2, &pPrivData2);
 			sizePub2 = BIO_get_mem_data(bioPub2, &pPubData2);
 
@@ -1025,7 +1032,7 @@ void EVPTest::testRSAKeyFromECPKCS12()
 	std::istringstream certStream(ecCertPem);
 	X509Certificate ecCert(certStream);
 
-	const PKCS12Container cont = PKCS12ContainerTest::createContainer(static_cast<EVP_PKEY*>(ecKey),
+	const PKCS12Container cont = PKCS12ContainerTest::createContainer(ecKey.handle(),
 		const_cast<X509*>(ecCert.certificate()), "pass");
 	assertTrue (cont.hasKey());
 
@@ -1121,15 +1128,15 @@ void EVPTest::testKeyMovedFrom()
 	EVPPKey key(EVP_PKEY_EC, NID_X9_62_prime256v1);
 	const EVPPKey moved(std::move(key));
 	const EVPPKey& movedFrom = key; // NOLINT(bugprone-use-after-move)
-	assertTrue (static_cast<const EVP_PKEY*>(movedFrom) == nullptr);
+	assertTrue (movedFrom.handle() == nullptr);
 	assertTrue (movedFrom.type() == NID_undef);
 
 	EVPPKey copy(movedFrom);
-	assertTrue (static_cast<EVP_PKEY*>(copy) == nullptr);
+	assertTrue (copy.handle() == nullptr);
 
 	EVPPKey assigned(moved);
 	assigned = movedFrom;
-	assertTrue (static_cast<EVP_PKEY*>(assigned) == nullptr);
+	assertTrue (assigned.handle() == nullptr);
 
 	TemporaryFile publicKeyFile;
 	std::ostringstream publicKeyStream;
@@ -1170,6 +1177,27 @@ void EVPTest::testKeyMovedFrom()
 	catch (const Poco::NullPointerException&) {}
 }
 
+
+void EVPTest::testHandle()
+{
+	EVPPKey key(EVP_PKEY_EC, NID_X9_62_prime256v1);
+	const EVPPKey& constKey = key;
+	const EVP_PKEY* pKey = key.handle();
+	assertTrue (pKey != nullptr);
+	assertTrue (constKey.handle() == pKey);
+
+	EVPPKey copy(key);
+	assertTrue (copy.handle() != nullptr);
+	assertTrue (copy.handle() != pKey);
+
+	EVPPKey moved(std::move(key));
+	assertTrue (moved.handle() == pKey);
+
+	copy = std::move(moved);
+	assertTrue (copy.handle() == pKey);
+	assertTrue (moved.handle() == nullptr); // NOLINT(bugprone-use-after-move)
+}
+
 #if !POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 
 void EVPTest::testDuplicateUnsupportedKeyType()
@@ -1182,7 +1210,7 @@ void EVPTest::testDuplicateUnsupportedKeyType()
 	EVP_PKEY* pKey = nullptr;
 	try
 	{
-		EVPPKey::duplicate(static_cast<const EVP_PKEY*>(key), &pKey);
+		EVPPKey::duplicate(key.handle(), &pKey);
 		fail("duplicating a key of an unsupported type must throw");
 	}
 	catch (const Poco::NotImplementedException&) {}
@@ -1233,6 +1261,7 @@ CppUnit::Test* EVPTest::suite()
 	CppUnit_addTest(pSuite, EVPTest, testKeyAssignment);
 	CppUnit_addTest(pSuite, EVPTest, testMovePrivateKeyOfOtherType);
 	CppUnit_addTest(pSuite, EVPTest, testKeyMovedFrom);
+	CppUnit_addTest(pSuite, EVPTest, testHandle);
 #if !POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 	CppUnit_addTest(pSuite, EVPTest, testDuplicateUnsupportedKeyType);
 #endif // !POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
