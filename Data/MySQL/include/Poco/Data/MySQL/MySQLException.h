@@ -72,7 +72,7 @@ public:
 };
 
 
-class ConnectionException : public MySQLException
+class MySQL_API ConnectionException : public MySQLException
 	/// ConnectionException
 {
 public:
@@ -88,7 +88,7 @@ private:
 };
 
 
-class TransactionException : public ConnectionException
+class MySQL_API TransactionException : public ConnectionException
 	/// TrabsactionException
 {
 public:
@@ -100,7 +100,7 @@ public:
 };
 
 
-class StatementException : public MySQLException
+class MySQL_API StatementException : public MySQLException
 	/// StatementException
 {
 public:

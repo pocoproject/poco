@@ -18,6 +18,7 @@
 #define Data_MySQL_StatementHandle_INCLUDED
 
 
+#include "Poco/Data/MySQL/MySQL.h"
 #include "Poco/Data/MySQL/MySQLException.h"
 #include "Poco/Data/MySQL/SessionHandle.h"
 #include <mysql/mysql.h>
@@ -26,7 +27,7 @@
 namespace Poco::Data::MySQL {
 
 
-class StatementExecutor
+class MySQL_API StatementExecutor
 	/// MySQL statement executor.
 {
 public:

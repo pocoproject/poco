@@ -18,6 +18,7 @@
 #define MongoDB_ReplicaSetPoolableConnectionFactory_INCLUDED
 
 
+#include "Poco/MongoDB/MongoDB.h"
 #include "Poco/MongoDB/ReplicaSetConnection.h"
 #include "Poco/MongoDB/ReplicaSet.h"
 #include "Poco/MongoDB/ReadPreference.h"
@@ -115,7 +116,7 @@ private:
 namespace MongoDB {
 
 
-class PooledReplicaSetConnection
+class MongoDB_API PooledReplicaSetConnection
 	/// Helper class for borrowing and returning a ReplicaSetConnection
 	/// automatically from a pool.
 	///

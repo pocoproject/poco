@@ -18,6 +18,7 @@
 #define MongoDB_PoolableConnectionFactory_INCLUDED
 
 
+#include "Poco/MongoDB/MongoDB.h"
 #include "Poco/MongoDB/Connection.h"
 #include "Poco/ObjectPool.h"
 #include "Poco/Timespan.h"
@@ -112,7 +113,7 @@ private:
 namespace MongoDB {
 
 
-class PooledConnection
+class MongoDB_API PooledConnection
 	/// Helper class for borrowing and returning a connection automatically from a pool.
 	/// Note that the connection pool is not expected to be deleted during the lifetime
 	/// of an instance of PooledConnection.

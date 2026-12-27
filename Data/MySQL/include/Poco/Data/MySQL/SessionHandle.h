@@ -18,6 +18,7 @@
 #define Data_MySQL_SessionHandle_INCLUDED
 
 
+#include "Poco/Data/MySQL/MySQL.h"
 #include "Poco/Data/MySQL/MySQLException.h"
 #include <mysql/mysql.h>
 #include <atomic>
@@ -27,7 +28,7 @@
 namespace Poco::Data::MySQL {
 
 
-class SessionHandle
+class MySQL_API SessionHandle
 	/// MySQL session handle
 {
 public:
