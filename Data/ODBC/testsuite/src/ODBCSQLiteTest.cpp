@@ -363,8 +363,8 @@ std::size_t ODBCSQLiteTest::probeColumnLength(const std::string& query, bool cha
 		assertTrue(type == Poco::Data::MetaColumn::FDT_STRING || type == Poco::Data::MetaColumn::FDT_WSTRING);
 	else
 		assertTrue(type == Poco::Data::MetaColumn::FDT_BLOB);
-	// Below maxFieldSize (default 1024) the bound buffer is the described size;
-	// Preparator::maxDataSize() adds room for the terminator of character columns.
+	// Below maxFieldSize (default 1024) the bound buffer is the described size; for
+	// character columns it has 4 bytes per character and room for the terminator.
 	const std::size_t length = rs.columnLength(0);
 	assertTrue(length > 1 && length < 1024);
 	return length;
@@ -644,11 +644,11 @@ void ODBCSQLiteTest::testBoundStringBulk()
 	session() << "DROP TABLE IF EXISTS BoundStringBulk", now;
 	session() << "CREATE TABLE BoundStringBulk (Id INTEGER, Text VARCHAR(32))", now;
 	const std::string query("SELECT Text FROM BoundStringBulk ORDER BY Id");
-	const std::size_t capacity = probeColumnLength(query, true);
+	const std::size_t capacity = 4 * probeColumnLength(query, true);
 
 	// NULL in the first, a middle and the last slot, values of different lengths
-	// between them. A bulk row holds the column size plus the terminator, so a
-	// value as long as the column comes back unchanged.
+	// between them. A bulk row holds capacity bytes plus the terminator, so a
+	// value of capacity bytes comes back unchanged.
 	// Literals rather than parameters keep the Binder's size checks out of the test.
 	const Poco::UInt32 rows = 5;
 	std::vector<std::string> expected(rows);
@@ -700,10 +700,10 @@ void ODBCSQLiteTest::testBoundStringBulkOverflow()
 	session() << "DROP TABLE IF EXISTS BoundStringBulkOverflow", now;
 	session() << "CREATE TABLE BoundStringBulkOverflow (Id INTEGER, Text VARCHAR(32))", now;
 	const std::string query("SELECT Text FROM BoundStringBulkOverflow ORDER BY Id");
-	const std::size_t capacity = probeColumnLength(query, true);
+	const std::size_t capacity = 4 * probeColumnLength(query, true);
 
 	// The two cases of testBoundLOBBulkOverflow for std::string containers. A row
-	// holds capacity characters plus the terminator; the driver truncates a longer
+	// holds capacity bytes plus the terminator; the driver truncates a longer
 	// value and reports its full length.
 	const Poco::UInt32 rows = 4;
 	for (Poco::UInt32 oversized: {static_cast<Poco::UInt32>(rows - 1), static_cast<Poco::UInt32>(1)})
@@ -849,6 +849,7 @@ CppUnit::Test* ODBCSQLiteTest::suite()
 		CppUnit_addTest(pSuite, ODBCSQLiteTest, testTranscodedBindingOwnership);
 		CppUnit_addTest(pSuite, ODBCSQLiteTest, testBindingOutlivesStatement);
 		CppUnit_addTest(pSuite, ODBCSQLiteTest, testBoundLongValue);
+		CppUnit_addTest(pSuite, ODBCSQLiteTest, testBoundFullColumn);
 		CppUnit_addTest(pSuite, ODBCSQLiteTest, testBulkLongStrings);
 
 		CppUnit_addTest(pSuite, ODBCSQLiteTest, testBareboneODBC);

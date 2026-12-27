@@ -163,10 +163,13 @@ std::size_t Preparator::maxDataSize(std::size_t pos) const
 		ODBCMetaColumn mc(_rStmt, pos);
 		sz = mc.length();
 
-		// accommodate for terminating zero, also in bulk rows
+		// The size of a character column is a number of characters. A character takes
+		// up to 4 bytes in UTF-8 and up to 2 code units in UTF-16; one element more
+		// holds the terminating zero, also in bulk rows.
+		constexpr std::size_t MAX_CHAR_SIZE = 4;
 		MetaColumn::ColumnDataType type = mc.type();
 		if (sz && ((ODBCMetaColumn::FDT_WSTRING == type) || (ODBCMetaColumn::FDT_STRING == type)))
-			++sz;
+			sz = (sz < maxsz / MAX_CHAR_SIZE) ? sz * MAX_CHAR_SIZE + 1 : maxsz;
 	}
 	catch (StatementException&) { }
 

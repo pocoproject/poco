@@ -126,6 +126,7 @@ public:
 	virtual void testTranscodedBindingOwnership();
 	virtual void testBindingOutlivesStatement();
 	virtual void testBoundLongValue();
+	virtual void testBoundFullColumn();
 	virtual void testBulkLongStrings();
 	virtual void testManualStringChunks();
 
