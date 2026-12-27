@@ -557,6 +557,53 @@ void TCPServerTest::testReuseSession()
 }
 
 
+void TCPServerTest::testReuseSessionDefaultIdContext()
+{
+	// ensure OpenSSL machinery is fully setup
+	Context::Ptr pDefaultServerContext = SSLManager::instance().defaultServerContext();
+	Context::Ptr pDefaultClientContext = SSLManager::instance().defaultClientContext();
+
+	Context::Params serverParams;
+	serverParams.privateKeyFile = Application::instance().config().getString("openSSL.server.privateKeyFile");
+	serverParams.caLocation = Application::instance().config().getString("openSSL.server.caConfig");
+	Context::Ptr pTicketContext = new Context(Context::TLS_SERVER_USE, serverParams);
+	Context::Ptr pCacheContext = new Context(Context::TLS_SERVER_USE, serverParams);
+	pCacheContext->enableSessionCache(true, "");
+	pCacheContext->disableStatelessSessionResumption();
+
+	Context::Params clientParams;
+	clientParams.caLocation = Application::instance().config().getString("openSSL.client.caConfig");
+	Context::Ptr pClientContext = new Context(Context::TLS_CLIENT_USE, clientParams);
+	pClientContext->disableProtocols(Context::PROTO_TLSV1_3);
+	pClientContext->enableSessionCache(true);
+
+	for (const auto& pServerContext: {pTicketContext, pCacheContext})
+	{
+		SecureServerSocket svs(0, 64, pServerContext);
+		TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+		srv.start();
+		const SocketAddress sa("127.0.0.1", svs.address().port());
+
+		SecureStreamSocket ss1(sa, pClientContext);
+		const Session::Ptr pSession = ss1.currentSession();
+		assertFalse (pSession.isNull());
+		// whether a server without a session cache sends a ticket depends on the OpenSSL version
+		const bool resumable = pSession->isResumable();
+		assertTrue (resumable || pServerContext == pTicketContext);
+		ss1.close();
+
+		SecureStreamSocket ss2(sa, pClientContext, pSession);
+		assertEqual (resumable, ss2.sessionWasReused());
+		const std::string data("hello, world");
+		ss2.sendBytes(data.data(), static_cast<int>(data.size()));
+		char buffer[256];
+		const int n = ss2.receiveBytes(buffer, sizeof(buffer));
+		assertTrue (std::string(buffer, n) == data);
+		ss2.close();
+	}
+}
+
+
 void TCPServerTest::testReuseSessionTLS13()
 {
 	// ensure OpenSSL machinery is fully setup
@@ -1032,6 +1079,7 @@ CppUnit::Test* TCPServerTest::suite()
 	CppUnit_addTest(pSuite, TCPServerTest, testMultiConnections);
 	CppUnit_addTest(pSuite, TCPServerTest, testReuseSocket);
 	CppUnit_addTest(pSuite, TCPServerTest, testReuseSession);
+	CppUnit_addTest(pSuite, TCPServerTest, testReuseSessionDefaultIdContext);
 	CppUnit_addTest(pSuite, TCPServerTest, testReuseSessionTLS13);
 	CppUnit_addTest(pSuite, TCPServerTest, testNoSessionTicketsTLS13);
 	CppUnit_addTest(pSuite, TCPServerTest, testClientClosesWithoutReadingTLS13);

@@ -26,6 +26,7 @@
 #include <openssl/bn.h>
 #include <openssl/dh.h>
 #include <openssl/err.h>
+#include <openssl/rand.h>
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
@@ -33,6 +34,7 @@
 #include <openssl/decoder.h>
 #include <openssl/param_build.h>
 #endif // POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
+#include <array>
 #include <memory>
 
 
@@ -170,6 +172,13 @@ void Context::init(const Params& params)
 			}
 		}
 
+		// OpenSSL drops a private key that does not match the certificate without an error.
+		if (!params.privateKeyFile.empty() && SSL_CTX_check_private_key(_pSSLContext) != 1)
+		{
+			std::string msg = Utility::getLastError();
+			throw SSLContextException(Poco::format("Private key from file %s does not match the certificate from file %s", params.privateKeyFile, certificateFile), msg);
+		}
+
 		if (isForServerUse())
 			SSL_CTX_set_verify(_pSSLContext, static_cast<int>(params.verificationMode), &SSLManager::verifyServerCallback);
 		else
@@ -221,7 +230,11 @@ void Context::init(const Params& params)
 			throw SSLContextException("Cannot store the Context in the SSL_CTX object", msg);
 		}
 
-		if (!isForServerUse())
+		if (isForServerUse())
+		{
+			initSessionIdContext();
+		}
+		else
 		{
 			SSL_CTX_sess_set_new_cb(_pSSLContext, &SecureSocketImpl::onSessionCreated);
 		}
@@ -396,6 +409,8 @@ void Context::enableSessionCache(bool flag, const std::string& sessionIdContext)
 	{
 		SSL_CTX_set_session_cache_mode(_pSSLContext, SSL_SESS_CACHE_OFF);
 	}
+
+	if (sessionIdContext.empty()) return;
 
 	unsigned length = static_cast<unsigned>(sessionIdContext.length());
 	if (length > SSL_MAX_SSL_SESSION_ID_LENGTH) length = SSL_MAX_SSL_SESSION_ID_LENGTH;
@@ -587,6 +602,19 @@ void Context::createSSLContext()
 	SSL_CTX_set_default_passwd_cb(_pSSLContext, &SSLManager::privateKeyPassphraseCallback);
 	Utility::clearErrorStack();
 	SSL_CTX_set_options(_pSSLContext, SSL_OP_ALL);
+}
+
+
+void Context::initSessionIdContext()
+{
+	// Without a session ID context, a server that verifies clients fails a handshake that resumes a session.
+	std::array<unsigned char, SSL_MAX_SID_CTX_LENGTH> sessionIdContext;
+	if (RAND_bytes(sessionIdContext.data(), static_cast<int>(sessionIdContext.size())) != 1
+		|| SSL_CTX_set_session_id_context(_pSSLContext, sessionIdContext.data(), static_cast<unsigned>(sessionIdContext.size())) != 1)
+	{
+		std::string msg = Utility::getLastError();
+		throw SSLContextException("Cannot set session ID context", msg);
+	}
 }
 
 

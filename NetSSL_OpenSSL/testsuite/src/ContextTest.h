@@ -40,6 +40,7 @@ public:
 	void testBuiltInDHParameters();
 	void testDHParametersInDERFormat();
 #endif
+	void testPrivateKeyOfOtherCertificate();
 	void testAddChainCertificateWithoutX509();
 	void testClientContextIgnoresDHParameters();
 	void testVerifyErrorWithoutCertificate();
