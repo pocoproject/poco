@@ -248,6 +248,33 @@ void SecureStreamSocketTest::testNB()
 }
 
 
+void SecureStreamSocketTest::testPeerHostNameKeptOnClose()
+{
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket ss;
+	ss.setPeerHostName("localhost");
+	ss.connect(SocketAddress("127.0.0.1", svs.address().port()), Poco::Timespan(10, 0));
+	ss.close();
+	assertTrue (ss.getPeerHostName() == "localhost");
+}
+
+
+void SecureStreamSocketTest::testPeerHostNameNotTakenFromAddress()
+{
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	// the handshake uses the peer address, which a reconnect to another address must not inherit
+	SecureStreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", svs.address().port()), Poco::Timespan(10, 0));
+	assertTrue (ss.getPeerHostName().empty());
+}
+
+
 void SecureStreamSocketTest::setUp()
 {
 }
@@ -266,6 +293,8 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testBufVecAndBufferOverloadsRefused);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeek);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testNB);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeerHostNameKeptOnClose);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeerHostNameNotTakenFromAddress);
 
 	return pSuite;
 }

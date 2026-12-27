@@ -158,9 +158,14 @@ public:
 
 	void setPeerHostName(const std::string& hostName);
 		/// Sets the peer's host name used for certificate validation.
+		///
+		/// The name is kept until it is changed, also after close(). Before
+		/// the socket is connected to another host, the name of that host
+		/// must be set.
 
 	const std::string& getPeerHostName() const;
-		/// Returns the peer's host name used for certificate validation.
+		/// Returns the peer's host name used for certificate validation,
+		/// or an empty string if no peer host name has been set.
 
 	static SecureStreamSocket attach(const StreamSocket& streamSocket);
 		/// Creates a SecureStreamSocket over an existing socket

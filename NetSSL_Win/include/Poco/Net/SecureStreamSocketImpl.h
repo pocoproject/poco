@@ -172,9 +172,12 @@ public:
 
 	void setPeerHostName(const std::string& hostName);
 		/// Sets the peer host name for certificate validation purposes.
+		///
+		/// The name is kept until it is changed, also after close().
 
 	const std::string& getPeerHostName() const;
-		/// Returns the peer host name.
+		/// Returns the peer host name, or an empty string
+		/// if no peer host name has been set.
 
 	bool havePeerCertificate() const;
 		/// Returns true iff the peer has presented a
@@ -199,7 +202,8 @@ public:
 
 	void verifyPeerCertificate();
 		/// Performs post-connect (or post-accept) peer certificate validation,
-		/// using the peer's IP address as host name.
+		/// using the peer host name set with setPeerHostName(), or the peer's
+		/// IP address string if no peer host name has been set.
 
 	void verifyPeerCertificate(const std::string& hostName);
 		/// Performs post-connect (or post-accept) peer certificate validation

@@ -144,8 +144,6 @@ void SecureSocketImpl::initCommon()
 
 void SecureSocketImpl::cleanup()
 {
-	_peerHostName.clear();
-
 	SecInvalidateHandle(&_hCreds);
 
 	if (SecIsValidHandle(&_hContext))
@@ -317,10 +315,7 @@ void SecureSocketImpl::acceptSSL()
 
 void SecureSocketImpl::verifyPeerCertificate()
 {
-	if (_peerHostName.empty())
-		_peerHostName = _pSocket->peerAddress().host().toString();
-
-	verifyPeerCertificate(_peerHostName);
+	verifyPeerCertificate(peerHostNameOrAddress());
 }
 
 
@@ -786,6 +781,14 @@ void SecureSocketImpl::setPeerHostName(const std::string& peerHostName)
 }
 
 
+std::string SecureSocketImpl::peerHostNameOrAddress()
+{
+	if (_peerHostName.empty())
+		return _pSocket->peerAddress().host().toString();
+	return _peerHostName;
+}
+
+
 PCCERT_CONTEXT SecureSocketImpl::loadCertificate(bool mustFindCertificate)
 {
 	try
@@ -808,11 +811,6 @@ PCCERT_CONTEXT SecureSocketImpl::loadCertificate(bool mustFindCertificate)
 void SecureSocketImpl::connectSSL(bool completeHandshake)
 {
 	poco_assert_dbg(_pPeerCertificate == nullptr);
-
-	if (_peerHostName.empty())
-	{
-		_peerHostName = _pSocket->peerAddress().host().toString();
-	}
 
 	setState(ST_CONNECTING);
 	if (completeHandshake)
@@ -840,10 +838,6 @@ void SecureSocketImpl::stateError()
 
 void SecureSocketImpl::stateClientConnected()
 {
-	if (_peerHostName.empty())
-	{
-		_peerHostName = _pSocket->peerAddress().host().toString();
-	}
 	setState(ST_CLIENT_HSK_START);
 }
 
@@ -865,7 +859,7 @@ void SecureSocketImpl::stateClientHandshakeStart()
 	TimeStamp ts;
 	DWORD contextAttributes(0);
 	std::wstring whostName;
-	Poco::UnicodeConverter::convert(_peerHostName, whostName);
+	Poco::UnicodeConverter::convert(peerHostNameOrAddress(), whostName);
 	_securityStatus = _securityFunctions.InitializeSecurityContextW(
 						&_hCreds,
 						nullptr,
@@ -1118,8 +1112,6 @@ void SecureSocketImpl::stateClientVerify()
 	// With TLS 1.3, this may be entered multiple times.
 	// Only verify certificate once, but we still need to query stream sizes.
 
-	poco_assert_dbg(!_peerHostName.empty());
-
 	try
 	{
 		if (!_pPeerCertificate)
@@ -1128,7 +1120,7 @@ void SecureSocketImpl::stateClientVerify()
 			if (securityStatus != SEC_E_OK)
 				throw SSLException("Failed to obtain peer certificate", Utility::formatError(securityStatus));
 
-			clientVerifyCertificate(_peerHostName);
+			clientVerifyCertificate(peerHostNameOrAddress());
 		}
 		setState(ST_DONE);
 	}
