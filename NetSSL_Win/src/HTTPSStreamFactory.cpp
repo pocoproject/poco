@@ -165,10 +165,10 @@ std::istream* HTTPSStreamFactory::open(const URI& uri)
 				Poco::NullOutputStream null;
 				Poco::StreamCopier::copyStream(rs, null);
 			}
-			else throw HTTPException(res.getReason(), uri.toString());
+			else throw HTTPException(res.getReason(), uri.toStringWithoutUserInfo());
 		}
 		while (retry && redirects < MAX_REDIRECTS);
-		throw HTTPException("Too many redirects", uri.toString());
+		throw HTTPException("Too many redirects", uri.toStringWithoutUserInfo());
 	}
 	catch (...)
 	{

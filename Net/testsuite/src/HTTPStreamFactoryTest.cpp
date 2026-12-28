@@ -196,6 +196,24 @@ void HTTPStreamFactoryTest::testError()
 }
 
 
+void HTTPStreamFactoryTest::testErrorWithoutUserInfo()
+{
+	HTTPTestServer server;
+	HTTPStreamFactory factory;
+	URI uri("http://user:secret@127.0.0.1/notfound?q=1");
+	uri.setPort(server.port());
+	try
+	{
+		std::unique_ptr<std::istream> pStr(factory.open(uri));
+		fail("not found - must throw");
+	}
+	catch (HTTPException& exc)
+	{
+		assertMessageEqual ("Not Found: http://127.0.0.1:" + std::to_string(server.port()) + "/notfound?q=1", exc.message());
+	}
+}
+
+
 void HTTPStreamFactoryTest::testResponseStreamReadBlocksAsCharacters()
 {
 	Poco::Random rnd;
@@ -278,6 +296,7 @@ CppUnit::Test* HTTPStreamFactoryTest::suite()
 	CppUnit_addTest(pSuite, HTTPStreamFactoryTest, testRedirectCredentials);
 	CppUnit_addTest(pSuite, HTTPStreamFactoryTest, testProxy);
 	CppUnit_addTest(pSuite, HTTPStreamFactoryTest, testError);
+	CppUnit_addTest(pSuite, HTTPStreamFactoryTest, testErrorWithoutUserInfo);
 	CppUnit_addTest(pSuite, HTTPStreamFactoryTest, testResponseStreamReadBlocksAsCharacters);
 	CppUnit_addTest(pSuite, HTTPStreamFactoryTest, testResponseStreamUngetAfterRead);
 	CppUnit_addTest(pSuite, HTTPStreamFactoryTest, testResponseStreamSourceException);

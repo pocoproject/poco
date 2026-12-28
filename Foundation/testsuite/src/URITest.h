@@ -38,6 +38,7 @@ public:
 	void testQueryParametersPlus();
 	void testControlCharacters();
 	void testUserInfo();
+	void testToStringWithoutUserInfo();
 	void testRawPath();
 	void testSetRawPath();
 	void testRawPathCopyMoveSwap();

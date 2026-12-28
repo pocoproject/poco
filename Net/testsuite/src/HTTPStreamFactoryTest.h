@@ -32,6 +32,7 @@ public:
 	void testRedirectCredentials();
 	void testProxy();
 	void testError();
+	void testErrorWithoutUserInfo();
 	void testResponseStreamReadBlocksAsCharacters();
 	void testResponseStreamUngetAfterRead();
 	void testResponseStreamSourceException();

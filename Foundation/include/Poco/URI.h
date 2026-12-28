@@ -142,6 +142,12 @@ public:
 		/// Characters in the path, query and fragment parts will be
 		/// percent-encoded as necessary.
 
+	[[nodiscard]] std::string toStringWithoutUserInfo() const;
+		/// Returns the same string as toString(), without the user-info.
+		///
+		/// The user-info can contain a password; use this for exception
+		/// messages and logs.
+
 	[[nodiscard]] const std::string& getScheme() const;
 		/// Returns the scheme part of the URI.
 

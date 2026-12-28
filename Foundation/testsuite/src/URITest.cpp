@@ -1047,6 +1047,20 @@ void URITest::testUserInfo()
 }
 
 
+void URITest::testToStringWithoutUserInfo()
+{
+	const URI uri("http://user:secret@host:8080/a%2Fb?q=1#f");
+	assertEqual (std::string("http://host:8080/a%2Fb?q=1#f"), uri.toStringWithoutUserInfo());
+	assertEqual (std::string("http://user:secret@host:8080/a%2Fb?q=1#f"), uri.toString());
+	assertEqual (std::string("http://host/"), URI("http://user@host/").toStringWithoutUserInfo());
+
+	for (const char* text: {"http://host/p?q=user:secret@host", "http://[::1]:8080/", "file:///tmp/f", "mailto:user@host", "a/b?c", ""})
+	{
+		assertEqual (URI(text).toString(), URI(text).toStringWithoutUserInfo());
+	}
+}
+
+
 void URITest::testRawPath()
 {
 	URI uri("http://h/files/public%2Fdeploy.html?ref=master");
@@ -1387,6 +1401,7 @@ CppUnit::Test* URITest::suite()
 	CppUnit_addTest(pSuite, URITest, testQueryParametersPlus);
 	CppUnit_addTest(pSuite, URITest, testControlCharacters);
 	CppUnit_addTest(pSuite, URITest, testUserInfo);
+	CppUnit_addTest(pSuite, URITest, testToStringWithoutUserInfo);
 	CppUnit_addTest(pSuite, URITest, testRawPath);
 	CppUnit_addTest(pSuite, URITest, testSetRawPath);
 	CppUnit_addTest(pSuite, URITest, testRawPathCopyMoveSwap);

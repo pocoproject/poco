@@ -137,7 +137,7 @@ std::istream* HTTPSStreamFactory::open(const URI& uri)
 				// taken from an unrelated scheme.
 				const std::string& redirectedScheme(resolvedURI.getScheme());
 				if (redirectedScheme != "http" && redirectedScheme != "https")
-					throw UnknownURISchemeException(resolvedURI.toString() + "; cross-scheme redirect from " + uri.toString());
+					throw UnknownURISchemeException(resolvedURI.toStringWithoutUserInfo() + "; cross-scheme redirect from " + uri.toStringWithoutUserInfo());
 				// The credentials belong to the origin (scheme, host and port)
 				// of the URI; a redirect to another origin does not get them.
 				const bool sameOrigin = HTTPCredentials::isSameOrigin(resolvedURI, previousURI);
@@ -182,10 +182,10 @@ std::istream* HTTPSStreamFactory::open(const URI& uri)
 				Poco::NullOutputStream null;
 				Poco::StreamCopier::copyStream(rs, null);
 			}
-			else throw HTTPException(res.getReason(), uri.toString());
+			else throw HTTPException(res.getReason(), uri.toStringWithoutUserInfo());
 		}
 		while (retry && redirects < MAX_REDIRECTS);
-		throw HTTPException("Too many redirects", uri.toString());
+		throw HTTPException("Too many redirects", uri.toStringWithoutUserInfo());
 	}
 	catch (...)
 	{
