@@ -285,7 +285,16 @@ void HTTPSession::connect(const SocketAddress& targetAddress, const SocketAddres
 
 void HTTPSession::abort()
 {
-	_socket.shutdown();
+	try
+	{
+		_socket.shutdown();
+	}
+	catch (Poco::Exception&)
+	{
+		// The shutdown can fail if the server has reset the connection.
+		close();
+		throw;
+	}
 	close();
 }
 
