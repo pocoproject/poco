@@ -13,10 +13,12 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Net/EscapeHTMLStream.h"
+#include "Poco/Net/Net.h"
 #include <sstream>
 
 
 using Poco::Net::EscapeHTMLOutputStream;
+using Poco::Net::htmlize;
 
 
 EscapeHTMLStreamTest::EscapeHTMLStreamTest(const std::string& name): CppUnit::TestCase(name)
@@ -32,8 +34,27 @@ void EscapeHTMLStreamTest::testWriteSplitAtEveryPosition()
 	const std::string data("<a href=\"x?a=1&b=2\">Tom & 'Jerry' \x80\xff</a>");
 	for (std::size_t pos = 0; pos <= data.size(); ++pos)
 	{
-		assertEqual ("&lt;a href=&quot;x?a=1&amp;b=2&quot;&gt;Tom &amp; 'Jerry' \x80\xff&lt;/a&gt;", writeBothWays(data, pos));
+		assertEqual ("&lt;a href=&quot;x?a=1&amp;b=2&quot;&gt;Tom &amp; &#39;Jerry&#39; \x80\xff&lt;/a&gt;", writeBothWays(data, pos));
 	}
+}
+
+
+void EscapeHTMLStreamTest::testSingleQuotedAttributeValue()
+{
+	// A value that closes a single-quoted attribute and adds an event handler.
+	const std::string data("' onmouseover='alert(1)");
+	for (std::size_t pos = 0; pos <= data.size(); ++pos)
+	{
+		assertEqual ("&#39; onmouseover=&#39;alert(1)", writeBothWays(data, pos));
+	}
+	assertEqual ("&#39; onmouseover=&#39;alert(1)", htmlize(data));
+}
+
+
+void EscapeHTMLStreamTest::testHtmlizeEscapesTheSameCharacters()
+{
+	const std::string data("<a href=\"x?a=1&b=2\">Tom & 'Jerry' \x80\xff</a>");
+	assertEqual (writeBothWays(data, 0), htmlize(data));
 }
 
 
@@ -70,6 +91,8 @@ CppUnit::Test* EscapeHTMLStreamTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("EscapeHTMLStreamTest");
 
 	CppUnit_addTest(pSuite, EscapeHTMLStreamTest, testWriteSplitAtEveryPosition);
+	CppUnit_addTest(pSuite, EscapeHTMLStreamTest, testSingleQuotedAttributeValue);
+	CppUnit_addTest(pSuite, EscapeHTMLStreamTest, testHtmlizeEscapesTheSameCharacters);
 
 	return pSuite;
 }

@@ -69,8 +69,10 @@ void Net_API uninitializeNetwork();
 
 
 std::string Net_API htmlize(const std::string& str);
-	/// Returns a copy of html with reserved HTML
-	/// characters (<, >, ", &) propery escaped.
+	/// Returns a copy of str with the reserved HTML characters
+	/// (<, >, ", ', &) replaced by their character entities, so that
+	/// the result is safe in element content and in an attribute value
+	/// enclosed in either kind of quote.
 
 
 } // namespace Poco::Net
