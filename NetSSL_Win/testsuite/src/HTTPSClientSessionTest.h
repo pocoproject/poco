@@ -35,6 +35,7 @@ public:
 	void testPostLargeChunked();
 	void testPostLargeChunkedKeepAlive();
 	void testKeepAlive();
+	void testAbortDropsRequest();
 	void testInterop();
 	void testProxy();
 	void testServerNameFollowsHost();
