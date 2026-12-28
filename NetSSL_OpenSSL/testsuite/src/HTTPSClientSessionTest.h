@@ -34,6 +34,7 @@ public:
 	void testPostLargeChunked();
 	void testPostLargeChunkedKeepAlive();
 	void testKeepAlive();
+	void testAbortDropsRequest();
 	void testInterop();
 	void testMultipleSSLInit();
 	void testProxy();
