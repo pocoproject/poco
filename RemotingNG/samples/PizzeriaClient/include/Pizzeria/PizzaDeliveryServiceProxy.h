@@ -39,12 +39,12 @@ public:
 
 	const Pizzeria::ExtTopping& getMostPopularTopping() const override;
 
-	const std::set < std::string >& getPizzaNames() const override;
+	const std::set<std::string>& getPizzaNames() const override;
 
-	const std::vector < Pizzeria::Pizza >& getPizzas() const override;
+	const std::vector<Pizzeria::Pizza>& getPizzas() const override;
 		/// Returns the different types of pizza which we offer.
 
-	const std::vector < Pizzeria::ExtTopping >& getToppings() const override;
+	const std::vector<Pizzeria::ExtTopping>& getToppings() const override;
 
 	Poco::Timespan getWaitTime() const override;
 		/// Returns the approximate wait time.
@@ -60,10 +60,10 @@ private:
 	mutable Poco::UniqueExpireCache<std::string, Poco::ExpirationDecorator<int> > _cache;
 	mutable Pizzeria::Pizza _getAnyPizzaRet;
 	mutable Pizzeria::ExtTopping _getMostPopularToppingRet;
-	mutable std::set < std::string > _getPizzaNamesRet;
-	mutable std::vector < Pizzeria::Pizza > _getPizzasRet;
+	mutable std::set<std::string> _getPizzaNamesRet;
+	mutable std::vector<Pizzeria::Pizza> _getPizzasRet;
 	mutable bool _getToppingsResultIsSet;
-	mutable std::vector < Pizzeria::ExtTopping > _getToppingsRet;
+	mutable std::vector<Pizzeria::ExtTopping> _getToppingsRet;
 	mutable Poco::Timespan _getWaitTimeRet;
 };
 

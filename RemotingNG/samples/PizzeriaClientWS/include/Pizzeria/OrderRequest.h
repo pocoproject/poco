@@ -16,6 +16,8 @@
 #include "Poco/Nullable.h"
 #include "Poco/Optional.h"
 #include "Poco/SharedPtr.h"
+#include <string>
+#include <vector>
 
 
 namespace Pizzeria {
@@ -41,7 +43,11 @@ public:
 
 	void setDeliverTo(const DeliveryAddress& val);
 
+	void setDeliverTo(DeliveryAddress&& val);
+
 	void setPizza(const Pizza& val);
+
+	void setPizza(Pizza&& val);
 
 private:
 	//@ name=deliverTo
@@ -73,9 +79,21 @@ inline void OrderRequest::setDeliverTo(const DeliveryAddress& val)
 }
 
 
+inline void OrderRequest::setDeliverTo(DeliveryAddress&& val)
+{
+	_deliverTo = std::move(val);
+}
+
+
 inline void OrderRequest::setPizza(const Pizza& val)
 {
 	_pizza = val;
+}
+
+
+inline void OrderRequest::setPizza(Pizza&& val)
+{
+	_pizza = std::move(val);
 }
 
 

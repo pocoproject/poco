@@ -20,14 +20,14 @@ cmake -B build -DENABLE_MONGODB=ON -DENABLE_SAMPLES=ON
 cmake --build build --target SQLToMongo ReplicaSet ReplicaSetMonitor URIExample
 ```
 
-The programs are in `build/bin`.
+The programs are in `build/bin`. Each returns the exit code 0 if it succeeds, and 1 after an error.
 
 ## Servers for the samples
 
 `SQLToMongo` needs a server on `localhost:27017`:
 
 ```bash
-docker run -d --rm --name mongo-single -p 27017:27017 mongo:8.0
+docker run -d --rm --name mongo-single -p 127.0.0.1:27017:27017 -p '[::1]:27017:27017' mongo:8.0
 ```
 
 The other programs need a replica set. The default of `ReplicaSet` and `ReplicaSetMonitor` is the
@@ -37,7 +37,8 @@ of the set, so `localhost` must lead to every member both from the program and f
 members. One container with three servers does this:
 
 ```bash
-docker run -d --rm --name mongo-rs -p 27017-27019:27017-27019 --entrypoint bash mongo:8.0 -c '
+docker run -d --rm --name mongo-rs -p 127.0.0.1:27017-27019:27017-27019 \
+  -p '[::1]:27017-27019:27017-27019' --entrypoint bash mongo:8.0 -c '
   for port in 27017 27018 27019; do
     mkdir -p /data/$port
     mongod --replSet rs0 --bind_ip_all --port $port --dbpath /data/$port --logpath /data/$port.log --fork
@@ -55,6 +56,9 @@ docker exec mongo-rs mongosh --quiet --eval '
     {_id: 2, host: "localhost:27019"}]})'
 ```
 
+The ports are published on the loopback addresses only, because the servers have no access control.
+`localhost` can lead to either of the two addresses.
+
 `docker stop mongo-single` and `docker stop mongo-rs` remove the containers and their data. Both use
 port 27017, so only one of them can run at a time.
 
@@ -64,7 +68,8 @@ port 27017, so only one of them can run at a time.
 build/bin/SQLToMongo
 ```
 
-The program has no options. It writes to the collection `players` of the database `sample`.
+The program has no options. It drops the collection `players` of the database `poco-samples` at the
+start and creates it again.
 
 ## ReplicaSet
 
@@ -95,7 +100,7 @@ build/bin/ReplicaSetMonitor --uri 'mongodb://localhost:27017,localhost:27018/?re
 | `-u`, `--uri URI` | URI of the replica set; used instead of `--set` and `--hosts` | `MONGODB_URI` |
 | `-s`, `--set NAME` | name of the replica set | `MONGODB_REPLICA_SET`, or `rs0` |
 | `-H`, `--hosts HOSTS` | `host:port`, separated by commas | `MONGODB_HOSTS`, or the three members above |
-| `-i`, `--interval SECONDS` | time between two checks | `5` |
+| `-i`, `--interval SECONDS` | time between two checks, 1 to 86400 | `5` |
 | `-d`, `--database NAME` | database | `test` |
 | `-c`, `--collection NAME` | collection that the program writes to | `poco_monitor` |
 | `-n`, `--iterations N` | number of checks | no limit |

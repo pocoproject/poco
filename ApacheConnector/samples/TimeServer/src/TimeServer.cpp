@@ -1,6 +1,8 @@
 //
 // TimeServer.cpp
 //
+// This sample demonstrates a request handler for the ApacheConnector.
+//
 // Copyright (c) 2006-2011, Applied Informatics Software Engineering GmbH.
 // and Contributors.
 //
@@ -8,7 +10,6 @@
 //
 
 
-#include "Poco/Net/HTTPServer.h"
 #include "Poco/Net/HTTPRequestHandler.h"
 #include "Poco/Net/HTTPRequestHandlerFactory.h"
 #include "Poco/Net/HTTPServerRequest.h"
@@ -17,6 +18,8 @@
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/DateTimeFormat.h"
 #include "Poco/ClassLibrary.h"
+#include <ostream>
+#include <string>
 
 
 using Poco::Net::HTTPRequestHandler;
@@ -30,38 +33,49 @@ using Poco::DateTimeFormat;
 
 class TimeRequestHandler: public HTTPRequestHandler
 	/// Return a HTML document with the current date and time.
+	///
+	/// Directives for the Apache configuration:
+	///
+	///     LoadModule poco_module <directory>/libmod_poco.so
+	///     AddPocoRequestHandler TimeRequestHandlerFactory <directory>/libTimeServer-apache.so /time
+	///
+	/// In a debug build, the names of the libraries end in "d.so".
 {
 public:
 	TimeRequestHandler() = default;
-
-	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
-	{
-		Timestamp now;
-		std::string dt(DateTimeFormatter::format(now, DateTimeFormat::SORTABLE_FORMAT));
-
-		response.setChunkedTransferEncoding(true);
-		response.setContentType("text/html");
-
-		std::ostream& ostr = response.send();
-		ostr << "<html><head><title>TimeServer powered by POCO ApacheConnector</title>";
-		ostr << "<meta http-equiv=\"refresh\" content=\"1\"></head>";
-		ostr << "<body><p style=\"text-align: center; font-size: 48px;\">";
-		ostr << dt;
-		ostr << "</p></body></html>";
-	}
+	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override;
 };
+
+
+void TimeRequestHandler::handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+{
+	Timestamp now;
+	std::string dt(DateTimeFormatter::format(now, DateTimeFormat::SORTABLE_FORMAT));
+
+	response.setChunkedTransferEncoding(true);
+	response.setContentType("text/html");
+
+	std::ostream& ostr = response.send();
+	ostr << "<html><head><title>TimeServer powered by POCO ApacheConnector</title>";
+	ostr << "<meta http-equiv=\"refresh\" content=\"1\"></head>";
+	ostr << "<body><p style=\"text-align: center; font-size: 48px;\">";
+	ostr << dt;
+	ostr << "</p></body></html>";
+}
 
 
 class TimeRequestHandlerFactory: public HTTPRequestHandlerFactory
 {
 public:
 	TimeRequestHandlerFactory() = default;
-
-	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
-	{
-		return new TimeRequestHandler;
-	}
+	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override;
 };
+
+
+HTTPRequestHandler* TimeRequestHandlerFactory::createRequestHandler(const HTTPServerRequest& request)
+{
+	return new TimeRequestHandler;
+}
 
 
 POCO_BEGIN_MANIFEST(HTTPRequestHandlerFactory)

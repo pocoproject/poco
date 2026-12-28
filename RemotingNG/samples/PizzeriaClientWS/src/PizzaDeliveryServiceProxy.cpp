@@ -211,7 +211,9 @@ void PizzaDeliveryServiceProxy::order(const Pizzeria::DeliveryAddress& deliverTo
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("orderReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
+	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_XSDTYPE, "dateTime"s);
 	Poco::RemotingNG::TypeDeserializer<Poco::DateTime>::deserialize(REMOTING__NAMES[3], true, remoting__deser, return_);
+	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_XSDTYPE);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();

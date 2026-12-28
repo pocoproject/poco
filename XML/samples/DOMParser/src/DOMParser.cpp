@@ -2,7 +2,8 @@
 // DOMParser.cpp
 //
 // This sample demonstrates the DOMParser, AutoPtr and
-// NodeIterator classes.
+// NodeIterator classes. It reads the document from standard input,
+// for example XML/samples/data/sample.xml.
 //
 // Copyright (c) 2004-2006, Applied Informatics Software Engineering GmbH.
 // and Contributors.
@@ -53,6 +54,7 @@ int main(int argc, char** argv)
 	catch (Exception& exc)
 	{
 		std::cerr << exc.displayText() << std::endl;
+		return 1;
 	}
 
 	return 0;

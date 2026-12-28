@@ -1,5 +1,5 @@
 //
-// Mail.cpp
+// SMTPLogger.cpp
 //
 // This sample demonstrates the SMTPChannel class.
 //
@@ -26,13 +26,6 @@ using Poco::AutoPtr;
 using Poco::Exception;
 
 
-#if defined(POCO_OS_FAMILY_UNIX)
-const std::string fileName = "${POCO_BASE}/Net/samples/SMTPLogger/res/logo.gif";
-#elif defined(POCO_OS_FAMILY_WINDOWS)
-const std::string fileName = "%POCO_BASE%/Net/samples/SMTPLogger/res/logo.gif";
-#endif
-
-
 int main(int argc, char** argv)
 {
 	if (argc != 4)
@@ -40,17 +33,18 @@ int main(int argc, char** argv)
 		Path p(argv[0]);
 		std::cerr << "usage: " << p.getBaseName() << " <mailhost> <sender> <recipient>" << std::endl;
 		std::cerr << "       Send an email log entry from <sender> to <recipient>," << std::endl;
-		std::cerr << "       the SMTP server at <mailhost>." << std::endl;
+		std::cerr << "       using the SMTP server at <mailhost>." << std::endl;
 		return 1;
 	}
 
 	std::string mailhost(argv[1]);
 	std::string sender(argv[2]);
 	std::string recipient(argv[3]);
-	std::string attachment = Path::expand(fileName);
 
 	try
 	{
+		// the build copies the file next to the program
+		const std::string attachment = Path(Path::self()).setFileName("logo.gif").toString();
 		AutoPtr<SMTPChannel> pSMTPChannel = new SMTPChannel(mailhost, sender, recipient);
 		pSMTPChannel->setProperty("attachment", attachment);
 		pSMTPChannel->setProperty("type", "image/gif");

@@ -11,12 +11,15 @@
 
 
 #include "Poco/Base64Decoder.h"
+#include "Poco/FileStream.h"
 #include "Poco/StreamCopier.h"
+#include "Poco/Exception.h"
 #include <iostream>
-#include <fstream>
 
 
 using Poco::Base64Decoder;
+using Poco::FileInputStream;
+using Poco::FileOutputStream;
 using Poco::StreamCopier;
 
 
@@ -29,27 +32,22 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
-	std::ifstream istr(argv[1]);
-	if (!istr)
+	try
 	{
-		std::cerr << "cannot open input file: " << argv[1] << std::endl;
-		return 2;
+		FileInputStream istr(argv[1]);
+		FileOutputStream ostr(argv[2]);
+
+		Base64Decoder decoder(istr);
+		// copyStream() ends at an error without an exception; the state of the streams shows it.
+		StreamCopier::copyStream(decoder, ostr);
+		if (decoder.bad()) throw Poco::IOException("cannot read or decode", argv[1]);
+		ostr.close();
+		if (!ostr) throw Poco::WriteFileException(argv[2]);
 	}
-
-	std::ofstream ostr(argv[2], std::ios::binary);
-	if (!ostr)
+	catch (const Poco::Exception& exc)
 	{
-		std::cerr << "cannot open output file: " << argv[2] << std::endl;
-		return 3;
-	}
-
-	Base64Decoder decoder(istr);
-	StreamCopier::copyStream(decoder, ostr);
-
-	if (!ostr)
-	{
-		std::cerr << "error writing output file: " << argv[2] << std::endl;
-		return 4;
+		std::cerr << exc.displayText() << std::endl;
+		return 1;
 	}
 
 	return 0;

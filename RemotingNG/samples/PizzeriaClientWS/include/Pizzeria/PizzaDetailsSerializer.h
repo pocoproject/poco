@@ -44,10 +44,10 @@ public:
 	{
 		using namespace std::string_literals;
 		
-		static const std::string REMOTING__NAMES[] = {"calories"s,"carboHydrates"s,"percentFat"s,""s};
+		static const std::string REMOTING__NAMES[] = {"calories"s,"percentFat"s,"carboHydrates"s,""s};
 		TypeSerializer<double>::serialize(REMOTING__NAMES[0], value.getCalories(), ser);
-		TypeSerializer<double>::serialize(REMOTING__NAMES[1], value.getCarboHydrates(), ser);
-		TypeSerializer<double>::serialize(REMOTING__NAMES[2], value.getPercentFat(), ser);
+		TypeSerializer<double>::serialize(REMOTING__NAMES[1], value.getPercentFat(), ser);
+		TypeSerializer<double>::serialize(REMOTING__NAMES[2], value.getCarboHydrates(), ser);
 	}
 
 };

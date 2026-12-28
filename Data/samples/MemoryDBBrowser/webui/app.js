@@ -1,9 +1,10 @@
 //
-// app.js — MemoryDB browser front end.
+// app.js - MemoryDB browser front end.
 //
-// Two views over four endpoints: Structure renders GET /api/status (shards +
-// files) and GET /api/schema (databases, tables, columns, indexes) and drives
-// POST /api/action; SQL posts to /api/query and renders the result grid.
+// Two views over five endpoints: Structure renders GET /api/status (shards +
+// files) and GET /api/schema (databases, tables, columns, indexes), requests
+// POST /api/rowcount for one table and drives POST /api/action; SQL posts to
+// /api/query and renders the result grid.
 //
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
@@ -24,7 +25,7 @@
 
   const themeBtn = $('theme');
   function updateThemeBtn() {
-    themeBtn.textContent = theme === 'light' ? '☀' : '🌙';
+    themeBtn.textContent = theme === 'light' ? '\u2600' : '\u{1F319}';
     themeBtn.title = theme === 'light' ? 'switch to dark theme' : 'switch to light theme';
   }
   themeBtn.addEventListener('click', () => {
@@ -98,16 +99,16 @@
             : `<button class="btn btn-mini" data-shard="${d.id}" data-act="attach">attach</button> `) +
           (readOnly ? ''
                     : `<button class="btn btn-mini" data-shard="${d.id}" data-act="drop">drop</button>`)
-        : '<span class="muted">—</span>';
+        : '<span class="muted">\u2014</span>';
       const alias = d.alias || ('arc_' + d.id);
       return `<tr>
         <td class="num">${d.id}</td>
         <td><span class="badge ${d.sealed ? 'sealed' : 'active'}">${d.sealed ? 'sealed' : 'active'}</span></td>
-        <td>${escapeHtml(d.filename || '—')}</td>
+        <td>${escapeHtml(d.filename || '\u2014')}</td>
         <td class="num">${fmtBytes(d.bytes)}</td>
         <td class="muted">${fmtTime(d.createdAt)}</td>
         <td class="muted">${fmtTime(d.sealedAt)}</td>
-        <td>${d.attached ? '<span class="badge on">' + escapeHtml(alias) + '</span>' : '<span class="muted">—</span>'}</td>
+        <td>${d.attached ? '<span class="badge on">' + escapeHtml(alias) + '</span>' : '<span class="muted">\u2014</span>'}</td>
         <td>${acts}</td>
       </tr>`;
     }).join('');
@@ -141,13 +142,13 @@
           ? '<div class="ddl">' + o.indexes.map(i =>
               escapeHtml(i.sql || ('index ' + i.name))).join('\n') + '</div>'
           : '';
-        const rows = o.rows === null || o.rows === undefined ? '?' : fmtInt(o.rows);
         return `<details class="tbl">
           <summary>${escapeHtml(o.name)}
-            <span class="meta">${o.type} · ${o.columns.length} cols · ${rows} rows</span>
+            <span class="meta">${o.type} \u00b7 ${o.columns.length} cols</span>
           </summary>
           <div class="tbl-body">
             <button class="btn btn-mini" data-db="${escapeHtml(db.name)}" data-table="${escapeHtml(o.name)}">select rows</button>
+            <button class="btn btn-mini" data-db="${escapeHtml(db.name)}" data-count="${escapeHtml(o.name)}">count rows</button>
             <table class="grid">${cols}</table>
             ${o.sql ? '<div class="ddl">' + escapeHtml(o.sql) + '</div>' : ''}
             ${idx}
@@ -201,6 +202,19 @@
     await refresh();
   }
 
+  // An exact count reads the whole table, so it is requested for one table.
+  async function countRows(btn) {
+    try {
+      const r = await api('/api/rowcount', { database: btn.dataset.db, table: btn.dataset.count });
+      if (!r.ok) throw new Error(r.error);
+      btn.textContent = r.rows === null ? 'cannot count' : fmtInt(r.rows) + ' rows';
+    } catch (e) {
+      showActionResult(String(e.message || e), false);
+    }
+  }
+
+  const quoteName = name => '"' + name.replace(/"/g, '""') + '"';
+
   $('panel-structure').addEventListener('click', ev => {
     const btn = ev.target.closest('button');
     if (!btn) return;
@@ -210,7 +224,7 @@
 
     if (btn.dataset.act) {
       const id = Number(btn.dataset.shard);
-      // Dropping a sealed shard deletes its file — the one irreversible action
+      // Dropping a sealed shard deletes its file - the one irreversible action
       // on this page, so it asks first.
       if (btn.dataset.act === 'drop' &&
           !confirm('Delete shard ' + id + ' and its file? This cannot be undone.')) return;
@@ -218,9 +232,11 @@
       return;
     }
 
+    if (btn.dataset.count) { countRows(btn); return; }
+
     if (btn.dataset.table) {
       const db = btn.dataset.db, table = btn.dataset.table;
-      const from = db === 'main' ? `"${table}"` : `"${db}"."${table}"`;
+      const from = db === 'main' ? quoteName(table) : quoteName(db) + '.' + quoteName(table);
       $('sql').value = `SELECT * FROM ${from} LIMIT 100;`;
       showPanel('sql');
       runQuery();
@@ -259,13 +275,15 @@
 
     $('run').disabled = true;
     $('query-error').textContent = '';
-    $('query-status').textContent = 'running…';
+    $('query-status').textContent = 'running...';
     try {
       const r = await api('/api/query', { sql });
       if (!r.ok) {
         clearResult();
         $('query-error').textContent = r.error;
-        $('query-status').textContent = `failed in ${r.elapsedMs.toFixed(1)} ms`;
+        // a request that the server refuses has no time
+        $('query-status').textContent = r.elapsedMs === undefined ? 'failed'
+          : `failed in ${r.elapsedMs.toFixed(1)} ms`;
         return;
       }
       renderResult(r);
@@ -279,7 +297,7 @@
       parts.push(r.elapsedMs.toFixed(1) + ' ms');
       // Query responses do not include a `dirty` flag; the Status panel carries
       // that signal, refreshed below after any write.
-      $('query-status').textContent = parts.join(' · ');
+      $('query-status').textContent = parts.join(' \u00b7 ');
       // A write changes the shard model and the schema, so keep Structure honest.
       if (!r.columns.length && !readOnly) refresh();
     } catch (e) {

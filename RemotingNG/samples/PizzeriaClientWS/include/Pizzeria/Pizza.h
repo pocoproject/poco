@@ -33,10 +33,10 @@ public:
 	Pizza();
 
 	Pizza(
-		Poco::UInt32 basePrice, 
-		const PizzaDetails& details, 
 		const std::string& name, 
-		const std::vector<ExtTopping>& toppings);
+		const std::vector<ExtTopping>& toppings, 
+		Poco::UInt32 basePrice, 
+		const PizzaDetails& details);
 
 	virtual ~Pizza();
 
@@ -54,27 +54,33 @@ public:
 
 	void setDetails(const PizzaDetails& val);
 
+	void setDetails(PizzaDetails&& val);
+
 	void setName(const std::string& val);
+
+	void setName(std::string&& val);
 
 	void setToppings(const std::vector<ExtTopping>& val);
 
+	void setToppings(std::vector<ExtTopping>&& val);
+
 private:
-	//@ name=basePrice
-	//@ order=0
-	Poco::UInt32 _basePrice;
-
-	//@ name=details
-	//@ order=1
-	PizzaDetails _details;
-
 	//@ name=name
-	//@ order=2
+	//@ order=0
 	std::string _name;
 
 	//@ mandatory=false
 	//@ name=toppings
-	//@ order=3
+	//@ order=1
 	std::vector<ExtTopping> _toppings;
+
+	//@ name=basePrice
+	//@ order=2
+	Poco::UInt32 _basePrice;
+
+	//@ name=details
+	//@ order=3
+	PizzaDetails _details;
 
 };
 
@@ -121,15 +127,33 @@ inline void Pizza::setDetails(const PizzaDetails& val)
 }
 
 
+inline void Pizza::setDetails(PizzaDetails&& val)
+{
+	_details = std::move(val);
+}
+
+
 inline void Pizza::setName(const std::string& val)
 {
 	_name = val;
 }
 
 
+inline void Pizza::setName(std::string&& val)
+{
+	_name = std::move(val);
+}
+
+
 inline void Pizza::setToppings(const std::vector<ExtTopping>& val)
 {
 	_toppings = val;
+}
+
+
+inline void Pizza::setToppings(std::vector<ExtTopping>&& val)
+{
+	_toppings = std::move(val);
 }
 
 

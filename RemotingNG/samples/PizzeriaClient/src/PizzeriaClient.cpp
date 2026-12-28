@@ -50,6 +50,11 @@ int main(int argc, char** argv)
 		}
 
 		std::vector<Pizzeria::Pizza> pizzas = pPizzeria->getPizzas();
+		if (pizzas.empty())
+		{
+			std::cerr << "The pizzeria does not offer any pizzas." << std::endl;
+			return 1;
+		}
 
 		Pizzeria::DeliveryAddress addr;
 		addr.setPersonName("Jane Doe");
@@ -60,7 +65,7 @@ int main(int argc, char** argv)
 		addr.setState("NT");
 		addr.setPhoneNumber("(939) 123 4567");
 
-		Poco::DateTime deliveryTime = pPizzeria->order(pizzas[2], addr);
+		Poco::DateTime deliveryTime = pPizzeria->order(pizzas.back(), addr);
 		std::cout << std::endl << "Delivery Time: " << Poco::DateTimeFormatter::format(deliveryTime, Poco::DateTimeFormat::SORTABLE_FORMAT) << std::endl;
 	}
 	catch (Poco::Exception& exc)

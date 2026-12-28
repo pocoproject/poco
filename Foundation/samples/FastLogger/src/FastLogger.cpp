@@ -17,6 +17,7 @@
 #include "Poco/ConsoleChannel.h"
 #include "Poco/FileChannel.h"
 #include "Poco/Message.h"
+#include "Poco/AutoPtr.h"
 
 
 using Poco::FastLogger;
@@ -25,19 +26,21 @@ using Poco::FormattingChannel;
 using Poco::ConsoleChannel;
 using Poco::FileChannel;
 using Poco::Message;
+using Poco::AutoPtr;
 
 
 int main(int argc, char** argv)
 {
 	// set up two channel chains - one to the
 	// console and the other one to a log file.
-	FormattingChannel* pFCConsole = new FormattingChannel(new PatternFormatter("[%O] %s: %p: %t"));
+	// FastLogger opens the outputs itself, so the
+	// channels are not opened here.
+	AutoPtr<FormattingChannel> pFCConsole(new FormattingChannel(new PatternFormatter("[%O] %s: %p: %t")));
 	pFCConsole->setChannel(new ConsoleChannel);
-	pFCConsole->open();
 
-	FormattingChannel* pFCFile = new FormattingChannel(new PatternFormatter("%Y-%m-%d %H:%M:%S.%c %N[%P]:%s:%q:%t"));
+	AutoPtr<FormattingChannel> pFCFile(
+		new FormattingChannel(new PatternFormatter("%Y-%m-%d %H:%M:%S.%c %N[%P]:%s:%q:%t")));
 	pFCFile->setChannel(new FileChannel("sample.log"));
-	pFCFile->open();
 
 	// create two FastLogger objects - one for
 	// each channel chain.
@@ -49,7 +52,7 @@ int main(int argc, char** argv)
 	fileLogger.error("An error message");
 
 	consoleLogger.warning("A warning message");
-	fileLogger.error("A warning message");
+	fileLogger.warning("A warning message");
 
 	consoleLogger.information("An information message");
 	fileLogger.information("An information message");

@@ -16,6 +16,7 @@
 #include "Poco/Optional.h"
 #include "Poco/SharedPtr.h"
 #include <string>
+#include <vector>
 
 
 namespace Pizzeria {
@@ -40,6 +41,8 @@ public:
 
 	void setAddInfo(const std::string& val);
 
+	void setAddInfo(std::string&& val);
+
 private:
 	//@ name=addInfo
 	//@ order=0
@@ -57,6 +60,12 @@ inline const std::string& ExtTopping::getAddInfo() const
 inline void ExtTopping::setAddInfo(const std::string& val)
 {
 	_addInfo = val;
+}
+
+
+inline void ExtTopping::setAddInfo(std::string&& val)
+{
+	_addInfo = std::move(val);
 }
 
 

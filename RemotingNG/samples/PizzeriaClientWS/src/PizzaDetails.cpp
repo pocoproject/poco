@@ -15,16 +15,16 @@ namespace Pizzeria {
 
 PizzaDetails::PizzaDetails():
 	_calories(),
-	_carboHydrates(),
-	_percentFat()
+	_percentFat(),
+	_carboHydrates()
 {
 }
 
 
-PizzaDetails::PizzaDetails(double calories, double carboHydrates, double percentFat):
+PizzaDetails::PizzaDetails(double calories, double percentFat, double carboHydrates):
 	_calories(calories),
-	_carboHydrates(carboHydrates),
-	_percentFat(percentFat)
+	_percentFat(percentFat),
+	_carboHydrates(carboHydrates)
 {
 }
 

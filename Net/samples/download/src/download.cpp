@@ -48,7 +48,8 @@ int main(int argc, char** argv)
 	{
 		URI uri(argv[1]);
 		std::unique_ptr<std::istream> pStr(URIStreamOpener::defaultOpener().open(uri));
-		StreamCopier::copyStream(*pStr.get(), std::cout);
+		StreamCopier::copyStream(*pStr, std::cout);
+		if (pStr->bad() || !std::cout.flush()) throw Poco::IOException("The download is incomplete");
 	}
 	catch (Exception& exc)
 	{

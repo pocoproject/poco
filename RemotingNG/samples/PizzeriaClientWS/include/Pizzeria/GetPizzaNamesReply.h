@@ -39,6 +39,8 @@ public:
 
 	void setReturn(const std::vector<std::string>& val);
 
+	void setReturn(std::vector<std::string>&& val);
+
 private:
 	//@ mandatory=false
 	//@ name=return
@@ -63,6 +65,12 @@ inline std::vector<std::string>& GetPizzaNamesReply::getReturn()
 inline void GetPizzaNamesReply::setReturn(const std::vector<std::string>& val)
 {
 	_return = val;
+}
+
+
+inline void GetPizzaNamesReply::setReturn(std::vector<std::string>&& val)
+{
+	_return = std::move(val);
 }
 
 

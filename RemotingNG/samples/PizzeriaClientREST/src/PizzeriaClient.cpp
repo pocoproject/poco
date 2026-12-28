@@ -45,6 +45,11 @@ int main(int argc, char** argv)
 		{
 			std::cout << pizza.getName() << std::endl;
 		}
+		if (pizzas.empty())
+		{
+			std::cerr << "The pizzeria does not offer any pizzas." << std::endl;
+			return 1;
+		}
 
 		Pizzeria::DeliveryAddress addr;
 		addr.setPersonName("Jane Doe");
@@ -56,7 +61,7 @@ int main(int argc, char** argv)
 		addr.setPhoneNumber("(939) 123 4567");
 
 		Pizzeria::Order order;
-		order.pizza = pizzas[2];
+		order.pizza = pizzas.back();
 		order.deliveryAddress = addr;
 
 		Pizzeria::Order confirmedOrder = pOrders->post(order);
