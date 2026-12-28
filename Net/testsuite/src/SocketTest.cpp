@@ -50,6 +50,8 @@
 #include <array>
 #include <atomic>
 #include <concepts>
+#include <cstddef>
+#include <cstring>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -2016,12 +2018,31 @@ void SocketTest::testUnixLocalAbstract()
 	EchoServer echoServer(localAddr);
 	StreamSocket ss(SocketAddress::UNIX_LOCAL);
 	ss.connect(localAddr);
+	assertTrue (ss.peerAddress().length() == localAddr.length());
+	assertTrue (ss.peerAddress() == localAddr);
 	int n = ss.sendBytes("hello", 5);
 	assertTrue(n == 5);
 	char buffer[256];
 	n = ss.receiveBytes(buffer, sizeof(buffer));
 	assertTrue(n == 5);
 	assertTrue(std::string(buffer, n) == "hello");
+
+	// Keep the first connection open while checking the listening address.
+	struct sockaddr_un native{};
+	native.sun_family = AF_UNIX;
+	std::memcpy(native.sun_path, addr.data(), addr.size());
+	const auto length = static_cast<socklen_t>(offsetof(struct sockaddr_un, sun_path) + addr.size());
+	const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+	assertTrue (fd >= 0);
+	const int result = ::connect(fd, reinterpret_cast<const struct sockaddr*>(&native), length);
+	::close(fd);
+	assertTrue (result == 0);
+
+	const int paddedFd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+	assertTrue (paddedFd >= 0);
+	const int paddedResult = ::connect(paddedFd, reinterpret_cast<const struct sockaddr*>(&native), static_cast<socklen_t>(sizeof(native)));
+	::close(paddedFd);
+	assertTrue (paddedResult != 0);
 	ss.close();
 	echoServer.stop();
 #else // POCO_HAS_UNIX_SOCKET
