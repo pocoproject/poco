@@ -27,9 +27,9 @@ namespace Poco {
 class FileHandle
 {
 public:
-	FileHandle(const std::string& path, const std::wstring& upath, DWORD access, DWORD share, DWORD disp)
+	FileHandle(const std::string& path, const std::wstring& upath, DWORD access, DWORD share, DWORD disp, DWORD flags = 0)
 	{
-		_h = ::CreateFileW(upath.c_str(), access, share, nullptr, disp, 0, nullptr);
+		_h = ::CreateFileW(upath.c_str(), access, share, nullptr, disp, flags, nullptr);
 		if (_h == INVALID_HANDLE_VALUE)
 		{
 			FileImpl::handleLastErrorImpl(path);
@@ -385,7 +385,8 @@ void FileImpl::setLastModifiedImpl(const Timestamp& ts)
 	FILETIME ft;
 	ft.dwLowDateTime  = low;
 	ft.dwHighDateTime = high;
-	FileHandle fh(_path, _upath, FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, OPEN_EXISTING);
+	// FILE_FLAG_BACKUP_SEMANTICS is required to open a directory handle with CreateFileW.
+	FileHandle fh(_path, _upath, FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS);
 	if (::SetFileTime(fh.get(), nullptr, &ft, &ft) == 0)
 		handleLastErrorImpl(_path);
 }
