@@ -875,6 +875,9 @@ Bug Fixes and Improvements:
   an empty value.
 - Poco::MongoDB::ReplicaSet::waitForServerAvailability(): threads wait at the same time and share the
   topology refreshes, and an observer of TopologyChangeNotification may call it.
+- Poco::MongoDB::ReplicaSetConnection closes the connection and refreshes the topology after a reply
+  whose writeConcernError reports that the primary stepped down or shuts down. The reply is returned
+  as before.
 - Poco::MongoDB::TopologyChangeNotification describes the change since the last notification: the
   refresh after a failed connection to the primary reports "Primary lost" if the primary does not
   answer it, and "Primary elected" is reported only if the primary was not known or was reported as

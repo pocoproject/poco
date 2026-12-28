@@ -206,7 +206,8 @@ a request that has it twice, with the error code 40413.
 
 A member is selected when a connection is opened, not for each request. A
 <[ReplicaSetConnection]> keeps its member while requests succeed, also if the role of the member
-changes. <[matchesReadPreference()]> tells whether the member is still eligible, and <[reconnect()]>
+changes, unless a write concern error reports a step-down or a shutdown, see "Sending Requests
+Again". <[matchesReadPreference()]> tells whether the member is still eligible, and <[reconnect()]>
 selects a member again. A pool makes this check when a connection is returned.
 
 A <[Connection]> that the program opens itself sends no <*$readPreference*>. To read from a
@@ -265,7 +266,8 @@ A plain connection does not refresh the topology: after a failed request, the pr
 <[refreshTopology()]> before it selects a member again. The functions of <[Database]> take a
 <[Connection]>: a plain one, or <[connection()]> of a <[ReplicaSetConnection]>, which throws
 <[Poco::NullPointerException]> while there is no connection: before the first request or
-<[reconnect()]>, and after a request that failed. A request that is sent through it is not sent
+<[reconnect()]>, and after a request that failed or whose write concern error reports a step-down
+or a shutdown, see "Sending Requests Again". A request that is sent through it is not sent
 again after a failure.
 
 Note: The constructor of <[ReplicaSet]> asks the seeds and the members that they report, so a
@@ -299,6 +301,11 @@ does no harm. Requests are of three kinds:
 <tr><td>Any other error reply</td><td>returned</td><td>returned</td><td>returned</td></tr>
 </table>
 %>
+
+If the <*writeConcernError*> of a returned reply has one of the codes 10107, 13435, 13436, 10058,
+11600, 11602, 189 and 91, the member stepped down or shuts down: the connection is closed and the
+topology refreshed, and the next request selects a member again. The request is not sent again,
+because the write may have been applied. The codes in <*writeErrors*> have no such effect.
 
 A request is attempted at most 5 times, or as many times as there are known servers if that is
 more. There is no increasing delay between the attempts. The exceptions are:
@@ -371,18 +378,23 @@ Only the first request, <*find*> or <*aggregate*>, is sent again after a failure
 query again with another cursor. Because the connection was closed, <[kill()]> may reach another
 member, and the cursor stays open on its own member until the server closes it.
 
+A write through the same <[ReplicaSetConnection]> whose write concern error reports a step-down or a
+shutdown closes the connection as well. The next batch is then an error reply
+(<*CursorNotFound*>), so the program checks <[responseOk()]> of every batch.
+
 
 !!!Discovery and Monitoring
 
 <[ReplicaSet]> sends the
 [[https://www.mongodb.com/docs/manual/reference/command/hello/ hello]] command to all known servers
 in parallel: in the constructor, in the background thread one heartbeat interval after the last
-refresh, after a failed request of a <[ReplicaSetConnection]>, and in <[refreshTopology()]>. The
-replies contain the role and the tags of the member and the hosts of the other members, which are
-asked in the same refresh. A server that does not answer is kept with the type <[Unknown]> and
-asked again at the next refresh. A refresh ends when every server has answered or timed out, so a
-server that does not answer delays the constructor by up to the connect timeout, or the socket
-timeout if it accepts the connection and does not reply.
+refresh, after a failed request of a <[ReplicaSetConnection]> or a write concern error that reports
+a step-down or a shutdown, and in <[refreshTopology()]>. The replies contain the role and the tags
+of the member and the hosts of the other members, which are asked in the same refresh. A server that
+does not answer is kept with the type <[Unknown]> and asked again at the next refresh. A refresh
+ends when every server has answered or timed out, so a server that does not answer delays the
+constructor by up to the connect timeout, or the socket timeout if it accepts the connection and
+does not reply.
 
 If the name of the replica set is configured, or known from the reply of a member, a server that
 reports another name or none is removed from the topology, for example a standalone server. It is
