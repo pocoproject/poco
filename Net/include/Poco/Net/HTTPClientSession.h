@@ -297,7 +297,8 @@ public:
 		/// because the underlying socket will be detached.
 
 	void reset();
-		/// Resets the session and closes the socket.
+		/// Resets the session and closes the socket. Data of the
+		/// last request that has not been sent yet is discarded.
 		///
 		/// The next request will initiate a new connection,
 		/// even if persistent connections are enabled.
@@ -328,7 +329,8 @@ protected:
 		/// Connects the underlying socket to the HTTP server.
 
 	int write(const char* buffer, std::streamsize length);
-		/// Tries to re-connect if keep-alive is on.
+		/// Tries to re-connect if keep-alive is on and the connection
+		/// has not been closed with reset() or abort().
 
 	std::ostream& sendRequestImpl(const HTTPRequest& request);
 		/// Sends the given HTTPRequest over an existing connection.
@@ -365,6 +367,8 @@ protected:
 	void proxyTunnel();
 		/// Calls proxyConnect() and attaches the resulting StreamSocket
 		/// to the HTTPClientSession.
+		///
+		/// Destroys the stream returned by an earlier sendRequest().
 
 private:
 	using OStreamPtr = Poco::SharedPtr<std::ostream>;

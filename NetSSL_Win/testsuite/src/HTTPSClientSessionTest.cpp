@@ -498,6 +498,44 @@ void HTTPSClientSessionTest::testKeepAlive()
 }
 
 
+void HTTPSClientSessionTest::testAbortDropsRequest()
+{
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	HTTPServer srv(new TestRequestHandlerFactory(), svs, new HTTPServerParams());
+	srv.start();
+	try
+	{
+		HTTPSClientSession s("127.0.0.1", srv.port());
+		s.setKeepAlive(true);
+		HTTPRequest request(HTTPRequest::HTTP_POST, "/", HTTPMessage::HTTP_1_1);
+		const std::string abandoned("abandoned");
+		request.setContentLength(static_cast<std::streamsize>(abandoned.size()));
+		s.sendRequest(request) << abandoned;
+		s.abort();
+
+		// The second round follows an abort() after an answered request.
+		const std::string body("next");
+		request.setContentLength(static_cast<std::streamsize>(body.size()));
+		for (int i = 0; i < 2; ++i)
+		{
+			s.sendRequest(request) << body;
+			HTTPResponse response;
+			std::string received;
+			StreamCopier::copyToString(s.receiveResponse(response), received);
+			assertTrue (received == body);
+			s.abort();
+		}
+		assertTrue (srv.totalConnections() == 3);
+		srv.stop();
+	}
+	catch (...)
+	{
+		srv.stop();
+		throw;
+	}
+}
+
+
 void HTTPSClientSessionTest::testInterop()
 {
 	HTTPSClientSession s("secure.appinf.com");
@@ -731,6 +769,7 @@ CppUnit::Test* HTTPSClientSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testPostLargeChunked);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testPostLargeChunkedKeepAlive);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testKeepAlive);
+	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testAbortDropsRequest);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testInterop);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testProxy);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testServerNameFollowsHost);
