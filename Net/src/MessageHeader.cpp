@@ -331,7 +331,7 @@ void MessageHeader::read(std::istream& istr)
 
 		const std::string decoded = (_autoDecode && !isFramingHeader(name)) ? decodeField(name, value) : value;
 		// A decoded CR or LF would split the field when the value is written again.
-		const std::string& stored = std::any_of(decoded.begin(), decoded.end(), isInvalidValueChar) ? value : decoded;
+		const std::string& stored = (_autoDecode && std::any_of(decoded.begin(), decoded.end(), HeaderField::isInvalidValueChar)) ? value : decoded;
 		// write() writes a decoded field as received, and MailMessage::write() does not encode received text.
 		if (stored != value || !std::all_of(stored.begin(), stored.end(), Poco::Ascii::isAscii))
 			_receivedFields.emplace(receivedKey(name, stored), value);
@@ -659,7 +659,7 @@ void MessageHeader::checkFieldValue(const std::string& name, const std::string& 
 	std::string::size_type i = 0;
 	while (i < value.size())
 	{
-		if (!isInvalidValueChar(value[i]))
+		if (!HeaderField::isInvalidValueChar(value[i]))
 		{
 			++i;
 			continue;
