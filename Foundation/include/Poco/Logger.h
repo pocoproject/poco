@@ -69,6 +69,11 @@ class Foundation_API Logger: public Channel
 	/// Nevertheless, there are methods to simultaneously change the level and channel of
 	/// all loggers in a certain hierarchy.
 	///
+	/// The logger does not catch an exception that its channel throws, for example
+	/// because the disk is full: the exception reaches the code that logs the message.
+	/// An AsyncChannel in front of the channel passes the exception to the
+	/// ErrorHandler instead.
+	///
 	/// get(), root(), has(), create(), destroy(), names(), setLevel(), setChannel()
 	/// and shutdown() may be called while static objects are constructed and
 	/// destroyed; setProperty() with the channel property may not, because it looks
