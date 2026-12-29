@@ -162,20 +162,21 @@ namespace
 	}
 
 
-	[[nodiscard]] std::function<bool ()> clientGone(const Poco::Net::HTTPServerRequest& request)
-		/// Returns a function that tells, without waiting, whether the client
-		/// of the request has closed its connection, or the server has shut it
-		/// down. For a request that does not give its socket, the function
-		/// returns false.
+	[[nodiscard]] std::function<bool ()> clientGone(const Poco::Net::HTTPServerRequest& request, bool orHalfClosed)
+		/// Returns a function that tells, without waiting, whether the
+		/// connection of the request has failed or the server has shut it
+		/// down, or, if orHalfClosed is true, the client has closed it or its
+		/// side of it. For a request that does not give its socket, the
+		/// function returns false.
 	{
 		const std::optional<Poco::Net::StreamSocket> connection = socketOf(request);
 		if (!connection.has_value()) return [] { return false; };
-		return [socket = *connection]
+		return [socket = *connection, orHalfClosed]
 		{
 			try
 			{
 				// On Windows the stop of the server closes the socket.
-				return socket.impl()->sockfd() == POCO_INVALID_SOCKET || hasEnded(socket);
+				return socket.impl()->sockfd() == POCO_INVALID_SOCKET || hasEnded(socket, orHalfClosed);
 			}
 			catch (const Poco::Exception&)
 			{
@@ -957,7 +958,7 @@ void ServerTransport::serveSubscription(const Server& server, const Poco::Net::H
 	try
 	{
 		const UnacknowledgedLimit limit(request, _params.keepAlive);
-		const std::function<bool ()> gone = clientGone(request);
+		const std::function<bool ()> gone = clientGone(request, _params.cancelOnHalfClose);
 		Poco::Clock lastComment;
 		sendWaiting();
 		while (server.subscribed(listening.subscription()) && !listening.overflow() && !gone() && !context.isCancelled() && !stream.failed())
@@ -1092,7 +1093,7 @@ ServerTransport::Reply ServerTransport::dispatchMessage(Server& server, const Po
 	// A handler learns from isCancelled() that the client has gone, besides
 	// what the context of the host tells.
 	RequestContext handled(context);
-	handled.cancelled = [given = context.cancelled, gone = clientGone(request)]() { return (given != nullptr && given()) || gone(); };
+	handled.cancelled = [given = context.cancelled, gone = clientGone(request, _params.cancelOnHalfClose)]() { return (given != nullptr && given()) || gone(); };
 	Reply reply;
 	const Poco::Dynamic::Var method = pMessage->get("method");
 	const Poco::Dynamic::Var requestId = pMessage->get("id");

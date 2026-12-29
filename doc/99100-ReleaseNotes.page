@@ -150,6 +150,9 @@ constraints. The breaking changes below say what to write instead.
   - GH #6029 <*AI*>: <*maxResponseSize*> also limits what a provider keeps of a stream as a whole. A
     chat request with more than <*ChatEndpoint::Params::maxMessages*> messages, 10,000 by default,
     gets a 413.
+  - GH #6032 <*AI/MCP/HTTP*>: a client that has shut down its side of the connection counts as gone,
+    over https as well. A host whose clients still read then sets
+    <*ServerTransport::Params::cancelOnHalfClose*> to false.
   - GH #5629 <*AI*>, <*AI/MCP*>, <*AI/MCP/HTTP*>: enumerations and the types of callbacks are
     members of the classes they belong to instead of the namespace, e.g. <*Request::Id*>,
     <*Response::ErrorCode*>, <*Tool::Handler*>, <*Resource::Reader*>, <*ChatResult::StopReason*>,
