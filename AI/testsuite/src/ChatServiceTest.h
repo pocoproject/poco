@@ -90,6 +90,7 @@ public:
 	void testEndpointOverTLS();
 	void testEndpointLogsSender();
 	void testEndpointRefusals();
+	void testEndpointMaxMessages();
 	void testEndpointMalformed();
 	void testEndpointHeartbeat();
 	void testEndpointHeartbeatBounds();
