@@ -47,6 +47,10 @@ namespace
 	constexpr std::chrono::milliseconds DEFAULT_GRACE_PERIOD = std::chrono::seconds(5);
 		/// The grace period of a client that sets no other.
 
+	const std::string TIMED_OUT("timeout");
+	const std::string CANCELLED("cancelled");
+		/// Why the client cancels a request, for the server.
+
 	constexpr Poco::Int64 LOOK_INTERVAL = 100;
 		/// The milliseconds after which a request that waits looks whether the
 		/// server still runs.
@@ -372,7 +376,7 @@ bool ProcessClient::send(const std::string& line, const Poco::Clock& start, std:
 			throw Poco::IOException("The MCP server process is closed");
 		}
 		const std::chrono::milliseconds left = timeLeft(start, timeout);
-		if (left.count() <= 0)
+		if (left.count() <= 0 || isCallCancelled())
 		{
 			// A line that is not being written yet is taken back; one that
 			// is goes out whole once the server reads again.
@@ -401,14 +405,11 @@ bool ProcessClient::send(const std::string& line, const Poco::Clock& start, std:
 }
 
 
-void ProcessClient::abandon(const Id& id)
+void ProcessClient::abandon(const Id& id, const std::string& reason)
 {
-	Poco::JSON::Object::Ptr pParams = new Poco::JSON::Object;
-	pParams->set("requestId", id);
-	pParams->set("reason", "timeout");
 	try
 	{
-		static_cast<void>(send(serialize(Request::makeNotification("notifications/cancelled", pParams)) + '\n', Poco::Clock(), std::chrono::milliseconds::zero(), false));
+		static_cast<void>(send(serialize(cancelNotification(id, reason)) + '\n', Poco::Clock(), std::chrono::milliseconds::zero(), false));
 	}
 	catch (const Poco::Exception&)
 	{
@@ -456,7 +457,7 @@ Poco::JSON::Object::Ptr ProcessClient::exchange(const Poco::JSON::Object::Ptr& r
 			Poco::Mutex::ScopedLock lock(_pReader->mutex);
 			_pReader->outstanding = Id();
 		}
-		abandon(id);
+		abandon(id, isCallCancelled() ? CANCELLED : TIMED_OUT);
 		throw Poco::TimeoutException("The MCP server process does not read its standard input");
 	}
 
@@ -487,14 +488,14 @@ Poco::JSON::Object::Ptr ProcessClient::exchange(const Poco::JSON::Object::Ptr& r
 				throw Poco::IOException("The MCP server process ended before the reply to " + method);
 			}
 			const std::chrono::milliseconds left = timeLeft(start, timeout);
-			if (left.count() <= 0) break;
+			if (left.count() <= 0 || isCallCancelled()) break;
 			if (!isRunning(*_pHandle)) _pReader->output.serverEnded();
 			_pReader->ready.tryWait(_pReader->mutex, nextWait(left));
 		}
 		_pReader->outstanding = Id();
 	}
 
-	abandon(id);
+	abandon(id, isCallCancelled() ? CANCELLED : TIMED_OUT);
 	throw Poco::TimeoutException("No reply from the MCP server process to " + method);
 }
 

@@ -472,6 +472,8 @@ Poco::JSON::Object::Ptr HTTPClient::exchange(const Poco::JSON::Object::Ptr& requ
 			throw OAuthException(Poco::format("The MCP endpoint still answers HTTP %d after %d authorizations", refusal.status, authorizations),
 				error.empty() ? std::string() : errorText(error, challengeParameter(parameters, "error_description")));
 		}
+		// The user is not sent to sign in for a call that is given up.
+		if (isCallCancelled()) throw CallCancelledException(pRequest->getValue<std::string>("method"));
 		pOAuthClient->authorize(refusal.status, refusal.challenge, refusal.token, authorizations > 0);
 		Poco::JSON::Object::Ptr pAgain = new Poco::JSON::Object(*pRequest);
 		pAgain->set("id", nextId());
@@ -484,6 +486,8 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 {
 	retry = false;
 	refusal = Refusal();
+	// An authorization or a new session may have taken its time.
+	if (isCallCancelled()) throw CallCancelledException(request->getValue<std::string>("method"));
 	Attempt attempt;
 	attempt.deadline = deadline;
 	attempt.id = request->get("id");
@@ -764,7 +768,9 @@ void HTTPClient::watch(Attempt& attempt)
 {
 	// With a tunnel the session gets another socket.
 	if (_pSession->socket().impl() == attempt.pWatched) return;
-	attempt.pWatchdog = std::make_unique<Impl::Watchdog>(_pSession->socket(), attempt.deadline);
+	// The one of the other socket ends first: only one asks for a cancel.
+	attempt.pWatchdog.reset();
+	attempt.pWatchdog = std::make_unique<Impl::Watchdog>(_pSession->socket(), attempt.deadline, [this]() { return isCallCancelled(); });
 	attempt.pWatched = _pSession->socket().impl();
 }
 

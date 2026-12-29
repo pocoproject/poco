@@ -781,6 +781,8 @@ New Components:
   again; ChatResult::malformedToolCalls has such calls. The run ended when no other call was left.
 - GH #6025 AI/MCP: Server::serve() reads on while a handler runs, so that a cancel of its request
   reaches RequestContext::isCancelled(). A cancelled request gets no reply.
+- GH #6025 AI, AI/MCP, AI/MCP/HTTP: Client::callTool() takes a function that cancels the call, with
+  a CallCancelledException. The cancel of an agent run ends the wait for a tool of an MCPHost.
 - GH #5751 BSON: Poco::BSON::Writer, zero-copy DocumentView and ArrayView, and validate(); depends on
   Foundation only (CMake option ENABLE_BSON). BSON literals, R"({"find": ?})"_bson(name), are JSON
   text with placeholders and Extended JSON type wrappers that the compiler parses and checks;

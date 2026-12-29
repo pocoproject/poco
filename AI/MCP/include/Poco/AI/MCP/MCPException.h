@@ -46,6 +46,11 @@ POCO_DECLARE_EXCEPTION(AIMCP_API, UnreadableMessageException, MCPException)
 	/// it.
 
 
+POCO_DECLARE_EXCEPTION(AIMCP_API, CallCancelledException, Poco::RuntimeException)
+	/// Thrown by a Client whose caller has cancelled the call (see
+	/// Client::callTool()). The server may have run the call all the same.
+
+
 POCO_DECLARE_EXCEPTION(AIMCP_API, RequestRefusedException, MCPException)
 	/// Thrown by a handler that refuses the request itself, e.g. with the
 	/// code INVALID_PARAMS for a request state that was changed: the server

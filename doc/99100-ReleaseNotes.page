@@ -137,6 +137,8 @@ constraints. The breaking changes below say what to write instead.
     <*ChatResult::malformedToolCalls*>, too.
   - GH #6025 <*AI/MCP*>: <*Server::serve()*> reads on while a handler runs, and a cancel of its
     request reaches <*RequestContext::isCancelled()*>. A cancelled request gets no reply.
+  - GH #6025 <*AI/MCP*>: <*Client::callTool()*> takes a function that cancels the call. The cancel
+    of an agent run ends the wait for a tool of an <*MCPHost*>.
   - GH #5628 <*AI*>: <*ChatEndpoint*> refuses a request whose Host header names anything but an IP
     address, <*localhost*> or a name under it, or one of <*Params::allowedHosts*>. A host that users
     reach by a name gives that name there, or <*"*"*> if it checks the header itself. A page of

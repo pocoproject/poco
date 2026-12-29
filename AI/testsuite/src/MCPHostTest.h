@@ -37,6 +37,7 @@ public:
 	void testPrefixOfAnotherServer();
 	void testCancelledRunCallsNoTool();
 	void testCancelWhileServerIsBusy();
+	void testCancelOfRunningCall();
 	void testFailedCallFreesServer();
 	void testFailedCallNamesNoAddress();
 	void testExceptionsOfTheClient();

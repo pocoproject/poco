@@ -30,6 +30,8 @@ public:
 	void testRequestCarriesMeta();
 	void testPassesOverOtherMessages();
 	void testErrorReply();
+	void testCancelCall();
+	void testCancelBetweenRequests();
 	void testMalformedReplies();
 	void testResultTypeRefused();
 	void testEndOfStream();
