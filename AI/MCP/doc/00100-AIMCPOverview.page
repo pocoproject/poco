@@ -63,8 +63,9 @@ server is such a failure as well: the error of that server is not meant for the 
 
 Registration is thread-safe, and handlers run on the thread that calls <[Server::handle()]>
 or <[Server::serve()]>. One server serves any number of clients at once. <[Server::serve()]>
-reads nothing while a handler runs: later requests wait, and a cancellation of that request
-comes too late.
+runs one handler at a time, but goes on reading: a cancellation reaches the handler through
+<[RequestContext::isCancelled()]>. A process that a handler starts must not share the standard
+input of a stdio server: launch it with a pipe for its input, or with PROCESS_CLOSE_STDIN.
 
 
 !!Asking the Client for Input

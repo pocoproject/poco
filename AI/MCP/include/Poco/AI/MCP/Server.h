@@ -70,7 +70,7 @@ class AIMCP_API Server
 	/// Every result carries its resultType and, when set, the server info in
 	/// its _meta object. Lists come in one page, in name order.
 	/// Notifications get no reply. With serve(), notifications/cancelled ends
-	/// the subscription it names; it has no effect on other requests.
+	/// the subscription or cancels the request that it names.
 	///
 	/// A handler of tools/call, resources/read or prompts/get that needs
 	/// input from the client, from its user or its model, throws an
@@ -317,17 +317,31 @@ public:
 		/// or a batch) or is longer than maxMessageSize bytes gets an Invalid
 		/// Request reply. These replies carry no id.
 		///
-		/// Nothing is read from in while a handler runs: later requests wait
-		/// for it, and a notifications/cancelled for its request comes too
-		/// late, so RequestContext::isCancelled() returns false throughout.
+		/// The handlers run one after the other, on the calling thread, while
+		/// another thread reads up to 16 messages ahead. A
+		/// notifications/cancelled thus reaches the handler of its request
+		/// through RequestContext::isCancelled(). A cancelled request gets no
+		/// reply, and one that still waits does not run. The end of in cancels
+		/// nothing: every request before it is answered.
 		///
-		/// A reply that has no JSON form, e.g. a tool result with a null
-		/// Poco::JSON::Object::Ptr in its structured content, is replaced by
+		/// As in is read while out is written, they are one stream only if it
+		/// can do both at a time, like that of a Poco::Net::StreamSocket; that
+		/// of a secure socket cannot.
+		///
+		/// A process that a handler starts must not share the standard input
+		/// that serve() reads: it could take a message, and on Windows some
+		/// programs, such as git, hang until the next message comes. Launch it
+		/// with a pipe for its input, or with PROCESS_CLOSE_STDIN.
+		///
+		/// A reply that has no JSON form, e.g. a tool result with a
+		/// Poco::Timespan in its structured content, is replaced by
 		/// an INTERNAL_ERROR reply with the id of the request, and the reason
 		/// goes to the log (see setLoggerName()).
 		///
 		/// Throws Poco::WriteFileException when out fails, so that a server
-		/// whose client has gone away stops.
+		/// whose client has gone away stops, but not before in gives its next
+		/// message or ends. Throws Poco::SystemException if the reading thread
+		/// cannot be started.
 
 private:
 	struct ResourceEntry

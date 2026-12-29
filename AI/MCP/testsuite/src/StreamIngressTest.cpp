@@ -22,7 +22,9 @@
 #include "Poco/Logger.h"
 #include "Poco/Message.h"
 #include "Poco/StreamChannel.h"
+#include "Poco/Thread.h"
 #include "Poco/Timespan.h"
+#include "Poco/Timestamp.h"
 #include <sstream>
 #include <streambuf>
 #include <string>
@@ -104,6 +106,65 @@ namespace
 	FailingBuf::int_type FailingBuf::overflow(int_type)
 	{
 		return traits_type::eof();
+	}
+
+
+	class BreakingBuf: public std::stringbuf
+		/// Gives its text, and then throws.
+	{
+	public:
+		explicit BreakingBuf(const std::string& text);
+
+	protected:
+		[[nodiscard]] int_type underflow() override;
+	};
+
+
+	BreakingBuf::BreakingBuf(const std::string& text):
+		std::stringbuf(text, std::ios::in)
+	{
+	}
+
+
+	BreakingBuf::int_type BreakingBuf::underflow()
+	{
+		const int_type next = std::stringbuf::underflow();
+		if (traits_type::eq_int_type(next, traits_type::eof())) throw Poco::ReadFileException("the input breaks");
+		return next;
+	}
+
+
+	class DuplexBuf: public std::stringbuf
+		/// Gives its input, and keeps what is written apart from it.
+	{
+	public:
+		explicit DuplexBuf(const std::string& input);
+
+		std::string output;
+
+	protected:
+		[[nodiscard]] int_type overflow(int_type character) override;
+		std::streamsize xsputn(const char* characters, std::streamsize count) override;
+	};
+
+
+	DuplexBuf::DuplexBuf(const std::string& input):
+		std::stringbuf(input, std::ios::in)
+	{
+	}
+
+
+	DuplexBuf::int_type DuplexBuf::overflow(int_type character)
+	{
+		output += traits_type::to_char_type(character);
+		return character;
+	}
+
+
+	std::streamsize DuplexBuf::xsputn(const char* characters, std::streamsize count)
+	{
+		output.append(characters, static_cast<std::size_t>(count));
+		return count;
 	}
 
 
@@ -393,6 +454,119 @@ void StreamIngressTest::testNotificationsBeforeReply()
 }
 
 
+void StreamIngressTest::testCancelRequest()
+{
+	// The cancel of a request reaches its handler while it runs. A cancelled
+	// request gets no reply, and one that waits does not run.
+	Server server;
+	buildServer(server);
+	bool isCancelled = false;
+	int runs = 0;
+	Poco::AI::MCP::Tool work;
+	work.name = "work";
+	work.handler = [&isCancelled](const Object::Ptr&, const Poco::AI::MCP::RequestContext& context)
+	{
+		const Poco::Timestamp start;
+		while (!context.isCancelled() && !start.isElapsed(10*Poco::Timestamp::resolution())) Poco::Thread::sleep(5);
+		isCancelled = context.isCancelled();
+		return ToolResult();
+	};
+	server.registerTool(work);
+	server.registerTool("count", "Counts its calls.", nullptr, [&runs](const Object::Ptr&)
+	{
+		++runs;
+		return ToolResult();
+	});
+	const auto call = [](const Id& id, const std::string& name)
+	{
+		Object::Ptr pParams = new Object;
+		pParams->set("name", name);
+		return line(request(id, "tools/call", pParams));
+	};
+	const auto cancel = [](const Id& id)
+	{
+		Object::Ptr pParams = new Object;
+		pParams->set("requestId", id);
+		return line(Request::makeNotification("notifications/cancelled", pParams));
+	};
+
+	// The id 1 and the id "1" are two; the cancel of an unknown request, and
+	// of one that has its reply, does nothing.
+	const std::vector<Object::Ptr> replies = serve(server, call(Id(1), "work") + call(Id(2), "count") + call(Id(std::string("1")), "count")
+		+ cancel(Id(7)) + cancel(Id(2)) + cancel(Id(1)) + call(Id(3), "echo") + cancel(Id(1)));
+	assertTrue(isCancelled);
+	assertEqual(1, runs);
+	assertEqual(static_cast<std::size_t>(2), replies.size());
+	assertEqual(std::string("1"), replies[0]->getValue<std::string>("id"));
+	assertEqual(3, replies[1]->getValue<int>("id"));
+}
+
+
+void StreamIngressTest::testManyRequests()
+{
+	// More requests than wait at a time: each gets its reply, in order, also
+	// those that still wait when the input ends.
+	constexpr int COUNT = 200;
+	Server server;
+	buildServer(server);
+	std::string input;
+	for (int i = 1; i <= COUNT; ++i) input += line(request(Id(i), "tools/list"));
+	const std::vector<Object::Ptr> replies = serve(server, input);
+	assertEqual(static_cast<std::size_t>(COUNT), replies.size());
+	for (int i = 1; i <= COUNT; ++i) assertEqual(i, replies[i - 1]->getValue<int>("id"));
+}
+
+
+void StreamIngressTest::testInputFailure()
+{
+	// What reading the input throws leaves serve(), after the replies to the
+	// requests before it. The stream is tied as before.
+	Server server;
+	buildServer(server);
+	BreakingBuf buf(line(request(Id(1), "tools/list")));
+	std::istream in(&buf);
+	in.exceptions(std::ios::badbit);
+	std::ostringstream out;
+	in.tie(&out);
+	try
+	{
+		server.serve(in, out);
+		fail("serve() must throw what its input throws");
+	}
+	catch (const Poco::ReadFileException&)
+	{
+	}
+	assertTrue(out.str().find("\"id\":1") != std::string::npos);
+	assertTrue(in.tie() == &out);
+}
+
+
+void StreamIngressTest::testOneStream()
+{
+	// The input and the output may be one stream, as that of a socket: its
+	// input ends while requests wait, which still get their replies.
+	Server server;
+	server.registerTool("wait", "Waits a moment.", nullptr, [](const Object::Ptr&)
+	{
+		Poco::Thread::sleep(100);
+		return ToolResult();
+	});
+	Object::Ptr pParams = new Object;
+	pParams->set("name", "wait");
+	DuplexBuf buf(line(request(Id(1), "tools/call", pParams)) + line(request(Id(2), "tools/list")));
+	std::iostream stream(&buf);
+	server.serve(stream, stream);
+	assertTrue(stream.eof());
+	std::istringstream lines(buf.output);
+	std::string reply;
+	for (int i = 1; i <= 2; ++i)
+	{
+		assertTrue(static_cast<bool>(std::getline(lines, reply)));
+		assertEqual(i, Poco::JSON::Parser().parse(reply).extract<Object::Ptr>()->getValue<int>("id"));
+	}
+}
+
+
 void StreamIngressTest::setUp()
 {
 }
@@ -416,6 +590,10 @@ CppUnit::Test* StreamIngressTest::suite()
 	CppUnit_addTest(pSuite, StreamIngressTest, testLogFailure);
 	CppUnit_addTest(pSuite, StreamIngressTest, testReplyWithoutJSONForm);
 	CppUnit_addTest(pSuite, StreamIngressTest, testNotificationsBeforeReply);
+	CppUnit_addTest(pSuite, StreamIngressTest, testCancelRequest);
+	CppUnit_addTest(pSuite, StreamIngressTest, testManyRequests);
+	CppUnit_addTest(pSuite, StreamIngressTest, testInputFailure);
+	CppUnit_addTest(pSuite, StreamIngressTest, testOneStream);
 
 	return pSuite;
 }
