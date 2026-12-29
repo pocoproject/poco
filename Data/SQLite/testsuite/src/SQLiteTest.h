@@ -119,6 +119,7 @@ public:
 	void testRowIteratorFilterManyRows();
 	void testRowFilterConditions();
 	void testRowFilterChildren();
+	void testRecordSetMoveWithoutRows();
 	void testRowIteratorSwap();
 	void testAsync();
 

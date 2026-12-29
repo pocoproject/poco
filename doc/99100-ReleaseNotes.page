@@ -953,6 +953,8 @@ constraints. The breaking changes below say what to write instead.
   - GH #6023 The iterators of <*Poco::Data::RecordSet*> and operator << visit exactly the rows that
     a <*RowFilter*> allows; they threw unless these came first. <*RecordSet::row()*> throws an
     <*InvalidAccessException*> for a rejected row. The const begin() and end() return a copy.
+  - GH #6023 <*Poco::Data::RecordSet::moveNext()*> returns false for a result without rows; it
+    returned true.
   - GH #6023 Poco::Data::RowFilter: <*isEmpty()*> takes child filters into account, <*exists()*>
     ignores case, OP_NOT as an operator between criteria throws, and every change of the filter
     moves the RecordSet to the first allowed row.
