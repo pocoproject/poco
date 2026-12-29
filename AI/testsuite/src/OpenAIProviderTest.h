@@ -43,6 +43,8 @@ public:
 	void testAppendToolResult();
 	void testListModels();
 	void testEmbeddings();
+	void testEmbeddingsAsServersSendThem();
+	void testCancelEmbeddings();
 	void testMalformedEmbeddings();
 	void testManyValues();
 	void testCancelBeforeHeaders();

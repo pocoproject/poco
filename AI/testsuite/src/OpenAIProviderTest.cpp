@@ -1155,6 +1155,78 @@ void OpenAIProviderTest::testEmbeddings()
 }
 
 
+void OpenAIProviderTest::testEmbeddingsAsServersSendThem()
+{
+	// Members the provider does not know may stand anywhere, and the index may
+	// come after the vector, or not at all.
+	constexpr const char* BODIES[] = {
+		R"({"object":"list","data":[{"object":"embedding","embedding":[0.5,1],"index":1},{"object":"embedding","embedding":[2,-3e-1],"index":0}],"model":"m","usage":{"prompt_tokens":2,"data":[1]}})",
+		R"({"extra":[{"data":[{"embedding":[7]}]},[],null],"data":[{"embedding":[2,-0.3],"meta":{"index":5,"embedding":[9,9]}},{"index":null,"list":[[1],{}],"embedding":[0.5,1]}]})",
+		R"({"data":[{"index":"1","embedding":[0.5,1]},{"index":0,"embedding":[2,-0.3]}]})"
+	};
+	for (const char* body: BODIES)
+	{
+		CannedServer server("application/json", body);
+		const OpenAIProvider provider(params(server.baseUrl()));
+		const std::vector<std::vector<float>> vectors = provider.embed({"a", "b"}, "m");
+		assertTrue(vectors == std::vector<std::vector<float>>({{2.0f, -0.3f}, {0.5f, 1.0f}}));
+	}
+
+	for (const char* body: {"[]", "7", "null", "{}", "", "{\"data\":", R"({"data":null})", R"({"data":{"index":0,"embedding":[1]}})", R"({"data":[[1]]})", R"({"data":[1]})",
+		R"({"data":[{"index":0}]})", R"({"data":[{"index":0,"embedding":"AACAPw=="}]})", R"({"data":[{"index":0,"embedding":[{}]}]})", R"({"data":[{"index":0,"embedding":[[1]]}]})",
+		R"({"data":[{"index":0,"embedding":[1,{}]}]})", R"({"data":[[],{"index":0,"embedding":[1]}]})",
+		R"({"data":[{"index":0,"embedding":[null]}]})", R"({"data":[{"index":0,"embedding":["x"]}]})", R"({"data":[{"index":0,"embedding":[1]},{"index":1,"embedding":[2]}]})"})
+	{
+		CannedServer server("application/json", body);
+		const OpenAIProvider provider(params(server.baseUrl()));
+		try
+		{
+			static_cast<void>(provider.embed({"a"}, "m"));
+			fail(std::string("must be refused: ") + body);
+		}
+		catch (const Poco::DataFormatException&)
+		{
+		}
+	}
+}
+
+
+void OpenAIProviderTest::testCancelEmbeddings()
+{
+	// A cancel ends the call while the server is silent, and before it is sent.
+	CannedServer::Response response;
+	response.waitBeforeHeaders = true;
+	response.keepConnection = true;
+	CannedServer server(response);
+	const OpenAIProvider provider(params(server.baseUrl()));
+	Cancellation cancellation;
+	const auto embed = [&provider, &cancellation]() { return provider.embed({"text"}, "embed-model", 0, cancellation); };
+	auto embedding = std::async(std::launch::async, embed);
+	const bool hasRequest = server.waitForRequest(MAX_WAIT_MILLISECONDS);
+	const Poco::Timestamp cancelled;
+	cancellation.cancel();
+	try
+	{
+		static_cast<void>(embedding.get());
+		fail("a cancelled call must throw");
+	}
+	catch (const Poco::Exception&)
+	{
+	}
+	assertTrue(hasRequest);
+	assertTrue(cancelled.elapsed() < MAX_END_TIME);
+	try
+	{
+		static_cast<void>(embed());
+		fail("a call with a cancelled token must throw");
+	}
+	catch (const Poco::Exception&)
+	{
+	}
+	assertEqual(1, server.requests());
+}
+
+
 void OpenAIProviderTest::testMalformedEmbeddings()
 {
 	constexpr const char* BODIES[] = {
@@ -1498,6 +1570,8 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testAppendToolResult);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testListModels);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testEmbeddings);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testEmbeddingsAsServersSendThem);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelEmbeddings);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testMalformedEmbeddings);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testManyValues);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelBeforeHeaders);

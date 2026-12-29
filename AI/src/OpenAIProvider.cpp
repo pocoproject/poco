@@ -17,6 +17,7 @@
 #include "Poco/AI/MCP/HTTP/EventStreamReader.h"
 #include "ProviderCall.h"
 #include "ToolInput.h"
+#include "EmbeddingsReader.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Format.h"
 #include "Poco/String.h"
@@ -476,8 +477,14 @@ std::vector<std::string> OpenAIProvider::listModels(Cancellation& cancellation)
 
 std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::string>& texts, const std::string& model, int dimensions) const
 {
-	std::vector<std::vector<float>> result;
-	if (texts.empty()) return result;
+	Cancellation cancellation;
+	return embed(texts, model, dimensions, cancellation);
+}
+
+
+std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::string>& texts, const std::string& model, int dimensions, Cancellation& cancellation) const
+{
+	if (texts.empty()) return std::vector<std::vector<float>>();
 
 	const Params current = params();
 	Object::Ptr pBody = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
@@ -487,7 +494,6 @@ std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::str
 	pBody->set("input", pInput);
 	if (dimensions > 0) pBody->set("dimensions", dimensions);
 
-	Cancellation cancellation;
 	ProviderCall call(_sessionFactory, joinURI(current.baseURI, "embeddings"), Poco::Net::HTTPRequest::HTTP_POST, current.timeout, current.headers);
 	call.setHeader("Content-Type", "application/json");
 	authorize(call, current.apiKey);
@@ -504,49 +510,7 @@ std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::str
 	{
 		throw Poco::IOException("The embeddings of the OpenAI API broke off", call.networkError());
 	}
-	// The vectors of many texts have more values than a message may have.
-	constexpr std::size_t NO_LIMIT = 0;
-	const Object::Ptr pRoot = parseObject(text, NO_LIMIT);
-	const Array::Ptr pData = pRoot == nullptr ? Array::Ptr() : pRoot->getArray("data");
-	if (pData == nullptr || pData->size() != texts.size())
-	{
-		throw Poco::DataFormatException(Poco::format("embeddings response has %z vectors for %z inputs", static_cast<std::size_t>(pData == nullptr ? 0 : pData->size()), texts.size()));
-	}
-	try
-	{
-		// The API is free to reorder entries; index restores input order.
-		result.resize(texts.size());
-		for (std::size_t i = 0; i < pData->size(); ++i)
-		{
-			const Object::Ptr pEntry = pData->getObject(static_cast<unsigned>(i));
-			if (pEntry == nullptr) throw Poco::DataFormatException("embeddings response entry is not an object");
-			const std::size_t index = pEntry->optValue<std::size_t>("index", i);
-			if (index >= result.size()) throw Poco::DataFormatException("embeddings response index out of range");
-			const Array::Ptr pVector = pEntry->getArray("embedding");
-			if (pVector == nullptr || pVector->size() == 0) throw Poco::DataFormatException("embeddings response entry has no embedding");
-			std::vector<float>& out = result[index];
-			if (!out.empty()) throw Poco::DataFormatException(Poco::format("embeddings response repeats index %z", index));
-			out.reserve(pVector->size());
-			for (std::size_t j = 0; j < pVector->size(); ++j)
-			{
-				// Converts through Dynamic::Var, which refuses a value outside the float range.
-				out.push_back(pVector->getElement<float>(static_cast<unsigned>(j)));
-			}
-		}
-		for (const std::vector<float>& vector: result)
-		{
-			if (vector.size() != result[0].size()) throw Poco::DataFormatException("embeddings response has vectors of different lengths");
-		}
-	}
-	catch (const Poco::DataFormatException&)
-	{
-		throw;
-	}
-	catch (const Poco::Exception& exc)
-	{
-		throw Poco::DataFormatException("malformed embeddings response: " + exc.displayText());
-	}
-	return result;
+	return readEmbeddings(text, texts.size());
 }
 
 
