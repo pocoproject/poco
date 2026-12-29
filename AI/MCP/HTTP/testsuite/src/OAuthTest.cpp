@@ -4229,6 +4229,166 @@ void OAuthTest::testRefreshTokenKept()
 }
 
 
+void OAuthTest::testRefreshBlocked()
+{
+	// A 403 that does not say whether it refuses the refresh token ends the
+	// first authorization, as a gateway may have sent it. The client takes it
+	// for a refusal when the next authorization gets it again.
+	const std::string challenge("Bearer scope=\"read\"");
+	for (const std::string& error: {std::string(), std::string("Forbidden"), std::string("access from this IP has been disallowed")})
+	{
+		AuthorizationHost host;
+		host.set([&error](Settings& settings)
+		{
+			settings.refreshTokens = true;
+			settings.refreshStatus = 403;
+			settings.refreshError = error;
+		});
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		assertTrue(served(client));
+
+		// A refresh that succeeds in between, with the same refresh token or
+		// with another, has the count begin again.
+		for (int i = 0; i < 2; ++i)
+		{
+			host.revoke(pOAuth->accessToken());
+			host.set([](Settings& settings) { settings.refreshFails = true; });
+			assertFalse(served(client));
+			host.set([](Settings& settings) { settings.refreshFails = false; });
+			assertTrue(served(client));
+			host.set([](Settings& settings) { settings.refreshTokens = false; });
+		}
+		{
+			Poco::FastMutex::ScopedLock lock(host.mutex);
+			assertEqual(static_cast<std::size_t>(1), host.authorizations.size());
+		}
+
+		// So do tokens that the application gives the client.
+		host.set([](Settings& settings)
+		{
+			settings.refreshFails = true;
+			settings.refreshTokens = true;
+		});
+		host.revoke(pOAuth->accessToken());
+		assertFalse(served(client));
+		pOAuth->setTokens(pOAuth->tokens());
+		assertFalse(served(client));
+		assertEqual(std::string("refresh-2"), pOAuth->tokens().refreshToken);
+
+		assertTrue(served(client));
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(static_cast<std::size_t>(2), host.authorizations.size());
+		assertEqual(1, host.registrations);
+		assertTrue(pOAuth->tokens().refreshToken != "refresh-2");
+	}
+
+	// A server that says that the trouble passes is waited for.
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+	host.set([](Settings& settings)
+	{
+		settings.refreshFails = true;
+		settings.refreshStatus = 403;
+		settings.refreshError = "rate_limit_exceeded";
+	});
+	for (int i = 0; i < 3; ++i)
+	{
+		try
+		{
+			pOAuth->authorize(401, challenge);
+			fail("a refresh without an answer must end the authorization");
+		}
+		catch (const OAuthException&)
+		{
+		}
+	}
+	assertEqual(std::string("refresh-1"), pOAuth->tokens().refreshToken);
+}
+
+
+void OAuthTest::testRenewalBlocked()
+{
+	// The renewal before a request does not count: the authorization after it
+	// is the first to get the 403, and does not ask the user.
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+	host.set([](Settings& settings)
+	{
+		settings.refreshFails = true;
+		settings.refreshStatus = 403;
+		settings.refreshError.clear();
+	});
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(pOAuth);
+	assertFalse(served(client));
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(static_cast<std::size_t>(3), host.tokenRequests.size());
+		assertEqual(static_cast<std::size_t>(1), host.authorizations.size());
+	}
+	assertEqual(std::string("refresh-1"), pOAuth->tokens().refreshToken);
+	assertTrue(served(client));
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(static_cast<std::size_t>(2), host.authorizations.size());
+}
+
+
+void OAuthTest::testConcurrentRefreshesBlocked()
+{
+	// Two requests at a time get the 403, one after the other: the second
+	// began before the answer to the first, and does not ask the user either.
+	const std::string challenge("Bearer scope=\"read\"");
+	Poco::Event asked(Poco::Event::EVENT_MANUALRESET);
+	Poco::Event begun(Poco::Event::EVENT_MANUALRESET);
+	std::atomic<bool> refreshing{false};
+	AuthorizationHost host;
+	host.onToken = [&asked, &begun, &refreshing]()
+	{
+		if (!refreshing) return;
+		asked.set();
+		// Until the other one waits for this one.
+		begun.tryWait(MAX_WAIT_MILLISECONDS);
+		Poco::Thread::sleep(500);
+	};
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+	host.set([](Settings& settings)
+	{
+		settings.refreshFails = true;
+		settings.refreshStatus = 403;
+		settings.refreshError.clear();
+	});
+	refreshing = true;
+	std::atomic<int> failures{0};
+	const auto authorize = [&pOAuth, &challenge, &failures]()
+	{
+		try
+		{
+			pOAuth->authorize(401, challenge);
+		}
+		catch (const OAuthException&)
+		{
+			++failures;
+		}
+	};
+	std::thread first(authorize);
+	std::thread second([&asked, &begun, &authorize]()
+	{
+		asked.tryWait(MAX_WAIT_MILLISECONDS);
+		begun.set();
+		authorize();
+	});
+	first.join();
+	second.join();
+	assertEqual(2, failures.load());
+	assertEqual(std::string("refresh-1"), pOAuth->tokens().refreshToken);
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(static_cast<std::size_t>(1), host.authorizations.size());
+	assertEqual(static_cast<std::size_t>(3), host.tokenRequests.size());
+}
+
+
 void OAuthTest::testCodeRefused()
 {
 	// The exception says why the authorization server did not take the code.
@@ -6489,6 +6649,9 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testRefreshTokenStaysWithItsIssuer);
 	CppUnit_addTest(pSuite, OAuthTest, testRefreshFailures);
 	CppUnit_addTest(pSuite, OAuthTest, testRefreshTokenKept);
+	CppUnit_addTest(pSuite, OAuthTest, testRefreshBlocked);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalBlocked);
+	CppUnit_addTest(pSuite, OAuthTest, testConcurrentRefreshesBlocked);
 	CppUnit_addTest(pSuite, OAuthTest, testCodeRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testRequestsRefusedAtOnce);
 	CppUnit_addTest(pSuite, OAuthTest, testExpiry);

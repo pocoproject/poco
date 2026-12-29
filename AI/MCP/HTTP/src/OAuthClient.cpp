@@ -113,6 +113,9 @@ struct OAuthClient::Flow
 		/// come to ask for.
 	bool widening = false;
 		/// The token the client has is of too small a scope.
+	bool refreshBlocked = false;
+		/// The last authorization before this one ended with a refresh that
+		/// may have been refused, or stopped by a gateway.
 };
 
 
@@ -847,6 +850,16 @@ namespace
 	}
 
 
+	[[nodiscard]] bool mayRefuseGrant(int status, const std::string& error)
+		/// Returns true if an answer for which refusesGrant() returns false
+		/// may refuse the grant all the same: a 403 without an error code, or
+		/// with a sentence in its place, comes from a gateway or from the
+		/// authorization server.
+	{
+		return status == static_cast<int>(Poco::Net::HTTPResponse::HTTP_FORBIDDEN) && !contains(PASSING_ERRORS, error);
+	}
+
+
 	[[nodiscard]] OAuthException unknownMethod(const std::string& method)
 		/// The exception for a client registered with a method to name itself
 		/// to the token endpoint that is not implemented here.
@@ -1135,6 +1148,7 @@ void OAuthClient::hold(const Tokens& tokens)
 	if (tokens.accessToken != _tokens.accessToken) _replaced = _tokens.accessToken;
 	_tokens = tokens;
 	_nextRenewal = 0;
+	_refreshBlocked = false;
 	// A server may issue the same token again.
 	std::erase(_forgotten, tokens.accessToken);
 }
@@ -1211,6 +1225,7 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 			throw OAuthException("The authorization has ended", "the application has dropped the token of the request");
 		}
 		flow.generation = _generation;
+		flow.refreshBlocked = _refreshBlocked;
 	}
 	Poco::FastMutex::ScopedLock flowLock(_flowMutex);
 
@@ -1809,11 +1824,20 @@ bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, co
 	{
 		// A refresh names no scope.
 		const std::string reason = failure(answer) + refusedPart(error, refreshed ? std::string() : scope, flow.resource);
-		if (refusesGrant(answer.status, error))
+		const bool blocked = refreshed && mayRefuseGrant(answer.status, error);
+		if (refusesGrant(answer.status, error) || (blocked && flow.refreshBlocked))
 		{
 			if (contains(UNKNOWN_CLIENT_ERRORS, error)) unregister(flow, client);
 			refusal = reason;
 			return false;
+		}
+		if (blocked && !flow.deadline)
+		{
+			// Not for a renewal: the authorization that may follow it at once
+			// would ask the user for what may pass in a moment.
+			Poco::FastMutex::ScopedLock lock(_mutex);
+			requireCurrent(flow);
+			_refreshBlocked = true;
 		}
 		throw OAuthException("The authorization server issued no token", reason);
 	}
