@@ -378,8 +378,6 @@ Poco::JSON::Object::Ptr Client::call(const std::string& method, const Poco::JSON
 		// send again.
 		pParams->remove("inputResponses");
 		const Poco::JSON::Object::Ptr pRequests = pResult->isObject("inputRequests") ? pResult->getObject("inputRequests") : Poco::JSON::Object::Ptr();
-		// The user is not asked for a call that is given up.
-		if (isCallCancelled()) throw CallCancelledException(method);
 		if (pRequests != nullptr && pRequests->size() > 0)
 		{
 			pParams->set("inputResponses", answer(method, pRequests, inputs));
@@ -445,11 +443,14 @@ Poco::JSON::Object::Ptr Client::sendRequest(const std::string& method, const Poc
 }
 
 
-Poco::JSON::Object::Ptr Client::answer(const std::string& method, const Poco::JSON::Object::Ptr& pRequests, const std::map<std::string, Input>& inputs)
+Poco::JSON::Object::Ptr Client::answer(const std::string& method, const Poco::JSON::Object::Ptr& pRequests, const std::map<std::string, Input>& inputs) const
 {
 	Poco::JSON::Object::Ptr pResponses = new Poco::JSON::Object;
 	for (const std::string& key: pRequests->getNames())
 	{
+		// The user is not asked for a call that is given up, maybe while the
+		// request before this one was answered.
+		if (isCallCancelled()) throw CallCancelledException(method);
 		const Poco::JSON::Object::Ptr pRequest = pRequests->isObject(key) ? pRequests->getObject(key) : Poco::JSON::Object::Ptr();
 		const Poco::Dynamic::Var requested = pRequest != nullptr ? pRequest->get("method") : Poco::Dynamic::Var();
 		if (!requested.isString())

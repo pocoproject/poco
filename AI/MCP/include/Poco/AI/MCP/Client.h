@@ -301,9 +301,11 @@ private:
 		///
 		/// Throws a CallCancelledException if the call is cancelled.
 
-	[[nodiscard]] static Poco::JSON::Object::Ptr answer(const std::string& method, const Poco::JSON::Object::Ptr& pRequests, const std::map<std::string, Input>& inputs);
+	[[nodiscard]] Poco::JSON::Object::Ptr answer(const std::string& method, const Poco::JSON::Object::Ptr& pRequests, const std::map<std::string, Input>& inputs) const;
 		/// The answers of the input handlers to the input requests of a
 		/// reply to method.
+		///
+		/// Throws a CallCancelledException if the call is cancelled.
 
 	mutable Poco::FastMutex _mutex;
 	Poco::FastMutex _callMutex;
