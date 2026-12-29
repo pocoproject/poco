@@ -157,8 +157,9 @@ class ProcessClient::Tree
 	/// unless they leave it.
 {
 public:
-	void add(const Poco::ProcessHandle&) noexcept;
-		/// Does nothing: the server leads its group from its start.
+	[[nodiscard]] Poco::ProcessHandle launch(const std::string& command, const std::vector<std::string>& args, const Params& params, int options, Poco::Pipe& inPipe, Poco::Pipe& outPipe);
+		/// Launches the server, which leads its group from its start if the
+		/// options have PROCESS_NEW_GROUP.
 
 	[[nodiscard]] bool kill(const Poco::ProcessHandle& server);
 		/// Kills the server and its process group. Returns false if this
@@ -166,8 +167,9 @@ public:
 };
 
 
-void ProcessClient::Tree::add(const Poco::ProcessHandle&) noexcept
+Poco::ProcessHandle ProcessClient::Tree::launch(const std::string& command, const std::vector<std::string>& args, const Params& params, int options, Poco::Pipe& inPipe, Poco::Pipe& outPipe)
 {
+	return Poco::Process::launch(command, args, params.initialDirectory, &inPipe, &outPipe, nullptr, params.env, options);
 }
 
 
