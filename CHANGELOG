@@ -917,6 +917,8 @@ Bug Fixes and Improvements:
   held each other, so that neither was ever freed. A child no longer keeps its parent alive.
 - GH #6023 Poco::JSON::Stringifier applies JSON_ESCAPE_UNICODE and JSON_LOWERCASE_HEX also to
   structs, containers and other values inside an Object or Array; it ignored them there.
+- GH #6023 Poco::Data::RecordSet::value() by column index passes useFilter on for a TIMESTAMP and a
+  UUID. A RowFilter with a criterion for such a column recursed until the stack overflowed.
 - GH #6023 Poco::Data::RecordSet::moveNext() returns false for a result without rows; it returned
   true.
 - GH #6023 Poco::Data::RowFilter: isEmpty() takes child filters into account, exists() ignores

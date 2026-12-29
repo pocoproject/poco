@@ -3153,6 +3153,34 @@ void SQLiteTest::testRowFilterChildren()
 }
 
 
+void SQLiteTest::testRowFilterDateAndUUID()
+{
+	// a filter reads the columns that it checks without asking itself whether the row is allowed
+	Session ses (Poco::Data::SQLite::Connector::KEY, ":memory:");
+	ses << "CREATE TABLE Items (id INTEGER, ts TIMESTAMP, uid UUID, dt DATE, tm TIME)", now;
+	DateTime ts(2026, 12, 29, 1, 2, 3);
+	Poco::UUID uid = Poco::UUIDGenerator::defaultGenerator().createRandom();
+	Date dt(2026, 12, 29);
+	Time tm(1, 2, 3);
+	ses << "INSERT INTO Items VALUES (1, ?, ?, ?, ?)", use(ts), use(uid), use(dt), use(tm), now;
+	ses << "INSERT INTO Items (id) VALUES (2)", now;
+
+	for (const std::string& column: {"ts"s, "uid"s, "dt"s, "tm"s})
+	{
+		RecordSet rs(ses, "SELECT * FROM Items ORDER BY id");
+		RowFilter::Ptr pFilter = new RowFilter(&rs);
+		RowFilter::Ptr pChild = new RowFilter(pFilter, RowFilter::OP_AND);
+		pChild->add(column, RowFilter::VALUE_IS_NULL, 0);
+		assertTrue (rs["id"] == 2);
+		assertTrue (rs.rowCount() == 1);
+		pChild->toggleNot();
+		assertTrue (rs["id"] == 1);
+		assertTrue (!rs[column].isEmpty());
+		assertTrue (rs.rowCount() == 1);
+	}
+}
+
+
 void SQLiteTest::testRecordSetMoveWithoutRows()
 {
 	Session ses (Poco::Data::SQLite::Connector::KEY, ":memory:");
@@ -6089,6 +6117,7 @@ CppUnit::Test* SQLiteTest::suite()
 	CppUnit_addTest(pSuite, SQLiteTest, testRowIteratorFilterManyRows);
 	CppUnit_addTest(pSuite, SQLiteTest, testRowFilterConditions);
 	CppUnit_addTest(pSuite, SQLiteTest, testRowFilterChildren);
+	CppUnit_addTest(pSuite, SQLiteTest, testRowFilterDateAndUUID);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetMoveWithoutRows);
 	CppUnit_addTest(pSuite, SQLiteTest, testRowIteratorSwap);
 	CppUnit_addTest(pSuite, SQLiteTest, testAsync);
