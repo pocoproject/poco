@@ -16,6 +16,7 @@
 #include "Poco/Crypto/X509Certificate.h"
 #include "Poco/Crypto/PKCS12Container.h"
 #include "Poco/StreamCopier.h"
+#include "PrivateKeyFile.h"
 #include <openssl/pem.h>
 #include <openssl/evp.h>
 
@@ -565,30 +566,23 @@ void RSAKeyImpl::save(const std::string& publicKeyFile,
 		if (bio == nullptr) throw Poco::IOException("Cannot create BIO for writing private key file", privateKeyFile);
 		try
 		{
-			if (BIO_write_filename(bio, const_cast<char*>(privateKeyFile.c_str())))
-			{
-				int rc = 0;
-				if (privateKeyPassphrase.empty())
-					rc = PEM_write_bio_RSAPrivateKey(bio, _pRSA, nullptr, nullptr, 0, nullptr, nullptr);
-				else
-					rc = PEM_write_bio_RSAPrivateKey(bio, _pRSA, EVP_aes_256_cbc(),
-							 reinterpret_cast<unsigned char *>( const_cast<char *>( privateKeyPassphrase.c_str())),
-							 static_cast<int>(privateKeyPassphrase.length()), nullptr, nullptr);
-				if (!rc)
-				{
-					std::string msg = "Failed to write private key to file";
-					throw Poco::FileException(getError(msg), privateKeyFile);
-				}
-				if (BIO_flush(bio) != 1)
-				{
-					std::string msg = "Failed to flush private key to file";
-					throw Poco::WriteFileException(getError(msg), privateKeyFile);
-				}
-			}
+			openPrivateKeyFile(bio, privateKeyFile);
+			int rc = 0;
+			if (privateKeyPassphrase.empty())
+				rc = PEM_write_bio_RSAPrivateKey(bio, _pRSA, nullptr, nullptr, 0, nullptr, nullptr);
 			else
+				rc = PEM_write_bio_RSAPrivateKey(bio, _pRSA, EVP_aes_256_cbc(),
+						 reinterpret_cast<unsigned char *>( const_cast<char *>( privateKeyPassphrase.c_str())),
+						 static_cast<int>(privateKeyPassphrase.length()), nullptr, nullptr);
+			if (!rc)
 			{
-				std::string msg = "Cannot create private key file";
-				throw Poco::CreateFileException(getError(msg), privateKeyFile);
+				std::string msg = "Failed to write private key to file";
+				throw Poco::FileException(getError(msg), privateKeyFile);
+			}
+			if (BIO_flush(bio) != 1)
+			{
+				std::string msg = "Failed to flush private key to file";
+				throw Poco::WriteFileException(getError(msg), privateKeyFile);
 			}
 		}
 		catch (...)

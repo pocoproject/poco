@@ -506,6 +506,9 @@ Security Fixes:
   per parameter name, so verify() accepted a request with a repeated parameter whose first
   value was never signed, and Poco::Net::HTMLForm::get() hands that first value to the
   application.
+- PR #6031 Poco::Crypto::EVPPKey, RSAKey and ECKey::save() create a private key file that only its
+  owner can read and write on Unix platforms. It had the permissions left by the umask, by default
+  readable by every user of the system. The permissions of an existing file are kept.
 - PR #5837 Poco::Net::HTTPDigestCredentials::verifyAuthInfo() and verifyAuthParams() refuse a
   quality of protection (qop) other than auth. A request with such a qop and an empty response
   verified whatever the password was, so a server that checks Digest credentials with these

@@ -40,6 +40,7 @@ public:
 	void testLoadMissingFile();
 	void testSaveCannotCreateFile();
 	void testSaveFlushFailure();
+	void testSavePrivateKeyFilePermissions();
 	void testLoadInvalidKey();
 	void testMoveKeepsKey();
 

@@ -69,6 +69,10 @@ public:
 		///
 		/// If an empty filename is specified, the corresponding key
 		/// is not exported.
+		///
+		/// On Unix platforms, only the owner can read and write a private key
+		/// file that this function creates. The permissions of an existing file
+		/// are kept.
 
 	virtual void save(std::ostream* pPublicKeyPairStream,
 		std::ostream* pPrivateKeyPairStream = nullptr,

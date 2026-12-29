@@ -48,6 +48,7 @@ public:
 	void testKeyFromCertificateUnknownAlgorithm();
 	void testSaveCannotCreateFile();
 	void testSaveFlushFailure();
+	void testSavePrivateKeyFilePermissions();
 	void testECKeyFromCertificate();
 	void testRSAKeyFromECCertificate();
 	void testRSAKeyFromECPKCS12();

@@ -19,6 +19,7 @@
 #include "Poco/Crypto/ECKey.h"
 #include "Poco/Crypto/RSAKey.h"
 #include "Poco/NumberFormatter.h"
+#include "PrivateKeyFile.h"
 #include <iostream>
 #include <memory>
 #include <utility>
@@ -428,36 +429,28 @@ void EVPPKey::save(const std::string& publicKeyFile, const std::string& privateK
 		}
 		try
 		{
-			if (BIO_write_filename(bio, const_cast<char*>(privateKeyFile.c_str())))
+			openPrivateKeyFile(bio, privateKeyFile);
+			int rc = 0;
+			if (privateKeyPassphrase.empty())
 			{
-				int rc = 0;
-				if (privateKeyPassphrase.empty())
-				{
-					rc = PEM_write_bio_PrivateKey(bio, _pEVPPKey, nullptr, nullptr, 0, nullptr, nullptr);
-				}
-				else
-				{
-					rc = PEM_write_bio_PrivateKey(bio, _pEVPPKey, EVP_aes_256_cbc(),
-							reinterpret_cast<unsigned char *>( const_cast<char *>( privateKeyPassphrase.c_str())),
-							static_cast<int>(privateKeyPassphrase.length()), nullptr, nullptr);
-				}
-				if (!rc)
-				{
-					std::string msg = Poco::format(
-						"EVPPKey::save(%s):PEM_write_bio_PrivateKey()\n", privateKeyFile);
-					throw Poco::FileException(getError(msg));
-				}
-				if (BIO_flush(bio) != 1)
-				{
-					std::string msg = Poco::format("EVPPKey::save(%s):BIO_flush()\n", privateKeyFile);
-					throw Poco::WriteFileException(getError(msg));
-				}
+				rc = PEM_write_bio_PrivateKey(bio, _pEVPPKey, nullptr, nullptr, 0, nullptr, nullptr);
 			}
 			else
 			{
+				rc = PEM_write_bio_PrivateKey(bio, _pEVPPKey, EVP_aes_256_cbc(),
+						reinterpret_cast<unsigned char *>( const_cast<char *>( privateKeyPassphrase.c_str())),
+						static_cast<int>(privateKeyPassphrase.length()), nullptr, nullptr);
+			}
+			if (!rc)
+			{
 				std::string msg = Poco::format(
-					"EVPPKey::save(%s):BIO_write_filename()\n", privateKeyFile);
-				throw Poco::CreateFileException(getError(msg));
+					"EVPPKey::save(%s):PEM_write_bio_PrivateKey()\n", privateKeyFile);
+				throw Poco::FileException(getError(msg));
+			}
+			if (BIO_flush(bio) != 1)
+			{
+				std::string msg = Poco::format("EVPPKey::save(%s):BIO_flush()\n", privateKeyFile);
+				throw Poco::WriteFileException(getError(msg));
 			}
 		}
 		catch (...)

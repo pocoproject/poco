@@ -11,6 +11,7 @@
 #include "EVPTest.h"
 #include "PKCS12ContainerTest.h"
 #include "ErrorQueueCleaner.h"
+#include "FilePermissions.h"
 #include "Poco/Crypto/RSAKey.h"
 #include "Poco/Crypto/ECKey.h"
 #include "Poco/Crypto/EVPPKey.h"
@@ -991,6 +992,30 @@ void EVPTest::testSaveFlushFailure()
 }
 
 
+void EVPTest::testSavePrivateKeyFilePermissions()
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	const UmaskGuard umaskGuard(S_IWGRP | S_IWOTH);
+	EVPPKey key(EVP_PKEY_EC, NID_X9_62_prime256v1);
+
+	TemporaryFile filePub;
+	TemporaryFile filePriv;
+	key.save(filePub.path(), filePriv.path());
+	assertEqual (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH, permissions(filePub.path()));
+	assertEqual (S_IRUSR | S_IWUSR, permissions(filePriv.path()));
+
+	// The permissions of an existing file are kept, its content is replaced.
+	TemporaryFile existing;
+	std::ofstream(existing.path()) << std::string(10000, 'x');
+	assertTrue (::chmod(existing.path().c_str(), S_IRUSR | S_IWUSR | S_IRGRP) == 0);
+	key.save("", existing.path(), "testpwd");
+	assertEqual (S_IRUSR | S_IWUSR | S_IRGRP, permissions(existing.path()));
+	assertTrue (key == EVPPKey("", existing.path(), "testpwd"));
+	assertTrue (existing.getSize() < 10000);
+#endif
+}
+
+
 void EVPTest::testECKeyFromCertificate()
 {
 	ErrorQueueCleaner cleaner;
@@ -1254,6 +1279,7 @@ CppUnit::Test* EVPTest::suite()
 	CppUnit_addTest(pSuite, EVPTest, testKeyFromCertificateUnknownAlgorithm);
 	CppUnit_addTest(pSuite, EVPTest, testSaveCannotCreateFile);
 	CppUnit_addTest(pSuite, EVPTest, testSaveFlushFailure);
+	CppUnit_addTest(pSuite, EVPTest, testSavePrivateKeyFilePermissions);
 	CppUnit_addTest(pSuite, EVPTest, testECKeyFromCertificate);
 	CppUnit_addTest(pSuite, EVPTest, testRSAKeyFromECCertificate);
 	CppUnit_addTest(pSuite, EVPTest, testRSAKeyFromECPKCS12);
