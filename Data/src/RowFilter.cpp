@@ -33,9 +33,9 @@ RowFilter::RowFilter(RecordSet* pRecordSet): _pRecordSet(pRecordSet)
 
 
 RowFilter::RowFilter(Ptr pParent, LogicOperator op): _pRecordSet(nullptr),
-	_pParent(pParent)
+	_pParent(pParent.get())
 {
-	poco_check_ptr(_pParent.get());
+	poco_check_ptr(_pParent);
 	init();
 	duplicate();
 	_pParent->addFilter(this, op);
@@ -61,8 +61,10 @@ RowFilter::~RowFilter()
 	try
 	{
 		if (_pRecordSet != nullptr) _pRecordSet->filter(nullptr);
-		if (_pParent != nullptr && _pParent->has(this))
-			_pParent->removeFilter(this);
+		for (auto& entry: _filterList)
+		{
+			if (entry.first->_pParent == this) entry.first->_pParent = nullptr;
+		}
 		release();
 	}
 	catch (...)
@@ -202,7 +204,7 @@ RecordSet& RowFilter::recordSet() const
 {
 	if (_pRecordSet == nullptr)
 	{
-		Ptr pParent = _pParent;
+		const RowFilter* pParent = _pParent;
 		while (pParent != nullptr && _pRecordSet == nullptr)
 		{
 			_pRecordSet = pParent->_pRecordSet;

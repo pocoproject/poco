@@ -62,6 +62,9 @@ class Data_API RowFilter: public RefCountedObject
 	/// filtering, whenever the filtering criteria is changed,
 	/// the filter automatically notifies all associated recordsets
 	/// by rewinding them to the first row that it allows.
+	///
+	/// A filter keeps its child filters alive, but not its parent. The filters of
+	/// a recordset go with it, unless something else refers to them.
 {
 public:
 	enum class Comparison
@@ -213,7 +216,8 @@ private:
 	Comparisons        _comparisons;
 	ComparisonList     _comparisonList;
 	mutable RecordSet* _pRecordSet;
-	Ptr                _pParent;
+	RowFilter*         _pParent = nullptr;
+		// Not owned: the parent owns this filter, and resets the pointer when it goes.
 	FilterList         _filterList;
 	bool               _not = false;
 
