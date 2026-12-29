@@ -2698,6 +2698,74 @@ void DataTest::testRecordSetMoveFilter()
 }
 
 
+void DataTest::testRowFilterLifetime()
+{
+	class CountedFilter: public RowFilter
+	{
+	public:
+		CountedFilter(RecordSet* pRecordSet, int& count):
+			RowFilter(pRecordSet),
+			_count(count)
+		{
+			++_count;
+		}
+
+		CountedFilter(Ptr pParent, LogicOperator op, int& count):
+			RowFilter(pParent, op),
+			_count(count)
+		{
+			++_count;
+		}
+
+	protected:
+		~CountedFilter() override
+		{
+			--_count;
+		}
+
+	private:
+		int& _count;
+	};
+
+	Session sess(SessionFactory::instance().create("test", "cs"));
+	int filters = 0;
+
+	// a filter, its child and the child of the child go with the recordset
+	{
+		RecordSet rs(sess, "SELECT * FROM Strings");
+		RowFilter::Ptr pFilter = new CountedFilter(&rs, filters);
+		RowFilter::Ptr pChild = new CountedFilter(pFilter, RowFilter::OP_AND, filters);
+		RowFilter::Ptr pGrandchild = new CountedFilter(pChild, RowFilter::OP_AND, filters);
+		assertTrue (3 == filters);
+	}
+	assertTrue (0 == filters);
+
+	// the recordset keeps all of them
+	RecordSet rs(sess, "SELECT * FROM Strings");
+	RowFilter::Ptr pFilter = new CountedFilter(&rs, filters);
+	RowFilter::Ptr pChild = new CountedFilter(pFilter, RowFilter::OP_AND, filters);
+	pChild->add("str0", RowFilter::VALUE_EQUAL, std::string("1"));
+	pFilter = nullptr;
+	assertTrue (2 == filters);
+	assertTrue (rs.isFiltered());
+	assertTrue (pChild->isAllowed(0));
+
+	// a child that is kept is without a recordset once its parent is gone, and can get another parent
+	RowFilter::Ptr pOther = new CountedFilter(&rs, filters);
+	assertTrue (2 == filters);
+	assertTrue (!rs.isFiltered());
+	try { static_cast<void>(pChild->isAllowed(0)); fail ("must fail"); }
+	catch (NullPointerException&) { }
+	pOther->addFilter(pChild, RowFilter::OP_OR);
+	assertTrue (rs.isFiltered());
+	assertTrue (pChild->isAllowed(0));
+	pOther->removeFilter(pChild);
+	assertTrue (!rs.isFiltered());
+	pChild = nullptr;
+	assertTrue (1 == filters);
+}
+
+
 void DataTest::testNotConnectedMessage()
 {
 	// The message names the connector, never the connection string,
@@ -3891,6 +3959,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testRecordSetMovedFrom);
 	CppUnit_addTest(pSuite, DataTest, testRecordSetCopyMovedFrom);
 	CppUnit_addTest(pSuite, DataTest, testRecordSetMoveFilter);
+	CppUnit_addTest(pSuite, DataTest, testRowFilterLifetime);
 	CppUnit_addTest(pSuite, DataTest, testNotConnectedMessage);
 	CppUnit_addTest(pSuite, DataTest, testTransactionNotConnected);
 	CppUnit_addTest(pSuite, DataTest, testTransactorFailure);

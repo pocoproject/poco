@@ -953,6 +953,8 @@ constraints. The breaking changes below say what to write instead.
   - GH #6023 The iterators of <*Poco::Data::RecordSet*> and operator << visit exactly the rows that
     a <*RowFilter*> allows; they threw unless these came first. <*RecordSet::row()*> throws an
     <*InvalidAccessException*> for a rejected row. The const begin() and end() return a copy.
+  - GH #6023 A <*Poco::Data::RowFilter*> with child filters is freed with its RecordSet; parent and
+    child held each other, so that neither was ever freed. A child no longer keeps its parent alive.
   - GH #6023 <*Poco::JSON::Stringifier*> applies JSON_ESCAPE_UNICODE and JSON_LOWERCASE_HEX also to
     structs, containers and other values inside an Object or Array; it ignored them there.
   - GH #6023 <*Poco::Data::RecordSet::moveNext()*> returns false for a result without rows; it
