@@ -1398,15 +1398,26 @@ void AnthropicProviderTest::testMalformedToolInput()
 	assertTrue(cut.stopReason == StopReason::MAX_TOKENS);
 	assertTrue(cut.malformedToolCalls.empty());
 	assertTrue(cut.assistantMessage == nullptr);
+}
 
-	// A compatible server may say "end_turn" beside a tool call.
-	std::string endStream = toolStream("{\\\"city\\\": ", "[");
-	endStream.replace(endStream.find(reason), reason.size(), R"("stop_reason":"end_turn")");
-	CannedServer endServer(SSE, endStream);
-	AnthropicProvider endProvider(params(endServer.baseUrl()));
-	const ChatResult ended = endProvider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
-	assertEqual(static_cast<std::size_t>(1), ended.malformedToolCalls.size());
-	assertEqual(static_cast<std::size_t>(1), ended.assistantMessage->getArray("content")->size());
+
+void AnthropicProviderTest::testEndTurnBesideToolCall()
+{
+	// A compatible server may say "end_turn" beside a tool call, valid or not.
+	// The turn has the call, which waits for its result.
+	const std::vector<std::pair<std::string, std::size_t>> cases = {{"\\\"Paris\\\"}", 0}, {"[", 1}};
+	for (const auto& [arguments, malformed]: cases)
+	{
+		CannedServer server(SSE, withStopReason(toolStream("{\\\"city\\\": ", arguments), "end_turn"));
+		AnthropicProvider provider(params(server.baseUrl()));
+		Cancellation cancellation;
+		const ChatResult result = provider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
+		assertTrue(result.stopReason == StopReason::TOOL_USE);
+		assertEqual(std::string("end_turn"), result.stopDetail);
+		assertEqual(malformed, result.malformedToolCalls.size());
+		assertEqual(1 - malformed, result.toolCalls.size());
+		assertEqual(static_cast<std::size_t>(1), result.assistantMessage->getArray("content")->size());
+	}
 }
 
 
@@ -2441,6 +2452,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testRefusalDuringUpload);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testInterimAnswerDuringUpload);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testMalformedToolInput);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testEndTurnBesideToolCall);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testAppendToolResult);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testStructuredContent);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testToolResultContent);

@@ -39,6 +39,7 @@ public:
 	void testRefusalDuringUpload();
 	void testInterimAnswerDuringUpload();
 	void testMalformedToolInput();
+	void testEndTurnBesideToolCall();
 	void testAppendToolResult();
 	void testStructuredContent();
 	void testToolResultContent();
