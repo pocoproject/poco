@@ -82,6 +82,7 @@ void PrintHandler::startObject()
 
 void PrintHandler::endObject()
 {
+	_out.width(0);
 	if (_tab.length() >= indent())
 		_tab.erase(_tab.length() - indent());
 
@@ -102,6 +103,7 @@ void PrintHandler::startArray()
 
 void PrintHandler::endArray()
 {
+	_out.width(0);
 	_tab.erase(_tab.length() - indent());
 	_out << endLine() << _tab << ']';
 	--_array;
@@ -112,6 +114,7 @@ void PrintHandler::endArray()
 
 void PrintHandler::key(const std::string& k)
 {
+	_out.width(0);
 	if (!_objStart) comma();
 
 	_objStart = true;
@@ -206,6 +209,7 @@ void PrintHandler::comma()
 
 void PrintHandler::arrayValue()
 {
+	_out.width(0);
 	if (!_objStart) comma();
 	if (array())
 	{

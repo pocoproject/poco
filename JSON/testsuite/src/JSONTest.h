@@ -69,6 +69,7 @@ public:
 	void testPrintHandlerKeepsNumbers();
 	void testPrintHandlerFloatingPoint();
 	void testPrintHandlerIntegerFormat();
+	void testPrintHandlerFieldWidth();
 	void testHandlerStringLiteral();
 	void testParserReuseAfterFailure();
 	void testPrintHandlerReuseAfterFailure();
