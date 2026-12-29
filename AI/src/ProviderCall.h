@@ -179,6 +179,36 @@ private:
 };
 
 
+class AnswerSize
+	/// The size of what a provider keeps of a streamed answer, which has the
+	/// limits of one event of the stream: a number of bytes and
+	/// DEFAULT_MAX_MESSAGE_VALUES JSON values. A server that never ends an
+	/// answer does not fill the memory.
+{
+public:
+	AnswerSize() = delete;
+
+	explicit AnswerSize(std::size_t maxSize);
+		/// Creates the size of an answer of which nothing is kept yet, with
+		/// the limit in bytes.
+
+	void addText(const std::string& text);
+		/// Adds a text that is joined to one that is kept.
+		///
+		/// Throws Poco::DataFormatException when the answer exceeds a limit.
+
+	void addValue(const Poco::Dynamic::Var& value);
+		/// Adds a JSON value, with the names, texts and values in it.
+		///
+		/// Throws Poco::DataFormatException when the answer exceeds a limit.
+
+private:
+	const std::size_t _maxSize;
+	std::size_t _size = 0;
+	std::size_t _values = 0;
+};
+
+
 [[nodiscard]] Poco::URI joinURI(const Poco::URI& base, const std::string& segment);
 	/// Appends a path segment to base, with exactly one slash between; the
 	/// query stays.

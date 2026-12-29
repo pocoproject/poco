@@ -150,12 +150,20 @@ namespace
 	}
 
 
-	void addPiece(const ToolAccumulator& piece, std::vector<ToolAccumulator>& calls)
+	void addPiece(const ToolAccumulator& piece, std::vector<ToolAccumulator>& calls, AnswerSize& kept)
 		/// Adds a piece to the call it continues, or begins a call with it.
 	{
+		kept.addText(piece.arguments);
+		for (const auto& [name, value]: piece.members)
+		{
+			kept.addText(name);
+			kept.addValue(value);
+		}
 		ToolAccumulator* pCall = callOf(piece, calls);
 		if (pCall == nullptr || beginsCall(piece, *pCall))
 		{
+			kept.addValue(piece.id);
+			kept.addValue(piece.name);
 			calls.push_back(piece);
 			return;
 		}
@@ -167,7 +175,7 @@ namespace
 	}
 
 
-	void addReasoning(const Object::Ptr& pDelta, std::map<std::string, std::string>& reasoning, Array& details)
+	void addReasoning(const Object::Ptr& pDelta, std::map<std::string, std::string>& reasoning, Array& details, AnswerSize& kept)
 		/// Adds a piece of the reasoning under the name it has: the format
 		/// names none, and servers use one of these two. OpenRouter also sends
 		/// it as an array of blocks, which must go back in their order.
@@ -175,11 +183,17 @@ namespace
 		for (const char* name: {"reasoning_content", "reasoning"})
 		{
 			const Poco::Dynamic::Var text = memberOf(pDelta, name);
-			if (text.isString()) reasoning[name] += text.extract<std::string>();
+			if (!text.isString()) continue;
+			kept.addText(text.extract<std::string>());
+			reasoning[name] += text.extract<std::string>();
 		}
 		const Array::Ptr pDetails = pDelta == nullptr ? Array::Ptr() : pDelta->getArray("reasoning_details");
 		if (pDetails == nullptr) return;
-		for (const Poco::Dynamic::Var& detail: *pDetails) details.add(detail);
+		for (const Poco::Dynamic::Var& detail: *pDetails)
+		{
+			kept.addValue(detail);
+			details.add(detail);
+		}
 	}
 }
 
@@ -297,6 +311,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 		std::map<std::string, std::string> reasoning;
 		Array::Ptr pReasoningDetails = new Array;
 		std::string refusal;
+		AnswerSize kept(current.maxResponseSize);
 		bool complete = false;
 		Poco::AI::MCP::HTTP::EventStreamReader reader(stream, current.maxResponseSize);
 		Poco::AI::MCP::HTTP::EventStreamReader::Event event;
@@ -331,6 +346,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 
 			const Object::Ptr pDelta = pChoice->getObject("delta");
 			const std::string text = stringOf(pDelta, "content");
+			kept.addText(text);
 			if (!text.empty())
 			{
 				result.text += text;
@@ -341,13 +357,15 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 					onEvent(textEvent);
 				}
 			}
-			refusal += stringOf(pDelta, "refusal");
-			addReasoning(pDelta, reasoning, *pReasoningDetails);
+			const std::string refused = stringOf(pDelta, "refusal");
+			kept.addText(refused);
+			refusal += refused;
+			addReasoning(pDelta, reasoning, *pReasoningDetails, kept);
 			const Array::Ptr pToolCalls = pDelta == nullptr ? Array::Ptr() : pDelta->getArray("tool_calls");
 			for (std::size_t i = 0; pToolCalls != nullptr && i < pToolCalls->size(); ++i)
 			{
 				const Object::Ptr pToolCall = pToolCalls->getObject(static_cast<unsigned>(i));
-				if (pToolCall != nullptr) addPiece(pieceOf(pToolCall), toolCalls);
+				if (pToolCall != nullptr) addPiece(pieceOf(pToolCall), toolCalls, kept);
 			}
 			const std::string finishReason = stringOf(pChoice, "finish_reason");
 			if (!finishReason.empty())

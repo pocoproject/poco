@@ -103,15 +103,15 @@ public:
 		bool supportsTools = true;
 			/// When false, no tools are sent, for servers that reject them.
 		std::size_t maxResponseSize = DEFAULT_MAX_RESPONSE_SIZE;
-			/// The limit of a response body, and of one event of a stream, in
-			/// bytes. A larger one fails the call, and so does one with more
-			/// than DEFAULT_MAX_MESSAGE_VALUES JSON values, unless it answers
-			/// embed(): the vectors of many texts have more. Such an answer can
-			/// take some 300 times its size in memory, 10 GB at the default
-			/// limit, if the server sends empty objects in place of vectors.
-			/// Set a lower limit for embeddings from a server that is not
-			/// trusted. A stream as a whole has no limit: it takes memory until
-			/// it ends or the call is cancelled.
+			/// The limit of a response body, of one event of a stream, and of
+			/// the answer that a stream adds up to (its text, reasoning and tool
+			/// calls), in bytes. A larger one fails the call, and so does one
+			/// with more than DEFAULT_MAX_MESSAGE_VALUES JSON values, unless it
+			/// answers embed(): the vectors of many texts have more. Such an
+			/// answer can take some 300 times its size in memory, 10 GB at the
+			/// default limit, if the server sends empty objects in place of
+			/// vectors. Set a lower limit for embeddings from a server that is
+			/// not trusted.
 		Poco::JSON::Object::Ptr requestMembers;
 			/// Members added to every chat request body, e.g.
 			/// {"reasoning_effort": "none"}, which some models of OpenAI need

@@ -33,6 +33,7 @@ public:
 	void testStreamedToolUse();
 	void testThinkingRoundTrip();
 	void testCutStream();
+	void testAnswerSize();
 	void testErrorEvent();
 	void testHttpErrors();
 	void testEarlyRefusal();

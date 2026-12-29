@@ -208,8 +208,8 @@ class AI_API LLMProvider
 {
 public:
 	static constexpr std::size_t DEFAULT_MAX_RESPONSE_SIZE = 32*1024*1024;
-		/// The default limit, in bytes, of a response body and of one event of
-		/// a stream.
+		/// The default limit, in bytes, of a response body, of one event of a
+		/// stream and of what is kept of a whole stream.
 
 	using ContentEventCallback = std::function<void (const ContentEvent& event)>;
 		/// Called for each event of a model call, within chat().
