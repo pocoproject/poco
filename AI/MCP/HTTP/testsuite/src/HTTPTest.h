@@ -48,6 +48,7 @@ public:
 	void testLongestTimeout();
 	void testEventStreamDeadline();
 	void testCancelCall();
+	void testCancelBeforeSending();
 	void testDeadlineOverTLS();
 	void testKeptAfterEventStream();
 	void testOpenEventStream();

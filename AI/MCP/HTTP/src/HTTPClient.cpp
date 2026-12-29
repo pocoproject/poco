@@ -486,7 +486,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 {
 	retry = false;
 	refusal = Refusal();
-	// An authorization or a new session may have taken its time.
+	// An authorization or the first attempt may have taken its time.
 	if (isCallCancelled()) throw CallCancelledException(request->getValue<std::string>("method"));
 	Attempt attempt;
 	attempt.deadline = deadline;
@@ -507,6 +507,9 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	if (hook != nullptr) hook(httpRequest);
 
 	prepareSession(attempt);
+	// So may the hook and the session factory. The watchdog comes too late: it
+	// cannot abort a connection that does not exist yet.
+	if (isCallCancelled()) throw CallCancelledException(attempt.method);
 	try
 	{
 		send(attempt, httpRequest, body);
@@ -577,13 +580,15 @@ void HTTPClient::send(Attempt& attempt, Poco::Net::HTTPRequest& httpRequest, con
 	boundRead(attempt);
 	watch(attempt);
 	std::ostream& os = _pSession->sendRequest(httpRequest);
-	if (Poco::Clock() >= attempt.deadline)
+	const bool isLate = Poco::Clock() >= attempt.deadline;
+	if (isLate || isCallCancelled())
 	{
 		// The server would act on the request, and its answer would be
 		// lost. The head alone does nothing, and has to go out: a session
 		// that ends with it in its buffer connects again to send it.
 		os.flush();
-		throw noReply(attempt.method, attempt.sent);
+		if (isLate) throw noReply(attempt.method, attempt.sent);
+		throw CallCancelledException(attempt.method);
 	}
 	watch(attempt);
 	os << body;
@@ -768,8 +773,6 @@ void HTTPClient::watch(Attempt& attempt)
 {
 	// With a tunnel the session gets another socket.
 	if (_pSession->socket().impl() == attempt.pWatched) return;
-	// The one of the other socket ends first: only one asks for a cancel.
-	attempt.pWatchdog.reset();
 	attempt.pWatchdog = std::make_unique<Impl::Watchdog>(_pSession->socket(), attempt.deadline, [this]() { return isCallCancelled(); });
 	attempt.pWatched = _pSession->socket().impl();
 }

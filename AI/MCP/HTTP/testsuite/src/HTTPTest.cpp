@@ -570,6 +570,37 @@ namespace
 	}
 
 
+	class CancellingSession: public Poco::Net::HTTPClientSession
+		/// A session whose call is cancelled when the head of the request is
+		/// out.
+	{
+	public:
+		CancellingSession() = delete;
+
+		CancellingSession(const Poco::URI& uri, std::atomic<bool>& isCancelled);
+
+		std::ostream& sendRequest(Poco::Net::HTTPRequest& request) override;
+
+	private:
+		std::atomic<bool>& _isCancelled;
+	};
+
+
+	CancellingSession::CancellingSession(const Poco::URI& uri, std::atomic<bool>& isCancelled):
+		Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort()),
+		_isCancelled(isCancelled)
+	{
+	}
+
+
+	std::ostream& CancellingSession::sendRequest(Poco::Net::HTTPRequest& request)
+	{
+		std::ostream& stream = Poco::Net::HTTPClientSession::sendRequest(request);
+		_isCancelled = true;
+		return stream;
+	}
+
+
 	class TunnelSession: public Poco::Net::HTTPClientSession
 		/// A session that has another socket each time it has connected, as
 		/// in a tunnel through a proxy. The kept tunnel is closed when the
@@ -1481,6 +1512,53 @@ void HTTPTest::testCancelCall()
 		client.setTimeout(LONG_TIMEOUT);
 		assertTrue(endsOnCancel(client, "echo", [&host]() { return host.requests() > 0; }));
 		assertEqual(1, host.requests());
+	}
+}
+
+
+void HTTPTest::testCancelBeforeSending()
+{
+	// The tool of a call that is cancelled before its request is complete does
+	// not run: a cancel by the request hook or the session factory, which run
+	// before the connection exists, or once the head of the request is out.
+	enum class Step
+	{
+		HOOK,
+		FACTORY,
+		HEAD
+	};
+	std::atomic<int> runs{0};
+	Server server;
+	server.registerTool("count", "Counts its calls.", nullptr, [&runs](const Object::Ptr&)
+	{
+		++runs;
+		return ToolResult();
+	});
+	for (const Step step: {Step::HOOK, Step::FACTORY, Step::HEAD})
+	{
+		TestHTTPHost host(server);
+		host.start();
+		std::atomic<bool> isCancelled{false};
+		HTTPClient client(Poco::URI(host.url()), [step, &isCancelled](const Poco::URI& uri) -> std::unique_ptr<Poco::Net::HTTPClientSession>
+		{
+			if (step == Step::HEAD) return std::make_unique<CancellingSession>(uri, isCancelled);
+			if (step == Step::FACTORY) isCancelled = true;
+			return std::make_unique<Poco::Net::HTTPClientSession>(uri.getHost(), uri.getPort());
+		});
+		if (step == Step::HOOK) client.setRequestHook([&isCancelled](Poco::Net::HTTPRequest&) { isCancelled = true; });
+		client.setTimeout(LONG_TIMEOUT);
+		try
+		{
+			static_cast<void>(client.callTool("count", nullptr, [&isCancelled]() { return isCancelled.load(); }));
+			fail("a cancelled call must throw");
+		}
+		catch (const Poco::AI::MCP::CallCancelledException&)
+		{
+		}
+		// What the host has got, it has served by then.
+		host.stop();
+		assertEqual(0, runs.load());
+		if (step != Step::HEAD) assertEqual(0, host.requests());
 	}
 }
 
@@ -2960,6 +3038,7 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testLongestTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testEventStreamDeadline);
 	CppUnit_addTest(pSuite, HTTPTest, testCancelCall);
+	CppUnit_addTest(pSuite, HTTPTest, testCancelBeforeSending);
 	CppUnit_addTest(pSuite, HTTPTest, testDeadlineOverTLS);
 	CppUnit_addTest(pSuite, HTTPTest, testKeptAfterEventStream);
 	CppUnit_addTest(pSuite, HTTPTest, testOpenEventStream);
