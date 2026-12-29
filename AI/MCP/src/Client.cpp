@@ -25,6 +25,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <utility>
 
 
@@ -38,6 +39,9 @@ namespace
 
 	constexpr std::chrono::milliseconds DEFAULT_TIMEOUT = std::chrono::seconds(60);
 		/// The timeout of a client that sets no other.
+	constexpr long CANCEL_POLL_MILLISECONDS = 50;
+		/// How often a call that waits for another one asks whether it is
+		/// cancelled.
 
 
 	[[nodiscard]] MCPException errorOf(const Poco::JSON::Object::Ptr& pResponse, const std::string& method)
@@ -337,7 +341,17 @@ Poco::JSON::Object::Ptr Client::call(const std::string& method, const Poco::JSON
 
 	const int maxRounds = getMaxInputRounds();
 	bool revisionRefused = false;
-	Poco::FastMutex::ScopedLock lock(_callMutex);
+	if (cancelled == nullptr) _callMutex.lock();
+	else
+	{
+		// The call before this one may take long. Until it ends, _cancelled is
+		// its check.
+		while (!_callMutex.tryLock(CANCEL_POLL_MILLISECONDS))
+		{
+			if (cancelled()) throw CallCancelledException(method);
+		}
+	}
+	Poco::FastMutex::ScopedLock lock(_callMutex, std::adopt_lock);
 	_cancelled = cancelled;
 	// The function is the caller's: it is not kept after the call.
 	const struct Reset
