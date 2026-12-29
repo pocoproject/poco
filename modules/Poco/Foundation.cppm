@@ -966,6 +966,7 @@ export namespace Poco {
 			using Poco::Dynamic::Impl::isJSONString;
 			using Poco::Dynamic::Impl::moveCursor;
 			using Poco::Dynamic::Impl::structToJSON;
+			using Poco::Dynamic::Impl::toUTF8;
 		}
 	}
 }

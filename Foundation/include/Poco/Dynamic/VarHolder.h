@@ -77,6 +77,11 @@ namespace Impl {
 class VarPosition;
 
 
+[[nodiscard]] std::string Foundation_API toUTF8(char c);
+	/// Returns the UTF-8 encoding of the character U+0000 to U+00FF whose code is
+	/// the value of c as an unsigned char. This is the text of a char in JSON output.
+
+
 [[nodiscard]] bool Foundation_API isJSONString(const Var& any);
 	/// Returns true for values that should be JSON-formatted as string.
 

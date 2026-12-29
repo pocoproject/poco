@@ -1900,6 +1900,27 @@ void JSONTest::testStringifyUUID()
 }
 
 
+void JSONTest::testStringifyChar()
+{
+	Object object;
+	object.set("ascii", 'a');
+	object.set("quote", '"');
+	object.set("latin1", static_cast<char>(0xE4));
+	object.set("last", static_cast<char>(0xFF));
+	const std::string json = "{\"ascii\":\"a\",\"last\":\"\xC3\xBF\",\"latin1\":\"\xC3\xA4\",\"quote\":\"\\\"\"}";
+	std::ostringstream ostr;
+	object.stringify(ostr);
+	assertEqual (json, ostr.str());
+
+	ostr.str("");
+	object.stringify(ostr, 0, -1, Poco::JSON_ESCAPE_UNICODE);
+	assertEqual (R"({"ascii":"a","last":"\u00FF","latin1":"\u00E4","quote":"\""})", ostr.str());
+
+	const Object::Ptr pParsed = Parser().parse(json).extract<Object::Ptr>();
+	assertEqual ("\xC3\xA4", pParsed->getValue<std::string>("latin1"));
+}
+
+
 void JSONTest::testStringifyDoubleBeyondIntegerRange()
 {
 	// Written as integer literals, doubles outside the range of Int64 and UInt64 would not parse back.
@@ -3859,6 +3880,7 @@ CppUnit::Test* JSONTest::suite()
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNaN);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyInfinity);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyUUID);
+	CppUnit_addTest(pSuite, JSONTest, testStringifyChar);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyDoubleBeyondIntegerRange);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNegativeZero);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyPreserveOrder);
