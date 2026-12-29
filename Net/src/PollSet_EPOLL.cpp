@@ -97,16 +97,12 @@ public:
 		// can return an event of the socket at once, and poll() reports only the
 		// events of the sockets in the set.
 		_sockets.set(socket, newMode);
-		const int fd = static_cast<int>(sockImpl->sockfd());
-		int err = addFD(fd, newMode, EPOLL_CTL_ADD, sockImpl);
-		if (err != 0 && errno == EEXIST) err = addFD(fd, newMode, EPOLL_CTL_MOD, sockImpl);
-		if (err == 0 && newMode == 0) err = deleteFD(socket);
+		const int err = setMode(socket, newMode, EPOLL_CTL_ADD);
 		if (err != 0)
 		{
-			const int code = SocketImpl::lastError();
 			if (oldMode.has_value()) _sockets.set(socket, *oldMode);
 			else _sockets.erase(sockImpl);
-			SocketImpl::error(code);
+			SocketImpl::error(err);
 		}
 		_sockets.takeDescriptor(sockImpl);
 	}
@@ -114,8 +110,15 @@ public:
 	void update(const Socket& socket, int mode)
 	{
 		Poco::FastMutex::ScopedLock lock(_changeMutex);
-		int err = updateImpl(socket, mode);
-		if (err) SocketImpl::error();
+		if (!has(socket)) SocketImpl::error(ENOENT);
+		SocketImpl* sockImpl = socket.impl();
+		if (_sockets.hasDescriptor(sockImpl))
+		{
+			const int err = setMode(socket, mode, EPOLL_CTL_MOD);
+			if (err != 0) SocketImpl::error(err);
+			_sockets.takeDescriptor(sockImpl);
+		}
+		_sockets.set(socket, mode);
 	}
 
 	void remove(const Socket& socket)
@@ -233,27 +236,23 @@ public:
 	}
 
 private:
-	int updateImpl(const Socket& socket, int mode)
+	[[nodiscard]] int setMode(const Socket& socket, int mode, int op)
+		/// Returns the error code, or 0 on success.
 	{
+		// Even a brief registration can deliver EPOLLHUP or EPOLLERR to a
+		// concurrent epoll_wait() when the socket is polled for nothing.
+		if (mode == 0) return deleteFD(socket);
+
 		SocketImpl* sockImpl = socket.impl();
-		if (has(socket) && !_sockets.hasDescriptor(sockImpl))
-		{
-			_sockets.set(socket, mode);
-			return 0;
-		}
 		const int fd = static_cast<int>(sockImpl->sockfd());
-		int ret = addFD(fd, mode, EPOLL_CTL_MOD, sockImpl);
-		// The descriptor is not registered after mode 0, nor when the socket was closed and opened again.
-		if (ret != 0 && errno == ENOENT && has(socket)) ret = addFD(fd, mode, EPOLL_CTL_ADD, sockImpl);
-		// epoll reports EPOLLHUP and EPOLLERR of every registered descriptor. For a
-		// socket polled for nothing, they would end each wait at once.
-		if (ret == 0 && mode == 0) ret = deleteFD(socket);
-		if (ret == 0)
-		{
-			_sockets.set(socket, mode);
-			_sockets.takeDescriptor(sockImpl);
-		}
-		return ret;
+		int ret = addFD(fd, mode, op, sockImpl);
+		if (ret == 0) return 0;
+		if (op == EPOLL_CTL_ADD && errno == EEXIST)
+			ret = addFD(fd, mode, EPOLL_CTL_MOD, sockImpl);
+		// A paused or reopened socket has no registration to modify.
+		else if (op == EPOLL_CTL_MOD && errno == ENOENT)
+			ret = addFD(fd, mode, EPOLL_CTL_ADD, sockImpl);
+		return ret == 0 ? 0 : SocketImpl::lastError();
 	}
 
 	[[nodiscard]] int deleteFD(const Socket& socket)

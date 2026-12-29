@@ -194,13 +194,12 @@ public:
 				const auto closed = std::ranges::remove_if(_pollfds | std::views::drop(1),
 					[this](const pollfd& pfd) { return polledSocket(pfd.fd) == nullptr; });
 				_pollfds.erase(closed.begin(), closed.end());
-				_polledFds = _pollfds;
-				// poll() reports POLLHUP and POLLERR also for a socket polled for nothing,
-				// which would end each wait at once. It skips a negative descriptor.
-				for (auto& pfd : _polledFds | std::views::drop(1))
-				{
-					if (pfd.events == 0) pfd.fd = -1;
-				}
+				// poll() can report POLLHUP and POLLERR even with no requested events.
+				// Omit paused sockets from this wait. Emscripten reports POLLNVAL for fd -1.
+				_polledFds.clear();
+				_polledFds.reserve(_pollfds.size());
+				std::ranges::copy_if(_pollfds, std::back_inserter(_polledFds),
+					[](const pollfd& pfd) { return pfd.events != 0; });
 				_addedSockets.clear();
 
 				if (_polledFds.empty()) return result;

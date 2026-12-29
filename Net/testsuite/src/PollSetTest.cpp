@@ -19,12 +19,14 @@
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/PollSet.h"
+#include "Poco/Clock.h"
 #include "Poco/Stopwatch.h"
 #include "Poco/Event.h"
 #include <algorithm>
 #include <atomic>
 #include <barrier>
 #include <chrono>
+#include <future>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -809,8 +811,20 @@ void PollSetTest::testRemoveSocketWithSharedDescriptor()
 	ps.add(first, PollSet::POLL_READ);
 	ps.add(second, PollSet::POLL_READ);
 	ps.remove(first);
+	// Pausing a removed socket must leave the other socket's registration intact.
+	bool rejected = false;
+	try
+	{
+		ps.update(first, 0);
+	}
+	catch (IOException&)
+	{
+		rejected = true;
+	}
 	// From here on, only the second socket closes the descriptor.
-	assertTrue (first.impl()->releaseSocket() == second.impl()->sockfd());
+	const bool released = first.impl()->releaseSocket() == second.impl()->sockfd();
+	assertTrue (released);
+	assertTrue (rejected);
 
 	peer.sendBytes("hello", 5);
 	PollSet::SocketModeMap sm = ps.poll(Timespan(1, 0));
@@ -1581,6 +1595,15 @@ void PollSetTest::testModeZeroIsNotPolled()
 	ps.add(ss, PollSet::POLL_READ);
 	ps.update(ss, 0);
 	ps.add(added, 0);
+	// The wait must last for its timeout both before and after the resets.
+	const auto checkTimeout = [this, &ps]
+	{
+		const Poco::Clock start;
+		assertTrue (ps.poll(Timespan(200000)).empty());
+		assertTrue (start.elapsed() >= 150000);
+	};
+	checkTimeout();
+
 	for (auto* pPeer: {&peer, &addedPeer})
 	{
 		pPeer->setLinger(true, 0);
@@ -1589,10 +1612,7 @@ void PollSetTest::testModeZeroIsNotPolled()
 	assertTrue (ss.poll(Timespan(1, 0), Socket::SELECT_READ));
 	assertTrue (added.poll(Timespan(1, 0), Socket::SELECT_READ));
 
-	// The wait lasts for its timeout, although both connections are reset.
-	const Poco::Clock start;
-	assertTrue (ps.poll(Timespan(200000)).empty());
-	assertTrue (start.elapsed() >= 150000);
+	checkTimeout();
 	assertTrue (ps.has(ss));
 	assertTrue (ps.has(added));
 	assertEqual (2, ps.size());
@@ -1617,6 +1637,47 @@ void PollSetTest::testModeZeroIsNotPolled()
 	ps.update(ss, 0);
 	ps.remove(ss);
 	assertTrue (!ps.has(ss));
+}
+
+
+void PollSetTest::testModeZeroWhilePolling()
+{
+#if defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_POLL)
+	static constexpr int ITERATIONS = 10000;
+
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket ss(server.address());
+	StreamSocket peer = server.acceptConnection();
+	PollSet ps;
+	ps.add(server, PollSet::POLL_READ);
+	ps.add(ss, 0);
+	peer.setLinger(true, 0);
+	peer.close();
+	assertTrue (ss.poll(Timespan(1, 0), Socket::SELECT_READ));
+
+	Poco::Event pollStarted;
+	auto poller = std::async(std::launch::async, [&ps, &pollStarted]
+	{
+		pollStarted.set();
+		return ps.poll(Timespan(10, 0));
+	});
+
+	// Even a brief registration can deliver the reset to the waiting thread.
+	const bool started = pollStarted.tryWait(10000);
+	for (int i = 0; i < ITERATIONS; ++i)
+	{
+		ps.add(ss, 0);
+		ps.update(ss, 0);
+	}
+	StreamSocket next(server.address());
+	const PollSet::SocketModeMap sm = poller.get();
+
+	assertTrue (started);
+	assertFalse (sm.contains(ss));
+	assertTrue (sm.contains(server));
+#else // TODO: other implementations
+	std::cout << "not implemented";
+#endif // POCO_HAVE_FD_EPOLL || POCO_HAVE_FD_POLL
 }
 
 
@@ -1782,6 +1843,7 @@ CppUnit::Test* PollSetTest::suite()
 	CppUnit_addTest(pSuite, PollSetTest, testReadableAndWritableIsOneEntry);
 	CppUnit_addTest(pSuite, PollSetTest, testRemoveDeletesBothFilters);
 	CppUnit_addTest(pSuite, PollSetTest, testModeZeroIsNotPolled);
+	CppUnit_addTest(pSuite, PollSetTest, testModeZeroWhilePolling);
 	CppUnit_addTest(pSuite, PollSetTest, testErrorOnlyThenRead);
 	CppUnit_addTest(pSuite, PollSetTest, testClearWhilePolling);
 	CppUnit_addTest(pSuite, PollSetTest, testDestroyInChildProcess);
