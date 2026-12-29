@@ -241,6 +241,28 @@ public:
 		/// With PROCESS_CLEAR_ENVIRONMENT, it is given only the specified
 		/// environment variables.
 
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	static ProcessHandle launch(
+		const std::string& command,
+		const Args& args,
+		const std::string& initialDirectory,
+		Pipe* inPipe,
+		Pipe* outPipe,
+		Pipe* errPipe,
+		const Env& env,
+		int options,
+		HANDLE job);
+		/// Like the function above, but starts the process in the given job
+		/// object: it runs no code before it is in the job, so that every
+		/// process it starts is in the job as well, unless the job lets it
+		/// break away. A null job is no job.
+		///
+		/// If the system refuses to put the process into the job, the process
+		/// runs outside of it. IsProcessInJob() tells.
+		///
+		/// Available on Windows only.
+#endif
+
 	static int wait(const ProcessHandle& handle);
 		/// Waits for the process specified by handle to terminate
 		/// and returns the exit code of the process.

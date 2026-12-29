@@ -56,6 +56,7 @@ public:
 	void testRequestTerminationSigintIgnored();
 	void testRequestTerminationWithoutConsole();
 	void testRequestTerminationKeepsStandardHandles();
+	void testLaunchInJob();
 	void testInvalidPid();
 	void testRequestTerminationOfGroupZero();
 

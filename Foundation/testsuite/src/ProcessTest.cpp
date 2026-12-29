@@ -1217,6 +1217,33 @@ void ProcessTest::testRequestTerminationKeepsStandardHandles()
 }
 
 
+void ProcessTest::testLaunchInJob()
+{
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	// The process is in the job, and so is the one it starts at once.
+	const HANDLE job = ::CreateJobObjectW(nullptr, nullptr);
+	assertNotNull (job);
+	const ProcessHandle shell = Process::launch("cmd.exe", {"/c", testApp(), "arg1", "arg2", "arg3"}, "", nullptr, nullptr, nullptr, Process::Env(), 0, job);
+	const int shellRC = shell.wait();
+	JOBOBJECT_BASIC_ACCOUNTING_INFORMATION info = {};
+	const BOOL isKnown = ::QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &info, sizeof(info), nullptr);
+	::CloseHandle(job);
+	assertEqual (3, shellRC);
+	assertTrue (isKnown != 0);
+	assertTrue (info.TotalProcesses >= 2);
+
+	// A process that cannot be in the job runs outside of it: an event is no
+	// job object.
+	const HANDLE event = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
+	assertNotNull (event);
+	const ProcessHandle outside = Process::launch(testApp(), {"arg1"}, "", nullptr, nullptr, nullptr, Process::Env(), 0, event);
+	const int rc = outside.wait();
+	::CloseHandle(event);
+	assertEqual (1, rc);
+#endif
+}
+
+
 void ProcessTest::testInvalidPid()
 {
 #if POCO_OS != POCO_OS_ANDROID
@@ -1303,6 +1330,7 @@ CppUnit::Test* ProcessTest::suite()
 	CppUnit_addTest(pSuite, ProcessTest, testRequestTerminationSigintIgnored);
 	CppUnit_addTest(pSuite, ProcessTest, testRequestTerminationWithoutConsole);
 	CppUnit_addTest(pSuite, ProcessTest, testRequestTerminationKeepsStandardHandles);
+	CppUnit_addTest(pSuite, ProcessTest, testLaunchInJob);
 	CppUnit_addTest(pSuite, ProcessTest, testInvalidPid);
 	CppUnit_addTest(pSuite, ProcessTest, testRequestTerminationOfGroupZero);
 

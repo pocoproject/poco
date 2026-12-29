@@ -84,6 +84,8 @@ constraints. The breaking changes below say what to write instead.
   - GH #5573 <*Foundation*>: the launch option <*PROCESS_CLEAR_ENVIRONMENT*> of
     <*Poco::Process*> starts a child with only the environment variables given to
     <*Process::launch()*>, on every platform.
+  - GH #6032 <*Foundation*>: <*Process::launch()*> takes a job object on Windows, and starts the
+    process in it.
   - GH #5576 <*AI/MCP/HTTP*>: the server side of the Streamable HTTP transport,
     <*ServerTransport*>, which serves a <*Poco::AI::MCP::Server*> at an endpoint of an
     application's <*Poco::Net::HTTPServer*> and checks what the transport asks of a request:

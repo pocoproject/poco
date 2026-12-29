@@ -301,7 +301,7 @@ std::string ProcessImpl::escapeArg(const std::string& arg)
 }
 
 
-ProcessHandleImpl* ProcessImpl::launchImpl(const std::string& command, const ArgsImpl& args, const std::string& initialDirectory, Pipe* inPipe, Pipe* outPipe, Pipe* errPipe, const EnvImpl& env, int options)
+ProcessHandleImpl* ProcessImpl::launchImpl(const std::string& command, const ArgsImpl& args, const std::string& initialDirectory, Pipe* inPipe, Pipe* outPipe, Pipe* errPipe, const EnvImpl& env, int options, HANDLE job)
 {
 	std::string commandLine = escapeArg(command);
 	for (const auto& a: args)
@@ -438,6 +438,7 @@ ProcessHandleImpl* ProcessImpl::launchImpl(const std::string& command, const Arg
 		creationFlags = CREATE_NEW_PROCESS_GROUP | (hasConsole() ? 0 : CREATE_NO_WINDOW);
 	}
 	if (pEnv != nullptr) creationFlags |= CREATE_UNICODE_ENVIRONMENT;
+	if (job != nullptr) creationFlags |= CREATE_SUSPENDED;
 	BOOL rc = CreateProcessW(
 		applicationName,
 		const_cast<wchar_t*>(ucommandLine.c_str()),
@@ -455,6 +456,13 @@ ProcessHandleImpl* ProcessImpl::launchImpl(const std::string& command, const Arg
 	if (startupInfo.hStdError != nullptr) CloseHandle(startupInfo.hStdError);
 	if (rc)
 	{
+		if (job != nullptr)
+		{
+			// The process begins to run only in the job, so that it cannot
+			// start another one outside of it.
+			AssignProcessToJobObject(job, processInfo.hProcess);
+			ResumeThread(processInfo.hThread);
+		}
 		CloseHandle(processInfo.hThread);
 		return new ProcessHandleImpl(processInfo.hProcess, processInfo.dwProcessId);
 	}
