@@ -28,6 +28,9 @@
 namespace Poco::AI {
 
 
+class Cancellation;
+
+
 class EmbeddingsReader: public Poco::JSON::Handler
 	/// Takes the vectors from the JSON of an embeddings response as it is
 	/// parsed: {"data": [{"index": 0, "embedding": [0.1, ...]}, ...]}. Only
@@ -37,13 +40,14 @@ class EmbeddingsReader: public Poco::JSON::Handler
 	/// The parsing ends with a Poco::Exception at the first entry that is not
 	/// valid: one that has no vector, or one of another length than the
 	/// vector before, an index that is out of range or repeated, or a value
-	/// that is no float.
+	/// that is no float. So it does once the call is cancelled.
 {
 public:
 	EmbeddingsReader() = delete;
 
-	explicit EmbeddingsReader(std::size_t count);
-		/// Creates a reader of a response with count vectors.
+	EmbeddingsReader(std::size_t count, const Cancellation& cancellation);
+		/// Creates a reader of a response with count vectors to a call with
+		/// this cancellation, which must outlive it.
 
 	void reset() override;
 	void startObject() override;
@@ -66,7 +70,8 @@ public:
 		/// Returns the vectors, in the order of their indexes, and leaves the
 		/// reader without them.
 		///
-		/// Throws Poco::DataFormatException when the response had fewer.
+		/// Throws Poco::DataFormatException when the response had fewer, and
+		/// Poco::IOException when the call is cancelled.
 
 private:
 	enum class Place
@@ -88,7 +93,11 @@ private:
 	void beginEntry();
 	void endEntry();
 
+	void checkCancelled() const;
+		/// Throws Poco::IOException when the call is cancelled.
+
 	const std::size_t _count;
+	const Cancellation& _cancellation;
 	Place _place = Place::BODY;
 	int _skipped = 0;
 		/// The depth in an object or array that is passed over.
@@ -103,11 +112,12 @@ private:
 };
 
 
-[[nodiscard]] std::vector<std::vector<float>> readEmbeddings(const std::string& json, std::size_t count);
+[[nodiscard]] std::vector<std::vector<float>> readEmbeddings(const std::string& json, std::size_t count, const Cancellation& cancellation);
 	/// The vectors in an embeddings response, in the order of their indexes.
 	///
 	/// Throws Poco::DataFormatException when the text is no such response with
-	/// count vectors.
+	/// count vectors, and Poco::IOException when the call is cancelled before
+	/// they are read.
 
 
 } // namespace Poco::AI
