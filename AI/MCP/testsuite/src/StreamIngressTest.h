@@ -35,6 +35,7 @@ public:
 	void testReplyWithoutJSONForm();
 	void testNotificationsBeforeReply();
 	void testCancelRequest();
+	void testInvalidCancel();
 	void testManyRequests();
 	void testInputFailure();
 	void testOneStream();
