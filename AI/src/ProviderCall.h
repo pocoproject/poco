@@ -212,6 +212,11 @@ private:
 	/// enforced_spend_limit_reached in details.error_code.
 
 
+[[nodiscard]] bool isCut(ChatResult::StopReason stopReason);
+	/// Whether an answer that stopped for this reason is cut, so that its last
+	/// tool call may have lost part of its input.
+
+
 [[nodiscard]] ChatResult failed();
 	/// The result of a call that failed.
 

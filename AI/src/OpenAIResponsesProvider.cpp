@@ -112,8 +112,8 @@ namespace
 
 	void addTurn(const Items& items, const LLMProvider::ContentEventCallback& onEvent, ChatResult& result)
 		/// Reports the tool calls among the items, and makes the turn: the
-		/// items as they came, but for a tool call that cannot run and so
-		/// never gets the result the API wants with it.
+		/// items as they came, but for a tool call that cannot run. It has no
+		/// arguments in the turn, and is left out if the answer was cut.
 	{
 		Array::Ptr pOutput = new Array;
 		for (const auto& [index, pItem]: items)
@@ -129,6 +129,13 @@ namespace
 				{
 					// The tool does not run on arguments the model did not give.
 					reportFailure(onEvent, FailureCode::MALFORMED_TOOL_INPUT, "OpenAI tool call '" + toolCall.name + "' has malformed arguments");
+					if (isCut(result.stopReason)) continue;
+					toolCall.input = new Object;
+					Object::Ptr pCall = new Object(*pItem);
+					pCall->set("arguments", "{}");
+					if (pCall->has("status")) pCall->set("status", "completed");
+					pOutput->add(pCall);
+					result.malformedToolCalls.push_back(toolCall);
 					continue;
 				}
 				result.toolCalls.push_back(toolCall);

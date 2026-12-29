@@ -945,14 +945,12 @@ void OpenAIProviderTest::testMalformedArguments()
 	ChatResult result = provider.chat(userRequest("Weather?"), events.callback(), cancellation);
 	assertTrue(result.toolCalls.empty());
 	assertTrue(events.error().code == FailureCode::MALFORMED_TOOL_INPUT);
-	assertTrue(result.assistantMessage == nullptr);
 
-	// The text beside such a call makes the turn.
+	// The text beside such a call is part of the turn.
 	CannedServer textServer(SSE, data("{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"One moment.\"},\"finish_reason\":null}]}") + toolStream("[1,"));
 	OpenAIProvider textProvider(params(textServer.baseUrl()));
 	const ChatResult text = textProvider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
 	assertEqual(std::string("One moment."), text.assistantMessage->getValue<std::string>("content"));
-	assertTrue(!text.assistantMessage->has("tool_calls"));
 
 	// A server that says "stop" beside such a call has no complete answer.
 	const std::string calls = R"("finish_reason":"tool_calls")";
@@ -963,6 +961,48 @@ void OpenAIProviderTest::testMalformedArguments()
 	CannedServer stopServer(SSE, stopStream);
 	OpenAIProvider stopProvider(params(stopServer.baseUrl()));
 	assertTrue(stopProvider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation).stopReason == StopReason::TOOL_USE);
+}
+
+
+void OpenAIProviderTest::testMalformedCallInTurn()
+{
+	// The turn has a call with malformed arguments, with empty ones that every
+	// server takes back, so that the model can get an error as its result.
+	CannedServer server(SSE, toolStream("[1,"));
+	OpenAIProvider provider(params(server.baseUrl()));
+	Cancellation cancellation;
+	const ChatResult result = provider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
+	assertTrue(result.stopReason == StopReason::TOOL_USE);
+	assertTrue(result.toolCalls.empty());
+	assertEqual(static_cast<std::size_t>(1), result.malformedToolCalls.size());
+	assertEqual(std::string("call_1"), result.malformedToolCalls[0].id);
+	assertEqual(std::string("weather"), result.malformedToolCalls[0].name);
+	assertEqual(static_cast<std::size_t>(0), result.malformedToolCalls[0].input->size());
+	const Array::Ptr pCalls = result.assistantMessage->getArray("tool_calls");
+	assertEqual(static_cast<std::size_t>(1), pCalls->size());
+	assertEqual(std::string("call_1"), pCalls->getObject(0)->getValue<std::string>("id"));
+	assertEqual(std::string("{}"), pCalls->getObject(0)->getObject("function")->getValue<std::string>("arguments"));
+
+	// The call of an answer that was cut is not kept.
+	const std::string calls = R"("finish_reason":"tool_calls")";
+	std::string cutStream = toolStream("\\\"Par");
+	cutStream.replace(cutStream.find(calls), calls.size(), R"("finish_reason":"length")");
+	CannedServer cutServer(SSE, cutStream);
+	OpenAIProvider cutProvider(params(cutServer.baseUrl()));
+	const ChatResult cut = cutProvider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
+	assertTrue(cut.stopReason == StopReason::MAX_TOKENS);
+	assertTrue(cut.malformedToolCalls.empty());
+	assertTrue(cut.assistantMessage == nullptr);
+
+	// That of an answer without a finish reason is, as a valid call then runs.
+	std::string openStream = toolStream("[1,");
+	openStream.replace(openStream.find(calls), calls.size(), R"("finish_reason":null)");
+	CannedServer openServer(SSE, openStream);
+	OpenAIProvider openProvider(params(openServer.baseUrl()));
+	const ChatResult open = openProvider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
+	assertTrue(open.stopReason == StopReason::UNKNOWN);
+	assertEqual(static_cast<std::size_t>(1), open.malformedToolCalls.size());
+	assertEqual(static_cast<std::size_t>(1), open.assistantMessage->getArray("tool_calls")->size());
 }
 
 
@@ -1375,6 +1415,7 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testErrorInStream);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testHttpErrors);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testMalformedArguments);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testMalformedCallInTurn);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testNothingToKeep);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testAppendToolResult);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testListModels);

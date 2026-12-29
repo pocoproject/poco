@@ -1378,8 +1378,35 @@ void AnthropicProviderTest::testMalformedToolInput()
 	ChatResult result = provider.chat(userRequest("Weather?"), events.callback(), cancellation);
 	assertTrue(result.toolCalls.empty());
 	assertTrue(events.error().code == FailureCode::MALFORMED_TOOL_INPUT);
-	// The turn leaves the call out, so that no call is left without a result.
-	assertTrue(result.assistantMessage == nullptr);
+	// The turn has the call with an empty input, which the API takes back, so
+	// that the model can get an error as its result.
+	assertEqual(static_cast<std::size_t>(1), result.malformedToolCalls.size());
+	assertEqual(std::string("toolu_1"), result.malformedToolCalls[0].id);
+	assertEqual(std::string("weather"), result.malformedToolCalls[0].name);
+	const Array::Ptr pContent = result.assistantMessage->getArray("content");
+	assertEqual(static_cast<std::size_t>(1), pContent->size());
+	assertEqual(std::string("toolu_1"), pContent->getObject(0)->getValue<std::string>("id"));
+	assertEqual(static_cast<std::size_t>(0), pContent->getObject(0)->getObject("input")->size());
+
+	// The call of an answer that was cut is not kept.
+	const std::string reason = R"("stop_reason":"tool_use")";
+	std::string cutStream = toolStream("{\\\"city\\\": ", "\\\"Par");
+	cutStream.replace(cutStream.find(reason), reason.size(), R"("stop_reason":"max_tokens")");
+	CannedServer cutServer(SSE, cutStream);
+	AnthropicProvider cutProvider(params(cutServer.baseUrl()));
+	const ChatResult cut = cutProvider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
+	assertTrue(cut.stopReason == StopReason::MAX_TOKENS);
+	assertTrue(cut.malformedToolCalls.empty());
+	assertTrue(cut.assistantMessage == nullptr);
+
+	// A compatible server may say "end_turn" beside a tool call.
+	std::string endStream = toolStream("{\\\"city\\\": ", "[");
+	endStream.replace(endStream.find(reason), reason.size(), R"("stop_reason":"end_turn")");
+	CannedServer endServer(SSE, endStream);
+	AnthropicProvider endProvider(params(endServer.baseUrl()));
+	const ChatResult ended = endProvider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
+	assertEqual(static_cast<std::size_t>(1), ended.malformedToolCalls.size());
+	assertEqual(static_cast<std::size_t>(1), ended.assistantMessage->getArray("content")->size());
 }
 
 

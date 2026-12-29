@@ -37,6 +37,7 @@ public:
 	void testErrorInStream();
 	void testHttpErrors();
 	void testMalformedArguments();
+	void testMalformedCallInTurn();
 	void testNothingToKeep();
 	void testAppendToolResult();
 	void testListModels();

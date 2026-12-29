@@ -784,6 +784,8 @@ New Components:
 - GH #5827 AI, AI/MCP, AI/MCP/HTTP: JSON objects and arrays that an application holds by value are
   read like those held by pointers. Server::handle() refuses, with INVALID_PARAMS, a request that
   holds one where the server reads it.
+- GH #6025 AI: the model gets an error for a tool call with malformed input and may call the tool
+  again; ChatResult::malformedToolCalls has such calls. The run ended when no other call was left.
 - GH #5751 BSON: Poco::BSON::Writer, zero-copy DocumentView and ArrayView, and validate(); depends on
   Foundation only (CMake option ENABLE_BSON). BSON literals, R"({"find": ?})"_bson(name), are JSON
   text with placeholders and Extended JSON type wrappers that the compiler parses and checks;

@@ -474,6 +474,13 @@ bool isQuotaError(const Poco::JSON::Object::Ptr& pError)
 }
 
 
+bool isCut(ChatResult::StopReason stopReason)
+{
+	return stopReason == ChatResult::StopReason::MAX_TOKENS || stopReason == ChatResult::StopReason::STOP_SEQUENCE
+		|| stopReason == ChatResult::StopReason::CONTENT_FILTER;
+}
+
+
 ChatResult failed()
 {
 	ChatResult result;

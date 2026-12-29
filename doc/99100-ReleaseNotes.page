@@ -132,6 +132,9 @@ constraints. The breaking changes below say what to write instead.
       (<*HTTPClient::setMaxResponseValues()*>, and <*maxMessageValues*> of the other clients and
       of <*Server::serve()*>). A text that is nothing but small values takes up to some three
       hundred times its size in memory.
+  - GH #6025 <*AI*>: the model gets an error for a tool call with malformed input, and may call the
+    tool again. An application that calls an <*LLMProvider*> itself answers the calls in
+    <*ChatResult::malformedToolCalls*>, too.
   - GH #5628 <*AI*>: <*ChatEndpoint*> refuses a request whose Host header names anything but an IP
     address, <*localhost*> or a name under it, or one of <*Params::allowedHosts*>. A host that users
     reach by a name gives that name there, or <*"*"*> if it checks the header itself. A page of

@@ -52,7 +52,8 @@ back, and repeats until the model answers without tool calls, the run is cancell
 fails, an answer is cut off, or the round limit is reached. It reports every step as
 an <[AgentEvent]> and ends every run with a DONE event that carries the stop reason of the
 last call and the usage of all. Every tool call in the conversation gets its result, so the
-conversation stays one the model APIs accept. An approver decides which calls run.
+conversation stays one the model APIs accept; for a call with malformed input it is an error,
+and the model may try again. An approver decides which calls run.
 
 <[MCPHost]> connects to MCP servers over any <[Poco::AI::MCP::Client]>, stdio or Streamable
 HTTP, and registers their tools in a <[ToolRegistry]>.

@@ -105,14 +105,21 @@ struct AI_API ChatResult
 		/// The text of the answer.
 	std::vector<ToolCall> toolCalls;
 		/// The tool calls the model requests.
+	std::vector<ToolCall> malformedToolCalls;
+		/// The tool calls whose input is not a JSON object, each reported with
+		/// a FAILURE event. They do not run, and their input is empty here.
+		/// The turn has them with an empty input, so each needs a tool result
+		/// like any other call: an error tells the model to try again. A call
+		/// of an answer that was cut is not among them, nor in the turn.
 	std::string explanation;
 		/// Why the model stopped, where the provider says it, e.g. the
 		/// explanation of a refusal.
 	Poco::JSON::Object::Ptr assistantMessage;
 		/// The model's turn in the provider's message format, with every block
 		/// the model returned, as it returned them: reasoning blocks and their
-		/// signatures included, which some models require back. Left out is
-		/// only what cannot go back, such as a tool call with malformed input.
+		/// signatures included, which some models require back. A tool call
+		/// with malformed input has an empty one (see malformedToolCalls).
+		/// Left out is only what cannot go back.
 		/// Append it to the conversation as it is, and send every turn of the
 		/// conversation back unchanged, with the same system prompt and tools:
 		/// a change invalidates replayed reasoning. Null when the call failed,
