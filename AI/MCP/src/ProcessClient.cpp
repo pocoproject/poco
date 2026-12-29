@@ -155,6 +155,7 @@ ProcessClient::ProcessClient(const std::string& command, const std::vector<std::
 ProcessClient::ProcessClient(const std::string& command, const std::vector<std::string>& args, const Params& params):
 	_inPipe(privatePipe()),
 	_outPipe(privatePipe()),
+	_pTree(std::make_unique<Tree>()),
 	_pReader(std::make_shared<Reader>(_outPipe)),
 	_pWriter(std::make_shared<Writer>()),
 	_grace(DEFAULT_GRACE_PERIOD),
@@ -162,6 +163,7 @@ ProcessClient::ProcessClient(const std::string& command, const std::vector<std::
 {
 	const int options = Poco::PROCESS_NEW_GROUP | (params.environment == Environment::CLEARED ? Poco::PROCESS_CLEAR_ENVIRONMENT : 0);
 	_pHandle = std::make_unique<Poco::ProcessHandle>(Poco::Process::launch(command, args, params.initialDirectory, &_inPipe, &_outPipe, nullptr, params.env, options));
+	_pTree->add(*_pHandle);
 	start(params.maxMessageSize, params.maxMessageValues);
 }
 
@@ -504,7 +506,7 @@ int ProcessClient::kill()
 {
 	// A server that this process is not allowed to kill, as it runs as
 	// another user, is not waited for: it may never end.
-	if (!killServer(*_pHandle)) return UNKNOWN_EXIT_CODE;
+	if (!_pTree->kill(*_pHandle)) return UNKNOWN_EXIT_CODE;
 	try
 	{
 		return _pHandle->wait();

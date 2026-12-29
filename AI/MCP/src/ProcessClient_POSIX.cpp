@@ -68,17 +68,6 @@ namespace
 	}
 
 
-	[[nodiscard]] bool killServer(const Poco::ProcessHandle& server)
-		/// Kills the server and its process group. Returns false if this
-		/// process is not allowed to kill the server.
-	{
-		const pid_t pid = static_cast<pid_t>(server.id());
-		::killpg(pid, SIGKILL);
-		// The server itself as well, should it have moved to another group.
-		return ::kill(pid, SIGKILL) == 0 || errno != EPERM;
-	}
-
-
 	void keepSignalFrom([[maybe_unused]] const Poco::Pipe& pipe)
 		/// Where a write to a closed pipe raises SIGPIPE for the whole
 		/// process, as on Apple platforms, no signal mask of one thread keeps
@@ -160,6 +149,34 @@ namespace
 		if (rc > 0 && sources[0].revents == 0) return 0;
 		return Poco::PipeStreamBuf::readFromDevice(buffer, length);
 	}
+}
+
+
+class ProcessClient::Tree
+	/// The server and the processes it starts, which are in its process group
+	/// unless they leave it.
+{
+public:
+	void add(const Poco::ProcessHandle&) noexcept;
+		/// Does nothing: the server leads its group from its start.
+
+	[[nodiscard]] bool kill(const Poco::ProcessHandle& server);
+		/// Kills the server and its process group. Returns false if this
+		/// process is not allowed to kill the server.
+};
+
+
+void ProcessClient::Tree::add(const Poco::ProcessHandle&) noexcept
+{
+}
+
+
+bool ProcessClient::Tree::kill(const Poco::ProcessHandle& server)
+{
+	const pid_t pid = static_cast<pid_t>(server.id());
+	::killpg(pid, SIGKILL);
+	// The server itself as well, should it have moved to another group.
+	return ::kill(pid, SIGKILL) == 0 || errno != EPERM;
 }
 
 

@@ -16,6 +16,7 @@
 #include "Poco/Process.h"
 #include "Poco/ProcessOptions.h"
 #include "Poco/Exception.h"
+#include "Poco/UnWindows.h"
 #include <ioapiset.h>
 
 
@@ -124,6 +125,76 @@ namespace
 		// server left in it is lost.
 		::CancelIoEx(_output.readHandle(), nullptr);
 	}
+}
+
+
+class ProcessClient::Tree
+	/// The server and the processes it starts, in a job of the system. A
+	/// process that is started with CREATE_BREAKAWAY_FROM_JOB is not in it.
+	/// The end of the job object ends none of them.
+{
+public:
+	POCO_NODISCARD_CTOR Tree();
+	~Tree();
+
+	Tree(const Tree&) = delete;
+	Tree(Tree&&) = delete;
+	Tree& operator = (const Tree&) = delete;
+	Tree& operator = (Tree&&) = delete;
+
+	void add(const Poco::ProcessHandle& server) noexcept;
+		/// Adds the server, and with it every process it starts later.
+		/// If the system does not allow it, kill() ends the server only.
+
+	[[nodiscard]] bool kill(const Poco::ProcessHandle& server);
+		/// Kills the server and the processes of the job. Returns false if
+		/// this process is not allowed to kill the server.
+
+private:
+	void closeJob() noexcept;
+
+	HANDLE _job;
+		/// The job; null if there is none, or the server is not in it.
+};
+
+
+ProcessClient::Tree::Tree():
+	_job(::CreateJobObjectW(nullptr, nullptr))
+{
+	if (_job == nullptr) return;
+	// Without the limit, a server could not start a process outside the job.
+	JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
+	limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+	if (::SetInformationJobObject(_job, JobObjectExtendedLimitInformation, &limits, sizeof(limits)) == 0) closeJob();
+}
+
+
+ProcessClient::Tree::~Tree()
+{
+	closeJob();
+}
+
+
+void ProcessClient::Tree::closeJob() noexcept
+{
+	if (_job != nullptr) ::CloseHandle(_job);
+	_job = nullptr;
+}
+
+
+void ProcessClient::Tree::add(const Poco::ProcessHandle& server) noexcept
+{
+	if (_job == nullptr) return;
+	const HANDLE process = ::OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE, static_cast<DWORD>(server.id()));
+	const bool isAdded = process != nullptr && ::AssignProcessToJobObject(_job, process) != 0;
+	if (process != nullptr) ::CloseHandle(process);
+	if (!isAdded) closeJob();
+}
+
+
+bool ProcessClient::Tree::kill(const Poco::ProcessHandle& server)
+{
+	return (_job != nullptr && ::TerminateJobObject(_job, 0) != 0) || killServer(server);
 }
 
 

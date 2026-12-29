@@ -139,6 +139,7 @@ namespace
 	{
 		::sigaction(SIGCHLD, &_previousAction, nullptr);
 	}
+#endif
 
 
 	[[nodiscard]] bool hasEnded(Poco::Process::PID pid)
@@ -152,7 +153,6 @@ namespace
 		}
 		return !Poco::Process::isRunning(pid);
 	}
-#endif
 
 
 	[[nodiscard]] std::string text(const ToolResult& result)
@@ -979,18 +979,65 @@ void ProcessClientTest::testProcessKeepsOutputOpen()
 }
 
 
+void ProcessClientTest::testKillEndsProcesses()
+{
+	// The processes that a server has started are killed together with it,
+	// however many of them there are, and the exit code is that of a server
+	// that was killed.
+	ProcessClient client(serverPath(), mode("--stubborn"));
+	client.setGracePeriod(SHORT_GRACE);
+	std::vector<Poco::Process::PID> lingering(3);
+	for (Poco::Process::PID& process: lingering)
+	{
+		process = static_cast<Poco::Process::PID>(Poco::NumberParser::parse64(text(client.callTool("spawn"))));
+	}
+	const Poco::Process::PID pid = client.id();
+	for (const Poco::Process::PID process: lingering) assertTrue(Poco::Process::isRunning(process));
+	const int rc = client.close();
+	assertTrue(hasEnded(pid));
+	for (const Poco::Process::PID process: lingering) assertTrue(hasEnded(process));
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	assertEqual(0, rc);
+#else
+	assertTrue(rc != 0);
+#endif
+}
+
+
+void ProcessClientTest::testKillEndsServerOfShell()
+{
+	// A shell that runs the server and does not end before it, as with
+	// "cmd /c npx": the kill ends the server behind it as well.
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	ProcessClient client("cmd.exe", {"/c", serverPath(), "--stubborn"});
+#else
+	ProcessClient client("/bin/sh", {"-c", "\"$0\" --stubborn; exit 7", serverPath()});
+#endif
+	client.setGracePeriod(SHORT_GRACE);
+	const Poco::Process::PID lingering = static_cast<Poco::Process::PID>(Poco::NumberParser::parse64(text(client.callTool("spawn"))));
+	client.close();
+	assertTrue(hasEnded(lingering));
+}
+
+
 void ProcessClientTest::testProcessOutlivesServer()
 {
 	// A process of a group of its own keeps the standard output of the server
-	// open past the server: close() returns, and that process runs on.
+	// open past the server: close() returns, and that process runs on, but for
+	// Windows.
 	ProcessClient client(serverPath(), mode("--stubborn"));
 	client.setGracePeriod(SHORT_GRACE);
 	const Poco::Process::PID lingering = static_cast<Poco::Process::PID>(Poco::NumberParser::parse64(text(client.callTool("spawn", args("group", "own")))));
 	const Poco::Timestamp closing;
 	client.close();
 	assertTrue(closing.elapsed() < DEADLINE);
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	// Killed with the server: the system does not tell the group of a process.
+	assertTrue(hasEnded(lingering));
+#else
 	assertTrue(Poco::Process::isRunning(lingering));
 	Poco::Process::kill(lingering);
+#endif
 }
 
 
@@ -1070,6 +1117,8 @@ CppUnit::Test* ProcessClientTest::suite()
 	CppUnit_addTest(pSuite, ProcessClientTest, testWriteTimeoutCancels);
 	CppUnit_addTest(pSuite, ProcessClientTest, testCancelCall);
 	CppUnit_addTest(pSuite, ProcessClientTest, testCancelCheckThrows);
+	CppUnit_addTest(pSuite, ProcessClientTest, testKillEndsProcesses);
+	CppUnit_addTest(pSuite, ProcessClientTest, testKillEndsServerOfShell);
 	CppUnit_addTest(pSuite, ProcessClientTest, testProcessOutlivesServer);
 	CppUnit_addTest(pSuite, ProcessClientTest, testServerLeavesItsGroup);
 	CppUnit_addTest(pSuite, ProcessClientTest, testNoiseOnStandardOutput);
