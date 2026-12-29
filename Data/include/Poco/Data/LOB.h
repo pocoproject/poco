@@ -268,6 +268,9 @@ public:
 
 	void convert(std::string& val) const override;
 
+	void appendJSON(std::string& json) const override;
+		/// Appends the bytes as a JSON string in Base64 (RFC 4648, with padding).
+
 	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
@@ -306,6 +309,9 @@ public:
 	[[nodiscard]] const std::type_info& type() const override;
 
 	void convert(std::string& val) const override;
+
+	void appendJSON(std::string& json) const override;
+		/// Appends the text as a JSON string.
 
 	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{

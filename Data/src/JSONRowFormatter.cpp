@@ -13,17 +13,31 @@
 
 
 #include "Poco/Data/JSONRowFormatter.h"
-#include "Poco/String.h"
-#include "Poco/JSONString.h"
+#include "Poco/Exception.h"
 #include "Poco/Format.h"
+#include "Poco/JSONString.h"
+#include "Poco/NumberFormatter.h"
+#include "Poco/String.h"
 
 
-using Poco::trimInPlace;
-using Poco::format;
 using Poco::toJSON;
 
 
 namespace Poco::Data {
+
+
+namespace {
+
+
+void appendValue(std::string& json, const Poco::Dynamic::Var& value)
+	/// Appends value to json; strings are written without leading and trailing whitespace.
+{
+	if (value.isString()) json.append(toJSON(Poco::trim(value.convert<std::string>())));
+	else value.appendJSON(json);
+}
+
+
+} // namespace
 
 
 JSONRowFormatter::JSONRowFormatter(int mode) : RowFormatter("{", "]}")
@@ -44,13 +58,7 @@ JSONRowFormatter::~JSONRowFormatter() = default;
 void JSONRowFormatter::adjustPrefix() const
 {
 	if (printRowCount())
-	{
-		std::ostringstream ostr;
-		ostr << "{\"count\":" << getTotalRowCount() << ",";
-		if (_mode & JSON_FMT_MODE_FULL)
-			ostr << '[';
-		setPrefix(ostr.str());
-	}
+		setPrefix("{\"count\":" + NumberFormatter::format(getTotalRowCount()) + ',');
 }
 
 
@@ -73,106 +81,60 @@ void JSONRowFormatter::setJSONMode(int mode)
 	{
 		_mode |= JSON_FMT_MODE_ROW_COUNT;
 	}
+	if (!printRowCount()) setPrefix("{"); // the previous mode can have set a prefix with a row count
 }
 
 
 std::string& JSONRowFormatter::formatValues(const ValueVec& vals, std::string& formattedValues)
 {
-	std::ostringstream str;
-	if (!_firstTime) str << ',';
+	formattedValues.clear();
+	if (!_firstTime) formattedValues.push_back(',');
 	if (isSmall())
 	{
-		if (_firstTime)
+		formattedValues.push_back('[');
+		for (auto it = vals.begin(); it != vals.end(); ++it)
 		{
-			if (printColumnNames())
-				str << ",\"values\":";
-
-			str << '[';
+			if (it != vals.begin()) formattedValues.push_back(',');
+			appendValue(formattedValues, *it);
 		}
-
-		str << '[';
-		ValueVec::const_iterator it = vals.begin();
-		ValueVec::const_iterator end = vals.end();
-		for (; it != end;)
-		{
-			if (!it->isEmpty())
-			{
-				if (it->isString() || it->isDate() || it->isTime())
-				{
-					std::string val = it->convert<std::string>();
-					trimInPlace(val);
-					str << toJSON(val);
-				}
-				else
-					str << it->convert<std::string>();
-			}
-			else
-				str << "null";
-
-			if (++it == end) break;
-			
-			str << ',';
-		}
-		str << ']';
+		formattedValues.push_back(']');
 	}
 	else if (isFull())
 	{
-		str << '{';
-		ValueVec::const_iterator it = vals.begin();
-		ValueVec::const_iterator end = vals.end();
-		NameVec::iterator nIt = _pNames->begin();
-		NameVec::iterator nEnd = _pNames->end();
-		for (; it != end && nIt != nEnd; ++nIt)
+		formattedValues.push_back('{');
+		auto nIt = _pNames->cbegin();
+		for (auto it = vals.begin(); it != vals.end() && nIt != _pNames->cend(); ++it, ++nIt)
 		{
-			if (!it->isEmpty())
-			{
-				if (it->isString() || it->isDate() || it->isTime())
-				{
-					std::string val = it->convert<std::string>();
-					trimInPlace(val);
-					str << '"' << *nIt << "\":" << toJSON(val);
-				}
-				else
-					str << '"' << *nIt << "\":" << it->convert<std::string>();
-			}
-			else
-				str << '"' << *nIt << "\":null";
-
-			if (++it != end) str << ',';
+			if (it != vals.begin()) formattedValues.push_back(',');
+			formattedValues.append(toJSON(*nIt));
+			formattedValues.push_back(':');
+			appendValue(formattedValues, *it);
 		}
-		str << '}';
+		formattedValues.push_back('}');
 	}
 
 	_firstTime = false;
-	return formattedValues = str.str();
+	return formattedValues;
 }
 
 
 std::string& JSONRowFormatter::formatNames(const NameVecPtr pNames, std::string& formattedNames)
 {
-	//adjustPrefix();
-	if (isFull())
-	{
-		// names are used in formatValues
-		if (pNames != nullptr && _pNames == nullptr) _pNames = pNames;
-		return formattedNames = "";
-	}
-	else if (printColumnNames())
-	{
-		std::ostringstream ostr;
-		ostr << "\"names\":[";
-		for (NameVec::const_iterator it = pNames->begin(),
-			end = pNames->end();;)
-		{
-			ostr << '"' << *it << '"';
-			if (++it == end) break;
-			ostr << ',';
-		}
-		ostr << "]";
-		return formattedNames = ostr.str();
-	}
+	_firstTime = true;
+	_pNames = pNames; // formatValues() writes them in full mode
 
-	return formattedNames = "";
+	formattedNames.clear();
+	if (isSmall() && printColumnNames())
+	{
+		formattedNames.append("\"names\":[");
+		for (auto it = pNames->cbegin(); it != pNames->cend(); ++it)
+		{
+			if (it != pNames->cbegin()) formattedNames.push_back(',');
+			formattedNames.append(toJSON(*it));
+		}
+		formattedNames.append("],");
+	}
+	return formattedNames.append("\"values\":[");
 }
 
 

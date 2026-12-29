@@ -738,8 +738,8 @@ Poco::Int64, not a Poco::UInt64.
 
 <[Var::toString(const Var& v)]> returns the JSON text of a value; <[v.appendJSON(json)]> appends
 it to a string. Struct members are written in the order of the struct. NaN and infinity are
-written as <[null]>, a negative zero as <[0]>. Parsing the text that <[toString()]> writes and
-writing the result again gives the same text.
+written as <[null]>, a negative zero as <[0]>, a Poco::Data::BLOB as a string in Base64. Parsing
+the text that <[toString()]> writes and writing the result again gives the same text.
 
 <[v.toString()]> and <[v.convert<std::string>()]> are conversions, not JSON: for a string they
 return the string itself, without quotes and escapes.

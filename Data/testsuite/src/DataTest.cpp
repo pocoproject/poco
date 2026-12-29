@@ -71,6 +71,7 @@
 #include <array>
 #include <exception>
 #include <limits>
+#include <locale>
 
 
 using namespace Poco;
@@ -1582,20 +1583,20 @@ void DataTest::testJSONRowFormatter()
 	assertTrue(row1.getFormatter().prefix() == "{");
 	assertTrue(row1.getFormatter().postfix() == "]}");
 	assertTrue(row1.getFormatter().getMode() == RowFormatter::FORMAT_PROGRESSIVE);
-	assertTrue(row1.namesToString() == "\"names\":[\"field0\",\"field1\",\"field2\",\"field3\",\"field4\"]");
-	assertTrue(row1.valuesToString() == ",\"values\":[[0,\"1\",\"2007-03-13T08:12:15Z\",null,4]");
+	assertTrue(row1.namesToString() == "\"names\":[\"field0\",\"field1\",\"field2\",\"field3\",\"field4\"],\"values\":[");
+	assertTrue(row1.valuesToString() == "[0,\"1\",\"2007-03-13T08:12:15Z\",null,4]");
 
 	row1.setFormatter(new JSONRowFormatter(JSONRowFormatter::JSON_FMT_MODE_SMALL));
 	assertTrue(row1.getFormatter().getMode() == RowFormatter::FORMAT_PROGRESSIVE);
-	assertTrue(row1.namesToString() == "");
-	assertTrue(row1.valuesToString() == "[[0,\"1\",\"2007-03-13T08:12:15Z\",null,4]");
+	assertTrue(row1.namesToString() == "\"values\":[");
+	assertTrue(row1.valuesToString() == "[0,\"1\",\"2007-03-13T08:12:15Z\",null,4]");
 	assertTrue(row1.valuesToString() == ",[0,\"1\",\"2007-03-13T08:12:15Z\",null,4]");
 
 	row1.setFormatter(new JSONRowFormatter(JSONRowFormatter::JSON_FMT_MODE_FULL));
-	assertTrue(row1.getFormatter().prefix() == "{\"count\":0,[");
+	assertTrue(row1.getFormatter().prefix() == "{\"count\":0,");
 	assertTrue(row1.getFormatter().postfix() == "]}");
 	assertTrue(row1.getFormatter().getMode() == RowFormatter::FORMAT_PROGRESSIVE);
-	assertTrue(row1.namesToString() == "");
+	assertTrue(row1.namesToString() == "\"values\":[");
 	assertTrue(row1.valuesToString() == "{\"field0\":0,\"field1\":\"1\",\"field2\":\"2007-03-13T08:12:15Z\",\"field3\":null,\"field4\":4}");
 	assertTrue(row1.valuesToString() == ",{\"field0\":0,\"field1\":\"1\",\"field2\":\"2007-03-13T08:12:15Z\",\"field3\":null,\"field4\":4}");
 
@@ -1605,6 +1606,146 @@ void DataTest::testJSONRowFormatter()
 	row2.setFormatter(new JSONRowFormatter(JSONRowFormatter::JSON_FMT_MODE_FULL));
 	static_cast<void>(row2.namesToString());
 	assertTrue(row2.valuesToString() == "{\"date\":\"2007/03/13\",\"time\":\"08:12:15\"}");
+}
+
+
+void DataTest::testJSONRowFormatterValidJSON()
+{
+	const unsigned char bytes[] = {0x00, 0xFF, '"'};
+	Row row;
+	row.append("a\"b", 1);
+	row.append("float", 0.1);
+	row.append("nan", std::numeric_limits<double>::quiet_NaN());
+	row.append("text", " x\"y ");
+	row.append("uuid", Poco::UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8"));
+	row.append("blob", BLOB(bytes, sizeof(bytes)));
+	row.append("clob", CLOB("c\"d", 3));
+	row.append("char", 'c');
+	const std::string names = R"(["a\"b","float","nan","text","uuid","blob","clob","char"])";
+	const std::string values = R"([1,0.1,null,"x\"y","6ba7b810-9dad-11d1-80b4-00c04fd430c8","AP8i","c\"d","c"])";
+	const std::string object = R"({"a\"b":1,"float":0.1,"nan":null,"text":"x\"y",)"
+		R"("uuid":"6ba7b810-9dad-11d1-80b4-00c04fd430c8","blob":"AP8i","clob":"c\"d","char":"c"})";
+
+	using Formatter = JSONRowFormatter;
+	constexpr int SMALL = Formatter::JSON_FMT_MODE_SMALL;
+	constexpr int ROW_COUNT = Formatter::JSON_FMT_MODE_ROW_COUNT;
+	constexpr int COLUMN_NAMES = Formatter::JSON_FMT_MODE_COLUMN_NAMES;
+	constexpr int FULL = Formatter::JSON_FMT_MODE_FULL;
+	const std::vector<std::pair<int, std::string>> expected =
+	{
+		{SMALL, R"({"values":[)" + values + ',' + values + "]}"},
+		{ROW_COUNT, R"({"count":1234567,"values":[)" + values + ',' + values + "]}"},
+		{COLUMN_NAMES, R"({"names":)" + names + R"(,"values":[)" + values + ',' + values + "]}"},
+		{ROW_COUNT | COLUMN_NAMES, R"({"count":1234567,"names":)" + names + R"(,"values":[)" + values + ',' + values + "]}"},
+		{FULL, R"({"count":1234567,"values":[)" + object + ',' + object + "]}"},
+		{FULL | SMALL, R"({"count":1234567,"values":[)" + values + ',' + values + "]}"}
+	};
+
+	class Punctuation: public std::numpunct<char>
+	{
+	protected:
+		[[nodiscard]] char do_decimal_point() const override
+		{
+			return ',';
+		}
+
+		[[nodiscard]] char do_thousands_sep() const override
+		{
+			return '.';
+		}
+
+		[[nodiscard]] std::string do_grouping() const override
+		{
+			return "\3";
+		}
+	};
+
+	class GlobalLocale
+	{
+	public:
+		GlobalLocale():
+			_previous(std::locale::global(std::locale(std::locale(), new Punctuation)))
+		{
+		}
+
+		~GlobalLocale()
+		{
+			std::locale::global(_previous);
+		}
+
+		GlobalLocale(const GlobalLocale&) = delete;
+		GlobalLocale& operator = (const GlobalLocale&) = delete;
+
+	private:
+		std::locale _previous;
+	};
+
+	const GlobalLocale locale;
+	// One formatter for all modes, and each mode twice.
+	Poco::SharedPtr<Formatter> pFormatter = new Formatter;
+	pFormatter->setTotalRowCount(1234567);
+	row.setFormatter(pFormatter);
+	for (const auto& [mode, json]: expected)
+	{
+		pFormatter->setJSONMode(mode);
+		for (int i = 0; i < 2; ++i)
+		{
+			std::string output = pFormatter->prefix();
+			output += row.namesToString();
+			const std::string empty = output + pFormatter->postfix();
+			output += row.valuesToString();
+			output += row.valuesToString();
+			output += pFormatter->postfix();
+			assertEqual (json, output);
+			assertTrue (Var::parse(output)["values"].size() == 2);
+			assertTrue (Var::parse(empty)["values"].size() == 0);
+		}
+	}
+}
+
+
+void DataTest::testJSONRowFormatterNames()
+{
+	// The names belong to the table that is written, also with a formatter used before.
+	RowFormatter::Ptr pFormatter = new JSONRowFormatter(JSONRowFormatter::JSON_FMT_MODE_FULL);
+	Row first;
+	first.append("first", 1);
+	first.setFormatter(pFormatter);
+	assertEqual (R"("values":[)", first.namesToString());
+	assertEqual (R"({"first":1})", first.valuesToString());
+
+	Row second;
+	second.append("second", 2);
+	second.setFormatter(pFormatter);
+	assertEqual (R"("values":[)", second.namesToString());
+	assertEqual (R"({"second":2})", second.valuesToString());
+	assertEqual (R"(,{"second":2})", second.valuesToString());
+}
+
+
+void DataTest::testLOBToJSON()
+{
+	const unsigned char bytes[] = {0x00, 0xFF, '"', '\n'};
+	const BLOB blob(bytes, sizeof(bytes));
+	const CLOB clob("a\"b", 3);
+	assertEqual ("\"AP8iCg==\"", Var::toString(Var(blob)));
+	assertEqual ("\"a\\\"b\"", Var::toString(Var(clob)));
+	assertEqual ("\"\"", Var::toString(Var(BLOB())));
+	assertEqual ("\"\"", Var::toString(Var(CLOB())));
+
+	// one line, however long the value is
+	const BLOB large(std::vector<unsigned char>(300, 'x').data(), 300);
+	assertTrue (Var::toString(Var(large)).size() == 402);
+
+	Poco::DynamicStruct ds;
+	ds["blob"] = blob;
+	ds["clob"] = clob;
+	const Var parsed = Var::parse(ds.toString());
+	assertEqual ("AP8iCg==", parsed["blob"].convert<std::string>());
+	assertEqual ("a\"b", parsed["clob"].convert<std::string>());
+
+	// The conversion to a string still gives the bytes.
+	assertEqual (std::string("\0\xFF\"\n", 4), Var(blob).convert<std::string>());
 }
 
 
@@ -3728,6 +3869,9 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testSimpleRowFormatter);
 	CppUnit_addTest(pSuite, DataTest, testSimpleRowFormatterSwap);
 	CppUnit_addTest(pSuite, DataTest, testJSONRowFormatter);
+	CppUnit_addTest(pSuite, DataTest, testJSONRowFormatterValidJSON);
+	CppUnit_addTest(pSuite, DataTest, testJSONRowFormatterNames);
+	CppUnit_addTest(pSuite, DataTest, testLOBToJSON);
 	CppUnit_addTest(pSuite, DataTest, testDateAndTime);
 	CppUnit_addTest(pSuite, DataTest, testDateTimeConversions);
 	CppUnit_addTest(pSuite, DataTest, testExternalBindingAndExtraction);
