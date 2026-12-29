@@ -16,6 +16,7 @@
 #include "Poco/Data/LOB.h"
 #include "Poco/Data/Statement.h"
 #include "Poco/Data/RecordSet.h"
+#include "Poco/Data/JSONRowFormatter.h"
 #include "Poco/Data/RowFilter.h"
 #include "Poco/Data/RowIterator.h"
 #include "Poco/Data/SQLChannel.h"
@@ -63,6 +64,7 @@ using Poco::Data::Session;
 using Poco::Data::SessionPool;
 using Poco::Data::Statement;
 using Poco::Data::RecordSet;
+using Poco::Data::JSONRowFormatter;
 using Poco::Data::RowFilter;
 using Poco::Data::Column;
 using Poco::Data::Row;
@@ -3526,6 +3528,23 @@ void SQLiteTest::testRecordSetCopyFilter()
 }
 
 
+void SQLiteTest::testRecordSetToJSON()
+{
+	Session session (Poco::Data::SQLite::Connector::KEY, ":memory:");
+	session << "CREATE TABLE Items (\"the \"\"name\"\"\" VARCHAR(30), Data BLOB, Price REAL)", now;
+	session << "INSERT INTO Items VALUES ('a\"b', x'00FF22', 0.5), (NULL, NULL, 9e999)", now;
+
+	RecordSet rs(session, "SELECT * FROM Items", JSONRowFormatter(JSONRowFormatter::JSON_FMT_MODE_FULL));
+	for (int i = 0; i < 2; ++i)
+	{
+		std::ostringstream ostr;
+		ostr << rs;
+		assertEqual (R"({"count":2,"values":[{"the \"name\"":"a\"b","Data":"AP8i","Price":0.5},)"
+			R"({"the \"name\"":null,"Data":null,"Price":null}]})", ostr.str());
+	}
+}
+
+
 void SQLiteTest::testRecordSetFilterOwnRows()
 {
 	Session session (Poco::Data::SQLite::Connector::KEY, "dummy.db");
@@ -5598,6 +5617,7 @@ CppUnit::Test* SQLiteTest::suite()
 	CppUnit_addTest(pSuite, SQLiteTest, testClosedSession);
 	CppUnit_addTest(pSuite, SQLiteTest, testSessionHandle);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetCopyFilter);
+	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetToJSON);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetFilterOwnRows);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetFilterNull);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetFilterComparandOfOtherKind);

@@ -70,7 +70,9 @@ void Stringifier::stringify(const Var& any, std::ostream& out, unsigned int inde
 	}
 	else
 	{
-		out << any.convert<std::string>();
+		std::string json;
+		any.appendJSON(json);
+		out << json;
 	}
 }
 

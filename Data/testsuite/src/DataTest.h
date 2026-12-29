@@ -51,6 +51,9 @@ public:
 	void testSimpleRowFormatter();
 	void testSimpleRowFormatterSwap();
 	void testJSONRowFormatter();
+	void testJSONRowFormatterValidJSON();
+	void testJSONRowFormatterNames();
+	void testLOBToJSON();
 	void testDateAndTime();
 	void testDateTimeConversions();
 	void testExternalBindingAndExtraction();
