@@ -191,7 +191,8 @@ namespace
 		/// that leaves data unacknowledged for half the keep-alive time, so
 		/// that the write of the comment line after the lost one fails. Where
 		/// the system has no option for it, TCP decides when it gives up; an
-		/// option that the host has set on its socket stays as it is.
+		/// option that the host has set on its socket stays as it is, on
+		/// Windows only if its time is shorter.
 	{
 	public:
 		POCO_NODISCARD_CTOR UnacknowledgedLimit(const Poco::Net::HTTPServerRequest& request, std::chrono::milliseconds keepAlive);
@@ -206,6 +207,8 @@ namespace
 	private:
 		std::optional<Poco::Net::StreamSocket> _limited;
 			/// The connection with the limit; empty if none was set.
+		int _former = 0;
+			/// The option as it was before.
 	};
 
 
@@ -216,8 +219,9 @@ namespace
 		const int milliseconds = static_cast<int>(std::clamp<Poco::Timespan::TimeDiff>(keepAlive.count()/2, MIN_USER_TIMEOUT_MILLISECONDS, std::numeric_limits<int>::max()));
 		try
 		{
-			if (hasUserTimeout(*socket)) return;
-			setUserTimeout(*socket, milliseconds);
+			const std::optional<int> former = replaceUserTimeout(*socket, milliseconds);
+			if (!former.has_value()) return;
+			_former = *former;
 			_limited = socket;
 		}
 		catch (const Poco::Exception&)
@@ -233,7 +237,7 @@ namespace
 		try
 		{
 			// The connection may carry other requests.
-			setUserTimeout(*_limited, 0);
+			restoreUserTimeout(*_limited, _former);
 		}
 		catch (const Poco::Exception&)
 		{

@@ -59,6 +59,7 @@
 #include "Poco/Runnable.h"
 #include "Poco/URI.h"
 #include "Poco/Exception.h"
+#include "Poco/Format.h"
 #include "Poco/Bugcheck.h"
 #include "Poco/AutoPtr.h"
 #include "Poco/Channel.h"
@@ -66,6 +67,7 @@
 #include "Poco/Message.h"
 #include "Poco/Mutex.h"
 #include "Poco/NumberFormatter.h"
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -2779,7 +2781,12 @@ void ServerTransportTest::testSubscriberMustAcknowledgeInSeconds()
 		{50ms, 0, 1},
 		{3s, 0, 2},
 		{std::chrono::milliseconds::max(), 0, 2147484},
-		{20s, 3, 3}
+		{20s, 3, 3},
+#if defined(POCO_OS_FAMILY_WINDOWS)
+		{20s, 15, 10}
+#else
+		{20s, 15, 15}
+#endif
 	};
 	for (const Case& expected: CASES)
 	{
@@ -2788,12 +2795,14 @@ void ServerTransportTest::testSubscriberMustAcknowledgeInSeconds()
 		ServerTransport::Params params;
 		params.keepAlive = expected.keepAlive;
 		const ServerTransport transport(params);
+		std::atomic<int> unset{-1};
 		std::atomic<int> during{-1};
 		std::atomic<int> after{-1};
 		Poco::Event looked;
 		Poco::Event ended;
-		Endpoint endpoint([&expected, &server, &transport, &during, &after, &looked, &ended](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+		Endpoint endpoint([&expected, &server, &transport, &unset, &during, &after, &looked, &ended](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
 			{
+				unset = userTimeoutSeconds(request);
 				if (expected.before != 0)
 				{
 					dynamic_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket().setOption(IPPROTO_TCP, USER_TIMEOUT, expected.before);
@@ -2813,8 +2822,11 @@ void ServerTransportTest::testSubscriberMustAcknowledgeInSeconds()
 		assertTrue(looked.tryWait(MAX_WAIT_MILLISECONDS));
 		server.closeSubscriptions();
 		assertTrue(ended.tryWait(MAX_WAIT_MILLISECONDS));
-		assertEqual(expected.during, during.load());
-		assertEqual(expected.before, after.load());
+		// The default of the system can read as a time, too. A shorter one
+		// stays.
+		const int former = expected.before != 0 ? expected.before : unset.load();
+		const int limit = expected.before == 0 && former > 0 ? std::min(former, expected.during) : expected.during;
+		assertEqual(Poco::format("%d, %d, %d", former, limit, former), Poco::format("%d, %d, %d", former, during.load(), after.load()));
 	}
 #endif
 }

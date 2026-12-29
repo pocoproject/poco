@@ -37,15 +37,15 @@ namespace
 	}
 
 
-	[[nodiscard]] bool hasUserTimeout(const Poco::Net::StreamSocket&)
+	[[nodiscard]] std::optional<int> replaceUserTimeout(Poco::Net::StreamSocket&, int)
 	{
-		return false;
+		// TCP decides when it gives up a connection.
+		return std::nullopt;
 	}
 
 
-	void setUserTimeout(Poco::Net::StreamSocket&, int)
+	void restoreUserTimeout(Poco::Net::StreamSocket&, int)
 	{
-		// TCP decides when it gives up a connection.
 	}
 }
 

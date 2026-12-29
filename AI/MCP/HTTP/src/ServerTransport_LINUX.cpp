@@ -39,21 +39,23 @@ namespace
 	}
 
 
-	[[nodiscard]] bool hasUserTimeout(const Poco::Net::StreamSocket& connection)
-		/// Returns true if the socket has a time after which the system closes
-		/// the connection when sent data stays unacknowledged.
+	[[nodiscard]] std::optional<int> replaceUserTimeout(Poco::Net::StreamSocket& connection, int milliseconds)
+		/// Sets how many milliseconds sent data may stay unacknowledged
+		/// before the system closes the connection. Returns the former value
+		/// of the option, for restoreUserTimeout(), or an empty optional if
+		/// the host has set one, which stays.
 	{
-		int milliseconds = 0;
-		connection.getOption(IPPROTO_TCP, TCP_USER_TIMEOUT, milliseconds);
-		return milliseconds != 0;
+		int former = 0;
+		connection.getOption(IPPROTO_TCP, TCP_USER_TIMEOUT, former);
+		if (former != 0) return std::nullopt;
+		connection.setOption(IPPROTO_TCP, TCP_USER_TIMEOUT, milliseconds);
+		return former;
 	}
 
 
-	void setUserTimeout(Poco::Net::StreamSocket& connection, int milliseconds)
-		/// Sets how many milliseconds sent data may stay unacknowledged
-		/// before the system closes the connection; zero for its default.
+	void restoreUserTimeout(Poco::Net::StreamSocket& connection, int former)
 	{
-		connection.setOption(IPPROTO_TCP, TCP_USER_TIMEOUT, milliseconds);
+		connection.setOption(IPPROTO_TCP, TCP_USER_TIMEOUT, former);
 	}
 }
 

@@ -212,8 +212,9 @@ public:
 			/// no data. A host that wants another time sets the option of the
 			/// socket itself: TCP_USER_TIMEOUT on Linux and Android,
 			/// TCP_RXT_CONNDROPTIME on Apple platforms, TCP_MAXRT on Windows.
-			/// Elsewhere the client holds them until TCP gives up, which can
-			/// take many minutes.
+			/// On Windows only a shorter time has an effect, as a longer one
+			/// may be the default of the system. Elsewhere the client holds
+			/// them until TCP gives up, which can take many minutes.
 
 		bool cancelOnHalfClose = true;
 			/// Whether a client that has shut down its side of the connection
