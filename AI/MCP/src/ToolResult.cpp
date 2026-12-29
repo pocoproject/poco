@@ -35,6 +35,17 @@ namespace
 	{
 		return pContent != nullptr ? copyArray(*pContent) : Poco::JSON::Array::Ptr();
 	}
+
+
+	[[nodiscard]] Poco::Dynamic::Var nullAsEmpty(const Poco::Dynamic::Var& value)
+		/// Returns the value, or an empty Var for a null pointer to an object or
+		/// an array: both are JSON null, but only an empty Var is seen as such.
+	{
+		const bool isNull =
+			(value.type() == typeid(Poco::JSON::Object::Ptr) && value.extract<Poco::JSON::Object::Ptr>().isNull()) ||
+			(value.type() == typeid(Poco::JSON::Array::Ptr) && value.extract<Poco::JSON::Array::Ptr>().isNull());
+		return isNull ? Poco::Dynamic::Var() : value;
+	}
 }
 
 
@@ -154,7 +165,7 @@ ToolResult& ToolResult::setError(bool isError)
 
 ToolResult& ToolResult::setStructuredContent(const Poco::Dynamic::Var& structured)
 {
-	_structuredContent = structured;
+	_structuredContent = nullAsEmpty(structured);
 	_hasStructuredContent = true;
 	return *this;
 }
@@ -211,7 +222,7 @@ ToolResult ToolResult::fromObject(const Poco::JSON::Object::Ptr& object)
 
 	ToolResult result;
 	result._pContent = pContent;
-	result._structuredContent = object->get("structuredContent");
+	result._structuredContent = nullAsEmpty(object->get("structuredContent"));
 	result._hasStructuredContent = object->has("structuredContent");
 	result._isError = !isError.isEmpty() && isError.extract<bool>();
 	return result;

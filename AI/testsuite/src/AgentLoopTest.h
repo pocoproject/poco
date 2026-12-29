@@ -55,6 +55,7 @@ public:
 	void testResultLimits();
 	void testResultTotals();
 	void testErrorHasText();
+	void testErrorWithNullPointer();
 	void testRefusedImages();
 	void testStructuredContentBesideMedia();
 	void testStructuredContentRepeatsText();
