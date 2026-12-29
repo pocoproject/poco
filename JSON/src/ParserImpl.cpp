@@ -272,7 +272,7 @@ void ParserImpl::handle()
 		return;
 	case JSON_NULL:
 		countValue();
-		_pHandler->null();
+		if (_pHandler != nullptr) _pHandler->null();
 		break;
 	case JSON_TRUE:
 		countValue();

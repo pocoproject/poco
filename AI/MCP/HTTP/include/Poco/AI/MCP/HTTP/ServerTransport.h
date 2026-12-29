@@ -133,7 +133,7 @@ class AIMCPHTTP_API ServerTransport
 	/// the server without the header checks, so that its reply names what is
 	/// missing, or the revision the server implements. A reply that cannot be
 	/// written as JSON, because a handler put a value without a JSON form
-	/// into its result, e.g. a null pointer, is replaced by an INTERNAL_ERROR
+	/// into its result, e.g. a Poco::Timespan, is replaced by an INTERNAL_ERROR
 	/// with the id of the request, which gets 500 unless it ends an event
 	/// stream; the reason is logged at the error level.
 	///

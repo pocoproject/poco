@@ -274,9 +274,13 @@ public:
 
 	[[nodiscard]] operator Poco::OrderedDynamicStruct () const;
 		/// Cast operator to Poco::OrderedDynamicStruct.
+		/// Nested objects and arrays are converted as well; a null
+		/// Object::Ptr or Array::Ptr in the object becomes an empty Var.
 
 	[[nodiscard]] operator Poco::DynamicStruct () const;
 		/// Cast operator to Poco::DynamicStruct.
+		/// Nested objects and arrays are converted as well; a null
+		/// Object::Ptr or Array::Ptr in the object becomes an empty Var.
 
 	void clear();
 		/// Clears the contents of the object.
@@ -326,14 +330,25 @@ private:
 	[[nodiscard]] static S makeStructImpl(const Object& obj)
 	{
 		S ds;
-		const auto insert = [&obj, &ds](const ConstIterator& it)
+		const auto insert = [&ds](const ConstIterator& it)
 		{
-			if (obj.isObject(it))
-				ds.insert(it->first, makeStructImpl<S>(*obj.getObject(it->first)));
-			else if (obj.isArray(it))
-				ds.insert(it->first, Array::makeArray(obj.getArray(it->first)));
+			const Dynamic::Var& value = it->second;
+			if (value.type() == typeid(Object::Ptr))
+			{
+				const auto& pObject = value.extract<Object::Ptr>();
+				ds.insert(it->first, pObject.isNull() ? Dynamic::Var() : Dynamic::Var(makeStructImpl<S>(*pObject)));
+			}
+			else if (value.type() == typeid(Object))
+				ds.insert(it->first, makeStructImpl<S>(value.extract<Object>()));
+			else if (value.type() == typeid(Array::Ptr))
+			{
+				const auto& pArray = value.extract<Array::Ptr>();
+				ds.insert(it->first, pArray.isNull() ? Dynamic::Var() : Dynamic::Var(Array::makeArray(pArray)));
+			}
+			else if (value.type() == typeid(Array))
+				ds.insert(it->first, static_cast<Poco::Dynamic::Array>(value.extract<Array>()));
 			else
-				ds.insert(it->first, it->second);
+				ds.insert(it->first, value);
 		};
 
 		if (obj._preserveInsOrder)
@@ -555,6 +570,9 @@ public:
 	void convert(bool& value) const override;
 
 	void convert(std::string& s) const override;
+
+	void appendJSON(std::string& json) const override;
+		/// Appends the JSON text of the object, or null for a null pointer.
 
 	void convert(DateTime& val) const override;
 

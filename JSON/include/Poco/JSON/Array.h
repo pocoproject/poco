@@ -226,6 +226,8 @@ public:
 
 	[[nodiscard]] operator Poco::Dynamic::Array () const;
 		/// Conversion operator to Dynamic::Array.
+		/// Nested objects and arrays are converted as well; a null
+		/// Object::Ptr or Array::Ptr in the array becomes an empty Var.
 
 	[[nodiscard]] static Poco::Dynamic::Array makeArray(const JSON::Array::Ptr& arr);
 		/// Utility function for creation of array.
@@ -368,6 +370,9 @@ public:
 	void convert(bool& value) const override;
 
 	void convert(std::string& s) const override;
+
+	void appendJSON(std::string& json) const override;
+		/// Appends the JSON text of the array, or null for a null pointer.
 
 	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{

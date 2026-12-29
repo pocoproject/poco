@@ -41,7 +41,8 @@ class JSON_API Parser: private ParserImpl
 	///    std::ostringstream ostr;
 	///    PrintHandler::Ptr pHandler = new PrintHandler(ostr);
 	///    parser.setHandler(pHandler);
-	///    parser.parse(json); // ostr.str() == json
+	///    parser.parse(json);
+	///    // ostr.str() == "{\"name\":\"Franky\",\"children\":[\"Jonas\",\"Ellen\"]}"
 	/// ----
 	///
 	/// The result of parsing a valid JSON document will be either an Object
