@@ -920,6 +920,28 @@ void ToolsTest::testToolResultFromObject()
 }
 
 
+void ToolsTest::testToolResultNullPointer()
+{
+	// A null pointer is null like an empty Var, and is structured content.
+	for (const Poco::Dynamic::Var& null: {Poco::Dynamic::Var(), Poco::Dynamic::Var(Object::Ptr()), Poco::Dynamic::Var(Array::Ptr())})
+	{
+		ToolResult result;
+		result.setStructuredContent(null);
+		assertTrue(result.hasStructuredContent());
+		assertTrue(result.structuredContent().isEmpty());
+		assertTrue(result.toObject()->has("structuredContent"));
+		assertTrue(result.toObject()->isNull("structuredContent"));
+
+		Object::Ptr pObject = new Object;
+		pObject->set("content", Array::Ptr(new Array));
+		pObject->set("structuredContent", null);
+		const ToolResult parsed = ToolResult::fromObject(pObject);
+		assertTrue(parsed.hasStructuredContent());
+		assertTrue(parsed.structuredContent().isEmpty());
+	}
+}
+
+
 void ToolsTest::testToolResultCopied()
 {
 	ToolResult original;
@@ -1042,6 +1064,7 @@ CppUnit::Test* ToolsTest::suite()
 	CppUnit_addTest(pSuite, ToolsTest, testHeaderAnnotationLimits);
 	CppUnit_addTest(pSuite, ToolsTest, testToolResultForms);
 	CppUnit_addTest(pSuite, ToolsTest, testToolResultFromObject);
+	CppUnit_addTest(pSuite, ToolsTest, testToolResultNullPointer);
 	CppUnit_addTest(pSuite, ToolsTest, testToolResultCopied);
 	CppUnit_addTest(pSuite, ToolsTest, testToolResultMoved);
 

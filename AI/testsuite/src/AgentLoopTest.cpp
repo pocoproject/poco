@@ -1279,6 +1279,23 @@ void AgentLoopTest::testErrorHasText()
 }
 
 
+void AgentLoopTest::testErrorWithNullPointer()
+{
+	// A null pointer as structured content tells the model nothing: the error
+	// gets a text, as without structured content.
+	ToolRegistry registry;
+	registerResult(registry, "object", ToolResult().setStructuredContent(Object::Ptr()).setError());
+	registerResult(registry, "array", ToolResult().setStructuredContent(Array::Ptr()).setError());
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"object", "array"}), text("ok")});
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	Recorder recorder;
+	loop.run(conversation, "", recorder.callback());
+	assertEqual(std::string("The tool failed without a message."), toolResultText(pProvider->results[0]));
+	assertEqual(std::string("The tool failed without a message."), toolResultText(pProvider->results[1]));
+}
+
+
 void AgentLoopTest::testRefusedImages()
 {
 	// The APIs refuse an error with an image, and an image without data: a
@@ -1567,6 +1584,7 @@ CppUnit::Test* AgentLoopTest::suite()
 	CppUnit_addTest(pSuite, AgentLoopTest, testResultLimits);
 	CppUnit_addTest(pSuite, AgentLoopTest, testResultTotals);
 	CppUnit_addTest(pSuite, AgentLoopTest, testErrorHasText);
+	CppUnit_addTest(pSuite, AgentLoopTest, testErrorWithNullPointer);
 	CppUnit_addTest(pSuite, AgentLoopTest, testRefusedImages);
 	CppUnit_addTest(pSuite, AgentLoopTest, testStructuredContentBesideMedia);
 	CppUnit_addTest(pSuite, AgentLoopTest, testStructuredContentRepeatsText);

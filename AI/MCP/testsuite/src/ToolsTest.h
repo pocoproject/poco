@@ -43,6 +43,7 @@ public:
 	void testHeaderAnnotationLimits();
 	void testToolResultForms();
 	void testToolResultFromObject();
+	void testToolResultNullPointer();
 	void testToolResultCopied();
 	void testToolResultMoved();
 
