@@ -1226,10 +1226,12 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 		// Not a matter of scopes: another token would be refused as well.
 		throw OAuthException("The MCP server refuses the request", asked.error.empty() ? std::string("HTTP 403") : Impl::excerpt(asked.error, ERROR_EXCERPT));
 	}
-	flow.widening = insufficient;
 	if (replaced(asked, insufficient, refusedToken)) return;
 	if (refusedAgain) requireNewScope(asked, insufficient);
 	const Held held = discover(flow, asked, refusedToken);
+	// Some servers refuse a token for its scope with 401. For one that has
+	// expired that status says nothing about the scope.
+	flow.widening = insufficient || (isUsable(held.tokens) && !containsAll(words(held.tokens.scope), words(asked.scope)));
 
 	// A token that has expired, or that the server takes no more, is
 	// renewed without the user where the client has a refresh token. A

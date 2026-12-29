@@ -243,8 +243,9 @@ tokens, and asks for a token of a wider scope when the server asks for one. Wher
 refresh token, it renews an access token that has expired before the next request, without the
 user. To get a refresh token it asks for the scope <*offline_access*>, with
 <*prompt=consent*>, where the authorization server lists that scope. It asks for a wider scope
-with that prompt too; for a server that refuses the prompt,
-<[OAuthClient::Params::consentPrompt]> is set to false.
+with that prompt too, also when the MCP server refuses the smaller one with 401; for an
+authorization server that refuses the prompt, <[OAuthClient::Params::consentPrompt]> is set to
+false.
 
 The authorization URL begins with what the authorization server says, and an attacker may have
 written that: the handler passes it to the browser as an argument, and never within a command
