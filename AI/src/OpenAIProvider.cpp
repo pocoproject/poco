@@ -381,6 +381,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 			ToolCall toolCall;
 			toolCall.id = accumulator.id;
 			toolCall.name = accumulator.name;
+			toolCall.index = result.toolCalls.size() + result.malformedToolCalls.size();
 			const bool malformed = !parseToolInput(accumulator.arguments, toolCall.input);
 			if (malformed)
 			{

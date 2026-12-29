@@ -38,6 +38,7 @@ public:
 	void testHttpErrors();
 	void testMalformedArguments();
 	void testMalformedCallInTurn();
+	void testResultsWithoutIds();
 	void testNothingToKeep();
 	void testAppendToolResult();
 	void testListModels();

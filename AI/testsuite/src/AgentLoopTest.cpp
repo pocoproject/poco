@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -57,10 +58,10 @@ namespace
 		bool malformedCall = false;
 			/// The model also calls a tool with malformed input: the provider
 			/// reports the call and leaves it out of the answer.
-		std::vector<std::string> malformedNames;
-			/// The tools called with malformed input that the provider reports
-			/// and keeps in the answer.
 		std::vector<std::string> toolNames;
+		std::set<std::string> malformedNames;
+			/// Those of toolNames that are called with malformed input. The
+			/// provider reports the calls and keeps them in the answer.
 		StopReason stopReason = StopReason::END_TURN;
 		bool throwException = false;
 			/// The provider cannot be reached.
@@ -106,6 +107,8 @@ namespace
 		std::vector<ChatRequest> requests;
 		mutable std::vector<Poco::AI::MCP::ToolResult> results;
 			/// The tool results as the model got them.
+		mutable int failingResults = 0;
+			/// How many of the next tool results appendToolResult() throws for.
 
 	private:
 		std::vector<Step> _script;
@@ -189,27 +192,25 @@ namespace
 		Array::Ptr pCalls = new Array;
 		for (const std::string& name: step.toolNames)
 		{
+			const bool malformed = step.malformedNames.contains(name);
 			ToolCall call;
-			call.id = "call-" + std::to_string(++_nextId);
+			call.id = (malformed ? "malformed-" : "call-") + std::to_string(++_nextId);
 			call.name = name;
 			call.input = new Object;
+			call.index = pCalls->size();
+			pCalls->add(call.id);
+			if (malformed)
+			{
+				ContentEvent event;
+				event.type = ContentEvent::Type::FAILURE;
+				event.code = FailureCode::MALFORMED_TOOL_INPUT;
+				event.text = "malformed input";
+				onEvent(event);
+				result.malformedToolCalls.push_back(call);
+				continue;
+			}
 			call.input->set("arg", name);
 			result.toolCalls.push_back(call);
-			pCalls->add(call.id);
-		}
-		for (const std::string& name: step.malformedNames)
-		{
-			ContentEvent event;
-			event.type = ContentEvent::Type::FAILURE;
-			event.code = FailureCode::MALFORMED_TOOL_INPUT;
-			event.text = "malformed input";
-			onEvent(event);
-			ToolCall call;
-			call.id = "malformed-" + std::to_string(++_nextId);
-			call.name = name;
-			call.input = new Object;
-			result.malformedToolCalls.push_back(call);
-			pCalls->add(call.id);
 		}
 		result.stopReason = step.stopReason;
 		result.usage = step.usage;
@@ -226,6 +227,11 @@ namespace
 
 	void ScriptedProvider::appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const
 	{
+		if (failingResults > 0)
+		{
+			--failingResults;
+			throw Poco::RuntimeException("the result cannot be appended");
+		}
 		Object::Ptr pMessage = new Object;
 		pMessage->set("role", "tool");
 		pMessage->set("id", toolCallId);
@@ -319,6 +325,26 @@ namespace
 			if (pRuns != nullptr) ++*pRuns;
 			return name + ":" + pInput->optValue<std::string>("arg", "");
 		});
+	}
+
+
+	[[nodiscard]] bool isAnswered(const Array& conversation)
+		/// Whether each turn of the model is followed by the results of its tool
+		/// calls, in their order.
+	{
+		std::vector<std::string> called;
+		std::vector<std::string> answered;
+		for (const auto& entry: conversation)
+		{
+			const Object::Ptr pTurn = entry.extract<Object::Ptr>();
+			if (pTurn->has("calls"))
+			{
+				if (answered != called) return false;
+				for (const auto& id: *pTurn->getArray("calls")) called.push_back(id.toString());
+			}
+			if (pTurn->getValue<std::string>("role") == "tool") answered.push_back(pTurn->getValue<std::string>("id"));
+		}
+		return answered == called;
 	}
 
 
@@ -880,12 +906,12 @@ void AgentLoopTest::testResultByPosition()
 void AgentLoopTest::testMalformedToolCallAnswered()
 {
 	// The model gets an error as the result of a call with malformed input,
-	// and calls the tool again. Every call of the conversation has its result,
-	// also beside one that runs.
-	Step malformed = tools({});
-	malformed.malformedNames = {"one"};
-	Step mixed = tools({"one"});
-	mixed.malformedNames = {"one"};
+	// and calls the tool again. The results of an answer come in the order of
+	// its calls, wherever the malformed one is.
+	Step malformed = tools({"bad"});
+	malformed.malformedNames = {"bad"};
+	Step mixed = tools({"one", "bad", "one"});
+	mixed.malformedNames = {"bad"};
 	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{malformed, mixed, text("done")});
 	int runs = 0;
 	ToolRegistry registry;
@@ -895,42 +921,86 @@ void AgentLoopTest::testMalformedToolCallAnswered()
 	Recorder recorder;
 	loop.run(conversation, "", recorder.callback());
 
-	assertEqual(1, runs);
+	assertEqual(2, runs);
 	assertEqual(static_cast<std::size_t>(3), pProvider->requests.size());
 	assertEqual(2, recorder.count(AgentEvent::Type::FAILURE));
-	assertEqual(1, recorder.count(AgentEvent::Type::TOOL_CALL));
+	assertEqual(2, recorder.count(AgentEvent::Type::TOOL_CALL));
+	assertEqual(2, recorder.count(AgentEvent::Type::TOOL_RESULT));
 	assertTrue(recorder.events.back().stopReason == StopReason::END_TURN);
-
-	std::vector<std::string> called;
-	std::vector<std::string> answered;
-	for (const auto& entry: conversation)
+	assertTrue(isAnswered(conversation));
+	const std::vector<ToolResult>& results = pProvider->results;
+	assertEqual(static_cast<std::size_t>(4), results.size());
+	for (const std::size_t i: {0, 2})
 	{
-		const Object::Ptr pTurn = entry.extract<Object::Ptr>();
-		if (pTurn->has("calls"))
-		{
-			for (const auto& id: *pTurn->getArray("calls")) called.push_back(id.toString());
-		}
-		if (pTurn->getValue<std::string>("role") != "tool") continue;
-		answered.push_back(pTurn->getValue<std::string>("id"));
-		const bool isMalformed = answered.back().starts_with("malformed-");
-		assertEqual(isMalformed, pTurn->getValue<bool>("error"));
-		if (isMalformed) assertEqual(std::string("The tool was not run: its input was not a valid JSON object."), pTurn->getValue<std::string>("text"));
+		assertTrue(results[i].isError());
+		assertEqual(std::string("The tool was not run: its input was not a valid JSON object."), toolResultText(results[i]));
 	}
-	std::sort(called.begin(), called.end());
-	std::sort(answered.begin(), answered.end());
-	assertEqual(static_cast<std::size_t>(3), called.size());
-	assertTrue(called == answered);
+	for (const std::size_t i: {1, 3}) assertEqual(std::string("one:one"), toolResultText(results[i]));
+}
+
+
+void AgentLoopTest::testMalformedToolCallCut()
+{
+	// The error for a malformed call has the size limit of every result.
+	Step step = tools({"bad", "unknown"});
+	step.malformedNames = {"bad"};
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{step, text("done")});
+	ToolRegistry registry;
+	AgentLoop loop(pProvider, registry);
+	loop.setMaxToolResultSize(8);
+	Array conversation = userTurn("go");
+	loop.run(conversation, "", AgentLoop::EventCallback());
+	assertEqual(static_cast<std::size_t>(2), pProvider->results.size());
+	assertEqual(std::string("The tool"), textOf(pProvider->results[0], 0));
+	assertEqual(std::string("Unknown "), textOf(pProvider->results[1], 0));
+	assertEqual(textOf(pProvider->results[1], 1), textOf(pProvider->results[0], 1));
+}
+
+
+void AgentLoopTest::testMalformedToolCallAfterFailure()
+{
+	// A run that ends with an exception leaves no call without its result:
+	// when the result of a malformed call cannot be appended at first, and
+	// when the callback throws before the loop gets to that call.
+	for (const bool byProvider: {true, false})
+	{
+		Step step = byProvider ? tools({"bad", "one"}) : tools({"one", "bad"});
+		step.malformedNames = {"bad"};
+		auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{step, text("never")});
+		if (byProvider) pProvider->failingResults = 1;
+		ToolRegistry registry;
+		registerEcho(registry, "one");
+		AgentLoop loop(pProvider, registry);
+		Array conversation = userTurn("go");
+		try
+		{
+			loop.run(conversation, "", [](const AgentEvent& event)
+			{
+				if (event.type == AgentEvent::Type::TOOL_RESULT) throw Poco::IllegalStateException("callback failed");
+			});
+			fail("the exception must reach the caller");
+		}
+		catch (const Poco::RuntimeException&)
+		{
+			assertTrue(byProvider);
+		}
+		catch (const Poco::IllegalStateException&)
+		{
+			assertTrue(!byProvider);
+		}
+		assertEqual(static_cast<std::size_t>(2), pProvider->results.size());
+		assertTrue(isAnswered(conversation));
+	}
 }
 
 
 void AgentLoopTest::testMalformedToolCallsLimited()
 {
 	// A model that never gets its input right is not asked for ever.
-	Step malformed = tools({});
-	malformed.malformedNames = {"one"};
+	Step malformed = tools({"bad"});
+	malformed.malformedNames = {"bad"};
 	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>(10, malformed));
 	ToolRegistry registry;
-	registerEcho(registry, "one");
 	AgentLoop loop(pProvider, registry, 2);
 	Array conversation = userTurn("go");
 	Recorder recorder;
@@ -1651,6 +1721,8 @@ CppUnit::Test* AgentLoopTest::suite()
 	CppUnit_addTest(pSuite, AgentLoopTest, testMalformedToolCalls);
 	CppUnit_addTest(pSuite, AgentLoopTest, testResultByPosition);
 	CppUnit_addTest(pSuite, AgentLoopTest, testMalformedToolCallAnswered);
+	CppUnit_addTest(pSuite, AgentLoopTest, testMalformedToolCallCut);
+	CppUnit_addTest(pSuite, AgentLoopTest, testMalformedToolCallAfterFailure);
 	CppUnit_addTest(pSuite, AgentLoopTest, testMalformedToolCallsLimited);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolAddedDuringRun);
 	CppUnit_addTest(pSuite, AgentLoopTest, testApproverThrows);

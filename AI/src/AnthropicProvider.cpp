@@ -536,6 +536,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 				ToolCall toolCall;
 				toolCall.id = stringOf(block.pStart, "id");
 				toolCall.name = stringOf(block.pStart, "name");
+				toolCall.index = result.toolCalls.size() + result.malformedToolCalls.size();
 				toolCall.input = pInput;
 				if (malformed)
 				{

@@ -44,6 +44,9 @@ struct AI_API ToolCall
 	std::string name;
 	Poco::JSON::Object::Ptr input;
 		/// The input; never null, empty when the model gave none.
+	std::size_t index = 0;
+		/// The place of the call among the tool calls of its answer, those
+		/// with malformed input included.
 };
 
 
@@ -126,7 +129,9 @@ struct AI_API ChatResult
 		/// The tool calls whose input is not a JSON object, each reported with
 		/// a FAILURE event. They do not run, and their input is empty here.
 		/// The turn has them with an empty input, so each needs a tool result
-		/// like any other call: an error tells the model to try again. A call
+		/// like any other call: an error tells the model to try again. Append
+		/// the results of all calls in the order of ToolCall::index, as a
+		/// server that gives its calls no id goes by their order. A call
 		/// of an answer that was cut is not among them, nor in the turn.
 };
 

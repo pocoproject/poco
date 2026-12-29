@@ -1401,6 +1401,33 @@ void AnthropicProviderTest::testMalformedToolInput()
 }
 
 
+void AnthropicProviderTest::testPlacesOfToolCalls()
+{
+	// Each call says its place among the calls of the answer, also beside one
+	// with malformed input.
+	std::string stream = sse("message_start", R"({"type":"message_start","message":{"usage":{"input_tokens":3}}})");
+	int index = 0;
+	for (const std::string input: {"{}", "[", "{}"})
+	{
+		const std::string place = std::to_string(index++);
+		stream += sse("content_block_start", R"({"type":"content_block_start","index":)" + place + R"(,"content_block":{"type":"tool_use","id":"toolu_)" + place + R"(","name":"weather","input":{}}})")
+			+ sse("content_block_delta", R"({"type":"content_block_delta","index":)" + place + R"(,"delta":{"type":"input_json_delta","partial_json":")" + input + R"("}})")
+			+ sse("content_block_stop", R"({"type":"content_block_stop","index":)" + place + "}");
+	}
+	stream += sse("message_delta", R"({"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":7}})")
+		+ sse("message_stop", R"({"type":"message_stop"})");
+	CannedServer server(SSE, stream);
+	AnthropicProvider provider(params(server.baseUrl()));
+	Cancellation cancellation;
+	const ChatResult result = provider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
+	assertEqual(static_cast<std::size_t>(2), result.toolCalls.size());
+	assertEqual(static_cast<std::size_t>(1), result.malformedToolCalls.size());
+	assertEqual(static_cast<std::size_t>(0), result.toolCalls[0].index);
+	assertEqual(static_cast<std::size_t>(1), result.malformedToolCalls[0].index);
+	assertEqual(static_cast<std::size_t>(2), result.toolCalls[1].index);
+}
+
+
 void AnthropicProviderTest::testEndTurnBesideToolCall()
 {
 	// A compatible server may say "end_turn" beside a tool call, valid or not.
@@ -2452,6 +2479,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testRefusalDuringUpload);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testInterimAnswerDuringUpload);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testMalformedToolInput);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testPlacesOfToolCalls);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testEndTurnBesideToolCall);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testAppendToolResult);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testStructuredContent);
