@@ -82,6 +82,7 @@ public:
 	void testStringifyChar();
 	void testStringifyNullPointer();
 	void testStringifyContainerOptions();
+	void testStringifyNestedOptions();
 	void testStringifyDoubleBeyondIntegerRange();
 	void testStringifyNegativeZero();
 	void testStringifyPreserveOrder();
