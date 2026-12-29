@@ -165,26 +165,17 @@ namespace
 	[[nodiscard]] std::function<bool ()> clientGone(const Poco::Net::HTTPServerRequest& request)
 		/// Returns a function that tells, without waiting, whether the client
 		/// of the request has closed its connection, or the server has shut it
-		/// down: whether its socket reads the end, or fails. A request sent
-		/// behind this one is no end, but while it waits in the socket, it
-		/// hides that the client has closed the connection. Over TLS, where
-		/// looking ahead may wait for a whole record, and for a request that
-		/// does not give its socket, the function returns false.
+		/// down. For a request that does not give its socket, the function
+		/// returns false.
 	{
-		if (request.secure()) return [] { return false; };
 		const std::optional<Poco::Net::StreamSocket> connection = socketOf(request);
 		if (!connection.has_value()) return [] { return false; };
-		return [socket = *connection]() mutable
+		return [socket = *connection]
 		{
-			const Poco::Timespan noWait;
 			try
 			{
-				if (!socket.poll(noWait, Poco::Net::Socket::SELECT_READ)) return false;
-				char next = 0;
-				if (socket.receiveBytes(&next, 1, MSG_PEEK) <= 0) return true;
-				// On Linux, the bytes that wait can still be read after the
-				// socket was shut down, but a poll for an error reports that.
-				return socket.poll(noWait, Poco::Net::Socket::SELECT_ERROR);
+				// On Windows the stop of the server closes the socket.
+				return socket.impl()->sockfd() == POCO_INVALID_SOCKET || hasEnded(socket);
 			}
 			catch (const Poco::Exception&)
 			{
@@ -927,7 +918,7 @@ void ServerTransport::handle(Server& server, Poco::Net::HTTPServerRequest& reque
 	if (streams && streaming.notify == nullptr)
 	{
 		streaming.notify = [&stream](const Poco::JSON::Object::Ptr& pNotification) { stream.send(pNotification); };
-		// Over TLS nothing else shows that the client has gone.
+		// Where the connection does not show it, a write that fails does.
 		streaming.cancelled = [given = context.cancelled, &stream]()
 		{
 			return (given != nullptr && given()) || stream.failed();

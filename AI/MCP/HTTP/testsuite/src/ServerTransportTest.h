@@ -43,6 +43,9 @@ public:
 	void testRepeatedHeaders();
 	void testClientGoneCancels();
 	void testStopCancels();
+	void testClientGoneBehindRequest();
+	void testClientGoneCancelsOverTLS();
+	void testStopCancelsOverTLS();
 	void testBodyBrokeOff();
 	void testBodyCannotBeRead();
 	void testParamHeaders();
@@ -67,6 +70,7 @@ public:
 	void testLongestKeepAlive();
 	void testSubscriberMustAcknowledge();
 	void testSubscriberMustAcknowledgeInSeconds();
+	void testSubscriberGoneOverTLS();
 	void testSubscriptionRefused();
 	void testSubscriptionsSwitchedOff();
 	void testSubscriptionOfFailingHost();

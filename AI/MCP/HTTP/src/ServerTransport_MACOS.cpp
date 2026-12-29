@@ -13,6 +13,7 @@
 
 
 #include "Poco/Net/StreamSocket.h"
+#include <poll.h>
 
 
 namespace Poco::AI::MCP::HTTP {
@@ -20,6 +21,17 @@ namespace Poco::AI::MCP::HTTP {
 
 namespace
 {
+	[[nodiscard]] bool hasEnded(const Poco::Net::StreamSocket& connection)
+		/// Returns true if the client or this process has shut down the
+		/// connection, or it has failed. Reads nothing, so that it does not
+		/// matter what waits in the socket, or whether it is TLS.
+	{
+		// The system reports the end of a direction only to a poll for it.
+		pollfd polled{.fd = connection.impl()->sockfd(), .events = POLLIN | POLLOUT, .revents = 0};
+		return ::poll(&polled, 1, 0) > 0 && (polled.revents & (POLLHUP | POLLERR | POLLNVAL)) != 0;
+	}
+
+
 	[[nodiscard]] bool hasUserTimeout(const Poco::Net::StreamSocket& connection)
 		/// Returns true if the socket has a time after which the system closes
 		/// the connection when sent data stays unacknowledged.

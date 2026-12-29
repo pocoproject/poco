@@ -80,6 +80,13 @@
 #include <vector>
 
 
+#if POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_ANDROID || POCO_OS == POCO_OS_MAC_OS_X || defined(POCO_OS_FAMILY_WINDOWS)
+// Here the system tells the transport that a connection has ended, whatever
+// waits in its socket and also over TLS.
+#define TEST_CONNECTION_STATE
+#endif
+
+
 using Poco::AI::MCP::Server;
 using Poco::AI::MCP::Tool;
 using Poco::AI::MCP::ToolResult;
@@ -828,6 +835,88 @@ namespace
 #endif
 
 
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	[[nodiscard]] Poco::Net::SecureServerSocket secureListener()
+		/// A listening socket for an endpoint over TLS.
+	{
+		return Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext());
+	}
+
+
+	[[nodiscard]] Poco::Net::SecureStreamSocket connectTo(const Endpoint& endpoint)
+		/// A TLS connection to the endpoint.
+	{
+		const Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
+		return Poco::Net::SecureStreamSocket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()), pContext);
+	}
+#endif
+
+
+	class WaitingTool
+		/// A tool of a server that runs until its request is cancelled, or
+		/// until the test has waited long enough.
+	{
+	public:
+		WaitingTool() = delete;
+		explicit WaitingTool(Server& server);
+
+		[[nodiscard]] bool started();
+			/// Waits until the tool runs. Returns true if it does, and its
+			/// request was not cancelled then.
+
+		[[nodiscard]] bool cancelled();
+			/// Waits until the tool has ended. Returns true if its request
+			/// was cancelled.
+
+	private:
+		void run(const RequestContext& context);
+
+		Poco::Event _started;
+		Poco::Event _ended;
+		std::atomic<bool> _cancelledBefore{false};
+		std::atomic<bool> _cancelled{false};
+	};
+
+
+	WaitingTool::WaitingTool(Server& server)
+	{
+		Tool waiting;
+		waiting.name = "wait";
+		waiting.handler = [this](const Object::Ptr&, const RequestContext& context)
+		{
+			run(context);
+			return ToolResult();
+		};
+		server.registerTool(waiting);
+	}
+
+
+	bool WaitingTool::started()
+	{
+		return _started.tryWait(MAX_WAIT_MILLISECONDS) && !_cancelledBefore;
+	}
+
+
+	bool WaitingTool::cancelled()
+	{
+		return _ended.tryWait(2*MAX_WAIT_MILLISECONDS) && _cancelled;
+	}
+
+
+	void WaitingTool::run(const RequestContext& context)
+	{
+		_cancelledBefore = context.isCancelled();
+		_started.set();
+		const Poco::Clock since;
+		while (!context.isCancelled() && !since.isElapsed(MAX_WAIT))
+		{
+			Poco::Thread::sleep(POLL_MILLISECONDS);
+		}
+		_cancelled = context.isCancelled();
+		_ended.set();
+	}
+
+
 	class Caller: public Poco::Runnable
 		/// Lists the tools of a server, calls one of them several times and
 		/// counts the calls that fail.
@@ -1405,6 +1494,77 @@ void ServerTransportTest::testStopCancels()
 		assertFalse(cancelledBefore);
 		assertTrue(cancelled);
 	}
+}
+
+
+void ServerTransportTest::testClientGoneBehindRequest()
+{
+	// A request that the client has sent behind the one that runs does not
+	// hide that it has closed the connection.
+#if defined(TEST_CONNECTION_STATE)
+	const std::string bytes = bytesOf(request(Id(1), "tools/call", "{\"name\":\"wait\"}"), headersOf("tools/call", "wait"));
+	Server server;
+	buildServer(server);
+	WaitingTool tool(server);
+	const Endpoint endpoint(server);
+	Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()));
+	socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+	assertTrue(tool.started());
+	socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+	socket.close();
+	assertTrue(tool.cancelled());
+#endif
+}
+
+
+void ServerTransportTest::testClientGoneCancelsOverTLS()
+{
+	// Over TLS, too, a handler that sends nothing learns that its client has
+	// gone, whether the client closes the connection or resets it, and also
+	// when it has sent another request behind the one that runs.
+#if defined(TEST_CONNECTION_STATE) && defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	const std::string bytes = bytesOf(request(Id(1), "tools/call", "{\"name\":\"wait\"}"), headersOf("tools/call", "wait"));
+	for (const bool isReset: {false, true})
+	{
+		for (const bool hasSentMore: {false, true})
+		{
+			Server server;
+			buildServer(server);
+			WaitingTool tool(server);
+			const Endpoint endpoint(server, secureListener());
+			Poco::Net::SecureStreamSocket socket = connectTo(endpoint);
+			socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+			assertTrue(tool.started());
+			if (hasSentMore) socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+			if (isReset) socket.abort();
+			else socket.close();
+			assertTrue(tool.cancelled());
+		}
+	}
+#endif
+}
+
+
+void ServerTransportTest::testStopCancelsOverTLS()
+{
+	// Over TLS, too, a handler that sends nothing learns that the HTTP server
+	// was stopped with stopAll(true), also when its client neither reads nor
+	// closes the connection.
+#if defined(TEST_CONNECTION_STATE) && defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	const std::string bytes = bytesOf(request(Id(1), "tools/call", "{\"name\":\"wait\"}"), headersOf("tools/call", "wait"));
+	Server server;
+	buildServer(server);
+	WaitingTool tool(server);
+	Poco::Net::SecureStreamSocket socket;
+	{
+		// Its destructor stops the HTTP server and waits for the handler.
+		const Endpoint endpoint(server, secureListener());
+		socket = connectTo(endpoint);
+		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+		assertTrue(tool.started());
+	}
+	assertTrue(tool.cancelled());
+#endif
 }
 
 
@@ -2425,6 +2585,26 @@ void ServerTransportTest::testSubscriberMustAcknowledgeInSeconds()
 }
 
 
+void ServerTransportTest::testSubscriberGoneOverTLS()
+{
+	// Over TLS, too, a client that closes its connection frees the slot of its
+	// subscription at once, not with the next comment line.
+#if defined(TEST_CONNECTION_STATE) && defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	const std::string bytes = bytesOf(request(Id(1), "subscriptions/listen", "{\"notifications\":{}}"), headersOf("subscriptions/listen"));
+	Server server;
+	buildServer(server);
+	const Endpoint endpoint(server, secureListener());
+	Poco::Net::SecureStreamSocket socket = connectTo(endpoint);
+	socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+	assertTrue(waitForSubscriptions(server, 1));
+	const Poco::Clock closing;
+	socket.close();
+	assertTrue(waitForSubscriptions(server, 0));
+	assertTrue(closing.elapsed() < MAX_WAIT);
+#endif
+}
+
+
 void ServerTransportTest::testSubscriptionRefused()
 {
 	Server server;
@@ -2748,17 +2928,19 @@ void ServerTransportTest::testFailedWriteCancelsOverTLS()
 #if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
 	Server server;
 	buildServer(server);
+	Poco::Event asked;
 	Poco::Event left;
 	Poco::Event ended;
 	std::atomic<bool> cancelledBefore{false};
 	std::atomic<bool> cancelled{false};
 	Tool steps;
 	steps.name = "steps";
-	steps.handler = [&left, &ended, &cancelledBefore, &cancelled](const Object::Ptr&, const RequestContext& context)
+	steps.handler = [&asked, &left, &ended, &cancelledBefore, &cancelled](const Object::Ptr&, const RequestContext& context)
 	{
 		double step = 1;
 		context.progress(step);
 		cancelledBefore = context.isCancelled();
+		asked.set();
 		if (left.tryWait(MAX_WAIT_MILLISECONDS))
 		{
 			const Poco::Clock since;
@@ -2784,6 +2966,7 @@ void ServerTransportTest::testFailedWriteCancelsOverTLS()
 		// The head of the event stream comes with the first notification.
 		char head = 0;
 		assertEqual(1, socket.receiveBytes(&head, 1));
+		assertTrue(asked.tryWait(MAX_WAIT_MILLISECONDS));
 		socket.abort();
 	}
 	assertTrue(ended.tryWait(25000));
@@ -3068,6 +3251,9 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testRepeatedHeaders);
 	CppUnit_addTest(pSuite, ServerTransportTest, testClientGoneCancels);
 	CppUnit_addTest(pSuite, ServerTransportTest, testStopCancels);
+	CppUnit_addTest(pSuite, ServerTransportTest, testClientGoneBehindRequest);
+	CppUnit_addTest(pSuite, ServerTransportTest, testClientGoneCancelsOverTLS);
+	CppUnit_addTest(pSuite, ServerTransportTest, testStopCancelsOverTLS);
 	CppUnit_addTest(pSuite, ServerTransportTest, testBodyBrokeOff);
 	CppUnit_addTest(pSuite, ServerTransportTest, testBodyCannotBeRead);
 	CppUnit_addTest(pSuite, ServerTransportTest, testParamHeaders);
@@ -3092,6 +3278,7 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testLongestKeepAlive);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriberMustAcknowledge);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriberMustAcknowledgeInSeconds);
+	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriberGoneOverTLS);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionRefused);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionsSwitchedOff);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionOfFailingHost);

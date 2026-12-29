@@ -20,6 +20,17 @@ namespace Poco::AI::MCP::HTTP {
 
 namespace
 {
+	[[nodiscard]] bool hasEnded(const Poco::Net::StreamSocket& connection)
+		/// Returns true if the client has shut down the connection, or it has
+		/// failed. Reads nothing, so that it does not matter what waits in the
+		/// socket, or whether it is TLS. The system does not report a shutdown
+		/// by this process, but the stop of a server closes the socket here.
+	{
+		WSAPOLLFD polled{.fd = connection.impl()->sockfd(), .events = POLLRDNORM, .revents = 0};
+		return ::WSAPoll(&polled, 1, 0) > 0 && (polled.revents & (POLLHUP | POLLERR | POLLNVAL)) != 0;
+	}
+
+
 	[[nodiscard]] bool hasUserTimeout(const Poco::Net::StreamSocket& connection)
 		/// Returns true if the socket has a time after which the system closes
 		/// the connection when sent data stays unacknowledged.
