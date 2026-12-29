@@ -482,7 +482,9 @@ void OpenAIResponsesProviderTest::testArgumentsAsValue()
 void OpenAIResponsesProviderTest::testMalformedToolCalls()
 {
 	// A call the model did not finish, or whose arguments are no object. The
-	// tool does not run, and nothing of the turn waits for its result.
+	// tool does not run. The turn has the call with empty arguments, so that
+	// the model can get an error as its result.
+	const std::string emptied = R"({"type":"function_call","id":"fc_1","call_id":"call_1","name":"weather","arguments":"{}","status":"completed"})";
 	const std::vector<std::string> malformed = {
 		R"({"type":"function_call","id":"fc_1","call_id":"call_1","name":"weather","arguments":"[1,","status":"completed"})",
 		R"({"type":"function_call","id":"fc_1","call_id":"call_1","name":"weather","arguments":"{\"city\": \"Pa","status":"incomplete"})",
@@ -494,13 +496,20 @@ void OpenAIResponsesProviderTest::testMalformedToolCalls()
 		assertTrue(alone.result.stopReason == StopReason::TOOL_USE);
 		assertTrue(alone.events.failure() == FailureCode::MALFORMED_TOOL_INPUT);
 		assertTrue(alone.result.toolCalls.empty());
-		assertEqual(turn(REASONING), alone.turn());
+		assertEqual(static_cast<std::size_t>(1), alone.result.malformedToolCalls.size());
+		assertEqual(std::string("call_1"), alone.result.malformedToolCalls[0].id);
+		assertEqual(static_cast<std::size_t>(0), alone.result.malformedToolCalls[0].input->size());
+		assertEqual(turn(REASONING + "," + emptied), alone.turn());
 
 		const Call beside(itemsDone({REASONING, item, ROME}) + completed());
 		assertEqual(std::string(R"(call_2:weather{"city":"Rome"})"), beside.events.calls());
-		assertEqual(turn(REASONING + "," + ROME), beside.turn());
+		assertEqual(turn(REASONING + "," + emptied + "," + ROME), beside.turn());
 
-		assertEqual(std::string(), Call(itemsDone({item}) + completed()).turn());
+		// The call of an answer that was cut is not kept.
+		const Call cut(itemsDone({item}) + incomplete(R"({"reason":"max_output_tokens"})"));
+		assertTrue(cut.result.stopReason == StopReason::MAX_TOKENS);
+		assertTrue(cut.result.malformedToolCalls.empty());
+		assertEqual(std::string(), cut.turn());
 	}
 }
 

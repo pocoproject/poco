@@ -379,24 +379,31 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 			// is not complete, also if the call cannot run.
 			if (result.stopReason == StopReason::END_TURN) result.stopReason = StopReason::TOOL_USE;
 			ToolCall toolCall;
-			if (!parseToolInput(accumulator.arguments, toolCall.input))
+			toolCall.id = accumulator.id;
+			toolCall.name = accumulator.name;
+			const bool malformed = !parseToolInput(accumulator.arguments, toolCall.input);
+			if (malformed)
 			{
 				// The tool does not run on arguments the model did not give.
 				reportFailure(onEvent, FailureCode::MALFORMED_TOOL_INPUT, "OpenAI tool call '" + accumulator.name + "' has malformed arguments");
-				continue;
+				if (isCut(result.stopReason)) continue;
+				toolCall.input = new Object;
 			}
-			toolCall.id = accumulator.id;
-			toolCall.name = accumulator.name;
 			Object::Ptr pFunction = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
 			pFunction->set("name", accumulator.name);
-			// The arguments go back as they came.
-			pFunction->set("arguments", Poco::trim(accumulator.arguments).empty() ? serializeJSON(toolCall.input) : accumulator.arguments);
+			// The arguments go back as they came, unless a server may refuse them.
+			pFunction->set("arguments", malformed || Poco::trim(accumulator.arguments).empty() ? serializeJSON(toolCall.input) : accumulator.arguments);
 			Object::Ptr pCall = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
 			pCall->set("id", accumulator.id);
 			pCall->set("type", "function");
 			pCall->set("function", pFunction);
 			for (const auto& [name, value]: accumulator.members) pCall->set(name, value);
 			pCalls->add(pCall);
+			if (malformed)
+			{
+				result.malformedToolCalls.push_back(toolCall);
+				continue;
+			}
 			result.toolCalls.push_back(toolCall);
 			if (onEvent != nullptr)
 			{
@@ -408,7 +415,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 		}
 
 		// Reasoning alone makes no turn.
-		if (result.text.empty() && result.toolCalls.empty()) return result;
+		if (result.text.empty() && pCalls->size() == 0) return result;
 		result.assistantMessage = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
 		result.assistantMessage->set("role", "assistant");
 		for (const auto& [name, text]: reasoning) result.assistantMessage->set(name, text);

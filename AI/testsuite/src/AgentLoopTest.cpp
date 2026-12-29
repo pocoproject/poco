@@ -57,6 +57,9 @@ namespace
 		bool malformedCall = false;
 			/// The model also calls a tool with malformed input: the provider
 			/// reports the call and leaves it out of the answer.
+		std::vector<std::string> malformedNames;
+			/// The tools called with malformed input that the provider reports
+			/// and keeps in the answer.
 		std::vector<std::string> toolNames;
 		StopReason stopReason = StopReason::END_TURN;
 		bool throwException = false;
@@ -192,6 +195,20 @@ namespace
 			call.input = new Object;
 			call.input->set("arg", name);
 			result.toolCalls.push_back(call);
+			pCalls->add(call.id);
+		}
+		for (const std::string& name: step.malformedNames)
+		{
+			ContentEvent event;
+			event.type = ContentEvent::Type::FAILURE;
+			event.code = FailureCode::MALFORMED_TOOL_INPUT;
+			event.text = "malformed input";
+			onEvent(event);
+			ToolCall call;
+			call.id = "malformed-" + std::to_string(++_nextId);
+			call.name = name;
+			call.input = new Object;
+			result.malformedToolCalls.push_back(call);
 			pCalls->add(call.id);
 		}
 		result.stopReason = step.stopReason;
@@ -845,6 +862,73 @@ void AgentLoopTest::testMalformedToolCalls()
 	assertEqual(2, recorder.count(AgentEvent::Type::FAILURE));
 	assertTrue(recorder.event(AgentEvent::Type::FAILURE).code == FailureCode::MALFORMED_TOOL_INPUT);
 	assertEqual(0, recorder.count(AgentEvent::Type::TEXT));
+	assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
+	assertTrue(recorder.events.back().stopReason == StopReason::TOOL_USE);
+}
+
+
+void AgentLoopTest::testMalformedToolCallAnswered()
+{
+	// The model gets an error as the result of a call with malformed input,
+	// and calls the tool again. Every call of the conversation has its result,
+	// also beside one that runs.
+	Step malformed = tools({});
+	malformed.malformedNames = {"one"};
+	Step mixed = tools({"one"});
+	mixed.malformedNames = {"one"};
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{malformed, mixed, text("done")});
+	int runs = 0;
+	ToolRegistry registry;
+	registerEcho(registry, "one", &runs);
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	Recorder recorder;
+	loop.run(conversation, "", recorder.callback());
+
+	assertEqual(1, runs);
+	assertEqual(static_cast<std::size_t>(3), pProvider->requests.size());
+	assertEqual(2, recorder.count(AgentEvent::Type::FAILURE));
+	assertEqual(1, recorder.count(AgentEvent::Type::TOOL_CALL));
+	assertTrue(recorder.events.back().stopReason == StopReason::END_TURN);
+
+	std::vector<std::string> called;
+	std::vector<std::string> answered;
+	for (const auto& entry: conversation)
+	{
+		const Object::Ptr pTurn = entry.extract<Object::Ptr>();
+		if (pTurn->has("calls"))
+		{
+			for (const auto& id: *pTurn->getArray("calls")) called.push_back(id.toString());
+		}
+		if (pTurn->getValue<std::string>("role") != "tool") continue;
+		answered.push_back(pTurn->getValue<std::string>("id"));
+		const bool isMalformed = answered.back().starts_with("malformed-");
+		assertEqual(isMalformed, pTurn->getValue<bool>("error"));
+		if (isMalformed) assertEqual(std::string("The tool was not run: its input was not a valid JSON object."), pTurn->getValue<std::string>("text"));
+	}
+	std::sort(called.begin(), called.end());
+	std::sort(answered.begin(), answered.end());
+	assertEqual(static_cast<std::size_t>(3), called.size());
+	assertTrue(called == answered);
+}
+
+
+void AgentLoopTest::testMalformedToolCallsLimited()
+{
+	// A model that never gets its input right is not asked for ever.
+	Step malformed = tools({});
+	malformed.malformedNames = {"one"};
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>(10, malformed));
+	ToolRegistry registry;
+	registerEcho(registry, "one");
+	AgentLoop loop(pProvider, registry, 2);
+	Array conversation = userTurn("go");
+	Recorder recorder;
+	loop.run(conversation, "", recorder.callback());
+
+	assertEqual(static_cast<std::size_t>(3), pProvider->requests.size());
+	assertTrue(pProvider->requests.back().toolChoice == ToolChoice::NONE);
+	assertEqual(static_cast<std::size_t>(3), pProvider->results.size());
 	assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
 	assertTrue(recorder.events.back().stopReason == StopReason::TOOL_USE);
 }
@@ -1555,6 +1639,8 @@ CppUnit::Test* AgentLoopTest::suite()
 	CppUnit_addTest(pSuite, AgentLoopTest, testCutByFilterOrStopSequence);
 	CppUnit_addTest(pSuite, AgentLoopTest, testOtherStopReasonWithTools);
 	CppUnit_addTest(pSuite, AgentLoopTest, testMalformedToolCalls);
+	CppUnit_addTest(pSuite, AgentLoopTest, testMalformedToolCallAnswered);
+	CppUnit_addTest(pSuite, AgentLoopTest, testMalformedToolCallsLimited);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolAddedDuringRun);
 	CppUnit_addTest(pSuite, AgentLoopTest, testApproverThrows);
 	CppUnit_addTest(pSuite, AgentLoopTest, testCancelWhileApproving);

@@ -50,8 +50,9 @@ class AI_API AnthropicProvider: public LLMProvider
 	/// requires the turns back as they came. Send the whole conversation back
 	/// unchanged, with the same system prompt and tools: a change makes
 	/// replayed thinking invalid. Left out is only what the API would refuse
-	/// back: a thinking block without its signature, a text block with
-	/// nothing but whitespace, and a tool call with malformed input.
+	/// back: a thinking block without its signature, and a text block with
+	/// nothing but whitespace. A tool call with malformed input goes back
+	/// with an empty one, or not at all if the answer was cut.
 	///
 	/// An answer that ends for a reason this provider does not know is not
 	/// kept, like a refused one: the ChatResult has neither a turn nor tool

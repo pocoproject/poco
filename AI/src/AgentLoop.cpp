@@ -422,7 +422,7 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 			{
 				conversation.add(result.assistantMessage);
 			}
-			if (result.toolCalls.empty()) break;
+			if (result.toolCalls.empty() && result.malformedToolCalls.empty()) break;
 
 			// A call of an answer that was cut may have lost part of its input:
 			// no tool call of that turn runs, and the run ends.
@@ -430,6 +430,11 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 			// An answer that calls tools is not complete, also if the server
 			// said "stop" beside the calls.
 			if (cut.empty()) done.stopReason = StopReason::TOOL_USE;
+			// Their FAILURE events have been reported; the model may try again.
+			for (const ToolCall& call: result.malformedToolCalls)
+			{
+				_pProvider->appendToolResult(conversation, call.id, Poco::AI::MCP::ToolResult::error("The tool was not run: its input was not a valid JSON object."));
+			}
 			std::size_t answered = 0;
 			try
 			{

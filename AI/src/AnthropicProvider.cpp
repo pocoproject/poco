@@ -509,6 +509,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 		{
 			const Block& block = entry.second;
 			Object::Ptr pInput;
+			bool malformed = false;
 			if (block.type == "tool_use" || block.hasArguments)
 			{
 				if (!parseToolInput(block.arguments, pInput))
@@ -518,7 +519,9 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 					{
 						// The tool does not run on input the model did not give.
 						reportFailure(onEvent, FailureCode::MALFORMED_TOOL_INPUT, "Anthropic tool call '" + stringOf(block.pStart, "name") + "' has malformed input");
-						continue;
+						if (isCut(result.stopReason)) continue;
+						malformed = true;
+						pInput = new Object;
 					}
 				}
 			}
@@ -531,6 +534,11 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 				toolCall.id = stringOf(block.pStart, "id");
 				toolCall.name = stringOf(block.pStart, "name");
 				toolCall.input = pInput;
+				if (malformed)
+				{
+					result.malformedToolCalls.push_back(toolCall);
+					continue;
+				}
 				result.toolCalls.push_back(toolCall);
 				if (onEvent != nullptr)
 				{
