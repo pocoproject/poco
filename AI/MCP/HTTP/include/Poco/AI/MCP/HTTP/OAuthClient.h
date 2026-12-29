@@ -335,6 +335,13 @@ public:
 		/// unless the server asks for a scope that the user was not asked for.
 		/// A token that has expired is replaced after a 401 all the same.
 		///
+		/// A refresh that the authorization server answers with 403 and no
+		/// error code may have been stopped by a gateway: it ends the
+		/// authorization, and the client keeps the refresh token. If the
+		/// refresh of the next authorization that begins after that is
+		/// answered so as well, the client drops the refresh token and has
+		/// the user asked.
+		///
 		/// Each refused request begins an authorization of its own, one after
 		/// the other, also after one that failed: with an authorization
 		/// server that does not answer, each waits for those before it, and
@@ -506,6 +513,9 @@ private:
 		/// one and the one before.
 	Poco::Clock _nextRenewal{0};
 		/// renew() does nothing before that time: the last renewal failed.
+	bool _refreshBlocked = false;
+		/// An authorization ended with a refresh that may have been refused,
+		/// or stopped by a gateway, and no tokens have come since.
 	std::vector<std::string> _requestedScopes;
 };
 

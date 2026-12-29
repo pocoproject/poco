@@ -315,7 +315,8 @@ an exception.
     answer, and trades the authorization code for tokens. A refresh that fails without being
     refused, as with a server that is out of order for a moment, ends the authorization and
     leaves the refresh token for the next one. An answer with the status 400 or 401 refuses it
-    also without an error code, one with 403 only with one.
+    also without an error code, one with 403 only with one, or if the refresh of the next
+    authorization gets such an answer too.
 
 
 !!!Building AI/MCP

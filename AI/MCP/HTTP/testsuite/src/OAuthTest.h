@@ -95,6 +95,9 @@ public:
 	void testRefreshTokenStaysWithItsIssuer();
 	void testRefreshFailures();
 	void testRefreshTokenKept();
+	void testRefreshBlocked();
+	void testRenewalBlocked();
+	void testConcurrentRefreshesBlocked();
 	void testCodeRefused();
 	void testRequestsRefusedAtOnce();
 	void testExpiry();
