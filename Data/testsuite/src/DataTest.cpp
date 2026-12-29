@@ -63,8 +63,10 @@
 #include "Poco/SharedPtr.h"
 #include "Poco/Thread.h"
 #include <string>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <new>
 #include <sstream>
 #include <iomanip>
 #include <set>
@@ -76,6 +78,43 @@
 #include <exception>
 #include <limits>
 #include <locale>
+
+
+#if defined(POCO_TEST_FAILED_ALLOCATION)
+
+
+namespace
+{
+	thread_local std::size_t allocationThatFails = 0;
+		/// The next allocation of this size or more fails, unless it is 0.
+}
+
+
+void* operator new(std::size_t size)
+{
+	if (allocationThatFails > 0 && size >= allocationThatFails)
+	{
+		allocationThatFails = 0;
+		throw std::bad_alloc();
+	}
+	if (void* p = std::malloc(size > 0 ? size : 1)) return p;
+	throw std::bad_alloc();
+}
+
+
+void operator delete(void* p) noexcept
+{
+	std::free(p);
+}
+
+
+void operator delete(void* p, std::size_t) noexcept
+{
+	std::free(p);
+}
+
+
+#endif // POCO_TEST_FAILED_ALLOCATION
 
 
 using namespace Poco;
@@ -2960,6 +2999,32 @@ void DataTest::testRowFormatterOfConstStatement()
 }
 
 
+#if defined(POCO_TEST_FAILED_ALLOCATION)
+void DataTest::testBLOBToJSONWithoutMemory()
+{
+	const Var var = BLOB(std::vector<unsigned char>(3000, 'x'));
+	std::string complete;
+	var.appendJSON(complete);
+	assertTrue (4002 == complete.size());
+
+	// memory runs out while the text grows: an incomplete one is not written
+	std::string json("[");
+	allocationThatFails = 100;
+	try
+	{
+		var.appendJSON(json);
+		allocationThatFails = 0;
+		fail ("must fail");
+	}
+	catch (const IOException&)
+	{
+	}
+	assertTrue (0 == allocationThatFails);
+	assertEqual ("[", json);
+}
+#endif
+
+
 void DataTest::testNotConnectedMessage()
 {
 	// The message names the connector, never the connection string,
@@ -4157,6 +4222,9 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testRowFilterParent);
 	CppUnit_addTest(pSuite, DataTest, testRecordSetBulkExecutions);
 	CppUnit_addTest(pSuite, DataTest, testRowFormatterOfConstStatement);
+#if defined(POCO_TEST_FAILED_ALLOCATION)
+	CppUnit_addTest(pSuite, DataTest, testBLOBToJSONWithoutMemory);
+#endif
 	CppUnit_addTest(pSuite, DataTest, testNotConnectedMessage);
 	CppUnit_addTest(pSuite, DataTest, testTransactionNotConnected);
 	CppUnit_addTest(pSuite, DataTest, testTransactorFailure);

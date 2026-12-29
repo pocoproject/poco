@@ -14,6 +14,7 @@
 
 #include "Poco/Data/LOB.h"
 #include "Poco/Base64Encoder.h"
+#include "Poco/Exception.h"
 #include <sstream>
 #include <string>
 #include <typeinfo>
@@ -45,7 +46,7 @@ void VarHolderImpl<Poco::Data::BLOB>::appendJSON(std::string& json) const
 	Base64Encoder encoder(text);
 	encoder.rdbuf()->setLineLength(0);
 	encoder.write(reinterpret_cast<const char*>(_val.rawContent()), static_cast<std::streamsize>(_val.size()));
-	encoder.close();
+	if (!encoder || encoder.close() != 0) throw Poco::IOException("Failed to encode BLOB");
 	json.push_back('"');
 	json.append(text.str());
 	json.push_back('"');
