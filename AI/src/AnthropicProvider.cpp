@@ -530,6 +530,9 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 			pContent->add(pBlock);
 			if (block.type == "tool_use")
 			{
+				// Compatible servers may say "end_turn" beside a tool call: the
+				// answer is not complete, also if the call cannot run.
+				if (result.stopReason == StopReason::END_TURN) result.stopReason = StopReason::TOOL_USE;
 				ToolCall toolCall;
 				toolCall.id = stringOf(block.pStart, "id");
 				toolCall.name = stringOf(block.pStart, "name");
