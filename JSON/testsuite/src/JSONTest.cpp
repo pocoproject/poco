@@ -34,6 +34,7 @@
 #include <future>
 #include <limits>
 #include <thread>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -3422,6 +3423,9 @@ void JSONTest::testVarMoveKeepsContent()
 
 void JSONTest::testVarExtractByTypeId()
 {
+	// The move of an Object allocates only if the construction of an empty std::map does.
+	static_assert(std::is_nothrow_move_constructible_v<Object> == std::is_nothrow_default_constructible_v<Object::ValueMap>);
+
 #ifndef POCO_NO_SOO
 	using Poco::Placeholder;
 	// Type ids are compiled into applications: these values never change.
