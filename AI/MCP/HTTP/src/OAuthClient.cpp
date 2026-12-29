@@ -936,6 +936,24 @@ namespace
 	}
 
 
+	[[nodiscard]] Poco::Timestamp secretExpiry(const Poco::Dynamic::Var& expiresAt)
+		/// When the secret of a registration expires as its answer states it:
+		/// in seconds since the epoch, or zero for never (RFC 7591, section
+		/// 3.2.1). Zero also for anything else, and for a time that is over or
+		/// that a Timestamp does not hold: a secret that is of no use from the
+		/// start would not have been issued.
+	{
+		constexpr Poco::Int64 LATEST = Poco::Timestamp::TIMEVAL_MAX/Poco::Timestamp::resolution();
+		const Poco::Timestamp never(0);
+		if (!expiresAt.isInteger() || expiresAt.isBoolean()) return never;
+		if (!expiresAt.isSigned() && expiresAt.convert<Poco::UInt64>() > static_cast<Poco::UInt64>(LATEST)) return never;
+		const Poco::Int64 seconds = expiresAt.convert<Poco::Int64>();
+		if (seconds <= 0 || seconds > LATEST) return never;
+		const Poco::Timestamp expires(seconds*Poco::Timestamp::resolution());
+		return expires > Poco::Timestamp() ? expires : never;
+	}
+
+
 	[[nodiscard]] std::string registrationMethod(const std::vector<std::string>& serverMethods)
 		/// How a client that registers itself is to name itself to the token
 		/// endpoint: without a secret, unless the server lists the ways it
@@ -986,11 +1004,24 @@ namespace
 	}
 
 
+	[[nodiscard]] bool hasExpired(const OAuthClient::Registration& client)
+		/// Returns true if the client names itself to the token endpoint with
+		/// a secret that is known to have expired.
+	{
+		return !client.clientSecret.empty() && client.tokenEndpointAuthMethod != AUTH_NONE
+			&& client.secretExpires != Poco::Timestamp(0) && client.secretExpires <= Poco::Timestamp();
+	}
+
+
 	[[nodiscard]] bool mayAskFor(const OAuthClient::Registration& client, const std::string& scope, const std::string& redirectURI)
 		/// Returns true if the client named the scopes and the redirect URI
 		/// when it registered itself, or if it is not known to have named
-		/// others. The redirect URI is empty for a request without one.
+		/// others, and if its secret is good for the code of a user who signs
+		/// in. The redirect URI is empty for a request without one, a refresh:
+		/// that has no other client id to go to, and its answer tells whether
+		/// the secret is good.
 	{
+		if (!redirectURI.empty() && hasExpired(client)) return false;
 		if (!redirectURI.empty() && !client.redirectURI.empty() && client.redirectURI != redirectURI) return false;
 		const std::vector<std::string> registered = words(client.scope);
 		return registered.empty() || containsAll(registered, words(scope));
@@ -1652,6 +1683,7 @@ OAuthClient::Registration OAuthClient::registerClient(const Flow& flow)
 	registered.redirectURI = _params.redirectURI;
 	registered.clientId = text(pRegistered, "client_id");
 	registered.clientSecret = text(pRegistered, "client_secret");
+	registered.secretExpires = secretExpiry(pRegistered->get("client_secret_expires_at"));
 	registered.tokenEndpointAuthMethod = text(pRegistered, "token_endpoint_auth_method");
 	// A server that gives the client a secret, and does not say where it goes,
 	// has registered the client as it asked to be.

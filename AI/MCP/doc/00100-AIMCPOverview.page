@@ -304,11 +304,11 @@ an exception.
     endpoint, and all need one. The client registers itself again when it needs a scope it did
     not name, or another redirect URI than the one it named. It goes on using the old client id,
     for which alone its refresh token is good, until it has tokens for the new one. The client
-    also registers itself again if the token endpoint does not know the client id from its
-    registration any more. The authorization endpoint only shows the user an error page then:
-    after an authorization the browser did not come back from, the client registers itself again
-    as well, ever more rarely while that goes on, unless it has a refresh token for the client
-    id.
+    also registers itself again if its secret has expired and the user has to sign in, and if
+    the token endpoint does not know the client id from its registration any more. The
+    authorization endpoint only shows the user an error page then: after an authorization the
+    browser did not come back from, the client registers itself again as well, ever more rarely
+    while that goes on, unless it has a refresh token for the client id.
   - It asks for a refresh of the tokens it has, where it has a refresh token. If it has none, or
     the authorization server refuses it, it has the authorization handler of the application
     take the user to the authorization server, checks the state and the issuer (RFC 9207) of the

@@ -216,6 +216,9 @@ namespace
 			/// has registered.
 		std::string registeredSecret;
 		std::string registeredAuthMethod;
+		std::string secretExpiresAt;
+			/// The client_secret_expires_at of a registration, as JSON text;
+			/// none when empty.
 		std::string authMethods;
 			/// token_endpoint_auth_methods_supported, as a JSON array. The
 			/// token endpoint refuses a client that names itself in another
@@ -750,6 +753,7 @@ namespace
 			json = "{\"client_id\":\"" + (settings.registersClientId ? clientId : std::string()) + "\"";
 			if (!secret.empty()) json += ",\"client_secret\":\"" + secret + "\"";
 			if (!settings.registeredAuthMethod.empty()) json += ",\"token_endpoint_auth_method\":\"" + settings.registeredAuthMethod + "\"";
+			if (!settings.secretExpiresAt.empty()) json += ",\"client_secret_expires_at\":" + settings.secretExpiresAt;
 			json += "}";
 		}
 		send(response, 201, json);
@@ -2479,6 +2483,119 @@ void OAuthTest::testRegistrationWithSecret()
 	Poco::FastMutex::ScopedLock lock(host.mutex);
 	assertEqual(std::string("none"), parse(host.registrationRequests[0])->getValue<std::string>("token_endpoint_auth_method"));
 	assertEqual(static_cast<std::size_t>(1), host.tokenRequests.size());
+}
+
+
+void OAuthTest::testSecretExpiry()
+{
+	// The registration says when the secret expires. A time that is over, or
+	// that makes no sense, is none.
+	const Poco::Timestamp never(0);
+	const Poco::Timestamp soon = Poco::Timestamp::fromEpochTime(Poco::Timestamp().epochTime() + 3600);
+	struct Case
+	{
+		std::string expiresAt;
+		Poco::Timestamp expected;
+	};
+	const Case cases[] = {
+		{std::to_string(soon.epochTime()), soon},
+		{"", never},
+		{"0", never},
+		{"-1", never},
+		{"3600", never},
+		{"true", never},
+		{"1e300", never},
+		{"\"tomorrow\"", never},
+		{"9223372036854775807", never},
+		{"18446744073709551615", never}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		host.set([&testCase](Settings& settings)
+		{
+			settings.authMethods = "[\"client_secret_post\"]";
+			settings.secretExpiresAt = testCase.expiresAt;
+		});
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		assertTrue(pOAuth->registeredClient().secretExpires == testCase.expected);
+
+		// Until then the client goes on with it.
+		expire(*pOAuth);
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		assertEqual(std::string("dynamic-1"), pOAuth->registeredClient().clientId);
+	}
+}
+
+
+void OAuthTest::testSecretExpired()
+{
+	// The user would sign in for nothing with a client whose secret has
+	// expired: the client registers itself again before that.
+	const std::string challenge("Bearer scope=\"read\"");
+	const auto expireSecret = [](OAuthClient& client)
+	{
+		OAuthClient::Registration registration = client.registeredClient();
+		if (registration.clientSecret.empty()) registration.clientSecret = "not used";
+		registration.secretExpires = Poco::Timestamp() - Poco::Timespan(1, 0);
+		client.setRegisteredClient(registration);
+	};
+	struct Case
+	{
+		std::string authMethod;
+		bool registers;
+		std::string expected;
+	};
+	const Case cases[] = {
+		{"client_secret_post", true, "dynamic-2"},
+		{"client_secret_basic", true, "dynamic-2"},
+		// The authorization server refuses the registration: it may take the
+		// old client id.
+		{"client_secret_post", false, "dynamic-1"},
+		// A client that has a secret and does not use it.
+		{"none", true, "dynamic-1"}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		host.set([&testCase](Settings& settings)
+		{
+			settings.authMethods = "[\"" + testCase.authMethod + "\"]";
+			settings.registeredAuthMethod = testCase.authMethod;
+		});
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		pOAuth->authorize(401, challenge);
+		host.set([&testCase](Settings& settings) { settings.registrationStatus = testCase.registers ? 0 : 403; });
+		expire(*pOAuth);
+		expireSecret(*pOAuth);
+		pOAuth->authorize(401, challenge);
+		assertEqual(std::string("token-2"), pOAuth->accessToken());
+		assertEqual(testCase.expected, pOAuth->registeredClient().clientId);
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(static_cast<std::size_t>(2), host.authorizations.size());
+		assertEqual(testCase.expected, host.authorizations[1]["client_id"]);
+	}
+
+	// A refresh token is good for the old client id only, and the
+	// authorization server says whether it still takes it. For a wider scope
+	// the user signs in, and the client registers itself again.
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.authMethods = "[\"client_secret_post\"]";
+		settings.scopesSupported = "[\"read\",\"write\"]";
+	});
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+	expireSecret(*pOAuth);
+	pOAuth->renew();
+	assertEqual(std::string("token-2"), pOAuth->accessToken());
+	assertEqual(std::string("dynamic-1"), pOAuth->registeredClient().clientId);
+	pOAuth->authorize(403, "Bearer error=\"insufficient_scope\", scope=\"write\"", "token-2");
+	assertEqual(std::string("token-3"), pOAuth->accessToken());
+	assertEqual(std::string("dynamic-2"), pOAuth->registeredClient().clientId);
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::string("dynamic-2"), host.authorizations[1]["client_id"]);
 }
 
 
@@ -6604,6 +6721,8 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testRegistrationRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testTokenEndpointAuthentication);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistrationWithSecret);
+	CppUnit_addTest(pSuite, OAuthTest, testSecretExpiry);
+	CppUnit_addTest(pSuite, OAuthTest, testSecretExpired);
 	CppUnit_addTest(pSuite, OAuthTest, testUnknownRegisteredMethod);
 	CppUnit_addTest(pSuite, OAuthTest, testRefusedConnection);
 	CppUnit_addTest(pSuite, OAuthTest, testCancelBeforeSignIn);
