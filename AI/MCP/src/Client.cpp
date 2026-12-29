@@ -432,7 +432,7 @@ Poco::JSON::Object::Ptr Client::sendRequest(const std::string& method, const Poc
 	{
 		pResponse = exchange(Request::make(nextId(), method, params));
 	}
-	catch (const Poco::Exception&)
+	catch (...)
 	{
 		if (isCallCancelled()) throw CallCancelledException(method);
 		throw;

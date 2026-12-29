@@ -32,6 +32,7 @@ public:
 	void testErrorReply();
 	void testCancelCall();
 	void testCancelBetweenRequests();
+	void testCancelClosesStream();
 	void testMalformedReplies();
 	void testResultTypeRefused();
 	void testEndOfStream();
