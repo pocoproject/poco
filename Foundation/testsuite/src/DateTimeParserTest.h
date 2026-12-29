@@ -40,6 +40,10 @@ public:
 	void testCleanup();
 	void testParseMonth();
 	void testParseDayOfWeek();
+	void testFailedParse();
+	void testFailedParseWithoutFormat();
+	void testParseComponents();
+	void testISO8601Separators();
 
 	void setUp() override;
 	void tearDown() override;

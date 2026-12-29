@@ -81,6 +81,7 @@ public:
 		/// Parses a date and time in the given format from the given string.
 		/// Performs cleanup of the input string (trims spaces).
 		/// Returns true if the string has been successfully parsed, false otherwise.
+		/// If it returns false, dateTime and timeZoneDifferential are not changed.
 		/// Please see DateTimeFormatter::format() for a description of the format string.
 		/// Class DateTimeFormat defines format strings for various standard date/time formats.
 
@@ -103,6 +104,8 @@ public:
 		/// Parses a date and time from the given dateTime string. Before parsing, the method
 		/// performs cleanup of the input string (trims spaces) and
 		/// examines the dateTime string for a known date/time format.
+		/// Returns true if the string has been successfully parsed, false otherwise.
+		/// If it returns false, dateTime and timeZoneDifferential are not changed.
 		/// Please see DateTimeFormatter::format() for a description of the format string.
 		/// Class DateTimeFormat defines format strings for various standard date/time formats.
 
