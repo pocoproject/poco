@@ -1473,6 +1473,54 @@ void ChatServiceTest::testCancelWhileApproving()
 }
 
 
+void ChatServiceTest::testCancelFromAbort()
+{
+	// Two approvers wait, and the abort of the first turn cancels the second:
+	// cancel() and cancelAll() call it without a lock that it needs.
+	for (const bool isAll: {false, true})
+	{
+		auto pState = std::make_shared<FakeState>();
+		pState->tools.push_back("probe");
+		auto pTools = std::make_shared<ToolRegistry>();
+		pTools->registerTool("probe", "Probes.", nullptr, [](const Object::Ptr&) { return std::string("probed"); });
+		ChatService* pService = nullptr;
+		Poco::Event aliceAsked;
+		Poco::Event bobAsked;
+		std::atomic<int> woken{0};
+		std::atomic<int> cancelledByAbort{0};
+		ChatService::Params params = fakeParams(pState);
+		params.cancellableApprover = [&](const Poco::AI::MCP::Identity& user, const ToolCall&, const Poco::AI::MCP::Tool&, Cancellation& cancellation)
+		{
+			const bool isAlice = user.principal == "alice";
+			Poco::Event cancelled;
+			const Cancellation::Request request(cancellation, [&, isAlice]()
+				{
+					if (isAlice) cancelledByAbort += pService->cancel("bob");
+					cancelled.set();
+				});
+			(isAlice ? aliceAsked : bobAsked).set();
+			if (cancelled.tryWait(MAX_WAIT_MILLISECONDS)) ++woken;
+			return true;
+		};
+		ChatService service(pTools, settingsOf({entry("ollama", true, {"m1"})}), params);
+		pService = &service;
+		std::future<Events> alice = startTurn(service, "alice");
+		const bool isAliceAsked = aliceAsked.tryWait(MAX_WAIT_MILLISECONDS);
+		std::future<Events> bob = startTurn(service, "bob");
+		const bool isBobAsked = bobAsked.tryWait(MAX_WAIT_MILLISECONDS);
+		if (isAll) service.cancelAll();
+		else assertEqual(1, service.cancel("alice"));
+		const Events aliceEvents = alice.get();
+		const Events bobEvents = bob.get();
+		assertTrue(isAliceAsked && isBobAsked);
+		assertEqual(1, cancelledByAbort.load());
+		assertEqual(2, woken.load());
+		assertEqual(std::string("cancelled"), aliceEvents.last()->getValue<std::string>("stopReason"));
+		assertEqual(std::string("cancelled"), bobEvents.last()->getValue<std::string>("stopReason"));
+	}
+}
+
+
 void ChatServiceTest::testNoProvider()
 {
 	auto pState = std::make_shared<FakeState>();
@@ -5013,6 +5061,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testTurn);
 	CppUnit_addTest(pSuite, ChatServiceTest, testToolCall);
 	CppUnit_addTest(pSuite, ChatServiceTest, testCancelWhileApproving);
+	CppUnit_addTest(pSuite, ChatServiceTest, testCancelFromAbort);
 	CppUnit_addTest(pSuite, ChatServiceTest, testNoProvider);
 	CppUnit_addTest(pSuite, ChatServiceTest, testModels);
 	CppUnit_addTest(pSuite, ChatServiceTest, testLongestTimes);
