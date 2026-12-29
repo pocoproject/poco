@@ -2859,6 +2859,18 @@ void DataTest::testRowFilterParent()
 }
 
 
+#if defined(POCO_TEST_DEPRECATED)
+void DataTest::testRowFilterDeprecated()
+{
+	RowFilter::ComparisonMap comparisons;
+	comparisons.insert(RowFilter::ComparisonMap::value_type("ID", RowFilter::ComparisonEntry(1, RowFilter::VALUE_EQUAL, RowFilter::OP_OR)));
+	assertTrue (1 == comparisons.count("ID"));
+	RowFilter::FilterMap filters;
+	assertTrue (!filters.contains(RowFilter::Ptr()));
+}
+#endif
+
+
 namespace
 {
 	class PageExtractor: public Poco::Data::Test::Extractor
@@ -4220,6 +4232,9 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testRecordSetMoveFilter);
 	CppUnit_addTest(pSuite, DataTest, testRowFilterLifetime);
 	CppUnit_addTest(pSuite, DataTest, testRowFilterParent);
+#if defined(POCO_TEST_DEPRECATED)
+	CppUnit_addTest(pSuite, DataTest, testRowFilterDeprecated);
+#endif
 	CppUnit_addTest(pSuite, DataTest, testRecordSetBulkExecutions);
 	CppUnit_addTest(pSuite, DataTest, testRowFormatterOfConstStatement);
 #if defined(POCO_TEST_FAILED_ALLOCATION)

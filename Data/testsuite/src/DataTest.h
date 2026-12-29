@@ -86,6 +86,9 @@ public:
 	void testRecordSetMoveFilter();
 	void testRowFilterLifetime();
 	void testRowFilterParent();
+#if defined(POCO_TEST_DEPRECATED)
+	void testRowFilterDeprecated();
+#endif
 	void testRecordSetBulkExecutions();
 	void testRowFormatterOfConstStatement();
 #if defined(POCO_TEST_FAILED_ALLOCATION)

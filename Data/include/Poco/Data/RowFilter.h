@@ -97,6 +97,8 @@ public:
 	using ComparisonEntry = Tuple<Poco::Dynamic::Var, Comparison, LogicOperator>;
 	using ComparisonList = std::vector<std::pair<std::string, ComparisonEntry>>;
 	using FilterList = std::vector<std::pair<AutoPtr<RowFilter>, LogicOperator>>;
+	using ComparisonMap POCO_DEPRECATED("use ComparisonList instead") = std::multimap<std::string, ComparisonEntry>;
+	using FilterMap POCO_DEPRECATED("use FilterList instead") = std::map<AutoPtr<RowFilter>, LogicOperator>;
 
 	explicit RowFilter(RecordSet* pRecordSet);
 		/// Creates the top-level RowFilter and associates it with the recordset.
