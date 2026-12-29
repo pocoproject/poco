@@ -122,6 +122,9 @@ public:
 	void testAbortDropsRequest();
 	void testAbortAfterServerResetDropsRequest();
 	void testProxyTunnelDropsRequest();
+	void testResponseNotReceivedReconnects();
+	void testPeekedResponseReceivedKeepsConnection();
+	void testResponseNotReceivedClosesAdoptedSocket();
 
 	void setUp() override;
 	void tearDown() override;

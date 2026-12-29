@@ -360,9 +360,11 @@ std::ostream& HTTPClientSession::sendRequest(HTTPRequest& request)
 		_requestBodyComplete = requestStreamComplete();
 	bool requestBodyComplete = _requestBodyComplete;
 	_requestBodyComplete = true;
+	// The outstanding response would be received as the response to this request.
+	const bool responsePending = _responsePending && connected();
 	// A failed send or receive or an incomplete request body leaves the connection in an unknown state.
 	// Closed before the request stream is released, which would send its buffer again.
-	if (connected() && (networkException() != nullptr || !requestBodyComplete))
+	if (connected() && (networkException() != nullptr || !requestBodyComplete || responsePending))
 		close();
 	_pRequestStream = nullptr;
 	_pResponseStream = nullptr;
@@ -374,6 +376,8 @@ std::ostream& HTTPClientSession::sendRequest(HTTPRequest& request)
 			networkException()->rethrow();
 		if (!requestBodyComplete)
 			throw NetException("Cannot reconnect without a host", "the last request body was not sent to its end");
+		if (responsePending)
+			throw NetException("Cannot reconnect without a host", "the response to the last request has not been received");
 		if (responseDataUnread)
 		{
 			close();
@@ -430,6 +434,7 @@ std::ostream& HTTPClientSession::sendRequestImpl(const HTTPRequest& request)
 	_pRequestStream = nullptr;
 	_pResponseStream = nullptr;
 	clearException();
+	_responsePending = true;
 	_responseReceived = false;
 	_expectResponseBody = request.getMethod() != HTTPRequest::HTTP_HEAD;
 	_connectRequest = request.getMethod() == HTTPRequest::HTTP_CONNECT;
@@ -510,6 +515,7 @@ std::istream& HTTPClientSession::receiveResponse(HTTPResponse& response)
 		while (isInterim(response.getStatus()));
 		_lastResponse.update();
 	}
+	_responsePending = false;
 
 	// RFC 9112, 6.3: the framing headers of a response without a body, and of a 2xx response to CONNECT, are ignored.
 	const bool tunnelEstablished = _connectRequest && response.getStatus() >= 200 && response.getStatus() < 300;
@@ -877,6 +883,7 @@ void HTTPClientSession::proxyTunnel()
 	attachSocket(ss);
 	// A response of the previous connection must not decide whether the tunnel is reused.
 	_pResponseStream = nullptr;
+	_responsePending = false;
 	_mustReconnect = false;
 	_serverKeepAliveTimeout.reset();
 }

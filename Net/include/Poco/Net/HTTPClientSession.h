@@ -273,10 +273,11 @@ public:
 		/// while writing the request body to the returned stream,
 		/// the stream state will change to bad or fail, and the next
 		/// request sets up a new connection, as it does after a request
-		/// body that has not been written to its end. A session without
-		/// a host (created from a socket) cannot set up a new connection:
-		/// its next sendRequest() closes the socket and throws the
-		/// recorded exception or a NetException.
+		/// body that has not been written to its end, or if
+		/// receiveResponse() has not been called for the last request.
+		/// A session without a host (created from a socket) cannot set up
+		/// a new connection: its next sendRequest() closes the socket and
+		/// throws the recorded exception or a NetException.
 
 	virtual std::istream& receiveResponse(HTTPResponse& response);
 		/// Receives the header for the response to the previous
@@ -468,6 +469,8 @@ private:
 	bool                  _mustReconnect = false;
 	bool                  _expectResponseBody = false;
 	bool                  _connectRequest = false;
+	bool                  _responsePending = false;
+		/// True from sending a request until receiveResponse() has its response header, also if peekResponse() has read it before.
 	bool                  _responseReceived = false;
 	bool                  _requestBodyComplete = true;
 		/// False if the last request stream was dropped before its body was sent to its end.

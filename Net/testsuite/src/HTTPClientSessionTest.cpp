@@ -2487,6 +2487,84 @@ void HTTPClientSessionTest::testProxyTunnelDropsRequest()
 }
 
 
+void HTTPClientSessionTest::testResponseNotReceivedReconnects()
+{
+	for (const bool peeked: {false, true})
+	{
+		ServerSocket server(SocketAddress("127.0.0.1", 0));
+		HTTPClientSession cs("127.0.0.1", server.address().port());
+		cs.setKeepAlive(true);
+		cs.setTimeout(Poco::Timespan(5, 0));
+		HTTPRequest request(HTTPRequest::HTTP_GET, "/first", HTTPMessage::HTTP_1_1);
+		cs.sendRequest(request).flush();
+		StreamSocket first = server.acceptConnection();
+		receiveHeader(first);
+		const std::string stale("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nstale");
+		first.sendBytes(stale.data(), static_cast<int>(stale.size()));
+		HTTPResponse response;
+		if (peeked) assertTrue (!cs.peekResponse(response));
+		assertTrue (!cs.canReuse());
+
+		HTTPRequest next(HTTPRequest::HTTP_GET, "/second", HTTPMessage::HTTP_1_1);
+		assertNewConnectionServes(cs, server, next);
+	}
+}
+
+
+void HTTPClientSessionTest::testPeekedResponseReceivedKeepsConnection()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	HTTPClientSession cs("127.0.0.1", server.address().port());
+	cs.setKeepAlive(true);
+	cs.setTimeout(Poco::Timespan(5, 0));
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/first", HTTPMessage::HTTP_1_1);
+	cs.sendRequest(request).flush();
+	StreamSocket connection = server.acceptConnection();
+	receiveHeader(connection);
+	const std::string reply("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+	connection.sendBytes(reply.data(), static_cast<int>(reply.size()));
+	HTTPResponse response;
+	assertTrue (!cs.peekResponse(response));
+	cs.receiveResponse(response);
+
+	HTTPRequest next(HTTPRequest::HTTP_GET, "/second", HTTPMessage::HTTP_1_1);
+	cs.sendRequest(next).flush();
+	assertTrue (!server.poll(Poco::Timespan(), Socket::SELECT_READ));
+	assertTrue (receiveHeader(connection).starts_with("GET /second "));
+}
+
+
+void HTTPClientSessionTest::testResponseNotReceivedClosesAdoptedSocket()
+{
+	for (const bool keepAlive: {true, false})
+	{
+		ServerSocket server(SocketAddress("127.0.0.1", 0));
+		StreamSocket socket(server.address());
+		HTTPClientSession cs(socket);
+		cs.setKeepAlive(keepAlive);
+		cs.setTimeout(Poco::Timespan(5, 0));
+		HTTPRequest request(HTTPRequest::HTTP_GET, "/first", HTTPMessage::HTTP_1_1);
+		cs.sendRequest(request);
+		StreamSocket first = server.acceptConnection();
+
+		HTTPRequest next(HTTPRequest::HTTP_GET, "/second", HTTPMessage::HTTP_1_1);
+		try
+		{
+			cs.sendRequest(next);
+			failmsg("must throw NetException");
+		}
+		catch (Poco::Net::NetException& exc)
+		{
+			assertTrue (exc.message().find("has not been received") != std::string::npos);
+		}
+		assertTrue (!cs.connected());
+		const std::string received = receiveUntilClosed(first);
+		assertTrue (received.find("/first") != std::string::npos);
+		assertTrue (received.find("/second") == std::string::npos);
+	}
+}
+
+
 StreamSocket HTTPClientSessionTest::sendBodyUntilFailure(HTTPClientSession& session, ServerSocket& server)
 {
 	const Poco::Int64 contentLength = 64 * 1024 * 1024;
@@ -2708,6 +2786,9 @@ CppUnit::Test* HTTPClientSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testAbortDropsRequest);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testAbortAfterServerResetDropsRequest);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testProxyTunnelDropsRequest);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testResponseNotReceivedReconnects);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testPeekedResponseReceivedKeepsConnection);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testResponseNotReceivedClosesAdoptedSocket);
 
 	return pSuite;
 }
