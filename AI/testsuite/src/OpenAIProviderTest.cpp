@@ -159,6 +159,39 @@ namespace
 	}
 
 
+	class LastByteSession: public Poco::Net::HTTPClientSession
+		/// A session that cancels a call when the last byte of the response has
+		/// arrived, a tab.
+	{
+	public:
+		static constexpr char LAST_BYTE = '\t';
+
+		LastByteSession() = delete;
+		LastByteSession(const Poco::URI& uri, Cancellation& cancellation);
+
+	protected:
+		[[nodiscard]] int read(char* buffer, std::streamsize length) override;
+
+	private:
+		Cancellation& _cancellation;
+	};
+
+
+	LastByteSession::LastByteSession(const Poco::URI& uri, Cancellation& cancellation):
+		Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort()),
+		_cancellation(cancellation)
+	{
+	}
+
+
+	int LastByteSession::read(char* buffer, std::streamsize length)
+	{
+		const int n = Poco::Net::HTTPClientSession::read(buffer, length);
+		if (n > 0 && buffer[n - 1] == LAST_BYTE) _cancellation.cancel();
+		return n;
+	}
+
+
 	[[nodiscard]] std::string textStream(bool done = true, bool finish = true)
 	{
 		// OpenAI sends a null refusal with the first piece of an answer.
@@ -1227,6 +1260,33 @@ void OpenAIProviderTest::testCancelEmbeddings()
 }
 
 
+void OpenAIProviderTest::testCancelReceivedEmbeddings()
+{
+	// The cancel comes with the last byte of the answer: no connection is left
+	// whose end stops the call.
+	const std::string body = std::string(R"({"data":[{"index":0,"embedding":[1,2]}]})") + LastByteSession::LAST_BYTE;
+	CannedServer server("application/json", body);
+	Cancellation cancellation;
+	const OpenAIProvider provider(params(server.baseUrl()), [&cancellation](const Poco::URI& uri)
+	{
+		return std::make_unique<LastByteSession>(uri, cancellation);
+	});
+	try
+	{
+		static_cast<void>(provider.embed({"text"}, "embed-model", 0, cancellation));
+		fail("a cancelled call must throw");
+	}
+	catch (const Poco::DataFormatException&)
+	{
+		fail("the answer is not malformed");
+	}
+	catch (const Poco::IOException&)
+	{
+	}
+	assertTrue(cancellation.cancelled());
+}
+
+
 void OpenAIProviderTest::testMalformedEmbeddings()
 {
 	constexpr const char* BODIES[] = {
@@ -1572,6 +1632,7 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testEmbeddings);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testEmbeddingsAsServersSendThem);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelEmbeddings);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelReceivedEmbeddings);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testMalformedEmbeddings);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testManyValues);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelBeforeHeaders);

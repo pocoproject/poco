@@ -13,6 +13,7 @@
 
 
 #include "EmbeddingsReader.h"
+#include "Poco/AI/Cancellation.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/Exception.h"
 #include "Poco/Format.h"
@@ -23,8 +24,9 @@
 namespace Poco::AI {
 
 
-EmbeddingsReader::EmbeddingsReader(std::size_t count):
+EmbeddingsReader::EmbeddingsReader(std::size_t count, const Cancellation& cancellation):
 	_count(count),
+	_cancellation(cancellation),
 	_vectors(count)
 {
 }
@@ -137,6 +139,7 @@ void EmbeddingsReader::value(bool v)
 
 std::vector<std::vector<float>> EmbeddingsReader::vectors()
 {
+	checkCancelled();
 	if (_entries != _count) throw Poco::DataFormatException(Poco::format("embeddings response has %z vectors for %z inputs", _entries, _count));
 	return std::exchange(_vectors, std::vector<std::vector<float>>());
 }
@@ -144,6 +147,7 @@ std::vector<std::vector<float>> EmbeddingsReader::vectors()
 
 void EmbeddingsReader::take(const Poco::Dynamic::Var& v)
 {
+	checkCancelled();
 	if (_skipped > 0) return;
 	if (_place == Place::VECTOR)
 	{
@@ -167,6 +171,7 @@ void EmbeddingsReader::take(const Poco::Dynamic::Var& v)
 
 void EmbeddingsReader::skip()
 {
+	checkCancelled();
 	if (_skipped == 0 && _place != Place::RESPONSE && _place != Place::ENTRY)
 	{
 		throw Poco::DataFormatException("embeddings response has an object or array in the wrong place");
@@ -198,16 +203,26 @@ void EmbeddingsReader::endEntry()
 }
 
 
-std::vector<std::vector<float>> readEmbeddings(const std::string& json, std::size_t count)
+void EmbeddingsReader::checkCancelled() const
+{
+	if (_cancellation.cancelled()) throw Poco::IOException("The call was cancelled");
+}
+
+
+std::vector<std::vector<float>> readEmbeddings(const std::string& json, std::size_t count, const Cancellation& cancellation)
 {
 	try
 	{
-		Poco::SharedPtr<EmbeddingsReader> pReader = new EmbeddingsReader(count);
+		Poco::SharedPtr<EmbeddingsReader> pReader = new EmbeddingsReader(count, cancellation);
 		Poco::JSON::Parser parser(pReader);
 		static_cast<void>(parser.parse(json));
 		return pReader->vectors();
 	}
 	catch (const Poco::DataFormatException&)
+	{
+		throw;
+	}
+	catch (const Poco::IOException&)
 	{
 		throw;
 	}

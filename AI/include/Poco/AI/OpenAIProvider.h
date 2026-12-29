@@ -176,8 +176,8 @@ public:
 
 	[[nodiscard]] std::vector<std::vector<float>> embed(const std::vector<std::string>& texts, const std::string& model, int dimensions, Cancellation& cancellation) const;
 		/// Does the same as the other embed(), for a call that another thread
-		/// may cancel. A cancel ends it as it ends chat(), but the call then
-		/// throws a Poco::Exception.
+		/// may cancel. A cancel ends it as it ends chat(), also while the
+		/// answer is parsed, but the call then throws a Poco::Exception.
 
 	[[nodiscard]] static Poco::JSON::Array::Ptr toOpenAITools(const std::vector<Poco::AI::MCP::Tool>& tools);
 		/// Converts tools to the Chat Completions function tool format. The

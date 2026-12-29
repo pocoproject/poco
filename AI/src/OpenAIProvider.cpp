@@ -510,7 +510,7 @@ std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::str
 	{
 		throw Poco::IOException("The embeddings of the OpenAI API broke off", call.networkError());
 	}
-	return readEmbeddings(text, texts.size());
+	return readEmbeddings(text, texts.size(), cancellation);
 }
 
 

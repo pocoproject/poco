@@ -45,6 +45,7 @@ public:
 	void testEmbeddings();
 	void testEmbeddingsAsServersSendThem();
 	void testCancelEmbeddings();
+	void testCancelReceivedEmbeddings();
 	void testMalformedEmbeddings();
 	void testManyValues();
 	void testCancelBeforeHeaders();
