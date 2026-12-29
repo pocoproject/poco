@@ -1428,6 +1428,51 @@ void ChatServiceTest::testToolCall()
 }
 
 
+void ChatServiceTest::testCancelWhileApproving()
+{
+	// A cancel of the turn ends the wait of an approver for a person. The call
+	// does not run, also if the approver allows it then.
+	auto pState = std::make_shared<FakeState>();
+	pState->tools.push_back("probe");
+	auto pTools = std::make_shared<ToolRegistry>();
+	std::atomic<int> runs{0};
+	Poco::AI::MCP::Tool probe;
+	probe.name = "probe";
+	probe.handler = [&runs](const Object::Ptr&, const Poco::AI::MCP::RequestContext&)
+	{
+		++runs;
+		return Poco::AI::MCP::ToolResult();
+	};
+	pTools->registerTool(probe);
+	Poco::Event asked;
+	std::atomic<bool> isWoken{false};
+	std::atomic<int> others{0};
+	ChatService::Params params = fakeParams(pState);
+	params.cancellableApprover = [&asked, &isWoken](const Poco::AI::MCP::Identity& user, const ToolCall& call, const Poco::AI::MCP::Tool& tool, Cancellation& cancellation)
+	{
+		Poco::Event answered;
+		const Cancellation::Request request(cancellation, [&answered]() { answered.set(); });
+		asked.set();
+		isWoken = answered.tryWait(MAX_WAIT_MILLISECONDS);
+		return user.principal == "alice" && call.name == "probe" && tool.name == "probe";
+	};
+	// The other form is not asked beside it.
+	params.approver = [&others](const Poco::AI::MCP::Identity&, const ToolCall&, const Poco::AI::MCP::Tool&) { return ++others > 0; };
+	ChatService service(pTools, settingsOf({entry("ollama", true, {"m1"})}), params);
+	std::future<Events> turn = startTurn(service, "alice");
+	const bool isAsked = asked.tryWait(MAX_WAIT_MILLISECONDS);
+	const int cancelled = service.cancel("alice");
+	const Events events = turn.get();
+	assertTrue(isAsked);
+	assertEqual(1, cancelled);
+	assertTrue(isWoken);
+	assertEqual(0, runs.load());
+	assertEqual(0, others.load());
+	assertEqual(std::string("tool_call,tool_result,done"), events.types());
+	assertEqual(std::string("cancelled"), events.last()->getValue<std::string>("stopReason"));
+}
+
+
 void ChatServiceTest::testNoProvider()
 {
 	auto pState = std::make_shared<FakeState>();
@@ -4936,6 +4981,7 @@ CppUnit::Test* ChatServiceTest::suite()
 
 	CppUnit_addTest(pSuite, ChatServiceTest, testTurn);
 	CppUnit_addTest(pSuite, ChatServiceTest, testToolCall);
+	CppUnit_addTest(pSuite, ChatServiceTest, testCancelWhileApproving);
 	CppUnit_addTest(pSuite, ChatServiceTest, testNoProvider);
 	CppUnit_addTest(pSuite, ChatServiceTest, testModels);
 	CppUnit_addTest(pSuite, ChatServiceTest, testLongestTimes);

@@ -490,7 +490,14 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 	Poco::AI::MCP::RequestContext context;
 	context.identity = user;
 	loop.setRequestContext(context);
-	if (_params.approver != nullptr)
+	if (_params.cancellableApprover != nullptr)
+	{
+		loop.setApprover([this, &user, &pCancellation](const ToolCall& call, const Poco::AI::MCP::Tool& tool)
+			{
+				return _params.cancellableApprover(user, call, tool, *pCancellation);
+			});
+	}
+	else if (_params.approver != nullptr)
 	{
 		loop.setApprover([this, &user](const ToolCall& call, const Poco::AI::MCP::Tool& tool)
 			{
