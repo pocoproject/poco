@@ -71,6 +71,9 @@ public:
 	void testSubscriberMustAcknowledge();
 	void testSubscriberMustAcknowledgeInSeconds();
 	void testSubscriberGoneOverTLS();
+	void testHalfCloseOfSubscriber();
+	void testHalfCloseOfSubscriberOverTLS();
+	void testHalfCloseOfCallerOverTLS();
 	void testSubscriptionRefused();
 	void testSubscriptionsSwitchedOff();
 	void testSubscriptionOfFailingHost();

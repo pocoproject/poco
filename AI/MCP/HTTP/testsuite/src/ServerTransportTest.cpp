@@ -112,6 +112,9 @@ namespace
 		/// The most a test waits for what comes soon if all is well.
 	constexpr Poco::Timespan::TimeDiff MAX_WAIT = MAX_WAIT_MILLISECONDS*Poco::Timespan::MILLISECONDS;
 		/// The same in microseconds.
+	constexpr long HALF_CLOSED_MILLISECONDS = 400;
+		/// How long a test waits for what must not happen after its client
+		/// has finished sending.
 	constexpr long POLL_MILLISECONDS = 10;
 		/// How often a handler looks whether its request is cancelled.
 
@@ -476,7 +479,7 @@ namespace
 		explicit Endpoint(const FunctionHandler::Function& function, bool autoDecodeHeaders = false);
 
 #if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
-		Endpoint(Server& server, const Poco::Net::ServerSocket& socket);
+		Endpoint(Server& server, const Poco::Net::ServerSocket& socket, const ServerTransport::Params& params = ServerTransport::Params());
 			/// An endpoint on a listening socket of the caller, e.g. one for TLS.
 
 		Endpoint(const FunctionHandler::Function& function, const Poco::Net::ServerSocket& socket);
@@ -535,9 +538,9 @@ namespace
 
 
 #if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
-	Endpoint::Endpoint(Server& server, const Poco::Net::ServerSocket& socket)
+	Endpoint::Endpoint(Server& server, const Poco::Net::ServerSocket& socket, const ServerTransport::Params& params)
 	{
-		start(new ServerRequestHandlerFactory(server, "/mcp"), false, Poco::Timespan(), socket);
+		start(new ServerRequestHandlerFactory(server, "/mcp", params), false, Poco::Timespan(), socket);
 	}
 
 
@@ -788,6 +791,31 @@ namespace
 	}
 
 
+	[[nodiscard]] bool staysSubscribed(Server& server, Poco::Net::StreamSocket& socket)
+		/// Returns true if the client of the only subscription, which has
+		/// finished sending, still gets its messages, and frees its slot after
+		/// it has closed the connection.
+	{
+		// The transport looks at the connection a few times.
+		Poco::Thread::sleep(HALF_CLOSED_MILLISECONDS);
+		if (server.subscriptionCount() != 1) return false;
+		Tool late;
+		late.name = "late";
+		late.handler = [](const Object::Ptr&, const RequestContext&) { return ToolResult(); };
+		server.registerTool(late);
+		std::string text;
+		char buffer[1024];
+		while (text.find("notifications/tools/list_changed") == std::string::npos)
+		{
+			const int received = socket.receiveBytes(buffer, sizeof(buffer));
+			if (received <= 0) return false;
+			text.append(buffer, static_cast<std::string::size_type>(received));
+		}
+		socket.close();
+		return waitForSubscriptions(server, 0);
+	}
+
+
 #if POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_ANDROID
 	[[nodiscard]] int userTimeout(Poco::Net::HTTPServerRequest& request)
 		/// Returns how many milliseconds the client of the request may leave
@@ -864,6 +892,11 @@ namespace
 
 		[[nodiscard]] Poco::Net::SecureStreamSocket& socket();
 
+		void finishSending();
+			/// Shuts down the sending side of the TCP connection. The client
+			/// can still read. The shutdown of the TLS socket would wait for
+			/// the closing message of the server, and take no more data.
+
 		void reset();
 			/// Resets the TCP connection: the server gets no closing message
 			/// and no end of the stream, but an error.
@@ -891,6 +924,12 @@ namespace
 	Poco::Net::SecureStreamSocket& SecureClient::socket()
 	{
 		return _socket;
+	}
+
+
+	void SecureClient::finishSending()
+	{
+		_tcp.shutdownSend();
 	}
 
 
@@ -1051,6 +1090,9 @@ namespace
 			/// Waits until the tool runs. Returns true if it does, and its
 			/// request was not cancelled then.
 
+		[[nodiscard]] bool goesOn(long milliseconds);
+			/// Returns true if the tool does not end during that time.
+
 		[[nodiscard]] bool cancelled();
 			/// Waits until the tool has ended. Returns true if its request
 			/// was cancelled.
@@ -1081,6 +1123,12 @@ namespace
 	bool WaitingTool::started()
 	{
 		return _started.tryWait(MAX_WAIT_MILLISECONDS) && !_cancelledBefore;
+	}
+
+
+	bool WaitingTool::goesOn(long milliseconds)
+	{
+		return !_ended.tryWait(milliseconds);
 	}
 
 
@@ -2792,6 +2840,91 @@ void ServerTransportTest::testSubscriberGoneOverTLS()
 }
 
 
+void ServerTransportTest::testHalfCloseOfSubscriber()
+{
+	// A client that has finished sending may still read. By default it counts
+	// as gone; if the host does not want that, it keeps its subscription until
+	// a write to it fails.
+	const std::string bytes = bytesOf(request(Id(1), "subscriptions/listen", "{\"notifications\":{\"toolsListChanged\":true}}"), headersOf("subscriptions/listen"));
+	for (const bool cancels: {true, false})
+	{
+		Server server;
+		buildServer(server);
+		ServerTransport::Params params;
+		params.cancelOnHalfClose = cancels;
+		params.keepAlive = 500ms;
+		const Endpoint endpoint(server, params);
+		Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()));
+		socket.setReceiveTimeout(MAX_WAIT);
+		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+		assertTrue(waitForSubscriptions(server, 1));
+		socket.shutdownSend();
+		assertTrue(cancels ? waitForSubscriptions(server, 0) : staysSubscribed(server, socket));
+	}
+}
+
+
+void ServerTransportTest::testHalfCloseOfSubscriberOverTLS()
+{
+#if defined(TEST_CONNECTION_STATE) && defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	const std::string bytes = bytesOf(request(Id(1), "subscriptions/listen", "{\"notifications\":{\"toolsListChanged\":true}}"), headersOf("subscriptions/listen"));
+	for (const bool cancels: {true, false})
+	{
+		Server server;
+		buildServer(server);
+		ServerTransport::Params params;
+		params.cancelOnHalfClose = cancels;
+		params.keepAlive = 500ms;
+		const Endpoint endpoint(server, secureListener(), params);
+		SecureClient client(endpoint);
+		client.send(bytes);
+		assertTrue(waitForSubscriptions(server, 1));
+		client.finishSending();
+		assertTrue(cancels ? waitForSubscriptions(server, 0) : staysSubscribed(server, client.socket()));
+	}
+#endif
+}
+
+
+void ServerTransportTest::testHalfCloseOfCallerOverTLS()
+{
+	// With cancelOnHalfClose switched off, a handler that sends nothing goes on
+	// when its client has finished sending, and still learns that the HTTP
+	// server is stopped or that a client resets the connection. On Windows, a
+	// client that has finished sending resets nothing any more.
+#if defined(TEST_CONNECTION_STATE) && defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	const std::string bytes = bytesOf(request(Id(1), "tools/call", "{\"name\":\"wait\"}"), headersOf("tools/call", "wait"));
+	for (const bool isStopped: {false, true})
+	{
+		Server server;
+		buildServer(server);
+		WaitingTool tool(server);
+		ServerTransport::Params params;
+		params.cancelOnHalfClose = false;
+		std::optional<SecureClient> client;
+		{
+			// Its destructor stops the HTTP server and waits for the handler.
+			const Endpoint endpoint(server, secureListener(), params);
+			client.emplace(endpoint);
+			client->send(bytes);
+			assertTrue(tool.started());
+			if (isStopped)
+			{
+				client->finishSending();
+				assertTrue(tool.goesOn(HALF_CLOSED_MILLISECONDS));
+			}
+			else
+			{
+				client->reset();
+				assertTrue(tool.cancelled());
+			}
+		}
+		if (isStopped) assertTrue(tool.cancelled());
+	}
+#endif
+}
+
+
 void ServerTransportTest::testSubscriptionRefused()
 {
 	Server server;
@@ -3455,6 +3588,9 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriberMustAcknowledge);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriberMustAcknowledgeInSeconds);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriberGoneOverTLS);
+	CppUnit_addTest(pSuite, ServerTransportTest, testHalfCloseOfSubscriber);
+	CppUnit_addTest(pSuite, ServerTransportTest, testHalfCloseOfSubscriberOverTLS);
+	CppUnit_addTest(pSuite, ServerTransportTest, testHalfCloseOfCallerOverTLS);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionRefused);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionsSwitchedOff);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionOfFailingHost);

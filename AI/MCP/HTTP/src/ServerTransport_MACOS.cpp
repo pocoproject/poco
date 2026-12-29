@@ -21,13 +21,15 @@ namespace Poco::AI::MCP::HTTP {
 
 namespace
 {
-	[[nodiscard]] bool hasEnded(const Poco::Net::StreamSocket& connection)
-		/// Returns true if the client or this process has shut down the
-		/// connection, or it has failed. Reads nothing, so that it does not
-		/// matter what waits in the socket, or whether it is TLS.
+	[[nodiscard]] bool hasEnded(const Poco::Net::StreamSocket& connection, bool orHalfClosed)
+		/// Returns true if this process has shut down the connection, or it
+		/// has failed, or, if orHalfClosed is true, the client has shut down
+		/// its side. Reads nothing, so that it does not matter what waits in
+		/// the socket, or whether it is TLS.
 	{
-		// The system reports the end of a direction only to a poll for it.
-		pollfd polled{.fd = connection.impl()->sockfd(), .events = POLLIN | POLLOUT, .revents = 0};
+		// The system reports the end of a direction only to a poll for it. A
+		// failure ends both.
+		pollfd polled{.fd = connection.impl()->sockfd(), .events = static_cast<short>(orHalfClosed ? POLLIN | POLLOUT : POLLOUT), .revents = 0};
 		return ::poll(&polled, 1, 0) > 0 && (polled.revents & (POLLHUP | POLLERR | POLLNVAL)) != 0;
 	}
 

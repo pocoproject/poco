@@ -786,6 +786,9 @@ New Components:
 - GH #6029 AI: ChatService::Params::cancellableApprover gets the Cancellation of the turn.
   maxResponseSize also limits a streamed answer as a whole. OpenAIProvider::embed() takes a
   Cancellation. ChatEndpoint::Params::maxMessages limits the messages of a request (10,000).
+- GH #6032 AI/MCP, AI/MCP/HTTP: a handler learns over https, too, that its client has gone; with
+  ServerTransport::Params::cancelOnHalfClose set to false, one that only finished sending has not.
+  On Windows, ProcessClient::close() kills what a server that does not end has started.
 - GH #5827 AI, AI/MCP, AI/MCP/HTTP: JSON objects and arrays that an application holds by value are
   read like those held by pointers. Server::handle() refuses, with INVALID_PARAMS, a request that
   holds one where the server reads it.

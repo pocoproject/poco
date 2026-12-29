@@ -114,7 +114,8 @@ class AIMCPHTTP_API ServerTransport
 	/// The RequestContext a handler gets tells with isCancelled() what the
 	/// context of the host tells, and that the client has closed its
 	/// connection or the HTTP server has shut it down, which counts as a
-	/// cancel; a handler that runs long asks it now and then. On Linux,
+	/// cancel; a handler that runs long asks it now and then. For a client
+	/// that has only finished sending see Params::cancelOnHalfClose. On Linux,
 	/// Android, Apple platforms and Windows this is so over http and https,
 	/// whatever the client has sent behind its request. On another system,
 	/// over TLS or while more waits behind the request, only a write that
@@ -213,6 +214,17 @@ public:
 			/// TCP_RXT_CONNDROPTIME on Apple platforms, TCP_MAXRT on Windows.
 			/// Elsewhere the client holds them until TCP gives up, which can
 			/// take many minutes.
+
+		bool cancelOnHalfClose = true;
+			/// Whether a client that has shut down its side of the connection
+			/// counts as gone. Until a write fails, one that has closed the
+			/// connection looks the same as one that has only finished sending
+			/// and still reads. With true, both are cancelled. With false,
+			/// neither is before a write fails or the connection is reset: a
+			/// client that closes its connection then holds a subscription as
+			/// long as keepAlive describes it for one whose write must fail,
+			/// and a handler that sends nothing does not learn of it. The stop
+			/// of the HTTP server cancels in any case.
 	};
 
 	struct Reply
