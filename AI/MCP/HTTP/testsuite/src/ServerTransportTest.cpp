@@ -807,6 +807,27 @@ namespace
 	}
 
 
+#if POCO_OS == POCO_OS_MAC_OS_X || defined(POCO_OS_FAMILY_WINDOWS)
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	constexpr int USER_TIMEOUT = TCP_MAXRT;
+#else
+	constexpr int USER_TIMEOUT = TCP_RXT_CONNDROPTIME;
+#endif
+		/// The option for the seconds after which the system closes the
+		/// connection of a client that acknowledges nothing.
+
+
+	[[nodiscard]] int userTimeoutSeconds(Poco::Net::HTTPServerRequest& request)
+		/// Returns after how many seconds the system closes the connection of
+		/// a client that acknowledges nothing; zero for its default.
+	{
+		int seconds = 0;
+		dynamic_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket().getOption(IPPROTO_TCP, USER_TIMEOUT, seconds);
+		return seconds;
+	}
+#endif
+
+
 	class Caller: public Poco::Runnable
 		/// Lists the tools of a server, calls one of them several times and
 		/// counts the calls that fail.
@@ -2345,6 +2366,65 @@ void ServerTransportTest::testSubscriberMustAcknowledge()
 }
 
 
+void ServerTransportTest::testSubscriberMustAcknowledgeInSeconds()
+{
+	// Where the option of the system counts seconds (see
+	// testSubscriberMustAcknowledge()).
+#if POCO_OS == POCO_OS_MAC_OS_X || defined(POCO_OS_FAMILY_WINDOWS)
+	struct Case
+	{
+		std::chrono::milliseconds keepAlive;
+		int before;
+			/// The option as the host has set it, which is also its value
+			/// once the subscription has ended.
+		int during;
+	};
+	constexpr Case CASES[] = {
+		{20s, 0, 10},
+		{50ms, 0, 1},
+		{3s, 0, 2},
+		{std::chrono::milliseconds::max(), 0, 2147484},
+		{20s, 3, 3}
+	};
+	for (const Case& expected: CASES)
+	{
+		Server server;
+		buildServer(server);
+		ServerTransport::Params params;
+		params.keepAlive = expected.keepAlive;
+		const ServerTransport transport(params);
+		std::atomic<int> during{-1};
+		std::atomic<int> after{-1};
+		Poco::Event looked;
+		Poco::Event ended;
+		Endpoint endpoint([&expected, &server, &transport, &during, &after, &looked, &ended](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+			{
+				if (expected.before != 0)
+				{
+					dynamic_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket().setOption(IPPROTO_TCP, USER_TIMEOUT, expected.before);
+				}
+				RequestContext context;
+				context.cancelled = [&request, &during, &looked]()
+				{
+					during = userTimeoutSeconds(request);
+					looked.set();
+					return false;
+				};
+				transport.handle(server, request, response, context);
+				after = userTimeoutSeconds(request);
+				ended.set();
+			});
+		const Listener listener(endpoint, Id(1), "{}");
+		assertTrue(looked.tryWait(MAX_WAIT_MILLISECONDS));
+		server.closeSubscriptions();
+		assertTrue(ended.tryWait(MAX_WAIT_MILLISECONDS));
+		assertEqual(expected.during, during.load());
+		assertEqual(expected.before, after.load());
+	}
+#endif
+}
+
+
 void ServerTransportTest::testSubscriptionRefused()
 {
 	Server server;
@@ -3011,6 +3091,7 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionKeepAlive);
 	CppUnit_addTest(pSuite, ServerTransportTest, testLongestKeepAlive);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriberMustAcknowledge);
+	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriberMustAcknowledgeInSeconds);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionRefused);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionsSwitchedOff);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionOfFailingHost);

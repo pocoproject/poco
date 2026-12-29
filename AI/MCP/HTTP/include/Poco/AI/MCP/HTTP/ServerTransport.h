@@ -206,11 +206,14 @@ public:
 			/// it holds two slots.
 			///
 			/// A client whose network has vanished frees them after one or
-			/// two of these intervals on Linux and Android: there the system
-			/// closes the connection of a subscriber that acknowledges or
-			/// takes no data for half this time, or for a second if that is
-			/// longer, unless the host has set TCP_USER_TIMEOUT on its socket
-			/// itself. Elsewhere it holds them until TCP gives up, which can
+			/// two of these intervals on Linux, Android, Apple platforms and
+			/// Windows: there the system closes the connection of a subscriber
+			/// that acknowledges no data for half this time, or for a second
+			/// if that is longer, on Linux and Android also of one that takes
+			/// no data. A host that wants another time sets the option of the
+			/// socket itself: TCP_USER_TIMEOUT on Linux and Android,
+			/// TCP_RXT_CONNDROPTIME on Apple platforms, TCP_MAXRT on Windows.
+			/// Elsewhere the client holds them until TCP gives up, which can
 			/// take many minutes.
 	};
 
