@@ -142,15 +142,16 @@ public:
 	Tree& operator = (const Tree&) = delete;
 	Tree& operator = (Tree&&) = delete;
 
-	void add(const Poco::ProcessHandle& server) noexcept;
-		/// Adds the server, and with it every process it starts later.
-		/// If the system does not allow it, kill() ends the server only.
+	[[nodiscard]] Poco::ProcessHandle launch(const std::string& command, const std::vector<std::string>& args, const Params& params, int options, Poco::Pipe& inPipe, Poco::Pipe& outPipe);
+		/// Launches the server in the job, and so every process it starts. If
+		/// the system does not allow it, kill() ends the server only.
 
 	[[nodiscard]] bool kill(const Poco::ProcessHandle& server);
 		/// Kills the server and the processes of the job. Returns false if
 		/// this process is not allowed to kill the server.
 
 private:
+	[[nodiscard]] bool contains(const Poco::ProcessHandle& server) const;
 	void closeJob() noexcept;
 
 	HANDLE _job;
@@ -182,13 +183,23 @@ void ProcessClient::Tree::closeJob() noexcept
 }
 
 
-void ProcessClient::Tree::add(const Poco::ProcessHandle& server) noexcept
+Poco::ProcessHandle ProcessClient::Tree::launch(const std::string& command, const std::vector<std::string>& args, const Params& params, int options, Poco::Pipe& inPipe, Poco::Pipe& outPipe)
 {
-	if (_job == nullptr) return;
-	const HANDLE process = ::OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE, static_cast<DWORD>(server.id()));
-	const bool isAdded = process != nullptr && ::AssignProcessToJobObject(_job, process) != 0;
-	if (process != nullptr) ::CloseHandle(process);
-	if (!isAdded) closeJob();
+	const Poco::ProcessHandle server = Poco::Process::launch(command, args, params.initialDirectory, &inPipe, &outPipe, nullptr, params.env, options, _job);
+	if (!contains(server)) closeJob();
+	return server;
+}
+
+
+bool ProcessClient::Tree::contains(const Poco::ProcessHandle& server) const
+{
+	if (_job == nullptr) return false;
+	const HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(server.id()));
+	if (process == nullptr) return false;
+	BOOL isInJob = FALSE;
+	const bool isKnown = ::IsProcessInJob(process, _job, &isInJob) != 0;
+	::CloseHandle(process);
+	return isKnown && isInJob != FALSE;
 }
 
 
