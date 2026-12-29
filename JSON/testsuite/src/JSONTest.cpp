@@ -2085,6 +2085,41 @@ void JSONTest::testStringifyNestedOptions()
 }
 
 
+void JSONTest::testOrderedStructFromArray()
+{
+	// an object in an array keeps the order of its keys in an ordered struct,
+	// whether it is there by pointer or by value
+	Object ordered(Poco::JSON_PRESERVE_KEY_ORDER);
+	ordered.set("z", 1);
+	ordered.set("a", 2);
+	Poco::JSON::Array inner;
+	inner.add(ordered);
+	Poco::JSON::Array::Ptr pArray = new Poco::JSON::Array;
+	pArray->add(ordered);
+	pArray->add(Object::Ptr(new Object(ordered)));
+	pArray->add(inner);
+	pArray->add(Poco::JSON::Array::Ptr(new Poco::JSON::Array(inner)));
+	pArray->add(Object::Ptr());
+	Object root(Poco::JSON_PRESERVE_KEY_ORDER);
+	root.set("pointer", pArray);
+	root.set("value", *pArray);
+
+	const std::string object(R"({ "z": 1, "a": 2 })");
+	const std::string array("[ " + object + ", " + object + ", [ " + object + " ], [ " + object + " ], null ]");
+	const Poco::OrderedDynamicStruct ods = root;
+	assertEqual ("{ \"pointer\": " + array + ", \"value\": " + array + " }", ods.toString());
+	assertTrue (ods["pointer"][0].type() == typeid(Poco::OrderedDynamicStruct));
+
+	// a struct without an order has such structs inside
+	const Poco::DynamicStruct ds = root;
+	assertTrue (ds["pointer"][0].type() == typeid(Poco::DynamicStruct));
+	assertTrue (ds["value"][2][0].type() == typeid(Poco::DynamicStruct));
+	const Poco::Dynamic::Array vec = *pArray;
+	assertTrue (vec[0].type() == typeid(Poco::DynamicStruct));
+	assertTrue (vec[3][0]["a"] == 2);
+}
+
+
 void JSONTest::testStringifyNullPointer()
 {
 	const Object::Ptr pNullObject;
@@ -4151,6 +4186,7 @@ CppUnit::Test* JSONTest::suite()
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNullPointer);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyContainerOptions);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNestedOptions);
+	CppUnit_addTest(pSuite, JSONTest, testOrderedStructFromArray);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyDoubleBeyondIntegerRange);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNegativeZero);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyPreserveOrder);

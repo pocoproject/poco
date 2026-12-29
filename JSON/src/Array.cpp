@@ -159,29 +159,7 @@ void Array::stringify(std::ostream& out, unsigned int indent, int step, int opti
 
 Array::operator Poco::Dynamic::Array () const
 {
-	Poco::Dynamic::Array vec;
-
-	for (const auto& value: _values)
-	{
-		if (isObject(value))
-		{
-			const auto& pObject = value.extract<Object::Ptr>();
-			vec.push_back(pObject.isNull() ? Var() : Var(Object::makeStruct(pObject)));
-		}
-		else if (isArray(value))
-		{
-			const auto& pArray = value.extract<Array::Ptr>();
-			vec.push_back(pArray.isNull() ? Var() : Var(makeArray(pArray)));
-		}
-		else if (value.type() == typeid(Object))
-			vec.emplace_back(static_cast<Poco::DynamicStruct>(value.extract<Object>()));
-		else if (value.type() == typeid(Array))
-			vec.emplace_back(static_cast<Poco::Dynamic::Array>(value.extract<Array>()));
-		else
-			vec.push_back(value);
-	}
-
-	return vec;
+	return Object::makeArrayImpl<Poco::DynamicStruct>(*this);
 }
 
 

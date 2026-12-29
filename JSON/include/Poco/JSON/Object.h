@@ -274,8 +274,9 @@ public:
 
 	[[nodiscard]] operator Poco::OrderedDynamicStruct () const;
 		/// Cast operator to Poco::OrderedDynamicStruct.
-		/// Nested objects and arrays are converted as well; a null
-		/// Object::Ptr or Array::Ptr in the object becomes an empty Var.
+		/// Nested objects and arrays are converted as well, the objects in an
+		/// array also to an OrderedDynamicStruct; a null Object::Ptr or
+		/// Array::Ptr in the object becomes an empty Var.
 
 	[[nodiscard]] operator Poco::DynamicStruct () const;
 		/// Cast operator to Poco::DynamicStruct.
@@ -330,26 +331,7 @@ private:
 	[[nodiscard]] static S makeStructImpl(const Object& obj)
 	{
 		S ds;
-		const auto insert = [&ds](const ConstIterator& it)
-		{
-			const Dynamic::Var& value = it->second;
-			if (value.type() == typeid(Object::Ptr))
-			{
-				const auto& pObject = value.extract<Object::Ptr>();
-				ds.insert(it->first, pObject.isNull() ? Dynamic::Var() : Dynamic::Var(makeStructImpl<S>(*pObject)));
-			}
-			else if (value.type() == typeid(Object))
-				ds.insert(it->first, makeStructImpl<S>(value.extract<Object>()));
-			else if (value.type() == typeid(Array::Ptr))
-			{
-				const auto& pArray = value.extract<Array::Ptr>();
-				ds.insert(it->first, pArray.isNull() ? Dynamic::Var() : Dynamic::Var(Array::makeArray(pArray)));
-			}
-			else if (value.type() == typeid(Array))
-				ds.insert(it->first, static_cast<Poco::Dynamic::Array>(value.extract<Array>()));
-			else
-				ds.insert(it->first, value);
-		};
+		const auto insert = [&ds](const ConstIterator& it) { ds.insert(it->first, makeVarImpl<S>(it->second)); };
 
 		if (obj._preserveInsOrder)
 		{
@@ -360,6 +342,37 @@ private:
 			for (auto it = obj.begin(); it != obj.end(); ++it) insert(it);
 		}
 		return ds;
+	}
+
+	template <typename S>
+	[[nodiscard]] static Poco::Dynamic::Array makeArrayImpl(const Array& array)
+		/// Returns the array with its elements converted by makeVarImpl().
+	{
+		Poco::Dynamic::Array result;
+		result.reserve(array.size());
+		for (const auto& value: array) result.push_back(makeVarImpl<S>(value));
+		return result;
+	}
+
+	template <typename S>
+	[[nodiscard]] static Dynamic::Var makeVarImpl(const Dynamic::Var& value)
+		/// Returns an object as a struct S, an array as a Dynamic::Array with
+		/// structs S, an empty Var for a null pointer to one of them, and
+		/// another value as it is.
+	{
+		if (value.type() == typeid(Object::Ptr))
+		{
+			const auto& pObject = value.extract<Object::Ptr>();
+			return pObject.isNull() ? Dynamic::Var() : Dynamic::Var(makeStructImpl<S>(*pObject));
+		}
+		if (value.type() == typeid(Object)) return makeStructImpl<S>(value.extract<Object>());
+		if (value.type() == typeid(Array::Ptr))
+		{
+			const auto& pArray = value.extract<Array::Ptr>();
+			return pArray.isNull() ? Dynamic::Var() : Dynamic::Var(makeArrayImpl<S>(*pArray));
+		}
+		if (value.type() == typeid(Array)) return makeArrayImpl<S>(value.extract<Array>());
+		return value;
 	}
 
 	const std::string& getKey(ValueMap::const_iterator& it) const;
@@ -375,6 +388,8 @@ private:
 	//  Dynamic::Var::toString(), which have no options argument.
 	bool              _escapeUnicode;
 	bool              _lowercaseHex;
+
+	friend class Array;
 };
 
 
