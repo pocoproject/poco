@@ -29,6 +29,7 @@
 
 
 using Poco::AI::MCP::Server;
+using Poco::AI::MCP::Client;
 using Poco::AI::MCP::StreamClient;
 using Poco::AI::MCP::MCPException;
 using Poco::AI::MCP::ToolResult;
@@ -210,6 +211,86 @@ void StreamClientTest::testErrorReply()
 	{
 		assertEqual(-32602, exc.code());
 		assertMessageEqual("m", exc.message());
+	}
+}
+
+
+void StreamClientTest::testCancelCall()
+{
+	// The client asks before each message it reads. It tells the server of
+	// the cancel, and goes on with the next call.
+	std::istringstream in(
+		std::string("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/message\",\"params\":{\"level\":\"info\",\"data\":\"x\"}}\n")
+		+ reply(1, "{\"resultType\":\"complete\",\"content\":[]}")
+		+ reply(2, TOOLS_PAGE));
+	std::ostringstream out;
+	StreamClient client(in, out);
+	int asked = 0;
+	try
+	{
+		static_cast<void>(client.callTool("t", nullptr, [&asked]() { return ++asked > 2; }));
+		fail("a cancelled call must throw");
+	}
+	catch (const Poco::AI::MCP::CallCancelledException&)
+	{
+	}
+	assertEqual(static_cast<std::size_t>(1), client.listTools().size());
+	const std::vector<Object::Ptr> messages = sent(out);
+	assertEqual(static_cast<std::size_t>(3), messages.size());
+	assertEqual(std::string("notifications/cancelled"), messages[1]->getValue<std::string>("method"));
+	assertEqual(1, messages[1]->getObject("params")->getValue<int>("requestId"));
+
+	// A call that is cancelled before it goes out is not sent, also when the
+	// function throws.
+	const std::vector<Client::CancelCheck> checks = {[]() { return true; }, []() -> bool { throw Poco::LogicException("no answer"); }};
+	for (const Client::CancelCheck& check: checks)
+	{
+		try
+		{
+			static_cast<void>(client.callTool("t", nullptr, check));
+			fail("a cancelled call must throw");
+		}
+		catch (const Poco::AI::MCP::CallCancelledException&)
+		{
+		}
+	}
+	assertEqual(static_cast<std::size_t>(3), sent(out).size());
+}
+
+
+void StreamClientTest::testCancelBetweenRequests()
+{
+	// A call takes several requests if the server asks for input, or if it
+	// has the client list its tools again. After a cancel the user is not
+	// asked, and no request goes out.
+	const std::string replies[] = {
+		reply(1, "{\"resultType\":\"input_required\",\"inputRequests\":{\"a\":{\"method\":\"elicitation/create\",\"params\":{\"message\":\"?\"}}}}"),
+		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":" + std::to_string(static_cast<int>(ErrorCode::HEADER_MISMATCH)) + ",\"message\":\"m\"}}\n"
+	};
+	for (const std::string& text: replies)
+	{
+		std::istringstream in(text + reply(2, TOOLS_PAGE));
+		std::ostringstream out;
+		StreamClient client(in, out);
+		bool isAsked = false;
+		client.setInputHandler("elicitation", Object::Ptr(new Object), [&isAsked](const std::string&, const Object::Ptr&)
+		{
+			isAsked = true;
+			return Object::Ptr(new Object);
+		});
+		// Asked before the request goes out, before its reply is read, and then
+		// before the next step.
+		int asked = 0;
+		try
+		{
+			static_cast<void>(client.callTool("t", nullptr, [&asked]() { return ++asked > 2; }));
+			fail("a cancelled call must throw");
+		}
+		catch (const Poco::AI::MCP::CallCancelledException&)
+		{
+		}
+		assertTrue(!isAsked);
+		assertEqual(static_cast<std::size_t>(1), sent(out).size());
 	}
 }
 
@@ -1042,6 +1123,8 @@ CppUnit::Test* StreamClientTest::suite()
 	CppUnit_addTest(pSuite, StreamClientTest, testRequestCarriesMeta);
 	CppUnit_addTest(pSuite, StreamClientTest, testPassesOverOtherMessages);
 	CppUnit_addTest(pSuite, StreamClientTest, testErrorReply);
+	CppUnit_addTest(pSuite, StreamClientTest, testCancelCall);
+	CppUnit_addTest(pSuite, StreamClientTest, testCancelBetweenRequests);
 	CppUnit_addTest(pSuite, StreamClientTest, testMalformedReplies);
 	CppUnit_addTest(pSuite, StreamClientTest, testResultTypeRefused);
 	CppUnit_addTest(pSuite, StreamClientTest, testEndOfStream);

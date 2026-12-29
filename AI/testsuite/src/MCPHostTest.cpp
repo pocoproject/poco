@@ -554,6 +554,40 @@ void MCPHostTest::testCancelWhileServerIsBusy()
 }
 
 
+void MCPHostTest::testCancelOfRunningCall()
+{
+	// A cancel of the run ends the wait for a call that runs on its server.
+	Poco::Event called;
+	Poco::Event release(Poco::Event::EVENT_MANUALRESET);
+	Server server;
+	server.registerTool("hold", "Holds its caller.", nullptr, [&called, &release](const Object::Ptr&)
+	{
+		called.set();
+		release.tryWait(30000);
+		return ToolResult();
+	});
+	TestHTTPHost host(server);
+	host.start();
+	MCPHost mcpHost;
+	mcpHost.addServer("s", std::make_unique<HTTPClient>(Poco::URI(host.url())));
+	ToolRegistry registry;
+	mcpHost.registerInto(registry);
+
+	ToolRun run;
+	startRun(run, registry, "hold");
+	const bool isCalled = called.tryWait(MAX_WAIT_MILLISECONDS);
+	run.cancelled = true;
+	const bool hasEnded = run.thread.tryJoin(MAX_WAIT_MILLISECONDS);
+	release.set();
+	if (!hasEnded) run.thread.join();
+
+	assertTrue(isCalled);
+	assertTrue(hasEnded);
+	assertTrue(run.result.isError());
+	assertEqual(std::string("The run was cancelled during the call: the tool may have run."), firstText(run.result));
+}
+
+
 void MCPHostTest::testFailedCallFreesServer()
 {
 	// The server lists a tool it does not have: the call ends with an
@@ -709,6 +743,7 @@ CppUnit::Test* MCPHostTest::suite()
 	CppUnit_addTest(pSuite, MCPHostTest, testPrefixOfAnotherServer);
 	CppUnit_addTest(pSuite, MCPHostTest, testCancelledRunCallsNoTool);
 	CppUnit_addTest(pSuite, MCPHostTest, testCancelWhileServerIsBusy);
+	CppUnit_addTest(pSuite, MCPHostTest, testCancelOfRunningCall);
 	CppUnit_addTest(pSuite, MCPHostTest, testFailedCallFreesServer);
 	CppUnit_addTest(pSuite, MCPHostTest, testFailedCallNamesNoAddress);
 	CppUnit_addTest(pSuite, MCPHostTest, testExceptionsOfTheClient);

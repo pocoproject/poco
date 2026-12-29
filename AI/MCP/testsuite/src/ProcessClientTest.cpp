@@ -11,6 +11,7 @@
 #include "ProcessClientTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "Poco/AI/MCP/MCPException.h"
 #include "Poco/AI/MCP/ProcessClient.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Parser.h"
@@ -197,9 +198,9 @@ namespace
 	}
 
 
-	[[nodiscard]] bool echoCancelled(const std::string& path)
+	[[nodiscard]] bool echoCancelled(const std::string& path, const std::string& tool = "echo")
 		/// Returns true if the input of the server, as it copied it to the
-		/// file, has an echo request and then a cancel of its id.
+		/// file, has a request for the tool and then a cancel of its id.
 	{
 		std::ifstream in(path, std::ios::binary);
 		Poco::Dynamic::Var echoId;
@@ -211,7 +212,7 @@ namespace
 			const Object::Ptr pMessage = parser.parse(line).extract<Object::Ptr>();
 			const std::string method = pMessage->optValue<std::string>("method", "");
 			const Object::Ptr pParams = pMessage->getObject("params");
-			if (method == "tools/call" && pParams->optValue<std::string>("name", "") == "echo") echoId = pMessage->get("id");
+			if (method == "tools/call" && pParams->optValue<std::string>("name", "") == tool) echoId = pMessage->get("id");
 			if (method == "notifications/cancelled" && !echoId.isEmpty() && pParams->get("requestId") == echoId) cancelled = true;
 		}
 		return cancelled;
@@ -377,6 +378,42 @@ void ProcessClientTest::testWriteTimeoutCancels()
 	std::ifstream in(inputLog.path(), std::ios::binary);
 	std::string line;
 	while (std::getline(in, line)) assertTrue(line.find("queued") == std::string::npos);
+}
+
+
+void ProcessClientTest::testCancelCall()
+{
+	// A cancelled call ends long before its tool, and the server hears of it.
+	// The client then waits for the next reply as ever.
+	Poco::TemporaryFile inputLog;
+	ProcessClient::Params params;
+	params.env["MCP_TEST_INPUT_LOG"] = inputLog.path();
+	ProcessClient client(serverPath(), std::vector<std::string>(), params);
+	client.setGracePeriod(LONG_GRACE);
+	client.setTimeout(LONG_TIMEOUT);
+	// The tool makes the file when it runs.
+	Poco::TemporaryFile started;
+	Object::Ptr pArgs = args("ms", BUSY_MILLISECONDS);
+	pArgs->set("started", started.path());
+	Poco::Clock start;
+	const auto cancelled = [&start, &started]()
+	{
+		if (started.exists()) return true;
+		start.update();
+		return false;
+	};
+	try
+	{
+		static_cast<void>(client.callTool("sleep", pArgs, cancelled));
+		fail("a cancelled call must throw");
+	}
+	catch (const Poco::AI::MCP::CallCancelledException&)
+	{
+	}
+	assertTrue(start.elapsed() < BUSY_MILLISECONDS*1000/2);
+	assertEqual(std::string("after"), text(client.callTool("echo", args("message", "after"), []() { return false; })));
+	assertEqual(0, client.close());
+	assertTrue(echoCancelled(inputLog.path(), "sleep"));
 }
 
 
@@ -988,6 +1025,7 @@ CppUnit::Test* ProcessClientTest::suite()
 	CppUnit_addTest(pSuite, ProcessClientTest, testReplyBeforeTheServerEnds);
 	CppUnit_addTest(pSuite, ProcessClientTest, testWriteToEndedServer);
 	CppUnit_addTest(pSuite, ProcessClientTest, testWriteTimeoutCancels);
+	CppUnit_addTest(pSuite, ProcessClientTest, testCancelCall);
 	CppUnit_addTest(pSuite, ProcessClientTest, testProcessOutlivesServer);
 	CppUnit_addTest(pSuite, ProcessClientTest, testServerLeavesItsGroup);
 	CppUnit_addTest(pSuite, ProcessClientTest, testNoiseOnStandardOutput);

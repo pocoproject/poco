@@ -51,9 +51,10 @@ class AIMCP_API ProcessClient: public Client
 	/// what the server writes. A request times out after the client's
 	/// timeout, counted from the moment it is handed to the writer: a server
 	/// that stops reading its standard input times a request out too. After a
-	/// timeout the client sends notifications/cancelled for the request,
-	/// unless it took the request back before any of it was written, and
-	/// throws Poco::TimeoutException.
+	/// timeout, or when the caller cancels the call (see callTool()), the
+	/// client sends notifications/cancelled for the request, unless it took
+	/// the request back before any of it was written, and throws
+	/// Poco::TimeoutException or CallCancelledException.
 	/// Only the reply to the request in flight is kept; notifications, late
 	/// replies and lines that are not messages are passed over. A message
 	/// that cannot be parsed fails the request in flight: it may be the
@@ -205,7 +206,7 @@ private:
 	static void write(const std::shared_ptr<Writer>& pWriter, Poco::Pipe pipe);
 	void start(std::size_t maxMessageSize, std::size_t maxMessageValues);
 	[[nodiscard]] bool send(const std::string& line, const Poco::Clock& start, std::chrono::milliseconds timeout, bool wait);
-	void abandon(const Request::Id& id);
+	void abandon(const Request::Id& id, const std::string& reason);
 	[[nodiscard]] int kill();
 	[[nodiscard]] std::optional<int> waitForExit(std::chrono::milliseconds timeout);
 	static void finish(std::thread& thread, bool ended);

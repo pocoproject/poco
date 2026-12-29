@@ -1422,6 +1422,69 @@ void HTTPTest::testEventStreamDeadline()
 }
 
 
+void HTTPTest::testCancelCall()
+{
+	// A cancelled call ends at once, whatever part of the answer it waits for,
+	// and is not sent again. Its server sees that the client has gone.
+	std::atomic<bool> isHeld{false};
+	Poco::Event released;
+	Server server;
+	Poco::AI::MCP::Tool hold;
+	hold.name = "hold";
+	hold.handler = [&isHeld, &released](const Object::Ptr&, const Poco::AI::MCP::RequestContext& context)
+	{
+		isHeld = true;
+		const Poco::Clock start;
+		while (!context.isCancelled() && !start.isElapsed(10*Poco::Clock::resolution())) Poco::Thread::sleep(10);
+		if (context.isCancelled()) released.set();
+		return ToolResult();
+	};
+	server.registerTool(hold);
+	server.registerTool("echo", "Echo.", nullptr, [](const Object::Ptr&) { return ToolResult().addText("x"); });
+
+	const auto endsOnCancel = [](HTTPClient& client, const std::string& tool, const HTTPClient::CancelCheck& cancelled)
+		/// Returns true if the call ends with the exception for a cancel, and
+		/// soon.
+	{
+		const Poco::Clock start;
+		try
+		{
+			static_cast<void>(client.callTool(tool, nullptr, cancelled));
+			return false;
+		}
+		catch (const Poco::AI::MCP::CallCancelledException&)
+		{
+			return start.elapsed() < 5*Poco::Clock::resolution();
+		}
+	};
+	{
+		TestHTTPHost host(server);
+		host.start();
+		HTTPClient client{Poco::URI(host.url())};
+		client.setTimeout(LONG_TIMEOUT);
+		assertTrue(endsOnCancel(client, "hold", [&isHeld]() { return isHeld.load(); }));
+		assertTrue(released.tryWait(5000));
+		assertEqual(1, host.requests());
+		assertEqual(1, static_cast<int>(client.callTool("echo", nullptr, []() { return false; }).content().size()));
+		assertEqual(2, host.requests());
+		// Cancelled before it goes out.
+		assertTrue(endsOnCancel(client, "echo", []() { return true; }));
+		assertEqual(2, host.requests());
+	}
+	// In the head of the answer, and in an event stream without an event.
+	for (const TestHTTPHost::Fault fault: {TestHTTPHost::FAULT_TRICKLE_HEAD, TestHTTPHost::FAULT_TRICKLE})
+	{
+		TestHTTPHost host(server);
+		host.setFault(fault);
+		host.start();
+		HTTPClient client{Poco::URI(host.url())};
+		client.setTimeout(LONG_TIMEOUT);
+		assertTrue(endsOnCancel(client, "echo", [&host]() { return host.requests() > 0; }));
+		assertEqual(1, host.requests());
+	}
+}
+
+
 void HTTPTest::testDeadlineOverTLS()
 {
 	// The deadline aborts the connection below TLS, without a close_notify
@@ -2896,6 +2959,7 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testTimeoutRange);
 	CppUnit_addTest(pSuite, HTTPTest, testLongestTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testEventStreamDeadline);
+	CppUnit_addTest(pSuite, HTTPTest, testCancelCall);
 	CppUnit_addTest(pSuite, HTTPTest, testDeadlineOverTLS);
 	CppUnit_addTest(pSuite, HTTPTest, testKeptAfterEventStream);
 	CppUnit_addTest(pSuite, HTTPTest, testOpenEventStream);

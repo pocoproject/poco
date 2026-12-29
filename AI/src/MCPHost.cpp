@@ -166,8 +166,12 @@ std::size_t MCPHost::registerInto(ToolRegistry& registry, std::vector<std::strin
 						const Poco::FastMutex::ScopedLock lock(pBound->callMutex, std::adopt_lock);
 						// The run may have been cancelled while the tool waited.
 						if (context.isCancelled()) break;
-						return pBound->pClient->callTool(remoteName, input);
+						return pBound->pClient->callTool(remoteName, input, context.cancelled);
 					}
+				}
+				catch (const Poco::AI::MCP::CallCancelledException&)
+				{
+					return Poco::AI::MCP::ToolResult::error("The run was cancelled during the call: the tool may have run.");
 				}
 				catch (const Poco::AI::MCP::MCPException&)
 				{

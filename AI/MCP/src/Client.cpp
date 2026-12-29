@@ -263,12 +263,40 @@ bool Client::isReply(const Poco::JSON::Object::Ptr& message, const Id& id)
 }
 
 
+bool Client::isCallCancelled() const noexcept
+{
+	try
+	{
+		return _cancelled != nullptr && _cancelled();
+	}
+	catch (...)
+	{
+		return true;
+	}
+}
+
+
+Poco::JSON::Object::Ptr Client::cancelNotification(const Id& id, const std::string& reason)
+{
+	Poco::JSON::Object::Ptr pParams = new Poco::JSON::Object;
+	pParams->set("requestId", id);
+	pParams->set("reason", reason);
+	return Request::makeNotification("notifications/cancelled", pParams);
+}
+
+
 void Client::toolsListed(std::vector<Tool>& /*tools*/)
 {
 }
 
 
 Poco::JSON::Object::Ptr Client::call(const std::string& method, const Poco::JSON::Object::Ptr& params)
+{
+	return call(method, params, CancelCheck());
+}
+
+
+Poco::JSON::Object::Ptr Client::call(const std::string& method, const Poco::JSON::Object::Ptr& params, const CancelCheck& cancelled)
 {
 	// The capabilities of the client are those it has input handlers for.
 	std::map<std::string, Input> inputs;
@@ -281,6 +309,13 @@ Poco::JSON::Object::Ptr Client::call(const std::string& method, const Poco::JSON
 	const int maxRounds = getMaxInputRounds();
 	bool revisionRefused = false;
 	Poco::FastMutex::ScopedLock lock(_callMutex);
+	_cancelled = cancelled;
+	// The function is the caller's: it is not kept after the call.
+	const struct Reset
+	{
+		CancelCheck& check;
+		~Reset() { check = nullptr; }
+	} reset{_cancelled};
 	for (int round = 1;; ++round)
 	{
 		Poco::JSON::Object::Ptr pResponse = sendRequest(method, pParams);
@@ -314,6 +349,8 @@ Poco::JSON::Object::Ptr Client::call(const std::string& method, const Poco::JSON
 		// send again.
 		pParams->remove("inputResponses");
 		const Poco::JSON::Object::Ptr pRequests = pResult->isObject("inputRequests") ? pResult->getObject("inputRequests") : Poco::JSON::Object::Ptr();
+		// The user is not asked for a call that is given up.
+		if (isCallCancelled()) throw CallCancelledException(method);
 		if (pRequests != nullptr && pRequests->size() > 0)
 		{
 			pParams->set("inputResponses", answer(method, pRequests, inputs));
@@ -360,7 +397,17 @@ Poco::JSON::Object::Ptr Client::requestParams(const std::string& method, const P
 
 Poco::JSON::Object::Ptr Client::sendRequest(const std::string& method, const Poco::JSON::Object::Ptr& params)
 {
-	const Poco::JSON::Object::Ptr pResponse = exchange(Request::make(nextId(), method, params));
+	Poco::JSON::Object::Ptr pResponse;
+	if (isCallCancelled()) throw CallCancelledException(method);
+	try
+	{
+		pResponse = exchange(Request::make(nextId(), method, params));
+	}
+	catch (const Poco::Exception&)
+	{
+		if (isCallCancelled()) throw CallCancelledException(method);
+		throw;
+	}
 	if (pResponse == nullptr)
 	{
 		throw Poco::ProtocolException("No reply to " + method);
@@ -399,7 +446,7 @@ Poco::JSON::Object::Ptr Client::answer(const std::string& method, const Poco::JS
 }
 
 
-std::vector<Poco::JSON::Object::Ptr> Client::listAll(const std::string& method, const std::string& key)
+std::vector<Poco::JSON::Object::Ptr> Client::listAll(const std::string& method, const std::string& key, const CancelCheck& cancelled)
 {
 	const int maxPages = getMaxPages();
 	const std::size_t maxValues = getMaxListValues();
@@ -415,7 +462,7 @@ std::vector<Poco::JSON::Object::Ptr> Client::listAll(const std::string& method, 
 		Poco::JSON::Object::Ptr pParams = new Poco::JSON::Object;
 		// An empty string is a valid cursor too.
 		if (cursor.isString()) pParams->set("cursor", cursor);
-		const Poco::JSON::Object::Ptr pResult = call(method, pParams);
+		const Poco::JSON::Object::Ptr pResult = call(method, pParams, cancelled);
 		if (!pResult->isArray(key))
 		{
 			throw Poco::ProtocolException("The result of " + method + " has no " + key + " array");
@@ -479,8 +526,14 @@ ServerDescription Client::discover()
 
 std::vector<Tool> Client::listTools()
 {
+	return listTools(CancelCheck());
+}
+
+
+std::vector<Tool> Client::listTools(const CancelCheck& cancelled)
+{
 	std::vector<Tool> tools;
-	for (const Poco::JSON::Object::Ptr& pItem: listAll("tools/list", "tools"))
+	for (const Poco::JSON::Object::Ptr& pItem: listAll("tools/list", "tools", cancelled))
 	{
 		try
 		{
@@ -497,12 +550,18 @@ std::vector<Tool> Client::listTools()
 
 ToolResult Client::callTool(const std::string& name, const Poco::JSON::Object::Ptr& arguments)
 {
+	return callTool(name, arguments, CancelCheck());
+}
+
+
+ToolResult Client::callTool(const std::string& name, const Poco::JSON::Object::Ptr& arguments, const CancelCheck& cancelled)
+{
 	Poco::JSON::Object::Ptr pParams = new Poco::JSON::Object;
 	pParams->set("name", name);
 	pParams->set("arguments", arguments != nullptr ? arguments : Poco::JSON::Object::Ptr(new Poco::JSON::Object));
 	try
 	{
-		return ToolResult::fromObject(call("tools/call", pParams));
+		return ToolResult::fromObject(call("tools/call", pParams, cancelled));
 	}
 	catch (const MCPException& exc)
 	{
@@ -511,8 +570,8 @@ ToolResult Client::callTool(const std::string& name, const Poco::JSON::Object::P
 	// A transport that carries arguments in headers the tool's definition
 	// names (Streamable HTTP) had a definition that is missing or out of date:
 	// listed again, the tool is called once more.
-	static_cast<void>(listTools());
-	return ToolResult::fromObject(call("tools/call", pParams));
+	static_cast<void>(listTools(cancelled));
+	return ToolResult::fromObject(call("tools/call", pParams, cancelled));
 }
 
 

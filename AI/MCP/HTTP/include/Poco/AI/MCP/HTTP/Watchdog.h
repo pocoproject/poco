@@ -22,6 +22,7 @@
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Clock.h"
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <thread>
 
@@ -35,7 +36,8 @@ namespace Impl {
 
 
 class AIMCPHTTP_API Watchdog
-	/// Shuts a connection down once the deadline passes, also one that is
+	/// Shuts a connection down once the deadline passes, or a function says
+	/// that the request is cancelled, also a connection that is
 	/// opened later, until it is destroyed. The session bounds each read
 	/// and write by itself only: a server that sends the head of its answer
 	/// a byte at a time, or one 100 Continue after another, would hold a
@@ -43,8 +45,9 @@ class AIMCPHTTP_API Watchdog
 	/// shares with the session (SocketImpl::abortConnection()).
 {
 public:
-	POCO_NODISCARD_CTOR Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Clock& deadline);
-		/// Starts to watch the connection of the socket.
+	POCO_NODISCARD_CTOR Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Clock& deadline, const std::function<bool ()>& cancelled = {});
+		/// Starts to watch the connection of the socket. Its thread asks
+		/// cancelled, if there is one, now and then; it must not throw.
 		///
 		/// Throws Poco::SystemException if its thread cannot be started.
 
@@ -52,8 +55,8 @@ public:
 		/// Stops watching.
 
 	[[nodiscard]] bool fired() const;
-		/// Returns true if the deadline passed, and the connection was
-		/// aborted.
+		/// Returns true if the deadline passed or the request was cancelled,
+		/// and the connection was aborted.
 
 	Watchdog() = delete;
 	Watchdog(const Watchdog&) = delete;

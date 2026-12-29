@@ -44,7 +44,9 @@ class AI_API MCPHost
 	/// A server gets one call at a time. A tool checks the isCancelled() of
 	/// its request context before it calls its server, also while it waits
 	/// for its turn: once its run is cancelled, it returns without the call.
-	/// A call already sent runs to its end, or to the timeout of the client.
+	/// A cancel also ends the wait for a call already sent, and the server
+	/// hears of it: it may have run the tool, or run it to its end (see
+	/// Poco::AI::MCP::Client::callTool()).
 	///
 	/// The result of a call the server does not answer only tells the kind of
 	/// the failure, e.g. "Connection refused": the text of the exception may
