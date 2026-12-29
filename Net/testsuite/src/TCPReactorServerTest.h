@@ -137,6 +137,7 @@ public:
 	void testInputTimeoutEndsSlowSender();
 	void testNegativeInputTimeoutSetsNoLimit();
 	void testInputTimeoutRunsFromEndOfKeptOutput();
+	void testInputTimeoutSetAgainAfterEmptyRead();
 	void testInputTimeoutNotWhileSuspendedOrHeld();
 	void testInputTimeoutWhileConnectionsArrive();
 	void testAcceptorDestroyedInCloseCallback();
