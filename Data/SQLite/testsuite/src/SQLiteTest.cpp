@@ -3528,6 +3528,102 @@ void SQLiteTest::testRecordSetCopyFilter()
 }
 
 
+void SQLiteTest::testRecordSetCopyWithoutRows()
+{
+	Session session (Poco::Data::SQLite::Connector::KEY, ":memory:");
+	session << "CREATE TABLE Ages (Name VARCHAR(30), Age INTEGER)", now;
+	session << "INSERT INTO Ages VALUES ('Lisa', 10), ('Marge', 40)", now;
+	const std::string query = "SELECT Name, Age FROM Ages WHERE Age > 90";
+	const auto output = [](const RecordSet& rs)
+	{
+		std::ostringstream ostr;
+		ostr << rs;
+		return ostr.str();
+	};
+
+	RecordSet withRows(session, "SELECT Name, Age FROM Ages");
+	RecordSet withoutRows(session, query);
+	const std::string table = output(withRows);
+	const std::string header = table.substr(0, table.find("Lisa"));
+	assertTrue (!header.empty());
+	assertEqual (header, output(withoutRows));
+
+	// As for a result with rows, the range must not end after the last row.
+	std::ostringstream ostr;
+	withoutRows.copy(ostr, 0, 0);
+	assertEqual (header, ostr.str());
+	try { withoutRows.copy(ostr, 1); fail("must throw"); }
+	catch (const Poco::RangeException&) { }
+	try { withoutRows.copy(ostr, 0, 1); fail("must throw"); }
+	catch (const Poco::RangeException&) { }
+
+	assertEqual (R"({"names":["Name","Age"],"values":[]})", output(RecordSet(session, query, JSONRowFormatter())));
+	assertEqual (R"({"values":[]})",
+		output(RecordSet(session, query, JSONRowFormatter(JSONRowFormatter::JSON_FMT_MODE_SMALL))));
+	assertEqual (R"({"count":0,"values":[]})",
+		output(RecordSet(session, query, JSONRowFormatter(JSONRowFormatter::JSON_FMT_MODE_FULL))));
+
+	// a filter that allows no row
+	RecordSet filtered(session, "SELECT Name, Age FROM Ages");
+	RowFilter::Ptr pFilter = new RowFilter(&filtered);
+	pFilter->add("Age", RowFilter::VALUE_GREATER_THAN, 90);
+	assertTrue (filtered.rowCount() == 0);
+	assertEqual (header, output(filtered));
+
+	// a bulk formatter
+	class BulkFormatter: public Poco::Data::RowFormatter
+	{
+	public:
+		BulkFormatter(): Poco::Data::RowFormatter("", "", FORMAT_BULK)
+		{
+		}
+
+		using Poco::Data::RowFormatter::formatNames;
+		using Poco::Data::RowFormatter::formatValues;
+
+		void formatNames(const NameVecPtr pNames) override
+		{
+			_text = std::to_string(pNames->size()) + " names";
+		}
+
+		void formatValues(const ValueVec& vals) override
+		{
+			_text += ", a row";
+		}
+
+		[[nodiscard]] const std::string& toString() override
+		{
+			return _text;
+		}
+
+	private:
+		std::string _text;
+	};
+	assertEqual ("2 names", output(RecordSet(session, query, BulkFormatter())));
+	assertEqual ("2 names, a row, a row", output(RecordSet(session, "SELECT Name, Age FROM Ages", BulkFormatter())));
+
+	// The rows count, not whether the statement had rows when the RecordSet was created.
+	Statement statement(session);
+	int age = 90;
+	statement << "SELECT Name, Age FROM Ages WHERE Age > ?", use(age);
+	statement.execute();
+	RecordSet changing(statement);
+	assertEqual (header, output(changing));
+	age = 0;
+	statement.execute();
+	assertTrue (changing.rowCount() == 2);
+	try { static_cast<void>(output(changing)); fail("must throw"); }
+	catch (const Poco::InvalidAccessException&) { }
+	changing.reset(statement);
+	assertEqual (table, output(changing));
+
+	// a statement without a result
+	RecordSet noResult(session, "CREATE TABLE Names (Name VARCHAR(30))");
+	try { static_cast<void>(output(noResult)); fail("must throw"); }
+	catch (const Poco::InvalidAccessException&) { }
+}
+
+
 void SQLiteTest::testRecordSetToJSON()
 {
 	Session session (Poco::Data::SQLite::Connector::KEY, ":memory:");
@@ -5617,6 +5713,7 @@ CppUnit::Test* SQLiteTest::suite()
 	CppUnit_addTest(pSuite, SQLiteTest, testClosedSession);
 	CppUnit_addTest(pSuite, SQLiteTest, testSessionHandle);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetCopyFilter);
+	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetCopyWithoutRows);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetToJSON);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetFilterOwnRows);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetFilterNull);

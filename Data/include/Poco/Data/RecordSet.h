@@ -335,6 +335,9 @@ public:
 		std::size_t length = RowIterator::POSITION_END) const;
 		/// Copies the column names and values to the target output stream.
 		/// Copied strings are formatted by the current RowFormatter.
+		/// If the result has columns but no rows, or the filter allows none
+		/// of its rows, a table with the column names and without rows is written.
+		/// Throws InvalidAccessException for a statement without a result.
 
 	[[nodiscard]] bool isFiltered() const;
 		/// Returns true if recordset is filtered.
@@ -401,6 +404,16 @@ private:
 	[[nodiscard]] bool isAllowed(std::size_t row) const;
 		/// Returns true if the specified row is allowed by the
 		/// currently active filter.
+
+	[[nodiscard]] bool hasNoRows() const;
+		/// Returns true if the statement has a result with columns, but it has
+		/// no rows or the currently active filter allows none of them.
+
+	[[nodiscard]] RowFormatter::Ptr formatter() const;
+		/// Returns the row formatter of the statement.
+
+	[[nodiscard]] RowFormatter::NameVecPtr columnNames() const;
+		/// Returns the names of all columns.
 
 	void filter(const Poco::AutoPtr<RowFilter>& pFilter);
 		/// Sets the filter for the RecordSet.
@@ -580,13 +593,6 @@ inline RecordSet::Iterator RecordSet::end()
 inline const Poco::AutoPtr<RowFilter>& RecordSet::getFilter() const
 {
 	return _pFilter;
-}
-
-
-inline void RecordSet::formatNames() const
-{
-	poco_check_ptr (_pBegin);
-	(*_pBegin)->formatNames();
 }
 
 
