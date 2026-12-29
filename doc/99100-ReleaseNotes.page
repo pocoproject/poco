@@ -942,6 +942,8 @@ constraints. The breaking changes below say what to write instead.
     269); it used to get the error <*EPIPE*>.
   - GH #5939 <*Poco::JSON::Stringifier*> writes negative infinity as null and a <*Poco::UUID*> in
     quotes, where the output was not valid JSON.
+  - GH #6021 <*Poco::Data::RecordSet::copy()*>, and with it operator <<, writes the column names of
+    a result without rows, also if the filter allows no row. It threw an exception.
   - GH #6021 JSON output of a <*Poco::Dynamic::Var*>: a <*Poco::Data::CLOB*> is a string, a
     <*Poco::Data::BLOB*> is a string in Base64, and a <*char*> outside ASCII is the character U+0080
     to U+00FF in UTF-8. The output was not valid JSON.

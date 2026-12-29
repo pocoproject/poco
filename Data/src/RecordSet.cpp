@@ -31,6 +31,21 @@ using Poco::UTF16String;
 namespace Poco::Data {
 
 
+namespace {
+
+
+void checkEmptyRange(std::size_t offset, std::size_t length)
+	/// Throws RangeException, as for a range that ends after the last row,
+	/// if offset and length select rows of a RecordSet that has none.
+{
+	if (offset > 0 || (length > 0 && length != RowIterator::POSITION_END))
+		throw RangeException("Invalid position argument.");
+}
+
+
+} // namespace
+
+
 RecordSet::RecordSet(const Statement& rStatement,
 	RowFormatter::Ptr pRowFormatter):
 	Statement(rStatement),
@@ -629,17 +644,32 @@ void RecordSet::setRowFormatter(RowFormatter::Ptr pRowFormatter)
 
 std::ostream& RecordSet::copyNames(std::ostream& os) const
 {
-	poco_check_ptr (_pBegin);
-	std::string names = (*_pBegin)->namesToString();
+	std::string names;
+	if (hasNoRows())
+		formatter()->formatNames(columnNames(), names);
+	else
+		names = (*_pBegin)->namesToString();
 	if (!names.empty()) os << names;
 	return os;
 }
 
 
+void RecordSet::formatNames() const
+{
+	if (hasNoRows())
+		formatter()->formatNames(columnNames());
+	else
+		(*_pBegin)->formatNames();
+}
+
+
 std::ostream& RecordSet::copyValues(std::ostream& os, std::size_t offset, std::size_t length) const
 {
-	poco_check_ptr (_pBegin);
-	poco_check_ptr (_pEnd);
+	if (hasNoRows())
+	{
+		checkEmptyRange(offset, length);
+		return os;
+	}
 	RowIterator it = *_pBegin + offset;
 	RowIterator end = (RowIterator::POSITION_END != length) ? it + length : *_pEnd;
 	std::copy(it, end, std::ostream_iterator<Row>(os));
@@ -649,19 +679,20 @@ std::ostream& RecordSet::copyValues(std::ostream& os, std::size_t offset, std::s
 
 void RecordSet::formatValues(std::size_t offset, std::size_t length) const
 {
-	poco_check_ptr (_pBegin);
-	poco_check_ptr (_pEnd);
+	if (hasNoRows())
+	{
+		checkEmptyRange(offset, length);
+		return;
+	}
 	RowIterator it = *_pBegin + offset;
 	RowIterator end = (RowIterator::POSITION_END != length) ? it + length : *_pEnd;
-	std::string val;
 	for (; it != end; ++it) it->formatValues();
 }
 
 
 std::ostream& RecordSet::copy(std::ostream& os, std::size_t offset, std::size_t length) const
 {
-	poco_check_ptr (_pBegin);
-	RowFormatter& rf = const_cast<RowFormatter&>((*_pBegin)->getFormatter());
+	RowFormatter& rf = hasNoRows() ? *formatter() : const_cast<RowFormatter&>((*_pBegin)->getFormatter());
 	rf.setTotalRowCount(static_cast<int>(getTotalRowCount()));
 	if (RowFormatter::FORMAT_PROGRESSIVE == rf.getMode())
 	{
@@ -678,6 +709,37 @@ std::ostream& RecordSet::copy(std::ostream& os, std::size_t offset, std::size_t 
 	}
 
 	return os;
+}
+
+
+bool RecordSet::hasNoRows() const
+{
+	poco_check_ptr (_pBegin);
+	poco_check_ptr (_pEnd);
+	if (impl() == nullptr || columnCount() == 0) return false;
+	// Not by comparing _pBegin and _pEnd: they are out of date after another execution.
+	const std::size_t rows = subTotalRowCount();
+	for (std::size_t row = 0; row < rows; ++row)
+	{
+		if (isAllowed(row)) return false;
+	}
+	return true;
+}
+
+
+RowFormatter::Ptr RecordSet::formatter() const
+{
+	return const_cast<RecordSet*>(this)->getRowFormatter();
+}
+
+
+RowFormatter::NameVecPtr RecordSet::columnNames() const
+{
+	RowFormatter::NameVecPtr pNames = new RowFormatter::NameVec;
+	const std::size_t columns = columnCount();
+	pNames->reserve(columns);
+	for (std::size_t col = 0; col < columns; ++col) pNames->push_back(columnName(col));
+	return pNames;
 }
 
 

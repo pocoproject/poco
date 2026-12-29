@@ -134,6 +134,7 @@ public:
 	void testClosedSession();
 	void testSessionHandle();
 	void testRecordSetCopyFilter();
+	void testRecordSetCopyWithoutRows();
 	void testRecordSetToJSON();
 	void testRecordSetFilterOwnRows();
 	void testRecordSetFilterNull();
