@@ -107,11 +107,7 @@ public:
 			/// the answer that a stream adds up to (its text, reasoning and tool
 			/// calls), in bytes. A larger one fails the call, and so does one
 			/// with more than DEFAULT_MAX_MESSAGE_VALUES JSON values, unless it
-			/// answers embed(): the vectors of many texts have more. Such an
-			/// answer can take some 300 times its size in memory, 10 GB at the
-			/// default limit, if the server sends empty objects in place of
-			/// vectors. Set a lower limit for embeddings from a server that is
-			/// not trusted.
+			/// answers embed(): the vectors of many texts have more.
 		Poco::JSON::Object::Ptr requestMembers;
 			/// Members added to every chat request body, e.g.
 			/// {"reasoning_effort": "none"}, which some models of OpenAI need
@@ -177,7 +173,11 @@ public:
 		/// time, Poco::TimeoutException when it does not answer in time,
 		/// Poco::IOException when the response breaks off, and
 		/// Poco::DataFormatException for a malformed or too large response.
-		/// The call cannot be cancelled.
+
+	[[nodiscard]] std::vector<std::vector<float>> embed(const std::vector<std::string>& texts, const std::string& model, int dimensions, Cancellation& cancellation) const;
+		/// Does the same as the other embed(), for a call that another thread
+		/// may cancel. A cancel ends it as it ends chat(), but the call then
+		/// throws a Poco::Exception.
 
 	[[nodiscard]] static Poco::JSON::Array::Ptr toOpenAITools(const std::vector<Poco::AI::MCP::Tool>& tools);
 		/// Converts tools to the Chat Completions function tool format. The
