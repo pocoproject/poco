@@ -22,9 +22,11 @@
 #include "Poco/Logger.h"
 #include "Poco/Message.h"
 #include "Poco/StreamChannel.h"
+#include "Poco/Event.h"
 #include "Poco/Thread.h"
 #include "Poco/Timespan.h"
 #include "Poco/Timestamp.h"
+#include <istream>
 #include <sstream>
 #include <streambuf>
 #include <string>
@@ -56,10 +58,9 @@ namespace
 	}
 
 
-	[[nodiscard]] std::vector<Object::Ptr> serve(Server& server, const std::string& input, std::size_t maxMessageSize = Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE, std::size_t maxMessageValues = Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES)
+	[[nodiscard]] std::vector<Object::Ptr> serve(Server& server, std::istream& in, std::size_t maxMessageSize = Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE, std::size_t maxMessageValues = Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES)
 		/// Serves the input and returns the replies, one per output line.
 	{
-		std::istringstream in(input);
 		std::ostringstream out;
 		server.serve(in, out, maxMessageSize, maxMessageValues);
 		std::vector<Object::Ptr> replies;
@@ -74,9 +75,24 @@ namespace
 	}
 
 
+	[[nodiscard]] std::vector<Object::Ptr> serve(Server& server, const std::string& input, std::size_t maxMessageSize = Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE, std::size_t maxMessageValues = Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES)
+	{
+		std::istringstream in(input);
+		return serve(server, in, maxMessageSize, maxMessageValues);
+	}
+
+
 	[[nodiscard]] std::string line(const Object::Ptr& pMessage)
 	{
 		return Poco::AI::MCP::serialize(pMessage) + "\n";
+	}
+
+
+	[[nodiscard]] std::string cancelOf(const Id& id)
+	{
+		Object::Ptr pParams = new Object;
+		pParams->set("requestId", id);
+		return line(Request::makeNotification("notifications/cancelled", pParams));
 	}
 
 
@@ -131,6 +147,48 @@ namespace
 		const int_type next = std::stringbuf::underflow();
 		if (traits_type::eq_int_type(next, traits_type::eof())) throw Poco::ReadFileException("the input breaks");
 		return next;
+	}
+
+
+	class PausingBuf: public std::streambuf
+		/// Gives its first text, and the second one once it is released.
+	{
+	public:
+		PausingBuf(const std::string& first, const std::string& second);
+
+		Poco::Event released{Poco::Event::EVENT_MANUALRESET};
+		Poco::Event read{Poco::Event::EVENT_MANUALRESET};
+			/// Set when the reader has read both texts and asks for more.
+
+	protected:
+		[[nodiscard]] int_type underflow() override;
+
+	private:
+		std::string _first;
+		std::string _second;
+		bool _isPast = false;
+	};
+
+
+	PausingBuf::PausingBuf(const std::string& first, const std::string& second):
+		_first(first),
+		_second(second)
+	{
+		setg(_first.data(), _first.data(), _first.data() + _first.size());
+	}
+
+
+	PausingBuf::int_type PausingBuf::underflow()
+	{
+		if (_isPast)
+		{
+			read.set();
+			return traits_type::eof();
+		}
+		_isPast = true;
+		released.wait();
+		setg(_second.data(), _second.data(), _second.data() + _second.size());
+		return traits_type::to_int_type(_second.front());
 	}
 
 
@@ -458,14 +516,26 @@ void StreamIngressTest::testCancelRequest()
 {
 	// The cancel of a request reaches its handler while it runs. A cancelled
 	// request gets no reply, and one that waits does not run.
+	const auto call = [](const Id& id, const std::string& name)
+	{
+		Object::Ptr pParams = new Object;
+		pParams->set("name", name);
+		return line(request(id, "tools/call", pParams));
+	};
+	// The id 1 and the id "1" are two; the cancel of an unknown request, and
+	// a second one of the same request, do nothing. The cancels come when the
+	// request 1 runs.
+	PausingBuf buf(call(Id(1), "work"), call(Id(2), "count") + call(Id(std::string("1")), "count")
+		+ cancelOf(Id(7)) + cancelOf(Id(2)) + cancelOf(Id(1)) + call(Id(3), "echo") + cancelOf(Id(1)));
 	Server server;
 	buildServer(server);
 	bool isCancelled = false;
 	int runs = 0;
 	Poco::AI::MCP::Tool work;
 	work.name = "work";
-	work.handler = [&isCancelled](const Object::Ptr&, const Poco::AI::MCP::RequestContext& context)
+	work.handler = [&buf, &isCancelled](const Object::Ptr&, const Poco::AI::MCP::RequestContext& context)
 	{
+		buf.released.set();
 		const Poco::Timestamp start;
 		while (!context.isCancelled() && !start.isElapsed(10*Poco::Timestamp::resolution())) Poco::Thread::sleep(5);
 		isCancelled = context.isCancelled();
@@ -477,23 +547,9 @@ void StreamIngressTest::testCancelRequest()
 		++runs;
 		return ToolResult();
 	});
-	const auto call = [](const Id& id, const std::string& name)
-	{
-		Object::Ptr pParams = new Object;
-		pParams->set("name", name);
-		return line(request(id, "tools/call", pParams));
-	};
-	const auto cancel = [](const Id& id)
-	{
-		Object::Ptr pParams = new Object;
-		pParams->set("requestId", id);
-		return line(Request::makeNotification("notifications/cancelled", pParams));
-	};
 
-	// The id 1 and the id "1" are two; the cancel of an unknown request, and
-	// of one that has its reply, does nothing.
-	const std::vector<Object::Ptr> replies = serve(server, call(Id(1), "work") + call(Id(2), "count") + call(Id(std::string("1")), "count")
-		+ cancel(Id(7)) + cancel(Id(2)) + cancel(Id(1)) + call(Id(3), "echo") + cancel(Id(1)));
+	std::istream in(&buf);
+	const std::vector<Object::Ptr> replies = serve(server, in);
 	assertTrue(isCancelled);
 	assertEqual(1, runs);
 	assertEqual(static_cast<std::size_t>(2), replies.size());
