@@ -113,16 +113,14 @@ class AIMCPHTTP_API ServerTransport
 	///
 	/// The RequestContext a handler gets tells with isCancelled() what the
 	/// context of the host tells, and that the client has closed its
-	/// connection, which counts as a cancel; a handler that runs long asks
-	/// it now and then. Over TLS only a write that fails shows that the
-	/// client has gone: a handler whose notifications go out on an event
-	/// stream learns it with the next one or two. Any other learns only what
-	/// the context of the host tells, as nothing is written while it runs:
-	/// one that sends no notifications (progress() sends none to a client
-	/// that asked for none), one whose client takes no event stream, and one
-	/// whose host calls answer() or gives the context a notify function. The
-	/// same is true over http when the client has sent more behind its
-	/// request, e.g. the next one.
+	/// connection or the HTTP server has shut it down, which counts as a
+	/// cancel; a handler that runs long asks it now and then. On Linux,
+	/// Android, Apple platforms and Windows this is so over http and https,
+	/// whatever the client has sent behind its request. On another system,
+	/// over TLS or while more waits behind the request, only a write that
+	/// fails shows it: a handler whose notifications go out on an event
+	/// stream learns it with the next one or two, any other only what the
+	/// context of the host tells.
 	///
 	/// The server then answers the message. Its reply goes out with 200, but
 	/// for the errors that refuse a request before its method runs:
@@ -200,10 +198,10 @@ public:
 			///
 			/// A client that closes its connection frees its slot and its
 			/// thread at once. Where only a write that fails shows that it has
-			/// gone, as over TLS (see ServerTransport), it frees them with the
-			/// first or second message or comment line that follows, after up
-			/// to two of these intervals. If it subscribes again before that,
-			/// it holds two slots.
+			/// gone (see ServerTransport), it frees them with the first or
+			/// second message or comment line that follows, after up to two of
+			/// these intervals. If it subscribes again before that, it holds
+			/// two slots.
 			///
 			/// A client whose network has vanished frees them after one or
 			/// two of these intervals on Linux, Android, Apple platforms and

@@ -380,11 +380,9 @@ The threads of the HTTP server use the MCP server, which therefore must outlive 
 <*stopAll(true)*> does not wait for them, and the request of a subscriber lasts as long as
 its subscription. The loop at the end waits for every request that runs, for ever if a handler
 never returns. A handler that runs long asks <[RequestContext::isCancelled()]> now and then, and
-returns when it is true. Over http it is, once <*stopAll(true)*> has shut down the connection.
-Over https it is only when a notification of the handler could not be sent on its event stream:
-any other handler learns only from the application itself that it stops. The MCPHTTPServer
-sample also gives the clients time to read the end of their subscriptions, and waits for the
-handlers a few seconds at most.
+returns when it is true, as it is once <*stopAll(true)*> has shut down the connection (over https
+not on every system, see <[ServerTransport]>). The MCPHTTPServer sample also gives the clients
+time to read the end of their subscriptions, and waits for the handlers a few seconds at most.
 
     #include "Poco/AI/MCP/Server.h"
     #include "Poco/AI/MCP/HTTP/ServerRequestHandler.h"
