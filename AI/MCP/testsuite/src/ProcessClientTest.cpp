@@ -198,13 +198,14 @@ namespace
 	}
 
 
-	[[nodiscard]] bool echoCancelled(const std::string& path, const std::string& tool = "echo")
-		/// Returns true if the input of the server, as it copied it to the
-		/// file, has a request for the tool and then a cancel of its id.
+	[[nodiscard]] std::string cancelReason(const std::string& path, const std::string& tool)
+		/// Returns the reason of the cancel if the input of the server, as it
+		/// copied it to the file, has a request for the tool and then a cancel
+		/// of its id, and an empty string if not.
 	{
 		std::ifstream in(path, std::ios::binary);
-		Poco::Dynamic::Var echoId;
-		bool cancelled = false;
+		Poco::Dynamic::Var callId;
+		std::string reason;
 		std::string line;
 		while (std::getline(in, line))
 		{
@@ -212,10 +213,18 @@ namespace
 			const Object::Ptr pMessage = parser.parse(line).extract<Object::Ptr>();
 			const std::string method = pMessage->optValue<std::string>("method", "");
 			const Object::Ptr pParams = pMessage->getObject("params");
-			if (method == "tools/call" && pParams->optValue<std::string>("name", "") == tool) echoId = pMessage->get("id");
-			if (method == "notifications/cancelled" && !echoId.isEmpty() && pParams->get("requestId") == echoId) cancelled = true;
+			if (method == "tools/call" && pParams->optValue<std::string>("name", "") == tool) callId = pMessage->get("id");
+			if (method == "notifications/cancelled" && !callId.isEmpty() && pParams->get("requestId") == callId) reason = pParams->getValue<std::string>("reason");
 		}
-		return cancelled;
+		return reason;
+	}
+
+
+	[[nodiscard]] bool echoCancelled(const std::string& path)
+		/// Returns true if the input of the server, as it copied it to the
+		/// file, has an echo request and then a cancel of its id.
+	{
+		return !cancelReason(path, "echo").empty();
 	}
 }
 
@@ -413,7 +422,41 @@ void ProcessClientTest::testCancelCall()
 	assertTrue(start.elapsed() < BUSY_MILLISECONDS*1000/2);
 	assertEqual(std::string("after"), text(client.callTool("echo", args("message", "after"), []() { return false; })));
 	assertEqual(0, client.close());
-	assertTrue(echoCancelled(inputLog.path(), "sleep"));
+	assertEqual(std::string("cancelled"), cancelReason(inputLog.path(), "sleep"));
+}
+
+
+void ProcessClientTest::testCancelCheckThrows()
+{
+	// A check that throws cancels the call for good, whatever it would return
+	// when asked again.
+	Poco::TemporaryFile inputLog;
+	ProcessClient::Params params;
+	params.env["MCP_TEST_INPUT_LOG"] = inputLog.path();
+	ProcessClient client(serverPath(), std::vector<std::string>(), params);
+	client.setGracePeriod(LONG_GRACE);
+	client.setTimeout(LONG_TIMEOUT);
+	Poco::TemporaryFile started;
+	Object::Ptr pArgs = args("ms", BUSY_MILLISECONDS);
+	pArgs->set("started", started.path());
+	int thrown = 0;
+	const auto cancelled = [&started, &thrown]() -> bool
+	{
+		if (thrown > 0 || !started.exists()) return false;
+		++thrown;
+		throw Poco::LogicException("no answer");
+	};
+	try
+	{
+		static_cast<void>(client.callTool("sleep", pArgs, cancelled));
+		fail("a cancelled call must throw");
+	}
+	catch (const Poco::AI::MCP::CallCancelledException&)
+	{
+	}
+	assertEqual(1, thrown);
+	assertEqual(0, client.close());
+	assertEqual(std::string("cancelled"), cancelReason(inputLog.path(), "sleep"));
 }
 
 
@@ -1026,6 +1069,7 @@ CppUnit::Test* ProcessClientTest::suite()
 	CppUnit_addTest(pSuite, ProcessClientTest, testWriteToEndedServer);
 	CppUnit_addTest(pSuite, ProcessClientTest, testWriteTimeoutCancels);
 	CppUnit_addTest(pSuite, ProcessClientTest, testCancelCall);
+	CppUnit_addTest(pSuite, ProcessClientTest, testCancelCheckThrows);
 	CppUnit_addTest(pSuite, ProcessClientTest, testProcessOutlivesServer);
 	CppUnit_addTest(pSuite, ProcessClientTest, testServerLeavesItsGroup);
 	CppUnit_addTest(pSuite, ProcessClientTest, testNoiseOnStandardOutput);

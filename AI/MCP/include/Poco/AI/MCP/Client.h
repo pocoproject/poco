@@ -115,10 +115,10 @@ public:
 		/// the client that calls it.
 
 	using CancelCheck = std::function<bool ()>;
-		/// Returns true once a call is to be abandoned, and from then on. The
-		/// client asks it about ten times a second while it waits, maybe from
-		/// another thread, but never from two at a time. It must not call the
-		/// client; if it throws, the call counts as cancelled.
+		/// Returns true once a call is to be abandoned. The client asks it
+		/// about ten times a second while it waits, maybe from another thread,
+		/// but never from two at a time, and for the last time when it returns
+		/// true or throws: either cancels the call. It must not call the client.
 
 	Client(const Client&) = delete;
 	Client(Client&&) = delete;
@@ -267,9 +267,9 @@ protected:
 
 	[[nodiscard]] bool isCallCancelled() const noexcept;
 		/// Returns true once the caller has cancelled the call that
-		/// exchange() serves. A transport asks it while it waits, and then
-		/// ends exchange() with any exception: the caller gets a
-		/// CallCancelledException.
+		/// exchange() serves, and from then on. A transport asks it while it
+		/// waits, from any thread, and then ends exchange() with any
+		/// exception: the caller gets a CallCancelledException.
 
 	[[nodiscard]] static Poco::JSON::Object::Ptr cancelNotification(const Request::Id& id, const std::string& reason);
 		/// The notifications/cancelled for the request with the id.

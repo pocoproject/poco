@@ -24,6 +24,7 @@
 #include <cstddef>
 #include <limits>
 #include <map>
+#include <memory>
 #include <utility>
 
 
@@ -144,6 +145,34 @@ namespace
 		// The key plays no part here. That of the server may be empty, which
 		// add() refuses.
 		return InputRequests().add(method, method, pParams).missingCapabilities(pCapabilities) == nullptr;
+	}
+
+
+	[[nodiscard]] Client::CancelCheck lasting(const Client::CancelCheck& cancelled)
+		/// The check for one call, whatever number of requests it takes: asks
+		/// cancelled, one thread at a time, until that returns true or throws,
+		/// and returns true from then on.
+	{
+		if (cancelled == nullptr) return cancelled;
+		struct State
+		{
+			Poco::FastMutex mutex;
+			bool isCancelled = false;
+		};
+		return [cancelled, pState = std::make_shared<State>()]()
+		{
+			Poco::FastMutex::ScopedLock lock(pState->mutex);
+			if (pState->isCancelled) return true;
+			try
+			{
+				pState->isCancelled = cancelled();
+			}
+			catch (...)
+			{
+				pState->isCancelled = true;
+			}
+			return pState->isCancelled;
+		};
 	}
 }
 
@@ -559,9 +588,10 @@ ToolResult Client::callTool(const std::string& name, const Poco::JSON::Object::P
 	Poco::JSON::Object::Ptr pParams = new Poco::JSON::Object;
 	pParams->set("name", name);
 	pParams->set("arguments", arguments != nullptr ? arguments : Poco::JSON::Object::Ptr(new Poco::JSON::Object));
+	const CancelCheck check = lasting(cancelled);
 	try
 	{
-		return ToolResult::fromObject(call("tools/call", pParams, cancelled));
+		return ToolResult::fromObject(call("tools/call", pParams, check));
 	}
 	catch (const MCPException& exc)
 	{
@@ -570,8 +600,8 @@ ToolResult Client::callTool(const std::string& name, const Poco::JSON::Object::P
 	// A transport that carries arguments in headers the tool's definition
 	// names (Streamable HTTP) had a definition that is missing or out of date:
 	// listed again, the tool is called once more.
-	static_cast<void>(listTools(cancelled));
-	return ToolResult::fromObject(call("tools/call", pParams, cancelled));
+	static_cast<void>(listTools(check));
+	return ToolResult::fromObject(call("tools/call", pParams, check));
 }
 
 
