@@ -81,6 +81,7 @@ public:
 	void testStringifyUUID();
 	void testStringifyChar();
 	void testStringifyNullPointer();
+	void testStringifyContainerOptions();
 	void testStringifyDoubleBeyondIntegerRange();
 	void testStringifyNegativeZero();
 	void testStringifyPreserveOrder();
