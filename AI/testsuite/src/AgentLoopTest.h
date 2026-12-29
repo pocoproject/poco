@@ -46,6 +46,8 @@ public:
 	void testMalformedToolCalls();
 	void testResultByPosition();
 	void testMalformedToolCallAnswered();
+	void testMalformedToolCallCut();
+	void testMalformedToolCallAfterFailure();
 	void testMalformedToolCallsLimited();
 	void testToolAddedDuringRun();
 	void testApproverThrows();

@@ -14,8 +14,10 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/OpenAIProvider.h"
+#include "Poco/AI/AgentLoop.h"
 #include "Poco/AI/Cancellation.h"
 #include "Poco/AI/LLMProvider.h"
+#include "Poco/AI/ToolRegistry.h"
 #include "Poco/AI/MCP/MCP.h"
 #include "Poco/AI/MCP/Tool.h"
 #include "Poco/AI/MCP/ToolResult.h"
@@ -1006,6 +1008,33 @@ void OpenAIProviderTest::testMalformedCallInTurn()
 }
 
 
+void OpenAIProviderTest::testResultsWithoutIds()
+{
+	// A server that gives its calls no id takes the results by their order,
+	// which is that of the calls, also if the input of one is malformed.
+	CannedServer server([](const std::string& body)
+	{
+		if (parse(body)->getArray("messages")->size() > 1) return CannedServer::makeResponse(200, SSE, textStream());
+		return CannedServer::makeResponse(200, SSE, toolCallsChunk({{0, "", "weather", "{}"}, {1, "", "traffic", "[1,"}, {2, "", "time", "{}"}}) + toolCallsEnd());
+	});
+	ToolRegistry registry;
+	for (const std::string name: {"weather", "traffic", "time"})
+	{
+		registry.registerTool(name, "", nullptr, [name](const Object::Ptr&) { return name + " result"; });
+	}
+	AgentLoop loop(std::make_shared<OpenAIProvider>(params(server.baseUrl())), registry);
+	Array conversation = userRequest("Go").messages;
+	loop.run(conversation, "", AgentLoop::EventCallback());
+
+	const Array::Ptr pMessages = parse(server.request())->getArray("messages");
+	assertEqual(static_cast<std::size_t>(5), pMessages->size());
+	assertEqual(static_cast<std::size_t>(3), pMessages->getObject(1)->getArray("tool_calls")->size());
+	assertEqual(std::string("weather result"), pMessages->getObject(2)->getValue<std::string>("content"));
+	assertEqual(std::string("The tool was not run: its input was not a valid JSON object."), pMessages->getObject(3)->getValue<std::string>("content"));
+	assertEqual(std::string("time result"), pMessages->getObject(4)->getValue<std::string>("content"));
+}
+
+
 void OpenAIProviderTest::testNothingToKeep()
 {
 	// An answer with neither text nor a tool call makes no turn.
@@ -1416,6 +1445,7 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testHttpErrors);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testMalformedArguments);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testMalformedCallInTurn);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testResultsWithoutIds);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testNothingToKeep);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testAppendToolResult);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testListModels);

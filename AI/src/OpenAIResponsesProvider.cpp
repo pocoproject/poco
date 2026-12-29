@@ -125,6 +125,7 @@ namespace
 				if (result.stopReason == StopReason::UNKNOWN) continue;
 				if (result.stopReason == StopReason::END_TURN) result.stopReason = StopReason::TOOL_USE;
 				ToolCall toolCall;
+				toolCall.index = result.toolCalls.size() + result.malformedToolCalls.size();
 				if (!readCall(pItem, toolCall))
 				{
 					// The tool does not run on arguments the model did not give.

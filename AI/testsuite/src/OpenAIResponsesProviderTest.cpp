@@ -504,6 +504,8 @@ void OpenAIResponsesProviderTest::testMalformedToolCalls()
 		const Call beside(itemsDone({REASONING, item, ROME}) + completed());
 		assertEqual(std::string(R"(call_2:weather{"city":"Rome"})"), beside.events.calls());
 		assertEqual(turn(REASONING + "," + emptied + "," + ROME), beside.turn());
+		assertEqual(static_cast<std::size_t>(0), beside.result.malformedToolCalls[0].index);
+		assertEqual(static_cast<std::size_t>(1), beside.result.toolCalls[0].index);
 
 		// The call of an answer that was cut is not kept.
 		const Call cut(itemsDone({item}) + incomplete(R"({"reason":"max_output_tokens"})"));
