@@ -669,7 +669,12 @@ void RecordSet::setRowFormatter(RowFormatter::Ptr pRowFormatter)
 {
 	pRowFormatter->setTotalRowCount(static_cast<int>(getTotalRowCount()));
 	Statement::setRowFormatter(pRowFormatter);
-	for (const auto& entry: _rowMap) entry.second->setFormatter(getRowFormatter());
+	for (auto& entry: _rowMap)
+	{
+		// A copy of this recordset can have the same row, and keeps its formatter.
+		if (entry.second.use_count() > 1) entry.second = std::make_shared<Row>(*entry.second);
+		entry.second->setFormatter(getRowFormatter());
+	}
 }
 
 
@@ -677,7 +682,7 @@ std::ostream& RecordSet::copyNames(std::ostream& os) const
 {
 	std::string names;
 	if (hasNoRows())
-		formatter()->formatNames(columnNames(), names);
+		names = formatter()->formatNames(columnNames(), names);
 	else
 		names = begin()->namesToString();
 	if (!names.empty()) os << names;
@@ -755,14 +760,16 @@ bool RecordSet::hasNoRows() const
 
 RowFormatter::Ptr RecordSet::formatter() const
 {
-	return const_cast<RecordSet*>(this)->getRowFormatter();
+	return getRowFormatter();
 }
 
 
 RowFormatter::NameVecPtr RecordSet::columnNames() const
 {
 	RowFormatter::NameVecPtr pNames = new RowFormatter::NameVec;
-	const std::size_t columns = columnCount();
+	// Not columnCount(): an extraction into a tuple handles several columns.
+	std::size_t columns = 0;
+	for (const auto& pExtraction: extractions()) columns += pExtraction->numOfColumnsHandled();
 	pNames->reserve(columns);
 	for (std::size_t col = 0; col < columns; ++col) pNames->push_back(columnName(col));
 	return pNames;

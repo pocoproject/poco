@@ -2942,6 +2942,24 @@ void DataTest::testRecordSetBulkExecutions()
 }
 
 
+void DataTest::testRowFormatterOfConstStatement()
+{
+	class OpenStatement: public Statement
+	{
+	public:
+		using Statement::Statement;
+		using Statement::getRowFormatter;
+	};
+
+	// created on demand, and then the same one
+	Session sess(SessionFactory::instance().create("test", "cs"));
+	const OpenStatement stmt(sess);
+	const RowFormatter::Ptr pFormatter = stmt.getRowFormatter();
+	assertTrue (pFormatter != nullptr);
+	assertTrue (pFormatter == stmt.getRowFormatter());
+}
+
+
 void DataTest::testNotConnectedMessage()
 {
 	// The message names the connector, never the connection string,
@@ -4138,6 +4156,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testRowFilterLifetime);
 	CppUnit_addTest(pSuite, DataTest, testRowFilterParent);
 	CppUnit_addTest(pSuite, DataTest, testRecordSetBulkExecutions);
+	CppUnit_addTest(pSuite, DataTest, testRowFormatterOfConstStatement);
 	CppUnit_addTest(pSuite, DataTest, testNotConnectedMessage);
 	CppUnit_addTest(pSuite, DataTest, testTransactionNotConnected);
 	CppUnit_addTest(pSuite, DataTest, testTransactorFailure);

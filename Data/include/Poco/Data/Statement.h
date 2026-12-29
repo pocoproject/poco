@@ -582,8 +582,9 @@ protected:
 	[[nodiscard]] ImplPtr impl() const;
 		/// Returns pointer to statement implementation.
 
-	[[nodiscard]] const RowFormatter::Ptr& getRowFormatter();
+	[[nodiscard]] const RowFormatter::Ptr& getRowFormatter() const;
 		/// Returns the row formatter for this statement.
+		/// Creates a SimpleRowFormatter if none was set.
 
 	[[nodiscard]] Session session();
 		/// Returns the underlying session.
@@ -651,7 +652,7 @@ private:
 	mutable ResultPtr   _pResult;
 	Mutex               _mutex;
 	std::vector<Any>    _arguments;
-	RowFormatter::Ptr   _pRowFormatter;
+	mutable RowFormatter::Ptr _pRowFormatter;
 	mutable std::string _stmtString;
 };
 
@@ -1039,7 +1040,7 @@ inline void Statement::setRowFormatter(RowFormatter::Ptr pRowFormatter)
 }
 
 
-inline const RowFormatter::Ptr& Statement::getRowFormatter()
+inline const RowFormatter::Ptr& Statement::getRowFormatter() const
 {
 	if (_pRowFormatter == nullptr) _pRowFormatter = new SimpleRowFormatter;
 	return _pRowFormatter;
