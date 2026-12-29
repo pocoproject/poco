@@ -50,6 +50,10 @@
 
 #if POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_ANDROID
 #include "ServerTransport_LINUX.cpp"
+#elif POCO_OS == POCO_OS_MAC_OS_X
+#include "ServerTransport_MACOS.cpp"
+#elif defined(POCO_OS_FAMILY_WINDOWS)
+#include "ServerTransport_WIN32.cpp"
 #else
 #include "ServerTransport_DUMMY.cpp"
 #endif
@@ -220,7 +224,7 @@ namespace
 		const int milliseconds = static_cast<int>(std::clamp<Poco::Timespan::TimeDiff>(keepAlive.count()/2, MIN_USER_TIMEOUT_MILLISECONDS, std::numeric_limits<int>::max()));
 		try
 		{
-			if (userTimeout(*socket) != 0) return;
+			if (hasUserTimeout(*socket)) return;
 			setUserTimeout(*socket, milliseconds);
 			_limited = socket;
 		}

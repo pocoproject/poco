@@ -66,6 +66,7 @@ public:
 	void testSubscriptionKeepAlive();
 	void testLongestKeepAlive();
 	void testSubscriberMustAcknowledge();
+	void testSubscriberMustAcknowledgeInSeconds();
 	void testSubscriptionRefused();
 	void testSubscriptionsSwitchedOff();
 	void testSubscriptionOfFailingHost();

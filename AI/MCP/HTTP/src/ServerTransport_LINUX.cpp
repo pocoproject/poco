@@ -20,21 +20,21 @@ namespace Poco::AI::MCP::HTTP {
 
 namespace
 {
-	[[nodiscard]] int userTimeout(const Poco::Net::StreamSocket& socket)
-		/// Returns how many milliseconds sent data may stay unacknowledged
-		/// before the system closes the connection; zero for its default.
+	[[nodiscard]] bool hasUserTimeout(const Poco::Net::StreamSocket& connection)
+		/// Returns true if the socket has a time after which the system closes
+		/// the connection when sent data stays unacknowledged.
 	{
 		int milliseconds = 0;
-		socket.getOption(IPPROTO_TCP, TCP_USER_TIMEOUT, milliseconds);
-		return milliseconds;
+		connection.getOption(IPPROTO_TCP, TCP_USER_TIMEOUT, milliseconds);
+		return milliseconds != 0;
 	}
 
 
-	void setUserTimeout(Poco::Net::StreamSocket& socket, int milliseconds)
+	void setUserTimeout(Poco::Net::StreamSocket& connection, int milliseconds)
 		/// Sets how many milliseconds sent data may stay unacknowledged
 		/// before the system closes the connection; zero for its default.
 	{
-		socket.setOption(IPPROTO_TCP, TCP_USER_TIMEOUT, milliseconds);
+		connection.setOption(IPPROTO_TCP, TCP_USER_TIMEOUT, milliseconds);
 	}
 }
 
