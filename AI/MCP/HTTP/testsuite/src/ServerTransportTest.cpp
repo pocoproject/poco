@@ -72,8 +72,10 @@
 #include <istream>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <ostream>
 #include <sstream>
+#include <streambuf>
 #include <string>
 #include <thread>
 #include <utility>
@@ -476,6 +478,8 @@ namespace
 #if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
 		Endpoint(Server& server, const Poco::Net::ServerSocket& socket);
 			/// An endpoint on a listening socket of the caller, e.g. one for TLS.
+
+		Endpoint(const FunctionHandler::Function& function, const Poco::Net::ServerSocket& socket);
 #endif
 
 		Endpoint(const Endpoint&) = delete;
@@ -534,6 +538,12 @@ namespace
 	Endpoint::Endpoint(Server& server, const Poco::Net::ServerSocket& socket)
 	{
 		start(new ServerRequestHandlerFactory(server, "/mcp"), false, Poco::Timespan(), socket);
+	}
+
+
+	Endpoint::Endpoint(const FunctionHandler::Function& function, const Poco::Net::ServerSocket& socket)
+	{
+		start(new FunctionFactory(function), false, Poco::Timespan(), socket);
 	}
 #endif
 
@@ -843,11 +853,188 @@ namespace
 	}
 
 
-	[[nodiscard]] Poco::Net::SecureStreamSocket connectTo(const Endpoint& endpoint)
-		/// A TLS connection to the endpoint.
+	class SecureClient
+		/// A TLS connection to an endpoint, with the TCP socket below it.
 	{
-		const Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
-		return Poco::Net::SecureStreamSocket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()), pContext);
+	public:
+		SecureClient() = delete;
+		explicit SecureClient(const Endpoint& endpoint);
+
+		void send(const std::string& bytes);
+
+		[[nodiscard]] Poco::Net::SecureStreamSocket& socket();
+
+		void reset();
+			/// Resets the TCP connection: the server gets no closing message
+			/// and no end of the stream, but an error.
+
+	private:
+		Poco::Net::StreamSocket _tcp;
+		Poco::Net::SecureStreamSocket _socket;
+	};
+
+
+	SecureClient::SecureClient(const Endpoint& endpoint):
+		_tcp(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort())),
+		_socket(Poco::Net::SecureStreamSocket::attach(_tcp, new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE)))
+	{
+		_socket.setReceiveTimeout(MAX_WAIT);
+	}
+
+
+	void SecureClient::send(const std::string& bytes)
+	{
+		_socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+	}
+
+
+	Poco::Net::SecureStreamSocket& SecureClient::socket()
+	{
+		return _socket;
+	}
+
+
+	void SecureClient::reset()
+	{
+		_tcp.setLinger(true, 0);
+		_tcp.close();
+	}
+
+
+	class BreakableStreamBuf: public std::streambuf
+		/// Passes what is written on to another buffer. Once it is broken,
+		/// every write fails, and is counted.
+	{
+	public:
+		BreakableStreamBuf() = default;
+
+		void open(std::streambuf* pTarget);
+		void breakOff();
+		[[nodiscard]] int failures() const;
+
+	protected:
+		int_type overflow(int_type c) override;
+		std::streamsize xsputn(const char* data, std::streamsize length) override;
+		int sync() override;
+
+	private:
+		std::streambuf* _pTarget = nullptr;
+		std::atomic<bool> _isBroken{false};
+		std::atomic<int> _failures{0};
+	};
+
+
+	void BreakableStreamBuf::open(std::streambuf* pTarget)
+	{
+		_pTarget = pTarget;
+	}
+
+
+	void BreakableStreamBuf::breakOff()
+	{
+		_isBroken = true;
+	}
+
+
+	int BreakableStreamBuf::failures() const
+	{
+		return _failures;
+	}
+
+
+	BreakableStreamBuf::int_type BreakableStreamBuf::overflow(int_type c)
+	{
+		const char next = traits_type::to_char_type(c);
+		return xsputn(&next, 1) == 1 ? traits_type::not_eof(c) : traits_type::eof();
+	}
+
+
+	std::streamsize BreakableStreamBuf::xsputn(const char* data, std::streamsize length)
+	{
+		if (!_isBroken) return _pTarget->sputn(data, length);
+		++_failures;
+		return 0;
+	}
+
+
+	int BreakableStreamBuf::sync()
+	{
+		return _isBroken ? -1 : _pTarget->pubsync();
+	}
+
+
+	class BreakableResponse: public Poco::Net::HTTPServerResponse
+		/// The response of a request, sent through a buffer that the test
+		/// breaks while the connection stays open.
+	{
+	public:
+		BreakableResponse() = delete;
+		BreakableResponse(Poco::Net::HTTPServerResponse& response, BreakableStreamBuf& buffer);
+
+		void sendContinue() override;
+		std::ostream& send() override;
+		void sendFile(const std::string& path, const std::string& mediaType) override;
+		void sendBuffer(const void* pBuffer, std::size_t length) override;
+		void redirect(const std::string& uri, HTTPStatus status) override;
+		void requireAuthentication(const std::string& realm) override;
+		[[nodiscard]] bool sent() const override;
+
+	private:
+		Poco::Net::HTTPServerResponse& _response;
+		BreakableStreamBuf& _buffer;
+		std::ostream _stream;
+	};
+
+
+	BreakableResponse::BreakableResponse(Poco::Net::HTTPServerResponse& response, BreakableStreamBuf& buffer):
+		_response(response),
+		_buffer(buffer),
+		_stream(&buffer)
+	{
+	}
+
+
+	void BreakableResponse::sendContinue()
+	{
+		_response.sendContinue();
+	}
+
+
+	std::ostream& BreakableResponse::send()
+	{
+		static_cast<HTTPResponse&>(_response) = *this;
+		_buffer.open(_response.send().rdbuf());
+		return _stream;
+	}
+
+
+	void BreakableResponse::sendFile(const std::string& path, const std::string& mediaType)
+	{
+		_response.sendFile(path, mediaType);
+	}
+
+
+	void BreakableResponse::sendBuffer(const void* pBuffer, std::size_t length)
+	{
+		_response.sendBuffer(pBuffer, length);
+	}
+
+
+	void BreakableResponse::redirect(const std::string& uri, HTTPStatus status)
+	{
+		_response.redirect(uri, status);
+	}
+
+
+	void BreakableResponse::requireAuthentication(const std::string& realm)
+	{
+		_response.requireAuthentication(realm);
+	}
+
+
+	bool BreakableResponse::sent() const
+	{
+		return _response.sent();
 	}
 #endif
 
@@ -1532,12 +1719,12 @@ void ServerTransportTest::testClientGoneCancelsOverTLS()
 			buildServer(server);
 			WaitingTool tool(server);
 			const Endpoint endpoint(server, secureListener());
-			Poco::Net::SecureStreamSocket socket = connectTo(endpoint);
-			socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+			SecureClient client(endpoint);
+			client.send(bytes);
 			assertTrue(tool.started());
-			if (hasSentMore) socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
-			if (isReset) socket.abort();
-			else socket.close();
+			if (hasSentMore) client.send(bytes);
+			if (isReset) client.reset();
+			else client.socket().close();
 			assertTrue(tool.cancelled());
 		}
 	}
@@ -1555,12 +1742,12 @@ void ServerTransportTest::testStopCancelsOverTLS()
 	Server server;
 	buildServer(server);
 	WaitingTool tool(server);
-	Poco::Net::SecureStreamSocket socket;
+	std::optional<SecureClient> client;
 	{
 		// Its destructor stops the HTTP server and waits for the handler.
 		const Endpoint endpoint(server, secureListener());
-		socket = connectTo(endpoint);
-		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+		client.emplace(endpoint);
+		client->send(bytes);
 		assertTrue(tool.started());
 	}
 	assertTrue(tool.cancelled());
@@ -2594,11 +2781,11 @@ void ServerTransportTest::testSubscriberGoneOverTLS()
 	Server server;
 	buildServer(server);
 	const Endpoint endpoint(server, secureListener());
-	Poco::Net::SecureStreamSocket socket = connectTo(endpoint);
-	socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+	SecureClient client(endpoint);
+	client.send(bytes);
 	assertTrue(waitForSubscriptions(server, 1));
 	const Poco::Clock closing;
-	socket.close();
+	client.socket().close();
 	assertTrue(waitForSubscriptions(server, 0));
 	assertTrue(closing.elapsed() < MAX_WAIT);
 #endif
@@ -2924,54 +3111,43 @@ void ServerTransportTest::testClientLeavesDuringProgress()
 
 void ServerTransportTest::testFailedWriteCancelsOverTLS()
 {
-	// Over TLS a write that fails tells the handler that its client has gone.
+	// A write that fails tells the handler that its client has gone, also
+	// while the connection shows nothing of it.
 #if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
 	Server server;
 	buildServer(server);
-	Poco::Event asked;
-	Poco::Event left;
+	const ServerTransport transport;
+	BreakableStreamBuf buffer;
 	Poco::Event ended;
 	std::atomic<bool> cancelledBefore{false};
-	std::atomic<bool> cancelled{false};
+	std::atomic<bool> cancelledWhileBroken{false};
+	std::atomic<bool> cancelledAfter{false};
 	Tool steps;
 	steps.name = "steps";
-	steps.handler = [&asked, &left, &ended, &cancelledBefore, &cancelled](const Object::Ptr&, const RequestContext& context)
+	steps.handler = [&buffer, &cancelledBefore, &cancelledWhileBroken, &cancelledAfter](const Object::Ptr&, const RequestContext& context)
 	{
-		double step = 1;
-		context.progress(step);
+		context.progress(1);
 		cancelledBefore = context.isCancelled();
-		asked.set();
-		if (left.tryWait(MAX_WAIT_MILLISECONDS))
-		{
-			const Poco::Clock since;
-			while (!context.isCancelled() && !since.isElapsed(MAX_WAIT))
-			{
-				context.progress(++step);
-				Poco::Thread::yield();
-			}
-			cancelled = context.isCancelled();
-		}
-		ended.set();
+		buffer.breakOff();
+		cancelledWhileBroken = context.isCancelled();
+		context.progress(2);
+		cancelledAfter = context.isCancelled();
 		return ToolResult();
 	};
 	server.registerTool(steps);
-	Endpoint endpoint(server, Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
+	const Endpoint endpoint([&server, &transport, &buffer, &ended](Poco::Net::HTTPServerRequest& httpRequest, Poco::Net::HTTPServerResponse& httpResponse)
 	{
-		const Release leaving(left);
-		const std::string bytes = bytesOf(workRequest(Id(1), std::string("token"), "{\"name\":\"steps\"}"), headersOf("tools/call", "steps"));
-		const Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
-		Poco::Net::SecureStreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()), pContext);
-		socket.setReceiveTimeout(MAX_WAIT);
-		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
-		// The head of the event stream comes with the first notification.
-		char head = 0;
-		assertEqual(1, socket.receiveBytes(&head, 1));
-		assertTrue(asked.tryWait(MAX_WAIT_MILLISECONDS));
-		socket.abort();
-	}
-	assertTrue(ended.tryWait(25000));
-	assertTrue(!cancelledBefore);
-	assertTrue(cancelled);
+		BreakableResponse response(httpResponse, buffer);
+		transport.handle(server, httpRequest, response);
+		ended.set();
+	}, secureListener());
+	SecureClient client(endpoint);
+	client.send(bytesOf(workRequest(Id(1), std::string("token"), "{\"name\":\"steps\"}"), headersOf("tools/call", "steps")));
+	assertTrue(ended.tryWait(MAX_WAIT_MILLISECONDS));
+	assertFalse(cancelledBefore);
+	assertFalse(cancelledWhileBroken);
+	assertTrue(buffer.failures() > 0);
+	assertTrue(cancelledAfter);
 #endif
 }
 
