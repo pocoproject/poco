@@ -62,7 +62,7 @@ Object::Object(Object&& other) noexcept(NOTHROW_MOVE_CONSTRUCTIBLE):
 	_escapeUnicode(other._escapeUnicode),
 	_lowercaseHex(other._lowercaseHex)
 {
-	// _values moves last: _keys refers to its nodes, and the move of _keys can throw.
+	// A swap keeps the nodes of _values, to which _keys refers.
 	_values.swap(other._values);
 }
 

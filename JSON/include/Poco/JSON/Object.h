@@ -30,7 +30,6 @@
 #include <iterator>
 #include <map>
 #include <vector>
-#include <deque>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -285,11 +284,11 @@ public:
 		/// Insertion order preservation property is left intact.
 
 private:
-	using KeyList = std::deque<ValueMap::const_iterator>;
+	using KeyList = std::vector<ValueMap::const_iterator>;
 
 	static constexpr bool NOTHROW_MOVE_CONSTRUCTIBLE = std::is_nothrow_default_constructible_v<ValueMap> &&
 		std::is_nothrow_swappable_v<ValueMap> && std::is_nothrow_move_constructible_v<KeyList>;
-		/// False with libstdc++, whose std::deque allocates when it is moved.
+		/// False with a standard library whose empty std::map allocates.
 
 	void syncKeys(const KeyList& keys);
 
