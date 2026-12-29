@@ -28,6 +28,7 @@ public:
 
 	void testTurn();
 	void testToolCall();
+	void testCancelWhileApproving();
 	void testNoProvider();
 	void testModels();
 	void testLongestTimes();

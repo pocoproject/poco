@@ -136,9 +136,10 @@ public:
 		/// Decides whether a tool call of the model runs; a refusal becomes an
 		/// error result the model sees. It gets the call with its input and the
 		/// tool with its annotations, which for tools of a remote server are
-		/// untrusted hints. It gets no request context: a cancel of the run
-		/// does not reach an approver that waits, e.g. for a person, and takes
-		/// effect when the approver returns; the call is then not run.
+		/// untrusted hints. A cancel of the run takes effect when the approver
+		/// returns; the call is then not run. While an approver waits, e.g. for
+		/// a person, it holds a Cancellation::Request for the cancellation that
+		/// run() was given, whose abort ends the wait.
 
 	static constexpr std::size_t DEFAULT_MAX_TOOL_RESULT_SIZE = 20000;
 		/// The default limit, in bytes, of the text of a tool result.
