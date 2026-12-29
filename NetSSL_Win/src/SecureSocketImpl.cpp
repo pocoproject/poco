@@ -315,8 +315,9 @@ void SecureSocketImpl::close()
 
 void SecureSocketImpl::abort()
 {
-	_pSocket->shutdown();
-	cleanup();
+	// A shutdown ends no call of another thread that waits, and fails during a connect.
+	// The TLS state stays: that thread may be using it.
+	_pSocket->abortConnection();
 }
 
 

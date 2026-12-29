@@ -58,6 +58,10 @@ public:
 	void testCoalescedTicketAndData();
 	void testReconnectAfterCloseNotify();
 	void testAbortConnectionIdle();
+	void testAbortConnectionDuringReceive();
+	void testAbortEndsBlockedReceive();
+	void testAbortEndsConnect();
+	void testReceiveAfterAbort();
 
 	void setUp() override;
 	void tearDown() override;
