@@ -1428,6 +1428,41 @@ void ChatServiceTest::testToolCall()
 }
 
 
+void ChatServiceTest::testCancellableApprover()
+{
+	// What the approver returns, or throws, decides in a turn that is not
+	// cancelled.
+	auto pState = std::make_shared<FakeState>();
+	pState->tools.push_back("probe");
+	auto pTools = std::make_shared<ToolRegistry>();
+	int runs = 0;
+	pTools->registerTool("probe", "Probes.", nullptr, [&runs](const Object::Ptr&)
+		{
+			++runs;
+			return std::string("probed");
+		});
+	ChatService::Params params = fakeParams(pState);
+	params.cancellableApprover = [](const Poco::AI::MCP::Identity& user, const ToolCall& call, const Poco::AI::MCP::Tool& tool, Cancellation& cancellation)
+	{
+		if (user.principal == "carol") throw Poco::IOException("no answer");
+		return user.principal == "alice" && call.name == "probe" && tool.name == "probe" && !cancellation.cancelled();
+	};
+	ChatService service(pTools, settingsOf({entry("ollama", true, {"m1"})}), params);
+	for (const std::string principal: {"alice", "bob", "carol"})
+	{
+		const bool isAllowed = principal == "alice";
+		runs = 0;
+		Array conversation = conversationOf("probe it");
+		Events events;
+		service.chat(conversation, who(principal), "c1", events.sink());
+		assertEqual(std::string("tool_call,tool_result,text,done"), events.types());
+		assertEqual(isAllowed ? 1 : 0, runs);
+		assertEqual(!isAllowed, events.list[1]->optValue<bool>("error", false));
+		assertEqual(isAllowed, events.list[1]->getValue<std::string>("content") == "probed");
+	}
+}
+
+
 void ChatServiceTest::testCancelWhileApproving()
 {
 	// A cancel of the turn ends the wait of an approver for a person. The call
@@ -5060,6 +5095,7 @@ CppUnit::Test* ChatServiceTest::suite()
 
 	CppUnit_addTest(pSuite, ChatServiceTest, testTurn);
 	CppUnit_addTest(pSuite, ChatServiceTest, testToolCall);
+	CppUnit_addTest(pSuite, ChatServiceTest, testCancellableApprover);
 	CppUnit_addTest(pSuite, ChatServiceTest, testCancelWhileApproving);
 	CppUnit_addTest(pSuite, ChatServiceTest, testCancelFromAbort);
 	CppUnit_addTest(pSuite, ChatServiceTest, testNoProvider);
