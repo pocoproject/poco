@@ -24,9 +24,12 @@
 #include "Poco/String.h"
 #include "Poco/RefCountedObject.h"
 #include "Poco/AutoPtr.h"
+#include <cstddef>
 #include <map>
-#include <list>
+#include <optional>
+#include <string>
 #include <utility>
+#include <vector>
 
 
 namespace Poco::Data {
@@ -39,13 +42,26 @@ class Data_API RowFilter: public RefCountedObject
 	/// RowFilter class provides row filtering functionality.
 	/// A filter contains a set of criteria (field name, value and
 	/// logical operation) for row filtering.
-	/// Additionally, a row filter contains a map of pointers to other
+	/// Additionally, a row filter contains a list of pointers to other
 	/// filters with related logical operations between filters.
+	///
+	/// The criteria are combined from left to right in the order in which
+	/// they were added, without precedence of OP_AND over OP_OR; then the
+	/// result is combined with the child filters, also in the order in which
+	/// they were added. The operator of the first criterion or child filter has
+	/// no effect if there is nothing before it. The NOT operator, which
+	/// toggleNot() sets, applies to the result of all this. An ordering comparison
+	/// with NULL is false, so a filter with the NOT operator allows such a row.
+	///
+	/// A criterion for a column that the recordset does not have, and a child
+	/// filter without criteria, are ignored. If several columns have the same
+	/// name, the first one is compared.
+	///
 	/// RowFilter is typically added to recordset in order to filter
 	/// its content. Since the recordset own iteration is dependent upon
 	/// filtering, whenever the filtering criteria is changed,
 	/// the filter automatically notifies all associated recordsets
-	/// by rewinding them to the first position.
+	/// by rewinding them to the first row that it allows.
 {
 public:
 	enum class Comparison
@@ -74,8 +90,8 @@ public:
 	using Ptr = AutoPtr<RowFilter>;
 	using Comparisons = std::map<std::string, Comparison>;
 	using ComparisonEntry = Tuple<Poco::Dynamic::Var, Comparison, LogicOperator>;
-	using ComparisonMap = std::multimap<std::string, ComparisonEntry>;
-	using FilterMap = std::map<AutoPtr<RowFilter>, LogicOperator>;
+	using ComparisonList = std::vector<std::pair<std::string, ComparisonEntry>>;
+	using FilterList = std::vector<std::pair<AutoPtr<RowFilter>, LogicOperator>>;
 
 	explicit RowFilter(RecordSet* pRecordSet);
 		/// Creates the top-level RowFilter and associates it with the recordset.
@@ -84,6 +100,7 @@ public:
 
 	explicit RowFilter(Ptr pParent, LogicOperator op = OP_OR);
 		/// Creates child RowFilter and associates it with the parent filter.
+		/// Throws InvalidArgumentException if op is OP_NOT.
 
 	RowFilter(const RowFilter&) = delete;
 	RowFilter& operator=(const RowFilter&) = delete;
@@ -93,6 +110,7 @@ public:
 
 	void addFilter(Ptr pFilter, LogicOperator comparison);
 		/// Appends another filter to this one.
+		/// Throws InvalidArgumentException if comparison is OP_NOT.
 
 	void removeFilter(Ptr pFilter);
 		/// Removes filter from this filter.
@@ -103,10 +121,11 @@ public:
 	template <typename T>
 	void add(const std::string& name, Comparison comparison, const T& value, LogicOperator op = OP_OR)
 		/// Adds value to the filter.
+		/// Throws InvalidArgumentException if op is OP_NOT.
 	{
+		checkOperator(op);
+		_comparisonList.emplace_back(toUpper(name), ComparisonEntry(value, comparison, op));
 		rewindRecordSet();
-		_comparisonMap.insert(ComparisonMap::value_type(toUpper(name),
-			ComparisonEntry(value, comparison, op)));
 	}
 
 	template <typename T>
@@ -142,13 +161,15 @@ public:
 		/// Returns true if filter is NOT-ed, false otherwise.
 
 	[[nodiscard]] bool isEmpty() const;
-		/// Returns true if there is not filtering criteria specified.
+		/// Returns true if neither this filter nor any of its child
+		/// filters has criteria.
 
 	[[nodiscard]] bool isAllowed(std::size_t row) const;
-		/// Returns true if name and value are allowed.
+		/// Returns true if the filter allows the given row.
 
 	[[nodiscard]] bool exists(const std::string& name) const;
-		/// Returns true if name is known to this row filter.
+		/// Returns true if this row filter has a criterion for
+		/// the column with the given name (case-insensitive).
 
 private:
 	void init();
@@ -164,19 +185,25 @@ private:
 	[[nodiscard]] static bool logicalOr(const Poco::Dynamic::Var& p1, const Poco::Dynamic::Var& p2);
 	[[nodiscard]] static bool isNull(const Poco::Dynamic::Var& p1, const Poco::Dynamic::Var&);
 
-	static void doCompare(Poco::Dynamic::Var& ret,
-		Poco::Dynamic::Var& val,
-		CompT comp,
-		const ComparisonEntry& ce);
-
 	RecordSet& recordSet() const;
 
 	[[nodiscard]] bool isAllowed(std::size_t row, const RecordSet& rs) const;
 		/// Returns true if the given row of rs passes this filter and its child filters.
 
+	[[nodiscard]] std::optional<bool> evaluate(std::size_t row, const RecordSet& rs) const;
+		/// Returns whether the given row of rs passes this filter and its child filters,
+		/// or nothing if they have no criteria for rs.
+
+	[[nodiscard]] static bool compare(const Poco::Dynamic::Var& value, const ComparisonEntry& entry);
+		/// Returns true if the value meets the criterion.
+
 	[[nodiscard]] Comparison getComparison(const std::string& comp) const;
 
+	static void checkOperator(LogicOperator op);
+		/// Throws InvalidArgumentException if op cannot combine two criteria.
+
 	void rewindRecordSet();
+		/// Moves the recordset, if any, to the first row that the filter allows.
 
 	void setRecordSet(RecordSet* pRecordSet);
 		/// Associates this filter and its child filters with the given
@@ -184,10 +211,10 @@ private:
 		/// or when its filter is replaced.
 
 	Comparisons        _comparisons;
-	ComparisonMap      _comparisonMap;
+	ComparisonList     _comparisonList;
 	mutable RecordSet* _pRecordSet;
 	Ptr                _pParent;
-	FilterMap          _filterMap;
+	FilterList         _filterList;
 	bool               _not = false;
 
 	friend class RecordSet;
@@ -199,27 +226,10 @@ private:
 ///
 
 
-inline bool RowFilter::has(Ptr pFilter) const
-{
-	return _filterMap.contains(pFilter);
-}
-
-
-inline bool RowFilter::isEmpty() const
-{
-	return _comparisonMap.size() == 0;
-}
-
-
-inline bool RowFilter::exists(const std::string& name) const
-{
-	return _comparisonMap.contains(name);
-}
-
-
 inline void RowFilter::toggleNot()
 {
 	_not = !_not;
+	rewindRecordSet();
 }
 
 

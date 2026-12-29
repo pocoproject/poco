@@ -117,6 +117,8 @@ public:
 	void testRowIteratorLimit();
 	void testRowIteratorFilter();
 	void testRowIteratorFilterManyRows();
+	void testRowFilterConditions();
+	void testRowFilterChildren();
 	void testRowIteratorSwap();
 	void testAsync();
 
