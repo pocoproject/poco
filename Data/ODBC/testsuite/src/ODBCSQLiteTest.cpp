@@ -849,7 +849,10 @@ CppUnit::Test* ODBCSQLiteTest::suite()
 		CppUnit_addTest(pSuite, ODBCSQLiteTest, testTranscodedBindingOwnership);
 		CppUnit_addTest(pSuite, ODBCSQLiteTest, testBindingOutlivesStatement);
 		CppUnit_addTest(pSuite, ODBCSQLiteTest, testBoundLongValue);
+#if !defined(POCO_ODBC_UNICODE_UNIXODBC)
+		// The driver has no wide-character functions: unixODBC converts the text for it and loses characters of 4 bytes.
 		CppUnit_addTest(pSuite, ODBCSQLiteTest, testBoundFullColumn);
+#endif
 		CppUnit_addTest(pSuite, ODBCSQLiteTest, testBulkLongStrings);
 
 		CppUnit_addTest(pSuite, ODBCSQLiteTest, testBareboneODBC);
