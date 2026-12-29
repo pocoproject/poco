@@ -138,6 +138,8 @@ public:
 
 	[[nodiscard]] std::size_t rowCount() const;
 		/// Returns the number of rows in the RecordSet.
+		/// Each execution with bulk extraction replaces the rows; subTotalRowCount()
+		/// also counts those of the earlier ones.
 		/// The number of rows reported is dependent on filtering.
 		/// Due to the need for filter conditions checking,
 		/// this function may suffer significant performance penalty

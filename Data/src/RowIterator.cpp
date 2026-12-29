@@ -76,7 +76,7 @@ void RowIterator::increment() const
 
 void RowIterator::decrement() const
 {
-	std::size_t pos = POSITION_END == _position ? _pRecordSet->subTotalRowCount() : _position;
+	std::size_t pos = POSITION_END == _position ? _pRecordSet->extractedRowCount() : _position;
 	do
 	{
 		if (0 == pos) throw RangeException("Beginning of iterator reached.");
@@ -146,7 +146,7 @@ RowIterator RowIterator::operator + (std::size_t diff) const
 		return ri;
 	}
 
-	const std::size_t rows = _pRecordSet->subTotalRowCount();
+	const std::size_t rows = _pRecordSet->extractedRowCount();
 	if (_position > rows || diff > rows - _position) throw RangeException("Invalid position argument.");
 	ri._position = diff < rows - _position ? _position + diff : POSITION_END;
 	return ri;
@@ -164,7 +164,7 @@ RowIterator RowIterator::operator - (std::size_t diff) const
 		return ri;
 	}
 
-	const std::size_t pos = POSITION_END == _position ? _pRecordSet->subTotalRowCount() : _position;
+	const std::size_t pos = POSITION_END == _position ? _pRecordSet->extractedRowCount() : _position;
 	if (diff > pos) throw RangeException("Invalid position argument.");
 	ri._position = pos - diff;
 	return ri;

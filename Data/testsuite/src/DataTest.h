@@ -75,6 +75,7 @@ public:
 	void testRecordSetMoveFilter();
 	void testRowFilterLifetime();
 	void testRowFilterParent();
+	void testRecordSetBulkExecutions();
 	void testNotConnectedMessage();
 	void testTransactionNotConnected();
 	void testTransactorFailure();
