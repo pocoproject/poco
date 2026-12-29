@@ -312,6 +312,34 @@ void StreamClientTest::testCancelBetweenRequests()
 }
 
 
+void StreamClientTest::testCancelBetweenInputs()
+{
+	// A cancel while the user answers the first request of a reply: the user
+	// is not asked for the second one, and the answer does not go out.
+	const std::string elicitation = "{\"method\":\"elicitation/create\",\"params\":{\"message\":\"?\"}}";
+	std::istringstream in(reply(1, "{\"resultType\":\"input_required\",\"inputRequests\":{\"a\":" + elicitation + ",\"b\":" + elicitation + "}}")
+		+ reply(2, "{\"resultType\":\"complete\",\"content\":[]}"));
+	std::ostringstream out;
+	StreamClient client(in, out);
+	int prompts = 0;
+	client.setInputHandler("elicitation", Object::Ptr(new Object), [&prompts](const std::string&, const Object::Ptr&)
+	{
+		++prompts;
+		return parse("{\"action\":\"accept\",\"content\":{}}");
+	});
+	try
+	{
+		static_cast<void>(client.callTool("t", nullptr, [&prompts]() { return prompts > 0; }));
+		fail("a cancelled call must throw");
+	}
+	catch (const Poco::AI::MCP::CallCancelledException&)
+	{
+	}
+	assertEqual(1, prompts);
+	assertEqual(static_cast<std::size_t>(1), sent(out).size());
+}
+
+
 void StreamClientTest::testCancelClosesStream()
 {
 	// Whatever exception ends a call once it is cancelled, the caller learns
@@ -1174,6 +1202,7 @@ CppUnit::Test* StreamClientTest::suite()
 	CppUnit_addTest(pSuite, StreamClientTest, testErrorReply);
 	CppUnit_addTest(pSuite, StreamClientTest, testCancelCall);
 	CppUnit_addTest(pSuite, StreamClientTest, testCancelBetweenRequests);
+	CppUnit_addTest(pSuite, StreamClientTest, testCancelBetweenInputs);
 	CppUnit_addTest(pSuite, StreamClientTest, testCancelClosesStream);
 	CppUnit_addTest(pSuite, StreamClientTest, testMalformedReplies);
 	CppUnit_addTest(pSuite, StreamClientTest, testResultTypeRefused);
