@@ -28,6 +28,7 @@
 #include "Poco/Exception.h"
 #include "Poco/Debugger.h"
 #include "Poco/AutoPtr.h"
+#include "Poco/Types.h"
 #include <ostream>
 #include <limits>
 
@@ -207,7 +208,7 @@ public:
 		if (isNull(name))
 			return Poco::Dynamic::Var(deflt);
 		else
-			return value(name, _currentRow);
+			return value(name, currentRow());
 	}
 
 	template <typename T>
@@ -215,10 +216,11 @@ public:
 		/// Returns the value in the given column of the current row
 		/// if the value is not NULL, or deflt otherwise.
 	{
-		if (isNull(index, _currentRow))
+		const std::size_t row = currentRow();
+		if (isNull(index, row))
 			return Poco::Dynamic::Var(deflt);
 		else
-			return value(index, _currentRow);
+			return value(index, row);
 	}
 
 	[[nodiscard]] ConstIterator begin() const;
@@ -420,6 +422,17 @@ private:
 		/// starting with the given one, or RowIterator::POSITION_END
 		/// if there is none.
 
+	[[nodiscard]] Poco::UInt64 filterRevision() const;
+		/// Returns the revision of the filter, or 0 if there is none.
+
+	[[nodiscard]] std::size_t currentRow() const;
+		/// Returns the position of the current row. If the filter, which copies
+		/// of a recordset share, has changed since it was set, that is the first
+		/// row that the filter allows.
+
+	void setCurrentRow(std::size_t row);
+		/// Makes row, which the filter allows as it is, the current row.
+
 	[[nodiscard]] bool hasNoRows() const;
 		/// Returns true if the statement has a result with columns, but it has
 		/// no rows or the currently active filter allows none of them.
@@ -439,6 +452,8 @@ private:
 		/// empty tells whether the statement extracted no rows.
 
 	std::size_t  _currentRow = 0;
+	Poco::UInt64 _filterRevision = 0;
+		// That of the filter when _currentRow was set.
 	RowIterator* _pBegin;
 	RowIterator* _pEnd;
 	RowMap       _rowMap;
@@ -504,25 +519,25 @@ inline RecordSet& RecordSet::operator = (const RecordSet& other)
 
 inline Poco::Dynamic::Var RecordSet::value(const std::string& name)
 {
-	return value(name, _currentRow);
+	return value(name, currentRow());
 }
 
 
 inline Poco::Dynamic::Var RecordSet::value(std::size_t index)
 {
-	return value(index, _currentRow);
+	return value(index, currentRow());
 }
 
 
 inline Poco::Dynamic::Var RecordSet::operator [] (const std::string& name)
 {
-	return value(name, _currentRow);
+	return value(name, currentRow());
 }
 
 
 inline Poco::Dynamic::Var RecordSet::operator [] (std::size_t index)
 {
-	return value(index, _currentRow);
+	return value(index, currentRow());
 }
 
 
@@ -570,7 +585,7 @@ inline std::size_t RecordSet::columnPrecision(const std::string& name)const
 
 inline bool RecordSet::isNull(const std::string& name) const
 {
-	return isNull(metaColumn(name).position(), _currentRow);
+	return isNull(metaColumn(name).position(), currentRow());
 }
 
 

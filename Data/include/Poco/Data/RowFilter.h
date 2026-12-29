@@ -21,6 +21,7 @@
 #include "Poco/Data/Data.h"
 #include "Poco/Dynamic/Var.h"
 #include "Poco/Tuple.h"
+#include "Poco/Types.h"
 #include "Poco/String.h"
 #include "Poco/RefCountedObject.h"
 #include "Poco/AutoPtr.h"
@@ -61,7 +62,8 @@ class Data_API RowFilter: public RefCountedObject
 	/// its content. Since the recordset own iteration is dependent upon
 	/// filtering, whenever the filtering criteria is changed,
 	/// the filter automatically notifies all associated recordsets
-	/// by rewinding them to the first row that it allows.
+	/// by rewinding them to the first row that it allows. That includes
+	/// the copies of a recordset, which share its filter.
 	///
 	/// A filter keeps its child filters alive, but not its parent. The filters of
 	/// a recordset go with it, unless something else refers to them.
@@ -211,6 +213,7 @@ private:
 
 	void rewindRecordSet();
 		/// Moves the recordset, if any, to the first row that the filter allows.
+		/// Its copies find the new revision when their current row is used.
 
 	void setRecordSet(RecordSet* pRecordSet);
 		/// Associates this filter and its child filters with the given
@@ -224,6 +227,8 @@ private:
 		// A filter has at most one parent. The parent owns it, and resets this pointer when it goes.
 	FilterList         _filterList;
 	bool               _not = false;
+	Poco::UInt64       _revision = 0;
+		// Grows with each change of this filter or of a filter below it.
 
 	friend class RecordSet;
 };
