@@ -318,7 +318,10 @@ public:
 		/// status, 401 or 403, and the WWW-Authenticate headers that are the
 		/// challenge, joined with commas; empty if the answer had none.
 		/// A 403 with error="insufficient_scope" asks for a token of a wider
-		/// scope; another 403 throws an OAuthException.
+		/// scope; another 403 throws an OAuthException. Some servers ask for
+		/// a wider scope with 401: if a refresh does not help, the user is
+		/// asked for it as after a 403 where the scope parameter names a
+		/// scope that the token lacks, and the token has not expired.
 		/// refusedToken is the access token the request was sent with, empty
 		/// for none: if the client has another one by now, which another
 		/// request got, a 401 needs no new authorization, and a token the

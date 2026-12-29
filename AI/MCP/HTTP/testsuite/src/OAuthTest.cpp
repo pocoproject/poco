@@ -231,7 +231,8 @@ namespace
 			/// scopes_supported of the authorization server, as a JSON array.
 		std::string requiredScope;
 			/// A scope a request needs, which the token must have: the
-			/// server answers 403 otherwise.
+			/// server answers with scopeStatus otherwise.
+		int scopeStatus = 403;
 		bool forbidden = false;
 			/// The server answers 403 without naming a scope.
 		bool anonymous = false;
@@ -879,7 +880,7 @@ namespace
 			}
 			else if (!anonymous && !includes(it->second, settings.requiredScope))
 			{
-				status = 403;
+				status = settings.scopeStatus;
 				challenge = "Bearer error=\"insufficient_scope\", error_description=\"the token lacks a scope\", scope=\"" + settings.requiredScope + "\", " + metadata;
 			}
 		}
@@ -2729,6 +2730,67 @@ void OAuthTest::testConsentForWiderScope()
 		assertEqual(std::string("read write"), host.authorizations[1]["scope"]);
 		assertEqual(std::string(consentPrompt ? "consent" : ""), host.authorizations[1]["prompt"]);
 	}
+}
+
+
+void OAuthTest::testConsentAfterUnauthorized()
+{
+	// The MCP server refuses a token for its scope with 401: the client, which
+	// refreshes the token first where it can, has the user consent to the wider
+	// scope, as after a 403.
+	for (const bool refreshTokens: {false, true})
+	{
+		AuthorizationHost host;
+		host.set([refreshTokens](Settings& settings)
+		{
+			settings.remembersConsent = true;
+			settings.refreshTokens = refreshTokens;
+			settings.scopesSupported = "[\"read\",\"write\"]";
+			settings.scopeStatus = 401;
+		});
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		assertTrue(served(client));
+
+		host.set([](Settings& settings) { settings.requiredScope = "write"; });
+		assertTrue(served(client));
+		assertEqual(std::string("read write"), pOAuth->tokens().scope);
+		{
+			Poco::FastMutex::ScopedLock lock(host.mutex);
+			assertEqual(static_cast<std::size_t>(2), host.authorizations.size());
+			assertEqual(std::string("consent"), host.authorizations[1]["prompt"]);
+			assertEqual(static_cast<std::size_t>(refreshTokens ? 3 : 2), host.tokenRequests.size());
+		}
+
+		// A token that has the scopes was refused for something else.
+		host.revoke(pOAuth->accessToken());
+		host.set([](Settings& settings) { settings.refreshFails = true; });
+		assertTrue(served(client));
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(static_cast<std::size_t>(3), host.authorizations.size());
+		assertEqual(std::string(""), host.authorizations[2]["prompt"]);
+	}
+}
+
+
+void OAuthTest::testNoConsentForExpiredToken()
+{
+	// The server lists more scopes than the user granted. The token expires:
+	// that is why the server refuses the request, and the user who signs in
+	// again is not made to consent again.
+	const std::string challenge("Bearer scope=\"read write\"");
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.grantedScope = "read"; });
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	pOAuth->authorize(401, challenge);
+	assertEqual(std::string("read"), pOAuth->tokens().scope);
+	expire(*pOAuth);
+	pOAuth->authorize(401, challenge, "token-1");
+	assertEqual(std::string("token-2"), pOAuth->accessToken());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(static_cast<std::size_t>(2), host.authorizations.size());
+	assertEqual(std::string(""), host.authorizations[1]["prompt"]);
 }
 
 
@@ -6390,6 +6452,8 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testParamsByPosition);
 	CppUnit_addTest(pSuite, OAuthTest, testConsentPrompt);
 	CppUnit_addTest(pSuite, OAuthTest, testConsentForWiderScope);
+	CppUnit_addTest(pSuite, OAuthTest, testConsentAfterUnauthorized);
+	CppUnit_addTest(pSuite, OAuthTest, testNoConsentForExpiredToken);
 	CppUnit_addTest(pSuite, OAuthTest, testStepUp);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationLimit);
 	CppUnit_addTest(pSuite, OAuthTest, testScopeNotGranted);

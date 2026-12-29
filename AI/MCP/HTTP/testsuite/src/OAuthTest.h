@@ -58,6 +58,8 @@ public:
 	void testParamsByPosition();
 	void testConsentPrompt();
 	void testConsentForWiderScope();
+	void testConsentAfterUnauthorized();
+	void testNoConsentForExpiredToken();
 	void testStepUp();
 	void testAuthorizationLimit();
 	void testScopeNotGranted();
