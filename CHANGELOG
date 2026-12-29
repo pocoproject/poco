@@ -781,6 +781,9 @@ New Components:
   TLS handshake. The tokens have the URL of the resource metadata.
 - GH #5826 AI/MCP/HTTP: OAuthClient checks the IPv4 address in a 6to4, NAT64 or IPv4-translated
   address like the address itself, and takes 198.18.0.0/15 and 64:ff9b:1::/48 for private networks.
+- GH #6029 AI: ChatService::Params::cancellableApprover gets the Cancellation of the turn.
+  maxResponseSize also limits a streamed answer as a whole. OpenAIProvider::embed() takes a
+  Cancellation. ChatEndpoint::Params::maxMessages limits the messages of a request (10,000).
 - GH #5827 AI, AI/MCP, AI/MCP/HTTP: JSON objects and arrays that an application holds by value are
   read like those held by pointers. Server::handle() refuses, with INVALID_PARAMS, a request that
   holds one where the server reads it.
