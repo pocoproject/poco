@@ -102,7 +102,7 @@ public:
 		/// associated with the recordset.
 
 	explicit RowFilter(Ptr pParent, LogicOperator op = OP_OR);
-		/// Creates child RowFilter and associates it with the parent filter.
+		/// Creates child RowFilter and adds it to the parent filter.
 		/// Throws InvalidArgumentException if op is OP_NOT.
 
 	RowFilter(const RowFilter&) = delete;
@@ -112,11 +112,15 @@ public:
 		/// Destroys the RowFilter.
 
 	void addFilter(Ptr pFilter, LogicOperator comparison);
-		/// Appends another filter to this one.
-		/// Throws InvalidArgumentException if comparison is OP_NOT.
+		/// Appends another filter to this one, which becomes its parent.
+		/// Does nothing if it is a child of this filter already.
+		///
+		/// Throws InvalidArgumentException if comparison is OP_NOT, if pFilter
+		/// has another parent, or if it is this filter or contains it.
 
 	void removeFilter(Ptr pFilter);
 		/// Removes filter from this filter.
+		/// Does nothing if it is not a child of this filter.
 
 	[[nodiscard]] bool has(Ptr pFilter) const;
 		/// Returns true if this filter is parent of pFilter;
@@ -217,7 +221,7 @@ private:
 	ComparisonList     _comparisonList;
 	mutable RecordSet* _pRecordSet;
 	RowFilter*         _pParent = nullptr;
-		// Not owned: the parent owns this filter, and resets the pointer when it goes.
+		// A filter has at most one parent. The parent owns it, and resets this pointer when it goes.
 	FilterList         _filterList;
 	bool               _not = false;
 

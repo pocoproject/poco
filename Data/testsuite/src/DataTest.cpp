@@ -2766,6 +2766,56 @@ void DataTest::testRowFilterLifetime()
 }
 
 
+void DataTest::testRowFilterParent()
+{
+	const auto refused = [](RowFilter::Ptr pParent, RowFilter::Ptr pChild)
+	{
+		try { pParent->addFilter(pChild, RowFilter::OP_AND); }
+		catch (const InvalidArgumentException&) { return !pParent->has(pChild); }
+		return false;
+	};
+
+	Session sess(SessionFactory::instance().create("test", "cs"));
+	RecordSet rs(sess, "SELECT * FROM Strings");
+	RowFilter::Ptr pFilter = new RowFilter(&rs);
+	RowFilter::Ptr pChild = new RowFilter(pFilter, RowFilter::OP_AND);
+	RowFilter::Ptr pGrandchild = new RowFilter(pChild, RowFilter::OP_AND);
+	pGrandchild->add("str0", RowFilter::VALUE_EQUAL, std::string("1"));
+
+	// no filter contains itself
+	assertTrue (refused(pFilter, pFilter));
+	assertTrue (refused(pGrandchild, pGrandchild));
+	assertTrue (refused(pChild, pFilter));
+	assertTrue (refused(pGrandchild, pFilter));
+	assertTrue (refused(pGrandchild, pChild));
+
+	{
+		// a child has one parent; another filter can neither take it nor let it go
+		RecordSet rsOther(sess, "SELECT * FROM Strings");
+		RowFilter::Ptr pOther = new RowFilter(&rsOther);
+		assertTrue (refused(pOther, pChild));
+		assertTrue (refused(pOther, pGrandchild));
+		assertTrue (refused(pFilter, pGrandchild));
+		pOther->removeFilter(pChild);
+		assertTrue (!rsOther.isFiltered());
+	}
+	assertTrue (rs.isFiltered());
+	assertTrue (pChild->isAllowed(0));
+	assertTrue (pGrandchild->isAllowed(0));
+
+	// a child that was removed can get another parent, which then is its only one
+	RecordSet rsNext(sess, "SELECT * FROM Strings");
+	RowFilter::Ptr pNext = new RowFilter(&rsNext);
+	pFilter->removeFilter(pChild);
+	assertTrue (!rs.isFiltered());
+	pNext->addFilter(pChild, RowFilter::OP_AND);
+	assertTrue (rsNext.isFiltered());
+	assertTrue (pGrandchild->isAllowed(0));
+	assertTrue (refused(pFilter, pChild));
+	assertTrue (refused(pChild, pNext));
+}
+
+
 void DataTest::testNotConnectedMessage()
 {
 	// The message names the connector, never the connection string,
@@ -3960,6 +4010,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testRecordSetCopyMovedFrom);
 	CppUnit_addTest(pSuite, DataTest, testRecordSetMoveFilter);
 	CppUnit_addTest(pSuite, DataTest, testRowFilterLifetime);
+	CppUnit_addTest(pSuite, DataTest, testRowFilterParent);
 	CppUnit_addTest(pSuite, DataTest, testNotConnectedMessage);
 	CppUnit_addTest(pSuite, DataTest, testTransactionNotConnected);
 	CppUnit_addTest(pSuite, DataTest, testTransactorFailure);

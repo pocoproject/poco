@@ -32,13 +32,12 @@ RowFilter::RowFilter(RecordSet* pRecordSet): _pRecordSet(pRecordSet)
 }
 
 
-RowFilter::RowFilter(Ptr pParent, LogicOperator op): _pRecordSet(nullptr),
-	_pParent(pParent.get())
+RowFilter::RowFilter(Ptr pParent, LogicOperator op): _pRecordSet(nullptr)
 {
-	poco_check_ptr(_pParent);
+	poco_check_ptr(pParent.get());
 	init();
 	duplicate();
-	_pParent->addFilter(this, op);
+	pParent->addFilter(this, op);
 }
 
 
@@ -185,14 +184,24 @@ RowFilter::Comparison RowFilter::getComparison(const std::string& comp) const
 void RowFilter::addFilter(Ptr pFilter, LogicOperator comparison)
 {
 	checkOperator(comparison);
+	if (has(pFilter)) return;
+	if (pFilter->_pParent != nullptr)
+		throw InvalidArgumentException("The filter has another parent.");
+	for (const RowFilter* pAncestor = this; pAncestor != nullptr; pAncestor = pAncestor->_pParent)
+	{
+		if (pFilter == pAncestor) throw InvalidArgumentException("A filter cannot contain itself.");
+	}
+
+	_filterList.emplace_back(pFilter, comparison);
+	pFilter->_pParent = this;
 	pFilter->setRecordSet(_pRecordSet);
-	if (!has(pFilter)) _filterList.emplace_back(pFilter, comparison);
 	rewindRecordSet();
 }
 
 
 void RowFilter::removeFilter(Ptr pFilter)
 {
+	if (!has(pFilter)) return;
 	std::erase_if(_filterList, [&pFilter](const auto& entry) { return entry.first == pFilter; });
 	pFilter->setRecordSet(nullptr);
 	pFilter->_pParent = nullptr;
