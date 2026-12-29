@@ -949,8 +949,8 @@ constraints. The breaking changes below say what to write instead.
     an object or an array by value can be converted to a Struct.
   - GH #6021 An empty <*Poco::JSON::Object*> takes about 600 bytes less with libstdc++.
   - GH #6021 <*Poco::JSON::PrintHandler*> writes integers in decimal digits for every locale and
-    stream flag, and a string literal as a string instead of true. A Parser without a handler
-    accepts null.
+    stream flag, a string literal as a string instead of true, and nothing with the field width of
+    the stream. A Parser without a handler accepts null.
   - GH #6023 The iterators of <*Poco::Data::RecordSet*> and operator << visit exactly the rows that
     a <*RowFilter*> allows; they threw unless these came first. <*RecordSet::row()*> throws an
     <*InvalidAccessException*> for a rejected row. The const begin() and end() return a copy.

@@ -30,6 +30,7 @@
 #include "Poco/UUID.h"
 #include <algorithm>
 #include <set>
+#include <iomanip>
 #include <iostream>
 #include <exception>
 #include <future>
@@ -1687,6 +1688,32 @@ void JSONTest::testPrintHandlerIntegerFormat()
 	handler.value(std::numeric_limits<Poco::UInt64>::max());
 	handler.endArray();
 	assertEqual ("[1234567,-1234567,4000000000,-9223372036854775808,18446744073709551615]", ostr.str());
+}
+
+
+void JSONTest::testPrintHandlerFieldWidth()
+{
+	// a width that the application has set for its next output pads nothing in the JSON text
+	std::ostringstream ostr;
+	ostr << std::setfill('0');
+	PrintHandler handler(ostr);
+	const auto pad = [&ostr]() { ostr << std::setw(9); };
+	pad(); handler.startObject();
+	pad(); handler.key("id");
+	pad(); handler.value(7);
+	pad(); handler.key("values");
+	pad(); handler.startArray();
+	pad(); handler.value(8U);
+	pad(); handler.value(Poco::Int64(-9));
+	pad(); handler.value(Poco::UInt64(10));
+	pad(); handler.value(1.5);
+	pad(); handler.value(2.5f);
+	pad(); handler.value(true);
+	pad(); handler.value(std::string("s"));
+	pad(); handler.null();
+	pad(); handler.endArray();
+	pad(); handler.endObject();
+	assertEqual (R"({"id":7,"values":[8,-9,10,1.5,2.5,true,"s",null]})", ostr.str());
 }
 
 
@@ -4172,6 +4199,7 @@ CppUnit::Test* JSONTest::suite()
 	CppUnit_addTest(pSuite, JSONTest, testPrintHandlerKeepsNumbers);
 	CppUnit_addTest(pSuite, JSONTest, testPrintHandlerFloatingPoint);
 	CppUnit_addTest(pSuite, JSONTest, testPrintHandlerIntegerFormat);
+	CppUnit_addTest(pSuite, JSONTest, testPrintHandlerFieldWidth);
 	CppUnit_addTest(pSuite, JSONTest, testHandlerStringLiteral);
 	CppUnit_addTest(pSuite, JSONTest, testParserReuseAfterFailure);
 	CppUnit_addTest(pSuite, JSONTest, testPrintHandlerReuseAfterFailure);
