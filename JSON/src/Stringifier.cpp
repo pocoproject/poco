@@ -58,7 +58,7 @@ namespace
 				const auto length = (it[1] == 'u' && end - it >= 6) ? 6 : 2;
 				text.append(it, it + 2);
 				std::transform(it + 2, it + length, std::back_inserter(text),
-					[lowercaseHex](char c) { return lowercaseHex ? static_cast<char>(Poco::Ascii::toLower(c)) : c; });
+					[lowercaseHex](char c) { return static_cast<char>(lowercaseHex ? Poco::Ascii::toLower(c) : Poco::Ascii::toUpper(c)); });
 				it += length;
 			}
 			else if (isEscaped(*it))

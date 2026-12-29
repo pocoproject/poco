@@ -2063,6 +2063,28 @@ void JSONTest::testStringifyContainerOptions()
 }
 
 
+void JSONTest::testStringifyNestedOptions()
+{
+	// the options of the call count, not those of an object or array inside,
+	// also when a container is in between
+	Object::Ptr pObject = new Object(Poco::JSON_LOWERCASE_HEX);
+	pObject->set("k", "\xC3\xBC\x1F\\u00AB");
+	Poco::JSON::Array::Ptr pArray = new Poco::JSON::Array(Poco::JSON_LOWERCASE_HEX);
+	pArray->add("\xC3\xBC\x1F");
+	Object root;
+	root.set("direct", pObject);
+	root.set("inside", Poco::Dynamic::Array{pObject, pArray});
+	const auto text = [&root](int options)
+	{
+		std::ostringstream ostr;
+		root.stringify(ostr, 0, -1, options);
+		return ostr.str();
+	};
+	assertEqual (R"({"direct":{"k":"\u00FC\u001F\\u00AB"},"inside":[ {"k":"\u00FC\u001F\\u00AB"}, ["\u00FC\u001F"] ]})", text(Poco::JSON_ESCAPE_UNICODE));
+	assertEqual (R"({"direct":{"k":"\u00fc\u001f\\u00AB"},"inside":[ {"k":"\u00fc\u001f\\u00AB"}, ["\u00fc\u001f"] ]})", text(Poco::JSON_ESCAPE_UNICODE | Poco::JSON_LOWERCASE_HEX));
+}
+
+
 void JSONTest::testStringifyNullPointer()
 {
 	const Object::Ptr pNullObject;
@@ -4128,6 +4150,7 @@ CppUnit::Test* JSONTest::suite()
 	CppUnit_addTest(pSuite, JSONTest, testStringifyChar);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNullPointer);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyContainerOptions);
+	CppUnit_addTest(pSuite, JSONTest, testStringifyNestedOptions);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyDoubleBeyondIntegerRange);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNegativeZero);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyPreserveOrder);
