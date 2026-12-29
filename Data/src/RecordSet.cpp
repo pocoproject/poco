@@ -20,6 +20,7 @@
 #include "Poco/Data/DataException.h"
 #include "Poco/DateTime.h"
 #include "Poco/UTFString.h"
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -495,7 +496,7 @@ Poco::Dynamic::Var RecordSet::value(const std::string& name, std::size_t row, bo
 
 Row& RecordSet::row(std::size_t pos)
 {
-	if (impl() == nullptr || extractions().size() == 0 || pos >= subTotalRowCount())
+	if (impl() == nullptr || extractions().size() == 0 || pos >= rowsExtracted())
 		throw RangeException("Invalid recordset row requested.");
 	if (!isAllowed(pos))
 		throw InvalidAccessException("Row not allowed");
@@ -539,7 +540,7 @@ std::size_t RecordSet::rowCount() const
 {
 	if (impl() == nullptr || extractions().size() == 0) return 0;
 
-	std::size_t rc = subTotalRowCount();
+	const std::size_t rc = rowsExtracted();
 	if (!isFiltered()) return rc;
 
 	std::size_t counter = 0;
@@ -567,7 +568,7 @@ bool RecordSet::isAllowed(std::size_t row) const
 
 std::size_t RecordSet::findAllowed(std::size_t row) const
 {
-	const std::size_t rows = subTotalRowCount();
+	const std::size_t rows = rowsExtracted();
 	for (; row < rows; ++row)
 	{
 		if (isAllowed(row)) return row;
@@ -626,7 +627,7 @@ bool RecordSet::moveNext()
 	std::size_t row = currentRow();
 	do
 	{
-		if (row + 1 >= subTotalRowCount()) return false;
+		if (row + 1 >= rowsExtracted()) return false;
 		++row;
 	} while (!isAllowed(row));
 
@@ -637,7 +638,8 @@ bool RecordSet::moveNext()
 
 bool RecordSet::movePrevious()
 {
-	std::size_t row = currentRow();
+	// The current row can be behind the last one after a bulk extraction of fewer rows.
+	std::size_t row = std::min(currentRow(), rowsExtracted());
 	do
 	{
 		if (0 == row) return false;
@@ -651,7 +653,7 @@ bool RecordSet::movePrevious()
 
 bool RecordSet::moveLast()
 {
-	std::size_t row = subTotalRowCount();
+	std::size_t row = rowsExtracted();
 	do
 	{
 		if (0 == row) return false;

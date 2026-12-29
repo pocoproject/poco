@@ -35,6 +35,9 @@
 #include "Poco/Data/JSONRowFormatter.h"
 #include "Poco/Data/DataException.h"
 #include "Connector.h"
+#include "Extractor.h"
+#include "SessionImpl.h"
+#include "TestStatementImpl.h"
 #include "Poco/BinaryReader.h"
 #include "Poco/BinaryWriter.h"
 #include "Poco/DateTime.h"
@@ -61,6 +64,7 @@
 #include "Poco/Thread.h"
 #include <string>
 #include <cstring>
+#include <deque>
 #include <sstream>
 #include <iomanip>
 #include <set>
@@ -2816,6 +2820,128 @@ void DataTest::testRowFilterParent()
 }
 
 
+namespace
+{
+	class PageExtractor: public Poco::Data::Test::Extractor
+		/// Replaces the rows with those of the next page, as a bulk extraction does.
+	{
+	public:
+		std::deque<std::deque<Poco::Int32>> pages{{1, 2, 3}, {4, 5, 6}, {7}};
+
+		using Poco::Data::Test::Extractor::extract;
+
+		bool extract(std::size_t, std::deque<Poco::Int32>& val) override
+		{
+			val = pages.front();
+			pages.pop_front();
+			return true;
+		}
+	};
+
+
+	class PageStatement: public Poco::Data::Test::TestStatementImpl
+		/// Has one column of integers, whose rows come in pages.
+	{
+	public:
+		using TestStatementImpl::TestStatementImpl;
+
+	protected:
+		std::size_t columnsReturned() const override
+		{
+			return 1;
+		}
+
+		const MetaColumn& metaColumn(std::size_t) const override
+		{
+			static const MetaColumn column(0, "id", MetaColumn::FDT_INT32);
+			return column;
+		}
+
+		bool hasNext() override
+		{
+			return !_pExtractor->pages.empty();
+		}
+
+		std::size_t next() override
+		{
+			const std::size_t rows = _pExtractor->pages.front().size();
+			static_cast<void>(TestStatementImpl::next());
+			return rows;
+		}
+
+		AbstractExtraction::ExtractorPtr extractor() override
+		{
+			return _pExtractor;
+		}
+
+	private:
+		Poco::SharedPtr<PageExtractor> _pExtractor = new PageExtractor;
+	};
+}
+
+
+void DataTest::testRecordSetBulkExecutions()
+{
+	const auto visited = [](const RecordSet& rs)
+	{
+		std::string rows;
+		for (auto& row: rs) rows += row.get(0).toString();
+		return rows;
+	};
+
+	// each execution replaces the rows of the one before it
+	Session sess(SessionFactory::instance().create("test", "cs"));
+	sess.setFeature("bulk", true);
+	Statement stmt(new PageStatement(dynamic_cast<Poco::Data::Test::SessionImpl&>(*sess.impl())));
+	stmt, bulk(3);
+	assertTrue (3 == stmt.execute(false));
+	RecordSet rs(stmt);
+	assertEqual ("123", visited(rs));
+	assertTrue (3 == stmt.execute(false));
+	rs.reset(stmt);
+	assertTrue (6 == rs.subTotalRowCount());
+	assertTrue (3 == rs.extractedRowCount());
+	assertTrue (3 == rs.rowCount());
+	assertEqual ("456", visited(rs));
+	assertTrue ((rs.end() - 1)->get(0) == 6);
+	assertTrue (rs.begin() + 3 == rs.end());
+	try { static_cast<void>(rs.begin() + 4); fail ("must fail"); }
+	catch (const RangeException&) { }
+	try { static_cast<void>(rs.row(3)); fail ("must fail"); }
+	catch (const RangeException&) { }
+	assertTrue (rs.moveFirst());
+	assertTrue (rs.moveNext());
+	assertTrue (rs.moveNext());
+	assertTrue (rs[0] == 6);
+	assertTrue (!rs.moveNext());
+	assertTrue (rs.moveLast());
+	assertTrue (rs[0] == 6);
+
+	// a filter that rejects some of them, and then all
+	RowFilter::Ptr pFilter = new RowFilter(&rs);
+	pFilter->add("id", RowFilter::VALUE_LESS_THAN, 6);
+	assertEqual ("45", visited(rs));
+	assertTrue (2 == rs.rowCount());
+	assertTrue (rs.moveLast());
+	assertTrue (rs[0] == 5);
+	pFilter->toggleNot();
+	assertEqual ("6", visited(rs));
+	pFilter->add("id", RowFilter::VALUE_LESS_THAN, 9);
+	assertEqual ("", visited(rs));
+	assertTrue (0 == rs.rowCount());
+	assertTrue (!rs.moveFirst());
+	assertTrue (!rs.moveLast());
+	pFilter->remove("id");
+
+	// the last page has fewer rows than the one that the cursor is in
+	assertTrue (rs.moveLast());
+	assertTrue (1 == stmt.execute(false));
+	assertTrue (!rs.moveNext());
+	assertTrue (rs.movePrevious());
+	assertTrue (rs[0] == 7);
+}
+
+
 void DataTest::testNotConnectedMessage()
 {
 	// The message names the connector, never the connection string,
@@ -4011,6 +4137,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testRecordSetMoveFilter);
 	CppUnit_addTest(pSuite, DataTest, testRowFilterLifetime);
 	CppUnit_addTest(pSuite, DataTest, testRowFilterParent);
+	CppUnit_addTest(pSuite, DataTest, testRecordSetBulkExecutions);
 	CppUnit_addTest(pSuite, DataTest, testNotConnectedMessage);
 	CppUnit_addTest(pSuite, DataTest, testTransactionNotConnected);
 	CppUnit_addTest(pSuite, DataTest, testTransactorFailure);
