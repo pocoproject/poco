@@ -1164,6 +1164,52 @@ void AnthropicProviderTest::testCutStream()
 }
 
 
+void AnthropicProviderTest::testAnswerSize()
+{
+	// A stream that never ends its answer fails once more is kept of it than a
+	// response may have. What is not kept does not count.
+	const std::string piece(40, 'x');
+	const auto delta = [](const std::string& members) { return sse("content_block_delta", "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":" + members + "}}"); };
+	const std::string kept[] = {
+		delta("\"text_delta\",\"text\":\"" + piece + "\""),
+		delta("\"thinking_delta\",\"thinking\":\"" + piece + "\""),
+		delta("\"signature_delta\",\"signature\":\"" + piece + "\""),
+		delta("\"input_json_delta\",\"partial_json\":\"" + piece + "\""),
+		delta("\"citations_delta\",\"citation\":{\"cited_text\":\"" + piece + "\"}"),
+		delta("\"compaction_delta\",\"content\":\"" + piece + "\""),
+		sse("content_block_start", "{\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"redacted_thinking\",\"data\":\"" + piece + "\"}}")
+	};
+	const auto stopReason = [](const std::string& deltas, std::size_t limit, Events& events)
+	{
+		const std::string stream = textStream();
+		const std::string::size_type start = stream.find("event: content_block_delta");
+		CannedServer server(SSE, stream.substr(0, start) + deltas + stream.substr(start));
+		AnthropicProvider::Params settings = params(server.baseUrl());
+		settings.maxResponseSize = limit;
+		AnthropicProvider provider(settings);
+		Cancellation cancellation;
+		return provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason;
+	};
+	for (const std::string& event: kept)
+	{
+		std::string deltas;
+		for (int i = 0; i < 100; ++i) deltas += event;
+		Events complete;
+		assertTrue(stopReason(deltas, 100000, complete) == StopReason::END_TURN);
+		Events cut;
+		assertTrue(stopReason(deltas, 1000, cut) == StopReason::FAILURE);
+		assertTrue(cut.error().code == FailureCode::STREAM_INTERRUPTED);
+		assertTrue(cut.text().size() <= 1000);
+	}
+
+	std::string deltas;
+	for (int i = 0; i < 100; ++i) deltas += delta("\"other_delta\",\"other\":\"" + piece + "\"");
+	Events events;
+	assertTrue(stopReason(deltas, 1000, events) == StopReason::END_TURN);
+	assertEqual(std::string("Hello"), events.text());
+}
+
+
 void AnthropicProviderTest::testErrorEvent()
 {
 	const std::string stream = sse("message_start", "{\"type\":\"message_start\",\"message\":{}}")
@@ -2473,6 +2519,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testStreamedToolUse);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testThinkingRoundTrip);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCutStream);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testAnswerSize);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testErrorEvent);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testHttpErrors);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testEarlyRefusal);

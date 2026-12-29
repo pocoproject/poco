@@ -379,6 +379,46 @@ bool ProviderCall::brokeOff(std::size_t received) const
 }
 
 
+AnswerSize::AnswerSize(std::size_t maxSize):
+	_maxSize(maxSize)
+{
+}
+
+
+void AnswerSize::addText(const std::string& text)
+{
+	if (text.size() > _maxSize - _size) throw Poco::DataFormatException("The answer exceeds the size limit");
+	_size += text.size();
+}
+
+
+void AnswerSize::addValue(const Poco::Dynamic::Var& value)
+{
+	if (_values == Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES) throw Poco::DataFormatException("The answer has too many JSON values");
+	++_values;
+	if (value.isString())
+	{
+		addText(value.extract<std::string>());
+	}
+	else if (value.type() == typeid(Poco::JSON::Object::Ptr))
+	{
+		const Poco::JSON::Object::Ptr& pObject = value.extract<Poco::JSON::Object::Ptr>();
+		if (pObject == nullptr) return;
+		for (const auto& [name, member]: *pObject)
+		{
+			addText(name);
+			addValue(member);
+		}
+	}
+	else if (value.type() == typeid(Poco::JSON::Array::Ptr))
+	{
+		const Poco::JSON::Array::Ptr& pArray = value.extract<Poco::JSON::Array::Ptr>();
+		if (pArray == nullptr) return;
+		for (const Poco::Dynamic::Var& element: *pArray) addValue(element);
+	}
+}
+
+
 Poco::URI joinURI(const Poco::URI& base, const std::string& segment)
 {
 	Poco::URI uri(base);

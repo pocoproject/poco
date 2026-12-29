@@ -1353,6 +1353,54 @@ void OpenAIProviderTest::testCancelDuringErrorText()
 }
 
 
+void OpenAIProviderTest::testAnswerSize()
+{
+	// A stream that never ends its answer fails once more is kept of it than a
+	// response may have. What is not kept does not count.
+	const std::string piece(40, 'x');
+	const auto delta = [](const std::string& members) { return data("{\"choices\":[{\"index\":0,\"delta\":{" + members + "},\"finish_reason\":null}]}"); };
+	const std::string deltas[] = {
+		delta("\"content\":\"" + piece + "\""),
+		delta("\"refusal\":\"" + piece + "\""),
+		delta("\"reasoning_content\":\"" + piece + "\""),
+		delta("\"reasoning_details\":[{\"type\":\"" + piece + "\"}]"),
+		toolCallsChunk(std::vector<Piece>{{0, "call_1", "weather", piece}}),
+		toolCallsChunk(std::vector<Piece>{{NO_INDEX, "", piece, "{}"}, {NO_INDEX, "", "weather", "{}"}}),
+		toolCallsChunk("[{\"index\":0,\"id\":\"call_1\",\"extra\":\"" + piece + "\"}]")
+	};
+	for (const std::string& kept: deltas)
+	{
+		std::string stream;
+		for (int i = 0; i < 100; ++i) stream += kept;
+		for (const std::size_t limit: {1000, 100000})
+		{
+			CannedServer server(SSE, stream + textStream());
+			OpenAIProvider::Params settings = params(server.baseUrl());
+			settings.maxResponseSize = limit;
+			OpenAIProvider provider(settings);
+			Events events;
+			Cancellation cancellation;
+			const ChatResult result = provider.chat(userRequest("Hi"), events.callback(), cancellation);
+			assertEqual(limit == 1000, result.stopReason == StopReason::FAILURE);
+			if (limit != 1000) continue;
+			assertTrue(events.error().code == FailureCode::STREAM_INTERRUPTED);
+			assertTrue(events.text().size() <= limit);
+		}
+	}
+
+	std::string stream;
+	for (int i = 0; i < 100; ++i) stream += delta("\"other\":\"" + piece + "\"");
+	CannedServer server(SSE, stream + textStream());
+	OpenAIProvider::Params settings = params(server.baseUrl());
+	settings.maxResponseSize = 1000;
+	OpenAIProvider provider(settings);
+	Events events;
+	Cancellation cancellation;
+	assertTrue(provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason == StopReason::END_TURN);
+	assertEqual(std::string("Hello"), events.text());
+}
+
+
 void OpenAIProviderTest::testCutErrorText()
 {
 	// The status tells what failed, also when the rest of the text does not
@@ -1455,6 +1503,7 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelBeforeHeaders);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelDuringStream);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelDuringErrorText);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testAnswerSize);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCutErrorText);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testRefusal);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testContentFilter);

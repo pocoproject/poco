@@ -39,6 +39,7 @@ public:
 	void testRefusal();
 	void testErrorInStream();
 	void testCutStream();
+	void testAnswerSize();
 	void testOpenStream();
 	void testUnreachable();
 	void testHttpErrors();

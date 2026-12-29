@@ -689,6 +689,51 @@ void OpenAIResponsesProviderTest::testCutStream()
 }
 
 
+void OpenAIResponsesProviderTest::testAnswerSize()
+{
+	// A stream that never ends its answer fails once more is kept of it than a
+	// response may have: bytes, or JSON values. What is not kept does not count.
+	const auto call = [](const std::string& stream, std::size_t limit, Events& events)
+	{
+		CannedServer server(SSE, stream + completed());
+		OpenAIResponsesProvider::Params settings = params(server.baseUrl());
+		settings.maxResponseSize = limit;
+		OpenAIResponsesProvider provider(settings);
+		Cancellation cancellation;
+		return provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason;
+	};
+	const std::string piece(40, 'x');
+	std::string texts;
+	std::string others;
+	for (int i = 0; i < 100; ++i)
+	{
+		texts += textDelta(piece);
+		others += event("response.reasoning_text.delta", "\"delta\":\"" + piece + "\"");
+	}
+	const std::string items = itemsDone(std::vector<std::string>(20, message(piece)));
+	for (const std::string& stream: {texts, items})
+	{
+		Events complete;
+		assertTrue(call(stream, 100000, complete) == StopReason::END_TURN);
+		Events cut;
+		assertTrue(call(stream, 1000, cut) == StopReason::FAILURE);
+		assertTrue(cut.failure() == FailureCode::STREAM_INTERRUPTED);
+		assertTrue(cut.text().size() <= 1000);
+	}
+	Events passed;
+	assertTrue(call(others, 1000, passed) == StopReason::END_TURN);
+
+	std::string zeros("[0");
+	for (std::size_t i = 0; i < Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES/2; ++i) zeros += ",0";
+	const std::string half = R"({"type":"reasoning","list":)" + zeros + "]}";
+	Events one;
+	assertTrue(call(itemsDone({half}), OpenAIResponsesProvider::DEFAULT_MAX_RESPONSE_SIZE, one) == StopReason::END_TURN);
+	Events two;
+	assertTrue(call(itemsDone({half, half}), OpenAIResponsesProvider::DEFAULT_MAX_RESPONSE_SIZE, two) == StopReason::FAILURE);
+	assertTrue(two.failure() == FailureCode::STREAM_INTERRUPTED);
+}
+
+
 void OpenAIResponsesProviderTest::testOpenStream()
 {
 	// The last event ends the answer, even if the server keeps the
@@ -1041,6 +1086,7 @@ CppUnit::Test* OpenAIResponsesProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testRefusal);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testErrorInStream);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testCutStream);
+	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testAnswerSize);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testOpenStream);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testUnreachable);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testHttpErrors);

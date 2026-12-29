@@ -251,6 +251,7 @@ namespace
 		// output_item.done event. The last event has the whole response, and
 		// says whether it is complete.
 		Answer answer;
+		AnswerSize kept(current.maxResponseSize);
 		std::string endStatus;
 		Object::Ptr pResponse;
 		Poco::AI::MCP::HTTP::EventStreamReader reader(stream, current.maxResponseSize);
@@ -263,11 +264,14 @@ namespace
 			const int index = memberOf(pEvent, "output_index").isInteger() ? pEvent->getValue<int>("output_index") : static_cast<int>(answer.items.size());
 			if (type == "response.output_text.delta")
 			{
-				addText(stringOf(pEvent, "delta"), index, onEvent, answer);
+				const std::string text = stringOf(pEvent, "delta");
+				kept.addText(text);
+				addText(text, index, onEvent, answer);
 			}
 			else if (type == "response.output_item.done")
 			{
 				const Object::Ptr pItem = pEvent->getObject("item");
+				kept.addValue(pItem);
 				if (pItem != nullptr) answer.items[index] = pItem;
 			}
 			else if (isFailure(pEvent))
