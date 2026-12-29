@@ -1176,6 +1176,10 @@ Bug Fixes and Improvements:
   connect with select(), because WSAPoll() does not report a failed connect before Windows 10
   version 2004. On these versions, poll() after connectNB() does not report a failed connect;
   Poco::Net::PollSet does.
+- GH #4853 Poco::Net::PollSet does not poll a socket whose mode is 0. With epoll, wepoll and
+  poll(), its reset or closed connection ended every wait at once: a Poco::Net::SocketReactor with
+  such a socket, for example after its readable handler was removed, used a full CPU core and sent
+  no timeout notifications.
 - GH #4795 CppParser reads C++ attributes after the class key, in alias declarations, in
   enumeration heads, on enumerators and after the name of a variable or function, and skips
   alignas(), __declspec() and __attribute__() after the class key (GH #4917). It threw a

@@ -100,6 +100,7 @@ public:
 		const int fd = static_cast<int>(sockImpl->sockfd());
 		int err = addFD(fd, newMode, EPOLL_CTL_ADD, sockImpl);
 		if (err != 0 && errno == EEXIST) err = addFD(fd, newMode, EPOLL_CTL_MOD, sockImpl);
+		if (err == 0 && newMode == 0) err = deleteFD(socket);
 		if (err != 0)
 		{
 			const int code = SocketImpl::lastError();
@@ -242,8 +243,11 @@ private:
 		}
 		const int fd = static_cast<int>(sockImpl->sockfd());
 		int ret = addFD(fd, mode, EPOLL_CTL_MOD, sockImpl);
-		// A socket closed and opened again has a new descriptor.
+		// The descriptor is not registered after mode 0, nor when the socket was closed and opened again.
 		if (ret != 0 && errno == ENOENT && has(socket)) ret = addFD(fd, mode, EPOLL_CTL_ADD, sockImpl);
+		// epoll reports EPOLLHUP and EPOLLERR of every registered descriptor. For a
+		// socket polled for nothing, they would end each wait at once.
+		if (ret == 0 && mode == 0) ret = deleteFD(socket);
 		if (ret == 0)
 		{
 			_sockets.set(socket, mode);

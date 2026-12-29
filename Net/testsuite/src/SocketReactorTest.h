@@ -51,6 +51,7 @@ public:
 	void testRemoveSameHandlerInTwoThreads();
 	void testAddHandlerWhileOthersAreRemoved();
 	void testRemoveHandlerOfUnpolledSocket();
+	void testPausedSocketDoesNotEndPoll();
 	void testFailedRegistration();
 	void testDestructorWaitsForHandlers();
 	void testSocketWithoutImpl();

@@ -1569,6 +1569,57 @@ void PollSetTest::testRemoveDeletesBothFilters()
 }
 
 
+void PollSetTest::testModeZeroIsNotPolled()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket ss(server.address());
+	StreamSocket peer = server.acceptConnection();
+	StreamSocket added(server.address());
+	StreamSocket addedPeer = server.acceptConnection();
+
+	PollSet ps;
+	ps.add(ss, PollSet::POLL_READ);
+	ps.update(ss, 0);
+	ps.add(added, 0);
+	for (auto* pPeer: {&peer, &addedPeer})
+	{
+		pPeer->setLinger(true, 0);
+		pPeer->close();
+	}
+	assertTrue (ss.poll(Timespan(1, 0), Socket::SELECT_READ));
+	assertTrue (added.poll(Timespan(1, 0), Socket::SELECT_READ));
+
+	// The wait lasts for its timeout, although both connections are reset.
+	const Poco::Clock start;
+	assertTrue (ps.poll(Timespan(200000)).empty());
+	assertTrue (start.elapsed() >= 150000);
+	assertTrue (ps.has(ss));
+	assertTrue (ps.has(added));
+	assertEqual (2, ps.size());
+
+	ps.update(ss, PollSet::POLL_READ);
+	ps.add(added, PollSet::POLL_READ);
+	bool ssReadable = false;
+	bool addedReadable = false;
+	const Poco::Clock resumed;
+	while (!(ssReadable && addedReadable) && !resumed.isElapsed(5000000))
+	{
+		for (const auto& [socket, mode]: ps.poll(Timespan(1, 0)))
+		{
+			if ((mode & PollSet::POLL_READ) == 0) continue;
+			if (socket == ss) ssReadable = true;
+			if (socket == added) addedReadable = true;
+		}
+	}
+	assertTrue (ssReadable);
+	assertTrue (addedReadable);
+
+	ps.update(ss, 0);
+	ps.remove(ss);
+	assertTrue (!ps.has(ss));
+}
+
+
 void PollSetTest::testErrorOnlyThenRead()
 {
 #if defined(POCO_HAVE_FD_EPOLL) || defined (POCO_HAVE_FD_POLL)
@@ -1730,6 +1781,7 @@ CppUnit::Test* PollSetTest::suite()
 	CppUnit_addTest(pSuite, PollSetTest, testShutdownSendIsNotReportedAsError);
 	CppUnit_addTest(pSuite, PollSetTest, testReadableAndWritableIsOneEntry);
 	CppUnit_addTest(pSuite, PollSetTest, testRemoveDeletesBothFilters);
+	CppUnit_addTest(pSuite, PollSetTest, testModeZeroIsNotPolled);
 	CppUnit_addTest(pSuite, PollSetTest, testErrorOnlyThenRead);
 	CppUnit_addTest(pSuite, PollSetTest, testClearWhilePolling);
 	CppUnit_addTest(pSuite, PollSetTest, testDestroyInChildProcess);
