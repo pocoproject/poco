@@ -40,6 +40,8 @@ public:
 	void testErrorInStream();
 	void testCutStream();
 	void testAnswerSize();
+	void testAnswerSizeOfEvents();
+	void testAnswerSizeOfInputs();
 	void testOpenStream();
 	void testUnreachable();
 	void testHttpErrors();

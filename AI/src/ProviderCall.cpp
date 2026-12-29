@@ -392,29 +392,73 @@ void AnswerSize::addText(const std::string& text)
 }
 
 
+void AnswerSize::removeText(const std::string& text)
+{
+	_size -= text.size();
+}
+
+
 void AnswerSize::addValue(const Poco::Dynamic::Var& value)
 {
-	if (_values == Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES) throw Poco::DataFormatException("The answer has too many JSON values");
-	++_values;
-	if (value.isString())
-	{
-		addText(value.extract<std::string>());
-	}
-	else if (value.type() == typeid(Poco::JSON::Object::Ptr))
+	Count count;
+	add(value, count);
+	add(count);
+}
+
+
+void AnswerSize::addParsed(const Poco::Dynamic::Var& value)
+{
+	Count count;
+	add(value, count);
+	count.bytes = 0;
+	add(count);
+}
+
+
+void AnswerSize::removeValue(const Poco::Dynamic::Var& value)
+{
+	Count count;
+	add(value, count);
+	_size -= count.bytes;
+	_values -= count.values;
+}
+
+
+void AnswerSize::add(const Count& count)
+{
+	if (count.bytes > _maxSize - _size) throw Poco::DataFormatException("The answer exceeds the size limit");
+	if (count.values > Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES - _values) throw Poco::DataFormatException("The answer has too many JSON values");
+	_size += count.bytes;
+	_values += count.values;
+}
+
+
+void AnswerSize::add(const Poco::Dynamic::Var& value, Count& count)
+{
+	++count.values;
+	if (value.type() == typeid(Poco::JSON::Object::Ptr))
 	{
 		const Poco::JSON::Object::Ptr& pObject = value.extract<Poco::JSON::Object::Ptr>();
 		if (pObject == nullptr) return;
 		for (const auto& [name, member]: *pObject)
 		{
-			addText(name);
-			addValue(member);
+			count.bytes += name.size();
+			add(member, count);
 		}
 	}
 	else if (value.type() == typeid(Poco::JSON::Array::Ptr))
 	{
 		const Poco::JSON::Array::Ptr& pArray = value.extract<Poco::JSON::Array::Ptr>();
 		if (pArray == nullptr) return;
-		for (const Poco::Dynamic::Var& element: *pArray) addValue(element);
+		for (const Poco::Dynamic::Var& element: *pArray) add(element, count);
+	}
+	else if (value.isString())
+	{
+		count.bytes += value.extract<std::string>().size();
+	}
+	else if (!value.isEmpty())
+	{
+		count.bytes += value.toString().size();
 	}
 }
 

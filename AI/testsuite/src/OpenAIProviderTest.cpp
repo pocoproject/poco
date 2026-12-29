@@ -30,6 +30,7 @@
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/Bugcheck.h"
+#include "Poco/String.h"
 #include "Poco/Event.h"
 #include "Poco/Thread.h"
 #include "Poco/Timespan.h"
@@ -1520,12 +1521,18 @@ void OpenAIProviderTest::testAnswerSize()
 		delta("\"reasoning_details\":[{\"type\":\"" + piece + "\"}]"),
 		toolCallsChunk(std::vector<Piece>{{0, "call_1", "weather", piece}}),
 		toolCallsChunk(std::vector<Piece>{{NO_INDEX, "", piece, "{}"}, {NO_INDEX, "", "weather", "{}"}}),
-		toolCallsChunk("[{\"index\":0,\"id\":\"call_1\",\"extra\":\"" + piece + "\"}]")
+		toolCallsChunk("[{\"index\":0,\"id\":\"call_1\",\"extra#\":\"" + piece + "\"}]")
+	};
+	const auto repeated = [](const std::string& event)
+	{
+		// Each # is the number of the event.
+		std::string events;
+		for (int i = 0; i < 100; ++i) events += Poco::replace(event, std::string("#"), std::to_string(i));
+		return events;
 	};
 	for (const std::string& kept: deltas)
 	{
-		std::string stream;
-		for (int i = 0; i < 100; ++i) stream += kept;
+		const std::string stream = repeated(kept);
 		for (const std::size_t limit: {1000, 100000})
 		{
 			CannedServer server(SSE, stream + textStream());
@@ -1542,16 +1549,88 @@ void OpenAIProviderTest::testAnswerSize()
 		}
 	}
 
+	// Nor does what takes the place of the same part.
+	for (const std::string& notKept: {delta("\"other\":\"" + piece + "\""), toolCallsChunk("[{\"index\":0,\"id\":\"call_1\",\"extra\":\"" + piece + "\"}]")})
+	{
+		CannedServer server(SSE, repeated(notKept) + textStream());
+		OpenAIProvider::Params settings = params(server.baseUrl());
+		settings.maxResponseSize = 1000;
+		OpenAIProvider provider(settings);
+		Events events;
+		Cancellation cancellation;
+		assertTrue(provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason != StopReason::FAILURE);
+		assertEqual(std::string("Hello"), events.text());
+	}
+}
+
+
+void OpenAIProviderTest::testAnswerSizeOfPieces()
+{
+	// The size of an answer does not depend on the pieces it comes in: an id
+	// or a name counts also when it follows, and once when it is repeated.
+	const auto call = [](const std::string& pieces, std::size_t limit, Events& events)
+	{
+		const std::string text = data("{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"" + std::string(100, 'x') + "\"},\"finish_reason\":null}]}");
+		CannedServer server(SSE, text + text + text + pieces + data(R"({"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]})") + "data: [DONE]\n\n");
+		OpenAIProvider::Params settings = params(server.baseUrl());
+		settings.maxResponseSize = limit;
+		OpenAIProvider provider(settings);
+		Cancellation cancellation;
+		return provider.chat(userRequest("Hi"), events.callback(), cancellation);
+	};
+	const std::string id = "call_123456";
+	const std::string name(32, 'n');
+	const std::string pieces[] = {
+		toolCallsChunk(std::vector<Piece>{{0, id, name, "{}"}}),
+		toolCallsChunk(std::vector<Piece>{{0, id, "", ""}}) + toolCallsChunk(std::vector<Piece>{{0, "", name, "{}"}}),
+		toolCallsChunk(std::vector<Piece>{{0, "", name, "{"}}) + toolCallsChunk(std::vector<Piece>{{0, id, "", "}"}}),
+		toolCallsChunk(std::vector<Piece>{{0, id, name, "{"}}) + toolCallsChunk(std::vector<Piece>{{0, id, name, "}"}}),
+		toolCallsChunk(R"([{"index":0,"id":")" + id + R"(","function":{"name":"other","arguments":""}}])") + toolCallsChunk(std::vector<Piece>{{0, id, name, "{}"}})
+	};
+	const std::size_t size = 300 + id.size() + name.size() + 2;
+	for (const std::string& piece: pieces)
+	{
+		Events complete;
+		const ChatResult result = call(piece, size, complete);
+		assertTrue(result.stopReason == StopReason::TOOL_USE);
+		assertEqual(static_cast<std::size_t>(1), result.toolCalls.size());
+		assertEqual(id, result.toolCalls[0].id);
+		assertEqual(name, result.toolCalls[0].name);
+		Events cut;
+		assertTrue(call(piece, size - 1, cut).stopReason == StopReason::FAILURE);
+		assertTrue(cut.error().code == FailureCode::STREAM_INTERRUPTED);
+	}
+}
+
+
+void OpenAIProviderTest::testAnswerSizeOfInputs()
+{
+	// The values in the arguments of all calls count together, and no call is
+	// reported of an answer that has too many.
+	std::string zeros("{\\\"list\\\":[0");
+	for (std::size_t i = 0; i < Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES/2; ++i) zeros += ",0";
+	zeros += "]}";
 	std::string stream;
-	for (int i = 0; i < 100; ++i) stream += delta("\"other\":\"" + piece + "\"");
-	CannedServer server(SSE, stream + textStream());
-	OpenAIProvider::Params settings = params(server.baseUrl());
-	settings.maxResponseSize = 1000;
-	OpenAIProvider provider(settings);
-	Events events;
-	Cancellation cancellation;
-	assertTrue(provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason == StopReason::END_TURN);
-	assertEqual(std::string("Hello"), events.text());
+	for (const std::string index: {"0", "1"})
+	{
+		stream += toolCallsChunk(R"([{"index":)" + index + R"(,"id":"call_)" + index + R"(","function":{"name":"probe","arguments":")" + zeros + "\"}}]");
+		CannedServer server(SSE, stream + data(R"({"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]})") + "data: [DONE]\n\n");
+		OpenAIProvider provider(params(server.baseUrl()));
+		Events events;
+		Cancellation cancellation;
+		const ChatResult result = provider.chat(userRequest("Hi"), events.callback(), cancellation);
+		assertEqual(static_cast<std::size_t>(1), events.events.size());
+		if (index == "0")
+		{
+			assertTrue(result.stopReason == StopReason::TOOL_USE);
+			assertEqual(static_cast<std::size_t>(1), result.toolCalls.size());
+		}
+		else
+		{
+			assertTrue(result.stopReason == StopReason::FAILURE);
+			assertTrue(events.error().code == FailureCode::STREAM_INTERRUPTED);
+		}
+	}
 }
 
 
@@ -1662,6 +1741,8 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelDuringStream);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelDuringErrorText);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testAnswerSize);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testAnswerSizeOfPieces);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testAnswerSizeOfInputs);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCutErrorText);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testRefusal);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testContentFilter);
