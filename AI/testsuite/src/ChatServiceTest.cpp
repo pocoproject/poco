@@ -4366,6 +4366,37 @@ void ChatServiceTest::testEndpointRefusals()
 }
 
 
+void ChatServiceTest::testEndpointMaxMessages()
+{
+	// Many short messages take far more memory than their text: their number
+	// has a limit of its own.
+	auto pState = std::make_shared<FakeState>();
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), fakeParams(pState));
+	const auto body = [](std::size_t messages)
+	{
+		std::string text("{\"messages\":[");
+		for (std::size_t i = 0; i < messages; ++i) text += "{\"role\":\"user\",\"content\":\"\"},";
+		text.back() = ']';
+		return text + "}";
+	};
+	ChatEndpoint::Params params;
+	const std::size_t limit = params.maxMessages;
+	{
+		Host host(service, params);
+		assertEqual(200, host.send("POST", "chat/stream", body(limit)).status);
+		const std::size_t calls = pState->called().size();
+		const Answer refused = host.send("POST", "chat/stream", body(limit + 1));
+		assertEqual(413, refused.status);
+		assertEqual(std::string("the request has more messages than the limit"), refused.json()->getValue<std::string>("detail"));
+		assertEqual(calls, pState->called().size());
+	}
+	params.maxMessages = 2;
+	Host host(service, params);
+	assertEqual(200, host.send("POST", "chat/stream", body(2)).status);
+	assertEqual(413, host.send("POST", "chat/stream", body(3)).status);
+}
+
+
 void ChatServiceTest::testEndpointMalformed()
 {
 	// A query or chunks that break the rules are the client's mistake: 400,
@@ -5043,6 +5074,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointOverTLS);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointLogsSender);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointRefusals);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointMaxMessages);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointMalformed);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointHeartbeat);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointHeartbeatBounds);

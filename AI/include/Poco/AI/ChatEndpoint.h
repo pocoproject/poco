@@ -150,9 +150,7 @@ public:
 		/// The limits of the endpoint.
 	{
 		std::size_t maxChatBodySize = 4*1024*1024;
-			/// The limit of the body of a chat/stream request, in bytes. The
-			/// messages are held in memory as JSON objects while the turn runs:
-			/// many very short ones take some fifty times the size of the body.
+			/// The limit of the body of a chat/stream request, in bytes.
 		std::size_t maxBodySize = 64*1024;
 			/// The limit of the body of any other request, in bytes.
 		std::chrono::milliseconds heartbeat = std::chrono::seconds(5);
@@ -182,6 +180,10 @@ public:
 			/// but for an IP address, localhost and the names under it, which
 			/// need not be here. "*" takes every name, for a host that checks
 			/// the Host header itself or stands behind a proxy that does.
+		std::size_t maxMessages = 10000;
+			/// The limit of the messages of a chat/stream request. They are held
+			/// in memory as JSON objects while the turn runs, which takes more
+			/// than 1 KB for each beside its text.
 	};
 
 	ChatEndpoint() = delete;

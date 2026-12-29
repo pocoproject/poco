@@ -357,10 +357,11 @@ namespace
 		/// Builds the request of a turn from its JSON: an object with the
 		/// messages, each with its role and content, and chat. Other members
 		/// are passed over and take no memory. The first message that is not
-		/// valid ends the parsing with a Refusal.
+		/// valid, or beyond the limit, ends the parsing with a Refusal.
 	{
 	public:
-		TurnReader() = default;
+		TurnReader() = delete;
+		explicit TurnReader(std::size_t maxMessages);
 
 		void reset() override;
 		void startObject() override;
@@ -395,6 +396,7 @@ namespace
 		void skip();
 			/// Passes over an object or array until it ends.
 
+		const std::size_t _maxMessages;
 		Place _place = Place::BODY;
 		int _skipped = 0;
 			/// The depth in an object or array that is passed over.
@@ -403,6 +405,12 @@ namespace
 		Poco::JSON::Array::Ptr _pMessages;
 		Poco::JSON::Object::Ptr _pMessage;
 	};
+
+
+	TurnReader::TurnReader(std::size_t maxMessages):
+		_maxMessages(maxMessages)
+	{
+	}
 
 
 	void TurnReader::reset()
@@ -425,6 +433,10 @@ namespace
 		}
 		else if (_skipped == 0 && _place == Place::MESSAGES)
 		{
+			if (_pMessages->size() >= _maxMessages)
+			{
+				throw Refusal("the request has more messages than the limit", Poco::Net::HTTPResponse::HTTP_REQUEST_ENTITY_TOO_LARGE);
+			}
 			_place = Place::MESSAGE;
 			_pMessage = new Poco::JSON::Object;
 		}
@@ -560,12 +572,12 @@ namespace
 	}
 
 
-	[[nodiscard]] Poco::JSON::Object::Ptr parseTurn(const std::string& body)
+	[[nodiscard]] Poco::JSON::Object::Ptr parseTurn(const std::string& body, std::size_t maxMessages)
 		/// The request of a turn, as TurnReader builds it from the body.
 	{
 		try
 		{
-			Poco::JSON::Parser parser(new TurnReader);
+			Poco::JSON::Parser parser(new TurnReader(maxMessages));
 			const Poco::Dynamic::Var parsed = parser.parse(body);
 			if (!parsed.isEmpty()) return parsed.extract<Poco::JSON::Object::Ptr>();
 		}
@@ -796,7 +808,7 @@ void ChatEndpoint::health(Poco::Net::HTTPServerResponse& response, const Caller&
 void ChatEndpoint::stream(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response, const Caller& caller) const
 {
 	needsMethod(request, Poco::Net::HTTPRequest::HTTP_POST);
-	const Poco::JSON::Object::Ptr pRequest = parseTurn(readJSON(request, _params.maxChatBodySize));
+	const Poco::JSON::Object::Ptr pRequest = parseTurn(readJSON(request, _params.maxChatBodySize), _params.maxMessages);
 	Poco::JSON::Array::Ptr pConversation = pRequest->getArray("messages");
 	if (pConversation == nullptr || pConversation->size() == 0)
 	{
