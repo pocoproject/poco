@@ -542,6 +542,69 @@ void StreamIngressTest::testCancelRequest()
 }
 
 
+void StreamIngressTest::testInvalidCancel()
+{
+	// A message that is no valid notifications/cancelled neither cancels a
+	// request that runs nor ends a subscription.
+	const std::string params = "\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":";
+	std::string invalid;
+	for (const std::string id: {"1", "2"})
+	{
+		Object::Ptr pParams = new Object;
+		pParams->set("requestId", std::stoi(id));
+		invalid += "{\"jsonrpc\":\"1.0\"," + params + id + "}}\n"
+			+ "{" + params + id + "}}\n"
+			+ "{\"jsonrpc\":\"2.0\",\"id\":null," + params + id + "}}\n"
+			+ line(request(Id(10 + std::stoi(id)), "notifications/cancelled", pParams))
+			+ "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":[" + id + "]}\n"
+			+ "{\"jsonrpc\":\"2.0\"," + params + "[" + id + "]}}\n";
+	}
+	Object::Ptr pFilter = new Object;
+	pFilter->set("toolsListChanged", true);
+	Object::Ptr pListen = new Object;
+	pListen->set("notifications", pFilter);
+	Object::Ptr pCall = new Object;
+	pCall->set("name", "work");
+	Object::Ptr pGrow = new Object;
+	pGrow->set("name", "grow");
+	PausingBuf buf(line(request(Id(2), "subscriptions/listen", pListen)) + line(request(Id(1), "tools/call", pCall)),
+		invalid + line(request(Id(3), "tools/call", pGrow)));
+
+	Server server;
+	bool isRead = false;
+	bool isCancelled = false;
+	Poco::AI::MCP::Tool work;
+	work.name = "work";
+	work.handler = [&buf, &isRead, &isCancelled](const Object::Ptr&, const Poco::AI::MCP::RequestContext& context)
+	{
+		buf.released.set();
+		isRead = buf.read.tryWait(10000);
+		isCancelled = context.isCancelled();
+		return ToolResult();
+	};
+	server.registerTool(work);
+	server.registerTool("grow", "Adds a tool.", nullptr, [&server](const Object::Ptr&)
+	{
+		buildServer(server);
+		return ToolResult();
+	});
+	std::istream in(&buf);
+	const std::vector<Object::Ptr> messages = serve(server, in);
+	assertTrue(isRead);
+	assertTrue(!isCancelled);
+
+	// The acknowledgement of the subscription, the reply to the call, an error
+	// for each message with a wrong version or an id, and what the subscription
+	// still tells before the last reply.
+	assertEqual(static_cast<std::size_t>(12), messages.size());
+	assertEqual(1, messages[1]->getValue<int>("id"));
+	assertTrue(messages[1]->isObject("result"));
+	for (std::size_t i = 2; i < 10; ++i) assertTrue(errorCode(messages[i]) == code(i % 4 == 1 ? ErrorCode::METHOD_NOT_FOUND : ErrorCode::INVALID_REQUEST));
+	assertEqual(std::string("notifications/tools/list_changed"), messages[10]->getValue<std::string>("method"));
+	assertEqual(3, messages[11]->getValue<int>("id"));
+}
+
+
 void StreamIngressTest::testManyRequests()
 {
 	// More requests than wait at a time: each gets its reply, in order, also
@@ -631,6 +694,7 @@ CppUnit::Test* StreamIngressTest::suite()
 	CppUnit_addTest(pSuite, StreamIngressTest, testReplyWithoutJSONForm);
 	CppUnit_addTest(pSuite, StreamIngressTest, testNotificationsBeforeReply);
 	CppUnit_addTest(pSuite, StreamIngressTest, testCancelRequest);
+	CppUnit_addTest(pSuite, StreamIngressTest, testInvalidCancel);
 	CppUnit_addTest(pSuite, StreamIngressTest, testManyRequests);
 	CppUnit_addTest(pSuite, StreamIngressTest, testInputFailure);
 	CppUnit_addTest(pSuite, StreamIngressTest, testOneStream);

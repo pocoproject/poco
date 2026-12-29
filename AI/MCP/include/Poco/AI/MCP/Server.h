@@ -321,8 +321,9 @@ public:
 		/// another thread reads up to 16 messages ahead. A
 		/// notifications/cancelled thus reaches the handler of its request
 		/// through RequestContext::isCancelled(). A cancelled request gets no
-		/// reply, and one that still waits does not run. The end of in cancels
-		/// nothing: every request before it is answered.
+		/// reply, and one that still waits does not run. A notification that
+		/// is not valid cancels nothing. Nor does the end of in: every request
+		/// before it is answered.
 		///
 		/// As in is read while out is written, they are one stream only if it
 		/// can do both at a time, like that of a Poco::Net::StreamSocket; that

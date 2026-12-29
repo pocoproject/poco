@@ -244,6 +244,20 @@ namespace
 	}
 
 
+	[[nodiscard]] Poco::Dynamic::Var cancelledId(const Poco::JSON::Object::Ptr& pMessage)
+		/// The id of the request that a message cancels; empty unless it is a
+		/// valid notifications/cancelled. A message that the server refuses, and
+		/// one with an id of its own, cancels nothing.
+	{
+		if (pMessage->has("id") || pMessage->optValue<std::string>("jsonrpc", "") != JSONRPC_VERSION) return Poco::Dynamic::Var();
+		const Poco::Dynamic::Var method = pMessage->get("method");
+		if (!method.isString() || method.extract<std::string>() != "notifications/cancelled") return Poco::Dynamic::Var();
+		if (!pMessage->isObject("params")) return Poco::Dynamic::Var();
+		const Poco::Dynamic::Var requestId = pMessage->getObject("params")->get("requestId");
+		return isValidId(requestId) ? requestId : Poco::Dynamic::Var();
+	}
+
+
 	class StreamSubscriptions
 		/// The subscriptions of a stream that Server::serve() serves, by
 		/// request id, at most LIMIT. They end with the stream, which their
@@ -323,7 +337,6 @@ namespace
 
 	void StreamSubscriptions::cancel(const Poco::Dynamic::Var& requestId)
 	{
-		if (!isValidId(requestId)) return;
 		if (const auto it = _subscriptions.find(keyOf(requestId)); it != _subscriptions.end())
 		{
 			_server.unsubscribe(it->second);
@@ -345,6 +358,9 @@ namespace
 			Poco::JSON::Object::Ptr pRefusal;
 			std::string method;
 			Poco::Dynamic::Var id;
+			Poco::Dynamic::Var cancelledId;
+				/// The id of the request that this message cancels; empty if it
+				/// cancels none.
 			std::atomic<bool> cancelled{false};
 				/// Whether the client has cancelled this request.
 		};
@@ -459,7 +475,6 @@ namespace
 			for (;;)
 			{
 				const auto pMessage = std::make_shared<Message>();
-				Poco::Dynamic::Var cancelledId;
 				try
 				{
 					pMessage->pObject = readMessage(_reader, maxMessageSize, maxMessageValues);
@@ -467,10 +482,7 @@ namespace
 					const Poco::Dynamic::Var name = pMessage->pObject->get("method");
 					if (name.isString()) pMessage->method = name.extract<std::string>();
 					pMessage->id = pMessage->pObject->get("id");
-					if (pMessage->method == "notifications/cancelled" && pMessage->pObject->isObject("params"))
-					{
-						cancelledId = pMessage->pObject->getObject("params")->get("requestId");
-					}
+					pMessage->cancelledId = cancelledId(pMessage->pObject);
 				}
 				catch (const MCPException& exc)
 				{
@@ -478,7 +490,7 @@ namespace
 					pMessage->pRefusal = Response::error(Id(), static_cast<ErrorCode>(exc.code()), exc.message());
 				}
 				std::unique_lock lock(_mutex);
-				if (isValidId(cancelledId)) cancel(cancelledId);
+				if (!pMessage->cancelledId.isEmpty()) cancel(pMessage->cancelledId);
 				_changed.wait(lock, [this]() { return _stopped || _waiting.size() < LIMIT; });
 				if (_stopped) break;
 				_waiting.push_back(pMessage);
@@ -1728,11 +1740,8 @@ void Server::serve(std::istream& in, std::ostream& out, std::size_t maxMessageSi
 			}
 			else
 			{
-				if (pMessage->method == "notifications/cancelled" && pMessage->pObject->isObject("params"))
-				{
-					// The client ends a subscription by cancelling its request.
-					subscriptions.cancel(pMessage->pObject->getObject("params")->get("requestId"));
-				}
+				// The client ends a subscription by cancelling its request.
+				if (!pMessage->cancelledId.isEmpty()) subscriptions.cancel(pMessage->cancelledId);
 				if (!pMessage->cancelled) pReply = handle(pMessage->pObject, context);
 				// A cancelled request gets no reply.
 				if (pMessage->cancelled) continue;
