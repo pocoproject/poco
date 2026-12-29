@@ -244,7 +244,8 @@ type as well; without a holder for the type (see Extending Var) it can only be e
 A <[char]> is an unsigned integer: <[isInteger()]> and <[isNumeric()]> are true and
 <[isSigned()]> is false for it. Its value as a number is the unsigned byte (0 to 255) on every
 platform: <[Var(char(200)) == 200]> is true and <[Var('a') + 1]> holds the <[int]> 98. It
-converts to <[std::string]> as a one-character string and is written to JSON as a string.
+converts to <[std::string]> as a one-character string. In JSON it is a string with the character
+of this number: <[char(200)]> is written as U+00C8 in UTF-8.
 
 A <[bool]> is not a number: <[isInteger()]>, <[isSigned()]> and <[isNumeric()]> are false for
 it, and in the order of two Vars it is a kind of its own. In arithmetic it computes as 0 or 1:

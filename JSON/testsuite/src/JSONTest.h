@@ -77,6 +77,7 @@ public:
 	void testStringifyNaN();
 	void testStringifyInfinity();
 	void testStringifyUUID();
+	void testStringifyChar();
 	void testStringifyDoubleBeyondIntegerRange();
 	void testStringifyNegativeZero();
 	void testStringifyPreserveOrder();

@@ -39,9 +39,7 @@ enum JSONOptions
 		/// string.
 
 	JSON_WRAP_STRINGS = 4,
-		/// If specified, the object will preserve the items
-		/// insertion order. Otherwise, items will be sorted
-		/// by keys.
+		/// If specified, strings are enclosed in double quotes.
 
 	JSON_LOWERCASE_HEX = 8
 		/// If specified, all encoding happens with lowercase

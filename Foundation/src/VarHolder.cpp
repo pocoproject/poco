@@ -376,9 +376,17 @@ bool isJSONString(const Var& any)
 }
 
 
+std::string toUTF8(char c)
+{
+	const auto code = static_cast<unsigned char>(c);
+	if (code < 0x80) return std::string(1, c);
+	return {static_cast<char>(0xC0 | (code >> 6)), static_cast<char>(0x80 | (code & 0x3F))};
+}
+
+
 void appendJSONString(std::string& val, const Var& any)
 {
-	val.append(toJSON(any.convert<std::string>()));
+	val.append(toJSON(any.type() == typeid(char) ? toUTF8(any.extract<char>()) : any.convert<std::string>()));
 }
 
 
@@ -726,7 +734,7 @@ void VarHolderImpl<char>::convert(std::string& val) const
 
 void VarHolderImpl<char>::appendJSON(std::string& json) const
 {
-	appendStringAsJSON(json);
+	json.append(Poco::toJSON(Impl::toUTF8(_val)));
 }
 
 
