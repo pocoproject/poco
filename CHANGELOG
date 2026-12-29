@@ -187,6 +187,9 @@ Breaking Changes:
   full modes the rows are the member "values", which had no name. A BLOB is a Base64 string.
 - GH #6021 The conversion of a Poco::JSON::Array to a Dynamic::Array also converts the objects and
   arrays that it holds by value; they stayed a JSON::Object and a JSON::Array.
+- GH #6023 Poco::Data::RowFilter combines its criteria in the order of adding, each for its own
+  column: addAnd() is an AND, toggleNot() inverts the result, and child filters alone are applied. A
+  filter can allow other rows than before.
 - GH #5717 Poco::Net::MessageHeader::read() decodes RFC 2047 encoded words only where RFC 2047
   allows them: anywhere in an unstructured field such as Subject, and in the display names and
   comments of an address field. Structured fields such as Content-Type and Content-Disposition
@@ -910,6 +913,9 @@ Bug Fixes and Improvements:
 - GH #6023 The iterators of Poco::Data::RecordSet and operator << visit exactly the rows that a
   RowFilter allows; they threw unless these came first. RecordSet::row() throws an
   InvalidAccessException for a rejected row. The const begin() and end() return a copy.
+- GH #6023 Poco::Data::RowFilter: isEmpty() takes child filters into account, exists() ignores
+  case, OP_NOT as an operator between criteria throws, and every change of the filter moves the
+  RecordSet to the first allowed row.
 - GH #5939 Poco::Net::HTTPClientSession skips every interim response (1xx) but 101 Switching
   Protocols; receiveResponse() returned 102 Processing and 103 Early Hints as the final response.
 - GH #5719 Net, NetSSL_OpenSSL, NetSSL_Win: on Windows, SocketImpl::abortConnection(),

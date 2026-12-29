@@ -2938,6 +2938,221 @@ void SQLiteTest::testRowIteratorFilterManyRows()
 }
 
 
+namespace
+{
+	std::string allowedRows(const RecordSet& rset)
+		/// Returns the first column of all rows that the filter allows.
+	{
+		std::string rows;
+		for (std::size_t row = 0; row < rset.getTotalRowCount(); ++row)
+		{
+			try { rows += rset.value(0, row).toString(); }
+			catch (const Poco::InvalidAccessException&) { }
+		}
+		return rows;
+	}
+}
+
+
+void SQLiteTest::testRowFilterConditions()
+{
+	Session ses (Poco::Data::SQLite::Connector::KEY, ":memory:");
+	ses << "CREATE TABLE Pairs (A INTEGER, B INTEGER)", now;
+	ses << "INSERT INTO Pairs VALUES (1, 7), (2, 1), (3, 9), (4, 9)", now;
+	RecordSet rset(ses, "SELECT A, B FROM Pairs ORDER BY A");
+	RowFilter::Ptr pFilter = new RowFilter(&rset);
+	const auto clear = [&]
+	{
+		pFilter->remove("A");
+		pFilter->remove("B");
+	};
+
+	// one column
+	pFilter->add("A", ">", 1);
+	pFilter->addAnd("A", "<", 4);
+	assertEqual ("23", allowedRows(rset));
+	clear();
+	pFilter->add("A", "<", 2);
+	pFilter->addOr("A", ">", 3);
+	assertEqual ("14", allowedRows(rset));
+	clear();
+
+	// each condition applies to its own column only
+	pFilter->add("A", "=", 1);
+	pFilter->addOr("B", "=", 9);
+	assertEqual ("134", allowedRows(rset));
+	clear();
+	pFilter->add("A", "=", 1);
+	pFilter->addAnd("B", "=", 9);
+	assertEqual ("", allowedRows(rset));
+	clear();
+
+	// from left to right in the order of adding, whatever the names of the columns are
+	pFilter->add("B", "=", 9);
+	pFilter->addAnd("A", "=", 3);
+	assertEqual ("3", allowedRows(rset));
+	clear();
+	pFilter->add("A", "=", 4);
+	pFilter->addOr("B", "=", 1);
+	pFilter->addAnd("A", "<", 3);
+	assertEqual ("2", allowedRows(rset));
+	clear();
+	pFilter->add("B", "=", 1);
+	pFilter->addAnd("A", "<", 3);
+	pFilter->addOr("A", "=", 4);
+	assertEqual ("24", allowedRows(rset));
+
+	// NOT applies to the result of all conditions
+	pFilter->toggleNot();
+	assertTrue (pFilter->isNot());
+	assertEqual ("13", allowedRows(rset));
+	assertTrue (rset.rowCount() == 2);
+	assertTrue (pFilter->isAllowed(0));
+	assertTrue (!pFilter->isAllowed(1));
+	pFilter->toggleNot();
+	assertEqual ("24", allowedRows(rset));
+
+	// the case of a name does not matter
+	assertTrue (pFilter->exists("A"));
+	assertTrue (pFilter->exists("a"));
+	assertTrue (!pFilter->exists("C"));
+	assertTrue (pFilter->remove("a") == 2);
+	assertTrue (!pFilter->exists("A"));
+	assertEqual ("2", allowedRows(rset));
+	clear();
+	assertTrue (pFilter->isEmpty());
+	assertEqual ("1234", allowedRows(rset));
+
+	// a condition on a column that the result does not have is ignored
+	pFilter->add("C", "=", 1);
+	assertEqual ("1234", allowedRows(rset));
+	pFilter->addAnd("A", "=", 1);
+	assertEqual ("1", allowedRows(rset));
+
+	// a changed filter moves the RecordSet to the first row that it allows
+	clear();
+	pFilter->remove("C");
+	assertTrue (rset.moveLast());
+	pFilter->add("A", ">", 2);
+	assertTrue (rset["A"] == 3);
+	assertTrue (rset.moveLast());
+	pFilter->toggleNot();
+	assertTrue (rset["A"] == 1);
+	assertTrue (rset.moveNext());
+	assertTrue (!rset.moveNext());
+	pFilter->toggleNot();
+	assertTrue (rset["A"] == 3);
+	pFilter->remove("A");
+	assertTrue (rset["A"] == 1);
+
+	// OP_NOT cannot combine criteria
+	try { pFilter->add("A", "=", 1, RowFilter::OP_NOT); fail("must throw"); }
+	catch (const Poco::InvalidArgumentException&) { }
+	assertTrue (pFilter->isEmpty());
+
+	// an ordering comparison with NULL is false
+	RecordSet nulls(ses, "SELECT A, NULLIF(B, 9) AS B FROM Pairs ORDER BY A");
+	RowFilter::Ptr pNulls = new RowFilter(&nulls);
+	pNulls->add("B", "<", 5);
+	assertEqual ("2", allowedRows(nulls));
+	pNulls->toggleNot();
+	assertEqual ("134", allowedRows(nulls));
+
+	// of two columns with the same name the first one counts, as for value()
+	RecordSet twins(ses, "SELECT A, B AS A FROM Pairs ORDER BY Pairs.A");
+	RowFilter::Ptr pTwins = new RowFilter(&twins);
+	pTwins->add("A", "=", 1);
+	assertEqual ("1", allowedRows(twins));
+}
+
+
+void SQLiteTest::testRowFilterChildren()
+{
+	Session ses (Poco::Data::SQLite::Connector::KEY, ":memory:");
+	ses << "CREATE TABLE Pairs (A INTEGER, B INTEGER)", now;
+	ses << "INSERT INTO Pairs VALUES (1, 7), (2, 1), (3, 9), (4, 9)", now;
+	RecordSet rset(ses, "SELECT A, B FROM Pairs ORDER BY A");
+	RowFilter::Ptr pFilter = new RowFilter(&rset);
+
+	// a filter without conditions of its own, and a child without conditions
+	RowFilter::Ptr pChild = new RowFilter(pFilter, RowFilter::OP_AND);
+	assertTrue (pFilter->isEmpty());
+	assertTrue (!rset.isFiltered());
+	assertEqual ("1234", allowedRows(rset));
+	pChild->add("B", "=", 9);
+	assertTrue (!pFilter->isEmpty());
+	assertTrue (rset.isFiltered());
+	assertEqual ("34", allowedRows(rset));
+	assertTrue (rset.rowCount() == 2);
+
+	const auto visited = [](const RecordSet& rs)
+	{
+		std::string rows;
+		for (auto& row: rs) rows += row.get(0).toString();
+		return rows;
+	};
+	assertEqual ("34", visited(rset));
+	assertTrue (rset.moveFirst());
+	assertTrue (rset["A"] == 3);
+	assertTrue (rset.moveNext());
+	assertTrue (!rset.moveNext());
+	RecordSet copied(rset);
+	assertEqual ("34", visited(copied));
+	const RecordSet moved(std::move(copied));
+	assertEqual ("34", visited(moved));
+
+	// OP_NOT cannot combine filters, and a filter is added only once
+	try { static_cast<void>(new RowFilter(pFilter, RowFilter::OP_NOT)); fail("must throw"); }
+	catch (const Poco::InvalidArgumentException&) { }
+	pFilter->addFilter(pChild, RowFilter::OP_OR);
+	assertTrue (pFilter->has(pChild));
+	pFilter->removeFilter(pChild);
+	assertTrue (!pFilter->has(pChild));
+	assertTrue (pFilter->isEmpty());
+	pFilter->addFilter(pChild, RowFilter::OP_AND);
+
+	// conditions come before a child, also if they are added later
+	pFilter->add("A", "<", 4);
+	assertEqual ("3", allowedRows(rset));
+	pChild->toggleNot();
+	assertEqual ("12", allowedRows(rset));
+	pFilter->toggleNot();
+	assertEqual ("34", allowedRows(rset));
+	pFilter->toggleNot();
+	pChild->toggleNot();
+
+	// a child without conditions does not allow or reject anything
+	RowFilter::Ptr pNone = new RowFilter(pFilter, RowFilter::OP_OR);
+	assertEqual ("3", allowedRows(rset));
+	pNone->toggleNot();
+	assertEqual ("3", allowedRows(rset));
+
+	// a child of a child
+	RowFilter::Ptr pGrandchild = new RowFilter(pNone, RowFilter::OP_AND);
+	pGrandchild->add("A", "=", 1);
+	pNone->toggleNot();
+	assertEqual ("13", allowedRows(rset));
+	pNone->removeFilter(pGrandchild);
+	pFilter->removeFilter(pNone);
+	pFilter->removeFilter(pChild);
+	assertEqual ("123", allowedRows(rset));
+	pFilter->remove("A");
+	assertTrue (pFilter->isEmpty());
+
+	// children from left to right in the order of adding, wherever they are in memory
+	std::vector<RowFilter::Ptr> children;
+	for (int i = 0; i < 8; ++i)
+	{
+		children.push_back(new RowFilter(pFilter, i % 2 == 0 ? RowFilter::OP_OR : RowFilter::OP_AND));
+		if (i % 2 == 0) children.back()->add("A", ">", 0);
+		else children.back()->add("A", "=", i / 2 + 1);
+	}
+	assertEqual ("4", allowedRows(rset));
+	for (auto& pEntry: children) pFilter->removeFilter(pEntry);
+	assertEqual ("1234", allowedRows(rset));
+}
+
+
 void SQLiteTest::testRowIteratorSwap()
 {
 	static_assert(std::is_nothrow_swappable_v<Poco::Data::RowIterator>);
@@ -5848,6 +6063,8 @@ CppUnit::Test* SQLiteTest::suite()
 	CppUnit_addTest(pSuite, SQLiteTest, testRowIteratorLimit);
 	CppUnit_addTest(pSuite, SQLiteTest, testRowIteratorFilter);
 	CppUnit_addTest(pSuite, SQLiteTest, testRowIteratorFilterManyRows);
+	CppUnit_addTest(pSuite, SQLiteTest, testRowFilterConditions);
+	CppUnit_addTest(pSuite, SQLiteTest, testRowFilterChildren);
 	CppUnit_addTest(pSuite, SQLiteTest, testRowIteratorSwap);
 	CppUnit_addTest(pSuite, SQLiteTest, testAsync);
 	CppUnit_addTest(pSuite, SQLiteTest, testAny);
