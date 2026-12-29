@@ -22,6 +22,7 @@
 #include "Poco/TextConverter.h"
 #include "Poco/Nullable.h"
 #include "Poco/Dynamic/Struct.h"
+#include "Poco/Dynamic/Pair.h"
 #include "Poco/Exception.h"
 #include "Poco/DateTime.h"
 #include "Poco/Exception.h"
@@ -1974,6 +1975,91 @@ void JSONTest::testStringifyChar()
 
 	const Object::Ptr pParsed = Parser().parse(json).extract<Object::Ptr>();
 	assertEqual ("\xC3\xA4", pParsed->getValue<std::string>("latin1"));
+}
+
+
+void JSONTest::testStringifyContainerOptions()
+{
+	constexpr int WRAP = Poco::JSON_WRAP_STRINGS;
+	constexpr int ESCAPE = Poco::JSON_WRAP_STRINGS | Poco::JSON_ESCAPE_UNICODE;
+	constexpr int ESCAPE_LOWERCASE = ESCAPE | Poco::JSON_LOWERCASE_HEX;
+	constexpr int LOWERCASE = Poco::JSON_WRAP_STRINGS | Poco::JSON_LOWERCASE_HEX;
+	const auto text = [](const Var& value, int options)
+	{
+		std::ostringstream ostr;
+		Stringifier::stringify(value, ostr, 0, -1, options);
+		return ostr.str();
+	};
+
+	// U+00FC, U+20AC and U+1F600 as key and value
+	const std::string special = "\xC3\xBC\xE2\x82\xAC\xF0\x9F\x98\x80";
+	const std::string upper = R"("\u00FC\u20AC\uD83D\uDE00")";
+	const std::string lower = R"("\u00fc\u20ac\ud83d\ude00")";
+	DynamicStruct ds;
+	ds[special] = special;
+	assertEqual ("{ \"" + special + "\": \"" + special + "\" }", text(ds, WRAP));
+	assertEqual ("{ " + upper + ": " + upper + " }", text(ds, ESCAPE));
+	assertEqual ("{ " + lower + ": " + lower + " }", text(ds, ESCAPE_LOWERCASE));
+	Poco::OrderedDynamicStruct ods;
+	ods[special] = special;
+	assertEqual ("{ " + upper + ": " + upper + " }", text(ods, ESCAPE));
+	Poco::Dynamic::Array array;
+	array.push_back(special);
+	array.push_back(ds);
+	assertEqual ("[ " + upper + ", { " + upper + ": " + upper + " } ]", text(array, ESCAPE));
+	assertEqual ("[ " + upper + " ]", text(std::vector<std::string>{special}, ESCAPE));
+	assertEqual ("{ " + upper + ": " + upper + " }", text(Poco::Dynamic::Pair<std::string>(special, special), ESCAPE));
+
+	// inside an object and an array, with the options of the call and of the object
+	Object object;
+	object.set("struct", ds);
+	std::ostringstream ostr;
+	object.stringify(ostr, 0, -1, Poco::JSON_ESCAPE_UNICODE);
+	assertEqual ("{\"struct\":{ " + upper + ": " + upper + " }}", ostr.str());
+	Object escaping(Poco::JSON_ESCAPE_UNICODE | Poco::JSON_LOWERCASE_HEX);
+	escaping.set("struct", ds);
+	std::ostringstream ostrEscaping;
+	escaping.stringify(ostrEscaping);
+	assertEqual ("{\"struct\":{ " + lower + ": " + lower + " }}", ostrEscaping.str());
+	Poco::JSON::Array jsonArray;
+	jsonArray.add(ds);
+	std::ostringstream ostrArray;
+	jsonArray.stringify(ostrArray, 0, -1, Poco::JSON_ESCAPE_UNICODE);
+	assertEqual ("[{ " + upper + ": " + upper + " }]", ostrArray.str());
+
+	// an object inside such a container
+	Object::Ptr pNested = new Object;
+	pNested->set(special, special);
+	Poco::Dynamic::Array nesting;
+	nesting.push_back(pNested);
+	assertEqual ("[ {" + upper + ":" + upper + "} ]", text(nesting, ESCAPE));
+
+	// a control character has hexadecimal digits as well; a backslash in front of "u" does not make an escape
+	DynamicStruct control;
+	control["k"] = std::string("\x1F\\u00AB \\\x1F\"");
+	assertEqual (R"({ "k": "\u001F\\u00AB \\\u001F\"" })", text(control, WRAP));
+	assertEqual (R"({ "k": "\u001f\\u00AB \\\u001f\"" })", text(control, LOWERCASE));
+
+	// each character comes out as in a string outside a container, and reads back
+	for (int first = 0; first < 0x110000; first += first < 0x3000 ? 0x100 : 0x10FB)
+	{
+		std::string chars;
+		for (int ch = first; ch < first + 0x100 && ch < 0x110000; ++ch)
+		{
+			if (ch >= 0xD800 && ch < 0xE000) continue;
+			unsigned char bytes[4];
+			const int length = Poco::UTF8Encoding().convert(ch, bytes, sizeof(bytes));
+			chars.append(reinterpret_cast<const char*>(bytes), length);
+		}
+		DynamicStruct all;
+		all["k"] = chars;
+		for (const int options: {WRAP, ESCAPE, ESCAPE_LOWERCASE, LOWERCASE})
+		{
+			const std::string json = text(all, options);
+			assertEqual ("{ \"k\": " + Poco::toJSON(chars, options) + " }", json);
+			assertEqual (chars, Parser().parse(json).extract<Object::Ptr>()->getValue<std::string>("k"));
+		}
+	}
 }
 
 
@@ -4041,6 +4127,7 @@ CppUnit::Test* JSONTest::suite()
 	CppUnit_addTest(pSuite, JSONTest, testStringifyUUID);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyChar);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNullPointer);
+	CppUnit_addTest(pSuite, JSONTest, testStringifyContainerOptions);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyDoubleBeyondIntegerRange);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNegativeZero);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyPreserveOrder);
