@@ -165,7 +165,9 @@ public:
 		/// started (npx, uvx, a shell) end with it, and to the server itself
 		/// should it have left the group. On Windows the request is a
 		/// CTRL_BREAK_EVENT to the group, which console programs take as a
-		/// request to end, and the kill ends the server process only.
+		/// request to end, and the kill ends the server and the processes it
+		/// started, also those of another group: only one that was started
+		/// with CREATE_BREAKAWAY_FROM_JOB goes on.
 		///
 		/// The processes the server started are signalled only together with
 		/// the server: a server that exits by itself at the end of its input
@@ -198,6 +200,7 @@ protected:
 		/// many values.
 
 private:
+	class Tree;
 	struct Reader;
 	struct Writer;
 
@@ -213,6 +216,7 @@ private:
 
 	Poco::Pipe _inPipe;
 	Poco::Pipe _outPipe;
+	std::unique_ptr<Tree> _pTree;
 	std::shared_ptr<Reader> _pReader;
 	std::shared_ptr<Writer> _pWriter;
 	std::unique_ptr<Poco::ProcessHandle> _pHandle;
