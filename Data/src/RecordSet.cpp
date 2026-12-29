@@ -615,7 +615,7 @@ bool RecordSet::moveNext()
 	std::size_t currentRow = _currentRow;
 	do
 	{
-		if (currentRow >= subTotalRowCount() - 1) return false;
+		if (currentRow + 1 >= subTotalRowCount()) return false;
 		++currentRow;
 	} while (isFiltered() && !isAllowed(currentRow));
 

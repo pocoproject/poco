@@ -3153,6 +3153,30 @@ void SQLiteTest::testRowFilterChildren()
 }
 
 
+void SQLiteTest::testRecordSetMoveWithoutRows()
+{
+	Session ses (Poco::Data::SQLite::Connector::KEY, ":memory:");
+	ses << "CREATE TABLE Ints (int0 INTEGER)", now;
+
+	RecordSet none(ses, "SELECT int0 FROM Ints");
+	assertTrue (!none.moveFirst());
+	assertTrue (!none.moveNext());
+	assertTrue (!none.movePrevious());
+	assertTrue (!none.moveLast());
+	RowFilter::Ptr pFilter = new RowFilter(&none);
+	pFilter->add("int0", "=", 1);
+	assertTrue (!none.moveNext());
+	assertTrue (!none.movePrevious());
+
+	ses << "INSERT INTO Ints VALUES (1), (2)", now;
+	RecordSet rset(ses, "SELECT int0 FROM Ints ORDER BY int0");
+	assertTrue (rset.moveNext());
+	assertTrue (rset["int0"] == 2);
+	assertTrue (!rset.moveNext());
+	assertTrue (rset["int0"] == 2);
+}
+
+
 void SQLiteTest::testRowIteratorSwap()
 {
 	static_assert(std::is_nothrow_swappable_v<Poco::Data::RowIterator>);
@@ -6065,6 +6089,7 @@ CppUnit::Test* SQLiteTest::suite()
 	CppUnit_addTest(pSuite, SQLiteTest, testRowIteratorFilterManyRows);
 	CppUnit_addTest(pSuite, SQLiteTest, testRowFilterConditions);
 	CppUnit_addTest(pSuite, SQLiteTest, testRowFilterChildren);
+	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetMoveWithoutRows);
 	CppUnit_addTest(pSuite, SQLiteTest, testRowIteratorSwap);
 	CppUnit_addTest(pSuite, SQLiteTest, testAsync);
 	CppUnit_addTest(pSuite, SQLiteTest, testAny);
