@@ -69,7 +69,8 @@ public:
 		Pipe* outPipe,
 		Pipe* errPipe,
 		const EnvImpl& env,
-		int options = 0);
+		int options = 0,
+		HANDLE job = nullptr);
 	static void killImpl(ProcessHandleImpl& handle);
 	static void killImpl(PIDImpl pid);
 	[[nodiscard]] static bool isRunningImpl(const ProcessHandleImpl& handle);
