@@ -734,17 +734,11 @@ constraints. The breaking changes below say what to write instead.
   - GH #5939 <*Poco::JSON::PrintHandler*> writes floating-point numbers as <*Stringifier*> does:
     with the fewest digits that read back as the same value, and NaN and infinity as null. The
     precision, flags and locale of the output stream have no effect on them.
-  - GH #6021 <*Poco::Data::JSONRowFormatter*> writes valid JSON in every mode: the array of the rows
-    is the member <*"values"*> also in the small, row count and full modes, where it had no name.
-    The output in the default mode, with the column names in a member of their own, has the same
-    form as before. <*formatNames()*> returns the beginning of the array, which <*formatValues()*>
-    returned with the first row. A BLOB is a Base64 string, UUIDs and CLOBs are in quotes, NaN and
-    infinity are null, column names are escaped, the global locale does not change the row count,
-    and a formatter can write several results. Read the rows of the small, row count and full modes
-    from <*"values"*>.
-  - GH #6021 <*Poco::JSON::Array*>: the conversion to a <*Dynamic::Array*> converts objects and
-    arrays held by value to a <*Struct*> and a <*Dynamic::Array*>, as it does those held by a
-    pointer. They stayed a <*Poco::JSON::Object*> and a <*Poco::JSON::Array*>.
+  - GH #6021 <*Poco::Data::JSONRowFormatter*> writes valid JSON in every mode: in the small, row
+    count and full modes the rows are the member <*"values"*>, which had no name. A BLOB is a Base64
+    string. See the documentation of the class.
+  - GH #6021 The conversion of a <*Poco::JSON::Array*> to a <*Dynamic::Array*> also converts the
+    objects and arrays that it holds by value; they stayed a <*JSON::Object*> and a <*JSON::Array*>.
   - GH #5760 <*Poco::AsyncNotificationCenter*> in NOTIFY and BOTH mode notifies an observer in
     the order of posting, from one worker at a time, which calls it for up to 8 pending
     notifications before it serves another observer. Pass <*DispatchMode::PARALLEL*> to the
@@ -943,20 +937,17 @@ constraints. The breaking changes below say what to write instead.
     269); it used to get the error <*EPIPE*>.
   - GH #5939 <*Poco::JSON::Stringifier*> writes negative infinity as null and a <*Poco::UUID*> in
     quotes, where the output was not valid JSON.
-  - GH #6021 <*Poco::Data::RecordSet::copy()*>, and with it operator <<, writes the column names of
-    a result without rows, also if the filter allows no row. It threw an exception.
-  - GH #6021 JSON output of a <*Poco::Dynamic::Var*>: a <*Poco::Data::CLOB*> is a string, a
-    <*Poco::Data::BLOB*> is a string in Base64, and a <*char*> outside ASCII is the character U+0080
-    to U+00FF in UTF-8. The output was not valid JSON.
-  - GH #6021 <*Poco::JSON*>: a null <*Object::Ptr*> or <*Array::Ptr*> in a <*Var*> is written to
-    JSON as null, and is an empty <*Var*> after the conversion of its object or array to a
-    <*Struct*> or a <*Dynamic::Array*>. It threw a <*NullPointerException*>, as did the conversion
-    of an <*Object*> that holds an object or an array by value. An empty <*Object*> takes about 600
-    bytes less with libstdc++.
-  - GH #6021 <*Poco::JSON::PrintHandler*> writes integers in decimal digits, whatever the locale and
-    the flags of the output stream are. For a string literal, <*value(const char*)*> of
-    <*Poco::JSON::Handler*> writes a string; the call selected <*value(bool)*> and wrote true. A
-    <*Parser*> without a handler accepts null.
+  - GH #6021 <*Poco::Data::RecordSet::copy()*> and operator << write a result without rows, or
+    without rows that the filter allows, as a table with the column names. They threw an exception.
+  - GH #6021 JSON output of a <*Poco::Dynamic::Var*> is valid for a <*Data::CLOB*> (a string), a
+    <*Data::BLOB*> (a string in Base64) and a char outside ASCII (U+0080 to U+00FF in UTF-8).
+  - GH #6021 Poco::JSON: a null <*Object::Ptr*> or <*Array::Ptr*> is null in JSON and an empty Var
+    in a Struct or a <*Dynamic::Array*>; it threw a <*NullPointerException*>. An Object that holds
+    an object or an array by value can be converted to a Struct.
+  - GH #6021 An empty <*Poco::JSON::Object*> takes about 600 bytes less with libstdc++.
+  - GH #6021 <*Poco::JSON::PrintHandler*> writes integers in decimal digits for every locale and
+    stream flag, and a string literal as a string instead of true. A Parser without a handler
+    accepts null.
   - GH #5939 <*Poco::Net::HTTPClientSession*> skips every interim response (1xx) but 101 Switching
     Protocols; <*receiveResponse()*> returned 102 Processing and 103 Early Hints as the final
     response.
