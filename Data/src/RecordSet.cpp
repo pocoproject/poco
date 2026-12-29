@@ -21,6 +21,7 @@
 #include "Poco/DateTime.h"
 #include "Poco/UTFString.h"
 #include <memory>
+#include <utility>
 
 
 using namespace Poco::Data::Keywords;
@@ -489,9 +490,10 @@ Poco::Dynamic::Var RecordSet::value(const std::string& name, std::size_t row, bo
 
 Row& RecordSet::row(std::size_t pos)
 {
-	std::size_t rowCnt = rowCount();
-	if (0 == rowCnt || pos > rowCnt - 1)
+	if (impl() == nullptr || extractions().size() == 0 || pos >= subTotalRowCount())
 		throw RangeException("Invalid recordset row requested.");
+	if (!isAllowed(pos))
+		throw InvalidAccessException("Row not allowed");
 
 	RowMap::const_iterator it = _rowMap.find(pos);
 	Row* pRow = nullptr;
@@ -506,14 +508,14 @@ Row& RecordSet::row(std::size_t pos)
 				getRowFormatter());
 
 			for (std::size_t col = 0; col < columns; ++col)
-				pRow->set(col, value(col, pos));
+				pRow->set(col, value(col, pos, false));
 		}
 		else
 		{
 			pRow = new Row;
 			pRow->setFormatter(getRowFormatter());
 			for (std::size_t col = 0; col < columns; ++col)
-				pRow->append(metaColumn(static_cast<UInt32>(col)).name(), value(col, pos));
+				pRow->append(metaColumn(static_cast<UInt32>(col)).name(), value(col, pos, false));
 		}
 
 		_rowMap.insert(RowMap::value_type(pos, pRow));
@@ -555,6 +557,32 @@ bool RecordSet::isAllowed(std::size_t row) const
 {
 	if (!isFiltered()) return true;
 	return _pFilter->isAllowed(row, *this);
+}
+
+
+std::size_t RecordSet::findAllowed(std::size_t row) const
+{
+	const std::size_t rows = subTotalRowCount();
+	for (; row < rows; ++row)
+	{
+		if (isAllowed(row)) return row;
+	}
+	return RowIterator::POSITION_END;
+}
+
+
+RecordSet::ConstIterator RecordSet::begin() const
+{
+	poco_check_ptr (_pBegin);
+	RowIterator it(*_pBegin);
+	if (RowIterator::POSITION_END != it._position) it._position = findAllowed(it._position);
+	return it;
+}
+
+
+RecordSet::Iterator RecordSet::begin()
+{
+	return std::as_const(*this).begin();
 }
 
 
@@ -648,7 +676,7 @@ std::ostream& RecordSet::copyNames(std::ostream& os) const
 	if (hasNoRows())
 		formatter()->formatNames(columnNames(), names);
 	else
-		names = (*_pBegin)->namesToString();
+		names = begin()->namesToString();
 	if (!names.empty()) os << names;
 	return os;
 }
@@ -659,7 +687,7 @@ void RecordSet::formatNames() const
 	if (hasNoRows())
 		formatter()->formatNames(columnNames());
 	else
-		(*_pBegin)->formatNames();
+		begin()->formatNames();
 }
 
 
@@ -670,7 +698,7 @@ std::ostream& RecordSet::copyValues(std::ostream& os, std::size_t offset, std::s
 		checkEmptyRange(offset, length);
 		return os;
 	}
-	RowIterator it = *_pBegin + offset;
+	RowIterator it = begin() + offset;
 	RowIterator end = (RowIterator::POSITION_END != length) ? it + length : *_pEnd;
 	std::copy(it, end, std::ostream_iterator<Row>(os));
 	return os;
@@ -684,7 +712,7 @@ void RecordSet::formatValues(std::size_t offset, std::size_t length) const
 		checkEmptyRange(offset, length);
 		return;
 	}
-	RowIterator it = *_pBegin + offset;
+	RowIterator it = begin() + offset;
 	RowIterator end = (RowIterator::POSITION_END != length) ? it + length : *_pEnd;
 	for (; it != end; ++it) it->formatValues();
 }
@@ -692,7 +720,7 @@ void RecordSet::formatValues(std::size_t offset, std::size_t length) const
 
 std::ostream& RecordSet::copy(std::ostream& os, std::size_t offset, std::size_t length) const
 {
-	RowFormatter& rf = hasNoRows() ? *formatter() : const_cast<RowFormatter&>((*_pBegin)->getFormatter());
+	RowFormatter& rf = hasNoRows() ? *formatter() : const_cast<RowFormatter&>(begin()->getFormatter());
 	rf.setTotalRowCount(static_cast<int>(getTotalRowCount()));
 	if (RowFormatter::FORMAT_PROGRESSIVE == rf.getMode())
 	{
@@ -718,12 +746,7 @@ bool RecordSet::hasNoRows() const
 	poco_check_ptr (_pEnd);
 	if (impl() == nullptr || columnCount() == 0) return false;
 	// Not by comparing _pBegin and _pEnd: they are out of date after another execution.
-	const std::size_t rows = subTotalRowCount();
-	for (std::size_t row = 0; row < rows; ++row)
-	{
-		if (isAllowed(row)) return false;
-	}
-	return true;
+	return RowIterator::POSITION_END == findAllowed(0);
 }
 
 
