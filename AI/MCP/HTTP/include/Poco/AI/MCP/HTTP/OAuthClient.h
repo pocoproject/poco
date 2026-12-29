@@ -164,6 +164,10 @@ public:
 			/// client_secret_basic, client_secret_post or none. When empty,
 			/// a client with a secret uses the first of the two that the
 			/// authorization server supports, and one without uses none.
+			/// Authorization servers made with the MCP Python SDK up to
+			/// version 2.3.0 refuse client_secret_basic, as the body of the
+			/// request does not name the client: a client registered with
+			/// one of them needs client_secret_post.
 
 		std::string scope = {};
 			/// The scopes the client named when it registered itself,
