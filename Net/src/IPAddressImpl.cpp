@@ -421,8 +421,25 @@ Poco::UInt32 IPv6AddressImpl::scope() const
 }
 
 
+IPv4AddressImpl IPv6AddressImpl::mappedIPv4() const
+{
+	// The IPv4 octets of an IPv4-mapped address, ::ffff:a.b.c.d, are its last
+	// four bytes. Note: s6_addr16 is non-portable (missing on Windows
+	// in6_addr), so reinterpret_cast over the whole struct, like the rest of
+	// this file does.
+	//
+	// Only a mapped address is read this way. An IPv4-compatible address,
+	// ::a.b.c.d, is deprecated (RFC 4291, section 2.5.5.1), no stack sends it
+	// to the IPv4 address, and ::1 is one of them.
+	poco_assert_dbg (isIPv4Mapped());
+	return IPv4AddressImpl(reinterpret_cast<const UInt8*>(&_addr) + 12);
+}
+
+
 bool IPv6AddressImpl::isWildcard() const
 {
+	if (isIPv4Mapped()) return mappedIPv4().isWildcard();
+
 	const UInt16* words = reinterpret_cast<const UInt16*>(&_addr);
 	return words[0] == 0 && words[1] == 0 && words[2] == 0 && words[3] == 0 &&
 		words[4] == 0 && words[5] == 0 && words[6] == 0 && words[7] == 0;
@@ -431,26 +448,15 @@ bool IPv6AddressImpl::isWildcard() const
 
 bool IPv6AddressImpl::isBroadcast() const
 {
-	return false;
+	return isIPv4Mapped() && mappedIPv4().isBroadcast();
 }
 
 
 bool IPv6AddressImpl::isLoopback() const
 {
+	if (isIPv4Mapped()) return mappedIPv4().isLoopback();
+
 	const UInt16* words = reinterpret_cast<const UInt16*>(&_addr);
-
-	if (isIPv4Mapped())
-	{
-		// IPv4-mapped IPv6 address: ::ffff:a.b.c.d
-		// The IPv4 octets occupy the last 32 bits of the address; words[6]
-		// holds the (a, b) pair in network order. Loopback in IPv4 is
-		// 127.0.0.0/8, so the high byte (a) must be 0x7F.
-		// Note: s6_addr16 is non-portable (missing on Windows in6_addr),
-		// so reinterpret_cast over the whole struct, like the rest of
-		// this file does.
-		return (ByteOrder::fromNetwork(words[6]) & 0xFF00) == 0x7F00;
-	}
-
 	return words[0] == 0 && words[1] == 0 && words[2] == 0 && words[3] == 0 &&
 		words[4] == 0 && words[5] == 0 && words[6] == 0 && ByteOrder::fromNetwork(words[7]) == 0x0001;
 }
@@ -458,6 +464,8 @@ bool IPv6AddressImpl::isLoopback() const
 
 bool IPv6AddressImpl::isMulticast() const
 {
+	if (isIPv4Mapped()) return mappedIPv4().isMulticast();
+
 	const UInt16* words = reinterpret_cast<const UInt16*>(&_addr);
 	return (ByteOrder::fromNetwork(words[0]) & 0xFFE0) == 0xFF00;
 }
@@ -465,6 +473,8 @@ bool IPv6AddressImpl::isMulticast() const
 
 bool IPv6AddressImpl::isLinkLocal() const
 {
+	if (isIPv4Mapped()) return mappedIPv4().isLinkLocal();
+
 	const UInt16* words = reinterpret_cast<const UInt16*>(&_addr);
 	return (ByteOrder::fromNetwork(words[0]) & 0xFFE0) == 0xFE80;
 }
@@ -472,6 +482,8 @@ bool IPv6AddressImpl::isLinkLocal() const
 
 bool IPv6AddressImpl::isSiteLocal() const
 {
+	if (isIPv4Mapped()) return mappedIPv4().isSiteLocal();
+
 	const UInt16* words = reinterpret_cast<const UInt16*>(&_addr);
 	return ((ByteOrder::fromNetwork(words[0]) & 0xFFE0) == 0xFEC0) || ((ByteOrder::fromNetwork(words[0]) & 0xFF00) == 0xFC00);
 }
@@ -493,6 +505,8 @@ bool IPv6AddressImpl::isIPv4Mapped() const
 
 bool IPv6AddressImpl::isWellKnownMC() const
 {
+	if (isIPv4Mapped()) return mappedIPv4().isWellKnownMC();
+
 	const UInt16* words = reinterpret_cast<const UInt16*>(&_addr);
 	return (ByteOrder::fromNetwork(words[0]) & 0xFFF0) == 0xFF00;
 }
@@ -500,6 +514,8 @@ bool IPv6AddressImpl::isWellKnownMC() const
 
 bool IPv6AddressImpl::isNodeLocalMC() const
 {
+	if (isIPv4Mapped()) return mappedIPv4().isNodeLocalMC();
+
 	const UInt16* words = reinterpret_cast<const UInt16*>(&_addr);
 	return (ByteOrder::fromNetwork(words[0]) & 0xFFEF) == 0xFF01;
 }
@@ -507,6 +523,8 @@ bool IPv6AddressImpl::isNodeLocalMC() const
 
 bool IPv6AddressImpl::isLinkLocalMC() const
 {
+	if (isIPv4Mapped()) return mappedIPv4().isLinkLocalMC();
+
 	const UInt16* words = reinterpret_cast<const UInt16*>(&_addr);
 	return (ByteOrder::fromNetwork(words[0]) & 0xFFEF) == 0xFF02;
 }
@@ -514,6 +532,8 @@ bool IPv6AddressImpl::isLinkLocalMC() const
 
 bool IPv6AddressImpl::isSiteLocalMC() const
 {
+	if (isIPv4Mapped()) return mappedIPv4().isSiteLocalMC();
+
 	const UInt16* words = reinterpret_cast<const UInt16*>(&_addr);
 	return (ByteOrder::fromNetwork(words[0]) & 0xFFEF) == 0xFF05;
 }
@@ -521,6 +541,8 @@ bool IPv6AddressImpl::isSiteLocalMC() const
 
 bool IPv6AddressImpl::isOrgLocalMC() const
 {
+	if (isIPv4Mapped()) return mappedIPv4().isOrgLocalMC();
+
 	const UInt16* words = reinterpret_cast<const UInt16*>(&_addr);
 	return (ByteOrder::fromNetwork(words[0]) & 0xFFEF) == 0xFF08;
 }
@@ -528,6 +550,8 @@ bool IPv6AddressImpl::isOrgLocalMC() const
 
 bool IPv6AddressImpl::isGlobalMC() const
 {
+	if (isIPv4Mapped()) return mappedIPv4().isGlobalMC();
+
 	const UInt16* words = reinterpret_cast<const UInt16*>(&_addr);
 	return (ByteOrder::fromNetwork(words[0]) & 0xFFEF) == 0xFF0F;
 }

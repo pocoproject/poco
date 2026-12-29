@@ -34,6 +34,7 @@ public:
 	void testMCClassification();
 	void testClassification6();
 	void testMCClassification6();
+	void testIPv4MappedClassification();
 	void testRelationals();
 	void testRelationals6();
 	void testWildcard();
