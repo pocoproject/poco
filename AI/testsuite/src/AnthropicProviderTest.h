@@ -34,6 +34,7 @@ public:
 	void testThinkingRoundTrip();
 	void testCutStream();
 	void testAnswerSize();
+	void testAnswerSizeOfInputs();
 	void testErrorEvent();
 	void testHttpErrors();
 	void testEarlyRefusal();

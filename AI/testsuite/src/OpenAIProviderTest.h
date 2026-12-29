@@ -53,6 +53,8 @@ public:
 	void testCancelDuringStream();
 	void testCancelDuringErrorText();
 	void testAnswerSize();
+	void testAnswerSizeOfPieces();
+	void testAnswerSizeOfInputs();
 	void testCutErrorText();
 	void testRefusal();
 	void testContentFilter();

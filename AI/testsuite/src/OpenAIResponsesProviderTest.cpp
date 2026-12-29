@@ -734,6 +734,94 @@ void OpenAIResponsesProviderTest::testAnswerSize()
 }
 
 
+void OpenAIResponsesProviderTest::testAnswerSizeOfEvents()
+{
+	// The size of an answer does not depend on the events that bring it.
+	const auto call = [](const std::string& stream, std::size_t limit, Events& events)
+	{
+		CannedServer server(SSE, stream);
+		OpenAIResponsesProvider::Params settings = params(server.baseUrl());
+		settings.maxResponseSize = limit;
+		OpenAIResponsesProvider provider(settings);
+		Cancellation cancellation;
+		return provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason;
+	};
+	const auto smallestLimit = [&call](const std::string& stream)
+	{
+		std::size_t low = 0;
+		std::size_t high = 5000;
+		while (high - low > 1)
+		{
+			const std::size_t limit = (low + high)/2;
+			Events events;
+			if (call(stream, limit, events) == StopReason::FAILURE) low = limit;
+			else high = limit;
+		}
+		return high;
+	};
+	const std::string half(225, 'x');
+	const std::string item = message(half + half);
+	const std::size_t size = smallestLimit(textDelta(half + half) + itemsDone({item}) + completed(item));
+	assertTrue(size > 900 && size < 5000);
+	assertEqual(size, smallestLimit(textDelta(half) + textDelta(half) + itemsDone({item}) + completed()));
+	assertEqual(size, smallestLimit(textDelta(half + half) + completed(item)));
+	assertEqual(size, smallestLimit(itemsDone({item}) + itemsDone({item}) + completed()));
+	assertEqual(size, smallestLimit(completed(item)));
+
+	// The empty line between two messages counts, before it is reported.
+	const std::string messages = textDelta(half + half, 0) + textDelta(half + half, 1) + completed();
+	Events complete;
+	assertTrue(call(messages, 902, complete) == StopReason::END_TURN);
+	assertEqual(static_cast<std::size_t>(902), complete.text().size());
+	Events cut;
+	assertTrue(call(messages, 901, cut) == StopReason::FAILURE);
+	assertTrue(cut.failure() == FailureCode::STREAM_INTERRUPTED);
+	assertEqual(half + half, cut.text());
+
+	// So do numbers, with their digits.
+	std::string numbers("[10000");
+	for (int i = 10001; i < 10060; ++i) numbers += "," + std::to_string(i);
+	const std::string list = R"({"type":"reasoning","list":)" + numbers + "]}";
+	const std::string lists = itemsDone({list, list, list, list}) + completed();
+	Events kept;
+	assertTrue(call(lists, 1400, kept) == StopReason::END_TURN);
+	Events tooMany;
+	assertTrue(call(lists, 1200, tooMany) == StopReason::FAILURE);
+	assertTrue(tooMany.failure() == FailureCode::STREAM_INTERRUPTED);
+}
+
+
+void OpenAIResponsesProviderTest::testAnswerSizeOfInputs()
+{
+	// The values in the arguments of all calls count together, and no call is
+	// reported of an answer that has too many.
+	std::string zeros("{\\\"list\\\":[0");
+	for (std::size_t i = 0; i < Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES/2; ++i) zeros += ",0";
+	zeros += "]}";
+	const std::string call = R"({"type":"function_call","call_id":"call_1","name":"probe","arguments":")" + zeros + R"(","status":"completed"})";
+	const std::vector<std::string> answers[] = {{call}, {call, call}};
+	for (const std::vector<std::string>& calls: answers)
+	{
+		CannedServer server(SSE, itemsDone(calls) + completed());
+		OpenAIResponsesProvider provider(params(server.baseUrl()));
+		Events events;
+		Cancellation cancellation;
+		const ChatResult result = provider.chat(userRequest("Hi"), events.callback(), cancellation);
+		assertEqual(static_cast<std::size_t>(1), events.events.size());
+		if (calls.size() == 1)
+		{
+			assertTrue(result.stopReason == StopReason::TOOL_USE);
+			assertEqual(static_cast<std::size_t>(1), result.toolCalls.size());
+		}
+		else
+		{
+			assertTrue(result.stopReason == StopReason::FAILURE);
+			assertTrue(events.failure() == FailureCode::STREAM_INTERRUPTED);
+		}
+	}
+}
+
+
 void OpenAIResponsesProviderTest::testOpenStream()
 {
 	// The last event ends the answer, even if the server keeps the
@@ -1087,6 +1175,8 @@ CppUnit::Test* OpenAIResponsesProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testErrorInStream);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testCutStream);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testAnswerSize);
+	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testAnswerSizeOfEvents);
+	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testAnswerSizeOfInputs);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testOpenStream);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testUnreachable);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testHttpErrors);

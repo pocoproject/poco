@@ -52,6 +52,8 @@ namespace
 		std::string arguments;
 		std::map<std::string, Poco::Dynamic::Var> members;
 			/// The members this provider does not know.
+		Object::Ptr pInput;
+			/// The arguments once the stream is complete, null if malformed.
 	};
 
 
@@ -151,28 +153,52 @@ namespace
 	}
 
 
+	void replaceText(std::string& text, const std::string& other, AnswerSize& kept)
+		/// Puts other in place of text, unless it is empty: the next pieces of
+		/// a tool call may carry null or empty ids and names.
+	{
+		if (other.empty()) return;
+		kept.removeText(text);
+		kept.addText(other);
+		text = other;
+	}
+
+
 	void addPiece(const ToolAccumulator& piece, std::vector<ToolAccumulator>& calls, AnswerSize& kept)
 		/// Adds a piece to the call it continues, or begins a call with it.
 	{
-		kept.addText(piece.arguments);
-		for (const auto& [name, value]: piece.members)
-		{
-			kept.addText(name);
-			kept.addValue(value);
-		}
 		ToolAccumulator* pCall = callOf(piece, calls);
 		if (pCall == nullptr || beginsCall(piece, *pCall))
 		{
-			kept.addValue(piece.id);
-			kept.addValue(piece.name);
-			calls.push_back(piece);
-			return;
+			pCall = &calls.emplace_back();
+			pCall->index = piece.index;
+			kept.addValue(pCall->id);
+			kept.addValue(pCall->name);
 		}
-		// The next pieces may carry null or empty ids and names.
-		if (!piece.id.empty()) pCall->id = piece.id;
-		if (!piece.name.empty()) pCall->name = piece.name;
+		replaceText(pCall->id, piece.id, kept);
+		replaceText(pCall->name, piece.name, kept);
+		kept.addText(piece.arguments);
 		pCall->arguments += piece.arguments;
-		for (const auto& [name, value]: piece.members) pCall->members[name] = value;
+		for (const auto& [name, value]: piece.members)
+		{
+			const auto [it, isNew] = pCall->members.try_emplace(name);
+			if (isNew) kept.addText(name);
+			else kept.removeValue(it->second);
+			kept.addValue(value);
+			it->second = value;
+		}
+	}
+
+
+	void parseInputs(std::vector<ToolAccumulator>& calls, AnswerSize& kept)
+		/// Parses the arguments of the calls. All of them count before the
+		/// first call is reported.
+	{
+		for (ToolAccumulator& call: calls)
+		{
+			if (parseToolInput(call.arguments, call.pInput)) kept.addParsed(call.pInput);
+			else call.pInput = nullptr;
+		}
 	}
 
 
@@ -391,6 +417,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 			return result;
 		}
 
+		parseInputs(toolCalls, kept);
 		Array::Ptr pCalls = new Array;
 		for (const ToolAccumulator& accumulator: toolCalls)
 		{
@@ -401,7 +428,8 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 			toolCall.id = accumulator.id;
 			toolCall.name = accumulator.name;
 			toolCall.index = result.toolCalls.size() + result.malformedToolCalls.size();
-			const bool malformed = !parseToolInput(accumulator.arguments, toolCall.input);
+			toolCall.input = accumulator.pInput;
+			const bool malformed = toolCall.input == nullptr;
 			if (malformed)
 			{
 				// The tool does not run on arguments the model did not give.

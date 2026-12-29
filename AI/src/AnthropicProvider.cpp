@@ -50,6 +50,8 @@ namespace
 		std::string text;
 		std::string arguments;
 		bool hasArguments = false;
+		Object::Ptr pInput;
+			/// The arguments once the stream is complete, null if malformed.
 		std::string signature;
 		Array::Ptr pCitations;
 	};
@@ -72,6 +74,33 @@ namespace
 		const auto [it, isNew] = blocks.try_emplace(index);
 		if (isNew) kept.addValue(index);
 		return it->second;
+	}
+
+
+	void parseInputs(std::map<int, Block>& blocks, AnswerSize& kept)
+		/// Parses the arguments of the blocks. All of them count before the
+		/// first call is reported.
+	{
+		for (auto& [index, block]: blocks)
+		{
+			if (block.type != "tool_use" && !block.hasArguments) continue;
+			if (parseToolInput(block.arguments, block.pInput)) kept.addParsed(block.pInput);
+			else block.pInput = nullptr;
+		}
+	}
+
+
+	void mergeDelta(Object& block, const Object::Ptr& pDelta, AnswerSize& kept)
+		/// Sets the members of a delta in a block. The type of the delta does
+		/// not stay: blockObject() sets that of the block.
+	{
+		for (const auto& [name, value]: *pDelta)
+		{
+			if (block.has(name)) kept.removeValue(block.get(name));
+			else kept.addText(name);
+			kept.addValue(value);
+		}
+		mergeMembers(block, pDelta);
 	}
 
 
@@ -428,8 +457,9 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 			else if (type == "content_block_start")
 			{
 				const Object::Ptr pBlock = pEvent->getObject("content_block");
-				kept.addValue(pBlock);
 				Block& block = blockAt(index, blocks, kept);
+				if (block.pStart != nullptr) kept.removeValue(block.pStart);
+				kept.addValue(pBlock);
 				block.pStart = pBlock;
 				block.type = stringOf(pBlock, "type");
 				block.signature = stringOf(pBlock, "signature");
@@ -484,10 +514,8 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 				}
 				else if (deltaType == "compaction_delta" && block.pStart != nullptr)
 				{
-					// The members the start event left null. The type of the
-					// delta does not stay: blockObject() sets that of the block.
-					kept.addValue(pDelta);
-					mergeMembers(*block.pStart, pDelta);
+					// The members the start event left null.
+					mergeDelta(*block.pStart, pDelta, kept);
 				}
 			}
 			else if (type == "message_delta")
@@ -524,27 +552,19 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 			return result;
 		}
 
+		parseInputs(blocks, kept);
 		Array::Ptr pContent = new Array;
 		for (const auto& entry: blocks)
 		{
 			const Block& block = entry.second;
-			Object::Ptr pInput;
-			bool malformed = false;
-			if (block.type == "tool_use" || block.hasArguments)
+			const bool malformed = block.type == "tool_use" && block.pInput == nullptr;
+			if (malformed)
 			{
-				if (!parseToolInput(block.arguments, pInput))
-				{
-					pInput = nullptr;
-					if (block.type == "tool_use")
-					{
-						// The tool does not run on input the model did not give.
-						reportFailure(onEvent, FailureCode::MALFORMED_TOOL_INPUT, "Anthropic tool call '" + stringOf(block.pStart, "name") + "' has malformed input");
-						if (isCut(result.stopReason)) continue;
-						malformed = true;
-						pInput = new Object;
-					}
-				}
+				// The tool does not run on input the model did not give.
+				reportFailure(onEvent, FailureCode::MALFORMED_TOOL_INPUT, "Anthropic tool call '" + stringOf(block.pStart, "name") + "' has malformed input");
+				if (isCut(result.stopReason)) continue;
 			}
+			const Object::Ptr pInput = malformed ? Object::Ptr(new Object) : block.pInput;
 			const Object::Ptr pBlock = blockObject(block, pInput);
 			if (pBlock == nullptr) continue;
 			pContent->add(pBlock);

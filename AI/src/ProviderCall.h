@@ -181,9 +181,11 @@ private:
 
 class AnswerSize
 	/// The size of what a provider keeps of a streamed answer, which has the
-	/// limits of one event of the stream: a number of bytes and
-	/// DEFAULT_MAX_MESSAGE_VALUES JSON values. A server that never ends an
-	/// answer does not fill the memory.
+	/// limits of one event of the stream: a number of bytes, those of the
+	/// texts, names and other values, and DEFAULT_MAX_MESSAGE_VALUES JSON
+	/// values. A server that never ends an answer does not fill the memory.
+	/// What replaces another part of the answer counts in its place, so that
+	/// the size does not depend on the events the answer came in.
 {
 public:
 	AnswerSize() = delete;
@@ -197,12 +199,34 @@ public:
 		///
 		/// Throws Poco::DataFormatException when the answer exceeds a limit.
 
+	void removeText(const std::string& text);
+		/// Takes away a text that was added.
+
 	void addValue(const Poco::Dynamic::Var& value);
 		/// Adds a JSON value, with the names, texts and values in it.
 		///
 		/// Throws Poco::DataFormatException when the answer exceeds a limit.
 
+	void addParsed(const Poco::Dynamic::Var& value);
+		/// Adds the values in a JSON value whose text was added.
+		///
+		/// Throws Poco::DataFormatException when the answer exceeds a limit.
+
+	void removeValue(const Poco::Dynamic::Var& value);
+		/// Takes away a JSON value that was added.
+
 private:
+	struct Count
+	{
+		std::size_t bytes = 0;
+		std::size_t values = 0;
+	};
+
+	static void add(const Poco::Dynamic::Var& value, Count& count);
+		/// Adds what a JSON value counts to count.
+
+	void add(const Count& count);
+
 	const std::size_t _maxSize;
 	std::size_t _size = 0;
 	std::size_t _values = 0;
