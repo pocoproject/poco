@@ -23,7 +23,10 @@
 #include "Poco/Exception.h"
 #include <algorithm>
 #include <cstddef>
+#include <ios>
+#include <istream>
 #include <sstream>
+#include <streambuf>
 #include <string>
 #include <vector>
 
@@ -63,6 +66,20 @@ namespace
 	[[nodiscard]] std::string reply(int id, const std::string& result)
 	{
 		return "{\"jsonrpc\":\"2.0\",\"id\":" + std::to_string(id) + ",\"result\":" + result + "}\n";
+	}
+
+
+	class ClosedBuf: public std::streambuf
+		/// The buffer of an input that is closed while it is read.
+	{
+	protected:
+		[[nodiscard]] int_type underflow() override;
+	};
+
+
+	ClosedBuf::int_type ClosedBuf::underflow()
+	{
+		throw std::ios_base::failure("the input is closed");
 	}
 
 
@@ -291,6 +308,38 @@ void StreamClientTest::testCancelBetweenRequests()
 		}
 		assertTrue(!isAsked);
 		assertEqual(static_cast<std::size_t>(1), sent(out).size());
+	}
+}
+
+
+void StreamClientTest::testCancelClosesStream()
+{
+	// Whatever exception ends a call once it is cancelled, the caller learns
+	// of the cancel, and of the exception if it has not cancelled the call.
+	for (const bool isCancelled: {true, false})
+	{
+		ClosedBuf buf;
+		std::istream in(&buf);
+		in.exceptions(std::ios::badbit);
+		std::ostringstream out;
+		StreamClient client(in, out);
+		// Asked before the request goes out, before its reply is read, and then
+		// for the exception.
+		int asked = 0;
+		try
+		{
+			static_cast<void>(client.callTool("t", nullptr, [&asked, isCancelled]() { return ++asked > 2 && isCancelled; }));
+			fail("the call must throw");
+		}
+		catch (const Poco::AI::MCP::CallCancelledException&)
+		{
+			assertTrue(isCancelled);
+		}
+		catch (const std::ios_base::failure&)
+		{
+			assertTrue(!isCancelled);
+		}
+		assertEqual(3, asked);
 	}
 }
 
@@ -1125,6 +1174,7 @@ CppUnit::Test* StreamClientTest::suite()
 	CppUnit_addTest(pSuite, StreamClientTest, testErrorReply);
 	CppUnit_addTest(pSuite, StreamClientTest, testCancelCall);
 	CppUnit_addTest(pSuite, StreamClientTest, testCancelBetweenRequests);
+	CppUnit_addTest(pSuite, StreamClientTest, testCancelClosesStream);
 	CppUnit_addTest(pSuite, StreamClientTest, testMalformedReplies);
 	CppUnit_addTest(pSuite, StreamClientTest, testResultTypeRefused);
 	CppUnit_addTest(pSuite, StreamClientTest, testEndOfStream);
