@@ -120,6 +120,7 @@ public:
 	void testRowFilterConditions();
 	void testRowFilterChildren();
 	void testRowFilterDateAndUUID();
+	void testRowFilterCopiedRecordSet();
 	void testRecordSetMoveWithoutRows();
 	void testRowIteratorSwap();
 	void testAsync();

@@ -234,6 +234,7 @@ void RowFilter::checkOperator(LogicOperator op)
 
 void RowFilter::rewindRecordSet()
 {
+	for (RowFilter* pFilter = this; pFilter != nullptr; pFilter = pFilter->_pParent) ++pFilter->_revision;
 	if (_pRecordSet != nullptr) _pRecordSet->moveFirst();
 }
 

@@ -71,6 +71,7 @@ RecordSet::RecordSet(Session& rSession,
 RecordSet::RecordSet(const RecordSet& other):
 	Statement(other),
 	_currentRow(other._currentRow),
+	_filterRevision(other._filterRevision),
 	_pBegin(new RowIterator(this, impl() == nullptr || 0 == rowsExtracted())),
 	_pEnd(new RowIterator(this, true)),
 	_rowMap(other._rowMap),
@@ -83,6 +84,7 @@ RecordSet::RecordSet(const RecordSet& other):
 RecordSet::RecordSet(RecordSet&& other) noexcept:
 	Statement(std::move(other)),
 	_currentRow(other._currentRow),
+	_filterRevision(other._filterRevision),
 	_pBegin(new RowIterator(this, impl() == nullptr || 0 == rowsExtracted())),
 	_pEnd(new RowIterator(this, true)),
 	_rowMap(std::move(other._rowMap)),
@@ -90,6 +92,7 @@ RecordSet::RecordSet(RecordSet&& other) noexcept:
 	_totalRowCount(other._totalRowCount)
 {
 	other._currentRow = 0;
+	other._filterRevision = 0;
 	delete other._pBegin;
 	other._pBegin = nullptr;
 	delete other._pEnd;
@@ -123,6 +126,8 @@ RecordSet& RecordSet::operator = (RecordSet&& other) noexcept
 	Statement::operator = (std::move(other));
 	_currentRow = std::move(other._currentRow);
 	other._currentRow = 0;
+	_filterRevision = other._filterRevision;
+	other._filterRevision = 0;
 	delete _pBegin;
 	_pBegin = new RowIterator(this, impl() == nullptr || 0 == rowsExtracted());
 	delete other._pBegin;
@@ -586,79 +591,75 @@ RecordSet::Iterator RecordSet::begin()
 }
 
 
+Poco::UInt64 RecordSet::filterRevision() const
+{
+	return _pFilter != nullptr ? _pFilter->_revision : 0;
+}
+
+
+std::size_t RecordSet::currentRow() const
+{
+	if (_filterRevision == filterRevision()) return _currentRow;
+	const std::size_t row = findAllowed(0);
+	return RowIterator::POSITION_END != row ? row : _currentRow;
+}
+
+
+void RecordSet::setCurrentRow(std::size_t row)
+{
+	_currentRow = row;
+	_filterRevision = filterRevision();
+}
+
+
 bool RecordSet::moveFirst()
 {
-	if (subTotalRowCount() > 0)
-	{
-		if (!isFiltered())
-		{
-			_currentRow = 0;
-			return true;
-		}
-
-		std::size_t currentRow = 0;
-		while (!isAllowed(currentRow))
-		{
-			if (currentRow >= subTotalRowCount() - 1) return false;
-			++currentRow;
-		}
-
-		_currentRow = currentRow;
-		return true;
-	}
-	else return false;
+	const std::size_t row = findAllowed(0);
+	const bool isFound = RowIterator::POSITION_END != row;
+	setCurrentRow(isFound ? row : _currentRow);
+	return isFound;
 }
 
 
 bool RecordSet::moveNext()
 {
-	std::size_t currentRow = _currentRow;
+	std::size_t row = currentRow();
 	do
 	{
-		if (currentRow + 1 >= subTotalRowCount()) return false;
-		++currentRow;
-	} while (isFiltered() && !isAllowed(currentRow));
+		if (row + 1 >= subTotalRowCount()) return false;
+		++row;
+	} while (!isAllowed(row));
 
-	_currentRow = currentRow;
+	setCurrentRow(row);
 	return true;
 }
 
 
 bool RecordSet::movePrevious()
 {
-	std::size_t currentRow = _currentRow;
+	std::size_t row = currentRow();
 	do
 	{
-		if (currentRow <= 0) return false;
-		--currentRow;
-	} while (isFiltered() && !isAllowed(currentRow));
+		if (0 == row) return false;
+		--row;
+	} while (!isAllowed(row));
 
-	_currentRow = currentRow;
+	setCurrentRow(row);
 	return true;
 }
 
 
 bool RecordSet::moveLast()
 {
-	if (subTotalRowCount() > 0)
+	std::size_t row = subTotalRowCount();
+	do
 	{
-		std::size_t currentRow = subTotalRowCount() - 1;
-		if (!isFiltered())
-		{
-			_currentRow = currentRow;
-			return true;
-		}
+		if (0 == row) return false;
+		--row;
+	} while (!isAllowed(row));
 
-		while (!isAllowed(currentRow))
-		{
-			if (currentRow <= 0) return false;
-			--currentRow;
-		}
-
-		_currentRow = currentRow;
-		return true;
-	}
-	else return false;
+	setCurrentRow(row);
+	return true;
 }
 
 
@@ -771,6 +772,7 @@ void RecordSet::filter(const Poco::AutoPtr<RowFilter>& pFilter)
 	if (_pFilter != nullptr && _pFilter != pFilter && _pFilter->_pRecordSet == this)
 		_pFilter->setRecordSet(nullptr);
 	_pFilter = pFilter;
+	_filterRevision = filterRevision();
 }
 
 

@@ -53,6 +53,7 @@
 #include "Poco/Bugcheck.h"
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -3181,6 +3182,75 @@ void SQLiteTest::testRowFilterDateAndUUID()
 }
 
 
+void SQLiteTest::testRowFilterCopiedRecordSet()
+{
+	// The copies of a recordset share its filter. Each has a cursor of its own, which a change of the
+	// filter, also of a child, moves to the first allowed row.
+	Session ses (Poco::Data::SQLite::Connector::KEY, ":memory:");
+	ses << "CREATE TABLE Items (id INTEGER, name VARCHAR)", now;
+	ses << "INSERT INTO Items VALUES (1, NULL), (2, 'b'), (3, 'c')", now;
+	auto pOriginal = std::make_unique<RecordSet>(ses, "SELECT id, name FROM Items ORDER BY id");
+	RecordSet& rs = *pOriginal;
+	RowFilter::Ptr pFilter = new RowFilter(&rs);
+	RowFilter::Ptr pChild = new RowFilter(pFilter, RowFilter::OP_AND);
+	pChild->add("id", "=", 2);
+	RecordSet copy(rs);
+	assertTrue (rs["id"] == 2);
+	assertTrue (copy["id"] == 2);
+
+	pChild->toggleNot();
+	assertTrue (rs["id"] == 1);
+	assertTrue (copy["id"] == 1);
+	assertTrue (copy[0] == 1);
+	assertTrue (copy.value("id") == 1);
+	assertTrue (copy.value(0) == 1);
+	assertTrue (copy.isNull("name"));
+	assertTrue (copy.nvl("name", "none"s) == "none");
+	assertTrue (copy.nvl(1, "none"s) == "none");
+
+	// the cursor then moves on from there, and only this one
+	assertTrue (copy.moveNext());
+	assertTrue (copy["id"] == 3);
+	assertTrue (!copy.moveNext());
+	assertTrue (copy["id"] == 3);
+	assertTrue (rs["id"] == 1);
+	assertTrue (copy.movePrevious());
+	assertTrue (copy["id"] == 1);
+	assertTrue (copy.moveLast());
+	assertTrue (copy["id"] == 3);
+
+	// a copy of a copy, and a copy that is moved, before they are used
+	pChild->toggleNot();
+	RecordSet second(copy);
+	RecordSet moved(std::move(copy));
+	assertTrue (second["id"] == 2);
+	assertTrue (moved["id"] == 2);
+	assertTrue (!second.moveNext());
+
+	// no row is allowed, and then some are
+	pFilter->add("id", ">", 3);
+	assertTrue (!moved.moveNext());
+	try { static_cast<void>(moved["id"]); fail("must throw"); }
+	catch (const Poco::InvalidAccessException&) { }
+	pFilter->remove("id");
+	assertTrue (moved["id"] == 2);
+
+	// a filter that is removed or added is a change as well
+	pFilter->removeFilter(pChild);
+	assertTrue (moved["id"] == 1);
+	pChild->toggleNot();
+	assertTrue (moved.moveNext());
+	pFilter->addFilter(pChild, RowFilter::OP_AND);
+	assertTrue (moved["id"] == 1);
+
+	// the filter goes on without the recordset that it was created for
+	pOriginal.reset();
+	pChild->toggleNot();
+	assertTrue (moved["id"] == 2);
+	assertTrue (second["id"] == 2);
+}
+
+
 void SQLiteTest::testRecordSetMoveWithoutRows()
 {
 	Session ses (Poco::Data::SQLite::Connector::KEY, ":memory:");
@@ -6118,6 +6188,7 @@ CppUnit::Test* SQLiteTest::suite()
 	CppUnit_addTest(pSuite, SQLiteTest, testRowFilterConditions);
 	CppUnit_addTest(pSuite, SQLiteTest, testRowFilterChildren);
 	CppUnit_addTest(pSuite, SQLiteTest, testRowFilterDateAndUUID);
+	CppUnit_addTest(pSuite, SQLiteTest, testRowFilterCopiedRecordSet);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetMoveWithoutRows);
 	CppUnit_addTest(pSuite, SQLiteTest, testRowIteratorSwap);
 	CppUnit_addTest(pSuite, SQLiteTest, testAsync);
