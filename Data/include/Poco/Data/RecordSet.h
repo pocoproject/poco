@@ -181,6 +181,9 @@ public:
 	[[nodiscard]] Row& row(std::size_t pos);
 		/// Returns reference to row at position pos.
 		/// Rows are lazy-created and cached.
+		/// As for value(), pos is the position in the unfiltered result.
+		/// Throws RangeException if there is no such row, and
+		/// InvalidAccessException if the filter does not allow it.
 
 	template <class T>
 	[[nodiscard]] const T& value(std::size_t col, std::size_t row, bool useFilter = true) const;
@@ -218,17 +221,22 @@ public:
 			return value(index, _currentRow);
 	}
 
-	[[nodiscard]] ConstIterator& begin() const;
-		/// Returns the const row iterator.
+	[[nodiscard]] ConstIterator begin() const;
+		/// Returns an iterator to the first row that the filter allows,
+		/// or end() if there is none.
+		/// With a filter, each call checks the rows before that row again.
+		/// It is also end() if the statement had no rows when this
+		/// recordset was created or reset; see reset().
 
-	[[nodiscard]] ConstIterator& end() const;
-		/// Returns the const row iterator.
+	[[nodiscard]] ConstIterator end() const;
+		/// Returns the iterator behind the last row.
 
 	[[nodiscard]] Iterator begin();
-		/// Returns the row iterator.
+		/// Returns an iterator to the first row that the filter allows,
+		/// or end() if there is none.
 
 	[[nodiscard]] Iterator end();
-		/// Returns the row iterator.
+		/// Returns the iterator behind the last row.
 
 	bool moveFirst();
 		/// Moves the row cursor to the first row.
@@ -318,6 +326,7 @@ public:
 		/// The data set to be copied is starting at the specified offset
 		/// from the recordset beginning. The number of rows to be copied
 		/// is specified by length argument.
+		/// Both count only the rows that the filter allows.
 		/// An invalid combination of offset/length arguments shall
 		/// cause RangeException to be thrown.
 		/// Copied string is formatted by the current RowFormatter.
@@ -327,6 +336,7 @@ public:
 		/// The data set to be formatted is starting at the specified offset
 		/// from the recordset beginning. The number of rows to be copied
 		/// is specified by length argument.
+		/// Both count only the rows that the filter allows.
 		/// An invalid combination of offset/length arguments shall
 		/// cause RangeException to be thrown.
 
@@ -405,6 +415,11 @@ private:
 		/// Returns true if the specified row is allowed by the
 		/// currently active filter.
 
+	[[nodiscard]] std::size_t findAllowed(std::size_t row) const;
+		/// Returns the first row allowed by the currently active filter,
+		/// starting with the given one, or RowIterator::POSITION_END
+		/// if there is none.
+
 	[[nodiscard]] bool hasNoRows() const;
 		/// Returns true if the statement has a result with columns, but it has
 		/// no rows or the currently active filter allows none of them.
@@ -418,9 +433,6 @@ private:
 	void filter(const Poco::AutoPtr<RowFilter>& pFilter);
 		/// Sets the filter for the RecordSet.
 		/// The filter it replaces is no longer associated with the RecordSet.
-
-	[[nodiscard]] const Poco::AutoPtr<RowFilter>& getFilter() const;
-		/// Returns the filter associated with the RecordSet.
 
 	void assignStatement(const Statement& stmt, bool empty);
 		/// Replaces the statement, rebuilds the iterators and clears the row map; the filter is kept.
@@ -562,24 +574,10 @@ inline bool RecordSet::isNull(const std::string& name) const
 }
 
 
-inline RecordSet::ConstIterator& RecordSet::begin() const
-{
-	poco_check_ptr (_pBegin);
-	return *_pBegin;
-}
-
-
-inline RecordSet::ConstIterator& RecordSet::end() const
+inline RecordSet::ConstIterator RecordSet::end() const
 {
 	poco_check_ptr (_pEnd);
 	return *_pEnd;
-}
-
-
-inline RecordSet::Iterator RecordSet::begin()
-{
-	poco_check_ptr (_pBegin);
-	return *_pBegin;
 }
 
 
@@ -587,12 +585,6 @@ inline RecordSet::Iterator RecordSet::end()
 {
 	poco_check_ptr (_pEnd);
 	return *_pEnd;
-}
-
-
-inline const Poco::AutoPtr<RowFilter>& RecordSet::getFilter() const
-{
-	return _pFilter;
 }
 
 

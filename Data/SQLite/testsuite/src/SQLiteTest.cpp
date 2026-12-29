@@ -2790,6 +2790,154 @@ void SQLiteTest::testRowIteratorLimit()
 }
 
 
+void SQLiteTest::testRowIteratorFilter()
+{
+	Session ses (Poco::Data::SQLite::Connector::KEY, ":memory:");
+	ses << "CREATE TABLE Ints (int0 INTEGER)", now;
+	std::vector<int> v{1, 2, 3, 4, 5, 6};
+	ses << "INSERT INTO Ints VALUES (?)", use(v), now;
+
+	const auto check = [this](RecordSet& rset, const std::string& expected)
+	{
+		const RecordSet& constSet = rset;
+		const std::size_t count = expected.size();
+		assertEqual (count, rset.rowCount());
+
+		std::string forward;
+		for (auto& row: rset) forward += row.get(0).toString();
+		assertEqual (expected, forward);
+
+		std::string constForward;
+		for (auto& row: constSet) constForward += row.get(0).toString();
+		assertEqual (expected, constForward);
+
+		std::string backward;
+		for (RecordSet::Iterator it = rset.end(); it != rset.begin();)
+		{
+			--it;
+			backward.insert(0, it->get(0).toString());
+		}
+		assertEqual (expected, backward);
+
+		// an offset counts the rows that the filter allows
+		for (std::size_t i = 0; i < count; ++i)
+			assertEqual (expected.substr(i, 1), (rset.begin() + i)->get(0).toString());
+		for (std::size_t i = 0; i < count; ++i)
+			assertEqual (expected.substr(i, 1), (rset.end() - (count - i))->get(0).toString());
+		assertTrue (rset.begin() + count == rset.end());
+		assertTrue (rset.end() - count == rset.begin());
+
+		// an iterator that cannot move keeps its position
+		RecordSet::Iterator first = rset.begin();
+		RecordSet::Iterator last = rset.end();
+		try { --first; fail("must throw"); }
+		catch (const Poco::RangeException&) { }
+		try { ++last; fail("must throw"); }
+		catch (const Poco::RangeException&) { }
+		assertTrue (first == rset.begin());
+		assertTrue (last == rset.end());
+		try { static_cast<void>(rset.begin() + (count + 1)); fail("must throw"); }
+		catch (const Poco::RangeException&) { }
+		try { static_cast<void>(rset.end() - (count + 1)); fail("must throw"); }
+		catch (const Poco::RangeException&) { }
+		try { static_cast<void>(rset.end() + 1); fail("must throw"); }
+		catch (const Poco::RangeException&) { }
+
+		std::string rows;
+		for (const char c: expected) rows += (rows.empty() ? "[" : ",[") + std::string(1, c) + "]";
+		std::ostringstream ostr;
+		ostr << rset;
+		assertEqual (R"({"values":[)" + rows + "]}", ostr.str());
+		if (count > 1)
+		{
+			std::ostringstream second;
+			rset.copy(second, 1, 1);
+			assertEqual (R"({"values":[[)" + std::string(1, expected[1]) + "]]}", second.str());
+		}
+		try { rset.copy(ostr, 0, count + 1); fail("must throw"); }
+		catch (const Poco::RangeException&) { }
+		try { rset.copy(ostr, count + 1); fail("must throw"); }
+		catch (const Poco::RangeException&) { }
+	};
+
+	const JSONRowFormatter formatter(JSONRowFormatter::JSON_FMT_MODE_SMALL);
+	RecordSet rset(ses, "SELECT int0 FROM Ints ORDER BY int0", formatter);
+	check(rset, "123456");
+	RowFilter::Ptr pFilter = new RowFilter(&rset);
+	check(rset, "123456");
+	const std::vector<std::tuple<std::string, int, std::string>> filters
+	{
+		{"<", 3, "12"}, {">", 4, "56"}, {"=", 3, "3"}, {"<>", 1, "23456"}, {"<>", 4, "12356"}, {"<>", 6, "12345"}, {">", 9, ""}
+	};
+	for (const auto& [comparison, value, expected]: filters)
+	{
+		pFilter->add("int0", comparison, value);
+		check(rset, expected);
+		pFilter->remove("int0");
+	}
+
+	// the position of a row is the one in the unfiltered result, as for value()
+	pFilter->add("int0", ">", 4);
+	assertTrue (rset.row(5).get(0) == 6);
+	assertTrue (rset.value(0, 5) == 6);
+	try { static_cast<void>(rset.row(0)); fail("must throw"); }
+	catch (const Poco::InvalidAccessException&) { }
+	try { static_cast<void>(rset.row(6)); fail("must throw"); }
+	catch (const Poco::RangeException&) { }
+
+	// an iterator of a const RecordSet is a copy
+	const RecordSet& constSet = rset;
+	++constSet.begin();
+	--constSet.end();
+	assertTrue (constSet.begin()->get(0) == 5);
+	assertTrue (constSet.end() == rset.end());
+
+	// a copy keeps the filter, a move takes it along
+	RecordSet copied(rset);
+	check(copied, "56");
+	RecordSet moved(std::move(copied));
+	check(moved, "56");
+
+	// a result without rows
+	RecordSet none(ses, "SELECT int0 FROM Ints WHERE int0 > 9", formatter);
+	check(none, "");
+	RowFilter::Ptr pNoneFilter = new RowFilter(&none);
+	pNoneFilter->add("int0", ">", 4);
+	check(none, "");
+
+	// a statement that is executed in steps
+	Statement stmt = (ses << "SELECT int0 FROM Ints ORDER BY int0", limit(2));
+	stmt.execute(false);
+	RecordSet steps(stmt, new JSONRowFormatter(JSONRowFormatter::JSON_FMT_MODE_SMALL));
+	RowFilter::Ptr pStepsFilter = new RowFilter(&steps);
+	pStepsFilter->add("int0", ">", 3);
+	check(steps, "");
+	stmt.execute(false);
+	check(steps, "4");
+	stmt.execute(false);
+	check(steps, "456");
+}
+
+
+void SQLiteTest::testRowIteratorFilterManyRows()
+{
+	Session ses (Poco::Data::SQLite::Connector::KEY, ":memory:");
+	const int count = 100000;
+	RecordSet rset(ses, "WITH RECURSIVE Ints(int0) AS (SELECT 1 UNION ALL SELECT int0 + 1 FROM Ints WHERE int0 < " +
+		std::to_string(count) + ") SELECT int0 FROM Ints");
+	RowFilter::Ptr pFilter = new RowFilter(&rset);
+	pFilter->add("int0", RowFilter::VALUE_LESS_THAN, 2);
+	pFilter->add("int0", RowFilter::VALUE_EQUAL, count);
+
+	RecordSet::Iterator it = rset.begin();
+	assertTrue (it->get(0) == 1);
+	++it;
+	assertTrue (it->get(0) == count);
+	--it;
+	assertTrue (it == rset.begin());
+}
+
+
 void SQLiteTest::testRowIteratorSwap()
 {
 	static_assert(std::is_nothrow_swappable_v<Poco::Data::RowIterator>);
@@ -5698,6 +5846,8 @@ CppUnit::Test* SQLiteTest::suite()
 	CppUnit_addTest(pSuite, SQLiteTest, testIntoWithoutRows);
 	CppUnit_addTest(pSuite, SQLiteTest, testRowIterator);
 	CppUnit_addTest(pSuite, SQLiteTest, testRowIteratorLimit);
+	CppUnit_addTest(pSuite, SQLiteTest, testRowIteratorFilter);
+	CppUnit_addTest(pSuite, SQLiteTest, testRowIteratorFilterManyRows);
 	CppUnit_addTest(pSuite, SQLiteTest, testRowIteratorSwap);
 	CppUnit_addTest(pSuite, SQLiteTest, testAsync);
 	CppUnit_addTest(pSuite, SQLiteTest, testAny);

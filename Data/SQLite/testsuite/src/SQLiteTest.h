@@ -115,6 +115,8 @@ public:
 	void testIntoWithoutRows();
 	void testRowIterator();
 	void testRowIteratorLimit();
+	void testRowIteratorFilter();
+	void testRowIteratorFilterManyRows();
 	void testRowIteratorSwap();
 	void testAsync();
 

@@ -947,6 +947,9 @@ constraints. The breaking changes below say what to write instead.
   - GH #6021 <*Poco::JSON::PrintHandler*> writes integers in decimal digits for every locale and
     stream flag, and a string literal as a string instead of true. A Parser without a handler
     accepts null.
+  - GH #6023 The iterators of <*Poco::Data::RecordSet*> and operator << visit exactly the rows that
+    a <*RowFilter*> allows; they threw unless these came first. <*RecordSet::row()*> throws an
+    <*InvalidAccessException*> for a rejected row. The const begin() and end() return a copy.
   - GH #5939 <*Poco::Net::HTTPClientSession*> skips every interim response (1xx) but 101 Switching
     Protocols; <*receiveResponse()*> returned 102 Processing and 103 Early Hints as the final
     response.
