@@ -34,6 +34,7 @@ public:
 	void testWriteToEndedServer();
 	void testWriteTimeoutCancels();
 	void testCancelCall();
+	void testCancelCheckThrows();
 	void testProcessOutlivesServer();
 	void testServerLeavesItsGroup();
 	void testNoiseOnStandardOutput();
