@@ -868,6 +868,16 @@ void AgentLoopTest::testMalformedToolCalls()
 }
 
 
+void AgentLoopTest::testResultByPosition()
+{
+	// The members keep their places: an application may initialize a result
+	// by position.
+	const ChatResult result{StopReason::REFUSAL, "refusal", {}, "", {}, "declined", nullptr, {}};
+	assertEqual(std::string("declined"), result.explanation);
+	assertTrue(result.assistantMessage == nullptr);
+}
+
+
 void AgentLoopTest::testMalformedToolCallAnswered()
 {
 	// The model gets an error as the result of a call with malformed input,
@@ -1657,6 +1667,7 @@ CppUnit::Test* AgentLoopTest::suite()
 	CppUnit_addTest(pSuite, AgentLoopTest, testCutByFilterOrStopSequence);
 	CppUnit_addTest(pSuite, AgentLoopTest, testOtherStopReasonWithTools);
 	CppUnit_addTest(pSuite, AgentLoopTest, testMalformedToolCalls);
+	CppUnit_addTest(pSuite, AgentLoopTest, testResultByPosition);
 	CppUnit_addTest(pSuite, AgentLoopTest, testMalformedToolCallAnswered);
 	CppUnit_addTest(pSuite, AgentLoopTest, testMalformedToolCallsLimited);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolAddedDuringRun);

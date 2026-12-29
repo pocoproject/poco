@@ -105,12 +105,6 @@ struct AI_API ChatResult
 		/// The text of the answer.
 	std::vector<ToolCall> toolCalls;
 		/// The tool calls the model requests.
-	std::vector<ToolCall> malformedToolCalls;
-		/// The tool calls whose input is not a JSON object, each reported with
-		/// a FAILURE event. They do not run, and their input is empty here.
-		/// The turn has them with an empty input, so each needs a tool result
-		/// like any other call: an error tells the model to try again. A call
-		/// of an answer that was cut is not among them, nor in the turn.
 	std::string explanation;
 		/// Why the model stopped, where the provider says it, e.g. the
 		/// explanation of a refusal.
@@ -128,6 +122,12 @@ struct AI_API ChatResult
 		/// leave out an answer that ended for a reason it does not know. The
 		/// text of an answer that is not kept is to be dropped, too, also if it
 		/// has streamed in already.
+	std::vector<ToolCall> malformedToolCalls;
+		/// The tool calls whose input is not a JSON object, each reported with
+		/// a FAILURE event. They do not run, and their input is empty here.
+		/// The turn has them with an empty input, so each needs a tool result
+		/// like any other call: an error tells the model to try again. A call
+		/// of an answer that was cut is not among them, nor in the turn.
 };
 
 
