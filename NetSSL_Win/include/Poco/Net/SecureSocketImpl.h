@@ -174,9 +174,10 @@ public:
 		/// Close the socket.
 
 	void abort();
-		/// Aborts the connection by closing the
+		/// Aborts the connection by shutting down the
 		/// underlying TCP connection. No orderly SSL shutdown
-		/// is performed.
+		/// is performed. The TLS state is kept until the socket
+		/// is closed.
 
 	void abortConnection();
 		/// Calls SocketImpl::abortConnection() of the underlying

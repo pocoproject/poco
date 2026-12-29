@@ -177,13 +177,14 @@ constraints. The breaking changes below say what to write instead.
   - GH #5827 <*AI*>, <*AI/MCP*>, <*AI/MCP/HTTP*>: JSON objects and arrays that an application holds
     by value are read like those held by pointers. <*Server::handle()*> refuses, with
     INVALID_PARAMS, a request that holds one where the server reads it.
-  - GH #5719 <*Net*>, <*NetSSL_OpenSSL*>: on Windows, <*SocketImpl::abortConnection()*>,
-    <*SecureStreamSocket::abort()*> and <*HTTPSClientSession::abort()*> end a connect, send, receive
-    or TLS handshake of another thread that waits already, as on the other platforms; so does the
-    cancel of a call to a model, and the timeout of an MCP request. On every platform, a
-    <*connect()*> after <*SocketImpl::abortConnection()*> throws a <*ConnectionAbortedException*>
-    until the socket is closed. On Windows, an <*acceptConnection()*> that ends because another
-    thread closes the socket throws an <*InvalidSocketException*>.
+  - GH #5719 <*Net*>, <*NetSSL_OpenSSL*>, <*NetSSL_Win*>: on Windows,
+    <*SocketImpl::abortConnection()*>, <*SecureStreamSocket::abort()*> and
+    <*HTTPSClientSession::abort()*> end a connect, send, receive or TLS handshake of another thread
+    that waits already, as on the other platforms; so does the cancel of a call to a model, and the
+    timeout of an MCP request. On every platform, a <*connect()*> after
+    <*SocketImpl::abortConnection()*> throws a <*ConnectionAbortedException*> until the socket is
+    closed. On Windows, an <*acceptConnection()*> that ends because another thread closes the socket
+    throws an <*InvalidSocketException*>.
   - GH #5939 <*Poco::JSON::Parser::setValueLimit()*> limits the number of values of a document. The
     default is no limit.
   - GH #5723 <*Poco::Checksum*>: computes CRC-64/XZ (<*TYPE_CRC64_XZ*>) and CRC-64/ECMA-182
