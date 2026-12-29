@@ -64,6 +64,7 @@ public:
 	void testShutdownSendIsNotReportedAsError();
 	void testReadableAndWritableIsOneEntry();
 	void testRemoveDeletesBothFilters();
+	void testModeZeroIsNotPolled();
 	void testErrorOnlyThenRead();
 	void testClearWhilePolling();
 	void testDestroyInChildProcess();

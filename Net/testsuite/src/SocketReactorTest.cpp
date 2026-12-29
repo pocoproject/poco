@@ -1482,6 +1482,33 @@ void SocketReactorTest::testRemoveHandlerOfUnpolledSocket()
 }
 
 
+void SocketReactorTest::testPausedSocketDoesNotEndPoll()
+{
+	TimeoutCounter counter;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	StreamSocket peer(ss.address());
+	StreamSocket sock = ss.acceptConnection();
+	SocketReactor reactor(Poco::Timespan(50000));
+	const NObserver<TimeoutCounter, ReadableNotification> obsRead(counter, &TimeoutCounter::onReadable);
+	const NObserver<TimeoutCounter, TimeoutNotification> obsTimeout(counter, &TimeoutCounter::onTimeout);
+	// The listening socket keeps the reactor polling, as an acceptor does.
+	reactor.addEventHandler(ss, obsRead);
+	reactor.addEventHandler(sock, obsRead);
+	reactor.addEventHandler(sock, obsTimeout);
+	reactor.removeEventHandler(sock, obsRead);
+	peer.setLinger(true, 0);
+	peer.close();
+	assertTrue (sock.poll(Poco::Timespan(1, 0), Socket::SELECT_READ));
+
+	Thread thread;
+	thread.start(reactor);
+	const bool timedOut = counter.waitTimeout(Poco::Timespan(5, 0));
+	reactor.stop();
+	thread.join();
+	assertTrue (timedOut);
+}
+
+
 void SocketReactorTest::testFailedRegistration()
 {
 	PolledReactor reactor;
@@ -2010,6 +2037,7 @@ CppUnit::Test* SocketReactorTest::suite()
 	CppUnit_addTest(pSuite, SocketReactorTest, testRemoveSameHandlerInTwoThreads);
 	CppUnit_addTest(pSuite, SocketReactorTest, testAddHandlerWhileOthersAreRemoved);
 	CppUnit_addTest(pSuite, SocketReactorTest, testRemoveHandlerOfUnpolledSocket);
+	CppUnit_addTest(pSuite, SocketReactorTest, testPausedSocketDoesNotEndPoll);
 	CppUnit_addTest(pSuite, SocketReactorTest, testFailedRegistration);
 	CppUnit_addTest(pSuite, SocketReactorTest, testDestructorWaitsForHandlers);
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketWithoutImpl);

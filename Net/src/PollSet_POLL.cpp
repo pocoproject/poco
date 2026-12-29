@@ -195,6 +195,12 @@ public:
 					[this](const pollfd& pfd) { return polledSocket(pfd.fd) == nullptr; });
 				_pollfds.erase(closed.begin(), closed.end());
 				_polledFds = _pollfds;
+				// poll() reports POLLHUP and POLLERR also for a socket polled for nothing,
+				// which would end each wait at once. It skips a negative descriptor.
+				for (auto& pfd : _polledFds | std::views::drop(1))
+				{
+					if (pfd.events == 0) pfd.fd = -1;
+				}
 				_addedSockets.clear();
 
 				if (_polledFds.empty()) return result;
@@ -326,6 +332,10 @@ private:
 
 		if (mode & PollSet::POLL_WRITE)
 			target |= POLLOUT;
+
+		// poll() ignores POLLERR here: it tells a socket polled for errors alone from one with mode 0.
+		if (mode & PollSet::POLL_ERROR)
+			target |= POLLERR;
 	}
 
 	void writeWakeUpByte()
