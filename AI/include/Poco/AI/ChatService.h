@@ -122,8 +122,9 @@ public:
 		/// Decides whether a tool call the model makes in a turn of the user
 		/// runs, as AgentLoop::setApprover() does: a refused call gets an
 		/// error result, which the model reads, and throwing refuses it. A
-		/// cancel of the turn does not reach an approver that waits: one that
-		/// asks a person is a CancellableApprover.
+		/// cancel of the turn does not reach an approver that waits: the turn
+		/// ends when it returns. One that asks a person is therefore a
+		/// CancellableApprover.
 
 	using CancellableApprover = std::function<bool (const Poco::AI::MCP::Identity& user, const ToolCall& call, const Poco::AI::MCP::Tool& tool, Cancellation& cancellation)>;
 		/// An Approver that also gets the cancellation of the turn. While it

@@ -91,8 +91,10 @@ Tool results, the descriptions of tools from remote servers and the input a mode
 are untrusted input. A model may call a tool with arguments it chose after reading text an
 attacker wrote. Let a person or a policy decide, with an approver
 (<[AgentLoop::setApprover()]>), which calls run; the approver of a chat service
-(<[ChatService::Params]>) also gets the user of the turn, and one that waits for a person ends
-its wait when the turn is cancelled.
+(<[ChatService::Params::approver]>) also gets the user of the turn. A cancel does not end the
+wait of such an approver: the turn ends when the approver returns. A host that asks a person
+sets <[ChatService::Params::cancellableApprover]> instead, which also gets the <[Cancellation]>
+of the turn. While it waits, it holds a <[Cancellation::Request]> whose abort ends the wait.
 
 Another web site can point a host name of its own at the address of an application (DNS
 rebinding), and its pages then reach also a server that is only for the user of the same machine.

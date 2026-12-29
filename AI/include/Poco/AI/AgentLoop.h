@@ -137,9 +137,12 @@ public:
 		/// error result the model sees. It gets the call with its input and the
 		/// tool with its annotations, which for tools of a remote server are
 		/// untrusted hints. A cancel of the run takes effect when the approver
-		/// returns; the call is then not run. While an approver waits, e.g. for
-		/// a person, it holds a Cancellation::Request for the cancellation that
-		/// run() was given, whose abort ends the wait.
+		/// returns; the call is then not run. The approver gets no token: a
+		/// host whose approver waits, e.g. for a person, lets it capture the
+		/// Cancellation that it gives run(), and register a
+		/// Cancellation::Request there for the time of the wait, whose abort
+		/// ends it. ChatService::Params::cancellableApprover is given the
+		/// token.
 
 	static constexpr std::size_t DEFAULT_MAX_TOOL_RESULT_SIZE = 20000;
 		/// The default limit, in bytes, of the text of a tool result.

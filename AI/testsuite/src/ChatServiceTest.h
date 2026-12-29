@@ -28,6 +28,7 @@ public:
 
 	void testTurn();
 	void testToolCall();
+	void testCancellableApprover();
 	void testCancelWhileApproving();
 	void testCancelFromAbort();
 	void testNoProvider();
