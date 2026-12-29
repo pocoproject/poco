@@ -37,7 +37,8 @@ namespace Poco::AI {
 struct MCPHost::Connection
 	/// One MCP server: its client and its tools. The client runs one call at
 	/// a time; a tool waits for its turn at callMutex, not in the client, so
-	/// that a cancel ends the wait.
+	/// that the result of one that is cancelled before says that it was not
+	/// called.
 {
 	std::string label;
 	std::unique_ptr<Poco::AI::MCP::Client> pClient;

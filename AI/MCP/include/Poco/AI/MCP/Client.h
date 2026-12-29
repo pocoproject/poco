@@ -85,8 +85,8 @@ class AIMCP_API Client
 	/// while it lists this client's revision among those it implements, is
 	/// sent once more.
 	///
-	/// Calls are serialized: a client runs one request at a time, whichever
-	/// thread calls it.
+	/// Calls are serialized: a client runs one call at a time, whichever
+	/// thread calls it. A call waits for the one before it to end.
 	///
 	/// What a server returns is untrusted input, tool descriptions and
 	/// annotations included.
@@ -215,7 +215,8 @@ public:
 		/// Calls a tool, until cancelled returns true: the client then waits no
 		/// longer for the reply, lets the server know, and throws a
 		/// CallCancelledException. The server may have run the tool, or run it
-		/// to its end. An empty function cancels nothing.
+		/// to its end. A cancel also ends the wait for another call of the
+		/// client. An empty function cancels nothing.
 		///
 		/// Some waits go on until they end or time out: the lookup of a host
 		/// name, an authorization, an input handler, and with a StreamClient

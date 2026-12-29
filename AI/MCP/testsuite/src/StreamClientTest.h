@@ -33,6 +33,7 @@ public:
 	void testCancelCall();
 	void testCancelBetweenRequests();
 	void testCancelBetweenInputs();
+	void testCancelWhileClientIsBusy();
 	void testCancelClosesStream();
 	void testMalformedReplies();
 	void testResultTypeRefused();

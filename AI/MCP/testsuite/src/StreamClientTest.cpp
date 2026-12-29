@@ -17,11 +17,13 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/Event.h"
 #include "Poco/Pipe.h"
 #include "Poco/PipeStream.h"
 #include "Poco/Thread.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <ios>
 #include <istream>
@@ -45,6 +47,10 @@ using Poco::JSON::Array;
 
 namespace
 {
+	constexpr long MAX_WAIT_MILLISECONDS = 10000;
+		/// The most a test waits for what comes soon if all is well.
+
+
 	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
@@ -66,6 +72,28 @@ namespace
 	[[nodiscard]] std::string reply(int id, const std::string& result)
 	{
 		return "{\"jsonrpc\":\"2.0\",\"id\":" + std::to_string(id) + ",\"result\":" + result + "}\n";
+	}
+
+
+	class HoldingClient: public Client
+		/// Holds each request until it is released, and then answers it.
+	{
+	public:
+		Poco::Event called;
+		Poco::Event released{Poco::Event::EVENT_MANUALRESET};
+		std::atomic<int> requests{0};
+
+	protected:
+		[[nodiscard]] Object::Ptr exchange(const Object::Ptr& request) override;
+	};
+
+
+	Object::Ptr HoldingClient::exchange(const Object::Ptr&)
+	{
+		++requests;
+		called.set();
+		released.wait();
+		return parse("{\"result\":{\"resultType\":\"complete\",\"content\":[]}}");
 	}
 
 
@@ -337,6 +365,43 @@ void StreamClientTest::testCancelBetweenInputs()
 	}
 	assertEqual(1, prompts);
 	assertEqual(static_cast<std::size_t>(1), sent(out).size());
+}
+
+
+void StreamClientTest::testCancelWhileClientIsBusy()
+{
+	// A cancel ends a call that waits for another one of the same client, and
+	// leaves that one alone. A call that is not cancelled gets its turn.
+	HoldingClient client;
+	Poco::Thread holder;
+	holder.startFunc([&client]() { static_cast<void>(client.callTool("a", nullptr, []() { return false; })); });
+	client.called.wait();
+	std::atomic<int> asked{0};
+	std::atomic<bool> isCancelled{false};
+	Poco::Thread waiter;
+	waiter.startFunc([&client, &asked, &isCancelled]()
+	{
+		try
+		{
+			static_cast<void>(client.callTool("b", nullptr, [&asked]() { return ++asked > 1; }));
+		}
+		catch (const Poco::AI::MCP::CallCancelledException&)
+		{
+			isCancelled = true;
+		}
+	});
+	const bool hasEnded = waiter.tryJoin(MAX_WAIT_MILLISECONDS);
+	const int requests = client.requests;
+	client.released.set();
+	holder.join();
+	if (!hasEnded) waiter.join();
+
+	assertTrue(hasEnded);
+	assertTrue(isCancelled);
+	assertEqual(2, asked.load());
+	assertEqual(1, requests);
+	assertEqual(static_cast<std::size_t>(0), client.callTool("c", nullptr, []() { return false; }).content().size());
+	assertEqual(2, client.requests.load());
 }
 
 
@@ -1203,6 +1268,7 @@ CppUnit::Test* StreamClientTest::suite()
 	CppUnit_addTest(pSuite, StreamClientTest, testCancelCall);
 	CppUnit_addTest(pSuite, StreamClientTest, testCancelBetweenRequests);
 	CppUnit_addTest(pSuite, StreamClientTest, testCancelBetweenInputs);
+	CppUnit_addTest(pSuite, StreamClientTest, testCancelWhileClientIsBusy);
 	CppUnit_addTest(pSuite, StreamClientTest, testCancelClosesStream);
 	CppUnit_addTest(pSuite, StreamClientTest, testMalformedReplies);
 	CppUnit_addTest(pSuite, StreamClientTest, testResultTypeRefused);
