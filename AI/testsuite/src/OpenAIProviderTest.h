@@ -44,6 +44,7 @@ public:
 	void testListModels();
 	void testEmbeddings();
 	void testEmbeddingsAsServersSendThem();
+	void testEmbeddingsInParts();
 	void testCancelEmbeddings();
 	void testCancelReceivedEmbeddings();
 	void testMalformedEmbeddings();

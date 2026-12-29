@@ -1195,7 +1195,8 @@ void OpenAIProviderTest::testEmbeddingsAsServersSendThem()
 	constexpr const char* BODIES[] = {
 		R"({"object":"list","data":[{"object":"embedding","embedding":[0.5,1],"index":1},{"object":"embedding","embedding":[2,-3e-1],"index":0}],"model":"m","usage":{"prompt_tokens":2,"data":[1]}})",
 		R"({"extra":[{"data":[{"embedding":[7]}]},[],null],"data":[{"embedding":[2,-0.3],"meta":{"index":5,"embedding":[9,9]}},{"index":null,"list":[[1],{}],"embedding":[0.5,1]}]})",
-		R"({"data":[{"index":"1","embedding":[0.5,1]},{"index":0,"embedding":[2,-0.3]}]})"
+		R"({"data":[{"index":"1","embedding":[0.5,1]},{"index":0,"embedding":[2,-0.3]}]})",
+		R"({"a":{"data":[],"data":[]},"data":[{"index":1,"b":{"index":7,"index":8,"embedding":[],"embedding":[]},"embedding":[0.5,1]},{"index":0,"embedding":[2,-0.3]}]})"
 	};
 	for (const char* body: BODIES)
 	{
@@ -1208,6 +1209,8 @@ void OpenAIProviderTest::testEmbeddingsAsServersSendThem()
 	for (const char* body: {"[]", "7", "null", "{}", "", "{\"data\":", R"({"data":null})", R"({"data":{"index":0,"embedding":[1]}})", R"({"data":[[1]]})", R"({"data":[1]})",
 		R"({"data":[{"index":0}]})", R"({"data":[{"index":0,"embedding":"AACAPw=="}]})", R"({"data":[{"index":0,"embedding":[{}]}]})", R"({"data":[{"index":0,"embedding":[[1]]}]})",
 		R"({"data":[{"index":0,"embedding":[1,{}]}]})", R"({"data":[[],{"index":0,"embedding":[1]}]})",
+		R"({"data":[],"data":[{"index":0,"embedding":[1]}]})", R"({"data":null,"data":[{"index":0,"embedding":[1]}]})",
+		R"({"data":[{"index":0,"embedding":[1],"embedding":null}]})", R"({"data":[{"index":0,"embedding":[1],"index":0}]})",
 		R"({"data":[{"index":0,"embedding":[null]}]})", R"({"data":[{"index":0,"embedding":["x"]}]})", R"({"data":[{"index":0,"embedding":[1]},{"index":1,"embedding":[2]}]})"})
 	{
 		CannedServer server("application/json", body);
@@ -1215,6 +1218,25 @@ void OpenAIProviderTest::testEmbeddingsAsServersSendThem()
 		try
 		{
 			static_cast<void>(provider.embed({"a"}, "m"));
+			fail(std::string("must be refused: ") + body);
+		}
+		catch (const Poco::DataFormatException&)
+		{
+		}
+	}
+}
+
+
+void OpenAIProviderTest::testEmbeddingsInParts()
+{
+	// Two members that each have a part of the vectors are no answer.
+	for (const char* body: {R"({"data":[{"embedding":[1]}],"data":[{"embedding":[2]}]})", R"({"data":[{"index":0,"embedding":[1]}],"data":[{"index":1,"embedding":[2]}]})"})
+	{
+		CannedServer server("application/json", body);
+		const OpenAIProvider provider(params(server.baseUrl()));
+		try
+		{
+			static_cast<void>(provider.embed({"a", "b"}, "m"));
 			fail(std::string("must be refused: ") + body);
 		}
 		catch (const Poco::DataFormatException&)
@@ -1631,6 +1653,7 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testListModels);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testEmbeddings);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testEmbeddingsAsServersSendThem);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testEmbeddingsInParts);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelEmbeddings);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelReceivedEmbeddings);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testMalformedEmbeddings);

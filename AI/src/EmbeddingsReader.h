@@ -40,7 +40,8 @@ class EmbeddingsReader: public Poco::JSON::Handler
 	/// The parsing ends with a Poco::Exception at the first entry that is not
 	/// valid: one that has no vector, or one of another length than the
 	/// vector before, an index that is out of range or repeated, or a value
-	/// that is no float. So it does once the call is cancelled.
+	/// that is no float. So it does at a second data, index or embedding of
+	/// the same object, and once the call is cancelled.
 {
 public:
 	EmbeddingsReader() = delete;
@@ -102,6 +103,11 @@ private:
 	int _skipped = 0;
 		/// The depth in an object or array that is passed over.
 	std::string _key;
+	bool _hasData = false;
+	bool _hasIndex = false;
+	bool _hasVector = false;
+		/// Whether the response has had its data, and the entry its index and
+		/// its vector.
 	std::vector<std::vector<float>> _vectors;
 	std::size_t _entries = 0;
 	std::size_t _index = 0;

@@ -37,6 +37,7 @@ void EmbeddingsReader::reset()
 	_place = Place::BODY;
 	_skipped = 0;
 	_key.clear();
+	_hasData = false;
 	_vectors.assign(_count, std::vector<float>());
 	_entries = 0;
 	_index = 0;
@@ -83,7 +84,12 @@ void EmbeddingsReader::endArray()
 
 void EmbeddingsReader::key(const std::string& k)
 {
-	if (_skipped == 0) _key = k;
+	if (_skipped > 0) return;
+	_key = k;
+	const bool isRepeated = (_place == Place::RESPONSE && k == "data" && std::exchange(_hasData, true))
+		|| (_place == Place::ENTRY && k == "index" && std::exchange(_hasIndex, true))
+		|| (_place == Place::ENTRY && k == "embedding" && std::exchange(_hasVector, true));
+	if (isRepeated) throw Poco::DataFormatException("embeddings response repeats the member " + k);
 }
 
 
@@ -185,6 +191,8 @@ void EmbeddingsReader::beginEntry()
 	if (_entries == _count) throw Poco::DataFormatException(Poco::format("embeddings response has more vectors than %z inputs", _count));
 	_place = Place::ENTRY;
 	_index = _entries;
+	_hasIndex = false;
+	_hasVector = false;
 	_vector.clear();
 	++_entries;
 }
