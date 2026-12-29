@@ -44,6 +44,7 @@ public:
 	void testCutByFilterOrStopSequence();
 	void testOtherStopReasonWithTools();
 	void testMalformedToolCalls();
+	void testResultByPosition();
 	void testMalformedToolCallAnswered();
 	void testMalformedToolCallsLimited();
 	void testToolAddedDuringRun();
