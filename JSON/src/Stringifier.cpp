@@ -28,6 +28,12 @@ void Stringifier::stringify(const Var& any, std::ostream& out, unsigned int inde
 {
 	if (step == -1) step = static_cast<int>(indent);
 
+	const auto stringifyPtr = [&](const auto& ptr)
+	{
+		if (ptr.isNull()) out << "null";
+		else ptr->stringify(out, indent, step, options);
+	};
+
 	if (any.type() == typeid(Object))
 	{
 		any.extract<Object>().stringify(out, indent, step, options);
@@ -38,11 +44,11 @@ void Stringifier::stringify(const Var& any, std::ostream& out, unsigned int inde
 	}
 	else if (any.type() == typeid(Object::Ptr))
 	{
-		any.extract<Object::Ptr>()->stringify(out, indent, step, options);
+		stringifyPtr(any.extract<Object::Ptr>());
 	}
 	else if (any.type() == typeid(Array::Ptr))
 	{
-		any.extract<Array::Ptr>()->stringify(out, indent, step, options);
+		stringifyPtr(any.extract<Array::Ptr>());
 	}
 	else if (any.isEmpty())
 	{

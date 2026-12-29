@@ -164,9 +164,19 @@ Array::operator Poco::Dynamic::Array () const
 	for (const auto& value: _values)
 	{
 		if (isObject(value))
-			vec.emplace_back(Object::makeStruct(value.extract<Object::Ptr>()));
+		{
+			const auto& pObject = value.extract<Object::Ptr>();
+			vec.push_back(pObject.isNull() ? Var() : Var(Object::makeStruct(pObject)));
+		}
 		else if (isArray(value))
-			vec.emplace_back(makeArray(value.extract<Array::Ptr>()));
+		{
+			const auto& pArray = value.extract<Array::Ptr>();
+			vec.push_back(pArray.isNull() ? Var() : Var(makeArray(pArray)));
+		}
+		else if (value.type() == typeid(Object))
+			vec.emplace_back(static_cast<Poco::DynamicStruct>(value.extract<Object>()));
+		else if (value.type() == typeid(Array))
+			vec.emplace_back(static_cast<Poco::Dynamic::Array>(value.extract<Array>()));
 		else
 			vec.push_back(value);
 	}
@@ -215,6 +225,13 @@ void VarHolderImpl<JSON::Array::Ptr>::convert(std::string& s) const
 	std::ostringstream oss;
 	_val->stringify(oss);
 	s = oss.str();
+}
+
+
+void VarHolderImpl<JSON::Array::Ptr>::appendJSON(std::string& json) const
+{
+	if (_val.isNull()) json.append("null");
+	else VarHolder::appendJSON(json);
 }
 
 

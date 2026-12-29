@@ -27,6 +27,7 @@
 #include "Poco/Dynamic/Var.h"
 #include "Poco/UTF8Encoding.h"
 #include "Poco/TextIterator.h"
+#include "Poco/Timespan.h"
 #include "Poco/Exception.h"
 #include "Poco/Net/NetException.h"
 #include <algorithm>
@@ -1356,10 +1357,10 @@ void AgentLoopTest::testStructuredContentRepeatsText()
 
 void AgentLoopTest::testResultWithoutJSONForm()
 {
-	// A null pointer in the structured content of a tool is an error of that
-	// tool, which the model reads. The run goes on.
+	// A value of a type that is no JSON value in the structured content of a tool
+	// is an error of that tool, which the model reads. The run goes on.
 	Object::Ptr pOrder = new Object;
-	pOrder->set("order", Object::Ptr());
+	pOrder->set("order", Poco::Timespan(1, 0));
 	ToolRegistry registry;
 	registerResult(registry, "order", ToolResult().setStructuredContent(pOrder));
 	registerEcho(registry, "echo");
@@ -1370,7 +1371,7 @@ void AgentLoopTest::testResultWithoutJSONForm()
 	loop.run(conversation, "", recorder.callback());
 
 	assertTrue(pProvider->results[0].isError());
-	assertEqual(std::string("The result of the tool has no JSON form: Null pointer"), toolResultText(pProvider->results[0]));
+	assertTrue(toolResultText(pProvider->results[0]).starts_with("The result of the tool has no JSON form: Bad cast"));
 	assertFalse(pProvider->results[1].isError());
 	assertTrue(recorder.events.back().stopReason == StopReason::END_TURN);
 }

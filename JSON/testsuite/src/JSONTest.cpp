@@ -33,6 +33,8 @@
 #include <exception>
 #include <future>
 #include <limits>
+#include <locale>
+#include <sstream>
 #include <thread>
 #include <type_traits>
 #include <utility>
@@ -72,6 +74,22 @@ int ResetTestHandler::resetCalls() const
 {
 	return _resetCalls;
 }
+
+
+class GroupingPunctuation: public std::numpunct<char>
+	/// Writes 1000 as 1.000.
+{
+protected:
+	[[nodiscard]] char do_thousands_sep() const override
+	{
+		return '.';
+	}
+
+	[[nodiscard]] std::string do_grouping() const override
+	{
+		return "\3";
+	}
+};
 
 
 Var parseInput(Parser& parser, const std::string& json, bool useStream)
@@ -1406,6 +1424,7 @@ void JSONTest::testParserWithoutHandler()
 		{
 		}
 		assertTrue (parseInput(parser, "{}", useStream).isEmpty());
+		assertTrue (parseInput(parser, R"({"null":null,"values":[null,true,1,1.5,"text"]})", useStream).isEmpty());
 	}
 }
 
@@ -1650,6 +1669,42 @@ void JSONTest::testPrintHandlerFloatingPoint()
 	handler.value(-std::numeric_limits<float>::infinity());
 	handler.endArray();
 	assertEqual ("[0.30000000000000004,0.1234567,null,null]", ostr.str());
+}
+
+
+void JSONTest::testPrintHandlerIntegerFormat()
+{
+	std::ostringstream ostr;
+	ostr.imbue(std::locale(ostr.getloc(), new GroupingPunctuation));
+	ostr << std::hex << std::showbase << std::showpos;
+	PrintHandler handler(ostr);
+	handler.startArray();
+	handler.value(1234567);
+	handler.value(-1234567);
+	handler.value(4000000000U);
+	handler.value(std::numeric_limits<Poco::Int64>::min());
+	handler.value(std::numeric_limits<Poco::UInt64>::max());
+	handler.endArray();
+	assertEqual ("[1234567,-1234567,4000000000,-9223372036854775808,18446744073709551615]", ostr.str());
+}
+
+
+void JSONTest::testHandlerStringLiteral()
+{
+	std::ostringstream ostr;
+	PrintHandler printHandler(ostr);
+	ParseHandler parseHandler;
+	for (Handler* pHandler: std::initializer_list<Handler*>{&printHandler, &parseHandler})
+	{
+		const char* pNull = nullptr;
+		pHandler->startArray();
+		pHandler->value("a\"b");
+		pHandler->value(pNull);
+		pHandler->value(true);
+		pHandler->endArray();
+	}
+	assertEqual (R"(["a\"b",null,true])", ostr.str());
+	assertEqual (R"(["a\"b",null,true])", parseHandler.asVar().toString());
 }
 
 
@@ -1919,6 +1974,45 @@ void JSONTest::testStringifyChar()
 
 	const Object::Ptr pParsed = Parser().parse(json).extract<Object::Ptr>();
 	assertEqual ("\xC3\xA4", pParsed->getValue<std::string>("latin1"));
+}
+
+
+void JSONTest::testStringifyNullPointer()
+{
+	const Object::Ptr pNullObject;
+	const Poco::JSON::Array::Ptr pNullArray;
+	assertEqual ("null", Var::toString(Var(pNullObject)));
+	assertEqual ("null", Var::toString(Var(pNullArray)));
+
+	Object object;
+	object.set("array", pNullArray);
+	object.set("object", pNullObject);
+	// Only JSON output has a text for a null pointer.
+	assertEqual ("default", object.optValue<std::string>("array", "default"));
+	assertEqual ("default", object.optValue<std::string>("object", "default"));
+	DynamicStruct ds;
+	ds["array"] = pNullArray;
+	ds["object"] = pNullObject;
+	assertEqual ("{ \"array\": null, \"object\": null }", ds.toString());
+	Poco::JSON::Array array;
+	array.add(pNullArray);
+	array.add(pNullObject);
+	for (int indent: {0, 2})
+	{
+		std::ostringstream ostr;
+		object.stringify(ostr, indent);
+		const Object::Ptr pObject = Parser().parse(ostr.str()).extract<Object::Ptr>();
+		assertTrue (pObject->size() == 2);
+		assertTrue (pObject->isNull("array"));
+		assertTrue (pObject->isNull("object"));
+
+		ostr.str("");
+		array.stringify(ostr, indent);
+		const Poco::JSON::Array::Ptr pArray = Parser().parse(ostr.str()).extract<Poco::JSON::Array::Ptr>();
+		assertTrue (pArray->size() == 2);
+		assertTrue (pArray->isNull(0));
+		assertTrue (pArray->isNull(1));
+	}
 }
 
 
@@ -3764,6 +3858,65 @@ void JSONTest::testConversionOfNullPointer()
 }
 
 
+void JSONTest::testConversionOfNestedNullPointer()
+{
+	for (int options: {0, static_cast<int>(Poco::JSON_PRESERVE_KEY_ORDER)})
+	{
+		Object object(options);
+		object.set("object", Object::Ptr());
+		object.set("array", Poco::JSON::Array::Ptr());
+		object.set("value", 1);
+		const DynamicStruct ds = object;
+		const Poco::OrderedDynamicStruct ods = object;
+		assertTrue (ds.size() == 3);
+		assertTrue (ds["object"].isEmpty());
+		assertTrue (ds["array"].isEmpty());
+		assertTrue (ds["value"] == 1);
+		assertTrue (ods.size() == 3);
+		assertTrue (ods["object"].isEmpty());
+		assertTrue (ods["array"].isEmpty());
+		assertTrue (ods["value"] == 1);
+	}
+
+	Poco::JSON::Array array;
+	array.add(Object::Ptr());
+	array.add(Poco::JSON::Array::Ptr());
+	array.add(1);
+	const Poco::Dynamic::Array da = array;
+	assertTrue (da.size() == 3);
+	assertTrue (da[0].isEmpty());
+	assertTrue (da[1].isEmpty());
+	assertTrue (da[2] == 1);
+}
+
+
+void JSONTest::testConversionOfNestedValue()
+{
+	// Objects and arrays that are held by value convert as those held by a pointer.
+	Object inner;
+	inner.set("k", 1);
+	Poco::JSON::Array innerArray;
+	innerArray.add(2);
+
+	Object object;
+	object.set("object", inner);
+	object.set("array", innerArray);
+	const DynamicStruct ds = object;
+	const Poco::OrderedDynamicStruct ods = object;
+	assertTrue (ds["object"]["k"] == 1);
+	assertTrue (ds["array"][0] == 2);
+	assertTrue (ods["object"]["k"] == 1);
+	assertTrue (ods["array"][0] == 2);
+
+	Poco::JSON::Array array;
+	array.add(inner);
+	array.add(innerArray);
+	const Poco::Dynamic::Array da = array;
+	assertTrue (da[0]["k"] == 1);
+	assertTrue (da[1][0] == 2);
+}
+
+
 void JSONTest::testVarConversionMessages()
 {
 	// The message without the stack trace that a build with ENABLE_TRACE appends.
@@ -3875,6 +4028,8 @@ CppUnit::Test* JSONTest::suite()
 	CppUnit_addTest(pSuite, JSONTest, testPrintHandler);
 	CppUnit_addTest(pSuite, JSONTest, testPrintHandlerKeepsNumbers);
 	CppUnit_addTest(pSuite, JSONTest, testPrintHandlerFloatingPoint);
+	CppUnit_addTest(pSuite, JSONTest, testPrintHandlerIntegerFormat);
+	CppUnit_addTest(pSuite, JSONTest, testHandlerStringLiteral);
 	CppUnit_addTest(pSuite, JSONTest, testParserReuseAfterFailure);
 	CppUnit_addTest(pSuite, JSONTest, testPrintHandlerReuseAfterFailure);
 	CppUnit_addTest(pSuite, JSONTest, testParserPreservesJSONExceptionWhenResetThrows);
@@ -3885,6 +4040,7 @@ CppUnit::Test* JSONTest::suite()
 	CppUnit_addTest(pSuite, JSONTest, testStringifyInfinity);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyUUID);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyChar);
+	CppUnit_addTest(pSuite, JSONTest, testStringifyNullPointer);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyDoubleBeyondIntegerRange);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNegativeZero);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyPreserveOrder);
@@ -3925,6 +4081,8 @@ CppUnit::Test* JSONTest::suite()
 	CppUnit_addTest(pSuite, JSONTest, testConversionReturnsNewValue);
 	CppUnit_addTest(pSuite, JSONTest, testConversionOfTemporary);
 	CppUnit_addTest(pSuite, JSONTest, testConversionOfNullPointer);
+	CppUnit_addTest(pSuite, JSONTest, testConversionOfNestedNullPointer);
+	CppUnit_addTest(pSuite, JSONTest, testConversionOfNestedValue);
 	CppUnit_addTest(pSuite, JSONTest, testVarConversionMessages);
 	CppUnit_addTest(pSuite, JSONTest, testOrderedObjectVarIteration);
 	CppUnit_addTest(pSuite, JSONTest, testVarOrderWithObject);

@@ -68,6 +68,8 @@ public:
 	void testPrintHandler();
 	void testPrintHandlerKeepsNumbers();
 	void testPrintHandlerFloatingPoint();
+	void testPrintHandlerIntegerFormat();
+	void testHandlerStringLiteral();
 	void testParserReuseAfterFailure();
 	void testPrintHandlerReuseAfterFailure();
 	void testParserPreservesJSONExceptionWhenResetThrows();
@@ -78,6 +80,7 @@ public:
 	void testStringifyInfinity();
 	void testStringifyUUID();
 	void testStringifyChar();
+	void testStringifyNullPointer();
 	void testStringifyDoubleBeyondIntegerRange();
 	void testStringifyNegativeZero();
 	void testStringifyPreserveOrder();
@@ -122,6 +125,8 @@ public:
 	void testConversionReturnsNewValue();
 	void testConversionOfTemporary();
 	void testConversionOfNullPointer();
+	void testConversionOfNestedNullPointer();
+	void testConversionOfNestedValue();
 	void testVarConversionMessages();
 	void testOrderedObjectVarIteration();
 	void testVarOrderWithObject();

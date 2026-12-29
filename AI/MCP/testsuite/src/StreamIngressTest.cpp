@@ -273,7 +273,7 @@ void StreamIngressTest::testReplyWithoutJSONForm()
 	buildServer(server);
 	server.registerTool("address", "Looks up the address in a record.", nullptr, [](const Object::Ptr&)
 	{
-		// A record without an address: the pointer is null.
+		// A record without an address: the null pointer is JSON null.
 		const Object::Ptr pRecord = new Object;
 		Object::Ptr pFound = new Object;
 		pFound->set("address", pRecord->getObject("address"));
@@ -287,43 +287,59 @@ void StreamIngressTest::testReplyWithoutJSONForm()
 		toolResult.setStructuredContent(Poco::Timespan(1, 0));
 		return toolResult;
 	});
+	server.registerTool("record", "Returns an object with such a value.", nullptr, [](const Object::Ptr&)
+	{
+		Object::Ptr pRecord = new Object;
+		pRecord->set("duration", Poco::Timespan(1, 0));
+		ToolResult toolResult;
+		toolResult.setStructuredContent(pRecord);
+		return toolResult;
+	});
 	server.setLoggerName("StreamIngressTest.testReplyWithoutJSONForm");
 	Poco::Logger& logger = Poco::Logger::get("StreamIngressTest.testReplyWithoutJSONForm");
 	std::ostringstream log;
 	logger.setChannel(new Poco::StreamChannel(log));
 	logger.setLevel(Poco::Message::PRIO_ERROR);
 
+	Object::Ptr pRecord = new Object;
+	pRecord->set("name", "record");
 	Object::Ptr pAddress = new Object;
 	pAddress->set("name", "address");
 	Object::Ptr pDuration = new Object;
 	pDuration->set("name", "duration");
 	Object::Ptr pEcho = new Object;
 	pEcho->set("name", "echo");
-	const std::string input = line(request(Id(std::string("a")), "tools/call", pAddress))
+	const std::string input = line(request(Id(std::string("a")), "tools/call", pRecord))
 		+ line(request(Id(2), "tools/call", pDuration))
-		+ line(request(Id(3), "tools/call", pEcho));
+		+ line(request(Id(3), "tools/call", pEcho))
+		+ line(request(Id(4), "tools/call", pAddress));
 
 	// Each request is answered once, and serving goes on.
 	std::vector<Object::Ptr> replies = serve(server, input);
-	assertEqual(static_cast<std::size_t>(3), replies.size());
+	assertEqual(static_cast<std::size_t>(4), replies.size());
 	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(replies[0]));
 	assertEqual(std::string("a"), replies[0]->getValue<std::string>("id"));
 	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(replies[1]));
 	assertEqual(2, replies[1]->getValue<int>("id"));
 	assertTrue(replies[2]->isObject("result"));
 	assertEqual(3, replies[2]->getValue<int>("id"));
+	assertEqual(4, replies[3]->getValue<int>("id"));
+	const Object::Ptr pStructured = replies[3]->getObject("result")->getObject("structuredContent");
+	assertTrue(pStructured->has("address") && pStructured->isNull("address"));
 
 	// The client is not told why, and the log is.
 	assertEqual(std::string("Internal error"), replies[0]->getObject("error")->getValue<std::string>("message"));
 	const std::vector<std::string> entries = entriesOf(log.str());
 	assertEqual(static_cast<std::size_t>(2), entries.size());
-	assertTrue(entries[0].find("tools/call") != std::string::npos && entries[0].find("Null pointer") != std::string::npos);
-	assertTrue(entries[1].find("tools/call") != std::string::npos && entries[1].find("Bad cast") != std::string::npos);
+	for (const std::string& entry: entries)
+	{
+		assertTrue(entry.find("tools/call") != std::string::npos && entry.find("Bad cast") != std::string::npos);
+	}
 
 	// A log that fails changes nothing for the client.
 	logger.setChannel(new FailingChannel);
 	replies = serve(server, input);
-	assertEqual(static_cast<std::size_t>(3), replies.size());
+	assertEqual(static_cast<std::size_t>(4), replies.size());
 	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(replies[0]));
 	assertEqual(0, errorCode(replies[2]));
 

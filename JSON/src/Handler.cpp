@@ -24,6 +24,13 @@ Handler::Handler() = default;
 Handler::~Handler() = default;
 
 
+void Handler::value(const char* value)
+{
+	if (value != nullptr) this->value(std::string(value));
+	else null();
+}
+
+
 Dynamic::Var Handler::asVar() const
 {
 	return {};

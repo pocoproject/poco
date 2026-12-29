@@ -14,6 +14,7 @@
 
 #include "Poco/JSON/PrintHandler.h"
 #include "Poco/JSON/Stringifier.h"
+#include "Poco/NumberFormatter.h"
 #include <iostream>
 
 
@@ -134,7 +135,7 @@ void PrintHandler::null()
 void PrintHandler::value(int v)
 {
 	arrayValue();
-	_out << v;
+	_out << NumberFormatter::format(v);
 	_objStart = false;
 }
 
@@ -142,7 +143,7 @@ void PrintHandler::value(int v)
 void PrintHandler::value(unsigned v)
 {
 	arrayValue();
-	_out << v;
+	_out << NumberFormatter::format(v);
 	_objStart = false;
 }
 
@@ -151,7 +152,7 @@ void PrintHandler::value(unsigned v)
 void PrintHandler::value(Int64 v)
 {
 	arrayValue();
-	_out << v;
+	_out << NumberFormatter::format(v);
 	_objStart = false;
 }
 
@@ -159,7 +160,7 @@ void PrintHandler::value(Int64 v)
 void PrintHandler::value(UInt64 v)
 {
 	arrayValue();
-	_out << v;
+	_out << NumberFormatter::format(v);
 	_objStart = false;
 }
 #endif

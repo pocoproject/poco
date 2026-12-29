@@ -71,8 +71,11 @@ public:
 	void null() override;
 		/// A null value is read; "null" will be written to the output.
 
+	using Handler::value;
+
 	void value(int v) override;
-		/// An integer value is read.
+		/// An integer value is read; it will be written to the output in decimal digits.
+		/// The locale and the format flags of the output stream have no effect on integers.
 
 	void value(unsigned v) override;
 		/// An unsigned value is read. This will only be triggered if the
@@ -103,7 +106,7 @@ public:
 		/// A boolean value is read; it will be written to the output.
 
 	void comma();
-		/// A comma is read; it will be written to the output as "true" or "false".
+		/// Writes a comma to the output, followed by a newline if indent is greater than zero.
 
 	void setIndent(unsigned indent);
 		/// Sets indentation.

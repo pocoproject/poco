@@ -78,8 +78,8 @@ namespace
 
 	[[nodiscard]] std::optional<std::string> toJSON(const Poco::JSON::Object::Ptr& pMessage, std::string& failure)
 		/// The message as JSON. Returns nothing, and sets failure to the
-		/// reason, if a value in it has no JSON form, e.g. a null pointer that
-		/// a handler put into its result.
+		/// reason, if a value in it has no JSON form, e.g. a Poco::Timespan
+		/// that a handler put into its result.
 	{
 		try
 		{

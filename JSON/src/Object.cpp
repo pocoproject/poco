@@ -276,6 +276,13 @@ void VarHolderImpl<JSON::Object::Ptr>::convert(std::string& s) const
 }
 
 
+void VarHolderImpl<JSON::Object::Ptr>::appendJSON(std::string& json) const
+{
+	if (_val.isNull()) json.append("null");
+	else VarHolder::appendJSON(json);
+}
+
+
 void VarHolderImpl<JSON::Object::Ptr>::convert(DateTime& /*val*/) const
 {
 	throw NotImplementedException("Conversion not implemented: JSON:Object => DateTime");

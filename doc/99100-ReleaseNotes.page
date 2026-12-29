@@ -734,6 +734,9 @@ constraints. The breaking changes below say what to write instead.
   - GH #5939 <*Poco::JSON::PrintHandler*> writes floating-point numbers as <*Stringifier*> does:
     with the fewest digits that read back as the same value, and NaN and infinity as null. The
     precision, flags and locale of the output stream have no effect on them.
+  - GH #6021 <*Poco::JSON::Array*>: the conversion to a <*Dynamic::Array*> converts objects and
+    arrays held by value to a <*Struct*> and a <*Dynamic::Array*>, as it does those held by a
+    pointer. They stayed a <*Poco::JSON::Object*> and a <*Poco::JSON::Array*>.
   - GH #5760 <*Poco::AsyncNotificationCenter*> in NOTIFY and BOTH mode notifies an observer in
     the order of posting, from one worker at a time, which calls it for up to 8 pending
     notifications before it serves another observer. Pass <*DispatchMode::PARALLEL*> to the
@@ -932,6 +935,15 @@ constraints. The breaking changes below say what to write instead.
     269); it used to get the error <*EPIPE*>.
   - GH #5939 <*Poco::JSON::Stringifier*> writes negative infinity as null and a <*Poco::UUID*> in
     quotes, where the output was not valid JSON.
+  - GH #6021 <*Poco::JSON*>: a null <*Object::Ptr*> or <*Array::Ptr*> in a <*Var*> is written to
+    JSON as null, and is an empty <*Var*> after the conversion of its object or array to a
+    <*Struct*> or a <*Dynamic::Array*>. It threw a <*NullPointerException*>, as did the conversion
+    of an <*Object*> that holds an object or an array by value. An empty <*Object*> takes about 600
+    bytes less with libstdc++.
+  - GH #6021 <*Poco::JSON::PrintHandler*> writes integers in decimal digits, whatever the locale and
+    the flags of the output stream are. For a string literal, <*value(const char*)*> of
+    <*Poco::JSON::Handler*> writes a string; the call selected <*value(bool)*> and wrote true. A
+    <*Parser*> without a handler accepts null.
   - GH #5939 <*Poco::Net::HTTPClientSession*> skips every interim response (1xx) but 101 Switching
     Protocols; <*receiveResponse()*> returned 102 Processing and 103 Early Hints as the final
     response.

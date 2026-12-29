@@ -656,11 +656,11 @@ namespace
 
 
 	[[nodiscard]] Object::Ptr withoutJSONForm()
-		/// An object that cannot be written as JSON: a null pointer stands
-		/// where an object is expected.
+		/// An object that cannot be written as JSON: its member has a type
+		/// that is no JSON value.
 	{
 		Object::Ptr pObject = new Object;
-		pObject->set("parent", Object::Ptr());
+		pObject->set("duration", Poco::Timespan(1, 0));
 		return pObject;
 	}
 
