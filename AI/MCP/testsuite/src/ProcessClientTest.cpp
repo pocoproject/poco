@@ -256,7 +256,7 @@ void ProcessClientTest::testRoundTrip()
 
 void ProcessClientTest::testTimeout()
 {
-	ProcessClient client(serverPath(), std::vector<std::string>());
+	ProcessClient client(serverPath(), mode("--serial"));
 	client.setTimeout(300ms);
 	try
 	{
@@ -341,7 +341,7 @@ void ProcessClientTest::testWriteTimeoutCancels()
 	Poco::TemporaryFile inputLog;
 	ProcessClient::Params params;
 	params.env["MCP_TEST_INPUT_LOG"] = inputLog.path();
-	ProcessClient client(serverPath(), std::vector<std::string>(), params);
+	ProcessClient client(serverPath(), mode("--serial"), params);
 	client.setGracePeriod(LONG_GRACE);
 	// While the server sleeps it reads nothing.
 	client.setTimeout(SHORT_TIMEOUT);
@@ -736,7 +736,7 @@ void ProcessClientTest::testServerStopsReading()
 	// While a tool runs the server reads nothing: a request too large for
 	// the pipe cannot be written, times out, and holds up close() for the
 	// grace period only.
-	ProcessClient client(serverPath(), std::vector<std::string>());
+	ProcessClient client(serverPath(), mode("--serial"));
 	client.setTimeout(500ms);
 	client.setGracePeriod(INTERRUPT_GRACE);
 	try
@@ -774,7 +774,7 @@ void ProcessClientTest::testCloseWhileWriting()
 	Poco::TemporaryFile inputLog;
 	ProcessClient::Params params;
 	params.env["MCP_TEST_INPUT_LOG"] = inputLog.path();
-	ProcessClient client(serverPath(), std::vector<std::string>(), params);
+	ProcessClient client(serverPath(), mode("--serial"), params);
 	client.setGracePeriod(LONG_GRACE);
 	client.setTimeout(WRITE_TIMEOUT);
 	try

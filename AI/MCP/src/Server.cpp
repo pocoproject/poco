@@ -24,13 +24,21 @@
 #include "Poco/Message.h"
 #include "Poco/String.h"
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <exception>
 #include <istream>
 #include <map>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <ostream>
 #include <ranges>
 #include <set>
+#include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -229,6 +237,13 @@ namespace
 	}
 
 
+	[[nodiscard]] std::string keyOf(const Poco::Dynamic::Var& id)
+		/// The key of a valid request id: "1" and 1 are two ids.
+	{
+		return (id.isString() ? "s:" : "i:") + id.toString();
+	}
+
+
 	class StreamSubscriptions
 		/// The subscriptions of a stream that Server::serve() serves, by
 		/// request id, at most LIMIT. They end with the stream, which their
@@ -254,8 +269,6 @@ namespace
 
 	private:
 		static constexpr std::size_t LIMIT = 64;
-
-		[[nodiscard]] static std::string key(const Poco::Dynamic::Var& id);
 
 		Server& _server;
 		std::map<std::string, Server::SubscriptionHandle> _subscriptions;
@@ -288,7 +301,7 @@ namespace
 	{
 		// Those the server has ended leave room.
 		std::erase_if(_subscriptions, [this](const auto& entry) { return !_server.subscribed(entry.second); });
-		const auto [it, added] = _subscriptions.try_emplace(key(id), 0);
+		const auto [it, added] = _subscriptions.try_emplace(keyOf(id), 0);
 		if (added && _subscriptions.size() > LIMIT)
 		{
 			_subscriptions.erase(it);
@@ -311,7 +324,7 @@ namespace
 	void StreamSubscriptions::cancel(const Poco::Dynamic::Var& requestId)
 	{
 		if (!isValidId(requestId)) return;
-		if (const auto it = _subscriptions.find(key(requestId)); it != _subscriptions.end())
+		if (const auto it = _subscriptions.find(keyOf(requestId)); it != _subscriptions.end())
 		{
 			_server.unsubscribe(it->second);
 			_subscriptions.erase(it);
@@ -319,9 +332,179 @@ namespace
 	}
 
 
-	std::string StreamSubscriptions::key(const Poco::Dynamic::Var& id)
+	class StreamMessages
+		/// Reads the messages of a stream that Server::serve() serves on a
+		/// thread of its own, so that the cancel of a request arrives while
+		/// its handler runs. They come out in the order of the stream.
 	{
-		return (id.isString() ? "s:" : "i:") + id.toString();
+	public:
+		struct Message
+		{
+			Poco::JSON::Object::Ptr pObject;
+				/// Null for a line that is no message; then there is a refusal.
+			Poco::JSON::Object::Ptr pRefusal;
+			std::string method;
+			Poco::Dynamic::Var id;
+			std::atomic<bool> cancelled{false};
+				/// Whether the client has cancelled this request.
+		};
+
+		StreamMessages(std::istream& in, std::size_t maxMessageSize, std::size_t maxMessageValues);
+			/// Starts to read.
+			///
+			/// Throws Poco::SystemException if the thread cannot be started.
+
+		~StreamMessages();
+			/// Ends the reading, once the stream gives its next message or
+			/// ends, and leaves the stream in the state it was read to.
+
+		StreamMessages() = delete;
+		StreamMessages(const StreamMessages&) = delete;
+		StreamMessages(StreamMessages&&) = delete;
+		StreamMessages& operator = (const StreamMessages&) = delete;
+		StreamMessages& operator = (StreamMessages&&) = delete;
+
+		[[nodiscard]] std::shared_ptr<const Message> next();
+			/// Waits for the next message; null at the end of the stream.
+			/// The message before it counts as answered. Throws what reading
+			/// the stream threw.
+
+	private:
+		static constexpr std::size_t LIMIT = 16;
+			/// The most messages that wait: a client that sends more is held
+			/// up, as it is by a server that does not read.
+
+		void read(std::size_t maxMessageSize, std::size_t maxMessageValues);
+		void cancel(const Poco::Dynamic::Var& requestId);
+
+		std::istream& _in;
+		std::istream _reader;
+			/// Reads the buffer of the stream with a state of its own: the
+			/// replies may go out on the same stream, whose end of the input
+			/// must not stop them. Nor does it flush a stream that is tied to
+			/// the other one, as std::cout is to std::cin.
+		std::mutex _mutex;
+		std::condition_variable _changed;
+		std::deque<std::shared_ptr<Message>> _waiting;
+		std::shared_ptr<Message> _pCurrent;
+		std::exception_ptr _pFailure;
+		bool _ended = false;
+		bool _stopped = false;
+		std::thread _thread;
+	};
+
+
+	StreamMessages::StreamMessages(std::istream& in, std::size_t maxMessageSize, std::size_t maxMessageValues):
+		_in(in),
+		_reader(in.rdbuf())
+	{
+		_reader.clear(in.rdstate());
+		_reader.exceptions(in.exceptions());
+		try
+		{
+			_thread = std::thread([this, maxMessageSize, maxMessageValues]() { read(maxMessageSize, maxMessageValues); });
+		}
+		catch (const std::system_error& exc)
+		{
+			throw Poco::SystemException("Cannot start the thread that reads the MCP messages", exc.what());
+		}
+	}
+
+
+	StreamMessages::~StreamMessages()
+	{
+		try
+		{
+			{
+				const std::scoped_lock lock(_mutex);
+				_stopped = true;
+			}
+			_changed.notify_all();
+			_thread.join();
+			_in.setstate(_reader.rdstate());
+		}
+		catch (const std::ios_base::failure&)
+		{
+			// The stream has its state, and next() has thrown the exception.
+		}
+		catch (...)
+		{
+			poco_unexpected();
+		}
+	}
+
+
+	std::shared_ptr<const StreamMessages::Message> StreamMessages::next()
+	{
+		std::unique_lock lock(_mutex);
+		_pCurrent = nullptr;
+		_changed.wait(lock, [this]() { return _ended || !_waiting.empty(); });
+		if (_waiting.empty())
+		{
+			if (_pFailure != nullptr) std::rethrow_exception(_pFailure);
+			return nullptr;
+		}
+		_pCurrent = _waiting.front();
+		_waiting.pop_front();
+		_changed.notify_all();
+		return _pCurrent;
+	}
+
+
+	void StreamMessages::read(std::size_t maxMessageSize, std::size_t maxMessageValues)
+	{
+		std::exception_ptr pFailure;
+		try
+		{
+			for (;;)
+			{
+				const auto pMessage = std::make_shared<Message>();
+				Poco::Dynamic::Var cancelledId;
+				try
+				{
+					pMessage->pObject = readMessage(_reader, maxMessageSize, maxMessageValues);
+					if (pMessage->pObject == nullptr) break;
+					const Poco::Dynamic::Var name = pMessage->pObject->get("method");
+					if (name.isString()) pMessage->method = name.extract<std::string>();
+					pMessage->id = pMessage->pObject->get("id");
+					if (pMessage->method == "notifications/cancelled" && pMessage->pObject->isObject("params"))
+					{
+						cancelledId = pMessage->pObject->getObject("params")->get("requestId");
+					}
+				}
+				catch (const MCPException& exc)
+				{
+					pMessage->pObject = nullptr;
+					pMessage->pRefusal = Response::error(Id(), static_cast<ErrorCode>(exc.code()), exc.message());
+				}
+				std::unique_lock lock(_mutex);
+				if (isValidId(cancelledId)) cancel(cancelledId);
+				_changed.wait(lock, [this]() { return _stopped || _waiting.size() < LIMIT; });
+				if (_stopped) break;
+				_waiting.push_back(pMessage);
+				_changed.notify_all();
+			}
+		}
+		catch (...)
+		{
+			pFailure = std::current_exception();
+		}
+		const std::scoped_lock lock(_mutex);
+		_pFailure = pFailure;
+		_ended = true;
+		_changed.notify_all();
+	}
+
+
+	void StreamMessages::cancel(const Poco::Dynamic::Var& requestId)
+	{
+		const std::string key = keyOf(requestId);
+		const auto cancelIf = [&key](const std::shared_ptr<Message>& pMessage)
+		{
+			if (pMessage != nullptr && isValidId(pMessage->id) && keyOf(pMessage->id) == key) pMessage->cancelled = true;
+		};
+		cancelIf(_pCurrent);
+		std::ranges::for_each(_waiting, cancelIf);
 	}
 }
 
@@ -1530,35 +1713,30 @@ void Server::serve(std::istream& in, std::ostream& out, std::size_t maxMessageSi
 	context.subscriptions = true;
 	context.notify = sink;
 
+	StreamMessages messages(in, maxMessageSize, maxMessageValues);
 	StreamSubscriptions subscriptions(*this);
-	for (;;)
+	while (const std::shared_ptr<const StreamMessages::Message> pMessage = messages.next())
 	{
-		Poco::JSON::Object::Ptr pReply;
-		std::string method;
-		try
+		Poco::JSON::Object::Ptr pReply = pMessage->pRefusal;
+		if (pMessage->pObject != nullptr)
 		{
-			const Poco::JSON::Object::Ptr pMessage = readMessage(in, maxMessageSize, maxMessageValues);
-			if (pMessage == nullptr) break;
-			const Poco::Dynamic::Var name = pMessage->get("method");
-			if (name.isString()) method = name.extract<std::string>();
-			const Poco::Dynamic::Var id = pMessage->get("id");
-			if (method == "subscriptions/listen" && isValidId(id))
+			context.cancelled = [pMessage]() { return pMessage->cancelled.load(); };
+			if (pMessage->method == "subscriptions/listen" && isValidId(pMessage->id))
 			{
-				pReply = subscriptions.listen(pMessage, id, context, sink);
+				// Its cancel comes out behind it, and ends the subscription.
+				pReply = subscriptions.listen(pMessage->pObject, pMessage->id, context, sink);
 			}
 			else
 			{
-				if (method == "notifications/cancelled" && pMessage->isObject("params"))
+				if (pMessage->method == "notifications/cancelled" && pMessage->pObject->isObject("params"))
 				{
 					// The client ends a subscription by cancelling its request.
-					subscriptions.cancel(pMessage->getObject("params")->get("requestId"));
+					subscriptions.cancel(pMessage->pObject->getObject("params")->get("requestId"));
 				}
-				pReply = handle(pMessage, context);
+				if (!pMessage->cancelled) pReply = handle(pMessage->pObject, context);
+				// A cancelled request gets no reply.
+				if (pMessage->cancelled) continue;
 			}
-		}
-		catch (const MCPException& exc)
-		{
-			pReply = Response::error(Id(), static_cast<ErrorCode>(exc.code()), exc.message());
 		}
 		if (pReply == nullptr) continue;
 		try
@@ -1573,7 +1751,7 @@ void Server::serve(std::istream& in, std::ostream& out, std::size_t maxMessageSi
 		catch (...)
 		{
 			// Nothing of a reply that has no JSON form was written.
-			write(failed(pReply->get("id"), method, "The reply has no JSON form: " + Impl::caughtText()));
+			write(failed(pReply->get("id"), pMessage->method, "The reply has no JSON form: " + Impl::caughtText()));
 		}
 	}
 }

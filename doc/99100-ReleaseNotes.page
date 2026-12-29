@@ -135,6 +135,8 @@ constraints. The breaking changes below say what to write instead.
   - GH #6025 <*AI*>: the model gets an error for a tool call with malformed input, and may call the
     tool again. An application that calls an <*LLMProvider*> itself answers the calls in
     <*ChatResult::malformedToolCalls*>, too.
+  - GH #6025 <*AI/MCP*>: <*Server::serve()*> reads on while a handler runs, and a cancel of its
+    request reaches <*RequestContext::isCancelled()*>. A cancelled request gets no reply.
   - GH #5628 <*AI*>: <*ChatEndpoint*> refuses a request whose Host header names anything but an IP
     address, <*localhost*> or a name under it, or one of <*Params::allowedHosts*>. A host that users
     reach by a name gives that name there, or <*"*"*> if it checks the header itself. A page of
