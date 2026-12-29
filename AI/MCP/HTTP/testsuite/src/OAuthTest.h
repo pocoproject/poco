@@ -50,6 +50,8 @@ public:
 	void testRegistrationRefused();
 	void testTokenEndpointAuthentication();
 	void testRegistrationWithSecret();
+	void testSecretExpiry();
+	void testSecretExpired();
 	void testUnknownRegisteredMethod();
 	void testRefusedConnection();
 	void testCancelBeforeSignIn();

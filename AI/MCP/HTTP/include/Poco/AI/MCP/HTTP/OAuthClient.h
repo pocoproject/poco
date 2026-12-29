@@ -174,6 +174,12 @@ public:
 			/// The redirect URI the client named when it registered itself;
 			/// empty if it is not known, or if the application registered
 			/// the client.
+
+		Poco::Timestamp secretExpires = Poco::Timestamp(0);
+			/// When the secret of a client that registered itself expires;
+			/// zero if it does not, or if it is not known. The client
+			/// registers itself again before the first sign-in after that
+			/// time. Not used for a client the application registered.
 	};
 
 	struct Tokens
@@ -415,14 +421,15 @@ public:
 
 	void setRegisteredClient(const Registration& registration);
 		/// Gives the client a client id it got by registering itself
-		/// earlier, with the scopes and the redirect URI it named then:
-		/// without them it does not register itself again when it needs
-		/// others. The client id is used with the authorization server that
-		/// is its issuer, and the client registers itself again if that
-		/// server knows the client id no more. An application that ends after an
-		/// authorization the browser did not come back from does not give
-		/// the client id back in its next run, as the server may not know
-		/// it. Ends an authorization or a renewal that has begun.
+		/// earlier, with the scopes and the redirect URI it named then, and
+		/// the time its secret expires: without them it does not register
+		/// itself again when it needs others. The client id is used with the
+		/// authorization server that is its issuer, and the client registers
+		/// itself again if that server knows the client id no more. An
+		/// application that ends after an authorization the browser did not
+		/// come back from does not give the client id back in its next run,
+		/// as the server may not know it. Ends an authorization or a renewal
+		/// that has begun.
 
 	void forget();
 		/// Drops the tokens, and the client id the client registered itself.
@@ -468,7 +475,8 @@ private:
 		/// Returns the client id for the authorization server, and registers
 		/// the client if it has none, one the server may not know, or one
 		/// that was registered without a scope of the request, or with
-		/// another redirect URI; both are empty for a refresh.
+		/// another redirect URI, or whose secret has expired; scope and
+		/// redirectURI are empty for a refresh.
 	[[nodiscard]] Registration registerClient(const Flow& flow);
 	void unregister(const Flow& flow, const Registration& client);
 		/// Drops a client id the authorization server does not know, if the

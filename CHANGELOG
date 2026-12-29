@@ -798,6 +798,9 @@ New Components:
   reaches RequestContext::isCancelled(). A cancelled request gets no reply.
 - GH #6025 AI, AI/MCP, AI/MCP/HTTP: Client::callTool() takes a function that cancels the call, with
   a CallCancelledException. The cancel of an agent run ends the wait for a tool of an MCPHost.
+- GH #6035 AI/MCP/HTTP: OAuthClient has the user sign in for a refresh token that gets a 403
+  without an error code twice, and with prompt=consent if a 401 asks for more scopes. It registers
+  itself again when its secret has expired (OAuthClient::Registration::secretExpires).
 - GH #6025 AI/MCP/HTTP: OAuthClient does not send the user to sign in if its client is
   registered for an unknown token_endpoint_auth_method, and says what a refused connection was for.
 - GH #5751 BSON: Poco::BSON::Writer, zero-copy DocumentView and ArrayView, and validate(); depends on
