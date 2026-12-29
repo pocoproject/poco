@@ -393,9 +393,7 @@ void EVPPKey::save(const std::string& publicKeyFile, const std::string& privateK
 			{
 				if (!PEM_write_bio_PUBKEY(bio, _pEVPPKey))
 				{
-					std::string msg = Poco::format("EVPPKey::save('%s', '%s', '%s')\n",
-						publicKeyFile, privateKeyFile, privateKeyPassphrase);
-					msg.append(Poco::format("Failed to write public key '%s' to file", publicKeyFile));
+					std::string msg = Poco::format("EVPPKey::save(%s):PEM_write_bio_PUBKEY()\n", publicKeyFile);
 					throw Poco::WriteFileException(getError(msg));
 				}
 				if (BIO_flush(bio) != 1)

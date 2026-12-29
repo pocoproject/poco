@@ -1016,6 +1016,37 @@ void EVPTest::testSavePrivateKeyFilePermissions()
 }
 
 
+void EVPTest::testSaveErrorWithoutPassphrase()
+{
+#if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
+	ErrorQueueCleaner cleaner;
+
+	// Curve parameters without a key: OpenSSL has no public key to write.
+	// Older versions do not check this and crash.
+	const std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)> pCtx(EVP_PKEY_CTX_new_id(EVP_PKEY_EC, nullptr), EVP_PKEY_CTX_free);
+	assertTrue (EVP_PKEY_paramgen_init(pCtx.get()) == 1);
+	assertTrue (EVP_PKEY_CTX_set_ec_paramgen_curve_nid(pCtx.get(), NID_X9_62_prime256v1) == 1);
+	EVP_PKEY* pParams = nullptr;
+	assertTrue (EVP_PKEY_paramgen(pCtx.get(), &pParams) == 1);
+	const std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> pParamsHolder(pParams, EVP_PKEY_free);
+	EVPPKey key(pParams);
+
+	TemporaryFile filePub;
+	TemporaryFile filePriv;
+	try
+	{
+		key.save(filePub.path(), filePriv.path(), "testpwd");
+		fail("Saving a key without a public key must throw");
+	}
+	catch (const Poco::WriteFileException& exc)
+	{
+		assertTrue (exc.message().find(filePub.path()) != std::string::npos);
+		assertTrue (exc.message().find("testpwd") == std::string::npos);
+	}
+#endif
+}
+
+
 void EVPTest::testECKeyFromCertificate()
 {
 	ErrorQueueCleaner cleaner;
@@ -1280,6 +1311,7 @@ CppUnit::Test* EVPTest::suite()
 	CppUnit_addTest(pSuite, EVPTest, testSaveCannotCreateFile);
 	CppUnit_addTest(pSuite, EVPTest, testSaveFlushFailure);
 	CppUnit_addTest(pSuite, EVPTest, testSavePrivateKeyFilePermissions);
+	CppUnit_addTest(pSuite, EVPTest, testSaveErrorWithoutPassphrase);
 	CppUnit_addTest(pSuite, EVPTest, testECKeyFromCertificate);
 	CppUnit_addTest(pSuite, EVPTest, testRSAKeyFromECCertificate);
 	CppUnit_addTest(pSuite, EVPTest, testRSAKeyFromECPKCS12);
