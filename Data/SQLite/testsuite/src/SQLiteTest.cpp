@@ -17,6 +17,7 @@
 #include "Poco/Data/Statement.h"
 #include "Poco/Data/RecordSet.h"
 #include "Poco/Data/JSONRowFormatter.h"
+#include "Poco/Data/SimpleRowFormatter.h"
 #include "Poco/Data/RowFilter.h"
 #include "Poco/Data/RowIterator.h"
 #include "Poco/Data/SQLChannel.h"
@@ -4109,6 +4110,96 @@ void SQLiteTest::testRecordSetCopyWithoutRows()
 }
 
 
+void SQLiteTest::testRecordSetConstOutput()
+{
+	// the row formatter and the rows are created on demand, also for a recordset that is const
+	Session ses (Poco::Data::SQLite::Connector::KEY, ":memory:");
+	ses << "CREATE TABLE Items (id INTEGER)", now;
+	ses << "INSERT INTO Items VALUES (1), (2)", now;
+	for (const std::string& query: {"SELECT id FROM Items WHERE 1 = 0"s, "SELECT id FROM Items"s})
+	{
+		const RecordSet constant(ses, query);
+		RecordSet changing(ses, query, Poco::Data::SimpleRowFormatter());
+		std::ostringstream ofConstant;
+		std::ostringstream ofChanging;
+		ofConstant << constant;
+		ofChanging << changing;
+		assertTrue (ofConstant.str().find("id") != std::string::npos);
+		assertEqual (ofChanging.str(), ofConstant.str());
+	}
+}
+
+
+void SQLiteTest::testRecordSetNamesWithoutRows()
+{
+	class NamesFormatter: public Poco::Data::RowFormatter
+		/// Returns the names in a string of its own.
+	{
+	public:
+		using Poco::Data::RowFormatter::formatNames;
+
+		std::string& formatNames(const NameVecPtr pNames, std::string&) override
+		{
+			_names.clear();
+			for (const std::string& name: *pNames) _names += name + ',';
+			return _names;
+		}
+
+	private:
+		std::string _names;
+	};
+
+	Session ses (Poco::Data::SQLite::Connector::KEY, ":memory:");
+	ses << "CREATE TABLE Items (a INTEGER, b VARCHAR)", now;
+	ses << "INSERT INTO Items VALUES (1, 'x')", now;
+	const auto text = [](RecordSet& rs)
+	{
+		std::ostringstream out;
+		out << rs;
+		return out.str();
+	};
+	RecordSet some(ses, "SELECT a, b FROM Items", NamesFormatter());
+	RecordSet none(ses, "SELECT a, b FROM Items WHERE 1 = 0", NamesFormatter());
+	assertEqual ("a,b,", text(some));
+	assertEqual ("a,b,", text(none));
+
+	// one extraction for both columns
+	std::tuple<int, std::string> row;
+	Statement stmt(ses);
+	stmt << "SELECT a, b FROM Items WHERE 1 = 0", into(row), now;
+	RecordSet composite(stmt, new Poco::Data::JSONRowFormatter);
+	assertEqual (R"({"names":["a","b"],"values":[]})", text(composite));
+}
+
+
+void SQLiteTest::testRecordSetFormatterOfCopy()
+{
+	// a formatter that a copy gets leaves the rows that it shares with the original as they are
+	Session ses (Poco::Data::SQLite::Connector::KEY, ":memory:");
+	ses << "CREATE TABLE Items (id INTEGER)", now;
+	ses << "INSERT INTO Items VALUES (1), (2), (3)", now;
+	const auto text = [](RecordSet& rs)
+	{
+		std::ostringstream out;
+		out << rs;
+		return out.str();
+	};
+	RecordSet rs(ses, "SELECT id FROM Items ORDER BY id", Poco::Data::JSONRowFormatter());
+	assertTrue (rs.row(2).get(0) == 3);
+	RecordSet copy(rs);
+	copy.setRowFormatter(new Poco::Data::JSONRowFormatter);
+	RowFilter::Ptr pFilter = new RowFilter(&rs);
+	pFilter->add("id", ">", 1);
+	assertEqual (R"({"names":["id"],"values":[[2],[3]]})", text(rs));
+	assertEqual (R"({"names":["id"],"values":[[1],[2],[3]]})", text(copy));
+
+	// and the other way round
+	rs.setRowFormatter(new Poco::Data::SimpleRowFormatter);
+	assertEqual (R"({"names":["id"],"values":[[1],[2],[3]]})", text(copy));
+	assertTrue (text(rs).find('{') == std::string::npos);
+}
+
+
 void SQLiteTest::testRecordSetToJSON()
 {
 	Session session (Poco::Data::SQLite::Connector::KEY, ":memory:");
@@ -6206,6 +6297,9 @@ CppUnit::Test* SQLiteTest::suite()
 	CppUnit_addTest(pSuite, SQLiteTest, testSessionHandle);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetCopyFilter);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetCopyWithoutRows);
+	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetConstOutput);
+	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetNamesWithoutRows);
+	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetFormatterOfCopy);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetToJSON);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetFilterOwnRows);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetFilterNull);

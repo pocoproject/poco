@@ -124,6 +124,7 @@ public:
 
 	void setRowFormatter(RowFormatter::Ptr pRowFormatter);
 		/// Assigns the row formatter to the statement and all recordset rows.
+		/// Copies of the recordset keep theirs.
 
 	RecordSet& operator = (const Statement& stmt);
 		/// Assignment operator.
@@ -458,7 +459,8 @@ private:
 		// That of the filter when _currentRow was set.
 	RowIterator* _pBegin;
 	RowIterator* _pEnd;
-	RowMap       _rowMap;
+	mutable RowMap _rowMap;
+		// A cache, which the iterators of a const recordset fill, too.
 	Poco::AutoPtr<RowFilter> _pFilter;
 	std::size_t  _totalRowCount = UNKNOWN_TOTAL_ROW_COUNT;
 

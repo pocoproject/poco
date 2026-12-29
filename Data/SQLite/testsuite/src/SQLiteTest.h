@@ -142,6 +142,9 @@ public:
 	void testSessionHandle();
 	void testRecordSetCopyFilter();
 	void testRecordSetCopyWithoutRows();
+	void testRecordSetConstOutput();
+	void testRecordSetNamesWithoutRows();
+	void testRecordSetFormatterOfCopy();
 	void testRecordSetToJSON();
 	void testRecordSetFilterOwnRows();
 	void testRecordSetFilterNull();
