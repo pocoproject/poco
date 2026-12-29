@@ -922,8 +922,8 @@ Bug Fixes and Improvements:
 - GH #6023 Poco::Data::RecordSet::moveNext() returns false for a result without rows; it returned
   true.
 - GH #6023 Poco::Data::RowFilter: isEmpty() takes child filters into account, exists() ignores
-  case, OP_NOT as an operator between criteria throws, and every change of the filter moves the
-  RecordSet to the first allowed row.
+  case, and every change moves the RecordSet to the first allowed row. OP_NOT between criteria, a
+  second parent of a filter and a filter that contains itself throw an InvalidArgumentException.
 - GH #5939 Poco::Net::HTTPClientSession skips every interim response (1xx) but 101 Switching
   Protocols; receiveResponse() returned 102 Processing and 103 Early Hints as the final response.
 - GH #5719 Net, NetSSL_OpenSSL, NetSSL_Win: on Windows, SocketImpl::abortConnection(),
