@@ -342,7 +342,9 @@ public:
 		/// the client has by then does not serve the request either, and the
 		/// user has signed in for that token, for this request or for another,
 		/// a further sign-in would bring one like it: the authorization fails,
-		/// unless the server asks for a scope that the user was not asked for.
+		/// unless the server asks for a scope that the user was not asked for,
+		/// or that a sign-in without prompt=consent did not bring, which is
+		/// then followed by one with it (Params::consentPrompt).
 		/// A token that has expired is replaced after a 401 all the same.
 		///
 		/// A refresh that the authorization server answers with 403 and no
@@ -455,7 +457,8 @@ private:
 		/// Throws if the user signed in for the token the client has, and the
 		/// server asks for no scope that they were not asked for then. Does
 		/// not throw if that token has expired, unless the server refused the
-		/// request for a scope that it lacks.
+		/// request for a scope that it lacks, nor if it lacks a scope and the
+		/// user can still be asked with prompt=consent.
 	[[nodiscard]] bool renewable() const;
 		/// Returns true if renew() has something to do. Called with _mutex
 		/// locked.
@@ -537,6 +540,8 @@ private:
 	Poco::UInt64 _blockedRefreshes = 0;
 		/// The last number given.
 	std::vector<std::string> _requestedScopes;
+	bool _consentAsked = false;
+		/// Whether the user signed in for these with prompt=consent.
 };
 
 

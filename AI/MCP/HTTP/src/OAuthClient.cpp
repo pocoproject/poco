@@ -111,8 +111,8 @@ struct OAuthClient::Flow
 	std::string registrationScope;
 		/// Those and the others the resource lists, which the client may
 		/// come to ask for.
-	bool widening = false;
-		/// The token the client has is of too small a scope.
+	bool consent = false;
+		/// The authorization server is to ask the user for consent.
 	Poco::UInt64 refreshBlocked = 0;
 		/// What _refreshBlocked was when an authorization began.
 };
@@ -1276,7 +1276,8 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 	const Held held = discover(flow, asked, refusedToken);
 	// Some servers refuse a token for its scope with 401. For one that has
 	// expired that status says nothing about the scope.
-	flow.widening = insufficient || (isUsable(held.tokens) && !containsAll(words(held.tokens.scope), words(asked.scope)));
+	const bool widening = insufficient || (isUsable(held.tokens) && !containsAll(words(held.tokens.scope), words(asked.scope)));
+	flow.consent = _params.consentPrompt && (widening || contains(words(flow.scope), OFFLINE_ACCESS));
 
 	// A token that has expired, or that the server takes no more, is
 	// renewed without the user where the client has a refresh token. A
@@ -1390,6 +1391,9 @@ void OAuthClient::requireNewScope(const Challenge& challenge, bool insufficient)
 	// A token that has expired needs another, unless the server refused the
 	// request for a scope that it lacks: the user was asked for that scope.
 	if (!isUsable(_tokens) && (!insufficient || missing.empty())) return;
+	// An authorization server that remembers what the user has granted may
+	// have asked them nothing: with the prompt it does.
+	if (!missing.empty() && _params.consentPrompt && !_consentAsked) return;
 	const std::string reason = challenge.error.empty() ? std::string() : errorText(challenge.error, challenge.description);
 	if (missing.empty()) throw OAuthException("The MCP server does not take the token the user has signed in for", reason);
 	const std::string scopes = Impl::excerpt(scopeOf(missing, {}), ERROR_EXCERPT);
@@ -1768,7 +1772,7 @@ Poco::URI OAuthClient::authorizationURL(const Flow& flow, const Registration& cl
 	authorization.addQueryParameter("resource", flow.resource);
 	if (!flow.scope.empty()) authorization.addQueryParameter("scope", flow.scope);
 	const std::vector<std::string> scopes = words(flow.scope);
-	if (_params.consentPrompt && (flow.widening || contains(scopes, OFFLINE_ACCESS))) authorization.addQueryParameter("prompt", "consent");
+	if (flow.consent) authorization.addQueryParameter("prompt", "consent");
 	// Optional with this grant (OpenID Connect Core, section 3.1.2.1), but some
 	// servers refuse a request without it.
 	if (contains(scopes, OPENID)) authorization.addQueryParameter("nonce", randomText(NONCE_BYTES));
@@ -1895,7 +1899,11 @@ bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, co
 	hold(tokens);
 	if (isSame(_widened, client)) _registered = std::exchange(_widened, Registration());
 	// The next authorization asks for these scopes again, also when the server granted fewer.
-	if (!refreshed) _requestedScopes = words(scope);
+	if (!refreshed)
+	{
+		_requestedScopes = words(scope);
+		_consentAsked = flow.consent;
+	}
 	// The token a refresh got is remembered until the server takes it; one
 	// the user was asked for is none a refresh got.
 	_refreshed = refreshed ? tokens.accessToken : std::string();

@@ -62,6 +62,7 @@ public:
 	void testConsentForWiderScope();
 	void testConsentAfterUnauthorized();
 	void testNoConsentForExpiredToken();
+	void testConsentAfterSignInWithout();
 	void testStepUp();
 	void testAuthorizationLimit();
 	void testScopeNotGranted();

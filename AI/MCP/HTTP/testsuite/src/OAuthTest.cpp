@@ -2989,6 +2989,71 @@ void OAuthTest::testNoConsentForExpiredToken()
 }
 
 
+void OAuthTest::testConsentAfterSignInWithout()
+{
+	// The token expires, and the user who signs in again gets the scope the
+	// authorization server remembers, without a question. The request needs
+	// more: the user is asked for it with prompt=consent, once.
+	struct Case
+	{
+		int status;
+		bool refreshTokens;
+		bool consentPrompt;
+		bool grants;
+	};
+	const Case cases[] = {
+		{401, false, true, true},
+		{401, true, true, true},
+		{403, false, true, true},
+		{401, false, true, false},
+		{401, false, false, true}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		host.set([&testCase](Settings& settings)
+		{
+			settings.remembersConsent = true;
+			settings.refreshTokens = testCase.refreshTokens;
+			settings.refreshFails = true;
+			settings.scopeStatus = testCase.status;
+			settings.scopesSupported = "[\"read\",\"write\"]";
+		});
+		OAuthClient::Params params;
+		params.consentPrompt = testCase.consentPrompt;
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		assertTrue(served(client));
+
+		host.set([&testCase](Settings& settings)
+		{
+			settings.challengeScope = "read write";
+			settings.requiredScope = "write";
+			if (!testCase.grants) settings.grantedScope = "read";
+		});
+		expire(*pOAuth);
+		const bool isServed = testCase.consentPrompt && testCase.grants;
+		try
+		{
+			static_cast<void>(client.listTools());
+			assertTrue(isServed);
+		}
+		catch (const OAuthException& exc)
+		{
+			assertFalse(isServed);
+			assertMessageEqual("The authorization server did not grant a scope the MCP server asks for: write: insufficient_scope (the token lacks a scope)", exc.message());
+		}
+		assertEqual(std::string(isServed ? "read write" : "read"), pOAuth->tokens().scope);
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(static_cast<std::size_t>(testCase.consentPrompt ? 3 : 2), host.authorizations.size());
+		assertEqual(std::string("read write"), host.authorizations[1]["scope"]);
+		assertEqual(std::string(""), host.authorizations[1]["prompt"]);
+		assertEqual(std::string(testCase.consentPrompt ? "consent" : ""), host.authorizations.back()["prompt"]);
+	}
+}
+
+
 void OAuthTest::testStepUp()
 {
 	AuthorizationHost host;
@@ -6858,6 +6923,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testConsentForWiderScope);
 	CppUnit_addTest(pSuite, OAuthTest, testConsentAfterUnauthorized);
 	CppUnit_addTest(pSuite, OAuthTest, testNoConsentForExpiredToken);
+	CppUnit_addTest(pSuite, OAuthTest, testConsentAfterSignInWithout);
 	CppUnit_addTest(pSuite, OAuthTest, testStepUp);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationLimit);
 	CppUnit_addTest(pSuite, OAuthTest, testScopeNotGranted);
