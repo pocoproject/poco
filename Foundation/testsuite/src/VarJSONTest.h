@@ -55,6 +55,7 @@ public:
 	void testJSONOutputOfNonFiniteNumbers();
 	void testJSONRoundTripOfNestedValues();
 	void testAppendJSON();
+	void testJSONOutputOfChar();
 	void testJSONOutputOfNegativeZero();
 
 	void setUp() override;

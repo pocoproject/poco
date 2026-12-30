@@ -2378,25 +2378,34 @@ void HTTPServerTest::testDiscardEndsWhileClientSends()
 
 void HTTPServerTest::testResponseBeforeFurtherRequest()
 {
-	ServerSocket svs(Poco::Net::SocketAddress("127.0.0.1", 0));
-	HTTPServer srv(new RequestHandlerFactory, svs, new HTTPServerParams);
-	srv.start();
-
-	Poco::Net::StreamSocket ss(Poco::Net::SocketAddress("127.0.0.1", svs.address().port()));
-	ss.setReceiveTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
-	const std::string request("GET /largeResponse HTTP/1.1\r\nHost: test\r\nConnection: close\r\nExpect: 100-continue\r\n\r\n");
-	ss.sendBytes(request.data(), static_cast<int>(request.size()));
-	// The server has read the first request, so the further one stays in the socket.
-	assertTrue (receiveUntil(ss, "100 Continue\r\n\r\n").has_value());
+	const std::string body("hello");
+	const std::string fields(" /largeResponse HTTP/1.1\r\nHost: test\r\nConnection: close\r\nExpect: 100-continue\r\n");
 	const std::string further("GET /buffer HTTP/1.1\r\nHost: test\r\n\r\n");
-	ss.sendBytes(further.data(), static_cast<int>(further.size()));
+	const std::pair<std::string, std::string> requests[] = {
+		{"GET" + fields + "\r\n", further},
+		// the handler does not read the body
+		{"POST" + fields + "Content-Length: " + std::to_string(body.size()) + "\r\n\r\n", body + further}
+	};
+	for (const auto& [request, input]: requests)
+	{
+		ServerSocket svs(Poco::Net::SocketAddress("127.0.0.1", 0));
+		HTTPServer srv(new RequestHandlerFactory, svs, new HTTPServerParams);
+		srv.start();
 
-	const std::string response = receiveToEnd(ss);
-	assertTrue (response.starts_with("HTTP/1.1 200"));
-	const std::string headerEnd("\r\n\r\n");
-	const std::size_t headerSize = response.find(headerEnd);
-	assertTrue (headerSize != std::string::npos);
-	assertEqual (LargeResponseRequestHandler::BODY_SIZE, response.size() - headerSize - headerEnd.size());
+		Poco::Net::StreamSocket ss(Poco::Net::SocketAddress("127.0.0.1", svs.address().port()));
+		ss.setReceiveTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
+		ss.sendBytes(request.data(), static_cast<int>(request.size()));
+		// The server has read the header of the request, so the input behind it stays in the socket.
+		assertTrue (receiveUntil(ss, "100 Continue\r\n\r\n").has_value());
+		ss.sendBytes(input.data(), static_cast<int>(input.size()));
+
+		const std::string response = receiveToEnd(ss);
+		assertTrue (response.starts_with("HTTP/1.1 200"));
+		const std::string headerEnd("\r\n\r\n");
+		const std::size_t headerSize = response.find(headerEnd);
+		assertTrue (headerSize != std::string::npos);
+		assertEqual (LargeResponseRequestHandler::BODY_SIZE, response.size() - headerSize - headerEnd.size());
+	}
 }
 
 

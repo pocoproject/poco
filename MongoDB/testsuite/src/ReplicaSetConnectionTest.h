@@ -49,6 +49,13 @@ public:
 	void testInsertNotResentAfterStateChange();
 	void testWriteErrorsReplyReturned();
 	void testWriteConcernErrorReturned();
+	void testStateChangeInWriteConcernErrorDropsConnection();
+	void testStateChangeInWriteConcernErrorOfFailedCommand();
+	void testRequestsAfterStateChangeReachNewPrimary();
+	void testStateChangeInWriteErrorsIgnored();
+	void testOtherWriteConcernErrorsKeepConnection();
+	void testUnusableErrorCodeReturned();
+	void testCursorLostAfterStateChange();
 	void testGetMoreNotResentAfterNoReply();
 	void testGetMoreNotResentAfterNotPrimary();
 	void testKillCursorsNotResent();

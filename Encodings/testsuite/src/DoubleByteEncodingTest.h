@@ -27,6 +27,7 @@ public:
 	void testSingleByteReverse();
 	void testDoubleByte();
 	void testDoubleByteReverse();
+	void testDoubleByteInvalid();
 
 	void setUp() override;
 	void tearDown() override;

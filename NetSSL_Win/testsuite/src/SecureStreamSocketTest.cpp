@@ -45,6 +45,7 @@
 #include <iostream>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 
 using Poco::Net::TCPServer;
@@ -338,6 +339,48 @@ namespace
 		bool _joined = false;
 		std::string _failure;
 	};
+
+	[[nodiscard]] bool endsBlockedReceive(const std::function<void(SecureStreamSocket&)>& action)
+		/// Returns true if the action ends a receive of another thread,
+		/// which waits for a peer that sends nothing and keeps the connection.
+	{
+		Poco::Event release;
+		SchannelServer server([&release](SchannelPeer& peer, StreamSocket&)
+		{
+			peer.handshake();
+			release.tryWait(10000);
+		});
+
+		SecureStreamSocket ss;
+		ss.connect(SocketAddress("127.0.0.1", server.port()), Poco::Timespan(10, 0));
+		ss.setReceiveTimeout(Poco::Timespan(10, 0));
+
+		Poco::Event receiving;
+		Thread receiver;
+		receiver.startFunc([&ss, &receiving]()
+		{
+			receiving.set();
+			try
+			{
+				char buffer[256];
+				ss.receiveBytes(buffer, sizeof(buffer));
+			}
+			catch (Poco::Exception&)
+			{
+			}
+		});
+		receiving.wait();
+		// nothing reports that the receive waits: the pause lets it begin
+		Thread::sleep(100);
+
+		action(ss);
+		const bool receiveEnded = receiver.tryJoin(3000);
+		// a receive that did not end returns when the server closes the connection
+		release.set();
+		server.join();
+		receiver.join();
+		return receiveEnded && server.failure().empty();
+	}
 
 	class StreamingServer: public Poco::Runnable
 		/// A TLS server for one connection, in its own thread, that sends chunks until
@@ -1586,6 +1629,114 @@ void SecureStreamSocketTest::testAbortConnectionIdle()
 }
 
 
+void SecureStreamSocketTest::testAbortConnectionDuringReceive()
+{
+	assertTrue (endsBlockedReceive([](SecureStreamSocket& ss) { ss.impl()->abortConnection(); }));
+}
+
+
+void SecureStreamSocketTest::testAbortEndsBlockedReceive()
+{
+	assertTrue (endsBlockedReceive([](SecureStreamSocket& ss) { ss.abort(); }));
+}
+
+
+void SecureStreamSocketTest::testAbortEndsConnect()
+{
+	// A listening socket whose backlog is full does not answer a connect.
+	constexpr std::size_t MAX_BACKLOG = 64;
+	ServerSocket listener(SocketAddress("127.0.0.1", 0), 1);
+	std::vector<StreamSocket> backlog;
+	bool full = false;
+	while (!full && backlog.size() < MAX_BACKLOG)
+	{
+		StreamSocket socket;
+		try
+		{
+			socket.connect(listener.address(), Poco::Timespan(0, 200000));
+			backlog.push_back(socket);
+		}
+		catch (Poco::TimeoutException&)
+		{
+			full = true;
+		}
+	}
+	if (!full)
+	{
+		std::cout << "Every connect gets an answer, test skipped." << std::endl;
+		return;
+	}
+
+	SecureStreamSocket ss;
+	std::string outcome("connected");
+	Thread connector;
+	connector.startFunc([&ss, &listener, &outcome]()
+	{
+		try
+		{
+			ss.connect(listener.address(), Poco::Timespan(5, 0));
+		}
+		catch (Poco::TimeoutException&)
+		{
+			outcome = "timeout";
+		}
+		catch (Poco::Net::ConnectionRefusedException&)
+		{
+			// how such a connect ends without an abort, after two seconds
+			outcome = "refused";
+		}
+		catch (Poco::Exception&)
+		{
+			outcome = "aborted";
+		}
+	});
+
+	// an abort before the connect has begun ends nothing
+	do
+	{
+		try
+		{
+			ss.abort();
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	}
+	while (!connector.tryJoin(10));
+	assertEqual ("aborted", outcome);
+}
+
+
+void SecureStreamSocketTest::testReceiveAfterAbort()
+{
+	// The abort of another thread can come while the receiving thread works on
+	// data that has arrived: the abort leaves it that data and the TLS state.
+	SchannelServer server([](SchannelPeer& peer, StreamSocket&)
+	{
+		peer.handshake();
+		peer.send(peer.encrypt("onetwo"));
+		expectReceived(peer, "");
+	});
+	SecureStreamSocket ss(SocketAddress("127.0.0.1", server.port()));
+	ss.setReceiveTimeout(Poco::Timespan(10, 0));
+	char buffer[3];
+	std::string received(buffer, ss.receiveBytes(buffer, sizeof(buffer)));
+	ss.abort();
+	try
+	{
+		const int n = ss.receiveBytes(buffer, sizeof(buffer));
+		if (n > 0) received.append(buffer, n);
+	}
+	catch (Poco::Exception& exc)
+	{
+		received += exc.displayText();
+	}
+	ss.close();
+	server.join();
+	assertEqual ("onetwo", received);
+}
+
+
 void SecureStreamSocketTest::setUp()
 {
 }
@@ -1633,6 +1784,10 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testCoalescedTicketAndData);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReconnectAfterCloseNotify);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAbortConnectionIdle);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAbortConnectionDuringReceive);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAbortEndsBlockedReceive);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAbortEndsConnect);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReceiveAfterAbort);
 
 	return pSuite;
 }

@@ -44,11 +44,22 @@ namespace
 	struct Answer
 		/// What has arrived of an answer.
 	{
+		Answer() = delete;
+		explicit Answer(std::size_t maxSize);
+
 		ChatResult result;
 		int message = 0;
 			/// The index of the message that the text of the result ends with.
 		Items items;
+		AnswerSize kept;
+			/// The size of the text of the result and of the items.
 	};
+
+
+	Answer::Answer(std::size_t maxSize):
+		kept(maxSize)
+	{
+	}
 
 
 	[[nodiscard]] StopReason stopReasonOf(const std::string& reason)
@@ -110,13 +121,32 @@ namespace
 	}
 
 
-	void addTurn(const Items& items, const LLMProvider::ContentEventCallback& onEvent, ChatResult& result)
-		/// Reports the tool calls among the items, and makes the turn: the
-		/// items as they came, but for a tool call that cannot run and so
-		/// never gets the result the API wants with it.
+	[[nodiscard]] std::map<int, ToolCall> readCalls(Answer& answer)
+		/// Reads the tool calls among the items, by their index. The input of
+		/// one that cannot run is null. All of them count before the first is
+		/// reported.
 	{
+		std::map<int, ToolCall> calls;
+		for (const auto& [index, pItem]: answer.items)
+		{
+			if (stringOf(pItem, "type") != "function_call") continue;
+			ToolCall& toolCall = calls[index];
+			if (!readCall(pItem, toolCall)) toolCall.input = nullptr;
+			else if (memberOf(pItem, "arguments").isString()) answer.kept.addParsed(toolCall.input);
+		}
+		return calls;
+	}
+
+
+	void addTurn(const LLMProvider::ContentEventCallback& onEvent, Answer& answer)
+		/// Reports the tool calls among the items, and makes the turn: the
+		/// items as they came, but for a tool call that cannot run. It has no
+		/// arguments in the turn, and is left out if the answer was cut.
+	{
+		ChatResult& result = answer.result;
+		const std::map<int, ToolCall> calls = readCalls(answer);
 		Array::Ptr pOutput = new Array;
-		for (const auto& [index, pItem]: items)
+		for (const auto& [index, pItem]: answer.items)
 		{
 			if (stringOf(pItem, "type") == "function_call")
 			{
@@ -124,11 +154,19 @@ namespace
 				// agent loop would run the call.
 				if (result.stopReason == StopReason::UNKNOWN) continue;
 				if (result.stopReason == StopReason::END_TURN) result.stopReason = StopReason::TOOL_USE;
-				ToolCall toolCall;
-				if (!readCall(pItem, toolCall))
+				ToolCall toolCall = calls.at(index);
+				toolCall.index = result.toolCalls.size() + result.malformedToolCalls.size();
+				if (toolCall.input == nullptr)
 				{
 					// The tool does not run on arguments the model did not give.
 					reportFailure(onEvent, FailureCode::MALFORMED_TOOL_INPUT, "OpenAI tool call '" + toolCall.name + "' has malformed arguments");
+					if (isCut(result.stopReason)) continue;
+					toolCall.input = new Object;
+					Object::Ptr pCall = new Object(*pItem);
+					pCall->set("arguments", "{}");
+					if (pCall->has("status")) pCall->set("status", "completed");
+					pOutput->add(pCall);
+					result.malformedToolCalls.push_back(toolCall);
 					continue;
 				}
 				result.toolCalls.push_back(toolCall);
@@ -156,6 +194,7 @@ namespace
 	{
 		if (text.empty()) return;
 		if (!answer.result.text.empty() && index != answer.message) text.insert(0, "\n\n");
+		answer.kept.addText(text);
 		answer.message = index;
 		answer.result.text += text;
 		if (onEvent != nullptr)
@@ -193,19 +232,30 @@ namespace
 	}
 
 
-	void completeItems(const Object::Ptr& pResponse, Items& items)
+	void setItem(int index, const Object::Ptr& pItem, Answer& answer)
+		/// Keeps an item, in place of the one that has its index.
+	{
+		if (pItem == nullptr) return;
+		Object::Ptr& pKept = answer.items[index];
+		if (pKept != nullptr) answer.kept.removeValue(pKept);
+		answer.kept.addValue(pItem);
+		pKept = pItem;
+	}
+
+
+	void completeItems(const Object::Ptr& pResponse, Answer& answer)
 		/// Takes the items of the response in the last event in place of those
 		/// that came one by one, if it has more.
 	{
 		// A server that streams no items, or not all, sends them with the
 		// last event.
 		const Array::Ptr pOutput = pResponse->getArray("output");
-		if (pOutput == nullptr || pOutput->size() <= items.size()) return;
-		items.clear();
+		if (pOutput == nullptr || pOutput->size() <= answer.items.size()) return;
+		for (const auto& [index, pItem]: answer.items) answer.kept.removeValue(pItem);
+		answer.items.clear();
 		for (std::size_t i = 0; i < pOutput->size(); ++i)
 		{
-			const Object::Ptr pItem = pOutput->getObject(static_cast<unsigned>(i));
-			if (pItem != nullptr) items[static_cast<int>(i)] = pItem;
+			setItem(static_cast<int>(i), pOutput->getObject(static_cast<unsigned>(i)), answer);
 		}
 	}
 
@@ -242,7 +292,7 @@ namespace
 		// (a message, a tool call, reasoning) arrives complete in an
 		// output_item.done event. The last event has the whole response, and
 		// says whether it is complete.
-		Answer answer;
+		Answer answer(current.maxResponseSize);
 		std::string endStatus;
 		Object::Ptr pResponse;
 		Poco::AI::MCP::HTTP::EventStreamReader reader(stream, current.maxResponseSize);
@@ -259,8 +309,7 @@ namespace
 			}
 			else if (type == "response.output_item.done")
 			{
-				const Object::Ptr pItem = pEvent->getObject("item");
-				if (pItem != nullptr) answer.items[index] = pItem;
+				setItem(index, pEvent->getObject("item"), answer);
 			}
 			else if (isFailure(pEvent))
 			{
@@ -285,10 +334,10 @@ namespace
 		}
 
 		addUsageAndStopReason(pResponse, endStatus, current.maxTokens, answer.result);
-		completeItems(pResponse, answer.items);
+		completeItems(pResponse, answer);
 		addContent(onEvent, answer);
 		// A refused answer is not kept: no turn to append, no tool to run.
-		if (answer.result.stopReason != StopReason::REFUSAL) addTurn(answer.items, onEvent, answer.result);
+		if (answer.result.stopReason != StopReason::REFUSAL) addTurn(onEvent, answer);
 		return std::move(answer.result);
 	}
 

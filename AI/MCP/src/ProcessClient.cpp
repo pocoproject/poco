@@ -47,6 +47,10 @@ namespace
 	constexpr std::chrono::milliseconds DEFAULT_GRACE_PERIOD = std::chrono::seconds(5);
 		/// The grace period of a client that sets no other.
 
+	const std::string TIMED_OUT("timeout");
+	const std::string CANCELLED("cancelled");
+		/// Why the client cancels a request, for the server.
+
 	constexpr Poco::Int64 LOOK_INTERVAL = 100;
 		/// The milliseconds after which a request that waits looks whether the
 		/// server still runs.
@@ -151,13 +155,14 @@ ProcessClient::ProcessClient(const std::string& command, const std::vector<std::
 ProcessClient::ProcessClient(const std::string& command, const std::vector<std::string>& args, const Params& params):
 	_inPipe(privatePipe()),
 	_outPipe(privatePipe()),
+	_pTree(std::make_unique<Tree>()),
 	_pReader(std::make_shared<Reader>(_outPipe)),
 	_pWriter(std::make_shared<Writer>()),
 	_grace(DEFAULT_GRACE_PERIOD),
 	_exitCode(UNKNOWN_EXIT_CODE)
 {
 	const int options = Poco::PROCESS_NEW_GROUP | (params.environment == Environment::CLEARED ? Poco::PROCESS_CLEAR_ENVIRONMENT : 0);
-	_pHandle = std::make_unique<Poco::ProcessHandle>(Poco::Process::launch(command, args, params.initialDirectory, &_inPipe, &_outPipe, nullptr, params.env, options));
+	_pHandle = std::make_unique<Poco::ProcessHandle>(_pTree->launch(command, args, params, options, _inPipe, _outPipe));
 	start(params.maxMessageSize, params.maxMessageValues);
 }
 
@@ -372,7 +377,7 @@ bool ProcessClient::send(const std::string& line, const Poco::Clock& start, std:
 			throw Poco::IOException("The MCP server process is closed");
 		}
 		const std::chrono::milliseconds left = timeLeft(start, timeout);
-		if (left.count() <= 0)
+		if (left.count() <= 0 || isCallCancelled())
 		{
 			// A line that is not being written yet is taken back; one that
 			// is goes out whole once the server reads again.
@@ -401,14 +406,11 @@ bool ProcessClient::send(const std::string& line, const Poco::Clock& start, std:
 }
 
 
-void ProcessClient::abandon(const Id& id)
+void ProcessClient::abandon(const Id& id, const std::string& reason)
 {
-	Poco::JSON::Object::Ptr pParams = new Poco::JSON::Object;
-	pParams->set("requestId", id);
-	pParams->set("reason", "timeout");
 	try
 	{
-		static_cast<void>(send(serialize(Request::makeNotification("notifications/cancelled", pParams)) + '\n', Poco::Clock(), std::chrono::milliseconds::zero(), false));
+		static_cast<void>(send(serialize(cancelNotification(id, reason)) + '\n', Poco::Clock(), std::chrono::milliseconds::zero(), false));
 	}
 	catch (const Poco::Exception&)
 	{
@@ -456,7 +458,7 @@ Poco::JSON::Object::Ptr ProcessClient::exchange(const Poco::JSON::Object::Ptr& r
 			Poco::Mutex::ScopedLock lock(_pReader->mutex);
 			_pReader->outstanding = Id();
 		}
-		abandon(id);
+		abandon(id, isCallCancelled() ? CANCELLED : TIMED_OUT);
 		throw Poco::TimeoutException("The MCP server process does not read its standard input");
 	}
 
@@ -487,14 +489,14 @@ Poco::JSON::Object::Ptr ProcessClient::exchange(const Poco::JSON::Object::Ptr& r
 				throw Poco::IOException("The MCP server process ended before the reply to " + method);
 			}
 			const std::chrono::milliseconds left = timeLeft(start, timeout);
-			if (left.count() <= 0) break;
+			if (left.count() <= 0 || isCallCancelled()) break;
 			if (!isRunning(*_pHandle)) _pReader->output.serverEnded();
 			_pReader->ready.tryWait(_pReader->mutex, nextWait(left));
 		}
 		_pReader->outstanding = Id();
 	}
 
-	abandon(id);
+	abandon(id, isCallCancelled() ? CANCELLED : TIMED_OUT);
 	throw Poco::TimeoutException("No reply from the MCP server process to " + method);
 }
 
@@ -503,7 +505,7 @@ int ProcessClient::kill()
 {
 	// A server that this process is not allowed to kill, as it runs as
 	// another user, is not waited for: it may never end.
-	if (!killServer(*_pHandle)) return UNKNOWN_EXIT_CODE;
+	if (!_pTree->kill(*_pHandle)) return UNKNOWN_EXIT_CODE;
 	try
 	{
 		return _pHandle->wait();

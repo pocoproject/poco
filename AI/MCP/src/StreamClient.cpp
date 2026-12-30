@@ -42,6 +42,11 @@ Poco::JSON::Object::Ptr StreamClient::exchange(const Poco::JSON::Object::Ptr& re
 	writeMessage(_out, request);
 	for (;;)
 	{
+		if (isCallCancelled())
+		{
+			writeMessage(_out, cancelNotification(id, "cancelled"));
+			throw CallCancelledException(request->getValue<std::string>("method"));
+		}
 		Poco::JSON::Object::Ptr pMessage;
 		try
 		{

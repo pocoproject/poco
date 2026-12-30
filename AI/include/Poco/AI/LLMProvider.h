@@ -44,6 +44,9 @@ struct AI_API ToolCall
 	std::string name;
 	Poco::JSON::Object::Ptr input;
 		/// The input; never null, empty when the model gave none.
+	std::size_t index = 0;
+		/// The place of the call among the tool calls of its answer, those
+		/// with malformed input included.
 };
 
 
@@ -111,8 +114,9 @@ struct AI_API ChatResult
 	Poco::JSON::Object::Ptr assistantMessage;
 		/// The model's turn in the provider's message format, with every block
 		/// the model returned, as it returned them: reasoning blocks and their
-		/// signatures included, which some models require back. Left out is
-		/// only what cannot go back, such as a tool call with malformed input.
+		/// signatures included, which some models require back. A tool call
+		/// with malformed input has an empty one (see malformedToolCalls).
+		/// Left out is only what cannot go back.
 		/// Append it to the conversation as it is, and send every turn of the
 		/// conversation back unchanged, with the same system prompt and tools:
 		/// a change invalidates replayed reasoning. Null when the call failed,
@@ -121,6 +125,14 @@ struct AI_API ChatResult
 		/// leave out an answer that ended for a reason it does not know. The
 		/// text of an answer that is not kept is to be dropped, too, also if it
 		/// has streamed in already.
+	std::vector<ToolCall> malformedToolCalls;
+		/// The tool calls whose input is not a JSON object, each reported with
+		/// a FAILURE event. They do not run, and their input is empty here.
+		/// The turn has them with an empty input, so each needs a tool result
+		/// like any other call: an error tells the model to try again. Append
+		/// the results of all calls in the order of ToolCall::index, as a
+		/// server that gives its calls no id goes by their order. A call
+		/// of an answer that was cut is not among them, nor in the turn.
 };
 
 
@@ -196,8 +208,8 @@ class AI_API LLMProvider
 {
 public:
 	static constexpr std::size_t DEFAULT_MAX_RESPONSE_SIZE = 32*1024*1024;
-		/// The default limit, in bytes, of a response body and of one event of
-		/// a stream.
+		/// The default limit, in bytes, of a response body, of one event of a
+		/// stream and of what is kept of a whole stream.
 
 	using ContentEventCallback = std::function<void (const ContentEvent& event)>;
 		/// Called for each event of a model call, within chat().

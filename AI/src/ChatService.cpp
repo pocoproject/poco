@@ -490,7 +490,14 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 	Poco::AI::MCP::RequestContext context;
 	context.identity = user;
 	loop.setRequestContext(context);
-	if (_params.approver != nullptr)
+	if (_params.cancellableApprover != nullptr)
+	{
+		loop.setApprover([this, &user, &pCancellation](const ToolCall& call, const Poco::AI::MCP::Tool& tool)
+			{
+				return _params.cancellableApprover(user, call, tool, *pCancellation);
+			});
+	}
+	else if (_params.approver != nullptr)
 	{
 		loop.setApprover([this, &user](const ToolCall& call, const Poco::AI::MCP::Tool& tool)
 			{
@@ -513,24 +520,31 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 int ChatService::cancel(const std::string& principal, const std::string& chatId)
 {
 	if (principal.empty()) return 0;
-	int cancelled = 0;
-	Poco::FastMutex::ScopedLock lock(_turnsMutex);
-	for (const Turn& turn: _turns)
-	{
-		if (turn.principal == principal && (chatId.empty() || turn.chatId == chatId))
+	return cancelTurns([&principal, &chatId](const Turn& turn)
 		{
-			turn.pCancellation->cancel();
-			++cancelled;
-		}
-	}
-	return cancelled;
+			return turn.principal == principal && (chatId.empty() || turn.chatId == chatId);
+		});
 }
 
 
 void ChatService::cancelAll()
 {
-	Poco::FastMutex::ScopedLock lock(_turnsMutex);
-	for (const Turn& turn: _turns) turn.pCancellation->cancel();
+	cancelTurns([](const Turn&) { return true; });
+}
+
+
+int ChatService::cancelTurns(const std::function<bool (const Turn& turn)>& isMeant)
+{
+	std::vector<std::shared_ptr<Cancellation>> cancellations;
+	{
+		Poco::FastMutex::ScopedLock lock(_turnsMutex);
+		for (const Turn& turn: _turns)
+		{
+			if (isMeant(turn)) cancellations.push_back(turn.pCancellation);
+		}
+	}
+	for (const std::shared_ptr<Cancellation>& pCancellation: cancellations) pCancellation->cancel();
+	return static_cast<int>(cancellations.size());
 }
 
 

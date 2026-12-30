@@ -175,6 +175,9 @@ public:
 		std::string privateKeyFile;
 			/// Path to the private key file used for encryption.
 			/// Can be empty if no private key file is used.
+			///
+			/// A key that does not belong to the certificate results in an
+			/// SSLContextException.
 
 		std::string certificateFile;
 			/// Path to the certificate file (in PEM format).
@@ -399,10 +402,9 @@ public:
 		///
 		/// The default is disabled session caching.
 		///
-		/// To enable session caching on the server side, use the
-		/// two-argument version of this method to specify
-		/// a session ID context. See that overload for the effect
-		/// of session caching on TLS 1.3 session tickets.
+		/// On the server side, the two-argument version of this method
+		/// also sets a session ID context. See that overload for the
+		/// effect of session caching on TLS 1.3 session tickets.
 
 	void enableSessionCache(bool flag, const std::string& sessionIdContext);
 		/// Enables or disables SSL/TLS session caching on the server.
@@ -415,9 +417,9 @@ public:
 		/// context. SessionIdContext can be an arbitrary sequence
 		/// of bytes with a maximum length of SSL_MAX_SSL_SESSION_ID_LENGTH.
 		///
-		/// A non-empty sessionIdContext should be specified even if
-		/// session caching is disabled to avoid problems with clients
-		/// requesting to reuse a session (e.g. Firefox 3.6).
+		/// If sessionIdContext is empty, the present session ID context
+		/// is kept. A Context for server use starts with a random one, so
+		/// its sessions can be resumed only with the same Context object.
 		///
 		/// For TLS 1.3 connections, enabling the session cache also
 		/// enables the sending of session tickets, which are required
@@ -556,6 +558,9 @@ public:
 private:
 	void init(const Params& params);
 		/// Initializes the Context with the given parameters.
+
+	void initSessionIdContext();
+		/// Sets a random session ID context.
 
 	void initDH(KeyDHGroup keyDHGroup, const std::string& dhFile);
 		/// Initializes the Context with Diffie-Hellman parameters.

@@ -151,9 +151,11 @@ void FTPStreamFactoryTest::testUserInfo()
 	uri.setHost("127.0.0.1");
 	uri.setPort(server.port());
 	uri.setPath("/test.txt;type=a");
-	uri.setUserInfo("user:secret");
+	uri.setUserInfo("us%3Aer:p%40ss%2Fw%25rd");
 	FTPStreamFactory sf;
 	std::unique_ptr<std::istream> pStr(sf.open(uri));
+	assertTrue (server.popCommand() == "USER us:er");
+	assertTrue (server.popCommand() == "PASS p@ss/w%rd");
 
 	std::ostringstream dataStr;
 	StreamCopier::copyStream(*pStr.get(), dataStr);

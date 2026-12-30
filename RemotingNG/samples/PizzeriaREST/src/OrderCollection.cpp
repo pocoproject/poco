@@ -9,6 +9,8 @@
 
 
 #include "Pizzeria/OrderCollection.h"
+#include "Poco/Net/HTTPResponse.h"
+#include "Poco/Net/NetException.h"
 #include "Poco/Exception.h"
 
 
@@ -27,6 +29,9 @@ OrderCollection::~OrderCollection() = default;
 Order OrderCollection::add(const Order& order)
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
+
+	if (_orders.size() >= MAX_ORDERS)
+		throw Poco::Net::HTTPException("Too many orders", Poco::Net::HTTPResponse::HTTP_SERVICE_UNAVAILABLE);
 
 	Poco::DateTime deliveryTime;
 	deliveryTime += Poco::Timespan(20*60, 0);

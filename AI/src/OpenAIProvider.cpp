@@ -17,6 +17,7 @@
 #include "Poco/AI/MCP/HTTP/EventStreamReader.h"
 #include "ProviderCall.h"
 #include "ToolInput.h"
+#include "EmbeddingsReader.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Format.h"
 #include "Poco/String.h"
@@ -51,6 +52,8 @@ namespace
 		std::string arguments;
 		std::map<std::string, Poco::Dynamic::Var> members;
 			/// The members this provider does not know.
+		Object::Ptr pInput;
+			/// The arguments once the stream is complete, null if malformed.
 	};
 
 
@@ -150,24 +153,56 @@ namespace
 	}
 
 
-	void addPiece(const ToolAccumulator& piece, std::vector<ToolAccumulator>& calls)
+	void replaceText(std::string& text, const std::string& other, AnswerSize& kept)
+		/// Puts other in place of text, unless it is empty: the next pieces of
+		/// a tool call may carry null or empty ids and names.
+	{
+		if (other.empty()) return;
+		kept.removeText(text);
+		kept.addText(other);
+		text = other;
+	}
+
+
+	void addPiece(const ToolAccumulator& piece, std::vector<ToolAccumulator>& calls, AnswerSize& kept)
 		/// Adds a piece to the call it continues, or begins a call with it.
 	{
 		ToolAccumulator* pCall = callOf(piece, calls);
 		if (pCall == nullptr || beginsCall(piece, *pCall))
 		{
-			calls.push_back(piece);
-			return;
+			pCall = &calls.emplace_back();
+			pCall->index = piece.index;
+			kept.addValue(pCall->id);
+			kept.addValue(pCall->name);
 		}
-		// The next pieces may carry null or empty ids and names.
-		if (!piece.id.empty()) pCall->id = piece.id;
-		if (!piece.name.empty()) pCall->name = piece.name;
+		replaceText(pCall->id, piece.id, kept);
+		replaceText(pCall->name, piece.name, kept);
+		kept.addText(piece.arguments);
 		pCall->arguments += piece.arguments;
-		for (const auto& [name, value]: piece.members) pCall->members[name] = value;
+		for (const auto& [name, value]: piece.members)
+		{
+			const auto [it, isNew] = pCall->members.try_emplace(name);
+			if (isNew) kept.addText(name);
+			else kept.removeValue(it->second);
+			kept.addValue(value);
+			it->second = value;
+		}
 	}
 
 
-	void addReasoning(const Object::Ptr& pDelta, std::map<std::string, std::string>& reasoning, Array& details)
+	void parseInputs(std::vector<ToolAccumulator>& calls, AnswerSize& kept)
+		/// Parses the arguments of the calls. All of them count before the
+		/// first call is reported.
+	{
+		for (ToolAccumulator& call: calls)
+		{
+			if (parseToolInput(call.arguments, call.pInput)) kept.addParsed(call.pInput);
+			else call.pInput = nullptr;
+		}
+	}
+
+
+	void addReasoning(const Object::Ptr& pDelta, std::map<std::string, std::string>& reasoning, Array& details, AnswerSize& kept)
 		/// Adds a piece of the reasoning under the name it has: the format
 		/// names none, and servers use one of these two. OpenRouter also sends
 		/// it as an array of blocks, which must go back in their order.
@@ -175,11 +210,17 @@ namespace
 		for (const char* name: {"reasoning_content", "reasoning"})
 		{
 			const Poco::Dynamic::Var text = memberOf(pDelta, name);
-			if (text.isString()) reasoning[name] += text.extract<std::string>();
+			if (!text.isString()) continue;
+			kept.addText(text.extract<std::string>());
+			reasoning[name] += text.extract<std::string>();
 		}
 		const Array::Ptr pDetails = pDelta == nullptr ? Array::Ptr() : pDelta->getArray("reasoning_details");
 		if (pDetails == nullptr) return;
-		for (const Poco::Dynamic::Var& detail: *pDetails) details.add(detail);
+		for (const Poco::Dynamic::Var& detail: *pDetails)
+		{
+			kept.addValue(detail);
+			details.add(detail);
+		}
 	}
 }
 
@@ -297,6 +338,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 		std::map<std::string, std::string> reasoning;
 		Array::Ptr pReasoningDetails = new Array;
 		std::string refusal;
+		AnswerSize kept(current.maxResponseSize);
 		bool complete = false;
 		Poco::AI::MCP::HTTP::EventStreamReader reader(stream, current.maxResponseSize);
 		Poco::AI::MCP::HTTP::EventStreamReader::Event event;
@@ -331,6 +373,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 
 			const Object::Ptr pDelta = pChoice->getObject("delta");
 			const std::string text = stringOf(pDelta, "content");
+			kept.addText(text);
 			if (!text.empty())
 			{
 				result.text += text;
@@ -341,13 +384,15 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 					onEvent(textEvent);
 				}
 			}
-			refusal += stringOf(pDelta, "refusal");
-			addReasoning(pDelta, reasoning, *pReasoningDetails);
+			const std::string refused = stringOf(pDelta, "refusal");
+			kept.addText(refused);
+			refusal += refused;
+			addReasoning(pDelta, reasoning, *pReasoningDetails, kept);
 			const Array::Ptr pToolCalls = pDelta == nullptr ? Array::Ptr() : pDelta->getArray("tool_calls");
 			for (std::size_t i = 0; pToolCalls != nullptr && i < pToolCalls->size(); ++i)
 			{
 				const Object::Ptr pToolCall = pToolCalls->getObject(static_cast<unsigned>(i));
-				if (pToolCall != nullptr) addPiece(pieceOf(pToolCall), toolCalls);
+				if (pToolCall != nullptr) addPiece(pieceOf(pToolCall), toolCalls, kept);
 			}
 			const std::string finishReason = stringOf(pChoice, "finish_reason");
 			if (!finishReason.empty())
@@ -372,6 +417,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 			return result;
 		}
 
+		parseInputs(toolCalls, kept);
 		Array::Ptr pCalls = new Array;
 		for (const ToolAccumulator& accumulator: toolCalls)
 		{
@@ -379,24 +425,33 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 			// is not complete, also if the call cannot run.
 			if (result.stopReason == StopReason::END_TURN) result.stopReason = StopReason::TOOL_USE;
 			ToolCall toolCall;
-			if (!parseToolInput(accumulator.arguments, toolCall.input))
+			toolCall.id = accumulator.id;
+			toolCall.name = accumulator.name;
+			toolCall.index = result.toolCalls.size() + result.malformedToolCalls.size();
+			toolCall.input = accumulator.pInput;
+			const bool malformed = toolCall.input == nullptr;
+			if (malformed)
 			{
 				// The tool does not run on arguments the model did not give.
 				reportFailure(onEvent, FailureCode::MALFORMED_TOOL_INPUT, "OpenAI tool call '" + accumulator.name + "' has malformed arguments");
-				continue;
+				if (isCut(result.stopReason)) continue;
+				toolCall.input = new Object;
 			}
-			toolCall.id = accumulator.id;
-			toolCall.name = accumulator.name;
 			Object::Ptr pFunction = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
 			pFunction->set("name", accumulator.name);
-			// The arguments go back as they came.
-			pFunction->set("arguments", Poco::trim(accumulator.arguments).empty() ? serializeJSON(toolCall.input) : accumulator.arguments);
+			// The arguments go back as they came, unless a server may refuse them.
+			pFunction->set("arguments", malformed || Poco::trim(accumulator.arguments).empty() ? serializeJSON(toolCall.input) : accumulator.arguments);
 			Object::Ptr pCall = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
 			pCall->set("id", accumulator.id);
 			pCall->set("type", "function");
 			pCall->set("function", pFunction);
 			for (const auto& [name, value]: accumulator.members) pCall->set(name, value);
 			pCalls->add(pCall);
+			if (malformed)
+			{
+				result.malformedToolCalls.push_back(toolCall);
+				continue;
+			}
 			result.toolCalls.push_back(toolCall);
 			if (onEvent != nullptr)
 			{
@@ -408,7 +463,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 		}
 
 		// Reasoning alone makes no turn.
-		if (result.text.empty() && result.toolCalls.empty()) return result;
+		if (result.text.empty() && pCalls->size() == 0) return result;
 		result.assistantMessage = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
 		result.assistantMessage->set("role", "assistant");
 		for (const auto& [name, text]: reasoning) result.assistantMessage->set(name, text);
@@ -450,8 +505,14 @@ std::vector<std::string> OpenAIProvider::listModels(Cancellation& cancellation)
 
 std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::string>& texts, const std::string& model, int dimensions) const
 {
-	std::vector<std::vector<float>> result;
-	if (texts.empty()) return result;
+	Cancellation cancellation;
+	return embed(texts, model, dimensions, cancellation);
+}
+
+
+std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::string>& texts, const std::string& model, int dimensions, Cancellation& cancellation) const
+{
+	if (texts.empty()) return std::vector<std::vector<float>>();
 
 	const Params current = params();
 	Object::Ptr pBody = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
@@ -461,7 +522,6 @@ std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::str
 	pBody->set("input", pInput);
 	if (dimensions > 0) pBody->set("dimensions", dimensions);
 
-	Cancellation cancellation;
 	ProviderCall call(_sessionFactory, joinURI(current.baseURI, "embeddings"), Poco::Net::HTTPRequest::HTTP_POST, current.timeout, current.headers);
 	call.setHeader("Content-Type", "application/json");
 	authorize(call, current.apiKey);
@@ -478,49 +538,7 @@ std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::str
 	{
 		throw Poco::IOException("The embeddings of the OpenAI API broke off", call.networkError());
 	}
-	// The vectors of many texts have more values than a message may have.
-	constexpr std::size_t NO_LIMIT = 0;
-	const Object::Ptr pRoot = parseObject(text, NO_LIMIT);
-	const Array::Ptr pData = pRoot == nullptr ? Array::Ptr() : pRoot->getArray("data");
-	if (pData == nullptr || pData->size() != texts.size())
-	{
-		throw Poco::DataFormatException(Poco::format("embeddings response has %z vectors for %z inputs", static_cast<std::size_t>(pData == nullptr ? 0 : pData->size()), texts.size()));
-	}
-	try
-	{
-		// The API is free to reorder entries; index restores input order.
-		result.resize(texts.size());
-		for (std::size_t i = 0; i < pData->size(); ++i)
-		{
-			const Object::Ptr pEntry = pData->getObject(static_cast<unsigned>(i));
-			if (pEntry == nullptr) throw Poco::DataFormatException("embeddings response entry is not an object");
-			const std::size_t index = pEntry->optValue<std::size_t>("index", i);
-			if (index >= result.size()) throw Poco::DataFormatException("embeddings response index out of range");
-			const Array::Ptr pVector = pEntry->getArray("embedding");
-			if (pVector == nullptr || pVector->size() == 0) throw Poco::DataFormatException("embeddings response entry has no embedding");
-			std::vector<float>& out = result[index];
-			if (!out.empty()) throw Poco::DataFormatException(Poco::format("embeddings response repeats index %z", index));
-			out.reserve(pVector->size());
-			for (std::size_t j = 0; j < pVector->size(); ++j)
-			{
-				// Converts through Dynamic::Var, which refuses a value outside the float range.
-				out.push_back(pVector->getElement<float>(static_cast<unsigned>(j)));
-			}
-		}
-		for (const std::vector<float>& vector: result)
-		{
-			if (vector.size() != result[0].size()) throw Poco::DataFormatException("embeddings response has vectors of different lengths");
-		}
-	}
-	catch (const Poco::DataFormatException&)
-	{
-		throw;
-	}
-	catch (const Poco::Exception& exc)
-	{
-		throw Poco::DataFormatException("malformed embeddings response: " + exc.displayText());
-	}
-	return result;
+	return readEmbeddings(text, texts.size(), cancellation);
 }
 
 

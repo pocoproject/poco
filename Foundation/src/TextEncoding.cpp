@@ -142,7 +142,7 @@ int TextEncoding::sequenceLength(const unsigned char* bytes, int length) const
 
 TextEncoding& TextEncoding::byName(const std::string& encodingName)
 {
-	TextEncoding* pEncoding = manager().find(encodingName);
+	TextEncoding* pEncoding = manager().find(encodingName).get();
 	if (pEncoding != nullptr)
 		return *pEncoding;
 	else

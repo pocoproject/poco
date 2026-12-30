@@ -15,6 +15,8 @@
 #include "Poco/Nullable.h"
 #include "Poco/Optional.h"
 #include "Poco/SharedPtr.h"
+#include <string>
+#include <vector>
 
 
 namespace Pizzeria {
@@ -36,6 +38,8 @@ public:
 
 	void setReturn(const ExtTopping& val);
 
+	void setReturn(ExtTopping&& val);
+
 private:
 	//@ name=return
 	//@ order=0
@@ -53,6 +57,12 @@ inline const ExtTopping& GetMostPopularToppingReply::getReturn() const
 inline void GetMostPopularToppingReply::setReturn(const ExtTopping& val)
 {
 	_return = val;
+}
+
+
+inline void GetMostPopularToppingReply::setReturn(ExtTopping&& val)
+{
+	_return = std::move(val);
 }
 
 

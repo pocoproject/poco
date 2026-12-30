@@ -44,6 +44,11 @@ public:
 	void testCutByFilterOrStopSequence();
 	void testOtherStopReasonWithTools();
 	void testMalformedToolCalls();
+	void testResultByPosition();
+	void testMalformedToolCallAnswered();
+	void testMalformedToolCallCut();
+	void testMalformedToolCallAfterFailure();
+	void testMalformedToolCallsLimited();
 	void testToolAddedDuringRun();
 	void testApproverThrows();
 	void testCancelWhileApproving();
@@ -55,6 +60,7 @@ public:
 	void testResultLimits();
 	void testResultTotals();
 	void testErrorHasText();
+	void testErrorWithNullPointer();
 	void testRefusedImages();
 	void testStructuredContentBesideMedia();
 	void testStructuredContentRepeatsText();

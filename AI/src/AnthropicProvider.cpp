@@ -50,6 +50,8 @@ namespace
 		std::string text;
 		std::string arguments;
 		bool hasArguments = false;
+		Object::Ptr pInput;
+			/// The arguments once the stream is complete, null if malformed.
 		std::string signature;
 		Array::Ptr pCitations;
 	};
@@ -64,6 +66,42 @@ namespace
 		Poco::UInt64 written = 0;
 		Poco::UInt64 read = 0;
 	};
+
+
+	[[nodiscard]] Block& blockAt(int index, std::map<int, Block>& blocks, AnswerSize& kept)
+		/// The block with this index, which is added if there is none.
+	{
+		const auto [it, isNew] = blocks.try_emplace(index);
+		if (isNew) kept.addValue(index);
+		return it->second;
+	}
+
+
+	void parseInputs(std::map<int, Block>& blocks, AnswerSize& kept)
+		/// Parses the arguments of the blocks. All of them count before the
+		/// first call is reported.
+	{
+		for (auto& [index, block]: blocks)
+		{
+			if (block.type != "tool_use" && !block.hasArguments) continue;
+			if (parseToolInput(block.arguments, block.pInput)) kept.addParsed(block.pInput);
+			else block.pInput = nullptr;
+		}
+	}
+
+
+	void mergeDelta(Object& block, const Object::Ptr& pDelta, AnswerSize& kept)
+		/// Sets the members of a delta in a block. The type of the delta does
+		/// not stay: blockObject() sets that of the block.
+	{
+		for (const auto& [name, value]: *pDelta)
+		{
+			if (block.has(name)) kept.removeValue(block.get(name));
+			else kept.addText(name);
+			kept.addValue(value);
+		}
+		mergeMembers(block, pDelta);
+	}
 
 
 	void authorize(ProviderCall& call, const std::string& apiKey)
@@ -400,6 +438,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 		// signature, citations one by one.
 		std::map<int, Block> blocks;
 		InputTokens input;
+		AnswerSize kept(current.maxResponseSize);
 		bool complete = false;
 		Poco::AI::MCP::HTTP::EventStreamReader reader(stream, current.maxResponseSize);
 		Poco::AI::MCP::HTTP::EventStreamReader::Event event;
@@ -418,7 +457,9 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 			else if (type == "content_block_start")
 			{
 				const Object::Ptr pBlock = pEvent->getObject("content_block");
-				Block& block = blocks[index];
+				Block& block = blockAt(index, blocks, kept);
+				if (block.pStart != nullptr) kept.removeValue(block.pStart);
+				kept.addValue(pBlock);
 				block.pStart = pBlock;
 				block.type = stringOf(pBlock, "type");
 				block.signature = stringOf(pBlock, "signature");
@@ -432,10 +473,11 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 			{
 				const Object::Ptr pDelta = pEvent->getObject("delta");
 				const std::string deltaType = stringOf(pDelta, "type");
-				Block& block = blocks[index];
+				Block& block = blockAt(index, blocks, kept);
 				if (deltaType == "text_delta")
 				{
 					const std::string text = stringOf(pDelta, "text");
+					kept.addText(text);
 					block.text += text;
 					result.text += text;
 					if (!text.empty() && onEvent != nullptr)
@@ -447,27 +489,33 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 				}
 				else if (deltaType == "input_json_delta")
 				{
-					block.arguments += stringOf(pDelta, "partial_json");
+					const std::string piece = stringOf(pDelta, "partial_json");
+					kept.addText(piece);
+					block.arguments += piece;
 					block.hasArguments = true;
 				}
 				else if (deltaType == "thinking_delta")
 				{
-					block.text += stringOf(pDelta, "thinking");
+					const std::string thinking = stringOf(pDelta, "thinking");
+					kept.addText(thinking);
+					block.text += thinking;
 				}
 				else if (deltaType == "signature_delta")
 				{
-					block.signature += stringOf(pDelta, "signature");
+					const std::string signature = stringOf(pDelta, "signature");
+					kept.addText(signature);
+					block.signature += signature;
 				}
 				else if (deltaType == "citations_delta")
 				{
 					if (block.pCitations == nullptr) block.pCitations = new Array;
+					kept.addValue(pDelta->get("citation"));
 					block.pCitations->add(pDelta->get("citation"));
 				}
 				else if (deltaType == "compaction_delta" && block.pStart != nullptr)
 				{
-					// The members the start event left null. The type of the
-					// delta does not stay: blockObject() sets that of the block.
-					mergeMembers(*block.pStart, pDelta);
+					// The members the start event left null.
+					mergeDelta(*block.pStart, pDelta, kept);
 				}
 			}
 			else if (type == "message_delta")
@@ -504,33 +552,37 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 			return result;
 		}
 
+		parseInputs(blocks, kept);
 		Array::Ptr pContent = new Array;
 		for (const auto& entry: blocks)
 		{
 			const Block& block = entry.second;
-			Object::Ptr pInput;
-			if (block.type == "tool_use" || block.hasArguments)
+			const bool malformed = block.type == "tool_use" && block.pInput == nullptr;
+			if (malformed)
 			{
-				if (!parseToolInput(block.arguments, pInput))
-				{
-					pInput = nullptr;
-					if (block.type == "tool_use")
-					{
-						// The tool does not run on input the model did not give.
-						reportFailure(onEvent, FailureCode::MALFORMED_TOOL_INPUT, "Anthropic tool call '" + stringOf(block.pStart, "name") + "' has malformed input");
-						continue;
-					}
-				}
+				// The tool does not run on input the model did not give.
+				reportFailure(onEvent, FailureCode::MALFORMED_TOOL_INPUT, "Anthropic tool call '" + stringOf(block.pStart, "name") + "' has malformed input");
+				if (isCut(result.stopReason)) continue;
 			}
+			const Object::Ptr pInput = malformed ? Object::Ptr(new Object) : block.pInput;
 			const Object::Ptr pBlock = blockObject(block, pInput);
 			if (pBlock == nullptr) continue;
 			pContent->add(pBlock);
 			if (block.type == "tool_use")
 			{
+				// Compatible servers may say "end_turn" beside a tool call: the
+				// answer is not complete, also if the call cannot run.
+				if (result.stopReason == StopReason::END_TURN) result.stopReason = StopReason::TOOL_USE;
 				ToolCall toolCall;
 				toolCall.id = stringOf(block.pStart, "id");
 				toolCall.name = stringOf(block.pStart, "name");
+				toolCall.index = result.toolCalls.size() + result.malformedToolCalls.size();
 				toolCall.input = pInput;
+				if (malformed)
+				{
+					result.malformedToolCalls.push_back(toolCall);
+					continue;
+				}
 				result.toolCalls.push_back(toolCall);
 				if (onEvent != nullptr)
 				{

@@ -80,7 +80,10 @@ public:
 		/// Sends a request and reads the response, re-sending as described above.
 		/// Makes at most max(number of servers in the topology, 5) attempts; a
 		/// failed connect counts as one. An error reply that is not listed in
-		/// the user guide is returned in response.
+		/// the user guide is returned in response. If the writeConcernError of a
+		/// returned reply has a code for a step-down or a shutdown of the server,
+		/// the connection is dropped and the topology refreshed: isConnected() is
+		/// false, and address() and connection() throw until the next request.
 		/// Throws Poco::IOException or Poco::TimeoutException when a network
 		/// failure is not re-sent or the last attempt fails; IOException("MongoDB
 		/// server error: ...") for a listed reply that is not re-sent or ends the
@@ -121,7 +124,8 @@ public:
 		/// Throws Poco::NullPointerException if not connected.
 
 	[[nodiscard]] Connection& connection();
-		/// Returns a reference to the underlying Connection.
+		/// Returns a reference to the underlying Connection, which is valid until
+		/// the next call of sendRequest() or reconnect().
 		/// Throws Poco::NullPointerException if not connected.
 
 	void reconnect();
@@ -151,7 +155,7 @@ private:
 
 	void dropConnectionAndRefresh();
 		/// Drops the connection and refreshes the topology. A refresh failure is ignored:
-		/// it must not replace the failure being handled.
+		/// it must not replace the failure being handled or the reply being returned.
 
 	void executeWithRetry(OpMsgMessage& request, OpMsgMessage& response);
 		/// Sends the request and reads the response. Re-sends only when that cannot

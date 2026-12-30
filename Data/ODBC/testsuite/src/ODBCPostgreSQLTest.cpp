@@ -889,7 +889,7 @@ CppUnit::Test* ODBCPostgreSQLTest::suite()
 
 	std::cout << "*** Connected to [" << _driver << "] test database." << std::endl;
 
-	_pExecutor = new SQLExecutor(_driver + " SQL Executor", _pSession);
+	_pExecutor = new SQLExecutor(_driver + " SQL Executor", _pSession.get());
 
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("ODBCPostgreSQLTest");
 
@@ -962,6 +962,7 @@ CppUnit::Test* ODBCPostgreSQLTest::suite()
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testTranscodedBindingOwnership);
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testBindingOutlivesStatement);
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testBoundLongValue);
+	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testBoundFullColumn);
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testBulkLongStrings);
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testManualStringChunks);
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testDate);

@@ -34,6 +34,8 @@ public:
 	void testOutline();
 	void testDestination();
 	void testAnnotation();
+	void testHandle();
+	void testAttributedString();
 
 	void setUp() override;
 	void tearDown() override;

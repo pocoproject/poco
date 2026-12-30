@@ -1164,6 +1164,103 @@ void AnthropicProviderTest::testCutStream()
 }
 
 
+void AnthropicProviderTest::testAnswerSize()
+{
+	// A stream that never ends its answer fails once more is kept of it than a
+	// response may have. What is not kept does not count.
+	const std::string piece(40, 'x');
+	const auto delta = [](const std::string& members) { return sse("content_block_delta", "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":" + members + "}}"); };
+	std::string members;
+	std::string blocks;
+	for (int i = 1; i <= 100; ++i)
+	{
+		const std::string number = std::to_string(i);
+		members += delta("\"compaction_delta\",\"member" + number + "\":\"" + piece + "\"");
+		blocks += sse("content_block_start", "{\"type\":\"content_block_start\",\"index\":" + number + ",\"content_block\":{\"type\":\"redacted_thinking\",\"data\":\"" + piece + "\"}}");
+	}
+	const auto repeated = [](const std::string& event)
+	{
+		std::string events;
+		for (int i = 0; i < 100; ++i) events += event;
+		return events;
+	};
+	const std::string kept[] = {
+		repeated(delta("\"text_delta\",\"text\":\"" + piece + "\"")),
+		repeated(delta("\"thinking_delta\",\"thinking\":\"" + piece + "\"")),
+		repeated(delta("\"signature_delta\",\"signature\":\"" + piece + "\"")),
+		repeated(delta("\"input_json_delta\",\"partial_json\":\"" + piece + "\"")),
+		repeated(delta("\"citations_delta\",\"citation\":{\"cited_text\":\"" + piece + "\"}")),
+		members,
+		blocks
+	};
+	const auto stopReason = [](const std::string& deltas, std::size_t limit, Events& events)
+	{
+		const std::string stream = textStream();
+		const std::string::size_type start = stream.find("event: content_block_delta");
+		CannedServer server(SSE, stream.substr(0, start) + deltas + stream.substr(start));
+		AnthropicProvider::Params settings = params(server.baseUrl());
+		settings.maxResponseSize = limit;
+		AnthropicProvider provider(settings);
+		Cancellation cancellation;
+		return provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason;
+	};
+	for (const std::string& deltas: kept)
+	{
+		Events complete;
+		assertTrue(stopReason(deltas, 100000, complete) == StopReason::END_TURN);
+		Events cut;
+		assertTrue(stopReason(deltas, 1000, cut) == StopReason::FAILURE);
+		assertTrue(cut.error().code == FailureCode::STREAM_INTERRUPTED);
+		assertTrue(cut.text().size() <= 1000);
+	}
+
+	// Nor does what takes the place of the same part.
+	const std::string notKept[] = {
+		repeated(delta("\"other_delta\",\"other\":\"" + piece + "\"")),
+		repeated(delta("\"compaction_delta\",\"content\":\"" + piece + "\"")),
+		repeated(sse("content_block_start", "{\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"redacted_thinking\",\"data\":\"" + piece + "\"}}"))
+	};
+	for (const std::string& deltas: notKept)
+	{
+		Events events;
+		assertTrue(stopReason(deltas, 1000, events) == StopReason::END_TURN);
+		assertEqual(std::string("Hello"), events.text());
+	}
+}
+
+
+void AnthropicProviderTest::testAnswerSizeOfInputs()
+{
+	// The values in the input of all calls count together, and no call is
+	// reported of an answer that has too many.
+	std::string zeros("{\\\"list\\\":[0");
+	for (std::size_t i = 0; i < Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES/2; ++i) zeros += ",0";
+	zeros += "]}";
+	std::string blocks;
+	for (const std::string index: {"0", "1"})
+	{
+		blocks += sse("content_block_start", R"({"type":"content_block_start","index":)" + index + R"(,"content_block":{"type":"tool_use","id":"toolu_)" + index + R"(","name":"probe","input":{}}})")
+			+ sse("content_block_delta", R"({"type":"content_block_delta","index":)" + index + R"(,"delta":{"type":"input_json_delta","partial_json":")" + zeros + "\"}}");
+		CannedServer server(SSE, blocks + sse("message_delta", R"({"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":5}})") + sse("message_stop", R"({"type":"message_stop"})"));
+		AnthropicProvider provider(params(server.baseUrl()));
+		Events events;
+		Cancellation cancellation;
+		const ChatResult result = provider.chat(userRequest("Hi"), events.callback(), cancellation);
+		assertEqual(static_cast<std::size_t>(1), events.events.size());
+		if (index == "0")
+		{
+			assertTrue(result.stopReason == StopReason::TOOL_USE);
+			assertEqual(static_cast<std::size_t>(1), result.toolCalls.size());
+		}
+		else
+		{
+			assertTrue(result.stopReason == StopReason::FAILURE);
+			assertTrue(events.error().code == FailureCode::STREAM_INTERRUPTED);
+		}
+	}
+}
+
+
 void AnthropicProviderTest::testErrorEvent()
 {
 	const std::string stream = sse("message_start", "{\"type\":\"message_start\",\"message\":{}}")
@@ -1378,8 +1475,73 @@ void AnthropicProviderTest::testMalformedToolInput()
 	ChatResult result = provider.chat(userRequest("Weather?"), events.callback(), cancellation);
 	assertTrue(result.toolCalls.empty());
 	assertTrue(events.error().code == FailureCode::MALFORMED_TOOL_INPUT);
-	// The turn leaves the call out, so that no call is left without a result.
-	assertTrue(result.assistantMessage == nullptr);
+	// The turn has the call with an empty input, which the API takes back, so
+	// that the model can get an error as its result.
+	assertEqual(static_cast<std::size_t>(1), result.malformedToolCalls.size());
+	assertEqual(std::string("toolu_1"), result.malformedToolCalls[0].id);
+	assertEqual(std::string("weather"), result.malformedToolCalls[0].name);
+	const Array::Ptr pContent = result.assistantMessage->getArray("content");
+	assertEqual(static_cast<std::size_t>(1), pContent->size());
+	assertEqual(std::string("toolu_1"), pContent->getObject(0)->getValue<std::string>("id"));
+	assertEqual(static_cast<std::size_t>(0), pContent->getObject(0)->getObject("input")->size());
+
+	// The call of an answer that was cut is not kept.
+	const std::string reason = R"("stop_reason":"tool_use")";
+	std::string cutStream = toolStream("{\\\"city\\\": ", "\\\"Par");
+	cutStream.replace(cutStream.find(reason), reason.size(), R"("stop_reason":"max_tokens")");
+	CannedServer cutServer(SSE, cutStream);
+	AnthropicProvider cutProvider(params(cutServer.baseUrl()));
+	const ChatResult cut = cutProvider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
+	assertTrue(cut.stopReason == StopReason::MAX_TOKENS);
+	assertTrue(cut.malformedToolCalls.empty());
+	assertTrue(cut.assistantMessage == nullptr);
+}
+
+
+void AnthropicProviderTest::testPlacesOfToolCalls()
+{
+	// Each call says its place among the calls of the answer, also beside one
+	// with malformed input.
+	std::string stream = sse("message_start", R"({"type":"message_start","message":{"usage":{"input_tokens":3}}})");
+	int index = 0;
+	for (const std::string input: {"{}", "[", "{}"})
+	{
+		const std::string place = std::to_string(index++);
+		stream += sse("content_block_start", R"({"type":"content_block_start","index":)" + place + R"(,"content_block":{"type":"tool_use","id":"toolu_)" + place + R"(","name":"weather","input":{}}})")
+			+ sse("content_block_delta", R"({"type":"content_block_delta","index":)" + place + R"(,"delta":{"type":"input_json_delta","partial_json":")" + input + R"("}})")
+			+ sse("content_block_stop", R"({"type":"content_block_stop","index":)" + place + "}");
+	}
+	stream += sse("message_delta", R"({"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":7}})")
+		+ sse("message_stop", R"({"type":"message_stop"})");
+	CannedServer server(SSE, stream);
+	AnthropicProvider provider(params(server.baseUrl()));
+	Cancellation cancellation;
+	const ChatResult result = provider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
+	assertEqual(static_cast<std::size_t>(2), result.toolCalls.size());
+	assertEqual(static_cast<std::size_t>(1), result.malformedToolCalls.size());
+	assertEqual(static_cast<std::size_t>(0), result.toolCalls[0].index);
+	assertEqual(static_cast<std::size_t>(1), result.malformedToolCalls[0].index);
+	assertEqual(static_cast<std::size_t>(2), result.toolCalls[1].index);
+}
+
+
+void AnthropicProviderTest::testEndTurnBesideToolCall()
+{
+	// A compatible server may say "end_turn" beside a tool call, valid or not.
+	// The turn has the call, which waits for its result.
+	const std::vector<std::pair<std::string, std::size_t>> cases = {{"\\\"Paris\\\"}", 0}, {"[", 1}};
+	for (const auto& [arguments, malformed]: cases)
+	{
+		CannedServer server(SSE, withStopReason(toolStream("{\\\"city\\\": ", arguments), "end_turn"));
+		AnthropicProvider provider(params(server.baseUrl()));
+		Cancellation cancellation;
+		const ChatResult result = provider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
+		assertTrue(result.stopReason == StopReason::TOOL_USE);
+		assertEqual(std::string("end_turn"), result.stopDetail);
+		assertEqual(malformed, result.malformedToolCalls.size());
+		assertEqual(1 - malformed, result.toolCalls.size());
+		assertEqual(static_cast<std::size_t>(1), result.assistantMessage->getArray("content")->size());
+	}
 }
 
 
@@ -2408,12 +2570,16 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testStreamedToolUse);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testThinkingRoundTrip);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCutStream);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testAnswerSize);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testAnswerSizeOfInputs);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testErrorEvent);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testHttpErrors);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testEarlyRefusal);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testRefusalDuringUpload);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testInterimAnswerDuringUpload);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testMalformedToolInput);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testPlacesOfToolCalls);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testEndTurnBesideToolCall);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testAppendToolResult);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testStructuredContent);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testToolResultContent);

@@ -23,7 +23,6 @@
 #include "Poco/Dynamic/Var.h"
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/DateTimeFormat.h"
-#include "Poco/Environment.h"
 #include "Poco/LocalDateTime.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/String.h"
@@ -295,7 +294,8 @@ int main(int argc, char** argv)
 	if (argc != 4)
 	{
 		std::cerr << "usage: " << argv[0] << " <base URL> <model> <question>\n"
-			"e.g.  " << argv[0] << " http://127.0.0.1:11434/v1 llama3.2 \"What time is it?\"\n";
+			"e.g.  " << argv[0] << " http://127.0.0.1:11434/v1 llama3.2 \"What time is it?\"\n"
+			"The base URL must use http; https is not supported.\n";
 		return 1;
 	}
 	try
@@ -303,7 +303,6 @@ int main(int argc, char** argv)
 		OpenAIProvider::Params params;
 		params.baseURI = Poco::URI(argv[1]);
 		params.model = argv[2];
-		params.apiKey = Poco::Environment::get("OPENAI_API_KEY", "");
 		params.supportsTools = false;
 		auto pModel = std::make_shared<OpenAIProvider>(params);
 
@@ -322,8 +321,9 @@ int main(int argc, char** argv)
 		pQuestion->set("content", std::string(argv[3]));
 		conversation.add(pQuestion);
 
+		bool failed = false;
 		AgentLoop loop(pDispatch, registry, MAX_ROUNDS);
-		loop.run(conversation, "Answer briefly.", [](const AgentEvent& event)
+		loop.run(conversation, "Answer briefly.", [&failed](const AgentEvent& event)
 		{
 			switch (event.type)
 			{
@@ -338,6 +338,7 @@ int main(int argc, char** argv)
 				break;
 			case AgentEvent::Type::FAILURE:
 				std::cerr << "[error " << event.content << "]\n";
+				failed = true;
 				break;
 			case AgentEvent::Type::DONE:
 				std::cout << std::endl;
@@ -346,6 +347,7 @@ int main(int argc, char** argv)
 				break;
 			}
 		});
+		if (failed) return 1;
 	}
 	catch (const Poco::Exception& exc)
 	{

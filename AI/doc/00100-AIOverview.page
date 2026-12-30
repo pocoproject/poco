@@ -52,7 +52,8 @@ back, and repeats until the model answers without tool calls, the run is cancell
 fails, an answer is cut off, or the round limit is reached. It reports every step as
 an <[AgentEvent]> and ends every run with a DONE event that carries the stop reason of the
 last call and the usage of all. Every tool call in the conversation gets its result, so the
-conversation stays one the model APIs accept. An approver decides which calls run.
+conversation stays one the model APIs accept; for a call with malformed input it is an error,
+and the model may try again. An approver decides which calls run.
 
 <[MCPHost]> connects to MCP servers over any <[Poco::AI::MCP::Client]>, stdio or Streamable
 HTTP, and registers their tools in a <[ToolRegistry]>.
@@ -90,7 +91,10 @@ Tool results, the descriptions of tools from remote servers and the input a mode
 are untrusted input. A model may call a tool with arguments it chose after reading text an
 attacker wrote. Let a person or a policy decide, with an approver
 (<[AgentLoop::setApprover()]>), which calls run; the approver of a chat service
-(<[ChatService::Params]>) also gets the user of the turn.
+(<[ChatService::Params::approver]>) also gets the user of the turn. A cancel does not end the
+wait of such an approver: the turn ends when the approver returns. A host that asks a person
+sets <[ChatService::Params::cancellableApprover]> instead, which also gets the <[Cancellation]>
+of the turn. While it waits, it holds a <[Cancellation::Request]> whose abort ends the wait.
 
 Another web site can point a host name of its own at the address of an application (DNS
 rebinding), and its pages then reach also a server that is only for the user of the same machine.

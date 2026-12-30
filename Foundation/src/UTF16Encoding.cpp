@@ -15,9 +15,51 @@
 #include "Poco/UTF16Encoding.h"
 #include "Poco/ByteOrder.h"
 #include "Poco/String.h"
+#include <cstring>
 
 
 namespace Poco {
+
+
+namespace {
+	constexpr int UNIT_LENGTH = sizeof(UInt16);
+	constexpr int PAIR_LENGTH = 2*UNIT_LENGTH;
+
+	constexpr int FIRST_HIGH_SURROGATE = 0xD800;
+	constexpr int FIRST_LOW_SURROGATE = 0xDC00;
+	constexpr int END_OF_LOW_SURROGATES = 0xE000;
+	constexpr int FIRST_SUPPLEMENTARY = 0x10000; // the first code point that needs a surrogate pair
+	constexpr int PAYLOAD_MASK = 0x3FF;
+	constexpr int PAYLOAD_SHIFT = 10;
+
+
+	[[nodiscard]] inline bool isHighSurrogate(int unit)
+	{
+		return unit >= FIRST_HIGH_SURROGATE && unit < FIRST_LOW_SURROGATE;
+	}
+
+
+	[[nodiscard]] inline bool isLowSurrogate(int unit)
+	{
+		return unit >= FIRST_LOW_SURROGATE && unit < END_OF_LOW_SURROGATES;
+	}
+
+
+	[[nodiscard]] inline int readUnit(const unsigned char* bytes, bool flipBytes)
+	{
+		UInt16 unit;
+		std::memcpy(&unit, bytes, sizeof(unit));
+		return flipBytes ? ByteOrder::flipBytes(unit) : unit;
+	}
+
+
+	inline void writeUnit(int ch, unsigned char* bytes, bool flipBytes)
+	{
+		UInt16 unit = static_cast<UInt16>(ch);
+		if (flipBytes) unit = ByteOrder::flipBytes(unit);
+		std::memcpy(bytes, &unit, sizeof(unit));
+	}
+} // namespace
 
 
 const char* UTF16Encoding::_names[] =
@@ -115,160 +157,55 @@ const TextEncoding::CharacterMap& UTF16Encoding::characterMap() const
 
 int UTF16Encoding::convert(const unsigned char* bytes) const
 {
-	UInt16 uc;
-	unsigned char* p = reinterpret_cast<unsigned char*>(&uc);
-	*p++ = *bytes++;
-	*p++ = *bytes++;
-
-	if (_flipBytes)
-	{
-		uc = ByteOrder::flipBytes(uc);
-	}
-
-	if (uc >= 0xd800 && uc < 0xdc00)
-	{
-		UInt16 uc2;
-		p = reinterpret_cast<unsigned char*>(&uc2);
-		*p++ = *bytes++;
-		*p++ = *bytes++;
-
-		if (_flipBytes)
-		{
-			uc2 = ByteOrder::flipBytes(uc2);
-		}
-		if (uc2 >= 0xdc00 && uc2 < 0xe000)
-		{
-			return ((uc & 0x3ff) << 10) + (uc2 & 0x3ff) + 0x10000;
-		}
-		else
-		{
-			return -1;
-		}
-	}
-	else
-	{
-		return uc;
-	}
+	return UTF16Encoding::queryConvert(bytes, PAIR_LENGTH);
 }
 
 
 int UTF16Encoding::convert(int ch, unsigned char* bytes, int length) const
 {
-	if (ch <= 0xFFFF)
+	if (ch < FIRST_SUPPLEMENTARY)
 	{
-		if (bytes != nullptr && length >= 2)
+		if (bytes != nullptr && length >= UNIT_LENGTH)
 		{
-			UInt16 ch1 = _flipBytes ? ByteOrder::flipBytes(static_cast<UInt16>(ch)) : static_cast<UInt16>(ch);
-			unsigned char* p = reinterpret_cast<unsigned char*>(&ch1);
-			*bytes++ = *p++;
-			*bytes++ = *p++;
+			writeUnit(ch, bytes, _flipBytes);
 		}
-		return 2;
+		return UNIT_LENGTH;
 	}
 	else
 	{
-		if (bytes != nullptr && length >= 4)
+		if (bytes != nullptr && length >= PAIR_LENGTH)
 		{
-			int ch1 = ch - 0x10000;
-			UInt16 w1 = 0xD800 + ((ch1 >> 10) & 0x3FF);
-			UInt16 w2 = 0xDC00 + (ch1 & 0x3FF);
-			if (_flipBytes)
-			{
-				w1 = ByteOrder::flipBytes(w1);
-				w2 = ByteOrder::flipBytes(w2);
-			}
-			unsigned char* p = reinterpret_cast<unsigned char*>(&w1);
-			*bytes++ = *p++;
-			*bytes++ = *p++;
-			p = reinterpret_cast<unsigned char*>(&w2);
-			*bytes++ = *p++;
-			*bytes++ = *p++;
+			const int offset = ch - FIRST_SUPPLEMENTARY;
+			writeUnit(FIRST_HIGH_SURROGATE + ((offset >> PAYLOAD_SHIFT) & PAYLOAD_MASK), bytes, _flipBytes);
+			writeUnit(FIRST_LOW_SURROGATE + (offset & PAYLOAD_MASK), bytes + UNIT_LENGTH, _flipBytes);
 		}
-		return 4;
+		return PAIR_LENGTH;
 	}
 }
 
 
 int UTF16Encoding::queryConvert(const unsigned char* bytes, int length) const
 {
-	int ret = -2;
+	if (length < UNIT_LENGTH) return -UNIT_LENGTH;
 
-	if (length >= 2)
-	{
-		UInt16 uc;
-		unsigned char* p = reinterpret_cast<unsigned char*>(&uc);
-		*p++ = *bytes++;
-		*p++ = *bytes++;
-		if (_flipBytes)
-		{
-			uc = ByteOrder::flipBytes(uc);
-		}
-		if (uc >= 0xd800 && uc < 0xdc00)
-		{
-			if (length >= 4)
-			{
-				UInt16 uc2;
-				p = reinterpret_cast<unsigned char*>(&uc2);
-				*p++ = *bytes++;
-				*p++ = *bytes++;
-				if (_flipBytes)
-				{
-					uc2 = ByteOrder::flipBytes(uc2);
-				}
-				if (uc2 >= 0xdc00 && uc2 < 0xe000)
-				{
-					ret = ((uc & 0x3ff) << 10) + (uc2 & 0x3ff) + 0x10000;
-				}
-				else
-				{
-					ret = -1;	// Malformed sequence
-				}
-			}
-			else
-			{
-				ret = -4;	// surrogate pair, four bytes needed
-			}
-		}
-		else
-		{
-			ret = uc;
-		}
-	}
+	const int high = readUnit(bytes, _flipBytes);
+	if (!isHighSurrogate(high)) return high;
+	if (length < PAIR_LENGTH) return -PAIR_LENGTH;
 
-	return ret;
+	const int low = readUnit(bytes + UNIT_LENGTH, _flipBytes);
+	if (!isLowSurrogate(low)) return MALFORMED_SEQUENCE;
+	return ((high & PAYLOAD_MASK) << PAYLOAD_SHIFT) + (low & PAYLOAD_MASK) + FIRST_SUPPLEMENTARY;
 }
 
 
 int UTF16Encoding::sequenceLength(const unsigned char* bytes, int length) const
 {
-	int ret = -2;
+	if (length < UNIT_LENGTH) return -UNIT_LENGTH;
+	if (!isHighSurrogate(readUnit(bytes, _flipBytes))) return UNIT_LENGTH;
+	if (length < PAIR_LENGTH) return PAIR_LENGTH;
 
-	if (_flipBytes)
-	{
-		if (length >= 1)
-		{
-			unsigned char c = *bytes;
-			if (c >= 0xd8 && c < 0xdc)
-				ret = 4;
-			else
-				ret = 2;
-		}
-	}
-	else
-	{
-		if (length >= 2)
-		{
-			UInt16 uc;
-			unsigned char* p = reinterpret_cast<unsigned char*>(&uc);
-			*p++ = *bytes++;
-			*p++ = *bytes++;
-			if (uc >= 0xd800 && uc < 0xdc00)
-				ret = 4;
-			else
-				ret = 2;
-		}
-	}
-	return ret;
+	// A high surrogate without a low surrogate is a sequence of its own.
+	return isLowSurrogate(readUnit(bytes + UNIT_LENGTH, _flipBytes)) ? PAIR_LENGTH : UNIT_LENGTH;
 }
 
 

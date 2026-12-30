@@ -5,7 +5,8 @@
 // standard input and output with these tools:
 //
 //   echo    returns its message argument
-//   sleep   waits for ms milliseconds, then returns "slept"
+//   sleep   makes the file started, if given, waits for ms milliseconds,
+//           then returns "slept"
 //   exit    begins to write a message, and ends the process with the given
 //           code
 //   noise   writes two lines that are not JSON to standard output, then
@@ -37,6 +38,8 @@
 // process id to the file the next argument names. With --leave it then ends
 // with exit code 7 as soon as it has read the beginning of its input, and
 // with --once after it has served one line.
+//
+// With --serial it reads nothing while a tool runs.
 //
 // With --unreadable it answers each line with a reply that cannot be parsed,
 // because a number in it is out of range.
@@ -107,6 +110,7 @@ int main(int argc, char** argv)
 		Poco::Thread::sleep(20000);
 		return 0;
 	}
+	const bool serial = mode == "--serial";
 	const bool once = mode == "--once";
 	const bool leave = mode == "--leave";
 	if (once || leave)
@@ -155,6 +159,8 @@ int main(int argc, char** argv)
 	});
 	server.registerTool("sleep", "Waits, then returns.", nullptr, [](const Object::Ptr& pArgs)
 	{
+		const std::string started = pArgs->optValue<std::string>("started", "");
+		if (!started.empty()) std::ofstream made(started);
 		Poco::Thread::sleep(pArgs->optValue<long>("ms", 0));
 		ToolResult result;
 		result.addText("slept");
@@ -236,16 +242,26 @@ int main(int argc, char** argv)
 			std::istringstream input(line);
 			server.serve(input, std::cout);
 		}
-		else if (inputLog.empty())
+		else if (inputLog.empty() && !serial)
 		{
 			server.serve(std::cin, std::cout);
 		}
 		else
 		{
-			std::ofstream log(inputLog, std::ios::binary);
+			std::ofstream log;
 			Poco::TeeInputStream input(std::cin);
-			input.addStream(log);
-			server.serve(input, std::cout);
+			if (!inputLog.empty())
+			{
+				log.open(inputLog, std::ios::binary);
+				input.addStream(log);
+			}
+			std::string line;
+			while (serial && std::getline(input, line))
+			{
+				std::istringstream single(line);
+				server.serve(single, std::cout);
+			}
+			if (!serial) server.serve(input, std::cout);
 		}
 	}
 	catch (...)

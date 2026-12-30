@@ -275,10 +275,4 @@ void HTTPMessage::writeTrailer(const MessageHeader& trailer, std::ostream& ostr)
 }
 
 
-bool HTTPMessage::isSpaceOrControl(char c)
-{
-	return c == ' ' || Poco::Ascii::hasProperties(c, Poco::Ascii::ACP_CONTROL);
-}
-
-
 } // namespace Poco::Net

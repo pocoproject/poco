@@ -35,6 +35,9 @@
 #include "Poco/Data/JSONRowFormatter.h"
 #include "Poco/Data/DataException.h"
 #include "Connector.h"
+#include "Extractor.h"
+#include "SessionImpl.h"
+#include "TestStatementImpl.h"
 #include "Poco/BinaryReader.h"
 #include "Poco/BinaryWriter.h"
 #include "Poco/DateTime.h"
@@ -60,7 +63,10 @@
 #include "Poco/SharedPtr.h"
 #include "Poco/Thread.h"
 #include <string>
+#include <cstdlib>
 #include <cstring>
+#include <deque>
+#include <new>
 #include <sstream>
 #include <iomanip>
 #include <set>
@@ -71,6 +77,44 @@
 #include <array>
 #include <exception>
 #include <limits>
+#include <locale>
+
+
+#if defined(POCO_TEST_FAILED_ALLOCATION)
+
+
+namespace
+{
+	thread_local std::size_t allocationThatFails = 0;
+		/// The next allocation of this size or more fails, unless it is 0.
+}
+
+
+void* operator new(std::size_t size)
+{
+	if (allocationThatFails > 0 && size >= allocationThatFails)
+	{
+		allocationThatFails = 0;
+		throw std::bad_alloc();
+	}
+	if (void* p = std::malloc(size > 0 ? size : 1)) return p;
+	throw std::bad_alloc();
+}
+
+
+void operator delete(void* p) noexcept
+{
+	std::free(p);
+}
+
+
+void operator delete(void* p, std::size_t) noexcept
+{
+	std::free(p);
+}
+
+
+#endif // POCO_TEST_FAILED_ALLOCATION
 
 
 using namespace Poco;
@@ -1582,20 +1626,20 @@ void DataTest::testJSONRowFormatter()
 	assertTrue(row1.getFormatter().prefix() == "{");
 	assertTrue(row1.getFormatter().postfix() == "]}");
 	assertTrue(row1.getFormatter().getMode() == RowFormatter::FORMAT_PROGRESSIVE);
-	assertTrue(row1.namesToString() == "\"names\":[\"field0\",\"field1\",\"field2\",\"field3\",\"field4\"]");
-	assertTrue(row1.valuesToString() == ",\"values\":[[0,\"1\",\"2007-03-13T08:12:15Z\",null,4]");
+	assertTrue(row1.namesToString() == "\"names\":[\"field0\",\"field1\",\"field2\",\"field3\",\"field4\"],\"values\":[");
+	assertTrue(row1.valuesToString() == "[0,\"1\",\"2007-03-13T08:12:15Z\",null,4]");
 
 	row1.setFormatter(new JSONRowFormatter(JSONRowFormatter::JSON_FMT_MODE_SMALL));
 	assertTrue(row1.getFormatter().getMode() == RowFormatter::FORMAT_PROGRESSIVE);
-	assertTrue(row1.namesToString() == "");
-	assertTrue(row1.valuesToString() == "[[0,\"1\",\"2007-03-13T08:12:15Z\",null,4]");
+	assertTrue(row1.namesToString() == "\"values\":[");
+	assertTrue(row1.valuesToString() == "[0,\"1\",\"2007-03-13T08:12:15Z\",null,4]");
 	assertTrue(row1.valuesToString() == ",[0,\"1\",\"2007-03-13T08:12:15Z\",null,4]");
 
 	row1.setFormatter(new JSONRowFormatter(JSONRowFormatter::JSON_FMT_MODE_FULL));
-	assertTrue(row1.getFormatter().prefix() == "{\"count\":0,[");
+	assertTrue(row1.getFormatter().prefix() == "{\"count\":0,");
 	assertTrue(row1.getFormatter().postfix() == "]}");
 	assertTrue(row1.getFormatter().getMode() == RowFormatter::FORMAT_PROGRESSIVE);
-	assertTrue(row1.namesToString() == "");
+	assertTrue(row1.namesToString() == "\"values\":[");
 	assertTrue(row1.valuesToString() == "{\"field0\":0,\"field1\":\"1\",\"field2\":\"2007-03-13T08:12:15Z\",\"field3\":null,\"field4\":4}");
 	assertTrue(row1.valuesToString() == ",{\"field0\":0,\"field1\":\"1\",\"field2\":\"2007-03-13T08:12:15Z\",\"field3\":null,\"field4\":4}");
 
@@ -1605,6 +1649,146 @@ void DataTest::testJSONRowFormatter()
 	row2.setFormatter(new JSONRowFormatter(JSONRowFormatter::JSON_FMT_MODE_FULL));
 	static_cast<void>(row2.namesToString());
 	assertTrue(row2.valuesToString() == "{\"date\":\"2007/03/13\",\"time\":\"08:12:15\"}");
+}
+
+
+void DataTest::testJSONRowFormatterValidJSON()
+{
+	const unsigned char bytes[] = {0x00, 0xFF, '"'};
+	Row row;
+	row.append("a\"b", 1);
+	row.append("float", 0.1);
+	row.append("nan", std::numeric_limits<double>::quiet_NaN());
+	row.append("text", " x\"y ");
+	row.append("uuid", Poco::UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8"));
+	row.append("blob", BLOB(bytes, sizeof(bytes)));
+	row.append("clob", CLOB("c\"d", 3));
+	row.append("char", 'c');
+	const std::string names = R"(["a\"b","float","nan","text","uuid","blob","clob","char"])";
+	const std::string values = R"([1,0.1,null,"x\"y","6ba7b810-9dad-11d1-80b4-00c04fd430c8","AP8i","c\"d","c"])";
+	const std::string object = R"({"a\"b":1,"float":0.1,"nan":null,"text":"x\"y",)"
+		R"("uuid":"6ba7b810-9dad-11d1-80b4-00c04fd430c8","blob":"AP8i","clob":"c\"d","char":"c"})";
+
+	using Formatter = JSONRowFormatter;
+	constexpr int SMALL = Formatter::JSON_FMT_MODE_SMALL;
+	constexpr int ROW_COUNT = Formatter::JSON_FMT_MODE_ROW_COUNT;
+	constexpr int COLUMN_NAMES = Formatter::JSON_FMT_MODE_COLUMN_NAMES;
+	constexpr int FULL = Formatter::JSON_FMT_MODE_FULL;
+	const std::vector<std::pair<int, std::string>> expected =
+	{
+		{SMALL, R"({"values":[)" + values + ',' + values + "]}"},
+		{ROW_COUNT, R"({"count":1234567,"values":[)" + values + ',' + values + "]}"},
+		{COLUMN_NAMES, R"({"names":)" + names + R"(,"values":[)" + values + ',' + values + "]}"},
+		{ROW_COUNT | COLUMN_NAMES, R"({"count":1234567,"names":)" + names + R"(,"values":[)" + values + ',' + values + "]}"},
+		{FULL, R"({"count":1234567,"values":[)" + object + ',' + object + "]}"},
+		{FULL | SMALL, R"({"count":1234567,"values":[)" + values + ',' + values + "]}"}
+	};
+
+	class Punctuation: public std::numpunct<char>
+	{
+	protected:
+		[[nodiscard]] char do_decimal_point() const override
+		{
+			return ',';
+		}
+
+		[[nodiscard]] char do_thousands_sep() const override
+		{
+			return '.';
+		}
+
+		[[nodiscard]] std::string do_grouping() const override
+		{
+			return "\3";
+		}
+	};
+
+	class GlobalLocale
+	{
+	public:
+		GlobalLocale():
+			_previous(std::locale::global(std::locale(std::locale(), new Punctuation)))
+		{
+		}
+
+		~GlobalLocale()
+		{
+			std::locale::global(_previous);
+		}
+
+		GlobalLocale(const GlobalLocale&) = delete;
+		GlobalLocale& operator = (const GlobalLocale&) = delete;
+
+	private:
+		std::locale _previous;
+	};
+
+	const GlobalLocale locale;
+	// One formatter for all modes, and each mode twice.
+	Poco::SharedPtr<Formatter> pFormatter = new Formatter;
+	pFormatter->setTotalRowCount(1234567);
+	row.setFormatter(pFormatter);
+	for (const auto& [mode, json]: expected)
+	{
+		pFormatter->setJSONMode(mode);
+		for (int i = 0; i < 2; ++i)
+		{
+			std::string output = pFormatter->prefix();
+			output += row.namesToString();
+			const std::string empty = output + pFormatter->postfix();
+			output += row.valuesToString();
+			output += row.valuesToString();
+			output += pFormatter->postfix();
+			assertEqual (json, output);
+			assertTrue (Var::parse(output)["values"].size() == 2);
+			assertTrue (Var::parse(empty)["values"].size() == 0);
+		}
+	}
+}
+
+
+void DataTest::testJSONRowFormatterNames()
+{
+	// The names belong to the table that is written, also with a formatter used before.
+	RowFormatter::Ptr pFormatter = new JSONRowFormatter(JSONRowFormatter::JSON_FMT_MODE_FULL);
+	Row first;
+	first.append("first", 1);
+	first.setFormatter(pFormatter);
+	assertEqual (R"("values":[)", first.namesToString());
+	assertEqual (R"({"first":1})", first.valuesToString());
+
+	Row second;
+	second.append("second", 2);
+	second.setFormatter(pFormatter);
+	assertEqual (R"("values":[)", second.namesToString());
+	assertEqual (R"({"second":2})", second.valuesToString());
+	assertEqual (R"(,{"second":2})", second.valuesToString());
+}
+
+
+void DataTest::testLOBToJSON()
+{
+	const unsigned char bytes[] = {0x00, 0xFF, '"', '\n'};
+	const BLOB blob(bytes, sizeof(bytes));
+	const CLOB clob("a\"b", 3);
+	assertEqual ("\"AP8iCg==\"", Var::toString(Var(blob)));
+	assertEqual ("\"a\\\"b\"", Var::toString(Var(clob)));
+	assertEqual ("\"\"", Var::toString(Var(BLOB())));
+	assertEqual ("\"\"", Var::toString(Var(CLOB())));
+
+	// one line, however long the value is
+	const BLOB large(std::vector<unsigned char>(300, 'x').data(), 300);
+	assertTrue (Var::toString(Var(large)).size() == 402);
+
+	Poco::DynamicStruct ds;
+	ds["blob"] = blob;
+	ds["clob"] = clob;
+	const Var parsed = Var::parse(ds.toString());
+	assertEqual ("AP8iCg==", parsed["blob"].convert<std::string>());
+	assertEqual ("a\"b", parsed["clob"].convert<std::string>());
+
+	// The conversion to a string still gives the bytes.
+	assertEqual (std::string("\0\xFF\"\n", 4), Var(blob).convert<std::string>());
 }
 
 
@@ -2555,6 +2739,302 @@ void DataTest::testRecordSetMoveFilter()
 	assertTrue (1 == pAttached->referenceCount());
 	assertTrue (1 == pAttachedChild->referenceCount());
 }
+
+
+void DataTest::testRowFilterLifetime()
+{
+	class CountedFilter: public RowFilter
+	{
+	public:
+		CountedFilter(RecordSet* pRecordSet, int& count):
+			RowFilter(pRecordSet),
+			_count(count)
+		{
+			++_count;
+		}
+
+		CountedFilter(Ptr pParent, LogicOperator op, int& count):
+			RowFilter(pParent, op),
+			_count(count)
+		{
+			++_count;
+		}
+
+	protected:
+		~CountedFilter() override
+		{
+			--_count;
+		}
+
+	private:
+		int& _count;
+	};
+
+	Session sess(SessionFactory::instance().create("test", "cs"));
+	int filters = 0;
+
+	// a filter, its child and the child of the child go with the recordset
+	{
+		RecordSet rs(sess, "SELECT * FROM Strings");
+		RowFilter::Ptr pFilter = new CountedFilter(&rs, filters);
+		RowFilter::Ptr pChild = new CountedFilter(pFilter, RowFilter::OP_AND, filters);
+		RowFilter::Ptr pGrandchild = new CountedFilter(pChild, RowFilter::OP_AND, filters);
+		assertTrue (3 == filters);
+	}
+	assertTrue (0 == filters);
+
+	// the recordset keeps all of them
+	RecordSet rs(sess, "SELECT * FROM Strings");
+	RowFilter::Ptr pFilter = new CountedFilter(&rs, filters);
+	RowFilter::Ptr pChild = new CountedFilter(pFilter, RowFilter::OP_AND, filters);
+	pChild->add("str0", RowFilter::VALUE_EQUAL, std::string("1"));
+	pFilter = nullptr;
+	assertTrue (2 == filters);
+	assertTrue (rs.isFiltered());
+	assertTrue (pChild->isAllowed(0));
+
+	// a child that is kept is without a recordset once its parent is gone, and can get another parent
+	RowFilter::Ptr pOther = new CountedFilter(&rs, filters);
+	assertTrue (2 == filters);
+	assertTrue (!rs.isFiltered());
+	try { static_cast<void>(pChild->isAllowed(0)); fail ("must fail"); }
+	catch (NullPointerException&) { }
+	pOther->addFilter(pChild, RowFilter::OP_OR);
+	assertTrue (rs.isFiltered());
+	assertTrue (pChild->isAllowed(0));
+	pOther->removeFilter(pChild);
+	assertTrue (!rs.isFiltered());
+	pChild = nullptr;
+	assertTrue (1 == filters);
+}
+
+
+void DataTest::testRowFilterParent()
+{
+	const auto refused = [](RowFilter::Ptr pParent, RowFilter::Ptr pChild)
+	{
+		try { pParent->addFilter(pChild, RowFilter::OP_AND); }
+		catch (const InvalidArgumentException&) { return !pParent->has(pChild); }
+		return false;
+	};
+
+	Session sess(SessionFactory::instance().create("test", "cs"));
+	RecordSet rs(sess, "SELECT * FROM Strings");
+	RowFilter::Ptr pFilter = new RowFilter(&rs);
+	RowFilter::Ptr pChild = new RowFilter(pFilter, RowFilter::OP_AND);
+	RowFilter::Ptr pGrandchild = new RowFilter(pChild, RowFilter::OP_AND);
+	pGrandchild->add("str0", RowFilter::VALUE_EQUAL, std::string("1"));
+
+	// no filter contains itself
+	assertTrue (refused(pFilter, pFilter));
+	assertTrue (refused(pGrandchild, pGrandchild));
+	assertTrue (refused(pChild, pFilter));
+	assertTrue (refused(pGrandchild, pFilter));
+	assertTrue (refused(pGrandchild, pChild));
+
+	{
+		// a child has one parent; another filter can neither take it nor let it go
+		RecordSet rsOther(sess, "SELECT * FROM Strings");
+		RowFilter::Ptr pOther = new RowFilter(&rsOther);
+		assertTrue (refused(pOther, pChild));
+		assertTrue (refused(pOther, pGrandchild));
+		assertTrue (refused(pFilter, pGrandchild));
+		pOther->removeFilter(pChild);
+		assertTrue (!rsOther.isFiltered());
+	}
+	assertTrue (rs.isFiltered());
+	assertTrue (pChild->isAllowed(0));
+	assertTrue (pGrandchild->isAllowed(0));
+
+	// a child that was removed can get another parent, which then is its only one
+	RecordSet rsNext(sess, "SELECT * FROM Strings");
+	RowFilter::Ptr pNext = new RowFilter(&rsNext);
+	pFilter->removeFilter(pChild);
+	assertTrue (!rs.isFiltered());
+	pNext->addFilter(pChild, RowFilter::OP_AND);
+	assertTrue (rsNext.isFiltered());
+	assertTrue (pGrandchild->isAllowed(0));
+	assertTrue (refused(pFilter, pChild));
+	assertTrue (refused(pChild, pNext));
+}
+
+
+#if defined(POCO_TEST_DEPRECATED)
+void DataTest::testRowFilterDeprecated()
+{
+	RowFilter::ComparisonMap comparisons;
+	comparisons.insert(RowFilter::ComparisonMap::value_type("ID", RowFilter::ComparisonEntry(1, RowFilter::VALUE_EQUAL, RowFilter::OP_OR)));
+	assertTrue (1 == comparisons.count("ID"));
+	RowFilter::FilterMap filters;
+	assertTrue (!filters.contains(RowFilter::Ptr()));
+}
+#endif
+
+
+namespace
+{
+	class PageExtractor: public Poco::Data::Test::Extractor
+		/// Replaces the rows with those of the next page, as a bulk extraction does.
+	{
+	public:
+		std::deque<std::deque<Poco::Int32>> pages{{1, 2, 3}, {4, 5, 6}, {7}};
+
+		using Poco::Data::Test::Extractor::extract;
+
+		bool extract(std::size_t, std::deque<Poco::Int32>& val) override
+		{
+			val = pages.front();
+			pages.pop_front();
+			return true;
+		}
+	};
+
+
+	class PageStatement: public Poco::Data::Test::TestStatementImpl
+		/// Has one column of integers, whose rows come in pages.
+	{
+	public:
+		using TestStatementImpl::TestStatementImpl;
+
+	protected:
+		std::size_t columnsReturned() const override
+		{
+			return 1;
+		}
+
+		const MetaColumn& metaColumn(std::size_t) const override
+		{
+			static const MetaColumn column(0, "id", MetaColumn::FDT_INT32);
+			return column;
+		}
+
+		bool hasNext() override
+		{
+			return !_pExtractor->pages.empty();
+		}
+
+		std::size_t next() override
+		{
+			const std::size_t rows = _pExtractor->pages.front().size();
+			static_cast<void>(TestStatementImpl::next());
+			return rows;
+		}
+
+		AbstractExtraction::ExtractorPtr extractor() override
+		{
+			return _pExtractor;
+		}
+
+	private:
+		Poco::SharedPtr<PageExtractor> _pExtractor = new PageExtractor;
+	};
+}
+
+
+void DataTest::testRecordSetBulkExecutions()
+{
+	const auto visited = [](const RecordSet& rs)
+	{
+		std::string rows;
+		for (auto& row: rs) rows += row.get(0).toString();
+		return rows;
+	};
+
+	// each execution replaces the rows of the one before it
+	Session sess(SessionFactory::instance().create("test", "cs"));
+	sess.setFeature("bulk", true);
+	Statement stmt(new PageStatement(dynamic_cast<Poco::Data::Test::SessionImpl&>(*sess.impl())));
+	stmt, bulk(3);
+	assertTrue (3 == stmt.execute(false));
+	RecordSet rs(stmt);
+	assertEqual ("123", visited(rs));
+	assertTrue (3 == stmt.execute(false));
+	rs.reset(stmt);
+	assertTrue (6 == rs.subTotalRowCount());
+	assertTrue (3 == rs.extractedRowCount());
+	assertTrue (3 == rs.rowCount());
+	assertEqual ("456", visited(rs));
+	assertTrue ((rs.end() - 1)->get(0) == 6);
+	assertTrue (rs.begin() + 3 == rs.end());
+	try { static_cast<void>(rs.begin() + 4); fail ("must fail"); }
+	catch (const RangeException&) { }
+	try { static_cast<void>(rs.row(3)); fail ("must fail"); }
+	catch (const RangeException&) { }
+	assertTrue (rs.moveFirst());
+	assertTrue (rs.moveNext());
+	assertTrue (rs.moveNext());
+	assertTrue (rs[0] == 6);
+	assertTrue (!rs.moveNext());
+	assertTrue (rs.moveLast());
+	assertTrue (rs[0] == 6);
+
+	// a filter that rejects some of them, and then all
+	RowFilter::Ptr pFilter = new RowFilter(&rs);
+	pFilter->add("id", RowFilter::VALUE_LESS_THAN, 6);
+	assertEqual ("45", visited(rs));
+	assertTrue (2 == rs.rowCount());
+	assertTrue (rs.moveLast());
+	assertTrue (rs[0] == 5);
+	pFilter->toggleNot();
+	assertEqual ("6", visited(rs));
+	pFilter->add("id", RowFilter::VALUE_LESS_THAN, 9);
+	assertEqual ("", visited(rs));
+	assertTrue (0 == rs.rowCount());
+	assertTrue (!rs.moveFirst());
+	assertTrue (!rs.moveLast());
+	pFilter->remove("id");
+
+	// the last page has fewer rows than the one that the cursor is in
+	assertTrue (rs.moveLast());
+	assertTrue (1 == stmt.execute(false));
+	assertTrue (!rs.moveNext());
+	assertTrue (rs.movePrevious());
+	assertTrue (rs[0] == 7);
+}
+
+
+void DataTest::testRowFormatterOfConstStatement()
+{
+	class OpenStatement: public Statement
+	{
+	public:
+		using Statement::Statement;
+		using Statement::getRowFormatter;
+	};
+
+	// created on demand, and then the same one
+	Session sess(SessionFactory::instance().create("test", "cs"));
+	const OpenStatement stmt(sess);
+	const RowFormatter::Ptr pFormatter = stmt.getRowFormatter();
+	assertTrue (pFormatter != nullptr);
+	assertTrue (pFormatter == stmt.getRowFormatter());
+}
+
+
+#if defined(POCO_TEST_FAILED_ALLOCATION)
+void DataTest::testBLOBToJSONWithoutMemory()
+{
+	const Var var = BLOB(std::vector<unsigned char>(3000, 'x'));
+	std::string complete;
+	var.appendJSON(complete);
+	assertTrue (4002 == complete.size());
+
+	// memory runs out while the text grows: an incomplete one is not written
+	std::string json("[");
+	allocationThatFails = 100;
+	try
+	{
+		var.appendJSON(json);
+		allocationThatFails = 0;
+		fail ("must fail");
+	}
+	catch (const IOException&)
+	{
+	}
+	assertTrue (0 == allocationThatFails);
+	assertEqual ("[", json);
+}
+#endif
 
 
 void DataTest::testNotConnectedMessage()
@@ -3728,6 +4208,9 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testSimpleRowFormatter);
 	CppUnit_addTest(pSuite, DataTest, testSimpleRowFormatterSwap);
 	CppUnit_addTest(pSuite, DataTest, testJSONRowFormatter);
+	CppUnit_addTest(pSuite, DataTest, testJSONRowFormatterValidJSON);
+	CppUnit_addTest(pSuite, DataTest, testJSONRowFormatterNames);
+	CppUnit_addTest(pSuite, DataTest, testLOBToJSON);
 	CppUnit_addTest(pSuite, DataTest, testDateAndTime);
 	CppUnit_addTest(pSuite, DataTest, testDateTimeConversions);
 	CppUnit_addTest(pSuite, DataTest, testExternalBindingAndExtraction);
@@ -3747,6 +4230,16 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testRecordSetMovedFrom);
 	CppUnit_addTest(pSuite, DataTest, testRecordSetCopyMovedFrom);
 	CppUnit_addTest(pSuite, DataTest, testRecordSetMoveFilter);
+	CppUnit_addTest(pSuite, DataTest, testRowFilterLifetime);
+	CppUnit_addTest(pSuite, DataTest, testRowFilterParent);
+#if defined(POCO_TEST_DEPRECATED)
+	CppUnit_addTest(pSuite, DataTest, testRowFilterDeprecated);
+#endif
+	CppUnit_addTest(pSuite, DataTest, testRecordSetBulkExecutions);
+	CppUnit_addTest(pSuite, DataTest, testRowFormatterOfConstStatement);
+#if defined(POCO_TEST_FAILED_ALLOCATION)
+	CppUnit_addTest(pSuite, DataTest, testBLOBToJSONWithoutMemory);
+#endif
 	CppUnit_addTest(pSuite, DataTest, testNotConnectedMessage);
 	CppUnit_addTest(pSuite, DataTest, testTransactionNotConnected);
 	CppUnit_addTest(pSuite, DataTest, testTransactorFailure);

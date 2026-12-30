@@ -14,27 +14,27 @@ namespace Pizzeria {
 
 
 DeliveryAddress::DeliveryAddress():
-	_cityName(),
-	_details(),
-	_houseNo(),
-	_state(),
-	_streetName(),
 	_personName(),
+	_streetName(),
+	_houseNo(),
+	_cityName(),
+	_zip(),
+	_state(),
 	_phoneNo(),
-	_zip()
+	_details()
 {
 }
 
 
-DeliveryAddress::DeliveryAddress(const std::string& cityName, const DeliveryAddressDetails& details, Poco::Int16 houseNo, const std::string& state, const std::string& streetName, const std::string& personName, const std::string& phoneNo, const std::string& zip):
-	_cityName(cityName),
-	_details(details),
-	_houseNo(houseNo),
-	_state(state),
-	_streetName(streetName),
+DeliveryAddress::DeliveryAddress(const std::string& personName, const std::string& streetName, Poco::Int16 houseNo, const std::string& cityName, const std::string& zip, const std::string& state, const std::string& phoneNo, const DeliveryAddressDetails& details):
 	_personName(personName),
+	_streetName(streetName),
+	_houseNo(houseNo),
+	_cityName(cityName),
+	_zip(zip),
+	_state(state),
 	_phoneNo(phoneNo),
-	_zip(zip)
+	_details(details)
 {
 }
 

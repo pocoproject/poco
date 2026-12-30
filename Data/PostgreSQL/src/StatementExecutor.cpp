@@ -138,7 +138,7 @@ void StatementExecutor::prepare(const std::string& aSQLStatement)
 		Poco::FastMutex::ScopedLock mutexLocker(_sessionHandle.mutex());
 
 		// prepare the statement - temporary PGresult returned
-		ptrPGResult = PQprepare(_sessionHandle, pStatementName, ptrCSQLStatement, static_cast<int>(countPlaceholdersInSQLStatement), nullptr);
+		ptrPGResult = PQprepare(_sessionHandle.handle(), pStatementName, ptrCSQLStatement, static_cast<int>(countPlaceholdersInSQLStatement), nullptr);
 
 		// the connection the statement is prepared on
 		generation = *_pGeneration;
@@ -162,7 +162,7 @@ void StatementExecutor::prepare(const std::string& aSQLStatement)
 	// Determine what the structure of a statement result will look like
 	{
 		Poco::FastMutex::ScopedLock mutexLocker(_sessionHandle.mutex());
-		ptrPGResult = PQdescribePrepared(_sessionHandle, pStatementName);
+		ptrPGResult = PQdescribePrepared(_sessionHandle.handle(), pStatementName);
 	}
 
 	{
@@ -270,7 +270,7 @@ void StatementExecutor::execute()
 	{
 		Poco::FastMutex::ScopedLock mutexLocker(_sessionHandle.mutex());
 
-		ptrPGResult = PQexecPrepared(_sessionHandle,
+		ptrPGResult = PQexecPrepared(_sessionHandle.handle(),
 			_preparedStatementName.c_str(), static_cast<int>(_countPlaceholdersInSQLStatement),
 			_inputParameterVector.size() != 0 ? &pParameterVector[ 0 ] : nullptr,
 			_inputParameterVector.size() != 0 ? &parameterLengthVector[ 0 ] : nullptr,

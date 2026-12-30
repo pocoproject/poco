@@ -116,6 +116,12 @@ public:
 	void testServerKeepAliveTimeoutCountedFromPeekedResponse();
 	void testServerKeepAliveTimeoutLessOneSecond();
 	void testSocketMovedOut();
+	void testResetDropsIncompleteRequest();
+	void testResetDropsCompleteRequest();
+	void testDestructorAfterResetSendsNothing();
+	void testAbortDropsRequest();
+	void testAbortAfterServerResetDropsRequest();
+	void testProxyTunnelDropsRequest();
 
 	void setUp() override;
 	void tearDown() override;
@@ -168,6 +174,12 @@ private:
 		/// part of its data. Checks that receiveResponse() throws a NetException,
 		/// that the connection is closed and that the server received only the bytes
 		/// of that write, with a single request header. Returns the body bytes received.
+
+	using CloseFunction = void (Poco::Net::HTTPClientSession::*)();
+
+	void assertRequestDropped(Poco::Net::HTTPRequest& request, const std::string& body, CloseFunction close);
+		/// Calls close, which is reset() or abort(), while request and body are still in the
+		/// buffer of the request stream. Checks that the server receives only the request sent after it.
 };
 
 

@@ -34,6 +34,11 @@ public:
 	void testLogFailure();
 	void testReplyWithoutJSONForm();
 	void testNotificationsBeforeReply();
+	void testCancelRequest();
+	void testInvalidCancel();
+	void testManyRequests();
+	void testInputFailure();
+	void testOneStream();
 
 	void setUp() override;
 	void tearDown() override;

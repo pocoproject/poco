@@ -84,6 +84,8 @@ constraints. The breaking changes below say what to write instead.
   - GH #5573 <*Foundation*>: the launch option <*PROCESS_CLEAR_ENVIRONMENT*> of
     <*Poco::Process*> starts a child with only the environment variables given to
     <*Process::launch()*>, on every platform.
+  - GH #6032 <*Foundation*>: <*Process::launch()*> takes a job object on Windows, and starts the
+    process in it.
   - GH #5576 <*AI/MCP/HTTP*>: the server side of the Streamable HTTP transport,
     <*ServerTransport*>, which serves a <*Poco::AI::MCP::Server*> at an endpoint of an
     application's <*Poco::Net::HTTPServer*> and checks what the transport asks of a request:
@@ -132,12 +134,25 @@ constraints. The breaking changes below say what to write instead.
       (<*HTTPClient::setMaxResponseValues()*>, and <*maxMessageValues*> of the other clients and
       of <*Server::serve()*>). A text that is nothing but small values takes up to some three
       hundred times its size in memory.
+  - GH #6025 <*AI*>: the model gets an error for a tool call with malformed input, and may call the
+    tool again. An application that calls an <*LLMProvider*> itself answers the calls in
+    <*ChatResult::malformedToolCalls*>, too.
+  - GH #6025 <*AI/MCP*>: <*Server::serve()*> reads on while a handler runs, and a cancel of its
+    request reaches <*RequestContext::isCancelled()*>. A cancelled request gets no reply.
+  - GH #6025 <*AI/MCP*>: <*Client::callTool()*> takes a function that cancels the call. The cancel
+    of an agent run ends the wait for a tool of an <*MCPHost*>.
   - GH #5628 <*AI*>: <*ChatEndpoint*> refuses a request whose Host header names anything but an IP
     address, <*localhost*> or a name under it, or one of <*Params::allowedHosts*>. A host that users
     reach by a name gives that name there, or <*"*"*> if it checks the header itself. A page of
     another site could use the chat of a local server through a host name of its own (DNS
     rebinding). A page that comes over http from the host of a server over https needs its origin
     in <*Params::allowedOrigins*>.
+  - GH #6029 <*AI*>: <*maxResponseSize*> also limits what a provider keeps of a stream as a whole. A
+    chat request with more than <*ChatEndpoint::Params::maxMessages*> messages, 10,000 by default,
+    gets a 413.
+  - GH #6032 <*AI/MCP/HTTP*>: a client that has shut down its side of the connection counts as gone,
+    over https as well. A host whose clients still read then sets
+    <*ServerTransport::Params::cancelOnHalfClose*> to false.
   - GH #5629 <*AI*>, <*AI/MCP*>, <*AI/MCP/HTTP*>: enumerations and the types of callbacks are
     members of the classes they belong to instead of the namespace, e.g. <*Request::Id*>,
     <*Response::ErrorCode*>, <*Tool::Handler*>, <*Resource::Reader*>, <*ChatResult::StopReason*>,
@@ -177,13 +192,14 @@ constraints. The breaking changes below say what to write instead.
   - GH #5827 <*AI*>, <*AI/MCP*>, <*AI/MCP/HTTP*>: JSON objects and arrays that an application holds
     by value are read like those held by pointers. <*Server::handle()*> refuses, with
     INVALID_PARAMS, a request that holds one where the server reads it.
-  - GH #5719 <*Net*>, <*NetSSL_OpenSSL*>: on Windows, <*SocketImpl::abortConnection()*>,
-    <*SecureStreamSocket::abort()*> and <*HTTPSClientSession::abort()*> end a connect, send, receive
-    or TLS handshake of another thread that waits already, as on the other platforms; so does the
-    cancel of a call to a model, and the timeout of an MCP request. On every platform, a
-    <*connect()*> after <*SocketImpl::abortConnection()*> throws a <*ConnectionAbortedException*>
-    until the socket is closed. On Windows, an <*acceptConnection()*> that ends because another
-    thread closes the socket throws an <*InvalidSocketException*>.
+  - GH #5719 <*Net*>, <*NetSSL_OpenSSL*>, <*NetSSL_Win*>: on Windows,
+    <*SocketImpl::abortConnection()*>, <*SecureStreamSocket::abort()*> and
+    <*HTTPSClientSession::abort()*> end a connect, send, receive or TLS handshake of another thread
+    that waits already, as on the other platforms; so does the cancel of a call to a model, and the
+    timeout of an MCP request. On every platform, a <*connect()*> after
+    <*SocketImpl::abortConnection()*> throws a <*ConnectionAbortedException*> until the socket is
+    closed. On Windows, an <*acceptConnection()*> that ends because another thread closes the socket
+    throws an <*InvalidSocketException*>.
   - GH #5939 <*Poco::JSON::Parser::setValueLimit()*> limits the number of values of a document. The
     default is no limit.
   - GH #5723 <*Poco::Checksum*>: computes CRC-64/XZ (<*TYPE_CRC64_XZ*>) and CRC-64/ECMA-182
@@ -209,8 +225,15 @@ constraints. The breaking changes below say what to write instead.
     BSON and MongoDB need Visual C++ 19.51 (Visual Studio 2026 18.6) or newer; CMake disables
     them with an older Visual C++. See the BSON Overview and the BSON Literals pages.
   - GH #5751 <*Poco::MongoDB::OpMsgMessage*> assembles a request in one buffer and sends it with one
-    write, and receives a reply into one buffer. <*appendBody()*>, <*bodyWriter()*> and
-    <*addDocument()*> take raw BSON (<*Poco::BSON::DocumentView*>, <*Poco::BSON::Writer*>).
+    write, and receives a reply into one buffer. <*addDocument()*> adds a document to the document
+    sequence of <*insert*>, <*update*> or <*delete*> from every source of
+    <*Poco::BSON::writeDocument()*> (literals, <*Fields<T>*> types, <*Poco::DynamicStruct*> and
+    <*Poco::OrderedDynamicStruct*>, and a <*Poco::BSON::DocumentView*>, which is checked
+    completely) and from a <*Document*>; <*addDocuments()*> adds raw BSON documents that follow one
+    another, all or none. A document larger than 16 MiB + 16 KiB throws when it is added.
+    <*appendBody()*> takes the same sources as <*addDocument()*>, except a <*Document*>, and
+    <*bodyWriter()*> returns the <*Poco::BSON::Writer*> of the body. <*documentCount()*> and
+    <*MAX_WRITE_BATCH_SIZE*> help to divide documents into several requests.
     <*bodyView()*> and <*documentViews()*> give the reply as views without building <*Document*>
     objects; they are valid until the next <*send()*>, <*read()*> or <*clear()*>, and views into a
     reply stay valid while its <*receivedBytes()*> are held. The send buffer keeps its capacity for
@@ -465,6 +488,10 @@ constraints. The breaking changes below say what to write instead.
       such as <*drop*> after <*insert*>; it is kept for <*insert*>, <*update*> and <*delete*>. It
       also resets the acknowledgement to true, as the <*writeConcern*> that
       <*setAcknowledgedRequest(false)*> added was in the body.
+  - <*Poco::MongoDB::OpMsgMessage::documents()*> is replaced: requests use <*addDocument()*>,
+    replies use <*responseDocuments()*>. <*request.documents().push_back(document)*> becomes
+    <*request.addDocument(*document)*>. The document is encoded when it is added: later changes
+    to it are not sent.
   - GH #5751 <*Poco::MongoDB::Document*> and <*Element*>:
     - <*Document::get<T>(name)*> returns <*T*> instead of <*const T&*>. Write <*auto*> instead of
       <*auto&*>, and do not return a <*const T&*> bound to the result, as it dangles.
@@ -474,8 +501,9 @@ constraints. The breaking changes below say what to write instead.
     - <*Element*> subclasses implement <*append(Poco::BSON::Writer&, int depth)*> instead of
       <*read()*> and <*write()*>; <*ConcreteElement<T>::read()*> and <*write()*> are removed, and a
       <*ConcreteElement<T>*> of a user-defined type needs <*ElementTraits<T>::append()*>.
-    - <*documents()*> of a reply are separate objects from the batch elements of <*body()*>, with the
-      same bytes; a batch with duplicate element names no longer repeats the first document.
+    - <*responseDocuments()*> of a reply are separate objects from the batch elements of
+      <*body()*>, with the same bytes; a batch with duplicate element names no longer repeats the
+      first document.
     - A copy of a document read from BSON does not share the documents that the other hands out
       later.
     - A malformed nested document read with <*read()*> throws when its level makes its <*Element*>
@@ -721,6 +749,14 @@ constraints. The breaking changes below say what to write instead.
   - GH #5939 <*Poco::JSON::PrintHandler*> writes floating-point numbers as <*Stringifier*> does:
     with the fewest digits that read back as the same value, and NaN and infinity as null. The
     precision, flags and locale of the output stream have no effect on them.
+  - GH #6021 <*Poco::Data::JSONRowFormatter*> writes valid JSON in every mode: in the small, row
+    count and full modes the rows are the member <*"values"*>, which had no name. A BLOB is a Base64
+    string. See the documentation of the class.
+  - GH #6021 The conversion of a <*Poco::JSON::Array*> to a <*Dynamic::Array*> also converts the
+    objects and arrays that it holds by value; they stayed a <*JSON::Object*> and a <*JSON::Array*>.
+  - GH #6023 <*Poco::Data::RowFilter*> combines its criteria in the order of adding, each for its
+    own column: <*addAnd()*> is an AND, <*toggleNot()*> inverts the result, and child filters alone
+    are applied. A filter can allow other rows than before. See the documentation of the class.
   - GH #5760 <*Poco::AsyncNotificationCenter*> in NOTIFY and BOTH mode notifies an observer in
     the order of posting, from one worker at a time, which calls it for up to 8 pending
     notifications before it serves another observer. Pass <*DispatchMode::PARALLEL*> to the
@@ -741,8 +777,8 @@ constraints. The breaking changes below say what to write instead.
     <*request.socket()*> can send less than it was given, and overtakes output that is kept.
   - GH #5378 <*HTTPServerResponse::sendFile()*> of a <*Poco::Net::HTTPReactorServer*> in the
     synchronous mode can return before the file is sent. The file stays open until then: do not
-    change it, and on Windows it cannot be removed. With handler threads the call returns after
-    the file is sent.
+    change it, and on Windows it cannot be removed. With handler threads, it is not specified
+    whether the file is sent when the call returns.
   - GH #5378 <*Poco::Net::HTTPReactorServer*> takes the socket of a WebSocket, or in the
     synchronous mode one that a handler detaches, out of the reactor and sets
     <*HTTPServerParams::getTimeout()*> as its receive timeout, as with <*HTTPServer*>. In the
@@ -925,6 +961,34 @@ constraints. The breaking changes below say what to write instead.
     269); it used to get the error <*EPIPE*>.
   - GH #5939 <*Poco::JSON::Stringifier*> writes negative infinity as null and a <*Poco::UUID*> in
     quotes, where the output was not valid JSON.
+  - GH #6021 <*Poco::Data::RecordSet::copy()*> and operator << write a result without rows, or
+    without rows that the filter allows, as a table with the column names. They threw an exception.
+  - GH #6021 JSON output of a <*Poco::Dynamic::Var*> is valid for a <*Data::CLOB*> (a string), a
+    <*Data::BLOB*> (a string in Base64) and a char outside ASCII (U+0080 to U+00FF in UTF-8).
+  - GH #6021 Poco::JSON: a null <*Object::Ptr*> or <*Array::Ptr*> is null in JSON and an empty Var
+    in a Struct or a <*Dynamic::Array*>; it threw a <*NullPointerException*>. An Object that holds
+    an object or an array by value can be converted to a Struct.
+  - GH #6021 An empty <*Poco::JSON::Object*> takes about 600 bytes less with libstdc++.
+  - GH #6021 <*Poco::JSON::PrintHandler*> writes integers in decimal digits for every locale and
+    stream flag, a string literal as a string instead of true, and nothing with the field width of
+    the stream. A Parser without a handler accepts null.
+  - GH #6023 The iterators of <*Poco::Data::RecordSet*> and operator << visit exactly the rows that
+    a <*RowFilter*> allows; they threw unless these came first. <*RecordSet::row()*> throws an
+    <*InvalidAccessException*> for a rejected row. The const begin() and end() return a copy.
+  - GH #6023 A <*Poco::Data::RowFilter*> with child filters is freed with its RecordSet; parent and
+    child held each other, so that neither was ever freed. A child no longer keeps its parent alive.
+  - GH #6023 <*Poco::JSON::Stringifier*> applies JSON_ESCAPE_UNICODE and JSON_LOWERCASE_HEX also to
+    structs, containers and other values inside an Object or Array; it ignored them there.
+  - GH #6023 <*Poco::Data::RecordSet*>: <*rowCount()*>, the cursor and the iterators go by the rows of
+    the last execution with bulk extraction, which replaces those of the earlier ones.
+  - GH #6023 <*Poco::Data::RecordSet::value()*> by column index passes useFilter on for a TIMESTAMP
+    and a UUID. A RowFilter with a criterion for such a column recursed until the stack overflowed.
+  - GH #6023 <*Poco::Data::RecordSet::moveNext()*> returns false for a result without rows; it
+    returned true.
+  - GH #6023 Poco::Data::RowFilter: <*isEmpty()*> takes child filters into account, <*exists()*>
+    ignores case, and every change moves the RecordSet and its copies to the first allowed row.
+    OP_NOT between criteria, a second parent of a filter and a cycle throw an
+    <*InvalidArgumentException*>.
   - GH #5939 <*Poco::Net::HTTPClientSession*> skips every interim response (1xx) but 101 Switching
     Protocols; <*receiveResponse()*> returned 102 Processing and 103 Early Hints as the final
     response.

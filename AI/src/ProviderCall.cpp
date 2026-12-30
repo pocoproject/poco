@@ -379,6 +379,90 @@ bool ProviderCall::brokeOff(std::size_t received) const
 }
 
 
+AnswerSize::AnswerSize(std::size_t maxSize):
+	_maxSize(maxSize)
+{
+}
+
+
+void AnswerSize::addText(const std::string& text)
+{
+	if (text.size() > _maxSize - _size) throw Poco::DataFormatException("The answer exceeds the size limit");
+	_size += text.size();
+}
+
+
+void AnswerSize::removeText(const std::string& text)
+{
+	_size -= text.size();
+}
+
+
+void AnswerSize::addValue(const Poco::Dynamic::Var& value)
+{
+	Count count;
+	add(value, count);
+	add(count);
+}
+
+
+void AnswerSize::addParsed(const Poco::Dynamic::Var& value)
+{
+	Count count;
+	add(value, count);
+	count.bytes = 0;
+	add(count);
+}
+
+
+void AnswerSize::removeValue(const Poco::Dynamic::Var& value)
+{
+	Count count;
+	add(value, count);
+	_size -= count.bytes;
+	_values -= count.values;
+}
+
+
+void AnswerSize::add(const Count& count)
+{
+	if (count.bytes > _maxSize - _size) throw Poco::DataFormatException("The answer exceeds the size limit");
+	if (count.values > Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES - _values) throw Poco::DataFormatException("The answer has too many JSON values");
+	_size += count.bytes;
+	_values += count.values;
+}
+
+
+void AnswerSize::add(const Poco::Dynamic::Var& value, Count& count)
+{
+	++count.values;
+	if (value.type() == typeid(Poco::JSON::Object::Ptr))
+	{
+		const Poco::JSON::Object::Ptr& pObject = value.extract<Poco::JSON::Object::Ptr>();
+		if (pObject == nullptr) return;
+		for (const auto& [name, member]: *pObject)
+		{
+			count.bytes += name.size();
+			add(member, count);
+		}
+	}
+	else if (value.type() == typeid(Poco::JSON::Array::Ptr))
+	{
+		const Poco::JSON::Array::Ptr& pArray = value.extract<Poco::JSON::Array::Ptr>();
+		if (pArray == nullptr) return;
+		for (const Poco::Dynamic::Var& element: *pArray) add(element, count);
+	}
+	else if (value.isString())
+	{
+		count.bytes += value.extract<std::string>().size();
+	}
+	else if (!value.isEmpty())
+	{
+		count.bytes += value.toString().size();
+	}
+}
+
+
 Poco::URI joinURI(const Poco::URI& base, const std::string& segment)
 {
 	Poco::URI uri(base);
@@ -471,6 +555,13 @@ bool isQuotaError(const Poco::JSON::Object::Ptr& pError)
 		if (code == quota) return true;
 	}
 	return stringOf(pError->getObject("details"), "error_code") == "enforced_spend_limit_reached";
+}
+
+
+bool isCut(ChatResult::StopReason stopReason)
+{
+	return stopReason == ChatResult::StopReason::MAX_TOKENS || stopReason == ChatResult::StopReason::STOP_SEQUENCE
+		|| stopReason == ChatResult::StopReason::CONTENT_FILTER;
 }
 
 

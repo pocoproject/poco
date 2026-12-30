@@ -118,6 +118,7 @@ public:
 	void testTransaction();
 	void testReconnect();
 	void testClosedSession();
+	void testHandleWithoutConnection();
 	void testLostConnection();
 	void testFailedExecute();
 	void testStatementAfterReopen();

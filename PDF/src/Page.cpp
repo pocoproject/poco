@@ -89,7 +89,7 @@ void Page::swap(Page& other) noexcept
 }
 
 
-Page::operator const Page::Type& () const
+const Page::Type& Page::handle() const
 {
 	return _page;
 }
@@ -155,7 +155,7 @@ Page::Orientation Page::getOrientation() const
 
 void Page::setFont(const Font& font, float size)
 {
-	HPDF_Page_SetFontAndSize(_page, font, size);
+	HPDF_Page_SetFontAndSize(_page, font.handle(), size);
 }
 
 
@@ -173,7 +173,7 @@ int Page::getGraphicStateDepth() const
 
 void Page::setExtGraphicsState(ExtGraphicsState state)
 {
-	HPDF_Page_SetExtGState(_page, state);
+	HPDF_Page_SetExtGState(_page, state.handle());
 }
 
 
@@ -660,7 +660,7 @@ int Page::writeInRectangle(float left,
 
 void Page::drawImage(Image image, float x, float y, float width, float height)
 {
-	HPDF_Page_DrawImage(_page, image, x, y, width, height);
+	HPDF_Page_DrawImage(_page, image.handle(), x, y, width, height);
 }
 
 
@@ -762,7 +762,7 @@ const TextAnnotation& Page::createTextAnnotation(const std::string& name,
 		throw InvalidArgumentException("Annotation already exists.");
 
 	TextAnnotation ann(&_pDocument->handle(),
-		HPDF_Page_CreateTextAnnot(_page, rect, text.c_str(), encoder),
+		HPDF_Page_CreateTextAnnot(_page, rect, text.c_str(), encoder.handle()),
 		name);
 
 	return _textAnnotations.try_emplace(name, ann).first->second;
@@ -778,7 +778,7 @@ const LinkAnnotation& Page::createLinkAnnotation(const std::string& name,
 		throw InvalidArgumentException("Annotation already exists.");
 
 	LinkAnnotation ann(&_pDocument->handle(),
-		HPDF_Page_CreateLinkAnnot(_page, rect, dest),
+		HPDF_Page_CreateLinkAnnot(_page, rect, dest.handle()),
 		name);
 	return _linkAnnotations.try_emplace(name, ann).first->second;
 }

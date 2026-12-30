@@ -654,6 +654,11 @@ namespace
 			// come first: its exception has no text.
 			throw Poco::TimeoutException("No answer to a request of the authorization within the timeout", uri.getHost());
 		}
+		catch (const Poco::Net::ConnectionRefusedException& exc)
+		{
+			// Its text is the address alone.
+			throw Poco::Net::ConnectionRefusedException("Cannot connect for a request of the authorization", uri.getHost() + " (" + exc.message() + ')');
+		}
 		catch (const Poco::IOException&)
 		{
 			if (pWatchdog->fired())
@@ -842,6 +847,22 @@ namespace
 	}
 
 
+	[[nodiscard]] OAuthException unknownMethod(const std::string& method)
+		/// The exception for a client registered with a method to name itself
+		/// to the token endpoint that is not implemented here.
+	{
+		return OAuthException("The client cannot name itself to the token endpoint as it is registered to", Impl::excerpt(method, ERROR_EXCERPT));
+	}
+
+
+	void requireKnownMethod(const std::string& method)
+		/// Throws an OAuthException unless clientAuthorization() takes the
+		/// method.
+	{
+		if (!method.empty() && method != AUTH_BASIC && method != AUTH_POST && method != AUTH_NONE) throw unknownMethod(method);
+	}
+
+
 	[[nodiscard]] std::string clientAuthorization(const OAuthClient::Registration& client, const std::vector<std::string>& serverMethods, std::map<std::string, std::string>& fields)
 		/// Names the client to the token endpoint: returns the Authorization
 		/// header, empty for none, and adds the fields the body needs.
@@ -868,7 +889,7 @@ namespace
 			fields["client_id"] = client.clientId;
 			return std::string();
 		}
-		throw OAuthException("The client cannot name itself to the token endpoint as it is registered to", Impl::excerpt(method, ERROR_EXCERPT));
+		throw unknownMethod(method);
 	}
 
 
@@ -1651,6 +1672,8 @@ bool OAuthClient::refresh(const Flow& flow, const Registration& client, const To
 
 void OAuthClient::authorizeUser(const Flow& flow, const Registration& client)
 {
+	// The user would sign in for nothing.
+	requireKnownMethod(client.tokenEndpointAuthMethod);
 	// The verifier stays with the client, which proves with it at the token
 	// endpoint that the code is its own; the state tells the answer to this
 	// request from any other.

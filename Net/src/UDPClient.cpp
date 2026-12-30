@@ -31,7 +31,7 @@ UDPClient::UDPClient(const std::string& address, Poco::UInt16 port, bool listen)
 	if (listen)
 	{
 		_pThread = new Thread;
-		_pThread->start(*this);
+		_pThread->startFunc([this]() { UDPClient::run(); });
 	}
 }
 

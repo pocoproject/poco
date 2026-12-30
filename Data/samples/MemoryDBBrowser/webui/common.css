@@ -1,9 +1,8 @@
 /*
- * Theme variables + base reset, following the same scheme as the HubMonitor
- * dashboard (alephone/platform/Net/HubMonitor/webui/common.css): every colour is
- * a CSS variable on :root, and switching themes is only toggling
- * data-theme="light" on <html>. app.css and app.js read these names, so a
- * deployment can restyle the whole page by overriding this file alone.
+ * Theme variables + base reset: every colour is a CSS variable on :root, and
+ * switching themes is only toggling data-theme="light" on <html>. app.css and
+ * app.js read these names, so a deployment can restyle the whole page by
+ * overriding this file alone.
  */
 
 :root {

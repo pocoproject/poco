@@ -50,8 +50,9 @@ class AI_API AnthropicProvider: public LLMProvider
 	/// requires the turns back as they came. Send the whole conversation back
 	/// unchanged, with the same system prompt and tools: a change makes
 	/// replayed thinking invalid. Left out is only what the API would refuse
-	/// back: a thinking block without its signature, a text block with
-	/// nothing but whitespace, and a tool call with malformed input.
+	/// back: a thinking block without its signature, and a text block with
+	/// nothing but whitespace. A tool call with malformed input goes back
+	/// with an empty one, or not at all if the answer was cut.
 	///
 	/// An answer that ends for a reason this provider does not know is not
 	/// kept, like a refused one: the ChatResult has neither a turn nor tool
@@ -97,11 +98,11 @@ public:
 			/// longer, also listModels().
 		std::string apiVersion = DEFAULT_API_VERSION;
 		std::size_t maxResponseSize = DEFAULT_MAX_RESPONSE_SIZE;
-			/// The limit of a response body, and of one event of a stream, in
-			/// bytes. A larger one fails the call, and so does one with more
-			/// than DEFAULT_MAX_MESSAGE_VALUES JSON values. A stream as a whole
-			/// has no limit: it takes memory until it ends or the call is
-			/// cancelled.
+			/// The limit of a response body, of one event of a stream, and of
+			/// the answer that a stream adds up to (its text, thinking, tool
+			/// calls and other blocks), in bytes. A larger one fails the call,
+			/// and so does one with more than DEFAULT_MAX_MESSAGE_VALUES JSON
+			/// values.
 		Poco::JSON::Object::Ptr requestMembers;
 			/// Members added to every request body, e.g.
 			/// {"thinking": {"type": "adaptive"}}. The members the provider

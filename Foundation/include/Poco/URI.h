@@ -40,12 +40,13 @@ class Foundation_API URI
 	/// The class automatically performs a few normalizations on
 	/// all URIs and URI parts passed to it:
 	///   * scheme identifiers are converted to lower case
-	///   * percent-encoded characters are decoded (except for the query string and fragment string)
+	///   * percent-encoded characters are decoded (except for the user-info, query string
+	///     and fragment string)
 	///   * optionally, dot segments are removed from paths (see normalize())
 	///
 	/// Note that dealing with query strings and fragment strings requires some precautions,
 	/// as, internally, query strings and fragment strings are stored in percent-encoded
-	/// form, while all other parts of the URI are stored in decoded form. While parsing
+	/// form, as is the user-info, while the path is stored in decoded form. While parsing
 	/// query strings and fragment strings from properly encoded URLs generally works,
 	/// explicitly setting query strings (fragment strings) with setQuery() (setFragment())
 	/// or extracting query strings (fragment strings) with getQuery() (getFragment()) may
@@ -62,7 +63,8 @@ class Foundation_API URI
 	/// distinction is wanted), not toString(), getPathEtc() or getPathAndQuery().
 	///
 	/// A host, user-info, query or fragment part that contains a control character
-	/// (0x00 to 0x1F or 0x7F) is rejected with a URISyntaxException. Such characters
+	/// (0x00 to 0x1F or 0x7F) is rejected with a URISyntaxException; in the user-info,
+	/// also a percent-encoded one. Such characters
 	/// in the path are accepted by the parser and by setPath(), as the path is
 	/// percent-encoded on output; setRawPath() rejects them.
 	///
@@ -151,10 +153,21 @@ public:
 		/// at <http://www.iana.org/assignments/uri-schemes>.
 
 	[[nodiscard]] const std::string& getUserInfo() const;
-		/// Returns the user-info part of the URI.
+		/// Returns the user-info part of the URI, percent-encoded
+		/// as in the URI.
+		///
+		/// To get a user name and a password from it, split it at
+		/// the first ':' and decode() each part.
 
 	void setUserInfo(const std::string& userInfo);
-		/// Sets the user-info part of the URI.
+		/// Sets the user-info part of the URI, which must be
+		/// percent-encoded. A ':' or '%' in a user name or password
+		/// must be written as "%3A" or "%25". Other characters that are
+		/// not allowed in the user-info, such as '@' or '/', are encoded.
+		///
+		/// Throws a URISyntaxException if a '%' does not start a
+		/// percent-encoded character, or if a character, encoded or not,
+		/// is a control character.
 
 	[[nodiscard]] const std::string& getHost() const;
 		/// Returns the host part of the URI.
@@ -410,6 +423,7 @@ protected:
 	void buildPath(const std::vector<std::string>& segments, bool leadingSlash, bool trailingSlash);
 		/// Builds the path from the given segments.
 
+	static const std::string RESERVED_USER_INFO;
 	static const std::string RESERVED_PATH;
 	static const std::string RESERVED_QUERY;
 	static const std::string RESERVED_QUERY_PARAM;

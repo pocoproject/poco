@@ -33,12 +33,16 @@ public:
 	void testStreamedToolUse();
 	void testThinkingRoundTrip();
 	void testCutStream();
+	void testAnswerSize();
+	void testAnswerSizeOfInputs();
 	void testErrorEvent();
 	void testHttpErrors();
 	void testEarlyRefusal();
 	void testRefusalDuringUpload();
 	void testInterimAnswerDuringUpload();
 	void testMalformedToolInput();
+	void testPlacesOfToolCalls();
+	void testEndTurnBesideToolCall();
 	void testAppendToolResult();
 	void testStructuredContent();
 	void testToolResultContent();

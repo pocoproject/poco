@@ -133,7 +133,7 @@ std::istream* HTTPStreamFactory::open(const URI& uri)
 				const bool sameOrigin = HTTPCredentials::isSameOrigin(resolvedURI, uri);
 				if (!username.empty() && sameOrigin)
 				{
-					resolvedURI.setUserInfo(username + ":" + password);
+					resolvedURI.setUserInfo(uri.getUserInfo());
 				}
 				throw URIRedirection(resolvedURI.toString());
 			}

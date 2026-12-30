@@ -94,6 +94,16 @@ void GlobTest::testMatchQM()
 }
 
 
+void GlobTest::testMatchQMInvalidSequence()
+{
+	// The first byte of a two-byte sequence, followed by a character.
+	const std::string subject("\xC3" "a");
+	assertTrue (!Glob("?").match(subject));
+	assertTrue (Glob("??").match(subject));
+	assertTrue (Glob("?a").match(subject));
+}
+
+
 void GlobTest::testMatchAsterisk()
 {
 	Glob g1("*");
@@ -645,6 +655,7 @@ CppUnit::Test* GlobTest::suite()
 
 	CppUnit_addTest(pSuite, GlobTest, testMatchChars);
 	CppUnit_addTest(pSuite, GlobTest, testMatchQM);
+	CppUnit_addTest(pSuite, GlobTest, testMatchQMInvalidSequence);
 	CppUnit_addTest(pSuite, GlobTest, testMatchAsterisk);
 	CppUnit_addTest(pSuite, GlobTest, testMatchRange);
 	CppUnit_addTest(pSuite, GlobTest, testMisc);

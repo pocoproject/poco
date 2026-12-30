@@ -85,8 +85,8 @@ class AIMCP_API Client
 	/// while it lists this client's revision among those it implements, is
 	/// sent once more.
 	///
-	/// Calls are serialized: a client runs one request at a time, whichever
-	/// thread calls it.
+	/// Calls are serialized: a client runs one call at a time, whichever
+	/// thread calls it. A call waits for the one before it to end.
 	///
 	/// What a server returns is untrusted input, tool descriptions and
 	/// annotations included.
@@ -113,6 +113,12 @@ public:
 		/// asked, and does not answer in its place. An exception of the
 		/// handler ends the call it was asked for. A handler does not call
 		/// the client that calls it.
+
+	using CancelCheck = std::function<bool ()>;
+		/// Returns true once a call is to be abandoned. The client asks it
+		/// about ten times a second while it waits, maybe from another thread,
+		/// but never from two at a time, and for the last time when it returns
+		/// true or throws: either cancels the call. It must not call the client.
 
 	Client(const Client&) = delete;
 	Client(Client&&) = delete;
@@ -205,6 +211,17 @@ public:
 		/// when the definition of the tool it knows is missing or out of date,
 		/// makes the client list the tools again and call once more.
 
+	[[nodiscard]] ToolResult callTool(const std::string& name, const Poco::JSON::Object::Ptr& arguments, const CancelCheck& cancelled);
+		/// Calls a tool, until cancelled returns true: the client then waits no
+		/// longer for the reply, lets the server know, and throws a
+		/// CallCancelledException. The server may have run the tool, or run it
+		/// to its end. A cancel also ends the wait for another call of the
+		/// client. An empty function cancels nothing.
+		///
+		/// Some waits go on until they end or time out: the lookup of a host
+		/// name, an authorization, an input handler, and with a StreamClient
+		/// the wait for the next message of the server.
+
 	[[nodiscard]] std::vector<Resource> listResources();
 		/// Returns the server's resources, all pages.
 
@@ -249,6 +266,15 @@ protected:
 		/// that sends a request again as a new one. For exchange() only,
 		/// which call() calls with the lock this needs held.
 
+	[[nodiscard]] bool isCallCancelled() const noexcept;
+		/// Returns true once the caller has cancelled the call that
+		/// exchange() serves, and from then on. A transport asks it while it
+		/// waits, from any thread, and then ends exchange() with any
+		/// exception: the caller gets a CallCancelledException.
+
+	[[nodiscard]] static Poco::JSON::Object::Ptr cancelNotification(const Request::Id& id, const std::string& reason);
+		/// The notifications/cancelled for the request with the id.
+
 	[[nodiscard]] static bool isReply(const Poco::JSON::Object::Ptr& message, const Request::Id& id);
 		/// Returns true if message is the reply to the request with the given
 		/// id: a message with that id that is not a request, or an error
@@ -262,21 +288,30 @@ private:
 		InputHandler handler;
 	};
 
-	[[nodiscard]] std::vector<Poco::JSON::Object::Ptr> listAll(const std::string& method, const std::string& key);
+	[[nodiscard]] std::vector<Poco::JSON::Object::Ptr> listAll(const std::string& method, const std::string& key, const CancelCheck& cancelled = CancelCheck());
 
 	[[nodiscard]] Poco::JSON::Object::Ptr requestParams(const std::string& method, const Poco::JSON::Object::Ptr& params, const std::map<std::string, Input>& inputs) const;
 		/// A copy of params whose _meta object gets the protocol revision,
 		/// the capabilities of the inputs and the client info.
 
+	[[nodiscard]] Poco::JSON::Object::Ptr call(const std::string& method, const Poco::JSON::Object::Ptr& params, const CancelCheck& cancelled);
+	[[nodiscard]] std::vector<Tool> listTools(const CancelCheck& cancelled);
+
 	[[nodiscard]] Poco::JSON::Object::Ptr sendRequest(const std::string& method, const Poco::JSON::Object::Ptr& params);
 		/// Sends the request with a new id and returns its reply.
+		///
+		/// Throws a CallCancelledException if the call is cancelled.
 
-	[[nodiscard]] static Poco::JSON::Object::Ptr answer(const std::string& method, const Poco::JSON::Object::Ptr& pRequests, const std::map<std::string, Input>& inputs);
+	[[nodiscard]] Poco::JSON::Object::Ptr answer(const std::string& method, const Poco::JSON::Object::Ptr& pRequests, const std::map<std::string, Input>& inputs) const;
 		/// The answers of the input handlers to the input requests of a
 		/// reply to method.
+		///
+		/// Throws a CallCancelledException if the call is cancelled.
 
 	mutable Poco::FastMutex _mutex;
 	Poco::FastMutex _callMutex;
+	CancelCheck _cancelled;
+		/// Of the call that runs; set with _callMutex held.
 
 	Implementation _clientInfo;
 	std::map<std::string, Input> _inputs;

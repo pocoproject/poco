@@ -68,7 +68,7 @@ struct AI_API AgentEvent
 		/// Why the last call of the run stopped (DONE): END_TURN for a
 		/// complete answer, MAX_TOKENS, STOP_SEQUENCE, REFUSAL, CONTENT_FILTER
 		/// or PAUSED for one that is not, TOOL_USE for one whose tool calls did
-		/// not run, as their input is malformed or the round limit is reached,
+		/// not run, as the round limit is reached,
 		/// CANCELLED or FAILURE for a run that got none. UNKNOWN when the
 		/// provider did not say why, or gave a reason the library does not
 		/// know (see stopDetail): such an answer may be missing from the
@@ -90,10 +90,8 @@ class AI_API AgentLoop
 	/// or when the round limit is reached; in the last case one final call,
 	/// with the same tools and tool choice none, asks the model for a text
 	/// answer. A tool call with malformed input does not run, and is a FAILURE
-	/// event, MALFORMED_TOOL_INPUT. The conversation gets the turn without it:
-	/// the model reads the results of the other tool calls, and nothing tells
-	/// it that this one did not run. An answer that has no other tool calls
-	/// ends the loop as well. A call of the model that throws is a FAILURE
+	/// event, MALFORMED_TOOL_INPUT; the model gets an error as its result, and
+	/// may call the tool again. A call of the model that throws is a FAILURE
 	/// event: PROVIDER_FAILED for a Poco::Net::NetException, as the provider
 	/// could not be reached, NO_ANSWER for another exception (see
 	/// LLMProvider::chat()). Every step is reported through the event
@@ -138,9 +136,13 @@ public:
 		/// Decides whether a tool call of the model runs; a refusal becomes an
 		/// error result the model sees. It gets the call with its input and the
 		/// tool with its annotations, which for tools of a remote server are
-		/// untrusted hints. It gets no request context: a cancel of the run
-		/// does not reach an approver that waits, e.g. for a person, and takes
-		/// effect when the approver returns; the call is then not run.
+		/// untrusted hints. A cancel of the run takes effect when the approver
+		/// returns; the call is then not run. The approver gets no token: a
+		/// host whose approver waits, e.g. for a person, lets it capture the
+		/// Cancellation that it gives run(), and register a
+		/// Cancellation::Request there for the time of the wait, whose abort
+		/// ends it. ChatService::Params::cancellableApprover is given the
+		/// token.
 
 	static constexpr std::size_t DEFAULT_MAX_TOOL_RESULT_SIZE = 20000;
 		/// The default limit, in bytes, of the text of a tool result.

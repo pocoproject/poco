@@ -25,6 +25,8 @@ public:
 	~TextEncodingTest() override;
 
 	void testTextEncoding();
+	void testSequenceLengthUTF8();
+	void testSequenceLengthUTF16();
 
 	void setUp() override;
 	void tearDown() override;

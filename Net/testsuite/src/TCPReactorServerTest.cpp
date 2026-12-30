@@ -4660,6 +4660,27 @@ void TCPReactorServerTest::testInputTimeoutRunsFromEndOfKeptOutput()
 }
 
 
+void TCPReactorServerTest::testInputTimeoutSetAgainAfterEmptyRead()
+{
+	Recorder recorder;
+	ManualReactor reactor;
+	// Every read finds nothing, as for a part of a TLS record.
+	StreamSocket socket(new ThrottledSocketImpl(std::string(), false));
+	const auto pConnection = std::make_shared<TCPReactorServerConnection>(socket, reactor);
+	record(*pConnection, recorder);
+	pConnection->initialize();
+
+	// The second such read after the limit closes the connection, counted from the last setInputTimeout().
+	pConnection->setInputTimeout(Poco::Timespan(0));
+	reactor.readable(socket);
+	pConnection->setInputTimeout(Poco::Timespan(0));
+	reactor.readable(socket);
+	assertEqual (0, recorder.closedConnections());
+	reactor.readable(socket);
+	assertEqual (1, recorder.closedConnections());
+}
+
+
 void TCPReactorServerTest::testInputTimeoutNotWhileSuspendedOrHeld()
 {
 	for (const bool hold: {false, true})
@@ -4800,7 +4821,9 @@ void TCPReactorServerTest::testCloseAfterResponseMaxTime()
 	static constexpr std::chrono::seconds INPUT_INTERVAL {2};
 	static constexpr int INPUTS = 20;
 	Recorder recorder;
+	Recorder idleRecorder;
 	OutputConnection c(recorder, 0);
+	OutputConnection idle(idleRecorder, 0);
 	const auto start = std::chrono::steady_clock::now();
 	c.connection().closeAfterResponse();
 	for (int i = 0; i < INPUTS && recorder.closedConnections() == 0; ++i)
@@ -4812,6 +4835,11 @@ void TCPReactorServerTest::testCloseAfterResponseMaxTime()
 	}
 	assertEqual (1, recorder.closedConnections());
 	assertTrue (std::chrono::steady_clock::now() - start >= MAX_TIME);
+
+	// The time runs from the call: a connection that was idle for longer is not closed at once.
+	idle.connection().closeAfterResponse();
+	idle.deliverTimeout();
+	assertEqual (0, idleRecorder.closedConnections());
 }
 
 
@@ -5201,6 +5229,7 @@ CppUnit::Test* TCPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testInputTimeoutEndsSlowSender);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testNegativeInputTimeoutSetsNoLimit);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testInputTimeoutRunsFromEndOfKeptOutput);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testInputTimeoutSetAgainAfterEmptyRead);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testInputTimeoutNotWhileSuspendedOrHeld);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testInputTimeoutWhileConnectionsArrive);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testAcceptorDestroyedInCloseCallback);

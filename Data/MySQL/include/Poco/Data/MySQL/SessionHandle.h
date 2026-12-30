@@ -18,6 +18,7 @@
 #define Data_MySQL_SessionHandle_INCLUDED
 
 
+#include "Poco/Data/MySQL/MySQL.h"
 #include "Poco/Data/MySQL/MySQLException.h"
 #include <mysql/mysql.h>
 #include <atomic>
@@ -27,7 +28,7 @@
 namespace Poco::Data::MySQL {
 
 
-class SessionHandle
+class MySQL_API SessionHandle
 	/// MySQL session handle
 {
 public:
@@ -103,7 +104,8 @@ public:
 		/// so a statement must not be used once the number has
 		/// changed since it was created.
 
-	[[nodiscard]] operator MYSQL* ();
+	[[nodiscard]] MYSQL* handle();
+		/// Returns the native connection handle.
 		/// Throws NullPointerException if the handle is closed.
 
 private:
@@ -122,7 +124,7 @@ inline std::shared_ptr<const SessionHandle::Counter> SessionHandle::generation()
 }
 
 
-inline SessionHandle::operator MYSQL* ()
+inline MYSQL* SessionHandle::handle()
 {
 	poco_check_ptr (_pHandle);
 	return _pHandle;

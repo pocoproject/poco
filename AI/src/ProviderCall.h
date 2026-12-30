@@ -179,6 +179,60 @@ private:
 };
 
 
+class AnswerSize
+	/// The size of what a provider keeps of a streamed answer, which has the
+	/// limits of one event of the stream: a number of bytes, those of the
+	/// texts, names and other values, and DEFAULT_MAX_MESSAGE_VALUES JSON
+	/// values. A server that never ends an answer does not fill the memory.
+	/// What replaces another part of the answer counts in its place, so that
+	/// the size does not depend on the events the answer came in.
+{
+public:
+	AnswerSize() = delete;
+
+	explicit AnswerSize(std::size_t maxSize);
+		/// Creates the size of an answer of which nothing is kept yet, with
+		/// the limit in bytes.
+
+	void addText(const std::string& text);
+		/// Adds a text that is joined to one that is kept.
+		///
+		/// Throws Poco::DataFormatException when the answer exceeds a limit.
+
+	void removeText(const std::string& text);
+		/// Takes away a text that was added.
+
+	void addValue(const Poco::Dynamic::Var& value);
+		/// Adds a JSON value, with the names, texts and values in it.
+		///
+		/// Throws Poco::DataFormatException when the answer exceeds a limit.
+
+	void addParsed(const Poco::Dynamic::Var& value);
+		/// Adds the values in a JSON value whose text was added.
+		///
+		/// Throws Poco::DataFormatException when the answer exceeds a limit.
+
+	void removeValue(const Poco::Dynamic::Var& value);
+		/// Takes away a JSON value that was added.
+
+private:
+	struct Count
+	{
+		std::size_t bytes = 0;
+		std::size_t values = 0;
+	};
+
+	static void add(const Poco::Dynamic::Var& value, Count& count);
+		/// Adds what a JSON value counts to count.
+
+	void add(const Count& count);
+
+	const std::size_t _maxSize;
+	std::size_t _size = 0;
+	std::size_t _values = 0;
+};
+
+
 [[nodiscard]] Poco::URI joinURI(const Poco::URI& base, const std::string& segment);
 	/// Appends a path segment to base, with exactly one slash between; the
 	/// query stays.
@@ -210,6 +264,11 @@ private:
 	/// that a quota or a balance is used up or a spend limit reached: OpenAI
 	/// does so with the type insufficient_quota or a code, Anthropic with
 	/// enforced_spend_limit_reached in details.error_code.
+
+
+[[nodiscard]] bool isCut(ChatResult::StopReason stopReason);
+	/// Whether an answer that stopped for this reason is cut, so that its last
+	/// tool call may have lost part of its input.
 
 
 [[nodiscard]] ChatResult failed();

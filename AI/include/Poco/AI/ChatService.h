@@ -122,7 +122,16 @@ public:
 		/// Decides whether a tool call the model makes in a turn of the user
 		/// runs, as AgentLoop::setApprover() does: a refused call gets an
 		/// error result, which the model reads, and throwing refuses it. A
-		/// cancel of the turn does not reach an approver that waits.
+		/// cancel of the turn does not reach an approver that waits: the turn
+		/// ends when it returns. One that asks a person is therefore a
+		/// CancellableApprover.
+
+	using CancellableApprover = std::function<bool (const Poco::AI::MCP::Identity& user, const ToolCall& call, const Poco::AI::MCP::Tool& tool, Cancellation& cancellation)>;
+		/// An Approver that also gets the cancellation of the turn. While it
+		/// waits, e.g. for the answer of a person, it holds a
+		/// Cancellation::Request, whose abort ends the wait. The abort may
+		/// call cancel() for another turn. In a cancelled turn the call does
+		/// not run, whatever the approver returns.
 
 	struct Params
 		/// The settings of the service that are not an administrator's.
@@ -164,6 +173,8 @@ public:
 			/// every call a model makes for them decides here.
 		std::string loggerName = "AI.ChatService";
 			/// The logger of the service.
+		CancellableApprover cancellableApprover;
+			/// Decides in place of approver, unless it is empty.
 	};
 
 	ChatService() = delete;
@@ -374,6 +385,11 @@ private:
 	using QuestionKey = std::pair<std::string, Poco::UInt64>;
 		/// The name of a provider, with the generation of the settings it is
 		/// asked with.
+
+	int cancelTurns(const std::function<bool (const Turn& turn)>& isMeant);
+		/// Cancels the turns isMeant returns true for, and returns how many.
+		/// The aborts run without the lock of the turns: one of an application
+		/// may cancel another turn.
 
 	[[nodiscard]] static ChatSettings complete(ChatSettings settings);
 	static void validate(const ChatSettings& settings, bool needsProvider);

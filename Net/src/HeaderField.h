@@ -20,6 +20,7 @@
 
 #include "Poco/Net/Net.h"
 #include "Poco/Net/MailRecipient.h"
+#include "Poco/Ascii.h"
 #include <string>
 #include <string_view>
 #include <vector>
@@ -105,6 +106,12 @@ private:
 //
 // inlines
 //
+inline bool HeaderField::isInvalidValueChar(char c)
+{
+	return c != '\t' && Poco::Ascii::hasProperties(c, Poco::Ascii::ACP_CONTROL);
+}
+
+
 inline void HeaderField::appendQuotedString(std::string_view value, std::string& result)
 {
 	result += '"';

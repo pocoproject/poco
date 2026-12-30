@@ -113,16 +113,15 @@ class AIMCPHTTP_API ServerTransport
 	///
 	/// The RequestContext a handler gets tells with isCancelled() what the
 	/// context of the host tells, and that the client has closed its
-	/// connection, which counts as a cancel; a handler that runs long asks
-	/// it now and then. Over TLS only a write that fails shows that the
-	/// client has gone: a handler whose notifications go out on an event
-	/// stream learns it with the next one or two. Any other learns only what
-	/// the context of the host tells, as nothing is written while it runs:
-	/// one that sends no notifications (progress() sends none to a client
-	/// that asked for none), one whose client takes no event stream, and one
-	/// whose host calls answer() or gives the context a notify function. The
-	/// same is true over http when the client has sent more behind its
-	/// request, e.g. the next one.
+	/// connection or the HTTP server has shut it down, which counts as a
+	/// cancel; a handler that runs long asks it now and then. For a client
+	/// that has only finished sending see Params::cancelOnHalfClose. On Linux,
+	/// Android, Apple platforms and Windows this is so over http and https,
+	/// whatever the client has sent behind its request. On another system,
+	/// over TLS or while more waits behind the request, only a write that
+	/// fails shows it: a handler whose notifications go out on an event
+	/// stream learns it with the next one or two, any other only what the
+	/// context of the host tells.
 	///
 	/// The server then answers the message. Its reply goes out with 200, but
 	/// for the errors that refuse a request before its method runs:
@@ -133,7 +132,7 @@ class AIMCPHTTP_API ServerTransport
 	/// the server without the header checks, so that its reply names what is
 	/// missing, or the revision the server implements. A reply that cannot be
 	/// written as JSON, because a handler put a value without a JSON form
-	/// into its result, e.g. a null pointer, is replaced by an INTERNAL_ERROR
+	/// into its result, e.g. a Poco::Timespan, is replaced by an INTERNAL_ERROR
 	/// with the id of the request, which gets 500 unless it ends an event
 	/// stream; the reason is logged at the error level.
 	///
@@ -200,18 +199,33 @@ public:
 			///
 			/// A client that closes its connection frees its slot and its
 			/// thread at once. Where only a write that fails shows that it has
-			/// gone, as over TLS (see ServerTransport), it frees them with the
-			/// first or second message or comment line that follows, after up
-			/// to two of these intervals. If it subscribes again before that,
-			/// it holds two slots.
+			/// gone (see ServerTransport), it frees them with the first or
+			/// second message or comment line that follows, after up to two of
+			/// these intervals. If it subscribes again before that, it holds
+			/// two slots.
 			///
 			/// A client whose network has vanished frees them after one or
-			/// two of these intervals on Linux and Android: there the system
-			/// closes the connection of a subscriber that acknowledges or
-			/// takes no data for half this time, or for a second if that is
-			/// longer, unless the host has set TCP_USER_TIMEOUT on its socket
-			/// itself. Elsewhere it holds them until TCP gives up, which can
-			/// take many minutes.
+			/// two of these intervals on Linux, Android, Apple platforms and
+			/// Windows: there the system closes the connection of a subscriber
+			/// that acknowledges no data for half this time, or for a second
+			/// if that is longer, on Linux and Android also of one that takes
+			/// no data. A host that wants another time sets the option of the
+			/// socket itself: TCP_USER_TIMEOUT on Linux and Android,
+			/// TCP_RXT_CONNDROPTIME on Apple platforms, TCP_MAXRT on Windows.
+			/// On Windows only a shorter time has an effect, as a longer one
+			/// may be the default of the system. Elsewhere the client holds
+			/// them until TCP gives up, which can take many minutes.
+
+		bool cancelOnHalfClose = true;
+			/// Whether a client that has shut down its side of the connection
+			/// counts as gone. Until a write fails, one that has closed the
+			/// connection looks the same as one that has only finished sending
+			/// and still reads. With true, both are cancelled. With false,
+			/// neither is before a write fails or the connection is reset: a
+			/// client that closes its connection then holds a subscription as
+			/// long as keepAlive describes it for one whose write must fail,
+			/// and a handler that sends nothing does not learn of it. The stop
+			/// of the HTTP server cancels in any case.
 	};
 
 	struct Reply

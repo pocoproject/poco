@@ -1,6 +1,7 @@
+//
 // ModuleTest.cpp
 //
-// This sample importing POCO as a C++ module.
+// This sample imports POCO as a C++ module.
 //
 // Copyright (c) 2025, Applied Informatics Software Engineering GmbH.
 // and Contributors.
@@ -8,11 +9,13 @@
 // SPDX-License-Identifier:	BSL-1.0
 //
 
+
 #include <format>
 #include <iostream>
 #include <string>
 
 import Poco;
+
 
 using Poco::LocalDateTime;
 using Poco::DateTime;
@@ -21,16 +24,22 @@ using Poco::DateTimeFormatter;
 using Poco::DateTimeParser;
 using Poco::URI;
 
+
 int main(int argc, char** argv)
 {
 	LocalDateTime now;
 
 	std::string str = DateTimeFormatter::format(now, DateTimeFormat::ISO8601_FORMAT);
 	DateTime dt;
-	int tzd;
+	int tzd = 0;
 	DateTimeParser::parse(DateTimeFormat::ISO8601_FORMAT, str, dt, tzd);
 	dt.makeUTC(tzd);
 	LocalDateTime ldt(tzd, dt);
+
+	std::cout << std::format("Local time:        {}\n", str);
+	std::cout << std::format("Converted to UTC:  {}\n", DateTimeFormatter::format(dt, DateTimeFormat::ISO8601_FORMAT));
+	std::cout << std::format("Back to local:     {}\n", DateTimeFormatter::format(ldt, DateTimeFormat::ISO8601_FORMAT));
+
 	URI uri1("http://www.appinf.com:81/sample?example-query#somewhere");
 
 	std::cout << std::format("Scheme:    {}\n", uri1.getScheme());
@@ -44,7 +53,7 @@ int main(int argc, char** argv)
 	uri2.setAuthority("www.appinf.com");
 	uri2.setPath("/another sample");
 
-	std::cout << std::format("{}\n", uri1.toString());
+	std::cout << std::format("{}\n", uri2.toString());
 
 	return 0;
 }

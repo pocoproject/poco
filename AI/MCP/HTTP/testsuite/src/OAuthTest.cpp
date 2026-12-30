@@ -11,6 +11,7 @@
 #include "OAuthTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "Poco/AI/MCP/MCPException.h"
 #include "Poco/AI/MCP/Server.h"
 #include "Poco/AI/MCP/ToolResult.h"
 #include "Poco/AI/MCP/HTTP/HTTPClient.h"
@@ -2477,6 +2478,91 @@ void OAuthTest::testRegistrationWithSecret()
 	Poco::FastMutex::ScopedLock lock(host.mutex);
 	assertEqual(std::string("none"), parse(host.registrationRequests[0])->getValue<std::string>("token_endpoint_auth_method"));
 	assertEqual(static_cast<std::size_t>(1), host.tokenRequests.size());
+}
+
+
+void OAuthTest::testUnknownRegisteredMethod()
+{
+	// A client that is registered with a way to name itself which it does not
+	// know does not send its user to sign in for nothing. Whether the server
+	// or the application has registered it, it stays the same client.
+	for (const bool byApplication: {false, true})
+	{
+		AuthorizationHost host;
+		host.set([](Settings& settings) { settings.registeredAuthMethod = "private_key_jwt"; });
+		OAuthClient::Params params;
+		if (byApplication) params.registrations.push_back(OAuthClient::Registration{host.issuer(), "known", "", "private_key_jwt"});
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(host.oauth(params));
+		for (int i = 0; i < 2; ++i)
+		{
+			try
+			{
+				static_cast<void>(client.listTools());
+				fail("an unknown way to name the client must throw");
+			}
+			catch (const OAuthException& exc)
+			{
+				assertTrue(exc.message().find("private_key_jwt") != std::string::npos);
+			}
+		}
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(byApplication ? 0 : 1, host.registrations);
+		assertEqual(static_cast<std::size_t>(0), host.authorizations.size());
+		assertEqual(static_cast<std::size_t>(0), host.tokenRequests.size());
+	}
+}
+
+
+void OAuthTest::testRefusedConnection()
+{
+	// The exception of an authorization server that is not there says what
+	// the connection was for.
+	std::string authorizationServer;
+	{
+		const Poco::Net::ServerSocket socket(Poco::Net::SocketAddress("127.0.0.1", 0));
+		authorizationServer = "http://" + socket.address().toString();
+	}
+	AuthorizationHost host;
+	host.set([&authorizationServer](Settings& settings) { settings.tokenEndpoint = authorizationServer + "/token"; });
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(host.oauth());
+	try
+	{
+		static_cast<void>(client.listTools());
+		fail("a refused connection must throw");
+	}
+	catch (const Poco::Net::ConnectionRefusedException& exc)
+	{
+		assertTrue(exc.message().find("a request of the authorization") != std::string::npos);
+		assertTrue(exc.message().find("127.0.0.1") != std::string::npos);
+	}
+}
+
+
+void OAuthTest::testCancelBeforeSignIn()
+{
+	// A call that is cancelled when the server asks for a token does not send
+	// the user to sign in.
+	AuthorizationHost host;
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(host.oauth());
+	const auto cancelled = [&host]()
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		return !host.bearers.empty();
+	};
+	try
+	{
+		static_cast<void>(client.callTool("echo", nullptr, cancelled));
+		fail("a cancelled call must throw");
+	}
+	catch (const Poco::AI::MCP::CallCancelledException&)
+	{
+	}
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(static_cast<std::size_t>(1), host.bearers.size());
+	assertEqual(static_cast<std::size_t>(0), host.authorizations.size());
 }
 
 
@@ -6296,6 +6382,9 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testRegistrationRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testTokenEndpointAuthentication);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistrationWithSecret);
+	CppUnit_addTest(pSuite, OAuthTest, testUnknownRegisteredMethod);
+	CppUnit_addTest(pSuite, OAuthTest, testRefusedConnection);
+	CppUnit_addTest(pSuite, OAuthTest, testCancelBeforeSignIn);
 	CppUnit_addTest(pSuite, OAuthTest, testScopes);
 	CppUnit_addTest(pSuite, OAuthTest, testManyScopes);
 	CppUnit_addTest(pSuite, OAuthTest, testParamsByPosition);

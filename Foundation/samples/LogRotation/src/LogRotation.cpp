@@ -11,6 +11,7 @@
 
 
 #include "Poco/AutoPtr.h"
+#include "Poco/Channel.h"
 #include "Poco/ConsoleChannel.h"
 #include "Poco/SplitterChannel.h"
 #include "Poco/FileChannel.h"
@@ -18,8 +19,6 @@
 #include "Poco/FormattingChannel.h"
 #include "Poco/Message.h"
 #include "Poco/Logger.h"
-#include <iostream>
-#include <sstream>
 
 
 using Poco::AutoPtr;
@@ -44,22 +43,21 @@ int main (int, char**)
 
 	rotatedFileChannel->setProperty("rotation", "100");
 	rotatedFileChannel->setProperty("archive", "timestamp");
+	rotatedFileChannel->setProperty("purgeCount", "3");
 
 	splitterChannel->addChannel(consoleChannel);
 	splitterChannel->addChannel(fileChannel);
 	splitterChannel->addChannel(rotatedFileChannel);
 
 
-	AutoPtr<Formatter> formatter(new PatternFormatter("%h-%M-%S.%i: %t"));
+	AutoPtr<Formatter> formatter(new PatternFormatter("%H:%M:%S.%i: %t"));
 	AutoPtr<Channel> formattingChannel(new FormattingChannel(formatter, splitterChannel));
 
 	Logger& logger = Logger::create("TestLog", formattingChannel, Message::PRIO_TRACE);
 
 	for (int i = 0; i < 10; ++i)
 	{
-		std::ostringstream oss;
-		oss << "Value of i: " << i;
-		logger.fatal(oss.str());
+		logger.information("Value of i: %d", i);
 	}
 
 	return 0;

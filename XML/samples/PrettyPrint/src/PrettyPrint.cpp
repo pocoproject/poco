@@ -2,7 +2,8 @@
 // PrettyPrint.cpp
 //
 // This sample demonstrates the SAXParser, WhitespaceFilter,
-// InputSource and XMLWriter classes.
+// InputSource and XMLWriter classes. It reads the document from standard
+// input, for example XML/samples/data/sample.xml.
 //
 // Copyright (c) 2004-2006, Applied Informatics Software Engineering GmbH.
 // and Contributors.

@@ -169,8 +169,8 @@ public:
 	Page& operator = (const Page& page);
 		/// Assignment operator.
 
-	[[nodiscard]] operator const Type& () const;
-		/// Const conversion operator into reference to native type.
+	[[nodiscard]] const Type& handle() const;
+		/// Returns const reference to the native page handle.
 
 	[[nodiscard]] bool operator == (const Page& other) const;
 		/// Equality operator.

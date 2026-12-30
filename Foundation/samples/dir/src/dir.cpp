@@ -17,6 +17,7 @@
 #include "Poco/DateTimeFormat.h"
 #include "Poco/Exception.h"
 #include <iostream>
+#include <sstream>
 
 
 using Poco::DirectoryIterator;
@@ -34,21 +35,31 @@ int main(int argc, char** argv)
 	else
 		dir = Path::current();
 
+	int rc = 0;
 	try
 	{
 		DirectoryIterator it(dir);
 		DirectoryIterator end;
 		while (it != end)
 		{
-			Path p(it->path());
-			std::cout << (it->isDirectory() ? 'd' : '-')
+			try
+			{
+				std::ostringstream entry;
+				entry << (it->isDirectory() ? 'd' : '-')
 					  << (it->canRead() ? 'r' : '-')
 					  << (it->canWrite() ? 'w' : '-')
 					  << ' '
 					  << DateTimeFormatter::format(it->getLastModified(), DateTimeFormat::SORTABLE_FORMAT)
 					  << ' '
-					  << p.getFileName()
-					  << std::endl;
+					  << it.name();
+				std::cout << entry.str() << std::endl;
+			}
+			catch (const Poco::Exception& exc)
+			{
+				// for example a symbolic link without a target
+				std::cout << "??? " << it.name() << " (" << exc.name() << ')' << std::endl;
+				rc = 1;
+			}
 			++it;
 		}
 	}
@@ -58,5 +69,5 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
-	return 0;
+	return rc;
 }

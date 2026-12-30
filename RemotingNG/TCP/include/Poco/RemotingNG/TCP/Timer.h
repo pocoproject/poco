@@ -113,7 +113,9 @@ public:
 		/// further executions are delayed.
 
 protected:
-	void run() override;
+	void run() override final;
+		/// Runs the timer. It is final because the thread, which
+		/// the constructor starts, would not call an override.
 
 private:
 	Poco::TimedNotificationQueue _queue;

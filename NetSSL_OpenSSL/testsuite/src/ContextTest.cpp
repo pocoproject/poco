@@ -22,6 +22,7 @@
 #include "Poco/Net/PrivateKeyPassphraseHandler.h"
 #include "Poco/Net/VerificationErrorArgs.h"
 #include "Poco/Net/X509Certificate.h"
+#include "Poco/Crypto/EVPPKey.h"
 #include "Poco/Crypto/X509Certificate.h"
 #include "Poco/Util/AbstractConfiguration.h"
 #include "Poco/Util/Application.h"
@@ -43,6 +44,7 @@
 #include <utility>
 
 
+using Poco::Crypto::EVPPKey;
 using Poco::Crypto::X509Certificate;
 using Poco::Net::CertificateHandlerFactoryImpl;
 using Poco::Net::Context;
@@ -361,6 +363,27 @@ void ContextTest::testDHParametersInDERFormat()
 #endif
 
 
+void ContextTest::testPrivateKeyOfOtherCertificate()
+{
+	const std::string pemFile = Application::instance().config().getString("openSSL.server.privateKeyFile");
+	const Poco::TemporaryFile keyFile;
+
+	Context::Params params;
+	params.privateKeyFile = keyFile.path();
+	params.certificateFile = pemFile;
+	for (const int type: {EVP_PKEY_RSA, EVP_PKEY_EC})
+	{
+		const EVPPKey key(type, type == EVP_PKEY_RSA ? 2048 : NID_X9_62_prime256v1);
+		key.save("", keyFile.path());
+		assertRejected(params);
+	}
+
+	params.privateKeyFile = pemFile;
+	Context::Ptr pServerContext = new Context(Context::TLS_SERVER_USE, params);
+	Context::Ptr pClientContext = new Context(Context::TLS_CLIENT_USE, params);
+}
+
+
 void ContextTest::testAddChainCertificateWithoutX509()
 {
 	ErrorQueueCleaner cleaner;
@@ -562,6 +585,7 @@ CppUnit::Test* ContextTest::suite()
 	CppUnit_addTest(pSuite, ContextTest, testBuiltInDHParameters);
 	CppUnit_addTest(pSuite, ContextTest, testDHParametersInDERFormat);
 #endif
+	CppUnit_addTest(pSuite, ContextTest, testPrivateKeyOfOtherCertificate);
 	CppUnit_addTest(pSuite, ContextTest, testAddChainCertificateWithoutX509);
 	CppUnit_addTest(pSuite, ContextTest, testClientContextIgnoresDHParameters);
 	CppUnit_addTest(pSuite, ContextTest, testVerifyErrorWithoutCertificate);

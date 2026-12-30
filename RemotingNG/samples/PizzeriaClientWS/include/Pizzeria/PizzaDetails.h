@@ -14,6 +14,8 @@
 #include "Poco/Nullable.h"
 #include "Poco/Optional.h"
 #include "Poco/SharedPtr.h"
+#include <string>
+#include <vector>
 
 
 namespace Pizzeria {
@@ -29,8 +31,8 @@ public:
 
 	PizzaDetails(
 		double calories, 
-		double carboHydrates, 
-		double percentFat);
+		double percentFat, 
+		double carboHydrates);
 
 	virtual ~PizzaDetails();
 
@@ -51,13 +53,13 @@ private:
 	//@ order=0
 	double _calories;
 
-	//@ name=carboHydrates
-	//@ order=1
-	double _carboHydrates;
-
 	//@ name=percentFat
-	//@ order=2
+	//@ order=1
 	double _percentFat;
+
+	//@ name=carboHydrates
+	//@ order=2
+	double _carboHydrates;
 
 };
 

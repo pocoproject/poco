@@ -39,7 +39,7 @@ void ODBCMetaColumn::getDescription()
 	_columnDesc.decimalDigits = 0;
 	_columnDesc.isNullable = 0;
 
-	if (Utility::isError(Poco::Data::ODBC::SQLDescribeCol(_rStmt,
+	if (Utility::isError(Poco::Data::ODBC::SQLDescribeCol(_rStmt.handle(),
 		static_cast<SQLUSMALLINT>(position()) + 1, // ODBC columns are 1-based
 		_columnDesc.name,
 		NAME_BUFFER_LENGTH,
@@ -49,7 +49,7 @@ void ODBCMetaColumn::getDescription()
 		&_columnDesc.decimalDigits,
 		&_columnDesc.isNullable)))
 	{
-		throw StatementException(_rStmt, "ODBCMetaColumn::getDescription()");
+		throw StatementException(_rStmt.handle(), "ODBCMetaColumn::getDescription()");
 	}
 }
 
@@ -57,7 +57,7 @@ void ODBCMetaColumn::getDescription()
 bool ODBCMetaColumn::isUnsigned() const
 {
 	SQLLEN val = 0;
-	if (Utility::isError(Poco::Data::ODBC::SQLColAttribute(_rStmt,
+	if (Utility::isError(Poco::Data::ODBC::SQLColAttribute(_rStmt.handle(),
 		static_cast<SQLUSMALLINT>(position()) + 1, // ODBC columns are 1-based
 		SQL_DESC_UNSIGNED,
 		nullptr,
@@ -65,7 +65,7 @@ bool ODBCMetaColumn::isUnsigned() const
 		nullptr,
 		&val)))
 	{
-		throw StatementException(_rStmt, "ODBCMetaColumn::isUnsigned()");
+		throw StatementException(_rStmt.handle(), "ODBCMetaColumn::isUnsigned()");
 	}
 	return (val == SQL_TRUE);
 }
@@ -75,7 +75,7 @@ void ODBCMetaColumn::init()
 {
 	getDescription();
 
-	if (Utility::isError(Poco::Data::ODBC::SQLColAttribute(_rStmt,
+	if (Utility::isError(Poco::Data::ODBC::SQLColAttribute(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(position()) + 1, // ODBC columns are 1-based
 			SQL_DESC_LENGTH,
 			nullptr,
@@ -83,7 +83,7 @@ void ODBCMetaColumn::init()
 			nullptr,
 			&_dataLength)))
 	{
-		throw StatementException(_rStmt, "ODBCMetaColumn::init()");
+		throw StatementException(_rStmt.handle(), "ODBCMetaColumn::init()");
 	}
 
 	setName(std::string(reinterpret_cast<char*>(_columnDesc.name)));

@@ -1428,6 +1428,134 @@ void ChatServiceTest::testToolCall()
 }
 
 
+void ChatServiceTest::testCancellableApprover()
+{
+	// What the approver returns, or throws, decides in a turn that is not
+	// cancelled.
+	auto pState = std::make_shared<FakeState>();
+	pState->tools.push_back("probe");
+	auto pTools = std::make_shared<ToolRegistry>();
+	int runs = 0;
+	pTools->registerTool("probe", "Probes.", nullptr, [&runs](const Object::Ptr&)
+		{
+			++runs;
+			return std::string("probed");
+		});
+	ChatService::Params params = fakeParams(pState);
+	params.cancellableApprover = [](const Poco::AI::MCP::Identity& user, const ToolCall& call, const Poco::AI::MCP::Tool& tool, Cancellation& cancellation)
+	{
+		if (user.principal == "carol") throw Poco::IOException("no answer");
+		return user.principal == "alice" && call.name == "probe" && tool.name == "probe" && !cancellation.cancelled();
+	};
+	ChatService service(pTools, settingsOf({entry("ollama", true, {"m1"})}), params);
+	for (const std::string principal: {"alice", "bob", "carol"})
+	{
+		const bool isAllowed = principal == "alice";
+		runs = 0;
+		Array conversation = conversationOf("probe it");
+		Events events;
+		service.chat(conversation, who(principal), "c1", events.sink());
+		assertEqual(std::string("tool_call,tool_result,text,done"), events.types());
+		assertEqual(isAllowed ? 1 : 0, runs);
+		assertEqual(!isAllowed, events.list[1]->optValue<bool>("error", false));
+		assertEqual(isAllowed, events.list[1]->getValue<std::string>("content") == "probed");
+	}
+}
+
+
+void ChatServiceTest::testCancelWhileApproving()
+{
+	// A cancel of the turn ends the wait of an approver for a person. The call
+	// does not run, also if the approver allows it then.
+	auto pState = std::make_shared<FakeState>();
+	pState->tools.push_back("probe");
+	auto pTools = std::make_shared<ToolRegistry>();
+	std::atomic<int> runs{0};
+	Poco::AI::MCP::Tool probe;
+	probe.name = "probe";
+	probe.handler = [&runs](const Object::Ptr&, const Poco::AI::MCP::RequestContext&)
+	{
+		++runs;
+		return Poco::AI::MCP::ToolResult();
+	};
+	pTools->registerTool(probe);
+	Poco::Event asked;
+	std::atomic<bool> isWoken{false};
+	std::atomic<int> others{0};
+	ChatService::Params params = fakeParams(pState);
+	params.cancellableApprover = [&asked, &isWoken](const Poco::AI::MCP::Identity& user, const ToolCall& call, const Poco::AI::MCP::Tool& tool, Cancellation& cancellation)
+	{
+		Poco::Event answered;
+		const Cancellation::Request request(cancellation, [&answered]() { answered.set(); });
+		asked.set();
+		isWoken = answered.tryWait(MAX_WAIT_MILLISECONDS);
+		return user.principal == "alice" && call.name == "probe" && tool.name == "probe";
+	};
+	// The other form is not asked beside it.
+	params.approver = [&others](const Poco::AI::MCP::Identity&, const ToolCall&, const Poco::AI::MCP::Tool&) { return ++others > 0; };
+	ChatService service(pTools, settingsOf({entry("ollama", true, {"m1"})}), params);
+	std::future<Events> turn = startTurn(service, "alice");
+	const bool isAsked = asked.tryWait(MAX_WAIT_MILLISECONDS);
+	const int cancelled = service.cancel("alice");
+	const Events events = turn.get();
+	assertTrue(isAsked);
+	assertEqual(1, cancelled);
+	assertTrue(isWoken);
+	assertEqual(0, runs.load());
+	assertEqual(0, others.load());
+	assertEqual(std::string("tool_call,tool_result,done"), events.types());
+	assertEqual(std::string("cancelled"), events.last()->getValue<std::string>("stopReason"));
+}
+
+
+void ChatServiceTest::testCancelFromAbort()
+{
+	// Two approvers wait, and the abort of the first turn cancels the second:
+	// cancel() and cancelAll() call it without a lock that it needs.
+	for (const bool isAll: {false, true})
+	{
+		auto pState = std::make_shared<FakeState>();
+		pState->tools.push_back("probe");
+		auto pTools = std::make_shared<ToolRegistry>();
+		pTools->registerTool("probe", "Probes.", nullptr, [](const Object::Ptr&) { return std::string("probed"); });
+		ChatService* pService = nullptr;
+		Poco::Event aliceAsked;
+		Poco::Event bobAsked;
+		std::atomic<int> woken{0};
+		std::atomic<int> cancelledByAbort{0};
+		ChatService::Params params = fakeParams(pState);
+		params.cancellableApprover = [&](const Poco::AI::MCP::Identity& user, const ToolCall&, const Poco::AI::MCP::Tool&, Cancellation& cancellation)
+		{
+			const bool isAlice = user.principal == "alice";
+			Poco::Event cancelled;
+			const Cancellation::Request request(cancellation, [&, isAlice]()
+				{
+					if (isAlice) cancelledByAbort += pService->cancel("bob");
+					cancelled.set();
+				});
+			(isAlice ? aliceAsked : bobAsked).set();
+			if (cancelled.tryWait(MAX_WAIT_MILLISECONDS)) ++woken;
+			return true;
+		};
+		ChatService service(pTools, settingsOf({entry("ollama", true, {"m1"})}), params);
+		pService = &service;
+		std::future<Events> alice = startTurn(service, "alice");
+		const bool isAliceAsked = aliceAsked.tryWait(MAX_WAIT_MILLISECONDS);
+		std::future<Events> bob = startTurn(service, "bob");
+		const bool isBobAsked = bobAsked.tryWait(MAX_WAIT_MILLISECONDS);
+		if (isAll) service.cancelAll();
+		else assertEqual(1, service.cancel("alice"));
+		const Events aliceEvents = alice.get();
+		const Events bobEvents = bob.get();
+		assertTrue(isAliceAsked && isBobAsked);
+		assertEqual(1, cancelledByAbort.load());
+		assertEqual(2, woken.load());
+		assertEqual(std::string("cancelled"), aliceEvents.last()->getValue<std::string>("stopReason"));
+		assertEqual(std::string("cancelled"), bobEvents.last()->getValue<std::string>("stopReason"));
+	}
+}
+
+
 void ChatServiceTest::testNoProvider()
 {
 	auto pState = std::make_shared<FakeState>();
@@ -4321,6 +4449,37 @@ void ChatServiceTest::testEndpointRefusals()
 }
 
 
+void ChatServiceTest::testEndpointMaxMessages()
+{
+	// Many short messages take far more memory than their text: their number
+	// has a limit of its own.
+	auto pState = std::make_shared<FakeState>();
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), fakeParams(pState));
+	const auto body = [](std::size_t messages)
+	{
+		std::string text("{\"messages\":[");
+		for (std::size_t i = 0; i < messages; ++i) text += "{\"role\":\"user\",\"content\":\"\"},";
+		text.back() = ']';
+		return text + "}";
+	};
+	ChatEndpoint::Params params;
+	const std::size_t limit = params.maxMessages;
+	{
+		Host host(service, params);
+		assertEqual(200, host.send("POST", "chat/stream", body(limit)).status);
+		const std::size_t calls = pState->called().size();
+		const Answer refused = host.send("POST", "chat/stream", body(limit + 1));
+		assertEqual(413, refused.status);
+		assertEqual(std::string("the request has more messages than the limit"), refused.json()->getValue<std::string>("detail"));
+		assertEqual(calls, pState->called().size());
+	}
+	params.maxMessages = 2;
+	Host host(service, params);
+	assertEqual(200, host.send("POST", "chat/stream", body(2)).status);
+	assertEqual(413, host.send("POST", "chat/stream", body(3)).status);
+}
+
+
 void ChatServiceTest::testEndpointMalformed()
 {
 	// A query or chunks that break the rules are the client's mistake: 400,
@@ -4936,6 +5095,9 @@ CppUnit::Test* ChatServiceTest::suite()
 
 	CppUnit_addTest(pSuite, ChatServiceTest, testTurn);
 	CppUnit_addTest(pSuite, ChatServiceTest, testToolCall);
+	CppUnit_addTest(pSuite, ChatServiceTest, testCancellableApprover);
+	CppUnit_addTest(pSuite, ChatServiceTest, testCancelWhileApproving);
+	CppUnit_addTest(pSuite, ChatServiceTest, testCancelFromAbort);
 	CppUnit_addTest(pSuite, ChatServiceTest, testNoProvider);
 	CppUnit_addTest(pSuite, ChatServiceTest, testModels);
 	CppUnit_addTest(pSuite, ChatServiceTest, testLongestTimes);
@@ -4997,6 +5159,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointOverTLS);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointLogsSender);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointRefusals);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointMaxMessages);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointMalformed);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointHeartbeat);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointHeartbeatBounds);

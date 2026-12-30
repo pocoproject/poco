@@ -22,15 +22,17 @@
 #include "Poco/MongoDB/ReplicaSetURI.h"
 #include "Poco/MongoDB/ReadPreference.h"
 #include "Poco/MongoDB/Document.h"
-#include "Poco/MongoDB/ObjectId.h"
 #include "Poco/MongoDB/OpMsgMessage.h"
 #include "Poco/SharedPtr.h"
+#include "Poco/Environment.h"
 #include "Poco/Exception.h"
+#include "Poco/NumberParser.h"
 #include "Poco/Thread.h"
 #include "Poco/Stopwatch.h"
 #include "Poco/DateTime.h"
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/DateTimeFormat.h"
+#include <ctime>
 #include <iostream>
 #include <iomanip>
 #include <string>
@@ -39,6 +41,9 @@
 
 using namespace Poco::MongoDB;
 using namespace Poco;
+
+
+constexpr int MAX_INTERVAL_SECONDS = 86400;
 
 
 struct MonitorConfig
@@ -127,8 +132,6 @@ void printUsage()
 }
 
 
-
-
 void printTopology(const TopologyDescription& topology, bool detailed = false)
 {
 	std::cout << std::string(80, '=') << std::endl;
@@ -212,22 +215,24 @@ bool performWrite(ReplicaSetConnection& conn, const std::string& database,
 	{
 		timer.restart();
 
-		Document::Ptr doc = new Document();
-		doc->add("iteration", iteration);
-		doc->add("timestamp", static_cast<Poco::Int64>(std::time(nullptr)));
-		doc->add("hostname", Poco::Environment::nodeName());
-		doc->add("message", "Health check from Poco::MongoDB monitor");
+		Document doc;
+		doc.add("iteration", iteration);
+		doc.add("timestamp", static_cast<Poco::Int64>(std::time(nullptr)));
+		doc.add("hostname", Poco::Environment::nodeName());
+		doc.add("message", "Health check from Poco::MongoDB monitor");
 
 		OpMsgMessage request(database, collection);
 		request.setCommandName(OpMsgMessage::CMD_INSERT);
-		request.documents().push_back(doc);
+		request.addDocument(doc);
 
 		OpMsgMessage response;
 		conn.sendRequest(request, response);
 
 		timer.stop();
 
-		if (response.responseOk())
+		// "ok" is also set if the server refused the document
+		const Document& body = response.body();
+		if (response.responseOk() && !body.exists("writeErrors") && !body.exists("writeConcernError"))
 		{
 			if (verbose)
 			{
@@ -275,7 +280,7 @@ bool performRead(ReplicaSetConnection& conn, const std::string& database,
 		{
 			if (verbose)
 			{
-				int docCount = response.documents().size();
+				int docCount = static_cast<int>(response.responseDocuments().size());
 				std::cout << "  Read successful from " << conn.address().toString()
 				          << " (" << timer.elapsed() / 1000 << " ms, "
 				          << docCount << " doc" << (docCount != 1 ? "s" : "") << ")" << std::endl;
@@ -296,7 +301,8 @@ bool performRead(ReplicaSetConnection& conn, const std::string& database,
 }
 
 
-void runMonitor(const MonitorConfig& config)
+// Returns false if a check failed.
+[[nodiscard]] bool runMonitor(const MonitorConfig& config)
 {
 	try
 	{
@@ -338,7 +344,11 @@ void runMonitor(const MonitorConfig& config)
 			rs = new ReplicaSet(rsConfig);
 		}
 
-		std::cout << "Replica set connected successfully!" << std::endl;
+		// The constructor does not throw if no server answers
+		if (rs->hasPrimary())
+		{
+			std::cout << "Replica set connected successfully!" << std::endl;
+		}
 		std::cout << "Background monitoring active." << std::endl;
 		std::cout << std::endl;
 
@@ -436,99 +446,101 @@ void runMonitor(const MonitorConfig& config)
 		std::cout << "Successful writes: " << successfulWrites << " / " << (successfulWrites + failedWrites) << std::endl;
 		std::cout << "Successful reads:  " << successfulReads << " / " << (successfulReads + failedReads) << std::endl;
 		std::cout << std::string(80, '=') << std::endl;
+
+		return failedWrites == 0 && failedReads == 0;
 	}
 	catch (const Exception& e)
 	{
 		std::cerr << "ERROR: " << e.displayText() << std::endl;
-		throw;
+		return false;
 	}
 }
 
 
 int main(int argc, char** argv)
 {
-	MonitorConfig config;
-
-	// Parse environment variables
-	const char* envUri = std::getenv("MONGODB_URI");
-	if (envUri != nullptr)
-	{
-		config.uri = envUri;
-	}
-
-	const char* envSet = std::getenv("MONGODB_REPLICA_SET");
-	if (envSet != nullptr)
-	{
-		config.setName = envSet;
-	}
-
-	const char* envHosts = std::getenv("MONGODB_HOSTS");
-	if (envHosts != nullptr)
-	{
-		config.seeds = parseHosts(envHosts);
-	}
-
-	// Parse command line arguments
-	for (int i = 1; i < argc; ++i)
-	{
-		std::string arg(argv[i]);
-
-		if (arg == "-h" || arg == "--help")
-		{
-			printUsage();
-			return 0;
-		}
-		else if ((arg == "-u" || arg == "--uri") && i + 1 < argc)
-		{
-			config.uri = argv[++i];
-		}
-		else if ((arg == "-s" || arg == "--set") && i + 1 < argc)
-		{
-			config.setName = argv[++i];
-		}
-		else if ((arg == "-H" || arg == "--hosts") && i + 1 < argc)
-		{
-			config.seeds = parseHosts(argv[++i]);
-		}
-		else if ((arg == "-i" || arg == "--interval") && i + 1 < argc)
-		{
-			config.intervalSeconds = std::stoi(argv[++i]);
-		}
-		else if ((arg == "-d" || arg == "--database") && i + 1 < argc)
-		{
-			config.database = argv[++i];
-		}
-		else if ((arg == "-c" || arg == "--collection") && i + 1 < argc)
-		{
-			config.collection = argv[++i];
-		}
-		else if (arg == "-v" || arg == "--verbose")
-		{
-			config.verbose = true;
-		}
-		else if ((arg == "-n" || arg == "--iterations") && i + 1 < argc)
-		{
-			config.maxIterations = std::stoi(argv[++i]);
-		}
-		else
-		{
-			std::cerr << "Unknown option: " << arg << std::endl;
-			std::cout << std::endl;
-			printUsage();
-			return 1;
-		}
-	}
-
-	// Use defaults if not configured and no URI provided
-	if (config.uri.empty() && config.seeds.empty())
-	{
-		config.seeds = parseHosts("localhost:27017,localhost:27018,localhost:27019");
-	}
-
 	try
 	{
-		runMonitor(config);
-		return 0;
+		MonitorConfig config;
+
+		// Parse environment variables
+		config.uri = Environment::get("MONGODB_URI", "");
+		config.setName = Environment::get("MONGODB_REPLICA_SET", config.setName);
+
+		const std::string envHosts = Environment::get("MONGODB_HOSTS", "");
+		if (!envHosts.empty())
+		{
+			config.seeds = parseHosts(envHosts);
+		}
+
+		// Parse command line arguments
+		for (int i = 1; i < argc; ++i)
+		{
+			std::string arg(argv[i]);
+			auto optionValue = [&]() -> std::string
+			{
+				if (i + 1 >= argc) throw InvalidArgumentException("Missing value for option " + arg);
+				return argv[++i];
+			};
+
+			if (arg == "-h" || arg == "--help")
+			{
+				printUsage();
+				return 0;
+			}
+			else if (arg == "-u" || arg == "--uri")
+			{
+				config.uri = optionValue();
+			}
+			else if (arg == "-s" || arg == "--set")
+			{
+				config.setName = optionValue();
+			}
+			else if (arg == "-H" || arg == "--hosts")
+			{
+				config.seeds = parseHosts(optionValue());
+			}
+			else if (arg == "-i" || arg == "--interval")
+			{
+				config.intervalSeconds = NumberParser::parse(optionValue());
+				if (config.intervalSeconds < 1 || config.intervalSeconds > MAX_INTERVAL_SECONDS)
+				{
+					throw InvalidArgumentException("The interval must be from 1 to " +
+						std::to_string(MAX_INTERVAL_SECONDS) + " seconds");
+				}
+			}
+			else if (arg == "-d" || arg == "--database")
+			{
+				config.database = optionValue();
+			}
+			else if (arg == "-c" || arg == "--collection")
+			{
+				config.collection = optionValue();
+			}
+			else if (arg == "-v" || arg == "--verbose")
+			{
+				config.verbose = true;
+			}
+			else if (arg == "-n" || arg == "--iterations")
+			{
+				config.maxIterations = NumberParser::parse(optionValue());
+			}
+			else
+			{
+				std::cerr << "Unknown option: " << arg << std::endl;
+				std::cout << std::endl;
+				printUsage();
+				return 1;
+			}
+		}
+
+		// Use defaults if not configured and no URI provided
+		if (config.uri.empty() && config.seeds.empty())
+		{
+			config.seeds = parseHosts("localhost:27017,localhost:27018,localhost:27019");
+		}
+
+		return runMonitor(config) ? 0 : 1;
 	}
 	catch (const Poco::Exception& e)
 	{

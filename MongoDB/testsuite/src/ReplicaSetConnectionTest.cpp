@@ -59,6 +59,7 @@
 #include "Poco/Timespan.h"
 #include "Poco/UUID.h"
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <condition_variable>
 #include <exception>
@@ -84,6 +85,15 @@ namespace
 	const Poco::Timespan SOCKET_TIMEOUT(1, 0);
 	const Poco::Timespan LARGE_MESSAGE_TIMEOUT(30, 0); // a slow Debug build under load needs more than SOCKET_TIMEOUT
 	const Poco::Int64 CURSOR_ID = 42;
+	constexpr Poco::Int32 CURSOR_NOT_FOUND = 43;
+	constexpr Poco::Int32 SHUTDOWN_IN_PROGRESS = 91;
+	constexpr Poco::Int32 PRIMARY_STEPPED_DOWN = 189;
+	constexpr Poco::Int32 NO_SUCH_TRANSACTION = 251;
+	// The codes that mean that the member is not the primary, recovers or shuts down.
+	constexpr std::array<Poco::Int32, 8> STATE_CHANGE_CODES
+		{ SHUTDOWN_IN_PROGRESS, PRIMARY_STEPPED_DOWN, 10058, 10107, 11600, 11602, 13435, 13436 };
+	// Network errors between servers do not mean that the member changed its state.
+	constexpr std::array<Poco::Int32, 4> NETWORK_ERROR_CODES { 6, 7, 89, 9001 };
 
 	using Action = MongoDBTestServer::Action;
 	using Servers = std::vector<MongoDBTestServer*>;
@@ -224,7 +234,7 @@ namespace
 		{
 			Document::Ptr doc = new Document();
 			doc->add("_id"s, 1);
-			documents().push_back(doc);
+			addDocument(*doc);
 		}
 	};
 
@@ -280,6 +290,31 @@ namespace
 		const std::string& codeName, const std::string& errmsg = std::string(), int times = 1)
 	{
 		scriptReply(server, command, MongoDBTestServer::errorReply(code, codeName, errmsg), times);
+	}
+
+	[[nodiscard]] Document::Ptr writeReply(Poco::Int32 n)
+		/// Returns { ok: 1.0, n }.
+	{
+		Document::Ptr reply = new Document();
+		reply->add("ok"s, 1.0);
+		reply->add("n"s, n);
+		return reply;
+	}
+
+	void addWriteError(Document& reply, Poco::Int32 code)
+	{
+		Document::Ptr writeError = new Document();
+		writeError->add("index"s, static_cast<Poco::Int32>(0));
+		writeError->add("code"s, code);
+		writeError->add("errmsg"s, "write error"s);
+		reply.addNewArray("writeErrors"s).add(writeError);
+	}
+
+	void addWriteConcernError(Document& reply, Poco::Int32 code)
+	{
+		Document& writeConcernError = reply.addNewDocument("writeConcernError"s);
+		writeConcernError.add("code"s, code);
+		writeConcernError.add("errmsg"s, "write concern error"s);
 	}
 
 	void scriptRaw(MongoDBTestServer& server, const std::string& command, const std::string& raw,
@@ -374,21 +409,22 @@ namespace
 		return request;
 	}
 
-	[[nodiscard]] std::string malformedArrayBody(const std::string& name)
-		/// Returns { <name>: [ "x" ], ok: 1.0 }, whose string states a length past the end of the
-		/// array: the array has a valid frame, its element is malformed.
+	[[nodiscard]] std::string malformedNestedBody(const std::string& name, Poco::BSON::ElementType type)
+		/// Returns { <name>: [ "x" ], ok: 1.0 }, or with { "0": "x" } for the type DOCUMENT, whose
+		/// string states a length past the end of the nested value: this has a valid frame, its
+		/// element is malformed.
 	{
-		std::ostringstream array;
-		Poco::BinaryWriter arrayWriter(array, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
-		arrayWriter << static_cast<Poco::Int32>(14) << '\x02' << '0' << '\0'
+		std::ostringstream nested;
+		Poco::BinaryWriter nestedWriter(nested, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
+		nestedWriter << static_cast<Poco::Int32>(14) << '\x02' << '0' << '\0'
 			<< static_cast<Poco::Int32>(100) << 'x' << '\0' << '\0';
-		arrayWriter.flush();
+		nestedWriter.flush();
 
 		Poco::BSON::Writer writer;
 		const std::size_t start = writer.beginDocument();
-		writer.appendByte(static_cast<char>(Poco::BSON::ElementType::ARRAY));
+		writer.appendByte(static_cast<char>(type));
 		writer.appendRaw({ name.c_str(), name.size() + 1 });
-		writer.appendRaw(array.str());
+		writer.appendRaw(nested.str());
 		writer.appendDouble("ok", 1.0);
 		writer.endDocument(start);
 		return bytesOf(writer);
@@ -497,7 +533,7 @@ namespace
 		OpMsgMessage& response = cursor.next(connection);
 		for (int calls = 1; cursor.isActive() && calls < 10; ++calls)
 		{
-			count += static_cast<int>(response.documents().size());
+			count += static_cast<int>(response.responseDocuments().size());
 			response = cursor.next(connection);
 		}
 		return count;
@@ -833,6 +869,185 @@ void ReplicaSetConnectionTest::testWriteConcernErrorReturned()
 }
 
 
+void ReplicaSetConnectionTest::testStateChangeInWriteConcernErrorDropsConnection()
+{
+	Fixture fx;
+
+	int count = 0;
+	for (const Poco::Int32 code: STATE_CHANGE_CODES)
+	{
+		// The reply to a write that a step-down interrupts can have the code in both fields.
+		Document::Ptr reply = writeReply(0);
+		addWriteError(*reply, code);
+		addWriteConcernError(*reply, code);
+		scriptReply(fx.server(), "insert"s, reply);
+		++count;
+
+		InsertRequest request;
+		loop_1_assert(code, fx.send(request).responseOk());
+		const Document& body = fx.response().body();
+		loop_1_assert(code, body.exists("writeErrors"s));
+		loop_1_assert(code, body.get<Document::Ptr>("writeConcernError"s)->get<Poco::Int32>("code"s) == code);
+		// Not sent again; one refresh.
+		loop_1_assert(code, fx.server().commandCount("insert"s) == count);
+		loop_1_assert(code, fx.server().commandCount("hello"s) == count + 1);
+		loop_1_assert(code, !fx.connection().isConnected());
+	}
+}
+
+
+void ReplicaSetConnectionTest::testStateChangeInWriteConcernErrorOfFailedCommand()
+{
+	Document::Ptr reply = MongoDBTestServer::errorReply(NO_SUCH_TRANSACTION, "NoSuchTransaction"s);
+	addWriteConcernError(*reply, SHUTDOWN_IN_PROGRESS);
+
+	Fixture fx;
+	scriptReply(fx.server(), "commitTransaction"s, reply);
+
+	Request request("commitTransaction"s, "admin"s, ""s);
+	assertFalse(fx.send(request).responseOk());
+	assertEqual(NO_SUCH_TRANSACTION, fx.response().body().get<Poco::Int32>("code"s));
+	assertEqual(1, fx.server().commandCount("commitTransaction"s));
+	assertEqual(2, fx.server().commandCount("hello"s));
+	assertFalse(fx.connection().isConnected());
+}
+
+
+void ReplicaSetConnectionTest::testRequestsAfterStateChangeReachNewPrimary()
+{
+	// Before discovery: only server 0 is the primary.
+	Fixture fx(2, ReadPreference::Primary, [](const Servers& servers) { servers[1]->setPrimary(false); });
+
+	fx.server(0).setPrimary(false);
+	fx.server(1).setPrimary(true);
+	Document::Ptr reply = writeReply(1);
+	addWriteConcernError(*reply, PRIMARY_STEPPED_DOWN);
+	scriptReply(fx.server(0), "insert"s, reply);
+	// The one-way request gets no reply.
+	scriptAction(fx.server(1), "insert"s, Action::NoReply);
+
+	InsertRequest interrupted;
+	assertTrue(fx.send(interrupted).responseOk());
+
+	// The former primary would drop a one-way request without a report.
+	InsertRequest oneWay;
+	fx.connection().sendRequest(oneWay);
+	InsertRequest answered;
+	assertTrue(fx.send(answered).responseOk());
+
+	// The server reads the requests of a connection in their order, so both have arrived.
+	assertEqual(1, fx.server(0).commandCount("insert"s));
+	assertEqual(2, fx.server(1).commandCount("insert"s));
+	assertEqual(2, fx.server(0).commandCount("hello"s));
+	assertEqual(2, fx.server(1).commandCount("hello"s));
+}
+
+
+void ReplicaSetConnectionTest::testStateChangeInWriteErrorsIgnored()
+{
+	Fixture fx;
+
+	for (const Poco::Int32 code: STATE_CHANGE_CODES)
+	{
+		Document::Ptr reply = writeReply(0);
+		addWriteError(*reply, code);
+		scriptReply(fx.server(), "insert"s, reply);
+
+		InsertRequest request;
+		loop_1_assert(code, fx.send(request).responseOk());
+		loop_1_assert(code, fx.response().body().exists("writeErrors"s));
+		loop_1_assert(code, fx.server().commandCount("hello"s) == 1);
+		loop_1_assert(code, fx.connection().isConnected());
+	}
+}
+
+
+void ReplicaSetConnectionTest::testOtherWriteConcernErrorsKeepConnection()
+{
+	std::vector<Document::Ptr> replies;
+	for (const Poco::Int32 code: NETWORK_ERROR_CODES)
+	{
+		replies.push_back(writeReply(1));
+		addWriteConcernError(*replies.back(), code);
+	}
+	replies.push_back(writeReply(1));
+	replies.back()->addNewDocument("writeConcernError"s).add("errmsg"s, "no code"s);
+	replies.push_back(writeReply(1));
+	replies.back()->add("writeConcernError"s, "not a document"s);
+
+	Fixture fx;
+	int count = 0;
+	for (const auto& reply: replies)
+	{
+		scriptReply(fx.server(), "insert"s, reply);
+		++count;
+
+		InsertRequest request;
+		loop_1_assert(count, fx.send(request).responseOk());
+		loop_1_assert(count, fx.response().body().exists("writeConcernError"s));
+		loop_1_assert(count, fx.server().commandCount("insert"s) == count);
+		loop_1_assert(count, fx.server().commandCount("hello"s) == 1);
+		loop_1_assert(count, fx.connection().isConnected());
+	}
+}
+
+
+void ReplicaSetConnectionTest::testUnusableErrorCodeReturned()
+{
+	// A state-change code in the lower 32 bits.
+	constexpr Poco::Int64 tooLarge = (Poco::Int64{1} << 32) + SHUTDOWN_IN_PROGRESS;
+	constexpr double outOfRange = 1e300;
+	Document::Ptr written = writeReply(1);
+	written->addNewDocument("writeConcernError"s).add("code"s, tooLarge);
+	Document::Ptr failed = new Document();
+	failed->add("ok"s, 0.0);
+	failed->add("code"s, outOfRange);
+
+	Fixture fx;
+	scriptReply(fx.server(), "insert"s, written);
+	scriptRaw(fx.server(), "insert"s,
+		opMsg(bodySection(malformedNestedBody("writeConcernError"s, Poco::BSON::ElementType::DOCUMENT))));
+	scriptReply(fx.server(), "insert"s, failed);
+
+	// The check of the code must not turn a reply into an exception.
+	InsertRequest request;
+	assertTrue(fx.send(request).responseOk());
+	assertTrue(fx.send(request).responseOk());
+	assertFalse(fx.send(request).responseOk());
+	assertEqual(3, fx.server().commandCount("insert"s));
+	assertEqual(1, fx.server().commandCount("hello"s));
+	assertTrue(fx.connection().isConnected());
+}
+
+
+void ReplicaSetConnectionTest::testCursorLostAfterStateChange()
+{
+	// Before discovery: only server 0 is the primary.
+	Fixture fx(2, ReadPreference::Primary, [](const Servers& servers) { servers[1]->setPrimary(false); });
+	scriptCursor(fx.server(0));
+
+	OpMsgCursor cursor("db"s, "c"s);
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	assertTrue(cursor.next(fx.connection()).responseOk());
+	assertEqual(CURSOR_ID, cursor.cursorID());
+
+	fx.server(0).setPrimary(false);
+	fx.server(1).setPrimary(true);
+	Document::Ptr reply = writeReply(1);
+	addWriteConcernError(*reply, PRIMARY_STEPPED_DOWN);
+	scriptReply(fx.server(0), "insert"s, reply);
+	scriptError(fx.server(1), "getMore"s, CURSOR_NOT_FOUND, "CursorNotFound"s, "cursor not found"s);
+	InsertRequest request;
+	assertTrue(fx.send(request).responseOk());
+
+	// The new primary does not have the cursor.
+	assertFalse(cursor.next(fx.connection()).responseOk());
+	assertEqual(static_cast<Poco::Int64>(0), cursor.cursorID());
+	assertEqual(0, fx.server(0).commandCount("getMore"s));
+	assertEqual(1, fx.server(1).commandCount("getMore"s));
+}
+
+
 void ReplicaSetConnectionTest::testGetMoreNotResentAfterNoReply()
 {
 	Fixture fx;
@@ -844,7 +1059,7 @@ void ReplicaSetConnectionTest::testGetMoreNotResentAfterNoReply()
 
 	OpMsgMessage& first = cursor.next(fx.connection());
 	assertTrue(first.responseOk());
-	assertEqual(1, static_cast<int>(first.documents().size()));
+	assertEqual(1, static_cast<int>(first.responseDocuments().size()));
 	expectThrows<Poco::IOException>([&]() { cursor.next(fx.connection()); },
 		"getMore must not be sent again when no reply arrives"s);
 
@@ -1466,7 +1681,7 @@ void ReplicaSetConnectionTest::testCursorRunsNewQueryAfterLastBatch()
 	{
 		cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
 		cursor.query().body().add("limit"s, limit);
-		assertEqual(3, static_cast<int>(cursor.next(fx.connection()).documents().size()));
+		assertEqual(3, static_cast<int>(cursor.next(fx.connection()).responseDocuments().size()));
 		const Document::Ptr find = fx.server().lastRequest("find"s);
 		assertTrue(!find.isNull());
 		assertEqual(limit, find->get<Poco::Int32>("limit"s, 0));
@@ -2060,7 +2275,7 @@ void ReplicaSetConnectionTest::testKillWithMalformedReplyReleasesCursor()
 	for (const std::string& name: { "cursorsKilled"s, "comment"s })
 	{
 		scriptCursor(fx.server());
-		scriptRaw(fx.server(), "killCursors"s, opMsg(bodySection(malformedArrayBody(name))));
+		scriptRaw(fx.server(), "killCursors"s, opMsg(bodySection(malformedNestedBody(name, Poco::BSON::ElementType::ARRAY))));
 
 		OpMsgCursor cursor("db"s, "c"s);
 		cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
@@ -2539,6 +2754,13 @@ CppUnit::Test* ReplicaSetConnectionTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testInsertNotResentAfterStateChange);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testWriteErrorsReplyReturned);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testWriteConcernErrorReturned);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testStateChangeInWriteConcernErrorDropsConnection);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testStateChangeInWriteConcernErrorOfFailedCommand);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testRequestsAfterStateChangeReachNewPrimary);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testStateChangeInWriteErrorsIgnored);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testOtherWriteConcernErrorsKeepConnection);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testUnusableErrorCodeReturned);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorLostAfterStateChange);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testGetMoreNotResentAfterNoReply);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testGetMoreNotResentAfterNotPrimary);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testKillCursorsNotResent);

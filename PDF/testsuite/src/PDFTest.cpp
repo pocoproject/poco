@@ -9,16 +9,23 @@
 
 
 #include "PDFTest.h"
+#include "Poco/PDF/AttributedString.h"
 #include "Poco/PDF/Document.h"
 #include "Poco/PDF/PDFException.h"
 #include "Poco/Base64Decoder.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/TemporaryFile.h"
 #include "Poco/Exception.h"
+#include <concepts>
 #include <fstream>
 #include <sstream>
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+
+
+static_assert(!std::constructible_from<Poco::PDF::Page::Type, Poco::PDF::Page&>);
+static_assert(!std::constructible_from<Poco::PDF::Font::Type, Poco::PDF::Font&>);
+static_assert(!std::constructible_from<std::string, Poco::PDF::AttributedString&>);
 
 
 PDFTest::PDFTest(const std::string& name): CppUnit::TestCase(name)
@@ -162,6 +169,33 @@ void PDFTest::testAnnotation()
 }
 
 
+void PDFTest::testHandle()
+{
+	Poco::PDF::Document doc(2);
+	Poco::PDF::Page page(doc.getPage(0));
+	assertTrue (page.handle() != nullptr);
+	assertTrue (page.handle() == doc.getPage(0).handle());
+	assertTrue (page.handle() != doc.getPage(1).handle());
+
+	const Poco::PDF::Font& font = doc.font("Helvetica");
+	assertTrue (font.handle() != nullptr);
+	page.setFont(font, 12);
+	assertTrue (page.getFont().handle() == font.handle());
+}
+
+
+void PDFTest::testAttributedString()
+{
+	const Poco::PDF::AttributedString str("text", Poco::PDF::AttributedString::ALIGN_CENTER, Poco::PDF::AttributedString::STYLE_BOLD);
+	assertTrue (str.toString() == "text");
+
+	Poco::PDF::AttributedString assigned;
+	assertTrue (assigned.toString().empty());
+	assigned = "other text";
+	assertTrue (assigned.toString() == "other text");
+}
+
+
 void PDFTest::setUp()
 {
 }
@@ -186,6 +220,8 @@ CppUnit::Test* PDFTest::suite()
 	CppUnit_addTest(pSuite, PDFTest, testOutline);
 	CppUnit_addTest(pSuite, PDFTest, testDestination);
 	CppUnit_addTest(pSuite, PDFTest, testAnnotation);
+	CppUnit_addTest(pSuite, PDFTest, testHandle);
+	CppUnit_addTest(pSuite, PDFTest, testAttributedString);
 
 	return pSuite;
 }

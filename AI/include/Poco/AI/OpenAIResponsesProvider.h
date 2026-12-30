@@ -100,11 +100,10 @@ public:
 			/// each step of it: a proxy that answers in pieces holds a call for
 			/// longer, also listModels().
 		std::size_t maxResponseSize = DEFAULT_MAX_RESPONSE_SIZE;
-			/// The limit of a response body, and of one event of a stream, in
+			/// The limit of a response body, of one event of a stream, and of
+			/// the answer that a stream adds up to (its text and its items), in
 			/// bytes. A larger one fails the call, and so does one with more
-			/// than DEFAULT_MAX_MESSAGE_VALUES JSON values. A stream as a whole
-			/// has no limit: it takes memory until it ends or the call is
-			/// cancelled.
+			/// than DEFAULT_MAX_MESSAGE_VALUES JSON values.
 		Poco::JSON::Object::Ptr requestMembers;
 			/// Members added to every request body, e.g.
 			/// {"reasoning": {"effort": "low"}}. The members the provider builds

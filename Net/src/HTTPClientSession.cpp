@@ -389,6 +389,8 @@ std::ostream& HTTPClientSession::sendRequest(HTTPRequest& request)
 	{
 		if (!connected())
 		{
+			// HTTPSClientSession::abort() shuts the socket down, but does not close it.
+			close();
 			_ntlmProxyAuthenticated = false;
 			_connectionAuthenticated = false;
 			reconnect();
@@ -621,7 +623,8 @@ int HTTPClientSession::write(const char* buffer, std::streamsize length)
 	}
 	catch (IOException&)
 	{
-		if (_reconnect)
+		// If the caller has closed the connection with reset() or abort(), the request must not be sent on a new one.
+		if (_reconnect && connected())
 		{
 			// One attempt per request: after a failed reconnect, a later write must not send body data on a new connection.
 			_reconnect = false;
@@ -868,6 +871,9 @@ StreamSocket HTTPClientSession::proxyConnect()
 void HTTPClientSession::proxyTunnel()
 {
 	StreamSocket ss = proxyConnect();
+	// The request stream sends its buffer when it is released, which must not go into the tunnel.
+	_pRequestStream = nullptr;
+	clearException();
 	attachSocket(ss);
 	// A response of the previous connection must not decide whether the tunnel is reused.
 	_pResponseStream = nullptr;

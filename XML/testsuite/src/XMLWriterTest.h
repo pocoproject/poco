@@ -48,6 +48,7 @@ public:
 	void testCharacters();
 	void testCharactersCR();
 	void testEmptyCharacters();
+	void testInvalidCharacters();
 	void testCDATA();
 	void testCDATATerminator();
 	void testCDATATerminatorAfterRawCharacters();

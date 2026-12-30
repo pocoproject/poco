@@ -1,118 +1,117 @@
 <document style="font-family: helvetica; font-size: 12; line-height: 1.4" size="A4" orientation="portrait" encoding="ISO8859-2">
   <page style="margin: 35; padding: 20">
-    <span style="left: 0; bottom: -120; font-size: 24">Simpsons Report</span>
-    <img src="Simpsons_FamilyPicture.png" style="right: ${box.width}; top: ${box.height}; scale=0.3"/>
+    <span style="left: 0; bottom: -120; font-size: 24">POCO Report</span>
+    <img src="PocoLogo.png" style="right: ${box.width}; top: ${box.height}; scale: 0.3"/>
     <table>
       <tr>
-        <td>Springfield</td>
+        <td>POCO C++ Libraries</td>
         <td></td>
       </tr>
       <tr>
-        <td>Somewhere, USA</td>
+        <td>Portable Components</td>
         <td></td>
       </tr>
         <tr></tr><tr></tr>
       <tr>
-        <td>Father</td>
-        <td>Homer Simpson</td>
+        <td>Language</td>
+        <td>C++20</td>
       </tr>
       <tr>
-        <td>Mother</td>
-        <td>Marge Simpson</td>
+        <td>License</td>
+        <td>BSL-1.0</td>
       </tr>
     </table>
     <hr/>
     <table>
       <tr>
-        <td>Son</td>
-        <td>Bart</td>
+        <td>Foundation</td>
+        <td>Threads, streams, logging</td>
       </tr>
       <tr>
-        <td>Daughter</td>
-        <td>Lisa</td>
+        <td>Net</td>
+        <td>HTTP, WebSocket, mail</td>
       </tr>
       <tr>
-        <td>Daughter</td>
-        <td>Maggie</td>
+        <td>Data</td>
+        <td>SQL databases</td>
       </tr>
       <tr>
-        <td>Dog</td>
-        <td>Santa's Little Helper</td>
+        <td>JSON</td>
+        <td>Parser and objects</td>
       </tr>
         <tr>
-          <td>Cat</td>
-          <td>Snowball V</td>
+          <td>PDF</td>
+          <td>Documents and templates</td>
         </tr>
     </table>
     <hr/>
     <table>
       <tr>
-        <td>Dan Castellaneta</td>
-        <td>Homer Simpson</td>
+        <td>Linux</td>
+        <td>GCC, Clang</td>
       </tr>
       <tr>
-        <td>Julie Kavner</td>
-        <td>Marge Simpson</td>
+        <td>macOS</td>
+        <td>Apple Clang</td>
       </tr>
       <tr>
-        <td>Nancy Cartwright</td>
-        <td>Bart Simpson</td>
+        <td>Windows</td>
+        <td>Visual C++, MinGW</td>
       </tr>
       <tr>
-        <td>Yeardley Smith</td>
-        <td>Lisa Simpson</td>
+        <td>Android</td>
+        <td>NDK</td>
       </tr>
     </table>
     <table>
       <tr>
-        <td style="font-weight: bold; text-align: right">Special Guests</td>
+        <td style="font-weight: bold; text-align: right">Bundled Libraries</td>
       </tr>
     </table>
     <hr/>
     <table style="font-weight: bold; text-align: right">
       <tr>
-        <td>Albert</td> ,
-        <td>Brooks</td>
+        <td>zlib</td>
+        <td>Compression</td>
       </tr>
       <tr>
-        <td>Phil</td>
-        <td>Hartman</td>
+        <td>Expat</td>
+        <td>XML</td>
       </tr>
         <tr>
-        <td>Jon</td>
-      <td>Lovitz</td>
+        <td>pdjson</td>
+      <td>JSON</td>
       </tr>
       <tr>
-        <td>Joe</td>
-        <td>Mantegna</td>
+        <td>PCRE2</td>
+        <td>Regular expressions</td>
       </tr>
       <tr>
-        <td>Maurice</td>
-        <td>LaMarche</td>
+        <td>SQLite</td>
+        <td>Database</td>
         </tr>
         <tr>
-          <td>Kelsey</td>
-          <td>Grammer</td>
+          <td>libharu</td>
+          <td>PDF</td>
         </tr>
     </table>
-    DBV75
     <hr style="top: 70"/>
     <table style="bottom: 0" name="footer">
       <tr>
-        <td style="font-weight: bold">Executive Producer</td>
-        <td>Matt Groening</td>
+        <td style="font-weight: bold">Website</td>
+        <td>pocoproject.org</td>
       </tr>
       <tr>
-        <td style="font-weight: bold">Executive Producer</td>
-        <td>James L. Brooks</td>
+        <td style="font-weight: bold">Documentation</td>
+        <td>docs.pocoproject.org</td>
       </tr>
       <tr>
-        <td style="font-weight: bold">Director</td>
-        <td>Brad Bird</td>
+        <td style="font-weight: bold">Source Code</td>
+        <td>github.com/pocoproject/poco</td>
       </tr>
       <tr>
-        <td style="font-weight: bold">Creative Supervisor</td>
-        <td>Sam Simon</td>
+        <td style="font-weight: bold">Issues</td>
+        <td>github.com/pocoproject/poco/issues</td>
         <td></td>
       </tr>
     </table>

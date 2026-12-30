@@ -92,8 +92,9 @@ class Net_API HTTPReactorServer
 	///     is held, the other requests wait, see queuedRequests(), and a waiting
 	///     request keeps its socket open, also after the client has left.
 	///     HTTPServerParams::setMaxQueuedRequests() limits their number. A refused
-	///     client that does not read gets no answer; a request received while the
-	///     previous one of its connection is handled is not refused.
+	///     client that does not read may get no answer. Whether a request received
+	///     while the previous one of its connection is handled can be refused is
+	///     not specified.
 	///   - A client that does not read a response, or reads it slowly, holds a
 	///     handler thread. stop() ends that.
 	///   - What a client sends while its request is handled is buffered up to
@@ -103,6 +104,9 @@ class Net_API HTTPReactorServer
 	///     its request can lose the end of a large response.
 	///   - Whether request.socket() is blocking is not specified: write through
 	///     the response.
+	///   - Whether the file is sent when HTTPServerResponse::sendFile() returns, and
+	///     which thread reads it, is not specified: treat the file as without
+	///     handler threads.
 {
 public:
 	HTTPReactorServer(int port, HTTPServerParams::Ptr pParams, HTTPRequestHandlerFactory::Ptr pFactory);

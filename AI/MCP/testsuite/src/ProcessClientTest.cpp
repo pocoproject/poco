@@ -11,6 +11,7 @@
 #include "ProcessClientTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "Poco/AI/MCP/MCPException.h"
 #include "Poco/AI/MCP/ProcessClient.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Parser.h"
@@ -138,6 +139,7 @@ namespace
 	{
 		::sigaction(SIGCHLD, &_previousAction, nullptr);
 	}
+#endif
 
 
 	[[nodiscard]] bool hasEnded(Poco::Process::PID pid)
@@ -151,7 +153,6 @@ namespace
 		}
 		return !Poco::Process::isRunning(pid);
 	}
-#endif
 
 
 	[[nodiscard]] std::string text(const ToolResult& result)
@@ -197,13 +198,14 @@ namespace
 	}
 
 
-	[[nodiscard]] bool echoCancelled(const std::string& path)
-		/// Returns true if the input of the server, as it copied it to the
-		/// file, has an echo request and then a cancel of its id.
+	[[nodiscard]] std::string cancelReason(const std::string& path, const std::string& tool)
+		/// Returns the reason of the cancel if the input of the server, as it
+		/// copied it to the file, has a request for the tool and then a cancel
+		/// of its id, and an empty string if not.
 	{
 		std::ifstream in(path, std::ios::binary);
-		Poco::Dynamic::Var echoId;
-		bool cancelled = false;
+		Poco::Dynamic::Var callId;
+		std::string reason;
 		std::string line;
 		while (std::getline(in, line))
 		{
@@ -211,10 +213,18 @@ namespace
 			const Object::Ptr pMessage = parser.parse(line).extract<Object::Ptr>();
 			const std::string method = pMessage->optValue<std::string>("method", "");
 			const Object::Ptr pParams = pMessage->getObject("params");
-			if (method == "tools/call" && pParams->optValue<std::string>("name", "") == "echo") echoId = pMessage->get("id");
-			if (method == "notifications/cancelled" && !echoId.isEmpty() && pParams->get("requestId") == echoId) cancelled = true;
+			if (method == "tools/call" && pParams->optValue<std::string>("name", "") == tool) callId = pMessage->get("id");
+			if (method == "notifications/cancelled" && !callId.isEmpty() && pParams->get("requestId") == callId) reason = pParams->getValue<std::string>("reason");
 		}
-		return cancelled;
+		return reason;
+	}
+
+
+	[[nodiscard]] bool echoCancelled(const std::string& path)
+		/// Returns true if the input of the server, as it copied it to the
+		/// file, has an echo request and then a cancel of its id.
+	{
+		return !cancelReason(path, "echo").empty();
 	}
 }
 
@@ -256,7 +266,7 @@ void ProcessClientTest::testRoundTrip()
 
 void ProcessClientTest::testTimeout()
 {
-	ProcessClient client(serverPath(), std::vector<std::string>());
+	ProcessClient client(serverPath(), mode("--serial"));
 	client.setTimeout(300ms);
 	try
 	{
@@ -341,7 +351,7 @@ void ProcessClientTest::testWriteTimeoutCancels()
 	Poco::TemporaryFile inputLog;
 	ProcessClient::Params params;
 	params.env["MCP_TEST_INPUT_LOG"] = inputLog.path();
-	ProcessClient client(serverPath(), std::vector<std::string>(), params);
+	ProcessClient client(serverPath(), mode("--serial"), params);
 	client.setGracePeriod(LONG_GRACE);
 	// While the server sleeps it reads nothing.
 	client.setTimeout(SHORT_TIMEOUT);
@@ -377,6 +387,76 @@ void ProcessClientTest::testWriteTimeoutCancels()
 	std::ifstream in(inputLog.path(), std::ios::binary);
 	std::string line;
 	while (std::getline(in, line)) assertTrue(line.find("queued") == std::string::npos);
+}
+
+
+void ProcessClientTest::testCancelCall()
+{
+	// A cancelled call ends long before its tool, and the server hears of it.
+	// The client then waits for the next reply as ever.
+	Poco::TemporaryFile inputLog;
+	ProcessClient::Params params;
+	params.env["MCP_TEST_INPUT_LOG"] = inputLog.path();
+	ProcessClient client(serverPath(), std::vector<std::string>(), params);
+	client.setGracePeriod(LONG_GRACE);
+	client.setTimeout(LONG_TIMEOUT);
+	// The tool makes the file when it runs.
+	Poco::TemporaryFile started;
+	Object::Ptr pArgs = args("ms", BUSY_MILLISECONDS);
+	pArgs->set("started", started.path());
+	Poco::Clock start;
+	const auto cancelled = [&start, &started]()
+	{
+		if (started.exists()) return true;
+		start.update();
+		return false;
+	};
+	try
+	{
+		static_cast<void>(client.callTool("sleep", pArgs, cancelled));
+		fail("a cancelled call must throw");
+	}
+	catch (const Poco::AI::MCP::CallCancelledException&)
+	{
+	}
+	assertTrue(start.elapsed() < BUSY_MILLISECONDS*1000/2);
+	assertEqual(std::string("after"), text(client.callTool("echo", args("message", "after"), []() { return false; })));
+	assertEqual(0, client.close());
+	assertEqual(std::string("cancelled"), cancelReason(inputLog.path(), "sleep"));
+}
+
+
+void ProcessClientTest::testCancelCheckThrows()
+{
+	// A check that throws cancels the call for good, whatever it would return
+	// when asked again.
+	Poco::TemporaryFile inputLog;
+	ProcessClient::Params params;
+	params.env["MCP_TEST_INPUT_LOG"] = inputLog.path();
+	ProcessClient client(serverPath(), std::vector<std::string>(), params);
+	client.setGracePeriod(LONG_GRACE);
+	client.setTimeout(LONG_TIMEOUT);
+	Poco::TemporaryFile started;
+	Object::Ptr pArgs = args("ms", BUSY_MILLISECONDS);
+	pArgs->set("started", started.path());
+	int thrown = 0;
+	const auto cancelled = [&started, &thrown]() -> bool
+	{
+		if (thrown > 0 || !started.exists()) return false;
+		++thrown;
+		throw Poco::LogicException("no answer");
+	};
+	try
+	{
+		static_cast<void>(client.callTool("sleep", pArgs, cancelled));
+		fail("a cancelled call must throw");
+	}
+	catch (const Poco::AI::MCP::CallCancelledException&)
+	{
+	}
+	assertEqual(1, thrown);
+	assertEqual(0, client.close());
+	assertEqual(std::string("cancelled"), cancelReason(inputLog.path(), "sleep"));
 }
 
 
@@ -736,7 +816,7 @@ void ProcessClientTest::testServerStopsReading()
 	// While a tool runs the server reads nothing: a request too large for
 	// the pipe cannot be written, times out, and holds up close() for the
 	// grace period only.
-	ProcessClient client(serverPath(), std::vector<std::string>());
+	ProcessClient client(serverPath(), mode("--serial"));
 	client.setTimeout(500ms);
 	client.setGracePeriod(INTERRUPT_GRACE);
 	try
@@ -774,7 +854,7 @@ void ProcessClientTest::testCloseWhileWriting()
 	Poco::TemporaryFile inputLog;
 	ProcessClient::Params params;
 	params.env["MCP_TEST_INPUT_LOG"] = inputLog.path();
-	ProcessClient client(serverPath(), std::vector<std::string>(), params);
+	ProcessClient client(serverPath(), mode("--serial"), params);
 	client.setGracePeriod(LONG_GRACE);
 	client.setTimeout(WRITE_TIMEOUT);
 	try
@@ -899,18 +979,65 @@ void ProcessClientTest::testProcessKeepsOutputOpen()
 }
 
 
+void ProcessClientTest::testKillEndsProcesses()
+{
+	// The processes that a server has started are killed together with it,
+	// however many of them there are, and the exit code is that of a server
+	// that was killed.
+	ProcessClient client(serverPath(), mode("--stubborn"));
+	client.setGracePeriod(SHORT_GRACE);
+	std::vector<Poco::Process::PID> lingering(3);
+	for (Poco::Process::PID& process: lingering)
+	{
+		process = static_cast<Poco::Process::PID>(Poco::NumberParser::parse64(text(client.callTool("spawn"))));
+	}
+	const Poco::Process::PID pid = client.id();
+	for (const Poco::Process::PID process: lingering) assertTrue(Poco::Process::isRunning(process));
+	const int rc = client.close();
+	assertTrue(hasEnded(pid));
+	for (const Poco::Process::PID process: lingering) assertTrue(hasEnded(process));
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	assertEqual(0, rc);
+#else
+	assertTrue(rc != 0);
+#endif
+}
+
+
+void ProcessClientTest::testKillEndsServerOfShell()
+{
+	// A shell that runs the server and does not end before it, as with
+	// "cmd /c npx": the kill ends the server behind it as well.
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	ProcessClient client("cmd.exe", {"/c", serverPath(), "--stubborn"});
+#else
+	ProcessClient client("/bin/sh", {"-c", "\"$0\" --stubborn; exit 7", serverPath()});
+#endif
+	client.setGracePeriod(SHORT_GRACE);
+	const Poco::Process::PID lingering = static_cast<Poco::Process::PID>(Poco::NumberParser::parse64(text(client.callTool("spawn"))));
+	client.close();
+	assertTrue(hasEnded(lingering));
+}
+
+
 void ProcessClientTest::testProcessOutlivesServer()
 {
 	// A process of a group of its own keeps the standard output of the server
-	// open past the server: close() returns, and that process runs on.
+	// open past the server: close() returns, and that process runs on, but for
+	// Windows.
 	ProcessClient client(serverPath(), mode("--stubborn"));
 	client.setGracePeriod(SHORT_GRACE);
 	const Poco::Process::PID lingering = static_cast<Poco::Process::PID>(Poco::NumberParser::parse64(text(client.callTool("spawn", args("group", "own")))));
 	const Poco::Timestamp closing;
 	client.close();
 	assertTrue(closing.elapsed() < DEADLINE);
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	// Killed with the server: the system does not tell the group of a process.
+	assertTrue(hasEnded(lingering));
+#else
 	assertTrue(Poco::Process::isRunning(lingering));
 	Poco::Process::kill(lingering);
+#endif
 }
 
 
@@ -988,6 +1115,10 @@ CppUnit::Test* ProcessClientTest::suite()
 	CppUnit_addTest(pSuite, ProcessClientTest, testReplyBeforeTheServerEnds);
 	CppUnit_addTest(pSuite, ProcessClientTest, testWriteToEndedServer);
 	CppUnit_addTest(pSuite, ProcessClientTest, testWriteTimeoutCancels);
+	CppUnit_addTest(pSuite, ProcessClientTest, testCancelCall);
+	CppUnit_addTest(pSuite, ProcessClientTest, testCancelCheckThrows);
+	CppUnit_addTest(pSuite, ProcessClientTest, testKillEndsProcesses);
+	CppUnit_addTest(pSuite, ProcessClientTest, testKillEndsServerOfShell);
 	CppUnit_addTest(pSuite, ProcessClientTest, testProcessOutlivesServer);
 	CppUnit_addTest(pSuite, ProcessClientTest, testServerLeavesItsGroup);
 	CppUnit_addTest(pSuite, ProcessClientTest, testNoiseOnStandardOutput);

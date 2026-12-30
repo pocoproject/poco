@@ -16,6 +16,7 @@
 #include "Poco/Process.h"
 #include "Poco/ProcessOptions.h"
 #include "Poco/Exception.h"
+#include "Poco/UnWindows.h"
 #include <ioapiset.h>
 
 
@@ -124,6 +125,87 @@ namespace
 		// server left in it is lost.
 		::CancelIoEx(_output.readHandle(), nullptr);
 	}
+}
+
+
+class ProcessClient::Tree
+	/// The server and the processes it starts, in a job of the system. A
+	/// process that is started with CREATE_BREAKAWAY_FROM_JOB is not in it.
+	/// The end of the job object ends none of them.
+{
+public:
+	POCO_NODISCARD_CTOR Tree();
+	~Tree();
+
+	Tree(const Tree&) = delete;
+	Tree(Tree&&) = delete;
+	Tree& operator = (const Tree&) = delete;
+	Tree& operator = (Tree&&) = delete;
+
+	[[nodiscard]] Poco::ProcessHandle launch(const std::string& command, const std::vector<std::string>& args, const Params& params, int options, Poco::Pipe& inPipe, Poco::Pipe& outPipe);
+		/// Launches the server in the job, and so every process it starts. If
+		/// the system does not allow it, kill() ends the server only.
+
+	[[nodiscard]] bool kill(const Poco::ProcessHandle& server);
+		/// Kills the server and the processes of the job. Returns false if
+		/// this process is not allowed to kill the server.
+
+private:
+	[[nodiscard]] bool contains(const Poco::ProcessHandle& server) const;
+	void closeJob() noexcept;
+
+	HANDLE _job;
+		/// The job; null if there is none, or the server is not in it.
+};
+
+
+ProcessClient::Tree::Tree():
+	_job(::CreateJobObjectW(nullptr, nullptr))
+{
+	if (_job == nullptr) return;
+	// Without the limit, a server could not start a process outside the job.
+	JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
+	limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+	if (::SetInformationJobObject(_job, JobObjectExtendedLimitInformation, &limits, sizeof(limits)) == 0) closeJob();
+}
+
+
+ProcessClient::Tree::~Tree()
+{
+	closeJob();
+}
+
+
+void ProcessClient::Tree::closeJob() noexcept
+{
+	if (_job != nullptr) ::CloseHandle(_job);
+	_job = nullptr;
+}
+
+
+Poco::ProcessHandle ProcessClient::Tree::launch(const std::string& command, const std::vector<std::string>& args, const Params& params, int options, Poco::Pipe& inPipe, Poco::Pipe& outPipe)
+{
+	const Poco::ProcessHandle server = Poco::Process::launch(command, args, params.initialDirectory, &inPipe, &outPipe, nullptr, params.env, options, _job);
+	if (!contains(server)) closeJob();
+	return server;
+}
+
+
+bool ProcessClient::Tree::contains(const Poco::ProcessHandle& server) const
+{
+	if (_job == nullptr) return false;
+	const HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(server.id()));
+	if (process == nullptr) return false;
+	BOOL isInJob = FALSE;
+	const bool isKnown = ::IsProcessInJob(process, _job, &isInJob) != 0;
+	::CloseHandle(process);
+	return isKnown && isInJob != FALSE;
+}
+
+
+bool ProcessClient::Tree::kill(const Poco::ProcessHandle& server)
+{
+	return (_job != nullptr && ::TerminateJobObject(_job, 0) != 0) || killServer(server);
 }
 
 

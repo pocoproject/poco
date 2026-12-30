@@ -712,6 +712,24 @@ void VarJSONTest::testAppendJSON()
 }
 
 
+void VarJSONTest::testJSONOutputOfChar()
+{
+	assertEqual ("\"a\"", Var::toString(Var('a')));
+	assertEqual ("\"\\\"\"", Var::toString(Var('"')));
+	assertEqual ("\"\x7F\"", Var::toString(Var('\x7F')));
+	assertEqual ("\"\xC2\x80\"", Var::toString(Var(static_cast<char>(0x80))));
+	assertEqual ("\"\xC3\xA4\"", Var::toString(Var(static_cast<char>(0xE4))));
+	assertEqual ("\"\xC3\xBF\"", Var::toString(Var(static_cast<char>(0xFF))));
+
+	std::string json;
+	Poco::Dynamic::Impl::appendJSONString(json, Var(static_cast<char>(0xE4)));
+	assertEqual ("\"\xC3\xA4\"", json);
+
+	// The conversion to a string still gives the byte.
+	assertEqual ("\xE4", Var(static_cast<char>(0xE4)).convert<std::string>());
+}
+
+
 void VarJSONTest::testJSONOutputOfNegativeZero()
 {
 	assertEqual ("0", Var::toString(Var(-0.0)));
@@ -765,6 +783,7 @@ CppUnit::Test* VarJSONTest::suite()
 	CppUnit_addTest(pSuite, VarJSONTest, testJSONOutputOfNonFiniteNumbers);
 	CppUnit_addTest(pSuite, VarJSONTest, testJSONRoundTripOfNestedValues);
 	CppUnit_addTest(pSuite, VarJSONTest, testAppendJSON);
+	CppUnit_addTest(pSuite, VarJSONTest, testJSONOutputOfChar);
 	CppUnit_addTest(pSuite, VarJSONTest, testJSONOutputOfNegativeZero);
 
 	return pSuite;

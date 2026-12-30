@@ -1,9 +1,8 @@
 //
-// common.js — shared front-end utilities, exposed as window.MemDB.
+// common.js - shared front-end utilities, exposed as window.MemDB.
 //
-// Mirrors the HubMonitor webui's common.js: theme resolution (?theme= URL param
-// > localStorage > prefers-color-scheme > dark) plus the small formatting and
-// escaping helpers every view needs.
+// Theme resolution (?theme= URL param > localStorage > prefers-color-scheme >
+// dark) plus the small formatting and escaping helpers every view needs.
 //
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
@@ -53,7 +52,7 @@
   // The API reports timestamps as microseconds since the epoch; 0 means "never"
   // (an unsealed shard's sealedAt, a never-flushed database).
   function fmtTime(usec) {
-    if (!usec) return '—';
+    if (!usec) return '\u2014';
     const d = new Date(usec / 1000);
     const p = (n, w = 2) => String(n).padStart(w, '0');
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ` +

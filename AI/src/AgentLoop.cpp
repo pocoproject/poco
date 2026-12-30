@@ -23,7 +23,9 @@
 #include "Poco/String.h"
 #include "Poco/Exception.h"
 #include "Poco/Net/NetException.h"
+#include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <exception>
 #include <utility>
 #include <vector>
@@ -47,6 +49,26 @@ namespace
 		event.retryAfter = retryAfter;
 		event.requestId = requestId;
 		if (onEvent != nullptr) onEvent(event);
+	}
+
+
+	struct AnswerCall
+		/// A tool call of an answer.
+	{
+		const ToolCall* pCall;
+		bool malformed;
+	};
+
+
+	[[nodiscard]] std::vector<AnswerCall> callsOf(const ChatResult& result)
+		/// The tool calls of the answer in its order, those with malformed
+		/// input included. The result must outlive them.
+	{
+		std::vector<AnswerCall> calls;
+		for (const ToolCall& call: result.toolCalls) calls.push_back(AnswerCall{&call, false});
+		for (const ToolCall& call: result.malformedToolCalls) calls.push_back(AnswerCall{&call, true});
+		std::ranges::stable_sort(calls, {}, [](const AnswerCall& call) { return call.pCall->index; });
+		return calls;
 	}
 
 
@@ -422,7 +444,8 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 			{
 				conversation.add(result.assistantMessage);
 			}
-			if (result.toolCalls.empty()) break;
+			const std::vector<AnswerCall> calls = callsOf(result);
+			if (calls.empty()) break;
 
 			// A call of an answer that was cut may have lost part of its input:
 			// no tool call of that turn runs, and the run ends.
@@ -437,17 +460,27 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 				{
 					emitFailure(onEvent, FailureCode::ROUND_LIMIT, "The model still called tools after " + Poco::NumberFormatter::format(_maxRounds) + " rounds");
 				}
-				for (const ToolCall& call: result.toolCalls)
+				for (const auto& [pCall, malformed]: calls)
 				{
-					AgentEvent callEvent;
-					callEvent.type = AgentEvent::Type::TOOL_CALL;
-					callEvent.toolName = call.name;
-					callEvent.toolInput = serializeJSON(call.input);
-					if (onEvent != nullptr) onEvent(callEvent);
+					const ToolCall& call = *pCall;
+					// A FAILURE event has told of a call with malformed input.
+					if (!malformed && onEvent != nullptr)
+					{
+						AgentEvent callEvent;
+						callEvent.type = AgentEvent::Type::TOOL_CALL;
+						callEvent.toolName = call.name;
+						callEvent.toolInput = serializeJSON(call.input);
+						onEvent(callEvent);
+					}
 
 					Poco::AI::MCP::ToolResult toolResult;
 					const Poco::AI::MCP::Tool* pTool = findTool(request.tools, call.name);
-					if (finalRound)
+					if (malformed)
+					{
+						// The model may try again.
+						toolResult = Poco::AI::MCP::ToolResult::error("The tool was not run: its input was not a valid JSON object.");
+					}
+					else if (finalRound)
 					{
 						toolResult = Poco::AI::MCP::ToolResult::error("The tool was not run: the round limit was reached.");
 					}
@@ -501,6 +534,7 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 
 					_pProvider->appendToolResult(conversation, call.id, toolResult);
 					++answered;
+					if (malformed) continue;
 
 					AgentEvent resultEvent;
 					resultEvent.type = AgentEvent::Type::TOOL_RESULT;
@@ -514,9 +548,9 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 			{
 				// Every tool call keeps its result, so that the conversation
 				// stays one the API takes.
-				for (std::size_t i = answered; i < result.toolCalls.size(); ++i)
+				for (std::size_t i = answered; i < calls.size(); ++i)
 				{
-					_pProvider->appendToolResult(conversation, result.toolCalls[i].id, Poco::AI::MCP::ToolResult::error("The tool was not run: the run ended with an error."));
+					_pProvider->appendToolResult(conversation, calls[i].pCall->id, Poco::AI::MCP::ToolResult::error("The tool was not run: the run ended with an error."));
 				}
 				throw;
 			}

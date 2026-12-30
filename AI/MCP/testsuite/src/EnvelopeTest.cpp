@@ -17,6 +17,7 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/Exception.h"
+#include "Poco/Timespan.h"
 #include <limits>
 #include <map>
 #include <sstream>
@@ -453,10 +454,10 @@ void EnvelopeTest::testWriteMessageFailure()
 		}
 	}
 
-	// Of a message without a JSON form, here one with a null pointer, nothing
-	// is written.
+	// Of a message without a JSON form, here one with a value of a type that is
+	// no JSON value, nothing is written.
 	Object::Ptr pMessage = Request::make(Id(1), "tools/list");
-	pMessage->set("params", Object::Ptr());
+	pMessage->set("params", Poco::Timespan(1, 0));
 	std::ostringstream out;
 	try
 	{

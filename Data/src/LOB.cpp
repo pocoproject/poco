@@ -13,6 +13,9 @@
 
 
 #include "Poco/Data/LOB.h"
+#include "Poco/Base64Encoder.h"
+#include "Poco/Exception.h"
+#include <sstream>
 #include <string>
 #include <typeinfo>
 
@@ -37,6 +40,19 @@ void VarHolderImpl<Poco::Data::BLOB>::convert(std::string& val) const
 }
 
 
+void VarHolderImpl<Poco::Data::BLOB>::appendJSON(std::string& json) const
+{
+	std::ostringstream text;
+	Base64Encoder encoder(text);
+	encoder.rdbuf()->setLineLength(0);
+	encoder.write(reinterpret_cast<const char*>(_val.rawContent()), static_cast<std::streamsize>(_val.size()));
+	if (!encoder || encoder.close() != 0) throw Poco::IOException("Failed to encode BLOB");
+	json.push_back('"');
+	json.append(text.str());
+	json.push_back('"');
+}
+
+
 //
 // VarHolderImpl<Poco::Data::CLOB>
 //
@@ -51,6 +67,12 @@ const std::type_info& VarHolderImpl<Poco::Data::CLOB>::type() const
 void VarHolderImpl<Poco::Data::CLOB>::convert(std::string& val) const
 {
 	val.assign(_val.begin(), _val.end());
+}
+
+
+void VarHolderImpl<Poco::Data::CLOB>::appendJSON(std::string& json) const
+{
+	appendStringAsJSON(json);
 }
 
 

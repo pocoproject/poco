@@ -183,6 +183,13 @@ Breaking Changes:
 - GH #5939 Poco::JSON::PrintHandler writes floating-point numbers as Stringifier does, with the
   fewest digits that read back as the same value, and NaN and infinity as null. The precision,
   the flags and the locale of the output stream have no effect on them.
+- GH #6021 Poco::Data::JSONRowFormatter writes valid JSON in every mode: in the small, row count and
+  full modes the rows are the member "values", which had no name. A BLOB is a Base64 string.
+- GH #6021 The conversion of a Poco::JSON::Array to a Dynamic::Array also converts the objects and
+  arrays that it holds by value; they stayed a JSON::Object and a JSON::Array.
+- GH #6023 Poco::Data::RowFilter combines its criteria in the order of adding, each for its own
+  column: addAnd() is an AND, toggleNot() inverts the result, and child filters alone are applied. A
+  filter can allow other rows than before.
 - GH #5717 Poco::Net::MessageHeader::read() decodes RFC 2047 encoded words only where RFC 2047
   allows them: anywhere in an unstructured field such as Subject, and in the display names and
   comments of an address field. Structured fields such as Content-Type and Content-Disposition
@@ -387,8 +394,8 @@ Breaking Changes:
   get<std::string_view>() to read a string without a copy); elements() is not
   noexcept; Element subclasses implement append() instead of read() and write(), and a
   ConcreteElement<T> needs ElementTraits<T>::append(). Documents read from a reply share its bytes
-  until ownBytes(), and documents() are separate objects from the batch elements of body();
-  toString() throws for a malformed nested document read from BSON.
+  until ownBytes(), and responseDocuments() are separate objects from the batch elements of
+  body(); toString() throws for a malformed nested document read from BSON.
   RegularExpression options are written sorted, and a binary of the old subtype whose inner
   length disagrees with its data is rejected. See the release notes.
 - Poco::MongoDB::Document::toString() and Array::toString() return valid JSON if the names and
@@ -466,6 +473,8 @@ Breaking Changes:
   returned the client to the pool a second time, and two borrowers then got the same connection.
 - GH #5751 Poco::MongoDB::BSONReader and BSONWriter are removed; Poco::BSON::DocumentView,
   Poco::BSON::Writer, the BSON builder and Poco::BSON::decode() replace them.
+- Poco::MongoDB::OpMsgMessage::documents() is replaced: requests use addDocument(), replies use
+  responseDocuments(). See the release notes.
 - GH #5904 Constructors that can be called with one argument are explicit, those of the exception
   classes included: File f = path; becomes File f(path);. Conversions that stay say so in the
   documentation of the constructor. See the release notes.
@@ -578,6 +587,8 @@ Features:
   only the environment variables given to launch(), on every platform. Without it the child
   inherits the environment of the parent with the given variables added, except on QNX when the
   child is spawned without an initial directory and is given variables: it then gets only those.
+- GH #6032 Poco::Process::launch() takes a job object on Windows. The process runs no code before it
+  is in the job, so that every process it starts is in the job as well.
 - GH #5510 Poco::Util::LayeredConfiguration::replace() replaces a labeled configuration in one
   step, so that readers never see the configuration without it.
 - GH #5717 Poco::Net::MailMessage::encodeWord() takes a WordEncoding: Q, B or AUTO, which
@@ -639,14 +650,15 @@ Features:
 - GH #5939 Poco::JSON::Parser::setValueLimit() limits the number of values of a document, which can
   take hundreds of times more memory than its text.
 - GH #5751 Poco::MongoDB::OpMsgMessage assembles a request in one buffer and sends it with one
-  write, and receives a reply into one buffer. appendBody(), bodyWriter() and addDocument() take
-  raw BSON; bodyView(), documentViews() and receivedBytes() give the reply without building
-  Documents. The views are valid until the next send(), read() or clear(), or while
-  receivedBytes() is held. The send buffer keeps its capacity for reuse, also after clear(), until
-  the message is assigned or destroyed; the receive buffer is reused unless receivedBytes(), a copy
-  of the message or Documents of the reply hold it. responseOk() of a received message reads the
-  received bytes, not later edits of body(). ReplicaSetConnection and OpMsgCursor read the bytes
-  sent and received. See the release notes.
+  write, and receives a reply into one buffer. addDocument() and appendBody() take every document
+  source of Poco::BSON::writeDocument(), addDocument() also a Document, addDocuments() takes raw
+  BSON documents, and bodyWriter() writes members of the body; bodyView(), documentViews() and
+  receivedBytes() give the reply without building Documents. The views are valid until the next
+  send(), read() or clear(), or while receivedBytes() is held. The send buffer keeps its capacity
+  for reuse, also after clear(), until the message is assigned or destroyed; the receive buffer is
+  reused unless receivedBytes(), a copy of the message or Documents of the reply hold it.
+  responseOk() of a received message reads the received bytes, not later edits of body().
+  ReplicaSetConnection and OpMsgCursor read the bytes sent and received. See the release notes.
 - GH #5751 Poco::MongoDB::Document read from BSON keeps its bytes and reads its values from them;
   its Element objects are made one level at a time, when the level changes or hands out an Element;
   get<T>() of a pointer type makes only the object it hands out.
@@ -775,9 +787,23 @@ New Components:
   TLS handshake. The tokens have the URL of the resource metadata.
 - GH #5826 AI/MCP/HTTP: OAuthClient checks the IPv4 address in a 6to4, NAT64 or IPv4-translated
   address like the address itself, and takes 198.18.0.0/15 and 64:ff9b:1::/48 for private networks.
+- GH #6029 AI: ChatService::Params::cancellableApprover gets the Cancellation of the turn.
+  maxResponseSize also limits a streamed answer as a whole. OpenAIProvider::embed() takes a
+  Cancellation. ChatEndpoint::Params::maxMessages limits the messages of a request (10,000).
+- GH #6032 AI/MCP, AI/MCP/HTTP: a handler learns over https, too, that its client has gone; with
+  ServerTransport::Params::cancelOnHalfClose set to false, one that only finished sending has not.
+  On Windows, ProcessClient::close() kills what a server that does not end has started.
 - GH #5827 AI, AI/MCP, AI/MCP/HTTP: JSON objects and arrays that an application holds by value are
   read like those held by pointers. Server::handle() refuses, with INVALID_PARAMS, a request that
   holds one where the server reads it.
+- GH #6025 AI: the model gets an error for a tool call with malformed input and may call the tool
+  again; ChatResult::malformedToolCalls has such calls. The run ended when no other call was left.
+- GH #6025 AI/MCP: Server::serve() reads on while a handler runs, so that a cancel of its request
+  reaches RequestContext::isCancelled(). A cancelled request gets no reply.
+- GH #6025 AI, AI/MCP, AI/MCP/HTTP: Client::callTool() takes a function that cancels the call, with
+  a CallCancelledException. The cancel of an agent run ends the wait for a tool of an MCPHost.
+- GH #6025 AI/MCP/HTTP: OAuthClient does not send the user to sign in if its client is
+  registered for an unknown token_endpoint_auth_method, and says what a refused connection was for.
 - GH #5751 BSON: Poco::BSON::Writer, zero-copy DocumentView and ArrayView, and validate(); depends on
   Foundation only (CMake option ENABLE_BSON). BSON literals, R"({"find": ?})"_bson(name), are JSON
   text with placeholders and Extended JSON type wrappers that the compiler parses and checks;
@@ -876,6 +902,9 @@ Bug Fixes and Improvements:
   an empty value.
 - Poco::MongoDB::ReplicaSet::waitForServerAvailability(): threads wait at the same time and share the
   topology refreshes, and an observer of TopologyChangeNotification may call it.
+- Poco::MongoDB::ReplicaSetConnection closes the connection and refreshes the topology after a reply
+  whose writeConcernError reports that the primary stepped down or shuts down. The reply is returned
+  as before.
 - Poco::MongoDB::TopologyChangeNotification describes the change since the last notification: the
   refresh after a failed connection to the primary reports "Primary lost" if the primary does not
   answer it, and "Primary elected" is reported only if the primary was not known or was reported as
@@ -891,9 +920,36 @@ Bug Fixes and Improvements:
   a pipe nobody reads any more is ended by SIGPIPE; it used to get the error EPIPE.
 - GH #5939 Poco::JSON::Stringifier writes negative infinity as null and a Poco::UUID in quotes,
   where the output was not valid JSON.
+- GH #6021 Poco::Data::RecordSet::copy() and operator << write a result without rows, or without
+  rows that the filter allows, as a table with the column names. They threw an exception.
+- GH #6021 JSON output of a Poco::Dynamic::Var is valid for a Data::CLOB (a string), a Data::BLOB (a
+  string in Base64) and a char outside ASCII (U+0080 to U+00FF in UTF-8).
+- GH #6021 Poco::JSON: a null Object::Ptr or Array::Ptr is null in JSON and an empty Var in a Struct
+  or a Dynamic::Array; it threw a NullPointerException. An Object that holds an object or an array
+  by value can be converted to a Struct.
+- GH #6021 An empty Poco::JSON::Object takes about 600 bytes less with libstdc++.
+- GH #6021 Poco::JSON::PrintHandler writes integers in decimal digits for every locale and stream
+  flag, a string literal as a string instead of true, and nothing with the field width of the
+  stream. A Parser without a handler accepts null.
+- GH #6023 The iterators of Poco::Data::RecordSet and operator << visit exactly the rows that a
+  RowFilter allows; they threw unless these came first. RecordSet::row() throws an
+  InvalidAccessException for a rejected row. The const begin() and end() return a copy.
+- GH #6023 A Poco::Data::RowFilter with child filters is freed with its RecordSet; parent and child
+  held each other, so that neither was ever freed. A child no longer keeps its parent alive.
+- GH #6023 Poco::JSON::Stringifier applies JSON_ESCAPE_UNICODE and JSON_LOWERCASE_HEX also to
+  structs, containers and other values inside an Object or Array; it ignored them there.
+- GH #6023 Poco::Data::RecordSet: rowCount(), the cursor and the iterators go by the rows of the
+  last execution with bulk extraction, which replaces those of the earlier ones.
+- GH #6023 Poco::Data::RecordSet::value() by column index passes useFilter on for a TIMESTAMP and a
+  UUID. A RowFilter with a criterion for such a column recursed until the stack overflowed.
+- GH #6023 Poco::Data::RecordSet::moveNext() returns false for a result without rows; it returned
+  true.
+- GH #6023 Poco::Data::RowFilter: isEmpty() takes child filters into account, exists() ignores
+  case, and every change moves the RecordSet and its copies to the first allowed row. OP_NOT
+  between criteria, a second parent of a filter and a cycle throw an InvalidArgumentException.
 - GH #5939 Poco::Net::HTTPClientSession skips every interim response (1xx) but 101 Switching
   Protocols; receiveResponse() returned 102 Processing and 103 Early Hints as the final response.
-- GH #5719 Net, NetSSL_OpenSSL: on Windows, SocketImpl::abortConnection(),
+- GH #5719 Net, NetSSL_OpenSSL, NetSSL_Win: on Windows, SocketImpl::abortConnection(),
   SecureStreamSocket::abort() and HTTPSClientSession::abort() end a connect, send, receive or TLS
   handshake of another thread that waits already, as on the other platforms; so does the cancel of a
   call to a model, and the timeout of an MCP request. On every platform, a connect() after
@@ -951,6 +1007,9 @@ Bug Fixes and Improvements:
 - PR #5828 Poco::Net::IPAddress::tryParse() and IPAddress(const std::string&) accept every
   spelling of 0.0.0.0 that the system's address parser accepts, such as "0" or "0x0", on all
   platforms; only "0.0.0.0" was accepted before.
+- Poco::DateTimeParser::tryParse() reports a text that is not a valid date without an internal
+  exception, and the check of the standard formats such as ISO 8601 is faster. The accepted texts
+  and the exceptions of parse() are the same.
 - GH #5752 Poco::Dynamic::Var and Poco::Any: copy assignment is safe when it throws or when the
   source is part of the target (a struct or array of the same type that is not part of it is
   assigned in place, with the basic guarantee), values are stored aligned, swap() is fixed, moves

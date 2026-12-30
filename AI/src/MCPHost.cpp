@@ -37,7 +37,8 @@ namespace Poco::AI {
 struct MCPHost::Connection
 	/// One MCP server: its client and its tools. The client runs one call at
 	/// a time; a tool waits for its turn at callMutex, not in the client, so
-	/// that a cancel ends the wait.
+	/// that the result of one that is cancelled before says that it was not
+	/// called.
 {
 	std::string label;
 	std::unique_ptr<Poco::AI::MCP::Client> pClient;
@@ -166,8 +167,12 @@ std::size_t MCPHost::registerInto(ToolRegistry& registry, std::vector<std::strin
 						const Poco::FastMutex::ScopedLock lock(pBound->callMutex, std::adopt_lock);
 						// The run may have been cancelled while the tool waited.
 						if (context.isCancelled()) break;
-						return pBound->pClient->callTool(remoteName, input);
+						return pBound->pClient->callTool(remoteName, input, context.cancelled);
 					}
+				}
+				catch (const Poco::AI::MCP::CallCancelledException&)
+				{
+					return Poco::AI::MCP::ToolResult::error("The run was cancelled during the call: the tool may have run.");
 				}
 				catch (const Poco::AI::MCP::MCPException&)
 				{

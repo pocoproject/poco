@@ -50,7 +50,7 @@ namespace
 			return pcre2_get_ovector_pointer(_match);
 		}
 
-		operator pcre2_match_data*()
+		[[nodiscard]] pcre2_match_data* get() const
 		{
 			return _match;
 		}
@@ -198,7 +198,7 @@ int RegularExpression::match(const std::string& subject, std::string::size_type 
 	poco_assert (offset <= subject.length());
 
 	MatchData matchData(reinterpret_cast<pcre2_code*>(_pcre));
-	int rc = pcre2_match(reinterpret_cast<pcre2_code*>(_pcre), reinterpret_cast<PCRE2_SPTR>(subject.c_str()), subject.size(), offset, matchOptions(options), matchData, nullptr);
+	int rc = pcre2_match(reinterpret_cast<pcre2_code*>(_pcre), reinterpret_cast<PCRE2_SPTR>(subject.c_str()), subject.size(), offset, matchOptions(options), matchData.get(), nullptr);
 	if (rc == PCRE2_ERROR_NOMATCH)
 	{
 		mtch.offset = std::string::npos;
@@ -220,7 +220,7 @@ int RegularExpression::match(const std::string& subject, std::string::size_type 
 	matches.clear();
 
 	MatchData matchData(reinterpret_cast<pcre2_code*>(_pcre));
-	int rc = pcre2_match(reinterpret_cast<pcre2_code*>(_pcre), reinterpret_cast<PCRE2_SPTR>(subject.c_str()), subject.size(), offset, matchOptions(options), matchData, nullptr);
+	int rc = pcre2_match(reinterpret_cast<pcre2_code*>(_pcre), reinterpret_cast<PCRE2_SPTR>(subject.c_str()), subject.size(), offset, matchOptions(options), matchData.get(), nullptr);
 	if (rc == PCRE2_ERROR_NOMATCH)
 	{
 		return 0;
@@ -328,7 +328,7 @@ RegularExpression::SubstitutionResult RegularExpression::substitute(std::string&
 	const std::uint32_t pcreOptions = matchOptions(options);
 	MatchData matchData(code);
 	std::string::size_type start = offset;
-	int rc = pcre2_match(code, chars, length, start, pcreOptions, matchData, nullptr);
+	int rc = pcre2_match(code, chars, length, start, pcreOptions, matchData.get(), nullptr);
 	if (rc == PCRE2_ERROR_NOMATCH) return substitution;
 
 	const bool global = (options & RE_GLOBAL) != 0;
@@ -361,7 +361,7 @@ RegularExpression::SubstitutionResult RegularExpression::substitute(std::string&
 		// After a match of the empty string, the next match must not be the empty string
 		// at the same position. PCRE2 then steps on over a character, as in Perl.
 		const std::uint32_t emptyMatchOptions = (ovec[0] == ovec[1]) ? PCRE2_NOTEMPTY_ATSTART : 0;
-		rc = pcre2_match(code, chars, length, start, nextOptions | emptyMatchOptions, matchData, nullptr);
+		rc = pcre2_match(code, chars, length, start, nextOptions | emptyMatchOptions, matchData.get(), nullptr);
 		if (rc == PCRE2_ERROR_NOMATCH) break;
 	}
 	result.append(subject, copied, length - copied);

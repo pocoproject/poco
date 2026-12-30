@@ -130,24 +130,31 @@ enum class ServerError
 }
 
 
-[[nodiscard]] ServerError serverError(const BSON::DocumentView& body)
+[[nodiscard]] std::optional<ErrorCode> errorCode(const BSON::DocumentView& document)
 {
-	const std::optional<BSON::ElementView> element = body.find("code"sv);
-	if (!element.has_value())
-		return ServerError::None;
-
-	Poco::Int64 code = 0;
 	try
 	{
+		const std::optional<BSON::ElementView> element = document.find("code"sv);
+		if (!element.has_value())
+			return std::nullopt;
 		// The server sends code as Int32; convert() also accepts Int64 and Double.
-		code = element->convert<Poco::Int64>();
+		return static_cast<ErrorCode>(element->convert<Poco::Int32>());
 	}
-	catch (const Poco::BadCastException&)
+	catch (const Poco::Exception&)
 	{
-		return ServerError::None;
+		// The code is not a usable number, or a nested document is malformed: the reply is returned.
+		return std::nullopt;
 	}
+}
 
-	switch (static_cast<ErrorCode>(code))
+
+[[nodiscard]] ServerError serverError(const BSON::DocumentView& body)
+{
+	const std::optional<ErrorCode> code = errorCode(body);
+	if (!code.has_value())
+		return ServerError::None;
+
+	switch (*code)
 	{
 	case ErrorCode::NotWritablePrimary:
 	case ErrorCode::NotPrimaryNoSecondaryOk:
@@ -165,6 +172,35 @@ enum class ServerError
 		return ServerError::MaybeExecuted;
 	default:
 		return ServerError::None;
+	}
+}
+
+
+[[nodiscard]] bool hasStateChange(const BSON::DocumentView& body)
+{
+	// As the specification "Server Discovery and Monitoring" requires, codes in writeErrors are not
+	// checked, and the network errors of serverError() are no state change.
+	const std::optional<BSON::ElementView> element = body.find("writeConcernError"sv);
+	if (!element.has_value() || element->type() != BSON::ElementType::DOCUMENT)
+		return false;
+
+	const std::optional<ErrorCode> code = errorCode(element->extract<BSON::DocumentView>());
+	if (!code.has_value())
+		return false;
+
+	switch (*code)
+	{
+	case ErrorCode::ShutdownInProgress:
+	case ErrorCode::PrimarySteppedDown:
+	case ErrorCode::LegacyNotPrimary:
+	case ErrorCode::NotWritablePrimary:
+	case ErrorCode::InterruptedAtShutdown:
+	case ErrorCode::InterruptedDueToReplStateChange:
+	case ErrorCode::NotPrimaryNoSecondaryOk:
+	case ErrorCode::NotPrimaryOrSecondary:
+		return true;
+	default:
+		return false;
 	}
 }
 
@@ -412,12 +448,14 @@ void ReplicaSetConnection::executeWithRetry(OpMsgMessage& request, OpMsgMessage&
 			throw;
 		}
 
-		if (response.responseOk())
-			return;
-
-		const ServerError kind = serverError(response.bodyView());
+		const ServerError kind = response.responseOk() ? ServerError::None : serverError(response.bodyView());
 		if (kind == ServerError::None)
+		{
+			// The next request selects a server again. This one is not re-sent: a write may have been applied.
+			if (hasStateChange(response.bodyView()))
+				dropConnectionAndRefresh();
 			return;
+		}
 
 		// Drop the connection so that a re-send goes through server selection again.
 		dropConnectionAndRefresh();

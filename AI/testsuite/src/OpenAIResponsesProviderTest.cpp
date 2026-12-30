@@ -482,7 +482,9 @@ void OpenAIResponsesProviderTest::testArgumentsAsValue()
 void OpenAIResponsesProviderTest::testMalformedToolCalls()
 {
 	// A call the model did not finish, or whose arguments are no object. The
-	// tool does not run, and nothing of the turn waits for its result.
+	// tool does not run. The turn has the call with empty arguments, so that
+	// the model can get an error as its result.
+	const std::string emptied = R"({"type":"function_call","id":"fc_1","call_id":"call_1","name":"weather","arguments":"{}","status":"completed"})";
 	const std::vector<std::string> malformed = {
 		R"({"type":"function_call","id":"fc_1","call_id":"call_1","name":"weather","arguments":"[1,","status":"completed"})",
 		R"({"type":"function_call","id":"fc_1","call_id":"call_1","name":"weather","arguments":"{\"city\": \"Pa","status":"incomplete"})",
@@ -494,13 +496,22 @@ void OpenAIResponsesProviderTest::testMalformedToolCalls()
 		assertTrue(alone.result.stopReason == StopReason::TOOL_USE);
 		assertTrue(alone.events.failure() == FailureCode::MALFORMED_TOOL_INPUT);
 		assertTrue(alone.result.toolCalls.empty());
-		assertEqual(turn(REASONING), alone.turn());
+		assertEqual(static_cast<std::size_t>(1), alone.result.malformedToolCalls.size());
+		assertEqual(std::string("call_1"), alone.result.malformedToolCalls[0].id);
+		assertEqual(static_cast<std::size_t>(0), alone.result.malformedToolCalls[0].input->size());
+		assertEqual(turn(REASONING + "," + emptied), alone.turn());
 
 		const Call beside(itemsDone({REASONING, item, ROME}) + completed());
 		assertEqual(std::string(R"(call_2:weather{"city":"Rome"})"), beside.events.calls());
-		assertEqual(turn(REASONING + "," + ROME), beside.turn());
+		assertEqual(turn(REASONING + "," + emptied + "," + ROME), beside.turn());
+		assertEqual(static_cast<std::size_t>(0), beside.result.malformedToolCalls[0].index);
+		assertEqual(static_cast<std::size_t>(1), beside.result.toolCalls[0].index);
 
-		assertEqual(std::string(), Call(itemsDone({item}) + completed()).turn());
+		// The call of an answer that was cut is not kept.
+		const Call cut(itemsDone({item}) + incomplete(R"({"reason":"max_output_tokens"})"));
+		assertTrue(cut.result.stopReason == StopReason::MAX_TOKENS);
+		assertTrue(cut.result.malformedToolCalls.empty());
+		assertEqual(std::string(), cut.turn());
 	}
 }
 
@@ -675,6 +686,139 @@ void OpenAIResponsesProviderTest::testCutStream()
 	assertTrue(provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason == StopReason::FAILURE);
 	assertEqual(std::string("Hel"), events.text());
 	assertTrue(events.failure() == FailureCode::STREAM_INTERRUPTED);
+}
+
+
+void OpenAIResponsesProviderTest::testAnswerSize()
+{
+	// A stream that never ends its answer fails once more is kept of it than a
+	// response may have: bytes, or JSON values. What is not kept does not count.
+	const auto call = [](const std::string& stream, std::size_t limit, Events& events)
+	{
+		CannedServer server(SSE, stream + completed());
+		OpenAIResponsesProvider::Params settings = params(server.baseUrl());
+		settings.maxResponseSize = limit;
+		OpenAIResponsesProvider provider(settings);
+		Cancellation cancellation;
+		return provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason;
+	};
+	const std::string piece(40, 'x');
+	std::string texts;
+	std::string others;
+	for (int i = 0; i < 100; ++i)
+	{
+		texts += textDelta(piece);
+		others += event("response.reasoning_text.delta", "\"delta\":\"" + piece + "\"");
+	}
+	const std::string items = itemsDone(std::vector<std::string>(20, message(piece)));
+	for (const std::string& stream: {texts, items})
+	{
+		Events complete;
+		assertTrue(call(stream, 100000, complete) == StopReason::END_TURN);
+		Events cut;
+		assertTrue(call(stream, 1000, cut) == StopReason::FAILURE);
+		assertTrue(cut.failure() == FailureCode::STREAM_INTERRUPTED);
+		assertTrue(cut.text().size() <= 1000);
+	}
+	Events passed;
+	assertTrue(call(others, 1000, passed) == StopReason::END_TURN);
+
+	std::string zeros("[0");
+	for (std::size_t i = 0; i < Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES/2; ++i) zeros += ",0";
+	const std::string half = R"({"type":"reasoning","list":)" + zeros + "]}";
+	Events one;
+	assertTrue(call(itemsDone({half}), OpenAIResponsesProvider::DEFAULT_MAX_RESPONSE_SIZE, one) == StopReason::END_TURN);
+	Events two;
+	assertTrue(call(itemsDone({half, half}), OpenAIResponsesProvider::DEFAULT_MAX_RESPONSE_SIZE, two) == StopReason::FAILURE);
+	assertTrue(two.failure() == FailureCode::STREAM_INTERRUPTED);
+}
+
+
+void OpenAIResponsesProviderTest::testAnswerSizeOfEvents()
+{
+	// The size of an answer does not depend on the events that bring it.
+	const auto call = [](const std::string& stream, std::size_t limit, Events& events)
+	{
+		CannedServer server(SSE, stream);
+		OpenAIResponsesProvider::Params settings = params(server.baseUrl());
+		settings.maxResponseSize = limit;
+		OpenAIResponsesProvider provider(settings);
+		Cancellation cancellation;
+		return provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason;
+	};
+	const auto smallestLimit = [&call](const std::string& stream)
+	{
+		std::size_t low = 0;
+		std::size_t high = 5000;
+		while (high - low > 1)
+		{
+			const std::size_t limit = (low + high)/2;
+			Events events;
+			if (call(stream, limit, events) == StopReason::FAILURE) low = limit;
+			else high = limit;
+		}
+		return high;
+	};
+	const std::string half(225, 'x');
+	const std::string item = message(half + half);
+	const std::size_t size = smallestLimit(textDelta(half + half) + itemsDone({item}) + completed(item));
+	assertTrue(size > 900 && size < 5000);
+	assertEqual(size, smallestLimit(textDelta(half) + textDelta(half) + itemsDone({item}) + completed()));
+	assertEqual(size, smallestLimit(textDelta(half + half) + completed(item)));
+	assertEqual(size, smallestLimit(itemsDone({item}) + itemsDone({item}) + completed()));
+	assertEqual(size, smallestLimit(completed(item)));
+
+	// The empty line between two messages counts, before it is reported.
+	const std::string messages = textDelta(half + half, 0) + textDelta(half + half, 1) + completed();
+	Events complete;
+	assertTrue(call(messages, 902, complete) == StopReason::END_TURN);
+	assertEqual(static_cast<std::size_t>(902), complete.text().size());
+	Events cut;
+	assertTrue(call(messages, 901, cut) == StopReason::FAILURE);
+	assertTrue(cut.failure() == FailureCode::STREAM_INTERRUPTED);
+	assertEqual(half + half, cut.text());
+
+	// So do numbers, with their digits.
+	std::string numbers("[10000");
+	for (int i = 10001; i < 10060; ++i) numbers += "," + std::to_string(i);
+	const std::string list = R"({"type":"reasoning","list":)" + numbers + "]}";
+	const std::string lists = itemsDone({list, list, list, list}) + completed();
+	Events kept;
+	assertTrue(call(lists, 1400, kept) == StopReason::END_TURN);
+	Events tooMany;
+	assertTrue(call(lists, 1200, tooMany) == StopReason::FAILURE);
+	assertTrue(tooMany.failure() == FailureCode::STREAM_INTERRUPTED);
+}
+
+
+void OpenAIResponsesProviderTest::testAnswerSizeOfInputs()
+{
+	// The values in the arguments of all calls count together, and no call is
+	// reported of an answer that has too many.
+	std::string zeros("{\\\"list\\\":[0");
+	for (std::size_t i = 0; i < Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES/2; ++i) zeros += ",0";
+	zeros += "]}";
+	const std::string call = R"({"type":"function_call","call_id":"call_1","name":"probe","arguments":")" + zeros + R"(","status":"completed"})";
+	const std::vector<std::string> answers[] = {{call}, {call, call}};
+	for (const std::vector<std::string>& calls: answers)
+	{
+		CannedServer server(SSE, itemsDone(calls) + completed());
+		OpenAIResponsesProvider provider(params(server.baseUrl()));
+		Events events;
+		Cancellation cancellation;
+		const ChatResult result = provider.chat(userRequest("Hi"), events.callback(), cancellation);
+		assertEqual(static_cast<std::size_t>(1), events.events.size());
+		if (calls.size() == 1)
+		{
+			assertTrue(result.stopReason == StopReason::TOOL_USE);
+			assertEqual(static_cast<std::size_t>(1), result.toolCalls.size());
+		}
+		else
+		{
+			assertTrue(result.stopReason == StopReason::FAILURE);
+			assertTrue(events.failure() == FailureCode::STREAM_INTERRUPTED);
+		}
+	}
 }
 
 
@@ -1030,6 +1174,9 @@ CppUnit::Test* OpenAIResponsesProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testRefusal);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testErrorInStream);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testCutStream);
+	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testAnswerSize);
+	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testAnswerSizeOfEvents);
+	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testAnswerSizeOfInputs);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testOpenStream);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testUnreachable);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testHttpErrors);

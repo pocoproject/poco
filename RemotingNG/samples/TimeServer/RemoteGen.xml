@@ -18,7 +18,7 @@
 		</output>
 		<schema>
 			<TimeService>
-				<serviceLocation>http://localhost:8080/soap/TimeService/TheClock</serviceLocation>
+				<serviceLocation>http://localhost:8080/soap/Services.TimeService/TheClock</serviceLocation>
 			</TimeService>
 		</schema>
 	</RemoteGen>

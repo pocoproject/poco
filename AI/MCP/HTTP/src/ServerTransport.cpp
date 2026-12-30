@@ -50,6 +50,10 @@
 
 #if POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_ANDROID
 #include "ServerTransport_LINUX.cpp"
+#elif POCO_OS == POCO_OS_MAC_OS_X
+#include "ServerTransport_MACOS.cpp"
+#elif defined(POCO_OS_FAMILY_WINDOWS)
+#include "ServerTransport_WIN32.cpp"
 #else
 #include "ServerTransport_DUMMY.cpp"
 #endif
@@ -78,8 +82,8 @@ namespace
 
 	[[nodiscard]] std::optional<std::string> toJSON(const Poco::JSON::Object::Ptr& pMessage, std::string& failure)
 		/// The message as JSON. Returns nothing, and sets failure to the
-		/// reason, if a value in it has no JSON form, e.g. a null pointer that
-		/// a handler put into its result.
+		/// reason, if a value in it has no JSON form, e.g. a Poco::Timespan
+		/// that a handler put into its result.
 	{
 		try
 		{
@@ -158,29 +162,21 @@ namespace
 	}
 
 
-	[[nodiscard]] std::function<bool ()> clientGone(const Poco::Net::HTTPServerRequest& request)
-		/// Returns a function that tells, without waiting, whether the client
-		/// of the request has closed its connection, or the server has shut it
-		/// down: whether its socket reads the end, or fails. A request sent
-		/// behind this one is no end, but while it waits in the socket, it
-		/// hides that the client has closed the connection. Over TLS, where
-		/// looking ahead may wait for a whole record, and for a request that
-		/// does not give its socket, the function returns false.
+	[[nodiscard]] std::function<bool ()> clientGone(const Poco::Net::HTTPServerRequest& request, bool orHalfClosed)
+		/// Returns a function that tells, without waiting, whether the
+		/// connection of the request has failed or the server has shut it
+		/// down, or, if orHalfClosed is true, the client has closed it or its
+		/// side of it. For a request that does not give its socket, the
+		/// function returns false.
 	{
-		if (request.secure()) return [] { return false; };
 		const std::optional<Poco::Net::StreamSocket> connection = socketOf(request);
 		if (!connection.has_value()) return [] { return false; };
-		return [socket = *connection]() mutable
+		return [socket = *connection, orHalfClosed]
 		{
-			const Poco::Timespan noWait;
 			try
 			{
-				if (!socket.poll(noWait, Poco::Net::Socket::SELECT_READ)) return false;
-				char next = 0;
-				if (socket.receiveBytes(&next, 1, MSG_PEEK) <= 0) return true;
-				// On Linux, the bytes that wait can still be read after the
-				// socket was shut down, but a poll for an error reports that.
-				return socket.poll(noWait, Poco::Net::Socket::SELECT_ERROR);
+				// On Windows the stop of the server closes the socket.
+				return socket.impl()->sockfd() == POCO_INVALID_SOCKET || hasEnded(socket, orHalfClosed);
 			}
 			catch (const Poco::Exception&)
 			{
@@ -195,7 +191,8 @@ namespace
 		/// that leaves data unacknowledged for half the keep-alive time, so
 		/// that the write of the comment line after the lost one fails. Where
 		/// the system has no option for it, TCP decides when it gives up; an
-		/// option that the host has set on its socket stays as it is.
+		/// option that the host has set on its socket stays as it is, on
+		/// Windows only if its time is shorter.
 	{
 	public:
 		POCO_NODISCARD_CTOR UnacknowledgedLimit(const Poco::Net::HTTPServerRequest& request, std::chrono::milliseconds keepAlive);
@@ -210,6 +207,8 @@ namespace
 	private:
 		std::optional<Poco::Net::StreamSocket> _limited;
 			/// The connection with the limit; empty if none was set.
+		int _former = 0;
+			/// The option as it was before.
 	};
 
 
@@ -220,8 +219,9 @@ namespace
 		const int milliseconds = static_cast<int>(std::clamp<Poco::Timespan::TimeDiff>(keepAlive.count()/2, MIN_USER_TIMEOUT_MILLISECONDS, std::numeric_limits<int>::max()));
 		try
 		{
-			if (userTimeout(*socket) != 0) return;
-			setUserTimeout(*socket, milliseconds);
+			const std::optional<int> former = replaceUserTimeout(*socket, milliseconds);
+			if (!former.has_value()) return;
+			_former = *former;
 			_limited = socket;
 		}
 		catch (const Poco::Exception&)
@@ -237,7 +237,7 @@ namespace
 		try
 		{
 			// The connection may carry other requests.
-			setUserTimeout(*_limited, 0);
+			restoreUserTimeout(*_limited, _former);
 		}
 		catch (const Poco::Exception&)
 		{
@@ -923,7 +923,7 @@ void ServerTransport::handle(Server& server, Poco::Net::HTTPServerRequest& reque
 	if (streams && streaming.notify == nullptr)
 	{
 		streaming.notify = [&stream](const Poco::JSON::Object::Ptr& pNotification) { stream.send(pNotification); };
-		// Over TLS nothing else shows that the client has gone.
+		// Where the connection does not show it, a write that fails does.
 		streaming.cancelled = [given = context.cancelled, &stream]()
 		{
 			return (given != nullptr && given()) || stream.failed();
@@ -962,7 +962,7 @@ void ServerTransport::serveSubscription(const Server& server, const Poco::Net::H
 	try
 	{
 		const UnacknowledgedLimit limit(request, _params.keepAlive);
-		const std::function<bool ()> gone = clientGone(request);
+		const std::function<bool ()> gone = clientGone(request, _params.cancelOnHalfClose);
 		Poco::Clock lastComment;
 		sendWaiting();
 		while (server.subscribed(listening.subscription()) && !listening.overflow() && !gone() && !context.isCancelled() && !stream.failed())
@@ -1097,7 +1097,7 @@ ServerTransport::Reply ServerTransport::dispatchMessage(Server& server, const Po
 	// A handler learns from isCancelled() that the client has gone, besides
 	// what the context of the host tells.
 	RequestContext handled(context);
-	handled.cancelled = [given = context.cancelled, gone = clientGone(request)]() { return (given != nullptr && given()) || gone(); };
+	handled.cancelled = [given = context.cancelled, gone = clientGone(request, _params.cancelOnHalfClose)]() { return (given != nullptr && given()) || gone(); };
 	Reply reply;
 	const Poco::Dynamic::Var method = pMessage->get("method");
 	const Poco::Dynamic::Var requestId = pMessage->get("id");

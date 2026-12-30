@@ -28,19 +28,25 @@ public:
 		int b;
 	};
 
-	ActiveMethodExample():
-		activeAdd(this, &ActiveMethodExample::activeAddImp)
-	{
-	}
+	ActiveMethodExample();
 
 	ActiveMethod<int, AddArgs, ActiveMethodExample> activeAdd;
 
 private:
-	int activeAddImp(const AddArgs& args)
-	{
-		return args.a + args.b;
-	}
+	int activeAddImp(const AddArgs& args);
 };
+
+
+ActiveMethodExample::ActiveMethodExample():
+	activeAdd(this, &ActiveMethodExample::activeAddImp)
+{
+}
+
+
+int ActiveMethodExample::activeAddImp(const AddArgs& args)
+{
+	return args.a + args.b;
+}
 
 
 int main(int argc, char** argv)
@@ -50,6 +56,11 @@ int main(int argc, char** argv)
 	ActiveMethodExample::AddArgs args = {1, 2};
 	ActiveResult<int> result = example.activeAdd(args);
 	result.wait();
+	if (result.failed())
+	{
+		std::cerr << result.error() << std::endl;
+		return 1;
+	}
 	std::cout << result.data() << std::endl;
 
 	return 0;

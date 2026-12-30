@@ -36,7 +36,7 @@ namespace
 			}
 		}
 
-		operator MYSQL_RES* ()
+		[[nodiscard]] MYSQL_RES* get() const
 		{
 			return h;
 		}
@@ -175,15 +175,15 @@ void ResultMetadata::init(MYSQL_STMT* stmt)
 {
 	ResultMetadataHandle h(stmt);
 
-	if (h == nullptr)
+	if (h.get() == nullptr)
 	{
 		// some queries (eg. INSERT) don't have result
 		reset();
 		return;
 	}
 
-	std::size_t count = mysql_num_fields(h);
-	MYSQL_FIELD* fields = mysql_fetch_fields(h);
+	std::size_t count = mysql_num_fields(h.get());
+	MYSQL_FIELD* fields = mysql_fetch_fields(h.get());
 
 	_columns.reserve(count);
 

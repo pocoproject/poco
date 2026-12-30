@@ -49,7 +49,7 @@ AttributedString& AttributedString::operator=(const char* content)
 }
 
 
-AttributedString::operator const std::string&()
+const std::string& AttributedString::toString() const
 {
 	return _content;
 }

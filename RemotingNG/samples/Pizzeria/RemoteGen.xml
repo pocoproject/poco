@@ -25,10 +25,10 @@
 		</output>
 		<schema>
 			<PizzaDeliveryService>
-				<serviceLocation>http://localhost:8080/soap/PizzaDeliveryService/ThePizzeria</serviceLocation>
+				<serviceLocation>http://localhost:8080/soap/Pizzeria.PizzaDeliveryService/ThePizzeria</serviceLocation>
 			</PizzaDeliveryService>
 			<PizzaPickupService>
-				<serviceLocation>http://localhost:8080/soap/PizzaPickupService/ThePizzeria</serviceLocation>
+				<serviceLocation>http://localhost:8080/soap/Pizzeria.PizzaPickupService/ThePizzeria</serviceLocation>
 			</PizzaPickupService>
 		</schema>
 	</RemoteGen>

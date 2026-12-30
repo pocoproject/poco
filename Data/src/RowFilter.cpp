@@ -16,6 +16,7 @@
 #include "Poco/Data/RecordSet.h"
 #include "Poco/String.h"
 #include "Poco/Exception.h"
+#include <algorithm>
 #include <functional>
 
 
@@ -31,13 +32,12 @@ RowFilter::RowFilter(RecordSet* pRecordSet): _pRecordSet(pRecordSet)
 }
 
 
-RowFilter::RowFilter(Ptr pParent, LogicOperator op): _pRecordSet(nullptr),
-	_pParent(pParent)
+RowFilter::RowFilter(Ptr pParent, LogicOperator op): _pRecordSet(nullptr)
 {
-	poco_check_ptr(_pParent.get());
+	poco_check_ptr(pParent.get());
 	init();
 	duplicate();
-	_pParent->addFilter(this, op);
+	pParent->addFilter(this, op);
 }
 
 
@@ -60,8 +60,10 @@ RowFilter::~RowFilter()
 	try
 	{
 		if (_pRecordSet != nullptr) _pRecordSet->filter(nullptr);
-		if (_pParent != nullptr && _pParent->has(this))
-			_pParent->removeFilter(this);
+		for (auto& entry: _filterList)
+		{
+			if (entry.first->_pParent == this) entry.first->_pParent = nullptr;
+		}
 		release();
 	}
 	catch (...)
@@ -79,76 +81,93 @@ bool RowFilter::isAllowed(std::size_t row) const
 
 bool RowFilter::isAllowed(std::size_t row, const RecordSet& rs) const
 {
-	Poco::Dynamic::Var retVal;
+	return evaluate(row, rs).value_or(true);
+}
 
-	std::size_t columns = rs.columnCount();
-	for (const auto& entry: _comparisonMap)
+
+std::optional<bool> RowFilter::evaluate(std::size_t row, const RecordSet& rs) const
+{
+	std::optional<bool> result;
+	const auto combine = [&result](bool allowed, LogicOperator op)
+	{
+		if (OP_AND == op) result = result.value_or(true) && allowed;
+		else result = result.value_or(false) || allowed;
+	};
+
+	const std::size_t columns = rs.columnCount();
+	for (const auto& [name, entry]: _comparisonList)
 	{
 		for (std::size_t col = 0; col < columns; ++col)
 		{
-			const std::string name = toUpper(rs.metaColumn(static_cast<UInt32>(col)).name());
-			if (!_comparisonMap.contains(name)) continue;
+			if (icompare(rs.metaColumn(static_cast<UInt32>(col)).name(), name) != 0) continue;
 
-			Poco::Dynamic::Var ret;
-			CompT compOp = nullptr;
-			Poco::Dynamic::Var val = rs.value(col, row, false);
-
-			switch (entry.second.get<1>())
-			{
-			case VALUE_LESS_THAN:
-				compOp = less; break;
-			case VALUE_LESS_THAN_OR_EQUAL:
-				compOp = lessOrEqual; break;
-			case VALUE_EQUAL:
-				compOp = equal; break;
-			case VALUE_GREATER_THAN:
-				compOp = greater; break;
-			case VALUE_GREATER_THAN_OR_EQUAL:
-				compOp = greaterOrEqual; break;
-			case VALUE_NOT_EQUAL:
-				compOp = notEqual; break;
-			case VALUE_IS_NULL:
-				compOp = isNull; break;
-			default:
-				throw IllegalStateException("Unsupported comparison criteria.");
-			}
-
-			doCompare(ret, val, compOp, entry.second);
-			if (retVal.isEmpty()) retVal = ret;
-			else retVal = retVal || ret;
+			combine(compare(rs.value(col, row, false), entry), entry.get<2>());
+			break;
 		}
 	}
 
-	// iterate through children
-	for (const auto& [pFilter, op]: _filterMap)
+	for (const auto& [pFilter, op]: _filterList)
 	{
-		if (OP_OR == op)
-		{
-			if (retVal.isEmpty())
-				retVal = pFilter->isAllowed(row, rs);
-			else
-				retVal = retVal || pFilter->isAllowed(row, rs);
-		}
-		else if (OP_AND == op)
-		{
-			if (retVal.isEmpty())
-				retVal = pFilter->isAllowed(row, rs);
-			else
-				retVal = retVal && pFilter->isAllowed(row, rs);
-		}
-		else
-			throw IllegalStateException("Unknown logical operation.");
+		const std::optional<bool> allowed = pFilter->evaluate(row, rs);
+		if (allowed) combine(*allowed, op);
 	}
 
-	if (retVal.isEmpty()) retVal = true; // no filtering found
-	return (!_not) && retVal.extract<bool>();
+	if (_not && result) result = !*result;
+	return result;
+}
+
+
+bool RowFilter::compare(const Poco::Dynamic::Var& value, const ComparisonEntry& entry)
+{
+	CompT compOp = nullptr;
+	switch (entry.get<1>())
+	{
+	case VALUE_LESS_THAN:
+		compOp = less; break;
+	case VALUE_LESS_THAN_OR_EQUAL:
+		compOp = lessOrEqual; break;
+	case VALUE_EQUAL:
+		compOp = equal; break;
+	case VALUE_GREATER_THAN:
+		compOp = greater; break;
+	case VALUE_GREATER_THAN_OR_EQUAL:
+		compOp = greaterOrEqual; break;
+	case VALUE_NOT_EQUAL:
+		compOp = notEqual; break;
+	case VALUE_IS_NULL:
+		compOp = isNull; break;
+	default:
+		throw IllegalStateException("Unsupported comparison criteria.");
+	}
+	return compOp(value, entry.get<0>());
+}
+
+
+bool RowFilter::has(Ptr pFilter) const
+{
+	return std::ranges::any_of(_filterList, [&pFilter](const auto& entry) { return entry.first == pFilter; });
+}
+
+
+bool RowFilter::isEmpty() const
+{
+	return _comparisonList.empty() &&
+		std::ranges::all_of(_filterList, [](const auto& entry) { return entry.first->isEmpty(); });
+}
+
+
+bool RowFilter::exists(const std::string& name) const
+{
+	return std::ranges::any_of(_comparisonList, [&name](const auto& entry) { return icompare(entry.first, name) == 0; });
 }
 
 
 int RowFilter::remove(const std::string& name)
 {
+	const auto removed = std::erase_if(_comparisonList,
+		[&name](const auto& entry) { return icompare(entry.first, name) == 0; });
 	rewindRecordSet();
-	return static_cast<int>(_comparisonMap.erase(toUpper(name)));
+	return static_cast<int>(removed);
 }
 
 
@@ -164,36 +183,29 @@ RowFilter::Comparison RowFilter::getComparison(const std::string& comp) const
 
 void RowFilter::addFilter(Ptr pFilter, LogicOperator comparison)
 {
+	checkOperator(comparison);
+	if (has(pFilter)) return;
+	if (pFilter->_pParent != nullptr)
+		throw InvalidArgumentException("The filter has another parent.");
+	for (const RowFilter* pAncestor = this; pAncestor != nullptr; pAncestor = pAncestor->_pParent)
+	{
+		if (pFilter == pAncestor) throw InvalidArgumentException("A filter cannot contain itself.");
+	}
+
+	_filterList.emplace_back(pFilter, comparison);
+	pFilter->_pParent = this;
 	pFilter->setRecordSet(_pRecordSet);
 	rewindRecordSet();
-	_filterMap.insert(FilterMap::value_type(pFilter, comparison));
 }
 
 
 void RowFilter::removeFilter(Ptr pFilter)
 {
-	rewindRecordSet();
-	_filterMap.erase(pFilter);
+	if (!has(pFilter)) return;
+	std::erase_if(_filterList, [&pFilter](const auto& entry) { return entry.first == pFilter; });
 	pFilter->setRecordSet(nullptr);
 	pFilter->_pParent = nullptr;
-}
-
-
-void RowFilter::doCompare(Poco::Dynamic::Var& ret,
-	Poco::Dynamic::Var& val,
-	CompT comp,
-	const ComparisonEntry& ce)
-{
-	if (ret.isEmpty()) ret = comp(val, ce.get<0>());
-	else
-	{
-		if (ce.get<2>() == OP_OR)
-			ret = ret || comp(val, ce.get<0>());
-		else if (ce.get<2>() == OP_AND)
-			ret = ret && comp(val, ce.get<0>());
-		else
-			throw IllegalStateException("Unknown logical operation.");
-	}
+	rewindRecordSet();
 }
 
 
@@ -201,7 +213,7 @@ RecordSet& RowFilter::recordSet() const
 {
 	if (_pRecordSet == nullptr)
 	{
-		Ptr pParent = _pParent;
+		const RowFilter* pParent = _pParent;
 		while (pParent != nullptr && _pRecordSet == nullptr)
 		{
 			_pRecordSet = pParent->_pRecordSet;
@@ -213,8 +225,16 @@ RecordSet& RowFilter::recordSet() const
 }
 
 
+void RowFilter::checkOperator(LogicOperator op)
+{
+	if (OP_AND != op && OP_OR != op)
+		throw InvalidArgumentException("Only OP_AND and OP_OR can combine filter criteria.");
+}
+
+
 void RowFilter::rewindRecordSet()
 {
+	for (RowFilter* pFilter = this; pFilter != nullptr; pFilter = pFilter->_pParent) ++pFilter->_revision;
 	if (_pRecordSet != nullptr) _pRecordSet->moveFirst();
 }
 
@@ -222,7 +242,7 @@ void RowFilter::rewindRecordSet()
 void RowFilter::setRecordSet(RecordSet* pRecordSet)
 {
 	_pRecordSet = pRecordSet;
-	for (const auto& entry: _filterMap)
+	for (const auto& entry: _filterList)
 	{
 		Ptr pFilter = entry.first;
 		pFilter->setRecordSet(pRecordSet);

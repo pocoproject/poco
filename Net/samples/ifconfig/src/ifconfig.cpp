@@ -18,13 +18,10 @@
 #ifdef POCO_NET_HAS_INTERFACE
 
 
-#include "Poco/Path.h"
 #include "Poco/Exception.h"
 #include "Poco/Net/IPAddress.h"
-#include <memory>
 
 
-using Poco::Path;
 using Poco::Exception;
 using Poco::Net::IPAddress;
 using Poco::Net::NetworkInterface;

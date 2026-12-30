@@ -51,9 +51,10 @@ class AIMCP_API ProcessClient: public Client
 	/// what the server writes. A request times out after the client's
 	/// timeout, counted from the moment it is handed to the writer: a server
 	/// that stops reading its standard input times a request out too. After a
-	/// timeout the client sends notifications/cancelled for the request,
-	/// unless it took the request back before any of it was written, and
-	/// throws Poco::TimeoutException.
+	/// timeout, or when the caller cancels the call (see callTool()), the
+	/// client sends notifications/cancelled for the request, unless it took
+	/// the request back before any of it was written, and throws
+	/// Poco::TimeoutException or CallCancelledException.
 	/// Only the reply to the request in flight is kept; notifications, late
 	/// replies and lines that are not messages are passed over. A message
 	/// that cannot be parsed fails the request in flight: it may be the
@@ -164,7 +165,9 @@ public:
 		/// started (npx, uvx, a shell) end with it, and to the server itself
 		/// should it have left the group. On Windows the request is a
 		/// CTRL_BREAK_EVENT to the group, which console programs take as a
-		/// request to end, and the kill ends the server process only.
+		/// request to end, and the kill ends the server and the processes it
+		/// started, also those of another group: only one that was started
+		/// with CREATE_BREAKAWAY_FROM_JOB goes on.
 		///
 		/// The processes the server started are signalled only together with
 		/// the server: a server that exits by itself at the end of its input
@@ -197,6 +200,7 @@ protected:
 		/// many values.
 
 private:
+	class Tree;
 	struct Reader;
 	struct Writer;
 
@@ -205,13 +209,14 @@ private:
 	static void write(const std::shared_ptr<Writer>& pWriter, Poco::Pipe pipe);
 	void start(std::size_t maxMessageSize, std::size_t maxMessageValues);
 	[[nodiscard]] bool send(const std::string& line, const Poco::Clock& start, std::chrono::milliseconds timeout, bool wait);
-	void abandon(const Request::Id& id);
+	void abandon(const Request::Id& id, const std::string& reason);
 	[[nodiscard]] int kill();
 	[[nodiscard]] std::optional<int> waitForExit(std::chrono::milliseconds timeout);
 	static void finish(std::thread& thread, bool ended);
 
 	Poco::Pipe _inPipe;
 	Poco::Pipe _outPipe;
+	std::unique_ptr<Tree> _pTree;
 	std::shared_ptr<Reader> _pReader;
 	std::shared_ptr<Writer> _pWriter;
 	std::unique_ptr<Poco::ProcessHandle> _pHandle;

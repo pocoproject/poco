@@ -22,12 +22,14 @@
 #include "Poco/Data/PostgreSQL/Connector.h"
 #include "Poco/Data/PostgreSQL/Utility.h"
 #include "Poco/Data/PostgreSQL/SessionHandle.h"
+#include "Poco/Data/PostgreSQL/StatementExecutor.h"
 #include "Poco/Data/PostgreSQL/PostgreSQLException.h"
 #include "Poco/Nullable.h"
 #include "Poco/Data/DataException.h"
 #if defined(POCO_OS_FAMILY_UNIX)
 #include <sys/resource.h>
 #endif
+#include <concepts>
 #include <iostream>
 #include <memory>
 
@@ -45,6 +47,10 @@ using Poco::Nullable;
 using Poco::Tuple;
 using Poco::NamedTuple;
 using Poco::Environment;
+
+
+static_assert(!std::constructible_from<PGconn*, PostgreSQL::SessionHandle&>);
+static_assert(!std::constructible_from<PGresult*, PostgreSQL::StatementExecutor&>);
 
 
 Poco::SharedPtr<Poco::Data::Session> PostgreSQLTest::_pSession = nullptr;
@@ -866,6 +872,13 @@ void PostgreSQLTest::testClosedSession()
 }
 
 
+void PostgreSQLTest::testHandleWithoutConnection()
+{
+	PostgreSQL::SessionHandle sessionHandle;
+	assertTrue (sessionHandle.handle() == nullptr);
+}
+
+
 void PostgreSQLTest::testLostConnection()
 {
 	if (_pSession == nullptr) fail ("Test not available.");
@@ -893,7 +906,7 @@ void PostgreSQLTest::testLostConnection()
 
 	// close() frees the dead connection, and a new connection starts in autocommit mode
 	session.close();
-	PGconn* pConnection = *Utility::handle(session);
+	PGconn* pConnection = Utility::handle(session)->handle();
 	assertTrue (nullptr == pConnection);
 	session.open();
 	assertTrue (session.isConnected());
@@ -1070,7 +1083,7 @@ void PostgreSQLTest::testRollbackWithoutTransaction()
 
 	int notices = 0;
 	Session session(PostgreSQL::Connector::KEY, _dbConnString);
-	PGconn* pConnection = *Utility::handle(session);
+	PGconn* pConnection = Utility::handle(session)->handle();
 	PQsetNoticeReceiver(pConnection, countNotice, &notices);
 
 	// with no transaction block open, nothing is sent to the server,
@@ -1715,7 +1728,7 @@ CppUnit::Test* PostgreSQLTest::suite()
 	std::cout << "*** Connected to [" << "PostgreSQL" << "] test database." << std::endl;
 	dbInfo(*_pSession);
 
-	_pExecutor = new SQLExecutor("PostgreSQL SQL Executor", _pSession);
+	_pExecutor = new SQLExecutor("PostgreSQL SQL Executor", _pSession.get());
 
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("PostgreSQLTest");
 
@@ -1793,6 +1806,7 @@ CppUnit::Test* PostgreSQLTest::suite()
 	CppUnit_addTest(pSuite, PostgreSQLTest, testTransaction);
 	CppUnit_addTest(pSuite, PostgreSQLTest, testReconnect);
 	CppUnit_addTest(pSuite, PostgreSQLTest, testClosedSession);
+	CppUnit_addTest(pSuite, PostgreSQLTest, testHandleWithoutConnection);
 	CppUnit_addTest(pSuite, PostgreSQLTest, testLostConnection);
 	CppUnit_addTest(pSuite, PostgreSQLTest, testFailedExecute);
 	CppUnit_addTest(pSuite, PostgreSQLTest, testStatementAfterReopen);

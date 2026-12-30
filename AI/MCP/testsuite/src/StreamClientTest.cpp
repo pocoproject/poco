@@ -17,18 +17,24 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/Event.h"
 #include "Poco/Pipe.h"
 #include "Poco/PipeStream.h"
 #include "Poco/Thread.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
+#include <ios>
+#include <istream>
 #include <sstream>
+#include <streambuf>
 #include <string>
 #include <vector>
 
 
 using Poco::AI::MCP::Server;
+using Poco::AI::MCP::Client;
 using Poco::AI::MCP::StreamClient;
 using Poco::AI::MCP::MCPException;
 using Poco::AI::MCP::ToolResult;
@@ -41,6 +47,10 @@ using Poco::JSON::Array;
 
 namespace
 {
+	constexpr long MAX_WAIT_MILLISECONDS = 10000;
+		/// The most a test waits for what comes soon if all is well.
+
+
 	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
@@ -62,6 +72,42 @@ namespace
 	[[nodiscard]] std::string reply(int id, const std::string& result)
 	{
 		return "{\"jsonrpc\":\"2.0\",\"id\":" + std::to_string(id) + ",\"result\":" + result + "}\n";
+	}
+
+
+	class HoldingClient: public Client
+		/// Holds each request until it is released, and then answers it.
+	{
+	public:
+		Poco::Event called;
+		Poco::Event released{Poco::Event::EVENT_MANUALRESET};
+		std::atomic<int> requests{0};
+
+	protected:
+		[[nodiscard]] Object::Ptr exchange(const Object::Ptr& request) override;
+	};
+
+
+	Object::Ptr HoldingClient::exchange(const Object::Ptr&)
+	{
+		++requests;
+		called.set();
+		released.wait();
+		return parse("{\"result\":{\"resultType\":\"complete\",\"content\":[]}}");
+	}
+
+
+	class ClosedBuf: public std::streambuf
+		/// The buffer of an input that is closed while it is read.
+	{
+	protected:
+		[[nodiscard]] int_type underflow() override;
+	};
+
+
+	ClosedBuf::int_type ClosedBuf::underflow()
+	{
+		throw std::ios_base::failure("the input is closed");
 	}
 
 
@@ -210,6 +256,183 @@ void StreamClientTest::testErrorReply()
 	{
 		assertEqual(-32602, exc.code());
 		assertMessageEqual("m", exc.message());
+	}
+}
+
+
+void StreamClientTest::testCancelCall()
+{
+	// The client asks before each message it reads. It tells the server of
+	// the cancel, and goes on with the next call.
+	std::istringstream in(
+		std::string("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/message\",\"params\":{\"level\":\"info\",\"data\":\"x\"}}\n")
+		+ reply(1, "{\"resultType\":\"complete\",\"content\":[]}")
+		+ reply(2, TOOLS_PAGE));
+	std::ostringstream out;
+	StreamClient client(in, out);
+	int asked = 0;
+	try
+	{
+		static_cast<void>(client.callTool("t", nullptr, [&asked]() { return ++asked > 2; }));
+		fail("a cancelled call must throw");
+	}
+	catch (const Poco::AI::MCP::CallCancelledException&)
+	{
+	}
+	assertEqual(static_cast<std::size_t>(1), client.listTools().size());
+	const std::vector<Object::Ptr> messages = sent(out);
+	assertEqual(static_cast<std::size_t>(3), messages.size());
+	assertEqual(std::string("notifications/cancelled"), messages[1]->getValue<std::string>("method"));
+	assertEqual(1, messages[1]->getObject("params")->getValue<int>("requestId"));
+
+	// A call that is cancelled before it goes out is not sent, also when the
+	// function throws.
+	const std::vector<Client::CancelCheck> checks = {[]() { return true; }, []() -> bool { throw Poco::LogicException("no answer"); }};
+	for (const Client::CancelCheck& check: checks)
+	{
+		try
+		{
+			static_cast<void>(client.callTool("t", nullptr, check));
+			fail("a cancelled call must throw");
+		}
+		catch (const Poco::AI::MCP::CallCancelledException&)
+		{
+		}
+	}
+	assertEqual(static_cast<std::size_t>(3), sent(out).size());
+}
+
+
+void StreamClientTest::testCancelBetweenRequests()
+{
+	// A call takes several requests if the server asks for input, or if it
+	// has the client list its tools again. After a cancel the user is not
+	// asked, and no request goes out.
+	const std::string replies[] = {
+		reply(1, "{\"resultType\":\"input_required\",\"inputRequests\":{\"a\":{\"method\":\"elicitation/create\",\"params\":{\"message\":\"?\"}}}}"),
+		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":" + std::to_string(static_cast<int>(ErrorCode::HEADER_MISMATCH)) + ",\"message\":\"m\"}}\n"
+	};
+	for (const std::string& text: replies)
+	{
+		std::istringstream in(text + reply(2, TOOLS_PAGE));
+		std::ostringstream out;
+		StreamClient client(in, out);
+		bool isAsked = false;
+		client.setInputHandler("elicitation", Object::Ptr(new Object), [&isAsked](const std::string&, const Object::Ptr&)
+		{
+			isAsked = true;
+			return Object::Ptr(new Object);
+		});
+		// Asked before the request goes out, before its reply is read, and then
+		// before the next step.
+		int asked = 0;
+		try
+		{
+			static_cast<void>(client.callTool("t", nullptr, [&asked]() { return ++asked > 2; }));
+			fail("a cancelled call must throw");
+		}
+		catch (const Poco::AI::MCP::CallCancelledException&)
+		{
+		}
+		assertTrue(!isAsked);
+		assertEqual(static_cast<std::size_t>(1), sent(out).size());
+	}
+}
+
+
+void StreamClientTest::testCancelBetweenInputs()
+{
+	// A cancel while the user answers the first request of a reply: the user
+	// is not asked for the second one, and the answer does not go out.
+	const std::string elicitation = "{\"method\":\"elicitation/create\",\"params\":{\"message\":\"?\"}}";
+	std::istringstream in(reply(1, "{\"resultType\":\"input_required\",\"inputRequests\":{\"a\":" + elicitation + ",\"b\":" + elicitation + "}}")
+		+ reply(2, "{\"resultType\":\"complete\",\"content\":[]}"));
+	std::ostringstream out;
+	StreamClient client(in, out);
+	int prompts = 0;
+	client.setInputHandler("elicitation", Object::Ptr(new Object), [&prompts](const std::string&, const Object::Ptr&)
+	{
+		++prompts;
+		return parse("{\"action\":\"accept\",\"content\":{}}");
+	});
+	try
+	{
+		static_cast<void>(client.callTool("t", nullptr, [&prompts]() { return prompts > 0; }));
+		fail("a cancelled call must throw");
+	}
+	catch (const Poco::AI::MCP::CallCancelledException&)
+	{
+	}
+	assertEqual(1, prompts);
+	assertEqual(static_cast<std::size_t>(1), sent(out).size());
+}
+
+
+void StreamClientTest::testCancelWhileClientIsBusy()
+{
+	// A cancel ends a call that waits for another one of the same client, and
+	// leaves that one alone. A call that is not cancelled gets its turn.
+	HoldingClient client;
+	Poco::Thread holder;
+	holder.startFunc([&client]() { static_cast<void>(client.callTool("a", nullptr, []() { return false; })); });
+	client.called.wait();
+	std::atomic<int> asked{0};
+	std::atomic<bool> isCancelled{false};
+	Poco::Thread waiter;
+	waiter.startFunc([&client, &asked, &isCancelled]()
+	{
+		try
+		{
+			static_cast<void>(client.callTool("b", nullptr, [&asked]() { return ++asked > 1; }));
+		}
+		catch (const Poco::AI::MCP::CallCancelledException&)
+		{
+			isCancelled = true;
+		}
+	});
+	const bool hasEnded = waiter.tryJoin(MAX_WAIT_MILLISECONDS);
+	const int requests = client.requests;
+	client.released.set();
+	holder.join();
+	if (!hasEnded) waiter.join();
+
+	assertTrue(hasEnded);
+	assertTrue(isCancelled);
+	assertEqual(2, asked.load());
+	assertEqual(1, requests);
+	assertEqual(static_cast<std::size_t>(0), client.callTool("c", nullptr, []() { return false; }).content().size());
+	assertEqual(2, client.requests.load());
+}
+
+
+void StreamClientTest::testCancelClosesStream()
+{
+	// Whatever exception ends a call once it is cancelled, the caller learns
+	// of the cancel, and of the exception if it has not cancelled the call.
+	for (const bool isCancelled: {true, false})
+	{
+		ClosedBuf buf;
+		std::istream in(&buf);
+		in.exceptions(std::ios::badbit);
+		std::ostringstream out;
+		StreamClient client(in, out);
+		// Asked before the request goes out, before its reply is read, and then
+		// for the exception.
+		int asked = 0;
+		try
+		{
+			static_cast<void>(client.callTool("t", nullptr, [&asked, isCancelled]() { return ++asked > 2 && isCancelled; }));
+			fail("the call must throw");
+		}
+		catch (const Poco::AI::MCP::CallCancelledException&)
+		{
+			assertTrue(isCancelled);
+		}
+		catch (const std::ios_base::failure&)
+		{
+			assertTrue(!isCancelled);
+		}
+		assertEqual(3, asked);
 	}
 }
 
@@ -1042,6 +1265,11 @@ CppUnit::Test* StreamClientTest::suite()
 	CppUnit_addTest(pSuite, StreamClientTest, testRequestCarriesMeta);
 	CppUnit_addTest(pSuite, StreamClientTest, testPassesOverOtherMessages);
 	CppUnit_addTest(pSuite, StreamClientTest, testErrorReply);
+	CppUnit_addTest(pSuite, StreamClientTest, testCancelCall);
+	CppUnit_addTest(pSuite, StreamClientTest, testCancelBetweenRequests);
+	CppUnit_addTest(pSuite, StreamClientTest, testCancelBetweenInputs);
+	CppUnit_addTest(pSuite, StreamClientTest, testCancelWhileClientIsBusy);
+	CppUnit_addTest(pSuite, StreamClientTest, testCancelClosesStream);
 	CppUnit_addTest(pSuite, StreamClientTest, testMalformedReplies);
 	CppUnit_addTest(pSuite, StreamClientTest, testResultTypeRefused);
 	CppUnit_addTest(pSuite, StreamClientTest, testEndOfStream);

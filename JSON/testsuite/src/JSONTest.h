@@ -68,6 +68,9 @@ public:
 	void testPrintHandler();
 	void testPrintHandlerKeepsNumbers();
 	void testPrintHandlerFloatingPoint();
+	void testPrintHandlerIntegerFormat();
+	void testPrintHandlerFieldWidth();
+	void testHandlerStringLiteral();
 	void testParserReuseAfterFailure();
 	void testPrintHandlerReuseAfterFailure();
 	void testParserPreservesJSONExceptionWhenResetThrows();
@@ -77,6 +80,11 @@ public:
 	void testStringifyNaN();
 	void testStringifyInfinity();
 	void testStringifyUUID();
+	void testStringifyChar();
+	void testStringifyNullPointer();
+	void testStringifyContainerOptions();
+	void testStringifyNestedOptions();
+	void testOrderedStructFromArray();
 	void testStringifyDoubleBeyondIntegerRange();
 	void testStringifyNegativeZero();
 	void testStringifyPreserveOrder();
@@ -95,11 +103,11 @@ public:
 	void testStringifyKeepsFlags();
 	void testConcurrentStringify();
 	void testConcurrentIteration();
+	void testConcurrentConversion();
 	void testDoubleBeyondIntegerRangeRoundTrip();
 
 	void testCopy();
 	void testCopyAssign();
-	void testCopyStruct();
 	void testCopyArrayStruct();
 	void testMove();
 	void testRemove();
@@ -114,18 +122,17 @@ public:
 	void testArrayVarElementAccess();
 	void testObjectVarElementAccess();
 	void testObjectFind();
-	void testArrayVarWriteNotSeenByConversion();
-	void testObjectVarWriteNotSeenByConversion();
-	void testObjectIteratorWriteNotSeenByConversion();
-	void testObjectIterationKeepsConversion();
-	void testObjectVarReadKeepsConversion();
-	void testArrayVarReadKeepsConversion();
-	void testArrayCopiesDoNotShareConversion();
-	void testObjectCopiesDoNotShareConversion();
-	void testArrayRemoveUpdatesConversion();
+	void testArrayVarWriteSeenByConversion();
+	void testObjectVarWriteSeenByConversion();
+	void testObjectIteratorWriteSeenByConversion();
+	void testNestedWriteSeenByConversion();
+	void testConversionReturnsNewValue();
+	void testConversionOfTemporary();
+	void testConversionOfNullPointer();
+	void testConversionOfNestedNullPointer();
+	void testConversionOfNestedValue();
 	void testVarConversionMessages();
 	void testOrderedObjectVarIteration();
-	void testEmptyContainerConversion();
 	void testVarOrderWithObject();
 
 	void setUp() override;

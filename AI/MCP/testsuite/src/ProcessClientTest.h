@@ -33,6 +33,10 @@ public:
 	void testReplyBeforeTheServerEnds();
 	void testWriteToEndedServer();
 	void testWriteTimeoutCancels();
+	void testCancelCall();
+	void testCancelCheckThrows();
+	void testKillEndsProcesses();
+	void testKillEndsServerOfShell();
 	void testProcessOutlivesServer();
 	void testServerLeavesItsGroup();
 	void testNoiseOnStandardOutput();

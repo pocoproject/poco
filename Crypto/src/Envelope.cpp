@@ -55,7 +55,7 @@ Envelope::~Envelope()
 void Envelope::addKey(const EVPPKey& key)
 {
 	EVP_PKEY* pKey = nullptr;
-	EVPPKey::duplicate(static_cast<const EVP_PKEY*>(key), &pKey);
+	EVPPKey::duplicate(key.handle(), &pKey);
 	const int keySize = EVP_PKEY_size(pKey);
 	if (keySize <= 0)
 	{
@@ -123,7 +123,7 @@ Envelope::ByteVec Envelope::open(const EVPPKey& privKey, const ByteVec& encKey, 
 	}
 
 	int encKeyLen = static_cast<int>(encKey.size());
-	EVP_PKEY* pKey = const_cast<EVP_PKEY*>(static_cast<const EVP_PKEY*>(privKey));
+	EVP_PKEY* pKey = const_cast<EVP_PKEY*>(privKey.handle());
 	if (1 != EVP_OpenInit(_pCtx, _pCipher, &encKey[0], encKeyLen, &_iv[0], pKey))
 		handleErrors(std::string("Envelope::open():EVP_OpenInit()"));
 

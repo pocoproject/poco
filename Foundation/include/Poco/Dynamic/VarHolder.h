@@ -77,6 +77,11 @@ namespace Impl {
 class VarPosition;
 
 
+[[nodiscard]] std::string Foundation_API toUTF8(char c);
+	/// Returns the UTF-8 encoding of the character U+0000 to U+00FF whose code is
+	/// the value of c as an unsigned char. This is the text of a char in JSON output.
+
+
 [[nodiscard]] bool Foundation_API isJSONString(const Var& any);
 	/// Returns true for values that should be JSON-formatted as string.
 
@@ -797,18 +802,13 @@ protected:
 		/// Returns the element at position in the iteration order: the elements of
 		/// an array, the member values of a struct in the order of its iterator.
 		/// Uses the cursor if moveCursor() has moved it to position.
+		/// An iterator over a non-const Var writes to the element, so the
+		/// element must not be a const object.
 		///
 		/// Returns nullptr if position is not less than size() or the value is not
 		/// a container. The default implementation returns nullptr.
 		///
 		/// Throws InvalidAccessException for a container whose elements are not Var.
-
-	[[nodiscard]] virtual Var* element(const Impl::ElementCursor& cursor, std::size_t position);
-		/// Returns the element at position like the const overload, for writing.
-		///
-		/// The default implementation returns the element of the const overload.
-		/// A container that must know about changes of its elements, for example
-		/// to rebuild a cached conversion, overrides it.
 
 	void appendStringAsJSON(std::string& json) const;
 		/// Appends the conversion to std::string as a JSON string to json.
@@ -948,12 +948,6 @@ inline void VarHolder::moveCursor(Impl::ElementCursor& cursor, std::size_t posit
 inline const Var* VarHolder::element(const Impl::ElementCursor& /*cursor*/, std::size_t /*position*/) const
 {
 	return nullptr;
-}
-
-
-inline Var* VarHolder::element(const Impl::ElementCursor& cursor, std::size_t position)
-{
-	return const_cast<Var*>(std::as_const(*this).element(cursor, position));
 }
 
 
@@ -2034,8 +2028,6 @@ protected:
 	{
 		Impl::moveCursor(_val, cursor, position);
 	}
-
-	using VarHolder::element;
 
 	[[nodiscard]] const Var* element(const Impl::ElementCursor& cursor, std::size_t position) const override
 	{

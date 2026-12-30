@@ -15,6 +15,8 @@
 #include "Poco/Optional.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Types.h"
+#include <string>
+#include <vector>
 
 
 namespace Pizzeria {

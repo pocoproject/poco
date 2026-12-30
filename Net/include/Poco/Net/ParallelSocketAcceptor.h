@@ -161,7 +161,7 @@ protected:
 		{
 			std::size_t next = _next++;
 			if (_next == _reactors.size()) _next = 0;
-			pReactor = _reactors[next];
+			pReactor = _reactors[next].get();
 		}
 		pReactor->wakeUp();
 		return new ServiceHandler(socket, *pReactor);
