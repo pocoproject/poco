@@ -71,6 +71,7 @@ private:
 	void recreateStringsTable() override;
 	void recreateIntsTable() override;
 	void recreateFloatsTable() override;
+	void recreateUUIDsTable() override;
 	void recreateTuplesTable() override;
 	void recreateVectorsTable() override;
 	void recreateAnysTable() override;

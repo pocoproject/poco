@@ -53,6 +53,8 @@ public:
 	void testNull() override;
 	void testNullBulk() override;
 	void testUUIDsBulk();
+	void testUUIDToBinaryColumn();
+	void testUUIDOutputParameter();
 	void testBulk() override;
 
 	void testStoredProcedure() override;

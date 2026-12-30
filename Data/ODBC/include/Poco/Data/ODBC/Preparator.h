@@ -520,7 +520,7 @@ private:
 			}
 
 			// as prepare() for Date, Time, DateTime and UUID: the extraction
-			// of these types reads the ODBC structures and the 16-byte buffer
+			// of these types reads the ODBC structures
 			case MetaColumn::FDT_DATE:
 				return prepareFixedSize<SQL_DATE_STRUCT>(pos, SQL_C_TYPE_DATE);
 
@@ -531,7 +531,7 @@ private:
 				return prepareFixedSize<SQL_TIMESTAMP_STRUCT>(pos, SQL_C_TYPE_TIMESTAMP);
 
 			case MetaColumn::FDT_UUID:
-				return prepareVariableLen<char>(pos, SQL_C_BINARY, 16, DT_CHAR);
+				return prepareFixedSize<SQLGUID>(pos, SQL_C_GUID);
 
 			default:
 				throw DataFormatException("Unsupported data type.");
@@ -1234,7 +1234,11 @@ inline void Preparator::prepare(std::size_t pos, const std::list<Poco::DateTime>
 
 inline void Preparator::prepare(std::size_t pos, const Poco::UUID&)
 {
-	prepareVariableLen<char>(pos, SQL_C_BINARY, 16, DT_CHAR);
+	// a binary column is read in network byte order
+	if (ODBCMetaColumn(_rStmt, pos).type() == MetaColumn::FDT_UUID)
+		prepareFixedSize<SQLGUID>(pos, SQL_C_GUID);
+	else
+		prepareVariableLen<char>(pos, SQL_C_BINARY, 16, DT_CHAR);
 }
 
 

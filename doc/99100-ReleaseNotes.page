@@ -942,6 +942,19 @@ constraints. The breaking changes below say what to write instead.
       pointer, array, <*const*> type or <*Var*>.
     - <*cDataType<T>()*> and <*sqlDataType<T>()*> of <*Poco::Data::ODBC::TypeInfo*> are
       <*consteval*>: their address cannot be taken.
+  - <*Data/ODBC*>: a <*Poco::UUID*> has the same value in POCO and in a GUID column of SQL Server
+    or PostgreSQL. The first three groups were in the wrong byte order.
+    - SQL Server converts a bound <*Poco::UUID*> to its own byte order also for a binary column,
+      which is still read in network byte order: the value is read back as a different UUID, and a
+      comparison does not find the values that POCO 1.x stored. Bind a <*Poco::Data::BLOB*> with
+      the bytes of <*UUID::copyTo()*> there.
+    - Convert the values that POCO 1.x stored in a UNIQUEIDENTIFIER column, here <*id*>, once. Add
+      a condition that excludes the rows that other programs or the server wrote:
+
+    UPDATE t SET id = CAST(SUBSTRING(b, 4, 1) + SUBSTRING(b, 3, 1) + SUBSTRING(b, 2, 1) + SUBSTRING(b, 1, 1)
+        + SUBSTRING(b, 6, 1) + SUBSTRING(b, 5, 1) + SUBSTRING(b, 8, 1) + SUBSTRING(b, 7, 1)
+        + SUBSTRING(b, 9, 8) AS UNIQUEIDENTIFIER)
+    FROM MyTable t CROSS APPLY (SELECT CAST(t.id AS BINARY(16)) AS b) x;
 
 !!Bug Fixes and Improvements
 

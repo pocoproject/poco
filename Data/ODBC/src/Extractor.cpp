@@ -22,6 +22,7 @@
 #include "Poco/Exception.h"
 #include "Poco/UnicodeConverter.h"
 #include <algorithm>
+#include <cstring>
 #include <typeinfo>
 
 
@@ -276,6 +277,12 @@ template<>
 bool Extractor::extractBoundImpl<Poco::UUID>(std::size_t pos, Poco::UUID& val)
 {
 	if (isNull(pos)) return false;
+
+	if (const SQLGUID* pGUID = AnyCast<SQLGUID>(&_pPreparator->at(pos)); pGUID != nullptr)
+	{
+		Utility::uuidSync(val, *pGUID);
+		return true;
+	}
 
 	// a shorter value leaves part of the buffer from an earlier row, a longer one is truncated
 	const std::size_t dataSize = boundDataSize(pos);
@@ -590,7 +597,13 @@ bool Extractor::extractManualImpl<Poco::UUID>(std::size_t pos,
 		throw DataException(format("ODBC::Extractor::extractManualImpl(UUID): column %z: "
 			"the value has %?d bytes, a UUID has 16.", pos, _lengths[pos]));
 	}
-	val.copyFrom(buffer);
+	if (SQL_C_GUID == cType)
+	{
+		SQLGUID guid;
+		std::memcpy(&guid, buffer, sizeof(guid));
+		Utility::uuidSync(val, guid);
+	}
+	else val.copyFrom(buffer);
 
 	return true;
 }
@@ -1041,7 +1054,10 @@ bool Extractor::extract(std::size_t pos, std::list<Poco::DateTime>& val)
 bool Extractor::extract(std::size_t pos, Poco::UUID& val)
 {
 	if (Preparator::DE_MANUAL == _dataExtraction)
-		return extractManualImpl(pos, val, SQL_C_BINARY);
+	{
+		const bool isGUID = (ODBCMetaColumn(_rStmt, pos).type() == MetaColumn::FDT_UUID);
+		return extractManualImpl(pos, val, isGUID ? SQL_C_GUID : SQL_C_BINARY);
+	}
 	else
 		return extractBoundImpl(pos, val);
 }

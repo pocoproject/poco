@@ -358,10 +358,21 @@ void Binder::bind(std::size_t pos, const UUID& val, Direction dir)
 
 	_lengthIndicator.push_back(pLenIn);
 
-	char* pUUID = new char[16];
-	val.copyTo(pUUID);
-
-	_uuids.insert(UUIDMap::value_type(pUUID, const_cast<UUID*>(&val)));
+	const bool isGUID = hasGUIDType();
+	SQLPOINTER pBuffer = nullptr;
+	if (isGUID)
+	{
+		SQLGUID& guid = _guids.emplace_back(SQLGUID{}, const_cast<UUID*>(&val)).first;
+		Utility::uuidSync(guid, val);
+		pBuffer = &guid;
+	}
+	else
+	{
+		char* pUUID = new char[16];
+		val.copyTo(pUUID);
+		_uuids.insert(UUIDMap::value_type(pUUID, const_cast<UUID*>(&val)));
+		pBuffer = pUUID;
+	}
 
 	SQLINTEGER colSize = 0;
 	SQLSMALLINT decDigits = 0;
@@ -369,11 +380,11 @@ void Binder::bind(std::size_t pos, const UUID& val, Direction dir)
 	if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 		static_cast<SQLUSMALLINT>(pos) + 1,
 		toODBCDirection(dir),
-		SQL_C_BINARY,
+		isGUID ? SQL_C_GUID : SQL_C_BINARY,
 		SQL_GUID,
 		colSize,
 		decDigits,
-		static_cast<SQLPOINTER>(pUUID),
+		pBuffer,
 		0,
 		_lengthIndicator.back())))
 	{
@@ -520,6 +531,9 @@ void Binder::synchronize()
 			pUUID->copyFrom(pBuffer);
 	}
 
+	for (const auto& [guid, pUUID]: _guids)
+		Utility::uuidSync(*pUUID, guid);
+
 	if (truncated)
 	{
 		throw LengthExceededException("ODBC::Binder::synchronize(): the value of a string output parameter "
@@ -552,6 +566,7 @@ void Binder::reset()
 	_strings.clear();
 	_utf16Strings.clear();
 	_uuids.clear();
+	_guids.clear();
 	_dateVecVec.clear();
 	_timeVecVec.clear();
 	_dateTimeVecVec.clear();
@@ -584,6 +599,13 @@ SQLUINTEGER Binder::getStringColSize(SQLUINTEGER columnSize)
 		return SQL_SS_LENGTH_UNLIMITED;
 #endif
 	return columnSize;
+}
+
+
+bool Binder::hasGUIDType() const
+{
+	Dynamic::Var typeName;
+	return _pTypeInfo != nullptr && _pTypeInfo->tryGetInfo(SQL_GUID, "TYPE_NAME", typeName);
 }
 
 

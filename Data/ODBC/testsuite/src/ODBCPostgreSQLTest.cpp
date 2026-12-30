@@ -765,6 +765,15 @@ void ODBCPostgreSQLTest::recreateFloatsTable()
 }
 
 
+void ODBCPostgreSQLTest::recreateUUIDsTable()
+{
+	dropObject("TABLE", "Strings");
+	try { session() << "CREATE TABLE Strings (str UUID)", now; }
+	catch(ConnectionException& ce){ std::cout << ce.toString() << std::endl; fail ("recreateUUIDsTable()"); }
+	catch(StatementException& se){ std::cout << se.toString() << std::endl; fail ("recreateUUIDsTable()"); }
+}
+
+
 void ODBCPostgreSQLTest::recreateTuplesTable()
 {
 	dropObject("TABLE", "Tuples");
@@ -970,6 +979,11 @@ CppUnit::Test* ODBCPostgreSQLTest::suite()
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testDateTime);
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testFloat);
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testDouble);
+	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testUUID);
+	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testUUIDFromText);
+	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testUUIDToText);
+	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testUUIDsBulkToText);
+	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testAnyUUID);
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testTuple);
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testTupleVector);
 	CppUnit_addTest(pSuite, ODBCPostgreSQLTest, testInternalExtraction);

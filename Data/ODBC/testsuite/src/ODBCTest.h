@@ -149,6 +149,10 @@ public:
 	virtual void testDouble();
 
 	virtual void testUUID();
+	virtual void testUUIDFromText();
+	virtual void testUUIDToText();
+	virtual void testUUIDsBulkToText();
+	virtual void testUUIDInBinaryColumn();
 
 	virtual void testTuple();
 	virtual void testTupleVector();
