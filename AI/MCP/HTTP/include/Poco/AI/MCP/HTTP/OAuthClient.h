@@ -183,7 +183,8 @@ public:
 			/// When the secret of a client that registered itself expires;
 			/// zero if it does not, or if it is not known. The client
 			/// registers itself again before the first sign-in after that
-			/// time. Not used for a client the application registered.
+			/// time, and does not ask the user if that fails. Not used for a
+			/// client the application registered.
 	};
 
 	struct Tokens
