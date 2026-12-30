@@ -1638,7 +1638,8 @@ OAuthClient::Registration OAuthClient::registration(const Flow& flow, const std:
 	}
 	catch (const Poco::Exception&)
 	{
-		if (registered.clientId.empty()) throw;
+		// With a secret that has expired the user would sign in for nothing.
+		if (registered.clientId.empty() || hasExpired(registered)) throw;
 		// The server may know the client id, and the user only have closed
 		// the browser; and it may grant scopes the client did not name, or
 		// take another port of the local host (RFC 8252, section 7.3).

@@ -52,6 +52,7 @@ public:
 	void testRegistrationWithSecret();
 	void testSecretExpiry();
 	void testSecretExpired();
+	void testSecretExpiredNotRegistered();
 	void testUnknownRegisteredMethod();
 	void testRefusedConnection();
 	void testCancelBeforeSignIn();
