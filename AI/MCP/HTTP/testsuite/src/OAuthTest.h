@@ -99,7 +99,9 @@ public:
 	void testRefreshTokenKept();
 	void testRefreshBlocked();
 	void testRenewalBlocked();
+	void testRefreshBlockedInBetween();
 	void testConcurrentRefreshesBlocked();
+	void testConcurrentRefreshBlockedAfterSignIn();
 	void testCodeRefused();
 	void testRequestsRefusedAtOnce();
 	void testExpiry();

@@ -490,6 +490,11 @@ private:
 	void authorizeUser(const Flow& flow, const Registration& client);
 	[[nodiscard]] Poco::URI authorizationURL(const Flow& flow, const Registration& client, const Attempt& attempt) const;
 	[[nodiscard]] std::string authorizationCode(const std::string& answer, const Flow& flow, const Attempt& attempt);
+	[[nodiscard]] bool blockedAgain(const Flow& flow, bool blocked);
+		/// Notes an answer to a refresh: blocked is true for one that may have
+		/// refused the refresh token, or come from a gateway. Returns true if
+		/// such an answer was the last one when the authorization began, and
+		/// there has been no other since.
 	[[nodiscard]] bool requestTokens(const Flow& flow, const Registration& client, const std::map<std::string, std::string>& grant, const std::string& scope, std::string& refusal);
 
 	const Poco::URI _endpoint;
@@ -525,9 +530,12 @@ private:
 		/// one and the one before.
 	Poco::Clock _nextRenewal{0};
 		/// renew() does nothing before that time: the last renewal failed.
-	bool _refreshBlocked = false;
-		/// An authorization ended with a refresh that may have been refused,
-		/// or stopped by a gateway, and no tokens have come since.
+	Poco::UInt64 _refreshBlocked = 0;
+		/// The number of an answer to the refresh of an authorization that may
+		/// have refused the refresh token, or come from a gateway; zero if
+		/// another answer to a refresh, or other tokens, have come since.
+	Poco::UInt64 _blockedRefreshes = 0;
+		/// The last number given.
 	std::vector<std::string> _requestedScopes;
 };
 

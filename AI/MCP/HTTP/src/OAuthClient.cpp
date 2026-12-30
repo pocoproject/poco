@@ -113,9 +113,8 @@ struct OAuthClient::Flow
 		/// come to ask for.
 	bool widening = false;
 		/// The token the client has is of too small a scope.
-	bool refreshBlocked = false;
-		/// The last authorization before this one ended with a refresh that
-		/// may have been refused, or stopped by a gateway.
+	Poco::UInt64 refreshBlocked = 0;
+		/// What _refreshBlocked was when an authorization began.
 };
 
 
@@ -1179,7 +1178,7 @@ void OAuthClient::hold(const Tokens& tokens)
 	if (tokens.accessToken != _tokens.accessToken) _replaced = _tokens.accessToken;
 	_tokens = tokens;
 	_nextRenewal = 0;
-	_refreshBlocked = false;
+	_refreshBlocked = 0;
 	// A server may issue the same token again.
 	std::erase(_forgotten, tokens.accessToken);
 }
@@ -1839,6 +1838,26 @@ std::string OAuthClient::authorizationCode(const std::string& answer, const Flow
 }
 
 
+bool OAuthClient::blockedAgain(const Flow& flow, bool blocked)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	requireCurrent(flow);
+	if (!blocked)
+	{
+		_refreshBlocked = 0;
+		return false;
+	}
+	// Not for a renewal: the authorization that may follow it at once would
+	// ask the user for what may pass in a moment.
+	if (flow.deadline) return false;
+	// The number, as the count may have begun again since the flow began: the
+	// answer that the flow knows of was then for other tokens.
+	if (_refreshBlocked != 0 && _refreshBlocked == flow.refreshBlocked) return true;
+	if (_refreshBlocked == 0) _refreshBlocked = ++_blockedRefreshes;
+	return false;
+}
+
+
 bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, const std::map<std::string, std::string>& grant, const std::string& scope, std::string& refusal)
 {
 	std::map<std::string, std::string> fields(grant);
@@ -1852,24 +1871,17 @@ bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, co
 	const Poco::JSON::Object::Ptr pTokens = Impl::parseObject(answer.body);
 	const std::string error = pTokens != nullptr ? text(pTokens, "error") : std::string();
 	const bool refreshed = grant.contains("refresh_token");
+	const bool refused = refusesGrant(answer.status, error);
+	const bool refusedAgain = refreshed && blockedAgain(flow, !refused && mayRefuseGrant(answer.status, error));
 	if (answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_OK) || pTokens == nullptr || !error.empty())
 	{
 		// A refresh names no scope.
 		const std::string reason = failure(answer) + refusedPart(error, refreshed ? std::string() : scope, flow.resource);
-		const bool blocked = refreshed && mayRefuseGrant(answer.status, error);
-		if (refusesGrant(answer.status, error) || (blocked && flow.refreshBlocked))
+		if (refused || refusedAgain)
 		{
 			if (contains(UNKNOWN_CLIENT_ERRORS, error)) unregister(flow, client);
 			refusal = reason;
 			return false;
-		}
-		if (blocked && !flow.deadline)
-		{
-			// Not for a renewal: the authorization that may follow it at once
-			// would ask the user for what may pass in a moment.
-			Poco::FastMutex::ScopedLock lock(_mutex);
-			requireCurrent(flow);
-			_refreshBlocked = true;
 		}
 		throw OAuthException("The authorization server issued no token", reason);
 	}
