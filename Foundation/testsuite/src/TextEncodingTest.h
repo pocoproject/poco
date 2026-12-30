@@ -21,10 +21,12 @@
 class TextEncodingTest: public CppUnit::TestCase
 {
 public:
-	TextEncodingTest(const std::string& name);
+	explicit TextEncodingTest(const std::string& name);
 	~TextEncodingTest() override;
 
 	void testTextEncoding();
+	void testSequenceLengthUTF8();
+	void testSequenceLengthUTF16();
 
 	void setUp() override;
 	void tearDown() override;

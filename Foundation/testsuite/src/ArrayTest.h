@@ -21,7 +21,7 @@
 class ArrayTest: public CppUnit::TestCase
 {
 public:
-	ArrayTest(const std::string& name);
+	explicit ArrayTest(const std::string& name);
 	~ArrayTest() override;
 
 	void testConstruction();

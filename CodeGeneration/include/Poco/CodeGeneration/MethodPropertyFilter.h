@@ -113,8 +113,8 @@ private:
 private:
 	CodeGenerator*            _pGen;
 	CodeGenerator::Properties _properties;
-	bool                      _forwardMethod;
-	bool                      _inMethod;
+	bool                      _forwardMethod = false;
+	bool                      _inMethod = false;
 };
 
 

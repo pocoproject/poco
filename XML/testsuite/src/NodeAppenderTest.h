@@ -21,7 +21,7 @@
 class NodeAppenderTest: public CppUnit::TestCase
 {
 public:
-	NodeAppenderTest(const std::string& name);
+	explicit NodeAppenderTest(const std::string& name);
 	~NodeAppenderTest() override;
 
 	void testAppendNode();

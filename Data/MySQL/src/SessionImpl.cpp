@@ -46,13 +46,7 @@ const std::string SessionImpl::MYSQL_SERIALIZABLE = "SERIALIZABLE";
 SessionImpl::SessionImpl(const std::string& connectionString, std::size_t loginTimeout) :
 	Poco::Data::AbstractSessionImpl<SessionImpl>(connectionString, loginTimeout),
 	_connector("MySQL"),
-	_handle(nullptr),
-	_reset(false),
-	_connected(false),
-	_inTransaction(false),
-	_failIfInnoReadOnly(false),
-	_timeout(CONNECTION_TIMEOUT_DEFAULT),
-	_lastError(0)
+	_handle(nullptr)
 {
 	addProperty("insertId", &SessionImpl::setInsertId, &SessionImpl::getInsertId);
 	addFeature("failIfInnoReadOnly", &SessionImpl::setFailIfInnoReadOnly, &SessionImpl::getFailIfInnoReadOnly);
@@ -170,7 +164,7 @@ void SessionImpl::open(const std::string& connect)
 			options["password"].c_str(),
 			db,
 			port);
-	setProperty("handle", static_cast<MYSQL*>(_handle));
+	setProperty("handle", _handle.handle());
 
 	addFeature("autoCommit",
 		&SessionImpl::autoCommit,
@@ -237,7 +231,7 @@ void SessionImpl::rollback()
 		constexpr int SERVER_GONE_ERROR = 2006;          // CR_SERVER_GONE_ERROR
 		constexpr int SERVER_LOST = 2013;                // CR_SERVER_LOST
 		constexpr int CLIENT_INTERACTION_TIMEOUT = 4031; // ER_CLIENT_INTERACTION_TIMEOUT, MySQL 8.0.24+
-		int err = static_cast<int>(mysql_errno(_handle));
+		int err = static_cast<int>(mysql_errno(_handle.handle()));
 		if (err == SERVER_GONE_ERROR || err == SERVER_LOST || err == CLIENT_INTERACTION_TIMEOUT)
 			_inTransaction = false;
 		throw;
@@ -289,24 +283,22 @@ Poco::UInt32 SessionImpl::getTransactionIsolation() const
 	const std::string MARIADB_SERVERINFO = "MariaDB";
 
 	std::string isolation;
-	std::string serverInfo = Utility::serverInfo(_handle);
-	unsigned long version = Utility::serverVersion(_handle);
+	std::string serverInfo = Utility::serverInfo(_handle.handle());
+	unsigned long version = Utility::serverVersion(_handle.handle());
 
 	if (serverInfo.find(MARIADB_SERVERINFO) != std::string::npos) //MariaDB
 	{
-		(void)getSetting("tx_isolation", isolation);
-		isolation = isolation.c_str();
+		static_cast<void>(getSetting("tx_isolation", isolation));
 	}
 	else //MySQL
 	{
 		if (version >= 80000)
 		{
-			(void)getSetting("transaction_isolation", isolation);
-			isolation = isolation.c_str();
+			static_cast<void>(getSetting("transaction_isolation", isolation));
 		}
 		else
 		{
-			(void)getSetting("tx_isolation", isolation);
+			static_cast<void>(getSetting("tx_isolation", isolation));
 		}
 	}
 	Poco::replaceInPlace(isolation, "-", " ");

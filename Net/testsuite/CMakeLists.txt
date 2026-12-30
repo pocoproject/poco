@@ -26,6 +26,8 @@ else()
 	)
 endif()
 target_link_libraries(Net-testrunner PUBLIC Poco::Net CppUnit)
+# Guards and error handlers shared with the Foundation test suite.
+target_include_directories(Net-testrunner PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../Foundation/testsuite/src)
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
 	add_subdirectory(UnixLocalConsumer)

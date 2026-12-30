@@ -42,7 +42,7 @@ Serializer::~Serializer() = default;
 
 void Serializer::serializeMessageBegin(const std::string&, Poco::RemotingNG::SerializerBase::MessageType type)
 {
-	poco_assert_dbg(_pStream);
+	poco_assert_dbg(_pStream != nullptr);
 
 	switch (type)
 	{
@@ -58,19 +58,19 @@ void Serializer::serializeMessageBegin(const std::string&, Poco::RemotingNG::Ser
 
 void Serializer::serializeMessageEnd(const std::string&, Poco::RemotingNG::SerializerBase::MessageType type)
 {
-	poco_assert_dbg(_pStream);
+	poco_assert_dbg(_pStream != nullptr);
 
 	switch (type)
 	{
 	case Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST:
-		if (_pPathSerializer)
+		if (_pPathSerializer != nullptr)
 			_pPathSerializer->close();
-		if (_pQuerySerializer)
+		if (_pQuerySerializer != nullptr)
 			_pQuerySerializer->close();
 		[[fallthrough]];
 
 	case Poco::RemotingNG::SerializerBase::MESSAGE_REPLY:
-		if (_pFormSerializer)
+		if (_pFormSerializer != nullptr)
 			_pFormSerializer->close();
 		_pStream->flush();
 		_pStream = nullptr;
@@ -84,8 +84,8 @@ void Serializer::serializeMessageEnd(const std::string&, Poco::RemotingNG::Seria
 
 void Serializer::serializeFaultMessage(const std::string& methodName, const Poco::Exception& e)
 {
-	poco_assert_dbg(_pStream);
-	poco_assert_dbg(_pResponse);
+	poco_assert_dbg(_pStream != nullptr);
+	poco_assert_dbg(_pResponse != nullptr);
 
 	_pResponse->setContentType("application/json"s);
 	try
@@ -310,29 +310,31 @@ Poco::SharedPtr<Poco::RemotingNG::Serializer> Serializer::subSerializer()
 	std::string format = getProperty(PROP_FORMAT, FORMAT_JSON);
 	if (location == LOCATION_PATH)
 	{
-		if (!_pPathSerializer)
+		if (_pPathSerializer == nullptr)
 		{
-			if (!_pRequest) throw Poco::RemotingNG::SerializerException("Location 'path' can be used in request only");
+			if (_pRequest == nullptr)
+				throw Poco::RemotingNG::SerializerException("Location 'path' can be used in request only");
 			_pPathSerializer = new PathSerializer(getProperty(PROP_PATH, ""s), *_pRequest);
 		}
 		return _pPathSerializer;
 	}
 	else if (location == LOCATION_QUERY)
 	{
-		if (!_pQuerySerializer)
+		if (_pQuerySerializer == nullptr)
 		{
-			if (!_pRequest) throw Poco::RemotingNG::SerializerException("Location 'query' can be used in request only");
+			if (_pRequest == nullptr)
+				throw Poco::RemotingNG::SerializerException("Location 'query' can be used in request only");
 			_pQuerySerializer = new FormSerializer(*_pRequest);
 		}
 		return _pQuerySerializer;
 	}
 	else if (location == LOCATION_HEADER)
 	{
-		if (!_pHeaderSerializer)
+		if (_pHeaderSerializer == nullptr)
 		{
-			if (_pRequest)
+			if (_pRequest != nullptr)
 				_pHeaderSerializer = new HeaderSerializer(*_pRequest);
-			else if (_pResponse)
+			else if (_pResponse != nullptr)
 				_pHeaderSerializer = new HeaderSerializer(*_pResponse);
 			else
 				throw Poco::IllegalStateException("No request or response object available");
@@ -343,9 +345,9 @@ Poco::SharedPtr<Poco::RemotingNG::Serializer> Serializer::subSerializer()
 	{
 		if (format == FORMAT_RAW || format == FORMAT_BINARY)
 		{
-			if (_pJSONSerializer) throw Poco::RemotingNG::SerializerException("Cannot use body formats 'raw' and 'json' simultaneously");
-			if (_pFormSerializer) throw Poco::RemotingNG::SerializerException("Cannot use locations 'form' and 'body' simultaneously");
-			if (!_pRawSerializer)
+			if (_pJSONSerializer != nullptr) throw Poco::RemotingNG::SerializerException("Cannot use body formats 'raw' and 'json' simultaneously");
+			if (_pFormSerializer != nullptr) throw Poco::RemotingNG::SerializerException("Cannot use locations 'form' and 'body' simultaneously");
+			if (_pRawSerializer == nullptr)
 			{
 				_pRawSerializer = new RawSerializer(*_pStream);
 			}
@@ -353,9 +355,9 @@ Poco::SharedPtr<Poco::RemotingNG::Serializer> Serializer::subSerializer()
 		}
 		else if (format == FORMAT_JSON)
 		{
-			if (_pRawSerializer) throw Poco::RemotingNG::SerializerException("Cannot use body formats 'raw' and 'json' simultaneously");
-			if (_pFormSerializer) throw Poco::RemotingNG::SerializerException("Cannot use locations 'form' and 'body' simultaneously");
-			if (!_pJSONSerializer)
+			if (_pRawSerializer != nullptr) throw Poco::RemotingNG::SerializerException("Cannot use body formats 'raw' and 'json' simultaneously");
+			if (_pFormSerializer != nullptr) throw Poco::RemotingNG::SerializerException("Cannot use locations 'form' and 'body' simultaneously");
+			if (_pJSONSerializer == nullptr)
 			{
 				_pJSONSerializer = new JSONSerializer(*_pStream);
 			}
@@ -365,12 +367,12 @@ Poco::SharedPtr<Poco::RemotingNG::Serializer> Serializer::subSerializer()
 	}
 	else if (location == LOCATION_FORM)
 	{
-		if (_pRawSerializer || _pJSONSerializer) throw Poco::RemotingNG::SerializerException("Cannot use locations 'form' and 'body' simultaneously");
-		if (!_pFormSerializer)
+		if (_pRawSerializer != nullptr || _pJSONSerializer != nullptr) throw Poco::RemotingNG::SerializerException("Cannot use locations 'form' and 'body' simultaneously");
+		if (_pFormSerializer == nullptr)
 		{
-			if (_pRequest)
+			if (_pRequest != nullptr)
 				_pFormSerializer = new FormSerializer(*_pRequest, *_pStream);
-			else if (_pResponse)
+			else if (_pResponse != nullptr)
 				_pFormSerializer = new FormSerializer(*_pResponse, *_pStream);
 			else
 				throw Poco::IllegalStateException("No request or response object available");

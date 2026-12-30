@@ -83,7 +83,7 @@ private:
 		bool           useCapture;
 	};
 
-	typedef std::list<EventListenerItem> EventListenerList;
+	using EventListenerList = std::list<EventListenerItem>;
 
 	void removeDeadListeners();
 		/// Removes all entries with null listeners from the list.
@@ -91,7 +91,7 @@ private:
 		/// (i.e., _inDispatch == 1), to avoid invalidating iterators
 		/// of any enclosing dispatch loop.
 
-	int               _inDispatch;
+	int               _inDispatch = 0;
 	EventListenerList _listeners;
 };
 

@@ -72,7 +72,7 @@ private:
 	static TemplateCache*                _pInstance;
 	std::vector<Path>                    _includePaths;
 	std::map<std::string, Template::Ptr> _cache;
-	Logger*                              _pLogger;
+	Logger*                              _pLogger = nullptr;
 };
 
 

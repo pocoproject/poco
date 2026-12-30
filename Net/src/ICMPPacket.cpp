@@ -39,10 +39,8 @@ ICMPPacket::ICMPPacket(IPAddress::Family family, int dataSize)
 {
 	if (family == IPAddress::IPv4)
 		_pImpl = std::make_unique<ICMPv4PacketImpl>(dataSize);
-#if defined(POCO_HAVE_IPv6)
 	else if (family == IPAddress::IPv6)
 		throw NotImplementedException("ICMPv6 packets not implemented.");
-#endif
 	else throw InvalidArgumentException("Invalid or unsupported address family passed to ICMPPacket");
 }
 

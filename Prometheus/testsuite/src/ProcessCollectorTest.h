@@ -20,7 +20,7 @@
 class ProcessCollectorTest: public CppUnit::TestCase
 {
 public:
-	ProcessCollectorTest(const std::string& name);
+	explicit ProcessCollectorTest(const std::string& name);
 	~ProcessCollectorTest() override = default;
 
 	void testExport();

@@ -36,4 +36,28 @@ struct MinKey
 } // namespace Poco::BSON
 
 
+//
+// VarHolderImpl<MinKey>
+//
+
+
+namespace Poco::Dynamic {
+
+
+template <typename T>
+class VarHolderImpl;
+
+
+template <>
+class VarHolderImpl<Poco::BSON::MinKey>;
+	// Defined in Poco/BSON/VarHolder.h. Without this declaration, code that puts a MinKey
+	// into a Var without including that header would compile the generic holder of
+	// Foundation: the program would contain two different classes VarHolderImpl<MinKey>,
+	// and the linker would pick one of their convert() functions. With it, such code
+	// fails to compile with an incomplete type.
+
+
+} // namespace Poco::Dynamic
+
+
 #endif // BSON_MinKey_INCLUDED

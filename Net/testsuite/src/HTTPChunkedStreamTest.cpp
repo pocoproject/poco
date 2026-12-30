@@ -30,7 +30,6 @@
 #include <memory>
 #include <string>
 #include <thread>
-#include <type_traits>
 
 
 using Poco::Net::HTTPChunkedInputStream;
@@ -70,17 +69,9 @@ namespace
 	};
 
 
-	template <typename T, typename = void>
-	struct HasClassOperatorNew: std::false_type
-		/// True if T declares or inherits a class-specific operator new.
-	{
-	};
-
-
 	template <typename T>
-	struct HasClassOperatorNew<T, std::void_t<decltype(T::operator new(std::size_t{}))>>: std::true_type
-	{
-	};
+	concept HasClassOperatorNew = requires { T::operator new(std::size_t{}); };
+		/// T declares or inherits a class-specific operator new.
 
 
 	enum class ReadResult
@@ -562,14 +553,14 @@ void HTTPChunkedStreamTest::testDerivedStreamAllocation()
 {
 	// A class-specific operator new that allocates sizeof(base) overflows for a
 	// derived class; without a sanitizer the padding check below may still pass.
-	static_assert(!HasClassOperatorNew<HTTPChunkedInputStream>::value);
-	static_assert(!HasClassOperatorNew<HTTPChunkedOutputStream>::value);
-	static_assert(!HasClassOperatorNew<HTTPFixedLengthInputStream>::value);
-	static_assert(!HasClassOperatorNew<HTTPFixedLengthOutputStream>::value);
-	static_assert(!HasClassOperatorNew<HTTPHeaderInputStream>::value);
-	static_assert(!HasClassOperatorNew<HTTPHeaderOutputStream>::value);
-	static_assert(!HasClassOperatorNew<HTTPInputStream>::value);
-	static_assert(!HasClassOperatorNew<HTTPOutputStream>::value);
+	static_assert(!HasClassOperatorNew<HTTPChunkedInputStream>);
+	static_assert(!HasClassOperatorNew<HTTPChunkedOutputStream>);
+	static_assert(!HasClassOperatorNew<HTTPFixedLengthInputStream>);
+	static_assert(!HasClassOperatorNew<HTTPFixedLengthOutputStream>);
+	static_assert(!HasClassOperatorNew<HTTPHeaderInputStream>);
+	static_assert(!HasClassOperatorNew<HTTPHeaderOutputStream>);
+	static_assert(!HasClassOperatorNew<HTTPInputStream>);
+	static_assert(!HasClassOperatorNew<HTTPOutputStream>);
 
 	HTTPClientSession session;
 	auto pInput = std::make_unique<PaddedStream<HTTPChunkedInputStream>>(session, 'i');

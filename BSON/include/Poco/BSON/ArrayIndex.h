@@ -19,6 +19,7 @@
 
 
 #include "Poco/BSON/BSON.h"
+#include "Poco/BSON/ElementName.h"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -30,12 +31,57 @@ namespace Poco::BSON {
 
 
 namespace Impl {
-	// Used by the inline functions of ArrayIndex: no part of the public interface.
+	// Used by the inline functions of the BSON headers: no part of the public interface.
+
+
+inline constexpr std::size_t DECIMAL_BASE = 10;
+
+
+[[nodiscard]] constexpr std::size_t decimalDigits(std::size_t value) noexcept
+	/// Returns the number of decimal digits of value.
+{
+	std::size_t digits = 1;
+	while (value >= DECIMAL_BASE)
+	{
+		value /= DECIMAL_BASE;
+		++digits;
+	}
+	return digits;
+}
+
+
+[[nodiscard]] constexpr std::size_t indexDigitsBelow(std::size_t end) noexcept
+	/// Returns the number of decimal digits of the indexes 0 to end - 1 together.
+{
+	// Every index has one digit, and one more for each power of ten from 10 on that it reaches.
+	std::size_t digits = end;
+	std::size_t power = DECIMAL_BASE;
+	while (power < end)
+	{
+		digits += end - power;
+		if (power > end / DECIMAL_BASE)
+			break;
+		power *= DECIMAL_BASE;
+	}
+	return digits;
+}
+
+
+[[nodiscard]] constexpr std::size_t indexNamesSize(std::size_t first, std::size_t count) noexcept
+	/// Returns the size of the names of the indexes first to first + count - 1 with their terminators.
+{
+	return count + indexDigitsBelow(first + count) - indexDigitsBelow(first);
+}
 
 
 inline constexpr std::size_t ARRAY_INDEX_TABLE_SIZE = 1000;
 inline constexpr std::size_t ARRAY_INDEX_TABLE_DIGITS = 3;
 	/// The number of digits of the largest index in the table.
+
+inline constexpr std::size_t ARRAY_INDEX_MAX_DIGITS = 20;
+	/// The size of the digit buffer of an index beyond the table.
+static_assert(std::numeric_limits<std::size_t>::digits10 + 1 <= ARRAY_INDEX_MAX_DIGITS,
+	"the counter must hold every index that a std::size_t counts");
 
 
 struct ArrayIndexName
@@ -56,9 +102,7 @@ using ArrayIndexTable = std::array<ArrayIndexName, ARRAY_INDEX_TABLE_SIZE>;
 	for (std::size_t index = 0; index < ARRAY_INDEX_TABLE_SIZE; ++index)
 	{
 		ArrayIndexName& entry = table[index];
-		std::size_t length = 1;
-		for (std::size_t rest = index / 10; rest != 0; rest /= 10)
-			++length;
+		const std::size_t length = decimalDigits(index);
 		std::size_t rest = index;
 		for (std::size_t digit = length; digit > 0; --digit)
 		{
@@ -78,7 +122,7 @@ inline constexpr ArrayIndexTable ARRAY_INDEX_TABLE = makeArrayIndexTable();
 } // namespace Impl
 
 
-class PocoBSON_API ArrayIndex
+class ArrayIndex
 	/// The names "0", "1", ... of the elements of an array, in order.
 	/// Does not allocate.
 	///
@@ -95,28 +139,27 @@ public:
 
 	~ArrayIndex() = default;
 
-	[[nodiscard]] std::string_view name() const noexcept;
+	[[nodiscard]] constexpr std::string_view name() const noexcept;
 		/// Returns the name of the current index. The view is valid until next() is called
 		/// or the ArrayIndex is destroyed.
 
-	[[nodiscard]] std::size_t index() const noexcept;
+	[[nodiscard]] constexpr ElementName elementName() const noexcept;
+		/// Returns name() as an ElementName, without a check. Valid as long as name().
+
+	[[nodiscard]] constexpr std::size_t index() const noexcept;
 		/// Returns the current index.
 
-	void next() noexcept;
+	constexpr void next() noexcept;
 		/// Advances to the next index.
 
 private:
 	static constexpr std::string_view FIRST_COUNTED_NAME = "1000";
 		// The name of the index Impl::ARRAY_INDEX_TABLE_SIZE, where counting starts.
 
-	static constexpr std::size_t MAX_DIGITS = 20;
-	static_assert(std::numeric_limits<std::size_t>::digits10 + 1 <= MAX_DIGITS,
-		"the counter must hold every index that a std::size_t counts");
-
-	void count() noexcept;
+	constexpr void count() noexcept;
 
 	std::size_t _index = 0;
-	std::array<char, MAX_DIGITS> _digits{};
+	std::array<char, Impl::ARRAY_INDEX_MAX_DIGITS> _digits{};
 	std::size_t _length = 0;
 };
 
@@ -124,7 +167,7 @@ private:
 //
 // inlines
 //
-inline std::string_view ArrayIndex::name() const noexcept
+constexpr std::string_view ArrayIndex::name() const noexcept
 {
 	if (_index < Impl::ARRAY_INDEX_TABLE_SIZE)
 	{
@@ -135,13 +178,19 @@ inline std::string_view ArrayIndex::name() const noexcept
 }
 
 
-inline std::size_t ArrayIndex::index() const noexcept
+constexpr ElementName ArrayIndex::elementName() const noexcept
+{
+	return Impl::uncheckedName(name());
+}
+
+
+constexpr std::size_t ArrayIndex::index() const noexcept
 {
 	return _index;
 }
 
 
-inline void ArrayIndex::next() noexcept
+constexpr void ArrayIndex::next() noexcept
 {
 	++_index;
 	if (_index == Impl::ARRAY_INDEX_TABLE_SIZE)
@@ -156,7 +205,7 @@ inline void ArrayIndex::next() noexcept
 }
 
 
-inline void ArrayIndex::count() noexcept
+constexpr void ArrayIndex::count() noexcept
 {
 	for (std::size_t i = _length; i > 0; --i)
 	{

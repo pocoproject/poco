@@ -51,45 +51,45 @@ const std::string& AttributeRef::nameSpace() const
 
 const std::string& AttributeRef::defaultValue() const
 {
-	poco_assert_dbg (_pAttr);
+	poco_assert_dbg (_pAttr != nullptr);
 	return _pAttr->defaultValue();
 }
 
 
 const std::string& AttributeRef::fixedValue() const
 {
-	poco_assert_dbg (_pAttr);
+	poco_assert_dbg (_pAttr != nullptr);
 	return _pAttr->fixedValue();
 }
 
 
 bool AttributeRef::qualifiedForm() const
 {
-	poco_assert_dbg (_pAttr);
+	poco_assert_dbg (_pAttr != nullptr);
 	return _pAttr->qualifiedForm();
 }
 
 
 const SimpleType* AttributeRef::type() const
 {
-	poco_assert_dbg (_pAttr);
+	poco_assert_dbg (_pAttr != nullptr);
 	return _pAttr->type();
 }
 
 
 const std::string& AttributeRef::name() const
 {
-	poco_assert_dbg (_pAttr);
+	poco_assert_dbg (_pAttr != nullptr);
 	return _pAttr->name();
 }
 
 
 void AttributeRef::fixup()
 {
-	if (!_pAttr)
+	if (_pAttr == nullptr)
 	{
 		_pAttr = TypesManager::instance().getAttribute(_ref);
-		if (!_pAttr)
+		if (_pAttr == nullptr)
 			throw InvalidTypeException("AttributeRef references invalid attribute:" + _ref.name());
 		// check for possible infinite ref loop
 		if (dynamic_cast<const AttributeRef*>(_pAttr) != nullptr)
@@ -100,7 +100,7 @@ void AttributeRef::fixup()
 
 AbstractAttribute::Usage AttributeRef::usage() const
 {
-	poco_assert_dbg (_pAttr);
+	poco_assert_dbg (_pAttr != nullptr);
 	return _pAttr->usage();
 }
 

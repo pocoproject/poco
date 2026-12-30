@@ -29,9 +29,7 @@ NodeTest::NodeTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-NodeTest::~NodeTest()
-{
-}
+NodeTest::~NodeTest() = default;
 
 
 void NodeTest::testInsert()

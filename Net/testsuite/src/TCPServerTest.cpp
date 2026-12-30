@@ -30,6 +30,7 @@
 #include <chrono>
 #include <cstddef>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <thread>
 
@@ -54,7 +55,7 @@ namespace
 	class EchoConnection: public TCPServerConnection
 	{
 	public:
-		EchoConnection(const StreamSocket& s): TCPServerConnection(s)
+		explicit EchoConnection(const StreamSocket& s): TCPServerConnection(s)
 		{
 		}
 
@@ -77,6 +78,23 @@ namespace
 
 				std::cerr << "EchoConnection: " << exc.displayText() << std::endl;
 			}
+		}
+	};
+
+	class PrivateConnection: public EchoConnection
+		/// Only its factory creates it. The class is incomplete where it
+		/// names and instantiates the factory.
+	{
+		friend class TCPServerConnectionFactoryImpl<PrivateConnection>;
+
+	public:
+		class Factory: public TCPServerConnectionFactoryImpl<PrivateConnection>
+		{
+		};
+
+	private:
+		explicit PrivateConnection(const StreamSocket& s): EchoConnection(s)
+		{
 		}
 	};
 
@@ -284,8 +302,14 @@ TCPServerTest::TCPServerTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-TCPServerTest::~TCPServerTest()
+TCPServerTest::~TCPServerTest() = default;
+
+
+void TCPServerTest::testFactoryInClass()
 {
+	PrivateConnection::Factory factory;
+	std::unique_ptr<TCPServerConnection> pConnection(factory.createConnection(StreamSocket()));
+	assertTrue (pConnection != nullptr);
 }
 
 
@@ -301,7 +325,7 @@ void TCPServerTest::testOneConnection()
 	SocketAddress sa("127.0.0.1", srv.socket().address().port());
 	StreamSocket ss1(sa);
 	std::string data("hello, world");
-	ss1.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
 	char buffer[256];
 	int n = ss1.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n > 0);
@@ -329,8 +353,8 @@ void TCPServerTest::testTwoConnections()
 	StreamSocket ss1(sa);
 	StreamSocket ss2(sa);
 	std::string data("hello, world");
-	ss1.sendBytes(data.data(), (int) data.size());
-	ss2.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss2.sendBytes(data.data(), static_cast<int>(data.size()));
 
 	char buffer[256];
 	int n = ss1.receiveBytes(buffer, sizeof(buffer));
@@ -379,10 +403,10 @@ void TCPServerTest::testMultiConnections()
 	StreamSocket ss3(sa);
 	StreamSocket ss4(sa);
 	std::string data("hello, world");
-	ss1.sendBytes(data.data(), (int) data.size());
-	ss2.sendBytes(data.data(), (int) data.size());
-	ss3.sendBytes(data.data(), (int) data.size());
-	ss4.sendBytes(data.data(), (int) data.size());
+	ss1.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss2.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss3.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss4.sendBytes(data.data(), static_cast<int>(data.size()));
 
 	char buffer[256];
 	int n = ss1.receiveBytes(buffer, sizeof(buffer));
@@ -642,6 +666,7 @@ CppUnit::Test* TCPServerTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("TCPServerTest");
 
+	CppUnit_addTest(pSuite, TCPServerTest, testFactoryInClass);
 	CppUnit_addTest(pSuite, TCPServerTest, testOneConnection);
 	CppUnit_addTest(pSuite, TCPServerTest, testTwoConnections);
 	CppUnit_addTest(pSuite, TCPServerTest, testMultiConnections);

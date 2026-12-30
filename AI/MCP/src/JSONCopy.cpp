@@ -13,24 +13,20 @@
 
 
 #include "JSONCopy.h"
-#include "Poco/JSON/Array.h"
 #include <typeinfo>
 
 
 namespace Poco::AI::MCP {
 
 
-namespace
+Poco::JSON::Array::Ptr copyArray(const Poco::JSON::Array& array)
 {
-	Poco::JSON::Array::Ptr copyArray(const Poco::JSON::Array& array)
+	Poco::JSON::Array::Ptr pCopy = new Poco::JSON::Array;
+	for (const auto& element: array)
 	{
-		Poco::JSON::Array::Ptr pCopy = new Poco::JSON::Array;
-		for (const auto& element: array)
-		{
-			pCopy->add(copyValue(element));
-		}
-		return pCopy;
+		pCopy->add(copyValue(element));
 	}
+	return pCopy;
 }
 
 
@@ -50,12 +46,12 @@ Poco::Dynamic::Var copyValue(const Poco::Dynamic::Var& value)
 	if (value.type() == typeid(Poco::JSON::Object::Ptr))
 	{
 		const Poco::JSON::Object::Ptr& pObject = value.extract<Poco::JSON::Object::Ptr>();
-		return pObject.isNull() ? value : Poco::Dynamic::Var(copyObject(*pObject));
+		return pObject == nullptr ? value : Poco::Dynamic::Var(copyObject(*pObject));
 	}
 	if (value.type() == typeid(Poco::JSON::Array::Ptr))
 	{
 		const Poco::JSON::Array::Ptr& pArray = value.extract<Poco::JSON::Array::Ptr>();
-		return pArray.isNull() ? value : Poco::Dynamic::Var(copyArray(*pArray));
+		return pArray == nullptr ? value : Poco::Dynamic::Var(copyArray(*pArray));
 	}
 	if (value.type() == typeid(Poco::JSON::Object))
 	{

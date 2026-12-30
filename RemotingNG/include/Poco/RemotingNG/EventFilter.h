@@ -58,7 +58,7 @@ class IsGreaterThanFilter: public EventFilter<T>
 	/// This filter only accepts values greater than a given limit.
 {
 public:
-	IsGreaterThanFilter(const T& limit):
+	explicit IsGreaterThanFilter(const T& limit):
 		_limit(limit)
 	{
 	}
@@ -79,7 +79,7 @@ class IsGreaterThanOrEqualToFilter: public EventFilter<T>
 	/// This filter only accepts values greater than or equal to a given limit.
 {
 public:
-	IsGreaterThanOrEqualToFilter(const T& limit):
+	explicit IsGreaterThanOrEqualToFilter(const T& limit):
 		_limit(limit)
 	{
 	}
@@ -100,7 +100,7 @@ class IsLessThanFilter: public EventFilter<T>
 	/// This filter only accepts values less than a given limit.
 {
 public:
-	IsLessThanFilter(const T& limit):
+	explicit IsLessThanFilter(const T& limit):
 		_limit(limit)
 	{
 	}
@@ -121,7 +121,7 @@ class IsLessThanOrEqualToFilter: public EventFilter<T>
 	/// This filter only accepts values less than or equal to a given limit.
 {
 public:
-	IsLessThanOrEqualToFilter(const T& limit):
+	explicit IsLessThanOrEqualToFilter(const T& limit):
 		_limit(limit)
 	{
 	}
@@ -212,7 +212,7 @@ class MinimumDeltaFilter: public EventFilter<T>
 	/// at least a given delta.
 {
 public:
-	MinimumDeltaFilter(const T& delta):
+	explicit MinimumDeltaFilter(const T& delta):
 		_delta(delta),
 		_lastValue((std::numeric_limits<T>::max)())
 	{
@@ -247,7 +247,7 @@ class MinimumIntervalFilter: public EventFilter<T>
 	/// between accepting values.
 {
 public:
-	MinimumIntervalFilter(Poco::Clock::ClockDiff interval):
+	explicit MinimumIntervalFilter(Poco::Clock::ClockDiff interval):
 		_interval(interval),
 		_lastClock(0)
 	{
@@ -360,7 +360,7 @@ class HysteresisFilter: public EventFilter<T>
 	/// or rises above the upper threshold. This can be used to implement
 	/// a "thermostat"-like behavior.
 {
-	enum State
+	enum class State
 	{
 		STATE_INITIAL, /// initial state, before current value is known
 		STATE_ON,      /// i.e. temperature below lower threshold, turn heating on
@@ -370,17 +370,15 @@ class HysteresisFilter: public EventFilter<T>
 public:
 	HysteresisFilter(const T& lowerThreshold, const T& upperThreshold):
 		_lowerThreshold(lowerThreshold),
-		_upperThreshold(upperThreshold),
-		_state(STATE_INITIAL)
+		_upperThreshold(upperThreshold)
 	{
 	}
 
 	HysteresisFilter(const T& lowerThreshold, const T& upperThreshold, const T& currentValue):
 		_lowerThreshold(lowerThreshold),
-		_upperThreshold(upperThreshold),
-		_state(STATE_INITIAL)
+		_upperThreshold(upperThreshold)
 	{
-		(void) accept(currentValue);
+		static_cast<void>(accept(currentValue));
 	}
 
 	// EventFilter
@@ -388,35 +386,35 @@ public:
 	{
 		switch (_state)
 		{
-		case STATE_INITIAL:
+		case State::STATE_INITIAL:
 			if (value < _lowerThreshold)
 			{
-				_state = STATE_ON;
+				_state = State::STATE_ON;
 				return true;
 			}
 			else if (value > _upperThreshold)
 			{
-				_state = STATE_OFF;
+				_state = State::STATE_OFF;
 				return true;
 			}
 			else
 			{
-				_state = STATE_ON;
+				_state = State::STATE_ON;
 				return false;
 			}
 		
-		case STATE_OFF:
+		case State::STATE_OFF:
 			if (value < _lowerThreshold)
 			{
-				_state = STATE_ON;
+				_state = State::STATE_ON;
 				return true;
 			}
 			else return false;
 			
-		case STATE_ON:
+		case State::STATE_ON:
 			if (value > _upperThreshold)
 			{
-				_state = STATE_OFF;
+				_state = State::STATE_OFF;
 				return true;
 			}
 			else return false;
@@ -430,7 +428,7 @@ public:
 private:
 	T _lowerThreshold;
 	T _upperThreshold;
-	State _state;
+	State _state = State::STATE_INITIAL;
 };
 
 

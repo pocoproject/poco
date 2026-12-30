@@ -21,6 +21,7 @@
 #include "Poco/Data/ODBC/ODBC.h"
 #include "Poco/NamedTuple.h"
 #include "Poco/Dynamic/Var.h"
+#include "Poco/Exception.h"
 #include <vector>
 #include <map>
 #ifdef POCO_OS_FAMILY_WINDOWS
@@ -45,9 +46,9 @@ class ODBC_API TypeInfo
 	/// tabulated data to an output stream.
 {
 public:
-	typedef std::map<int, int> DataTypeMap;
-	typedef DataTypeMap::value_type ValueType;
-	typedef Poco::NamedTuple<std::string,
+	using DataTypeMap = std::map<int, int>;
+	using ValueType = DataTypeMap::value_type;
+	using TypeInfoTup = Poco::NamedTuple<std::string,
 		SQLSMALLINT,
 		SQLINTEGER,
 		std::string,
@@ -65,8 +66,8 @@ public:
 		SQLSMALLINT,
 		SQLSMALLINT,
 		SQLINTEGER,
-		SQLSMALLINT> TypeInfoTup;
-	typedef std::vector<TypeInfoTup> TypeInfoVec;
+		SQLSMALLINT>;
+	using TypeInfoVec = std::vector<TypeInfoTup>;
 
 	explicit TypeInfo(SQLHDBC* pHDBC=nullptr);
 		/// Creates the TypeInfo.
@@ -78,106 +79,65 @@ public:
 		/// Returns C data type corresponding to supplied SQL data type.
 
 	template <SQLSMALLINT T>
-	[[nodiscard]] static constexpr SQLSMALLINT cDataType()
+	[[nodiscard]] static consteval SQLSMALLINT cDataType()
 		/// Returns C data type corresponding to supplied SQL data type.
 	{
-		static_assert (
-			(T == SQL_CHAR          ) ||
-			(T == SQL_CHAR          ) ||
-			(T == SQL_VARCHAR       ) ||
-			(T == SQL_LONGVARCHAR   ) ||
-			(T == SQL_DECIMAL       ) ||
-			(T == SQL_NUMERIC       ) ||
-			(T == SQL_BIT           ) ||
-			(T == SQL_TINYINT       ) ||
-			(T == SQL_SMALLINT      ) ||
-			(T == SQL_INTEGER       ) ||
-			(T == SQL_BIGINT        ) ||
-			(T == SQL_REAL          ) ||
-			(T == SQL_FLOAT         ) ||
-			(T == SQL_DOUBLE        ) ||
-			(T == SQL_BINARY        ) ||
-			(T == SQL_VARBINARY     ) ||
-			(T == SQL_LONGVARBINARY ) ||
-			(T == SQL_TYPE_DATE     ) ||
-			(T == SQL_TYPE_TIME     ) ||
-			(T == SQL_TYPE_TIMESTAMP), "TypeInfo::cDataType(): Unknown SQL type."
-		);
-
-		if constexpr(T == SQL_CHAR          ) return SQL_C_CHAR;
-		if constexpr(T == SQL_CHAR          ) return SQL_C_CHAR;
-		if constexpr(T == SQL_VARCHAR       ) return SQL_C_CHAR;
-		if constexpr(T == SQL_LONGVARCHAR   ) return SQL_C_CHAR;
-		if constexpr(T == SQL_DECIMAL       ) return SQL_C_DOUBLE;
-		if constexpr(T == SQL_NUMERIC       ) return SQL_C_DOUBLE;
-		if constexpr(T == SQL_BIT           ) return SQL_C_BIT;
-		if constexpr(T == SQL_TINYINT       ) return SQL_C_STINYINT;
-		if constexpr(T == SQL_SMALLINT      ) return SQL_C_SSHORT;
-		if constexpr(T == SQL_INTEGER       ) return SQL_C_SLONG;
-		if constexpr(T == SQL_BIGINT        ) return SQL_C_SBIGINT;
-		if constexpr(T == SQL_REAL          ) return SQL_C_FLOAT;
-		if constexpr(T == SQL_FLOAT         ) return SQL_C_DOUBLE;
-		if constexpr(T == SQL_DOUBLE        ) return SQL_C_DOUBLE;
-		if constexpr(T == SQL_BINARY        ) return SQL_C_BINARY;
-		if constexpr(T == SQL_VARBINARY     ) return SQL_C_BINARY;
-		if constexpr(T == SQL_LONGVARBINARY ) return SQL_C_BINARY;
-		if constexpr(T == SQL_TYPE_DATE     ) return SQL_C_TYPE_DATE;
-		if constexpr(T == SQL_TYPE_TIME     ) return SQL_C_TYPE_TIME;
-		if constexpr(T == SQL_TYPE_TIMESTAMP) return SQL_C_TYPE_TIMESTAMP;
-		return 0;
+		switch (T)
+		{
+		case SQL_CHAR: return SQL_C_CHAR;
+		case SQL_VARCHAR: return SQL_C_CHAR;
+		case SQL_LONGVARCHAR: return SQL_C_CHAR;
+		case SQL_DECIMAL: return SQL_C_DOUBLE;
+		case SQL_NUMERIC: return SQL_C_DOUBLE;
+		case SQL_BIT: return SQL_C_BIT;
+		case SQL_TINYINT: return SQL_C_STINYINT;
+		case SQL_SMALLINT: return SQL_C_SSHORT;
+		case SQL_INTEGER: return SQL_C_SLONG;
+		case SQL_BIGINT: return SQL_C_SBIGINT;
+		case SQL_REAL: return SQL_C_FLOAT;
+		case SQL_FLOAT: return SQL_C_DOUBLE;
+		case SQL_DOUBLE: return SQL_C_DOUBLE;
+		case SQL_BINARY: return SQL_C_BINARY;
+		case SQL_VARBINARY: return SQL_C_BINARY;
+		case SQL_LONGVARBINARY: return SQL_C_BINARY;
+		case SQL_TYPE_DATE: return SQL_C_TYPE_DATE;
+		case SQL_TYPE_TIME: return SQL_C_TYPE_TIME;
+		case SQL_TYPE_TIMESTAMP: return SQL_C_TYPE_TIMESTAMP;
+		default: throw InvalidArgumentException("unknown SQL data type");
+		}
 	}
 
 	[[nodiscard]] SQLSMALLINT sqlDataType(SQLSMALLINT cDataType) const;
 		/// Returns SQL data type corresponding to supplied C data type.
 
 	template <SQLSMALLINT T>
-	[[nodiscard]] static constexpr SQLSMALLINT sqlDataType()
+	[[nodiscard]] static consteval SQLSMALLINT sqlDataType()
 		/// Returns SQL data type corresponding to supplied C data type.
 	{
-		static_assert (
-			(T == SQL_C_CHAR          ) ||
-			(T == SQL_C_WCHAR         ) ||
-			(T == SQL_C_BIT           ) ||
-			(T == SQL_C_TINYINT       ) ||
-			(T == SQL_C_STINYINT      ) ||
-			(T == SQL_C_UTINYINT      ) ||
-			(T == SQL_C_SHORT         ) ||
-			(T == SQL_C_SSHORT        ) ||
-			(T == SQL_C_USHORT        ) ||
-			(T == SQL_C_LONG          ) ||
-			(T == SQL_C_SLONG         ) ||
-			(T == SQL_C_ULONG         ) ||
-			(T == SQL_C_SBIGINT       ) ||
-			(T == SQL_C_UBIGINT       ) ||
-			(T == SQL_C_FLOAT         ) ||
-			(T == SQL_C_DOUBLE        ) ||
-			(T == SQL_C_BINARY        ) ||
-			(T == SQL_C_TYPE_DATE     ) ||
-			(T == SQL_C_TYPE_TIME     ) ||
-			(T == SQL_C_TYPE_TIMESTAMP), "TypeInfo::sqlDataType(): Unknown C type."
-		);
-
-		if constexpr(T == SQL_C_CHAR          ) return SQL_VARCHAR;
-		if constexpr(T == SQL_C_WCHAR         ) return SQL_WVARCHAR;
-		if constexpr(T == SQL_C_BIT           ) return SQL_BIT;
-		if constexpr(T == SQL_C_TINYINT       ) return SQL_TINYINT;
-		if constexpr(T == SQL_C_STINYINT      ) return SQL_TINYINT;
-		if constexpr(T == SQL_C_UTINYINT      ) return SQL_TINYINT;
-		if constexpr(T == SQL_C_SHORT         ) return SQL_SMALLINT;
-		if constexpr(T == SQL_C_SSHORT        ) return SQL_SMALLINT;
-		if constexpr(T == SQL_C_USHORT        ) return SQL_SMALLINT;
-		if constexpr(T == SQL_C_LONG          ) return SQL_INTEGER;
-		if constexpr(T == SQL_C_SLONG         ) return SQL_INTEGER;
-		if constexpr(T == SQL_C_ULONG         ) return SQL_INTEGER;
-		if constexpr(T == SQL_C_SBIGINT       ) return SQL_BIGINT;
-		if constexpr(T == SQL_C_UBIGINT       ) return SQL_BIGINT;
-		if constexpr(T == SQL_C_FLOAT         ) return SQL_REAL;
-		if constexpr(T == SQL_C_DOUBLE        ) return SQL_DOUBLE;
-		if constexpr(T == SQL_C_BINARY        ) return SQL_LONGVARBINARY;
-		if constexpr(T == SQL_C_TYPE_DATE     ) return SQL_TYPE_DATE;
-		if constexpr(T == SQL_C_TYPE_TIME     ) return SQL_TYPE_TIME;
-		if constexpr(T == SQL_C_TYPE_TIMESTAMP) return SQL_TYPE_TIMESTAMP;
-		return 0;
+		switch (T)
+		{
+		case SQL_C_CHAR: return SQL_VARCHAR;
+		case SQL_C_WCHAR: return SQL_WVARCHAR;
+		case SQL_C_BIT: return SQL_BIT;
+		case SQL_C_TINYINT: return SQL_TINYINT;
+		case SQL_C_STINYINT: return SQL_TINYINT;
+		case SQL_C_UTINYINT: return SQL_TINYINT;
+		case SQL_C_SHORT: return SQL_SMALLINT;
+		case SQL_C_SSHORT: return SQL_SMALLINT;
+		case SQL_C_USHORT: return SQL_SMALLINT;
+		case SQL_C_LONG: return SQL_INTEGER;
+		case SQL_C_SLONG: return SQL_INTEGER;
+		case SQL_C_ULONG: return SQL_INTEGER;
+		case SQL_C_SBIGINT: return SQL_BIGINT;
+		case SQL_C_UBIGINT: return SQL_BIGINT;
+		case SQL_C_FLOAT: return SQL_REAL;
+		case SQL_C_DOUBLE: return SQL_DOUBLE;
+		case SQL_C_BINARY: return SQL_LONGVARBINARY;
+		case SQL_C_TYPE_DATE: return SQL_TYPE_DATE;
+		case SQL_C_TYPE_TIME: return SQL_TYPE_TIME;
+		case SQL_C_TYPE_TIMESTAMP: return SQL_TYPE_TIMESTAMP;
+		default: throw InvalidArgumentException("unknown C data type");
+		}
 	}
 
 	void fillTypeInfo(const SQLHDBC* pHDBC);

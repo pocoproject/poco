@@ -69,9 +69,8 @@ public:
 		/// the element does not exist.
 
 	[[nodiscard]] Var& mutableElement() const;
-		/// Returns the element at the position like element(), for writing
-		/// (see VarHolder::element()). The position must have been created
-		/// from a non-const Var.
+		/// Returns the element at the position like element(), for writing.
+		/// The position must have been created from a non-const Var.
 
 	void advance(std::ptrdiff_t n);
 		/// Moves the position by n elements.
@@ -91,16 +90,13 @@ public:
 private:
 	static constexpr std::size_t POSITION_END = std::numeric_limits<std::size_t>::max();
 
-	[[nodiscard]] VarHolder& holder() const;
+	[[nodiscard]] const VarHolder& holder() const;
 
 	[[nodiscard]] const std::vector<Var>* vectorElements() const;
 		/// Returns the std::vector<Var> that the Var holds, or nullptr if it holds no such vector.
 
 	[[nodiscard]] const Var& holderElement() const;
 		/// Returns the element at the position like element(), through the VarHolder.
-
-	[[nodiscard]] Var& mutableHolderElement() const;
-		/// Returns the element at the position like mutableElement(), through the VarHolder.
 
 	void advanceInHolder(std::ptrdiff_t n);
 		/// Moves the position like advance(), through the VarHolder.
@@ -119,11 +115,6 @@ private:
 	std::size_t _position = 0;
 	ElementCursor _cursor;
 };
-
-
-template <typename W, typename V>
-concept MutableOf = std::is_const_v<V> && std::same_as<W, std::remove_const_t<V>>;
-	/// Satisfied if V is a const type and W is the same type without const.
 
 
 } // namespace Impl
@@ -164,9 +155,11 @@ public:
 		/// Throws InvalidAccessException if pVar is null or empty, or if
 		/// positionEnd is false and pVar is a string.
 
-	template <Impl::MutableOf<V> W>
+	template <typename W>
+		requires std::is_const_v<V> && std::same_as<W, std::remove_const_t<V>>
 	BasicVarIterator(const BasicVarIterator<W>& other);
 		/// Creates a ConstVarIterator at the position of the VarIterator other.
+		/// The conversion is implicit.
 
 	BasicVarIterator(const BasicVarIterator& other) = default;
 	BasicVarIterator(BasicVarIterator&& other) noexcept = default;
@@ -276,7 +269,8 @@ inline BasicVarIterator<V>::BasicVarIterator(V* pVar, bool positionEnd):
 
 
 template <typename V>
-template <Impl::MutableOf<V> W>
+template <typename W>
+	requires std::is_const_v<V> && std::same_as<W, std::remove_const_t<V>>
 inline BasicVarIterator<V>::BasicVarIterator(const BasicVarIterator<W>& other):
 	_position(other._position)
 {

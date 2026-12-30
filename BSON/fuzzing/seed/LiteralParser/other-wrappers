@@ -1,0 +1,1 @@
+{"r": {"$regularExpression": {"pattern": "a.*b", "options": "xmi"}}, "t": {"$timestamp": {"t": 1700000000, "i": 7}}, "min": {"$minKey": 1}, "max": {"$maxKey": 1}, "code": {"$code": "f()"}}

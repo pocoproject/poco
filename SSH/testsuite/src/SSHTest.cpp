@@ -1219,7 +1219,7 @@ void SSHTest::testHostKeyVerifier()
 		assertEqual(std::string("ssh-ed25519"), seen.type);
 		assertEqual(publicKey, seen.publicKey);
 		assertEqual(fingerprint, seen.fingerprint);
-		assertTrue(seen.fingerprint.compare(0, 7, "SHA256:") == 0);
+		assertTrue(seen.fingerprint.starts_with("SHA256:"));
 	}
 
 	// A verifier that accepts the key lets the connection proceed to the authentication

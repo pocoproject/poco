@@ -190,7 +190,7 @@ void BuiltinTypes::add(const std::string& key, const TypeInfo& val, bool isStrin
 
 bool BuiltinTypes::isKnownTypeInfo(const TypeInfo& info) const
 {
-	if (info.getFullName().compare(0, 12, "std::vector<") == 0)
+	if (info.getFullName().starts_with("std::vector<"))
 	{
 		std::string fullName = info.getFullName();
 		std::string::size_type p = fullName.find_last_of('>');
@@ -202,13 +202,13 @@ bool BuiltinTypes::isKnownTypeInfo(const TypeInfo& info) const
 		}
 		return false;
 	}
-	else return _typesCpp.find(info) != _typesCpp.end();
+	else return _typesCpp.contains(info);
 }
 
 
 bool BuiltinTypes::isStringType(const TypeInfo& info) const
 {
-	return _stringTypes.find(info) != _stringTypes.end();
+	return _stringTypes.contains(info);
 }
 
 

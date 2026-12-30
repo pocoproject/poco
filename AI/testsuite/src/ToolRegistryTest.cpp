@@ -12,11 +12,22 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/ToolRegistry.h"
+#include "Poco/AI/MCP/RequestContext.h"
+#include "Poco/AI/MCP/Resource.h"
+#include "Poco/AI/MCP/Tool.h"
+#include "Poco/AI/MCP/ToolResult.h"
 #include "Poco/JSON/Object.h"
-#include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/Dynamic/Var.h"
+#include "Poco/Event.h"
 #include "Poco/Exception.h"
+#include "Poco/Thread.h"
+#include <cstddef>
+#include <functional>
+#include <memory>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 
 using Poco::AI::ToolRegistry;
@@ -26,21 +37,20 @@ using Poco::AI::MCP::ToolResult;
 using Poco::AI::MCP::ResourceContents;
 using Poco::AI::MCP::RequestContext;
 using Poco::JSON::Object;
-using Poco::JSON::Array;
 
 
 namespace
 {
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
 	}
 
 
-	std::string firstText(const ToolResult& result)
+	[[nodiscard]] std::string firstText(const ToolResult& result)
 	{
-		return result.content()->getObject(0)->getValue<std::string>("text");
+		return result.content().getObject(0)->getValue<std::string>("text");
 	}
 }
 
@@ -51,9 +61,7 @@ ToolRegistryTest::ToolRegistryTest(const std::string& name):
 }
 
 
-ToolRegistryTest::~ToolRegistryTest()
-{
-}
+ToolRegistryTest::~ToolRegistryTest() = default;
 
 
 void ToolRegistryTest::testRegisterAndExecute()
@@ -64,7 +72,7 @@ void ToolRegistryTest::testRegisterAndExecute()
 		return "Hello, " + pInput->optValue<std::string>("name", "you");
 	});
 	assertTrue(registry.hasTool("greet"));
-	assertEqual(std::size_t(1), registry.size());
+	assertEqual(static_cast<std::size_t>(1), registry.size());
 	ToolResult result = registry.executeTool("greet", parse("{\"name\":\"Ann\"}"));
 	assertTrue(!result.isError());
 	assertEqual(std::string("Hello, Ann"), firstText(result));
@@ -80,9 +88,46 @@ void ToolRegistryTest::testReplace()
 	ToolRegistry registry;
 	registry.registerTool("t", "first", nullptr, [](const Object::Ptr&) { return std::string("1"); });
 	registry.registerTool("t", "second", nullptr, [](const Object::Ptr&) { return std::string("2"); });
-	assertEqual(std::size_t(1), registry.size());
+	assertEqual(static_cast<std::size_t>(1), registry.size());
 	assertEqual(std::string("second"), registry.tools()[0].description);
 	assertEqual(std::string("2"), firstText(registry.executeTool("t", nullptr)));
+}
+
+
+void ToolRegistryTest::testToolEndsAfterTheLock()
+{
+	// The handler of a tool may be the last to hold what takes its time to
+	// end, such as the client of an MCP server. The registry serves other
+	// threads meanwhile.
+	const std::vector<std::function<void (ToolRegistry&)>> removals = {
+		[](ToolRegistry& registry) { registry.unregisterTool("t"); },
+		[](ToolRegistry& registry) { registry.registerTool("t", "second", nullptr, [](const Object::Ptr&) { return std::string("2"); }); }
+	};
+	for (const auto& remove: removals)
+	{
+		ToolRegistry registry;
+		Poco::Event ending;
+		Poco::Event answered;
+		bool answeredInTime = false;
+		std::shared_ptr<void> pHeld(nullptr, [&ending, &answered, &answeredInTime](void*)
+		{
+			ending.set();
+			answeredInTime = answered.tryWait(10000);
+		});
+		registry.registerTool("t", "first", nullptr, [pHeld](const Object::Ptr&) { return std::string("1"); });
+		pHeld.reset();
+
+		Poco::Thread other;
+		other.startFunc([&registry, &ending, &answered]()
+		{
+			ending.tryWait(10000);
+			static_cast<void>(registry.size());
+			answered.set();
+		});
+		remove(registry);
+		other.join();
+		assertTrue(answeredInTime);
+	}
 }
 
 
@@ -110,21 +155,38 @@ void ToolRegistryTest::testUnknownTool()
 
 void ToolRegistryTest::testExecutorThrows()
 {
+	// The text of the exception, without the stack trace that a build with
+	// stack traces puts after the message, also when there is no message.
+	const std::string trace("\nStack trace (most recent call first):\n#0 0x00000000004005a0 in handler() at /srv/build/Handler.cpp:42:7\n");
 	ToolRegistry registry;
-	registry.registerTool("poco", "", nullptr, [](const Object::Ptr&) -> std::string
+	registry.registerTool("poco", "", nullptr, [trace](const Object::Ptr&) -> std::string
 	{
-		throw Poco::FileNotFoundException("missing.txt");
+		throw Poco::FileNotFoundException("missing.txt" + trace);
+	});
+	registry.registerTool("silent", "", nullptr, [trace](const Object::Ptr&) -> std::string
+	{
+		throw Poco::TimeoutException(trace);
 	});
 	registry.registerTool("std", "", nullptr, [](const Object::Ptr&) -> std::string
 	{
 		throw std::runtime_error("line one\nline two");
 	});
+	registry.registerTool("other", "", nullptr, [](const Object::Ptr&) -> std::string
+	{
+		throw 1;
+	});
 	ToolResult result = registry.executeTool("poco", nullptr);
 	assertTrue(result.isError());
-	assertTrue(firstText(result).find("missing.txt") != std::string::npos);
+	assertEqual(std::string("Tool execution failed: File not found: missing.txt"), firstText(result));
+	result = registry.executeTool("silent", nullptr);
+	assertTrue(result.isError());
+	assertEqual(std::string("Tool execution failed: Timeout"), firstText(result));
 	result = registry.executeTool("std", nullptr);
 	assertTrue(result.isError());
-	assertTrue(firstText(result).find("line one\nline two") != std::string::npos);
+	assertEqual(std::string("Tool execution failed: line one\nline two"), firstText(result));
+	result = registry.executeTool("other", nullptr);
+	assertTrue(result.isError());
+	assertEqual(std::string("Tool execution failed: unknown exception"), firstText(result));
 }
 
 
@@ -139,7 +201,7 @@ void ToolRegistryTest::testToolsInOrder()
 	assertEqual(std::string("zeta"), tools[1].name);
 	// A description is optional; a schema too.
 	assertTrue(tools[1].description.empty());
-	assertTrue(tools[1].inputSchema.isNull());
+	assertTrue(tools[1].inputSchema == nullptr);
 	assertTrue(tools[0].inputSchema->isObject("properties"));
 }
 
@@ -173,7 +235,7 @@ void ToolRegistryTest::testRegistrationRefused()
 	catch (const Poco::InvalidArgumentException&)
 	{
 	}
-	assertEqual(std::size_t(0), registry.size());
+	assertEqual(static_cast<std::size_t>(0), registry.size());
 }
 
 
@@ -190,6 +252,16 @@ void ToolRegistryTest::testToolResultText()
 	ToolResult nullStructured;
 	nullStructured.setStructuredContent(Poco::Dynamic::Var());
 	assertEqual(std::string("null"), toolResultText(nullStructured));
+	// An empty text says nothing in its place.
+	ResourceContents nothing;
+	nothing.uri = "file:///empty.txt";
+	nothing.text = "";
+	assertEqual(std::string("{\"n\":1}"), toolResultText(ToolResult(structured).addText("")));
+	assertEqual(std::string("{\"n\":1}"), toolResultText(ToolResult(structured).addResource(nothing)));
+	assertEqual(std::string("two"), toolResultText(ToolResult(structured).addText("two")));
+	// What is no text is named beside it.
+	assertEqual(std::string("[image image/png, 4 bytes of base64]\n[resource file:///report.pdf]\n{\"n\":1}"),
+		toolResultText(ToolResult(structured).addImage("aW1n", "image/png").addResourceLink("file:///report.pdf", "report")));
 
 	ToolResult image;
 	image.addImage("aW1n", "image/png");
@@ -206,6 +278,13 @@ void ToolRegistryTest::testToolResultText()
 	ToolResult resources;
 	resources.addResourceLink("file:///report.pdf", "report").addResource(text).addResource(binary).addAudio("YXU=", "audio/wav");
 	assertEqual(std::string("[resource file:///report.pdf]\nnotes\n[resource file:///logo.png, 8 bytes of base64]\n[audio audio/wav, 4 bytes of base64]"), toolResultText(resources));
+	// A block that a tool builds itself can hold its resource by value.
+	Object::Ptr pBlock = new Object;
+	pBlock->set("type", "resource");
+	pBlock->set("resource", *text.toObject());
+	ToolResult built;
+	built.addContent(pBlock);
+	assertEqual(std::string("notes"), toolResultText(built));
 
 	assertEqual(std::string(), toolResultText(ToolResult()));
 }
@@ -245,6 +324,7 @@ CppUnit::Test* ToolRegistryTest::suite()
 
 	CppUnit_addTest(pSuite, ToolRegistryTest, testRegisterAndExecute);
 	CppUnit_addTest(pSuite, ToolRegistryTest, testReplace);
+	CppUnit_addTest(pSuite, ToolRegistryTest, testToolEndsAfterTheLock);
 	CppUnit_addTest(pSuite, ToolRegistryTest, testRegisterIfAbsent);
 	CppUnit_addTest(pSuite, ToolRegistryTest, testUnknownTool);
 	CppUnit_addTest(pSuite, ToolRegistryTest, testExecutorThrows);

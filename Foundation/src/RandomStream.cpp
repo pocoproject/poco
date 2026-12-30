@@ -36,9 +36,7 @@ RandomBuf::RandomBuf(): BufferedStreamBuf(256, std::ios::in)
 }
 
 
-RandomBuf::~RandomBuf()
-{
-}
+RandomBuf::~RandomBuf() = default;
 
 
 #if !defined(POCO_OS_FAMILY_WINDOWS) && !defined(POCO_OS_FAMILY_UNIX)
@@ -62,7 +60,7 @@ std::streamsize RandomBuf::readFromDevice(char* buffer, std::streamsize length)
 
 	std::streamsize n = 0;
 	SHA1Engine engine;
-	UInt32 t = (UInt32) std::time(nullptr);
+	UInt32 t = static_cast<UInt32>(std::time(nullptr));
 	engine.update(&t, sizeof(t));
 	const auto address = std::bit_cast<std::uintptr_t>(this);
 	engine.update(&address, sizeof(address));
@@ -103,9 +101,7 @@ RandomIOS::RandomIOS()
 }
 
 
-RandomIOS::~RandomIOS()
-{
-}
+RandomIOS::~RandomIOS() = default;
 
 
 RandomBuf* RandomIOS::rdbuf()
@@ -119,9 +115,7 @@ RandomInputStream::RandomInputStream(): std::istream(&_buf)
 }
 
 
-RandomInputStream::~RandomInputStream()
-{
-}
+RandomInputStream::~RandomInputStream() = default;
 
 
 } // namespace Poco

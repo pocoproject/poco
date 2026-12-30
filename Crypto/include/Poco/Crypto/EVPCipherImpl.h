@@ -37,7 +37,7 @@ class EVPCipherImpl: public Cipher
 	/// requires the private key.
 {
 public:
-	EVPCipherImpl(const EVPPKey& key);
+	explicit EVPCipherImpl(const EVPPKey& key);
 		/// Creates a new EVPCipherImpl object for the given EVPPKey
 		/// and using the given padding mode.
 

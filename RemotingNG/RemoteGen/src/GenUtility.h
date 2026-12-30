@@ -103,7 +103,7 @@ public:
 	[[nodiscard]] static bool isTemplateType(const std::string& resolvedType);
 
 	[[nodiscard]] static bool isPtrType(const std::string& type);
-		// returns true if the type is either an AutoPtr or a SharedPtr
+		/// returns true if the type is Poco::AutoPtr, Poco::SharedPtr, std::shared_ptr or std::unique_ptr
 
 	[[nodiscard]] static bool isNullableType(const Poco::CppParser::NameSpace* pNS, const Poco::CppParser::Parameter* pParam);
 		/// returns true if the type is Poco::Nullable

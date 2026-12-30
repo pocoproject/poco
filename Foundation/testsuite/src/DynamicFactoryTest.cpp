@@ -25,13 +25,9 @@ namespace
 	class Base
 	{
 	public:
-		Base()
-		{
-		}
+		Base() = default;
 
-		virtual ~Base()
-		{
-		}
+		virtual ~Base() = default;
 	};
 
 	class A: public Base
@@ -41,6 +37,29 @@ namespace
 	class B: public Base
 	{
 	};
+
+	class Unrelated
+	{
+	};
+
+	class PrivateClass: public Base
+		/// Only its Instantiator creates it. The class is incomplete where it
+		/// names and instantiates the Instantiator.
+	{
+		friend class Instantiator<PrivateClass, Base>;
+
+	public:
+		static inline const Instantiator<PrivateClass, Base> instantiator;
+
+	private:
+		PrivateClass() = default;
+	};
+
+	template <typename T>
+	concept IsRegistrableClass = requires (DynamicFactory<Base>& factory) { factory.registerClass<T>("T"); };
+
+	static_assert(IsRegistrableClass<A>);
+	static_assert(!IsRegistrableClass<Unrelated>);
 }
 
 
@@ -49,8 +68,13 @@ DynamicFactoryTest::DynamicFactoryTest(const std::string& name): CppUnit::TestCa
 }
 
 
-DynamicFactoryTest::~DynamicFactoryTest()
+DynamicFactoryTest::~DynamicFactoryTest() = default;
+
+
+void DynamicFactoryTest::testInstantiatorInClass()
 {
+	std::unique_ptr<Base> pObject(PrivateClass::instantiator.createInstance());
+	assertTrue (dynamic_cast<PrivateClass*>(pObject.get()) != nullptr);
 }
 
 
@@ -110,6 +134,7 @@ CppUnit::Test* DynamicFactoryTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("DynamicFactoryTest");
 
+	CppUnit_addTest(pSuite, DynamicFactoryTest, testInstantiatorInClass);
 	CppUnit_addTest(pSuite, DynamicFactoryTest, testDynamicFactory);
 
 	return pSuite;

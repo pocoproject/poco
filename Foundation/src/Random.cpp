@@ -151,7 +151,7 @@ Random::Random(int stateSize)
 
 	_pBuffer = new char[stateSize];
 
-	initState((UInt32) std::time(nullptr), _pBuffer, stateSize);
+	initState(static_cast<UInt32>(std::time(nullptr)), _pBuffer, stateSize);
 }
 
 
@@ -209,7 +209,7 @@ void Random::seed(UInt32 x)
 		lim = 10 * _randDeg;
 	}
 	for (i = 0; i < lim; i++)
-		(void) next();
+		static_cast<void>(next());
 }
 
 
@@ -232,7 +232,7 @@ void Random::seed()
 		len = _randDeg * sizeof _state[0];
 
 	RandomInputStream rstr;
-	rstr.read((char*) _state, len);
+	rstr.read(reinterpret_cast<char*>(_state), len);
 }
 
 
@@ -259,7 +259,7 @@ void Random::seed()
  */
 void Random::initState(UInt32 s, char* argState, Int32 n)
 {
-	UInt32* intArgState = (UInt32*) argState;
+	UInt32* intArgState = reinterpret_cast<UInt32*>(argState);
 
 	if (n < BREAK_0)
 	{
@@ -302,7 +302,7 @@ void Random::initState(UInt32 s, char* argState, Int32 n)
 	if (_randType == TYPE_0)
 		intArgState[0] = _randType;
 	else
-		intArgState[0] = MAX_TYPES * (int) (_rptr - _state) + _randType;
+		intArgState[0] = MAX_TYPES * static_cast<int>(_rptr - _state) + _randType;
 }
 
 

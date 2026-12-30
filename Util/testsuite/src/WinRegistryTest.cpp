@@ -30,9 +30,7 @@ WinRegistryTest::WinRegistryTest(const std::string& name): CppUnit::TestCase(nam
 }
 
 
-WinRegistryTest::~WinRegistryTest()
-{
-}
+WinRegistryTest::~WinRegistryTest() = default;
 
 
 void WinRegistryTest::testRegistry()

@@ -30,7 +30,7 @@ class Net_API ICMPPacketImpl
 	/// This is the abstract class for ICMP packet implementations.
 {
 public:
-	ICMPPacketImpl(int dataSize = 48);
+	explicit ICMPPacketImpl(int dataSize = 48);
 		/// Constructor. Creates an ICMPPacketImpl.
 		///
 		/// Throws an InvalidArgumentException if dataSize is negative
@@ -115,7 +115,7 @@ protected:
 		/// Calculates the checksum for supplied buffer.
 
 private:
-	Poco::UInt16 _seq;
+	Poco::UInt16 _seq = 0;
 	std::unique_ptr<Poco::UInt8[]> _pPacket;
 	int _dataSize;
 

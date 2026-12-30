@@ -31,7 +31,7 @@ class Net_API FilePartSource: public PartSource
 	/// plain files.
 {
 public:
-	FilePartSource(const std::string& path);
+	explicit FilePartSource(const std::string& path);
 		/// Creates the FilePartSource for the given path.
 		///
 		/// The MIME type is set to application/octet-stream.

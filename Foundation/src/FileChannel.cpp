@@ -43,9 +43,6 @@ const std::string FileChannel::PROP_ROTATEONOPEN = "rotateOnOpen";
 
 FileChannel::FileChannel():
 	_times("utc"),
-	_compress(false),
-	_flush(false),
-	_rotateOnOpen(false),
 	_pFile(nullptr),
 	_pRotateStrategy(new NullRotateStrategy()),
 	_pArchiveStrategy(new ArchiveByNumberStrategy),
@@ -58,9 +55,6 @@ FileChannel::FileChannel():
 FileChannel::FileChannel(const std::string& path):
 	_path(path),
 	_times("utc"),
-	_compress(false),
-	_flush(false),
-	_rotateOnOpen(false),
 	_pFile(nullptr),
 	_pRotateStrategy(new NullRotateStrategy()),
 	_pArchiveStrategy(new ArchiveByNumberStrategy),
@@ -94,7 +88,7 @@ void FileChannel::open()
 
 void FileChannel::unsafeOpen()
 {
-	if (!_pFile)
+	if (_pFile == nullptr)
 	{
 		_pFile = new LogFile(_path);
 		if (_rotateOnOpen && _pFile.load()->size() > 0)
@@ -129,7 +123,7 @@ void FileChannel::log(const Message& msg)
 {
 	// A channel that is not open is opened by open(), which a subclass
 	// may have overridden.
-	if (!_pFile) open();
+	if (_pFile == nullptr) open();
 
 	FastMutex::ScopedLock lock(_mutex);
 
@@ -149,7 +143,7 @@ void FileChannel::log(const Message& msg)
 		// we must call mustRotate() again to give the
 		// RotateByIntervalStrategy a chance to write its timestamp
 		// to the new file.
-		(void) _pRotateStrategy->mustRotate(_pFile);
+		static_cast<void>(_pRotateStrategy->mustRotate(_pFile));
 	}
 	_pFile.load()->write(msg.getText(), _flush);
 }
@@ -225,10 +219,10 @@ Timestamp FileChannel::creationDate() const
 	FastMutex::ScopedLock lock(_mutex);
 
 	const LogFile* pFile = _pFile;
-	if (pFile)
+	if (pFile != nullptr)
 		return pFile->creationDate();
 	else
-		return 0;
+		return Timestamp(0);
 }
 
 
@@ -237,7 +231,7 @@ UInt64 FileChannel::size() const
 	FastMutex::ScopedLock lock(_mutex);
 
 	const LogFile* pFile = _pFile;
-	if (pFile)
+	if (pFile != nullptr)
 		return pFile->size();
 	else
 		return 0;
@@ -416,7 +410,7 @@ void FileChannel::setArchive(const std::string& archive)
 void FileChannel::setCompress(const std::string& compress)
 {
 	_compress = icompare(compress, "true") == 0;
-	if (_pArchiveStrategy)
+	if (_pArchiveStrategy != nullptr)
 	_pArchiveStrategy->compress(_compress);
 }
 
@@ -468,7 +462,7 @@ void FileChannel::purge()
 		pPurgeStrategy = _pPurgeStrategy;
 		path = _path;
 	}
-	if (pPurgeStrategy)
+	if (pPurgeStrategy != nullptr)
 	{
 		try
 		{
@@ -509,7 +503,7 @@ int FileChannel::extractDigit(const std::string& value, std::string::const_itera
 	if (digit == 0)
 		throw InvalidArgumentException("Zero is not valid purge age.");
 
-	if (nextToDigit) *nextToDigit = it;
+	if (nextToDigit != nullptr) *nextToDigit = it;
 	return digit;
 }
 

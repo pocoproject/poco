@@ -20,14 +20,10 @@
 namespace Poco::Data {
 
 
-SessionFactory::SessionFactory()
-{
-}
+SessionFactory::SessionFactory() = default;
 
 
-SessionFactory::~SessionFactory()
-{
-}
+SessionFactory::~SessionFactory() = default;
 
 
 SessionFactory& SessionFactory::instance()
@@ -83,7 +79,6 @@ Session SessionFactory::create(const std::string& uri,
 
 
 SessionFactory::SessionInfo::SessionInfo(Connector* pSI):
-	cnt(1),
 	ptrSI(pSI)
 {
 }

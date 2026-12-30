@@ -68,7 +68,7 @@ class Net_API HTTPInputStream: public HTTPIOS, public std::istream
 	/// This class is for internal use by HTTPSession only.
 {
 public:
-	HTTPInputStream(HTTPSession& session);
+	explicit HTTPInputStream(HTTPSession& session);
 	~HTTPInputStream() override;
 };
 
@@ -77,7 +77,7 @@ class Net_API HTTPOutputStream: public HTTPIOS, public std::ostream
 	/// This class is for internal use by HTTPSession only.
 {
 public:
-	HTTPOutputStream(HTTPSession& session);
+	explicit HTTPOutputStream(HTTPSession& session);
 	~HTTPOutputStream() override;
 };
 

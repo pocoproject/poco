@@ -28,9 +28,7 @@ const std::string EventLogChannel::PROP_LOGHOST = "loghost";
 const std::string EventLogChannel::PROP_LOGFILE = "logfile";
 
 
-EventLogChannel::EventLogChannel():
-	_logFile("Application"),
-	_h(nullptr)
+EventLogChannel::EventLogChannel()
 {
 	const DWORD maxPathLen = MAX_PATH + 1;
 	wchar_t name[maxPathLen];
@@ -47,18 +45,14 @@ EventLogChannel::EventLogChannel():
 
 
 EventLogChannel::EventLogChannel(const std::string& name):
-	_name(name),
-	_logFile("Application"),
-	_h(nullptr)
+	_name(name)
 {
 }
 
 
 EventLogChannel::EventLogChannel(const std::string& name, const std::string& host):
 	_name(name),
-	_host(host),
-	_logFile("Application"),
-	_h(nullptr)
+	_host(host)
 {
 }
 
@@ -84,20 +78,20 @@ void EventLogChannel::open()
 	std::wstring uname;
 	UnicodeConverter::toUTF16(_name, uname);
 	_h = RegisterEventSourceW(uhost.empty() ? nullptr : uhost.c_str(), uname.c_str());
-	if (!_h) throw SystemException("cannot register event source");
+	if (_h == nullptr) throw SystemException("cannot register event source");
 }
 
 
 void EventLogChannel::close()
 {
-	if (_h) DeregisterEventSource(_h);
+	if (_h != nullptr) DeregisterEventSource(_h);
 	_h = nullptr;
 }
 
 
 void EventLogChannel::log(const Message& msg)
 {
-	if (!_h) open();
+	if (_h == nullptr) open();
 	std::wstring utext;
 	UnicodeConverter::toUTF16(msg.getText(), utext);
 	const wchar_t* pMsg = utext.c_str();
@@ -217,10 +211,10 @@ void EventLogChannel::setUpRegistry() const
 		{
 			DWORD count = 8;
 			DWORD types = 7;
-			RegSetValueExW(hKey, L"CategoryMessageFile", 0, REG_SZ, (const BYTE*) path.c_str(), static_cast<DWORD>(sizeof(wchar_t)*(path.size() + 1)));
-			RegSetValueExW(hKey, L"EventMessageFile", 0, REG_SZ, (const BYTE*) path.c_str(), static_cast<DWORD>(sizeof(wchar_t)*(path.size() + 1)));
-			RegSetValueExW(hKey, L"CategoryCount", 0, REG_DWORD, (const BYTE*) &count, static_cast<DWORD>(sizeof(count)));
-			RegSetValueExW(hKey, L"TypesSupported", 0, REG_DWORD, (const BYTE*) &types, static_cast<DWORD>(sizeof(types)));
+			RegSetValueExW(hKey, L"CategoryMessageFile", 0, REG_SZ, reinterpret_cast<const BYTE*>(path.c_str()), static_cast<DWORD>(sizeof(wchar_t)*(path.size() + 1)));
+			RegSetValueExW(hKey, L"EventMessageFile", 0, REG_SZ, reinterpret_cast<const BYTE*>(path.c_str()), static_cast<DWORD>(sizeof(wchar_t)*(path.size() + 1)));
+			RegSetValueExW(hKey, L"CategoryCount", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&count), static_cast<DWORD>(sizeof(count)));
+			RegSetValueExW(hKey, L"TypesSupported", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&types), static_cast<DWORD>(sizeof(types)));
 		}
 	}
 	RegCloseKey(hKey);
@@ -231,7 +225,7 @@ std::wstring EventLogChannel::findLibrary(const wchar_t* name)
 {
 	std::wstring path;
 	HMODULE dll = LoadLibraryW(name);
-	if (dll)
+	if (dll != nullptr)
 	{
 		const DWORD maxPathLen = MAX_PATH + 1;
 		wchar_t moduleName[maxPathLen];

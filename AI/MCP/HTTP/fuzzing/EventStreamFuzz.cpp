@@ -42,26 +42,33 @@ namespace
 		/// order mark are then split between reads of the reader.
 	{
 	public:
-		explicit TrickleBuffer(const std::string& text):
-			_text(text)
-		{
-		}
+		TrickleBuffer() = delete;
+		explicit TrickleBuffer(const std::string& text);
 
 	protected:
-		int_type underflow() override
-		{
-			if (gptr() != nullptr && gptr() < egptr()) return traits_type::to_int_type(*gptr());
-			if (_offset >= _text.size()) return traits_type::eof();
-			char* pByte = &_text[_offset];
-			setg(pByte, pByte, pByte + 1);
-			++_offset;
-			return traits_type::to_int_type(*gptr());
-		}
+		[[nodiscard]] int_type underflow() override;
 
 	private:
 		std::string _text;
 		std::size_t _offset = 0;
 	};
+
+
+	TrickleBuffer::TrickleBuffer(const std::string& text):
+		_text(text)
+	{
+	}
+
+
+	TrickleBuffer::int_type TrickleBuffer::underflow()
+	{
+		if (gptr() != nullptr && gptr() < egptr()) return traits_type::to_int_type(*gptr());
+		if (_offset >= _text.size()) return traits_type::eof();
+		char* pByte = &_text[_offset];
+		setg(pByte, pByte, pByte + 1);
+		++_offset;
+		return traits_type::to_int_type(*gptr());
+	}
 
 
 	struct Reading
@@ -82,7 +89,7 @@ namespace
 	}
 
 
-	Reading readAll(std::istream& in)
+	[[nodiscard]] Reading readAll(std::istream& in)
 		/// Reads every event of in. The data of an event is never longer than
 		/// the limit, its id holds no NUL byte, and when next() returns false
 		/// the end of the stream has been reached; anything else is a finding.

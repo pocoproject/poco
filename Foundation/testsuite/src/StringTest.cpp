@@ -85,7 +85,7 @@ using Poco::FPEnvironment;
 
 
 template <typename... Args>
-concept ICompareAccepts = requires(const Args&... args) { Poco::icompare(args...); };
+concept IsAcceptedByICompare = requires(const Args&... args) { Poco::icompare(args...); };
 
 
 StringTest::StringTest(const std::string& rName): CppUnit::TestCase(rName)
@@ -93,9 +93,7 @@ StringTest::StringTest(const std::string& rName): CppUnit::TestCase(rName)
 }
 
 
-StringTest::~StringTest()
-{
-}
+StringTest::~StringTest() = default;
 
 
 void StringTest::testTrimLeft()
@@ -270,8 +268,8 @@ void StringTest::testIstring()
 	istring is2 = "aBc";
 	assertTrue (is1 == is2);
 
-	const char c1[] = { 'G', 0, (char) 0xFC, 'n', 't', 'e', 'r', '\0' };
-	const char c2[] = { 'g', 0, (char) 0xDC, 'N', 'T', 'E', 'R', '\0' };
+	const char c1[] = { 'G', 0, static_cast<char>(0xFC), 'n', 't', 'e', 'r', '\0' };
+	const char c2[] = { 'g', 0, static_cast<char>(0xDC), 'N', 'T', 'E', 'R', '\0' };
 	is1 = c1;
 	is2 = c2;
 	assertTrue (is1 == is2);
@@ -343,14 +341,14 @@ void StringTest::testIcompare()
 	assertTrue (icompare(ss2, 1, 4, ss2, 1, std::string::npos) == 0);
 	assertTrue (icompare(ss1, 2, std::string::npos, ss4, 1) == 0);
 
-	static_assert(ICompareAccepts<std::string, std::string::size_type, std::string::size_type, const char*>);
-	static_assert(!ICompareAccepts<std::string, std::string::size_type, const char*>);
+	static_assert(IsAcceptedByICompare<std::string, std::string::size_type, std::string::size_type, const char*>);
+	static_assert(!IsAcceptedByICompare<std::string, std::string::size_type, const char*>);
 }
 
 
 void StringTest::testCILessThan()
 {
-	typedef std::map<std::string, int, CILess> CIMapType;
+	using CIMapType = std::map<std::string, int, CILess>;
 	CIMapType ciMap;
 
 	ciMap["z"] = 1;
@@ -365,7 +363,7 @@ void StringTest::testCILessThan()
 	assertTrue (it->first == "z");
 	assertTrue (it->second == 4);
 
-	typedef std::set<std::string, CILess> CISetType;
+	using CISetType = std::set<std::string, CILess>;
 
 	CISetType ciSet;
 	ciSet.insert("z");
@@ -568,12 +566,10 @@ void StringTest::testStringToFloat()
 	float result;
 	std::string sep(".,");
 
-	for (int i = 0; i < 2; ++i)
+	for (const char ds: sep)
 	{
-		char ds = sep[i];
-		for (int j = 0; j < 2; ++j)
+		for (const char ts: sep)
 		{
-			char ts = sep[j];
 			if (ts == ds) continue;
 
 			assertTrue (strToFloat("1", result, ds, ts));
@@ -679,12 +675,10 @@ void StringTest::testStringToDouble()
 	double result;
 	std::string sep(".,");
 
-	for (int i = 0; i < 2; ++i)
+	for (const char ds: sep)
 	{
-		char ds = sep[i];
-		for (int j = 0; j < 2; ++j)
+		for (const char ts: sep)
 		{
-			char ts = sep[j];
 			if (ts == ds) continue;
 
 			assertTrue (strToDouble("1", result, ds, ts));
@@ -858,6 +852,29 @@ void StringTest::testNumericStringPadding()
 	assertTrue (doubleToStr(str, 12.455, 2, 6) == " 12.46");
 	assertTrue (doubleToStr(str, 12345.678, 3, 6, '.', ',') == "12.345,678");
 	assertTrue (doubleToStr(str, 1.23556E-16, 2, 6) == "1.24e-16");
+
+	assertEqual ("-10.00", doubleToStr(str, -9.995, 2));
+	assertEqual ("-10.00", floatToStr(str, -9.995f, 2));
+	assertEqual ("1,000,000.00", doubleToStr(str, 999999.995, 2, 0, ','));
+	assertEqual ("  -1.000,00", doubleToStr(str, -999.995, 2, 11, '.', ','));
+	assertEqual ("1.00e+300", doubleToStr(str, 1e300, 2));
+	assertEqual ("-1.24e-16", doubleToStr(str, -1.235e-16, 2));
+	assertEqual ("nan", doubleToStr(str, std::numeric_limits<double>::quiet_NaN(), 2));
+	assertEqual ("-inf", floatToStr(str, -std::numeric_limits<float>::infinity(), 2));
+
+	assertEqual ("3", doubleToStr(str, 2.7, 0));
+	assertEqual ("-3", floatToStr(str, -2.5f, 0));
+	assertEqual ("0", doubleToStr(str, -0.4, 0));
+	assertEqual ("    2", doubleToStr(str, 2.0, 0, 5));
+	assertEqual ("  1.5", doubleToStr(str, 1.5, -1, 5));
+	assertEqual ("1.5", doubleToStr(str, 1.5, 1, -5));
+
+	constexpr int MAX_LENGTH = POCO_MAX_FLT_STRING_LEN - 1;
+	assertEqual ("1.5" + std::string(MAX_LENGTH - 3, '0'), doubleToStr(str, 1.5, MAX_LENGTH - 2));
+	assertEqual ("", doubleToStr(str, 1.5, MAX_LENGTH - 1));
+	assertEqual ("1." + std::string(MAX_LENGTH - 7, '0') + "e+300", doubleToStr(str, 1e300, MAX_LENGTH - 7));
+	assertEqual ("", doubleToStr(str, 1e300, MAX_LENGTH - 6));
+	assertEqual ("", floatToStr(str, 1.5f, std::numeric_limits<int>::max()));
 }
 
 void StringTest::testStringToFloatError()
@@ -1032,26 +1049,26 @@ void StringTest::testIntToString()
 #endif
 
 	// lowercase
-	assertTrue (intToStr(0, 0x10, result, true, -1, (char)32, 0, true));
+	assertTrue (intToStr(0, 0x10, result, true, -1, static_cast<char>(32), 0, true));
 	assertTrue (result == "0x0");
 	assertTrue (intToStr(0, 0x10, result, true, 4, '0', 0, true));
 	assertTrue (result == "0x00");
 	assertTrue (intToStr(0, 0x10, result, false, 4, '0', 0, true));
 	assertTrue (result == "0000");
-	assertTrue (intToStr(1234567890, 0x10, result, false, -1, (char)32, 0, true));
+	assertTrue (intToStr(1234567890, 0x10, result, false, -1, static_cast<char>(32), 0, true));
 	assertTrue (result == "499602d2");
-	assertTrue (intToStr(1234567890, 0x10, result, true, -1, (char)32, 0, true));
+	assertTrue (intToStr(1234567890, 0x10, result, true, -1, static_cast<char>(32), 0, true));
 	assertTrue (result == "0x499602d2");
 	assertTrue (intToStr(1234567890, 0x10, result, true, 15, '0', 0, true));
 	assertTrue (result == "0x00000499602d2");
-	assertTrue (intToStr(0x1234567890ABCDEF, 0x10, result, true, -1, (char)32, 0, true));
+	assertTrue (intToStr(0x1234567890ABCDEF, 0x10, result, true, -1, static_cast<char>(32), 0, true));
 	assertTrue (result == "0x1234567890abcdef");
-	assertTrue (intToStr(0xDEADBEEF, 0x10, result, false, -1, (char)32, 0, true));
+	assertTrue (intToStr(0xDEADBEEF, 0x10, result, false, -1, static_cast<char>(32), 0, true));
 	assertTrue (result == "deadbeef");
 #if defined(POCO_HAVE_INT64)
-	assertTrue (intToStr(0xFFFFFFFFFFFFFFFF, 0x10, result, false, -1, (char)32, 0, true));
+	assertTrue (intToStr(0xFFFFFFFFFFFFFFFF, 0x10, result, false, -1, static_cast<char>(32), 0, true));
 	assertTrue (result == "ffffffffffffffff");
-	assertTrue (intToStr(0xFFFFFFFFFFFFFFFF, 0x10, result, true, -1, (char)32, 0, true));
+	assertTrue (intToStr(0xFFFFFFFFFFFFFFFF, 0x10, result, true, -1, static_cast<char>(32), 0, true));
 	assertTrue (result == "0xffffffffffffffff");
 #endif
 
@@ -1059,7 +1076,7 @@ void StringTest::testIntToString()
 	{
 		char pResult[POCO_MAX_INT_STRING_LEN];
 		std::size_t sz = POCO_MAX_INT_STRING_LEN;
-		(void) intToStr(0, 10, pResult, sz, false, (int) sz + 1, ' ');
+		static_cast<void>(intToStr(0, 10, pResult, sz, false, static_cast<int>(sz) + 1, ' '));
 		fail ("must throw RangeException");
 	} catch (RangeException&) { }
 }
@@ -1146,6 +1163,62 @@ void StringTest::testFloatToStringNonFiniteAndExponent()
 }
 
 
+void StringTest::testFloatToFixedString()
+{
+	std::string str;
+
+	// An integer has all its digits, also where fewer digits identify the value.
+	assertEqual ("9007199254740992.0", doubleToFixedStr(str, 9007199254740992.0, 1));
+	assertEqual ("12345678901234567168", doubleToFixedStr(str, 1.2345678901234567e19, -1));
+	assertEqual ("12345678901234567168.0", doubleToFixedStr(str, 1.2345678901234567e19, 1));
+	assertEqual ("-99999999999999991611392.00", doubleToFixedStr(str, -1e23, 2));
+	assertEqual ("999999999999999949387135297074018866963645011013410073083904.0", doubleToFixedStr(str, 1e60, 1));
+	assertEqual ("16777216.0", floatToFixedStr(str, 16777216.f, 1));
+	assertEqual ("12345678848.0", floatToFixedStr(str, 1.2345679e10f, 1));
+	assertEqual ("340282346638528859811704183484516925440", floatToFixedStr(str, std::numeric_limits<float>::max(), -1));
+	assertEqual (309, static_cast<int>(doubleToFixedStr(str, std::numeric_limits<double>::max(), -1).size()));
+	assertEqual ("1000000000000000", doubleToFixedStr(str, 1e15, -1));
+
+	const double smallest = std::numeric_limits<double>::denorm_min(); // 5e-324
+	assertEqual ("0.00", doubleToFixedStr(str, smallest, 2));
+	assertEqual ("0." + std::string(322, '0') + "1", doubleToFixedStr(str, smallest, 323));
+	assertEqual ("0." + std::string(323, '0') + "5", doubleToFixedStr(str, smallest, 324));
+	assertEqual ("-0." + std::string(323, '0') + "500", doubleToFixedStr(str, -smallest, 326));
+	assertEqual ("0." + std::string(44, '0') + "1", floatToFixedStr(str, std::numeric_limits<float>::denorm_min(), 45));
+
+	assertEqual ("1,000,000.00", doubleToFixedStr(str, 999999.995, 2, 0, ','));
+	assertEqual ("  -1.000,01", doubleToFixedStr(str, -1000.005, 2, 11, '.', ','));
+}
+
+
+void StringTest::testFloatToFixedStringBufferSize()
+{
+	constexpr int BUFFER_SIZE = 8;
+	const auto convert = [this](double value, int precision)
+	{
+		char buffer[BUFFER_SIZE + 1] = {};
+		buffer[BUFFER_SIZE] = '#';
+		doubleToFixedStr(buffer, BUFFER_SIZE, value, precision);
+		assertTrue (buffer[BUFFER_SIZE] == '#');
+		return std::string(buffer);
+	};
+
+	// Only the rounded text has to fit into the buffer.
+	assertEqual ("3.14", convert(3.14159265358979, 2));
+	assertEqual ("3.14159", convert(3.14159265358979, 5));
+	assertEqual ("", convert(3.14159265358979, 6));
+	assertEqual ("-3.1416", convert(-3.14159265358979, 4));
+	assertEqual ("", convert(-3.14159265358979, 5));
+	assertEqual ("1.50000", convert(1.5, 5));
+	assertEqual ("", convert(1.5, 6));
+	assertEqual ("", convert(1.5, std::numeric_limits<int>::max()));
+	assertEqual ("9999999", convert(9999999.4, 0));
+	assertEqual ("", convert(9999999.5, 0));
+	assertEqual ("3", convert(2.75, -1));
+	assertEqual ("3", convert(2.75, std::numeric_limits<int>::min()));
+}
+
+
 void StringTest::testNumericStringLimit()
 {
 	char c = 0, t = -1;
@@ -1157,7 +1230,7 @@ void StringTest::testNumericStringLimit()
 	assertTrue(isIntOverflow<char>(s));
 	try
 	{
-		(void) safeIntCast(s, t);
+		static_cast<void>(safeIntCast(s, t));
 		fail("cast must fail");
 	}
 	catch(Poco::BadCastException&){}
@@ -1166,7 +1239,7 @@ void StringTest::testNumericStringLimit()
 	assertTrue(isIntOverflow<char>(s));
 	try
 	{
-		(void) safeIntCast(s, t);
+		static_cast<void>(safeIntCast(s, t));
 		fail("short => char cast must fail");
 	}
 	catch(Poco::BadCastException&){}
@@ -1182,7 +1255,7 @@ void StringTest::testNumericStringLimit()
 	assertTrue(isIntOverflow<char>(ss));
 	try
 	{
-		(void) safeIntCast(ss, st);
+		static_cast<void>(safeIntCast(ss, st));
 		fail("short => signed char  cast must fail");
 	}
 	catch(Poco::BadCastException&){}
@@ -1192,7 +1265,7 @@ void StringTest::testNumericStringLimit()
 	assertTrue(isIntOverflow<char>(ss));
 	try
 	{
-		(void) safeIntCast(ss, st);
+		static_cast<void>(safeIntCast(ss, st));
 		fail("short => signed char cast must fail");
 	}
 	catch(Poco::BadCastException&){}
@@ -1210,7 +1283,7 @@ void StringTest::testNumericStringLimit()
 	assertTrue(isIntOverflow<unsigned char>(ss));
 	try
 	{
-		(void) safeIntCast(ss, st);
+		static_cast<void>(safeIntCast(ss, st));
 		fail("cast must fail");
 	}
 	catch(Poco::BadCastException&){}
@@ -1219,7 +1292,7 @@ void StringTest::testNumericStringLimit()
 	assertTrue(isIntOverflow<unsigned char>(ss));
 	try
 	{
-		(void) safeIntCast(ss, uc);
+		static_cast<void>(safeIntCast(ss, uc));
 		fail("unsigned short => unsigned char cast must fail");
 	}
 	catch(Poco::BadCastException&){}
@@ -1232,7 +1305,7 @@ void StringTest::testNumericStringLimit()
 	assertTrue(isIntOverflow<unsigned>(i));
 	try
 	{
-		(void) safeIntCast(i, ti);
+		static_cast<void>(safeIntCast(i, ti));
 		fail("unsigned int => int cast must fail");
 	}
 	catch(Poco::BadCastException&){}
@@ -1251,7 +1324,7 @@ void StringTest::testNumericStringLimit()
 		assertTrue(isIntOverflow<long>(ul));
 		try
 		{
-			(void) safeIntCast(ul, tl);
+			static_cast<void>(safeIntCast(ul, tl));
 			fail("unsigned long => long cast must fail");
 		}
 		catch(Poco::BadCastException&){}
@@ -1262,7 +1335,7 @@ void StringTest::testNumericStringLimit()
 		assertTrue(isIntOverflow<unsigned long>(l));
 		try
 		{
-			(void) safeIntCast(l, ul);
+			static_cast<void>(safeIntCast(l, ul));
 			fail("unsigned long => long cast must fail");
 		}
 		catch(Poco::BadCastException&){}
@@ -1480,11 +1553,11 @@ void StringTest::benchmarkFloatToStr()
 	};
 
 	// Validate that format() round-trips: format → parse must recover the original value
-	for (int i = 0; i < N; ++i)
+	for (const double value: dvals)
 	{
-		const std::string formatted = NumberFormatter::format(dvals[i]);
+		const std::string formatted = NumberFormatter::format(value);
 		const double parsed = std::strtod(formatted.c_str(), nullptr);
-		assertEqualDelta(dvals[i], parsed, std::abs(dvals[i]) * 1e-10);
+		assertEqualDelta(value, parsed, std::abs(value) * 1e-10);
 	}
 
 	std::cout << std::endl << "NumberFormatter float/double (" << N << " random values)" << std::endl;
@@ -1618,11 +1691,11 @@ void StringTest::benchmarkIntToStr()
 	};
 
 	// Validate format() round-trip: format → strtol must recover the original value
-	for (int i = 0; i < N; ++i)
+	for (const int value: ivals)
 	{
-		const std::string formatted = NumberFormatter::format(ivals[i]);
+		const std::string formatted = NumberFormatter::format(value);
 		const long parsed = std::strtol(formatted.c_str(), nullptr, 10);
-		assertEqual(static_cast<long>(ivals[i]), parsed);
+		assertEqual(static_cast<long>(value), parsed);
 	}
 
 	std::cout << std::endl << "NumberFormatter integer (" << N << " random values)" << std::endl;
@@ -1703,11 +1776,11 @@ void StringTest::benchmarkStrToFloat()
 	};
 
 	// Validate that POCO parsing agrees with strtod/strtof for all test data
-	for (int i = 0; i < N; ++i)
+	for (const auto& dblStr: dblStrs)
 	{
 		double pocoD;
-		const double strtodD = std::strtod(dblStrs[i].c_str(), nullptr);
-		assertTrue(NumberParser::tryParseFloat(dblStrs[i], pocoD));
+		const double strtodD = std::strtod(dblStr.c_str(), nullptr);
+		assertTrue(NumberParser::tryParseFloat(dblStr, pocoD));
 		assertEqualDelta(strtodD, pocoD, std::abs(strtodD) * 1e-10);
 	}
 
@@ -1716,9 +1789,9 @@ void StringTest::benchmarkStrToFloat()
 
 	{
 		double d;
-		bench("tryParseFloat(float str)", [&](int i){ (void) NumberParser::tryParseFloat(fltStrs[i % N], d); gSink += static_cast<int>(d); });
-		bench("tryParseFloat(double str)", [&](int i){ (void) NumberParser::tryParseFloat(dblStrs[i % N], d); gSink += static_cast<int>(d); });
-		bench("tryParseFloat(fixed str)", [&](int i){ (void) NumberParser::tryParseFloat(dblFixedStrs[i % N], d); gSink += static_cast<int>(d); });
+		bench("tryParseFloat(float str)", [&](int i){ static_cast<void>(NumberParser::tryParseFloat(fltStrs[i % N], d)); gSink += static_cast<int>(d); });
+		bench("tryParseFloat(double str)", [&](int i){ static_cast<void>(NumberParser::tryParseFloat(dblStrs[i % N], d)); gSink += static_cast<int>(d); });
+		bench("tryParseFloat(fixed str)", [&](int i){ static_cast<void>(NumberParser::tryParseFloat(dblFixedStrs[i % N], d)); gSink += static_cast<int>(d); });
 
 		std::cout << std::endl << "  baselines:" << std::endl;
 		bench("std::strtod", [&](int i){ gSink += static_cast<int>(std::strtod(dblStrs[i % N].c_str(), nullptr)); });
@@ -1773,6 +1846,8 @@ CppUnit::Test* StringTest::suite()
 	CppUnit_addTest(pSuite, StringTest, testIntToString);
 	CppUnit_addTest(pSuite, StringTest, testFloatToString);
 	CppUnit_addTest(pSuite, StringTest, testFloatToStringNonFiniteAndExponent);
+	CppUnit_addTest(pSuite, StringTest, testFloatToFixedString);
+	CppUnit_addTest(pSuite, StringTest, testFloatToFixedStringBufferSize);
 	CppUnit_addTest(pSuite, StringTest, testJSONString);
 	CppUnit_addLongTest(pSuite, StringTest, conversionBenchmarks);
 

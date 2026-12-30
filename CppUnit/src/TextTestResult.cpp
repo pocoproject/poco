@@ -133,7 +133,7 @@ void TextTestResult::ignoring(const std::string ignore)
 void TextTestResult::setup()
 {
 	const char* env = std::getenv("CPPUNIT_IGNORE");
-	if (env)
+	if (env != nullptr)
 	{
 		std::string ignored = env;
 		ignoring(ignored);
@@ -143,7 +143,7 @@ void TextTestResult::setup()
 
 void TextTestResult::addError(Test* test, CppUnitException* e)
 {
-	if (_ignored.find(withoutTypeKeywords(test->toString())) == _ignored.end())
+	if (!_ignored.contains(withoutTypeKeywords(test->toString())))
 	{
 		TestResult::addError(test, e);
 		_ostr << "ERROR" << std::flush;
@@ -158,7 +158,7 @@ void TextTestResult::addError(Test* test, CppUnitException* e)
 
 void TextTestResult::addFailure(Test* test, CppUnitException* e)
 {
-	if (_ignored.find(withoutTypeKeywords(test->toString())) == _ignored.end())
+	if (!_ignored.contains(withoutTypeKeywords(test->toString())))
 	{
 		TestResult::addFailure(test, e);
 		_ostr << "FAILURE" << std::flush;
@@ -197,9 +197,9 @@ void TextTestResult::printErrors(std::ostream& stream)
 			stream << std::setw(2) << i
 				   << ": "
 				   << failure->failedTest()->toString() << "\n"
-				   << "    \"" << (e ? e->what() : "") << "\"\n"
+				   << "    \"" << (e != nullptr ? e->what() : "") << "\"\n"
 				   << "    in \""
-				   << (e ? e->fileName() : std::string())
+				   << (e != nullptr ? e->fileName() : std::string())
 				   << "\", line ";
 			if (e == nullptr)
 			{
@@ -244,9 +244,9 @@ void TextTestResult::printFailures(std::ostream& stream)
 			stream << std::setw(2) << i
 				   << ": "
 				   << failure->failedTest()->toString() << "\n"
-				   << "    \"" << (e ? e->what() : "") << "\"\n"
+				   << "    \"" << (e != nullptr ? e->what() : "") << "\"\n"
 				   << "    in \""
-				   << (e ? e->fileName() : std::string())
+				   << (e != nullptr ? e->fileName() : std::string())
 				   << "\", line ";
 			if (e == nullptr)
 			{
@@ -315,9 +315,9 @@ std::string TextTestResult::shortName(const std::string& testName)
 			std::string methodName = testName.substr(endPos + 2);
 
 			// Strip "class " or "struct " prefix added by MSVC's typeid().name()
-			if (className.compare(0, 6, "class ") == 0)
+			if (className.starts_with("class "))
 				className = className.substr(6);
-			else if (className.compare(0, 7, "struct ") == 0)
+			else if (className.starts_with("struct "))
 				className = className.substr(7);
 
 			return className + "::" + methodName;

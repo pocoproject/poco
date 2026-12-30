@@ -36,7 +36,7 @@ class MySQLTest: public CppUnit::TestCase
 	///                 |                           |
 {
 public:
-	MySQLTest(const std::string& name);
+	explicit MySQLTest(const std::string& name);
 	~MySQLTest() override;
 
 	void testBareboneMySQL();
@@ -81,6 +81,8 @@ public:
 	void testBLOBStmt();
 	void testLongBLOB();
 	void testLongTEXT();
+	void testTEXTVector();
+	void testWidenedColumn();
 #ifdef POCO_MYSQL_JSON
 	void testJSON();
 #endif
@@ -107,6 +109,7 @@ public:
 
 	void testSessionTransaction();
 	void testTransaction();
+	void testSettingWithoutRow();
 
 	void testReconnect();
 	void testClosedSession();
@@ -132,6 +135,7 @@ private:
 	void recreatePersonTimeTable();
 	void recreatePersonTimestampTable();
 	void recreatePersonLongBLOBTable();
+	void recreatePersonTEXTTable();
 #ifdef POCO_MYSQL_JSON
 	void recreatePersonJSONTable();
 #endif

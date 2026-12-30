@@ -19,12 +19,12 @@
 
 
 #include "Poco/Foundation.h"
-#include "Poco/Event.h"
 #include "Poco/RefCountedObject.h"
 #include <unistd.h>
 #include <vector>
 #include <map>
 #include <atomic>
+#include <mutex>
 
 
 namespace Poco {
@@ -36,7 +36,7 @@ class Pipe;
 class Foundation_API ProcessHandleImpl: public RefCountedObject
 {
 public:
-	ProcessHandleImpl(pid_t pid);
+	explicit ProcessHandleImpl(pid_t pid);
 	~ProcessHandleImpl() override;
 
 	[[nodiscard]] pid_t id() const;
@@ -48,7 +48,7 @@ public:
 private:
 	static int statusToExitCode(int status);
 	const pid_t _pid;
-	mutable Event _event;
+	mutable std::mutex _mutex;
 	mutable std::atomic<int> _status{0};
 	mutable std::atomic<bool> _hasStatus{false};
 };

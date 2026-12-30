@@ -74,7 +74,7 @@ public:
 		BROADCAST_ADDRESS
 	};
 
-	enum Type
+	enum class Type
 	{
 		NI_TYPE_ETHERNET_CSMACD,
 		NI_TYPE_ISO88025_TOKENRING,
@@ -88,12 +88,16 @@ public:
 		NI_TYPE_OTHER
 	};
 
-	enum IPVersion
+	using enum Type;
+
+	enum class IPVersion
 	{
 		IPv4_ONLY,    /// Return interfaces with IPv4 address only
 		IPv6_ONLY,    /// Return interfaces with IPv6 address only
 		IPv4_OR_IPv6  /// Return interfaces with IPv4 or IPv6 address
 	};
+
+	using enum IPVersion;
 
 	static constexpr unsigned NO_INDEX = ~0u;
 #if defined(POCO_OS_FAMILY_WINDOWS)
@@ -102,7 +106,7 @@ public:
 	static constexpr char MAC_SEPARATOR = ':';
 #endif
 
-	NetworkInterface(unsigned index = NO_INDEX);
+	explicit NetworkInterface(unsigned index = NO_INDEX);
 		/// Creates a NetworkInterface representing the
 		/// default interface.
 		///

@@ -33,78 +33,90 @@ class TimeServer: public Poco::Util::ServerApplication
 	/// the available command line options.
 {
 public:
-	TimeServer(): _helpRequested(false)
-	{
-	}
-	
-	~TimeServer() override
-	{
-	}
+	TimeServer() = default;
+	~TimeServer() override = default;
 
 protected:
-	void initialize(Application& self) override
-	{
-		loadConfiguration(); // load default configuration files, if present
-		ServerApplication::initialize(self);
-	}
-		
-	void uninitialize() override
-	{
-		ServerApplication::uninitialize();
-	}
+	void initialize(Application& self) override;
+	void uninitialize() override;
+	void defineOptions(OptionSet& options) override;
+	void handleHelp(const std::string& name, const std::string& value);
+	void displayHelp();
+	int main(const std::vector<std::string>& args) override;
 
-	void defineOptions(OptionSet& options) override
-	{
-		ServerApplication::defineOptions(options);
-		
-		options.addOption(
-			Option("help", "h", "Display help information on command line arguments.")
-				.required(false)
-				.repeatable(false)
-				.callback(OptionCallback<TimeServer>(this, &TimeServer::handleHelp)));
-	}
-
-	void handleHelp(const std::string& name, const std::string& value)
-	{
-		_helpRequested = true;
-		displayHelp();
-		stopOptionsProcessing();
-	}
-
-	void displayHelp()
-	{
-		HelpFormatter helpFormatter(options());
-		helpFormatter.setCommand(commandName());
-		helpFormatter.setUsage("OPTIONS");
-		helpFormatter.setHeader("A SOAP service providing the current time.");
-		helpFormatter.format(std::cout);
-	}
-
-	int main(const std::vector<std::string>& args) override
-	{
-		if (!_helpRequested)
-		{
-			// register SOAP listener
-			Poco::RemotingNG::SOAP::Listener::Ptr pListener = new Poco::RemotingNG::SOAP::Listener("0.0.0.0:8080", "wsdl");
-			pListener->enableCompression(true); // not really necessary, for demonstration only
-			std::string listener = Poco::RemotingNG::ORB::instance().registerListener(pListener);
-			std::cout << listener << std::endl;
-
-			// register TimeService service object
-			std::string uri = Services::TimeServiceServerHelper::registerObject(new Services::TimeService, "TheClock", listener);
-			std::cout << "Service URI is: " << uri << std::endl;
-			
-			// wait for CTRL-C or kill
-			waitForTerminationRequest();
-			// Stop the HTTPServer
-			Poco::RemotingNG::ORB::instance().shutdown();
-		}
-		return Application::EXIT_OK;
-	}
-	
 private:
-	bool _helpRequested;
+	static constexpr const char* DEFAULT_ENDPOINT = "127.0.0.1:8080";
+
+	bool _helpRequested = false;
 };
+
+
+void TimeServer::initialize(Application& self)
+{
+	loadConfiguration(); // load default configuration files, if present
+	ServerApplication::initialize(self);
+}
+
+
+void TimeServer::uninitialize()
+{
+	ServerApplication::uninitialize();
+}
+
+
+void TimeServer::defineOptions(OptionSet& options)
+{
+	ServerApplication::defineOptions(options);
+
+	options.addOption(
+		Option("help", "h", "Display help information on command line arguments.")
+			.required(false)
+			.repeatable(false)
+			.callback(OptionCallback<TimeServer>(this, &TimeServer::handleHelp)));
+}
+
+
+void TimeServer::handleHelp(const std::string& name, const std::string& value)
+{
+	_helpRequested = true;
+	displayHelp();
+	stopOptionsProcessing();
+}
+
+
+void TimeServer::displayHelp()
+{
+	HelpFormatter helpFormatter(options());
+	helpFormatter.setCommand(commandName());
+	helpFormatter.setUsage("OPTIONS");
+	helpFormatter.setHeader("A SOAP service providing the current time.");
+	helpFormatter.format(std::cout);
+}
+
+
+int TimeServer::main(const std::vector<std::string>& args)
+{
+	if (!_helpRequested)
+	{
+		// register SOAP listener
+		// only programs on the same computer can connect, unless the configuration names another address
+		const std::string endpoint = config().getString("TimeServer.endpoint", DEFAULT_ENDPOINT);
+		Poco::RemotingNG::SOAP::Listener::Ptr pListener = new Poco::RemotingNG::SOAP::Listener(endpoint, config().getString("application.dir") + "wsdl");
+		pListener->enableCompression(true); // not really necessary, for demonstration only
+		std::string listener = Poco::RemotingNG::ORB::instance().registerListener(pListener);
+		std::cout << listener << std::endl;
+
+		// register TimeService service object
+		std::string uri = Services::TimeServiceServerHelper::registerObject(new Services::TimeService, "TheClock", listener);
+		std::cout << "Service URI is: " << uri << std::endl;
+
+		// wait for CTRL-C or kill
+		waitForTerminationRequest();
+		// stop the listener and remove the registered objects
+		Poco::RemotingNG::ORB::instance().shutdown();
+	}
+	return Application::EXIT_OK;
+}
 
 
 POCO_SERVER_MAIN(TimeServer)

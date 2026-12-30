@@ -1,7 +1,8 @@
 //
-// Benchmark.cpp
+// trace.cpp
 //
 // This sample shows printing of stack trace captured by Poco::Exception.
+// The stack trace needs the CMake option ENABLE_TRACE.
 //
 // Copyright (c) 2012, Applied Informatics Software Engineering GmbH.
 // and Contributors.
@@ -10,14 +11,12 @@
 //
 
 
-#include <iostream>
-#include <sstream>
 #include "Poco/Exception.h"
+#include <iostream>
 
 
 void functionC(int& i)
 {
-	std::ostringstream ostr;
 	if (i>0)
 		functionC(--i);
 	throw Poco::Exception("thrown from functionC()");
@@ -36,6 +35,7 @@ void functionA()
 	functionB();
 }
 
+
 int main()
 {
 	try
@@ -45,6 +45,9 @@ int main()
 	catch (const Poco::Exception& e)
 	{
 		std::cerr << e.displayText() << std::endl;
+#ifndef POCO_ENABLE_TRACE
+		std::cerr << "No stack trace: POCO was built without the CMake option ENABLE_TRACE." << std::endl;
+#endif
 	}
 
 	return 0;

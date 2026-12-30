@@ -18,9 +18,7 @@
 namespace Poco::XML {
 
 
-EventTarget::~EventTarget()
-{
-}
+EventTarget::~EventTarget() = default;
 
 
 } // namespace Poco::XML

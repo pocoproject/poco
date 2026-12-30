@@ -32,9 +32,9 @@ Preparator::Preparator(const StatementHandle& rStmt,
 	_maxFieldSize(maxFieldSize),
 	_dataExtraction(dataExtraction)
 {
-	SQLCHAR* pStr = (SQLCHAR*) statement.c_str();
-	if (Utility::isError(Poco::Data::ODBC::SQLPrepare(_rStmt, pStr, (SQLINTEGER) statement.length())))
-		throw StatementException(_rStmt, "ODBC::Preparator():SQLPrepare()");
+	SQLCHAR* pStr = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(statement.c_str()));
+	if (Utility::isError(Poco::Data::ODBC::SQLPrepare(_rStmt.handle(), pStr, static_cast<SQLINTEGER>(statement.length()))))
+		throw StatementException(_rStmt.handle(), "ODBC::Preparator():SQLPrepare()");
 }
 
 
@@ -64,53 +64,51 @@ Preparator::~Preparator()
 void Preparator::freeMemory() const
 {
 	bool unknownType = false;
-	IndexMap::iterator it = _varLengthArrays.begin();
-	IndexMap::iterator end = _varLengthArrays.end();
-	for (; it != end; ++it)
+	for (const auto& [pos, type]: _varLengthArrays)
 	{
-		switch (it->second)
+		switch (type)
 		{
 			case DT_BOOL:
-				deleteCachedArray<bool>(it->first);
+				deleteCachedArray<bool>(pos);
 				break;
 
 			case DT_CHAR:
-				deleteCachedArray<char>(it->first);
+				deleteCachedArray<char>(pos);
 				break;
 
 			case DT_WCHAR:
-				deleteCachedArray<UTF16String::value_type>(it->first);
+				deleteCachedArray<UTF16String::value_type>(pos);
 				break;
 
 			case DT_UCHAR:
-				deleteCachedArray<unsigned char>(it->first);
+				deleteCachedArray<unsigned char>(pos);
 				break;
 
 			case DT_CHAR_ARRAY:
 			{
-				char** pc = AnyCast<char*>(&_values[it->first]);
-				if (pc) std::free(*pc);
+				char** pc = AnyCast<char*>(&_values[pos]);
+				if (pc != nullptr) std::free(*pc);
 				break;
 			}
 
 			case DT_WCHAR_ARRAY:
 			{
-				UTF16String::value_type** pc = AnyCast<UTF16String::value_type*>(&_values[it->first]);
-				if (pc) std::free(*pc);
+				UTF16String::value_type** pc = AnyCast<UTF16String::value_type*>(&_values[pos]);
+				if (pc != nullptr) std::free(*pc);
 				break;
 			}
 
 			case DT_UCHAR_ARRAY:
 			{
-				unsigned char** pc = AnyCast<unsigned char*>(&_values[it->first]);
-				if (pc) std::free(*pc);
+				unsigned char** pc = AnyCast<unsigned char*>(&_values[pos]);
+				if (pc != nullptr) std::free(*pc);
 				break;
 			}
 
 			case DT_BOOL_ARRAY:
 			{
-				bool** pb = AnyCast<bool*>(&_values[it->first]);
-				if (pb) std::free(*pb);
+				bool** pb = AnyCast<bool*>(&_values[pos]);
+				if (pb != nullptr) std::free(*pb);
 				break;
 			}
 
@@ -137,7 +135,7 @@ void Preparator::resize() const
 {
 	// once the connection of the statement is closed, SQLDisconnect has freed the handle
 	SQLSMALLINT nCol = 0;
-	if (_rStmt.isValid() && !Utility::isError(SQLNumResultCols(_rStmt, &nCol)) && 0 != nCol)
+	if (_rStmt.isValid() && !Utility::isError(SQLNumResultCols(_rStmt.handle(), &nCol)) && 0 != nCol)
 	{
 		_values.resize(nCol, 0);
 		_lengths.resize(nCol, 0);
@@ -165,10 +163,13 @@ std::size_t Preparator::maxDataSize(std::size_t pos) const
 		ODBCMetaColumn mc(_rStmt, pos);
 		sz = mc.length();
 
-		// accommodate for terminating zero, also in bulk rows
+		// The size of a character column is a number of characters. A character takes
+		// up to 4 bytes in UTF-8 and up to 2 code units in UTF-16; one element more
+		// holds the terminating zero, also in bulk rows.
+		constexpr std::size_t MAX_CHAR_SIZE = 4;
 		MetaColumn::ColumnDataType type = mc.type();
 		if (sz && ((ODBCMetaColumn::FDT_WSTRING == type) || (ODBCMetaColumn::FDT_STRING == type)))
-			++sz;
+			sz = (sz < maxsz / MAX_CHAR_SIZE) ? sz * MAX_CHAR_SIZE + 1 : maxsz;
 	}
 	catch (StatementException&) { }
 
@@ -212,7 +213,7 @@ void Preparator::prepareBoolArray(std::size_t pos, SQLSMALLINT valueType, std::s
 	poco_assert (pos < _lengths.size());
 	poco_assert (pos < _lenLengths.size());
 
-	bool* pArray = (bool*) std::calloc(length, sizeof(bool));
+	bool* pArray = static_cast<bool*>(std::calloc(length, sizeof(bool)));
 	if (pArray == nullptr && length != 0)
 		throw OutOfMemoryException("ODBC::Preparator::prepareBoolArray()");
 
@@ -221,14 +222,14 @@ void Preparator::prepareBoolArray(std::size_t pos, SQLSMALLINT valueType, std::s
 	_lenLengths[pos].resize(length);
 	_varLengthArrays.insert(IndexMap::value_type(pos, DT_BOOL_ARRAY));
 
-	if (Utility::isError(SQLBindCol(_rStmt,
-		(SQLUSMALLINT) pos + 1,
+	if (Utility::isError(SQLBindCol(_rStmt.handle(),
+		static_cast<SQLUSMALLINT>(pos) + 1,
 		valueType,
-		(SQLPOINTER) pArray,
-		(SQLINTEGER) sizeof(bool),
+		static_cast<SQLPOINTER>(pArray),
+		static_cast<SQLINTEGER>(sizeof(bool)),
 		&_lenLengths[pos][0])))
 	{
-		throw StatementException(_rStmt, "ODBC::Preparator::prepareBoolArray():SQLBindCol()");
+		throw StatementException(_rStmt.handle(), "ODBC::Preparator::prepareBoolArray():SQLBindCol()");
 	}
 }
 

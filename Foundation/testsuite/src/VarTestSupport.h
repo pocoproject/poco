@@ -18,6 +18,7 @@
 #define VarTestSupport_INCLUDED
 
 
+#include "Throws.h"
 #include "Poco/Dynamic/Var.h"
 
 
@@ -72,22 +73,6 @@ enum class Number: int
 	BIG = 300,
 	INEXACT_IN_FLOAT = 16777217
 };
-
-
-template <typename E, typename F>
-[[nodiscard]] bool throws(F function)
-	/// Returns true if function throws an E.
-{
-	try
-	{
-		function();
-	}
-	catch (E&)
-	{
-		return true;
-	}
-	return false;
-}
 
 
 } // namespace VarTestSupport

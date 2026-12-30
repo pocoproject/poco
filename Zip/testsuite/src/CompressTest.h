@@ -21,11 +21,12 @@
 class CompressTest: public CppUnit::TestCase
 {
 public:
-	CompressTest(const std::string& name);
+	explicit CompressTest(const std::string& name);
 	~CompressTest() override;
 
 	void testSingleFile();
 	void testDirectory();
+	void testDataEndsWithPartOfDataDescriptorSignature();
 	void testManipulator();
 	void testManipulatorDel();
 	void testManipulatorReplace();

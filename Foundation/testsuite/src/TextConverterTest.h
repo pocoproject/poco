@@ -16,12 +16,16 @@
 
 #include "Poco/Foundation.h"
 #include "CppUnit/TestCase.h"
+#include <vector>
+
+
+struct DecodingCase;
 
 
 class TextConverterTest: public CppUnit::TestCase
 {
 public:
-	TextConverterTest(const std::string& name);
+	explicit TextConverterTest(const std::string& name);
 	~TextConverterTest() override;
 
 	void testIdentityASCII();
@@ -38,6 +42,9 @@ public:
 	void testEmptyBuffer();
 	void testStringView();
 	void testErrors();
+	void testInvalidSequences();
+	void testTruncatedSequences();
+	void testUserEncodings();
 
 	void setUp() override;
 	void tearDown() override;
@@ -45,6 +52,7 @@ public:
 	static CppUnit::Test* suite();
 
 private:
+	void checkDecoding(const std::vector<DecodingCase>& cases);
 };
 
 

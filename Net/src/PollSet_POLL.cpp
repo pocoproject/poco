@@ -113,13 +113,13 @@ public:
 		_socketMap.erase(fd);
 	}
 
-	bool has(const Socket& socket) const
+	[[nodiscard]] bool has(const Socket& socket) const
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		return !socket.isNull() && descriptorInSet(socket) != POCO_INVALID_SOCKET;
 	}
 
-	bool empty() const
+	[[nodiscard]] bool empty() const
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		return _socketMap.empty();
@@ -224,7 +224,7 @@ public:
 			if (woken)
 			{
 				char c;
-				(void) _pipe.readBytes(&c, 1);
+				static_cast<void>(_pipe.readBytes(&c, 1));
 			}
 
 			Poco::FastMutex::ScopedLock lock(_mutex);
@@ -245,8 +245,12 @@ public:
 							result[*pSocket] |= PollSet::POLL_READ;
 						if (pfd.revents & POLLOUT)
 							result[*pSocket] |= PollSet::POLL_WRITE;
-						if (pfd.revents & POLLERR || (pfd.revents & POLLHUP))
+						if (pfd.revents & POLLERR)
 							result[*pSocket] |= PollSet::POLL_ERROR;
+						if (pfd.revents & POLLHUP)
+						{
+							if (const int mode = hangUpMode(pfd); mode != 0) result[*pSocket] |= mode;
+						}
 					}
 				}
 			}
@@ -264,7 +268,7 @@ public:
 		if (!_wakeUpRequested.exchange(true)) writeWakeUpByte();
 	}
 
-	std::size_t size() const
+	[[nodiscard]] std::size_t size() const
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		return _socketMap.size();
@@ -298,6 +302,23 @@ private:
 		return &it->second;
 	}
 
+	[[nodiscard]] static int hangUpMode([[maybe_unused]] const pollfd& pfd)
+	{
+#if POCO_OS == POCO_OS_MAC_OS_X
+		// macOS sets POLLHUP once either direction has ended, for a reset as for an
+		// orderly shutdown, and never sets POLLOUT with it. MSG_PEEK returns the error
+		// of a reset and, unlike SO_ERROR, leaves it for the next receive.
+		char c;
+		if (::recv(pfd.fd, &c, 1, MSG_PEEK | MSG_DONTWAIT) < 0 && SocketImpl::lastError() != POCO_EAGAIN)
+			return PollSet::POLL_ERROR;
+		if ((pfd.events & POLLOUT) == 0) return 0;
+		pollfd output {.fd = pfd.fd, .events = POLLOUT, .revents = 0};
+		return ::poll(&output, 1, 0) > 0 ? PollSet::POLL_WRITE : 0;
+#else
+		return PollSet::POLL_ERROR;
+#endif
+	}
+
 	void setMode(short& target, int mode)
 	{
 		if (mode & PollSet::POLL_READ)
@@ -312,7 +333,7 @@ private:
 		static constexpr char c = 1;
 		if (_pollLock.isClosed())
 			return;
-		(void) _pipe.writeBytes(&c, 1);
+		static_cast<void>(_pipe.writeBytes(&c, 1));
 	}
 
 	mutable Poco::FastMutex         _mutex;

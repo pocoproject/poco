@@ -52,13 +52,15 @@ class NetSSL_Win_API Context: public Poco::RefCountedObject
 public:
 	using Ptr = Poco::AutoPtr<Context>;
 
-	enum Usage
+	enum class Usage
 	{
 		TLS_CLIENT_USE,     /// Context is used by a client for TLSv1 or higher. Use requireMinimumProtocol() or disableProtocols() to disable undesired older versions.
 		TLS_SERVER_USE      /// Context is used by a server for TLSv1 or higher. Use requireMinimumProtocol() or disableProtocols() to disable undesired older versions.
 	};
 
-	enum VerificationMode
+	using enum Usage;
+
+	enum class VerificationMode
 	{
 		VERIFY_NONE    = 0,
 			/// Server: The server will not send a client certificate
@@ -93,12 +95,17 @@ public:
 			/// handshake is immediately terminated with a handshake failure
 			/// alert.
 			///
-			/// Client: Same as VERIFY_RELAXED.
+			/// Client: Same as VERIFY_RELAXED, but Windows also verifies the
+			/// certificate during the handshake, with the root certificates of
+			/// the system only. A server certificate that is trusted only because
+			/// of addTrustedCert() is refused.
 
 		VERIFY_ONCE    = 1
 			/// Same as VERIFY_RELAXED (provided for interface compatibility with
 			/// the OpenSSL implementation.
 	};
+
+	using enum VerificationMode;
 
 	enum Protocols
 	{
@@ -154,6 +161,9 @@ public:
 			///
 			///     openssl pkcs12 -export -inkey cert.key -in cert.crt -out cert.pfx
 
+	Context(const Context&) = delete;
+	Context& operator = (const Context&) = delete;
+
 	~Context() override;
 		/// Destroys the Context.
 
@@ -183,7 +193,9 @@ public:
 		/// Returns the options flags.
 
 	void addTrustedCert(const Poco::Net::X509Certificate& cert);
-		/// Adds the certificate to the trusted certs. Takes ownership of pCert.
+		/// Adds a copy of the certificate to the trusted certificates.
+		///
+		/// A client needs VERIFY_RELAXED for this, see VERIFY_STRICT.
 
 	void disableProtocols(int protocols);
 		/// Disables the given protocols.
@@ -239,22 +251,19 @@ protected:
 	[[nodiscard]] DWORD disabledProtocols() const;
 
 private:
-	Context(const Context&);
-	Context& operator = (const Context&);
-
 	Usage                      _usage;
 	Context::VerificationMode  _mode;
 	int                        _options;
-	int                        _disabledProtocols;
-	int                        _protocolsBelowMinimum;
-	bool                       _extendedCertificateVerification;
+	int                        _disabledProtocols = 0;
+	int                        _protocolsBelowMinimum = 0;
+	bool                       _extendedCertificateVerification = true;
 	std::string                _certInfoOrPath;
 	std::string                _certStoreName;
-	HCERTSTORE                 _hMemCertStore;
-	HCERTSTORE                 _hCollectionCertStore;
-	HCERTSTORE                 _hRootCertStore;
-	HCERTSTORE                 _hCertStore;
-	PCCERT_CONTEXT             _pCert;
+	HCERTSTORE                 _hMemCertStore = nullptr;
+	HCERTSTORE                 _hCollectionCertStore = nullptr;
+	HCERTSTORE                 _hRootCertStore = nullptr;
+	HCERTSTORE                 _hCertStore = nullptr;
+	PCCERT_CONTEXT             _pCert = nullptr;
 	CredHandle                 _hCreds;
 	SecurityFunctionTableW&    _securityFunctions;
 	mutable Poco::FastMutex    _mutex;

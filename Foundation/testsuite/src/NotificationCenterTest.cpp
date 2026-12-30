@@ -11,14 +11,23 @@
 #include "NotificationCenterTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "Throws.h"
 #include "Poco/NotificationCenter.h"
+#include "Poco/AsyncObserver.h"
 #include "Poco/NObserver.h"
 #include "Poco/AutoPtr.h"
+#include "Poco/Event.h"
+#include "Poco/Exception.h"
 #include "Poco/Thread.h"
 #include "Poco/Runnable.h"
+#include <atomic>
 #include <chrono>
+#include <memory>
+#include <optional>
+#include <thread>
 
 
+using Poco::AsyncObserver;
 using Poco::NotificationCenter;
 using Poco::NObserver;
 using Poco::Notification;
@@ -28,10 +37,9 @@ using Poco::AutoPtr;
 class TestNotification: public Notification
 {
 public:
-	TestNotification()
-	{}
+	TestNotification() = default;
 
-	TestNotification(const std::string& name):
+	explicit TestNotification(const std::string& name):
 		Notification(name)
 	{}
 };
@@ -39,6 +47,100 @@ public:
 
 namespace
 {
+	struct NotifyingTarget
+		/// Its handler notifies the observer again, so that the queue of an
+		/// AsyncObserver is never empty.
+	{
+		void handle(const AutoPtr<TestNotification>& pNf)
+		{
+			called.set();
+			AutoPtr<TestNotification> pNext = pNf;
+			if (!stop) pObserver->notify(pNext);
+		}
+
+		const Poco::AbstractObserver* pObserver {nullptr};
+		Poco::Event called;
+		std::atomic<bool> stop {false};
+	};
+
+
+	struct NotifiedObserver
+		/// An AsyncObserver that is notified without end.
+	{
+		NotifiedObserver()
+		{
+			target.pObserver = &observer;
+		}
+
+		NotifyingTarget target;
+		AsyncObserver<NotifyingTarget, TestNotification> observer {target, &NotifyingTarget::handle};
+		Poco::Event disabled;
+	};
+
+
+	struct GatedTarget
+		/// Its first call waits for the gate.
+	{
+		void handle(const AutoPtr<TestNotification>&)
+		{
+			if (calls++ == 0) gate.wait();
+		}
+
+		Poco::Event gate;
+		std::atomic<int> calls {0};
+	};
+
+
+	class StartObserver: public Poco::AbstractObserver
+		/// Stores in start() whether the center has observers, then fails if
+		/// it was made to.
+	{
+	public:
+		StartObserver() = delete;
+
+		StartObserver(const NotificationCenter& center, std::optional<bool>& hasObservers, bool fails):
+			_center(center),
+			_hasObservers(hasObservers),
+			_fails(fails)
+		{
+		}
+
+		void notify(Notification*) const override
+		{
+		}
+
+		[[nodiscard]] bool equals(const Poco::AbstractObserver& observer) const override
+		{
+			return &observer == this;
+		}
+
+		[[nodiscard]] bool accepts(const Notification::Ptr&) const override
+		{
+			return false;
+		}
+
+		[[nodiscard]] Poco::AbstractObserver* clone() const override
+		{
+			return new StartObserver(*this);
+		}
+
+		void start() override
+		{
+			_hasObservers = _center.hasObservers();
+			if (_fails) throw Poco::IllegalStateException("not started");
+		}
+
+		void disable() override
+		{
+		}
+
+	private:
+		const NotificationCenter& _center;
+		std::optional<bool>& _hasObservers;
+		bool _fails;
+	};
+
+
 	// Thread to continuously post notifications
 	class NotifyRunnable : public Poco::Runnable
 	{
@@ -175,19 +277,12 @@ namespace
 
 
 NotificationCenterTest::NotificationCenterTest(const std::string& name):
-	CppUnit::TestCase(name),
-	_handle1Done(false),
-	_handleAuto1Done(false),
-	_handlerStarted(false),
-	_handlerCallCount(0),
-	_pNC(nullptr)
+	CppUnit::TestCase(name)
 {
 }
 
 
-NotificationCenterTest::~NotificationCenterTest()
-{
-}
+NotificationCenterTest::~NotificationCenterTest() = default;
 
 
 void NotificationCenterTest::testNotificationCenter1()
@@ -210,10 +305,11 @@ void NotificationCenterTest::testNotificationCenter3()
 	assertTrue (nc.countObservers() == 2);
 	nc.postNotification(new Notification);
 	assertTrue (_set.size() == 2);
-	assertTrue (_set.find("handle1") != _set.end());
-	assertTrue (_set.find("handle2") != _set.end());
-	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
+	assertTrue (_set.contains("handle1"));
+	assertTrue (_set.contains("handle2"));
+	assertTrue (nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1)));
 	assertTrue (!nc.hasObserver(o1));
+	assertTrue (!nc.removeObserver(o1));
 	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle2));
 	assertTrue (!nc.hasObserver(o2));
 	assertTrue (!nc.hasObservers());
@@ -232,8 +328,8 @@ void NotificationCenterTest::testNotificationCenter4()
 	assertTrue (nc.hasObserver(o2));
 	nc.postNotification(new Notification);
 	assertTrue (_set.size() == 2);
-	assertTrue (_set.find("handle1") != _set.end());
-	assertTrue (_set.find("handle2") != _set.end());
+	assertTrue (_set.contains("handle1"));
+	assertTrue (_set.contains("handle2"));
 	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
 	assertTrue (!nc.hasObserver(o1));
 	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle2));
@@ -246,7 +342,7 @@ void NotificationCenterTest::testNotificationCenter4()
 	assertTrue (nc.hasObserver(o3));
 	nc.postNotification(new Notification);
 	assertTrue (_set.size() == 1);
-	assertTrue (_set.find("handle3") != _set.end());
+	assertTrue (_set.contains("handle3"));
 	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle3));
 	assertTrue (!nc.hasObserver(o3));
 }
@@ -259,12 +355,12 @@ void NotificationCenterTest::testNotificationCenter5()
 	nc.addObserver(NObserver<NotificationCenterTest, TestNotification>(*this, &NotificationCenterTest::handleTest));
 	nc.postNotification(new Notification);
 	assertTrue (_set.size() == 1);
-	assertTrue (_set.find("handle1") != _set.end());
+	assertTrue (_set.contains("handle1"));
 	_set.clear();
 	nc.postNotification(new TestNotification);
 	assertTrue (_set.size() == 2);
-	assertTrue (_set.find("handle1") != _set.end());
-	assertTrue (_set.find("handleTest") != _set.end());
+	assertTrue (_set.contains("handle1"));
+	assertTrue (_set.contains("handleTest"));
 	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
 	nc.removeObserver(NObserver<NotificationCenterTest, TestNotification>(*this, &NotificationCenterTest::handleTest));
 }
@@ -276,7 +372,7 @@ void NotificationCenterTest::testNotificationCenterAuto()
 	nc.addObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handleAuto));
 	nc.postNotification(new Notification);
 	assertTrue (_set.size() == 1);
-	assertTrue (_set.find("handleAuto") != _set.end());
+	assertTrue (_set.contains("handleAuto"));
 	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handleAuto));
 }
 
@@ -304,7 +400,7 @@ void NotificationCenterTest::testDefaultNotificationCenter()
 	nc.addObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
 	nc.postNotification(new Notification);
 	assertTrue (_set.size() == 1);
-	assertTrue (_set.find("handle1") != _set.end());
+	assertTrue (_set.contains("handle1"));
 	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
 }
 
@@ -361,17 +457,15 @@ void NotificationCenterTest::handleDeadlock(const AutoPtr<Notification>& pNf)
 	// Exercise all NotificationCenter methods that acquire locks while handler
 	// is holding Observer mutex. This simulates real-world usage where handlers
 	// query and modify the NC.
-	if (_pNC)
+	if (_pNC != nullptr)
 	{
 		NObserver<NotificationCenterTest, Notification> obs(*this, &NotificationCenterTest::handleDeadlock);
 
 		// Test read operations - acquire read lock while holding Observer mutex
-		(void) _pNC->hasObserver(obs);
-		(void) _pNC->hasObservers();
-		std::size_t count = _pNC->countObservers();
-		(void)count;
-		int backlog = _pNC->backlog();
-		(void)backlog;
+		static_cast<void>(_pNC->hasObserver(obs));
+		static_cast<void>(_pNC->hasObservers());
+		static_cast<void>(_pNC->countObservers());
+		static_cast<void>(_pNC->backlog());
 
 		// Every 3rd call, remove an observer from within the handler
 		// This tests the write path: handler holds Observer mutex,
@@ -512,6 +606,56 @@ void NotificationCenterTest::testDeadlock()
 }
 
 
+void NotificationCenterTest::testObserverStartedBeforeAdded()
+{
+	NotificationCenter nc;
+	std::optional<bool> hasObservers;
+	nc.addObserver(StartObserver(nc, hasObservers, false));
+	assertTrue (hasObservers.has_value());
+	assertFalse (*hasObservers);
+	assertTrue (nc.countObservers() == 1);
+
+	assertTrue (throws<Poco::IllegalStateException>([&] { nc.addObserver(StartObserver(nc, hasObservers, true)); }));
+	assertTrue (nc.countObservers() == 1);
+}
+
+
+void NotificationCenterTest::testAsyncObserverDisableWhileNotified()
+{
+	const auto pNotified = std::make_shared<NotifiedObserver>();
+	AutoPtr<TestNotification> pNf = new TestNotification;
+	pNotified->observer.start();
+	pNotified->observer.notify(pNf);
+	assertTrue (pNotified->target.called.tryWait(5000));
+
+	// Shares the observer: a call that does not return keeps what it uses.
+	std::thread([pNotified]
+	{
+		pNotified->observer.disable();
+		pNotified->disabled.set();
+	}).detach();
+	const bool disabled = pNotified->disabled.tryWait(5000);
+	pNotified->target.stop = true;
+	assertTrue (disabled);
+}
+
+
+void NotificationCenterTest::testAsyncObserverDisableHandlesQueued()
+{
+	static constexpr int COUNT {10000};
+	GatedTarget target;
+	AsyncObserver<GatedTarget, TestNotification> observer(target, &GatedTarget::handle);
+	AutoPtr<TestNotification> pNf = new TestNotification;
+	observer.start();
+	for (int i = 0; i < COUNT; ++i) observer.notify(pNf);
+
+	target.gate.set();
+	observer.disable();
+
+	assertEqual (COUNT, target.calls.load());
+}
+
+
 void NotificationCenterTest::setUp()
 {
 	_set.clear();
@@ -540,6 +684,9 @@ CppUnit::Test* NotificationCenterTest::suite()
 	CppUnit_addTest(pSuite, NotificationCenterTest, testMatcherChecksType);
 	CppUnit_addTest(pSuite, NotificationCenterTest, testDefaultNotificationCenter);
 	CppUnit_addTest(pSuite, NotificationCenterTest, testDeadlock);
+	CppUnit_addTest(pSuite, NotificationCenterTest, testObserverStartedBeforeAdded);
+	CppUnit_addTest(pSuite, NotificationCenterTest, testAsyncObserverDisableWhileNotified);
+	CppUnit_addTest(pSuite, NotificationCenterTest, testAsyncObserverDisableHandlesQueued);
 
 	return pSuite;
 }

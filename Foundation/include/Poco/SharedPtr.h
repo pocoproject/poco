@@ -22,6 +22,8 @@
 #include "Poco/Exception.h"
 #include "Poco/AtomicCounter.h"
 #include <algorithm>
+#include <compare>
+#include <concepts>
 #include <cstddef>
 
 
@@ -46,7 +48,7 @@ public:
 		return --_cnt;
 	}
 
-	int referenceCount() const
+	[[nodiscard]] int referenceCount() const
 	{
 		return _cnt.value();
 	}
@@ -85,6 +87,10 @@ public:
 };
 
 
+template <class C>
+class AutoPtr;
+
+
 template <class C, class RC = ReferenceCounter, class RP = ReleasePolicy<C>>
 class SharedPtr
 	/// SharedPtr is a "smart" pointer for classes implementing
@@ -109,9 +115,11 @@ class SharedPtr
 	/// SharedPtr supports dereferencing with both the ->
 	/// and the * operator. An attempt to dereference a null
 	/// SharedPtr results in a NullPointerException being thrown.
-	/// SharedPtr also implements all relational operators and
-	/// a cast operator in case dynamic casting of the encapsulated data types
-	/// is required.
+	/// SharedPtr also implements all relational operators, an
+	/// explicit conversion to bool, and cast() in case dynamic
+	/// casting of the encapsulated data types is required.
+	/// With ReleaseArrayPolicy, the [] operator gives access to
+	/// the elements of the array.
 {
 public:
 	using Type = C;
@@ -123,8 +131,10 @@ public:
 	}
 
 	SharedPtr(C* ptr)
+		/// Creates the SharedPtr, which takes over the ownership of ptr.
+		/// The conversion is implicit.
 	try:
-		_pCounter(ptr ? new RC : nullptr),
+		_pCounter(ptr != nullptr ? new RC : nullptr),
 		_ptr(ptr)
 	{
 	}
@@ -134,18 +144,26 @@ public:
 	}
 
 	template <class Other, class OtherRP>
+		requires std::convertible_to<Other*, C*>
 	SharedPtr(const SharedPtr<Other, RC, OtherRP>& ptr):
 		_pCounter(ptr._pCounter),
 		_ptr(const_cast<Other*>(ptr.get()))
+		/// Creates the SharedPtr from a SharedPtr to a derived class.
+		/// The conversion is implicit.
 	{
-		if (_pCounter) _pCounter->duplicate();
+		if (_pCounter != nullptr) _pCounter->duplicate();
 	}
+
+	template <class Other>
+	explicit SharedPtr(const AutoPtr<Other>&) = delete;
+		/// A SharedPtr cannot be created from or assigned an AutoPtr,
+		/// because both would own the object.
 
 	SharedPtr(const SharedPtr& ptr):
 		_pCounter(ptr._pCounter),
 		_ptr(ptr._ptr)
 	{
-		if (_pCounter) _pCounter->duplicate();
+		if (_pCounter != nullptr) _pCounter->duplicate();
 	}
 
 	SharedPtr(SharedPtr&& ptr) noexcept:
@@ -160,6 +178,9 @@ public:
 	{
 		release();
 	}
+
+	template <class Other>
+	SharedPtr& assign(const AutoPtr<Other>&) = delete;
 
 	SharedPtr& assign(C* ptr)
 	{
@@ -182,6 +203,7 @@ public:
 	}
 
 	template <class Other, class OtherRP>
+		requires std::convertible_to<Other*, C*>
 	SharedPtr& assign(const SharedPtr<Other, RC, OtherRP>& ptr)
 	{
 		if (ptr.get() != _ptr)
@@ -191,6 +213,9 @@ public:
 		}
 		return *this;
 	}
+
+	template <class Other>
+	void reset(const AutoPtr<Other>&) = delete;
 
 	void reset()
 	{
@@ -208,10 +233,14 @@ public:
 	}
 
 	template <class Other, class OtherRP>
+		requires std::convertible_to<Other*, C*>
 	void reset(const SharedPtr<Other, RC, OtherRP>& ptr)
 	{
 		assign<Other, OtherRP>(ptr);
 	}
+
+	template <class Other>
+	SharedPtr& operator = (const AutoPtr<Other>&) = delete;
 
 	SharedPtr& operator = (C* ptr)
 	{
@@ -231,6 +260,7 @@ public:
 	}
 
 	template <class Other, class OtherRP>
+		requires std::convertible_to<Other*, C*>
 	SharedPtr& operator = (const SharedPtr<Other, RC, OtherRP>& ptr)
 	{
 		return assign<Other>(ptr);
@@ -252,7 +282,7 @@ public:
 		///    poco_assert (sub.get());
 	{
 		Other* pOther = dynamic_cast<Other*>(_ptr);
-		if (pOther)
+		if (pOther != nullptr)
 			return SharedPtr<Other, RC, RP>(_pCounter, pOther);
 		return SharedPtr<Other, RC, RP>();
 	}
@@ -289,6 +319,22 @@ public:
 		return *deref();
 	}
 
+	[[nodiscard]] C& operator [] (std::ptrdiff_t index) requires std::same_as<RP, ReleaseArrayPolicy<C>>
+		/// Returns the array element at the given index.
+		///
+		/// Throws a NullPointerException if the SharedPtr is null.
+	{
+		return deref()[index];
+	}
+
+	[[nodiscard]] const C& operator [] (std::ptrdiff_t index) const requires std::same_as<RP, ReleaseArrayPolicy<C>>
+		/// Returns the array element at the given index.
+		///
+		/// Throws a NullPointerException if the SharedPtr is null.
+	{
+		return deref()[index];
+	}
+
 	[[nodiscard]] C* get()
 	{
 		return _ptr;
@@ -299,19 +345,10 @@ public:
 		return _ptr;
 	}
 
-	[[nodiscard]] operator C* ()
+	[[nodiscard]] explicit operator bool () const noexcept
+		/// Returns true if the SharedPtr is not null.
 	{
-		return _ptr;
-	}
-
-	[[nodiscard]] operator const C* () const
-	{
-		return _ptr;
-	}
-
-	[[nodiscard]] bool operator ! () const
-	{
-		return _ptr == nullptr;
+		return _ptr != nullptr;
 	}
 
 	[[nodiscard]] bool isNull() const
@@ -319,115 +356,44 @@ public:
 		return _ptr == nullptr;
 	}
 
-	[[nodiscard]] bool operator == (const SharedPtr& ptr) const
+	template <class Other, class OtherRP>
+		requires std::equality_comparable_with<C*, Other*>
+	[[nodiscard]] bool operator == (const SharedPtr<Other, RC, OtherRP>& ptr) const noexcept
+		/// Returns true if both point to the same object.
 	{
-		return get() == ptr.get();
+		return _ptr == ptr._ptr;
 	}
 
-	[[nodiscard]] bool operator == (const C* ptr) const
+	[[nodiscard]] bool operator == (const C* ptr) const noexcept
+		/// Returns true if the SharedPtr points to the object at ptr,
+		/// or if both are null.
 	{
-		return get() == ptr;
+		return _ptr == ptr;
 	}
 
-	[[nodiscard]] bool operator == (C* ptr) const
+	template <class Other, class OtherRP>
+		requires std::three_way_comparable_with<C*, Other*>
+	[[nodiscard]] std::strong_ordering operator <=> (const SharedPtr<Other, RC, OtherRP>& ptr) const noexcept
+		/// Compares the addresses of the objects.
 	{
-		return get() == ptr;
+		return std::compare_three_way()(_ptr, ptr._ptr);
 	}
 
-	[[nodiscard]] bool operator == (std::nullptr_t ptr) const
+	[[nodiscard]] std::strong_ordering operator <=> (const C* ptr) const noexcept
+		/// Compares the address of the object with ptr.
 	{
-		return get() == ptr;
-	}
-
-	[[nodiscard]] bool operator != (const SharedPtr& ptr) const
-	{
-		return get() != ptr.get();
-	}
-
-	[[nodiscard]] bool operator != (const C* ptr) const
-	{
-		return get() != ptr;
-	}
-
-	[[nodiscard]] bool operator != (C* ptr) const
-	{
-		return get() != ptr;
-	}
-
-	[[nodiscard]] bool operator != (std::nullptr_t ptr) const
-	{
-		return get() != ptr;
-	}
-
-	[[nodiscard]] bool operator < (const SharedPtr& ptr) const
-	{
-		return get() < ptr.get();
-	}
-
-	[[nodiscard]] bool operator < (const C* ptr) const
-	{
-		return get() < ptr;
-	}
-
-	[[nodiscard]] bool operator < (C* ptr) const
-	{
-		return get() < ptr;
-	}
-
-	[[nodiscard]] bool operator <= (const SharedPtr& ptr) const
-	{
-		return get() <= ptr.get();
-	}
-
-	[[nodiscard]] bool operator <= (const C* ptr) const
-	{
-		return get() <= ptr;
-	}
-
-	[[nodiscard]] bool operator <= (C* ptr) const
-	{
-		return get() <= ptr;
-	}
-
-	[[nodiscard]] bool operator > (const SharedPtr& ptr) const
-	{
-		return get() > ptr.get();
-	}
-
-	[[nodiscard]] bool operator > (const C* ptr) const
-	{
-		return get() > ptr;
-	}
-
-	[[nodiscard]] bool operator > (C* ptr) const
-	{
-		return get() > ptr;
-	}
-
-	[[nodiscard]] bool operator >= (const SharedPtr& ptr) const
-	{
-		return get() >= ptr.get();
-	}
-
-	[[nodiscard]] bool operator >= (const C* ptr) const
-	{
-		return get() >= ptr;
-	}
-
-	[[nodiscard]] bool operator >= (C* ptr) const
-	{
-		return get() >= ptr;
+		return std::compare_three_way()(_ptr, ptr);
 	}
 
 	[[nodiscard]] int referenceCount() const
 	{
-		return _pCounter ? _pCounter->referenceCount() : 0;
+		return _pCounter != nullptr ? _pCounter->referenceCount() : 0;
 	}
 
 private:
 	[[nodiscard]] C* deref() const
 	{
-		if (!_ptr)
+		if (_ptr == nullptr)
 			throw NullPointerException();
 
 		return _ptr;
@@ -435,7 +401,7 @@ private:
 
 	void release() noexcept
 	{
-		if (_pCounter && _pCounter->release() == 0)
+		if (_pCounter != nullptr && _pCounter->release() == 0)
 		{
 			RP::release(_ptr);
 			_ptr = nullptr;
@@ -448,7 +414,7 @@ private:
 	SharedPtr(RC* pCounter, C* ptr): _pCounter(pCounter), _ptr(ptr)
 		/// for cast operation
 	{
-		poco_assert_dbg (_pCounter);
+		poco_assert_dbg (_pCounter != nullptr);
 		_pCounter->duplicate();
 	}
 
@@ -461,7 +427,7 @@ private:
 
 
 template <class C, class RC, class RP>
-inline void swap(SharedPtr<C, RC, RP>& p1, SharedPtr<C, RC, RP>& p2)
+inline void swap(SharedPtr<C, RC, RP>& p1, SharedPtr<C, RC, RP>& p2) noexcept
 {
 	p1.swap(p2);
 }

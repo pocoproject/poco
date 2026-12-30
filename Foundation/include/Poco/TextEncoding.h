@@ -43,10 +43,8 @@ class Foundation_API TextEncoding
 public:
 	using Ptr = SharedPtr<TextEncoding>;
 
-	enum
-	{
-		MAX_SEQUENCE_LENGTH = 4 /// The maximum character byte sequence length supported.
-	};
+	static constexpr int MAX_SEQUENCE_LENGTH = 4; /// The maximum character byte sequence length supported.
+	static constexpr int MALFORMED_SEQUENCE = -1; /// The value that stands for a malformed byte sequence.
 
 	using CharacterMap = int[256];
 		/// The map[b] member gives information about byte sequences
@@ -122,6 +120,11 @@ public:
 		/// First call with length == 1 might return -2,
 		/// Then a second call with length == 2 might return -4
 		/// Eventually, the third call with length == 4 should return 4.
+		///
+		/// For a malformed sequence, the function returns the number of bytes
+		/// that a decoder skips. Decoding continues with the byte after them,
+		/// so a valid character that starts there must not be included.
+		///
 		/// The default implementation returns 1.
 
 	virtual int convert(int ch, unsigned char* bytes, int length) const;

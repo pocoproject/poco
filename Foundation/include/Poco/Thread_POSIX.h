@@ -127,12 +127,7 @@ private:
 	struct ThreadData: public RefCountedObject
 	{
 		ThreadData():
-			thread{},
-			prio(PRIO_NORMAL_IMPL),
-			osPrio(),
-			policy(SCHED_OTHER),
 			done(Event::EVENT_MANUALRESET),
-			stackSize(POCO_THREAD_STACK_SIZE),
 			started(false),
 			joined(false)
 		{
@@ -144,12 +139,12 @@ private:
 		}
 
 		SharedPtr<Runnable> pRunnableTarget;
-		pthread_t     thread;
-		int           prio;
-		int           osPrio;
-		int           policy;
+		pthread_t     thread = {};
+		int           prio = PRIO_NORMAL_IMPL;
+		int           osPrio = 0;
+		int           policy = SCHED_OTHER;
 		Event         done;
-		std::size_t   stackSize;
+		std::size_t   stackSize = POCO_THREAD_STACK_SIZE;
 		std::atomic<bool> started;
 		std::atomic<bool> joined;
 		std::string   name;

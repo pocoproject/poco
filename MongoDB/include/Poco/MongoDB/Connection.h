@@ -23,6 +23,7 @@
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Timespan.h"
 #include <string>
+#include <vector>
 
 
 namespace Poco::MongoDB {
@@ -66,7 +67,7 @@ public:
 		virtual ~SocketFactory();
 			/// Destroys the SocketFactory.
 
-		virtual Poco::Net::StreamSocket createSocket(const std::string& host, int port, Poco::Timespan connectTimeout, bool secure);
+		[[nodiscard]] virtual Poco::Net::StreamSocket createSocket(const std::string& host, int port, Poco::Timespan connectTimeout, bool secure);
 			/// Creates a Poco::Net::StreamSocket (if secure is false), or a
 			/// Poco::Net::SecureStreamSocket (if secure is true) connected to the
 			/// given host and port number.
@@ -80,7 +81,7 @@ public:
 		///
 		/// Use this when you want to connect later on.
 
-	Connection(const std::string& hostAndPort);
+	explicit Connection(const std::string& hostAndPort);
 		/// Creates a Connection connected to the given MongoDB instance at host:port.
 		///
 		/// The host and port must be separated with a colon.
@@ -94,10 +95,10 @@ public:
 	Connection(const std::string& host, int port);
 		/// Creates a Connection connected to the given MongoDB instance at host and port.
 
-	Connection(const Poco::Net::SocketAddress& addrs);
+	explicit Connection(const Poco::Net::SocketAddress& addrs);
 		/// Creates a Connection connected to the given MongoDB instance at the given address.
 
-	Connection(const Poco::Net::StreamSocket& socket);
+	explicit Connection(const Poco::Net::StreamSocket& socket);
 		/// Creates a Connection connected to the given MongoDB instance using the given socket,
 		/// which must already be connected.
 
@@ -122,22 +123,49 @@ public:
 		///
 		///     mongodb://<user>:<password>@hostname.com:<port>/database-name?options
 		///
-		/// The following options are supported:
+		/// The URI starts with "mongodb://", in lower case, and names one host.
+		/// The user name, the password and the database name are percent-decoded.
+		/// Characters of the user name and the password that have a meaning in a
+		/// URI, among them '@', ':', '/', '?' and '%', must be percent-encoded, and
+		/// so must an '@' in the database name. A '#' does not start a fragment and
+		/// is not valid in the host. A database name must not contain '/', '\', a
+		/// space, '"' or '$'. The default port is 27017.
 		///
-		///   - tls (or ssl, historical alias): If true, a custom SocketFactory
+		/// The following options are supported, separated by '&' or ';'. Their names are
+		/// not case-sensitive, and a ';' of a value is percent-encoded:
+		///
+		///   - tls (or ssl, historical alias): "true" or "false". If true, a custom SocketFactory
 		///     subclass creating a SecureStreamSocket must be supplied. "tls"
 		///     is the canonical option name since MongoDB 4.2; "ssl" remains
 		///     accepted as a synonym.
 		///   - connectTimeoutMS: Socket connection timeout in milliseconds.
 		///   - socketTimeoutMS: Socket send/receive timeout in milliseconds.
-		///   - authMechanism: "SCRAM-SHA-256" (default) or "SCRAM-SHA-1".
+		///   - authSource: The database that authentication uses. The default is the
+		///     database of the URI, or "admin" if the URI has none.
+		///   - authMechanism: "SCRAM-SHA-256" or "SCRAM-SHA-1". The default is the
+		///     mechanism that the server reports for the user. Another value is
+		///     ignored in a URI without a user name.
 		///
-		/// Unknown options are silently ignored.
+		/// The values of the options that only ReplicaSetURI uses, such as
+		/// readPreference, are checked and have no effect. Unknown options, and an
+		/// integer or boolean option with an empty value, are silently ignored.
 		///
-		/// Will also attempt to authenticate using the specified credentials,
-		/// using Database::authenticate().
+		/// If the URI has a user name, authenticates with Database::authenticate().
+		/// The connection is closed if authentication does not succeed.
 		///
-		/// Throws a Poco::NoPermissionException if authentication fails.
+		/// The URI is checked before the socket is created; the text of an exception
+		/// that rejects it contains no part of the URI. Throws:
+		///
+		///   - Poco::UnknownURISchemeException if the URI does not start with "mongodb://".
+		///   - Poco::SyntaxException if the URI, its user information or the value of
+		///     an option is not valid, for an option without '=', if tls and ssl have
+		///     different values, or for a SCRAM authMechanism without a user name.
+		///   - Poco::InvalidArgumentException if the URI names several hosts, or if a user
+		///     name is given without a password.
+		///   - Poco::NotImplementedException for a password that is not ASCII, unless
+		///     authMechanism is "SCRAM-SHA-1".
+		///   - Poco::NoPermissionException if the server rejects the credentials.
+		///   - The exceptions of the SocketFactory and of Database::authenticate().
 
 	void connect(const std::string& host, int port);
 		/// Connects to the given MongoDB server.
@@ -165,25 +193,38 @@ public:
 		/// Sends a request to the MongoDB server and receives the response
 		/// using OP_MSG wire protocol.
 		///
-		/// Throws IOException if the request cannot be sent.
+		/// Throws IOException if the request cannot be sent or the response cannot
+		/// be received, also after a timeout, which is nested in it. Throws the
+		/// exceptions of OpMsgMessage::send() for a request that is rejected before
+		/// anything is written, such as InvalidArgumentException, which is also thrown
+		/// for a one-way request (MSG_MORE_TO_COME is set).
 		///
 		/// The connection is closed if the request cannot be sent, or if the
 		/// response cannot be received or is malformed, so that the rest of it
-		/// is not read as the next response. It stays open when the response is
-		/// complete but holds an unsupported element type.
+		/// is not read as the next response. It stays open when the request is
+		/// rejected, and when the response is complete but holds an unsupported
+		/// element type.
 
 	void sendRequest(OpMsgMessage& request);
 		/// Sends an unacknowledged request to the MongoDB server using
 		/// OP_MSG wire protocol.
 		/// No response is sent by the server.
 		///
-		/// Throws IOException if the request cannot be sent; the connection is
-		/// closed in that case.
+		/// Throws IOException, also after a timeout, if the request cannot be sent, and
+		/// closes the connection. Throws InvalidArgumentException before anything is
+		/// written for a request that would get a reply (no MSG_MORE_TO_COME and not a
+		/// write command set with OpMsgMessage::setCommandName()), and the exceptions of
+		/// OpMsgMessage::send(); the connection stays open then.
+		///
+		/// The request stays a one-way request after the call.
 
 	void readResponse(OpMsgMessage& response);
 		/// Reads additional response data when previous message's flag moreToCome
 		/// indicates that server will send more data.
 		/// NOTE: See comments in OpMsgCursor code.
+		///
+		/// Throws IOException if the response cannot be received, also after a
+		/// timeout, which is nested in it.
 		///
 		/// The connection is closed if the response cannot be received or is
 		/// malformed, but not for an unsupported element type.
@@ -193,11 +234,21 @@ protected:
 	void connect();
 
 private:
+	friend class ReplicaSet;
+
+	void authenticate(const std::string& database, const std::string& username, const std::string& password, const std::string& mechanism);
+		/// Authenticates with Database::authenticate() against the database, "admin" if
+		/// it is empty. Throws Poco::NoPermissionException if the credentials are rejected.
+
+	void setReadPreferenceElement(std::vector<char> element);
+		/// Sets the encoded element $readPreference that every request carries; empty: none.
+
 	void writeRequest(OpMsgMessage& request);
 		/// Writes the request; closes the connection and throws IOException if it cannot be sent.
 
 	Poco::Net::SocketAddress _address;
 	Poco::Net::StreamSocket _socket;
+	std::vector<char> _readPreferenceElement;
 };
 
 

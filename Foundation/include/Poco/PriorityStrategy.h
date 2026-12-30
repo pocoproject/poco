@@ -47,9 +47,9 @@ public:
 
 	void notify(const void* sender, TArgs& arguments) override
 	{
-		for (Iterator it = _delegates.begin(); it != _delegates.end(); ++it)
+		for (auto& pDelegate: _delegates)
 		{
-			(*it)->notify(sender, arguments);
+			pDelegate->notify(sender, arguments);
 		}
 	}
 
@@ -72,13 +72,13 @@ public:
 	void remove(const TDelegate& delegate) override
 	{
 		DelegatePtr p = detach(delegate);
-		if (p) p->disable();
+		if (p != nullptr) p->disable();
 	}
 
 	void remove(DelegateHandle delegateHandle) override
 	{
 		DelegatePtr p = detach(delegateHandle);
-		if (p) p->disable();
+		if (p != nullptr) p->disable();
 	}
 
 	DelegatePtr detach(const TDelegate& delegate) override
@@ -130,9 +130,9 @@ public:
 	void clear() override
 	{
 		Delegates detached = detachAll();
-		for (Iterator it = detached.begin(); it != detached.end(); ++it)
+		for (auto& pDelegate: detached)
 		{
-			(*it)->disable();
+			pDelegate->disable();
 		}
 	}
 
@@ -171,9 +171,9 @@ public:
 
 	void notify(const void* sender)
 	{
-		for (Iterator it = _delegates.begin(); it != _delegates.end(); ++it)
+		for (auto& pDelegate: _delegates)
 		{
-			(*it)->notify(sender);
+			pDelegate->notify(sender);
 		}
 	}
 
@@ -196,13 +196,13 @@ public:
 	void remove(const TDelegate& delegate)
 	{
 		DelegatePtr p = detach(delegate);
-		if (p) p->disable();
+		if (p != nullptr) p->disable();
 	}
 
 	void remove(DelegateHandle delegateHandle)
 	{
 		DelegatePtr p = detach(delegateHandle);
-		if (p) p->disable();
+		if (p != nullptr) p->disable();
 	}
 
 	DelegatePtr detach(const TDelegate& delegate)
@@ -253,9 +253,9 @@ public:
 	void clear()
 	{
 		Delegates detached = detachAll();
-		for (Iterator it = detached.begin(); it != detached.end(); ++it)
+		for (auto& pDelegate: detached)
 		{
-			(*it)->disable();
+			pDelegate->disable();
 		}
 	}
 

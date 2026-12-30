@@ -18,9 +18,7 @@
 namespace Poco::XML {
 
 
-ContentHandler::~ContentHandler()
-{
-}
+ContentHandler::~ContentHandler() = default;
 
 
 } // namespace Poco::XML

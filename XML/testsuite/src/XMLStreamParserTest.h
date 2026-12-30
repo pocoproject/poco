@@ -21,10 +21,11 @@
 class XMLStreamParserTest: public CppUnit::TestCase
 {
 public:
-	XMLStreamParserTest(const std::string& name);
+	explicit XMLStreamParserTest(const std::string& name);
 	~XMLStreamParserTest() override;
 
 	void testParser();
+	void testContentIsEnumeration();
 
 	void setUp() override;
 	void tearDown() override;

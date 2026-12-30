@@ -26,16 +26,15 @@ void ExtensionsGenerator::generate(const std::vector<BundleActivatorGenerator::B
 	_out << "\t<!--<extension point=\"com.appinf.osp.remoting.service\" serviceName=\"<OSP service name>\" ";
 	_out <<	"serviceLocation=\"<protocol>://<host>:<port>/[soap|binary]/<classname>/<objectid>\">-->" << std::endl;
 
-	std::vector<BundleActivatorGenerator::BundleService>::const_iterator it = bundleServices.begin();
-	for (; it != bundleServices.end(); ++it)
+	for (const auto& service: bundleServices)
 	{
-		if (it->clientCode)
+		if (service.clientCode)
 		{
 			_out << "\t<extension point=\"com.appinf.osp.remoting.service\" serviceName=\"";
-			_out <<	"com.sample." << "The" << it->pStruct->name() << "\" ";
+			_out <<	"com.sample." << "The" << service.pStruct->name() << "\" ";
 			_out <<	"serviceLocation=\"http://localhost:22080/soap/";
-			_out << it->pStruct->name();
-			_out << "/The" << it->pStruct->name() << "\"/>" << std::endl;
+			_out << service.pStruct->name();
+			_out << "/The" << service.pStruct->name() << "\"/>" << std::endl;
 		}
 	}
 	_out << "</extensions>" << std::endl;

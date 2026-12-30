@@ -44,9 +44,9 @@ class DNSSD_Avahi_API AvahiResponderImpl: public Poco::DNSSD::DNSSDResponderImpl
 	/// The DNSSDResponderImpl implementation for Avahi.
 {
 public:
-	typedef Poco::ScopedLock<AvahiResponderImpl> ScopedLock;
+	using ScopedLock = Poco::ScopedLock<AvahiResponderImpl>;
 
-	AvahiResponderImpl(Poco::DNSSD::DNSSDResponder& owner);
+	explicit AvahiResponderImpl(Poco::DNSSD::DNSSDResponder& owner);
 		/// Creates the AvahiResponder, using the given owner.
 
 	~AvahiResponderImpl() override;
@@ -75,17 +75,14 @@ public:
 	void unlock();
 
 protected:
-	enum
-	{
-		START_TIMEOUT = 5000 // milliseconds
-	};
+	static constexpr int START_TIMEOUT = 5000; // milliseconds
 
 	struct RecordInfo
 	{
 		Record record;
 		int    id;
 	};
-	typedef std::vector<RecordInfo> RecordVec;
+	using RecordVec = std::vector<RecordInfo>;
 
 	struct ServiceInfo
 	{
@@ -93,7 +90,7 @@ protected:
 		RecordVec records;
 		int       options;
 	};
-	typedef std::map<ServiceHandle, ServiceInfo> ServiceMap;
+	using ServiceMap = std::map<ServiceHandle, ServiceInfo>;
 
 	void reregisterServices();
 	void setupEntryGroup(AvahiEntryGroup* avahiGroup, const Service& service, const RecordVec& records, int options, bool rename);
@@ -102,12 +99,12 @@ protected:
 private:
 	Poco::DNSSD::DNSSDResponder& _owner;
 	AvahiBrowserImpl _browser;
-	AvahiSimplePoll* _avahiPoll;
-	AvahiClient* _avahiClient;
+	AvahiSimplePoll* _avahiPoll = nullptr;
+	AvahiClient* _avahiClient = nullptr;
 	Poco::Event _avahiClientReady;
 	ServiceMap _services;
-	bool _running;
-	int _nextRecordId;
+	bool _running = false;
+	int _nextRecordId = 1;
 	Poco::Mutex _mutex;
 	Poco::Thread _pollThread;
 
@@ -119,7 +116,7 @@ class DNSSD_Avahi_API AvahiResponderImplFactory: public Poco::DNSSD::DNSSDRespon
 	/// A factory for AvahiResponderImplFactory objects.
 {
 public:
-	DNSSDResponderImpl* createResponderImpl(Poco::DNSSD::DNSSDResponder& owner) override
+	[[nodiscard]] DNSSDResponderImpl* createResponderImpl(Poco::DNSSD::DNSSDResponder& owner) override
 	{
 		return new AvahiResponderImpl(owner);
 	}

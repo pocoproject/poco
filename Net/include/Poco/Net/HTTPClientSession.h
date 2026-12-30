@@ -78,7 +78,7 @@ public:
 	explicit HTTPClientSession(const SocketAddress& address);
 		/// Creates a HTTPClientSession using the given address.
 
-	HTTPClientSession(const std::string& host, Poco::UInt16 port = HTTPSession::HTTP_PORT);
+	explicit HTTPClientSession(const std::string& host, Poco::UInt16 port = HTTPSession::HTTP_PORT);
 		/// Creates a HTTPClientSession using the given host and port.
 
 	HTTPClientSession(const std::string& host, Poco::UInt16 port, const ProxyConfig& proxyConfig);
@@ -86,6 +86,9 @@ public:
 
 	HTTPClientSession(const StreamSocket& socket, const ProxyConfig& proxyConfig);
 		/// Creates a HTTPClientSession using the given socket and proxy configuration.
+
+	HTTPClientSession(const HTTPClientSession&) = delete;
+	HTTPClientSession& operator = (const HTTPClientSession&) = delete;
 
 	~HTTPClientSession() override;
 		/// Destroys the HTTPClientSession and closes
@@ -279,6 +282,13 @@ public:
 		/// Receives the header for the response to the previous
 		/// HTTP request.
 		///
+		/// Interim responses (status 1xx), which a server can send before
+		/// the final response, are skipped together with their headers.
+		/// 101 Switching Protocols is not skipped, because no final
+		/// response follows it on the connection. The receive timeout
+		/// applies to each read from the connection, so a server that
+		/// keeps sending interim responses can hold this call for longer.
+		///
 		/// The returned input stream can be used to read
 		/// the response body. The stream is valid until
 		/// sendRequest() or proxyTunnel() is called or the
@@ -334,7 +344,8 @@ public:
 		///
 		/// Returns true if the server has responded with 100 Continue,
 		/// otherwise false. The HTTPResponse object contains the
-		/// response sent by the server.
+		/// response sent by the server. Other interim responses
+		/// are skipped, as by receiveResponse().
 		///
 		/// In any case, receiveResponse() must be called afterwards as well in
 		/// order to complete the request. The same HTTPResponse object
@@ -352,7 +363,8 @@ public:
 		/// because the underlying socket will be detached.
 
 	void reset();
-		/// Resets the session and closes the socket.
+		/// Resets the session and closes the socket. Data of the
+		/// last request that has not been sent yet is discarded.
 		///
 		/// The next request will initiate a new connection,
 		/// even if persistent connections are enabled.
@@ -383,16 +395,14 @@ public:
 
 	[[nodiscard]] SocketAddress serverAddress() override {return SocketAddress(IPAddress(_host), _port);}
 protected:
-	enum
-	{
-		DEFAULT_KEEP_ALIVE_TIMEOUT = 8
-	};
+	static constexpr int DEFAULT_KEEP_ALIVE_TIMEOUT = 8;
 
 	void reconnect();
 		/// Connects the underlying socket to the HTTP server.
 
 	int write(const char* buffer, std::streamsize length) override;
-		/// Tries to re-connect if keep-alive is on.
+		/// Tries to re-connect if keep-alive is on and the connection
+		/// has not been closed with reset() or abort().
 
 	std::ostream& sendRequestImpl(const HTTPRequest& request);
 		/// Sends the given HTTPRequest over an existing connection.
@@ -430,7 +440,8 @@ protected:
 		/// Calls proxyConnect() and attaches the resulting StreamSocket
 		/// to the HTTPClientSession.
 		///
-		/// Destroys the stream returned by an earlier receiveResponse().
+		/// Destroys the streams returned by an earlier sendRequest()
+		/// and receiveResponse().
 
 	HTTPSessionFactory _proxySessionFactory;
 		/// Factory to create HTTPClientSession to proxy.
@@ -453,11 +464,11 @@ private:
 	Poco::Timestamp       _lastResponse;
 		/// When the header of the last response was received. The server starts its Keep-Alive timeout when it has sent the whole response:
 		/// later than this for a long body, earlier by up to the network delay for a short one, which the margin in mustReconnect() covers.
-	bool                  _reconnect;
-	bool                  _mustReconnect;
-	bool                  _expectResponseBody;
+	bool                  _reconnect = false;
+	bool                  _mustReconnect = false;
+	bool                  _expectResponseBody = false;
 	bool                  _connectRequest = false;
-	bool                  _responseReceived;
+	bool                  _responseReceived = false;
 	bool                  _requestBodyComplete = true;
 		/// False if the last request stream was dropped before its body was sent to its end.
 	OStreamPtr            _pRequestStream;
@@ -475,6 +486,10 @@ private:
 	void initProxySessionFactory();
 		/// Registers the "http" protocol with _proxySessionFactory.
 
+	void receiveHeader(HTTPResponse& response);
+		/// Reads the header of one response, interim or final. Closes the
+		/// connection and throws if that fails.
+
 	bool requestStreamComplete();
 		/// Sends the buffered data of the request stream and, for a chunked
 		/// body, the last chunk. Returns true if the request body has been
@@ -489,9 +504,6 @@ private:
 	bool stateAllowsReuse();
 		/// Performs the checks of canReuse() except the check of the socket
 		/// for data or a close by the server.
-
-	HTTPClientSession(const HTTPClientSession&) = delete;
-	HTTPClientSession& operator = (const HTTPClientSession&) = delete;
 
 	friend class WebSocket;
 	friend class HTTPClientSessionPool;

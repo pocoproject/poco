@@ -21,7 +21,7 @@
 class MD4EngineTest: public CppUnit::TestCase
 {
 public:
-	MD4EngineTest(const std::string& name);
+	explicit MD4EngineTest(const std::string& name);
 	~MD4EngineTest() override;
 
 	void testEmptyUpdate();

@@ -50,14 +50,10 @@ const TextEncoding::CharacterMap Latin9Encoding::_charMap =
 };
 
 
-Latin9Encoding::Latin9Encoding()
-{
-}
+Latin9Encoding::Latin9Encoding() = default;
 
 
-Latin9Encoding::~Latin9Encoding()
-{
-}
+Latin9Encoding::~Latin9Encoding() = default;
 
 
 const char* Latin9Encoding::canonicalName() const
@@ -68,7 +64,7 @@ const char* Latin9Encoding::canonicalName() const
 
 bool Latin9Encoding::isA(const std::string& encodingName) const
 {
-	for (const char** name = _names; *name; ++name)
+	for (const char** name = _names; *name != nullptr; ++name)
 	{
 		if (Poco::icompare(encodingName, *name) == 0)
 			return true;
@@ -93,7 +89,7 @@ int Latin9Encoding::convert(int ch, unsigned char* bytes, int length) const
 {
 	if (ch >= 0 && ch <= 255 && _charMap[ch] == ch)
 	{
-		if (bytes && length >= 1)
+		if (bytes != nullptr && length >= 1)
 			*bytes = ch;
 		return 1;
 	}
@@ -101,14 +97,14 @@ int Latin9Encoding::convert(int ch, unsigned char* bytes, int length) const
 	{
 		switch (ch)
 		{
-			case 0x0152: if (bytes && length >= 1) *bytes = 0xbc; return 1;
-			case 0x0153: if (bytes && length >= 1) *bytes = 0xbd; return 1;
-			case 0x0160: if (bytes && length >= 1) *bytes = 0xa6; return 1;
-			case 0x0161: if (bytes && length >= 1) *bytes = 0xa8; return 1;
-			case 0x017d: if (bytes && length >= 1) *bytes = 0xb4; return 1;
-			case 0x017e: if (bytes && length >= 1) *bytes = 0xb8; return 1;
-			case 0x0178: if (bytes && length >= 1) *bytes = 0xbe; return 1;
-			case 0x20ac: if (bytes && length >= 1) *bytes = 0xa4; return 1;
+			case 0x0152: if (bytes != nullptr && length >= 1) *bytes = 0xbc; return 1;
+			case 0x0153: if (bytes != nullptr && length >= 1) *bytes = 0xbd; return 1;
+			case 0x0160: if (bytes != nullptr && length >= 1) *bytes = 0xa6; return 1;
+			case 0x0161: if (bytes != nullptr && length >= 1) *bytes = 0xa8; return 1;
+			case 0x017d: if (bytes != nullptr && length >= 1) *bytes = 0xb4; return 1;
+			case 0x017e: if (bytes != nullptr && length >= 1) *bytes = 0xb8; return 1;
+			case 0x0178: if (bytes != nullptr && length >= 1) *bytes = 0xbe; return 1;
+			case 0x20ac: if (bytes != nullptr && length >= 1) *bytes = 0xa4; return 1;
 			default: return 0;
 		}
 	}

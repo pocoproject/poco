@@ -18,15 +18,17 @@
 #include "Poco/MongoDB/ReplicaSetPoolableConnectionFactory.h"
 #include "Poco/MongoDB/ReadPreference.h"
 #include "Poco/MongoDB/Document.h"
-#include "Poco/MongoDB/Array.h"
-#include "Poco/MongoDB/ObjectId.h"
 #include "Poco/MongoDB/OpMsgMessage.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/ObjectPool.h"
+#include "Poco/Environment.h"
 #include "Poco/Exception.h"
 #include <iostream>
 #include <chrono>
+#include <ctime>
+#include <string>
 #include <thread>
+#include <vector>
 
 
 using namespace Poco::MongoDB;
@@ -35,7 +37,7 @@ using namespace Poco;
 
 void printUsage()
 {
-	std::cout << "Usage: ReplicaSet <command> [options]" << std::endl;
+	std::cout << "Usage: ReplicaSet <command>" << std::endl;
 	std::cout << std::endl;
 	std::cout << "Commands:" << std::endl;
 	std::cout << "  basic        - Basic replica set connection example" << std::endl;
@@ -69,7 +71,32 @@ std::vector<Net::SocketAddress> parseHosts(const std::string& hostsStr)
 }
 
 
-void basicExample()
+[[nodiscard]] std::string seedHosts()
+{
+	return Environment::get("MONGODB_HOSTS", "localhost:27017,localhost:27018,localhost:27019");
+}
+
+
+[[nodiscard]] ReplicaSet::Config makeConfig()
+{
+	ReplicaSet::Config config;
+	config.setName = Environment::get("MONGODB_REPLICA_SET", "rs0");
+	config.seeds = parseHosts(seedHosts());
+	return config;
+}
+
+
+// The server reports an error in the reply, and sendRequest() does not throw for it.
+void checkReply(const OpMsgMessage& response)
+{
+	const Document& body = response.body();
+	if (!response.responseOk() || body.exists("writeErrors") || body.exists("writeConcernError"))
+		throw RuntimeException("MongoDB command failed", body.toString());
+}
+
+
+// Every example returns false if an operation failed.
+[[nodiscard]] bool basicExample()
 {
 	std::cout << "=== Basic Replica Set Connection ===" << std::endl;
 	std::cout << std::endl;
@@ -77,24 +104,24 @@ void basicExample()
 	try
 	{
 		// Get replica set configuration from environment
-		std::string setName = std::getenv("MONGODB_REPLICA_SET") ? std::getenv("MONGODB_REPLICA_SET") : "rs0";
-		std::string hostsStr = std::getenv("MONGODB_HOSTS") ? std::getenv("MONGODB_HOSTS") : "localhost:27017,localhost:27018,localhost:27019";
+		ReplicaSet::Config config = makeConfig();
 
-		std::cout << "Connecting to replica set: " << setName << std::endl;
-		std::cout << "Seed hosts: " << hostsStr << std::endl;
+		std::cout << "Connecting to replica set: " << config.setName << std::endl;
+		std::cout << "Seed hosts: " << seedHosts() << std::endl;
 		std::cout << std::endl;
 
 		// Configure replica set
-		ReplicaSet::Config config;
-		config.setName = setName;
-		config.seeds = parseHosts(hostsStr);
 		config.readPreference = ReadPreference(ReadPreference::Primary);
 		config.enableMonitoring = true;
 
 		// Create replica set
 		ReplicaSet rs(config);
 
-		std::cout << "Replica set discovered successfully!" << std::endl;
+		// The constructor does not throw if no server answers
+		if (rs.hasPrimary())
+		{
+			std::cout << "Replica set discovered successfully!" << std::endl;
+		}
 		std::cout << "Replica set name: " << rs.setName() << std::endl;
 		std::cout << "Has primary: " << (rs.hasPrimary() ? "Yes" : "No") << std::endl;
 		std::cout << std::endl;
@@ -104,7 +131,7 @@ void basicExample()
 		if (conn.isNull())
 		{
 			std::cerr << "ERROR: No primary server available" << std::endl;
-			return;
+			return false;
 		}
 
 		std::cout << "Connected to primary: " << conn->address().toString() << std::endl;
@@ -118,51 +145,42 @@ void basicExample()
 
 		// Insert a test document
 		std::cout << "Inserting test document..." << std::endl;
-		Document::Ptr doc = new Document();
-		doc->add("name", "Replica Set Example");
-		doc->add("timestamp", static_cast<Poco::Int64>(time(nullptr)));
-		doc->add("message", "Hello from Poco::MongoDB replica set!");
+		Document doc;
+		doc.add("name", "Replica Set Example");
+		doc.add("timestamp", static_cast<Poco::Int64>(time(nullptr)));
+		doc.add("message", "Hello from Poco::MongoDB replica set!");
 
 		OpMsgMessage insertRequest("test", "poco_samples");
 		insertRequest.setCommandName(OpMsgMessage::CMD_INSERT);
-		insertRequest.documents().push_back(doc);
+		insertRequest.addDocument(doc);
 
 		OpMsgMessage response;
 		conn->sendRequest(insertRequest, response);
 
-		if (response.responseOk())
-		{
-			std::cout << "Document inserted successfully!" << std::endl;
-			std::cout << "Response: " << response.body().toString() << std::endl;
-		}
-		else
-		{
-			std::cerr << "ERROR: Insert failed: " << response.body().toString() << std::endl;
-		}
+		checkReply(response);
+
+		std::cout << "Document inserted successfully!" << std::endl;
+		std::cout << "Response: " << response.body().toString() << std::endl;
 	}
 	catch (const Exception& e)
 	{
 		std::cerr << "ERROR: " << e.displayText() << std::endl;
+		return false;
 	}
 
 	std::cout << std::endl;
+	return true;
 }
 
 
-void readPreferenceExample()
+[[nodiscard]] bool readPreferenceExample()
 {
 	std::cout << "=== Read Preference Examples ===" << std::endl;
 	std::cout << std::endl;
 
 	try
 	{
-		std::string setName = std::getenv("MONGODB_REPLICA_SET") ? std::getenv("MONGODB_REPLICA_SET") : "rs0";
-		std::string hostsStr = std::getenv("MONGODB_HOSTS") ? std::getenv("MONGODB_HOSTS") : "localhost:27017,localhost:27018,localhost:27019";
-
-		ReplicaSet::Config config;
-		config.setName = setName;
-		config.seeds = parseHosts(hostsStr);
-		ReplicaSet rs(config);
+		ReplicaSet rs(makeConfig());
 
 		// Primary read preference
 		std::cout << "1. Primary read preference:" << std::endl;
@@ -202,36 +220,37 @@ void readPreferenceExample()
 		{
 			std::cout << "   Connected to: " << nearestConn->address().toString() << std::endl;
 		}
+		else
+		{
+			std::cerr << "ERROR: No server available" << std::endl;
+			return false;
+		}
 		std::cout << std::endl;
 	}
 	catch (const Exception& e)
 	{
 		std::cerr << "ERROR: " << e.displayText() << std::endl;
+		return false;
 	}
+
+	return true;
 }
 
 
-void failoverExample()
+[[nodiscard]] bool failoverExample()
 {
 	std::cout << "=== Failover Demonstration ===" << std::endl;
 	std::cout << std::endl;
 
+	bool succeeded = true;
 	try
 	{
-		std::string setName = std::getenv("MONGODB_REPLICA_SET") ? std::getenv("MONGODB_REPLICA_SET") : "rs0";
-		std::string hostsStr = std::getenv("MONGODB_HOSTS") ? std::getenv("MONGODB_HOSTS") : "localhost:27017,localhost:27018,localhost:27019";
-
-		ReplicaSet::Config config;
-		config.setName = setName;
-		config.seeds = parseHosts(hostsStr);
-		config.readPreference = ReadPreference(ReadPreference::PrimaryPreferred);
-		ReplicaSet rs(config);
+		ReplicaSet rs(makeConfig());
 
 		// Create a replica set connection; a request is re-sent only when that is safe
-		ReplicaSetConnection::Ptr rsConn = new ReplicaSetConnection(rs, ReadPreference(ReadPreference::PrimaryPreferred));
+		ReplicaSetConnection::Ptr rsConn = new ReplicaSetConnection(rs, ReadPreference(ReadPreference::Primary));
 
 		std::cout << "Using ReplicaSetConnection: safe reads are re-sent, an insert only after a not-primary reply" << std::endl;
-		std::cout << "Initial connection: " << rsConn->address().toString() << std::endl;
 		std::cout << std::endl;
 
 		// Perform multiple operations
@@ -243,29 +262,25 @@ void failoverExample()
 
 			try
 			{
-				Document::Ptr doc = new Document();
-				doc->add("iteration", i);
-				doc->add("timestamp", static_cast<Poco::Int64>(time(nullptr)));
+				Document doc;
+				doc.add("iteration", i);
+				doc.add("timestamp", static_cast<Poco::Int64>(time(nullptr)));
 
 				OpMsgMessage insertRequest("test", "poco_failover");
 				insertRequest.setCommandName(OpMsgMessage::CMD_INSERT);
-				insertRequest.documents().push_back(doc);
+				insertRequest.addDocument(doc);
 
 				OpMsgMessage response;
 				rsConn->sendRequest(insertRequest, response);
 
-				if (response.responseOk())
-				{
-					std::cout << "Success (server: " << rsConn->address().toString() << ")" << std::endl;
-				}
-				else
-				{
-					std::cout << "Failed: " << response.body().toString() << std::endl;
-				}
+				checkReply(response);
+
+				std::cout << "Success (server: " << rsConn->address().toString() << ")" << std::endl;
 			}
 			catch (const Exception& e)
 			{
 				std::cout << "Failed: " << e.displayText() << std::endl;
+				succeeded = false;
 			}
 
 			std::this_thread::sleep_for(std::chrono::milliseconds(1000));  // Sleep 1 second between operations
@@ -278,26 +293,22 @@ void failoverExample()
 	catch (const Exception& e)
 	{
 		std::cerr << "ERROR: " << e.displayText() << std::endl;
+		return false;
 	}
 
 	std::cout << std::endl;
+	return succeeded;
 }
 
 
-void poolExample()
+[[nodiscard]] bool poolExample()
 {
 	std::cout << "=== Connection Pooling Example ===" << std::endl;
 	std::cout << std::endl;
 
 	try
 	{
-		std::string setName = std::getenv("MONGODB_REPLICA_SET") ? std::getenv("MONGODB_REPLICA_SET") : "rs0";
-		std::string hostsStr = std::getenv("MONGODB_HOSTS") ? std::getenv("MONGODB_HOSTS") : "localhost:27017,localhost:27018,localhost:27019";
-
-		ReplicaSet::Config config;
-		config.setName = setName;
-		config.seeds = parseHosts(hostsStr);
-		SharedPtr<ReplicaSet> rs(new ReplicaSet(config));
+		SharedPtr<ReplicaSet> rs(new ReplicaSet(makeConfig()));
 
 		std::cout << "Creating connection pool..." << std::endl;
 		std::cout << "  Capacity: 5 connections" << std::endl;
@@ -305,7 +316,7 @@ void poolExample()
 		std::cout << std::endl;
 
 		// Create connection pool
-		PoolableObjectFactory<ReplicaSetConnection, ReplicaSetConnection::Ptr> factory(*rs, ReadPreference(ReadPreference::PrimaryPreferred));
+		PoolableObjectFactory<ReplicaSetConnection, ReplicaSetConnection::Ptr> factory(*rs, ReadPreference(ReadPreference::Primary));
 		ObjectPool<ReplicaSetConnection, ReplicaSetConnection::Ptr> pool(factory, 5, 10);
 
 		// Use pooled connections
@@ -317,25 +328,20 @@ void poolExample()
 
 			std::cout << "  Operation " << (i + 1) << ": ";
 
-			Document::Ptr doc = new Document();
-			doc->add("pool_test", i);
-			doc->add("timestamp", static_cast<Poco::Int64>(time(nullptr)));
+			Document doc;
+			doc.add("pool_test", i);
+			doc.add("timestamp", static_cast<Poco::Int64>(time(nullptr)));
 
 			OpMsgMessage insertRequest("test", "poco_pool");
 			insertRequest.setCommandName(OpMsgMessage::CMD_INSERT);
-			insertRequest.documents().push_back(doc);
+			insertRequest.addDocument(doc);
 
 			OpMsgMessage response;
 			conn->sendRequest(insertRequest, response);
 
-			if (response.responseOk())
-			{
-				std::cout << "Success" << std::endl;
-			}
-			else
-			{
-				std::cout << "Failed" << std::endl;
-			}
+			checkReply(response);
+
+			std::cout << "Success" << std::endl;
 
 			// Connection is automatically returned to pool when conn goes out of scope
 		}
@@ -346,25 +352,22 @@ void poolExample()
 	catch (const Exception& e)
 	{
 		std::cerr << "ERROR: " << e.displayText() << std::endl;
+		return false;
 	}
 
 	std::cout << std::endl;
+	return true;
 }
 
 
-void topologyExample()
+[[nodiscard]] bool topologyExample()
 {
 	std::cout << "=== Topology Discovery and Monitoring ===" << std::endl;
 	std::cout << std::endl;
 
 	try
 	{
-		std::string setName = std::getenv("MONGODB_REPLICA_SET") ? std::getenv("MONGODB_REPLICA_SET") : "rs0";
-		std::string hostsStr = std::getenv("MONGODB_HOSTS") ? std::getenv("MONGODB_HOSTS") : "localhost:27017,localhost:27018,localhost:27019";
-
-		ReplicaSet::Config config;
-		config.setName = setName;
-		config.seeds = parseHosts(hostsStr);
+		ReplicaSet::Config config = makeConfig();
 		config.heartbeatFrequencySeconds = 5;  // 5 seconds
 		config.enableMonitoring = true;
 		ReplicaSet rs(config);
@@ -376,6 +379,7 @@ void topologyExample()
 		TopologyDescription topology = rs.topology();
 		std::vector<ServerDescription> servers = topology.servers();
 
+		bool serverAvailable = false;
 		std::cout << "  Servers (" << servers.size() << "):" << std::endl;
 		for (const auto& server : servers)
 		{
@@ -400,12 +404,22 @@ void topologyExample()
 			}
 			std::cout << std::endl;
 
-			std::cout << "      RTT: " << (server.roundTripTime() / 1000.0) << " ms" << std::endl;
+			if (server.type() != ServerDescription::Unknown)
+			{
+				serverAvailable = true;
+				std::cout << "      RTT: " << (server.roundTripTime() / 1000.0) << " ms" << std::endl;
+			}
 
 			if (server.hasError())
 			{
 				std::cout << "      Error: " << server.error() << std::endl;
 			}
+		}
+
+		if (!serverAvailable)
+		{
+			std::cerr << "ERROR: No server available" << std::endl;
+			return false;
 		}
 
 		std::cout << std::endl;
@@ -415,9 +429,11 @@ void topologyExample()
 	catch (const Exception& e)
 	{
 		std::cerr << "ERROR: " << e.displayText() << std::endl;
+		return false;
 	}
 
 	std::cout << std::endl;
+	return true;
 }
 
 
@@ -430,26 +446,27 @@ int main(int argc, char** argv)
 	}
 
 	std::string command(argv[1]);
+	bool succeeded = false;
 
 	if (command == "basic")
 	{
-		basicExample();
+		succeeded = basicExample();
 	}
 	else if (command == "readpref")
 	{
-		readPreferenceExample();
+		succeeded = readPreferenceExample();
 	}
 	else if (command == "failover")
 	{
-		failoverExample();
+		succeeded = failoverExample();
 	}
 	else if (command == "pool")
 	{
-		poolExample();
+		succeeded = poolExample();
 	}
 	else if (command == "topology")
 	{
-		topologyExample();
+		succeeded = topologyExample();
 	}
 	else
 	{
@@ -459,5 +476,5 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
-	return 0;
+	return succeeded ? 0 : 1;
 }

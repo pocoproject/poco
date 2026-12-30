@@ -19,17 +19,13 @@
 namespace Poco::AI {
 
 
-LLMProvider::LLMProvider()
-{
-}
+LLMProvider::LLMProvider() = default;
 
 
-LLMProvider::~LLMProvider()
-{
-}
+LLMProvider::~LLMProvider() = default;
 
 
-std::vector<std::string> LLMProvider::listModels()
+std::vector<std::string> LLMProvider::listModels(Cancellation&)
 {
 	throw Poco::NotImplementedException("The provider has no model listing");
 }

@@ -62,9 +62,7 @@ PizzaDeliveryService::PizzaDeliveryService():
 }
 
 
-PizzaDeliveryService::~PizzaDeliveryService()
-{
-}
+PizzaDeliveryService::~PizzaDeliveryService() = default;
 
 
 Poco::DateTime PizzaDeliveryService::order(const Pizza& pizza, const DeliveryAddress& deliverTo)

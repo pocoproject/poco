@@ -25,9 +25,7 @@ LRUCacheTest::LRUCacheTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-LRUCacheTest::~LRUCacheTest()
-{
-}
+LRUCacheTest::~LRUCacheTest() = default;
 
 
 void LRUCacheTest::testClear()

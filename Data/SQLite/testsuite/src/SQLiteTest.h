@@ -28,7 +28,7 @@ class Session;
 class SQLiteTest: public CppUnit::TestCase
 {
 public:
-	SQLiteTest(const std::string& name);
+	explicit SQLiteTest(const std::string& name);
 	~SQLiteTest() override;
 
 	void testBind();
@@ -115,6 +115,13 @@ public:
 	void testIntoWithoutRows();
 	void testRowIterator();
 	void testRowIteratorLimit();
+	void testRowIteratorFilter();
+	void testRowIteratorFilterManyRows();
+	void testRowFilterConditions();
+	void testRowFilterChildren();
+	void testRowFilterDateAndUUID();
+	void testRowFilterCopiedRecordSet();
+	void testRecordSetMoveWithoutRows();
 	void testRowIteratorSwap();
 	void testAsync();
 
@@ -134,6 +141,11 @@ public:
 	void testClosedSession();
 	void testSessionHandle();
 	void testRecordSetCopyFilter();
+	void testRecordSetCopyWithoutRows();
+	void testRecordSetConstOutput();
+	void testRecordSetNamesWithoutRows();
+	void testRecordSetFormatterOfCopy();
+	void testRecordSetToJSON();
 	void testRecordSetFilterOwnRows();
 	void testRecordSetFilterNull();
 	void testRecordSetFilterComparandOfOtherKind();

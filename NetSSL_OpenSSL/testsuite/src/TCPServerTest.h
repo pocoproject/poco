@@ -21,7 +21,7 @@
 class TCPServerTest: public CppUnit::TestCase
 {
 public:
-	TCPServerTest(const std::string& name);
+	explicit TCPServerTest(const std::string& name);
 	~TCPServerTest() override;
 
 	void testOneConnection();
@@ -29,6 +29,7 @@ public:
 	void testMultiConnections();
 	void testReuseSocket();
 	void testReuseSession();
+	void testReuseSessionDefaultIdContext();
 	void testReuseSessionTLS13();
 	void testNoSessionTicketsTLS13();
 	void testClientClosesWithoutReadingTLS13();
@@ -36,6 +37,9 @@ public:
 	void testContextInvalidCertificateHandler();
 	void testAddCertificateAuthority();
 	void testConfigDefaultsToExtendedVerification();
+	void testReactorConnectionReadsOnError();
+	void testReactorInputTimeoutKeepsDecryptedData();
+	void testReactorInputTimeoutEndsPartialRecord();
 
 	void setUp() override;
 	void tearDown() override;

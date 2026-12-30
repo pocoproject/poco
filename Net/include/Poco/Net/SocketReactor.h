@@ -112,9 +112,9 @@ class Net_API SocketReactor: public Poco::Runnable
 	/// It is also possible to run multiple SocketReactors in parallel, as long
 	/// as they work on different sockets.
 	///
-	/// It is safe to call addEventHandler() and removeEventHandler() from another
-	/// thread while the SocketReactor is running. Also, it is safe to call
-	/// addEventHandler() and removeEventHandler() from event handlers.
+	/// It is safe to call addEventHandler(), removeEventHandler() and remove() from
+	/// event handlers, and from other threads while the SocketReactor is running,
+	/// also from several threads for the same socket at the same time.
 	///
 	/// SocketReactor uses NotificationCenter to notify observers. When a handler
 	/// throws an exception, the NotificationCenter stops notifying the rest of
@@ -171,7 +171,7 @@ public:
 		/// the run() method run. Nonexisting core or situation when this feature is not implemented
 		/// are silently ignored and this argument has no effect in such scenarios.
 
-	SocketReactor(const Params& params, int threadAffinity = -1);
+	explicit SocketReactor(const Params& params, int threadAffinity = -1);
 		/// Creates the SocketReactor, using the given parameters.
 		/// The threadAffinity argument, when non-negative, indicates on which CPU core should
 		/// the run() method run. Nonexisting core or situation when this feature is not implemented
@@ -214,6 +214,15 @@ public:
 		/// Registers an event handler with the SocketReactor.
 		///
 		/// Throws an InvalidSocketException if the socket has no SocketImpl.
+		/// A new observer is not registered when an exception is thrown.
+		///
+		/// The observers stay registered until they are removed, also after
+		/// the socket was closed. They belong to the SocketImpl: remove them
+		/// with this socket or a copy of it, not with another socket object
+		/// made for the same descriptor, such as one from
+		/// SecureStreamSocket::attach() or a WebSocket. A closed socket that is
+		/// connected again gets events only when it is added again; remove all of
+		/// its observers before that.
 		///
 		/// Usage:
 		///     Poco::NObserver<MyEventHandler, SocketNotification> obs(*this, &MyEventHandler::handleMyEvent);
@@ -224,6 +233,7 @@ public:
 
 	void removeEventHandler(const Socket& socket, const Poco::AbstractObserver& observer);
 		/// Unregisters an event handler with the SocketReactor.
+		/// Can be called after the socket was closed.
 		///
 		/// A socket without a SocketImpl removes nothing: remove the handlers before the socket is moved from.
 		///
@@ -246,6 +256,7 @@ public:
 		///
 		/// This removes the socket from the poll set and
 		/// removes all registered event handlers for the socket.
+		/// Can be called after the socket was closed.
 		///
 		/// A socket without a SocketImpl removes nothing: remove the handlers before the socket is moved from.
 		///
@@ -257,7 +268,7 @@ public:
 protected:
 	using NotifierPtr = Poco::AutoPtr<SocketNotifier>;
 	using NotificationPtr = Poco::AutoPtr<SocketNotification>;
-	using EventHandlerMap = std::map<poco_socket_t, NotifierPtr>;
+	using EventHandlerMap = std::map<const SocketImpl*, NotifierPtr>;
 	using MutexType = Poco::FastMutex;
 	using ScopedLock = MutexType::ScopedLock;
 
@@ -295,25 +306,22 @@ protected:
 	[[nodiscard]] const std::atomic<bool>& mustStop() const;
 	[[nodiscard]] const EventHandlerMap& getHandlers() const;
 	[[nodiscard]] const PollSet& getPollSet() const;
-	Notification* getReadableNotification();
-	Notification* getWritableNotification();
-	Notification* getErrorNotification();
-	Notification* getTimeoutNotification();
-	Notification* getShutdownNotification();
+	[[nodiscard]] Notification* getReadableNotification();
+	[[nodiscard]] Notification* getWritableNotification();
+	[[nodiscard]] Notification* getErrorNotification();
+	[[nodiscard]] Notification* getTimeoutNotification();
+	[[nodiscard]] Notification* getShutdownNotification();
 
 private:
 
-	[[nodiscard]] NotifierPtr getNotifier(const Socket& socket, bool makeNew = false);
+	[[nodiscard]] NotifierPtr getNotifier(const Socket& socket);
 
 	void sleep();
 
-	enum
-	{
-		DEFAULT_TIMEOUT = 250000,
-			/// Default timeout for PollSet::poll()
-		DEFAULT_SLEEP_LIMIT = 250
-			/// Default limit for event-based sleeping
-	};
+	static constexpr int DEFAULT_TIMEOUT = 250000;
+		/// Default timeout for PollSet::poll()
+	static constexpr int DEFAULT_SLEEP_LIMIT = 250;
+		/// Default limit for event-based sleeping
 
 	Params            _params;
 	int               _threadAffinity = -1;
@@ -326,6 +334,8 @@ private:
 	NotificationPtr   _pTimeoutNotification;
 	NotificationPtr   _pShutdownNotification;
 	MutexType         _mutex;
+	// Held while _handlers and _pollSet are changed together; locked before _mutex.
+	MutexType         _changeMutex;
 	Poco::Event       _event;
 
 	friend class SocketNotifier;
@@ -453,6 +463,9 @@ public:
 	explicit ScopedSocketReactor(const SocketReactor::Params& params);
 		/// Creates and starts the reactor with the given parameters.
 
+	ScopedSocketReactor(const ScopedSocketReactor&) = delete;
+	ScopedSocketReactor& operator = (const ScopedSocketReactor&) = delete;
+
 	~ScopedSocketReactor();
 		/// Stops the reactor and joins the thread.
 
@@ -468,16 +481,13 @@ public:
 	const SocketReactor* operator->() const;
 		/// Returns a const pointer to the reactor.
 
-	SocketReactor& reactor();
+	[[nodiscard]] SocketReactor& reactor();
 		/// Returns a reference to the reactor.
 
-	Poco::Thread& thread();
+	[[nodiscard]] Poco::Thread& thread();
 		/// Returns a reference to the thread.
 
 private:
-	ScopedSocketReactor(const ScopedSocketReactor&) = delete;
-	ScopedSocketReactor& operator=(const ScopedSocketReactor&) = delete;
-
 	SocketReactor* _pReactor;
 	Poco::Thread _thread;
 };

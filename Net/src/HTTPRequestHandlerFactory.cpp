@@ -18,14 +18,10 @@
 namespace Poco::Net {
 
 
-HTTPRequestHandlerFactory::HTTPRequestHandlerFactory()
-{
-}
+HTTPRequestHandlerFactory::HTTPRequestHandlerFactory() = default;
 
 
-HTTPRequestHandlerFactory::~HTTPRequestHandlerFactory()
-{
-}
+HTTPRequestHandlerFactory::~HTTPRequestHandlerFactory() = default;
 
 
 } // namespace Poco::Net

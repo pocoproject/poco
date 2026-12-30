@@ -13,11 +13,25 @@
 
 
 #include "Poco/DoubleByteEncoding.h"
+#include "Poco/Ascii.h"
 #include "Poco/String.h"
 #include <algorithm>
 
 
 namespace Poco {
+
+
+namespace {
+	constexpr int PAIR_LENGTH = 2;
+	constexpr int BYTE_SHIFT = 8;
+	constexpr int MAX_SINGLE_BYTE = 0xFF;
+
+
+	[[nodiscard]] inline Poco::UInt16 readPair(const unsigned char* bytes)
+	{
+		return static_cast<Poco::UInt16>((bytes[0] << BYTE_SHIFT) | bytes[1]);
+	}
+} // namespace
 
 
 DoubleByteEncoding::DoubleByteEncoding(const char* names[], const TextEncoding::CharacterMap& charMap, const Mapping mappingTable[], std::size_t mappingTableSize, const Mapping reverseMappingTable[], std::size_t reverseMappingTableSize):
@@ -31,9 +45,7 @@ DoubleByteEncoding::DoubleByteEncoding(const char* names[], const TextEncoding::
 }
 
 
-DoubleByteEncoding::~DoubleByteEncoding()
-{
-}
+DoubleByteEncoding::~DoubleByteEncoding() = default;
 
 
 const char* DoubleByteEncoding::canonicalName() const
@@ -44,7 +56,7 @@ const char* DoubleByteEncoding::canonicalName() const
 
 bool DoubleByteEncoding::isA(const std::string& encodingName) const
 {
-	for (const char** name = _names; *name; ++name)
+	for (const char** name = _names; *name != nullptr; ++name)
 	{
 		if (Poco::icompare(encodingName, *name) == 0)
 			return true;
@@ -61,74 +73,42 @@ const TextEncoding::CharacterMap& DoubleByteEncoding::characterMap() const
 
 int DoubleByteEncoding::convert(const unsigned char* bytes) const
 {
-	int n = _charMap[*bytes];
-	switch (n)
-	{
-	case -1:
-		return -1;
-	case -2:
-		return map(static_cast<Poco::UInt16>(bytes[0] << 8) | bytes[1]);
-	default:
-		return n;
-	}
+	return DoubleByteEncoding::queryConvert(bytes, PAIR_LENGTH);
 }
 
 
 int DoubleByteEncoding::convert(int ch, unsigned char* bytes, int length) const
 {
-	int n = reverseMap(ch);
+	const int n = reverseMap(ch);
 	if (n < 0) return 0;
-	if (!bytes || !length)
-	{
-		return n > 0xFF ? 2 : 1;
-	}
-	if (n > 0xFF && length < 2) return 0;
 
-	if (n > 0xFF)
-	{
-		bytes[0] = static_cast<unsigned char>(n >> 8);
-		bytes[1] = static_cast<unsigned char>(n & 0xFF);
-		return 2;
-	}
-	else
-	{
-		bytes[0] = static_cast<unsigned char>(n);
-		return 1;
-	}
+	const int needed = n > MAX_SINGLE_BYTE ? PAIR_LENGTH : 1;
+	if (bytes == nullptr || !length) return needed;
+	if (length < needed) return 0;
+
+	if (needed == PAIR_LENGTH) *bytes++ = static_cast<unsigned char>(n >> BYTE_SHIFT);
+	*bytes = static_cast<unsigned char>(n);
+	return needed;
 }
 
 
 int DoubleByteEncoding::queryConvert(const unsigned char* bytes, int length) const
 {
-	int n = _charMap[*bytes];
-	switch (n)
-	{
-	case -1:
-		return -1;
-	case -2:
-		if (length >= 2)
-			return map((bytes[0] << 8) | bytes[1]);
-		else
-			return -2;
-	default:
-		return n;
-	}
+	const int n = _charMap[*bytes];
+	return (n == -PAIR_LENGTH && length >= PAIR_LENGTH) ? map(readPair(bytes)) : n;
 }
 
 
 int DoubleByteEncoding::sequenceLength(const unsigned char* bytes, int length) const
 {
-	if (1 <= length)
-	{
-		int cc = _charMap[*bytes];
-		if (cc >= 0)
-			return 1;
-		else if (cc < -1)
-			return -cc;
-		else
-			return -1;
-	}
-	else return -1;
+	if (length < 1) return -1; // one byte is needed
+
+	const int n = _charMap[*bytes];
+	if (n >= MALFORMED_SEQUENCE) return 1;
+
+	// The second byte of a pair without a character is kept if it is ASCII.
+	if (length >= PAIR_LENGTH && Ascii::isAscii(bytes[1]) && map(readPair(bytes)) == MALFORMED_SEQUENCE) return 1;
+	return -n;
 }
 
 
@@ -149,7 +129,7 @@ int DoubleByteEncoding::map(Poco::UInt16 encoded) const
 	if (it != end && it->from == encoded)
 		return it->to;
 	else
-		return -1;
+		return MALFORMED_SEQUENCE;
 }
 
 

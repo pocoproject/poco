@@ -21,7 +21,7 @@
 class URITest: public CppUnit::TestCase
 {
 public:
-	URITest(const std::string& name);
+	explicit URITest(const std::string& name);
 	~URITest() override;
 
 	void testConstruction();
@@ -37,6 +37,7 @@ public:
 	void testQueryParameters();
 	void testQueryParametersPlus();
 	void testControlCharacters();
+	void testUserInfo();
 	void testRawPath();
 	void testSetRawPath();
 	void testRawPathCopyMoveSwap();

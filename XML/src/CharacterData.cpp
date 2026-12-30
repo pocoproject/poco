@@ -34,9 +34,7 @@ CharacterData::CharacterData(Document* pOwnerDocument, const CharacterData& data
 }
 
 
-CharacterData::~CharacterData()
-{
-}
+CharacterData::~CharacterData() = default;
 
 
 void CharacterData::setData(const XMLString& data)

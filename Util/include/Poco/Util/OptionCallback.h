@@ -51,7 +51,7 @@ class OptionCallback: public AbstractOptionCallback
 	/// function of the object's class.
 {
 public:
-	typedef void (C::*Callback)(const std::string& name, const std::string& value);
+	using Callback = void (C::*)(const std::string& name, const std::string& value);
 
 	OptionCallback() = delete;
 

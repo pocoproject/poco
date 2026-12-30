@@ -1,7 +1,7 @@
 //
 // Units.cpp
 //
-// This sample demonstrates the Units.
+// This sample demonstrates the values with units of Poco::Util::Units.
 //
 // Copyright (c) 2004-2006, Applied Informatics Software Engineering GmbH.
 // and Contributors.
@@ -20,15 +20,14 @@ using namespace Poco::Util::Units::Constants;
 
 using Poco::Util::Units::square;
 using Poco::Util::Units::cube;
+using Poco::Util::Units::Compose;
+using Poco::Util::Units::Scale;
+using Poco::Util::Units::Power;
 
 
-namespace Poco::Util::Units::Units {
-typedef Compose<Scale<N, 1, 1000>, Power<m, -3> > SpecificWeight;// [kN/m^3]
-} // namespace Poco::Util::Units::Units
-
-namespace Poco::Util::Units::Values {
-typedef Value<double, Units::SpecificWeight> SpecificWeight;
-} // namespace Poco::Util::Units::Values
+// [kN/m^3]
+using SpecificWeightUnit = Compose<Scale<Poco::Util::Units::Units::N, 1, 1000>, Power<Poco::Util::Units::Units::m, -3>>;
+using SpecificWeight = Poco::Util::Units::Value<double, SpecificWeightUnit>;
 
 
 int main()

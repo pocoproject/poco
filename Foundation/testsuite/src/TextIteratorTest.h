@@ -21,7 +21,7 @@
 class TextIteratorTest: public CppUnit::TestCase
 {
 public:
-	TextIteratorTest(const std::string& name);
+	explicit TextIteratorTest(const std::string& name);
 	~TextIteratorTest() override;
 
 	void testEmptyLatin1();
@@ -38,6 +38,10 @@ public:
 	void testUTF32Invalid1();
 	void testUTF32Invalid2();
 	void testUTF16Invalid();
+	void testInvalidSequences();
+	void testTruncatedSequences();
+	void testUserEncodings();
+	void testFaultySequenceLength();
 
 	void setUp() override;
 	void tearDown() override;

@@ -41,7 +41,8 @@ class JSON_API Parser: private ParserImpl
 	///    std::ostringstream ostr;
 	///    PrintHandler::Ptr pHandler = new PrintHandler(ostr);
 	///    parser.setHandler(pHandler);
-	///    parser.parse(json); // ostr.str() == json
+	///    parser.parse(json);
+	///    // ostr.str() == "{\"name\":\"Franky\",\"children\":[\"Jonas\",\"Ellen\"]}"
 	/// ----
 	///
 	/// The result of parsing a valid JSON document will be either an Object
@@ -65,8 +66,11 @@ class JSON_API Parser: private ParserImpl
 {
 public:
 
-	Parser(const Handler::Ptr& pHandler = new ParseHandler);
+	explicit Parser(const Handler::Ptr& pHandler = new ParseHandler);
 		/// Creates JSON Parser, using the given Handler and buffer size.
+
+	Parser(const Parser&) = delete;
+	Parser& operator = (const Parser&) = delete;
 
 	~Parser() override;
 		/// Destroys JSON Parser.
@@ -110,6 +114,22 @@ public:
 	[[nodiscard]] std::size_t getDepth() const;
 		/// Returns the allowed JSON depth.
 
+	void setValueLimit(std::size_t limit);
+		/// Sets the maximum number of values in a JSON document: its
+		/// objects, arrays, strings, numbers, booleans and nulls, at any
+		/// depth. The name of a member does not count.
+		///
+		/// The limit protects a program that parses the text of others: a
+		/// value can take hundreds of times more memory than its text, most
+		/// of all an empty object, for which parse() may need up to about
+		/// 1 KB. A document with more values throws a JSONException.
+		///
+		/// Specify 0 for unlimited, which is the default.
+
+	[[nodiscard]] std::size_t getValueLimit() const;
+		/// Returns the maximum number of values in a JSON document,
+		/// 0 for unlimited.
+
 	Dynamic::Var parse(const std::string& json);
 		/// Parses JSON from a string.
 
@@ -127,10 +147,6 @@ public:
 
 	[[nodiscard]] Dynamic::Var result() const;
 		/// Returns the result of parsing as Dynamic::Var
-
-private:
-	Parser(const Parser&);
-	Parser& operator = (const Parser&);
 };
 
 
@@ -170,6 +186,18 @@ inline void Parser::setDepth(std::size_t depth)
 inline std::size_t Parser::getDepth() const
 {
 	return getDepthImpl();
+}
+
+
+inline void Parser::setValueLimit(std::size_t limit)
+{
+	setValueLimitImpl(limit);
+}
+
+
+inline std::size_t Parser::getValueLimit() const
+{
+	return getValueLimitImpl();
 }
 
 

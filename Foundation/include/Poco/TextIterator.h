@@ -62,10 +62,10 @@ public:
 		/// The encoding object must not be deleted as long as the iterator
 		/// is in use.
 
-	TextIterator(const std::string& str);
+	explicit TextIterator(const std::string& str);
 		/// Creates an end TextIterator for the given string.
 
-	TextIterator(const std::string::const_iterator& end);
+	explicit TextIterator(const std::string::const_iterator& end);
 		/// Creates an end TextIterator.
 
 	~TextIterator() = default;

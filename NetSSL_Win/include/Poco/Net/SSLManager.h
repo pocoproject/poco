@@ -260,7 +260,7 @@ private:
 		/// Throws a InvalidStateException if not application instance
 		/// is available.
 
-	HMODULE _hSecurityModule;
+	HMODULE _hSecurityModule = nullptr;
 	SecurityFunctionTableW _securityFunctions;
 
 	PrivateKeyFactoryMgr           _factoryMgr;

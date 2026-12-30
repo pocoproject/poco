@@ -52,6 +52,9 @@ public:
 		/// is actually honored is, however, up to the system. Windows platform
 		/// will generally ignore the hint.
 
+	SharedMemoryImpl(const SharedMemoryImpl&) = delete;
+	SharedMemoryImpl& operator = (const SharedMemoryImpl&) = delete;
+
 	[[nodiscard]] char* begin() const;
 		/// Returns the start address of the shared memory segment.
 
@@ -72,13 +75,9 @@ protected:
 		/// Destroys the SharedMemoryImpl.
 
 private:
-	SharedMemoryImpl();
-	SharedMemoryImpl(const SharedMemoryImpl&);
-	SharedMemoryImpl& operator = (const SharedMemoryImpl&);
-
 	std::size_t _size;
-	int         _fd;
-	char*       _address;
+	int         _fd = -1;
+	char*       _address = nullptr;
 	SharedMemory::AccessMode _access;
 	std::string _name;
 	bool        _fileMapped;

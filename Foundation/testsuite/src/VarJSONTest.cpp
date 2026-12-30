@@ -45,9 +45,7 @@ VarJSONTest::VarJSONTest(const std::string& rName): CppUnit::TestCase(rName)
 }
 
 
-VarJSONTest::~VarJSONTest()
-{
-}
+VarJSONTest::~VarJSONTest() = default;
 
 
 void VarJSONTest::testArrayToString()
@@ -540,7 +538,7 @@ void VarJSONTest::testJSONParseNumbers()
 	assertTrue (minSigned == std::numeric_limits<Poco::Int64>::min());
 	const Var aboveSigned = Var::parse("9223372036854775808");
 	assertTrue (aboveSigned.type() == typeid(Poco::UInt64));
-	assertTrue (aboveSigned == Poco::UInt64(9223372036854775808ULL));
+	assertTrue (aboveSigned == static_cast<Poco::UInt64>(9223372036854775808ULL));
 	const std::string outOfRange[] = { "18446744073709551616", "-9223372036854775809", "[100000000000000000000000]",
 		"1e400", "-1e400", "1.8e308", "{\"a\":-2E+999}" };
 	for (const std::string& json: outOfRange)
@@ -602,7 +600,7 @@ void VarJSONTest::testJSONParseQuotesPartOfLongNumber()
 	{
 		try
 		{
-			(void) Var::parse(json);
+			static_cast<void>(Var::parse(json));
 		}
 		catch (DataFormatException& exc)
 		{
@@ -714,6 +712,24 @@ void VarJSONTest::testAppendJSON()
 }
 
 
+void VarJSONTest::testJSONOutputOfChar()
+{
+	assertEqual ("\"a\"", Var::toString(Var('a')));
+	assertEqual ("\"\\\"\"", Var::toString(Var('"')));
+	assertEqual ("\"\x7F\"", Var::toString(Var('\x7F')));
+	assertEqual ("\"\xC2\x80\"", Var::toString(Var(static_cast<char>(0x80))));
+	assertEqual ("\"\xC3\xA4\"", Var::toString(Var(static_cast<char>(0xE4))));
+	assertEqual ("\"\xC3\xBF\"", Var::toString(Var(static_cast<char>(0xFF))));
+
+	std::string json;
+	Poco::Dynamic::Impl::appendJSONString(json, Var(static_cast<char>(0xE4)));
+	assertEqual ("\"\xC3\xA4\"", json);
+
+	// The conversion to a string still gives the byte.
+	assertEqual ("\xE4", Var(static_cast<char>(0xE4)).convert<std::string>());
+}
+
+
 void VarJSONTest::testJSONOutputOfNegativeZero()
 {
 	assertEqual ("0", Var::toString(Var(-0.0)));
@@ -767,6 +783,7 @@ CppUnit::Test* VarJSONTest::suite()
 	CppUnit_addTest(pSuite, VarJSONTest, testJSONOutputOfNonFiniteNumbers);
 	CppUnit_addTest(pSuite, VarJSONTest, testJSONRoundTripOfNestedValues);
 	CppUnit_addTest(pSuite, VarJSONTest, testAppendJSON);
+	CppUnit_addTest(pSuite, VarJSONTest, testJSONOutputOfChar);
 	CppUnit_addTest(pSuite, VarJSONTest, testJSONOutputOfNegativeZero);
 
 	return pSuite;

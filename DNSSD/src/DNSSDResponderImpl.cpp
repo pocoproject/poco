@@ -20,19 +20,13 @@
 namespace Poco::DNSSD {
 
 
-DNSSDResponderImpl::DNSSDResponderImpl()
-{
-}
+DNSSDResponderImpl::DNSSDResponderImpl() = default;
 
 
-DNSSDResponderImpl::~DNSSDResponderImpl()
-{
-}
+DNSSDResponderImpl::~DNSSDResponderImpl() = default;
 
 
-DNSSDResponderImplFactory::~DNSSDResponderImplFactory()
-{
-}
+DNSSDResponderImplFactory::~DNSSDResponderImplFactory() = default;
 
 
 } // namespace Poco::DNSSD

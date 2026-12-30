@@ -47,9 +47,7 @@ MulticastSocketTest::MulticastSocketTest(const std::string& name): CppUnit::Test
 }
 
 
-MulticastSocketTest::~MulticastSocketTest()
-{
-}
+MulticastSocketTest::~MulticastSocketTest() = default;
 
 
 void MulticastSocketTest::testMulticast()

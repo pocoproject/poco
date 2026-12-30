@@ -155,7 +155,7 @@ void Transport::removeCustomHeader(const std::string& name)
 
 bool Transport::hasCustomHeader(const std::string& name) const
 {
-	return _customHeaders.find(name) != _customHeaders.end();
+	return _customHeaders.contains(name);
 }
 
 
@@ -246,7 +246,7 @@ void Transport::sendMessage(const Poco::RemotingNG::Identifiable::ObjectId& /*oi
 
 	Poco::Net::HTTPResponse response;
 	std::istream& istr = _pSession->receiveResponse(response);
-	if (_pCookieStore)
+	if (_pCookieStore != nullptr)
 	{
 		_pCookieStore->updateCookies(response);
 	}
@@ -321,7 +321,7 @@ Poco::RemotingNG::Deserializer& Transport::sendRequest(const Poco::RemotingNG::I
 	{
 		pResponseStream = &_pSession->receiveResponse(response);
 	}
-	if (_pCookieStore)
+	if (_pCookieStore != nullptr)
 	{
 		_pCookieStore->updateCookies(response);
 	}
@@ -364,7 +364,7 @@ void Transport::endRequest()
 
 const Poco::Net::HTTPClientSession& Transport::requireSession() const
 {
-	if (_pSession)
+	if (_pSession != nullptr)
 		return *_pSession;
 	else
 		throw Poco::IllegalStateException("Transport not connected");
@@ -373,7 +373,7 @@ const Poco::Net::HTTPClientSession& Transport::requireSession() const
 
 Poco::Net::HTTPClientSession& Transport::requireSession()
 {
-	if (_pSession)
+	if (_pSession != nullptr)
 		return *_pSession;
 	else
 		throw Poco::IllegalStateException("Transport not connected");
@@ -402,7 +402,7 @@ void Transport::prepareRequest(Poco::Net::HTTPRequest& request, const std::strin
 	{
 		request.set(p.first, p.second);
 	}
-	if (_pCookieStore)
+	if (_pCookieStore != nullptr)
 	{
 		_pCookieStore->addCookies(request);
 	}

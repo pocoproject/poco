@@ -75,15 +75,15 @@ std::string SOAPFaultException::faultCode() const
 	if (_fault.namespaceURI() == Serializer::SOAP11NAMESPACE)
 	{
 		const XMLElement* pFaultCode = _fault.findChild(Serializer::FAULTCODE, Serializer::SOAP11NAMESPACE);
-		if (pFaultCode) return pFaultCode->value();
+		if (pFaultCode != nullptr) return pFaultCode->value();
 	}
 	else if (_fault.namespaceURI() == Serializer::SOAP12NAMESPACE)
 	{
 		const XMLElement* pCode = _fault.findChild(Serializer::CODE, Serializer::SOAP12NAMESPACE);
-		if (pCode)
+		if (pCode != nullptr)
 		{			
 			const XMLElement* pValue = pCode->findChild(Serializer::CODE_VALUE, Serializer::SOAP12NAMESPACE);
-			if (pValue) return pValue->value();
+			if (pValue != nullptr) return pValue->value();
 		}
 	}
 	return ""s;
@@ -95,15 +95,15 @@ std::string SOAPFaultException::faultReason() const
 	if (_fault.namespaceURI() == Serializer::SOAP11NAMESPACE)
 	{
 		const XMLElement* pFaultString = _fault.findChild(Serializer::FAULTSTRING, Serializer::SOAP11NAMESPACE);
-		if (pFaultString) return pFaultString->value();
+		if (pFaultString != nullptr) return pFaultString->value();
 	}
 	else if (_fault.namespaceURI() == Serializer::SOAP12NAMESPACE)
 	{
 		const XMLElement* pReason = _fault.findChild(Serializer::REASON, Serializer::SOAP12NAMESPACE);
-		if (pReason)
+		if (pReason != nullptr)
 		{			
 			const XMLElement* pText = pReason->findChild(Serializer::REASON_TEXT, Serializer::SOAP12NAMESPACE);
-			if (pText) return pText->value();
+			if (pText != nullptr) return pText->value();
 		}
 	}
 	return ""s;

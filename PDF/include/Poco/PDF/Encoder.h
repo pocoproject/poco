@@ -29,7 +29,7 @@ class PDF_API Encoder: public Resource<HPDF_Encoder>
 	/// Encoder class represents encoder resource.
 {
 public:
-	enum Type
+	enum class Type
 	{
 		ENCODER_TYPE_SINGLE_BYTE = 0,
 			/// This encoder is an encoder for single byte characters.
@@ -41,7 +41,9 @@ public:
 			/// Invalid encoder.
 	};	
 
-	enum ByteType
+	using enum Type;
+
+	enum class ByteType
 	{
 		ENCODER_BYTE_TYPE_SINGLE,
 			/// Single byte character.
@@ -53,13 +55,17 @@ public:
 			/// Invalid encoder or cannot judge the byte type.
 	};
 
-	enum WriteMode
+	using enum ByteType;
+
+	enum class WriteMode
 	{
 		WRITE_MODE_HORIZONTAL = 0,
 			/// Horizontal writing mode.
 		WRITE_MODE_VERTICAL
 			/// Vertical writing mode;
 	};
+
+	using enum WriteMode;
 
 	Encoder(HPDF_Doc* pPDF, const HPDF_Encoder& resource, const std::string& name = "");
 		/// Creates the encoder.

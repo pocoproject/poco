@@ -29,7 +29,7 @@ class Data_API MetaColumn
 	/// MetaColumn class contains column metadata information.
 {
 public:
-	enum ColumnDataType
+	enum class ColumnDataType
 	{
 		FDT_BOOL,
 		FDT_INT8,
@@ -53,6 +53,8 @@ public:
 		FDT_JSON,
 		FDT_UNKNOWN
 	};
+
+	using enum ColumnDataType;
 
 	MetaColumn();
 		/// Creates the MetaColumn.

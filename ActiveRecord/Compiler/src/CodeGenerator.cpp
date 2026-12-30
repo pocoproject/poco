@@ -44,9 +44,8 @@ void CodeGenerator::writeEndNameSpace(const std::string& nameSpace) const
 	if (!nameSpace.empty())
 	{
 		auto ns = splitNameSpace(nameSpace);
-		for (const auto& s: ns)
+		for ([[maybe_unused]] const auto& s: ns)
 		{
-			(void) s; // avoid unused variable warning
 			_stream << "} ";
 		}
 		_stream << "// namespace " << nameSpace << "\n";
@@ -144,7 +143,7 @@ bool CodeGenerator::isSimpleType(const std::string& type)
 		"double"s
 	};
 
-	return simpleTypes.find(type) != simpleTypes.end();
+	return simpleTypes.contains(type);
 }
 
 

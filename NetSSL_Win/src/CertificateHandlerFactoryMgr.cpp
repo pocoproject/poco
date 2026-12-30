@@ -29,9 +29,7 @@ CertificateHandlerFactoryMgr::CertificateHandlerFactoryMgr()
 }
 
 
-CertificateHandlerFactoryMgr::~CertificateHandlerFactoryMgr()
-{
-}
+CertificateHandlerFactoryMgr::~CertificateHandlerFactoryMgr() = default;
 
 
 void CertificateHandlerFactoryMgr::setFactory(const std::string& name, CertificateHandlerFactory* pFactory)
@@ -45,7 +43,7 @@ void CertificateHandlerFactoryMgr::setFactory(const std::string& name, Certifica
 
 bool CertificateHandlerFactoryMgr::hasFactory(const std::string& name) const
 {
-	return _factories.find(name) != _factories.end();
+	return _factories.contains(name);
 }
 
 
@@ -53,7 +51,7 @@ const CertificateHandlerFactory* CertificateHandlerFactoryMgr::getFactory(const 
 {
 	FactoriesMap::const_iterator it = _factories.find(name);
 	if (it != _factories.end())
-		return it->second;
+		return it->second.get();
 	else
 		return nullptr;
 }

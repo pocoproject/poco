@@ -64,8 +64,8 @@ private:
 
 	std::istream&      _istr;
 	std::string        _boundary;
-	bool               _lastPart;
-	bool               _boundaryFound;
+	bool               _lastPart = false;
+	bool               _boundaryFound = false;
 };
 
 
@@ -112,6 +112,8 @@ class Net_API MultipartReader
 	/// find the next part.
 {
 public:
+	MultipartReader() = delete;
+
 	explicit MultipartReader(std::istream& istr);
 		/// Creates the MultipartReader and attaches it to the
 		/// given input stream.
@@ -124,6 +126,9 @@ public:
 		/// Creates the MultipartReader and attaches it to the
 		/// given input stream. The given boundary string is
 		/// used to find message boundaries.
+
+	MultipartReader(const MultipartReader&) = delete;
+	MultipartReader& operator = (const MultipartReader&) = delete;
 
 	~MultipartReader();
 		/// Destroys the MultipartReader.
@@ -161,10 +166,6 @@ protected:
 	void guessBoundary();
 	void parseHeader(MessageHeader& messageHeader);
 	[[nodiscard]] bool readLine(std::string& line, std::string::size_type n);
-
-	MultipartReader() = delete;
-	MultipartReader(const MultipartReader&) = delete;
-	MultipartReader& operator = (const MultipartReader&) = delete;
 
 private:
 	std::istream&         _istr;

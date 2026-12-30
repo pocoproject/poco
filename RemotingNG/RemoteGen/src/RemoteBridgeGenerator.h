@@ -23,7 +23,7 @@ class RemoteBridgeGenerator: public AbstractGenerator
 	/// RemoteBridgeGenerator generates a wrapper extending RemoteObject for a given interface class definition. 
 {
 public:
-	RemoteBridgeGenerator(Poco::CodeGeneration::CppGenerator& cppGen, bool forceSynchronized = true);
+	explicit RemoteBridgeGenerator(Poco::CodeGeneration::CppGenerator& cppGen, bool forceSynchronized = true);
 		/// Creates the RemoteBridgeGenerator.
 
 	~RemoteBridgeGenerator() override;

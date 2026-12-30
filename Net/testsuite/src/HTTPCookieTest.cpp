@@ -37,9 +37,7 @@ HTTPCookieTest::HTTPCookieTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-HTTPCookieTest::~HTTPCookieTest()
-{
-}
+HTTPCookieTest::~HTTPCookieTest() = default;
 
 
 void HTTPCookieTest::testCookie()
@@ -140,7 +138,7 @@ void HTTPCookieTest::testCookieExpiry(DateTime expiryTime)
 	std::string cookieString = cookie.toString();
 	Timestamp now;
 	//expected number of seconds until expiryTime - should be close to cookie._maxAge
-	int expectedMaxAge = (int) ((expiryTime.timestamp() - now) / Timestamp::resolution()); //expected number of seconds until expiryTime
+	int expectedMaxAge = static_cast<int>((expiryTime.timestamp() - now) / Timestamp::resolution()); //expected number of seconds until expiryTime
 	Timestamp after; //end of cookie lifetime
 
 	//length of lifetime of the cookie

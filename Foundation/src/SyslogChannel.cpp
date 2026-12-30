@@ -28,8 +28,7 @@ const std::string SyslogChannel::PROP_OPTIONS  = "options";
 
 SyslogChannel::SyslogChannel():
 	_options(SYSLOG_CONS),
-	_facility(SYSLOG_USER),
-	_open(false)
+	_facility(SYSLOG_USER)
 {
 }
 
@@ -37,8 +36,7 @@ SyslogChannel::SyslogChannel():
 SyslogChannel::SyslogChannel(const std::string& name, int options, int facility):
 	_name(name),
 	_options(options),
-	_facility(facility),
-	_open(false)
+	_facility(facility)
 {
 }
 
@@ -127,15 +125,15 @@ void SyslogChannel::setProperty(const std::string& name, const std::string& valu
 	{
 		_options = 0;
 		StringTokenizer tokenizer(value, "|+:;,", StringTokenizer::TOK_IGNORE_EMPTY | StringTokenizer::TOK_TRIM);
-		for (StringTokenizer::Iterator it = tokenizer.begin(); it != tokenizer.end(); ++it)
+		for (const auto& option: tokenizer)
 		{
-			if (*it == "LOG_CONS")
+			if (option == "LOG_CONS")
 				_options |= SYSLOG_CONS;
-			else if (*it == "LOG_NDELAY")
+			else if (option == "LOG_NDELAY")
 				_options |= SYSLOG_NDELAY;
-			else if (*it == "LOG_PERROR")
+			else if (option == "LOG_PERROR")
 				_options |= SYSLOG_PERROR;
-			else if (*it == "LOG_PID")
+			else if (option == "LOG_PID")
 				_options |= SYSLOG_PID;
 		}
 	}

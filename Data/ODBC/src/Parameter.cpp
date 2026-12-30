@@ -29,21 +29,19 @@ Parameter::Parameter(const StatementHandle& rStmt, std::size_t colNum) :
 }
 
 
-Parameter::~Parameter()
-{
-}
+Parameter::~Parameter() = default;
 
 
 void Parameter::init()
 {
-	if (Utility::isError(SQLDescribeParam(_rStmt,
-		(SQLUSMALLINT) _number + 1,
+	if (Utility::isError(SQLDescribeParam(_rStmt.handle(),
+		static_cast<SQLUSMALLINT>(_number) + 1,
 		&_dataType,
 		&_columnSize,
 		&_decimalDigits,
 		&_isNullable)))
 	{
-		throw StatementException(_rStmt, "ODBC::Parameter::init():SQLDescribeParam()");
+		throw StatementException(_rStmt.handle(), "ODBC::Parameter::init():SQLDescribeParam()");
 	}
 }
 

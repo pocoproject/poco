@@ -342,9 +342,7 @@ BinaryExtractor::BinaryExtractor(StatementExecutor& st /*, ResultMetadata& md */
 }
 
 
-BinaryExtractor::~BinaryExtractor()
-{
-}
+BinaryExtractor::~BinaryExtractor() = default;
 
 
 bool BinaryExtractor::extract(std::size_t pos, Poco::Int8& val)

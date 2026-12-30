@@ -47,10 +47,7 @@ class NetSSL_API SecureRemoteSyslogListener: public RemoteSyslogListener
 	/// end with a line feed.
 {
 public:
-	enum
-	{
-		SYSLOG_TLS_PORT = 6514
-	};
+	static constexpr int SYSLOG_TLS_PORT = 6514;
 
 	SecureRemoteSyslogListener();
 		/// Creates the SecureRemoteSyslogListener.

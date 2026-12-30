@@ -27,8 +27,10 @@
 #include "Poco/Base64Encoder.h"
 #include "Poco/HexBinaryEncoder.h"
 #include "Poco/HexBinaryDecoder.h"
+#include <functional>
 #include <memory>
 #include <sstream>
+#include <vector>
 #include <openssl/x509.h>
 #include <openssl/err.h>
 
@@ -136,9 +138,7 @@ CryptoTest::CryptoTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-CryptoTest::~CryptoTest()
-{
-}
+CryptoTest::~CryptoTest() = default;
 
 
 void CryptoTest::testEncryptDecrypt()
@@ -393,6 +393,188 @@ void CryptoTest::testEncryptDecryptGCMIVLength()
 }
 
 
+void CryptoTest::testEncryptDecryptXTS()
+{
+	// IEEE Std 1619-2007, Annex B, vector 2.
+	const std::string keyBytes = fromHex(std::string(32, '1') + std::string(32, '2'));
+	const std::string ivBytes = fromHex("3333333333" + std::string(22, '0'));
+	const std::string plainText = fromHex(std::string(64, '4'));
+	const std::string cipherText = fromHex("c454185e6a16936e39334038acef838bfb186fff7480adc4289382ecd6d394f0");
+
+	const CipherKey key("aes-128-xts",
+		CipherKey::ByteVec(keyBytes.begin(), keyBytes.end()),
+		CipherKey::ByteVec(ivBytes.begin(), ivBytes.end()));
+	Cipher::Ptr pCipher = CipherFactory::defaultFactory().createCipher(key);
+	assertTrue (pCipher->encryptString(plainText) == cipherText);
+	assertTrue (pCipher->decryptString(cipherText) == plainText);
+
+	for (const Cipher::Encoding encoding: {Cipher::ENC_NONE, Cipher::ENC_BASE64, Cipher::ENC_BINHEX})
+	{
+		for (const std::size_t size: {16, 17, 512, 4095, 4096})
+		{
+			const std::string in(size, 'x');
+			assertTrue (pCipher->decryptString(pCipher->encryptString(in, encoding), encoding) == in);
+		}
+
+		// Less than one block, or more than the streams pass to the cipher in one piece.
+		for (const std::size_t size: {1, 15, 4097, 4112, 5000, 8192, 20000})
+		{
+			const std::string in(size, 'x');
+			try
+			{
+				static_cast<void>(pCipher->encryptString(in, encoding));
+				fail("size that Cipher does not support in XTS mode - must throw");
+			}
+			catch (const Poco::Exception&)
+			{
+			}
+		}
+	}
+
+	// A larger data unit in a single call.
+	const std::string in(20000, 'x');
+	std::string encrypted(in.size() + 1, 0);
+	CryptoTransform::Ptr pEncryptor = pCipher->createEncryptor();
+	const auto* pIn = reinterpret_cast<const unsigned char*>(in.data());
+	auto* pOut = reinterpret_cast<unsigned char*>(encrypted.data());
+	assertTrue (pEncryptor->transform(pIn, 20000, pOut, 20001) == 20000);
+	try
+	{
+		pEncryptor->transform(pIn, 16, pOut, 20001);
+		fail("second call in XTS mode - must throw");
+	}
+	catch (const Poco::IllegalStateException&)
+	{
+	}
+}
+
+
+namespace
+{
+	class LimitedStreamBuf: public std::streambuf
+		/// Delivers and accepts a limited number of characters. After them,
+		/// reading throws, and writing and flushing fail.
+	{
+	public:
+		explicit LimitedStreamBuf(std::size_t limit): _remaining(limit)
+		{
+		}
+
+	protected:
+		int_type underflow() override
+		{
+			if (_remaining == 0) throw Poco::ReadFileException();
+			--_remaining;
+			setg(&_char, &_char, &_char + 1);
+			return traits_type::to_int_type(_char);
+		}
+
+		int_type overflow(int_type c) override
+		{
+			if (_remaining == 0) return traits_type::eof();
+			--_remaining;
+			return traits_type::not_eof(c);
+		}
+
+		int sync() override
+		{
+			return _remaining == 0 ? -1 : 0;
+		}
+
+	private:
+		std::size_t _remaining;
+		char _char = 'x';
+	};
+}
+
+
+void CryptoTest::testEncryptDecryptErrors()
+{
+	const CipherKey::ByteVec keyBytes(32, 7);
+	const CipherKey::ByteVec ivBytes(16, 9);
+	Cipher::Ptr pCBC = CipherFactory::defaultFactory().createCipher(CipherKey("aes-256-cbc", keyBytes, ivBytes));
+	Cipher::Ptr pCTR = CipherFactory::defaultFactory().createCipher(CipherKey("aes-256-ctr", keyBytes, ivBytes));
+
+	for (const Cipher::Encoding encoding: {Cipher::ENC_NONE, Cipher::ENC_BASE64, Cipher::ENC_BINHEX})
+	{
+		for (const std::size_t size: {16, 8192, 20000})
+		{
+			const std::string in(size, 'x');
+			assertTrue (pCBC->decryptString(pCBC->encryptString(in, encoding, false), encoding, false) == in);
+		}
+
+		for (const std::size_t size: {10, 1000, 20001})
+		{
+			try
+			{
+				static_cast<void>(pCBC->encryptString(std::string(size, 'x'), encoding, false));
+				fail("no padding and not a multiple of the block size - must throw");
+			}
+			catch (const Poco::IOException&)
+			{
+			}
+		}
+	}
+
+	for (const Cipher::Encoding encoding: {Cipher::ENC_BASE64, Cipher::ENC_BINHEX})
+	{
+		std::string encrypted = pCTR->encryptString(std::string(3000, 'x'), encoding);
+		encrypted[1500] = '!';
+		try
+		{
+			static_cast<void>(pCTR->decryptString(encrypted, encoding));
+			fail("invalid character in the encoded text - must throw");
+		}
+		catch (const Poco::DataFormatException&)
+		{
+		}
+	}
+}
+
+
+void CryptoTest::testEncryptDecryptStreamErrors()
+{
+	const CipherKey key("aes-256-ctr", CipherKey::ByteVec(32, 7), CipherKey::ByteVec(16, 9));
+	Cipher::Ptr pCipher = CipherFactory::defaultFactory().createCipher(key);
+
+	for (const std::size_t size: {0, 100, 10000})
+	{
+		LimitedStreamBuf buffer(size);
+		std::istream source(&buffer);
+		std::ostringstream sink;
+		try
+		{
+			pCipher->encrypt(source, sink);
+			fail("the source fails - must throw");
+		}
+		catch (const Poco::IOException&)
+		{
+		}
+	}
+
+	const std::string in(100, 'x');
+	for (const Cipher::Encoding encoding: {Cipher::ENC_BASE64_NO_LF, Cipher::ENC_BINHEX_NO_LF})
+	{
+		// The sink does not accept the last character, or it cannot be flushed.
+		const std::size_t size = pCipher->encryptString(in, encoding).size();
+		for (const std::size_t limit: {size - 1, size})
+		{
+			LimitedStreamBuf buffer(limit);
+			std::istringstream source(in);
+			std::ostream sink(&buffer);
+			try
+			{
+				pCipher->encrypt(source, sink, encoding);
+				fail("the sink fails - must throw");
+			}
+			catch (const Poco::IOException&)
+			{
+			}
+		}
+	}
+}
+
+
 void CryptoTest::testLegacyProviderErrorQueue()
 {
 	ErrorQueueCleaner cleaner;
@@ -505,6 +687,39 @@ void CryptoTest::testStreams()
 }
 
 
+void CryptoTest::testStreamBufferTooSmall()
+{
+	static constexpr std::streamsize BUFFER_SIZE = 8;
+
+	Cipher::Ptr pCipher = CipherFactory::defaultFactory().createCipher(CipherKey("aes256"));
+	std::istringstream istr("data");
+	std::ostringstream ostr;
+	const std::vector<std::function<void()>> constructions =
+	{
+		[&] { CryptoInputStream stream(istr, *pCipher, BUFFER_SIZE); },
+		[&] { CryptoInputStream stream(istr, pCipher->createEncryptor(), BUFFER_SIZE); },
+		[&] { CryptoOutputStream stream(ostr, *pCipher, BUFFER_SIZE); },
+		[&] { CryptoOutputStream stream(ostr, pCipher->createDecryptor(), BUFFER_SIZE); },
+		[&] { EncryptingInputStream stream(istr, *pCipher, BUFFER_SIZE); },
+		[&] { EncryptingOutputStream stream(ostr, *pCipher, BUFFER_SIZE); },
+		[&] { DecryptingInputStream stream(istr, *pCipher, BUFFER_SIZE); },
+		[&] { DecryptingOutputStream stream(ostr, *pCipher, BUFFER_SIZE); }
+	};
+
+	for (const auto& construct: constructions)
+	{
+		try
+		{
+			construct();
+			fail("the buffer is smaller than two cipher blocks - must throw");
+		}
+		catch (Poco::AssertionViolationException&)
+		{
+		}
+	}
+}
+
+
 void CryptoTest::testCertificateSubjectAltName()
 {
 	ErrorQueueCleaner cleaner;
@@ -604,7 +819,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.version();
+		static_cast<void>(movedFrom.version());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -613,7 +828,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.issuerName(X509Certificate::NID_COMMON_NAME);
+		static_cast<void>(movedFrom.issuerName(X509Certificate::NID_COMMON_NAME));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -622,7 +837,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.subjectName(X509Certificate::NID_COMMON_NAME);
+		static_cast<void>(movedFrom.subjectName(X509Certificate::NID_COMMON_NAME));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -631,7 +846,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.commonName();
+		static_cast<void>(movedFrom.commonName());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -649,7 +864,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.validFrom();
+		static_cast<void>(movedFrom.validFrom());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -658,7 +873,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.expiresOn();
+		static_cast<void>(movedFrom.expiresOn());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -667,7 +882,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.fingerprint();
+		static_cast<void>(movedFrom.fingerprint());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -676,7 +891,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.issuedBy(moved);
+		static_cast<void>(movedFrom.issuedBy(moved));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -685,7 +900,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) moved.issuedBy(movedFrom);
+		static_cast<void>(moved.issuedBy(movedFrom));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -694,7 +909,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.equals(moved);
+		static_cast<void>(movedFrom.equals(moved));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -703,7 +918,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) moved.equals(movedFrom);
+		static_cast<void>(moved.equals(movedFrom));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -712,7 +927,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.equals(assigned);
+		static_cast<void>(movedFrom.equals(assigned));
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -721,7 +936,7 @@ void CryptoTest::testCertificateMovedFrom()
 
 	try
 	{
-		(void) movedFrom.signatureAlgorithm();
+		static_cast<void>(movedFrom.signatureAlgorithm());
 		fail("must throw");
 	}
 	catch (Poco::NullPointerException&)
@@ -940,7 +1155,11 @@ void CryptoTest::testCertificateInitFailure()
 	assertTrue (addNameEntry(pName, NID_commonName, V_ASN1_BMPSTRING, COMMON_NAME, sizeof(COMMON_NAME)));
 	ASN1_STRING* pData = const_cast<ASN1_STRING*>(X509_NAME_ENTRY_get_data(X509_NAME_get_entry(pName, 0)));
 	assertNotNullPtr(pData);
+#if POCO_OPENSSL_VERSION_PREREQ(4, 1, 0)
+	assertTrue (ASN1_STRING_set1_data(pData, COMMON_NAME, sizeof(COMMON_NAME) - 1) == 1);
+#else
 	assertTrue (ASN1_STRING_set(pData, COMMON_NAME, sizeof(COMMON_NAME) - 1) == 1);
+#endif
 
 	try
 	{
@@ -992,7 +1211,7 @@ void CryptoTest::testOpenSSLException()
 	OpenSSLException exc("test");
 	assertTrue (ERR_peek_error() == 0);
 	const std::string message = exc.message();
-	assertTrue (message.compare(0, 4, "test") == 0);
+	assertTrue (message.starts_with("test"));
 	const std::string::size_type firstError = message.find("error:");
 	assertTrue (firstError != std::string::npos);
 	assertTrue (message.find("error:", firstError + 1) != std::string::npos);
@@ -1046,12 +1265,16 @@ CppUnit::Test* CryptoTest::suite()
 	CppUnit_addTest(pSuite, CryptoTest, testEncryptDecryptDESECB);
 	CppUnit_addTest(pSuite, CryptoTest, testEncryptDecryptGCM);
 	CppUnit_addTest(pSuite, CryptoTest, testEncryptDecryptGCMIVLength);
+	CppUnit_addTest(pSuite, CryptoTest, testEncryptDecryptXTS);
+	CppUnit_addTest(pSuite, CryptoTest, testEncryptDecryptErrors);
+	CppUnit_addTest(pSuite, CryptoTest, testEncryptDecryptStreamErrors);
 	CppUnit_addTest(pSuite, CryptoTest, testLegacyProviderErrorQueue);
 	CppUnit_addTest(pSuite, CryptoTest, testPassword);
 	CppUnit_addTest(pSuite, CryptoTest, testPasswordSha1);
 	CppUnit_addTest(pSuite, CryptoTest, testEncryptInterop);
 	CppUnit_addTest(pSuite, CryptoTest, testDecryptInterop);
 	CppUnit_addTest(pSuite, CryptoTest, testStreams);
+	CppUnit_addTest(pSuite, CryptoTest, testStreamBufferTooSmall);
 	CppUnit_addTest(pSuite, CryptoTest, testCertificateSubjectAltName);
 	CppUnit_addTest(pSuite, CryptoTest, testCertificateDuplicate);
 	CppUnit_addTest(pSuite, CryptoTest, testCertificateSelfAssignment);

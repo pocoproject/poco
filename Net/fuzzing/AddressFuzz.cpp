@@ -101,20 +101,20 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	IPAddress parsed;
 	if (IPAddress::tryParse(input, parsed))
 	{
-		(void) parsed.toString();
-		(void) parsed.family();
-		(void) parsed.isWildcard();
-		(void) parsed.isBroadcast();
-		(void) parsed.isLoopback();
-		(void) parsed.isMulticast();
-		(void) parsed.isUnicast();
-		(void) parsed.isLinkLocal();
-		(void) parsed.isSiteLocal();
-		(void) parsed.isGlobalMC();
-		(void) parsed.prefixLength();
-		(void) parsed.scope();
-		(void) parsed.length();
-		(void) parsed.addr();
+		static_cast<void>(parsed.toString());
+		static_cast<void>(parsed.family());
+		static_cast<void>(parsed.isWildcard());
+		static_cast<void>(parsed.isBroadcast());
+		static_cast<void>(parsed.isLoopback());
+		static_cast<void>(parsed.isMulticast());
+		static_cast<void>(parsed.isUnicast());
+		static_cast<void>(parsed.isLinkLocal());
+		static_cast<void>(parsed.isSiteLocal());
+		static_cast<void>(parsed.isGlobalMC());
+		static_cast<void>(parsed.prefixLength());
+		static_cast<void>(parsed.scope());
+		static_cast<void>(parsed.length());
+		static_cast<void>(parsed.addr());
 		checkRoundTrip(parsed);
 	}
 
@@ -132,10 +132,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 			&& portNumber <= MAX_PORT)
 		{
 			SocketAddress sa(input);
-			(void) sa.toString();
-			(void) sa.host();
-			(void) sa.port();
-			(void) sa.family();
+			static_cast<void>(sa.toString());
+			static_cast<void>(sa.host());
+			static_cast<void>(sa.port());
+			static_cast<void>(sa.family());
 		}
 	}
 

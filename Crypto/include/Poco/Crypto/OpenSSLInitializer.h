@@ -55,7 +55,8 @@ public:
 		/// Initializes the OpenSSL machinery.
 
 	static void uninitialize();
-		/// Shuts down the OpenSSL machinery. The providers stay loaded.
+		/// Shuts down the OpenSSL machinery. The providers and the settings
+		/// of the OpenSSL configuration file stay loaded.
 
 	[[nodiscard]] static bool isFIPSEnabled();
 		/// Returns true if FIPS mode is enabled, false otherwise.

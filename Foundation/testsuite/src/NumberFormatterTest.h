@@ -21,7 +21,7 @@
 class NumberFormatterTest: public CppUnit::TestCase
 {
 public:
-	NumberFormatterTest(const std::string& name);
+	explicit NumberFormatterTest(const std::string& name);
 	~NumberFormatterTest() override;
 
 	void testFormat();
@@ -29,6 +29,8 @@ public:
 	void testFormatBool();
 	void testFormatHex();
 	void testFormatFloat();
+	void testFormatFloatRounding();
+	void testFormatFloatLength();
 	void testAppend();
 
 	void setUp() override;

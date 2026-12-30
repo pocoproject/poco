@@ -31,7 +31,6 @@
 
 namespace Poco::Data::ODBC {
 
-class SessionImpl;
 
 class ODBC_API ConnectionHandle
 	/// ODBC connection handle class
@@ -45,11 +44,14 @@ public:
 	static const std::string CANT_SET_ATTR_SQLSTATE;
 	static const std::string NOT_OPEN_SQLSTATE;
 
-	ConnectionHandle(const std::string& connectString = "", SQLULEN loginTimeout = 0, SQLULEN timeout = 0);
+	explicit ConnectionHandle(const std::string& connectString = "", SQLULEN loginTimeout = 0, SQLULEN timeout = 0);
 		/// Creates the ConnectionHandle.
 		///
 		/// NOTE: some drivers/DBMS do not distinguish between login and connection timeouts,
 		/// and setting one timeout overwrites the other.
+
+	ConnectionHandle(const ConnectionHandle&) = delete;
+	const ConnectionHandle& operator=(const ConnectionHandle&) = delete;
 
 	~ConnectionHandle();
 		/// Creates the ConnectionHandle.
@@ -92,20 +94,11 @@ public:
 	[[nodiscard]] const SQLHDBC* pHandle() const;
 		/// Returns const pointer to handle;
 
-	[[nodiscard]] operator const SQLHDBC& () const;
-		/// Const conversion operator into reference to native type.
-
-	[[nodiscard]] operator bool();
+	[[nodiscard]] explicit operator bool() const;
 		/// Returns true if handles are not null.
 		/// True value is not a guarantee that the connection is valid.
 
 private:
-	[[nodiscard]] operator SQLHDBC& ();
-		/// Conversion operator into reference to native type.
-
-	[[nodiscard]] SQLHDBC& handle();
-		/// Returns reference to handle;
-
 	void alloc();
 		/// Allocates the connection handle.
 
@@ -140,16 +133,11 @@ private:
 		/// Rolls back an open transaction and disconnects,
 		/// but does not free the handle.
 
-	ConnectionHandle(const ConnectionHandle&);
-	const ConnectionHandle& operator=(const ConnectionHandle&);
-
 	const EnvironmentHandle* _pEnvironment = nullptr;
 	SQLHDBC                  _hdbc = POCO_ODBC_NULL_HDBC;
 	std::string              _connectString;
 	bool                     _connected = false;
 	std::shared_ptr<Counter> _pGeneration = std::make_shared<Counter>(0);
-
-	friend class Poco::Data::ODBC::SessionImpl;
 };
 
 
@@ -159,13 +147,7 @@ using Connection = ConnectionHandle;
 //
 // inlines
 //
-inline ConnectionHandle::operator const SQLHDBC& () const
-{
-	return handle();
-}
-
-
-inline ConnectionHandle::operator bool()
+inline ConnectionHandle::operator bool() const
 {
 	return _pEnvironment != nullptr && _hdbc != POCO_ODBC_NULL_HDBC;
 }
@@ -186,18 +168,6 @@ inline const SQLHDBC* ConnectionHandle::pHandle() const
 inline std::shared_ptr<const ConnectionHandle::Counter> ConnectionHandle::generation() const
 {
 	return _pGeneration;
-}
-
-
-inline ConnectionHandle::operator SQLHDBC& ()
-{
-	return handle();
-}
-
-
-inline SQLHDBC& ConnectionHandle::handle()
-{
-	return _hdbc;
 }
 
 

@@ -40,20 +40,20 @@ class Foundation_API URIStreamOpener
 	/// A FileStreamFactory is automatically registered for file URIs.
 {
 public:
-	enum
-	{
-		MAX_REDIRECTS = 10
-	};
+	static constexpr int MAX_REDIRECTS = 10;
 
 	URIStreamOpener();
 		/// Creates the URIStreamOpener and registers a FileStreamFactory
 		/// for file URIs.
 
+	URIStreamOpener(const URIStreamOpener&) = delete;
+	URIStreamOpener& operator = (const URIStreamOpener&) = delete;
+
 	~URIStreamOpener();
 		/// Destroys the URIStreamOpener and deletes all registered
 		/// URI stream factories.
 
-	std::istream* open(const URI& uri) const;
+	[[nodiscard]] std::istream* open(const URI& uri) const;
 		/// Tries to create and open an input stream for the resource specified
 		/// by the given uniform resource identifier.
 		///
@@ -67,7 +67,7 @@ public:
 		/// Whoever calls the method is responsible for deleting
 		/// the returned stream.
 
-	std::istream* open(const std::string& pathOrURI) const;
+	[[nodiscard]] std::istream* open(const std::string& pathOrURI) const;
 		/// Tries to create and open an input stream for the resource specified
 		/// by the given path or uniform resource identifier.
 		///
@@ -81,7 +81,7 @@ public:
 		/// Whoever calls the method is responsible for deleting
 		/// the returned stream.
 
-	std::istream* open(const std::string& basePathOrURI, const std::string& pathOrURI) const;
+	[[nodiscard]] std::istream* open(const std::string& basePathOrURI, const std::string& pathOrURI) const;
 		/// Tries to create and open an input stream for the resource specified
 		/// by the given path or uniform resource identifier.
 		///
@@ -119,9 +119,6 @@ protected:
 	std::istream* openURI(const std::string& scheme, const URI& uri) const;
 
 private:
-	URIStreamOpener(const URIStreamOpener&);
-	URIStreamOpener& operator = (const URIStreamOpener&);
-
 	using FactoryMap = std::map<std::string, URIStreamFactory *>;
 
 	FactoryMap        _map;

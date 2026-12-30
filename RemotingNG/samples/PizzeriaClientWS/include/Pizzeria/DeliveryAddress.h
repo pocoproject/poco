@@ -17,6 +17,7 @@
 #include "Poco/SharedPtr.h"
 #include "Poco/Types.h"
 #include <string>
+#include <vector>
 
 
 namespace Pizzeria {
@@ -31,14 +32,14 @@ public:
 	DeliveryAddress();
 
 	DeliveryAddress(
-		const std::string& cityName, 
-		const DeliveryAddressDetails& details, 
-		Poco::Int16 houseNo, 
-		const std::string& state, 
-		const std::string& streetName, 
 		const std::string& personName, 
+		const std::string& streetName, 
+		Poco::Int16 houseNo, 
+		const std::string& cityName, 
+		const std::string& zip, 
+		const std::string& state, 
 		const std::string& phoneNo, 
-		const std::string& zip);
+		const DeliveryAddressDetails& details);
 
 	virtual ~DeliveryAddress();
 
@@ -60,52 +61,66 @@ public:
 
 	void setCityName(const std::string& val);
 
+	void setCityName(std::string&& val);
+
 	void setDetails(const DeliveryAddressDetails& val);
+
+	void setDetails(DeliveryAddressDetails&& val);
 
 	void setHouseNo(Poco::Int16 val);
 
 	void setPersonName(const std::string& val);
 
+	void setPersonName(std::string&& val);
+
 	void setPhoneNo(const std::string& val);
+
+	void setPhoneNo(std::string&& val);
 
 	void setState(const std::string& val);
 
+	void setState(std::string&& val);
+
 	void setStreetName(const std::string& val);
+
+	void setStreetName(std::string&& val);
 
 	void setZip(const std::string& val);
 
-private:
-	//@ name=cityName
-	//@ order=0
-	std::string _cityName;
+	void setZip(std::string&& val);
 
-	//@ name=details
+private:
+	//@ name=personName
+	//@ order=0
+	std::string _personName;
+
+	//@ name=streetName
 	//@ order=1
-	DeliveryAddressDetails _details;
+	std::string _streetName;
 
 	//@ name=houseNo
 	//@ order=2
 	Poco::Int16 _houseNo;
 
-	//@ name=state
+	//@ name=cityName
 	//@ order=3
-	std::string _state;
+	std::string _cityName;
 
-	//@ name=streetName
+	//@ name=zip
 	//@ order=4
-	std::string _streetName;
+	std::string _zip;
 
-	//@ name=personName
+	//@ name=state
 	//@ order=5
-	std::string _personName;
+	std::string _state;
 
 	//@ name=phoneNo
 	//@ order=6
 	std::string _phoneNo;
 
-	//@ name=zip
+	//@ name=details
 	//@ order=7
-	std::string _zip;
+	DeliveryAddressDetails _details;
 
 };
 
@@ -164,9 +179,21 @@ inline void DeliveryAddress::setCityName(const std::string& val)
 }
 
 
+inline void DeliveryAddress::setCityName(std::string&& val)
+{
+	_cityName = std::move(val);
+}
+
+
 inline void DeliveryAddress::setDetails(const DeliveryAddressDetails& val)
 {
 	_details = val;
+}
+
+
+inline void DeliveryAddress::setDetails(DeliveryAddressDetails&& val)
+{
+	_details = std::move(val);
 }
 
 
@@ -182,9 +209,21 @@ inline void DeliveryAddress::setPersonName(const std::string& val)
 }
 
 
+inline void DeliveryAddress::setPersonName(std::string&& val)
+{
+	_personName = std::move(val);
+}
+
+
 inline void DeliveryAddress::setPhoneNo(const std::string& val)
 {
 	_phoneNo = val;
+}
+
+
+inline void DeliveryAddress::setPhoneNo(std::string&& val)
+{
+	_phoneNo = std::move(val);
 }
 
 
@@ -194,15 +233,33 @@ inline void DeliveryAddress::setState(const std::string& val)
 }
 
 
+inline void DeliveryAddress::setState(std::string&& val)
+{
+	_state = std::move(val);
+}
+
+
 inline void DeliveryAddress::setStreetName(const std::string& val)
 {
 	_streetName = val;
 }
 
 
+inline void DeliveryAddress::setStreetName(std::string&& val)
+{
+	_streetName = std::move(val);
+}
+
+
 inline void DeliveryAddress::setZip(const std::string& val)
 {
 	_zip = val;
+}
+
+
+inline void DeliveryAddress::setZip(std::string&& val)
+{
+	_zip = std::move(val);
 }
 
 

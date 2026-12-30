@@ -13,6 +13,7 @@
 
 
 #include "Poco/Windows932Encoding.h"
+#include <iterator>
 
 
 namespace Poco {
@@ -1965,14 +1966,12 @@ const DoubleByteEncoding::Mapping Windows932Encoding::_reverseMappingTable[] = {
 
 
 Windows932Encoding::Windows932Encoding():
-	DoubleByteEncoding(_names, _charMap, _mappingTable, sizeof(_mappingTable)/sizeof(Mapping), _reverseMappingTable, sizeof(_reverseMappingTable)/sizeof(Mapping))
+	DoubleByteEncoding(_names, _charMap, _mappingTable, std::size(_mappingTable), _reverseMappingTable, std::size(_reverseMappingTable))
 {
 }
 
 
-Windows932Encoding::~Windows932Encoding()
-{
-}
+Windows932Encoding::~Windows932Encoding() = default;
 
 
 } // namespace Poco

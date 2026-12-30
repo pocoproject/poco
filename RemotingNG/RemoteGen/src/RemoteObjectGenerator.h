@@ -23,7 +23,7 @@ class RemoteObjectGenerator: public AbstractGenerator
 	/// RemoteObjectGenerator generates a wrapper extending RemoteObject for a given class definition. C++ specific.
 {
 public:
-	RemoteObjectGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
+	explicit RemoteObjectGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
 		/// Creates the RemoteObjectGenerator.
 
 	~RemoteObjectGenerator() override;

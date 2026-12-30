@@ -70,6 +70,13 @@ bool sendsConnectionBoundCredentials(const HTTPRequest& request)
 }
 
 
+[[nodiscard]] bool isInterim(HTTPResponse::HTTPStatus status)
+{
+	// The connection carries another protocol after a 101, so no final response follows it.
+	return status >= HTTPResponse::HTTP_CONTINUE && status < HTTPResponse::HTTP_OK && status != HTTPResponse::HTTP_SWITCHING_PROTOCOLS;
+}
+
+
 } // namespace
 
 
@@ -81,12 +88,7 @@ HTTPClientSession::HTTPClientSession():
 	_sourceAddress4(IPAddress::wildcard(IPAddress::IPv4), 0),
 	_sourceAddress6(IPAddress::wildcard(IPAddress::IPv6), 0),
 	_proxyConfig(_globalProxyConfig),
-	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0),
-	_reconnect(false),
-	_mustReconnect(false),
-	_expectResponseBody(false),
-	_responseReceived(false),
-	_ntlmProxyAuthenticated(false)
+	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0)
 {
 	initProxySessionFactory();
 }
@@ -98,12 +100,7 @@ HTTPClientSession::HTTPClientSession(const StreamSocket& socket):
 	_sourceAddress4(IPAddress::wildcard(IPAddress::IPv4), 0),
 	_sourceAddress6(IPAddress::wildcard(IPAddress::IPv6), 0),
 	_proxyConfig(_globalProxyConfig),
-	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0),
-	_reconnect(false),
-	_mustReconnect(false),
-	_expectResponseBody(false),
-	_responseReceived(false),
-	_ntlmProxyAuthenticated(false)
+	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0)
 {
 	initProxySessionFactory();
 }
@@ -115,12 +112,7 @@ HTTPClientSession::HTTPClientSession(const SocketAddress& address):
 	_sourceAddress4(IPAddress::wildcard(IPAddress::IPv4), 0),
 	_sourceAddress6(IPAddress::wildcard(IPAddress::IPv6), 0),
 	_proxyConfig(_globalProxyConfig),
-	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0),
-	_reconnect(false),
-	_mustReconnect(false),
-	_expectResponseBody(false),
-	_responseReceived(false),
-	_ntlmProxyAuthenticated(false)
+	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0)
 {
 	initProxySessionFactory();
 }
@@ -132,12 +124,7 @@ HTTPClientSession::HTTPClientSession(const std::string& host, Poco::UInt16 port)
 	_sourceAddress4(IPAddress::wildcard(IPAddress::IPv4), 0),
 	_sourceAddress6(IPAddress::wildcard(IPAddress::IPv6), 0),
 	_proxyConfig(_globalProxyConfig),
-	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0),
-	_reconnect(false),
-	_mustReconnect(false),
-	_expectResponseBody(false),
-	_responseReceived(false),
-	_ntlmProxyAuthenticated(false)
+	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0)
 {
 	initProxySessionFactory();
 }
@@ -149,12 +136,7 @@ HTTPClientSession::HTTPClientSession(const std::string& host, Poco::UInt16 port,
 	_sourceAddress4(IPAddress::wildcard(IPAddress::IPv4), 0),
 	_sourceAddress6(IPAddress::wildcard(IPAddress::IPv6), 0),
 	_proxyConfig(proxyConfig),
-	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0),
-	_reconnect(false),
-	_mustReconnect(false),
-	_expectResponseBody(false),
-	_responseReceived(false),
-	_ntlmProxyAuthenticated(false)
+	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0)
 {
 	initProxySessionFactory();
 }
@@ -166,12 +148,7 @@ HTTPClientSession::HTTPClientSession(const StreamSocket& socket, const ProxyConf
 	_sourceAddress4(IPAddress::wildcard(IPAddress::IPv4), 0),
 	_sourceAddress6(IPAddress::wildcard(IPAddress::IPv6), 0),
 	_proxyConfig(proxyConfig),
-	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0),
-	_reconnect(false),
-	_mustReconnect(false),
-	_expectResponseBody(false),
-	_responseReceived(false),
-	_ntlmProxyAuthenticated(false)
+	_keepAliveTimeout(DEFAULT_KEEP_ALIVE_TIMEOUT, 0)
 {
 	initProxySessionFactory();
 }
@@ -412,6 +389,8 @@ std::ostream& HTTPClientSession::sendRequest(HTTPRequest& request)
 	{
 		if (!connected())
 		{
+			// HTTPSClientSession::abort() shuts the socket down, but does not close it.
+			close();
 			_ntlmProxyAuthenticated = false;
 			_connectionAuthenticated = false;
 			reconnect();
@@ -428,7 +407,7 @@ std::ostream& HTTPClientSession::sendRequest(HTTPRequest& request)
 		{
 			std::string prefix = proxyRequestPrefix();
 			// CodeQL [cpp/auth-bypass]: proxy prefix rewriting, not authentication logic
-			if (!prefix.empty() && request.getURI().compare(0, 7, "http://") != 0 && request.getURI().compare(0, 8, "https://") != 0)
+			if (!prefix.empty() && !request.getURI().starts_with("http://") && !request.getURI().starts_with("https://"))
 				request.setURI(prefix + request.getURI());
 			if (keepAlive) request.set(HTTPMessage::PROXY_CONNECTION, HTTPMessage::CONNECTION_KEEP_ALIVE);
 			proxyAuthenticate(request);
@@ -498,6 +477,26 @@ void HTTPClientSession::flushRequest()
 }
 
 
+void HTTPClientSession::receiveHeader(HTTPResponse& response)
+{
+	response.clear();
+	HTTPHeaderInputStream his(*this);
+	try
+	{
+		response.read(his);
+		// The header parser takes the end of the stream for the end of the header,
+		// so a header cut by a failed receive can look complete.
+		if (networkException() != nullptr) networkException()->rethrow();
+	}
+	catch (Exception&)
+	{
+		close();
+		if (networkException() != nullptr) networkException()->rethrow();
+		throw;
+	}
+}
+
+
 std::istream& HTTPClientSession::receiveResponse(HTTPResponse& response)
 {
 	flushRequest();
@@ -506,25 +505,9 @@ std::istream& HTTPClientSession::receiveResponse(HTTPResponse& response)
 	{
 		do
 		{
-			response.clear();
-			HTTPHeaderInputStream his(*this);
-			try
-			{
-				response.read(his);
-				// The header parser takes the end of the stream for the end of the header,
-				// so a header cut by a failed receive can look complete.
-				if (networkException() != nullptr) networkException()->rethrow();
-			}
-			catch (Exception&)
-			{
-				close();
-				if (networkException() != nullptr)
-					networkException()->rethrow();
-				else
-					throw;
-			}
+			receiveHeader(response);
 		}
-		while (response.getStatus() == HTTPResponse::HTTP_CONTINUE);
+		while (isInterim(response.getStatus()));
 		_lastResponse.update();
 	}
 
@@ -590,24 +573,11 @@ bool HTTPClientSession::peekResponse(HTTPResponse& response)
 		networkException()->rethrow();
 	}
 
-	response.clear();
-	HTTPHeaderInputStream his(*this);
-	try
+	do
 	{
-		response.read(his);
-		// The header parser takes the end of the stream for the end of the header,
-		// so a header cut by a failed receive can look complete.
-		if (networkException() != nullptr) networkException()->rethrow();
+		receiveHeader(response);
 	}
-	catch (Exception&)
-	{
-		close();
-		if (networkException() != nullptr)
-			networkException()->rethrow();
-		else
-			throw;
-		throw;
-	}
+	while (isInterim(response.getStatus()) && response.getStatus() != HTTPResponse::HTTP_CONTINUE);
 	_responseReceived = response.getStatus() != HTTPResponse::HTTP_CONTINUE;
 	if (_responseReceived) _lastResponse.update();
 	return !_responseReceived;
@@ -653,7 +623,8 @@ int HTTPClientSession::write(const char* buffer, std::streamsize length)
 	}
 	catch (IOException&)
 	{
-		if (_reconnect)
+		// If the caller has closed the connection with reset() or abort(), the request must not be sent on a new one.
+		if (_reconnect && connected())
 		{
 			// One attempt per request: after a failed reconnect, a later write must not send body data on a new connection.
 			_reconnect = false;
@@ -869,6 +840,8 @@ StreamSocket HTTPClientSession::proxyConnect()
 
 	SharedPtr<HTTPClientSession> proxySession (_proxySessionFactory.createClientSession(proxyUri));
 
+	// This session goes to the proxy itself, not through the global one again.
+	proxySession->setProxyConfig(ProxyConfig());
 	proxySession->setTimeout(getTimeout());
 	// RFC 3986 requires IPv6 literal hosts to be bracketed in the authority form
 	// used as the CONNECT request-target and in the Host header.
@@ -898,6 +871,9 @@ StreamSocket HTTPClientSession::proxyConnect()
 void HTTPClientSession::proxyTunnel()
 {
 	StreamSocket ss = proxyConnect();
+	// The request stream sends its buffer when it is released, which must not go into the tunnel.
+	_pRequestStream = nullptr;
+	clearException();
 	attachSocket(ss);
 	// A response of the previous connection must not decide whether the tunnel is reused.
 	_pResponseStream = nullptr;

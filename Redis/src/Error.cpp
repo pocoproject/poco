@@ -20,9 +20,7 @@
 namespace Poco::Redis {
 
 
-Error::Error()
-{
-}
+Error::Error() = default;
 
 
 Error::Error(const std::string& message): _message(message)
@@ -30,9 +28,7 @@ Error::Error(const std::string& message): _message(message)
 }
 
 
-Error::~Error()
-{
-}
+Error::~Error() = default;
 
 
 } // namespace Poco::Redis

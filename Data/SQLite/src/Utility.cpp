@@ -63,16 +63,16 @@ Utility::TypeMap Utility::_types;
 Poco::Mutex Utility::_mutex;
 
 
-Utility::SQLiteMutex::SQLiteMutex(sqlite3* pDB): _pMutex((pDB) ? sqlite3_db_mutex(pDB) : nullptr)
+Utility::SQLiteMutex::SQLiteMutex(sqlite3* pDB): _pMutex(pDB != nullptr ? sqlite3_db_mutex(pDB) : nullptr)
 {
-	if (_pMutex)
+	if (_pMutex != nullptr)
 		sqlite3_mutex_enter(_pMutex);
 }
 
 
 Utility::SQLiteMutex::~SQLiteMutex()
 {
-	if (_pMutex)
+	if (_pMutex != nullptr)
 		sqlite3_mutex_leave(_pMutex);
 }
 
@@ -150,14 +150,14 @@ std::string Utility::lastError(sqlite3* pDB)
 	std::string errStr;
 	SQLiteMutex m(pDB);
 	const char* pErr = sqlite3_errmsg(pDB);
-	if (pErr) errStr = pErr;
+	if (pErr != nullptr) errStr = pErr;
 	return errStr;
 }
 
 
 void Utility::interrupt(sqlite3* pDB) noexcept
 {
-	if (pDB) sqlite3_interrupt(pDB);
+	if (pDB != nullptr) sqlite3_interrupt(pDB);
 }
 
 
@@ -191,8 +191,8 @@ MetaColumn::ColumnDataType Utility::getColumnType(sqlite3_stmt* pStmt, std::size
 		static Utility u;
 	}
 
-	const char* pc = sqlite3_column_decltype(pStmt, (int) pos);
-	std::string sqliteType = pc ? pc : "";
+	const char* pc = sqlite3_column_decltype(pStmt, static_cast<int>(pos));
+	std::string sqliteType = pc != nullptr ? pc : "";
 	Poco::toUpperInPlace(sqliteType);
 	sqliteType = sqliteType.substr(0, sqliteType.find_first_of(" ("));
 
@@ -290,7 +290,7 @@ bool Utility::fileToMemory(sqlite3* pInMemory, const std::string& fileName)
 	if(rc == SQLITE_OK )
 	{
 		pBackup = sqlite3_backup_init(pInMemory, "main", pFile, "main");
-		if( pBackup )
+		if( pBackup != nullptr )
 		{
 			sqlite3_backup_step(pBackup, -1);
 			sqlite3_backup_finish(pBackup);
@@ -316,7 +316,7 @@ bool Utility::memoryToFile(const std::string& fileName, sqlite3* pInMemory)
 	if(rc == SQLITE_OK )
 	{
 		pBackup = sqlite3_backup_init(pFile, "main", pInMemory, "main");
-		if( pBackup )
+		if( pBackup != nullptr )
 		{
 			sqlite3_backup_step(pBackup, -1);
 			sqlite3_backup_finish(pBackup);

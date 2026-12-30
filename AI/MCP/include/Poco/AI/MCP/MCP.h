@@ -88,6 +88,12 @@ inline constexpr char META_SUBSCRIPTION_ID[] = "io.modelcontextprotocol/subscrip
 inline constexpr std::size_t DEFAULT_MAX_MESSAGE_SIZE = 16*1024*1024;
 	/// The default limit, in bytes, of one message read from a peer.
 
+inline constexpr std::size_t DEFAULT_MAX_MESSAGE_VALUES = 1000*1000;
+	/// The default limit of the values of one message read from a peer: its
+	/// objects, arrays, strings, numbers, booleans and nulls. It bounds the
+	/// memory a message takes once it is parsed: up to about 1 KB for each
+	/// value, whose text may be as short as two bytes.
+
 
 } // namespace Poco::AI::MCP
 

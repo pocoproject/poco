@@ -27,9 +27,7 @@ ODBCMetaColumn::ODBCMetaColumn(const StatementHandle& rStmt, std::size_t positio
 }
 
 
-ODBCMetaColumn::~ODBCMetaColumn()
-{
-}
+ODBCMetaColumn::~ODBCMetaColumn() = default;
 
 
 void ODBCMetaColumn::getDescription()
@@ -41,8 +39,8 @@ void ODBCMetaColumn::getDescription()
 	_columnDesc.decimalDigits = 0;
 	_columnDesc.isNullable = 0;
 
-	if (Utility::isError(Poco::Data::ODBC::SQLDescribeCol(_rStmt,
-		(SQLUSMALLINT) position() + 1, // ODBC columns are 1-based
+	if (Utility::isError(Poco::Data::ODBC::SQLDescribeCol(_rStmt.handle(),
+		static_cast<SQLUSMALLINT>(position()) + 1, // ODBC columns are 1-based
 		_columnDesc.name,
 		NAME_BUFFER_LENGTH,
 		&_columnDesc.nameBufferLength,
@@ -51,7 +49,7 @@ void ODBCMetaColumn::getDescription()
 		&_columnDesc.decimalDigits,
 		&_columnDesc.isNullable)))
 	{
-		throw StatementException(_rStmt, "ODBCMetaColumn::getDescription()");
+		throw StatementException(_rStmt.handle(), "ODBCMetaColumn::getDescription()");
 	}
 }
 
@@ -59,15 +57,15 @@ void ODBCMetaColumn::getDescription()
 bool ODBCMetaColumn::isUnsigned() const
 {
 	SQLLEN val = 0;
-	if (Utility::isError(Poco::Data::ODBC::SQLColAttribute(_rStmt,
-		(SQLUSMALLINT)position() + 1, // ODBC columns are 1-based
+	if (Utility::isError(Poco::Data::ODBC::SQLColAttribute(_rStmt.handle(),
+		static_cast<SQLUSMALLINT>(position()) + 1, // ODBC columns are 1-based
 		SQL_DESC_UNSIGNED,
 		nullptr,
 		0,
 		nullptr,
 		&val)))
 	{
-		throw StatementException(_rStmt, "ODBCMetaColumn::isUnsigned()");
+		throw StatementException(_rStmt.handle(), "ODBCMetaColumn::isUnsigned()");
 	}
 	return (val == SQL_TRUE);
 }
@@ -77,18 +75,18 @@ void ODBCMetaColumn::init()
 {
 	getDescription();
 
-	if (Utility::isError(Poco::Data::ODBC::SQLColAttribute(_rStmt,
-			(SQLUSMALLINT) position() + 1, // ODBC columns are 1-based
+	if (Utility::isError(Poco::Data::ODBC::SQLColAttribute(_rStmt.handle(),
+			static_cast<SQLUSMALLINT>(position()) + 1, // ODBC columns are 1-based
 			SQL_DESC_LENGTH,
 			nullptr,
 			0,
 			nullptr,
 			&_dataLength)))
 	{
-		throw StatementException(_rStmt, "ODBCMetaColumn::init()");
+		throw StatementException(_rStmt.handle(), "ODBCMetaColumn::init()");
 	}
 
-	setName(std::string((char*) _columnDesc.name));
+	setName(std::string(reinterpret_cast<char*>(_columnDesc.name)));
 	setLength(_columnDesc.size);
 	setPrecision(_columnDesc.decimalDigits);
 	setNullable(SQL_NULLABLE == _columnDesc.isNullable);

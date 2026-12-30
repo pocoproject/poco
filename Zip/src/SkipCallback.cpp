@@ -21,14 +21,10 @@
 namespace Poco::Zip {
 
 
-SkipCallback::SkipCallback()
-{
-}
+SkipCallback::SkipCallback() = default;
 
 
-SkipCallback::~SkipCallback()
-{
-}
+SkipCallback::~SkipCallback() = default;
 
 
 bool SkipCallback::handleZipEntry(std::istream& zipStream, const ZipLocalFileHeader& hdr)

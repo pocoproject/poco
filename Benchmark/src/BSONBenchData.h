@@ -55,6 +55,9 @@ inline constexpr Shape ALL_SHAPES[] = {Shape::FLAT, Shape::DEEP, Shape::RECORD, 
 inline constexpr std::size_t RECORD_COUNT = 1000;
 	/// The number of records that an insert request carries.
 
+inline constexpr int RECORD_ITEM_COUNT = 10;
+	/// The number of documents in the items array of a record.
+
 inline constexpr std::size_t ITEM_COUNT = 10000;
 	/// The number of documents in the ARRAY shape and in a find response.
 

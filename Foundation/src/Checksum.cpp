@@ -51,9 +51,7 @@ Checksum::Checksum(Type t):
 }
 
 
-Checksum::~Checksum()
-{
-}
+Checksum::~Checksum() = default;
 
 
 void Checksum::update(const char* data, std::size_t length)

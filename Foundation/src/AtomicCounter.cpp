@@ -36,9 +36,7 @@ AtomicCounter::AtomicCounter(const AtomicCounter& counter):
 }
 
 
-AtomicCounter::~AtomicCounter()
-{
-}
+AtomicCounter::~AtomicCounter() = default;
 
 
 AtomicCounter& AtomicCounter::operator = (const AtomicCounter& counter)

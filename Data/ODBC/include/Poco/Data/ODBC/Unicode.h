@@ -48,9 +48,9 @@ namespace Poco::Data::ODBC {
 
 
 #if defined(POCO_PTR_IS_64_BIT) || defined(POCO_OS_FAMILY_UNIX) // mkrivos - POCO_OS_FAMILY_UNIX doesn't compile with SQLPOINTER & SQLColAttribute()
-	typedef SQLLEN* NumAttrPtrType;
+	using NumAttrPtrType = SQLLEN*;
 #else
-	typedef SQLPOINTER NumAttrPtrType;
+	using NumAttrPtrType = SQLPOINTER;
 #endif
 
 
@@ -343,7 +343,7 @@ namespace Poco::Data::ODBC {
 
 [[nodiscard]] inline bool isString(SQLPOINTER pValue, SQLINTEGER length)
 {
-	return (SQL_NTS == length || length > 0) && pValue;
+	return (SQL_NTS == length || length > 0) && pValue != nullptr;
 }
 
 
@@ -351,7 +351,7 @@ namespace Poco::Data::ODBC {
 {
 	if (SQL_NTS != length) return length;
 
-	return (SQLINTEGER) std::strlen((const char*) pValue);
+	return static_cast<SQLINTEGER>(std::strlen(static_cast<const char*>(pValue)));
 }
 
 

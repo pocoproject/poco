@@ -17,11 +17,40 @@
 #include "Poco/DateTime.h"
 #include "Poco/Exception.h"
 #include "Poco/Ascii.h"
+#include "Poco/NumberParser.h"
+#include "Poco/NumericString.h"
 #include "Poco/String.h"
+#include <initializer_list>
 #include <iostream>
+#include <limits>
+#include <string>
+#include <string_view>
 
 namespace {
 	using ParseIter = std::string::const_iterator;
+
+	constexpr std::string_view INVALID_DATE_TIME = "Invalid DateTimeString: ";
+	constexpr int ANY_NUMBER_OF_DIGITS = std::numeric_limits<int>::max();
+
+
+	[[nodiscard]] bool failed(std::string* pError, std::initializer_list<std::string_view> parts)
+		/// Returns false. Joins the parts to the error text, if pError is not null.
+	{
+		if (pError != nullptr)
+		{
+			pError->clear();
+			for (const auto part: parts) pError->append(part);
+		}
+		return false;
+	}
+
+
+	[[nodiscard]] bool failedWithName(std::string* pError, std::string_view message, std::string_view name)
+		/// Like failed(), with the text that SyntaxException(message, name) has.
+	{
+		return name.empty() ? failed(pError, {message}) : failed(pError, {message, ": ", name});
+	}
+
 
 	[[nodiscard]] ParseIter skipNonDigits(ParseIter it, ParseIter end)
 	{
@@ -43,116 +72,50 @@ namespace {
 	}
 
 
-	int parseNumberN(const std::string& dtStr, ParseIter& it, ParseIter end, int n)
+	[[nodiscard]] bool tryParseNumberN(ParseIter& it, ParseIter end, int n, int& number)
+		/// Parses a number of at most n digits and moves it past them. Returns
+		/// false if there is no digit or if the number does not fit.
 	{
-		ParseIter numStart = end;
-		int i = 0;
+		const ParseIter itStart = it;
+		for (int i = 0; it != end && i < n && Poco::Ascii::isDigit(*it); ++i) ++it;
+		const std::string_view digits(itStart, it);
+		return Poco::strToInt(digits.data(), digits.data() + digits.size(), number, Poco::NumberParser::NUM_BASE_DEC);
+	}
 
-		for (; it != end && i < n && Poco::Ascii::isDigit(*it); ++it, ++i)
-		{
-			if (numStart == end)
-			{
-				numStart = it;
-			}
-		}
 
-		if (numStart == end)
-		{
-			throw Poco::SyntaxException("Invalid DateTimeString: " + dtStr + ", No number found to parse");
-		}
-
-		std::string number(numStart, it);
-		try
-		{
-			return std::stoi(number);
-		}
-		catch(const std::exception&)
-		{
-			throw Poco::SyntaxException("Invalid DateTimeString: " + dtStr + ", invalid number: " + number);
-		}
+	[[nodiscard]] int parseFractionalN(ParseIter& it, ParseIter end, int n)
+		/// Parses at most n digits after a decimal point. Returns the
+		/// fraction in units of the n-th decimal place.
+	{
+		const ParseIter itStart = it;
+		int number = 0;
+		if (!tryParseNumberN(it, end, n, number)) return 0;
+		for (auto digits = it - itStart; digits < n; ++digits) number *= 10;
+		return number;
 	}
 }
 
 namespace Poco {
 
 
-void DateTimeParser::parse(const std::string& fmt, const std::string& dtStr, DateTime& dateTime, int& timeZoneDifferential)
+namespace {
+
+
+[[nodiscard]] bool tryParseTZD(ParseIter& it, const ParseIter& end, int& tzd, std::string* pError);
+[[nodiscard]] bool tryParseMonth(ParseIter& it, const ParseIter& end, int& month, std::string* pError);
+[[nodiscard]] bool tryParseAMPM(ParseIter& it, const ParseIter& end, int& hour, std::string* pError);
+
+
+[[nodiscard]] bool tryParseDateTime(
+	const std::string& fmt,
+	const std::string& dtStr,
+	const std::string& str,
+	DateTime& dateTime,
+	int& timeZoneDifferential,
+	std::string* pError)
+	/// Parses str, which is dtStr without the surrounding white space.
+	/// Changes dateTime and timeZoneDifferential only if it returns true.
 {
-	const auto str = Poco::trim(dtStr);
-
-	if (fmt.empty() || str.empty())
-	{
-		throw SyntaxException("Invalid DateTimeString: " + dtStr);
-	}
-	else if (DateTimeFormat::hasFormat(fmt) && !DateTimeFormat::isValid(str))
-	{
-		throw SyntaxException("Invalid DateTimeString: " + dtStr);
-	}
-	
-	const auto parse_number = [&dtStr](ParseIter& it, ParseIter end)
-	{
-		ParseIter numStart = end;
-
-		for (; it != end && Poco::Ascii::isDigit(*it); ++it)
-		{
-			if (numStart == end)
-			{
-				numStart = it;
-			}
-		}
-
-		if (numStart == end)
-		{
-			throw Poco::SyntaxException("Invalid DateTimeString: " + dtStr + ", No number found to parse");
-		}
-
-		std::string number(numStart, it);
-		try
-		{
-			return std::stoi(number);
-		}
-		catch(const std::exception&)
-		{
-			throw SyntaxException("Invalid DateTimeString: " + dtStr + ", invalid number: " + number);
-		}
-	};
-
-	
-
-	const auto parseFractionalN = [dtStr](ParseIter& it, ParseIter end, int n)
-	{
-		ParseIter numStart = end;
-		int i = 0;
-
-		for (; it != end && i < n && Poco::Ascii::isDigit(*it); ++it, ++i)
-		{
-			if (numStart == end)
-			{
-				numStart = it;
-			}
-		}
-
-		if (numStart == end)
-		{
-			return 0;
-		}
-
-		std::string number(numStart, it);
-		int result = 0;
-		try
-		{
-			result = std::stoi(number);
-		}
-		catch(const std::exception&)
-		{
-			throw SyntaxException("Invalid DateTimeString: " + dtStr + ", invalid number: " + number);
-		}
-		
-		while (i++ < n) result *= 10;
-
-		return result;
-	};
-
 	int year   = 0;
 	int month  = 0;
 	int day    = 0;
@@ -170,6 +133,15 @@ void DateTimeParser::parse(const std::string& fmt, const std::string& dtStr, Dat
 	std::string::const_iterator end  = str.end();
 	std::string::const_iterator itf  = fmt.begin();
 	std::string::const_iterator endf = fmt.end();
+
+	const auto parseNumber = [&](int n, int& number)
+	{
+		const ParseIter itStart = it;
+		if (tryParseNumberN(it, end, n, number)) return true;
+		if (it == itStart)
+			return failed(pError, {INVALID_DATE_TIME, dtStr, ", No number found to parse"});
+		return failed(pError, {INVALID_DATE_TIME, dtStr, ", invalid number: ", std::string_view(itStart, it)});
+	};
 
 	// %S optionally swallows '.NNN'/',NNN' so a trailing %z can still reach
 	// the timezone designator, but only when the format does not capture the
@@ -203,26 +175,26 @@ void DateTimeParser::parse(const std::string& fmt, const std::string& dtStr, Dat
 					break;
 				case 'b':
 				case 'B':
-					month = parseMonth(it, end);
+					if (!tryParseMonth(it, end, month, pError)) return false;
 					monthParsed = true;
 					break;
 				case 'd':
 				case 'e':
 				case 'f':
 					it = skipNonDigits(it, end);
-					day = parseNumberN(dtStr, it, end, 2);
+					if (!parseNumber(2, day)) return false;
 					dayParsed = true;
 					break;
 				case 'm':
 				case 'n':
 				case 'o':
 					it = skipNonDigits(it, end);
-					month = parseNumberN(dtStr, it, end, 2);
+					if (!parseNumber(2, month)) return false;
 					monthParsed = true;
 					break;
 				case 'y':
 					it = skipNonDigits(it, end);
-					year = parseNumberN(dtStr, it, end, 2);
+					if (!parseNumber(2, year)) return false;
 					if (year >= 69)
 						year += 1900;
 					else
@@ -230,11 +202,11 @@ void DateTimeParser::parse(const std::string& fmt, const std::string& dtStr, Dat
 					break;
 				case 'Y':
 					it = skipNonDigits(it, end);
-					year = parseNumberN(dtStr, it, end, 4);
+					if (!parseNumber(4, year)) return false;
 					break;
 				case 'r':
 					it = skipNonDigits(it, end);
-					year = parse_number(it, end);
+					if (!parseNumber(ANY_NUMBER_OF_DIGITS, year)) return false;
 
 					if (year < 1000)
 					{
@@ -247,19 +219,19 @@ void DateTimeParser::parse(const std::string& fmt, const std::string& dtStr, Dat
 				case 'H':
 				case 'h':
 					it = skipNonDigits(it, end);
-					hour = parseNumberN(dtStr, it, end, 2);
+					if (!parseNumber(2, hour)) return false;
 					break;
 				case 'a':
 				case 'A':
-					hour = parseAMPM(it, end, hour);
+					if (!tryParseAMPM(it, end, hour, pError)) return false;
 					break;
 				case 'M':
 					it = skipNonDigits(it, end);
-					minute = parseNumberN(dtStr, it, end, 2);
+					if (!parseNumber(2, minute)) return false;
 					break;
 				case 'S':
 					it = skipNonDigits(it, end);
-					second = parseNumberN(dtStr, it, end, 2);
+					if (!parseNumber(2, second)) return false;
 					// Consume optional fractional seconds ('.NNN' or ',NNN') so that a
 					// subsequent %z specifier can reach the timezone designator.
 					// A decimal point/comma not followed by a digit is an error.
@@ -270,14 +242,14 @@ void DateTimeParser::parse(const std::string& fmt, const std::string& dtStr, Dat
 						++it;
 						if (it == end || !Ascii::isDigit(*it))
 						{
-							throw SyntaxException("Invalid DateTimeString: " + dtStr + ", missing fractional digits");
+							return failed(pError, {INVALID_DATE_TIME, dtStr, ", missing fractional digits"});
 						}
 						it = skipDigits(it, end);
 					}
 					break;
 				case 's':
 					it = skipNonDigits(it, end);
-					second = parseNumberN(dtStr, it, end, 2);
+					if (!parseNumber(2, second)) return false;
 
 					if (it != end && (*it == '.' || *it == ','))
 					{
@@ -285,7 +257,7 @@ void DateTimeParser::parse(const std::string& fmt, const std::string& dtStr, Dat
 
 						if (it != end && !Ascii::isDigit(*it))
 						{
-							throw SyntaxException("Invalid DateTimeString: " + dtStr + ", missing millisecond");
+							return failed(pError, {INVALID_DATE_TIME, dtStr, ", missing millisecond"});
 						}
 						
 						millis = parseFractionalN(it, end, 3);
@@ -295,22 +267,22 @@ void DateTimeParser::parse(const std::string& fmt, const std::string& dtStr, Dat
 					break;
 				case 'i':
 					it = skipNonDigits(it, end);
-					millis = parseNumberN(dtStr, it, end, 3);
+					if (!parseNumber(3, millis)) return false;
 					break;
 				case 'c':
 					it = skipNonDigits(it, end);
-					millis = parseNumberN(dtStr, it, end, 2);
+					if (!parseNumber(2, millis)) return false;
 					millis *= 10;
 					break;
 				case 'F':
 					it = skipNonDigits(it, end);
-					millis = parseNumberN(dtStr, it, end, 3);
-					micros = parseNumberN(dtStr, it, end, 3);
+					if (!parseNumber(3, millis)) return false;
+					if (!parseNumber(3, micros)) return false;
 					it = skipDigits(it, end);
 					break;
 				case 'z':
 				case 'Z':
-					tzd = parseTZD(it, end);
+					if (!tryParseTZD(it, end, tzd, pError)) return false;
 					break;
 				}
 				++itf;
@@ -342,15 +314,38 @@ void DateTimeParser::parse(const std::string& fmt, const std::string& dtStr, Dat
 	while (it != end && Ascii::isSpace(*it)) ++it;
 	// Check for unconsumed input
 	if (it != end)
-		throw SyntaxException("Invalid DateTimeString: " + dtStr + ", unexpected trailing characters");
+		return failed(pError, {INVALID_DATE_TIME, dtStr, ", unexpected trailing characters"});
 	if (!monthParsed) month = 1;
 	if (!dayParsed) day = 1;
 	if (DateTime::isValid(year, month, day, hour, minute, second, millis, micros))
 		dateTime.assign(year, month, day, hour, minute, second, millis, micros);
 	else
-		throw SyntaxException("date/time component out of range");
+		return failed(pError, {"date/time component out of range"});
 
 	timeZoneDifferential = tzd;
+	return true;
+}
+
+
+} // namespace
+
+
+void DateTimeParser::parse(const std::string& fmt, const std::string& dtStr, DateTime& dateTime, int& timeZoneDifferential)
+{
+	const auto str = Poco::trim(dtStr);
+
+	if (fmt.empty() || str.empty())
+	{
+		throw SyntaxException(std::string(INVALID_DATE_TIME) + dtStr);
+	}
+	else if (DateTimeFormat::hasFormat(fmt) && !DateTimeFormat::isValid(str))
+	{
+		throw SyntaxException(std::string(INVALID_DATE_TIME) + dtStr);
+	}
+
+	std::string error;
+	if (!tryParseDateTime(fmt, dtStr, str, dateTime, timeZoneDifferential, &error))
+		throw SyntaxException(error);
 }
 
 
@@ -364,14 +359,26 @@ DateTime DateTimeParser::parse(const std::string& fmt, const std::string& str, i
 
 bool DateTimeParser::tryParse(const std::string& fmt, const std::string& str, DateTime& dateTime, int& timeZoneDifferential)
 {
+	const auto trimmed = Poco::trim(str);
+	if (fmt.empty() || trimmed.empty()) return false;
+
+	DateTime result(dateTime);
+	int tzd = 0;
+	if (!tryParseDateTime(fmt, str, trimmed, result, tzd, nullptr)) return false;
+
 	try
 	{
-		parse(fmt, str, dateTime, timeZoneDifferential);
+		// isValid() takes longer than the parser, so it is called last. It throws
+		// if the text exceeds a limit of the regular expression library.
+		if (DateTimeFormat::hasFormat(fmt) && !DateTimeFormat::isValid(trimmed)) return false;
 	}
 	catch (const Exception&)
 	{
 		return false;
 	}
+
+	dateTime = result;
+	timeZoneDifferential = tzd;
 	return true;
 }
 
@@ -418,7 +425,10 @@ bool DateTimeParser::tryParse(const std::string& dtStr, DateTime& dateTime, int&
 }
 
 
-int DateTimeParser::parseTZD(std::string::const_iterator& it, const std::string::const_iterator& end)
+namespace {
+
+
+bool tryParseTZD(ParseIter& it, const ParseIter& end, int& tzd, std::string* pError)
 {
 	struct Zone
 	{
@@ -465,7 +475,7 @@ int DateTimeParser::parseTZD(std::string::const_iterator& it, const std::string:
 		{"AWDT",   9*3600, false}
 	};
 
-	int tzd = 0;
+	tzd = 0;
 	while (it != end && Ascii::isSpace(*it)) ++it;
 	const Zone* zone = nullptr;
 	std::string designator;
@@ -477,78 +487,94 @@ int DateTimeParser::parseTZD(std::string::const_iterator& it, const std::string:
 			if (it != end && Ascii::isAlpha(*it)) designator += *it++;
 			if (it != end && Ascii::isAlpha(*it)) designator += *it++;
 			if (it != end && Ascii::isAlpha(*it)) designator += *it++;
-			for (unsigned i = 0; i < sizeof(zones)/sizeof(Zone); ++i)
+			for (const auto& knownZone: zones)
 			{
-				if (designator == zones[i].designator)
+				if (designator == knownZone.designator)
 				{
-					zone = &(zones[i]);
+					zone = &knownZone;
 					tzd = zone->timeZoneDifferential;
 					break;
 				}
 			}
 		}
-		if (!designator.empty() && !zone)
-			throw SyntaxException("Unknown timezone designator "s + designator);
+		if (!designator.empty() && zone == nullptr)
+			return failed(pError, {"Unknown timezone designator ", designator});
 
 		if (it != end && (*it == '+' || *it == '-'))
 		{
 			// Time difference is allowed only for some timezone designators in general
 			// Some formats prevent even that with regular expression
-			if (zone && !zone->allowsDifference)
-				throw SyntaxException("Timezone does not allow difference "s + zone->designator);
+			if (zone != nullptr && !zone->allowsDifference)
+				return failed(pError, {"Timezone does not allow difference ", zone->designator});
 
 			int sign = *it == '+' ? 1 : -1;
 			++it;
 			int hours = 0;
-			try
-			{
-				hours = parseNumberN("", it, end, 2);
-			}
-			catch(const SyntaxException&)
-			{
-				throw SyntaxException("Timezone invalid number: hours");
-			}
-			
+			if (!tryParseNumberN(it, end, 2, hours))
+				return failed(pError, {"Timezone invalid number: hours"});
 			if (hours < 0 || hours > 23)
-				throw SyntaxException("Timezone difference hours out of range");
+				return failed(pError, {"Timezone difference hours out of range"});
 			if (it != end && *it == ':') ++it;
 			int minutes = 0;
-			try
-			{
-				minutes = parseNumberN("", it, end, 2);
-			}
-			catch(const SyntaxException&)
-			{
-				throw SyntaxException("Timezone invalid number: minutes");
-			}
-			
+			if (!tryParseNumberN(it, end, 2, minutes))
+				return failed(pError, {"Timezone invalid number: minutes"});
 			if (minutes < 0 || minutes > 59)
-				throw SyntaxException("Timezone difference minutes out of range");
+				return failed(pError, {"Timezone difference minutes out of range"});
 			tzd += sign*(hours*3600 + minutes*60);
 		}
 	}
+	return true;
+}
+
+
+} // namespace
+
+
+int DateTimeParser::parseTZD(std::string::const_iterator& it, const std::string::const_iterator& end)
+{
+	int tzd = 0;
+	std::string error;
+	if (!tryParseTZD(it, end, tzd, &error)) throw SyntaxException(error);
 	return tzd;
 }
 
 
-int DateTimeParser::parseMonth(std::string::const_iterator& it, const std::string::const_iterator& end)
+namespace {
+
+
+bool tryParseMonth(ParseIter& it, const ParseIter& end, int& month, std::string* pError)
 {
-	std::string month;
+	std::string name;
 	while (it != end && (Ascii::isSpace(*it) || Ascii::isPunct(*it))) ++it;
 	bool isFirst = true;
 	while (it != end && Ascii::isAlpha(*it))
 	{
 		char ch = (*it++);
-		if (isFirst) { month += static_cast<char>(Ascii::toUpper(ch)); isFirst = false; }
-		else month += static_cast<char>(Ascii::toLower(ch));
+		if (isFirst) { name += static_cast<char>(Ascii::toUpper(ch)); isFirst = false; }
+		else name += static_cast<char>(Ascii::toLower(ch));
 	}
-	if (month.length() < 3) throw SyntaxException("Month name must be at least three characters long", month);
+	if (name.length() < 3) return failedWithName(pError, "Month name must be at least three characters long", name);
 	for (int i = 0; i < 12; ++i)
 	{
-		if (DateTimeFormat::MONTH_NAMES[i].find(month) == 0)
-			return i + 1;
+		if (DateTimeFormat::MONTH_NAMES[i].starts_with(name))
+		{
+			month = i + 1;
+			return true;
+		}
 	}
-	throw SyntaxException("Not a valid month name", month);
+	return failedWithName(pError, "Not a valid month name", name);
+}
+
+
+} // namespace
+
+
+int DateTimeParser::parseMonth(std::string::const_iterator& it, const std::string::const_iterator& end)
+{
+	int month = 0;
+	std::string error;
+	if (!tryParseMonth(it, end, month, &error)) throw SyntaxException(error);
+	return month;
 }
 
 
@@ -566,14 +592,17 @@ int DateTimeParser::parseDayOfWeek(std::string::const_iterator& it, const std::s
 	if (dow.length() < 3) throw SyntaxException("Weekday name must be at least three characters long", dow);
 	for (int i = 0; i < 7; ++i)
 	{
-		if (DateTimeFormat::WEEKDAY_NAMES[i].find(dow) == 0)
+		if (DateTimeFormat::WEEKDAY_NAMES[i].starts_with(dow))
 			return i;
 	}
 	throw SyntaxException("Not a valid weekday name", dow);
 }
 
 
-int DateTimeParser::parseAMPM(std::string::const_iterator& it, const std::string::const_iterator& end, int hour)
+namespace {
+
+
+bool tryParseAMPM(ParseIter& it, const ParseIter& end, int& hour, std::string* pError)
 {
 	std::string ampm;
 	while (it != end && (Ascii::isSpace(*it) || Ascii::isPunct(*it))) ++it;
@@ -585,18 +614,26 @@ int DateTimeParser::parseAMPM(std::string::const_iterator& it, const std::string
 	if (ampm == "AM")
 	{
 		if (hour == 12)
-			return 0;
-		else
-			return hour;
+			hour = 0;
 	}
 	else if (ampm == "PM")
 	{
 		if (hour < 12)
-			return hour + 12;
-		else
-			return hour;
+			hour += 12;
 	}
-	else throw SyntaxException("Not a valid AM/PM designator", ampm);
+	else return failedWithName(pError, "Not a valid AM/PM designator", ampm);
+	return true;
+}
+
+
+} // namespace
+
+
+int DateTimeParser::parseAMPM(std::string::const_iterator& it, const std::string::const_iterator& end, int hour)
+{
+	std::string error;
+	if (!tryParseAMPM(it, end, hour, &error)) throw SyntaxException(error);
+	return hour;
 }
 
 

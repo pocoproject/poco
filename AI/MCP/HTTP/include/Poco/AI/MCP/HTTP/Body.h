@@ -19,10 +19,10 @@
 
 
 #include "Poco/AI/MCP/HTTP/HTTP.h"
+#include "Poco/AI/MCP/HTTP/EventStreamReader.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Net/HTTPMessage.h"
 #include "Poco/Net/HTTPSession.h"
-#include <functional>
 #include <istream>
 #include <string>
 
@@ -30,19 +30,12 @@
 namespace Poco::AI::MCP::HTTP {
 
 
-using ReadGuard = std::function<void ()>;
-	/// Called before every read of a stream that may block, because nothing
-	/// is buffered. It throws to stop the reading, e.g. Poco::TimeoutException
-	/// once a deadline has passed, and may bound the read that follows, e.g.
-	/// by setting the receive timeout of the socket to the time that is left.
-
-
 namespace Impl {
 	// Internal to the AI libraries, which share these helpers: they are no
 	// part of the public interface and may change.
 
 
-[[nodiscard]] AIMCPHTTP_API std::string readBody(std::istream& stream, std::size_t maxSize, const ReadGuard& guard = ReadGuard());
+[[nodiscard]] AIMCPHTTP_API std::string readBody(std::istream& stream, std::size_t maxSize, const EventStreamReader::ReadGuard& guard = EventStreamReader::ReadGuard());
 	/// Reads the stream to its end.
 	///
 	/// Throws Poco::DataFormatException when it holds more than maxSize
@@ -54,7 +47,7 @@ namespace Impl {
 	/// to tell.
 
 
-[[nodiscard]] AIMCPHTTP_API std::string readAtMost(std::istream& stream, std::size_t maxSize, const ReadGuard& guard = ReadGuard());
+[[nodiscard]] AIMCPHTTP_API std::string readAtMost(std::istream& stream, std::size_t maxSize, const EventStreamReader::ReadGuard& guard = EventStreamReader::ReadGuard());
 	/// Reads at most maxSize bytes of the stream, e.g. the start of the body
 	/// of an error. Failures are passed on as by readBody().
 
@@ -63,13 +56,18 @@ AIMCPHTTP_API void cutAtCharacter(std::string& text, std::size_t maxSize);
 	/// Cuts text to at most maxSize bytes, at a UTF-8 character boundary.
 
 
-[[nodiscard]] AIMCPHTTP_API std::string excerpt(const std::string& text, std::size_t maxSize = 500);
+inline constexpr std::size_t DEFAULT_EXCERPT = 500;
+	/// The most bytes of a text that excerpt() keeps by default.
+
+
+[[nodiscard]] AIMCPHTTP_API std::string excerpt(const std::string& text, std::size_t maxSize = DEFAULT_EXCERPT);
 	/// The start of text, at most maxSize bytes cut at a character boundary,
 	/// followed by "..." when text is longer: for an error message.
 
 
-[[nodiscard]] AIMCPHTTP_API Poco::JSON::Object::Ptr parseObject(const std::string& text);
-	/// The JSON object in text, or null when text is not a JSON object.
+[[nodiscard]] AIMCPHTTP_API Poco::JSON::Object::Ptr parseObject(const std::string& text, std::size_t maxValues = DEFAULT_MAX_MESSAGE_VALUES);
+	/// The JSON object in text, or null when text is not a JSON object or has
+	/// more than maxValues values, where zero is no limit.
 
 
 [[nodiscard]] AIMCPHTTP_API bool brokeOff(const Poco::Net::HTTPMessage& message, std::size_t received);

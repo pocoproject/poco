@@ -21,7 +21,7 @@
 class TeeStreamTest: public CppUnit::TestCase
 {
 public:
-	TeeStreamTest(const std::string& name);
+	explicit TeeStreamTest(const std::string& name);
 	~TeeStreamTest() override;
 
 	void testTeeInputStream();

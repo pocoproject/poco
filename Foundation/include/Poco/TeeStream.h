@@ -41,11 +41,11 @@ public:
 		/// Creates an unconnected CountingStreamBuf.
 		/// Use addStream() to attach output streams.
 
-	TeeStreamBuf(std::istream& istr);
+	explicit TeeStreamBuf(std::istream& istr);
 		/// Creates the CountingStreamBuf and connects it
 		/// to the given input stream.
 
-	TeeStreamBuf(std::ostream& ostr);
+	explicit TeeStreamBuf(std::ostream& ostr);
 		/// Creates the CountingStreamBuf and connects it
 		/// to the given output stream.
 
@@ -79,11 +79,11 @@ public:
 	TeeIOS();
 		/// Creates the basic stream and leaves it unconnected.
 
-	TeeIOS(std::istream& istr);
+	explicit TeeIOS(std::istream& istr);
 		/// Creates the basic stream and connects it
 		/// to the given input stream.
 
-	TeeIOS(std::ostream& ostr);
+	explicit TeeIOS(std::ostream& ostr);
 		/// Creates the basic stream and connects it
 		/// to the given output stream.
 
@@ -106,7 +106,7 @@ class Foundation_API TeeInputStream: public TeeIOS, public std::istream
 	/// to one or multiple output streams.
 {
 public:
-	TeeInputStream(std::istream& istr);
+	explicit TeeInputStream(std::istream& istr);
 		/// Creates the TeeInputStream and connects it
 		/// to the given input stream.
 
@@ -123,7 +123,7 @@ public:
 	TeeOutputStream();
 		/// Creates an unconnected TeeOutputStream.
 
-	TeeOutputStream(std::ostream& ostr);
+	explicit TeeOutputStream(std::ostream& ostr);
 		/// Creates the TeeOutputStream and connects it
 		/// to the given input stream.
 

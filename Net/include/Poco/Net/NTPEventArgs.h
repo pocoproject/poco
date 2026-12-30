@@ -33,7 +33,7 @@ class Net_API NTPEventArgs
 	///	passed to the handler function to provide information about the event.
 {
 public:
-	NTPEventArgs(const SocketAddress& address);
+	explicit NTPEventArgs(const SocketAddress& address);
 		/// Creates NTPEventArgs.
 
 	virtual ~NTPEventArgs();
@@ -51,8 +51,6 @@ public:
 		/// Returns the NTP packet.
 
 private:
-	NTPEventArgs();
-
 	void setPacket(NTPPacket &packet);
 
 	SocketAddress _address;

@@ -211,7 +211,7 @@ private:
 //
 inline bool TypesManager::hasSchemaLocation(const Poco::URI& uri) const
 {
-	return (_schemaLocations.find(uri.toString()) != _schemaLocations.end());
+	return _schemaLocations.contains(uri.toString());
 }
 
 

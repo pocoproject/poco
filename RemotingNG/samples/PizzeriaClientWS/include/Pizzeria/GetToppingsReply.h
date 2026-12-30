@@ -15,6 +15,7 @@
 #include "Poco/Nullable.h"
 #include "Poco/Optional.h"
 #include "Poco/SharedPtr.h"
+#include <string>
 #include <vector>
 
 
@@ -38,6 +39,8 @@ public:
 	std::vector<ExtTopping>& getReturn();
 
 	void setReturn(const std::vector<ExtTopping>& val);
+
+	void setReturn(std::vector<ExtTopping>&& val);
 
 private:
 	//@ mandatory=false
@@ -63,6 +66,12 @@ inline std::vector<ExtTopping>& GetToppingsReply::getReturn()
 inline void GetToppingsReply::setReturn(const std::vector<ExtTopping>& val)
 {
 	_return = val;
+}
+
+
+inline void GetToppingsReply::setReturn(std::vector<ExtTopping>&& val)
+{
+	_return = std::move(val);
 }
 
 

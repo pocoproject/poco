@@ -45,7 +45,7 @@ public:
 	Annotation& operator=(const Annotation& ann);
 		/// Assignement operator
 
-	void swap(Annotation& ann);
+	void swap(Annotation& ann) noexcept;
 		/// Swap implementation
 
 	[[nodiscard]] const std::vector<AnnotationContent::Ptr>& annotationContent() const;

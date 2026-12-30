@@ -29,9 +29,7 @@ LogStreamTest::LogStreamTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-LogStreamTest::~LogStreamTest()
-{
-}
+LogStreamTest::~LogStreamTest() = default;
 
 
 void LogStreamTest::testLogStream()

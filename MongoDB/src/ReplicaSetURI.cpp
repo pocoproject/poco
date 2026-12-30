@@ -13,10 +13,12 @@
 
 
 #include "Poco/MongoDB/ReplicaSetURI.h"
+#include "ConnectionString.h"
 #include "Poco/Exception.h"
-#include "Poco/NumberParser.h"
-#include "Poco/String.h"
+#include "Poco/URI.h"
+#include <optional>
 #include <sstream>
+#include <string_view>
 
 using namespace std::string_literals;
 
@@ -24,9 +26,80 @@ using namespace std::string_literals;
 namespace Poco::MongoDB {
 
 
-ReplicaSetURI::ReplicaSetURI()
+namespace
 {
+	[[nodiscard]] std::string encodeUserInfo(std::string_view text)
+		/// Percent-encodes a user name, a password or a database name.
+	{
+		std::string encoded;
+		Poco::URI::encode(std::string(text), ":/?#[]@", encoded);
+		return encoded;
+	}
+
+
+	[[nodiscard]] std::string encodeQueryPart(std::string_view text)
+		/// Percent-encodes the value of an option.
+	{
+		std::string encoded;
+		Poco::URI::encode(std::string(text), "?#/:;+@&=,", encoded);
+		return encoded;
+	}
+
+
+	[[nodiscard]] std::string formatTags(const Document& tags)
+		/// Returns the percent-encoded option value for the tag set.
+		/// Throws Poco::InvalidArgumentException for a tag that a connection string cannot express.
+	{
+		std::vector<std::string> names;
+		tags.elementNames(names);
+		std::string result;
+		for (const auto& name: names)
+		{
+			if (!tags.isType<std::string>(name) || name.find_first_of(",:") != std::string::npos ||
+				tags.get<std::string>(name).find(',') != std::string::npos)
+			{
+				throw Poco::InvalidArgumentException("The read preference tags cannot be written to a MongoDB URI");
+			}
+			if (!result.empty())
+			{
+				result += ',';
+			}
+			result += encodeQueryPart(name) + ':' + encodeQueryPart(tags.get<std::string>(name));
+		}
+		return result;
+	}
+
+
+	[[nodiscard]] ReadPreference applyReadPreference(const Impl::ConnectionString& parsed, const ReadPreference& current)
+		/// Returns the read preference of a ReplicaSetURI with the read preference current
+		/// after it has read the connection string: the option readPreference replaces
+		/// the whole read preference, readPreferenceTags its tags and
+		/// maxStalenessSeconds its maximum staleness.
+		///
+		/// Throws Poco::NotImplementedException for more than one tag set, and
+		/// Poco::SyntaxException for tags or a maximum staleness with the mode primary.
+	{
+		if (parsed.readPreferenceTags.size() > 1)
+		{
+			throw Poco::NotImplementedException("The MongoDB URI option readPreferenceTags is supported once");
+		}
+		ReadPreference result = parsed.readPreferenceMode.has_value() ? ReadPreference(*parsed.readPreferenceMode) : current;
+		if (!parsed.readPreferenceTags.empty() || parsed.maxStalenessSeconds.has_value())
+		{
+			result = ReadPreference(result.mode(),
+				parsed.readPreferenceTags.empty() ? result.tags() : parsed.readPreferenceTags.front(),
+				parsed.maxStalenessSeconds.value_or(result.maxStalenessSeconds()));
+			if (result.mode() == ReadPreference::Primary && (!result.tags().empty() || result.maxStalenessSeconds() > 0))
+			{
+				throw Poco::SyntaxException("The MongoDB URI options readPreferenceTags and maxStalenessSeconds need a readPreference other than primary");
+			}
+		}
+		return result;
+	}
 }
+
+
+ReplicaSetURI::ReplicaSetURI() = default;
 
 
 ReplicaSetURI::ReplicaSetURI(const std::string& uri)
@@ -35,9 +108,7 @@ ReplicaSetURI::ReplicaSetURI(const std::string& uri)
 }
 
 
-ReplicaSetURI::~ReplicaSetURI()
-{
-}
+ReplicaSetURI::~ReplicaSetURI() = default;
 
 
 const std::vector<std::string>& ReplicaSetURI::servers() const
@@ -90,32 +161,12 @@ void ReplicaSetURI::setReadPreference(const ReadPreference& pref)
 
 void ReplicaSetURI::setReadPreference(const std::string& mode)
 {
-	std::string lowerMode = Poco::toLower(mode);
-
-	if (lowerMode == "primary"s)
+	const std::optional<ReadPreference::Mode> readPreferenceMode = Impl::findReadPreferenceMode(mode);
+	if (!readPreferenceMode.has_value())
 	{
-		_readPreference = ReadPreference(ReadPreference::Primary);
+		throw Poco::InvalidArgumentException("Invalid read preference mode");
 	}
-	else if (lowerMode == "primarypreferred"s)
-	{
-		_readPreference = ReadPreference(ReadPreference::PrimaryPreferred);
-	}
-	else if (lowerMode == "secondary"s)
-	{
-		_readPreference = ReadPreference(ReadPreference::Secondary);
-	}
-	else if (lowerMode == "secondarypreferred"s)
-	{
-		_readPreference = ReadPreference(ReadPreference::SecondaryPreferred);
-	}
-	else if (lowerMode == "nearest"s)
-	{
-		_readPreference = ReadPreference(ReadPreference::Nearest);
-	}
-	else
-	{
-		throw Poco::InvalidArgumentException("Invalid read preference mode: " + mode);
-	}
+	_readPreference = ReadPreference(*readPreferenceMode);
 }
 
 
@@ -186,6 +237,30 @@ void ReplicaSetURI::setReconnectDelay(unsigned int seconds)
 }
 
 
+bool ReplicaSetURI::lazyDiscovery() const
+{
+	return _lazyDiscovery;
+}
+
+
+void ReplicaSetURI::setLazyDiscovery(bool lazy)
+{
+	_lazyDiscovery = lazy;
+}
+
+
+bool ReplicaSetURI::tls() const
+{
+	return _tls;
+}
+
+
+void ReplicaSetURI::setTLS(bool tls)
+{
+	_tls = tls;
+}
+
+
 std::string ReplicaSetURI::database() const
 {
 	return _database;
@@ -222,7 +297,44 @@ void ReplicaSetURI::setPassword(const std::string& password)
 }
 
 
+std::string ReplicaSetURI::authSource() const
+{
+	return _authSource;
+}
+
+
+void ReplicaSetURI::setAuthSource(const std::string& database)
+{
+	_authSource = database;
+}
+
+
+std::string ReplicaSetURI::authMechanism() const
+{
+	return _authMechanism;
+}
+
+
+void ReplicaSetURI::setAuthMechanism(const std::string& mechanism)
+{
+	_authMechanism = mechanism;
+}
+
+
 std::string ReplicaSetURI::toString() const
+{
+	const std::string redacted = "<redacted>"s;
+	return buildURI(_username.empty() ? ""s : redacted, _password.empty() ? ""s : redacted);
+}
+
+
+std::string ReplicaSetURI::toStringWithCredentials() const
+{
+	return buildURI(encodeUserInfo(_username), encodeUserInfo(_password));
+}
+
+
+std::string ReplicaSetURI::buildURI(const std::string& username, const std::string& password) const
 {
 	if (_servers.empty())
 	{
@@ -235,12 +347,12 @@ std::string ReplicaSetURI::toString() const
 	uri << "mongodb://";
 
 	// User info
-	if (!_username.empty())
+	if (!username.empty())
 	{
-		uri << _username;
-		if (!_password.empty())
+		uri << username;
+		if (!password.empty())
 		{
-			uri << ":" << _password;
+			uri << ":" << password;
 		}
 		uri << "@";
 	}
@@ -258,7 +370,7 @@ std::string ReplicaSetURI::toString() const
 	// Database
 	if (!_database.empty())
 	{
-		uri << "/" << _database;
+		uri << "/" << encodeUserInfo(_database);
 	}
 
 	// Query parameters
@@ -279,214 +391,110 @@ std::string ReplicaSetURI::toString() const
 
 void ReplicaSetURI::parse(const std::string& uri)
 {
-	// MongoDB URIs can contain comma-separated hosts which Poco::URI doesn't handle correctly.
-	// We need to extract the host list manually first, then create a simplified URI for Poco::URI
-	// to parse the scheme, path, and query parameters.
+	const Impl::ConnectionString parsed = Impl::parseConnectionString(uri);
 
-	// Find the scheme delimiter
-	auto schemeEnd = uri.find("://");
-	if (schemeEnd == std::string::npos)
+	// A URI that is rejected leaves the object unchanged.
+	ReplicaSetURI result(*this);
+	result._servers.clear();
+	for (const auto& host: parsed.hosts)
 	{
-		throw Poco::SyntaxException("Invalid URI: missing scheme delimiter");
+		result._servers.push_back(host.text);
 	}
+	result._database = parsed.database;
+	result._username = parsed.username;
+	result._password = parsed.password;
+	result._authSource = parsed.authSource;
+	result._authMechanism = parsed.authMechanism;
 
-	std::string scheme = uri.substr(0, schemeEnd);
-	if (scheme != "mongodb"s)
+	// Another option keeps its value if the URI does not set it.
+	result._replicaSet = parsed.replicaSet.value_or(_replicaSet);
+	result._connectTimeoutMS = parsed.connectTimeoutMS.value_or(_connectTimeoutMS);
+	result._socketTimeoutMS = parsed.socketTimeoutMS.value_or(_socketTimeoutMS);
+	result._reconnectRetries = parsed.reconnectRetries.value_or(_reconnectRetries);
+	result._reconnectDelay = parsed.reconnectDelay.value_or(_reconnectDelay);
+	result._lazyDiscovery = parsed.lazyDiscovery.value_or(_lazyDiscovery);
+	result._tls = parsed.tls.value_or(_tls);
+	if (parsed.heartbeatFrequencyMS.has_value())
 	{
-		throw Poco::UnknownURISchemeException("Replica set URI must use 'mongodb' scheme");
+		result.setHeartbeatFrequencyMS(*parsed.heartbeatFrequencyMS);
 	}
-
-	// Find where the authority (hosts) section ends
-	// It ends at either '/' (path) or '?' (query)
-	std::string::size_type authorityStart = schemeEnd + 3;  // Skip "://"
-	std::string::size_type authorityEnd = uri.find_first_of("/?", authorityStart);
-
-	// Extract authority and the rest of the URI
-	std::string authority;
-	std::string pathAndQuery;
-
-	if (authorityEnd != std::string::npos)
-	{
-		authority = uri.substr(authorityStart, authorityEnd - authorityStart);
-		pathAndQuery = uri.substr(authorityEnd);
-	}
-	else
-	{
-		authority = uri.substr(authorityStart);
-		pathAndQuery = "";
-	}
-
-	// Parse user info if present (username:password@)
-	const auto atPos = authority.find('@');
-	std::string hostsStr;
-
-	if (atPos != std::string::npos)
-	{
-		std::string userInfo = authority.substr(0, atPos);
-		hostsStr = authority.substr(atPos + 1);
-
-		// Parse username and password
-		auto colonPos = userInfo.find(':');
-		if (colonPos != std::string::npos)
-		{
-			_username = userInfo.substr(0, colonPos);
-			_password = userInfo.substr(colonPos + 1);
-		}
-		else
-		{
-			_username = userInfo;
-			_password = "";
-		}
-	}
-	else
-	{
-		hostsStr = authority;
-		_username = "";
-		_password = "";
-	}
-
-	// Parse comma-separated hosts
-	// Store as strings WITHOUT resolving - resolution happens in ReplicaSet
-	_servers.clear();
-	std::string::size_type start = 0;
-	std::string::size_type end;
-
-	while ((end = hostsStr.find(',', start)) != std::string::npos)
-	{
-		const auto hostPort = hostsStr.substr(start, end - start);
-		if (!hostPort.empty())
-		{
-			_servers.push_back(hostPort);
-		}
-		start = end + 1;
-	}
-
-	// Parse last host
-	const auto lastHost = hostsStr.substr(start);
-	if (!lastHost.empty())
-	{
-		_servers.push_back(lastHost);
-	}
-
-	if (_servers.empty())
-	{
-		throw Poco::SyntaxException("No valid hosts found in replica set URI");
-	}
-
-	// Parse path and query using Poco::URI
-	// Create a simplified URI with just the scheme and path/query for Poco::URI to parse
-	std::string simplifiedURI = scheme + "://localhost" + pathAndQuery;
-	Poco::URI theURI(simplifiedURI);
-
-	// Extract database from path
-	std::string path = theURI.getPath();
-	if (!path.empty() && path[0] == '/')
-	{
-		_database = path.substr(1);  // Remove leading '/'
-	}
-	else
-	{
-		_database = path;
-	}
-
-	// Parse query parameters
-	Poco::URI::QueryParameters params = theURI.getQueryParameters();
-	parseOptions(params);
-}
-
-
-void ReplicaSetURI::parseOptions(const Poco::URI::QueryParameters& params)
-{
-	for (const auto& param : params)
-	{
-		if (param.first == "replicaSet"s)
-		{
-			setReplicaSet(param.second);
-		}
-		else if (param.first == "readPreference"s)
-		{
-			setReadPreference(param.second);
-		}
-		else if (param.first == "connectTimeoutMS"s)
-		{
-			setConnectTimeoutMS(Poco::NumberParser::parseUnsigned(param.second));
-		}
-		else if (param.first == "socketTimeoutMS"s)
-		{
-			setSocketTimeoutMS(Poco::NumberParser::parseUnsigned(param.second));
-		}
-		else if (param.first == "heartbeatFrequencyMS"s)
-		{
-			setHeartbeatFrequencyMS(Poco::NumberParser::parseUnsigned(param.second));
-		}
-		else if (param.first == "reconnectRetries"s)
-		{
-			setReconnectRetries(Poco::NumberParser::parseUnsigned(param.second));
-		}
-		else if (param.first == "reconnectDelay"s)
-		{
-			setReconnectDelay(Poco::NumberParser::parseUnsigned(param.second));
-		}
-		// Add other options as needed
-	}
+	result._readPreference = applyReadPreference(parsed, _readPreference);
+	*this = result;
 }
 
 
 std::string ReplicaSetURI::buildQueryString() const
 {
-	std::vector<std::string> params;
+	Poco::URI uri;
 
 	if (!_replicaSet.empty())
 	{
-		params.push_back("replicaSet=" + _replicaSet);
+		uri.addQueryParameter("replicaSet", _replicaSet);
 	}
 
 	if (_readPreference.mode() != ReadPreference::Primary)
 	{
-		params.push_back("readPreference=" + _readPreference.toString());
+		uri.addQueryParameter("readPreference", std::string(Impl::readPreferenceModeName(_readPreference.mode())));
+	}
+
+	if (!_readPreference.tags().empty())
+	{
+		// addQueryParameter() would percent-encode the separators ':' and ','.
+		const std::string query = uri.getRawQuery();
+		uri.setRawQuery(query + (query.empty() ? "" : "&") + "readPreferenceTags=" + formatTags(_readPreference.tags()));
+	}
+
+	if (_readPreference.maxStalenessSeconds() > 0)
+	{
+		uri.addQueryParameter("maxStalenessSeconds", std::to_string(_readPreference.maxStalenessSeconds()));
 	}
 
 	if (_connectTimeoutMS != DEFAULT_CONNECT_TIMEOUT_MS)  // Only add if non-default
 	{
-		params.push_back("connectTimeoutMS=" + std::to_string(_connectTimeoutMS));
+		uri.addQueryParameter("connectTimeoutMS", std::to_string(_connectTimeoutMS));
 	}
 
 	if (_socketTimeoutMS != DEFAULT_SOCKET_TIMEOUT_MS)  // Only add if non-default
 	{
-		params.push_back("socketTimeoutMS=" + std::to_string(_socketTimeoutMS));
+		uri.addQueryParameter("socketTimeoutMS", std::to_string(_socketTimeoutMS));
 	}
 
 	if (_heartbeatFrequencyMS != DEFAULT_HEARTBEAT_FREQUENCY_MS)  // Only add if non-default
 	{
-		params.push_back("heartbeatFrequencyMS=" + std::to_string(_heartbeatFrequencyMS));
+		uri.addQueryParameter("heartbeatFrequencyMS", std::to_string(_heartbeatFrequencyMS));
 	}
 
 	if (_reconnectRetries != DEFAULT_RECONNECT_RETRIES)  // Only add if non-default
 	{
-		params.push_back("reconnectRetries=" + std::to_string(_reconnectRetries));
+		uri.addQueryParameter("reconnectRetries", std::to_string(_reconnectRetries));
 	}
 
 	if (_reconnectDelay != DEFAULT_RECONNECT_DELAY)  // Only add if non-default
 	{
-		params.push_back("reconnectDelay=" + std::to_string(_reconnectDelay));
+		uri.addQueryParameter("reconnectDelay", std::to_string(_reconnectDelay));
 	}
 
-	if (params.empty())
+	if (_lazyDiscovery)  // Only add if non-default
 	{
-		return "";
+		uri.addQueryParameter("lazyDiscovery", "true");
 	}
 
-	std::ostringstream queryString;
-	for (std::size_t i = 0; i < params.size(); ++i)
+	if (_tls)  // Only add if non-default
 	{
-		if (i > 0)
-		{
-			queryString << "&";
-		}
-		queryString << params[i];
+		uri.addQueryParameter("tls", "true");
 	}
 
-	return queryString.str();
+	if (!_authSource.empty())
+	{
+		uri.addQueryParameter("authSource", _authSource);
+	}
+
+	if (!_authMechanism.empty())
+	{
+		uri.addQueryParameter("authMechanism", _authMechanism);
+	}
+
+	return uri.getRawQuery();
 }
 
 

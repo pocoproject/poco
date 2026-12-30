@@ -36,7 +36,7 @@ public:
 	using Keys = std::vector<std::string>;
 	using Values = std::vector<std::string>;
 
-	enum Type
+	enum class Type
 	{
 		REGT_NONE = 0,
 		REGT_STRING = 1,
@@ -52,7 +52,9 @@ public:
 		REGT_QWORD = 11
 	};
 
-	WinRegistryKey(const std::string& key, bool readOnly = false, REGSAM extraSam = 0);
+	using enum Type;
+
+	explicit WinRegistryKey(const std::string& key, bool readOnly = false, REGSAM extraSam = 0);
 		/// Creates the WinRegistryKey.
 		///
 		/// The key must start with one of the root key names
@@ -74,6 +76,9 @@ public:
 		///
 		/// extraSam is used to pass extra flags (in addition to KEY_READ and KEY_WRITE)
 		/// to the samDesired argument of RegOpenKeyEx() or RegCreateKeyEx().
+
+	WinRegistryKey(const WinRegistryKey&) = delete;
+	WinRegistryKey& operator = (const WinRegistryKey&) = delete;
 
 	~WinRegistryKey();
 		/// Destroys the WinRegistryKey.
@@ -170,13 +175,9 @@ protected:
 	static HKEY handleFor(const std::string& rootKey);
 
 private:
-	WinRegistryKey();
-	WinRegistryKey(const WinRegistryKey&);
-	WinRegistryKey& operator = (const WinRegistryKey&);
-
 	HKEY        _hRootKey;
 	std::string _subKey;
-	HKEY        _hKey;
+	HKEY        _hKey = nullptr;
 	bool        _readOnly;
 	REGSAM      _extraSam;
 };

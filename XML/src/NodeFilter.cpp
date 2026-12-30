@@ -18,9 +18,7 @@
 namespace Poco::XML {
 
 
-NodeFilter::~NodeFilter()
-{
-}
+NodeFilter::~NodeFilter() = default;
 
 
 } // namespace Poco::XML

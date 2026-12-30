@@ -18,14 +18,10 @@
 namespace Poco::Zip {
 
 
-ParseCallback::ParseCallback()
-{
-}
+ParseCallback::ParseCallback() = default;
 
 
-ParseCallback::~ParseCallback()
-{
-}
+ParseCallback::~ParseCallback() = default;
 
 
 } // namespace Poco::Zip

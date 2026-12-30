@@ -26,7 +26,7 @@
 class VarJSONTest: public CppUnit::TestCase
 {
 public:
-	VarJSONTest(const std::string& name);
+	explicit VarJSONTest(const std::string& name);
 	~VarJSONTest() override;
 
 	void testArrayToString();
@@ -55,6 +55,7 @@ public:
 	void testJSONOutputOfNonFiniteNumbers();
 	void testJSONRoundTripOfNestedValues();
 	void testAppendJSON();
+	void testJSONOutputOfChar();
 	void testJSONOutputOfNegativeZero();
 
 	void setUp() override;

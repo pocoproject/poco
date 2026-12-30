@@ -21,7 +21,7 @@
 class HashMapTest: public CppUnit::TestCase
 {
 public:
-	HashMapTest(const std::string& name);
+	explicit HashMapTest(const std::string& name);
 	~HashMapTest() override;
 
 	void testInsert();

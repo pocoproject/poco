@@ -60,9 +60,7 @@ HTTPStreamFactory::HTTPStreamFactory(const std::string& proxyHost, Poco::UInt16 
 }
 
 
-HTTPStreamFactory::~HTTPStreamFactory()
-{
-}
+HTTPStreamFactory::~HTTPStreamFactory() = default;
 
 
 std::istream* HTTPStreamFactory::open(const URI& uri)
@@ -82,7 +80,7 @@ std::istream* HTTPStreamFactory::open(const URI& uri)
 	{
 		do
 		{
-			if (!pSession)
+			if (pSession == nullptr)
 			{
 				pSession = new HTTPClientSession(resolvedURI.getHost(), resolvedURI.getPort());
 
@@ -135,7 +133,7 @@ std::istream* HTTPStreamFactory::open(const URI& uri)
 				const bool sameOrigin = HTTPCredentials::isSameOrigin(resolvedURI, uri);
 				if (!username.empty() && sameOrigin)
 				{
-					resolvedURI.setUserInfo(username + ":" + password);
+					resolvedURI.setUserInfo(uri.getUserInfo());
 				}
 				throw URIRedirection(resolvedURI.toString());
 			}

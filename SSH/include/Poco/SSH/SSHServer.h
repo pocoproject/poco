@@ -42,8 +42,7 @@ using ssh_socket_t = int;
 #endif
 
 
-namespace Poco {
-namespace SSH {
+namespace Poco::SSH {
 
 
 class SSHSession;
@@ -117,7 +116,7 @@ private:
 
 	SSHServerConfig _config;
 	SessionFactory _sessionFactory;
-	ssh_bind _sshBind;
+	ssh_bind _sshBind = nullptr;
 	std::atomic<ssh_socket_t> _listenFd;
 	Poco::UInt16 _port = 0;
 	Poco::RunnableAdapter<SSHServer> _acceptAdapter;
@@ -143,7 +142,7 @@ inline Poco::UInt16 SSHServer::port() const
 }
 
 
-} } // namespace Poco::SSH
+} // namespace Poco::SSH
 
 
 #endif // SSH_SSHServer_INCLUDED

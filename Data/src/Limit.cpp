@@ -26,9 +26,7 @@ Limit::Limit(SizeT value, bool hardLimit, bool isLowerLimit) :
 }
 
 
-Limit::~Limit()
-{
-}
+Limit::~Limit() = default;
 
 
 } // namespace Poco::Data

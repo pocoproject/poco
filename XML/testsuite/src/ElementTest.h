@@ -21,7 +21,7 @@
 class ElementTest: public CppUnit::TestCase
 {
 public:
-	ElementTest(const std::string& name);
+	explicit ElementTest(const std::string& name);
 	~ElementTest() override;
 
 	void testAttributes();

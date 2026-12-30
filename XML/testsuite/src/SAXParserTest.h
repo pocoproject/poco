@@ -22,7 +22,7 @@
 class SAXParserTest: public CppUnit::TestCase
 {
 public:
-	SAXParserTest(const std::string& name);
+	explicit SAXParserTest(const std::string& name);
 	~SAXParserTest() override;
 
 	void testSimple1();

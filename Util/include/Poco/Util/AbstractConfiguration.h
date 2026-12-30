@@ -25,7 +25,6 @@
 #include "Poco/BasicEvent.h"
 #include <vector>
 #include <utility>
-#include <cstddef>
 
 
 namespace Poco::Util {
@@ -431,6 +430,15 @@ public:
 		///
 		/// The references may add at most 1 MiB of text to a value;
 		/// otherwise a DataException will be thrown.
+		///
+		/// The values of the referenced properties may contain at most
+		/// 10000 references to properties that do not exist; otherwise a
+		/// CircularReferenceException will be thrown. They may have at
+		/// most 2 MiB of text; otherwise a DataException will be thrown.
+		/// Both limits count a property at each reference to it, and do
+		/// not count value itself.
+		///
+		/// A property that is referenced several times is read once.
 
 	void remove(const std::string& key);
 		/// Removes the property with the given key.
@@ -533,11 +541,13 @@ protected:
 	~AbstractConfiguration() override;
 
 private:
-	std::string internalExpand(const std::string& value) const;
-	void uncheckedExpand(std::string::const_iterator it, std::string::const_iterator end, std::string& result, int& references, std::size_t& size) const;
+	struct Expansion;
 
-	mutable int _depth;
-	bool        _eventsEnabled;
+	std::string internalExpand(const std::string& value) const;
+	void uncheckedExpand(std::string::const_iterator it, std::string::const_iterator end, std::string& result, Expansion& expansion) const;
+
+	mutable int _depth = 0;
+	bool        _eventsEnabled = true;
 	mutable Poco::Mutex _mutex;
 
 	friend class LayeredConfiguration;

@@ -20,6 +20,7 @@
 #include "Poco/Data/DataException.h"
 #include "Poco/DateTime.h"
 #include "Poco/UTFString.h"
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -32,15 +33,28 @@ using Poco::UTF16String;
 namespace Poco::Data {
 
 
+namespace {
+
+
+void checkEmptyRange(std::size_t offset, std::size_t length)
+	/// Throws RangeException, as for a range that ends after the last row,
+	/// if offset and length select rows of a RecordSet that has none.
+{
+	if (offset > 0 || (length > 0 && length != RowIterator::POSITION_END))
+		throw RangeException("Invalid position argument.");
+}
+
+
+} // namespace
+
+
 RecordSet::RecordSet(const Statement& rStatement,
 	RowFormatter::Ptr pRowFormatter):
 	Statement(rStatement),
-	_currentRow(0),
 	_pBegin(new RowIterator(this, 0 == rowsExtracted())),
-	_pEnd(new RowIterator(this, true)),
-	_totalRowCount(UNKNOWN_TOTAL_ROW_COUNT)
+	_pEnd(new RowIterator(this, true))
 {
-	if (pRowFormatter) setRowFormatter(pRowFormatter);
+	if (pRowFormatter != nullptr) setRowFormatter(pRowFormatter);
 }
 
 
@@ -48,18 +62,17 @@ RecordSet::RecordSet(Session& rSession,
 	const std::string& query,
 	RowFormatter::Ptr pRowFormatter):
 	Statement((rSession << query, now)),
-	_currentRow(0),
 	_pBegin(new RowIterator(this, 0 == rowsExtracted())),
-	_pEnd(new RowIterator(this, true)),
-	_totalRowCount(UNKNOWN_TOTAL_ROW_COUNT)
+	_pEnd(new RowIterator(this, true))
 {
-	if (pRowFormatter) setRowFormatter(pRowFormatter);
+	if (pRowFormatter != nullptr) setRowFormatter(pRowFormatter);
 }
 
 
 RecordSet::RecordSet(const RecordSet& other):
 	Statement(other),
 	_currentRow(other._currentRow),
+	_filterRevision(other._filterRevision),
 	_pBegin(new RowIterator(this, impl() == nullptr || 0 == rowsExtracted())),
 	_pEnd(new RowIterator(this, true)),
 	_rowMap(other._rowMap),
@@ -72,6 +85,7 @@ RecordSet::RecordSet(const RecordSet& other):
 RecordSet::RecordSet(RecordSet&& other) noexcept:
 	Statement(std::move(other)),
 	_currentRow(other._currentRow),
+	_filterRevision(other._filterRevision),
 	_pBegin(new RowIterator(this, impl() == nullptr || 0 == rowsExtracted())),
 	_pEnd(new RowIterator(this, true)),
 	_rowMap(std::move(other._rowMap)),
@@ -79,6 +93,7 @@ RecordSet::RecordSet(RecordSet&& other) noexcept:
 	_totalRowCount(other._totalRowCount)
 {
 	other._currentRow = 0;
+	other._filterRevision = 0;
 	delete other._pBegin;
 	other._pBegin = nullptr;
 	delete other._pEnd;
@@ -112,6 +127,8 @@ RecordSet& RecordSet::operator = (RecordSet&& other) noexcept
 	Statement::operator = (std::move(other));
 	_currentRow = std::move(other._currentRow);
 	other._currentRow = 0;
+	_filterRevision = other._filterRevision;
+	other._filterRevision = 0;
 	delete _pBegin;
 	_pBegin = new RowIterator(this, impl() == nullptr || 0 == rowsExtracted());
 	delete other._pBegin;
@@ -139,25 +156,22 @@ void RecordSet::swap(RecordSet& other) noexcept
 
 	using std::swap;
 
-	auto swapIterator = [](RowIterator*& pFirst, RecordSet* pFirstOwner,
-		RowIterator*& pSecond, RecordSet* pSecondOwner) noexcept
-	{
-		if (pFirst != nullptr && pSecond != nullptr)
-		{
-			pFirst->swapPosition(*pSecond);
-		}
-		else
-		{
-			std::swap(pFirst, pSecond);
-			if (pFirst != nullptr) pFirst->setRecordSet(pFirstOwner);
-			if (pSecond != nullptr) pSecond->setRecordSet(pSecondOwner);
-		}
-	};
-
 	Statement::swap(other);
 	swap(_currentRow, other._currentRow);
-	swapIterator(_pBegin, this, other._pBegin, &other);
-	swapIterator(_pEnd, this, other._pEnd, &other);
+	swap(_filterRevision, other._filterRevision);
+
+	// the iterators trade places with the state and point back at their new owner
+	swap(_pBegin, other._pBegin);
+	swap(_pEnd, other._pEnd);
+	for (RowIterator* pIterator: {_pBegin, _pEnd})
+	{
+		if (pIterator != nullptr) pIterator->setRecordSet(this);
+	}
+	for (RowIterator* pIterator: {other._pBegin, other._pEnd})
+	{
+		if (pIterator != nullptr) pIterator->setRecordSet(&other);
+	}
+
 	_rowMap.swap(other._rowMap);
 	_pFilter.swap(other._pFilter);
 	RowFilter* pThisFilter = _pFilter.get();
@@ -471,8 +485,8 @@ Poco::Dynamic::Var RecordSet::value(std::size_t col, std::size_t row, bool useFi
 	case MetaColumn::FDT_CLOB:      return value<CLOB>(col, row, useFilter);
 	case MetaColumn::FDT_DATE:      return value<Date>(col, row, useFilter);
 	case MetaColumn::FDT_TIME:      return value<Time>(col, row, useFilter);
-	case MetaColumn::FDT_TIMESTAMP: return value<DateTime>(col, row);
-	case MetaColumn::FDT_UUID:      return value<UUID>(col, row);
+	case MetaColumn::FDT_TIMESTAMP: return value<DateTime>(col, row, useFilter);
+	case MetaColumn::FDT_UUID:      return value<UUID>(col, row, useFilter);
 	case MetaColumn::FDT_JSON:      return value<std::string>(col, row, useFilter);
 	default:
 		throw UnknownTypeException("Data type not supported.");
@@ -516,9 +530,10 @@ Poco::Dynamic::Var RecordSet::value(const std::string& name, std::size_t row, bo
 
 Row& RecordSet::row(std::size_t pos)
 {
-	std::size_t rowCnt = rowCount();
-	if (0 == rowCnt || pos > rowCnt - 1)
+	if (impl() == nullptr || extractions().size() == 0 || pos >= rowsExtracted())
 		throw RangeException("Invalid recordset row requested.");
+	if (!isAllowed(pos))
+		throw InvalidAccessException("Row not allowed");
 
 	RowMap::const_iterator it = _rowMap.find(pos);
 	Row* pRow = nullptr;
@@ -533,14 +548,14 @@ Row& RecordSet::row(std::size_t pos)
 				getRowFormatter());
 
 			for (std::size_t col = 0; col < columns; ++col)
-				pRow->set(col, value(col, pos));
+				pRow->set(col, value(col, pos, false));
 		}
 		else
 		{
 			pRow = new Row;
 			pRow->setFormatter(getRowFormatter());
 			for (std::size_t col = 0; col < columns; ++col)
-				pRow->append(metaColumn(static_cast<UInt32>(col)).name(), value(col, pos));
+				pRow->append(metaColumn(static_cast<UInt32>(col)).name(), value(col, pos, false));
 		}
 
 		_rowMap.insert(RowMap::value_type(pos, pRow));
@@ -557,9 +572,9 @@ Row& RecordSet::row(std::size_t pos)
 
 std::size_t RecordSet::rowCount() const
 {
-	if (!impl() || extractions().size() == 0) return 0;
+	if (impl() == nullptr || extractions().size() == 0) return 0;
 
-	std::size_t rc = subTotalRowCount();
+	const std::size_t rc = rowsExtracted();
 	if (!isFiltered()) return rc;
 
 	std::size_t counter = 0;
@@ -585,79 +600,102 @@ bool RecordSet::isAllowed(std::size_t row) const
 }
 
 
+std::size_t RecordSet::findAllowed(std::size_t row) const
+{
+	const std::size_t rows = rowsExtracted();
+	for (; row < rows; ++row)
+	{
+		if (isAllowed(row)) return row;
+	}
+	return RowIterator::POSITION_END;
+}
+
+
+RecordSet::ConstIterator RecordSet::begin() const
+{
+	poco_check_ptr (_pBegin);
+	RowIterator it(*_pBegin);
+	if (RowIterator::POSITION_END != it._position) it._position = findAllowed(it._position);
+	return it;
+}
+
+
+RecordSet::Iterator RecordSet::begin()
+{
+	return std::as_const(*this).begin();
+}
+
+
+Poco::UInt64 RecordSet::filterRevision() const
+{
+	return _pFilter != nullptr ? _pFilter->_revision : 0;
+}
+
+
+std::size_t RecordSet::currentRow() const
+{
+	if (_filterRevision == filterRevision()) return _currentRow;
+	const std::size_t row = findAllowed(0);
+	return RowIterator::POSITION_END != row ? row : _currentRow;
+}
+
+
+void RecordSet::setCurrentRow(std::size_t row)
+{
+	_currentRow = row;
+	_filterRevision = filterRevision();
+}
+
+
 bool RecordSet::moveFirst()
 {
-	if (subTotalRowCount() > 0)
-	{
-		if (!isFiltered())
-		{
-			_currentRow = 0;
-			return true;
-		}
-
-		std::size_t currentRow = 0;
-		while (!isAllowed(currentRow))
-		{
-			if (currentRow >= subTotalRowCount() - 1) return false;
-			++currentRow;
-		}
-
-		_currentRow = currentRow;
-		return true;
-	}
-	else return false;
+	const std::size_t row = findAllowed(0);
+	const bool isFound = RowIterator::POSITION_END != row;
+	setCurrentRow(isFound ? row : _currentRow);
+	return isFound;
 }
 
 
 bool RecordSet::moveNext()
 {
-	std::size_t currentRow = _currentRow;
+	std::size_t row = currentRow();
 	do
 	{
-		if (currentRow >= subTotalRowCount() - 1) return false;
-		++currentRow;
-	} while (isFiltered() && !isAllowed(currentRow));
+		if (row + 1 >= rowsExtracted()) return false;
+		++row;
+	} while (!isAllowed(row));
 
-	_currentRow = currentRow;
+	setCurrentRow(row);
 	return true;
 }
 
 
 bool RecordSet::movePrevious()
 {
-	std::size_t currentRow = _currentRow;
+	// The current row can be behind the last one after a bulk extraction of fewer rows.
+	std::size_t row = std::min(currentRow(), rowsExtracted());
 	do
 	{
-		if (currentRow <= 0) return false;
-		--currentRow;
-	} while (isFiltered() && !isAllowed(currentRow));
+		if (0 == row) return false;
+		--row;
+	} while (!isAllowed(row));
 
-	_currentRow = currentRow;
+	setCurrentRow(row);
 	return true;
 }
 
 
 bool RecordSet::moveLast()
 {
-	if (subTotalRowCount() > 0)
+	std::size_t row = rowsExtracted();
+	do
 	{
-		std::size_t currentRow = subTotalRowCount() - 1;
-		if (!isFiltered())
-		{
-			_currentRow = currentRow;
-			return true;
-		}
+		if (0 == row) return false;
+		--row;
+	} while (!isAllowed(row));
 
-		while (!isAllowed(currentRow))
-		{
-			if (currentRow <= 0) return false;
-			--currentRow;
-		}
-
-		_currentRow = currentRow;
-		return true;
-	}
-	else return false;
+	setCurrentRow(row);
+	return true;
 }
 
 
@@ -665,26 +703,44 @@ void RecordSet::setRowFormatter(RowFormatter::Ptr pRowFormatter)
 {
 	pRowFormatter->setTotalRowCount(static_cast<int>(getTotalRowCount()));
 	Statement::setRowFormatter(pRowFormatter);
-	RowMap::iterator it = _rowMap.begin();
-	RowMap::iterator end = _rowMap.end();
-	for (; it != end; ++it) it->second->setFormatter(getRowFormatter());
+	for (auto& entry: _rowMap)
+	{
+		// A copy of this recordset can have the same row, and keeps its formatter.
+		if (entry.second.use_count() > 1) entry.second = std::make_shared<Row>(*entry.second);
+		entry.second->setFormatter(getRowFormatter());
+	}
 }
 
 
 std::ostream& RecordSet::copyNames(std::ostream& os) const
 {
-	poco_check_ptr (_pBegin);
-	std::string names = (*_pBegin)->namesToString();
+	std::string names;
+	if (hasNoRows())
+		names = formatter()->formatNames(columnNames(), names);
+	else
+		names = begin()->namesToString();
 	if (!names.empty()) os << names;
 	return os;
 }
 
 
+void RecordSet::formatNames() const
+{
+	if (hasNoRows())
+		formatter()->formatNames(columnNames());
+	else
+		begin()->formatNames();
+}
+
+
 std::ostream& RecordSet::copyValues(std::ostream& os, std::size_t offset, std::size_t length) const
 {
-	poco_check_ptr (_pBegin);
-	poco_check_ptr (_pEnd);
-	RowIterator it = *_pBegin + offset;
+	if (hasNoRows())
+	{
+		checkEmptyRange(offset, length);
+		return os;
+	}
+	RowIterator it = begin() + offset;
 	RowIterator end = (RowIterator::POSITION_END != length) ? it + length : *_pEnd;
 	std::copy(it, end, std::ostream_iterator<Row>(os));
 	return os;
@@ -693,19 +749,20 @@ std::ostream& RecordSet::copyValues(std::ostream& os, std::size_t offset, std::s
 
 void RecordSet::formatValues(std::size_t offset, std::size_t length) const
 {
-	poco_check_ptr (_pBegin);
-	poco_check_ptr (_pEnd);
-	RowIterator it = *_pBegin + offset;
+	if (hasNoRows())
+	{
+		checkEmptyRange(offset, length);
+		return;
+	}
+	RowIterator it = begin() + offset;
 	RowIterator end = (RowIterator::POSITION_END != length) ? it + length : *_pEnd;
-	std::string val;
 	for (; it != end; ++it) it->formatValues();
 }
 
 
 std::ostream& RecordSet::copy(std::ostream& os, std::size_t offset, std::size_t length) const
 {
-	poco_check_ptr (_pBegin);
-	RowFormatter& rf = const_cast<RowFormatter&>((*_pBegin)->getFormatter());
+	RowFormatter& rf = hasNoRows() ? *formatter() : const_cast<RowFormatter&>(begin()->getFormatter());
 	rf.setTotalRowCount(static_cast<int>(getTotalRowCount()));
 	if (RowFormatter::FORMAT_PROGRESSIVE == rf.getMode())
 	{
@@ -725,17 +782,46 @@ std::ostream& RecordSet::copy(std::ostream& os, std::size_t offset, std::size_t 
 }
 
 
+bool RecordSet::hasNoRows() const
+{
+	poco_check_ptr (_pBegin);
+	poco_check_ptr (_pEnd);
+	if (impl() == nullptr || columnCount() == 0) return false;
+	// Not by comparing _pBegin and _pEnd: they are out of date after another execution.
+	return RowIterator::POSITION_END == findAllowed(0);
+}
+
+
+RowFormatter::Ptr RecordSet::formatter() const
+{
+	return getRowFormatter();
+}
+
+
+RowFormatter::NameVecPtr RecordSet::columnNames() const
+{
+	RowFormatter::NameVecPtr pNames = new RowFormatter::NameVec;
+	// Not columnCount(): an extraction into a tuple handles several columns.
+	std::size_t columns = 0;
+	for (const auto& pExtraction: extractions()) columns += pExtraction->numOfColumnsHandled();
+	pNames->reserve(columns);
+	for (std::size_t col = 0; col < columns; ++col) pNames->push_back(columnName(col));
+	return pNames;
+}
+
+
 void RecordSet::filter(const Poco::AutoPtr<RowFilter>& pFilter)
 {
 	if (_pFilter != nullptr && _pFilter != pFilter && _pFilter->_pRecordSet == this)
 		_pFilter->setRecordSet(nullptr);
 	_pFilter = pFilter;
+	_filterRevision = filterRevision();
 }
 
 
 bool RecordSet::isFiltered() const
 {
-	return _pFilter && !_pFilter->isEmpty();
+	return _pFilter != nullptr && !_pFilter->isEmpty();
 }
 
 

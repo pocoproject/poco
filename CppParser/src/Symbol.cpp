@@ -22,6 +22,7 @@
 #include <cctype>
 #include <cstddef>
 #include <string_view>
+#include <vector>
 
 
 namespace Poco::CppParser {
@@ -39,6 +40,7 @@ constexpr std::string_view OR_KEYWORD("or");
 constexpr std::string_view AND_OPERATOR("&&");
 constexpr std::string_view OR_OPERATOR("||");
 constexpr std::string_view SCOPE_OPERATOR("::");
+constexpr std::string_view PACK_EXPANSION("...");
 constexpr std::string_view USING_KEYWORD("using");
 constexpr std::string_view ATTRIBUTE_LIST_OPEN("[[");
 constexpr std::string_view ATTRIBUTE_LIST_CLOSE("]]");
@@ -171,6 +173,138 @@ std::size_t skipQualifiedName(std::string_view decl, std::size_t pos)
 }
 
 
+[[nodiscard]] std::size_t findOutsideParentheses(std::string_view decl, std::string_view text, std::size_t pos)
+	/// Returns the position of the first occurrence of text at or after pos
+	/// that is not inside parentheses, or npos if there is none.
+{
+	while (pos < decl.size())
+	{
+		if (decl.substr(pos).starts_with(text)) return pos;
+		pos = decl[pos] == '(' ? skipBalanced(decl, pos, '(', ')') : pos + 1;
+	}
+	return std::string_view::npos;
+}
+
+
+[[nodiscard]] std::size_t templateArgumentsStart(std::string_view decl, std::size_t end)
+	/// Returns the position of the '<' that opens the template argument list
+	/// closed by the '>' before end, or npos if there is none.
+{
+	std::size_t pos = end - 1;
+	while (pos > 0)
+	{
+		pos = decl.rfind('<', pos - 1);
+		if (pos == std::string_view::npos) break;
+		if (skipBalanced(decl, pos, '<', '>') == end) return pos;
+	}
+	return std::string_view::npos;
+}
+
+
+[[nodiscard]] std::vector<std::string_view> splitList(std::string_view list)
+	/// Returns the elements of the comma-separated list without surrounding
+	/// white space. Commas in nested brackets do not separate elements.
+{
+	std::vector<std::string_view> elements;
+	std::size_t start = 0;
+	std::size_t pos = 0;
+	while (pos <= list.size())
+	{
+		if (pos == list.size() || list[pos] == ',')
+		{
+			std::size_t end = pos;
+			while (end > start && Poco::Ascii::isSpace(list[end - 1])) --end;
+			const std::size_t elementStart = skipSpace(list, start);
+			elements.push_back(list.substr(elementStart, std::max(end, elementStart) - elementStart));
+			start = ++pos;
+		}
+		else if (list[pos] == '<')
+			pos = skipBalanced(list, pos, '<', '>');
+		else if (list[pos] == '(')
+			pos = skipBalanced(list, pos, '(', ')');
+		else if (list[pos] == '[')
+			pos = skipBalanced(list, pos, '[', ']');
+		else if (list[pos] == '{')
+			pos = skipBalanced(list, pos, '{', '}');
+		else
+			++pos;
+	}
+	return elements;
+}
+
+
+[[nodiscard]] std::vector<std::string_view> templateParameterNames(std::string_view head)
+	/// Returns the names of the parameters of the template head at the beginning of head, in order.
+{
+	std::vector<std::string_view> names;
+	const std::size_t listStart = head.find('<');
+	const std::size_t listEnd = skipBalanced(head, listStart, '<', '>');
+	for (const auto parameter: splitList(head.substr(listStart + 1, listEnd - listStart - 2)))
+	{
+		// the default argument starts at the first '=' outside the head of a template template parameter
+		std::size_t nameEnd = 0;
+		while (nameEnd < parameter.size() && parameter[nameEnd] != '=')
+			nameEnd = parameter[nameEnd] == '<' ? skipBalanced(parameter, nameEnd, '<', '>') : nameEnd + 1;
+		while (nameEnd > 0 && Poco::Ascii::isSpace(parameter[nameEnd - 1])) --nameEnd;
+		std::size_t nameStart = nameEnd;
+		while (nameStart > 0 && isIdentChar(parameter[nameStart - 1])) --nameStart;
+		names.push_back(parameter.substr(nameStart, nameEnd - nameStart));
+	}
+	return names;
+}
+
+
+[[nodiscard]] bool namesTemplateParameters(std::string_view arguments,
+	const std::vector<std::vector<std::string_view>>& templateHeads)
+	/// Returns true if the template argument list arguments names the parameters of one
+	/// of the templateHeads in order, a parameter pack expanded with "...".
+{
+	std::vector<std::string_view> names = splitList(arguments);
+	for (auto& name: names)
+	{
+		if (name.ends_with(PACK_EXPANSION))
+		{
+			name.remove_suffix(PACK_EXPANSION.size());
+			while (!name.empty() && Poco::Ascii::isSpace(name.back())) name.remove_suffix(1);
+		}
+	}
+	if (std::ranges::any_of(names, [](std::string_view name) { return name.empty(); })) return false;
+	return std::ranges::find(templateHeads, names) != templateHeads.end();
+}
+
+
+[[nodiscard]] std::string qualifierBefore(std::string_view decl, std::size_t nameStart,
+	const std::vector<std::vector<std::string_view>>& templateHeads)
+	/// Returns the qualifier of the name that begins at nameStart, with "::" after
+	/// every part. The template argument list of a part is removed if it names
+	/// the parameters of one of the templateHeads, so that the qualifier names the template itself.
+{
+	std::string qualifier;
+	std::size_t pos = nameStart;
+	while (pos > 2 && decl[pos - 1] == ':')
+	{
+		std::size_t partEnd = pos - 2;
+		std::size_t identifierEnd = partEnd;
+		if (decl[partEnd - 1] == '>')
+		{
+			const std::size_t argumentsStart = templateArgumentsStart(decl, partEnd);
+			if (argumentsStart == std::string_view::npos) break;
+			identifierEnd = argumentsStart;
+			while (identifierEnd > 0 && Poco::Ascii::isSpace(decl[identifierEnd - 1])) --identifierEnd;
+			const std::string_view arguments = decl.substr(argumentsStart + 1, partEnd - argumentsStart - 2);
+			if (namesTemplateParameters(arguments, templateHeads))
+				partEnd = identifierEnd;
+		}
+		std::size_t partStart = identifierEnd;
+		while (partStart > 0 && isIdentChar(decl[partStart - 1])) --partStart;
+		qualifier.insert(0, SCOPE_OPERATOR);
+		qualifier.insert(0, decl.substr(partStart, partEnd - partStart));
+		pos = partStart;
+	}
+	return qualifier;
+}
+
+
 std::size_t skipRequiresClause(std::string_view decl, std::size_t pos)
 	/// Returns the position after the requires clause that begins
 	/// at pos (after white space), or pos if there is none.
@@ -269,10 +403,7 @@ int Symbol::_nextId = 0;
 
 Symbol::Symbol():
 	_id(_nextId++),
-	_pNameSpace(nullptr),
-	_access(ACC_PUBLIC),
-	_line(-1),
-	_order(0)
+	_pNameSpace(nullptr)
 {
 }
 
@@ -280,19 +411,14 @@ Symbol::Symbol():
 Symbol::Symbol(const std::string& name, NameSpace* pNameSpace):
 	_id(_nextId++),
 	_name(name),
-	_pNameSpace(pNameSpace),
-	_access(ACC_PUBLIC),
-	_line(-1),
-	_order(0)
+	_pNameSpace(pNameSpace)
 {
-	if (_pNameSpace)
+	if (_pNameSpace != nullptr)
 		_pNameSpace->addSymbol(this);
 }
 
 
-Symbol::~Symbol()
-{
-}
+Symbol::~Symbol() = default;
 
 
 void Symbol::setAccess(Access access)
@@ -360,7 +486,7 @@ void Symbol::setOrder(std::size_t order)
 std::string Symbol::fullName() const
 {
 	std::string fullName;
-	if (_pNameSpace)
+	if (_pNameSpace != nullptr)
 	{
 		fullName = _pNameSpace->fullName();
 		if (!fullName.empty()) fullName.append("::");
@@ -374,26 +500,38 @@ std::string Symbol::extractName(const std::string& decl)
 {
 	poco_assert (!decl.empty());
 
-	// The template parameter list and a requires clause after it can contain
-	// '(', '=' and operator names, which do not belong to the declarator.
-	const std::string::size_type clauseEnd = templateHeadEnd(decl);
-
-	// A concept definition is any constant expression, so its name is not
-	// found by the rules for variables and functions below.
-	const std::string::size_type conceptPos = skipSpace(decl, clauseEnd);
-	if (clauseEnd > 0 && isKeywordAt(decl, conceptPos, CONCEPT_KEYWORD))
+	// the template arguments of a qualifier part name the template's own parameters
+	// in a member definition of a class template, but not of a specialization
+	std::vector<std::vector<std::string_view>> templateHeads;
+	std::string_view heads(decl);
+	std::size_t headEnd = templateHeadEnd(heads);
+	while (headEnd > 0)
 	{
-		const std::string::size_type nameStart = skipSpace(decl, conceptPos + CONCEPT_KEYWORD.size());
-		std::string::size_type nameEnd = nameStart;
-		while (nameEnd < decl.size() && isIdentChar(decl[nameEnd])) ++nameEnd;
-		return decl.substr(nameStart, nameEnd - nameStart);
+		templateHeads.push_back(templateParameterNames(heads));
+		heads.remove_prefix(skipSpace(heads, headEnd));
+		headEnd = templateHeadEnd(heads);
+	}
+
+	// The template parameter lists and the requires clauses after them can contain
+	// '(', '=' and operator names, which do not belong to the declarator.
+	const std::string::size_type clauseEnd = decl.size() - heads.size();
+
+	// A concept definition is any constant expression and the type of an alias any declarator,
+	// so their names are not found by the rules for variables and functions below.
+	const std::string::size_type keywordPos = skipSpace(decl, clauseEnd);
+	const bool isConcept = clauseEnd > 0 && isKeywordAt(decl, keywordPos, CONCEPT_KEYWORD);
+	if (isConcept || isKeywordAt(decl, keywordPos, USING_KEYWORD))
+	{
+		const std::string_view keyword = isConcept ? CONCEPT_KEYWORD : USING_KEYWORD;
+		const std::string::size_type nameStart = skipSpace(decl, keywordPos + keyword.size());
+		return decl.substr(nameStart, skipIdentifier(decl, nameStart) - nameStart);
 	}
 
 	// special cases: operator () and operator []
-	if (decl.find("operator ()", clauseEnd) != std::string::npos)
-		return "operator ()";
-	else if (decl.find("operator[]", clauseEnd) != std::string::npos)
-		return "operator []";
+	if (const auto callPos = findOutsideParentheses(decl, "operator ()", clauseEnd); callPos != std::string::npos)
+		return qualifierBefore(decl, callPos, templateHeads) + "operator ()";
+	else if (const auto indexPos = findOutsideParentheses(decl, "operator[]", clauseEnd); indexPos != std::string::npos)
+		return qualifierBefore(decl, indexPos, templateHeads) + "operator []";
 
 	std::string::size_type operandEnd = clauseEnd;
 	std::string::size_type pos = decl.find('(', clauseEnd);
@@ -482,7 +620,7 @@ std::string Symbol::extractName(const std::string& decl)
 		while (pos > 0 && std::isspace(decl[pos])) --pos;
 	}
 	std::string::size_type end = pos;
-	std::string::size_type op = decl.find("operator ", clauseEnd);
+	std::string::size_type op = findOutsideParentheses(decl, "operator ", clauseEnd);
 	if (op != std::string::npos && (op == 0 || std::isspace(decl[op - 1]) || decl[op - 1] == ':'))
 	{
 		pos = op;
@@ -495,13 +633,8 @@ std::string Symbol::extractName(const std::string& decl)
 		if (pos > 0 && decl[pos - 1] == '~') --pos;
 	}
 
-	while (pos > 2 && decl[pos - 1] == ':')
-	{
-		pos -= 3;
-		while (pos > 0 && isIdent(decl[pos - 1])) --pos;
-	}
 	if (pos != std::string::npos)
-		return decl.substr(pos, end - pos + 1);
+		return qualifierBefore(decl, pos, templateHeads) + decl.substr(pos, end - pos + 1);
 	else
 		return std::string();
 }

@@ -32,7 +32,7 @@ class StreamSocket;
 class HTTPClientSessionTest: public CppUnit::TestCase
 {
 public:
-	HTTPClientSessionTest(const std::string& name);
+	explicit HTTPClientSessionTest(const std::string& name);
 	~HTTPClientSessionTest() override;
 
 	void testGetSmall();
@@ -57,6 +57,7 @@ public:
 	void testProxyRequestPrefix();
 	void testProxyNonTunnel();
 	void testGlobalProxyConfig();
+	void testGlobalProxyTunnel();
 	void testBypassProxyExtended();
 	void testResolvedAddress();
 	void testSetResolvedAddressWhenConnectedThrows();
@@ -86,17 +87,26 @@ public:
 	void testConnectResponseIgnoresFramingHeaders();
 	void testTimeoutAppliedToConnectedSocket();
 	void testNonBlockingReceiveWithoutData();
+	void testHeaderStreamWithoutData();
+	void testHeaderStreamShortLine();
+	void testResponseHeaderLineBufferBoundary();
 	void testFailedBodySendReconnects();
 	void testFailedBodySendClosesAdoptedSocket();
 	void testIncompleteRequestBodyClosesAdoptedSocket();
 	void testUnreadResponseBodyClosesAdoptedSocket();
 	void testDataAfterResponseClosesAdoptedSocket();
 	void testPeekResponseAfterFailedSendCloses();
+	void testInterimResponsesSkipped();
+	void testPeekResponseSkipsInterimResponses();
+	void testPeekResponseRefusalAfterInterimResponse();
+	void testSwitchingProtocolsResponseNotSkipped();
+	void testInterimResponseWithoutFinalResponse();
 	void testFailedBodySendNotRepeated();
 	void testIncompleteRequestBodyReconnects();
 	void testIncompleteRequestBodyWithoutResponseReconnects();
 	void testShortRequestWriteClosesConnection();
 	void testFailedChunkedHeaderSendThrows();
+	void testExceptionLeavesOnlyItsChunkedRequestIncomplete();
 	void testFailedReconnectIsNotRetried();
 	void testServerKeepAliveTimeoutReconnects();
 	void testServerKeepAliveTimeoutKeepsConnection();
@@ -106,6 +116,12 @@ public:
 	void testServerKeepAliveTimeoutCountedFromPeekedResponse();
 	void testServerKeepAliveTimeoutLessOneSecond();
 	void testSocketMovedOut();
+	void testResetDropsIncompleteRequest();
+	void testResetDropsCompleteRequest();
+	void testDestructorAfterResetSendsNothing();
+	void testAbortDropsRequest();
+	void testAbortAfterServerResetDropsRequest();
+	void testProxyTunnelDropsRequest();
 
 	void setUp() override;
 	void tearDown() override;
@@ -158,6 +174,12 @@ private:
 		/// part of its data. Checks that receiveResponse() throws a NetException,
 		/// that the connection is closed and that the server received only the bytes
 		/// of that write, with a single request header. Returns the body bytes received.
+
+	using CloseFunction = void (Poco::Net::HTTPClientSession::*)();
+
+	void assertRequestDropped(Poco::Net::HTTPRequest& request, const std::string& body, CloseFunction close);
+		/// Calls close, which is reset() or abort(), while request and body are still in the
+		/// buffer of the request stream. Checks that the server receives only the request sent after it.
 };
 
 

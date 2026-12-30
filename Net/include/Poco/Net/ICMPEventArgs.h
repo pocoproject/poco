@@ -84,8 +84,6 @@ public:
 		/// Returns the success percentage for a sequence of requests.
 
 private:
-	ICMPEventArgs();
-
 	void setRepetitions(int repetitions);
 	void setDataSize(int sz);
 	void setTTL(int timeToLive);
@@ -95,7 +93,7 @@ private:
 	ICMPEventArgs operator ++ (int);
 
 	SocketAddress _address;
-	int _sent;
+	int _sent = 0;
 	int _dataSize;
 	int _ttl;
 	std::vector<int> _rtt;
@@ -110,7 +108,7 @@ private:
 //
 inline int ICMPEventArgs::repetitions() const
 {
-	return (int) _rtt.size();
+	return static_cast<int>(_rtt.size());
 }
 
 

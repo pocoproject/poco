@@ -14,6 +14,7 @@
 
 #include "Poco/JSON/PrintHandler.h"
 #include "Poco/JSON/Stringifier.h"
+#include "Poco/NumberFormatter.h"
 #include <iostream>
 
 
@@ -23,8 +24,6 @@ namespace Poco::JSON {
 PrintHandler::PrintHandler(unsigned indent, int options):
 	_out(std::cout),
 	_indent(indent),
-	_array(0),
-	_objStart(true),
 	_options(options)
 {
 }
@@ -33,8 +32,6 @@ PrintHandler::PrintHandler(unsigned indent, int options):
 PrintHandler::PrintHandler(std::ostream& out, unsigned indent, int options):
 	_out(out),
 	_indent(indent),
-	_array(0),
-	_objStart(true),
 	_options(options)
 {
 }
@@ -85,6 +82,7 @@ void PrintHandler::startObject()
 
 void PrintHandler::endObject()
 {
+	_out.width(0);
 	if (_tab.length() >= indent())
 		_tab.erase(_tab.length() - indent());
 
@@ -105,6 +103,7 @@ void PrintHandler::startArray()
 
 void PrintHandler::endArray()
 {
+	_out.width(0);
 	_tab.erase(_tab.length() - indent());
 	_out << endLine() << _tab << ']';
 	--_array;
@@ -115,6 +114,7 @@ void PrintHandler::endArray()
 
 void PrintHandler::key(const std::string& k)
 {
+	_out.width(0);
 	if (!_objStart) comma();
 
 	_objStart = true;
@@ -138,7 +138,7 @@ void PrintHandler::null()
 void PrintHandler::value(int v)
 {
 	arrayValue();
-	_out << v;
+	_out << NumberFormatter::format(v);
 	_objStart = false;
 }
 
@@ -146,7 +146,7 @@ void PrintHandler::value(int v)
 void PrintHandler::value(unsigned v)
 {
 	arrayValue();
-	_out << v;
+	_out << NumberFormatter::format(v);
 	_objStart = false;
 }
 
@@ -155,7 +155,7 @@ void PrintHandler::value(unsigned v)
 void PrintHandler::value(Int64 v)
 {
 	arrayValue();
-	_out << v;
+	_out << NumberFormatter::format(v);
 	_objStart = false;
 }
 
@@ -163,7 +163,7 @@ void PrintHandler::value(Int64 v)
 void PrintHandler::value(UInt64 v)
 {
 	arrayValue();
-	_out << v;
+	_out << NumberFormatter::format(v);
 	_objStart = false;
 }
 #endif
@@ -180,7 +180,15 @@ void PrintHandler::value(const std::string& value)
 void PrintHandler::value(double d)
 {
 	arrayValue();
-	_out << d;
+	Stringifier::stringify(d, _out);
+	_objStart = false;
+}
+
+
+void PrintHandler::value(float f)
+{
+	arrayValue();
+	Stringifier::stringify(f, _out);
 	_objStart = false;
 }
 
@@ -201,6 +209,7 @@ void PrintHandler::comma()
 
 void PrintHandler::arrayValue()
 {
+	_out.width(0);
 	if (!_objStart) comma();
 	if (array())
 	{

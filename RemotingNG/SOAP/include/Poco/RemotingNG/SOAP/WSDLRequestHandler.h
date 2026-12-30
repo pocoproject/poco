@@ -29,7 +29,7 @@ class RemotingNGSOAP_API WSDLRequestHandler: public Poco::Net::HTTPRequestHandle
 	/// The WSDLRequestHandler serves WSDL files to clients.
 {
 public:
-	WSDLRequestHandler(const std::string& wsdlPath);
+	explicit WSDLRequestHandler(const std::string& wsdlPath);
 		/// Creates the WSDLRequestHandler.
 		///
 		/// The path to the directory containing WSDL files 

@@ -21,7 +21,7 @@
 class ConfigurationViewTest: public AbstractConfigurationTest
 {
 public:
-	ConfigurationViewTest(const std::string& name);
+	explicit ConfigurationViewTest(const std::string& name);
 	~ConfigurationViewTest() override;
 
 	void testView();

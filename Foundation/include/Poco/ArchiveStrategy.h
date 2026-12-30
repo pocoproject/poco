@@ -25,8 +25,10 @@
 #include "Poco/NumberFormatter.h"
 #include "Poco/Mutex.h"
 #include "Poco/Condition.h"
+#include "Poco/Timestamp.h"
 #include <atomic>
 #include <functional>
+#include <optional>
 
 
 namespace Poco {
@@ -46,6 +48,8 @@ public:
 	using PurgeCallback = std::function<void()>;
 
 	ArchiveStrategy();
+	ArchiveStrategy(const ArchiveStrategy&) = delete;
+	ArchiveStrategy& operator = (const ArchiveStrategy&) = delete;
 	virtual ~ArchiveStrategy();
 
 	[[nodiscard]] virtual LogFile* open(LogFile* pFile) = 0;
@@ -69,23 +73,26 @@ protected:
 	void moveFile(const std::string& oldName, const std::string& newName);
 	[[nodiscard]] bool exists(const std::string& name);
 
+	void limitModificationTimes(const std::string& path);
+		/// If the clock has gone back, moves the modification times of all
+		/// archives of path back by the same amount, so that none is later
+		/// than the log file. Skips symbolic links and ignores errors.
+		/// The caller holds _rotateMutex.
+
 	Poco::FastMutex _rotateMutex;
 
 	// Log rotation must wait until all of the compression tasks complete
-	int _compressingCount;
+	int _compressingCount = 0;
 	Poco::Condition _compressingComplete;
 
 private:
-
 	friend class ArchiveCompressor;
-
-	ArchiveStrategy(const ArchiveStrategy&);
-	ArchiveStrategy& operator = (const ArchiveStrategy&);
 
 	void compressFile(const std::string& path);
 
 	std::atomic<bool> _compress;
 	std::atomic<ArchiveCompressor*> _pCompressor;
+	std::optional<Timestamp> _lastLogTime;
 
 protected:
 	PurgeCallback _purgeCallback;
@@ -96,6 +103,9 @@ class Foundation_API ArchiveByNumberStrategy: public ArchiveStrategy
 	/// A monotonic increasing number is appended to the
 	/// log file name. The most recent archived file
 	/// always has the number zero.
+	///
+	/// After the clock goes back, the modification times of the
+	/// archives are moved back to keep the order of archiving.
 {
 public:
 	ArchiveByNumberStrategy();
@@ -110,6 +120,9 @@ template <class DT>
 class ArchiveByTimestampStrategy: public ArchiveStrategy
 	/// A timestamp (YYYYMMDDhhmmssiii) is appended to archived
 	/// log files.
+	///
+	/// After the clock goes back, the modification times of the
+	/// archives are moved back to keep the order of archiving.
 {
 public:
 	ArchiveByTimestampStrategy() = default;
@@ -133,6 +146,7 @@ public:
 
 		std::string path = pFile->path();
 		delete pFile;
+		limitModificationTimes(path);
 		std::string archPath = path;
 		archPath.append(".");
 		DateTimeFormatter::append(archPath, DT().timestamp(), "%Y%m%d%H%M%S%i");
@@ -142,7 +156,7 @@ public:
 
 		// If no compression was started, invoke purge callback now.
 		// Otherwise, it will be invoked when compression completes.
-		if (_compressingCount == 0 && _purgeCallback)
+		if (_compressingCount == 0 && _purgeCallback != nullptr)
 			_purgeCallback();
 
 		return new LogFile(path);

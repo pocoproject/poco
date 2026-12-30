@@ -31,9 +31,7 @@ POP3ClientSessionTest::POP3ClientSessionTest(const std::string& name): CppUnit::
 }
 
 
-POP3ClientSessionTest::~POP3ClientSessionTest()
-{
-}
+POP3ClientSessionTest::~POP3ClientSessionTest() = default;
 
 
 void POP3ClientSessionTest::testLogin()

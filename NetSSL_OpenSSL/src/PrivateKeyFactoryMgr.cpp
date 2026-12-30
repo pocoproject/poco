@@ -27,9 +27,7 @@ PrivateKeyFactoryMgr::PrivateKeyFactoryMgr()
 }
 
 
-PrivateKeyFactoryMgr::~PrivateKeyFactoryMgr()
-{
-}
+PrivateKeyFactoryMgr::~PrivateKeyFactoryMgr() = default;
 
 
 void PrivateKeyFactoryMgr::setFactory(const std::string& name, PrivateKeyFactory* pFactory)
@@ -43,7 +41,7 @@ void PrivateKeyFactoryMgr::setFactory(const std::string& name, PrivateKeyFactory
 
 bool PrivateKeyFactoryMgr::hasFactory(const std::string& name) const
 {
-	return _factories.find(name) != _factories.end();
+	return _factories.contains(name);
 }
 
 
@@ -51,7 +49,7 @@ const PrivateKeyFactory* PrivateKeyFactoryMgr::getFactory(const std::string& nam
 {
 	FactoriesMap::const_iterator it = _factories.find(name);
 	if (it != _factories.end())
-		return it->second;
+		return it->second.get();
 	else
 		return nullptr;
 }

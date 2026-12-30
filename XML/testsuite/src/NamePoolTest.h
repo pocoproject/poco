@@ -21,7 +21,7 @@
 class NamePoolTest: public CppUnit::TestCase
 {
 public:
-	NamePoolTest(const std::string& name);
+	explicit NamePoolTest(const std::string& name);
 	~NamePoolTest() override;
 
 	void testNamePool();

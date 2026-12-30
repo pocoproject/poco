@@ -64,6 +64,12 @@ public:
 
 	void testEnum23(Struct1::Enum2 e1, Struct1::Enum2& e2) override;
 
+	ScopedEnum testEnum31(ScopedEnum e1) override;
+
+	void testEnum32(ScopedEnum& e1) override;
+
+	void testEnum33(ScopedEnum e1, ScopedEnum& e2) override;
+
 	int testInt1(int i) override;
 
 	void testInt2(int& i) override;

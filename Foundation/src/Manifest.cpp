@@ -18,14 +18,10 @@
 namespace Poco {
 
 
-ManifestBase::ManifestBase()
-{
-}
+ManifestBase::ManifestBase() = default;
 
 
-ManifestBase::~ManifestBase()
-{
-}
+ManifestBase::~ManifestBase() = default;
 
 
 } // namespace Poco

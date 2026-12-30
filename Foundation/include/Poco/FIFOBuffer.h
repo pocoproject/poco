@@ -29,7 +29,7 @@
 namespace Poco {
 
 
-template <class T>
+template <Impl::IsBufferElement T>
 class BasicFIFOBuffer
 	/// A simple buffer class with support for re-entrant,
 	/// FIFO-style read/write operations, as well as (optional)
@@ -47,6 +47,8 @@ class BasicFIFOBuffer
 	///
 	/// This class is useful anywhere where a FIFO functionality
 	/// is needed.
+	///
+	/// T must be copyable and trivially copyable, as for Buffer.
 {
 public:
 	using Type = T;
@@ -75,35 +77,26 @@ public:
 		///	  Readable event observers are notified, with true value
 		///	  as the argument
 
-	BasicFIFOBuffer(std::size_t size, bool notify = false):
+	explicit BasicFIFOBuffer(std::size_t size, bool notify = false):
 		_buffer(size),
-		_begin(0),
 		_used(0),
-		_notify(notify),
-		_eof(false),
-		_error(false)
+		_notify(notify)
 		/// Creates the FIFOBuffer.
 	{
 	}
 
 	BasicFIFOBuffer(T* pBuffer, std::size_t size, bool notify = false):
 		_buffer(pBuffer, size),
-		_begin(0),
 		_used(0),
-		_notify(notify),
-		_eof(false),
-		_error(false)
+		_notify(notify)
 		/// Creates the FIFOBuffer.
 	{
 	}
 
 	BasicFIFOBuffer(const T* pBuffer, std::size_t size, bool notify = false):
 		_buffer(pBuffer, size),
-		_begin(0),
 		_used(size),
-		_notify(notify),
-		_eof(false),
-		_error(false)
+		_notify(notify)
 		/// Creates the FIFOBuffer.
 	{
 	}
@@ -531,12 +524,12 @@ private:
 	}
 
 	Buffer<T>     _buffer;
-	std::size_t   _begin;
+	std::size_t   _begin = 0;
 	std::size_t   _used;
 	bool          _notify;
 	mutable Mutex _mutex;
-	bool          _eof;
-	bool          _error;
+	bool          _eof = false;
+	bool          _error = false;
 };
 
 

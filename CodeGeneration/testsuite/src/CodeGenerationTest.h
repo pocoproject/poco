@@ -22,7 +22,7 @@
 class CodeGenerationTest: public CppUnit::TestCase
 {
 public:
-	CodeGenerationTest(const std::string& name);
+	explicit CodeGenerationTest(const std::string& name);
 	~CodeGenerationTest() override;
 
 	void testGenerateClass();
@@ -31,6 +31,7 @@ public:
 	void testDefaultedDestructor();
 	void testFinalClass();
 	void testExplicitConstructor();
+	void testBaseClassConstructor();
 	void testStdHeader();
 	void testCreateInclude();
 	void testIncludeOfUnknownParentClass();

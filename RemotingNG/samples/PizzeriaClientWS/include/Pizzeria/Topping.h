@@ -16,6 +16,7 @@
 #include "Poco/SharedPtr.h"
 #include "Poco/Types.h"
 #include <string>
+#include <vector>
 
 
 namespace Pizzeria {
@@ -40,6 +41,8 @@ public:
 	Poco::UInt32 getPrice() const;
 
 	void setName(const std::string& val);
+
+	void setName(std::string&& val);
 
 	void setPrice(Poco::UInt32 val);
 
@@ -70,6 +73,12 @@ inline Poco::UInt32 Topping::getPrice() const
 inline void Topping::setName(const std::string& val)
 {
 	_name = val;
+}
+
+
+inline void Topping::setName(std::string&& val)
+{
+	_name = std::move(val);
 }
 
 

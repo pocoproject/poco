@@ -41,6 +41,9 @@ class Net_API PollSet
 	///
 	/// Note: Where PollSet uses kqueue, a PollSet created before fork()
 	/// can only be destroyed in the child process.
+	///
+	/// Note: Where PollSet uses wepoll (Windows), a reset by the peer is
+	/// reported as POLL_READ and POLL_ERROR, as on Linux.
 {
 public:
 	enum Mode
@@ -54,6 +57,9 @@ public:
 
 	PollSet();
 		/// Creates an empty PollSet.
+
+	PollSet(const PollSet&) = delete;
+	PollSet& operator = (const PollSet&) = delete;
 
 	~PollSet();
 		/// Destroys the PollSet.
@@ -78,6 +84,14 @@ public:
 		/// A socket added while poll() waits is polled by that wait,
 		/// except where PollSet uses select(), which polls it from the
 		/// next call of poll().
+		///
+		/// A socket with the descriptor of another socket in the set,
+		/// such as a SecureStreamSocket attached to a connected
+		/// StreamSocket, takes over the events of the descriptor;
+		/// removing the other socket afterwards does not affect it.
+		/// After its own removal, the other socket gets no events
+		/// until it is added again.
+		/// Where PollSet uses select(), both sockets are reported.
 		///
 		/// Throws an InvalidSocketException if the socket has no
 		/// descriptor, for example because it has been closed.
@@ -146,9 +160,6 @@ public:
 
 private:
 	PollSetImpl* _pImpl;
-
-	PollSet(const PollSet&);
-	PollSet& operator = (const PollSet&);
 };
 
 

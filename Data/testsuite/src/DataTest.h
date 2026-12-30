@@ -21,10 +21,21 @@
 #include "CppUnit/TestCase.h"
 
 
+// The test replaces operator new, which a DLL does not use, and of which these sanitizers have their own.
+#if !defined(POCO_OS_FAMILY_WINDOWS) && !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__)
+#define POCO_TEST_FAILED_ALLOCATION
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(memory_sanitizer) || __has_feature(thread_sanitizer)
+#undef POCO_TEST_FAILED_ALLOCATION
+#endif
+#endif
+#endif
+
+
 class DataTest: public CppUnit::TestCase
 {
 public:
-	DataTest(const std::string& name);
+	explicit DataTest(const std::string& name);
 	~DataTest() override;
 
 	void testSession();
@@ -38,6 +49,7 @@ public:
 	void testCLOB();
 	void testCLOBStreams();
 	void testLOBVarMove();
+	void testLOBFromString();
 	void testColumnVector();
 	void testColumnVectorBool();
 	void testColumnDeque();
@@ -50,7 +62,11 @@ public:
 	void testSimpleRowFormatter();
 	void testSimpleRowFormatterSwap();
 	void testJSONRowFormatter();
+	void testJSONRowFormatterValidJSON();
+	void testJSONRowFormatterNames();
+	void testLOBToJSON();
 	void testDateAndTime();
+	void testDateTimeConversions();
 	void testExternalBindingAndExtraction();
 	void testTranscode();
 	void testSQLParse();
@@ -69,6 +85,16 @@ public:
 	void testRecordSetCopyMovedFrom();
 	void testRecordSetMoveFilter();
 	void testRecordSetSwap();
+	void testRowFilterLifetime();
+	void testRowFilterParent();
+#if defined(POCO_TEST_DEPRECATED)
+	void testRowFilterDeprecated();
+#endif
+	void testRecordSetBulkExecutions();
+	void testRowFormatterOfConstStatement();
+#if defined(POCO_TEST_FAILED_ALLOCATION)
+	void testBLOBToJSONWithoutMemory();
+#endif
 	void testNotConnectedMessage();
 	void testTransactionNotConnected();
 	void testTransactorFailure();
@@ -89,9 +115,12 @@ public:
 	void testSQLChannelArchiveNotConnected();
 	void testSQLChannelDrainFallback();
 	void testSQLChannelDrainRejected();
+	void testSQLChannelReplacedWhileItLogs();
 	void testArchiveStrategyOpenReleasesStatements();
 	void testBulkModeMixing();
 	void testBulkBindingReset();
+	void testBindingRejectsConst();
+	void testLimitConversions();
 	void testVarExtractByTypeId();
 	void testDateAndTimeAsJSON();
 

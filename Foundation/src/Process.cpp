@@ -196,6 +196,15 @@ ProcessHandle Process::launch(const std::string& command, const Args& args, cons
 }
 
 
+#if defined(POCO_OS_FAMILY_WINDOWS)
+ProcessHandle Process::launch(const std::string& command, const Args& args, const std::string& initialDirectory, Pipe* inPipe, Pipe* outPipe, Pipe* errPipe, const Env& env, int options, HANDLE job)
+{
+	poco_assert (inPipe == nullptr || (inPipe != outPipe && inPipe != errPipe));
+	return ProcessHandle(launchImpl(command, args, initialDirectory, inPipe, outPipe, errPipe, env, options, job));
+}
+#endif
+
+
 int Process::wait(const ProcessHandle& handle)
 {
 	return handle.wait();

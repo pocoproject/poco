@@ -11,6 +11,7 @@ CppUnit::Test* HTTPReactorServerTestSuite::suite()
 
 	pSuite->addTest(HTTPReactorServerSessionTest::suite());
 	pSuite->addTest(HTTPReactorServerTest::suite());
+	pSuite->addTest(HTTPReactorServerHandlerThreadsTest::suite());
 	pSuite->addTest(TCPReactorServerTest::suite());
 
 	return pSuite;

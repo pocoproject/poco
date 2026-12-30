@@ -74,7 +74,7 @@ Row::Row():
 Row::Row(NameVecPtr pNames,
 	const RowFormatter::Ptr& pFormatter): _pNames(pNames)
 {
-	if (!_pNames) throw NullPointerException();
+	if (_pNames == nullptr) throw NullPointerException();
 	init(nullptr, pFormatter);
 }
 
@@ -83,7 +83,7 @@ Row::Row(NameVecPtr pNames,
 	const SortMapPtr& pSortMap,
 	const RowFormatter::Ptr& pFormatter): _pNames(pNames)
 {
-	if (!_pNames) throw NullPointerException();
+	if (_pNames == nullptr) throw NullPointerException();
 	init(pSortMap, pFormatter);
 }
 
@@ -108,9 +108,7 @@ void Row::init(const SortMapPtr& pSortMap, const RowFormatter::Ptr& pFormatter)
 }
 
 
-Row::~Row()
-{
-}
+Row::~Row() = default;
 
 
 Poco::Dynamic::Var& Row::get(std::size_t col)
@@ -128,7 +126,7 @@ Poco::Dynamic::Var& Row::get(std::size_t col)
 
 std::size_t Row::getPosition(const std::string& name)
 {
-	if (!_pNames)
+	if (_pNames == nullptr)
 		throw NullPointerException();
 
 	NameVec::const_iterator it = _pNames->begin();
@@ -145,11 +143,9 @@ void Row::addSortField(std::size_t pos)
 {
 	poco_assert (pos <= _values.size());
 
-	SortMap::iterator it = _pSortMap->begin();
-	SortMap::iterator end = _pSortMap->end();
-	for (; it != end; ++it)
+	for (const auto& sortField: *_pSortMap)
 	{
-		if (it->get<0>() == pos) return;
+		if (sortField.get<0>() == pos) return;
 	}
 
 	ComparisonType ct;
@@ -243,13 +239,11 @@ void Row::replaceSortField(std::size_t oldPos, std::size_t newPos)
 		ct = COMPARE_AS_STRING;
 	}
 
-	SortMap::iterator it = _pSortMap->begin();
-	SortMap::iterator end = _pSortMap->end();
-	for (; it != end; ++it)
+	for (auto& sortField: *_pSortMap)
 	{
-		if (it->get<0>() == oldPos)
+		if (sortField.get<0>() == oldPos)
 		{
-			*it = SortTuple(newPos, ct);
+			sortField = SortTuple(newPos, ct);
 			return;
 		}
 	}
@@ -319,11 +313,9 @@ bool Row::operator < (const Row& other) const
 	if (*_pSortMap != *other._pSortMap)
 		throw InvalidAccessException("Rows compared have different sorting criteria.");
 
-	SortMap::const_iterator it = _pSortMap->begin();
-	SortMap::const_iterator end = _pSortMap->end();
-	for (; it != end; ++it)
+	for (const auto& sortField: *_pSortMap)
 	{
-		switch (it->get<1>())
+		switch (sortField.get<1>())
 		{
 		case COMPARE_AS_EMPTY:
 			return false;
@@ -332,9 +324,9 @@ bool Row::operator < (const Row& other) const
 		case COMPARE_AS_FLOAT:
 		case COMPARE_AS_STRING:
 			{
-				const Poco::Dynamic::Var& value = _values[it->get<0>()];
-				const Poco::Dynamic::Var& otherValue = other._values[it->get<0>()];
-				const std::weak_ordering order = (it->get<1>() == COMPARE_AS_STRING) ?
+				const Poco::Dynamic::Var& value = _values[sortField.get<0>()];
+				const Poco::Dynamic::Var& otherValue = other._values[sortField.get<0>()];
+				const std::weak_ordering order = (sortField.get<1>() == COMPARE_AS_STRING) ?
 					(value <=> otherValue) : compareNumeric(value, otherValue);
 				if (std::is_lt(order))
 					return true;
@@ -354,7 +346,7 @@ bool Row::operator < (const Row& other) const
 
 void Row::setFormatter(const RowFormatter::Ptr& pFormatter)
 {
-	if (pFormatter.get())
+	if (pFormatter.get() != nullptr)
 		_pFormatter = pFormatter;
 	else
 		_pFormatter = new SimpleRowFormatter;
@@ -363,7 +355,7 @@ void Row::setFormatter(const RowFormatter::Ptr& pFormatter)
 
 void Row::setSortMap(const SortMapPtr& pSortMap)
 {
-	if (pSortMap.get())
+	if (pSortMap.get() != nullptr)
 		_pSortMap = pSortMap;
 	else
 		_pSortMap = new SortMap;
@@ -372,7 +364,7 @@ void Row::setSortMap(const SortMapPtr& pSortMap)
 
 const std::string& Row::namesToString() const
 {
-	if (!_pNames)
+	if (_pNames == nullptr)
 		throw NullPointerException();
 
 	return _pFormatter->formatNames(names(), _nameStr);
@@ -381,7 +373,7 @@ const std::string& Row::namesToString() const
 
 void Row::formatNames() const
 {
-	if (!_pNames)
+	if (_pNames == nullptr)
 		throw NullPointerException();
 
 	return _pFormatter->formatNames(names());

@@ -21,7 +21,7 @@
 class ChannelTest : public CppUnit::TestCase
 {
 public:
-	ChannelTest(const std::string& name);
+	explicit ChannelTest(const std::string& name);
 	~ChannelTest() override;
 
 	void testSplitter();

@@ -25,9 +25,7 @@ OptionProcessor::~OptionProcessor() = default;
 
 
 OptionProcessor::OptionProcessor(const OptionSet& options):
-	_options(options),
-	_unixStyle(true),
-	_ignore(false)
+	_options(options)
 {
 }
 
@@ -53,7 +51,7 @@ void OptionProcessor::checkRequired() const
 {
 	for (const auto& opt: _options)
 	{
-		if (opt.required() && _specifiedOptions.find(opt.fullName()) == _specifiedOptions.end())
+		if (opt.required() && !_specifiedOptions.contains(opt.fullName()))
 			throw MissingOptionException(opt.fullName());
 	}
 	if (!_deferredOption.empty())
@@ -128,12 +126,12 @@ bool OptionProcessor::processCommon(const std::string& optionStr, bool isShort, 
 	const std::string& group = option.group();
 	if (!group.empty())
 	{
-		if (_groups.find(group) != _groups.end())
+		if (_groups.contains(group))
 			throw IncompatibleOptionsException(option.fullName());
 		else
 			_groups.insert(group);
 	}
-	if (_specifiedOptions.find(option.fullName()) != _specifiedOptions.end() && !option.repeatable())
+	if (_specifiedOptions.contains(option.fullName()) && !option.repeatable())
 		throw DuplicateOptionException(option.fullName());
 	_specifiedOptions.insert(option.fullName());
 	if (option.argumentRequired() && ((!isShort && optionStr.find_first_of(":=") == std::string::npos) || (isShort && optionStr.length() == option.shortName().length())))

@@ -24,16 +24,14 @@ HashMapTest::HashMapTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-HashMapTest::~HashMapTest()
-{
-}
+HashMapTest::~HashMapTest() = default;
 
 
 void HashMapTest::testInsert()
 {
 	const int N = 1000;
 
-	typedef HashMap<int, int> IntMap;
+	using IntMap = HashMap<int, int>;
 	IntMap hm;
 
 	assertTrue (hm.empty());
@@ -76,7 +74,7 @@ void HashMapTest::testErase()
 {
 	const int N = 1000;
 
-	typedef HashMap<int, int> IntMap;
+	using IntMap = HashMap<int, int>;
 	IntMap hm;
 
 	for (int i = 0; i < N; ++i)
@@ -103,7 +101,7 @@ void HashMapTest::testErase()
 	{
 		IntMap::Iterator it = hm.find(i);
 		assertTrue (it != hm.end());
-		assertTrue (*it == i);
+		assertTrue (it->first == i);
 	}
 
 	for (int i = 0; i < N; i += 2)
@@ -125,7 +123,7 @@ void HashMapTest::testIterator()
 {
 	const int N = 1000;
 
-	typedef HashMap<int, int> IntMap;
+	using IntMap = HashMap<int, int>;
 	IntMap hm;
 
 	for (int i = 0; i < N; ++i)
@@ -138,7 +136,7 @@ void HashMapTest::testIterator()
 	it = hm.begin();
 	while (it != hm.end())
 	{
-		assertTrue (values.find(it->first) == values.end());
+		assertTrue (!values.contains(it->first));
 		values[it->first] = it->second;
 		++it;
 	}
@@ -151,7 +149,7 @@ void HashMapTest::testConstIterator()
 {
 	const int N = 1000;
 
-	typedef HashMap<int, int> IntMap;
+	using IntMap = HashMap<int, int>;
 	IntMap hm;
 
 	for (int i = 0; i < N; ++i)
@@ -163,7 +161,7 @@ void HashMapTest::testConstIterator()
 	IntMap::ConstIterator it = hm.begin();
 	while (it != hm.end())
 	{
-		assertTrue (values.find(it->first) == values.end());
+		assertTrue (!values.contains(it->first));
 		values[it->first] = it->second;
 		++it;
 	}
@@ -174,7 +172,7 @@ void HashMapTest::testConstIterator()
 
 void HashMapTest::testIndex()
 {
-	typedef HashMap<int, int> IntMap;
+	using IntMap = HashMap<int, int>;
 	IntMap hm;
 
 	hm[1] = 2;
@@ -189,7 +187,7 @@ void HashMapTest::testIndex()
 	try
 	{
 		const IntMap& im = hm;
-		(void) im[4];
+		static_cast<void>(im[4]);
 		fail("no such key - must throw");
 	}
 	catch (Poco::NotFoundException&)

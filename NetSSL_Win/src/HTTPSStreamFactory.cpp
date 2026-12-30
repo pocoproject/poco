@@ -57,9 +57,7 @@ HTTPSStreamFactory::HTTPSStreamFactory(const std::string& proxyHost, Poco::UInt1
 }
 
 
-HTTPSStreamFactory::~HTTPSStreamFactory()
-{
-}
+HTTPSStreamFactory::~HTTPSStreamFactory() = default;
 
 
 std::istream* HTTPSStreamFactory::open(const URI& uri)
@@ -80,7 +78,7 @@ std::istream* HTTPSStreamFactory::open(const URI& uri)
 
 		do
 		{
-			if (!pSession)
+			if (pSession == nullptr)
 			{
 				if (resolvedURI.getScheme() != "http")
 					pSession = new HTTPSClientSession(resolvedURI.getHost(), resolvedURI.getPort());

@@ -22,7 +22,7 @@
 class HTTPCookieTest: public CppUnit::TestCase
 {
 public:
-	HTTPCookieTest(const std::string& name);
+	explicit HTTPCookieTest(const std::string& name);
 	~HTTPCookieTest() override;
 
 	void testCookie();

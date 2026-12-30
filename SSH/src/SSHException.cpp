@@ -15,8 +15,7 @@
 #include "Poco/SSH/SSHException.h"
 
 
-namespace Poco {
-namespace SSH {
+namespace Poco::SSH {
 
 
 POCO_IMPLEMENT_EXCEPTION(SSHException, Poco::IOException, "SSH Exception")
@@ -27,4 +26,4 @@ POCO_IMPLEMENT_EXCEPTION(SSHConnectionException, SSHException, "SSH Connection E
 POCO_IMPLEMENT_EXCEPTION(SSHHostKeyException, SSHException, "SSH Host Key Rejected")
 
 
-} } // namespace Poco::SSH
+} // namespace Poco::SSH

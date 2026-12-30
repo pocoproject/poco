@@ -28,8 +28,8 @@
 
 extern "C"
 {
-	typedef struct sqlite3 sqlite3;
-	typedef struct sqlite3_stmt sqlite3_stmt;
+	struct sqlite3;
+	struct sqlite3_stmt;
 }
 
 
@@ -100,28 +100,28 @@ private:
 	void clear();
 		/// Removes the _pStmt
 
-	typedef Poco::SharedPtr<Binder>             BinderPtr;
-	typedef Poco::SharedPtr<Extractor>          ExtractorPtr;
-	typedef Poco::Data::AbstractBindingVec      Bindings;
-	typedef Poco::Data::AbstractExtractionVec   Extractions;
-	typedef std::vector<Poco::Data::MetaColumn> MetaColumnVec;
-	typedef std::vector<MetaColumnVec>          MetaColumnVecVec;
-	typedef Poco::SharedPtr<std::string>        StrPtr;
-	typedef Bindings::iterator                  BindIt;
+	using BinderPtr        = Poco::SharedPtr<Binder>;
+	using ExtractorPtr     = Poco::SharedPtr<Extractor>;
+	using Bindings         = Poco::Data::AbstractBindingVec;
+	using Extractions      = Poco::Data::AbstractExtractionVec;
+	using MetaColumnVec    = std::vector<Poco::Data::MetaColumn>;
+	using MetaColumnVecVec = std::vector<MetaColumnVec>;
+	using StrPtr           = Poco::SharedPtr<std::string>;
+	using BindIt           = Bindings::iterator;
 
 	sqlite3*         _pDB;
-	sqlite3_stmt*    _pStmt;
-	bool             _stepCalled;
-	int              _nextResponse;
+	sqlite3_stmt*    _pStmt = nullptr;
+	bool             _stepCalled = false;
+	int              _nextResponse = 0;
 	BinderPtr        _pBinder;
 	ExtractorPtr     _pExtractor;
 	MetaColumnVecVec _columns;
-	int              _affectedRowCount;
+	int              _affectedRowCount = POCO_SQLITE_INV_ROW_CNT;
 	StrPtr           _pLeftover;
 	BindIt           _bindBegin;
-	bool             _canBind;
-	bool             _isExtracted;
-	bool             _canCompile;
+	bool             _canBind = false;
+	bool             _isExtracted = false;
+	bool             _canCompile = true;
 
 	static constexpr int POCO_SQLITE_INV_ROW_CNT = -1;
 };

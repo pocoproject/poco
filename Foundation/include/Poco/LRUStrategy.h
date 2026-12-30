@@ -44,7 +44,7 @@ public:
 	using ConstIndexIterator = typename KeyIndex::const_iterator;
 
 public:
-	LRUStrategy(std::size_t size):
+	explicit LRUStrategy(std::size_t size):
 		_size(size)
 	{
 		if (_size < 1) throw InvalidArgumentException("size must be > 0");
@@ -93,7 +93,7 @@ public:
 
 	void onIsValid(const void*, ValidArgs<TKey>& args) override
 	{
-		if (_keyIndex.find(args.key()) == _keyIndex.end())
+		if (!_keyIndex.contains(args.key()))
 		{
 			args.invalidate();
 		}

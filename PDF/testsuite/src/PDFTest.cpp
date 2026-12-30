@@ -9,16 +9,23 @@
 
 
 #include "PDFTest.h"
+#include "Poco/PDF/AttributedString.h"
 #include "Poco/PDF/Document.h"
 #include "Poco/PDF/PDFException.h"
 #include "Poco/Base64Decoder.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/TemporaryFile.h"
 #include "Poco/Exception.h"
+#include <concepts>
 #include <fstream>
 #include <sstream>
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+
+
+static_assert(!std::constructible_from<Poco::PDF::Page::Type, Poco::PDF::Page&>);
+static_assert(!std::constructible_from<Poco::PDF::Font::Type, Poco::PDF::Font&>);
+static_assert(!std::constructible_from<std::string, Poco::PDF::AttributedString&>);
 
 
 PDFTest::PDFTest(const std::string& name): CppUnit::TestCase(name)
@@ -26,9 +33,7 @@ PDFTest::PDFTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-PDFTest::~PDFTest()
-{
-}
+PDFTest::~PDFTest() = default;
 
 
 void PDFTest::testDocument()
@@ -36,7 +41,7 @@ void PDFTest::testDocument()
 	// createNew() frees the pages, fonts and outlines held by libharu
 	Poco::PDF::Document doc;
 	assertEqual (1, doc.pageCount());
-	(void) doc.font("Helvetica");
+	static_cast<void>(doc.font("Helvetica"));
 	doc.createNew();
 	assertEqual (0, doc.pageCount());
 	Poco::PDF::Page& page = const_cast<Poco::PDF::Page&>(doc.addPage());
@@ -72,7 +77,7 @@ void PDFTest::testImage()
 		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC";
 
 	Poco::TemporaryFile dir;
-	(void) dir.createDirectory();
+	assertTrue (dir.createDirectory());
 	const std::string fileA = dir.path() + "/a_logo.png";
 	const std::string fileB = dir.path() + "/b_logo.png";
 	for (const auto& name: {fileA, fileB})
@@ -90,7 +95,7 @@ void PDFTest::testImage()
 
 	// same base name in different directories
 	Poco::TemporaryFile dir2;
-	(void) dir2.createDirectory();
+	assertTrue (dir2.createDirectory());
 	const std::string fileC = dir2.path() + "/a_logo.png";
 	std::istringstream istr(png);
 	Poco::Base64Decoder decoder(istr);
@@ -137,7 +142,7 @@ void PDFTest::testNoCurrentEncoder()
 	Poco::PDF::Document doc;
 	try
 	{
-		(void) doc.getCurrentEncoder();
+		static_cast<void>(doc.getCurrentEncoder());
 		fail("no current encoder must throw");
 	}
 	catch (Poco::NotFoundException&)
@@ -161,6 +166,33 @@ void PDFTest::testDestination()
 void PDFTest::testAnnotation()
 {
 	warn("not implemented");
+}
+
+
+void PDFTest::testHandle()
+{
+	Poco::PDF::Document doc(2);
+	Poco::PDF::Page page(doc.getPage(0));
+	assertTrue (page.handle() != nullptr);
+	assertTrue (page.handle() == doc.getPage(0).handle());
+	assertTrue (page.handle() != doc.getPage(1).handle());
+
+	const Poco::PDF::Font& font = doc.font("Helvetica");
+	assertTrue (font.handle() != nullptr);
+	page.setFont(font, 12);
+	assertTrue (page.getFont().handle() == font.handle());
+}
+
+
+void PDFTest::testAttributedString()
+{
+	const Poco::PDF::AttributedString str("text", Poco::PDF::AttributedString::ALIGN_CENTER, Poco::PDF::AttributedString::STYLE_BOLD);
+	assertTrue (str.toString() == "text");
+
+	Poco::PDF::AttributedString assigned;
+	assertTrue (assigned.toString().empty());
+	assigned = "other text";
+	assertTrue (assigned.toString() == "other text");
 }
 
 
@@ -188,6 +220,8 @@ CppUnit::Test* PDFTest::suite()
 	CppUnit_addTest(pSuite, PDFTest, testOutline);
 	CppUnit_addTest(pSuite, PDFTest, testDestination);
 	CppUnit_addTest(pSuite, PDFTest, testAnnotation);
+	CppUnit_addTest(pSuite, PDFTest, testHandle);
+	CppUnit_addTest(pSuite, PDFTest, testAttributedString);
 
 	return pSuite;
 }

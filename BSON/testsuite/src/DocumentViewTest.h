@@ -36,6 +36,7 @@ public:
 	void testForEachOrder();
 	void testForEachKeepsTheViewItStarted();
 	void testForEachPassesConstElement();
+	void testForEachStopsWhenVisitReturnsFalse();
 	void testCountAndEmpty();
 	void testEquality();
 	void testNestedDocumentsAndArrays();
@@ -83,11 +84,13 @@ public:
 	void testArrayViewPositionIsOrderNotName();
 	void testArrayViewGetAndIsType();
 	void testArrayViewForEachOrder();
+	void testArrayViewForEachStopsWhenVisitReturnsFalse();
 	void testArrayViewEquality();
 	void testExtractArrayView();
 	void testAppendArrayRoundTrip();
 	void testArrayViewIterators();
 	void testArrayViewFindBeforeMalformedElement();
+	void testValueTraitsRoundTrip();
 
 	static CppUnit::Test* suite();
 };

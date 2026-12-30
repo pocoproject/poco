@@ -14,6 +14,9 @@
 
 #include "Poco/StreamConverter.h"
 #include "Poco/TextEncoding.h"
+#include "TextConversion.h"
+#include <algorithm>
+#include <iterator>
 
 
 namespace Poco {
@@ -24,10 +27,7 @@ StreamConverterBuf::StreamConverterBuf(std::istream& istr, const TextEncoding& i
 	_pOstr(nullptr),
 	_inEncoding(inEncoding),
 	_outEncoding(outEncoding),
-	_defaultChar(defaultChar),
-	_sequenceLength(0),
-	_pos(0),
-	_errors(0)
+	_defaultChar(defaultChar)
 {
 }
 
@@ -37,60 +37,62 @@ StreamConverterBuf::StreamConverterBuf(std::ostream& ostr, const TextEncoding& i
 	_pOstr(&ostr),
 	_inEncoding(inEncoding),
 	_outEncoding(outEncoding),
-	_defaultChar(defaultChar),
-	_sequenceLength(0),
-	_pos(0),
-	_errors(0)
+	_defaultChar(defaultChar)
 {
 }
 
 
-StreamConverterBuf::~StreamConverterBuf()
+StreamConverterBuf::~StreamConverterBuf() = default;
+
+
+inline int StreamConverterBuf::takePending()
 {
+	const int c = *(std::end(_pending) - _pendingLength);
+	--_pendingLength;
+	return c;
 }
 
 
 int StreamConverterBuf::readFromDevice()
 {
-	poco_assert_dbg (_pIstr);
+	poco_assert_dbg (_pIstr != nullptr);
 
 	if (_pos < _sequenceLength) return _buffer[_pos++];
 
 	_pos = 0;
 	_sequenceLength = 0;
-	int c = _pIstr->get();
+	const int c = (_pendingLength == 0) ? _pIstr->get() : takePending();
 	if (c == -1) return -1;
 
-	poco_assert (c < 256);
-	int uc;
-	_buffer [0] = (unsigned char) c;
+	_buffer[0] = static_cast<unsigned char>(c);
 	int n = _inEncoding.queryConvert(_buffer, 1);
 	int read = 1;
 
-	while (-1 > n && -n > read)
+	while (n < -read)
 	{
-		poco_assert (static_cast<std::size_t>(-n) <= sizeof(_buffer));
-		_pIstr->read((char*) _buffer + read, -n - read);
-		if (_pIstr->gcount() < -n - read) break;
-		read = -n;
+		poco_assert (n >= -TextEncoding::MAX_SEQUENCE_LENGTH);
+		while (_pendingLength > 0 && read < -n) _buffer[read++] = static_cast<unsigned char>(takePending());
+		if (read < -n)
+		{
+			_pIstr->read(reinterpret_cast<char*>(_buffer) + read, -n - read);
+			read += static_cast<int>(_pIstr->gcount());
+			if (read < -n) break;
+		}
 		n = _inEncoding.queryConvert(_buffer, read);
 	}
 
-	if (-1 >= n)
+	if (n < 0)
 	{
-		uc = _defaultChar;
+		// The bytes after the sequence start the next one. At least one byte
+		// is skipped, so they fit in front of those that are still pending.
+		const int skipped = advanceLength(_inEncoding, _buffer, {n, read});
+		_pendingLength += read - skipped;
+		std::copy(_buffer + skipped, _buffer + read, std::end(_pending) - _pendingLength);
+		n = _defaultChar;
 		++_errors;
 	}
-	else
-	{
-		uc = n;
-	}
 
-	int length = _outEncoding.convert(uc, _buffer, sizeof(_buffer));
-	if (length == 0)
-		length = _outEncoding.convert(_defaultChar, _buffer, sizeof(_buffer));
-	poco_assert (static_cast<std::size_t>(length) <= sizeof(_buffer));
-	_sequenceLength = length;
+	_sequenceLength = encodeCharacter(_outEncoding, n, _defaultChar, _buffer);
 	if (_sequenceLength == 0)
 		return -1;
 	else
@@ -98,34 +100,60 @@ int StreamConverterBuf::readFromDevice()
 }
 
 
+inline void StreamConverterBuf::writeCharacter(int ch)
+{
+	const int length = encodeCharacter(_outEncoding, ch, _defaultChar, _buffer);
+	_pOstr->write(reinterpret_cast<const char*>(_buffer), length);
+}
+
+
 int StreamConverterBuf::writeToDevice(char c)
 {
-	poco_assert_dbg (_pOstr);
+	poco_assert_dbg (_pOstr != nullptr);
 
-	_buffer[_pos++] = (unsigned char) c;
-	if (_sequenceLength == 0 || _sequenceLength == _pos)
+	// _pos is stored only for an incomplete sequence, so it is always less
+	// than MAX_SEQUENCE_LENGTH.
+	_buffer[_pos] = static_cast<unsigned char>(c);
+	const int length = _pos + 1;
+	if (length < _sequenceLength)
 	{
-		int n = _inEncoding.queryConvert(_buffer, _pos);
-		if (-1 > n && -n > _pos && static_cast<std::size_t>(-n) <= sizeof(_buffer))
-		{
-			_sequenceLength = -n;
-			return charToInt(c);
-		}
-
-		_sequenceLength = 0;
-		_pos = 0;
-		if (-1 >= n)
-		{
-			++_errors;
-			return -1;
-		}
-		int written = _outEncoding.convert(n, _buffer, sizeof(_buffer));
-		if (written == 0) written = _outEncoding.convert(_defaultChar, _buffer, sizeof(_buffer));
-		poco_assert (static_cast<std::size_t>(written) <= sizeof(_buffer));
-		_pOstr->write(reinterpret_cast<const char*>(_buffer), written);
+		_pos = length;
+		return charToInt(c);
 	}
 
+	const int n = _inEncoding.queryConvert(_buffer, length);
+	if (n < -length && n >= -TextEncoding::MAX_SEQUENCE_LENGTH)
+	{
+		_pos = length;
+		_sequenceLength = -n;
+		return charToInt(c);
+	}
+
+	_pos = 0;
+	_sequenceLength = 0;
+	if (n < 0)
+		replaceInvalidSequence(length);
+	else
+		writeCharacter(n);
 	return charToInt(c);
+}
+
+
+void StreamConverterBuf::replaceInvalidSequence(int length)
+{
+	++_errors;
+	const int skipped = advanceLength(_inEncoding, _buffer, {TextEncoding::MALFORMED_SEQUENCE, length});
+	const int restLength = length - skipped;
+	unsigned char rest[TextEncoding::MAX_SEQUENCE_LENGTH - 1];
+	std::copy_n(_buffer + skipped, restLength, rest);
+	writeCharacter(_defaultChar);
+
+	// The bytes after the sequence start the next one. An override in a
+	// derived class has seen them already and is not called again.
+	for (int i = 0; i < restLength; ++i)
+	{
+		StreamConverterBuf::writeToDevice(static_cast<char>(rest[i]));
+	}
 }
 
 
@@ -149,9 +177,7 @@ StreamConverterIOS::StreamConverterIOS(std::ostream& ostr, const TextEncoding& i
 }
 
 
-StreamConverterIOS::~StreamConverterIOS()
-{
-}
+StreamConverterIOS::~StreamConverterIOS() = default;
 
 
 StreamConverterBuf* StreamConverterIOS::rdbuf()
@@ -173,9 +199,7 @@ InputStreamConverter::InputStreamConverter(std::istream& istr, const TextEncodin
 }
 
 
-InputStreamConverter::~InputStreamConverter()
-{
-}
+InputStreamConverter::~InputStreamConverter() = default;
 
 
 OutputStreamConverter::OutputStreamConverter(std::ostream& ostr, const TextEncoding& inEncoding, const TextEncoding& outEncoding, int defaultChar):
@@ -185,9 +209,7 @@ OutputStreamConverter::OutputStreamConverter(std::ostream& ostr, const TextEncod
 }
 
 
-OutputStreamConverter::~OutputStreamConverter()
-{
-}
+OutputStreamConverter::~OutputStreamConverter() = default;
 
 
 } // namespace Poco

@@ -42,7 +42,7 @@ bool runProtected(TestResult* result, Test* test, const Test::Callback& callback
 	{
 		std::string msg(prefix);
 		msg.append(TestResult::demangle(typeid(e).name()));
-		if (callback)
+		if (callback != nullptr)
 		{
 			msg.append(": ").append(callback(e));
 		}
@@ -126,8 +126,8 @@ void TestCase::assertMessageEquals(const std::string& expected, const std::strin
 #ifdef POCO_ENABLE_TRACE
 	// Poco::Exception appends a backtrace, starting with a newline, to the message;
 	// a nested message that is empty apart from its backtrace adds ": " before it.
-	if (actual.compare(0, expected.size() + 1, expected + '\n') != 0 &&
-		actual.compare(0, expected.size() + 3, expected + ": \n") != 0)
+	if (!actual.starts_with(expected + '\n') &&
+		!actual.starts_with(expected + ": \n"))
 #else
 	if (expected != actual)
 #endif

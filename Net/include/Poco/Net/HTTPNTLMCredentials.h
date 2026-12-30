@@ -45,6 +45,9 @@ public:
 	HTTPNTLMCredentials(const std::string& username, const std::string& password, const std::string& host);
 		/// Creates a HTTPNTLMCredentials object with the given username, password and target host.
 
+	HTTPNTLMCredentials(const HTTPNTLMCredentials&) = delete;
+	HTTPNTLMCredentials& operator = (const HTTPNTLMCredentials&) = delete;
+
 	~HTTPNTLMCredentials();
 		/// Destroys the HTTPNTLMCredentials.
 
@@ -115,11 +118,8 @@ public:
 	static const std::string SCHEME;
 
 private:
-	HTTPNTLMCredentials(const HTTPNTLMCredentials&);
-	HTTPNTLMCredentials& operator = (const HTTPNTLMCredentials&);
-
-	std::string createNTLMMessage(const std::string& ntlmChallengeBase64);
-	bool useSSPINTLM() const;
+	[[nodiscard]] std::string createNTLMMessage(const std::string& ntlmChallengeBase64);
+	[[nodiscard]] bool useSSPINTLM() const;
 
 	std::string _username;
 	std::string _password;

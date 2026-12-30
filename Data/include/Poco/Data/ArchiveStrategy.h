@@ -41,6 +41,9 @@ public:
 		const std::string& destination = DEFAULT_ARCHIVE_DESTINATION);
 		/// Creates archive strategy.
 
+	ArchiveStrategy(const ArchiveStrategy&) = delete;
+	ArchiveStrategy& operator = (const ArchiveStrategy&) = delete;
+
 	virtual ~ArchiveStrategy();
 		/// Destroys archive strategy.
 
@@ -89,11 +92,6 @@ protected:
 		/// open() releases them.
 
 private:
-
-	ArchiveStrategy();
-	ArchiveStrategy(const ArchiveStrategy&);
-	ArchiveStrategy& operator = (const ArchiveStrategy&);
-
 	std::string  _connector;
 	std::string  _connect;
 	SessionPtr   _pSession;
@@ -195,21 +193,20 @@ public:
 		const std::string& destinationTable = DEFAULT_ARCHIVE_DESTINATION,
 		const std::string& age = "");
 
+	ArchiveByAgeStrategy(const ArchiveByAgeStrategy&) = delete;
+	ArchiveByAgeStrategy& operator = (const ArchiveByAgeStrategy&) = delete;
+
 	~ArchiveByAgeStrategy() override;
 
 	void archive() override;
 
-	const std::string& getThreshold() const override;
+	[[nodiscard]] const std::string& getThreshold() const override;
 		/// Returns the archive threshold.
 
 	void setThreshold(const std::string& threshold) override;
 		/// Sets the archive threshold.
 
 private:
-	ArchiveByAgeStrategy();
-	ArchiveByAgeStrategy(const ArchiveByAgeStrategy&);
-	ArchiveByAgeStrategy& operator = (const ArchiveByAgeStrategy&);
-
 	void initStatements();
 
 	Timespan     _maxAge;

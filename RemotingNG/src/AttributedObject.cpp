@@ -92,8 +92,7 @@ bool AttributedObject::hasAttribute(const std::string& name) const
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	NameValueMap::const_iterator it = _attributes.find(name);
-	return it != _attributes.end();
+	return _attributes.contains(name);
 }
 
 

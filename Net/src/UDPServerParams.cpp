@@ -33,9 +33,7 @@ UDPServerParams::UDPServerParams(const Poco::Net::SocketAddress& sa,
 }
 
 
-UDPServerParams::~UDPServerParams()
-{
-}
+UDPServerParams::~UDPServerParams() = default;
 
 
 } // namespace Poco::Net

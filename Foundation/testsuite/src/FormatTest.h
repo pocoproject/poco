@@ -18,7 +18,7 @@
 class FormatTest: public CppUnit::TestCase
 {
 public:
-	FormatTest(const std::string& name);
+	explicit FormatTest(const std::string& name);
 	~FormatTest() override;
 
 	void testChar();

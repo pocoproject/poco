@@ -55,9 +55,7 @@ LayeredConfigurationTest::LayeredConfigurationTest(const std::string& name): Abs
 }
 
 
-LayeredConfigurationTest::~LayeredConfigurationTest()
-{
-}
+LayeredConfigurationTest::~LayeredConfigurationTest() = default;
 
 
 void LayeredConfigurationTest::testEmpty()

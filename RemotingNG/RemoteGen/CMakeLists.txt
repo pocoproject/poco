@@ -36,3 +36,7 @@ install(
 	DESTINATION ${CMAKE_INSTALL_BINDIR}
 	RENAME RemoteGenNG.xml
 )
+
+if(ENABLE_TESTS)
+	add_subdirectory(testsuite)
+endif()

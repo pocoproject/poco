@@ -21,7 +21,7 @@
 class RawSocketTest: public CppUnit::TestCase
 {
 public:
-	RawSocketTest(const std::string& name);
+	explicit RawSocketTest(const std::string& name);
 	~RawSocketTest() override;
 
 	void testEchoIPv4();

@@ -114,6 +114,9 @@ public:
 	DNSSDResponder();
 		/// Creates a DNSSDResponder.
 
+	DNSSDResponder(const DNSSDResponder&) = delete;
+	DNSSDResponder& operator = (const DNSSDResponder&) = delete;
+
 	~DNSSDResponder();
 		/// Destroys the DNSSDResponder.
 
@@ -177,10 +180,7 @@ public:
 		/// Unregisters the currently registered DNSSDResponderImplFactory.
 
 private:
-	DNSSDResponder(const DNSSDResponder&);
-	DNSSDResponder& operator = (const DNSSDResponder&);
-
-	DNSSDResponderImpl* _pImpl;
+	DNSSDResponderImpl* _pImpl = nullptr;
 
 	static DNSSDResponderImplFactory* _pImplFactory;
 };

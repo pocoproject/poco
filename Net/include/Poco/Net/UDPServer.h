@@ -47,7 +47,7 @@ public:
 		/// Creates the UDPServer and binds it to
 		/// the given address.
 	{
-		_thread.start(*this);
+		_thread.startFunc([this]() { UDPServerImpl::run(); });
 	}
 
 	UDPServerImpl(typename UDPHandlerImpl<S>::List& handlers, const UDPServerParams& params):
@@ -57,7 +57,7 @@ public:
 		/// Creates the UDPServer and binds it to
 		/// the given address.
 	{
-		_thread.start(*this);
+		_thread.startFunc([this]() { UDPServerImpl::run(); });
 	}
 
 	~UDPServerImpl() override
@@ -82,8 +82,10 @@ public:
 		return _poller.address();
 	}
 
-	void run() override
+	void run() override final
 		/// Does the work.
+		/// It is final because the thread, which the constructor
+		/// starts, would not call an override.
 	{
 		while (!_stop) _poller.poll();
 	}

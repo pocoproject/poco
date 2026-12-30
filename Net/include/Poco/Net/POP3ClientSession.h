@@ -39,10 +39,7 @@ class Net_API POP3ClientSession
 	/// client for receiving e-mail messages.
 {
 public:
-	enum
-	{
-		POP3_PORT = 110
-	};
+	static constexpr int POP3_PORT = 110;
 
 	struct MessageInfo
 		/// Information returned by listMessages().
@@ -58,7 +55,7 @@ public:
 		/// the given socket, which must be connected
 		/// to a POP3 server.
 
-	POP3ClientSession(const std::string& host, Poco::UInt16 port = POP3_PORT);
+	explicit POP3ClientSession(const std::string& host, Poco::UInt16 port = POP3_PORT);
 		/// Creates the POP3ClientSession using a socket connected
 		/// to the given host and port.
 
@@ -183,7 +180,7 @@ protected:
 
 private:
 	DialogSocket _socket;
-	bool         _isOpen;
+	bool         _isOpen = true;
 };
 
 

@@ -18,9 +18,7 @@
 namespace Poco::Util {
 
 
-AbstractOptionCallback::~AbstractOptionCallback()
-{
-}
+AbstractOptionCallback::~AbstractOptionCallback() = default;
 
 
 } // namespace Poco::Util

@@ -48,7 +48,7 @@ class UniqueAccessExpireLRUCache: public AbstractCache<TKey, TValue, StrategyCol
 	/// method to values that do not have a getExpiration function.
 {
 public:
-	UniqueAccessExpireLRUCache(std::size_t cacheSize = 1024):
+	explicit UniqueAccessExpireLRUCache(std::size_t cacheSize = 1024):
 		AbstractCache<TKey, TValue, StrategyCollection<TKey, TValue>, TMutex, TEventMutex>(StrategyCollection<TKey, TValue>())
 	{
 		this->_strategy.pushBack(new LRUStrategy<TKey, TValue>(cacheSize));

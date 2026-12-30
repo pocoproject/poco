@@ -21,11 +21,12 @@
 class OpenSSLInitializerTest: public CppUnit::TestCase
 {
 public:
-	OpenSSLInitializerTest(const std::string& name);
+	explicit OpenSSLInitializerTest(const std::string& name);
 	~OpenSSLInitializerTest() override;
 
 	void testMultipleInitialize();
 	void testInitializeUninitialize();
+	void testConfigurationStaysLoaded();
 	void testFIPSMode();
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 	void testDefaultProvider();

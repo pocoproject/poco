@@ -89,7 +89,7 @@ namespace
 
 	void log(const Scenario& scenario, const std::string& text)
 	{
-		std::lock_guard<std::mutex> lock(logMutex);
+		std::scoped_lock lock(logMutex);
 		std::cerr << scenario.name << ": " << text << std::endl;
 	}
 

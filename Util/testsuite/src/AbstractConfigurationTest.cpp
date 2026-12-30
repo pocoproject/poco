@@ -47,9 +47,7 @@ AbstractConfigurationTest::AbstractConfigurationTest(const std::string& name): C
 }
 
 
-AbstractConfigurationTest::~AbstractConfigurationTest()
-{
-}
+AbstractConfigurationTest::~AbstractConfigurationTest() = default;
 
 
 void AbstractConfigurationTest::testHasProperty()
@@ -104,7 +102,7 @@ void AbstractConfigurationTest::testGetInt()
 
 	try
 	{
-		(void) pConf->getInt("prop1");
+		static_cast<void>(pConf->getInt("prop1"));
 		fail("not a number - must throw");
 	}
 	catch (Poco::SyntaxException&)
@@ -129,7 +127,7 @@ void AbstractConfigurationTest::testGetInt16()
 	
 	try
 	{
-		(void) pConf->getInt16("prop1");
+		static_cast<void>(pConf->getInt16("prop1"));
 		fail("not a number - must throw");
 	}
 	catch (Poco::SyntaxException&)
@@ -138,7 +136,7 @@ void AbstractConfigurationTest::testGetInt16()
 
 	try
 	{
-		(void) pConf->getInt16("prop4.notint16");
+		static_cast<void>(pConf->getInt16("prop4.notint16"));
 		fail("too big for UInt16 - must throw");
 	}
 	catch (Poco::RangeException&)
@@ -147,7 +145,7 @@ void AbstractConfigurationTest::testGetInt16()
 
 	try
 	{
-		(void) pConf->getUInt16("prop4.notuint16");
+		static_cast<void>(pConf->getUInt16("prop4.notuint16"));
 		fail("too big for UInt16 - must throw");
 	}
 	catch (Poco::RangeException&)
@@ -174,7 +172,7 @@ void AbstractConfigurationTest::testGetInt64()
 
 	try
 	{
-		(void) pConf->getInt64("prop1");
+		static_cast<void>(pConf->getInt64("prop1"));
 		fail("not a number - must throw");
 	}
 	catch (Poco::SyntaxException&)
@@ -197,7 +195,7 @@ void AbstractConfigurationTest::testGetDouble()
 
 	try
 	{
-		(void) pConf->getDouble("prop1");
+		static_cast<void>(pConf->getDouble("prop1"));
 		fail("not a number - must throw");
 	}
 	catch (Poco::SyntaxException&)
@@ -225,7 +223,7 @@ void AbstractConfigurationTest::testGetBool()
 
 	try
 	{
-		(void) pConf->getBool("prop1");
+		static_cast<void>(pConf->getBool("prop1"));
 		fail("not a boolean - must throw");
 	}
 	catch (Poco::SyntaxException&)
@@ -248,7 +246,7 @@ void AbstractConfigurationTest::testExpand()
 
 	try
 	{
-		(void) pConf->getString("ref3");
+		static_cast<void>(pConf->getString("ref3"));
 		fail("circular reference - must throw");
 	}
 	catch (Poco::CircularReferenceException&)
@@ -303,7 +301,7 @@ void AbstractConfigurationTest::testExpandReferenceLimit()
 	pConf->setString("fanout.level4", repeat("${fanout.level3}", FAN_OUT));
 	try
 	{
-		(void) pConf->getString("fanout.level4");
+		static_cast<void>(pConf->getString("fanout.level4"));
 		fail("too many resolved references - must throw");
 	}
 	catch (Poco::CircularReferenceException&)
@@ -311,7 +309,7 @@ void AbstractConfigurationTest::testExpandReferenceLimit()
 	}
 	try
 	{
-		(void) pConf->expand("${fanout.level4}");
+		static_cast<void>(pConf->expand("${fanout.level4}"));
 		fail("too many resolved references - must throw");
 	}
 	catch (Poco::CircularReferenceException&)
@@ -326,14 +324,14 @@ void AbstractConfigurationTest::testExpandReferenceLimit()
 	assertTrue (pConf->getString("limit.max") == std::string(MAX_RESOLVED_REFERENCES, 'x'));
 	try
 	{
-		(void) pConf->getString("limit.over");
+		static_cast<void>(pConf->getString("limit.over"));
 		fail("too many resolved references - must throw");
 	}
 	catch (Poco::CircularReferenceException&)
 	{
 	}
 
-	// Unresolved references and defaults are not counted.
+	// Unresolved references and defaults in the value itself are not counted.
 	const std::string unresolved = repeat("${limit.missing}", UNRESOLVED_REFERENCES);
 	assertTrue (pConf->expand(unresolved) == unresolved);
 	assertTrue (pConf->expand(repeat("${limit.missing:-x}", UNRESOLVED_REFERENCES)) == std::string(UNRESOLVED_REFERENCES, 'x'));
@@ -368,7 +366,7 @@ void AbstractConfigurationTest::testExpandReferenceLimit()
 	{
 		try
 		{
-			(void) pConf->getString(key);
+			static_cast<void>(pConf->getString(key));
 			fail("expanded value too long - must throw");
 		}
 		catch (Poco::CircularReferenceException&)
@@ -389,6 +387,126 @@ void AbstractConfigurationTest::testExpandReferenceLimit()
 		pConf->setString("depth." + std::to_string(i + 1), "${depth." + std::to_string(i) + "}");
 	}
 	assertTrue (pConf->getString("depth." + std::to_string(MAX_REFERENCE_DEPTH - 1)) == "x");
+}
+
+
+void AbstractConfigurationTest::testExpandUnresolvedReferenceLimit()
+{
+	constexpr int MAX_UNRESOLVED_REFERENCES = 10000;
+
+	AutoPtr<AbstractConfiguration> pConf = createConfiguration();
+
+	pConf->setString("unresolved.one", "${unresolved.missing}");
+	pConf->setString("unresolved.half", repeat("${unresolved.missing}", MAX_UNRESOLVED_REFERENCES/2));
+	pConf->setString("unresolved.max", "${unresolved.half}${unresolved.half}");
+	pConf->setString("unresolved.over", "${unresolved.max}${unresolved.one}");
+	pConf->setString("default.one", "${default.missing:-x}");
+	pConf->setString("default.half", repeat("${default.missing:-x}", MAX_UNRESOLVED_REFERENCES/2));
+	pConf->setString("default.max", "${default.half}${default.half}");
+	pConf->setString("default.over", "${default.max}${default.one}");
+	assertTrue (pConf->getString("unresolved.max") == repeat("${unresolved.missing}", MAX_UNRESOLVED_REFERENCES));
+	assertTrue (pConf->getString("default.max") == std::string(MAX_UNRESOLVED_REFERENCES, 'x'));
+	for (const char* key: {"unresolved.over", "default.over"})
+	{
+		try
+		{
+			static_cast<void>(pConf->getString(key));
+			fail("too many unresolved references - must throw");
+		}
+		catch (Poco::CircularReferenceException&)
+		{
+		}
+	}
+
+	// References in the value itself are not limited.
+	const std::string unresolved = repeat("${unresolved.missing}", MAX_UNRESOLVED_REFERENCES + 1);
+	pConf->setString("unresolved.own", unresolved);
+	assertTrue (pConf->getString("unresolved.own") == unresolved);
+	assertTrue (pConf->expand(unresolved + "${unresolved.max}").size() == unresolved.size() + pConf->getString("unresolved.max").size());
+}
+
+
+void AbstractConfigurationTest::testExpandReferencedTextLimit()
+{
+	constexpr std::size_t MAX_PARSED_SIZE = 2*1024*1024;
+	constexpr int REFERENCE_COUNT = 64;
+	constexpr std::size_t VALUE_SIZE = MAX_PARSED_SIZE/REFERENCE_COUNT;
+
+	AutoPtr<AbstractConfiguration> pConf = createConfiguration();
+
+	// The text of a referenced value counts also where it is not part of the result.
+	const std::string prefix("${text.empty:-");
+	pConf->setString("text.empty", "");
+	pConf->setString("text.unused", prefix + std::string(VALUE_SIZE - prefix.size() - 1, 'x') + "}");
+	pConf->setString("text.byte", "x");
+	pConf->setString("text.max", repeat("${text.unused}", REFERENCE_COUNT));
+	pConf->setString("text.over", repeat("${text.unused}", REFERENCE_COUNT) + "${text.byte}");
+	assertTrue (pConf->getString("text.max").empty());
+	try
+	{
+		static_cast<void>(pConf->getString("text.over"));
+		fail("referenced values too long - must throw");
+	}
+	catch (Poco::CircularReferenceException&)
+	{
+		fail("the text limit is not a circular reference");
+	}
+	catch (Poco::DataException&)
+	{
+	}
+	assertTrue (pConf->getString("text.byte") == "x");
+
+	// A cycle through a long value reaches the text limit before the depth limit.
+	constexpr std::size_t LONG_VALUE_SIZE = 300*1024;
+	pConf->setString("text.shortcycle", "${text.shortcycle}");
+	pConf->setString("text.longcycle", std::string(LONG_VALUE_SIZE, 'x') + "${text.longcycle}");
+	try
+	{
+		static_cast<void>(pConf->getString("text.shortcycle"));
+		fail("circular reference - must throw");
+	}
+	catch (Poco::CircularReferenceException&)
+	{
+	}
+	try
+	{
+		static_cast<void>(pConf->getString("text.longcycle"));
+		fail("referenced values too long - must throw");
+	}
+	catch (Poco::CircularReferenceException&)
+	{
+		fail("the text limit is not a circular reference");
+	}
+	catch (Poco::DataException&)
+	{
+	}
+
+	// A reference that is nested too deep is reported before the length of its value.
+	pConf->setString("text.level0", std::string(MAX_PARSED_SIZE + 1, 'x'));
+	for (int i = 0; i < MAX_REFERENCE_DEPTH; ++i)
+	{
+		pConf->setString("text.level" + std::to_string(i + 1), "${text.level" + std::to_string(i) + "}");
+	}
+	try
+	{
+		static_cast<void>(pConf->getString("text.level" + std::to_string(MAX_REFERENCE_DEPTH)));
+		fail("too many nested references - must throw");
+	}
+	catch (Poco::CircularReferenceException&)
+	{
+	}
+	try
+	{
+		static_cast<void>(pConf->getString("text.level" + std::to_string(MAX_REFERENCE_DEPTH - 1)));
+		fail("referenced values too long - must throw");
+	}
+	catch (Poco::CircularReferenceException&)
+	{
+		fail("the text limit is not a circular reference");
+	}
+	catch (Poco::DataException&)
+	{
+	}
 }
 
 

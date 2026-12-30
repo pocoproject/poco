@@ -32,12 +32,12 @@ class PoolableObjectFactory<Redis::Client, Redis::Client::Ptr>
 	/// are created with the given address.
 {
 public:
-	PoolableObjectFactory(Net::SocketAddress& address):
+	explicit PoolableObjectFactory(Net::SocketAddress& address):
 		_address(address)
 	{
 	}
 
-	PoolableObjectFactory(const std::string& address):
+	explicit PoolableObjectFactory(const std::string& address):
 		_address(address)
 	{
 	}
@@ -76,7 +76,7 @@ class PooledConnection
 	/// Helper class for borrowing and returning a connection automatically from a pool.
 {
 public:
-	PooledConnection(ObjectPool<Client, Client::Ptr>& pool, long timeoutMilliseconds = 0) : _pool(pool)
+	explicit PooledConnection(ObjectPool<Client, Client::Ptr>& pool, long timeoutMilliseconds = 0) : _pool(pool)
 	{
 #if POCO_VERSION >= 0x01080000
 		_client = _pool.borrowObject(timeoutMilliseconds);
@@ -84,6 +84,14 @@ public:
 		_client = _pool.borrowObject();
 #endif
 	}
+
+	PooledConnection(const PooledConnection&) = delete;
+	PooledConnection& operator = (const PooledConnection&) = delete;
+
+	PooledConnection(PooledConnection&& other) noexcept = default;
+		/// Takes over the client; other no longer has one.
+
+	PooledConnection& operator = (PooledConnection&&) = delete;
 
 	virtual ~PooledConnection()
 	{
@@ -98,7 +106,30 @@ public:
 		}
 	}
 
-	[[nodiscard]] operator Client::Ptr()
+	[[nodiscard]] bool isNull() const
+		/// Returns true if the pool had no client to lend
+		/// or the client was moved to another object.
+	{
+		return _client.isNull();
+	}
+
+	Client::Ptr operator -> ()
+		/// Returns the pointer to the client. Access to a member
+		/// through a null pointer throws a NullPointerException.
+	{
+		return _client;
+	}
+
+	Client& operator * ()
+		/// Returns the client.
+		///
+		/// Throws a NullPointerException if isNull() is true.
+	{
+		return *_client;
+	}
+
+	[[nodiscard]] explicit operator Client::Ptr ()
+		/// Returns the pointer to the client, which is null if isNull() is true.
 	{
 		return _client;
 	}

@@ -30,13 +30,13 @@ namespace
 
 		~ResultMetadataHandle()
 		{
-			if (h)
+			if (h != nullptr)
 			{
 				mysql_free_result(h);
 			}
 		}
 
-		operator MYSQL_RES* ()
+		[[nodiscard]] MYSQL_RES* get() const
 		{
 			return h;
 		}
@@ -175,15 +175,15 @@ void ResultMetadata::init(MYSQL_STMT* stmt)
 {
 	ResultMetadataHandle h(stmt);
 
-	if (!h)
+	if (h.get() == nullptr)
 	{
 		// some queries (eg. INSERT) don't have result
 		reset();
 		return;
 	}
 
-	std::size_t count = mysql_num_fields(h);
-	MYSQL_FIELD* fields = mysql_fetch_fields(h);
+	std::size_t count = mysql_num_fields(h.get());
+	MYSQL_FIELD* fields = mysql_fetch_fields(h.get());
 
 	_columns.reserve(count);
 
@@ -211,7 +211,7 @@ void ResultMetadata::init(MYSQL_STMT* stmt)
 	{
 		std::memset(&_row[i], 0, sizeof(MYSQL_BIND));
 		unsigned int len = static_cast<unsigned int>(_columns[i].length());
-		_buffer[i] = (char*) std::calloc(len, sizeof(char));
+		_buffer[i] = static_cast<char*>(std::calloc(len, sizeof(char)));
 		_row[i].buffer_type   = fields[i].type;
 		_row[i].buffer_length = len;
 		_row[i].buffer        = _buffer[i];
@@ -259,15 +259,6 @@ const unsigned char* ResultMetadata::rawData(std::size_t pos) const
 bool ResultMetadata::isNull(std::size_t pos) const
 {
 	return (_isNull[pos] != 0);
-}
-
-
-void ResultMetadata::adjustColumnSizeToFit(std::size_t pos)
-{
-	std::free(_buffer[pos]);
-	_buffer[pos] = (char*) std::calloc(_lengths[pos], sizeof(char));
-	_row[pos].buffer = _buffer[pos];
-	_row[pos].buffer_length = _lengths[pos];
 }
 
 

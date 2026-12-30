@@ -28,14 +28,10 @@ namespace Poco {
 //
 
 
-RotateStrategy::RotateStrategy()
-{
-}
+RotateStrategy::RotateStrategy() = default;
 
 
-RotateStrategy::~RotateStrategy()
-{
-}
+RotateStrategy::~RotateStrategy() = default;
 
 
 //
@@ -65,14 +61,12 @@ RotateByIntervalStrategy::RotateByIntervalStrategy(const Timespan& span):
 }
 
 
-RotateByIntervalStrategy::~RotateByIntervalStrategy()
-{
-}
+RotateByIntervalStrategy::~RotateByIntervalStrategy() = default;
 
 
 bool RotateByIntervalStrategy::mustRotate(LogFile* pFile)
 {
-	if (_lastRotate == 0 || pFile->size() == 0)
+	if (_lastRotate == Timestamp(0) || pFile->size() == 0)
 	{
 		if (pFile->size() != 0)
 		{
@@ -80,11 +74,11 @@ bool RotateByIntervalStrategy::mustRotate(LogFile* pFile)
 			Poco::InputLineEndingConverter converter(istr, Poco::LineEnding::NEWLINE_LF);
 			std::string tag;
 			std::getline(converter, tag);
-			if (tag.compare(0, ROTATE_TEXT.size(), ROTATE_TEXT) == 0)
+			if (tag.starts_with(ROTATE_TEXT))
 			{
 				std::string timestamp(tag, ROTATE_TEXT.size());
 				int tzd;
-				_lastRotate = DateTimeParser::parse(DateTimeFormat::RFC1036_FORMAT, timestamp, tzd).timestamp();
+				_lastRotate = DateTimeParser::parse(timestamp, tzd).timestamp();
 			}
 			else _lastRotate = pFile->creationDate();
 		}
@@ -92,12 +86,12 @@ bool RotateByIntervalStrategy::mustRotate(LogFile* pFile)
 		{
 			_lastRotate.update();
 			std::string tag(ROTATE_TEXT);
-			DateTimeFormatter::append(tag, _lastRotate, DateTimeFormat::RFC1036_FORMAT);
+			DateTimeFormatter::append(tag, _lastRotate, DateTimeFormat::ISO8601_FORMAT);
 			pFile->write(tag);
 		}
 	}
 	Timestamp now;
-	return _span <= now - _lastRotate;
+	return now < _lastRotate || _span <= now - _lastRotate;
 }
 
 
@@ -112,9 +106,7 @@ RotateBySizeStrategy::RotateBySizeStrategy(UInt64 size): _size(size)
 }
 
 
-RotateBySizeStrategy::~RotateBySizeStrategy()
-{
-}
+RotateBySizeStrategy::~RotateBySizeStrategy() = default;
 
 
 bool RotateBySizeStrategy::mustRotate(LogFile* pFile)

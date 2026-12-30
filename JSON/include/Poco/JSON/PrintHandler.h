@@ -37,10 +37,10 @@ public:
 
 	static constexpr unsigned JSON_PRINT_FLAT = 0;
 
-	PrintHandler(unsigned indent = 0, int options = Poco::JSON_WRAP_STRINGS);
+	explicit PrintHandler(unsigned indent = 0, int options = Poco::JSON_WRAP_STRINGS);
 		/// Creates the PrintHandler.
 
-	PrintHandler(std::ostream& out, unsigned indent = 0, int options = Poco::JSON_WRAP_STRINGS);
+	explicit PrintHandler(std::ostream& out, unsigned indent = 0, int options = Poco::JSON_WRAP_STRINGS);
 		/// Creates the PrintHandler.
 
 	~PrintHandler() override;
@@ -71,8 +71,11 @@ public:
 	void null() override;
 		/// A null value is read; "null" will be written to the output.
 
+	using Handler::value;
+
 	void value(int v) override;
-		/// An integer value is read.
+		/// An integer value is read; it will be written to the output in decimal digits.
+		/// The locale and the format flags of the output stream have no effect on integers.
 
 	void value(unsigned v) override;
 		/// An unsigned value is read. This will only be triggered if the
@@ -90,13 +93,20 @@ public:
 		/// A string value is read; it will be formatted and written to the output.
 
 	void value(double d) override;
-		/// A double value is read; it will be written to the output.
+		/// A double value is read; it will be written to the output as Stringifier writes it:
+		/// with the fewest digits that give the same double when they are read again, NaN and
+		/// infinity as null. The precision of the output stream has no effect.
+
+	void value(float f);
+		/// Writes a float value as Stringifier writes it, with the fewest digits that give the
+		/// same float when they are read again. The parser does not call this function; it reads
+		/// such numbers as double.
 
 	void value(bool b) override;
 		/// A boolean value is read; it will be written to the output.
 
 	void comma();
-		/// A comma is read; it will be written to the output as "true" or "false".
+		/// Writes a comma to the output, followed by a newline if indent is greater than zero.
 
 	void setIndent(unsigned indent);
 		/// Sets indentation.
@@ -111,8 +121,8 @@ private:
 	std::ostream& _out;
 	unsigned      _indent;
 	std::string   _tab;
-	int           _array;
-	bool          _objStart;
+	int           _array = 0;
+	bool          _objStart = true;
 	int           _options;
 };
 

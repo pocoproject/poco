@@ -15,6 +15,7 @@
 #include "Poco/Optional.h"
 #include "Poco/SharedPtr.h"
 #include <string>
+#include <vector>
 
 
 namespace Pizzeria {
@@ -45,7 +46,11 @@ public:
 
 	void setMessage(const std::string& val);
 
+	void setMessage(std::string&& val);
+
 	void setType(const std::string& val);
+
+	void setType(std::string&& val);
 
 private:
 	//@ name=Type
@@ -93,9 +98,21 @@ inline void Exception::setMessage(const std::string& val)
 }
 
 
+inline void Exception::setMessage(std::string&& val)
+{
+	_message = std::move(val);
+}
+
+
 inline void Exception::setType(const std::string& val)
 {
 	_type = val;
+}
+
+
+inline void Exception::setType(std::string&& val)
+{
+	_type = std::move(val);
 }
 
 

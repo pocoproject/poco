@@ -75,7 +75,7 @@ public:
 	//@ replyName=orderReply
 	//@ $deliverTo={direction=in, name=deliverTo}
 	//@ $pizza={direction=in, name=pizza}
-	//@ $return_={direction=out, name=return}
+	//@ $return_={direction=out, name=return, xsdType=dateTime}
 	virtual void order(
 		const DeliveryAddress& deliverTo, 
 		const Pizza& pizza, 

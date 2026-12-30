@@ -31,7 +31,7 @@ class PDF_API LinkAnnotation: public Resource<HPDF_Annotation>
 {
 public:
 
-	enum Highlight
+	enum class Highlight
 		/// Highlighting modes for the link annotation. Note: values must match HPDF_AnnotHighlightMode enum.
 	{
 		HIGHTLIGHT_NONE = 0,
@@ -43,6 +43,8 @@ public:
 		HIGHTLIGHT_DOWN_APPEARANCE
 			/// Dent the annotation.
 	};
+
+	using enum Highlight;
 
 	LinkAnnotation(HPDF_Doc* pPDF,
 		const HPDF_Annotation& annotation,

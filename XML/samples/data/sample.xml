@@ -9,11 +9,11 @@
 	<head>
 		<link rel="stylesheet" href="styles.css" type="text/css"/>
 		<?xml-stylesheet href="styles.css" type="text/css"?>
-		<title>A XHTML Example</title>
+		<title>An XHTML Example</title>
 	</head>
 	<body>
 		<h1>XHTML Example</h1>
-		<p>This is a XHTML example page.</p>
+		<p>This is an XHTML example page.</p>
 		<img src="example.gif" width="256" height="192" alt="Example Picture" border="0"/>
 		<![CDATA[
 		The following <tag attr="value">is inside a CDATA section</tag>.

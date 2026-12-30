@@ -18,14 +18,10 @@
 namespace Poco {
 
 
-Stopwatch::Stopwatch(): _elapsed(0), _running(false)
-{
-}
+Stopwatch::Stopwatch() = default;
 
 
-Stopwatch::~Stopwatch()
-{
-}
+Stopwatch::~Stopwatch() = default;
 
 
 Clock::ClockDiff Stopwatch::elapsed() const

@@ -27,6 +27,9 @@ namespace Poco::Data {
 class Data_API JSONRowFormatter: public Poco::Data::RowFormatter
 	/// Class for JSON formatting of data rows.
 	///
+	/// The output of a RecordSet is a JSON object in every mode; the member "values"
+	/// is the array of the rows, which is empty if there are no rows.
+	///
 	/// Formatter can be configured to operate in four modes (and
 	/// certain combinations thereof) :
 	///
@@ -34,6 +37,7 @@ class Data_API JSONRowFormatter: public Poco::Data::RowFormatter
 	///
 	///      Example:
 	///      {
+	///       "values":
 	///       [["Simpson", "Bart", "Springfield", 12],
 	///       ["Simpson", "Lisa", "Springfield", 10]]
 	///      }
@@ -43,6 +47,7 @@ class Data_API JSONRowFormatter: public Poco::Data::RowFormatter
 	///      Example:
 	///      {
 	///       "count":2,
+	///       "values":
 	///       [["Simpson", "Bart", "Springfield", 12],
 	///        ["Simpson", "Lisa", "Springfield", 10]]
 	///      }
@@ -52,6 +57,7 @@ class Data_API JSONRowFormatter: public Poco::Data::RowFormatter
 	///      Example:
 	///      {
 	///       "names":["LastName", "FirstName", "Address", "Age"],
+	///       "values":
 	///       [["Simpson", "Bart", "Springfield", 12],
 	///       ["Simpson", "Lisa", "Springfield", 10]]
 	///      }
@@ -61,11 +67,16 @@ class Data_API JSONRowFormatter: public Poco::Data::RowFormatter
 	///      Example:
 	///      {
 	///       "count":2,
+	///       "values":
 	///        [
 	///         {"LastName": "Simpson", "FirstName": "Bart", "Address": "Springfield", "Age": 12},
 	///         {"LastName": "Simpson", "FirstName": "Lisa", "Address": "Springfield", "Age": 10}
 	///        ]
 	///      }
+	///
+	/// Values are written as Poco::Dynamic::Var::appendJSON() writes them: a CLOB as a string,
+	/// a BLOB as a string in Base64, NaN and infinity as null. Strings are written without
+	/// leading and trailing whitespace.
 	///
 	/// Total row count will be specified by the Poco::SQLRecordSet. Note, however, that this is
 	/// not possible to do accurately in case of result set paging. For those cases, there is
@@ -78,17 +89,19 @@ public:
 	static constexpr int JSON_FMT_MODE_COLUMN_NAMES = 4;
 	static constexpr int JSON_FMT_MODE_FULL         = 8;
 
-	JSONRowFormatter(int mode = (JSON_FMT_MODE_COLUMN_NAMES | JSON_FMT_MODE_SMALL));
+	explicit JSONRowFormatter(int mode = (JSON_FMT_MODE_COLUMN_NAMES | JSON_FMT_MODE_SMALL));
 		/// Creates a new JSONRowFormatter.
 
 	~JSONRowFormatter() override;
 		/// Destroys the JSONRowFormatter.
 
 	std::string& formatNames(const NameVecPtr pNames, std::string& formattedNames) override;
-		/// Formats names.
+		/// Starts the output of a table: formats the names, if the mode has them in
+		/// a member of their own, and the beginning of the array of rows.
+		/// Must be called before formatValues().
 
 	std::string& formatValues(const ValueVec& vals, std::string& formattedValues) override;
-		// Formats values.
+		/// Formats the values of a row.
 
 	void setJSONMode(int mode);
 		/// Sets the mode. Valid mode values are:
@@ -119,7 +132,7 @@ private:
 
 	NameVecPtr _pNames;
 	int        _mode;
-	bool       _firstTime;
+	bool       _firstTime = true;
 };
 
 

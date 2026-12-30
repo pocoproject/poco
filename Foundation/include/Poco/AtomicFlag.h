@@ -82,7 +82,7 @@ public:
 	void reset();
 		/// Resets the flag to false.
 
-	operator bool ();
+	explicit operator bool ();
 		/// Sets the flag to true and returns previously
 		/// held value.
 

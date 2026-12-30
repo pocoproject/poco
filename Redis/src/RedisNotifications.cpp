@@ -20,34 +20,22 @@
 namespace Poco::Redis {
 
 
-RedisNotification::RedisNotification()
-{
-}
+RedisNotification::RedisNotification() = default;
 
 
-RedisNotification::~RedisNotification()
-{
-}
+RedisNotification::~RedisNotification() = default;
 
 
-RedisConnectNotification::RedisConnectNotification()
-{
-}
+RedisConnectNotification::RedisConnectNotification() = default;
 
 
-RedisConnectNotification::~RedisConnectNotification()
-{
-}
+RedisConnectNotification::~RedisConnectNotification() = default;
 
 
-RedisDisconnectNotification::RedisDisconnectNotification()
-{
-}
+RedisDisconnectNotification::RedisDisconnectNotification() = default;
 
 
-RedisDisconnectNotification::~RedisDisconnectNotification()
-{
-}
+RedisDisconnectNotification::~RedisDisconnectNotification() = default;
 
 
 RedisErrorNotification::RedisErrorNotification(const Exception& error):

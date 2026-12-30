@@ -21,7 +21,7 @@
 class XMLWriterTest: public CppUnit::TestCase
 {
 public:
-	XMLWriterTest(const std::string& name);
+	explicit XMLWriterTest(const std::string& name);
 	~XMLWriterTest() override;
 
 	void testTrivial();
@@ -48,6 +48,7 @@ public:
 	void testCharacters();
 	void testCharactersCR();
 	void testEmptyCharacters();
+	void testInvalidCharacters();
 	void testCDATA();
 	void testCDATATerminator();
 	void testCDATATerminatorAfterRawCharacters();

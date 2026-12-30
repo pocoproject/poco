@@ -21,7 +21,7 @@
 class OptionTest: public CppUnit::TestCase
 {
 public:
-	OptionTest(const std::string& name);
+	explicit OptionTest(const std::string& name);
 	~OptionTest() override;
 
 	void testOption();

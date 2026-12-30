@@ -13,14 +13,10 @@
 #include "Poco/NumberParser.h"
 
 
-Page::Page()
-{
-}
+Page::Page() = default;
 
 
-Page::~Page()
-{
-}
+Page::~Page() = default;
 
 
 bool Page::getBool(const std::string& property, bool deflt) const

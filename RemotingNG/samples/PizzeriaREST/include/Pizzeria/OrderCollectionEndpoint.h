@@ -28,7 +28,7 @@ class OrderCollection;
 class OrderCollectionEndpoint
 {
 public:
-	OrderCollectionEndpoint(OrderCollection& orderCollection);
+	explicit OrderCollectionEndpoint(OrderCollection& orderCollection);
 		/// Creates the OrderCollectionEndpoint.
 
 	~OrderCollectionEndpoint();

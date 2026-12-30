@@ -21,7 +21,7 @@
 class ByteOrderTest: public CppUnit::TestCase
 {
 public:
-	ByteOrderTest(const std::string& name);
+	explicit ByteOrderTest(const std::string& name);
 	~ByteOrderTest() override;
 
 	void testByteOrderFlip();

@@ -21,9 +21,9 @@ int main(int argc, char** argv)
 {
 	std::string tokens = "white; black; magenta, blue, green; yellow";
 	StringTokenizer tokenizer(tokens, ";,", StringTokenizer::TOK_TRIM);
-	for (StringTokenizer::Iterator it = tokenizer.begin(); it != tokenizer.end(); ++it)
+	for (const auto& token: tokenizer)
 	{
-		std::cout << *it << std::endl;
+		std::cout << token << std::endl;
 	}
 	return 0;
 }

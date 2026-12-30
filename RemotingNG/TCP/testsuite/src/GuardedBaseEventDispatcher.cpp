@@ -51,7 +51,7 @@ void GuardedBaseEventDispatcher::event__baseEvent(const void* pSender, std::stri
 		auto it = _subscribers.begin();
 		while (it != _subscribers.end())
 		{
-			if (it->second->expireTime != 0 && it->second->expireTime < now)
+			if (it->second->expireTime != Poco::Clock(0) && it->second->expireTime < now)
 			{
 				it = _subscribers.erase(it);
 			}

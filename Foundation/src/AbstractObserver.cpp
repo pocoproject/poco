@@ -14,16 +14,18 @@
 
 #include "Poco/AbstractObserver.h"
 #include "Poco/Exception.h"
+#include "Poco/Types.h"
+#include <typeinfo>
 
 
 namespace Poco {
 
 AbstractObserver::AbstractObserver() = default;
 AbstractObserver::AbstractObserver(const AbstractObserver& /*observer*/) = default;
-AbstractObserver::AbstractObserver(AbstractObserver&& /*observer*/) = default;
+AbstractObserver::AbstractObserver(AbstractObserver&& /*observer*/) noexcept = default;
 AbstractObserver::~AbstractObserver() = default;
 AbstractObserver& AbstractObserver::operator = (const AbstractObserver& /*observer*/) = default;
-AbstractObserver& AbstractObserver::operator = (AbstractObserver&& /*observer*/) = default;
+AbstractObserver& AbstractObserver::operator = (AbstractObserver&& /*observer*/) noexcept = default;
 
 NotificationResult AbstractObserver::notifySync(Notification* pNf) const
 {
@@ -34,5 +36,20 @@ bool AbstractObserver::acceptsSync() const
 {
 	return false;
 }
+
+
+void AbstractObserver::setName(const std::string& name)
+{
+	_name = name;
+}
+
+
+std::string AbstractObserver::getName() const
+{
+	if (_name.empty())
+		return Poco::demangle(typeid(*this).name());
+	return _name;
+}
+
 
 } // namespace Poco

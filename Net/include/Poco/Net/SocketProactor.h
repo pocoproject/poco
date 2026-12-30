@@ -27,6 +27,7 @@
 #include "Poco/AutoPtr.h"
 #include "Poco/Mutex.h"
 #include "Poco/Activity.h"
+#include "Poco/Event.h"
 #include "Poco/NotificationQueue.h"
 #include "Poco/ErrorHandler.h"
 #include <unordered_map>
@@ -60,6 +61,8 @@ class Net_API SocketProactor final: public Poco::Runnable
 	/// This class implements the proactor pattern.
 	/// It may also contain a simple work executor (enabled by default),
 	/// which executes submitted workload.
+	///
+	/// A socket must stay open until its pending operations have completed.
 {
 public:
 	using Buffer = std::vector<std::uint8_t>;
@@ -84,7 +87,8 @@ public:
 	SocketProactor& operator=(SocketProactor&&) = delete;
 
 	~SocketProactor() override;
-		/// Destroys the SocketProactor.
+		/// Destroys the SocketProactor. Waits for a completion handler
+		/// that is running; those not yet called are released.
 
 	void addWork(const Work& ch, Timestamp::TimeDiff ms = PERMANENT_COMPLETION_HANDLER);
 		/// Adds work to be executed after the next poll() completion.
@@ -133,12 +137,20 @@ public:
 	void run() override;
 		/// Runs the SocketProactor. The reactor will run
 		/// until stop() is called (in a separate thread).
+		///
+		/// Only one thread at a time may call run(). When it has returned
+		/// after a stop(), the proactor can be run again. Completion
+		/// handlers that have not been called by then stay queued for
+		/// the next run().
 
 	void stop();
 		/// Stops the SocketProactor.
 		///
 		/// The proactor will be stopped when the next event
-		/// (including a timeout event) occurs.
+		/// (including a timeout event) occurs. If no run() is
+		/// under way, the next one returns without polling. It
+		/// waits for a completion handler that is already being
+		/// called, and leaves the others in the queue.
 
 	void wakeUp();
 		/// Wakes up idle reactor.
@@ -148,17 +160,23 @@ public:
 		/// handlers loop to end.
 
 	void setTimeout(const Poco::Timespan& timeout);
-		/// Sets the timeout. 
+		/// Sets the timeout: the longest time that run() sleeps between
+		/// two polls while there is nothing to do. After an I/O or work,
+		/// that time begins with a millisecond and grows up to the
+		/// timeout, in whole milliseconds. With a timeout of less than
+		/// a millisecond, run() does not sleep and polls all the time.
+		/// A negative timeout counts as zero, also for a poll() without
+		/// run(), which returns at once then.
 		///
-		/// If no other event occurs for the given timeout 
-		/// interval, a timeout event is sent to all event listeners.
+		/// The timeout holds from the next sleep on, which lasts for
+		/// all of it unless an I/O or work comes first. wakeUp() ends
+		/// a sleep that is under way if run() has been called in a
+		/// Poco::Thread.
 		///
-		/// The default timeout is 250 milliseconds;
-		///
-		/// The timeout is passed to PollSet::poll().
+		/// The default timeout is 250 milliseconds.
 
 	[[nodiscard]] Poco::Timespan getTimeout() const;
-		/// Returns the timeout.
+		/// Returns the timeout as it was set.
 
 	void addSocket(const Socket& sock, int mode);
 		/// Adds the socket to the poll set.
@@ -194,7 +212,7 @@ public:
 	void addSend(Socket sock, Buffer&& message, Callback&& onCompletion);
 		/// Adds the stream socket and the completion handler to the I/O send queue.
 
-	bool hasSocketHandlers() const;
+	[[nodiscard]] bool hasSocketHandlers() const;
 		/// Returns true if proactor had at least one I/O completion handler.
 
 	[[nodiscard]] bool has(const Socket& sock) const;
@@ -281,7 +299,8 @@ private:
 
 		~IOCompletion()
 		{
-			wakeUp();
+			stop();
+			wait();
 		}
 
 		void start()
@@ -294,8 +313,12 @@ private:
 			/// Stops the I/O completion execution.
 		{
 			_activity.stop();
-			_nq.wakeUpAll();
+			_ready.set();
 		}
+
+		void abandon();
+			/// Stops the I/O completion execution for good and waits
+			/// for its end. Calls no other completion handler.
 
 		void wait()
 			/// Blocks until I/O execution completely stops.
@@ -307,12 +330,7 @@ private:
 			/// Enqueues I/O completion.
 		{
 			_nq.enqueueNotification(std::move(pNotification));
-		}
-
-		void wakeUp()
-			/// Wakes up the I/O completion execution loop.
-		{
-			_nq.wakeUpAll();
+			_ready.set();
 		}
 
 		[[nodiscard]] int queueSize() const
@@ -321,43 +339,17 @@ private:
 		}
 
 	private:
-		bool runOne()
-			/// Runs the next I/O completion handler in the queue.
-		{
-			auto* pNf = dynamic_cast<IONotification*>(_nq.waitDequeueNotification());
-			if (_activity.isStopped()) return false;
-			if (pNf)
-			{
-				try
-				{
-					pNf->call();
-					pNf->release();
-					return true;
-				}
-				catch (Exception& exc)
-				{
-					ErrorHandler::handle(exc);
-				}
-				catch (std::exception& exc)
-				{
-					ErrorHandler::handle(exc);
-				}
-				catch (...)
-				{
-					ErrorHandler::handle();
-				}
-			}
-			return false;
-		}
+		bool runOne(Notification& nf);
+			/// Runs the I/O completion handler, unless the execution
+			/// has been abandoned.
 
-		void run()
+		void run();
 			/// Continuously runs enqueued completion handlers.
-		{
-			while(!_activity.isStopped()) runOne();
-		}
 
 		Activity<IOCompletion> _activity;
 		NotificationQueue _nq;
+		Event _ready; // set by every enqueue() and stop()
+		std::atomic<bool> _abandoned{false};
 	};
 
 	using IOHandlerList = std::deque<std::unique_ptr<Handler>>;
@@ -376,24 +368,28 @@ private:
 		///  - sleep() is called (not interruptable)
 		///
 		/// The value of _timeout can grow up to
-		/// _maxTimeout value.
+		/// _maxTimeout value. While that is zero,
+		/// neither of them is called.
 
 	[[nodiscard]] int error(Socket& sock);
 		/// Enqueues the completion handlers and removes
 		/// them from the handlers list after the operation
 		/// successfully completes.
 
-	[[nodiscard]] bool hasHandlers(SubscriberMap& handlers, int sockfd);
 	void deleteHandler(IOHandlerList& handlers, IOHandlerList::iterator& it);
 
 	template <typename T>
-	int errorImpl(Socket& sock, T& handlerMap, Poco::Mutex& mutex)
+	[[nodiscard]] int errorImpl(Socket& sock, int& err, T& handlerMap, Poco::Mutex& mutex)
+		/// err is read from the socket if it is 0, and passed on to the next call.
 	{
 		Poco::Mutex::ScopedLock l(mutex);
 		auto hIt = handlerMap.find(sock.impl()->sockfd());
 		if (hIt == handlerMap.end()) return 0;
-		unsigned err = 0;
-		sock.getOption(SOL_SOCKET, SO_ERROR, err);
+		if (err == 0) sock.getOption(SOL_SOCKET, SO_ERROR, err);
+#if defined(POCO_OS_FAMILY_WINDOWS)
+		// Winsock leaves SO_ERROR at 0 when an established connection is reset.
+		if (err == 0) err = POCO_ECONNRESET;
+#endif
 		IOHandlerList& handlers = hIt->second;
 		int handled = static_cast<int>(handlers.size());
 		auto it = handlers.begin();
@@ -407,7 +403,6 @@ private:
 			if (handlers.empty()) break;
 		}
 		handled -= static_cast<int>(handlers.size());
-		if (handled) _ioCompletion.wakeUp();
 		return handled;
 	}
 
@@ -446,18 +441,20 @@ private:
 	[[nodiscard]] Worker& worker();
 
 	std::atomic<bool> _isRunning;
-	std::atomic<bool> _isStopped;
-	std::atomic<bool> _stop;
-	long              _timeout;
-	long              _maxTimeout;
+	std::atomic<unsigned> _stops{0};       // the number of stop() calls
+	std::atomic<unsigned> _servedStops{0}; // those of them that have ended a run()
+	std::atomic<long> _timeout;          // in milliseconds, see sleep()
+	long              _maxTimeout;       // in milliseconds, made from _requestedTimeout
+	Poco::Timespan    _requestedTimeout;
+	mutable Poco::FastMutex _timeoutMutex; // for the three above
 	PollSet           _pollSet;
-	Poco::Thread*     _pThread;
+	Poco::Thread*     _pThread = nullptr;
 
 	SubscriberMap _readHandlers;
 	SubscriberMap _writeHandlers;
 	IOCompletion  _ioCompletion;
-	Poco::Mutex   _writeMutex;
-	Poco::Mutex   _readMutex;
+	mutable Poco::Mutex _writeMutex;
+	mutable Poco::Mutex _readMutex;
 
 	std::unique_ptr<Worker> _pWorker;
 	friend class Worker;
@@ -487,11 +484,60 @@ inline void SocketProactor::removeSocket(const Socket& sock)
 
 inline void SocketProactor::enqueueIONotification(Callback&& onCompletion, int n, int err)
 {
-	if (onCompletion)
+	if (onCompletion != nullptr)
 	{
 		_ioCompletion.enqueue(new IONotification(
 				std::move(onCompletion), n,
 				std::error_code(err, std::generic_category())));
+	}
+}
+
+
+inline void SocketProactor::IOCompletion::abandon()
+{
+	_abandoned = true;
+	stop();
+	// Released only after the last handler has returned. It may use what they hold.
+	const std::deque<Notification::Ptr> uncalled = _nq.dequeueAll();
+	wait();
+}
+
+
+inline bool SocketProactor::IOCompletion::runOne(Notification& nf)
+{
+	auto* pIONf = dynamic_cast<IONotification*>(&nf);
+	if (pIONf != nullptr && !_abandoned)
+	{
+		try
+		{
+			pIONf->call();
+			return true;
+		}
+		catch (Exception& exc)
+		{
+			ErrorHandler::handle(exc);
+		}
+		catch (std::exception& exc)
+		{
+			ErrorHandler::handle(exc);
+		}
+		catch (...)
+		{
+			ErrorHandler::handle();
+		}
+	}
+	return false;
+}
+
+
+inline void SocketProactor::IOCompletion::run()
+{
+	Notification::Ptr pNf;
+	while (!_activity.isStopped())
+	{
+		pNf = _nq.dequeueNotification();
+		if (pNf != nullptr) runOne(*pNf);
+		else _ready.wait();
 	}
 }
 

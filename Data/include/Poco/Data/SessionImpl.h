@@ -56,7 +56,7 @@ public:
 	static constexpr int CURSOR_USE_IF_NEEDED = 1;
 	static constexpr int CURSOR_USE_NEVER = 2;
 
-	SessionImpl(const std::string& connectionString,
+	explicit SessionImpl(const std::string& connectionString,
 		std::size_t loginTimeout = LOGIN_TIMEOUT_DEFAULT);
 		/// Creates the SessionImpl.
 

@@ -46,7 +46,8 @@ protected:
 
 private:
 	HTTPSession& _session;
-	bool         _end;
+	bool         _end = false;
+	bool         _atLineStart = true;
 };
 
 
@@ -67,7 +68,7 @@ class Net_API HTTPHeaderInputStream: public HTTPHeaderIOS, public std::istream
 	/// This class is for internal use by HTTPSession only.
 {
 public:
-	HTTPHeaderInputStream(HTTPSession& session);
+	explicit HTTPHeaderInputStream(HTTPSession& session);
 	~HTTPHeaderInputStream() override;
 };
 
@@ -76,7 +77,7 @@ class Net_API HTTPHeaderOutputStream: public HTTPHeaderIOS, public std::ostream
 	/// This class is for internal use by HTTPSession only.
 {
 public:
-	HTTPHeaderOutputStream(HTTPSession& session);
+	explicit HTTPHeaderOutputStream(HTTPSession& session);
 	~HTTPHeaderOutputStream() override;
 };
 

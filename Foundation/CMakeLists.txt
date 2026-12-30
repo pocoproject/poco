@@ -128,6 +128,9 @@ endforeach()
 
 target_compile_definitions(Foundation PUBLIC POCO_CMAKE)
 
+# Also defined in Poco/Config.h; code that only imports the C++ modules sees no header macros.
+target_compile_definitions(Foundation PUBLIC POCO_HAVE_IPv6)
+
 target_include_directories(Foundation
 	PUBLIC
 		$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -165,7 +168,7 @@ else()
 	if(UNIX AND NOT ANDROID)
 		target_compile_definitions(Foundation PUBLIC POCO_OS_FAMILY_UNIX)
 		if(APPLE)
-			target_compile_definitions(Foundation PUBLIC POCO_HAVE_IPv6 POCO_NO_STAT64)
+			target_compile_definitions(Foundation PUBLIC POCO_NO_STAT64)
 			target_link_libraries(Foundation PUBLIC ${CMAKE_DL_LIBS})
 		else()
 			target_compile_definitions(Foundation PUBLIC _REENTRANT _THREAD_SAFE _LARGEFILE64_SOURCE _FILE_OFFSET_BITS=64)
@@ -246,7 +249,6 @@ endif()
 if(IOS)
 	target_compile_definitions(Foundation
 		PUBLIC
-			POCO_HAVE_IPv6
 			POCO_NO_STAT64
 			POCO_NO_NET_IFTYPES
 	)

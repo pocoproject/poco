@@ -172,8 +172,7 @@ public:
 		///
 		/// The PoolableObjectFactory must have a public default constructor.
 		_capacity(capacity),
-		_peakCapacity(peakCapacity),
-		_size(0)
+		_peakCapacity(peakCapacity)
 	{
 		poco_assert (capacity <= peakCapacity);
 	}
@@ -184,8 +183,7 @@ public:
 		/// a public copy constructor.
 		_factory(factory),
 		_capacity(capacity),
-		_peakCapacity(peakCapacity),
-		_size(0)
+		_peakCapacity(peakCapacity)
 	{
 		poco_assert (capacity <= peakCapacity);
 	}
@@ -329,7 +327,7 @@ private:
 	F _factory;
 	std::size_t _capacity;
 	std::size_t _peakCapacity;
-	std::size_t _size;
+	std::size_t _size = 0;
 	std::vector<P> _pool;
 	mutable Poco::FastMutex _mutex;
 	Poco::Condition _availableCondition;

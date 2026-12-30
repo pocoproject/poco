@@ -54,6 +54,9 @@ public:
 		/// Creates the DOMObject.
 		/// The object's reference count is initialized to one.
 
+	DOMObject(const DOMObject&) = delete;
+	DOMObject& operator = (const DOMObject&) = delete;
+
 	void duplicate() const;
 		/// Increases the object's reference count.
 
@@ -73,10 +76,7 @@ protected:
 		/// Destroys the DOMObject.
 
 private:
-	DOMObject(const DOMObject&);
-	DOMObject& operator = (const DOMObject&);
-
-	mutable int _rc;
+	mutable int _rc = 1;
 };
 
 

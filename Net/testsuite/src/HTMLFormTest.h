@@ -21,7 +21,7 @@
 class HTMLFormTest: public CppUnit::TestCase
 {
 public:
-	HTMLFormTest(const std::string& name);
+	explicit HTMLFormTest(const std::string& name);
 	~HTMLFormTest() override;
 
 	void testWriteUrl();

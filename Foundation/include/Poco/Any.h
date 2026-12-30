@@ -17,11 +17,11 @@
 
 
 #include "Poco/Foundation.h"
-#include "Poco/MetaProgramming.h"
 #include "Poco/Bugcheck.h"
 #include "Poco/Placeholder.h"
 #include "Poco/ValueTypeId.h"
 #include "Poco/AnyTypeIds.h"
+#include <concepts>
 #include <cstddef>
 #include <typeinfo>
 #include <string>
@@ -46,23 +46,23 @@ namespace Impl {
 
 
 template <typename C>
-concept Character = std::is_same_v<C, char> || std::is_same_v<C, wchar_t> ||
+concept IsCharacter = std::same_as<C, char> || std::same_as<C, wchar_t> ||
 #ifdef __cpp_char8_t
-	std::is_same_v<C, char8_t> ||
+	std::same_as<C, char8_t> ||
 #endif
-	std::is_same_v<C, char16_t> || std::is_same_v<C, char32_t>;
+	std::same_as<C, char16_t> || std::same_as<C, char32_t>;
 	/// A character type of std::basic_string.
 
 
 template <typename T>
-concept CharacterArray = std::is_bounded_array_v<std::remove_cvref_t<T>> &&
-	Character<std::remove_const_t<std::remove_extent_t<std::remove_cvref_t<T>>>>;
+concept IsCharacterArray = std::is_bounded_array_v<std::remove_cvref_t<T>> &&
+	IsCharacter<std::remove_const_t<std::remove_extent_t<std::remove_cvref_t<T>>>>;
 	/// An array of characters, const or not.
 
 
 template <typename T>
-concept AnyValue = !std::is_same_v<std::decay_t<T>, Any> && !std::is_function_v<std::remove_reference_t<T>> &&
-	(!std::is_array_v<std::remove_reference_t<T>> || CharacterArray<T>);
+concept IsAnyValue = !std::same_as<std::decay_t<T>, Any> && !std::is_function_v<std::remove_reference_t<T>> &&
+	(!std::is_array_v<std::remove_reference_t<T>> || IsCharacterArray<T>);
 	/// The type of a value that Any stores: not an Any, a function or an array other than a character array.
 	/// A character array is stored as the std::basic_string of its characters up to the first NUL, or of all
 	/// of them if it has none; a character pointer stays a pointer.
@@ -80,6 +80,18 @@ template <typename C, std::size_t N>
 [[noreturn]] void Foundation_API throwAnyCastError(const char* function, const std::type_info* pHeld, const std::type_info& requested);
 	/// Throws the BadCastException of the cast function for an Any that holds a value of
 	/// type *pHeld, or is empty if pHeld is null, instead of the requested type.
+
+
+template <typename T>
+concept IsForwardedIntoAny = IsAnyValue<T> &&
+	(!std::is_lvalue_reference_v<T> || std::is_array_v<std::remove_reference_t<T>>);
+	/// The type that Any(T&&) and operator = (T&&) deduce for an rvalue or a string literal;
+	/// other lvalues are copied through a const reference.
+
+
+template <typename T>
+concept IsPointerValue = std::is_pointer_v<T> || std::is_member_pointer_v<T> || std::is_null_pointer_v<T>;
+	/// A pointer, a pointer to a member or std::nullptr_t, which AnyHoldsNullPtr() compares with nullptr.
 
 
 } // namespace Impl
@@ -100,11 +112,11 @@ public:
 	Any() = default;
 		/// Creates an empty any type.
 
-	template <Impl::AnyValue ValueType>
-		requires (!std::is_lvalue_reference_v<ValueType> || std::is_array_v<std::remove_reference_t<ValueType>>)
+	template <Impl::IsForwardedIntoAny ValueType>
 	Any(ValueType&& value)
 		/// Creates an any which stores the init parameter, an rvalue or a string literal, inside.
 		/// An rvalue is moved into the Any.
+		/// The conversion is implicit.
 		///
 		/// Example:
 		///   Any a(13);
@@ -113,10 +125,11 @@ public:
 		construct(std::forward<ValueType>(value));
 	}
 
-	template <Impl::AnyValue ValueType>
+	template <Impl::IsAnyValue ValueType>
 	Any(const ValueType& value)
 		/// Creates an any which stores a copy of the lvalue value.
 		/// Unlike a forwarding reference, the parameter also binds to a bit-field.
+		/// The conversion is implicit.
 	{
 		construct(value);
 	}
@@ -146,8 +159,7 @@ public:
 		return *this;
 	}
 
-	template <Impl::AnyValue ValueType>
-		requires (!std::is_lvalue_reference_v<ValueType> || std::is_array_v<std::remove_reference_t<ValueType>>)
+	template <Impl::IsForwardedIntoAny ValueType>
 	Any& operator = (ValueType&& rhs)
 		/// Assignment operator for all types != Any, for an rvalue or a string literal.
 		/// An rvalue is moved into the Any.
@@ -159,7 +171,7 @@ public:
 		return assignValue(std::forward<ValueType>(rhs));
 	}
 
-	template <Impl::AnyValue ValueType>
+	template <Impl::IsAnyValue ValueType>
 	Any& operator = (const ValueType& rhs)
 		/// Assignment operator for all types != Any, which assigns a copy of the lvalue rhs.
 		/// Unlike a forwarding reference, the parameter also binds to a bit-field.
@@ -263,7 +275,7 @@ private:
 		using DestroysOnlyValue = Holder;
 		using ConstructsOnlyValue = Holder; /// The constructors do nothing but copy or move the value.
 
-		Holder(const ValueType & value) : _held(value)
+		explicit Holder(const ValueType & value) : _held(value)
 		{
 		}
 
@@ -342,7 +354,7 @@ private:
 		}
 	}
 
-	template <Impl::CharacterArray ValueType>
+	template <Impl::IsCharacterArray ValueType>
 	Any& assignValue(ValueType&& rhs)
 		/// Assigns the string of the character array rhs.
 	{
@@ -371,7 +383,7 @@ private:
 		return *this;
 	}
 
-	template <Impl::CharacterArray ValueType>
+	template <Impl::IsCharacterArray ValueType>
 	void construct(ValueType&& value)
 		/// Stores the string of the character array value.
 	{
@@ -459,10 +471,10 @@ template <typename ValueType>
 	/// Some compilers will accept this code although a copy is returned. Use the RefAnyCast in
 	/// these cases.
 {
-	using NonRef = typename TypeWrapper<ValueType>::TYPE;
+	using NonRef = std::remove_cvref_t<ValueType>;
 
 	NonRef* result = AnyCast<NonRef>(&operand);
-	if (!result)
+	if (result == nullptr)
 		Impl::throwAnyCastError(__func__, operand.empty() ? nullptr : &operand.type(), typeid(ValueType));
 	return *result;
 }
@@ -479,7 +491,7 @@ template <typename ValueType>
 	/// Some compilers will accept this code although a copy is returned. Use the RefAnyCast in
 	/// these cases.
 {
-	using NonRef = typename TypeWrapper<ValueType>::TYPE;
+	using NonRef = std::remove_cvref_t<ValueType>;
 
 	return AnyCast<NonRef&>(const_cast<Any&>(operand));
 }
@@ -493,7 +505,7 @@ template <typename ValueType>
 	///	 const MyType& tmp = RefAnyCast<MyType>(anAny);
 {
 	ValueType* result = AnyCast<ValueType>(const_cast<Any*>(&operand));
-	if (!result)
+	if (result == nullptr)
 		Impl::throwAnyCastError(__func__, operand.empty() ? nullptr : &operand.type(), typeid(ValueType));
 	return *result;
 }
@@ -507,28 +519,27 @@ template <typename ValueType>
 	///	 MyType& tmp = RefAnyCast<MyType>(anAny);
 {
 	ValueType* result = AnyCast<ValueType>(&operand);
-	if (!result)
+	if (result == nullptr)
 		Impl::throwAnyCastError(__func__, operand.empty() ? nullptr : &operand.type(), typeid(ValueType));
 	return *result;
 }
 
 
-template <typename ValueType>
+template <Impl::IsPointerValue ValueType>
 [[nodiscard]] bool AnyHoldsNullPtr(const Any& any)
 	/// Returns true if any holds a null pointer.
 	/// Fails to compile if `ValueType` is not a pointer.
 {
-	poco_static_assert_ptr(ValueType);
 	return (AnyCast<ValueType>(any) == nullptr);
 }
 
 
-template <typename ValueType>
+template <Impl::IsPointerValue ValueType>
 [[nodiscard]] bool AnyHoldsNullPtr(const Any* pAny)
 	/// Returns true if the Any pointed to holds a null pointer.
 	/// Returns false if `pAny` is a null pointer.
 {
-	if (!pAny) return false;
+	if (pAny == nullptr) return false;
 	return (AnyHoldsNullPtr<ValueType>(*pAny));
 }
 

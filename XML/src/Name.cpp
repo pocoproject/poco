@@ -22,9 +22,7 @@ namespace Poco::XML {
 const XMLString Name::EMPTY_NAME;
 
 
-Name::Name()
-{
-}
+Name::Name() = default;
 
 
 Name::Name(const XMLString& qname):
@@ -49,25 +47,13 @@ Name::Name(const XMLString& qname, const XMLString& namespaceURI, const XMLStrin
 }
 
 
-Name::Name(const Name& name):
-	_qname(name._qname),
-	_namespaceURI(name._namespaceURI),
-	_localName(name._localName)
-{
-}
+Name::Name(const Name& name) = default;
 
 
-Name::Name(Name&& name) noexcept:
-	_qname(std::move(name._qname)),
-	_namespaceURI(std::move(name._namespaceURI)),
-	_localName(std::move(name._localName))
-{
-}
+Name::Name(Name&& name) noexcept = default;
 
 
-Name::~Name()
-{
-}
+Name::~Name() = default;
 
 
 Name& Name::operator = (const Name& name)

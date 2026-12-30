@@ -154,18 +154,13 @@ namespace
 
 
 Base32DecoderBuf::Base32DecoderBuf(std::istream& istr, int options):
-	_groupLength(0),
-	_groupIndex(0),
-	_pos(0),
 	_buf(*istr.rdbuf()),
 	_encoding(encoding(options))
 {
 }
 
 
-Base32DecoderBuf::~Base32DecoderBuf()
-{
-}
+Base32DecoderBuf::~Base32DecoderBuf() = default;
 
 
 int Base32DecoderBuf::readFromDevice()
@@ -268,9 +263,7 @@ Base32DecoderIOS::Base32DecoderIOS(std::istream& istr, int options): _buf(istr, 
 }
 
 
-Base32DecoderIOS::~Base32DecoderIOS()
-{
-}
+Base32DecoderIOS::~Base32DecoderIOS() = default;
 
 
 Base32DecoderBuf* Base32DecoderIOS::rdbuf()
@@ -284,9 +277,7 @@ Base32Decoder::Base32Decoder(std::istream& istr, int options): Base32DecoderIOS(
 }
 
 
-Base32Decoder::~Base32Decoder()
-{
-}
+Base32Decoder::~Base32Decoder() = default;
 
 
 } // namespace Poco

@@ -45,7 +45,7 @@ namespace
 		/// Throws a NoPermissionException if the subscription has not
 		/// expired and owner may not change it.
 	{
-		const bool expired = expireTime != 0 && expireTime < Poco::Clock();
+		const bool expired = expireTime != Poco::Clock(0) && expireTime < Poco::Clock();
 		if (expired || pCurrentOwner == nullptr || pCurrentOwner == &owner || pCurrentOwner->yieldsTo(owner)) return;
 		throw Poco::RemotingNG::NoPermissionException("event subscriber", subscriberURI);
 	}
@@ -186,7 +186,7 @@ void EventDispatcher::addSubscriber(const std::string& subscriberURI, const std:
 			// for example over a new connection. The Transport keeps the
 			// attributes of the subscriber.
 			it->second->endpoint = endpointURI;
-			if (it->second->pTransport)
+			if (it->second->pTransport != nullptr)
 			{
 				it->second->pTransport->disconnect();
 				it->second->pTransport->connect(endpointURI);
@@ -245,7 +245,7 @@ Transport& EventDispatcher::transportForSubscriber(const std::string& subscriber
 	{
 		// Events go to the address of the subscriber, which may belong to someone else once its owner is gone.
 		if (it->second->pOwner != nullptr && it->second->pOwner->gone()) throw Poco::NotFoundException("event subscriber", subscriberURI);
-		if (!it->second->pTransport)
+		if (it->second->pTransport == nullptr)
 		{
 			it->second->pTransport = tfm.createTransport(_protocol, it->second->endpoint);
 		}

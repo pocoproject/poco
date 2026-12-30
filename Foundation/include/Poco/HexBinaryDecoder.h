@@ -41,14 +41,14 @@ class Foundation_API HexBinaryDecoderBuf: public UnbufferedStreamBuf
 	/// its streambuf.
 {
 public:
-	HexBinaryDecoderBuf(std::istream& istr);
+	explicit HexBinaryDecoderBuf(std::istream& istr);
 	~HexBinaryDecoderBuf() override;
 
 private:
 	int readFromDevice() override;
 	int readOne();
 
-	std::streamoff  _pos;
+	std::streamoff  _pos = 0;
 	std::streambuf& _buf;
 };
 
@@ -60,7 +60,7 @@ class Foundation_API HexBinaryDecoderIOS: public virtual std::ios
 	/// order of the stream buffer and base classes.
 {
 public:
-	HexBinaryDecoderIOS(std::istream& istr);
+	explicit HexBinaryDecoderIOS(std::istream& istr);
 	~HexBinaryDecoderIOS() override;
 	[[nodiscard]] HexBinaryDecoderBuf* rdbuf();
 
@@ -84,7 +84,7 @@ class Foundation_API HexBinaryDecoder: public HexBinaryDecoderIOS, public std::i
 	/// its streambuf.
 {
 public:
-	HexBinaryDecoder(std::istream& istr);
+	explicit HexBinaryDecoder(std::istream& istr);
 	~HexBinaryDecoder() override;
 };
 

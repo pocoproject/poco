@@ -21,13 +21,14 @@
 class IPAddressTest: public CppUnit::TestCase
 {
 public:
-	IPAddressTest(const std::string& name);
+	explicit IPAddressTest(const std::string& name);
 	~IPAddressTest() override;
 
 	void testStringConv();
 	void testStringConv6();
 	void testStringConv6IPv4();
 	void testParse();
+	void testParseWithFamily();
 	void testParseEmbeddedNul();
 	void testClassification();
 	void testMCClassification();
@@ -45,6 +46,7 @@ public:
 	void testMoveNoexcept();
 	void testTryParseIntoScopedAddress();
 	void testMask();
+	void testBinarySerialization();
 
 	void setUp() override;
 	void tearDown() override;

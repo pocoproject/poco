@@ -20,7 +20,7 @@
 class GeofenceTest: public CppUnit::TestCase
 {
 public:
-	GeofenceTest(const std::string& name);
+	explicit GeofenceTest(const std::string& name);
 	~GeofenceTest() override;
 
 	void testCircular();

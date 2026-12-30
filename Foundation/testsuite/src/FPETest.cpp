@@ -30,9 +30,7 @@ FPETest::FPETest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-FPETest::~FPETest()
-{
-}
+FPETest::~FPETest() = default;
 
 
 void FPETest::testClassify()

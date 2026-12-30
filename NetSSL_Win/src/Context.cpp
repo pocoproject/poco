@@ -92,16 +92,8 @@ Context::Context(Usage usage,
 	_usage(usage),
 	_mode(verMode),
 	_options(options),
-	_disabledProtocols(0),
-	_protocolsBelowMinimum(0),
-	_extendedCertificateVerification(true),
 	_certInfoOrPath(certificateInfoOrPath),
 	_certStoreName(certStore),
-	_hMemCertStore(nullptr),
-	_hCollectionCertStore(nullptr),
-	_hRootCertStore(nullptr),
-	_hCertStore(nullptr),
-	_pCert(nullptr),
 	_securityFunctions(SSLManager::instance().securityFunctions())
 {
 	init();
@@ -110,17 +102,17 @@ Context::Context(Usage usage,
 
 Context::~Context()
 {
-	if (_pCert)
+	if (_pCert != nullptr)
 	{
 		CertFreeCertificateContext(_pCert);
 	}
-	if (_hCertStore)
+	if (_hCertStore != nullptr)
 	{
 		CertCloseStore(_hCertStore, 0);
 	}
 	CertCloseStore(_hCollectionCertStore, 0);
 	CertCloseStore(_hMemCertStore, 0);
-	if (_hRootCertStore)
+	if (_hRootCertStore != nullptr)
 	{
 		CertCloseStore(_hRootCertStore, 0);
 	}
@@ -196,7 +188,7 @@ void Context::addTrustedCert(const Poco::Net::X509Certificate& cert)
 
 Poco::Net::X509Certificate Context::certificate()
 {
-	if (_pCert)
+	if (_pCert != nullptr)
 		return Poco::Net::X509Certificate(_pCert, true);
 
 	if (_certInfoOrPath.empty())
@@ -219,7 +211,7 @@ void Context::loadCertificate()
 {
 	std::wstring wcertStoreName;
 	Poco::UnicodeConverter::convert(_certStoreName, wcertStoreName);
-	if (!_hCertStore)
+	if (_hCertStore == nullptr)
 	{
 		if (_options & OPT_USE_MACHINE_STORE)
 			_hCertStore = CertOpenStore(
@@ -230,7 +222,8 @@ void Context::loadCertificate()
 		else
 			_hCertStore = CertOpenSystemStoreW(0, wcertStoreName.c_str());
 	}
-	if (!_hCertStore) throw CertificateException("Failed to open certificate store", _certStoreName, GetLastError());
+	if (_hCertStore == nullptr)
+		throw CertificateException("Failed to open certificate store", _certStoreName, GetLastError());
 
 	// Find the certificate either using name or hash.
 	if(_options & OPT_USE_CERT_HASH)
@@ -248,7 +241,7 @@ void Context::loadCertificate()
 			szHex = _certInfoOrPath.substr(2 * counter, 2);
 			if( sscanf(szHex.c_str(), "%02x", OUT &byte ) != 1)
 				throw CertificateException(Poco::format("Invalid certificate hash %s", _certInfoOrPath));
-			buffer[counter] = (BYTE) byte;
+			buffer[counter] = static_cast<BYTE>(byte);
 			bufferSize += 1;
 		}
 
@@ -257,7 +250,7 @@ void Context::loadCertificate()
 		chBlob.pbData = buffer;
 
 		_pCert = CertFindCertificateInStore(_hCertStore, PKCS_7_ASN_ENCODING | X509_ASN_ENCODING, 0, CERT_FIND_HASH, &chBlob, nullptr);
-		if (!_pCert) throw NoCertificateException(Poco::format("Failed to find certificate %s in store %s", _certInfoOrPath, _certStoreName));
+		if (_pCert == nullptr) throw NoCertificateException(Poco::format("Failed to find certificate %s in store %s", _certInfoOrPath, _certStoreName));
 	}
 	else
 	{
@@ -265,15 +258,15 @@ void Context::loadCertificate()
 		char cmnName[] = szOID_COMMON_NAME;
 		cert_rdn_attr.pszObjId = cmnName;
 		cert_rdn_attr.dwValueType = CERT_RDN_ANY_TYPE;
-		cert_rdn_attr.Value.cbData = (DWORD) _certInfoOrPath.size();
-		cert_rdn_attr.Value.pbData = (BYTE *) _certInfoOrPath.c_str();
+		cert_rdn_attr.Value.cbData = static_cast<DWORD>(_certInfoOrPath.size());
+		cert_rdn_attr.Value.pbData = const_cast<BYTE*>(reinterpret_cast<const BYTE*>(_certInfoOrPath.c_str()));
 
 		CERT_RDN cert_rdn;
 		cert_rdn.cRDNAttr = 1;
 		cert_rdn.rgRDNAttr = &cert_rdn_attr;
 
 		_pCert = CertFindCertificateInStore(_hCertStore, X509_ASN_ENCODING, 0, CERT_FIND_SUBJECT_ATTR, &cert_rdn, nullptr);
-		if (!_pCert) throw NoCertificateException(Poco::format("Failed to find certificate %s in store %s", _certInfoOrPath, _certStoreName));
+		if (_pCert == nullptr) throw NoCertificateException(Poco::format("Failed to find certificate %s in store %s", _certInfoOrPath, _certStoreName));
 	}
 }
 
@@ -313,7 +306,7 @@ void Context::importCertificate(const char* pBuffer, std::size_t size)
 	// clear UTF-16 password
 	std::fill(wpassword.begin(), wpassword.end(), L'X');
 
-	if (hTempStore)
+	if (hTempStore != nullptr)
 	{
 		// A file with a certificate chain also holds certificates without a key, in any order:
 		// the certificate of the context is the one with the private key, or the first one if none has a key.
@@ -321,7 +314,7 @@ void Context::importCertificate(const char* pBuffer, std::size_t size)
 		PCCERT_CONTEXT pFirstCert = nullptr;
 		PCCERT_CONTEXT pCert = nullptr;
 		pCert = CertEnumCertificatesInStore(hTempStore, pCert);
-		while (pCert)
+		while (pCert != nullptr)
 		{
 			PCCERT_CONTEXT pStoreCert = nullptr;
 			BOOL res = CertAddCertificateContextToStore(_hMemCertStore, pCert, CERT_STORE_ADD_REPLACE_EXISTING, &pStoreCert);
@@ -386,7 +379,7 @@ SECURITY_STATUS Context::acquireSchannelCredentials(CredHandle& credHandle) cons
 	ZeroMemory(&schannelCred, sizeof(schannelCred));
 	schannelCred.dwVersion  = SCH_CREDENTIALS_VERSION;
 
-	if (_pCert)
+	if (_pCert != nullptr)
 	{
 		schannelCred.cCreds = 1; // how many cred are stored in &pCertContext
 		schannelCred.paCred = const_cast<PCCERT_CONTEXT*>(&_pCert);
@@ -436,13 +429,13 @@ SECURITY_STATUS Context::acquireSchannelCredentials(CredHandle& credHandle) cons
 	tsExpiry.LowPart = tsExpiry.HighPart = 0;
 	::SEC_WCHAR name[] = UNISP_NAME_W;
 	return _securityFunctions.AcquireCredentialsHandleW(
-		NULL,
+		nullptr,
 		name,
 		isForServerUse() ? SECPKG_CRED_INBOUND : SECPKG_CRED_OUTBOUND,
-		NULL,
+		nullptr,
 		&schannelCred,
-		NULL,
-		NULL,
+		nullptr,
+		nullptr,
 		&credHandle,
 		&tsExpiry);
 }
@@ -454,7 +447,7 @@ SECURITY_STATUS Context::acquireSchannelCredentialsLegacy(CredHandle& credHandle
 	ZeroMemory(&schannelCred, sizeof(schannelCred));
 	schannelCred.dwVersion  = SCHANNEL_CRED_VERSION;
 
-	if (_pCert)
+	if (_pCert != nullptr)
 	{
 		schannelCred.cCreds = 1; // how many cred are stored in &pCertContext
 		schannelCred.paCred = const_cast<PCCERT_CONTEXT*>(&_pCert);

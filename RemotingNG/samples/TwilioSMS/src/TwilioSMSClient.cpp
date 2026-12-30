@@ -15,6 +15,7 @@
 #include "Poco/RemotingNG/Proxy.h"
 #include "Poco/RemotingNG/Credentials.h"
 #include "Poco/Net/HTTPSSessionInstantiator.h"
+#include "Poco/Environment.h"
 #include <iostream>
 
 
@@ -22,7 +23,7 @@ template <class I>
 Poco::RemotingNG::REST::Transport& transportFromInterface(Poco::AutoPtr<I> pInterface)
 {
     Poco::RemotingNG::Proxy::Ptr pProxy = pInterface.template cast<Poco::RemotingNG::Proxy>();
-    if (pProxy)
+    if (pProxy != nullptr)
     {
         return static_cast<Poco::RemotingNG::REST::Transport&>(pProxy->remoting__transport());
     }
@@ -34,6 +35,23 @@ int main(int argc, char** argv)
 {
 	try
 	{
+		// parameters from the environment, to keep the token out of the source code
+		const std::string accountSID = Poco::Environment::get("TWILIO_ACCOUNT_SID", "");
+		const std::string authToken = Poco::Environment::get("TWILIO_AUTH_TOKEN", "");
+		const std::string from = Poco::Environment::get("TWILIO_FROM", "");
+		const std::string to = Poco::Environment::get("TWILIO_TO", "");
+		const std::string body = "Hello, world!";
+		if (accountSID.empty() || authToken.empty() || from.empty() || to.empty())
+		{
+			std::cerr
+				<< "Set these environment variables:\n"
+				<< "  TWILIO_ACCOUNT_SID  the SID of the Twilio account\n"
+				<< "  TWILIO_AUTH_TOKEN   the authentication token of the account\n"
+				<< "  TWILIO_FROM         the sender\n"
+				<< "  TWILIO_TO           the telephone number of the receiver" << std::endl;
+			return 1;
+		}
+
 		// register transport
 		Poco::RemotingNG::REST::TransportFactory::registerFactory();
 
@@ -45,13 +63,6 @@ int main(int argc, char** argv)
 
 		// get proxy for Twilio SMS web service
 		Twilio::ITwilioSMSEndpoint::Ptr pSMSEndpoint = Twilio::TwilioSMSEndpointClientHelper::find("https://api.twilio.com/2010-04-01/Accounts/{accountSID}/Messages.json", "rest");
-
-		// parameters
-		std::string accountSID = "<YourTwilioAccountSID>";
-		std::string authToken = "<YourTwilioAuthToken>";
-		std::string from = "<YourTwilioSender>";
-		std::string to = "<destinationPhoneNumber>";
-		std::string body = "Hello, world!";
 
 		// authenticate
 		Poco::RemotingNG::REST::Transport& trans = transportFromInterface(pSMSEndpoint);
@@ -75,6 +86,7 @@ int main(int argc, char** argv)
 			<< "  Reason: " << exc.reason() << "\n"
 			<< "  Error:  " << exc.error() << "\n"
 			<< "  Detail: " << exc.detail() << std::endl;
+		return 1;
 	}
 	catch (Poco::Exception& exc)
 	{

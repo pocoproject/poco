@@ -25,6 +25,9 @@
 #include "Poco/Data/LOB.h"
 #include "Poco/Dynamic/Var.h"
 #include "Poco/Nullable.h"
+#include <optional>
+#include <string_view>
+#include <vector>
 
 
 namespace Poco::Dynamic {
@@ -40,7 +43,7 @@ class MySQL_API Extractor: public Poco::Data::AbstractExtractor
 	/// If NULL is received, the incoming val value is not changed and false is returned
 {
 public:
-	typedef SharedPtr<Extractor> Ptr;
+	using Ptr = SharedPtr<Extractor>;
 
 	Extractor(StatementExecutor& st, ResultMetadata& md);
 		/// Creates the Extractor.
@@ -196,7 +199,7 @@ public:
 	bool extract(std::size_t pos, Poco::Nullable<Poco::Dynamic::Var>& val) override;
 		/// Extracts a nullable Var.
 
-	bool isNull(std::size_t col, std::size_t row) override;
+	[[nodiscard]] bool isNull(std::size_t col, std::size_t row) override;
 		/// Returns true if the value at [col,row] position is null.
 
 	void reset() override;
@@ -409,10 +412,10 @@ public:
 private:
 	bool realExtractFixed(std::size_t pos, enum_field_types type, void* buffer, bool isUnsigned = false);
 
-	bool extractLongLOB(std::size_t pos);
-#ifdef POCO_MYSQL_JSON
-	bool extractJSON(std::size_t pos);
-#endif
+	[[nodiscard]] std::optional<std::string_view> columnData(std::size_t pos);
+		/// Returns the value of a string, BLOB or JSON column, or an empty
+		/// optional if it cannot be fetched. The data is valid until the
+		/// next call or the next row.
 
 	template <typename T>
 	bool extractNullable(std::size_t pos, Poco::Nullable<T>& val)
@@ -425,6 +428,7 @@ private:
 
 	StatementExecutor& _stmt;
 	ResultMetadata& _metadata;
+	std::vector<char> _data;
 };
 
 

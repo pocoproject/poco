@@ -30,9 +30,7 @@ using Poco::icompare;
 namespace Poco::Net {
 
 
-HTTPCredentials::HTTPCredentials()
-{
-}
+HTTPCredentials::HTTPCredentials() = default;
 
 
 HTTPCredentials::HTTPCredentials(const std::string& username, const std::string& password):
@@ -41,9 +39,7 @@ HTTPCredentials::HTTPCredentials(const std::string& username, const std::string&
 }
 
 
-HTTPCredentials::~HTTPCredentials()
-{
-}
+HTTPCredentials::~HTTPCredentials() = default;
 
 
 void HTTPCredentials::clear()
@@ -232,18 +228,13 @@ bool HTTPCredentials::hasProxyNTLMCredentials(const HTTPRequest& request)
 
 void HTTPCredentials::extractCredentials(const std::string& userInfo, std::string& username, std::string& password)
 {
+	Poco::URI().setUserInfo(userInfo); // throws for invalid text, without the password in the message
 	const std::string::size_type p = userInfo.find(':');
 
-	if (p != std::string::npos)
-	{
-		username.assign(userInfo, 0, p);
-		password.assign(userInfo, p + 1, std::string::npos);
-	}
-	else
-	{
-		username.assign(userInfo);
-		password.clear();
-	}
+	username.clear();
+	password.clear();
+	Poco::URI::decode(userInfo.substr(0, p), username);
+	if (p != std::string::npos) Poco::URI::decode(userInfo.substr(p + 1), password);
 }
 
 

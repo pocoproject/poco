@@ -20,6 +20,7 @@
 
 #include "Poco/Net/Net.h"
 #include "Poco/Net/MessageHeader.h"
+#include "Poco/Ascii.h"
 #include "Poco/Timespan.h"
 #include <optional>
 
@@ -177,7 +178,7 @@ protected:
 	HTTPMessage();
 		/// Creates the HTTPMessage with version HTTP/1.0.
 
-	HTTPMessage(const std::string& version);
+	explicit HTTPMessage(const std::string& version);
 		/// Creates the HTTPMessage and sets
 		/// the version.
 
@@ -211,6 +212,12 @@ inline const std::string& HTTPMessage::getVersion() const
 inline bool HTTPMessage::hasContentLength() const
 {
 	return has(CONTENT_LENGTH);
+}
+
+
+inline bool HTTPMessage::isSpaceOrControl(char c)
+{
+	return c == ' ' || Poco::Ascii::hasProperties(c, Poco::Ascii::ACP_CONTROL);
 }
 
 

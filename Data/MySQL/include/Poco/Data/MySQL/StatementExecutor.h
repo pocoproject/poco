@@ -18,6 +18,7 @@
 #define Data_MySQL_StatementHandle_INCLUDED
 
 
+#include "Poco/Data/MySQL/MySQL.h"
 #include "Poco/Data/MySQL/MySQLException.h"
 #include "Poco/Data/MySQL/SessionHandle.h"
 #include <mysql/mysql.h>
@@ -26,7 +27,7 @@
 namespace Poco::Data::MySQL {
 
 
-class StatementExecutor
+class MySQL_API StatementExecutor
 	/// MySQL statement executor.
 {
 public:
@@ -76,8 +77,8 @@ public:
 		/// is still open. Once it has been closed, the statement is detached
 		/// from it and must not be used, even if the session has been opened again.
 
-	[[nodiscard]] operator MYSQL_STMT* ();
-		/// Cast operator to native handle type.
+	[[nodiscard]] MYSQL_STMT* handle();
+		/// Returns the native statement handle.
 
 private:
 	using GenerationPtr = std::shared_ptr<const SessionHandle::Counter>;
@@ -86,7 +87,7 @@ private:
 	Poco::UInt32  _generation;
 	MYSQL_STMT*   _pHandle;
 	int           _state;
-	std::size_t   _affectedRowCount;
+	std::size_t   _affectedRowCount = 0;
 	std::string   _query;
 };
 
@@ -101,7 +102,7 @@ inline bool StatementExecutor::isValid() const
 }
 
 
-inline StatementExecutor::operator MYSQL_STMT* ()
+inline MYSQL_STMT* StatementExecutor::handle()
 {
 	return _pHandle;
 }

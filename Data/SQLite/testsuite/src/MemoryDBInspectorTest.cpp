@@ -113,9 +113,7 @@ MemoryDBInspectorTest::MemoryDBInspectorTest(const std::string& name): CppUnit::
 }
 
 
-MemoryDBInspectorTest::~MemoryDBInspectorTest()
-{
-}
+MemoryDBInspectorTest::~MemoryDBInspectorTest() = default;
 
 
 void MemoryDBInspectorTest::setUp()
@@ -295,7 +293,7 @@ void MemoryDBInspectorTest::testSchemaVirtualTables()
 	const MemoryDBInspector::TableInfo* vecs = nullptr;
 	for (const auto& o: main->objects)
 	{
-		assertTrue (o.name.find("vecs_") != 0); // no shadow tables listed
+		assertTrue (!o.name.starts_with("vecs_")); // no shadow tables listed
 		if (o.name == "vecs") vecs = &o;
 	}
 	assertTrue (vecs != nullptr);
@@ -959,7 +957,7 @@ void MemoryDBInspectorTest::testConcurrentOwnerWritesWhileInspectorReads()
 		std::mutex ownerLock;   // stands in for LocalHistoryStore::_dbMutex
 
 		{
-			std::lock_guard<std::mutex> g(ownerLock);
+			std::scoped_lock g(ownerLock);
 			db << "CREATE TABLE t(id INTEGER PRIMARY KEY, name TEXT, score REAL)", now;
 		}
 
@@ -992,7 +990,7 @@ void MemoryDBInspectorTest::testConcurrentOwnerWritesWhileInspectorReads()
 				{
 					std::string name = "n" + Poco::NumberFormatter::format(i++);
 					double score = 0.5 * static_cast<double>(i);
-					std::lock_guard<std::mutex> g(ownerLock);
+					std::scoped_lock g(ownerLock);
 					db << "INSERT INTO t(name, score) VALUES(:n, :s)", use(name), use(score), now;
 					writes.fetch_add(1, std::memory_order_relaxed);
 				}
@@ -1016,7 +1014,7 @@ void MemoryDBInspectorTest::testConcurrentOwnerWritesWhileInspectorReads()
 						MemoryDBInspector::Schema sc;
 						MemoryDBInspector::QueryResult q;
 						{
-							std::lock_guard<std::mutex> g(ownerLock);
+							std::scoped_lock g(ownerLock);
 							sc = insp.schema();
 							q = insp.query("SELECT id, name, score FROM t ORDER BY id DESC", 50);
 						}
@@ -1071,7 +1069,7 @@ void MemoryDBInspectorTest::testConcurrentOwnerWritesWhileInspectorReads()
 			// A sealed shard's rows leave main once its file is written
 			// (loadArchivedShards is off), so count main plus every sealed
 			// shard, each once, through the history view.
-			std::lock_guard<std::mutex> g(ownerLock);
+			std::scoped_lock g(ownerLock);
 			db.attachAllArchived();
 			int n = 0;
 			db << ("SELECT count(*) FROM " + db.historyView("t")), into(n), now;

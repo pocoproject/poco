@@ -74,6 +74,13 @@ A Var holds a value and converts it on request. <[convert<T>()]>, <[convert(T&)]
 implicit conversion <[operator T()]> convert the value to T; <[extract<T>()]> returns a
 reference to the value itself and, like AnyCast, requires its exact type.
 
+<[extractIf<T>()]> returns a pointer to the value if the Var holds exactly a T, otherwise
+<[nullptr]>; it throws no exception.
+
+    if (const int* pInt = v.extractIf<int>(); pInt != nullptr)
+        std::cout << *pInt << std::endl;
+----
+
 The implicit conversion has no <[std::string_view]>, pointer or <[std::nullptr_t]> target. A Var
 holds no view, so a Var used as a name selects the <[std::string]> lookups of a struct;
 <[std::less<>]> and <[std::ranges::less]> compare two Vars with <[operator <=>]> and not through
@@ -181,13 +188,13 @@ Types) also have a number, the type id, which is stored with the value. <[extrac
 conversion to the type held, the type tests such as <[isString()]> and the operators recognize
 these types by comparing the type id. Values of other types, enumerations and the structs other
 than Poco::DynamicStruct and <[Poco::Dynamic::Struct<int>]> among them, are recognized by
-comparing their <[std::type_info]>. POCO assigns the type ids, those of the JSON and Data value
-types among them, in one table in Foundation; an application type has none and needs none.
+comparing their <[std::type_info]>. POCO assigns the type ids, those of the JSON, Data and BSON
+value types among them, in one table in Foundation; an application type has none and needs none.
 
 !!Values Across Shared Libraries
 
 Foundation instantiates and exports the holders of the predefined value types of Any and Var; the
-JSON and Data libraries do the same for theirs. A value of these types created in one shared
+JSON, Data and BSON libraries do the same for theirs. A value of these types created in one shared
 library is therefore recognized in another, also with hidden visibility. With MinGW, each library
 instantiates the holders itself.
 
@@ -216,6 +223,11 @@ The value types for which Foundation has holders with conversions are:
 
 The JSON library adds Poco::JSON::Object and Poco::JSON::Array and their pointers; the Data
 library adds Poco::Data::Date, Poco::Data::Time, Poco::Data::BLOB and Poco::Data::CLOB.
+The BSON value classes (Poco::BSON::ObjectId, Poco::BSON::Binary, Poco::BSON::Decimal128,
+Poco::BSON::BSONTimestamp, Poco::BSON::RegularExpression, Poco::BSON::JavaScriptCode,
+Poco::BSON::MinKey and Poco::BSON::MaxKey) have type ids and convert to a string only, their
+canonical Extended JSON v2 text (see the BSON Literals page, Dynamic Values). A value class is no
+operand of the operators of Var: a comparison with one does not compile or compares two Vars.
 
 A <[const char*]>, a <[char*]>, a character array and a <[std::string_view]> are stored as a
 <[std::string]> copy, so a Var never refers to characters it does not own; a null
@@ -232,7 +244,8 @@ type as well; without a holder for the type (see Extending Var) it can only be e
 A <[char]> is an unsigned integer: <[isInteger()]> and <[isNumeric()]> are true and
 <[isSigned()]> is false for it. Its value as a number is the unsigned byte (0 to 255) on every
 platform: <[Var(char(200)) == 200]> is true and <[Var('a') + 1]> holds the <[int]> 98. It
-converts to <[std::string]> as a one-character string and is written to JSON as a string.
+converts to <[std::string]> as a one-character string. In JSON it is a string with the character
+of this number: <[char(200)]> is written as U+00C8 in UTF-8.
 
 A <[bool]> is not a number: <[isInteger()]>, <[isSigned()]> and <[isNumeric()]> are false for
 it, and in the order of two Vars it is a kind of its own. In arithmetic it computes as 0 or 1:
@@ -725,8 +738,8 @@ Poco::Int64, not a Poco::UInt64.
 
 <[Var::toString(const Var& v)]> returns the JSON text of a value; <[v.appendJSON(json)]> appends
 it to a string. Struct members are written in the order of the struct. NaN and infinity are
-written as <[null]>, a negative zero as <[0]>. Parsing the text that <[toString()]> writes and
-writing the result again gives the same text.
+written as <[null]>, a negative zero as <[0]>, a Poco::Data::BLOB as a string in Base64. Parsing
+the text that <[toString()]> writes and writing the result again gives the same text.
 
 <[v.toString()]> and <[v.convert<std::string>()]> are conversions, not JSON: for a string they
 return the string itself, without quotes and escapes.
@@ -790,8 +803,9 @@ Poco::JSON::Parser returns a Var that holds a <[Poco::JSON::Object::Ptr]> or a
 <[size()]> is the number of elements, <[v[i]]> and <[v["name"]]> return them and iteration
 yields them, the values of an object in the order of insertion if the object was created with
 Poco::JSON_PRESERVE_KEY_ORDER, otherwise in the order of their names. A write through the Var
-changes the JSON object or array, but its cached conversion to a struct or an array shows the
-write only after <[set()]> or <[mutableValue()]> of the object or array has marked it as stale.
+changes the JSON object or array. The conversion of a JSON object to a struct or of a JSON array to
+a Poco::Dynamic::Array returns a new value, which later changes of the object or array do not
+affect; keep the result in a variable when it is used more than once.
 A missing member of a JSON object throws Poco::NotFoundException also through a
 non-const Var.
 
@@ -945,11 +959,8 @@ Output:
 A Var, an Any and a Struct are not synchronized. Several threads may read the same object at the
 same time if no thread changes it; reading through a const Var (const element access,
 conversions, iteration, JSON output) does not change the value, also for a Var holding a
-Poco::JSON::Object or a Poco::JSON::Array. The conversion operators of these JSON classes, from a
-Poco::JSON::Object to Poco::DynamicStruct or Poco::OrderedDynamicStruct and from a
-Poco::JSON::Array to Poco::Dynamic::Array, are the exception: they build and cache the result on
-first use, also through a const object, so two threads must not convert the same JSON object or
-array at the same time.
+Poco::JSON::Object or a Poco::JSON::Array, and neither does the conversion of these objects to a
+struct or an array.
 
 Copies of a Var that holds a <[Poco::JSON::Object::Ptr]> or a <[Poco::JSON::Array::Ptr]>, which
 Poco::JSON::Parser returns, share the object, so copying such a Var does not separate the threads.

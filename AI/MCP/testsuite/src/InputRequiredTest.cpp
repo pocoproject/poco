@@ -25,8 +25,10 @@
 #include "Poco/Logger.h"
 #include "Poco/Message.h"
 #include <atomic>
+#include <chrono>
 #include <map>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -42,12 +44,13 @@ using Poco::AI::MCP::RequestContext;
 using Poco::AI::MCP::InputRequests;
 using Poco::AI::MCP::InputRequiredException;
 using Poco::AI::MCP::RequestStateSigner;
-using Poco::AI::MCP::ErrorCode;
-using Poco::AI::MCP::Id;
+using ErrorCode = Poco::AI::MCP::Response::ErrorCode;
+using Id = Poco::AI::MCP::Request::Id;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 using MCPTest::request;
 using MCPTest::declare;
+using MCPTest::holdByValue;
 using MCPTest::errorCode;
 using MCPTest::result;
 using MCPTest::code;
@@ -55,20 +58,20 @@ using MCPTest::code;
 
 namespace
 {
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
 	}
 
 
-	Object::Ptr nameForm()
+	[[nodiscard]] Object::Ptr nameForm()
 	{
 		return parse("{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}");
 	}
 
 
-	void addTool(Server& server, const std::string& name, Poco::AI::MCP::ContextToolHandler handler)
+	void addTool(Server& server, const std::string& name, Poco::AI::MCP::Tool::ContextHandler handler)
 	{
 		Tool tool;
 		tool.name = name;
@@ -87,7 +90,7 @@ namespace
 		addTool(server, "greet", [](const Object::Ptr&, const RequestContext& context)
 		{
 			const Object::Ptr pAnswer = context.inputResponse("user_name");
-			if (pAnswer.isNull() || context.requestState != "asked")
+			if (pAnswer == nullptr || context.requestState != "asked")
 			{
 				throw InputRequiredException(InputRequests().elicit("user_name", "What is your name?", nameForm()), "asked");
 			}
@@ -98,7 +101,7 @@ namespace
 	}
 
 
-	Object::Ptr call(const std::string& name, const std::string& params = "{}")
+	[[nodiscard]] Object::Ptr call(const std::string& name, const std::string& params = "{}")
 		/// A tools/call request of a client that declares no capability.
 	{
 		Object::Ptr pParams = parse(params);
@@ -127,7 +130,7 @@ void InputRequiredTest::testInputRequests()
 	assertTrue(!requests.empty());
 
 	const Object::Ptr pObject = requests.toObject();
-	assertEqual(std::size_t(3), pObject->size());
+	assertEqual(static_cast<std::size_t>(3), pObject->size());
 	// The requests keep the order they were added in.
 	const std::vector<std::string> keys = pObject->getNames();
 	assertEqual(std::string("who"), keys[0]);
@@ -199,7 +202,7 @@ void InputRequiredTest::testInputRequestsRefused()
 	catch (const Poco::InvalidArgumentException&)
 	{
 	}
-	assertEqual(std::size_t(1), requests.toObject()->size());
+	assertEqual(static_cast<std::size_t>(1), requests.toObject()->size());
 }
 
 
@@ -219,14 +222,14 @@ void InputRequiredTest::testInputRequestsCopy()
 
 	InputRequests copy(requests);
 	copy.listRoots("where");
-	assertEqual(std::size_t(1), requests.toObject()->size());
-	assertEqual(std::size_t(2), copy.toObject()->size());
+	assertEqual(static_cast<std::size_t>(1), requests.toObject()->size());
+	assertEqual(static_cast<std::size_t>(2), copy.toObject()->size());
 
 	InputRequests assigned;
 	assigned = copy;
 	assigned.listRoots("there");
-	assertEqual(std::size_t(2), copy.toObject()->size());
-	assertEqual(std::size_t(3), assigned.toObject()->size());
+	assertEqual(static_cast<std::size_t>(2), copy.toObject()->size());
+	assertEqual(static_cast<std::size_t>(3), assigned.toObject()->size());
 
 	// The exception carries the requests and the state, also as a clone.
 	const InputRequiredException exc(requests, "state");
@@ -239,7 +242,7 @@ void InputRequiredTest::testInputRequestsCopy()
 	catch (const InputRequiredException& cloned)
 	{
 		assertEqual(std::string("state"), cloned.requestState());
-		assertEqual(std::size_t(1), cloned.requests().toObject()->size());
+		assertEqual(static_cast<std::size_t>(1), cloned.requests().toObject()->size());
 	}
 	delete pClone;
 }
@@ -251,17 +254,17 @@ void InputRequiredTest::testInputRequestsMoved()
 	InputRequests requests;
 	requests.listRoots("where");
 	InputRequests moved(std::move(requests));
-	assertEqual(std::size_t(1), moved.toObject()->size());
+	assertEqual(static_cast<std::size_t>(1), moved.toObject()->size());
 	assertTrue(requests.empty());
-	assertEqual(std::size_t(0), requests.toObject()->size());
-	assertTrue(requests.missingCapabilities(nullptr).isNull());
+	assertEqual(static_cast<std::size_t>(0), requests.toObject()->size());
+	assertTrue(requests.missingCapabilities(nullptr) == nullptr);
 	assertTrue(InputRequests(requests).empty());
 	requests.listRoots("there");
-	assertEqual(std::size_t(1), requests.toObject()->size());
+	assertEqual(static_cast<std::size_t>(1), requests.toObject()->size());
 
 	InputRequests assigned;
 	assigned = std::move(moved);
-	assertEqual(std::size_t(1), assigned.toObject()->size());
+	assertEqual(static_cast<std::size_t>(1), assigned.toObject()->size());
 	assertTrue(moved.empty());
 	assigned = moved;
 	assertTrue(assigned.empty());
@@ -273,8 +276,8 @@ void InputRequiredTest::testInputRequestsMoved()
 void InputRequiredTest::testMissingCapabilities()
 {
 	// No request needs no capability.
-	assertTrue(InputRequests().missingCapabilities(nullptr).isNull());
-	assertTrue(InputRequests().missingCapabilities(new Object).isNull());
+	assertTrue(InputRequests().missingCapabilities(nullptr) == nullptr);
+	assertTrue(InputRequests().missingCapabilities(new Object) == nullptr);
 
 	InputRequests requests;
 	requests.elicit("who", "Who are you?", nameForm()).listRoots("where").sample("what", parse("{\"messages\":[],\"maxTokens\":10}"));
@@ -283,20 +286,20 @@ void InputRequiredTest::testMissingCapabilities()
 	// Each capability once, in the order of the requests.
 	Object::Ptr pMissing = requests.missingCapabilities(new Object);
 	const std::vector<std::string> names = pMissing->getNames();
-	assertEqual(std::size_t(3), names.size());
+	assertEqual(static_cast<std::size_t>(3), names.size());
 	assertEqual(std::string("elicitation"), names[0]);
 	assertEqual(std::string("roots"), names[1]);
 	assertEqual(std::string("sampling"), names[2]);
 	assertTrue(pMissing->getObject("elicitation")->isObject("form"));
-	assertEqual(std::size_t(0), pMissing->getObject("roots")->size());
-	assertEqual(std::size_t(0), pMissing->getObject("sampling")->size());
-	assertEqual(std::size_t(3), requests.missingCapabilities(nullptr)->size());
+	assertEqual(static_cast<std::size_t>(0), pMissing->getObject("roots")->size());
+	assertEqual(static_cast<std::size_t>(0), pMissing->getObject("sampling")->size());
+	assertEqual(static_cast<std::size_t>(3), requests.missingCapabilities(nullptr)->size());
 
 	// What the client declared is not missing; a capability is an object.
 	pMissing = requests.missingCapabilities(parse("{\"elicitation\":{},\"roots\":{\"listChanged\":true},\"sampling\":true}"));
-	assertEqual(std::size_t(1), pMissing->size());
+	assertEqual(static_cast<std::size_t>(1), pMissing->size());
 	assertTrue(pMissing->isObject("sampling"));
-	assertTrue(requests.missingCapabilities(parse("{\"elicitation\":{\"form\":{}},\"roots\":{},\"sampling\":{}}")).isNull());
+	assertTrue(requests.missingCapabilities(parse("{\"elicitation\":{\"form\":{}},\"roots\":{},\"sampling\":{}}")) == nullptr);
 
 	// An elicitation needs its mode: a client that declares elicitation
 	// without a mode takes forms only, one that declares the url mode alone
@@ -305,10 +308,10 @@ void InputRequiredTest::testMissingCapabilities()
 	form.elicit("who", "Who are you?", nameForm());
 	InputRequests url;
 	url.add("login", "elicitation/create", parse("{\"mode\":\"url\",\"message\":\"Sign in\",\"url\":\"https://example.com/login\"}"));
-	assertTrue(form.missingCapabilities(parse("{\"elicitation\":{}}")).isNull());
-	assertTrue(form.missingCapabilities(parse("{\"elicitation\":{\"form\":{},\"url\":{}}}")).isNull());
+	assertTrue(form.missingCapabilities(parse("{\"elicitation\":{}}")) == nullptr);
+	assertTrue(form.missingCapabilities(parse("{\"elicitation\":{\"form\":{},\"url\":{}}}")) == nullptr);
 	assertTrue(form.missingCapabilities(parse("{\"elicitation\":{\"url\":{}}}"))->getObject("elicitation")->isObject("form"));
-	assertTrue(url.missingCapabilities(parse("{\"elicitation\":{\"url\":{}}}")).isNull());
+	assertTrue(url.missingCapabilities(parse("{\"elicitation\":{\"url\":{}}}")) == nullptr);
 	assertTrue(url.missingCapabilities(parse("{\"elicitation\":{}}"))->getObject("elicitation")->isObject("url"));
 	assertTrue(url.missingCapabilities(parse("{\"elicitation\":{\"form\":{}}}"))->getObject("elicitation")->isObject("url"));
 	assertTrue(url.missingCapabilities(parse("{}"))->getObject("elicitation")->isObject("url"));
@@ -318,10 +321,38 @@ void InputRequiredTest::testMissingCapabilities()
 	tools.sample("what", parse("{\"messages\":[],\"maxTokens\":10,\"tools\":[]}"));
 	InputRequests choice;
 	choice.sample("what", parse("{\"messages\":[],\"maxTokens\":10,\"toolChoice\":{\"mode\":\"auto\"}}"));
-	assertTrue(tools.missingCapabilities(parse("{\"sampling\":{\"tools\":{}}}")).isNull());
+	assertTrue(tools.missingCapabilities(parse("{\"sampling\":{\"tools\":{}}}")) == nullptr);
 	assertTrue(tools.missingCapabilities(parse("{\"sampling\":{}}"))->getObject("sampling")->isObject("tools"));
 	assertTrue(choice.missingCapabilities(parse("{\"sampling\":{}}"))->getObject("sampling")->isObject("tools"));
-	assertTrue(choice.missingCapabilities(parse("{\"sampling\":{\"tools\":{}}}")).isNull());
+	assertTrue(choice.missingCapabilities(parse("{\"sampling\":{\"tools\":{}}}")) == nullptr);
+
+	// A capability that an application holds by value is declared as well,
+	// as RequestContext::hasCapability() has it.
+	RequestContext context;
+	context.clientCapabilities = holdByValue(parse("{\"sampling\":{\"tools\":{}}}"), "sampling");
+	assertTrue(context.hasCapability("sampling"));
+	assertTrue(tools.missingCapabilities(context.clientCapabilities) == nullptr);
+}
+
+
+void InputRequiredTest::testInputResponse()
+{
+	RequestContext context;
+	assertTrue(context.inputResponse("user_name") == nullptr);
+
+	context.inputResponses = parse("{\"user_name\":{\"action\":\"accept\",\"content\":{\"name\":\"Ada\"}},\"other\":7}");
+	assertTrue(context.inputResponse("user_name") == context.inputResponses->getObject("user_name"));
+	assertTrue(context.inputResponse("other") == nullptr);
+	assertTrue(context.inputResponse("missing") == nullptr);
+
+	// An application that calls a handler itself can hold an answer, and
+	// what is in it, by value: that is an answer too.
+	holdByValue(context.inputResponses->getObject("user_name"), "content");
+	holdByValue(context.inputResponses, "user_name");
+	const Object::Ptr pAnswer = context.inputResponse("user_name");
+	assertTrue(pAnswer != nullptr);
+	assertEqual(std::string("accept"), pAnswer->getValue<std::string>("action"));
+	assertEqual(std::string("Ada"), pAnswer->getObject("content")->getValue<std::string>("name"));
 }
 
 
@@ -333,7 +364,7 @@ void InputRequiredTest::testToolAsksForInput()
 	// The first round: the tool asks, and the result says so.
 	Object::Ptr pReply = server.handle(declare(call("greet"), "elicitation"));
 	Object::Ptr pResult = result(pReply);
-	assertTrue(!pResult.isNull());
+	assertTrue(pResult != nullptr);
 	assertEqual(std::string("input_required"), pResult->getValue<std::string>("resultType"));
 	assertEqual(std::string("asked"), pResult->getValue<std::string>("requestState"));
 	assertEqual(std::string("elicitation/create"), pResult->getObject("inputRequests")->getObject("user_name")->getValue<std::string>("method"));
@@ -356,8 +387,8 @@ void InputRequiredTest::testToolAsksForInput()
 	std::atomic<bool> empty(false);
 	addTool(server, "look", [&empty](const Object::Ptr&, const RequestContext& context)
 	{
-		empty = context.inputResponses.isNull() && context.requestState.empty()
-			&& context.inputResponse("any").isNull();
+		empty = context.inputResponses == nullptr && context.requestState.empty()
+			&& context.inputResponse("any") == nullptr;
 		return ToolResult();
 	});
 	assertEqual(0, errorCode(server.handle(call("look"))));
@@ -466,6 +497,15 @@ void InputRequiredTest::testInvalidInputRefused()
 		assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
 		assertEqual(1, pReply->getValue<int>("id"));
 	}
+
+	// An object held by value is refused as well.
+	const std::string answered("{\"inputResponses\":{\"user_name\":{\"action\":\"accept\"}}}");
+	Object::Ptr pRequest = call("count", answered);
+	holdByValue(pRequest->getObject("params"), "inputResponses");
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(server.handle(pRequest)));
+	pRequest = call("count", answered);
+	holdByValue(pRequest->getObject("params")->getObject("inputResponses"), "user_name");
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(server.handle(pRequest)));
 	assertEqual(0, calls.load());
 
 	assertEqual(0, errorCode(server.handle(call("count", "{\"inputResponses\":{},\"requestState\":\"\"}"))));
@@ -485,7 +525,7 @@ void InputRequiredTest::testPromptAndResourceAskForInput()
 	prompt.name = "review";
 	server.registerPrompt(prompt, [](const Object::Ptr&, const RequestContext& context) -> Array::Ptr
 	{
-		if (context.inputResponse("roots").isNull()) throw InputRequiredException(InputRequests().listRoots("roots"));
+		if (context.inputResponse("roots") == nullptr) throw InputRequiredException(InputRequests().listRoots("roots"));
 		return new Array;
 	});
 	Resource resource;
@@ -503,7 +543,7 @@ void InputRequiredTest::testPromptAndResourceAskForInput()
 	resourceTemplate.name = "files";
 	server.registerResourceTemplate(resourceTemplate, [](const std::string&, const std::map<std::string, std::string>& values, const RequestContext& context) -> ResourceContents
 	{
-		if (context.inputResponse("roots").isNull()) throw InputRequiredException(InputRequests().listRoots("roots"), values.at("name"));
+		if (context.inputResponse("roots") == nullptr) throw InputRequiredException(InputRequests().listRoots("roots"), values.at("name"));
 		ResourceContents contents;
 		contents.text = values.at("name");
 		return contents;
@@ -570,13 +610,18 @@ void InputRequiredTest::testRequestStateSigner()
 	const RequestStateSigner other("a key of the test");
 	assertEqual(2, other.verify(state, "greet", alice)->getValue<int>("round"));
 
+	// So does a copy, while no assignment gives a signer another key.
+	const RequestStateSigner copy(signer);
+	assertEqual(2, copy.verify(state, "greet", alice)->getValue<int>("round"));
+	static_assert(!std::is_copy_assignable_v<RequestStateSigner> && !std::is_move_assignable_v<RequestStateSigner>);
+
 	// A request of the first round carries no state.
-	assertTrue(signer.verify("", "greet", alice).isNull());
+	assertTrue(signer.verify("", "greet", alice) == nullptr);
 
 	// An empty state is a state as well, and a caller no transport signed in
 	// has the empty principal.
 	const std::string empty = signer.sign(new Object, "greet", RequestContext());
-	assertEqual(std::size_t(0), signer.verify(empty, "greet", RequestContext())->size());
+	assertEqual(static_cast<std::size_t>(0), signer.verify(empty, "greet", RequestContext())->size());
 
 	// The state travels in a JSON string and in no header: plain characters.
 	for (const char c: state)
@@ -599,7 +644,7 @@ void InputRequiredTest::testRequestStateSigner()
 	}
 	try
 	{
-		(void) signer.sign(nullptr, "greet", alice);
+		static_cast<void>(signer.sign(nullptr, "greet", alice));
 		fail("a null state must be refused");
 	}
 	catch (const Poco::InvalidArgumentException&)
@@ -621,7 +666,7 @@ void InputRequiredTest::testRequestStateRefused()
 
 	// A state past its time, signed by a signer whose states are good for
 	// no time at all.
-	const RequestStateSigner expiring("a key of the test", Poco::Timespan(0, 0));
+	const RequestStateSigner expiring("a key of the test", std::chrono::seconds(0));
 	const std::string expired = expiring.sign(parse("{\"round\":2}"), "greet", alice);
 
 	// The purpose and the principal do not run into each other.
@@ -668,7 +713,7 @@ void InputRequiredTest::testRequestStateRefused()
 	{
 		try
 		{
-			(void) signer.verify(refusedCase.state, refusedCase.purpose, refusedCase.context);
+			static_cast<void>(signer.verify(refusedCase.state, refusedCase.purpose, refusedCase.context));
 			fail("a state that is not good must be refused: " + refusedCase.state);
 		}
 		catch (const Poco::AI::MCP::RequestRefusedException& exc)
@@ -681,13 +726,47 @@ void InputRequiredTest::testRequestStateRefused()
 	Server server;
 	addTool(server, "guarded", [&signer](const Object::Ptr&, const RequestContext& context)
 	{
-		(void) signer.verify(context.requestState, "guarded", context);
+		static_cast<void>(signer.verify(context.requestState, "guarded", context));
 		return ToolResult();
 	});
 	assertEqual(0, errorCode(server.handle(call("guarded"))));
 	const Object::Ptr pReply = server.handle(call("guarded", "{\"requestState\":\"forged\"}"));
 	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
-	assertTrue(result(pReply).isNull());
+	assertTrue(result(pReply) == nullptr);
+}
+
+
+void InputRequiredTest::testRequestStateLifetime()
+{
+	// A state is good for its lifetime, however long; one of zero or less is
+	// over at once.
+	struct Case
+	{
+		std::chrono::milliseconds lifetime;
+		bool isGood;
+	};
+	constexpr Case CASES[] = {
+		{std::chrono::milliseconds::max(), true},
+		{std::chrono::hours(1), true},
+		{std::chrono::milliseconds(0), false},
+		{std::chrono::milliseconds(-1), false},
+		{std::chrono::milliseconds::min(), false}
+	};
+	const RequestContext context;
+	for (const Case& expected: CASES)
+	{
+		const RequestStateSigner signer("a key of the test", expected.lifetime);
+		bool isGood = true;
+		try
+		{
+			static_cast<void>(signer.verify(signer.sign(parse("{\"round\":2}"), "greet", context), "greet", context));
+		}
+		catch (const Poco::AI::MCP::RequestRefusedException&)
+		{
+			isGood = false;
+		}
+		assertEqual(expected.isGood, isGood);
+	}
 }
 
 
@@ -737,6 +816,7 @@ CppUnit::Test* InputRequiredTest::suite()
 	CppUnit_addTest(pSuite, InputRequiredTest, testInputRequestsCopy);
 	CppUnit_addTest(pSuite, InputRequiredTest, testInputRequestsMoved);
 	CppUnit_addTest(pSuite, InputRequiredTest, testMissingCapabilities);
+	CppUnit_addTest(pSuite, InputRequiredTest, testInputResponse);
 	CppUnit_addTest(pSuite, InputRequiredTest, testToolAsksForInput);
 	CppUnit_addTest(pSuite, InputRequiredTest, testStateWithoutRequests);
 	CppUnit_addTest(pSuite, InputRequiredTest, testNeitherRequestsNorState);
@@ -746,6 +826,7 @@ CppUnit::Test* InputRequiredTest::suite()
 	CppUnit_addTest(pSuite, InputRequiredTest, testOtherMethodsDoNotAsk);
 	CppUnit_addTest(pSuite, InputRequiredTest, testRequestStateSigner);
 	CppUnit_addTest(pSuite, InputRequiredTest, testRequestStateRefused);
+	CppUnit_addTest(pSuite, InputRequiredTest, testRequestStateLifetime);
 	CppUnit_addTest(pSuite, InputRequiredTest, testSignerKeyTooShort);
 	CppUnit_addTest(pSuite, InputRequiredTest, testStatePresentedAgain);
 

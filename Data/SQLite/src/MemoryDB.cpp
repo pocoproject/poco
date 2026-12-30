@@ -983,7 +983,7 @@ void MemoryDB::unsealNewestRows()
 			moved.table = t;
 			moved.rowid = newest;
 			moved.hi = r->second.second;
-			if (ShardInfo* a = activeShard()) moved.shard = a->id;
+			if (ShardInfo* a = activeShard(); a != nullptr) moved.shard = a->id;
 			_movedRows.push_back(moved);
 			r->second.second = newest - 1;
 			changed = true;
@@ -994,7 +994,7 @@ void MemoryDB::unsealNewestRows()
 	if (changed)
 	{
 		rebuildActiveLo();
-		if (ShardInfo* a = activeShard()) a->dirty = true;
+		if (ShardInfo* a = activeShard(); a != nullptr) a->dirty = true;
 	}
 }
 
@@ -1029,9 +1029,9 @@ void MemoryDB::cleanOrphans()
 	Poco::File(_dir).list(entries);
 	for (const auto& e: entries)
 	{
-		if (e.rfind("manifest.db", 0) == 0) continue; // never touch the catalog or its journal/wal
+		if (e.starts_with("manifest.db")) continue; // never touch the catalog or its journal/wal
 		// remove stray temp files and unreferenced shard files
-		if (referenced.find(e) == referenced.end())
+		if (!referenced.contains(e))
 		{
 			try { Poco::File(Poco::Path(_dir, e).toString()).remove(); }
 			catch (...) {}
@@ -1070,7 +1070,7 @@ bool MemoryDB::collidesWithVirtualPrefix(const std::string& name)
 	Poco::FastMutex::ScopedLock l(_stateMutex);
 	for (const auto& v: _virtualNames)
 	{
-		if (name.size() > v.size() && name[v.size()] == '_' && name.compare(0, v.size(), v) == 0)
+		if (name.size() > v.size() && name[v.size()] == '_' && name.starts_with(v))
 			return true;
 	}
 	return false;
@@ -1197,8 +1197,8 @@ namespace
 	struct DbMutexGuard
 	{
 		sqlite3_mutex* m;
-		explicit DbMutexGuard(sqlite3* db): m(sqlite3_db_mutex(db)) { if (m) sqlite3_mutex_enter(m); }
-		~DbMutexGuard() { if (m) sqlite3_mutex_leave(m); }
+		explicit DbMutexGuard(sqlite3* db): m(sqlite3_db_mutex(db)) { if (m != nullptr) sqlite3_mutex_enter(m); }
+		~DbMutexGuard() { if (m != nullptr) sqlite3_mutex_leave(m); }
 		DbMutexGuard(const DbMutexGuard&) = delete;
 		DbMutexGuard& operator=(const DbMutexGuard&) = delete;
 	};
@@ -1264,7 +1264,7 @@ bool MemoryDB::tryDetach(Poco::UInt32 shardId)
 bool MemoryDB::attachedShardBusy(Poco::UInt32 shardId)
 {
 	Poco::Mutex::ScopedLock al(_attachMutex);
-	if (_attached.find(shardId) == _attached.end()) return false;
+	if (!_attached.contains(shardId)) return false;
 	const std::string alias = "arc_" + Poco::NumberFormatter::format(shardId);
 	DbMutexGuard dbm(_memHandle);
 	return sqlite3_txn_state(_memHandle, alias.c_str()) > SQLITE_TXN_NONE;
@@ -1521,7 +1521,7 @@ void MemoryDB::deleteShard(Poco::UInt32 shardId)
 		Poco::Mutex::ScopedLock al(_attachMutex);
 		DbMutexGuard dbm(_memHandle);
 		const bool sessionBusy = resident && sqlite3_txn_state(_memHandle, "main") != SQLITE_TXN_NONE;
-		const bool attached = _attached.find(shardId) != _attached.end();
+		const bool attached = _attached.contains(shardId);
 		if (!sessionBusy && (!attached || tryDetach(shardId)))
 		{
 			_attached.erase(shardId);
@@ -1749,7 +1749,7 @@ void MemoryDB::evictSealedShards()
 	{
 		try
 		{
-			(void) evictShard(id);
+			static_cast<void>(evictShard(id));
 		}
 		catch (const Poco::Exception& e)
 		{
@@ -1867,7 +1867,7 @@ void MemoryDB::writeCatalog(int schemaVersion, const std::vector<std::string>& s
 			}
 		}
 
-		if (pSequences)
+		if (pSequences != nullptr)
 		{
 			_catalog << "DELETE FROM sequences", now;
 			for (const auto& q: *pSequences)
@@ -1934,7 +1934,7 @@ std::size_t MemoryDB::enforceRetention()
 		for (const auto& d: all)
 		{
 			if (excess == 0) break;
-			if (d.sealed && already.find(d.id) == already.end())
+			if (d.sealed && !already.contains(d.id))
 			{
 				drop.push_back(d.id);
 				--excess;
@@ -2075,7 +2075,7 @@ std::string MemoryDB::buildHistoryView(const std::string& table,
 	std::map<Poco::UInt32, std::pair<Poco::Int64, Poco::Int64> > ranges; // shard id -> the table's (lo, hi]
 	{
 		Poco::FastMutex::ScopedLock l(_stateMutex);
-		isVirtual = _virtualNames.find(table) != _virtualNames.end();
+		isVirtual = _virtualNames.contains(table);
 		for (const auto& s: _shards)
 		{
 			auto r = s.ranges.find(table);
@@ -2188,7 +2188,7 @@ void MemoryDB::detachAllArchived()
 //
 int MemoryDB::traceCallback(unsigned type, void* ctx, void* /*p*/, void* x)
 {
-	if (type == SQLITE_TRACE_STMT && ctx && x)
+	if (type == SQLITE_TRACE_STMT && ctx != nullptr && x != nullptr)
 	{
 		const char* sql = static_cast<const char*>(x);
 		try { static_cast<MemoryDB*>(ctx)->onStatement(sql); }
@@ -2205,7 +2205,7 @@ int MemoryDB::traceCallback(unsigned type, void* ctx, void* /*p*/, void* x)
 
 void MemoryDB::updateCallback(void* ctx, int op, const char* /*db*/, const char* table, long long row)
 {
-	if (ctx && table)
+	if (ctx != nullptr && table != nullptr)
 	{
 		try { static_cast<MemoryDB*>(ctx)->onRowChange(op, table, static_cast<Poco::Int64>(row)); }
 		catch (...) {}
@@ -2215,7 +2215,7 @@ void MemoryDB::updateCallback(void* ctx, int op, const char* /*db*/, const char*
 
 void MemoryDB::onStatement(const char* sql)
 {
-	if (!sql || !*sql) return;
+	if (sql == nullptr || !*sql) return;
 	if (t_inInternal) return;  // SQL issued by MemoryDB's own bookkeeping, not a user write
 
 	// Skip leading whitespace and SQL comments so the keyword we sample below
@@ -2303,7 +2303,7 @@ void MemoryDB::onStatement(const char* sql)
 			{
 				const auto* d = static_cast<const hsql::DeleteStatement*>(st);
 				wrote = true;
-				if (d->expr == nullptr && d->tableName)
+				if (d->expr == nullptr && d->tableName != nullptr)
 				{
 					// truncate optimization: the update hook does not fire
 					Poco::FastMutex::ScopedLock l(_stateMutex);
@@ -2403,7 +2403,7 @@ void MemoryDB::onDDL(const char* sql, const char* table)
 	{
 		const std::string prefix = ct.name + "_";
 		auto it = _tableNames.lower_bound(prefix);
-		if (it != _tableNames.end() && it->compare(0, prefix.size(), prefix) == 0)
+		if (it != _tableNames.end() && it->starts_with(prefix))
 		{
 			_poisoned.store(true, std::memory_order_release);
 			static const std::string kMsg =
@@ -2432,8 +2432,8 @@ void MemoryDB::onDDL(const char* sql, const char* table)
 		_virtualNames.erase(table);
 		_tableNames.erase(table);
 	}
-	if (table) markTableDirty(table);
-	else if (ShardInfo* a = activeShard()) a->dirty = true;
+	if (table != nullptr) markTableDirty(table);
+	else if (ShardInfo* a = activeShard(); a != nullptr) a->dirty = true;
 }
 
 
@@ -2619,7 +2619,7 @@ void MemoryDB::markTableDirty(const std::string& table)
 	{
 		if (!s.sealed) { s.dirty = true; continue; }
 		if (!_opts.loadArchivedShards) continue;
-		if (s.ranges.find(table) != s.ranges.end()) s.dirty = true;
+		if (s.ranges.contains(table)) s.dirty = true;
 	}
 }
 
@@ -2662,7 +2662,7 @@ void MemoryDB::maybeSeal(const std::vector<std::string>& tables,
 	// _stateMutex while SQLite holds its shared-cache mutex (classic A->B / B->A
 	// inversion confirmed by TSan).
 	ShardInfo* a = activeShard();
-	if (!a) return;
+	if (a == nullptr) return;
 
 	Poco::Timestamp now;
 	bool seal = _sealRequested;
@@ -2968,7 +2968,7 @@ void MemoryDB::doFlush(bool allowSeal)
 		// before the plan, a key handed out and deleted again in between would
 		// leave nothing dirty and a catalog that does not know of it.
 		TableRowids sequences;
-		(void) sampleSequences(sequences);
+		static_cast<void>(sampleSequences(sequences));
 		writeCatalog(schemaVersion, schemaLog, &sequences);
 		committed = true;
 	}
@@ -3015,7 +3015,7 @@ void MemoryDB::doFlush(bool allowSeal)
 			orig.insert(vtabs.begin(), vtabs.end());
 			tablesNow.insert(tablesNow.end(), vtabsNow.begin(), vtabsNow.end());
 			for (const auto& t: tablesNow)
-				if (orig.find(t) == orig.end()) { newTablesObserved = true; break; }
+				if (!orig.contains(t)) { newTablesObserved = true; break; }
 		}
 	}
 	catch (...) { newTablesObserved = true; } // conservative: assume yes
@@ -3082,7 +3082,7 @@ void MemoryDB::migrateShardFile(ShardInfo& shard, int toVersion, const std::vect
 
 std::string MemoryDB::shardPath(Poco::UInt32 id, const Poco::Timestamp& createdAt) const
 {
-	if (_opts.shardNamer) return _opts.shardNamer(id, createdAt);
+	if (_opts.shardNamer != nullptr) return _opts.shardNamer(id, createdAt);
 	return "shard-" + Poco::NumberFormatter::format0(static_cast<unsigned>(id), 6) + ".db";
 }
 

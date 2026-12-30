@@ -43,6 +43,8 @@ public:
 	Binder();
 		/// Creates the Binder.
 
+	Binder(const Binder&) = delete;
+
 	~Binder() override;
 		/// Destroys the Binder.
 
@@ -238,9 +240,6 @@ public:
 		/// obtain the current version of the bound data and update the internal representation
 
 private:
-	Binder(const Binder&);
-		/// Don't copy the binder
-
 	void bind(std::size_t, const char* const&, Direction) override
 		/// Binds a const char ptr.
 		/// This is a private no-op in this implementation

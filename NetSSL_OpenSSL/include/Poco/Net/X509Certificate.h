@@ -56,7 +56,7 @@ public:
 		/// the certificate. If shared is true, the
 		/// certificate's reference count is incremented.
 
-	X509Certificate(const Poco::Crypto::X509Certificate& cert);
+	explicit X509Certificate(const Poco::Crypto::X509Certificate& cert);
 		/// Creates the certificate by copying another one.
 
 	X509Certificate(const X509Certificate& cert);
@@ -79,7 +79,7 @@ public:
 	~X509Certificate();
 		/// Destroys the X509Certificate.
 
-	bool verify(const std::string& hostName) const;
+	[[nodiscard]] bool verify(const std::string& hostName) const;
 		/// Verifies the validity of the certificate against the host name.
 		///
 		/// For this check to be successful, the certificate must contain
@@ -90,13 +90,15 @@ public:
 		/// a partial wildcard ("f*.example.com") matches no host name.
 		/// The common name of the subject is not considered.
 		/// A host name that contains a NUL character, a '*' or an empty label never matches.
+		/// An internationalized host name in UTF-8 is encoded with DNS::encodeIDN()
+		/// first; one that cannot be encoded never matches.
 		///
 		/// If hostName is an IP address, it matches only an IP address
 		/// in the subject alternative names.
 		///
 		/// Returns true if verification succeeded, or false otherwise.
 
-	static bool verify(const Poco::Crypto::X509Certificate& cert, const std::string& hostName);
+	[[nodiscard]] static bool verify(const Poco::Crypto::X509Certificate& cert, const std::string& hostName);
 		/// Verifies the validity of the certificate against the host name.
 		///
 		/// For this check to be successful, the certificate must contain
@@ -107,6 +109,8 @@ public:
 		/// a partial wildcard ("f*.example.com") matches no host name.
 		/// The common name of the subject is not considered.
 		/// A host name that contains a NUL character, a '*' or an empty label never matches.
+		/// An internationalized host name in UTF-8 is encoded with DNS::encodeIDN()
+		/// first; one that cannot be encoded never matches.
 		///
 		/// If hostName is an IP address, it matches only an IP address
 		/// in the subject alternative names.
@@ -118,10 +122,7 @@ protected:
 	[[nodiscard]] static bool matchWildcard(const std::string& alias, const std::string& hostName);
 
 private:
-	enum
-	{
-		NAME_BUFFER_SIZE = 256
-	};
+	static constexpr int NAME_BUFFER_SIZE = 256;
 };
 
 

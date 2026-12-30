@@ -21,7 +21,7 @@
 class RandomStreamTest: public CppUnit::TestCase
 {
 public:
-	RandomStreamTest(const std::string& name);
+	explicit RandomStreamTest(const std::string& name);
 	~RandomStreamTest() override;
 
 	void testStream();

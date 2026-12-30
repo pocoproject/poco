@@ -45,6 +45,12 @@ namespace Poco::AI::MCP::HTTP {
 	/// =?base64?<base64>?=.
 
 
+inline constexpr std::size_t MAX_HEADER_VALUE = 8192;
+	/// The most characters a header value may have: Poco::Net::HTTPServer
+	/// refuses a request with a longer one, and other HTTP servers have
+	/// limits of about that size.
+
+
 [[nodiscard]] bool decodeHeaderValue(const std::string& received, std::string& value);
 	/// Sets value to what a header received carries: the decoded text of
 	/// the base64 form, else the header as it is. Returns false for a header
@@ -52,10 +58,9 @@ namespace Poco::AI::MCP::HTTP {
 	/// whose payload is not canonical base64 (padded, without line breaks or
 	/// other characters) or does not decode to UTF-8.
 	///
-	/// Poco::Net::MessageHeader decodes RFC 2047 encoded words in every
-	/// header it reads, and drops the "=?" of a value that only starts like
-	/// one, as the base64 form does: a value that starts with "base64?" and
-	/// ends with "?=" is taken as the base64 form without its "=?".
+	/// The header must be as it was sent: an RFC 2047 encoded word in it is
+	/// plain text. ServerTransport therefore refuses a request whose headers
+	/// were decoded (see Poco::Net::MessageHeader::setAutoDecode()).
 
 
 [[nodiscard]] bool renderParam(const Poco::Dynamic::Var& value, std::string& text);

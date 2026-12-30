@@ -92,7 +92,7 @@ public:
 	{
 		try
 		{
-			if (_pReactor)
+			if (_pReactor != nullptr)
 			{
 				_pReactor->removeEventHandler(_reactorSocket, Observer(*this, &SocketAcceptor::onAccept));
 			}
@@ -142,7 +142,7 @@ public:
 		/// the overriding method must either call the base class
 		/// implementation or directly unregister the accept handler.
 	{
-		if (_pReactor)
+		if (_pReactor != nullptr)
 		{
 			_pReactor->removeEventHandler(_reactorSocket, Observer(*this, &SocketAcceptor::onAccept));
 		}
@@ -157,11 +157,11 @@ public:
 		/// registered handlers.
 	{
 		StreamSocket sock = _reactorSocket.acceptConnection();
-		(void) createServiceHandler(sock);
+		static_cast<void>(createServiceHandler(sock));
 	}
 
 protected:
-	virtual ServiceHandler* createServiceHandler(StreamSocket& socket)
+	[[nodiscard]] virtual ServiceHandler* createServiceHandler(StreamSocket& socket)
 		/// Create and initialize a new ServiceHandler instance.
 		///
 		/// Subclasses can override this method.

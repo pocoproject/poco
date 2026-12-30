@@ -21,7 +21,7 @@
 class SignerTest: public CppUnit::TestCase
 {
 public:
-	SignerTest(const std::string& name);
+	explicit SignerTest(const std::string& name);
 	~SignerTest() override;
 
 	void setUp() override;

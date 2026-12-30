@@ -42,7 +42,7 @@ Context::Ptr Context::get()
 	
 bool Context::has(const std::string& key) const
 {
-	return _attrs.find(key) != _attrs.end();
+	return _attrs.contains(key);
 }
 
 

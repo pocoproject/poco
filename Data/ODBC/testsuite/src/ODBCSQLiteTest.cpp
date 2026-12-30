@@ -66,9 +66,7 @@ ODBCSQLiteTest::ODBCSQLiteTest(const std::string& name):
 }
 
 
-ODBCSQLiteTest::~ODBCSQLiteTest()
-{
-}
+ODBCSQLiteTest::~ODBCSQLiteTest() = default;
 
 
 void ODBCSQLiteTest::testBareboneODBC()
@@ -116,7 +114,7 @@ void ODBCSQLiteTest::testBareboneODBC()
 
 void ODBCSQLiteTest::testAffectedRows()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -133,7 +131,7 @@ void ODBCSQLiteTest::testAffectedRows()
 
 void ODBCSQLiteTest::testNull()
 {
-	if (!_pSession) fail ("Test not available.");
+	if (_pSession == nullptr) fail ("Test not available.");
 
 	// test for NOT NULL violation exception
 	for (int i = 0; i < 8;)
@@ -157,10 +155,9 @@ void ODBCSQLiteTest::dropObject(const std::string& type, const std::string& name
 	{
 		bool ignoreError = false;
 		const StatementDiagnostics::FieldVec& flds = ex.diagnostics().fields();
-		StatementDiagnostics::Iterator it = flds.begin();
-		for (; it != flds.end(); ++it)
+		for (const auto& field: flds)
 		{
-			if (1 == it->_nativeError)//(no such table)
+			if (1 == field._nativeError)//(no such table)
 			{
 				ignoreError = true;
 				break;
@@ -366,8 +363,8 @@ std::size_t ODBCSQLiteTest::probeColumnLength(const std::string& query, bool cha
 		assertTrue(type == Poco::Data::MetaColumn::FDT_STRING || type == Poco::Data::MetaColumn::FDT_WSTRING);
 	else
 		assertTrue(type == Poco::Data::MetaColumn::FDT_BLOB);
-	// Below maxFieldSize (default 1024) the bound buffer is the described size;
-	// Preparator::maxDataSize() adds room for the terminator of character columns.
+	// Below maxFieldSize (default 1024) the bound buffer is the described size; for
+	// character columns it has 4 bytes per character and room for the terminator.
 	const std::size_t length = rs.columnLength(0);
 	assertTrue(length > 1 && length < 1024);
 	return length;
@@ -493,7 +490,8 @@ void ODBCSQLiteTest::testBoundLOBCapacity()
 		failmsg("NULL LOB rejected: " + ex.displayText());
 	}
 
-	for (std::size_t size: {std::size_t(0), capacity - 1, capacity, capacity + 1, std::size_t(1024)})
+	for (std::size_t size: {static_cast<std::size_t>(0), capacity - 1, capacity, capacity + 1,
+		static_cast<std::size_t>(1024)})
 	{
 		session() << "DELETE FROM BoundLOBCapacity", now;
 		Poco::Data::CLOB input = makeLOB<Poco::Data::CLOB>(size, 'x');
@@ -577,7 +575,7 @@ void ODBCSQLiteTest::testBoundLOBBulkOverflow()
 	// the last row, whose slot ends the allocation, then a middle row, whose slot
 	// is followed by the next row: both must be rejected.
 	const Poco::UInt32 rows = 4;
-	for (Poco::UInt32 oversized: {Poco::UInt32(rows - 1), Poco::UInt32(1)})
+	for (Poco::UInt32 oversized: {static_cast<Poco::UInt32>(rows - 1), static_cast<Poco::UInt32>(1)})
 	{
 		session() << "DELETE FROM BoundLOBBulkOverflow", now;
 		for (Poco::UInt32 row = 0; row < rows; ++row)
@@ -646,11 +644,11 @@ void ODBCSQLiteTest::testBoundStringBulk()
 	session() << "DROP TABLE IF EXISTS BoundStringBulk", now;
 	session() << "CREATE TABLE BoundStringBulk (Id INTEGER, Text VARCHAR(32))", now;
 	const std::string query("SELECT Text FROM BoundStringBulk ORDER BY Id");
-	const std::size_t capacity = probeColumnLength(query, true);
+	const std::size_t capacity = 4 * probeColumnLength(query, true);
 
 	// NULL in the first, a middle and the last slot, values of different lengths
-	// between them. A bulk row holds the column size plus the terminator, so a
-	// value as long as the column comes back unchanged.
+	// between them. A bulk row holds capacity bytes plus the terminator, so a
+	// value of capacity bytes comes back unchanged.
 	// Literals rather than parameters keep the Binder's size checks out of the test.
 	const Poco::UInt32 rows = 5;
 	std::vector<std::string> expected(rows);
@@ -702,13 +700,13 @@ void ODBCSQLiteTest::testBoundStringBulkOverflow()
 	session() << "DROP TABLE IF EXISTS BoundStringBulkOverflow", now;
 	session() << "CREATE TABLE BoundStringBulkOverflow (Id INTEGER, Text VARCHAR(32))", now;
 	const std::string query("SELECT Text FROM BoundStringBulkOverflow ORDER BY Id");
-	const std::size_t capacity = probeColumnLength(query, true);
+	const std::size_t capacity = 4 * probeColumnLength(query, true);
 
 	// The two cases of testBoundLOBBulkOverflow for std::string containers. A row
-	// holds capacity characters plus the terminator; the driver truncates a longer
+	// holds capacity bytes plus the terminator; the driver truncates a longer
 	// value and reports its full length.
 	const Poco::UInt32 rows = 4;
-	for (Poco::UInt32 oversized: {Poco::UInt32(rows - 1), Poco::UInt32(1)})
+	for (Poco::UInt32 oversized: {static_cast<Poco::UInt32>(rows - 1), static_cast<Poco::UInt32>(1)})
 	{
 		session() << "DELETE FROM BoundStringBulkOverflow", now;
 		for (Poco::UInt32 row = 0; row < rows; ++row)
@@ -826,11 +824,11 @@ void ODBCSQLiteTest::testAnyUntypedColumn()
 
 CppUnit::Test* ODBCSQLiteTest::suite()
 {
-	if ((_pSession = init(_driver, _dsn, _uid, _pwd, _connectString)))
+	if ((_pSession = init(_driver, _dsn, _uid, _pwd, _connectString)) != nullptr)
 	{
 		std::cout << "*** Connected to [" << _driver << "] test database." << std::endl;
 
-		_pExecutor = new SQLExecutor(_driver + " SQL Executor", _pSession);
+		_pExecutor = new SQLExecutor(_driver + " SQL Executor", _pSession.get());
 
 		CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("ODBCSQLiteTest");
 		CppUnit_addTest(pSuite, ODBCSQLiteTest, testBoundLOBCapacity);
@@ -851,6 +849,10 @@ CppUnit::Test* ODBCSQLiteTest::suite()
 		CppUnit_addTest(pSuite, ODBCSQLiteTest, testTranscodedBindingOwnership);
 		CppUnit_addTest(pSuite, ODBCSQLiteTest, testBindingOutlivesStatement);
 		CppUnit_addTest(pSuite, ODBCSQLiteTest, testBoundLongValue);
+#if !defined(POCO_ODBC_UNICODE_UNIXODBC)
+		// The driver has no wide-character functions: unixODBC converts the text for it and loses characters of 4 bytes.
+		CppUnit_addTest(pSuite, ODBCSQLiteTest, testBoundFullColumn);
+#endif
 		CppUnit_addTest(pSuite, ODBCSQLiteTest, testBulkLongStrings);
 
 		CppUnit_addTest(pSuite, ODBCSQLiteTest, testBareboneODBC);

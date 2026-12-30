@@ -5,7 +5,7 @@ cd cmake-build
 
 cmake -DBUILD_SHARED_LIBS=OFF -DENABLE_TESTS=ON -DENABLE_FUZZING=ON \
       -DENABLE_ACTIVERECORD=OFF -DENABLE_PAGECOMPILER=OFF \
-      -DENABLE_PAGECOMPILER_FILE2PAGE=OFF -DENABLE_DATA_SQLITE=OFF \
+      -DENABLE_PAGECOMPILER_FILE2PAGE=OFF \
       -DENABLE_REDIS=OFF -DENABLE_MONGODB=OFF -DENABLE_PROMETHEUS=OFF \
       -DENABLE_ACTIVERECORD_COMPILER=OFF \
       -DENABLE_AI_MCP=ON -DENABLE_AI_MCP_HTTP=ON \
@@ -38,6 +38,13 @@ cp bin/Encodings-encode-fuzzer $OUT/encodings_encode_fuzzer
 cp bin/Crypto-x509-fuzzer $OUT/crypto_x509_fuzzer
 cp bin/Crypto-key-fuzzer $OUT/crypto_key_fuzzer
 cp bin/BSON-document-fuzzer $OUT/bson_document_fuzzer
+cp bin/BSON-decimal128-fuzzer $OUT/bson_decimal128_fuzzer
+cp bin/BSON-literal-parser-fuzzer $OUT/bson_literal_parser_fuzzer
+cp bin/DataSQLite-sql-fuzzer $OUT/datasqlite_sql_fuzzer
+cp bin/Util-properties-fuzzer $OUT/util_properties_fuzzer
+cp bin/Util-ini-fuzzer $OUT/util_ini_fuzzer
+cp bin/Util-xml-config-fuzzer $OUT/util_xml_config_fuzzer
+cp bin/BSON-dynamic-value-fuzzer $OUT/bson_dynamic_value_fuzzer
 
 # Seed corpus
 zip -q -r -j $OUT/mail_message_fuzzer_seed_corpus.zip $SRC/poco/Net/fuzzing/seed/Mail
@@ -61,6 +68,13 @@ zip -q -r -j $OUT/encodings_encode_fuzzer_seed_corpus.zip $SRC/poco/Encodings/fu
 zip -q -r -j $OUT/crypto_x509_fuzzer_seed_corpus.zip $SRC/poco/Crypto/fuzzing/seed/X509
 zip -q -r -j $OUT/crypto_key_fuzzer_seed_corpus.zip $SRC/poco/Crypto/fuzzing/seed/Key
 zip -q -r -j $OUT/bson_document_fuzzer_seed_corpus.zip $SRC/poco/BSON/fuzzing/seed/Document
+zip -q -r -j $OUT/bson_decimal128_fuzzer_seed_corpus.zip $SRC/poco/BSON/fuzzing/seed/Decimal128
+zip -q -r -j $OUT/bson_literal_parser_fuzzer_seed_corpus.zip $SRC/poco/BSON/fuzzing/seed/LiteralParser
+zip -q -r -j $OUT/datasqlite_sql_fuzzer_seed_corpus.zip $SRC/poco/Data/SQLite/fuzzing/seed/SQL
+zip -q -r -j $OUT/util_properties_fuzzer_seed_corpus.zip $SRC/poco/Util/fuzzing/seed/Properties
+zip -q -r -j $OUT/util_ini_fuzzer_seed_corpus.zip $SRC/poco/Util/fuzzing/seed/Ini
+zip -q -r -j $OUT/util_xml_config_fuzzer_seed_corpus.zip $SRC/poco/Util/fuzzing/seed/XMLConfig
+zip -q -r -j $OUT/bson_dynamic_value_fuzzer_seed_corpus.zip $SRC/poco/BSON/fuzzing/seed/Document
 
 # Dictionaries
 cp $SRC/poco/XML/fuzzing/xml.dict $OUT/xml_parser_fuzzer.dict
@@ -81,3 +95,10 @@ cp $SRC/poco/Net/fuzzing/cookie.dict $OUT/net_cookie_fuzzer.dict
 cp $SRC/poco/Crypto/fuzzing/x509.dict $OUT/crypto_x509_fuzzer.dict
 cp $SRC/poco/Crypto/fuzzing/pem.dict $OUT/crypto_key_fuzzer.dict
 cp $SRC/poco/BSON/fuzzing/bson.dict $OUT/bson_document_fuzzer.dict
+cp $SRC/poco/BSON/fuzzing/decimal128.dict $OUT/bson_decimal128_fuzzer.dict
+cp $SRC/poco/BSON/fuzzing/literal.dict $OUT/bson_literal_parser_fuzzer.dict
+cp $SRC/poco/Data/SQLite/fuzzing/sql.dict $OUT/datasqlite_sql_fuzzer.dict
+cp $SRC/poco/Util/fuzzing/properties.dict $OUT/util_properties_fuzzer.dict
+cp $SRC/poco/Util/fuzzing/ini.dict $OUT/util_ini_fuzzer.dict
+cp $SRC/poco/XML/fuzzing/xml.dict $OUT/util_xml_config_fuzzer.dict
+cp $SRC/poco/BSON/fuzzing/bson.dict $OUT/bson_dynamic_value_fuzzer.dict

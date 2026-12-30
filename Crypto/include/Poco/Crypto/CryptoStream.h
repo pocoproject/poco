@@ -41,6 +41,9 @@ public:
 	CryptoStreamBuf(std::istream& istr, CryptoTransform::Ptr pTransform, std::streamsize bufferSize = 8192);
 	CryptoStreamBuf(std::ostream& ostr, CryptoTransform::Ptr pTransform, std::streamsize bufferSize = 8192);
 
+	CryptoStreamBuf(const CryptoStreamBuf&) = delete;
+	CryptoStreamBuf& operator = (const CryptoStreamBuf&) = delete;
+
 	~CryptoStreamBuf() override;
 
 	void close();
@@ -54,12 +57,9 @@ private:
 	CryptoTransform::Ptr _pTransform;
 	std::istream*	 _pIstr;
 	std::ostream*	 _pOstr;
-	bool			 _eof;
+	bool			 _eof = false;
 
 	Poco::Buffer<unsigned char> _buffer;
-
-	CryptoStreamBuf(const CryptoStreamBuf&);
-	CryptoStreamBuf& operator = (const CryptoStreamBuf&);
 };
 
 
@@ -80,7 +80,10 @@ protected:
 };
 
 
-class Crypto_API CryptoInputStream: public CryptoIOS, public std::istream
+// In this and the following classes, std::istream or std::ostream comes before
+// CryptoIOS so that std::ios is initialized before the CryptoIOS constructor
+// and its arguments, which can throw, are evaluated.
+class Crypto_API CryptoInputStream: public std::istream, public CryptoIOS
 	/// This stream transforms all data passing through it using the given
 	/// CryptoTransform.
 	///
@@ -101,7 +104,7 @@ public:
 };
 
 
-class Crypto_API CryptoOutputStream: public CryptoIOS, public std::ostream
+class Crypto_API CryptoOutputStream: public std::ostream, public CryptoIOS
 	/// This stream transforms all data passing through it using the given
 	/// CryptoTransform.
 	///
@@ -128,7 +131,7 @@ public:
 };
 
 
-class Crypto_API DecryptingInputStream: public CryptoIOS, public std::istream
+class Crypto_API DecryptingInputStream: public std::istream, public CryptoIOS
 	/// This stream decrypts all data passing through it using the given
 	/// Cipher.
 {
@@ -141,7 +144,7 @@ public:
 };
 
 
-class Crypto_API DecryptingOutputStream: public CryptoIOS, public std::ostream
+class Crypto_API DecryptingOutputStream: public std::ostream, public CryptoIOS
 	/// This stream decrypts all data passing through it using the given
 	/// Cipher.
 {
@@ -157,7 +160,7 @@ public:
 };
 
 
-class Crypto_API EncryptingInputStream: public CryptoIOS, public std::istream
+class Crypto_API EncryptingInputStream: public std::istream, public CryptoIOS
 	/// This stream encrypts all data passing through it using the given
 	/// Cipher.
 {
@@ -170,7 +173,7 @@ public:
 };
 
 
-class Crypto_API EncryptingOutputStream: public CryptoIOS, public std::ostream
+class Crypto_API EncryptingOutputStream: public std::ostream, public CryptoIOS
 	/// This stream encrypts all data passing through it using the given
 	/// Cipher.
 {

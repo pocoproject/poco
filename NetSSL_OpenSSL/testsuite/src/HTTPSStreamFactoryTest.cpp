@@ -36,9 +36,7 @@ HTTPSStreamFactoryTest::HTTPSStreamFactoryTest(const std::string& name): CppUnit
 }
 
 
-HTTPSStreamFactoryTest::~HTTPSStreamFactoryTest()
-{
-}
+HTTPSStreamFactoryTest::~HTTPSStreamFactoryTest() = default;
 
 
 void HTTPSStreamFactoryTest::testNoRedirect()
@@ -96,19 +94,25 @@ void HTTPSStreamFactoryTest::testRedirectCredentials()
 	assertTrue (ostr.str() == HTTPSTestServer::SMALL_BODY);
 	assertTrue (server.lastRequest().find("Authorization: Basic dXNlcjpzZWNyZXQ=") != std::string::npos);
 
+	// percent-encoded, password "p@ss/w%rd"
+	uri = URI("https://user:p%40ss%2Fw%25rd@127.0.0.1/authRedirect?to=/auth");
+	uri.setPort(server.port());
+	pStr.reset(factory.open(uri));
+	assertTrue (server.lastRequest().find("Authorization: Basic dXNlcjpwQHNzL3clcmQ=\r\n") != std::string::npos);
+
 	// A 401 and then a redirect to another origin.
 	const std::string otherLocation("https://127.0.0.1:" + std::to_string(otherServer.port()) + "/auth");
 	uri = URI("https://user:secret@127.0.0.1/authRedirect?to=" + otherLocation);
 	uri.setPort(server.port());
 	pStr.reset(factory.open(uri));
-	assertTrue (otherServer.lastRequest().substr(0, 9) == "GET /auth");
+	assertTrue (otherServer.lastRequest().starts_with("GET /auth"));
 	assertTrue (otherServer.lastRequest().find("dXNlcjpzZWNyZXQ=") == std::string::npos);
 
 	// A redirect to another origin before any 401.
 	uri = URI("https://user:secret@127.0.0.1/moved?to=" + otherLocation);
 	uri.setPort(server.port());
 	pStr.reset(factory.open(uri));
-	assertTrue (otherServer.lastRequest().substr(0, 9) == "GET /auth");
+	assertTrue (otherServer.lastRequest().starts_with("GET /auth"));
 	assertTrue (otherServer.lastRequest().find("dXNlcjpzZWNyZXQ=") == std::string::npos);
 }
 
@@ -136,7 +140,7 @@ void HTTPSStreamFactoryTest::testError()
 	uri.setPort(server.port());
 	try
 	{
-		factory.open(uri);
+		static_cast<void>(factory.open(uri));
 		fail("not found - must throw");
 	}
 	catch (HTTPException& exc)

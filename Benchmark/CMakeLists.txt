@@ -51,7 +51,8 @@ if(TARGET Poco::MongoDB)
 endif()
 
 # BSONCoreBench encodes, parses and reads the documents of BSONBenchData, so that its results compare with BSONBench
+# BSONBuilderBench measures the literals, the in-place callables and extract() of the BSON library against hand-written Writer calls
 if(TARGET Poco::BSON AND TARGET Poco::MongoDB)
-	target_sources(Benchmark PRIVATE src/BSONCoreBench.cpp)
+	target_sources(Benchmark PRIVATE src/BSONCoreBench.cpp src/BSONBuilderBench.cpp)
 	target_link_libraries(Benchmark PRIVATE Poco::BSON)
 endif()

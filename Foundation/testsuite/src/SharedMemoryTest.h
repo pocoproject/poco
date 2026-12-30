@@ -22,7 +22,7 @@
 class SharedMemoryTest: public CppUnit::TestCase
 {
 public:
-	SharedMemoryTest(const std::string& name);
+	explicit SharedMemoryTest(const std::string& name);
 	~SharedMemoryTest() override;
 
 	void testCreate();

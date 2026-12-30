@@ -39,20 +39,24 @@ class Util_API WinService
 	/// This class is only available on Windows platforms.
 {
 public:
-	enum Startup
+	enum class Startup
 	{
 		SVC_AUTO_START,
 		SVC_MANUAL_START,
 		SVC_DISABLED
 	};
 
-	enum FailureActionType
+	using enum Startup;
+
+	enum class FailureActionType
 	{
 		SVC_NONE,
 		SVC_REBOOT,
 		SVC_RESTART,
 		SVC_RUN_COMMAND
 	};
+
+	using enum FailureActionType;
 
 	struct FailureAction
 	{
@@ -63,7 +67,7 @@ public:
 	using FailureActionVector = std::vector<FailureAction>;
 	using FailureActionTypeVector = std::vector<FailureActionType>;
 
-	WinService(const std::string& name);
+	explicit WinService(const std::string& name);
 		/// Creates the WinService, using the given service name.
 
 	WinService(SC_HANDLE scmHandle, const std::string& name);
@@ -71,6 +75,9 @@ public:
 		/// a Windows Service Manager and the given service name.
 		///
 		/// The class will close the given scmHandle on destruction
+
+	WinService(const WinService&) = delete;
+	WinService& operator = (const WinService&) = delete;
 
 	~WinService();
 		/// Destroys the WinService.
@@ -156,13 +163,9 @@ private:
 	void close() const;
 	[[nodiscard]] POCO_LPQUERY_SERVICE_CONFIG config() const;
 
-	WinService();
-	WinService(const WinService&);
-	WinService& operator = (const WinService&);
-
 	std::string       _name;
 	SC_HANDLE         _scmHandle;
-	mutable SC_HANDLE _svcHandle;
+	mutable SC_HANDLE _svcHandle = nullptr;
 };
 
 

@@ -13,17 +13,13 @@
 #include "Poco/Message.h"
 
 
-ApacheChannel::ApacheChannel()
-{
-}
+ApacheChannel::ApacheChannel() = default;
 
 
-ApacheChannel::~ApacheChannel()
-{
-}
+ApacheChannel::~ApacheChannel() = default;
 
 
 void ApacheChannel::log(const Poco::Message& msg)
 {
-	ApacheConnector::log(msg.getSource().c_str(), 0, msg.getPriority(), 0, msg.getText().c_str());
+	ApacheConnector::log(msg.getSourceFile(), msg.getSourceLine(), msg.getPriority(), 0, msg.getText().c_str());
 }

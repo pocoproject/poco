@@ -66,7 +66,7 @@ inline void PropertyHolder::update(const std::string& id, const std::string& val
 
 inline bool PropertyHolder::has(const std::string& id) const
 {
-	return _props.find(id) != _props.end();
+	return _props.contains(id);
 }
 
 

@@ -18,6 +18,7 @@
 #define MongoDB_PoolableConnectionFactory_INCLUDED
 
 
+#include "Poco/MongoDB/MongoDB.h"
 #include "Poco/MongoDB/Connection.h"
 #include "Poco/ObjectPool.h"
 #include "Poco/Timespan.h"
@@ -38,21 +39,18 @@ class PoolableObjectFactory<MongoDB::Connection, MongoDB::Connection::Ptr>
 	/// to avoid indefinite hangs when the server is unreachable.
 {
 public:
-	PoolableObjectFactory(Net::SocketAddress& address):
-		_address(address),
-		_pSocketFactory(nullptr)
+	explicit PoolableObjectFactory(Net::SocketAddress& address):
+		_address(address)
 	{
 	}
 
-	PoolableObjectFactory(const std::string& address):
-		_address(address),
-		_pSocketFactory(nullptr)
+	explicit PoolableObjectFactory(const std::string& address):
+		_address(address)
 	{
 	}
 
 	PoolableObjectFactory(Net::SocketAddress& address, Poco::Timespan connectTimeout, Poco::Timespan socketTimeout = 0):
 		_address(address),
-		_pSocketFactory(nullptr),
 		_connectTimeout(connectTimeout),
 		_socketTimeout(socketTimeout)
 	{
@@ -60,7 +58,6 @@ public:
 
 	PoolableObjectFactory(const std::string& address, Poco::Timespan connectTimeout, Poco::Timespan socketTimeout = 0):
 		_address(address),
-		_pSocketFactory(nullptr),
 		_connectTimeout(connectTimeout),
 		_socketTimeout(socketTimeout)
 	{
@@ -72,9 +69,9 @@ public:
 	{
 	}
 
-	MongoDB::Connection::Ptr createObject()
+	[[nodiscard]] MongoDB::Connection::Ptr createObject()
 	{
-		if (_pSocketFactory)
+		if (_pSocketFactory != nullptr)
 		{
 			return new MongoDB::Connection(_uri, *_pSocketFactory);
 		}
@@ -116,13 +113,13 @@ private:
 namespace MongoDB {
 
 
-class PooledConnection
+class MongoDB_API PooledConnection
 	/// Helper class for borrowing and returning a connection automatically from a pool.
 	/// Note that the connection pool is not expected to be deleted during the lifetime
 	/// of an instance of PooledConnection.
 {
 public:
-	PooledConnection(Poco::ObjectPool<Connection, Connection::Ptr>& pool) : _pool(&pool)
+	explicit PooledConnection(Poco::ObjectPool<Connection, Connection::Ptr>& pool) : _pool(&pool)
 	{
 		_connection = _pool->borrowObject();
 	}
@@ -131,7 +128,7 @@ public:
 	{
 		try
 		{
-			if (_connection)
+			if (_connection != nullptr)
 			{
 				_pool->returnObject(_connection);
 			}
@@ -142,7 +139,30 @@ public:
 		}
 	}
 
-	operator Connection::Ptr ()
+	[[nodiscard]] bool isNull() const
+		/// Returns true if the pool had no connection to lend
+		/// or the connection was moved to another object.
+	{
+		return _connection.isNull();
+	}
+
+	Connection::Ptr operator -> ()
+		/// Returns the pointer to the connection. Access to a member
+		/// through a null pointer throws a NullPointerException.
+	{
+		return _connection;
+	}
+
+	Connection& operator * ()
+		/// Returns the connection.
+		///
+		/// Throws a NullPointerException if isNull() is true.
+	{
+		return *_connection;
+	}
+
+	[[nodiscard]] explicit operator Connection::Ptr ()
+		/// Returns the pointer to the connection, which is null if isNull() is true.
 	{
 		return _connection;
 	}
@@ -152,8 +172,8 @@ public:
 	PooledConnection& operator=(const PooledConnection&) = delete;
 
 	// Enable move semantics
-	PooledConnection(PooledConnection&& other);
-	PooledConnection& operator=(PooledConnection&&);
+	PooledConnection(PooledConnection&& other) noexcept;
+	PooledConnection& operator=(PooledConnection&&) noexcept;
 
 private:
 	Poco::ObjectPool<Connection, Connection::Ptr>* _pool;

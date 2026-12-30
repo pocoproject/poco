@@ -26,9 +26,7 @@ NamePoolTest::NamePoolTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-NamePoolTest::~NamePoolTest()
-{
-}
+NamePoolTest::~NamePoolTest() = default;
 
 
 void NamePoolTest::testNamePool()

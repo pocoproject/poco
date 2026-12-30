@@ -49,11 +49,11 @@ using Poco::BSON::ArrayView;
 using Poco::BSON::Binary;
 using Poco::BSON::BSONTimestamp;
 using Poco::BSON::Decimal128;
-using Poco::BSON::DocumentHandler;
 using Poco::BSON::DocumentView;
 using Poco::BSON::ElementIterator;
 using Poco::BSON::ElementType;
 using Poco::BSON::ElementView;
+using Poco::BSON::IsDocumentHandler;
 using Poco::BSON::JavaScriptCode;
 using Poco::BSON::MaxKey;
 using Poco::BSON::MinKey;
@@ -306,7 +306,7 @@ std::size_t ValueCounter::count() const
 
 
 class HandlerWithoutEndArray
-	// Provides what a DocumentHandler needs except endArray().
+	// Provides what IsDocumentHandler requires except endArray().
 {
 public:
 	HandlerWithoutEndArray() = delete;
@@ -327,9 +327,26 @@ public:
 };
 
 
-static_assert(DocumentHandler<Recorder>, "a handler whose beginDocument() returns a value is a DocumentHandler");
-static_assert(DocumentHandler<ValueCounter>, "a handler whose beginDocument() returns a reference is a DocumentHandler");
-static_assert(!DocumentHandler<HandlerWithoutEndArray>, "a handler without endArray() is no DocumentHandler");
+static_assert(IsDocumentHandler<Recorder>, "a handler whose beginDocument() returns a value satisfies IsDocumentHandler");
+static_assert(IsDocumentHandler<ValueCounter>, "a handler whose beginDocument() returns a reference satisfies IsDocumentHandler");
+static_assert(!IsDocumentHandler<HandlerWithoutEndArray>, "a handler without endArray() does not satisfy IsDocumentHandler");
+
+
+template <typename V, typename F>
+[[nodiscard]] consteval bool forEachTakes()
+	// Returns true if forEach() of the view V takes a visitor F.
+{
+	return requires (const V& view, F visit) { view.forEach(visit); };
+}
+
+static_assert(forEachTakes<DocumentView, void (*)(const ElementView&)>());
+static_assert(forEachTakes<DocumentView, bool (*)(const ElementView&)>());
+static_assert(!forEachTakes<DocumentView, int (*)(const ElementView&)>());
+static_assert(!forEachTakes<DocumentView, void (*)(int)>());
+static_assert(forEachTakes<ArrayView, void (*)(const ElementView&)>());
+static_assert(forEachTakes<ArrayView, bool (*)(const ElementView&)>());
+static_assert(!forEachTakes<ArrayView, int (*)(const ElementView&)>());
+static_assert(!forEachTakes<ArrayView, void (*)(int)>());
 
 
 std::string everyType()
@@ -394,22 +411,6 @@ template <typename E>
 bool parseThrows(const std::string& bytes)
 {
 	return parseThrows<E>(bytes.data(), bytes.size());
-}
-
-
-template <typename E, typename F>
-bool throws(F&& access)
-	// Returns true if access throws E.
-{
-	try
-	{
-		access();
-	}
-	catch (E&)
-	{
-		return true;
-	}
-	return false;
 }
 
 
@@ -520,6 +521,31 @@ std::string arrays()
 	writer.endDocument(empty);
 	writer.endDocument(start);
 	return {writer.bytes().data(), writer.bytes().size()};
+}
+
+
+template <typename T>
+[[nodiscard]] std::string storedElement(const T& value)
+	// A document with the element "v" whose value the write half of the traits of T stores;
+	// empty, which no DocumentView accepts, if store() does not end after size() bytes.
+{
+	using Traits = Poco::BSON::Impl::ValueTraits<T>;
+	const std::size_t valueSize = Traits::size(value);
+	std::string document = "\0\0\0\0"s + static_cast<char>(Traits::TYPE) + "v\0"s;
+	const std::size_t offset = document.size();
+	document.resize(offset + valueSize + 1);
+	if (Traits::store(document.data() + offset, value) != document.data() + offset + valueSize)
+		return {};
+	Poco::BSON::Impl::storeLittleEndian(document.data(), static_cast<Poco::Int32>(document.size()));
+	return document;
+}
+
+
+template <typename T>
+[[nodiscard]] T loaded(const std::string& document)
+	// The value of the element "v" of document, as ElementView::extract<T>() reads it.
+{
+	return DocumentView(document.data(), document.size()).find("v").value().extract<T>();
 }
 
 
@@ -670,6 +696,30 @@ void DocumentViewTest::testForEachPassesConstElement()
 	std::size_t visited = 0;
 	view.forEach(ConstElementVisitor{visited});
 	assertEqual(18, visited);
+}
+
+
+void DocumentViewTest::testForEachStopsWhenVisitReturnsFalse()
+{
+	const std::string bytes = everyType();
+	const DocumentView view(bytes.data(), bytes.size());
+	std::size_t visited = 0;
+	view.forEach([&visited](const ElementView&) { return ++visited < 3; });
+	assertEqual(3, visited);
+
+	visited = 0;
+	view.forEach([&visited](const ElementView&) { ++visited; return true; });
+	assertEqual(18, visited);
+
+	visited = 0;
+	view.forEach([&visited](const ElementView&) { ++visited; });
+	assertEqual(18, visited);
+
+	// The element after the one that ends the traversal is not read.
+	const std::string malformed = document("\x10" "a\0" "\x01\0\0\0" "\x02" "s\0" "\x10\0\0\0" "abc\0"s);
+	visited = 0;
+	DocumentView(malformed.data(), malformed.size()).forEach([&visited](const ElementView&) { ++visited; return false; });
+	assertEqual(1, visited);
 }
 
 
@@ -1509,6 +1559,20 @@ void DocumentViewTest::testArrayViewForEachOrder()
 }
 
 
+void DocumentViewTest::testArrayViewForEachStopsWhenVisitReturnsFalse()
+{
+	const std::string bytes = arrays();
+	const ArrayView array = DocumentView(bytes.data(), bytes.size()).get<ArrayView>("a");
+	std::string names;
+	array.forEach([&names](const ElementView& element) { names += std::string(element.name()) + ","; return element.name() != "1"; });
+	assertEqual("0,1,"s, names);
+
+	names.clear();
+	array.forEach([&names](const ElementView& element) { names += std::string(element.name()) + ","; return true; });
+	assertEqual("0,1,2,"s, names);
+}
+
+
 void DocumentViewTest::testArrayViewEquality()
 {
 	const std::string bytes = arrays();
@@ -1595,6 +1659,43 @@ void DocumentViewTest::testArrayViewFindBeforeMalformedElement()
 }
 
 
+void DocumentViewTest::testValueTraitsRoundTrip()
+{
+	assertEqual(1.5, loaded<double>(storedElement(1.5)));
+	assertEqual(-2, loaded<Poco::Int32>(storedElement(Poco::Int32{-2})));
+	assertTrue(loaded<Poco::Int64>(storedElement(Poco::Int64{0x0102030405060708})) == 0x0102030405060708);
+	assertTrue(loaded<bool>(storedElement(true)));
+	assertFalse(loaded<bool>(storedElement(false)));
+
+	const std::string string = storedElement(std::string_view("a\0b", 3));
+	assertEqual("a\0b"s, std::string(loaded<std::string_view>(string)));
+	const std::string empty = storedElement(std::string_view());
+	assertTrue(loaded<std::string_view>(empty).empty());
+
+	const Poco::Timestamp time(1700000000123000);
+	assertTrue(loaded<Poco::Timestamp>(storedElement(time)) == time);
+	const ObjectId id("507f1f77bcf86cd799439011");
+	assertTrue(loaded<ObjectId>(storedElement(id)) == id);
+	const Decimal128 decimal(0x0102030405060708, 0x1112131415161718);
+	assertTrue(loaded<Decimal128>(storedElement(decimal)) == decimal);
+	const Poco::UUID uuid("550e8400-e29b-41d4-a716-446655440000");
+	assertTrue(loaded<Poco::UUID>(storedElement(uuid)) == uuid);
+
+	const std::string documentBytes = "\x0c\0\0\0" "\x10" "0\0" "\x01\0\0\0" "\0"s;
+	const DocumentView document(documentBytes.data(), documentBytes.size());
+	const std::string storedDocument = storedElement(document);
+	assertTrue(loaded<DocumentView>(storedDocument) == document);
+	const ArrayView array(document);
+	const std::string storedArray = storedElement(array);
+	assertTrue(loaded<ArrayView>(storedArray) == array);
+
+	const std::string minKey = storedElement(MinKey{});
+	assertTrue(DocumentView(minKey.data(), minKey.size()).find("v").value().isType<MinKey>());
+	const std::string maxKey = storedElement(MaxKey{});
+	assertTrue(DocumentView(maxKey.data(), maxKey.size()).find("v").value().isType<MaxKey>());
+}
+
+
 CppUnit::Test* DocumentViewTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("DocumentViewTest");
@@ -1607,6 +1708,7 @@ CppUnit::Test* DocumentViewTest::suite()
 	CppUnit_addTest(pSuite, DocumentViewTest, testForEachOrder);
 	CppUnit_addTest(pSuite, DocumentViewTest, testForEachKeepsTheViewItStarted);
 	CppUnit_addTest(pSuite, DocumentViewTest, testForEachPassesConstElement);
+	CppUnit_addTest(pSuite, DocumentViewTest, testForEachStopsWhenVisitReturnsFalse);
 	CppUnit_addTest(pSuite, DocumentViewTest, testCountAndEmpty);
 	CppUnit_addTest(pSuite, DocumentViewTest, testEquality);
 	CppUnit_addTest(pSuite, DocumentViewTest, testNestedDocumentsAndArrays);
@@ -1654,11 +1756,13 @@ CppUnit::Test* DocumentViewTest::suite()
 	CppUnit_addTest(pSuite, DocumentViewTest, testArrayViewPositionIsOrderNotName);
 	CppUnit_addTest(pSuite, DocumentViewTest, testArrayViewGetAndIsType);
 	CppUnit_addTest(pSuite, DocumentViewTest, testArrayViewForEachOrder);
+	CppUnit_addTest(pSuite, DocumentViewTest, testArrayViewForEachStopsWhenVisitReturnsFalse);
 	CppUnit_addTest(pSuite, DocumentViewTest, testArrayViewEquality);
 	CppUnit_addTest(pSuite, DocumentViewTest, testExtractArrayView);
 	CppUnit_addTest(pSuite, DocumentViewTest, testAppendArrayRoundTrip);
 	CppUnit_addTest(pSuite, DocumentViewTest, testArrayViewIterators);
 	CppUnit_addTest(pSuite, DocumentViewTest, testArrayViewFindBeforeMalformedElement);
+	CppUnit_addTest(pSuite, DocumentViewTest, testValueTraitsRoundTrip);
 
 	return pSuite;
 }

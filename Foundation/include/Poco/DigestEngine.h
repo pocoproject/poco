@@ -39,6 +39,8 @@ public:
 	using Digest = std::vector<unsigned char>;
 
 	DigestEngine();
+	DigestEngine(const DigestEngine&) = delete;
+	DigestEngine& operator = (const DigestEngine&) = delete;
 	virtual ~DigestEngine();
 
 	void update(const void* data, std::size_t length);
@@ -82,10 +84,6 @@ protected:
 	virtual void updateImpl(const void* data, std::size_t length) = 0;
 		/// Updates the digest with the given data. Must be implemented
 		/// by subclasses.
-
-private:
-	DigestEngine(const DigestEngine&);
-	DigestEngine& operator = (const DigestEngine&);
 };
 
 

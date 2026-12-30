@@ -31,9 +31,7 @@ GlobTest::GlobTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-GlobTest::~GlobTest()
-{
-}
+GlobTest::~GlobTest() = default;
 
 
 void GlobTest::testMatchChars()
@@ -93,6 +91,16 @@ void GlobTest::testMatchQM()
 	assertTrue (g7.match("b"));
 	assertTrue (!g7.match("aa"));
 	assertTrue (!g7.match("."));
+}
+
+
+void GlobTest::testMatchQMInvalidSequence()
+{
+	// The first byte of a two-byte sequence, followed by a character.
+	const std::string subject("\xC3" "a");
+	assertTrue (!Glob("?").match(subject));
+	assertTrue (Glob("??").match(subject));
+	assertTrue (Glob("?a").match(subject));
 }
 
 
@@ -405,69 +413,69 @@ void GlobTest::testGlob()
 	Glob::glob("globtest/*", files);
 	translatePaths(files);
 	assertTrue (files.size() == 5);
-	assertTrue (files.find("globtest/Makefile") != files.end());
-	assertTrue (files.find("globtest/.hidden") != files.end());
-	assertTrue (files.find("globtest/include/") != files.end());
-	assertTrue (files.find("globtest/src/") != files.end());
-	assertTrue (files.find("globtest/testsuite/") != files.end());
+	assertTrue (files.contains("globtest/Makefile"));
+	assertTrue (files.contains("globtest/.hidden"));
+	assertTrue (files.contains("globtest/include/"));
+	assertTrue (files.contains("globtest/src/"));
+	assertTrue (files.contains("globtest/testsuite/"));
 
 	files.clear();
 	Glob::glob("GlobTest/*", files, Glob::GLOB_CASELESS);
 	translatePaths(files);
 	assertTrue (files.size() == 5);
-	assertTrue (files.find("globtest/Makefile") != files.end());
-	assertTrue (files.find("globtest/.hidden") != files.end());
-	assertTrue (files.find("globtest/include/") != files.end());
-	assertTrue (files.find("globtest/src/") != files.end());
-	assertTrue (files.find("globtest/testsuite/") != files.end());
+	assertTrue (files.contains("globtest/Makefile"));
+	assertTrue (files.contains("globtest/.hidden"));
+	assertTrue (files.contains("globtest/include/"));
+	assertTrue (files.contains("globtest/src/"));
+	assertTrue (files.contains("globtest/testsuite/"));
 
 	files.clear();
 	Glob::glob("globtest/*/*.[hc]", files);
 	translatePaths(files);
 	assertTrue (files.size() == 5);
-	assertTrue (files.find("globtest/include/one.h") != files.end());
-	assertTrue (files.find("globtest/include/two.h") != files.end());
-	assertTrue (files.find("globtest/src/one.c") != files.end());
-	assertTrue (files.find("globtest/src/one.c") != files.end());
-	assertTrue (files.find("globtest/src/main.c") != files.end());
+	assertTrue (files.contains("globtest/include/one.h"));
+	assertTrue (files.contains("globtest/include/two.h"));
+	assertTrue (files.contains("globtest/src/one.c"));
+	assertTrue (files.contains("globtest/src/one.c"));
+	assertTrue (files.contains("globtest/src/main.c"));
 
 	files.clear();
 	Glob::glob("gl?bt?st/*/*/*.c", files);
 	translatePaths(files);
 	assertTrue (files.size() == 2);
-	assertTrue (files.find("globtest/testsuite/src/test.c") != files.end());
-	assertTrue (files.find("globtest/testsuite/src/main.c") != files.end());
+	assertTrue (files.contains("globtest/testsuite/src/test.c"));
+	assertTrue (files.contains("globtest/testsuite/src/main.c"));
 
 	files.clear();
 	Glob::glob("Gl?bT?st/*/*/*.C", files, Glob::GLOB_CASELESS);
 	translatePaths(files);
 	assertTrue (files.size() == 2);
-	assertTrue (files.find("globtest/testsuite/src/test.c") != files.end());
-	assertTrue (files.find("globtest/testsuite/src/main.c") != files.end());
+	assertTrue (files.contains("globtest/testsuite/src/test.c"));
+	assertTrue (files.contains("globtest/testsuite/src/main.c"));
 
 	files.clear();
 	Glob::glob("globtest/*/src/*", files);
 	translatePaths(files);
 	assertTrue (files.size() == 3);
-	assertTrue (files.find("globtest/testsuite/src/test.h") != files.end());
-	assertTrue (files.find("globtest/testsuite/src/test.c") != files.end());
-	assertTrue (files.find("globtest/testsuite/src/main.c") != files.end());
+	assertTrue (files.contains("globtest/testsuite/src/test.h"));
+	assertTrue (files.contains("globtest/testsuite/src/test.c"));
+	assertTrue (files.contains("globtest/testsuite/src/main.c"));
 
 	files.clear();
 	Glob::glob("globtest/*/", files);
 	translatePaths(files);
 	assertEqual (3, files.size());
-	assertTrue (files.find("globtest/include/") != files.end());
-	assertTrue (files.find("globtest/src/") != files.end());
-	assertTrue (files.find("globtest/testsuite/") != files.end());
+	assertTrue (files.contains("globtest/include/"));
+	assertTrue (files.contains("globtest/src/"));
+	assertTrue (files.contains("globtest/testsuite/"));
 
 	files.clear();
 	Glob::glob("globtest/testsuite/src/*", "globtest/testsuite/", files);
 	translatePaths(files);
 	assertEqual (3, files.size());
-	assertTrue (files.find("globtest/testsuite/src/test.h") != files.end());
-	assertTrue (files.find("globtest/testsuite/src/test.c") != files.end());
-	assertTrue (files.find("globtest/testsuite/src/main.c") != files.end());
+	assertTrue (files.contains("globtest/testsuite/src/test.h"));
+	assertTrue (files.contains("globtest/testsuite/src/test.c"));
+	assertTrue (files.contains("globtest/testsuite/src/main.c"));
 
 	// won't work if current directory is root dir
 	files.clear();
@@ -537,7 +545,7 @@ void GlobTest::testMatchAsteriskBacktracking()
 	Glob g7("*a\\");
 	try
 	{
-		(void) g7.match("bab");
+		static_cast<void>(g7.match("bab"));
 		fail("must throw");
 	}
 	catch (SyntaxException&)
@@ -548,7 +556,7 @@ void GlobTest::testMatchAsteriskBacktracking()
 	assertTrue (!g8.match("xb"));
 	try
 	{
-		(void) g8.match("xa");
+		static_cast<void>(g8.match("xa"));
 		fail("must throw");
 	}
 	catch (SyntaxException&)
@@ -621,9 +629,9 @@ void GlobTest::createFile(const std::string& path)
 void GlobTest::translatePaths(std::set<std::string>& paths)
 {
 	std::set<std::string> translated;
-	for (std::set<std::string>::const_iterator it = paths.begin(); it != paths.end(); ++it)
+	for (const auto& path: paths)
 	{
-		Path p(*it);
+		Path p(path);
 		std::string tp(p.toString(Path::PATH_UNIX));
 		translated.insert(tp);
 	}
@@ -647,6 +655,7 @@ CppUnit::Test* GlobTest::suite()
 
 	CppUnit_addTest(pSuite, GlobTest, testMatchChars);
 	CppUnit_addTest(pSuite, GlobTest, testMatchQM);
+	CppUnit_addTest(pSuite, GlobTest, testMatchQMInvalidSequence);
 	CppUnit_addTest(pSuite, GlobTest, testMatchAsterisk);
 	CppUnit_addTest(pSuite, GlobTest, testMatchRange);
 	CppUnit_addTest(pSuite, GlobTest, testMisc);

@@ -25,9 +25,7 @@ namespace Poco::XML {
 const XMLString NamespaceStrategy::NOTHING;
 
 
-NamespaceStrategy::~NamespaceStrategy()
-{
-}
+NamespaceStrategy::~NamespaceStrategy() = default;
 
 
 void NamespaceStrategy::splitName(const XMLChar* qname, XMLString& uri, XMLString& localName)
@@ -76,17 +74,15 @@ NoNamespacesStrategy::NoNamespacesStrategy()
 }
 
 
-NoNamespacesStrategy::~NoNamespacesStrategy()
-{
-}
+NoNamespacesStrategy::~NoNamespacesStrategy() = default;
 
 
 void NoNamespacesStrategy::startElement(const XMLChar* name, const XMLChar** atts, int specifiedCount, ContentHandler* pContentHandler)
 {
-	poco_assert_dbg (name && atts && pContentHandler);
+	poco_assert_dbg (name != nullptr && atts != nullptr && pContentHandler != nullptr);
 
 	_attrs.clear();
-	for (int i = 0; *atts; ++i)
+	for (int i = 0; *atts != nullptr; ++i)
 	{
 		AttributesImpl::Attribute& attr = _attrs.addAttribute();
 		attr.qname.assign(*atts++);
@@ -100,7 +96,7 @@ void NoNamespacesStrategy::startElement(const XMLChar* name, const XMLChar** att
 
 void NoNamespacesStrategy::endElement(const XMLChar* name, ContentHandler* pContentHandler)
 {
-	poco_assert_dbg (name && pContentHandler);
+	poco_assert_dbg (name != nullptr && pContentHandler != nullptr);
 
 	_name.assign(name);
 	pContentHandler->endElement(NOTHING, NOTHING, _name);
@@ -113,17 +109,15 @@ NoNamespacePrefixesStrategy::NoNamespacePrefixesStrategy()
 }
 
 
-NoNamespacePrefixesStrategy::~NoNamespacePrefixesStrategy()
-{
-}
+NoNamespacePrefixesStrategy::~NoNamespacePrefixesStrategy() = default;
 
 
 void NoNamespacePrefixesStrategy::startElement(const XMLChar* name, const XMLChar** atts, int specifiedCount, ContentHandler* pContentHandler)
 {
-	poco_assert_dbg (name && atts && pContentHandler);
+	poco_assert_dbg (name != nullptr && atts != nullptr && pContentHandler != nullptr);
 
 	_attrs.clear();
-	for (int i = 0; *atts; ++i)
+	for (int i = 0; *atts != nullptr; ++i)
 	{
 		const XMLChar* attrName  = *atts++;
 		const XMLChar* attrValue = *atts++;
@@ -139,7 +133,7 @@ void NoNamespacePrefixesStrategy::startElement(const XMLChar* name, const XMLCha
 
 void NoNamespacePrefixesStrategy::endElement(const XMLChar* name, ContentHandler* pContentHandler)
 {
-	poco_assert_dbg (name && pContentHandler);
+	poco_assert_dbg (name != nullptr && pContentHandler != nullptr);
 
 	splitName(name, _uri, _local);
 	pContentHandler->endElement(_uri, _local, NOTHING);
@@ -152,17 +146,15 @@ NamespacePrefixesStrategy::NamespacePrefixesStrategy()
 }
 
 
-NamespacePrefixesStrategy::~NamespacePrefixesStrategy()
-{
-}
+NamespacePrefixesStrategy::~NamespacePrefixesStrategy() = default;
 
 
 void NamespacePrefixesStrategy::startElement(const XMLChar* name, const XMLChar** atts, int specifiedCount, ContentHandler* pContentHandler)
 {
-	poco_assert_dbg (name && atts && pContentHandler);
+	poco_assert_dbg (name != nullptr && atts != nullptr && pContentHandler != nullptr);
 
 	_attrs.clear();
-	for (int i = 0; *atts; ++i)
+	for (int i = 0; *atts != nullptr; ++i)
 	{
 		const XMLChar* attrName  = *atts++;
 		const XMLChar* attrValue = *atts++;
@@ -182,7 +174,7 @@ void NamespacePrefixesStrategy::startElement(const XMLChar* name, const XMLChar*
 
 void NamespacePrefixesStrategy::endElement(const XMLChar* name, ContentHandler* pContentHandler)
 {
-	poco_assert_dbg (name && pContentHandler);
+	poco_assert_dbg (name != nullptr && pContentHandler != nullptr);
 
 	splitName(name, _uri, _local, _qname);
 	if (!_qname.empty()) _qname += ':';

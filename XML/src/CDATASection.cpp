@@ -35,15 +35,13 @@ CDATASection::CDATASection(Document* pOwnerDocument, const CDATASection& sec):
 }
 
 
-CDATASection::~CDATASection()
-{
-}
+CDATASection::~CDATASection() = default;
 
 
 Text* CDATASection::splitText(unsigned long offset)
 {
 	Node* pParent = parentNode();
-	if (!pParent) throw DOMException(DOMException::HIERARCHY_REQUEST_ERR);
+	if (pParent == nullptr) throw DOMException(DOMException::HIERARCHY_REQUEST_ERR);
 	int n = length() - offset;
 	Text* pNew = ownerDocument()->createCDATASection(substringData(offset, n));
 	deleteData(offset, n);

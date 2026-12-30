@@ -84,7 +84,7 @@ OpenSSLInitializer::~OpenSSLInitializer()
 
 void OpenSSLInitializer::initialize()
 {
-	std::lock_guard<std::mutex> lock(initializerMutex);
+	std::scoped_lock lock(initializerMutex);
 	// The count is incremented after a successful initialization, so that a
 	// failed one leaves it unchanged and the next call tries again.
 	if (_rc == 0)
@@ -116,19 +116,17 @@ void OpenSSLInitializer::initialize()
 
 void OpenSSLInitializer::uninitialize()
 {
-	std::lock_guard<std::mutex> lock(initializerMutex);
-	if (--_rc == 0)
-	{
-#if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
-		// The providers stay loaded and referenced until the process exits.
-		// Unloading the default provider leaves the process without one
-		// (OpenSSL does not activate its fallback provider again), and
-		// resetting the pointers without unloading leaks the providers on
-		// the next initialize(). OPENSSL_cleanup() is left to the application:
-		// OpenSSL cannot be initialized again after it.
-		CONF_modules_unload(1);
-#endif
-	}
+	std::scoped_lock lock(initializerMutex);
+	// The providers stay loaded and referenced until the process exits.
+	// Unloading the default provider leaves the process without one
+	// (OpenSSL does not activate its fallback provider again), and
+	// resetting the pointers without unloading leaks the providers on
+	// the next initialize(). The configuration modules stay loaded as well:
+	// OpenSSL reads its configuration file only once, so unloading them
+	// removes its settings from every SSL_CTX created later in the process.
+	// OPENSSL_cleanup() is left to the application: OpenSSL cannot be
+	// initialized again after it.
+	--_rc;
 }
 
 

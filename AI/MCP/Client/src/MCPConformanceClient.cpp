@@ -99,9 +99,9 @@ namespace
 		const std::unique_ptr<Poco::Net::HTTPClientSession> pSession = Poco::AI::MCP::HTTP::createClientSession(uri);
 		Poco::Net::HTTPRequest request(Poco::Net::HTTPRequest::HTTP_GET, uri.getPathAndQuery(), Poco::Net::HTTPMessage::HTTP_1_1);
 		request.setHost(uri.getHost(), uri.getPort());
-		(void) pSession->sendRequest(request);
+		pSession->sendRequest(request);
 		Poco::Net::HTTPResponse response;
-		(void) pSession->receiveResponse(response);
+		pSession->receiveResponse(response);
 		if (!response.has("Location"))
 		{
 			throw Poco::NotFoundException("The authorization server did not redirect", authorizationURL);
@@ -136,7 +136,7 @@ namespace
 	{
 		const std::vector<Tool> tools = client.listTools();
 		if (tools.empty()) return;
-		(void) client.callTool(tools.front().name, parse("{\"a\": 2, \"b\": 3}"));
+		static_cast<void>(client.callTool(tools.front().name, parse("{\"a\": 2, \"b\": 3}")));
 	}
 
 
@@ -146,7 +146,7 @@ namespace
 	{
 		for (const Tool& tool: client.listTools())
 		{
-			(void) client.callTool(tool.name, new Object);
+			static_cast<void>(client.callTool(tool.name, new Object));
 		}
 	}
 
@@ -155,13 +155,13 @@ namespace
 		/// Lists the tools and makes the calls the suite names in the
 		/// context of the scenario.
 	{
-		(void) client.listTools();
+		static_cast<void>(client.listTools());
 		const Object::Ptr pContext = parse(Poco::Environment::get(CONTEXT_VARIABLE));
 		const Array::Ptr pCalls = pContext->getArray("toolCalls");
 		for (std::size_t i = 0; pCalls != nullptr && i < pCalls->size(); ++i)
 		{
 			const Object::Ptr pCall = pCalls->getObject(static_cast<unsigned>(i));
-			(void) client.callTool(pCall->getValue<std::string>("name"), pCall->getObject("arguments"));
+			static_cast<void>(client.callTool(pCall->getValue<std::string>("name"), pCall->getObject("arguments")));
 		}
 	}
 
@@ -175,7 +175,7 @@ namespace
 			if (tool.name != "json_schema_2020_12_tool") continue;
 			Object::Ptr pArguments = new Object;
 			pArguments->set("schema", tool.inputSchema);
-			(void) client.callTool("json_schema_echo", pArguments);
+			static_cast<void>(client.callTool("json_schema_echo", pArguments));
 			return;
 		}
 		throw Poco::NotFoundException("The server does not list the tool json_schema_2020_12_tool");
@@ -187,9 +187,9 @@ namespace
 	{
 		callFirstTool(client);
 		const std::vector<Poco::AI::MCP::Resource> resources = client.listResources();
-		if (!resources.empty()) (void) client.readResource(resources.front().uri);
+		if (!resources.empty()) static_cast<void>(client.readResource(resources.front().uri));
 		const std::vector<Poco::AI::MCP::Prompt> prompts = client.listPrompts();
-		if (!prompts.empty()) (void) client.getPrompt(prompts.front().name);
+		if (!prompts.empty()) static_cast<void>(client.getPrompt(prompts.front().name));
 	}
 
 
@@ -207,14 +207,14 @@ namespace
 				other = true;
 				HTTPClient second(endpoint);
 				identify(second);
-				(void) second.callTool("test_mrtr_unrelated");
+				static_cast<void>(second.callTool("test_mrtr_unrelated"));
 			}
 			return parse("{\"action\": \"accept\", \"content\": {\"confirmed\": true}}");
 		});
-		(void) client.listTools();
-		(void) client.callTool("test_mrtr_echo_state");
-		(void) client.callTool("test_mrtr_no_state");
-		(void) client.callTool("test_mrtr_no_result_type");
+		static_cast<void>(client.listTools());
+		static_cast<void>(client.callTool("test_mrtr_echo_state"));
+		static_cast<void>(client.callTool("test_mrtr_no_state"));
+		static_cast<void>(client.callTool("test_mrtr_no_result_type"));
 	}
 
 
@@ -223,7 +223,7 @@ namespace
 	{
 		HTTPClient client(endpoint);
 		identify(client);
-		if (scenario.compare(0, AUTHORIZATION_SCENARIOS.size(), AUTHORIZATION_SCENARIOS) == 0)
+		if (scenario.starts_with(AUTHORIZATION_SCENARIOS))
 		{
 			client.setOAuthClient(authorization(endpoint, scenario));
 		}
@@ -234,8 +234,8 @@ namespace
 		else if (scenario == "json-schema-2020-12-preservation") echoToolSchema(client);
 		else if (scenario == "request-metadata")
 		{
-			(void) client.discover();
-			(void) client.listTools();
+			static_cast<void>(client.discover());
+			static_cast<void>(client.listTools());
 		}
 		else callFirstTool(client);
 	}

@@ -205,7 +205,7 @@ bool JSONDeserializer::deserialize(const std::string& name, bool isMandatory, Po
 	JSValue::Ptr pValue = findValue(name, isMandatory, found);
 	if (found)
 	{
-		if (!pValue) throw Poco::NullValueException(name);
+		if (pValue == nullptr) throw Poco::NullValueException(name);
 		val = static_cast<Poco::Int8>(pValue->asInt32());
 	}
 	return found;
@@ -218,7 +218,7 @@ bool JSONDeserializer::deserialize(const std::string& name, bool isMandatory, Po
 	JSValue::Ptr pValue = findValue(name, isMandatory, found);
 	if (found)
 	{
-		if (!pValue) throw Poco::NullValueException(name);
+		if (pValue == nullptr) throw Poco::NullValueException(name);
 		val = static_cast<Poco::UInt8>(pValue->asUInt32());
 	}
 	return found;
@@ -231,7 +231,7 @@ bool JSONDeserializer::deserialize(const std::string& name, bool isMandatory, Po
 	JSValue::Ptr pValue = findValue(name, isMandatory, found);
 	if (found)
 	{
-		if (!pValue) throw Poco::NullValueException(name);
+		if (pValue == nullptr) throw Poco::NullValueException(name);
 		val = static_cast<Poco::Int16>(pValue->asInt32());
 	}
 	return found;
@@ -244,7 +244,7 @@ bool JSONDeserializer::deserialize(const std::string& name, bool isMandatory, Po
 	JSValue::Ptr pValue = findValue(name, isMandatory, found);
 	if (found)
 	{
-		if (!pValue) throw Poco::NullValueException(name);
+		if (pValue == nullptr) throw Poco::NullValueException(name);
 		val = static_cast<Poco::UInt16>(pValue->asUInt32());
 	}
 	return found;
@@ -257,7 +257,7 @@ bool JSONDeserializer::deserialize(const std::string& name, bool isMandatory, Po
 	JSValue::Ptr pValue = findValue(name, isMandatory, found);
 	if (found)
 	{
-		if (!pValue) throw Poco::NullValueException(name);
+		if (pValue == nullptr) throw Poco::NullValueException(name);
 		val = pValue->asInt32();
 	}
 	return found;
@@ -270,7 +270,7 @@ bool JSONDeserializer::deserialize(const std::string& name, bool isMandatory, Po
 	JSValue::Ptr pValue = findValue(name, isMandatory, found);
 	if (found)
 	{
-		if (!pValue) throw Poco::NullValueException(name);
+		if (pValue == nullptr) throw Poco::NullValueException(name);
 		val = pValue->asUInt32();
 	}
 	return found;
@@ -283,7 +283,7 @@ bool JSONDeserializer::deserialize(const std::string& name, bool isMandatory, lo
 	JSValue::Ptr pValue = findValue(name, isMandatory, found);
 	if (found)
 	{
-		if (!pValue) throw Poco::NullValueException(name);
+		if (pValue == nullptr) throw Poco::NullValueException(name);
 #ifdef POCO_INT64_IS_LONG
 		val = pValue->asInt64();
 #else
@@ -300,7 +300,7 @@ bool JSONDeserializer::deserialize(const std::string& name, bool isMandatory, un
 	JSValue::Ptr pValue = findValue(name, isMandatory, found);
 	if (found)
 	{
-		if (!pValue) throw Poco::NullValueException(name);
+		if (pValue == nullptr) throw Poco::NullValueException(name);
 #ifdef POCO_INT64_IS_LONG
 		val = pValue->asUInt64();
 #else
@@ -318,7 +318,7 @@ bool JSONDeserializer::deserialize(const std::string& name, bool isMandatory, Po
 	JSValue::Ptr pValue = findValue(name, isMandatory, found);
 	if (found)
 	{
-		if (!pValue) throw Poco::NullValueException(name);
+		if (pValue == nullptr) throw Poco::NullValueException(name);
 		val = pValue->asInt64();
 	}
 	return found;
@@ -331,7 +331,7 @@ bool JSONDeserializer::deserialize(const std::string& name, bool isMandatory, Po
 	JSValue::Ptr pValue = findValue(name, isMandatory, found);
 	if (found)
 	{
-		if (!pValue) throw Poco::NullValueException(name);
+		if (pValue == nullptr) throw Poco::NullValueException(name);
 		val = pValue->asUInt64();
 	}
 	return found;
@@ -345,7 +345,7 @@ bool JSONDeserializer::deserialize(const std::string& name, bool isMandatory, fl
 	JSValue::Ptr pValue = findValue(name, isMandatory, found);
 	if (found)
 	{
-		if (!pValue) throw Poco::NullValueException(name);
+		if (pValue == nullptr) throw Poco::NullValueException(name);
 		val = static_cast<float>(pValue->asDouble());
 	}
 	return found;
@@ -358,7 +358,7 @@ bool JSONDeserializer::deserialize(const std::string& name, bool isMandatory, do
 	JSValue::Ptr pValue = findValue(name, isMandatory, found);
 	if (found)
 	{
-		if (!pValue) throw Poco::NullValueException(name);
+		if (pValue == nullptr) throw Poco::NullValueException(name);
 		val = pValue->asDouble();
 	}
 	return found;
@@ -371,7 +371,7 @@ bool JSONDeserializer::deserialize(const std::string& name, bool isMandatory, bo
 	JSValue::Ptr pValue = findValue(name, isMandatory, found);
 	if (found)
 	{
-		if (!pValue) throw Poco::NullValueException(name);
+		if (pValue == nullptr) throw Poco::NullValueException(name);
 		val = pValue->asBool();
 	}
 	return found;
@@ -384,7 +384,7 @@ bool JSONDeserializer::deserialize(const std::string& name, bool isMandatory, ch
 	JSValue::Ptr pValue = findValue(name, isMandatory, found);
 	if (found)
 	{
-		if (!pValue) throw Poco::NullValueException(name);
+		if (pValue == nullptr) throw Poco::NullValueException(name);
 		const std::string& str = pValue->stringValue();
 		if (str.size() == 1)
 			val = str[0];
@@ -401,7 +401,7 @@ bool JSONDeserializer::deserialize(const std::string& name, bool isMandatory, st
 	JSValue::Ptr pValue = findValue(name, isMandatory, found);
 	if (found)
 	{
-		if (!pValue) throw Poco::NullValueException(name);
+		if (pValue == nullptr) throw Poco::NullValueException(name);
 		val = pValue->stringValue();
 	}
 	return found;
@@ -414,7 +414,7 @@ bool JSONDeserializer::deserialize(const std::string& name, bool isMandatory, st
 	JSValue::Ptr pValue = findValue(name, isMandatory, found);
 	if (found)
 	{
-		if (!pValue) throw Poco::NullValueException(name);
+		if (pValue == nullptr) throw Poco::NullValueException(name);
 		std::istringstream istr(pValue->stringValue());
 		Poco::Base64Decoder decoder(istr);
 		val.clear();

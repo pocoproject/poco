@@ -22,12 +22,14 @@
 class SecureStreamSocketTest: public CppUnit::TestCase
 {
 public:
-	SecureStreamSocketTest(const std::string& name);
+	explicit SecureStreamSocketTest(const std::string& name);
 	~SecureStreamSocketTest() override;
 
 	void testSendReceive();
 	void testMove();
 	void testMoveConversion();
+	void testReleaseStreamSocketImpl();
+	void testAttachWithoutContext();
 	void testPeek();
 	void testBufVecAndBufferOverloadsRefused();
 	void testReleaseSocketRefused();
@@ -56,6 +58,10 @@ public:
 	void testCoalescedTicketAndData();
 	void testReconnectAfterCloseNotify();
 	void testAbortConnectionIdle();
+	void testAbortConnectionDuringReceive();
+	void testAbortEndsBlockedReceive();
+	void testAbortEndsConnect();
+	void testReceiveAfterAbort();
 
 	void setUp() override;
 	void tearDown() override;

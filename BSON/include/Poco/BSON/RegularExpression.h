@@ -126,4 +126,28 @@ inline void RegularExpression::setOptions(std::string&& options) noexcept
 } // namespace Poco::BSON
 
 
+//
+// VarHolderImpl<RegularExpression>
+//
+
+
+namespace Poco::Dynamic {
+
+
+template <typename T>
+class VarHolderImpl;
+
+
+template <>
+class VarHolderImpl<Poco::BSON::RegularExpression>;
+	// Defined in Poco/BSON/VarHolder.h. Without this declaration, code that puts a RegularExpression
+	// into a Var without including that header would compile the generic holder of
+	// Foundation: the program would contain two different classes VarHolderImpl<RegularExpression>,
+	// and the linker would pick one of their convert() functions. With it, such code
+	// fails to compile with an incomplete type.
+
+
+} // namespace Poco::Dynamic
+
+
 #endif // BSON_RegularExpression_INCLUDED

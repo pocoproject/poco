@@ -38,7 +38,7 @@ void SimpleRestriction::fixup()
 	{
 		// find the element, throw exception if not found
 		const Type* pBaseType = TypesManager::instance().getType(_baseClass);
-		if (!pBaseType)
+		if (pBaseType == nullptr)
 			throw NullTypeException("Failed to resolve type reference " + _baseClass.name());
 		_baseType.push_back(pBaseType);
 	}

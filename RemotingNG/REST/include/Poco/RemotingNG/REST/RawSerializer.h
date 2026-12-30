@@ -30,7 +30,7 @@ class RemotingNGREST_API RawSerializer: public Poco::RemotingNG::Serializer
 	/// Raw text-based or binary serialization of scalar values.
 {
 public:
-	RawSerializer(std::ostream& stream);
+	explicit RawSerializer(std::ostream& stream);
 		/// Creates the RawSerializer using the given stream.
 
 	~RawSerializer() override;

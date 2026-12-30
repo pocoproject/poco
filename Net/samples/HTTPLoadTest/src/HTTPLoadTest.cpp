@@ -1,7 +1,8 @@
 //
 // HTTPLoadTest.cpp
 //
-// This sample demonstrates the HTTPClientSession class.
+// This sample demonstrates the HTTPClientSession class. It sends requests
+// to a server from several threads and prints the response times.
 //
 // Copyright (c) 2005-2006, Applied Informatics Software Engineering GmbH.
 // and Contributors.
@@ -15,9 +16,8 @@
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/HTTPCookie.h"
 #include "Poco/Net/NameValueCollection.h"
-#include "Poco/Path.h"
+#include "Poco/Net/NetException.h"
 #include "Poco/URI.h"
-#include "Poco/AutoPtr.h"
 #include "Poco/Thread.h"
 #include "Poco/Mutex.h"
 #include "Poco/Runnable.h"
@@ -30,8 +30,10 @@
 #include "Poco/Util/Option.h"
 #include "Poco/Util/OptionSet.h"
 #include "Poco/Util/HelpFormatter.h"
-#include "Poco/Util/AbstractConfiguration.h"
+#include <cstddef>
 #include <iostream>
+#include <memory>
+#include <vector>
 
 
 using Poco::Net::HTTPClientSession;
@@ -44,14 +46,11 @@ using Poco::Util::Application;
 using Poco::Util::Option;
 using Poco::Util::OptionSet;
 using Poco::Util::HelpFormatter;
-using Poco::Util::AbstractConfiguration;
-using Poco::AutoPtr;
 using Poco::Thread;
 using Poco::FastMutex;
 using Poco::Runnable;
 using Poco::Stopwatch;
 using Poco::NumberParser;
-using Poco::Path;
 using Poco::URI;
 using Poco::Exception;
 using Poco::StreamCopier;
@@ -59,315 +58,322 @@ using Poco::NullOutputStream;
 
 
 class HTTPClient : public Runnable
+	/// Sends the requests of one thread and measures the response times.
 {
 public:
-	HTTPClient(const URI& uri, int repetitions, bool cookies=false, bool verbose=false):
-	  _uri(uri),
-	  _verbose(verbose),
-	  _cookies(cookies),
-	  _repetitions(repetitions),
-	  _usec(0),
-	  _success(0)
-	{
-		_gRepetitions += _repetitions;
-	}
+	HTTPClient(const URI& uri, int repetitions, bool cookies=false, bool verbose=false);
+	~HTTPClient() override = default;
+	void run() override;
 
-	~HTTPClient() override
-	{
-	}
+	static void printStats(const std::string& uri, int repetitions, int success, Poco::UInt64 usec,
+		Poco::UInt64 elapsed);
+		/// Prints the statistics. The parameter usec is the sum of the response
+		/// times of the successful requests, elapsed the duration of all requests,
+		/// both in microseconds.
 
-	void run() override
-	{
-		Stopwatch sw;
-		std::vector<HTTPCookie> cookies;
-
-		for (int i = 0; i < _repetitions; ++i)
-		{
-			try
-			{
-				int usec = 0;
-				std::string path(_uri.getPathAndQuery());
-				if (path.empty()) path = "/";
-
-				HTTPClientSession session(_uri.getHost(), _uri.getPort());
-				HTTPRequest req(HTTPRequest::HTTP_GET, path, HTTPMessage::HTTP_1_1);
-
-				if (_cookies)
-				{
-					NameValueCollection nvc;
-					std::vector<HTTPCookie>::iterator it = cookies.begin();
-					for(; it != cookies.end(); ++it)
-						nvc.add((*it).getName(), (*it).getValue());
-
-					req.setCookies(nvc);
-				}
-
-				HTTPResponse res;
-				sw.restart();
-				session.sendRequest(req);
-				std::istream& rs = session.receiveResponse(res);
-				NullOutputStream nos;
-				StreamCopier::copyStream(rs, nos);
-				sw.stop();
-				_success += HTTPResponse::HTTP_OK == res.getStatus() ? 1 : 0;
-				if (_cookies) res.getCookies(cookies);
-				usec = int(sw.elapsed());
-
-				if (_verbose)
-				{
-					FastMutex::ScopedLock lock(_mutex);
-					std::cout
-					<< _uri.toString() << ' ' << res.getStatus() << ' ' << res.getReason()
-					<< ' ' << usec/1000.0 << "ms" << std::endl;
-				}
-
-				_usec += usec;
-			}
-			catch (Exception& exc)
-			{
-				FastMutex::ScopedLock lock(_mutex);
-				std::cerr << exc.displayText() << std::endl;
-			}
-		}
-
-		{
-			FastMutex::ScopedLock lock(_mutex);
-			_gSuccess += _success;
-			_gUsec += _usec;
-		}
-		if (_verbose)
-			printStats(_uri.toString(), _repetitions, _success, _usec);
-	}
-
-	static void printStats(std::string uri, int repetitions, int success, Poco::UInt64 usec);
 	static int totalAttempts();
 	static Poco::UInt64 totalMicroseconds();
 	static int totalSuccessCount();
 
 private:
-	HTTPClient();
-
 	URI _uri;
 	bool _verbose;
 	bool _cookies;
 	int _repetitions;
-	Poco::UInt64 _usec;
-	int _success;
+	Poco::UInt64 _usec = 0;
+	int _success = 0;
 	static int _gRepetitions;
 	static Poco::UInt64 _gUsec;
 	static int _gSuccess;
 	static FastMutex _mutex;
 };
 
+
+HTTPClient::HTTPClient(const URI& uri, int repetitions, bool cookies, bool verbose):
+  _uri(uri),
+  _verbose(verbose),
+  _cookies(cookies),
+  _repetitions(repetitions)
+{
+	_gRepetitions += _repetitions;
+}
+
+
+void HTTPClient::run()
+{
+	Stopwatch total;
+	total.start();
+	Stopwatch sw;
+	std::vector<HTTPCookie> cookies;
+
+	for (int i = 0; i < _repetitions; ++i)
+	{
+		try
+		{
+			int usec = 0;
+			std::string path(_uri.getPathAndQuery());
+			if (path.empty()) path = "/";
+
+			HTTPClientSession session(_uri.getHost(), _uri.getPort());
+			HTTPRequest req(HTTPRequest::HTTP_GET, path, HTTPMessage::HTTP_1_1);
+
+			if (_cookies && !cookies.empty())
+			{
+				NameValueCollection nvc;
+				for (const auto& cookie: cookies)
+					nvc.add(cookie.getName(), cookie.getValue());
+
+				req.setCookies(nvc);
+			}
+
+			HTTPResponse res;
+			sw.restart();
+			session.sendRequest(req);
+			std::istream& rs = session.receiveResponse(res);
+			NullOutputStream nos;
+			StreamCopier::copyStream(rs, nos);
+			sw.stop();
+			// A response that does not announce its length ends with the connection.
+			const bool hasLength = res.hasContentLength() || res.getChunkedTransferEncoding();
+			if (rs.bad() || (hasLength && !session.responseComplete()))
+				throw Poco::Net::NetException("The response may be incomplete", _uri.toString());
+			if (_cookies) res.getCookies(cookies);
+			usec = static_cast<int>(sw.elapsed());
+
+			if (_verbose)
+			{
+				FastMutex::ScopedLock lock(_mutex);
+				std::cout
+				<< _uri.toString() << ' ' << res.getStatus() << ' ' << res.getReason()
+				<< ' ' << usec/1000.0 << "ms" << std::endl;
+			}
+
+			if (res.getStatus() == HTTPResponse::HTTP_OK)
+			{
+				++_success;
+				_usec += usec;
+			}
+		}
+		catch (Exception& exc)
+		{
+			FastMutex::ScopedLock lock(_mutex);
+			std::cerr << exc.displayText() << std::endl;
+		}
+	}
+
+	{
+		FastMutex::ScopedLock lock(_mutex);
+		_gSuccess += _success;
+		_gUsec += _usec;
+	}
+	if (_verbose)
+		printStats(_uri.toString(), _repetitions, _success, _usec, total.elapsed());
+}
+
+
 FastMutex HTTPClient::_mutex;
 int HTTPClient::_gRepetitions;
 Poco::UInt64 HTTPClient::_gUsec;
 int HTTPClient::_gSuccess;
+
 
 int HTTPClient::totalAttempts()
 {
 	return _gRepetitions;
 }
 
+
 Poco::UInt64 HTTPClient::totalMicroseconds()
 {
 	return _gUsec;
 }
+
 
 int HTTPClient::totalSuccessCount()
 {
 	return _gSuccess;
 }
 
-void HTTPClient::printStats(std::string uri, int repetitions, int success, Poco::UInt64 usec)
+
+void HTTPClient::printStats(const std::string& uri, int repetitions, int success, Poco::UInt64 usec,
+	Poco::UInt64 elapsed)
 {
 	FastMutex::ScopedLock lock(_mutex);
 
 	std::cout << std::endl << "--------------" << std::endl
 		<< "Statistics for " << uri << std::endl << "--------------"
 		<< std::endl
-		<< repetitions << " attempts, " << success << " succesful ("
-		<<  ((float) success / (float) repetitions) * 100.0 << "%)" << std::endl
-		<< "Avg response time: " << ((float) usec / (float) repetitions) / 1000.0 << "ms, " << std::endl
-		<< "Avg requests/second handled: " << ((float) success  /((float) usec / 1000000.0)) << std::endl
-		<< "Total time: " << (float) usec / 1000000.0 << std::endl;
+		<< repetitions << " attempts, " << success << " successful";
+	if (success > 0)
+	{
+		std::cout << " ("
+			<< (static_cast<float>(success) / static_cast<float>(repetitions)) * 100.0 << "%)" << std::endl
+			<< "Avg response time: " << (static_cast<float>(usec) / static_cast<float>(success)) / 1000.0
+			<< "ms, " << std::endl
+			<< "Avg requests/second handled: "
+			<< (static_cast<float>(success) / (static_cast<float>(elapsed) / 1000000.0));
+	}
+	std::cout << std::endl
+		<< "Total time: " << static_cast<float>(elapsed) / 1000000.0 << std::endl;
 }
 
+
 class HTTPLoadTest: public Application
-	/// This sample demonstrates some of the features of the Poco::Util::Application class,
-	/// such as configuration file handling and command line arguments processing.
+	/// The main application class. It starts a HTTPClient in every
+	/// thread and prints the statistics of all requests.
 	///
 	/// Try HTTPLoadTest --help (on Unix platforms) or HTTPLoadTest /help (elsewhere) for
 	/// more information.
 {
 public:
-	HTTPLoadTest():
-		_helpRequested(false),
-		_verbose(false),
-		_cookies(false),
-		_repetitions(1),
-		_threads(1)
-	{
-	}
+	HTTPLoadTest() = default;
 
 protected:
-	void initialize(Application& self) override
-	{
-		loadConfiguration(); // load default configuration files, if present
-		Application::initialize(self);
-		// add your own initialization code here
-	}
-
-	void uninitialize() override
-	{
-		// add your own uninitialization code here
-		Application::uninitialize();
-	}
-
-	void reinitialize(Application& self) override
-	{
-		Application::reinitialize(self);
-		// add your own reinitialization code here
-	}
-
-	void defineOptions(OptionSet& options) override
-	{
-		Application::defineOptions(options);
-
-		options.addOption(
-			Option("help", "h", "display help information on command line arguments")
-				.required(false)
-				.repeatable(false));
-
-		options.addOption(
-			Option("verbose", "v", "display messages on stdout")
-				.required(false)
-				.repeatable(false));
-
-		options.addOption(
-			Option("cookies", "c", "resend cookies")
-				.required(false)
-				.repeatable(false));
-
-		options.addOption(
-			Option("uri", "u", "HTTP URI")
-				.required(true)
-				.repeatable(false)
-				.argument("uri"));
-
-		options.addOption(
-			Option("repetitions", "r", "fetch repetitions")
-				.required(false)
-				.repeatable(false)
-				.argument("repetitions"));
-
-		options.addOption(
-			Option("threads", "t", "thread count")
-				.required(false)
-				.repeatable(false)
-				.argument("threads"));
-	}
-
-	void handleOption(const std::string& name, const std::string& value) override
-	{
-		Application::handleOption(name, value);
-
-		if (name == "help")
-			_helpRequested = true;
-		else if (name == "verbose")
-			_verbose = true;
-		else if (name == "cookies")
-			_cookies = true;
-		else if (name == "uri")
-			_uri = value;
-		else if (name == "repetitions")
-			_repetitions = NumberParser::parse(value);
-		else if (name == "threads")
-			_threads = NumberParser::parse(value);
-	}
-
-	void displayHelp()
-	{
-		HelpFormatter helpFormatter(options());
-		helpFormatter.setCommand(commandName());
-		helpFormatter.setUsage("OPTIONS");
-		helpFormatter.setHeader("A sample application that demonstrates some of the features of the Poco::Util::Application class.");
-		helpFormatter.format(std::cout);
-	}
-
-	void defineProperty(const std::string& def)
-	{
-		std::string name;
-		std::string value;
-		std::string::size_type pos = def.find('=');
-		if (pos != std::string::npos)
-		{
-			name.assign(def, 0, pos);
-			value.assign(def, pos + 1, def.length() - pos);
-		}
-		else name = def;
-		config().setString(name, value);
-	}
-
-	int main(const std::vector<std::string>& args) override
-	{
-		if (_helpRequested)
-		{
-			displayHelp();
-		}
-		else
-		{
-			URI uri(_uri);
-			std::vector<Thread*> threads;
-
-			Stopwatch sw;
-			sw.start();
-			for (int i = 0; i < _threads; ++i)
-			{
-				Thread* pt = new Thread(_uri);
-				poco_check_ptr(pt);
-				threads.push_back(pt);
-				HTTPClient* pHTTPClient = new HTTPClient(uri, _repetitions, _cookies, _verbose);
-				poco_check_ptr(pHTTPClient);
-				threads.back()->start(*pHTTPClient);
-			}
-
-			std::vector<Thread*>::iterator it = threads.begin();
-			for(; it != threads.end(); ++it)
-			{
-				(*it)->join();
-				delete *it;
-			}
-			sw.stop();
-
-			HTTPClient::printStats(_uri, HTTPClient::totalAttempts(), HTTPClient::totalSuccessCount(), sw.elapsed());
-		}
-
-		return Application::EXIT_OK;
-	}
+	void initialize(Application& self) override;
+	void defineOptions(OptionSet& options) override;
+	void handleOption(const std::string& name, const std::string& value) override;
+	void displayHelp();
+	int main(const std::vector<std::string>& args) override;
 
 private:
-	bool _helpRequested;
-	bool _verbose;
-	bool _cookies;
+	bool _helpRequested = false;
+	bool _verbose = false;
+	bool _cookies = false;
 	std::string _uri;
-	int _repetitions;
-	int _threads;
+	int _repetitions = 1;
+	int _threads = 1;
 };
 
 
-int main(int argc, char** argv)
+void HTTPLoadTest::initialize(Application& self)
 {
-	AutoPtr<HTTPLoadTest> pApp = new HTTPLoadTest;
-	try
-	{
-		pApp->init(argc, argv);
-	}
-	catch (Poco::Exception& exc)
-	{
-		pApp->logger().log(exc);
-		return Application::EXIT_CONFIG;
-	}
-	return pApp->run();
+	loadConfiguration(); // load default configuration files, if present
+	Application::initialize(self);
 }
 
+
+void HTTPLoadTest::defineOptions(OptionSet& options)
+{
+	Application::defineOptions(options);
+
+	options.addOption(
+		Option("help", "h", "display help information on command line arguments")
+			.required(false)
+			.repeatable(false));
+
+	options.addOption(
+		Option("verbose", "v", "display messages on stdout")
+			.required(false)
+			.repeatable(false));
+
+	options.addOption(
+		Option("cookies", "c", "resend cookies")
+			.required(false)
+			.repeatable(false));
+
+	options.addOption(
+		Option("uri", "u", "HTTP URI")
+			.required(true)
+			.repeatable(false)
+			.argument("uri"));
+
+	options.addOption(
+		Option("repetitions", "r", "fetch repetitions")
+			.required(false)
+			.repeatable(false)
+			.argument("repetitions"));
+
+	options.addOption(
+		Option("threads", "t", "thread count")
+			.required(false)
+			.repeatable(false)
+			.argument("threads"));
+}
+
+
+void HTTPLoadTest::handleOption(const std::string& name, const std::string& value)
+{
+	Application::handleOption(name, value);
+
+	if (name == "help")
+	{
+		_helpRequested = true;
+		stopOptionsProcessing();
+	}
+	else if (name == "verbose")
+		_verbose = true;
+	else if (name == "cookies")
+		_cookies = true;
+	else if (name == "uri")
+		_uri = value;
+	else if (name == "repetitions")
+		_repetitions = NumberParser::parse(value);
+	else if (name == "threads")
+		_threads = NumberParser::parse(value);
+}
+
+
+void HTTPLoadTest::displayHelp()
+{
+	HelpFormatter helpFormatter(options());
+	helpFormatter.setCommand(commandName());
+	helpFormatter.setUsage("OPTIONS");
+	helpFormatter.setHeader("Sends HTTP GET requests from one or more threads and prints the response times.");
+	helpFormatter.format(std::cout);
+}
+
+
+int HTTPLoadTest::main(const std::vector<std::string>& args)
+{
+	if (_helpRequested)
+	{
+		displayHelp();
+	}
+	else
+	{
+		URI uri(_uri);
+		if (uri.getScheme() != "http" || uri.getHost().empty())
+		{
+			std::cerr << "Not an http URI with a host: " << _uri << std::endl;
+			return Application::EXIT_USAGE;
+		}
+
+		std::vector<std::unique_ptr<HTTPClient>> clients;
+		std::vector<std::unique_ptr<Thread>> threads;
+		std::size_t started = 0;
+
+		Stopwatch sw;
+		sw.start();
+		try
+		{
+			for (int i = 0; i < _threads; ++i)
+			{
+				clients.push_back(std::make_unique<HTTPClient>(uri, _repetitions, _cookies, _verbose));
+				threads.push_back(std::make_unique<Thread>(_uri));
+				threads.back()->start(*clients.back());
+				++started;
+			}
+		}
+		catch (...)
+		{
+			// The threads use the clients until they end.
+			for (std::size_t i = 0; i < started; ++i) threads[i]->join();
+			throw;
+		}
+
+		for (const auto& pThread: threads)
+		{
+			pThread->join();
+		}
+		sw.stop();
+
+		HTTPClient::printStats(_uri, HTTPClient::totalAttempts(), HTTPClient::totalSuccessCount(),
+			HTTPClient::totalMicroseconds(), sw.elapsed());
+		if (HTTPClient::totalSuccessCount() == 0) return Application::EXIT_SOFTWARE;
+	}
+
+	return Application::EXIT_OK;
+}
+
+
+POCO_APP_MAIN(HTTPLoadTest)

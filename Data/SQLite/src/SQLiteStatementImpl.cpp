@@ -27,14 +27,7 @@ namespace Poco::Data::SQLite {
 
 SQLiteStatementImpl::SQLiteStatementImpl(Poco::Data::SessionImpl& rSession, sqlite3* pDB):
 	StatementImpl(rSession),
-	_pDB(pDB),
-	_pStmt(nullptr),
-	_stepCalled(false),
-	_nextResponse(0),
-	_affectedRowCount(POCO_SQLITE_INV_ROW_CNT),
-	_canBind(false),
-	_isExtracted(false),
-	_canCompile(true)
+	_pDB(pDB)
 {
 	_columns.resize(1);
 }
@@ -55,7 +48,7 @@ SQLiteStatementImpl::~SQLiteStatementImpl()
 
 void SQLiteStatementImpl::compileImpl()
 {
-	if (!_pLeftover)
+	if (_pLeftover == nullptr)
 	{
 		_bindBegin = bindings().begin();
 	}
@@ -69,7 +62,7 @@ void SQLiteStatementImpl::compileImpl()
 	std::string statement(toString());
 
 	sqlite3_stmt* pStmt = nullptr;
-	const char* pSql = _pLeftover ? _pLeftover->c_str() : statement.c_str();
+	const char* pSql = _pLeftover != nullptr ? _pLeftover->c_str() : statement.c_str();
 
 	if (0 == std::strlen(pSql))
 		throw InvalidSQLStatementException("Empty statements are illegal");
@@ -83,16 +76,16 @@ void SQLiteStatementImpl::compileImpl()
 		rc = sqlite3_prepare_v2(_pDB, pSql, -1, &pStmt, &pLeftover);
 		if (rc != SQLITE_OK)
 		{
-			if (pStmt) sqlite3_finalize(pStmt);
+			if (pStmt != nullptr) sqlite3_finalize(pStmt);
 			pStmt = nullptr;
 			std::string errMsg = Utility::lastError(_pDB);
 			Utility::throwException(_pDB, rc, errMsg);
 		}
-		else if (rc == SQLITE_OK && pStmt)
+		else if (rc == SQLITE_OK && pStmt != nullptr)
 		{
 			queryFound = true;
 		}
-		else if (rc == SQLITE_OK && !pStmt) // comment/whitespace ignore
+		else if (rc == SQLITE_OK && pStmt == nullptr) // comment/whitespace ignore
 		{
 			pSql = pLeftover;
 			if (std::strlen(pSql) == 0)
@@ -102,7 +95,7 @@ void SQLiteStatementImpl::compileImpl()
 				queryFound = true;
 			}
 		}
-	} while (rc == SQLITE_OK && !pStmt && !queryFound);
+	} while (rc == SQLITE_OK && pStmt == nullptr && !queryFound);
 
 	//Finalization call in clear() invalidates the pointer, so the value is remembered here.
 	//For last statement in a batch (or a single statement), pLeftover == "", so the next call
@@ -127,7 +120,7 @@ void SQLiteStatementImpl::compileImpl()
 		//during previous step, switch to the next set if there is one provided
 		if (hasMoreDataSets())
 		{
-			(void)activateNextDataSet();
+			static_cast<void>(activateNextDataSet());
 			_isExtracted = false;
 		}
 	}
@@ -233,7 +226,7 @@ void SQLiteStatementImpl::clear()
 {
 	_affectedRowCount = POCO_SQLITE_INV_ROW_CNT;
 
-	if (_pStmt)
+	if (_pStmt != nullptr)
 	{
 		sqlite3_finalize(_pStmt);
 		_pStmt=nullptr;
@@ -301,13 +294,11 @@ std::size_t SQLiteStatementImpl::next()
 	if (SQLITE_ROW == _nextResponse)
 	{
 		Extractions& extracts = extractions();
-		Extractions::iterator it    = extracts.begin();
-		Extractions::iterator itEnd = extracts.end();
 		std::size_t pos = 0; // sqlite starts with pos 0 for results!
-		for (; it != itEnd; ++it)
+		for (auto& pExtraction: extracts)
 		{
-			(*it)->extract(pos);
-			pos += (*it)->numOfColumnsHandled();
+			pExtraction->extract(pos);
+			pos += pExtraction->numOfColumnsHandled();
 			_isExtracted = true;
 		}
 		_stepCalled = false;
@@ -332,7 +323,7 @@ std::size_t SQLiteStatementImpl::next()
 
 std::size_t SQLiteStatementImpl::columnsReturned() const
 {
-	return (std::size_t) _columns[currentDataSet()].size();
+	return static_cast<std::size_t>(_columns[currentDataSet()].size());
 }
 
 

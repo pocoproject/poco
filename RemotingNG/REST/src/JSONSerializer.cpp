@@ -50,7 +50,7 @@ void JSONSerializer::serializeMessageEnd(const std::string&, Poco::RemotingNG::S
 
 void JSONSerializer::serializeFaultMessage(const std::string& /*methodName*/, const Poco::Exception& e)
 {
-	poco_assert_dbg(_pStream);
+	poco_assert_dbg(_pStream != nullptr);
 
 	*_pStream <<
 		"{\n" <<
@@ -296,9 +296,9 @@ void JSONSerializer::setupImpl(std::ostream& stream)
 std::string JSONSerializer::escapeString(const std::string& val)
 {
 	std::string str("\"");
-	for (std::string::const_iterator it = val.begin(); it != val.end(); ++it)
+	for (char c: val)
 	{
-		switch (*it)
+		switch (c)
 		{
 		case '\f':
 			str += "\\f";
@@ -322,14 +322,14 @@ std::string JSONSerializer::escapeString(const std::string& val)
 			str += "\\\\";
 			break;
 		default:
-			if (static_cast<unsigned char>(*it) < ' ')
+			if (static_cast<unsigned char>(c) < ' ')
 			{
 				str += "\\u";
-				Poco::NumberFormatter::appendHex(str, static_cast<unsigned>(static_cast<unsigned char>(*it)), 4);
+				Poco::NumberFormatter::appendHex(str, static_cast<unsigned>(static_cast<unsigned char>(c)), 4);
 			}
 			else
 			{
-				str += *it;
+				str += c;
 			}
 		}
 	}

@@ -83,9 +83,7 @@ Token::Token(const std::string& header, const std::string& payload, const std::s
 }
 
 
-Token::~Token()
-{
-}
+Token::~Token() = default;
 
 
 Token& Token::operator = (const Token& token)
@@ -153,9 +151,9 @@ std::string Token::toString() const
 void Token::setAudience(const std::vector<std::string>& audience)
 {
 	Poco::JSON::Array::Ptr pArray = new Poco::JSON::Array;
-	for (std::vector<std::string>::const_iterator it = audience.begin(); it != audience.end(); ++it)
+	for (const auto& recipient: audience)
 	{
-		pArray->add(*it);
+		pArray->add(recipient);
 	}
 	_pPayload->set(CLAIM_AUDIENCE, pArray);
 }
@@ -169,7 +167,7 @@ std::vector<std::string> Token::getAudience() const
 		if (_pPayload->isArray(CLAIM_AUDIENCE))
 		{
 			Poco::JSON::Array::Ptr pArray = _pPayload->getArray(CLAIM_AUDIENCE);
-			if (pArray)
+			if (pArray != nullptr)
 			{
 				for (unsigned i = 0; i < pArray->size(); i++)
 				{

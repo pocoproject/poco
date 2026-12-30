@@ -33,17 +33,22 @@ int main(int argc, char** argv)
 
 		std::cout << "Toppings: " << std::endl;
 		std::vector<Pizzeria::ExtTopping> toppings = pToppings->get();
-		for (std::vector<Pizzeria::ExtTopping>::const_iterator it = toppings.begin(); it != toppings.end(); ++it)
+		for (const auto& topping: toppings)
 		{
-			std::cout << it->getName() << std::endl;
+			std::cout << topping.getName() << std::endl;
 		}
 
 		std::cout << std::endl;
 		std::cout << "Pizzas: " << std::endl;
 		std::vector<Pizzeria::Pizza> pizzas = pPizzas->get();
-		for (std::vector<Pizzeria::Pizza>::const_iterator it = pizzas.begin(); it != pizzas.end(); ++it)
+		for (const auto& pizza: pizzas)
 		{
-			std::cout << it->getName() << std::endl;
+			std::cout << pizza.getName() << std::endl;
+		}
+		if (pizzas.empty())
+		{
+			std::cerr << "The pizzeria does not offer any pizzas." << std::endl;
+			return 1;
 		}
 
 		Pizzeria::DeliveryAddress addr;
@@ -56,7 +61,7 @@ int main(int argc, char** argv)
 		addr.setPhoneNumber("(939) 123 4567");
 
 		Pizzeria::Order order;
-		order.pizza = pizzas[2];
+		order.pizza = pizzas.back();
 		order.deliveryAddress = addr;
 
 		Pizzeria::Order confirmedOrder = pOrders->post(order);
@@ -65,9 +70,9 @@ int main(int argc, char** argv)
 		std::cout << std::endl;
 		std::cout << "Orders: " << std::endl;
 		std::vector<Pizzeria::Order> orders = pOrders->get();
-		for (std::vector<Pizzeria::Order>::const_iterator it = orders.begin(); it != orders.end(); ++it)
+		for (const auto& placedOrder: orders)
 		{
-			std::cout << it->pizza.getName() << " --> " << it->deliveryAddress.getPersonName() << " at " << Poco::DateTimeFormatter::format(it->deliveryTime.value(), Poco::DateTimeFormat::SORTABLE_FORMAT) << std::endl;
+			std::cout << placedOrder.pizza.getName() << " --> " << placedOrder.deliveryAddress.getPersonName() << " at " << Poco::DateTimeFormatter::format(placedOrder.deliveryTime.value(), Poco::DateTimeFormat::SORTABLE_FORMAT) << std::endl;
 		}
 	}
 	catch (Poco::Exception& exc)

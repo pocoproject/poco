@@ -36,9 +36,7 @@ HTTPResponseTest::HTTPResponseTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-HTTPResponseTest::~HTTPResponseTest()
-{
-}
+HTTPResponseTest::~HTTPResponseTest() = default;
 
 
 void HTTPResponseTest::testWrite1()
@@ -197,6 +195,36 @@ void HTTPResponseTest::testInvalidControlCharacter()
 	response.read(istr);
 	assertEqual ("O\tK", response.getReason());
 	assertEqual ("a\tb \xC3\xA9", response.get("X-Probe"));
+}
+
+
+void HTTPResponseTest::testHeaderEnd()
+{
+	using namespace std::string_literals;
+	const std::string head("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n");
+	std::istringstream refused(head + "\rX: y\r\n\r\nhello");
+	HTTPResponse response;
+	try
+	{
+		response.read(refused);
+		fail("CR without LF at the start of a header line - must throw");
+	}
+	catch (MessageException&)
+	{
+	}
+
+	for (const std::string& end: {"\r\n"s, "\n"s})
+	{
+		std::istringstream istr(head + end + "hello");
+		response.read(istr);
+		assertTrue (response.getContentLength() == 5);
+		std::string body;
+		istr >> body;
+		assertEqual ("hello", body);
+	}
+	std::istringstream unterminated(head + "\r");
+	response.read(unterminated);
+	assertTrue (response.getContentLength() == 5);
 }
 
 
@@ -467,6 +495,7 @@ CppUnit::Test* HTTPResponseTest::suite()
 	CppUnit_addTest(pSuite, HTTPResponseTest, testInvalid2);
 	CppUnit_addTest(pSuite, HTTPResponseTest, testInvalid3);
 	CppUnit_addTest(pSuite, HTTPResponseTest, testInvalidControlCharacter);
+	CppUnit_addTest(pSuite, HTTPResponseTest, testHeaderEnd);
 	CppUnit_addTest(pSuite, HTTPResponseTest, testNonNumericStatus);
 	CppUnit_addTest(pSuite, HTTPResponseTest, testStatusNotThreeDigits);
 	CppUnit_addTest(pSuite, HTTPResponseTest, testStatusBelow100);

@@ -24,6 +24,8 @@ int main(int argc, char** argv)
 {
 	std::stringstream str;
 
+	// Writer and reader must use the same byte order. For data that leaves
+	// the machine, use BinaryWriter::NETWORK_BYTE_ORDER.
 	BinaryWriter writer(str);
 	writer << true
 		   << 'x'
@@ -31,10 +33,10 @@ int main(int argc, char** argv)
 		   << 3.14159265
 		   << "foo bar";
 
-	bool   b;
-	char   c;
-	int    i;
-	double d;
+	bool   b = false;
+	char   c = 0;
+	int    i = 0;
+	double d = 0;
 	std::string s;
 
 	BinaryReader reader(str);
@@ -43,6 +45,12 @@ int main(int argc, char** argv)
 		   >> i
 		   >> d
 		   >> s;
+
+	if (!reader.good())
+	{
+		std::cerr << "error reading the values" << std::endl;
+		return 1;
+	}
 
 	std::cout << b << std::endl
 			  << c << std::endl

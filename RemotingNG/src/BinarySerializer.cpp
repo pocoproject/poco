@@ -221,7 +221,7 @@ void BinarySerializer::resetImpl()
 
 void BinarySerializer::setupImpl(std::ostream& ostr)
 {
-	_pWriter.reset(new Poco::BinaryWriter(ostr));
+	_pWriter = std::make_unique<Poco::BinaryWriter>(ostr);
 	_pWriter->writeBOM();
 }
 

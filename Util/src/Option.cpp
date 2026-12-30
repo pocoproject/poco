@@ -43,8 +43,8 @@ Option::Option(const Option& option):
 	_pCallback(option._pCallback),
 	_pConfig(option._pConfig)
 {
-	if (_pValidator) _pValidator->duplicate();
-	if (_pCallback) _pCallback = _pCallback->clone();
+	if (_pValidator != nullptr) _pValidator->duplicate();
+	if (_pCallback != nullptr) _pCallback = _pCallback->clone();
 }
 
 
@@ -77,7 +77,7 @@ Option::Option(const std::string& fullName, const std::string& shortName, const 
 
 Option::~Option()
 {
-	if (_pValidator) _pValidator->release();
+	if (_pValidator != nullptr) _pValidator->release();
 	delete _pCallback;
 }
 
@@ -191,7 +191,7 @@ Option& Option::callback(const AbstractOptionCallback& cb)
 
 Option& Option::validator(Validator* pValidator)
 {
-	if (_pValidator) _pValidator->release();
+	if (_pValidator != nullptr) _pValidator->release();
 	_pValidator = pValidator;
 	return *this;
 }
@@ -200,7 +200,7 @@ Option& Option::validator(Validator* pValidator)
 bool Option::matchesShort(const std::string& option) const
 {
 	return option.length() > 0
-		&& !_shortName.empty() && option.compare(0, _shortName.length(), _shortName) == 0;
+		&& !_shortName.empty() && option.starts_with(_shortName);
 }
 
 
@@ -243,7 +243,7 @@ void Option::process(const std::string& option, std::string& arg) const
 		}
 		else arg.clear();
 	}
-	else if (!_shortName.empty() && option.compare(0, _shortName.length(), _shortName) == 0)
+	else if (!_shortName.empty() && option.starts_with(_shortName))
 	{
 		if (takesArgument())
 		{

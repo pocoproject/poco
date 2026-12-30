@@ -24,9 +24,7 @@ TeeStreamTest::TeeStreamTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-TeeStreamTest::~TeeStreamTest()
-{
-}
+TeeStreamTest::~TeeStreamTest() = default;
 
 
 void TeeStreamTest::testTeeInputStream()

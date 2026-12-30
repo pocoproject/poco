@@ -195,7 +195,7 @@ protected:
 
 private:
 	const Name& _name;
-	Attr*       _pFirstAttr;
+	Attr*       _pFirstAttr = nullptr;
 
 	friend class Attr;
 	friend class Document;

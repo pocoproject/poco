@@ -22,17 +22,12 @@ namespace Poco::MongoDB {
 
 
 MessageHeader::MessageHeader(OpCode opCode):
-	_messageLength(0),
-	_requestID(0),
-	_responseTo(0),
 	_opCode(opCode)
 {
 }
 
 
-MessageHeader::~MessageHeader()
-{
-}
+MessageHeader::~MessageHeader() = default;
 
 
 void MessageHeader::read(BinaryReader& reader)

@@ -18,6 +18,7 @@
 #define MongoDB_ReplicaSetPoolableConnectionFactory_INCLUDED
 
 
+#include "Poco/MongoDB/MongoDB.h"
 #include "Poco/MongoDB/ReplicaSetConnection.h"
 #include "Poco/MongoDB/ReplicaSet.h"
 #include "Poco/MongoDB/ReadPreference.h"
@@ -40,15 +41,7 @@ class PoolableObjectFactory<MongoDB::ReplicaSetConnection, MongoDB::ReplicaSetCo
 	/// The timeout-aware constructor creates connections with per-connection
 	/// timeouts that override the ReplicaSet's configured values.
 	///
-	/// Usage example:
-	///   Poco::SharedPtr<ReplicaSet> rs(new ReplicaSet(config));
-	///   PoolableObjectFactory<ReplicaSetConnection, ReplicaSetConnection::Ptr> factory(*rs, ReadPreference::PrimaryPreferred);
-	///   Poco::ObjectPool<ReplicaSetConnection, ReplicaSetConnection::Ptr> pool(factory, 10, 20);
-	///
-	///   {
-	///       PooledReplicaSetConnection conn(pool);
-	///       conn->sendRequest(request, response);
-	///   }  // Automatically returned to pool
+	/// See the page "MongoDB Replica Sets" of the user guide for examples.
 	///
 	/// IMPORTANT:
 	/// The ReplicaSet instance must outlive the PoolableObjectFactory and the ObjectPool.
@@ -71,7 +64,7 @@ public:
 	{
 	}
 
-	MongoDB::ReplicaSetConnection::Ptr createObject()
+	[[nodiscard]] MongoDB::ReplicaSetConnection::Ptr createObject()
 	{
 		if (_hasTimeouts)
 			return new MongoDB::ReplicaSetConnection(_replicaSet, _readPreference, _connectTimeout, _socketTimeout);
@@ -123,23 +116,17 @@ private:
 namespace MongoDB {
 
 
-class PooledReplicaSetConnection
+class MongoDB_API PooledReplicaSetConnection
 	/// Helper class for borrowing and returning a ReplicaSetConnection
 	/// automatically from a pool.
 	///
 	/// This class uses RAII to automatically return the connection to the
 	/// pool when it goes out of scope.
 	///
-	/// Usage:
-	///   {
-	///       PooledReplicaSetConnection conn(pool);
-	///       conn->sendRequest(request, response);
-	///   }  // Connection automatically returned to pool
-	///
 	/// Note: The connection pool must outlive the PooledReplicaSetConnection instance.
 {
 public:
-	PooledReplicaSetConnection(Poco::ObjectPool<ReplicaSetConnection, ReplicaSetConnection::Ptr>& pool):
+	explicit PooledReplicaSetConnection(Poco::ObjectPool<ReplicaSetConnection, ReplicaSetConnection::Ptr>& pool):
 		_pool(&pool)
 	{
 		_connection = _pool->borrowObject();
@@ -160,19 +147,32 @@ public:
 		}
 	}
 
-	operator ReplicaSetConnection::Ptr ()
+	[[nodiscard]] bool isNull() const
+		/// Returns true if the pool had no connection to lend
+		/// or the connection was moved to another object.
 	{
-		return _connection;
+		return _connection.isNull();
 	}
 
 	ReplicaSetConnection::Ptr operator->()
+		/// Returns the pointer to the connection. Access to a member
+		/// through a null pointer throws a NullPointerException.
 	{
 		return _connection;
 	}
 
 	ReplicaSetConnection& operator*()
+		/// Returns the connection.
+		///
+		/// Throws a NullPointerException if isNull() is true.
 	{
 		return *_connection;
+	}
+
+	[[nodiscard]] explicit operator ReplicaSetConnection::Ptr ()
+		/// Returns the pointer to the connection, which is null if isNull() is true.
+	{
+		return _connection;
 	}
 
 	// Disable copy to prevent unwanted release of resources

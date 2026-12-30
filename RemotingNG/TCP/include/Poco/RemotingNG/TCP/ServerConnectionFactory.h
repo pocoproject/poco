@@ -37,7 +37,7 @@ public:
 		/// Destroys the ServerConnectionFactory.
 
 	// TCPServerConnectionFactory
-	Poco::Net::TCPServerConnection* createConnection(const Poco::Net::StreamSocket& socket) override;
+	[[nodiscard]] Poco::Net::TCPServerConnection* createConnection(const Poco::Net::StreamSocket& socket) override;
 
 private:
 	Listener::Ptr _pListener;

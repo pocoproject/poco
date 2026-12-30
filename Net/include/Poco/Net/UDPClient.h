@@ -47,8 +47,10 @@ public:
 	~UDPClient() override;
 		/// Destroys UDPClient.
 
-	void run() override;
+	void run() override final;
 		/// Runs listener (typically invoked internally, in separate thread).
+		/// It is final because the thread, which the constructor starts, would
+		/// not call an override.
 
 	[[nodiscard]] SocketAddress address() const;
 		/// Returns client address.
@@ -84,7 +86,7 @@ public:
 private:
 	DatagramSocket      _socket;
 	SocketAddress       _address;
-	Thread*             _pThread;
+	Thread*             _pThread = nullptr;
 	std::atomic<bool>   _stop;
 	Poco::AtomicCounter _dataBacklog;
 	Poco::AtomicCounter _errorBacklog;

@@ -22,15 +22,12 @@ MySQLStatementImpl::MySQLStatementImpl(SessionImpl& h) :
 	Poco::Data::StatementImpl(h),
 	_stmt(h.handle()),
 	_pBinder(new Binder),
-	_pExtractor(new Extractor(_stmt, _metadata)),
-	_hasNext(NEXT_DONTKNOW)
+	_pExtractor(new Extractor(_stmt, _metadata))
 {
 }
 
 
-MySQLStatementImpl::~MySQLStatementImpl()
-{
-}
+MySQLStatementImpl::~MySQLStatementImpl() = default;
 
 
 std::size_t MySQLStatementImpl::columnsReturned() const
@@ -121,7 +118,7 @@ void MySQLStatementImpl::compileImpl()
 	{
 		_metadata.reset();
 		_stmt.prepare(toString());
-		_metadata.init(_stmt);
+		_metadata.init(_stmt.handle());
 
 		if (_metadata.columnsReturned() > 0)
 			_stmt.bindResult(_metadata.row());

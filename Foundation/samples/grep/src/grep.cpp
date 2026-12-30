@@ -11,7 +11,10 @@
 
 
 #include "Poco/RegularExpression.h"
+#include "Poco/Exception.h"
 #include <iostream>
+#include <optional>
+#include <string>
 
 
 using Poco::RegularExpression;
@@ -19,42 +22,44 @@ using Poco::RegularExpression;
 
 int main(int argc, char** argv)
 {
-	if (argc < 2)
+	std::optional<std::string> pattern;
+	int options = 0;
+	bool valid = true;
+	for (int i = 1; i < argc; ++i)
+	{
+		std::string arg(argv[i]);
+		if (arg == "-i")
+			options |= RegularExpression::RE_CASELESS;
+		else if (arg == "-x")
+			options |= RegularExpression::RE_EXTENDED;
+		else if (!pattern.has_value() && !arg.starts_with('-'))
+			pattern = arg;
+		else
+			valid = false;
+	}
+
+	if (!valid || !pattern.has_value())
 	{
 		std::cout << "usage: " << argv[0] << ": [-i] [-x] pattern" << std::endl;
 		return 1;
 	}
 
-	std::string pattern;
-	int options = 0;
-	for (int i = 1; i < argc; ++i)
+	try
 	{
-		std::string arg(argv[i]);
-		if (arg == "-i")
-			options += RegularExpression::RE_CASELESS;
-		else if (arg == "-x")
-			options += RegularExpression::RE_EXTENDED;
-		else
-			pattern = arg;
-	}
+		RegularExpression re(*pattern, options);
 
-	RegularExpression re(pattern, options);
-
-	int c = std::cin.get();
-	while (c != -1)
-	{
 		std::string line;
-		while (c != -1 && c != '\n')
+		while (std::getline(std::cin, line))
 		{
-			line += (char) c;
-			c = std::cin.get();
+			RegularExpression::Match mtch;
+			if (re.match(line, mtch))
+				std::cout << line << std::endl;
 		}
-
-		RegularExpression::Match mtch;
-		if (re.match(line, mtch))
-			std::cout << line << std::endl;
-
-		if (c != -1) c = std::cin.get();
+	}
+	catch (const Poco::Exception& exc)
+	{
+		std::cerr << exc.displayText() << std::endl;
+		return 1;
 	}
 
 	return 0;

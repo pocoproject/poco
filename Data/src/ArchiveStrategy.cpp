@@ -41,9 +41,7 @@ ArchiveStrategy::ArchiveStrategy(const std::string& connector,
 }
 
 
-ArchiveStrategy::~ArchiveStrategy()
-{
-}
+ArchiveStrategy::~ArchiveStrategy() = default;
 
 
 void ArchiveStrategy::open()
@@ -78,9 +76,7 @@ ArchiveByAgeStrategy::ArchiveByAgeStrategy(const std::string& connector,
 }
 
 
-ArchiveByAgeStrategy::~ArchiveByAgeStrategy()
-{
-}
+ArchiveByAgeStrategy::~ArchiveByAgeStrategy() = default;
 
 
 void ArchiveByAgeStrategy::archive()

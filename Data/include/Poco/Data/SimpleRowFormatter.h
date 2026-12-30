@@ -36,7 +36,7 @@ public:
 	static constexpr int DEFAULT_COLUMN_WIDTH = 16;
 	static constexpr int DEFAULT_SPACING = 1;
 
-	SimpleRowFormatter(std::streamsize columnWidth = DEFAULT_COLUMN_WIDTH, std::streamsize spacing = DEFAULT_SPACING);
+	explicit SimpleRowFormatter(std::streamsize columnWidth = DEFAULT_COLUMN_WIDTH, std::streamsize spacing = DEFAULT_SPACING);
 		/// Creates the SimpleRowFormatter and sets the column width to specified value.
 
 	SimpleRowFormatter(const SimpleRowFormatter& other);
@@ -72,7 +72,7 @@ public:
 private:
 	std::streamsize _colWidth;
 	std::streamsize _spacing;
-	int             _rowCount;
+	int             _rowCount = 0;
 };
 
 

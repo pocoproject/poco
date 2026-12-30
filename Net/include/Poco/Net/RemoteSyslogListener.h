@@ -76,6 +76,12 @@ class Net_API RemoteSyslogListener: public Poco::SplitterChannel
 	/// Every received log message is sent to the channels registered
 	/// with addChannel() or the "channel" property.
 	///
+	/// The threads that do so are background threads (see
+	/// Poco::Channel::BackgroundThread). If a FormattingChannel or a
+	/// Logger behind the listener replaces its channel while messages
+	/// arrive, the replaced channel, and with it an open file, may stay
+	/// until another thread of the program logs, or until it ends.
+	///
 	/// Poco::Message objects created by RemoteSyslogListener will have
 	/// the following named parameters:
 	///   - addr: IP address of the host/interface sending the message.
@@ -89,12 +95,15 @@ class Net_API RemoteSyslogListener: public Poco::SplitterChannel
 	/// in UTC or in a time zone given with its offset. A message with the
 	/// NILVALUE for a timestamp, or with one that is not valid, has the
 	/// time at which it arrived.
+	///
+	/// The process id of the Poco::Message created for a "new" syslog
+	/// message is its PROCID if that is a number, otherwise 0.
 {
 public:
 	RemoteSyslogListener();
 		/// Creates the RemoteSyslogListener.
 
-	RemoteSyslogListener(Poco::UInt16 port);
+	explicit RemoteSyslogListener(Poco::UInt16 port);
 		/// Creates the RemoteSyslogListener, listening on the given port number.
 
 	RemoteSyslogListener(Poco::UInt16 port, int threads);
@@ -226,6 +235,10 @@ protected:
 		/// method, calls the one of its base class and adds its socket.
 
 private:
+	friend class RemoteTCPListener;
+	friend class SyslogParser;
+		/// Their threads are background threads of the listener.
+
 	void stop();
 		/// Stops and joins all threads.
 
@@ -241,10 +254,10 @@ private:
 	Poco::NotificationQueue            _queue;
 	std::vector<ServerSocket>          _serverSockets;
 	Poco::UInt16                       _port;
-	Poco::UInt16                       _tcpPort;
+	Poco::UInt16                       _tcpPort = 0;
 	bool                               _reusePort;
 	int                                _threads;
-	int                                _buffer;
+	int                                _buffer = 0;
 	std::size_t                        _maxMessageSize;
 	int                                _maxConnections = 0;
 	Poco::Timespan                     _idleTimeout;

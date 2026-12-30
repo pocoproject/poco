@@ -34,9 +34,7 @@ DocumentTest::DocumentTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-DocumentTest::~DocumentTest()
-{
-}
+DocumentTest::~DocumentTest() = default;
 
 
 void DocumentTest::testDocumentElement()

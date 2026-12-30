@@ -23,9 +23,7 @@ Extractor::Extractor(Poco::TextEncoding::Ptr pDBEncoding):
 }
 
 
-Extractor::~Extractor()
-{
-}
+Extractor::~Extractor() = default;
 
 
 // Int8

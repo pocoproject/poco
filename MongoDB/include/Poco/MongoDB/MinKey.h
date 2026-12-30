@@ -33,25 +33,18 @@ using MinKey = Poco::BSON::MinKey;
 template<>
 struct ElementTraits<MinKey>
 {
-	enum { TypeId = 0xFF };
+	static constexpr int TypeId = 0xFF;
 
 	static std::string toString(const MinKey& /*value*/, int /*indent*/ = 0)
 	{
 		return "{\"$minKey\": 1}";
 	}
+
+	static void append(BSON::Writer& writer, const std::string& name, const MinKey& /*value*/, int /*depth*/)
+	{
+		writer.appendMinKey(name);
+	}
 };
-
-
-template<>
-inline void BSONReader::read<MinKey>(MinKey& /*to*/)
-{
-}
-
-
-template<>
-inline void BSONWriter::write<MinKey>(const MinKey& /*from*/)
-{
-}
 
 
 } // namespace Poco::MongoDB

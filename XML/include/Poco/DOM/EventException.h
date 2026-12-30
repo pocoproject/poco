@@ -30,14 +30,12 @@ class XML_API EventException: public XMLException
 	/// specified in their method descriptions.
 {
 public:
-	enum
-	{
-		UNSPECIFIED_EVENT_TYPE_ERR = 0  /// If the Event's type was not specified by initializing the
-		                                /// event before the method was called. Specification of the Event's
-                                        /// type as null or an empty string will also trigger this exception.
-	};
+	static constexpr int UNSPECIFIED_EVENT_TYPE_ERR = 0;
+		/// If the Event's type was not specified by initializing the
+		/// event before the method was called. Specification of the Event's
+		/// type as null or an empty string will also trigger this exception.
 
-	EventException(int code);
+	explicit EventException(int code);
 		/// Creates an EventException with the given error code.
 
 	EventException(const EventException& exc);
@@ -59,9 +57,6 @@ public:
 
 protected:
 	[[nodiscard]] Exception* clone() const override;
-
-private:
-	EventException();
 };
 
 

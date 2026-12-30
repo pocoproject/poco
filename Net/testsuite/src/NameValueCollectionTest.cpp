@@ -25,9 +25,7 @@ NameValueCollectionTest::NameValueCollectionTest(const std::string& name): CppUn
 }
 
 
-NameValueCollectionTest::~NameValueCollectionTest()
-{
-}
+NameValueCollectionTest::~NameValueCollectionTest() = default;
 
 
 void NameValueCollectionTest::testNameValueCollection()

@@ -24,7 +24,7 @@ class DeserializerGenerator: public AbstractGenerator
 	/// A DeserializerGenerator only cares about member variables and generates a serializer class for them
 {
 public:
-	DeserializerGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
+	explicit DeserializerGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
 		/// Creates the DeserializerGenerator.
 
 	~DeserializerGenerator() override;

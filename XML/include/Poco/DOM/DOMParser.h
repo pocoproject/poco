@@ -115,10 +115,7 @@ public:
 
 	static const XMLString FEATURE_FILTER_WHITESPACE;
 
-	enum
-	{
-		DEFAULT_MAX_ELEMENT_DEPTH = 256
-	};
+	static constexpr int DEFAULT_MAX_ELEMENT_DEPTH = 256;
 
 private:
 	SAXParser _saxParser;

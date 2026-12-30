@@ -44,16 +44,21 @@ using Poco::Net::ConsoleCertificateHandler;
 class SSLInitializer
 {
 public:
-	SSLInitializer()
-	{
-		Poco::Net::initializeSSL();
-	}
-
-	~SSLInitializer()
-	{
-		Poco::Net::uninitializeSSL();
-	}
+	SSLInitializer();
+	~SSLInitializer();
 };
+
+
+SSLInitializer::SSLInitializer()
+{
+	Poco::Net::initializeSSL();
+}
+
+
+SSLInitializer::~SSLInitializer()
+{
+	Poco::Net::uninitializeSSL();
+}
 
 
 int main(int argc, char** argv)
@@ -72,15 +77,17 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
-	SharedPtr<InvalidCertificateHandler> pCertHandler = new ConsoleCertificateHandler(false); // ask the user via console
-	Context::Ptr pContext = new Context(Context::TLS_CLIENT_USE, "");
-	SSLManager::instance().initializeClient(0, pCertHandler, pContext);
-
 	try
 	{
+		// ask the user via console
+		SharedPtr<InvalidCertificateHandler> pCertificateHandler = new ConsoleCertificateHandler(false);
+		Context::Ptr pContext = new Context(Context::TLS_CLIENT_USE, "");
+		SSLManager::instance().initializeClient(nullptr, pCertificateHandler, pContext);
+
 		URI uri(argv[1]);
 		std::unique_ptr<std::istream> pStr(URIStreamOpener::defaultOpener().open(uri));
-		StreamCopier::copyStream(*pStr.get(), std::cout);
+		StreamCopier::copyStream(*pStr, std::cout);
+		if (pStr->bad() || !std::cout.flush()) throw Poco::IOException("The download is incomplete");
 	}
 	catch (Exception& exc)
 	{

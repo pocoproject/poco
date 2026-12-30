@@ -25,6 +25,7 @@
 #include "Poco/NObserver.h"
 #include "Poco/Thread.h"
 #include "Poco/SharedPtr.h"
+#include <concepts>
 
 
 using Poco::Net::Socket;
@@ -41,23 +42,23 @@ using Poco::Thread;
 namespace Poco::Net {
 
 
-template <class SR>
+template <std::derived_from<SocketReactor> SR>
 class ParallelSocketReactor: public SR
 {
 public:
 	using Ptr = Poco::SharedPtr<ParallelSocketReactor>;
 
-	ParallelSocketReactor(const std::string& threadName = "")
+	explicit ParallelSocketReactor(const std::string& threadName = "")
 	{
-		_thread.start(*this);
+		_thread.startFunc([this]() { ParallelSocketReactor::run(); });
 		if (!threadName.empty())
 			_thread.setName(threadName);
 	}
 
-	ParallelSocketReactor(const Poco::Timespan& timeout, const std::string& threadName = ""):
+	explicit ParallelSocketReactor(const Poco::Timespan& timeout, const std::string& threadName = ""):
 		SR(timeout)
 	{
-		_thread.start(*this);
+		_thread.startFunc([this]() { ParallelSocketReactor::run(); });
 		if (!threadName.empty())
 			_thread.setName(threadName);
 	}
@@ -73,6 +74,13 @@ public:
 		{
 			poco_unexpected();
 		}
+	}
+
+	void run() override final
+		/// Runs the SocketReactor. It is final because the thread,
+		/// which the constructor starts, would not call an override.
+	{
+		SR::run();
 	}
 
 protected:

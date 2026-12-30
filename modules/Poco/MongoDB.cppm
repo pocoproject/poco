@@ -14,8 +14,6 @@ module;
 #ifdef ENABLE_MONGODB
 #include "Poco/MongoDB/Array.h"
 #include "Poco/MongoDB/Binary.h"
-#include "Poco/MongoDB/BSONReader.h"
-#include "Poco/MongoDB/BSONWriter.h"
 #include "Poco/MongoDB/Connection.h"
 #include "Poco/MongoDB/Database.h"
 #include "Poco/MongoDB/Decimal128.h"
@@ -48,8 +46,6 @@ export namespace Poco::MongoDB {
 	#ifdef ENABLE_MONGODB
 	// Main classes
 	using Poco::MongoDB::Array;
-	using Poco::MongoDB::BSONReader;
-	using Poco::MongoDB::BSONWriter;
 	using Poco::MongoDB::Binary;
 	using Poco::MongoDB::Connection;
 	using Poco::MongoDB::Database;
@@ -91,6 +87,7 @@ export namespace Poco::MongoDB {
 	using Poco::MongoDB::BSON_MIN_STRING_SIZE;
 	using Poco::MongoDB::DEFAULT_LOCAL_THRESHOLD_US;
 	using Poco::MongoDB::MAX_MESSAGE_SIZE_BYTES;
+	using Poco::MongoDB::MAX_WRITE_BATCH_SIZE;
 
 	#endif
 }

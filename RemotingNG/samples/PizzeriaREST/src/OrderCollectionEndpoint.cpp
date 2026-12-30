@@ -21,9 +21,7 @@ OrderCollectionEndpoint::OrderCollectionEndpoint(OrderCollection& orderCollectio
 }
 
 
-OrderCollectionEndpoint::~OrderCollectionEndpoint()
-{
-}
+OrderCollectionEndpoint::~OrderCollectionEndpoint() = default;
 
 
 Order OrderCollectionEndpoint::post(const Order& order)

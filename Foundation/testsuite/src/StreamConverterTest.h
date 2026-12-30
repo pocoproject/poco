@@ -16,12 +16,16 @@
 
 #include "Poco/Foundation.h"
 #include "CppUnit/TestCase.h"
+#include <vector>
+
+
+struct DecodingCase;
 
 
 class StreamConverterTest: public CppUnit::TestCase
 {
 public:
-	StreamConverterTest(const std::string& name);
+	explicit StreamConverterTest(const std::string& name);
 	~StreamConverterTest() override;
 
 	void testIdentityASCIIIn();
@@ -37,7 +41,16 @@ public:
 	void testTruncatedIn();
 	void testErrorRecoveryOut();
 	void testFaultyEncodingIn();
+	void testThrowingEncodingOut();
 	void testFaultyEncodingOut();
+	void testInvalidSequencesIn();
+	void testInvalidSequencesOut();
+	void testTruncatedSequencesIn();
+	void testTruncatedOut();
+	void testDerivedOut();
+	void testReadAheadIn();
+	void testUserEncodingsIn();
+	void testUserEncodingsOut();
 
 	void setUp() override;
 	void tearDown() override;
@@ -45,6 +58,8 @@ public:
 	static CppUnit::Test* suite();
 
 private:
+	void checkDecodingIn(const std::vector<DecodingCase>& cases);
+	void checkDecodingOut(const std::vector<DecodingCase>& cases);
 };
 
 

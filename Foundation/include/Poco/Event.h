@@ -44,16 +44,21 @@ class Foundation_API Event: private EventImpl
 	/// for an event to become signalled.
 {
 public:
-	enum EventType
+	enum class EventType
 	{
 		EVENT_MANUALRESET, /// Manual reset event
 		EVENT_AUTORESET    /// Auto-reset event
 	};
 
+	using enum EventType;
+
 	explicit Event(EventType type = EVENT_AUTORESET);
 		/// Creates the event. If type is EVENT_AUTORESET,
 		/// the event is automatically reset after
 		/// a wait() successfully returns.
+
+	Event(const Event&) = delete;
+	Event& operator = (const Event&) = delete;
 
 	~Event();
 		/// Destroys the event.
@@ -82,10 +87,6 @@ public:
 
 	void reset();
 		/// Resets the event to unsignalled state.
-
-private:
-	Event(const Event&);
-	Event& operator = (const Event&);
 };
 
 

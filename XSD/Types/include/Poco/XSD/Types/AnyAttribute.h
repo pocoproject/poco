@@ -31,12 +31,14 @@ class XSDTypes_API AnyAttribute: public AttributeContent
 public:
 	using Ptr = AutoPtr<AnyAttribute>;
 
-	enum ProcessStyle
+	enum class ProcessStyle
 	{
 		PS_LAX = 0,
 		PS_SKIP,
 		PS_STRICT
 	};
+
+	using enum ProcessStyle;
 
 	explicit AnyAttribute(const std::string& id, const std::string& nameSpace = "##any", ProcessStyle style = PS_STRICT);
 		/// Creates the AnyAttribute.

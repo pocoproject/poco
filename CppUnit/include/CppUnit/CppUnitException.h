@@ -20,7 +20,7 @@ class CppUnit_API CppUnitException: public std::exception
 	/// descriptive strings through its what() method
 {
 public:
-	CppUnitException(const std::string& message = "",
+	explicit CppUnitException(const std::string& message = "",
 					 long lineNumber = CPPUNIT_UNKNOWNLINENUMBER,
 					 const std::string& fileName = CPPUNIT_UNKNOWNFILENAME);
 	CppUnitException(const std::string& message,
@@ -81,9 +81,7 @@ inline CppUnitException::CppUnitException (const std::string& message, long line
 }
 
 
-inline CppUnitException::~CppUnitException () noexcept
-{
-}
+inline CppUnitException::~CppUnitException () noexcept = default;
 
 
 inline CppUnitException& CppUnitException::operator = (const CppUnitException& other)

@@ -25,8 +25,7 @@
 #include <string>
 
 
-namespace Poco {
-namespace SSH {
+namespace Poco::SSH {
 
 
 class SSH_API SSHClient
@@ -67,6 +66,10 @@ public:
 		/// files do not have, see setHostKeyVerifier().
 
 	SSHClient();
+
+	SSHClient(const SSHClient&) = delete;
+	SSHClient& operator = (const SSHClient&) = delete;
+
 	~SSHClient();
 
 	void connect(const std::string& host, Poco::UInt16 port = 22);
@@ -121,7 +124,7 @@ public:
 		/// If keyFile is empty, tries default keys from ~/.ssh/.
 		/// Returns true on success.
 
-	ssh_channel openShellChannel();
+	[[nodiscard]] ssh_channel openShellChannel();
 		/// Opens a session channel and requests a shell.
 		/// Returns the channel on success, nullptr on failure.
 		/// Caller owns the channel and must free it.
@@ -129,16 +132,13 @@ public:
 	void disconnect();
 		/// Disconnects from the server.
 
-	bool isConnected() const;
+	[[nodiscard]] bool isConnected() const;
 		/// Returns true if connected.
 
-	ssh_session session() const;
+	[[nodiscard]] ssh_session session() const;
 		/// Returns the underlying ssh_session.
 
 private:
-	SSHClient(const SSHClient&) = delete;
-	SSHClient& operator=(const SSHClient&) = delete;
-
 	void verifyHostKey(const std::string& host);
 		/// Checks the host key of the connected server against the known hosts
 		/// files and asks the verifier for a key they do not have. Disconnects
@@ -148,7 +148,7 @@ private:
 		/// Fills type, publicKey and fingerprint with the host key of the connected server.
 
 	ssh_session _session;
-	bool _connected;
+	bool _connected = false;
 	std::string _knownHostsFile;
 	HostKeyVerifier _hostKeyVerifier;
 };
@@ -166,7 +166,7 @@ inline ssh_session SSHClient::session() const
 }
 
 
-} } // namespace Poco::SSH
+} // namespace Poco::SSH
 
 
 #endif // SSH_SSHClient_INCLUDED

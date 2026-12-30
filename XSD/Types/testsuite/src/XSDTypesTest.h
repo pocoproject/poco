@@ -20,7 +20,7 @@
 class XSDTypesTest: public CppUnit::TestCase
 {
 public:
-	XSDTypesTest(const std::string& name);
+	explicit XSDTypesTest(const std::string& name);
 	~XSDTypesTest() override;
 
 	void testEmptySequence();

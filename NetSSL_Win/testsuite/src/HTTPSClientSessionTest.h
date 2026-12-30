@@ -21,7 +21,7 @@
 class HTTPSClientSessionTest: public CppUnit::TestCase
 {
 public:
-	HTTPSClientSessionTest(const std::string& name);
+	explicit HTTPSClientSessionTest(const std::string& name);
 	~HTTPSClientSessionTest() override;
 
 	void testGetSmall();
@@ -35,6 +35,7 @@ public:
 	void testPostLargeChunked();
 	void testPostLargeChunkedKeepAlive();
 	void testKeepAlive();
+	void testAbortDropsRequest();
 	void testInterop();
 	void testProxy();
 	void testServerNameFollowsHost();

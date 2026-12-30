@@ -35,7 +35,7 @@ public:
 	WhitespaceFilter();
 		/// Creates the WhitespaceFilter, with no parent.
 
-	WhitespaceFilter(XMLReader* pReader);
+	explicit WhitespaceFilter(XMLReader* pReader);
 		/// Creates the WhitespaceFilter with the specified parent.
 
 	~WhitespaceFilter() override;
@@ -68,9 +68,9 @@ protected:
 	void setupParse() override;
 
 private:
-	LexicalHandler* _pLexicalHandler;
+	LexicalHandler* _pLexicalHandler = nullptr;
 	XMLString       _data;
-	bool            _filter;
+	bool            _filter = true;
 };
 
 

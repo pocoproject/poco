@@ -27,7 +27,7 @@
 class NotificationTest: public CppUnit::TestCase
 {
 public:
-	NotificationTest(const std::string& name);
+	explicit NotificationTest(const std::string& name);
 	~NotificationTest() override;
 
 	void testRedisNotifications();

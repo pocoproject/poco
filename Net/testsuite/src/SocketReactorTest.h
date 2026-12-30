@@ -29,18 +29,30 @@ class WritableNotification;
 class SocketReactorTest: public CppUnit::TestCase
 {
 public:
-	SocketReactorTest(const std::string& name);
+	explicit SocketReactorTest(const std::string& name);
 	~SocketReactorTest() override;
 
 	void testSocketReactor();
 	void testSetSocketReactor();
 	void testParallelSocketReactor();
+	void testRunningParallelReactorSubclass();
 	void testSocketConnectorFail();
 	void testSocketConnectorTimeout();
 	void testDataCollection();
 	void testSocketConnectorDeadlock();
 	void testSocketReactorWakeup();
 	void testSocketReactorRemove();
+	void testRemoveHandlerAfterClose();
+	void testRemoveHandlerAfterReopen();
+	void testHandlersBelongToSocket();
+	void testRemoveHandlerOfSocketWithSharedDescriptor();
+	void testHandlerClosesSocket();
+	void testRemoveHandlersInTwoThreads();
+	void testRemoveSameHandlerInTwoThreads();
+	void testAddHandlerWhileOthersAreRemoved();
+	void testRemoveHandlerOfUnpolledSocket();
+	void testFailedRegistration();
+	void testDestructorWaitsForHandlers();
 	void testSocketWithoutImpl();
 	void testSocketReactorClose();
 	void testConcurrentHandlerRemoval();
@@ -53,6 +65,8 @@ public:
 	void testSocketAddedToIdleReactorIsPolled();
 	void testSocketAddedToPollingReactorIsPolled();
 	void testAcceptDispatchesNoTimeout();
+	void testHTTPObserverAssignmentKeepsName();
+	void testHTTPObserverConcurrentCalls();
 
 	void setUp() override;
 	void tearDown() override;

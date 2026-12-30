@@ -30,9 +30,7 @@ MemoryPoolTest::MemoryPoolTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-MemoryPoolTest::~MemoryPoolTest()
-{
-}
+MemoryPoolTest::~MemoryPoolTest() = default;
 
 
 void MemoryPoolTest::testMemoryPool()
@@ -53,7 +51,7 @@ void MemoryPoolTest::testMemoryPool()
 
 	try
 	{
-		(void) pool1.get();
+		static_cast<void>(pool1.get());
 		fail("pool exhausted - must throw exception");
 	}
 	catch (Poco::OutOfMemoryException&)
@@ -61,9 +59,9 @@ void MemoryPoolTest::testMemoryPool()
 	}
 
 	int av = 0;
-	for (std::vector<void*>::iterator it = ptrs.begin(); it != ptrs.end(); ++it)
+	for (void* ptr: ptrs)
 	{
-		pool1.release(*it);
+		pool1.release(ptr);
 		++av;
 		assertTrue (pool1.available() == av);
 	}
@@ -82,7 +80,7 @@ template<typename T>
 bool fastMemPoolTest(int n)
 {
 	bool ret = true;
-	std::vector<T*> vec(n, (T*)nullptr);
+	std::vector<T*> vec(n, static_cast<T*>(nullptr));
 	Poco::FastMemoryPool<T> pool(sizeof(T*), vec.size()/2);
 	for (int i = 0; i < vec.size(); ++i)
 	{
@@ -94,9 +92,9 @@ bool fastMemPoolTest(int n)
 		ret = ret && (vec[i] && *vec[i] == i);
 	}
 
-	for (int i = 0; i < vec.size(); ++i)
+	for (auto* ptr: vec)
 	{
-		pool.release(vec[i]);
+		pool.release(ptr);
 	}
 
 	return ret;
@@ -106,21 +104,21 @@ template <typename T>
 bool fastMemPoolTestCustom(int n, const T& val)
 {
 	bool ret = true;
-	std::vector<T*> vec(n, (T*)nullptr);
+	std::vector<T*> vec(n, static_cast<T*>(nullptr));
 	Poco::FastMemoryPool<T> pool(sizeof(T*), vec.size()/2);
-	for (int i = 0; i < vec.size(); ++i)
+	for (auto& ptr: vec)
 	{
-		vec[i] = new (pool.get()) T(val);
+		ptr = new (pool.get()) T(val);
 	}
 
-	for (int i = 0; i < vec.size(); ++i)
+	for (const auto* ptr: vec)
 	{
-		ret = ret && (vec[i] && *vec[i] == val);
+		ret = ret && (ptr != nullptr && *ptr == val);
 	}
 
-	for (int i = 0; i < vec.size(); ++i)
+	for (auto* ptr: vec)
 	{
-		pool.release(vec[i]);
+		pool.release(ptr);
 	}
 
 	return ret;
@@ -128,45 +126,45 @@ bool fastMemPoolTestCustom(int n, const T& val)
 
 struct Custom
 {
-	Custom(): i(42), s("abc") {}
-	virtual ~Custom() {}
+	Custom(): s("abc") {}
+	virtual ~Custom() = default;
 	bool operator ==(const Custom& other) const
 	{
 		return i == other.i && s == other.s;
 	}
-	int i;
+	int i = 42;
 	std::string s;
 };
 
 struct CustomChild1: virtual public Custom
 {
-	CustomChild1(): j(0) {}
+	CustomChild1() = default;
 	bool operator ==(const CustomChild1& other) const
 	{
 		return i == other.i && s == other.s && j == other.j;
 	}
-	int j;
+	int j = 0;
 };
 
 struct CustomChild2: virtual public Custom
 {
-	CustomChild2(): k(0) {}
+	CustomChild2() = default;
 	bool operator ==(const CustomChild2& other) const
 	{
 		return i == other.i && s == other.s && k == other.k;
 	}
-	int k;
+	int k = 0;
 };
 
 struct CustomGrandChild: public CustomChild1, CustomChild2
 {
-	CustomGrandChild(): l(0) {}
+	CustomGrandChild() = default;
 	bool operator ==(const CustomGrandChild& other) const
 	{
 		return i == other.i && s == other.s &&
 				j == other.j && k == other.k && l == other.l;
 	}
-	int l;
+	int l = 0;
 };
 
 constexpr int THREAD_COUNT = 4;
@@ -208,7 +206,7 @@ void MemoryPoolTest::testFastMemoryPool()
 	Poco::FastMemoryPool<int> fastIntPool(blocks);
 	Poco::FastMemoryPool<std::string> fastStringPool(blocks);
 
-	std::vector<int*> intVec(blocks, (int*)nullptr);
+	std::vector<int*> intVec(blocks, static_cast<int*>(nullptr));
 	std::vector<std::string*> strVec(blocks);
 
 	for (int i = 0; i < blocks; ++i)
@@ -219,8 +217,8 @@ void MemoryPoolTest::testFastMemoryPool()
 
 	for (int i = 0; i < blocks; ++i)
 	{
-		assertTrue (intVec[i] && *intVec[i] == i);
-		assertTrue (strVec[i] && *strVec[i] == NumberFormatter::format(i));
+		assertTrue (intVec[i] != nullptr && *intVec[i] == i);
+		assertTrue (strVec[i] != nullptr && *strVec[i] == NumberFormatter::format(i));
 	}
 
 	for (int i = 0; i < blocks; ++i)
@@ -327,7 +325,7 @@ void MemoryPoolTest::memoryPoolBenchmark()
 	Poco::Stopwatch sw;
 
 	int reps = 1000000;
-	std::vector<int*> iVec(reps, (int*)nullptr);
+	std::vector<int*> iVec(reps, static_cast<int*>(nullptr));
 	Poco::FastMemoryPool<int> fastPool(reps);
 	sw.restart();
 	for (int i = 0; i < reps; ++i)
@@ -344,9 +342,9 @@ void MemoryPoolTest::memoryPoolBenchmark()
 	}
 
 	sw.restart();
-	for (int i = 0; i < reps; ++i)
+	for (auto* ptr: iVec)
 	{
-		fastPool.release(iVec[i]);
+		fastPool.release(ptr);
 	}
 	sw.stop();
 	std::cout << "release()\tFastMemoryPool=" << sw.elapsed() / 1000 << std::endl;
@@ -362,13 +360,13 @@ void MemoryPoolTest::memoryPoolBenchmark()
 
 	for (int i = 0; i < reps; ++i)
 	{
-		assertTrue(iVec[i] && *iVec[i] == i);
+		assertTrue(iVec[i] != nullptr && *iVec[i] == i);
 	}
 
 	sw.restart();
-	for (int i = 0; i < reps; ++i)
+	for (auto* ptr: iVec)
 	{
-		pool.release(iVec[i]);
+		pool.release(ptr);
 	}
 	sw.stop();
 	std::cout << "release()\tMemoryPool=" << sw.elapsed() / 1000 << std::endl;

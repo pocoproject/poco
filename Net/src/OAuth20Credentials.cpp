@@ -58,9 +58,7 @@ OAuth20Credentials::OAuth20Credentials(const HTTPRequest& request, const std::st
 }
 
 
-OAuth20Credentials::~OAuth20Credentials()
-{
-}
+OAuth20Credentials::~OAuth20Credentials() = default;
 
 
 void OAuth20Credentials::setBearerToken(const std::string& bearerToken)

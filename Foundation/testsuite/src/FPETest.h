@@ -21,7 +21,7 @@
 class FPETest: public CppUnit::TestCase
 {
 public:
-	FPETest(const std::string& name);
+	explicit FPETest(const std::string& name);
 	~FPETest() override;
 
 	void testClassify();

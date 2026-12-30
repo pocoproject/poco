@@ -18,9 +18,7 @@
 namespace Poco::XML {
 
 
-DocumentEvent::~DocumentEvent()
-{
-}
+DocumentEvent::~DocumentEvent() = default;
 
 
 } // namespace Poco::XML

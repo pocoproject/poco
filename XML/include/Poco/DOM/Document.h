@@ -69,7 +69,7 @@ public:
 		/// Creates a new document using a name pool with the given size, which
 		/// should be a prime number (e.g., 251, 509, 1021, 4093).
 
-	Document(DocumentType* pDocumentType, NamePool* pNamePool = nullptr);
+	explicit Document(DocumentType* pDocumentType, NamePool* pNamePool = nullptr);
 		/// Creates a new document. If pNamePool == 0, the document
 		/// creates its own name pool, otherwise it uses the given name pool.
 		/// Sharing a name pool makes sense for documents containing instances
@@ -158,7 +158,7 @@ public:
 		/// when no longer needed.
 
 	// DOM Level 2
-	Node* importNode(Node* importedNode, bool deep);
+	[[nodiscard]] Node* importNode(Node* importedNode, bool deep);
 		/// Imports a node from another document to this document. The returned node
 		/// has no parent; (parentNode is null). The source node is not altered or removed
 		/// from the original document; this method creates a new copy of the source
@@ -243,7 +243,7 @@ private:
 	DocumentType*   _pDocumentType;
 	NamePool*       _pNamePool;
 	AutoReleasePool _autoReleasePool;
-	int             _eventSuspendLevel;
+	int             _eventSuspendLevel = 0;
 
 	static const XMLString NODE_NAME;
 

@@ -32,7 +32,7 @@ AbstractGroup::~AbstractGroup() = default;
 OrderIterator AbstractGroup::iterator() const
 {
 	Order::Ptr ptr = getChild();
-	if (ptr)
+	if (ptr != nullptr)
 		return ptr->iterator();
 
 	//dummy sequence

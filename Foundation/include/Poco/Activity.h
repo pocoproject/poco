@@ -87,6 +87,7 @@ public:
 		/// start it.
 	{
 		poco_check_ptr (pOwner);
+		_done.set();
 	}
 
 	~Activity() override
@@ -120,8 +121,9 @@ public:
 
 		if (!_running)
 		{
+			_stopped = false; // before the wait, so that a stop() during the wait is not lost
+			_done.wait(); // the previous run may still have to set _done, which would mark this one as finished
 			_done.reset();
-			_stopped = false;
 			_running = true;
 			try
 			{
@@ -130,6 +132,7 @@ public:
 			catch (...)
 			{
 				_running = false;
+				_done.set();
 				throw;
 			}
 		}
@@ -144,11 +147,7 @@ public:
 	void wait()
 		/// Waits for the activity to complete.
 	{
-		if (_running)
-		{
-			_done.wait();
-			_running = false;
-		}
+		_done.wait();
 	}
 
 	void wait(long milliseconds)
@@ -156,11 +155,7 @@ public:
 		/// An TimeoutException is thrown if the activity does not
 		/// complete within the given interval.
 	{
-		if (_running)
-		{
-			_done.wait(milliseconds);
-			_running = false;
-		}
+		_done.wait(milliseconds);
 	}
 
 	[[nodiscard]] bool isStopped() const
@@ -171,6 +166,9 @@ public:
 
 	[[nodiscard]] bool isRunning() const
 		/// Returns true if the activity is running.
+		///
+		/// Returns false as soon as the method has returned, when its thread
+		/// may still be leaving the activity. wait() waits for that as well.
 	{
 		return _running;
 	}
@@ -197,7 +195,7 @@ private:
 	RunnableAdapterType _runnable;
 	std::atomic<bool>   _stopped;
 	std::atomic<bool>   _running;
-	Event               _done;
+	Event               _done; // set unless a run is under way; a run sets it last, then the activity may be destroyed
 	FastMutex           _mutex;
 };
 

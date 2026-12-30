@@ -38,9 +38,7 @@ TuplesTest::TuplesTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-TuplesTest::~TuplesTest()
-{
-}
+TuplesTest::~TuplesTest() = default;
 
 
 void TuplesTest::testTuple1()
@@ -270,7 +268,7 @@ void TuplesTest::testTuple9()
 
 void TuplesTest::testTuple10()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int> TupleType;
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 10);
@@ -285,8 +283,8 @@ void TuplesTest::testTuple10()
 
 void TuplesTest::testTuple11()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string> TupleType;
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+		std::string>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 11);
@@ -301,8 +299,8 @@ void TuplesTest::testTuple11()
 
 void TuplesTest::testTuple12()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int> TupleType;
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+		std::string, int>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 12);
@@ -317,8 +315,8 @@ void TuplesTest::testTuple12()
 
 void TuplesTest::testTuple13()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool> TupleType;
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+		std::string, int, bool>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 13);
@@ -333,8 +331,8 @@ void TuplesTest::testTuple13()
 
 void TuplesTest::testTuple14()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float> TupleType;
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+		std::string, int, bool, float>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 14);
@@ -349,8 +347,8 @@ void TuplesTest::testTuple14()
 
 void TuplesTest::testTuple15()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char> TupleType;
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+		std::string, int, bool, float, char>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 15);
@@ -365,8 +363,8 @@ void TuplesTest::testTuple15()
 
 void TuplesTest::testTuple16()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char, long> TupleType;
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+		std::string, int, bool, float, char, long>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 16);
@@ -381,8 +379,8 @@ void TuplesTest::testTuple16()
 
 void TuplesTest::testTuple17()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char, long, double> TupleType;
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+		std::string, int, bool, float, char, long, double>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 17);
@@ -397,8 +395,8 @@ void TuplesTest::testTuple17()
 
 void TuplesTest::testTuple18()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char, long, double, short> TupleType;
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+		std::string, int, bool, float, char, long, double, short>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 18);
@@ -413,8 +411,8 @@ void TuplesTest::testTuple18()
 
 void TuplesTest::testTuple19()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char, long, double, short, std::string> TupleType;
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+		std::string, int, bool, float, char, long, double, short, std::string>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 19);
@@ -429,8 +427,8 @@ void TuplesTest::testTuple19()
 
 void TuplesTest::testTuple20()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char, long, double, short, std::string, int> TupleType;
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+		std::string, int, bool, float, char, long, double, short, std::string, int>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 20);
@@ -447,9 +445,9 @@ void TuplesTest::testTuple20()
 
 void TuplesTest::testTuple21()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string> TupleType;
+		std::string>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 21);
@@ -469,9 +467,9 @@ void TuplesTest::testTuple21()
 
 void TuplesTest::testTuple22()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int> TupleType;
+		std::string, int>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 22);
@@ -491,9 +489,9 @@ void TuplesTest::testTuple22()
 
 void TuplesTest::testTuple23()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool> TupleType;
+		std::string, int, bool>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 23);
@@ -513,9 +511,9 @@ void TuplesTest::testTuple23()
 
 void TuplesTest::testTuple24()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float> TupleType;
+		std::string, int, bool, float>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 24);
@@ -535,9 +533,9 @@ void TuplesTest::testTuple24()
 
 void TuplesTest::testTuple25()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char> TupleType;
+		std::string, int, bool, float, char>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 25);
@@ -557,9 +555,9 @@ void TuplesTest::testTuple25()
 
 void TuplesTest::testTuple26()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char, long> TupleType;
+		std::string, int, bool, float, char, long>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 26);
@@ -579,9 +577,9 @@ void TuplesTest::testTuple26()
 
 void TuplesTest::testTuple27()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char, long, double> TupleType;
+		std::string, int, bool, float, char, long, double>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 27);
@@ -601,9 +599,9 @@ void TuplesTest::testTuple27()
 
 void TuplesTest::testTuple28()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char, long, double, short> TupleType;
+		std::string, int, bool, float, char, long, double, short>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 28);
@@ -623,9 +621,9 @@ void TuplesTest::testTuple28()
 
 void TuplesTest::testTuple29()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char, long, double, short, std::string> TupleType;
+		std::string, int, bool, float, char, long, double, short, std::string>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 29);
@@ -645,9 +643,9 @@ void TuplesTest::testTuple29()
 
 void TuplesTest::testTuple30()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char, long, double, short, std::string, int> TupleType;
+		std::string, int, bool, float, char, long, double, short, std::string, int>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 30);
@@ -667,10 +665,10 @@ void TuplesTest::testTuple30()
 
 void TuplesTest::testTuple31()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string> TupleType;
+		std::string>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 31);
@@ -691,10 +689,10 @@ void TuplesTest::testTuple31()
 
 void TuplesTest::testTuple32()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int> TupleType;
+		std::string, int>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 32);
@@ -715,10 +713,10 @@ void TuplesTest::testTuple32()
 
 void TuplesTest::testTuple33()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool> TupleType;
+		std::string, int, bool>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 33);
@@ -739,10 +737,10 @@ void TuplesTest::testTuple33()
 
 void TuplesTest::testTuple34()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float> TupleType;
+		std::string, int, bool, float>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 34);
@@ -763,10 +761,10 @@ void TuplesTest::testTuple34()
 
 void TuplesTest::testTuple35()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char> TupleType;
+		std::string, int, bool, float, char>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 35);
@@ -787,10 +785,10 @@ void TuplesTest::testTuple35()
 
 void TuplesTest::testTuple36()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char, long> TupleType;
+		std::string, int, bool, float, char, long>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 36);
@@ -811,10 +809,10 @@ void TuplesTest::testTuple36()
 
 void TuplesTest::testTuple37()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char, long, double> TupleType;
+		std::string, int, bool, float, char, long, double>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 37);
@@ -835,10 +833,10 @@ void TuplesTest::testTuple37()
 
 void TuplesTest::testTuple38()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char, long, double, short> TupleType;
+		std::string, int, bool, float, char, long, double, short>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 38);
@@ -859,10 +857,10 @@ void TuplesTest::testTuple38()
 
 void TuplesTest::testTuple39()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char, long, double, short, std::string> TupleType;
+		std::string, int, bool, float, char, long, double, short, std::string>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 39);
@@ -883,10 +881,10 @@ void TuplesTest::testTuple39()
 
 void TuplesTest::testTuple40()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
 		std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char, long, double, short, std::string, int> TupleType;
+		std::string, int, bool, float, char, long, double, short, std::string, int>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 40);
@@ -1052,8 +1050,8 @@ void TuplesTest::testTuple40()
 
 void TuplesTest::testTupleOrder()
 {
-	typedef Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
-		std::string, int, bool, float, char, long, double, short, std::string, int> TupleType;
+	using TupleType = Tuple<std::string, int, bool, float, char, long, double, short, std::string, int,
+		std::string, int, bool, float, char, long, double, short, std::string, int>;
 
 	TupleType aTuple;
 	assertTrue (aTuple.length == 20);
@@ -1098,8 +1096,8 @@ void TuplesTest::testTupleOrder()
 	std::map<TupleType, int>::iterator fIt = tm.find(aTuple2);
 	assertTrue (2 == fIt->second);
 
-	typedef Tuple<std::string, std::string, std::string, std::string> StrTup;
-	typedef std::map<StrTup, int> StrTupMap;
+	using StrTup = Tuple<std::string, std::string, std::string, std::string>;
+	using StrTupMap = std::map<StrTup, int>;
 
 	StrTup st1("123", "456", "789", "101112");
 	StrTup st2("123", "456", "101112", "789");

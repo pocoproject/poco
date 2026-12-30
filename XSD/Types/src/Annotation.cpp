@@ -48,7 +48,7 @@ Annotation& Annotation::operator=(const Annotation& ann)
 }
 
 
-void Annotation::swap(Annotation& ann)
+void Annotation::swap(Annotation& ann) noexcept
 {
 	using std::swap;
 	swap(_content, ann._content);

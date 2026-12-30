@@ -193,9 +193,7 @@ AvahiBrowserImpl::AvahiBrowserImpl(AvahiResponderImpl& responder):
 }
 
 
-AvahiBrowserImpl::~AvahiBrowserImpl()
-{
-}
+AvahiBrowserImpl::~AvahiBrowserImpl() = default;
 
 
 BrowseHandle AvahiBrowserImpl::browse(const std::string& regType, const std::string& domain, int options, Poco::Int32 networkInterface)
@@ -205,9 +203,10 @@ BrowseHandle AvahiBrowserImpl::browse(const std::string& regType, const std::str
 	AvahiIfIndex ifIndex = networkInterface == 0 ? AVAHI_IF_UNSPEC : networkInterface;
 	AvahiServiceBrowser* browser = avahi_service_browser_new(
 		_responder._avahiClient, ifIndex, AVAHI_PROTO_UNSPEC, regType.c_str(),
-		domain.empty() ? nullptr : domain.c_str(), (AvahiLookupFlags) 0, Poco::DNSSD::Avahi::onBrowseReply, this
+		domain.empty() ? nullptr : domain.c_str(), static_cast<AvahiLookupFlags>(0),
+		Poco::DNSSD::Avahi::onBrowseReply, this
 	);
-	if (!browser)
+	if (browser == nullptr)
 	{
 		int error = avahi_client_errno(_responder._avahiClient);
 		throw Poco::DNSSD::DNSSDException("Failed to browse for " + regType, AvahiResponderImpl::describeError(error), error);
@@ -221,8 +220,8 @@ BrowseHandle AvahiBrowserImpl::resolve(const Service& service, int options)
 	AvahiResponderImpl::ScopedLock lock(_responder);
 
 	AvahiIfIndex ifIndex = service.networkInterface();
-	AvahiServiceResolver* resolver = avahi_service_resolver_new(_responder._avahiClient, ifIndex, AVAHI_PROTO_UNSPEC, service.name().c_str(), service.type().c_str(), service.domain().c_str(), AVAHI_PROTO_UNSPEC, (AvahiLookupFlags) 0, Poco::DNSSD::Avahi::onResolveReply, this);
-	if (!resolver)
+	AvahiServiceResolver* resolver = avahi_service_resolver_new(_responder._avahiClient, ifIndex, AVAHI_PROTO_UNSPEC, service.name().c_str(), service.type().c_str(), service.domain().c_str(), AVAHI_PROTO_UNSPEC, static_cast<AvahiLookupFlags>(0), Poco::DNSSD::Avahi::onResolveReply, this);
+	if (resolver == nullptr)
 	{
 		int error = avahi_client_errno(_responder._avahiClient);
 		throw Poco::DNSSD::DNSSDException("Failed to resolve service " + service.name(), AvahiResponderImpl::describeError(error), error);
@@ -238,18 +237,19 @@ BrowseHandle AvahiBrowserImpl::enumerateBrowseDomains(Poco::Int32 networkInterfa
 	AvahiIfIndex ifIndex = networkInterface == 0 ? AVAHI_IF_UNSPEC : networkInterface;
 	AvahiDomainBrowser* browser = avahi_domain_browser_new(
 		_responder._avahiClient, ifIndex, AVAHI_PROTO_UNSPEC, nullptr,
-		AVAHI_DOMAIN_BROWSER_BROWSE, (AvahiLookupFlags) 0, Poco::DNSSD::Avahi::onEnumerateBrowseDomainsReply, this
+		AVAHI_DOMAIN_BROWSER_BROWSE, static_cast<AvahiLookupFlags>(0),
+		Poco::DNSSD::Avahi::onEnumerateBrowseDomainsReply, this
 	);
-	if (!browser)
+	if (browser == nullptr)
 	{
 		int error = avahi_client_errno(_responder._avahiClient);
 		throw Poco::DNSSD::DNSSDException("Failed to enumerate browse domains", AvahiResponderImpl::describeError(error), error);
 	}
 	AvahiDomainBrowser* defaultBrowser = avahi_domain_browser_new(
 		_responder._avahiClient, ifIndex, AVAHI_PROTO_UNSPEC, nullptr,
-		AVAHI_DOMAIN_BROWSER_BROWSE_DEFAULT, (AvahiLookupFlags) 0, Poco::DNSSD::Avahi::onEnumerateDefaultBrowseDomainsReply, this
+		AVAHI_DOMAIN_BROWSER_BROWSE_DEFAULT, static_cast<AvahiLookupFlags>(0), Poco::DNSSD::Avahi::onEnumerateDefaultBrowseDomainsReply, this
 	);
-	if (!defaultBrowser)
+	if (defaultBrowser == nullptr)
 	{
 		int error = avahi_client_errno(_responder._avahiClient);
 		avahi_domain_browser_free(browser);
@@ -266,18 +266,18 @@ BrowseHandle AvahiBrowserImpl::enumerateRegistrationDomains(Poco::Int32 networkI
 	AvahiIfIndex ifIndex = networkInterface == 0 ? AVAHI_IF_UNSPEC : networkInterface;
 	AvahiDomainBrowser* browser = avahi_domain_browser_new(
 		_responder._avahiClient, ifIndex, AVAHI_PROTO_UNSPEC, nullptr,
-		AVAHI_DOMAIN_BROWSER_REGISTER, (AvahiLookupFlags) 0, Poco::DNSSD::Avahi::onEnumerateRegistrationDomainsReply, this
+		AVAHI_DOMAIN_BROWSER_REGISTER, static_cast<AvahiLookupFlags>(0), Poco::DNSSD::Avahi::onEnumerateRegistrationDomainsReply, this
 	);
-	if (!browser)
+	if (browser == nullptr)
 	{
 		int error = avahi_client_errno(_responder._avahiClient);
 		throw Poco::DNSSD::DNSSDException("Failed to enumerate registration domains", AvahiResponderImpl::describeError(error), error);
 	}
 	AvahiDomainBrowser* defaultBrowser = avahi_domain_browser_new(
 		_responder._avahiClient, ifIndex, AVAHI_PROTO_UNSPEC, nullptr,
-		AVAHI_DOMAIN_BROWSER_REGISTER_DEFAULT, (AvahiLookupFlags) 0, Poco::DNSSD::Avahi::onEnumerateDefaultRegistrationDomainsReply, this
+		AVAHI_DOMAIN_BROWSER_REGISTER_DEFAULT, static_cast<AvahiLookupFlags>(0), Poco::DNSSD::Avahi::onEnumerateDefaultRegistrationDomainsReply, this
 	);
-	if (!defaultBrowser)
+	if (defaultBrowser == nullptr)
 	{
 		int error = avahi_client_errno(_responder._avahiClient);
 		avahi_domain_browser_free(browser);
@@ -292,8 +292,8 @@ BrowseHandle AvahiBrowserImpl::queryRecord(const std::string& name, Poco::UInt16
 	AvahiResponderImpl::ScopedLock lock(_responder);
 
 	AvahiIfIndex ifIndex = networkInterface == 0 ? AVAHI_IF_UNSPEC : networkInterface;
-	AvahiRecordBrowser* browser = avahi_record_browser_new(_responder._avahiClient, ifIndex, AVAHI_PROTO_UNSPEC, name.c_str(), clazz, type, (AvahiLookupFlags) 0, Poco::DNSSD::Avahi::onQueryRecordReply, this);
-	if (!browser)
+	AvahiRecordBrowser* browser = avahi_record_browser_new(_responder._avahiClient, ifIndex, AVAHI_PROTO_UNSPEC, name.c_str(), clazz, type, static_cast<AvahiLookupFlags>(0), Poco::DNSSD::Avahi::onQueryRecordReply, this);
+	if (browser == nullptr)
 	{
 		int error = avahi_client_errno(_responder._avahiClient);
 		throw Poco::DNSSD::DNSSDException("Failed to query for record", AvahiResponderImpl::describeError(error), error);
@@ -408,11 +408,9 @@ void AvahiBrowserImpl::onResolveReply(
 		case AVAHI_PROTO_INET:
 			addr = Poco::Net::IPAddress(&a->data.ipv4.address, sizeof(a->data.ipv4.address));
 			break;
-#if defined(POCO_HAVE_IPv6)
 		case AVAHI_PROTO_INET6:
 			addr = Poco::Net::IPAddress(&a->data.ipv6.address, sizeof(a->data.ipv6.address));
 			break;
-#endif
 		}
 		int eventFlags(0);
 		std::string fullName;
@@ -551,13 +549,13 @@ void AvahiBrowserImpl::onQueryRecordReply(
 
 void AvahiBrowserImpl::parseTXTRecord(AvahiStringList* strList, Service::Properties& properties)
 {
-	while (strList)
+	while (strList != nullptr)
 	{
 		char* key;
 		char* value;
 		std::size_t size;
 		avahi_string_list_get_pair(strList, &key, &value, &size);
-		properties.set(key, std::string(value ? value : "", size));
+		properties.set(key, std::string(value != nullptr ? value : "", size));
 		avahi_free(key);
 		avahi_free(value);
 		strList = avahi_string_list_get_next(strList);

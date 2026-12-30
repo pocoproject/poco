@@ -21,7 +21,7 @@
 class X509CertificateTest: public CppUnit::TestCase
 {
 public:
-	X509CertificateTest(const std::string& name);
+	explicit X509CertificateTest(const std::string& name);
 	~X509CertificateTest() override;
 
 	void testVerifyWildcard();
@@ -38,6 +38,8 @@ public:
 	void testVerifyIssuedCertificate();
 	void testVerifyIgnoresOtherCertificateErrors();
 	void testVerifyMovedFrom();
+	void testVerifyInternationalizedName();
+	void testVerifyEmbeddedNulInCertificate();
 	void testInvalidCertificateExceptionName();
 
 	void setUp() override;

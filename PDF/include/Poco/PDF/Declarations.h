@@ -111,20 +111,24 @@ inline constexpr int HPDF_COMP_METADATA	= 0x04;
 inline constexpr int HPDF_COMP_ALL		= 0x0F;
 
 // Note: values must match the ones in hpdf_types.h
-enum LineCap {
+enum class LineCap {
 	HPDF_BUTT_END = 0,
 	HPDF_ROUND_END,
 	HPDF_PROJECTING_SCUARE_END,
 	HPDF_LINECAP_EOF
 };
 
+using enum LineCap;
+
 // Note: values must match the ones in hpdf_types.h
-enum LineJoin {
+enum class LineJoin {
 	HPDF_MITER_JOIN = 0,
 	HPDF_ROUND_JOIN,
 	HPDF_BEVEL_JOIN,
 	HPDF_LINEJOIN_EOF
 };
+
+using enum LineJoin;
 
 }
 

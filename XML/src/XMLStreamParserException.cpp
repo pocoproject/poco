@@ -19,9 +19,7 @@
 namespace Poco::XML {
 
 
-XMLStreamParserException::~XMLStreamParserException() noexcept
-{
-}
+XMLStreamParserException::~XMLStreamParserException() noexcept = default;
 
 
 XMLStreamParserException::XMLStreamParserException(const std::string& n, Poco::UInt64 l, Poco::UInt64 c, const std::string& d):

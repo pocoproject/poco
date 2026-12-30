@@ -31,6 +31,11 @@ class CppParser_API Utility
 	/// Various helpers for parsing and analyzing C++ header files.
 {
 public:
+	Utility() = delete;
+	~Utility() = delete;
+	Utility(const Utility&) = delete;
+	Utility& operator = (const Utility&) = delete;
+
 	static void parse(const std::string& file, NameSpace::SymbolTable& st, const std::string& exec, const std::string& options, const std::string& path);
 		/// Preprocesses and parses the file. The resulting symboltable has base class references already fixed,
 
@@ -83,12 +88,6 @@ protected:
 
 	static void buildFileList(std::set<std::string>& files, const std::vector<std::string>& includePattern, const std::vector<std::string>& excludePattern);
 		/// Searches all files that match the defined patterns and inserts them into files.
-private:
-	Utility();
-	~Utility();
-	Utility(const Utility&);
-	Utility& operator=(const Utility&);
-
 };
 
 

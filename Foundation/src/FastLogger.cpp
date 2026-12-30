@@ -882,7 +882,7 @@ int pocoToSyslogFacility(int pocoFacility)
 // Recursively collect Quill sinks from a Poco channel hierarchy
 void collectSinksFromChannel(Channel::Ptr pChannel, SinkInfo& info, std::unordered_set<const Channel*>& visited)
 {
-	if (!pChannel) return;
+	if (pChannel == nullptr) return;
 
 	// Guard against cycles in the channel graph: a SplitterChannel can
 	// transitively contain itself (e.g. splitter.channels = splitter), which
@@ -890,16 +890,16 @@ void collectSinksFromChannel(Channel::Ptr pChannel, SinkInfo& info, std::unorder
 	if (!visited.insert(pChannel.get()).second) return;
 
 	// Unwrap FormattingChannel - extract formatter pattern
-	if (FormattingChannel* pFormattingChannel = dynamic_cast<FormattingChannel*>(pChannel.get()))
+	if (auto* pFormattingChannel = dynamic_cast<FormattingChannel*>(pChannel.get()); pFormattingChannel != nullptr)
 	{
 		// Try to extract pattern from PatternFormatter
 		if (info.formatPattern.empty())
 		{
 			Formatter::Ptr pFormatter = pFormattingChannel->getFormatter();
-			if (pFormatter)
+			if (pFormatter != nullptr)
 			{
 				PatternFormatter* pPatternFormatter = dynamic_cast<PatternFormatter*>(pFormatter.get());
-				if (pPatternFormatter)
+				if (pPatternFormatter != nullptr)
 				{
 					std::string pocoPattern = pPatternFormatter->getProperty(PatternFormatter::PROP_PATTERN);
 					if (!pocoPattern.empty())
@@ -930,7 +930,7 @@ void collectSinksFromChannel(Channel::Ptr pChannel, SinkInfo& info, std::unorder
 	}
 
 	// AsyncChannel - FastLogger is already async, just forward to inner channel
-	if (AsyncChannel* pAsyncChannel = dynamic_cast<AsyncChannel*>(pChannel.get()))
+	if (AsyncChannel* pAsyncChannel = dynamic_cast<AsyncChannel*>(pChannel.get()); pAsyncChannel != nullptr)
 	{
 		collectSinksFromChannel(pAsyncChannel->getChannel(), info, visited);
 		return;
@@ -944,7 +944,7 @@ void collectSinksFromChannel(Channel::Ptr pChannel, SinkInfo& info, std::unorder
 	// (the first child that supplies a PatternFormatter -- see the info.formatPattern
 	// guard above), so per-child distinct formatting is not reproduced under
 	// type=fast; use separate loggers if children need different formats.
-	if (SplitterChannel* pSplitter = dynamic_cast<SplitterChannel*>(pChannel.get()))
+	if (SplitterChannel* pSplitter = dynamic_cast<SplitterChannel*>(pChannel.get()); pSplitter != nullptr)
 	{
 		const int n = pSplitter->count();
 		for (int i = 0; i < n; ++i)
@@ -953,22 +953,22 @@ void collectSinksFromChannel(Channel::Ptr pChannel, SinkInfo& info, std::unorder
 	}
 
 	// NullChannel
-	if (dynamic_cast<NullChannel*>(pChannel.get()))
+	if (dynamic_cast<NullChannel*>(pChannel.get()) != nullptr)
 	{
 		info.sinks.push_back(getNullSink());
 		return;
 	}
 
 	// ConsoleChannel or ColorConsoleChannel
-	if (dynamic_cast<ConsoleChannel*>(pChannel.get()) ||
-	    dynamic_cast<ColorConsoleChannel*>(pChannel.get()))
+	if (dynamic_cast<ConsoleChannel*>(pChannel.get()) != nullptr ||
+	    dynamic_cast<ColorConsoleChannel*>(pChannel.get()) != nullptr)
 	{
 		info.sinks.push_back(getConsoleSink());
 		return;
 	}
 
 	// FileChannel - with rotation support
-	if (FileChannel* pFileChannel = dynamic_cast<FileChannel*>(pChannel.get()))
+	if (FileChannel* pFileChannel = dynamic_cast<FileChannel*>(pChannel.get()); pFileChannel != nullptr)
 	{
 		std::string filePath = pFileChannel->path();
 		if (!filePath.empty())
@@ -1012,7 +1012,7 @@ void collectSinksFromChannel(Channel::Ptr pChannel, SinkInfo& info, std::unorder
 	}
 
 	// SimpleFileChannel - with rotation support
-	if (SimpleFileChannel* pSimpleFileChannel = dynamic_cast<SimpleFileChannel*>(pChannel.get()))
+	if (auto* pSimpleFileChannel = dynamic_cast<SimpleFileChannel*>(pChannel.get()); pSimpleFileChannel != nullptr)
 	{
 		std::string filePath = pSimpleFileChannel->path();
 		if (!filePath.empty())
@@ -1038,7 +1038,7 @@ void collectSinksFromChannel(Channel::Ptr pChannel, SinkInfo& info, std::unorder
 	// StreamChannel - map to stdout stream sink
 	// StreamChannel wraps an ostream, but we can't access it externally.
 	// Default to stdout which is the most common use case.
-	if (dynamic_cast<StreamChannel*>(pChannel.get()))
+	if (dynamic_cast<StreamChannel*>(pChannel.get()) != nullptr)
 	{
 		auto streamSink = PocoQuillFrontend::create_or_get_sink<quill::StreamSink>(
 			"poco_stdout_stream",
@@ -1050,7 +1050,7 @@ void collectSinksFromChannel(Channel::Ptr pChannel, SinkInfo& info, std::unorder
 
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 	// SyslogChannel
-	if (SyslogChannel* pSyslogChannel = dynamic_cast<SyslogChannel*>(pChannel.get()))
+	if (SyslogChannel* pSyslogChannel = dynamic_cast<SyslogChannel*>(pChannel.get()); pSyslogChannel != nullptr)
 	{
 		std::string ident = pSyslogChannel->getProperty(SyslogChannel::PROP_NAME);
 		int facility = LOG_USER;
@@ -1079,7 +1079,7 @@ void collectSinksFromChannel(Channel::Ptr pChannel, SinkInfo& info, std::unorder
 
 #if defined(POCO_OS_FAMILY_WINDOWS)
 	// WindowsConsoleChannel - use console sink
-	if (dynamic_cast<WindowsConsoleChannel*>(pChannel.get()))
+	if (dynamic_cast<WindowsConsoleChannel*>(pChannel.get()) != nullptr)
 	{
 		info.sinks.push_back(getConsoleSink());
 		return;
@@ -1088,7 +1088,7 @@ void collectSinksFromChannel(Channel::Ptr pChannel, SinkInfo& info, std::unorder
 	// EventLogChannel - Windows Event Log
 	// Quill doesn't have a native Windows Event Log sink, so we fall back to console
 	// with a warning. Users requiring Event Log output should use the regular Logger.
-	if (dynamic_cast<EventLogChannel*>(pChannel.get()))
+	if (dynamic_cast<EventLogChannel*>(pChannel.get()) != nullptr)
 	{
 		// Fall back to console - Quill doesn't support Windows Event Log
 		info.sinks.push_back(getConsoleSink());
@@ -1099,7 +1099,7 @@ void collectSinksFromChannel(Channel::Ptr pChannel, SinkInfo& info, std::unorder
 	// EventChannel - dispatches Poco Messages to in-process listeners. Quill
 	// bypasses Poco's Message/Channel pipeline, so it cannot feed an EventChannel.
 	// Skip it and warn, rather than add a spurious console sink via the fallback below.
-	if (dynamic_cast<EventChannel*>(pChannel.get()))
+	if (dynamic_cast<EventChannel*>(pChannel.get()) != nullptr)
 	{
 		std::cerr << "FastLogger warning: EventChannel is not supported by the fast "
 		          << "logger; its output is omitted. Use a regular Logger for that "
@@ -1116,7 +1116,7 @@ void collectSinksFromChannel(Channel::Ptr pChannel, SinkInfo& info, std::unorder
 
 // Per-source routing state for when a FastLogger is installed as a Poco::Logger
 // channel (the type=fast bridge). Retains the configured sinks and format so each
-// distinct Message source routes to its own Quill logger (named after the source),
+// distinct Message source routes to its own Quill logger (showing the source),
 // preserving the %s/%(logger) field instead of collapsing every source to this
 // logger's name. Held behind a void* in the header to keep it quill-free.
 namespace {
@@ -1128,38 +1128,28 @@ struct PerSourceState
 	Poco::FastMutex                                    mutex;
 };
 
-// Free per-source Quill loggers created under a previous configuration. Quill's
-// frontend never releases loggers and keys them by name, so without removing the
-// old ones, create_or_get_logger(source, ...) for an already-seen source returns
-// the stale logger still bound to the old sinks, silently ignoring a reconfigure.
-// remove_logger_blocking is Quill's supported way to recreate a logger of the same
-// name with new sinks. It spin-waits, so call it outside state->mutex.
+// Free per-source Quill loggers created under a previous configuration, because
+// Quill keeps a logger until it is removed. remove_logger_blocking spin-waits, so
+// call it outside state->mutex.
 void releaseStaleSourceLoggers(std::unordered_map<std::string, PocoQuillLogger*>& stale)
 {
 	for (auto& entry: stale)
-		PocoQuillFrontend::remove_logger_blocking(entry.second);
+	{
+		if (entry.second != nullptr) PocoQuillFrontend::remove_logger_blocking(entry.second);
+	}
 	stale.clear();
 }
 
 
-// Prefix of the names of the Quill loggers that FastLoggers create for their
-// own messages. A message source that starts with it is not given a per-source
-// bridge logger, so a bridge logger never takes the name of such a logger.
-constexpr std::string_view INTERNAL_NAME_PREFIX = "\x01";
-
-
-// Create the Quill logger for the messages of the FastLogger with the given name.
-// Quill cannot change the sinks of a logger, keeps loggers across shutdown(), and
-// a removed logger must not be used again, so every such logger gets a name that
-// is unique for the process lifetime. The FastLogger name is written into the
-// format pattern instead. The name starts with INTERNAL_NAME_PREFIX, which no
-// per-source bridge logger name does (see FastLogger::resolveSourceLogger()), so
-// bridge loggers never share a Quill logger with a FastLogger.
-[[nodiscard]] PocoQuillLogger* createOwnQuillLogger(const std::string& name, std::vector<std::shared_ptr<quill::Sink>> sinks, quill::PatternFormatterOptions options)
+// Create a Quill logger that shows the given name, the one of a FastLogger or of a
+// message source. Quill cannot change the sinks of a logger, keeps loggers across
+// shutdown(), and a removed logger must not be used again, so every logger gets a
+// Quill name that is unique for the process lifetime. The name to show is written
+// into the format pattern instead.
+[[nodiscard]] PocoQuillLogger* createQuillLogger(const std::string& name, std::vector<std::shared_ptr<quill::Sink>> sinks, quill::PatternFormatterOptions options)
 {
 	static std::atomic<Poco::UInt64> sLoggerVersion{0};
-	std::string quillName(INTERNAL_NAME_PREFIX);
-	quillName += name.empty() ? "root" : name;
+	std::string quillName(name.empty() ? "root" : name);
 	quillName += "_v";
 	NumberFormatter::append(quillName, ++sLoggerVersion);
 
@@ -1177,13 +1167,13 @@ constexpr std::string_view INTERNAL_NAME_PREFIX = "\x01";
 // a channel. Its output is discarded, so its format pattern shows no name, and
 // one logger serves all of them instead of a new Quill logger for each FastLogger.
 // Its name does not end in _v and digits, so it differs from every name that
-// createOwnQuillLogger() gives.
+// createQuillLogger() gives.
 [[nodiscard]] PocoQuillLogger* sharedNullQuillLogger()
 {
 	static PocoQuillLogger* const pLogger = []()
 	{
-		PocoQuillLogger* logger = PocoQuillFrontend::create_or_get_logger(std::string(INTERNAL_NAME_PREFIX) + "null", getNullSink());
-		logger->set_log_level(quill::LogLevel::TraceL3);  // permissive, as in createOwnQuillLogger()
+		PocoQuillLogger* logger = PocoQuillFrontend::create_or_get_logger("null", getNullSink());
+		logger->set_log_level(quill::LogLevel::TraceL3);  // permissive, as in createQuillLogger()
 		return logger;
 	}();
 	return pLogger;
@@ -1244,7 +1234,7 @@ void FastLogger::setLevel(const std::string& level)
 
 void FastLogger::setChannel(Channel::Ptr pChannel)
 {
-	if (!pChannel) return;
+	if (pChannel == nullptr) return;
 
 	ensureBackendStarted();
 
@@ -1305,11 +1295,11 @@ void FastLogger::setChannel(Channel::Ptr pChannel)
 
 		// Created first, so that a name the pattern cannot show leaves the
 		// previous configuration in place.
-		PocoQuillLogger* newLogger = createOwnQuillLogger(_name, info.sinks, formatterOptions);
+		PocoQuillLogger* newLogger = createQuillLogger(_name, info.sinks, formatterOptions);
 
 		// Retain the sinks and format so that, when this FastLogger is used as a
 		// Poco::Logger channel (the bridge), each Message source routes to its own
-		// Quill logger (named after the source) sharing them, preserving %s/%(logger)
+		// Quill logger (showing the source) sharing them, preserving %s/%(logger)
 		// instead of collapsing every source to this name.
 		if (_pSourceState == nullptr) _pSourceState = new PerSourceState();
 		{
@@ -1321,7 +1311,7 @@ void FastLogger::setChannel(Channel::Ptr pChannel)
 				state->options = formatterOptions;
 				stale.swap(state->loggers);       // detach per-source loggers from the prior config
 			}
-			releaseStaleSourceLoggers(stale);     // free them so the new sinks take effect
+			releaseStaleSourceLoggers(stale);     // Quill keeps them until they are removed
 		}
 
 		_pQuillLogger = static_cast<void*>(newLogger);
@@ -1574,19 +1564,17 @@ void FastLogger::logImpl(const std::string& text, Priority prio)
 
 void* FastLogger::resolveSourceLogger(const std::string& source)
 {
-	// A source that starts with the internal prefix gets no bridge logger: its name
-	// could equal that of a FastLogger's own Quill logger (see createOwnQuillLogger()).
 	PerSourceState* state = static_cast<PerSourceState*>(_pSourceState.load());
-	if (state == nullptr || source.empty() || source.starts_with(INTERNAL_NAME_PREFIX))
+	if (state == nullptr || source.empty())
 		return _pQuillLogger;
 
 	Poco::FastMutex::ScopedLock lock(state->mutex);
 	auto it = state->loggers.find(source);
 	if (it != state->loggers.end())
-		return it->second;
+		return it->second != nullptr ? it->second : _pQuillLogger.load();
 
-	// Bound growth: every distinct source permanently creates a Quill logger that
-	// Quill's frontend never releases. Bridged logger names are expected to come
+	// Bound growth: every distinct source creates a Quill logger that only
+	// setChannel() releases. Bridged logger names are expected to come
 	// from a fixed set; if a caller routes high-cardinality dynamic names through
 	// the bridge, cap the distinct per-source loggers and fall back to the base
 	// logger for the overflow, losing only the %s/%(logger) attribution for those.
@@ -1594,20 +1582,18 @@ void* FastLogger::resolveSourceLogger(const std::string& source)
 	if (state->loggers.size() >= kMaxSourceLoggers)
 		return _pQuillLogger;
 
-	// Lazily create a Quill logger named after the source, sharing the configured
-	// sinks and format, so %(logger)/%s shows the originating logger name. The bare
-	// source name is used for clean attribution. setChannel() removes the previous
-	// configuration's per-source loggers on reconfigure (see releaseStaleSourceLoggers),
-	// so create_or_get_logger here always builds against the current sinks. A given
-	// source name is bridged by a single FastLogger (Poco's one-logger-per-name model).
-	PocoQuillLogger* logger = PocoQuillFrontend::create_or_get_logger(
-		source,
-		state->sinks,
-		state->options
-	);
-	logger->set_log_level(quill::LogLevel::TraceL3);  // permissive; the source Poco logger's level gates it
+	PocoQuillLogger* logger = nullptr;
+	try
+	{
+		logger = createQuillLogger(source, state->sinks, state->options);
+	}
+	catch (const InvalidArgumentException&)
+	{
+		// Quill cannot show this source. The null pointer that is stored for it
+		// stands for this FastLogger's own logger.
+	}
 	state->loggers[source] = logger;
-	return logger;
+	return logger != nullptr ? logger : _pQuillLogger.load();
 }
 
 
@@ -1653,7 +1639,7 @@ void FastLogger::logToQuill(void* pQuillLoggerVoid, const std::string& text, Pri
 
 void FastLogger::logImpl(const std::string& text, Priority prio, const char* file, LineNumber line)
 {
-	if (!_pQuillLogger) return;
+	if (_pQuillLogger == nullptr) return;
 
 	// Format message with source location
 	std::string fullMsg;
@@ -1680,7 +1666,7 @@ FastLogger& FastLogger::get(const std::string& name)
 FastLogger& FastLogger::unsafeGet(const std::string& name)
 {
 	Ptr pLogger = find(name);
-	if (!pLogger)
+	if (pLogger == nullptr)
 	{
 		if (name == ROOT)
 		{
@@ -1701,7 +1687,7 @@ FastLogger& FastLogger::create(const std::string& name, int level)
 {
 	Mutex::ScopedLock lock(_mapMtx);
 
-	if (find(name))
+	if (find(name) != nullptr)
 		throw ExistsException("FastLogger already exists");
 
 	Ptr pLogger = new FastLogger(name, level);
@@ -1714,14 +1700,14 @@ FastLogger& FastLogger::create(const std::string& name, Channel::Ptr pChannel, i
 {
 	Mutex::ScopedLock lock(_mapMtx);
 
-	if (find(name))
+	if (find(name) != nullptr)
 		throw ExistsException("FastLogger already exists");
 
 	Ptr pLogger = new FastLogger(name, level);
 
 	// Configure before registering: setChannel() throws on an invalid channel
 	// configuration, which must not leave a registered logger with the default sink.
-	if (pChannel)
+	if (pChannel != nullptr)
 	{
 		pLogger->setChannel(pChannel);
 	}
@@ -1748,7 +1734,7 @@ void FastLogger::destroy(const std::string& name)
 {
 	Mutex::ScopedLock lock(_mapMtx);
 
-	if (_pLoggerMap)
+	if (_pLoggerMap != nullptr)
 	{
 		auto it = _pLoggerMap->find(name);
 		if (it != _pLoggerMap->end())
@@ -1763,7 +1749,7 @@ void FastLogger::shutdown()
 {
 	Mutex::ScopedLock lock(_mapMtx);
 
-	if (_pLoggerMap)
+	if (_pLoggerMap != nullptr)
 	{
 		_pLoggerMap->clear();
 	}
@@ -1791,7 +1777,7 @@ void FastLogger::names(std::vector<std::string>& names)
 	Mutex::ScopedLock lock(_mapMtx);
 
 	names.clear();
-	if (_pLoggerMap)
+	if (_pLoggerMap != nullptr)
 	{
 		for (const auto& p : *_pLoggerMap)
 		{
@@ -1839,14 +1825,14 @@ void FastLogger::setLevel(const std::string& name, int level)
 {
 	Mutex::ScopedLock lock(_mapMtx);
 
-	if (_pLoggerMap)
+	if (_pLoggerMap != nullptr)
 	{
 		std::string prefix = name;
 		if (!prefix.empty()) prefix += '.';
 
 		for (auto& p : *_pLoggerMap)
 		{
-			if (p.first == name || p.first.compare(0, prefix.size(), prefix) == 0)
+			if (p.first == name || p.first.starts_with(prefix))
 			{
 				p.second->setLevel(level);
 			}
@@ -1859,14 +1845,14 @@ void FastLogger::setChannel(const std::string& name, Channel::Ptr pChannel)
 {
 	Mutex::ScopedLock lock(_mapMtx);
 
-	if (_pLoggerMap)
+	if (_pLoggerMap != nullptr)
 	{
 		std::string prefix = name;
 		if (!prefix.empty()) prefix += '.';
 
 		for (auto& p : *_pLoggerMap)
 		{
-			if (p.first == name || p.first.compare(0, prefix.size(), prefix) == 0)
+			if (p.first == name || p.first.starts_with(prefix))
 			{
 				p.second->setChannel(pChannel);
 			}
@@ -1879,14 +1865,14 @@ void FastLogger::setProperty(const std::string& loggerName, const std::string& p
 {
 	Mutex::ScopedLock lock(_mapMtx);
 
-	if (_pLoggerMap)
+	if (_pLoggerMap != nullptr)
 	{
 		std::string prefix = loggerName;
 		if (!prefix.empty()) prefix += '.';
 
 		for (auto& p : *_pLoggerMap)
 		{
-			if (p.first == loggerName || p.first.compare(0, prefix.size(), prefix) == 0)
+			if (p.first == loggerName || p.first.starts_with(prefix))
 			{
 				p.second->setProperty(propertyName, value);
 			}
@@ -2009,7 +1995,7 @@ void FastLogger::startBackend()
 
 void FastLogger::flush()
 {
-	if (_pQuillLogger)
+	if (_pQuillLogger != nullptr)
 	{
 		static_cast<PocoQuillLogger*>(_pQuillLogger.load())->flush_log();
 	}
@@ -2019,11 +2005,11 @@ void FastLogger::flush()
 	// own (without a following shutdown(), whose Backend::stop() flushes everything)
 	// leaves bridged output queued in the backend. Use the same state mutex
 	// resolveSourceLogger takes to create them.
-	if (PerSourceState* state = static_cast<PerSourceState*>(_pSourceState.load()))
+	if (PerSourceState* state = static_cast<PerSourceState*>(_pSourceState.load()); state != nullptr)
 	{
 		Poco::FastMutex::ScopedLock lock(state->mutex);
 		for (auto& kv: state->loggers)
-			if (kv.second) kv.second->flush_log();
+			if (kv.second != nullptr) kv.second->flush_log();
 	}
 }
 
@@ -2075,7 +2061,7 @@ FastLogger& FastLogger::parent(const std::string& name)
 	{
 		std::string parentName = name.substr(0, pos);
 		Ptr pParent = find(parentName);
-		if (pParent)
+		if (pParent != nullptr)
 			return *pParent;
 		else
 			return parent(parentName);
@@ -2089,7 +2075,7 @@ FastLogger& FastLogger::parent(const std::string& name)
 
 void FastLogger::add(Ptr pLogger)
 {
-	if (!_pLoggerMap)
+	if (_pLoggerMap == nullptr)
 	{
 		_pLoggerMap = std::make_unique<LoggerMap>();
 	}
@@ -2099,7 +2085,7 @@ void FastLogger::add(Ptr pLogger)
 
 FastLogger::Ptr FastLogger::find(const std::string& name)
 {
-	if (_pLoggerMap)
+	if (_pLoggerMap != nullptr)
 	{
 		auto it = _pLoggerMap->find(name);
 		if (it != _pLoggerMap->end())

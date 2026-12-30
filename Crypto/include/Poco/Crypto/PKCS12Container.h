@@ -91,7 +91,7 @@ private:
 	using CertPtr = std::unique_ptr<X509Certificate>;
 
 	OpenSSLInitializer _openSSLInitializer;
-	EVP_PKEY*          _pKey;
+	EVP_PKEY*          _pKey = nullptr;
 	CertPtr            _pX509Cert;
 	CAList             _caCertList;
 	CANameList         _caCertNames;

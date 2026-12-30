@@ -45,9 +45,9 @@ private:
 	HANDLE   _mutex;
 	HANDLE   _readEvent;
 	HANDLE   _writeEvent;
-	unsigned _readers;
-	unsigned _writersWaiting;
-	unsigned _writers;
+	unsigned _readers = 0;
+	unsigned _writersWaiting = 0;
+	unsigned _writers = 0;
 };
 
 

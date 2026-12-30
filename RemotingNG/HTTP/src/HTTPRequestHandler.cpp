@@ -45,20 +45,20 @@ public:
 	{
 	}
 
-	bool authenticate(const std::string& /*method*/) override
+	[[nodiscard]] bool authenticate(const std::string& /*method*/) override
 	{
 		Authenticator::Ptr pAuth = _listener.getAuthenticator();
-		if (pAuth)
+		if (pAuth != nullptr)
 		{
 			return pAuth->authenticate(_credentials).done();
 		}
 		return false;
 	}
 
-	bool authorize(const std::string& method, const std::string& permission) override
+	[[nodiscard]] bool authorize(const std::string& method, const std::string& permission) override
 	{
 		Authorizer::Ptr pAuth = _listener.getAuthorizer();
-		if (pAuth)
+		if (pAuth != nullptr)
 		{
 			return pAuth->authorize(method, permission);
 		}

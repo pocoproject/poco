@@ -12,6 +12,9 @@
 #include "ErrorQueueCleaner.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "Poco/Net/CertificateHandlerFactory.h"
+#include "Poco/Net/KeyFileHandler.h"
+#include "Poco/Net/PrivateKeyFactory.h"
 #include "Poco/Net/PrivateKeyPassphraseHandler.h"
 #include "Poco/Net/RejectCertificateHandler.h"
 #include "Poco/Net/SSLException.h"
@@ -19,14 +22,18 @@
 #include "Poco/Net/PrivateKeyPassphraseHandler.h"
 #include "Poco/Net/VerificationErrorArgs.h"
 #include "Poco/Net/X509Certificate.h"
+#include "Poco/Crypto/EVPPKey.h"
 #include "Poco/Crypto/X509Certificate.h"
 #include "Poco/Util/AbstractConfiguration.h"
 #include "Poco/Util/Application.h"
 #include "Poco/Util/LayeredConfiguration.h"
 #include "Poco/Exception.h"
+#include "Poco/FileStream.h"
+#include "Poco/TemporaryFile.h"
 #include <openssl/bio.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
+#include <openssl/pem.h>
 #include <openssl/ssl.h>
 #include <openssl/x509_vfy.h>
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
@@ -37,8 +44,14 @@
 #include <utility>
 
 
+using Poco::Crypto::EVPPKey;
 using Poco::Crypto::X509Certificate;
+using Poco::Net::CertificateHandlerFactoryImpl;
 using Poco::Net::Context;
+using Poco::Net::InvalidCertificateHandler;
+using Poco::Net::KeyFileHandler;
+using Poco::Net::PrivateKeyFactoryImpl;
+using Poco::Net::PrivateKeyPassphraseHandler;
 using Poco::Net::RejectCertificateHandler;
 using Poco::Net::SSLContextException;
 using Poco::Net::SSLException;
@@ -49,13 +62,61 @@ using Poco::Util::Application;
 using Poco::Util::LayeredConfiguration;
 
 
+namespace
+{
+	class PrivateCertificateHandler: public RejectCertificateHandler
+		/// Only its factory creates it. The class is incomplete where it
+		/// names and instantiates the factory.
+	{
+		friend class CertificateHandlerFactoryImpl<PrivateCertificateHandler>;
+
+	public:
+		class Factory: public CertificateHandlerFactoryImpl<PrivateCertificateHandler>
+		{
+		};
+
+	private:
+		explicit PrivateCertificateHandler(bool server): RejectCertificateHandler(server)
+		{
+		}
+	};
+
+	class PrivatePassphraseHandler: public KeyFileHandler
+		/// Only its factory creates it. The class is incomplete where it
+		/// names and instantiates the factory.
+	{
+		friend class PrivateKeyFactoryImpl<PrivatePassphraseHandler>;
+
+	public:
+		class Factory: public PrivateKeyFactoryImpl<PrivatePassphraseHandler>
+		{
+		};
+
+	private:
+		explicit PrivatePassphraseHandler(bool server): KeyFileHandler(server)
+		{
+		}
+	};
+}
+
+
 ContextTest::ContextTest(const std::string& name): CppUnit::TestCase(name)
 {
 }
 
 
-ContextTest::~ContextTest()
+ContextTest::~ContextTest() = default;
+
+
+void ContextTest::testHandlerFactoriesInClass()
 {
+	const PrivateCertificateHandler::Factory certificateHandlerFactory;
+	std::unique_ptr<InvalidCertificateHandler> pCertificateHandler(certificateHandlerFactory.create(false));
+	assertTrue (pCertificateHandler != nullptr);
+
+	const PrivatePassphraseHandler::Factory passphraseHandlerFactory;
+	std::unique_ptr<PrivateKeyPassphraseHandler> pPassphraseHandler(passphraseHandlerFactory.create(false));
+	assertTrue (pPassphraseHandler != nullptr);
 }
 
 
@@ -268,7 +329,59 @@ void ContextTest::testBuiltInDHParameters()
 	assertEqual (std::string("dh_2048_256"), negotiatedDHGroup(Context::KEY_DH_GROUP_2048));
 	assertEqual (std::string("dh_1024_160"), negotiatedDHGroup(Context::KEY_DH_GROUP_1024));
 }
+
+
+void ContextTest::testDHParametersInDERFormat()
+{
+	// in FIPS mode the DH parameters are ignored
+	if (SSLManager::isFIPSEnabled()) return;
+
+	const std::string pemFile = Application::instance().config().getString("openSSL.server.dhParamsFile");
+	std::unique_ptr<BIO, decltype(&BIO_free)> pBIO(BIO_new_file(pemFile.c_str(), "r"), &BIO_free);
+	assertTrue (pBIO != nullptr);
+	char* pName = nullptr;
+	char* pHeader = nullptr;
+	unsigned char* pData = nullptr;
+	long length = 0;
+	assertTrue (PEM_read_bio(pBIO.get(), &pName, &pHeader, &pData, &length) == 1);
+	const std::string der(reinterpret_cast<const char*>(pData), static_cast<std::size_t>(length));
+	OPENSSL_free(pName);
+	OPENSSL_free(pHeader);
+	OPENSSL_free(pData);
+	// this byte ends a file that is read in text mode on Windows
+	assertTrue (der.find('\x1A') != std::string::npos);
+
+	Poco::TemporaryFile derFile;
+	Poco::FileOutputStream ostr(derFile.path(), std::ios::binary);
+	ostr << der;
+	ostr.close();
+
+	Context::Params params;
+	params.dhParamsFile = derFile.path();
+	Context::Ptr pContext = new Context(Context::TLS_SERVER_USE, params);
+}
 #endif
+
+
+void ContextTest::testPrivateKeyOfOtherCertificate()
+{
+	const std::string pemFile = Application::instance().config().getString("openSSL.server.privateKeyFile");
+	const Poco::TemporaryFile keyFile;
+
+	Context::Params params;
+	params.privateKeyFile = keyFile.path();
+	params.certificateFile = pemFile;
+	for (const int type: {EVP_PKEY_RSA, EVP_PKEY_EC})
+	{
+		const EVPPKey key(type, type == EVP_PKEY_RSA ? 2048 : NID_X9_62_prime256v1);
+		key.save("", keyFile.path());
+		assertRejected(params);
+	}
+
+	params.privateKeyFile = pemFile;
+	Context::Ptr pServerContext = new Context(Context::TLS_SERVER_USE, params);
+	Context::Ptr pClientContext = new Context(Context::TLS_CLIENT_USE, params);
+}
 
 
 void ContextTest::testAddChainCertificateWithoutX509()
@@ -457,6 +570,7 @@ CppUnit::Test* ContextTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("ContextTest");
 
+	CppUnit_addTest(pSuite, ContextTest, testHandlerFactoriesInClass);
 	CppUnit_addTest(pSuite, ContextTest, testValidCipherConfiguration);
 	CppUnit_addTest(pSuite, ContextTest, testInvalidCipherList);
 	CppUnit_addTest(pSuite, ContextTest, testCipherListWithoutMatch);
@@ -469,7 +583,9 @@ CppUnit::Test* ContextTest::suite()
 	CppUnit_addTest(pSuite, ContextTest, testDefaultDHParametersRejectedBySecurityLevel);
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 	CppUnit_addTest(pSuite, ContextTest, testBuiltInDHParameters);
+	CppUnit_addTest(pSuite, ContextTest, testDHParametersInDERFormat);
 #endif
+	CppUnit_addTest(pSuite, ContextTest, testPrivateKeyOfOtherCertificate);
 	CppUnit_addTest(pSuite, ContextTest, testAddChainCertificateWithoutX509);
 	CppUnit_addTest(pSuite, ContextTest, testClientContextIgnoresDHParameters);
 	CppUnit_addTest(pSuite, ContextTest, testVerifyErrorWithoutCertificate);

@@ -22,6 +22,15 @@
 namespace Poco::Net {
 
 
+namespace
+{
+	[[nodiscard]] Poco::AutoPtr<StreamSocketImpl> sharedImpl(const StreamSocket& streamSocket)
+	{
+		return Poco::AutoPtr<StreamSocketImpl>(static_cast<StreamSocketImpl*>(streamSocket.impl()), true);
+	}
+}
+
+
 SecureStreamSocket::SecureStreamSocket():
 	StreamSocket(new SecureStreamSocketImpl(SSLManager::instance().defaultClientContext()))
 {
@@ -114,9 +123,7 @@ SecureStreamSocket::SecureStreamSocket(SocketImpl* pImpl):
 }
 
 
-SecureStreamSocket::~SecureStreamSocket()
-{
-}
+SecureStreamSocket::~SecureStreamSocket() = default;
 
 
 SecureStreamSocket& SecureStreamSocket::operator = (const Socket& socket)
@@ -167,7 +174,7 @@ const std::string& SecureStreamSocket::getPeerHostName() const
 
 SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket)
 {
-	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(static_cast<StreamSocketImpl*>(streamSocket.impl()), SSLManager::instance().defaultClientContext());
+	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(sharedImpl(streamSocket), SSLManager::instance().defaultClientContext());
 	SecureStreamSocket result(pImpl);
 	pImpl->connectSSL();
 	return result;
@@ -176,7 +183,7 @@ SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket)
 
 SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, Context::Ptr pContext)
 {
-	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(static_cast<StreamSocketImpl*>(streamSocket.impl()), pContext);
+	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(sharedImpl(streamSocket), pContext);
 	SecureStreamSocket result(pImpl);
 	pImpl->connectSSL();
 	return result;
@@ -185,7 +192,7 @@ SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, 
 
 SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, Context::Ptr pContext, Session::Ptr pSession)
 {
-	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(static_cast<StreamSocketImpl*>(streamSocket.impl()), pContext);
+	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(sharedImpl(streamSocket), pContext);
 	SecureStreamSocket result(pImpl);
 	result.useSession(pSession);
 	pImpl->connectSSL();
@@ -195,7 +202,7 @@ SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, 
 
 SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, const std::string& peerHostName)
 {
-	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(static_cast<StreamSocketImpl*>(streamSocket.impl()), SSLManager::instance().defaultClientContext());
+	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(sharedImpl(streamSocket), SSLManager::instance().defaultClientContext());
 	SecureStreamSocket result(pImpl);
 	result.setPeerHostName(peerHostName);
 	pImpl->connectSSL();
@@ -205,7 +212,7 @@ SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, 
 
 SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, const std::string& peerHostName, Context::Ptr pContext)
 {
-	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(static_cast<StreamSocketImpl*>(streamSocket.impl()), pContext);
+	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(sharedImpl(streamSocket), pContext);
 	SecureStreamSocket result(pImpl);
 	result.setPeerHostName(peerHostName);
 	pImpl->connectSSL();
@@ -215,7 +222,7 @@ SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, 
 
 SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, const std::string& peerHostName, Context::Ptr pContext, Session::Ptr pSession, bool tunneled)
 {
-	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(static_cast<StreamSocketImpl*>(streamSocket.impl()), pContext);
+	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(sharedImpl(streamSocket), pContext);
 	SecureStreamSocket result(pImpl);
 	result.setPeerHostName(peerHostName);
 	pImpl->setTunneled(tunneled);

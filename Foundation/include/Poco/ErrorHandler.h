@@ -21,6 +21,7 @@
 #include "Poco/Foundation.h"
 #include "Poco/Exception.h"
 #include "Poco/Mutex.h"
+#include <exception>
 
 
 namespace Poco {
@@ -85,6 +86,10 @@ public:
 
 	static void handle();
 		/// Invokes the currently registered ErrorHandler.
+
+	static void handle(const std::exception_ptr& pException);
+		/// Invokes the currently registered ErrorHandler with the
+		/// exception that pException refers to; it must not be null.
 
 	static ErrorHandler* set(ErrorHandler* pHandler);
 		/// Registers the given handler as the current error handler.

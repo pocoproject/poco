@@ -75,7 +75,7 @@ public:
 	ActiveDispatcher();
 		/// Creates the ActiveDispatcher.
 
-	ActiveDispatcher(Thread::Priority prio);
+	explicit ActiveDispatcher(Thread::Priority prio);
 		/// Creates the ActiveDispatcher and sets
 		/// the priority of its thread.
 

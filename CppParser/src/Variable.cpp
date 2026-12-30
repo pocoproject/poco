@@ -28,8 +28,6 @@ Variable::Variable(const std::string& decl, NameSpace* pNameSpace):
 
 Variable::Variable(const std::string& decl, std::size_t declaratorLength, NameSpace* pNameSpace):
 	Decl(decl, declaratorLength, pNameSpace),
-	_flags(0),
-	_isPointer(false),
 	_type()
 {
 	const std::string declarator = decl.substr(0, declaratorLength);
@@ -55,9 +53,9 @@ Variable::Variable(const std::string& decl, std::size_t declaratorLength, NameSp
 	Poco::replaceInPlace(tmp, "static\t", "");
 	Poco::replaceInPlace(tmp, "mutable\t", "");
 	Poco::replaceInPlace(tmp, "volatile\t", "");
-	if (tmp.find("const ") == 0)
+	if (tmp.starts_with("const "))
 		tmp = tmp.substr(6);
-	if (tmp.find("const\t") == 0)
+	if (tmp.starts_with("const\t"))
 		tmp = tmp.substr(6);
 
 	std::size_t rightCut = tmp.size();
@@ -68,9 +66,7 @@ Variable::Variable(const std::string& decl, std::size_t declaratorLength, NameSp
 }
 
 
-Variable::~Variable()
-{
-}
+Variable::~Variable() = default;
 
 
 Symbol::Kind Variable::kind() const

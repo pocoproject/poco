@@ -22,7 +22,7 @@
 class DatagramSocketTest: public CppUnit::TestCase
 {
 public:
-	DatagramSocketTest(const std::string& name);
+	explicit DatagramSocketTest(const std::string& name);
 	~DatagramSocketTest() override;
 
 	void testEcho();

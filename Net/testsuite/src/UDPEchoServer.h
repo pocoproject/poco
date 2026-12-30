@@ -28,7 +28,7 @@ public:
 	UDPEchoServer();
 		/// Creates the UDPEchoServer.
 
-	UDPEchoServer(const Poco::Net::SocketAddress& sa);
+	explicit UDPEchoServer(const Poco::Net::SocketAddress& sa);
 		/// Creates the UDPEchoServer and binds it to
 		/// the given address.
 

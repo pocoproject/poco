@@ -23,7 +23,7 @@
 class RemotingTest: public CppUnit::TestCase
 {
 public:
-	RemotingTest(const std::string& name);
+	explicit RemotingTest(const std::string& name);
 	~RemotingTest() override;
 
 	void testListeners();
@@ -32,6 +32,7 @@ public:
 	void testInt();
 	void testEnum1();
 	void testEnum2();
+	void testEnum3();
 	void testNested();
 	void testStruct1();
 	void testStruct2();
@@ -52,7 +53,10 @@ public:
 	void testOneWayEvent();
 	void testVoidEvent();
 	void testFilteredEvent();
+	void testScopedEnumEvent();
 	void testPermissions();
+	void testCharVector();
+	void testCharVectorTruncated();
 
 	void setUp() override;
 	void tearDown() override;
@@ -63,6 +67,7 @@ protected:
 	void testInt(ITester::Ptr pTester);
 	void testEnum1(ITester::Ptr pTester);
 	void testEnum2(ITester::Ptr pTester);
+	void testEnum3(ITester::Ptr pTester);
 	void testNested(ITester::Ptr pTester);
 	void testStruct1(ITester::Ptr pTester);
 	void testStruct2(ITester::Ptr pTester);
@@ -82,6 +87,7 @@ protected:
 	void onEvent(const void* pSender, std::string& arg);
 	void onVoidEvent(const void* pSender);
 	void onFilteredEvent(const int& arg);
+	void onScopedEnumEvent(const void* pSender, ScopedEnum& arg);
 
 private:
 	std::string _listener;

@@ -34,11 +34,13 @@ class SevenZip_API ArchiveEntry
 	/// not of much use on non-Windows platforms.
 {
 public:
-	enum EntryType
+	enum class EntryType
 	{
 		ENTRY_FILE      = 0,   /// The entry represents an ordinary file.
 		ENTRY_DIRECTORY = 1    /// The entry represents a directory.
 	};
+
+	using enum EntryType;
 
 	enum EntryAttributes
 	{

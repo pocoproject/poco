@@ -18,14 +18,10 @@
 namespace Poco {
 
 
-Configurable::Configurable()
-{
-}
+Configurable::Configurable() = default;
 
 
-Configurable::~Configurable()
-{
-}
+Configurable::~Configurable() = default;
 
 
 } // namespace Poco

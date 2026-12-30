@@ -23,8 +23,13 @@
 #include "Poco/ActiveMethod.h"
 #include "Poco/Void.h"
 #include "Poco/FileStream.h"
+#include "Poco/Ascii.h"
+#include "ArchivedFiles.h"
 
+#include <algorithm>
+#include <ranges>
 #include <string_view>
+#include <utility>
 
 namespace Poco {
 
@@ -42,9 +47,7 @@ public:
 	{
 	}
 
-	~ArchiveCompressor() override
-	{
-	}
+	~ArchiveCompressor() override = default;
 
 	struct ArchiveToCompress
 	{
@@ -72,7 +75,6 @@ static const std::string compressFilePrefix ( ".~" );
 
 
 ArchiveStrategy::ArchiveStrategy():
-	_compressingCount(0),
 	_compress(false),
 	_pCompressor(nullptr)
 {
@@ -142,7 +144,7 @@ void ArchiveStrategy::moveFile(const std::string& oldPath, const std::string& ne
 		const auto logfile { Path(newPath).getFileName() };
 		const auto compressPath = logdir.append(compressFilePrefix + logfile).toString();
 		f.renameTo(compressPath);
-		if (!_pCompressor)
+		if (_pCompressor == nullptr)
 			_pCompressor = new ArchiveCompressor;
 
 		_pCompressor.load()->compress( {this, compressPath} );
@@ -165,6 +167,53 @@ bool ArchiveStrategy::exists(const std::string& name)
 		return gzf.exists();
 	}
 	else return false;
+}
+
+
+void ArchiveStrategy::limitModificationTimes(const std::string& path)
+{
+	try
+	{
+		const Timestamp logTime = File(path).getLastModified();
+		const std::optional<Timestamp> lastLogTime = std::exchange(_lastLogTime, logTime);
+		if (lastLogTime.has_value() && *lastLogTime <= logTime)
+			return;
+
+		const std::size_t suffixPos = Path(path).getFileName().size() + 1;
+		std::vector<File> files;
+		listArchivedFiles(path, files);
+		std::vector<std::pair<File, Timestamp>> archives;
+		for (const auto& f: files)
+		{
+			const std::string name = Path(f.path()).getFileName();
+			if (name.size() > suffixPos && Ascii::isDigit(name[suffixPos]) && !f.isLink())
+				archives.emplace_back(f, f.getLastModified());
+		}
+		if (archives.empty())
+			return;
+
+		// On the first call, only a future time shows that the clock went back.
+		const Timestamp bound = lastLogTime.has_value() ? logTime : std::max(logTime, Timestamp());
+		const Timestamp latest = std::ranges::max(archives | std::views::values);
+		if (latest <= bound)
+			return;
+
+		// Moving all archives by the same amount keeps their order.
+		const Timespan shift(latest - logTime);
+		for (auto& [archive, modified]: archives)
+		{
+			try
+			{
+				archive.setLastModified(modified - shift);
+			}
+			catch (const Exception&)
+			{
+			}
+		}
+	}
+	catch (const Exception&)
+	{
+	}
 }
 
 
@@ -222,7 +271,7 @@ void ArchiveStrategy::compressFile(const std::string& path)
 	if (_compressingCount < 1)
 	{
 		_compressingComplete.broadcast();
-		if (_purgeCallback)
+		if (_purgeCallback != nullptr)
 			_purgeCallback();
 	}
 }
@@ -233,14 +282,10 @@ void ArchiveStrategy::compressFile(const std::string& path)
 //
 
 
-ArchiveByNumberStrategy::ArchiveByNumberStrategy()
-{
-}
+ArchiveByNumberStrategy::ArchiveByNumberStrategy() = default;
 
 
-ArchiveByNumberStrategy::~ArchiveByNumberStrategy()
-{
-}
+ArchiveByNumberStrategy::~ArchiveByNumberStrategy() = default;
 
 
 LogFile* ArchiveByNumberStrategy::open(LogFile* pFile)
@@ -258,6 +303,7 @@ LogFile* ArchiveByNumberStrategy::archive(LogFile* pFile)
 
 	std::string basePath = pFile->path();
 	delete pFile;
+	limitModificationTimes(basePath);
 	int n = -1;
 	std::string path;
 	do
@@ -285,7 +331,7 @@ LogFile* ArchiveByNumberStrategy::archive(LogFile* pFile)
 
 	// If no compression was started, invoke purge callback now.
 	// Otherwise, it will be invoked when compression completes.
-	if (_compressingCount == 0 && _purgeCallback)
+	if (_compressingCount == 0 && _purgeCallback != nullptr)
 		_purgeCallback();
 
 	return new LogFile(basePath);

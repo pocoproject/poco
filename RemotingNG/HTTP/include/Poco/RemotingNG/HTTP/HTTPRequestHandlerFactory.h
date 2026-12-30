@@ -33,7 +33,7 @@ class RemotingNGHTTP_API HTTPRequestHandlerFactory: public Poco::Net::HTTPReques
 	/// A factory for HTTPRequestHandler objects.
 {
 public:
-	HTTPRequestHandlerFactory(Listener& listener);
+	explicit HTTPRequestHandlerFactory(Listener& listener);
 		/// Creates the HTTPRequestHandlerFactory.
 
 	~HTTPRequestHandlerFactory() override;

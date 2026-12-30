@@ -14,9 +14,7 @@
 #include "Poco/RemotingNG/SOAP/Serializer.h"
 #include "Poco/RemotingNG/SOAP/SOAPFaultException.h"
 #include "Poco/RemotingNG/Proxy.h"
-#ifdef CHECKVAT_ENABLE_HTTPS
 #include "Poco/Net/HTTPSSessionInstantiator.h"
-#endif
 #include <iostream>
 
 
@@ -24,7 +22,7 @@ template <class I>
 Poco::RemotingNG::SOAP::Transport& transportFromInterface(Poco::AutoPtr<I> pInterface)
 {
     Poco::RemotingNG::Proxy::Ptr pProxy = pInterface.template cast<Poco::RemotingNG::Proxy>();
-    if (pProxy)
+    if (pProxy != nullptr)
     {
         return static_cast<Poco::RemotingNG::SOAP::Transport&>(pProxy->remoting__transport());
     }
@@ -39,20 +37,14 @@ int main(int argc, char** argv)
 		// register transport
 		Poco::RemotingNG::SOAP::TransportFactory::registerFactory();
 
-#ifdef CHECKVAT_ENABLE_HTTPS
 		// enable HTTPS
 		Poco::RemotingNG::SOAP::Transport::httpSessionFactory().registerProtocol(
 			"https",
 			new Poco::Net::HTTPSSessionInstantiator
 		);
-#endif
 
 		// get proxy for CheckVatService web service
-#ifdef CHECKVAT_ENABLE_HTTPS
 		CheckVat::ICheckVatService::Ptr pVatService = CheckVat::CheckVatServiceClientHelper::find("https://ec.europa.eu/taxation_customs/vies/services/checkVatService", "soap");
-#else
-		CheckVat::ICheckVatService::Ptr pVatService = CheckVat::CheckVatServiceClientHelper::find("http://ec.europa.eu/taxation_customs/vies/services/checkVatService", "soap");
-#endif
 
 		// the service does not like the encodingStyle attribute
 		transportFromInterface(pVatService).setSerializerOptions(Poco::RemotingNG::SOAP::Serializer::OPT_NO_ENCODINGSTYLE_ATTRIBUTE);
@@ -60,7 +52,7 @@ int main(int argc, char** argv)
 		std::string countryCode;
 		std::string vatNumber;
 		Poco::DateTime dateTime;
-		bool valid;
+		bool valid = false;
 		Poco::Nullable<std::string> name;
 		Poco::Nullable<std::string> address;
 		
@@ -81,6 +73,7 @@ int main(int argc, char** argv)
 			<< exc.displayText() << "\n"
 			<< "  Code:   " << exc.faultCode() << "\n"
 			<< "  Reason: " << exc.faultReason() << std::endl;
+		return 1;
 	}
 	catch (Poco::Exception& exc)
 	{

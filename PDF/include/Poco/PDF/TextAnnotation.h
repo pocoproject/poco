@@ -30,7 +30,7 @@ class PDF_API TextAnnotation: public Resource<HPDF_Annotation>
 	/// A TextAnnotation represents a PDF annotation resource.
 {
 public:
-	enum IconType
+	enum class IconType
 	{
 		ANNOTATION_ICON_COMMENT = 0,
 		ANNOTATION_ICON_KEY,
@@ -40,6 +40,8 @@ public:
 		ANNOTATION_ICON_PARAGRAPH,
 		ANNOTATION_ICON_INSERT
 	};	
+
+	using enum IconType;
 
 	TextAnnotation(HPDF_Doc* pPDF,
 		const HPDF_Annotation& annotation,

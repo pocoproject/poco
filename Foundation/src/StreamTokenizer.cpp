@@ -78,7 +78,7 @@ const Token* StreamTokenizer::next()
 	while (first != eof && it != _tokens.end())
 	{
 		const TokenInfo& ti = *it;
-		if (ti.pToken->start((char) first, *_pIstr))
+		if (ti.pToken->start(static_cast<char>(first), *_pIstr))
 		{
 			ti.pToken->finish(*_pIstr);
 			if (ti.ignore)
@@ -96,7 +96,7 @@ const Token* StreamTokenizer::next()
 	}
 	else
 	{
-		_invalidToken.start((char) first, *_pIstr);
+		_invalidToken.start(static_cast<char>(first), *_pIstr);
 		return &_invalidToken;
 	}
 }

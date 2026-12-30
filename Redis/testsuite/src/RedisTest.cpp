@@ -15,12 +15,22 @@
 #include "Poco/Redis/AsyncReader.h"
 #include "Poco/Redis/Command.h"
 #include "Poco/Redis/PoolableConnectionFactory.h"
+#include "Poco/Net/ServerSocket.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include <concepts>
 #include <iostream>
+#include <type_traits>
+#include <utility>
 
 
 using namespace Poco::Redis;
+
+
+static_assert(!std::is_copy_constructible_v<PooledConnection> && !std::is_copy_assignable_v<PooledConnection>);
+static_assert(std::is_nothrow_move_constructible_v<PooledConnection>);
+static_assert(!std::convertible_to<PooledConnection&, Client::Ptr>);
+static_assert(std::constructible_from<Client::Ptr, PooledConnection&>);
 
 
 bool RedisTest::_connected = false;
@@ -30,8 +40,7 @@ Poco::Redis::Client RedisTest::_redis;
 
 RedisTest::RedisTest(const std::string& name):
 	CppUnit::TestCase("Redis"),
-	_host("localhost"),
-	_port(6379)
+	_host("localhost")
 {
 #if POCO_OS == POCO_OS_ANDROID
 	_host = "10.0.2.2";
@@ -2933,13 +2942,42 @@ void RedisTest::testPool()
 	assertTrue (pool.size() == 2);
 
 	Command set = Command::set("mypoolkey", "Hello");
-	std::string result = ((Client::Ptr) pclient1)->execute<std::string>(set);
+	std::string result = static_cast<Client::Ptr>(pclient1)->execute<std::string>(set);
 	assertTrue (result.compare("OK") == 0);
 
 	Array get;
 	get << "GET" << "mypoolkey";
-	BulkString keyValue = ((Client::Ptr) pclient2)->execute<BulkString>(get);
+	BulkString keyValue = static_cast<Client::Ptr>(pclient2)->execute<BulkString>(get);
 	assertTrue (keyValue.value().compare("Hello") == 0);
+}
+
+
+void RedisTest::testPooledConnectionMove()
+{
+	// The clients only connect, so a listening socket is enough.
+	const Poco::Net::ServerSocket server(Poco::Net::SocketAddress("127.0.0.1", 0));
+	Poco::Net::SocketAddress sa(server.address());
+	Poco::PoolableObjectFactory<Client, Client::Ptr> factory(sa);
+	Poco::ObjectPool<Client, Client::Ptr> pool(factory, 10, 15);
+
+	{
+		PooledConnection source(pool);
+		assertFalse (source.isNull());
+		assertTrue (source->isConnected());
+		const Client::Ptr pClient(source);
+		assertTrue (&*source == pClient.get());
+		PooledConnection target(std::move(source));
+		assertTrue (static_cast<Client::Ptr>(target) == pClient);
+		assertTrue (source.isNull());
+		try { static_cast<void>(source->isConnected()); fail("must throw"); }
+		catch (Poco::NullPointerException&) {}
+		try { static_cast<void>(*source); fail("must throw"); }
+		catch (Poco::NullPointerException&) {}
+		assertTrue (pool.available() == 14);
+	}
+	// the client is returned once
+	assertTrue (pool.size() == 1);
+	assertTrue (pool.available() == 15);
 }
 
 
@@ -2954,8 +2992,7 @@ void RedisTest::testPooledConnectionExhaustedPool()
 
 	{
 		PooledConnection pclient(pool, 0);
-		Client::Ptr pClient = pclient;
-		assertTrue (pClient == nullptr);
+		assertTrue (pclient.isNull());
 	}
 	assertTrue (pool.size() == 0);
 	assertTrue (pool.available() == 0);
@@ -3039,6 +3076,7 @@ CppUnit::Test* RedisTest::suite()
 	CppUnit_addTest(pSuite, RedisTest, testRPOPLPUSH);
 	CppUnit_addTest(pSuite, RedisTest, testRPUSH);
 	CppUnit_addTest(pSuite, RedisTest, testPool);
+	CppUnit_addTest(pSuite, RedisTest, testPooledConnectionMove);
 	CppUnit_addTest(pSuite, RedisTest, testPooledConnectionExhaustedPool);
 	return pSuite;
 }

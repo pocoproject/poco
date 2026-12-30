@@ -23,15 +23,12 @@ VerificationErrorArgs::VerificationErrorArgs(Poco::Net::Context::Ptr pContext, c
 	_cert(cert),
 	_errorDepth(errDepth),
 	_errorNumber(errNum),
-	_errorMessage(errMsg),
-	_ignoreError(false)
+	_errorMessage(errMsg)
 {
 }
 
 
-VerificationErrorArgs::~VerificationErrorArgs()
-{
-}
+VerificationErrorArgs::~VerificationErrorArgs() = default;
 
 
 } // namespace Poco::Net

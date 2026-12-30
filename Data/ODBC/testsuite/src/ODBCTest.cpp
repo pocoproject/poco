@@ -22,6 +22,7 @@
 #include "Poco/Data/StatementImpl.h"
 #include "Poco/Data/ODBC/ConnectionHandle.h"
 #include "Poco/Data/ODBC/Connector.h"
+#include "Poco/Data/ODBC/EnvironmentHandle.h"
 #include "Poco/Data/ODBC/Utility.h"
 #include "Poco/Data/ODBC/Diagnostics.h"
 #include "Poco/Data/ODBC/ODBCException.h"
@@ -44,6 +45,7 @@
 #include "Poco/UTFString.h"
 #include <sqltypes.h>
 #include <algorithm>
+#include <concepts>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
@@ -53,7 +55,6 @@
 #include <memory>
 #include <string>
 #include <typeinfo>
-#include <utility>
 #include <vector>
 
 
@@ -73,6 +74,34 @@ using Poco::AnyCast;
 using Poco::Dynamic::Var;
 using Poco::DateTime;
 using Poco::NotFoundException;
+
+
+namespace {
+
+
+template <typename T>
+concept HasSizeOf = requires (const T& value) { Utility::sizeOf<T>(); Utility::sizeOf(value); };
+	/// True if both forms of Utility::sizeOf() take a T.
+
+
+static_assert(HasSizeOf<Poco::Data::Date> && HasSizeOf<Poco::Data::Time> && HasSizeOf<DateTime> && HasSizeOf<Poco::UUID>);
+static_assert(!HasSizeOf<int>);
+
+static_assert(!std::convertible_to<Poco::Data::ODBC::ConnectionHandle, bool>);
+static_assert(std::constructible_from<bool, Poco::Data::ODBC::ConnectionHandle&>);
+static_assert(std::constructible_from<bool, const Poco::Data::ODBC::ConnectionHandle&>);
+static_assert(!std::constructible_from<bool, const Poco::Data::ODBC::EnvironmentHandle&>);
+static_assert(!std::constructible_from<bool, const Poco::Data::ODBC::StatementHandle&>);
+
+static_assert(!std::constructible_from<SQLHDBC, Poco::Data::ODBC::ConnectionHandle&>);
+static_assert(!std::constructible_from<SQLHDBC, const Poco::Data::ODBC::ConnectionHandle&>);
+static_assert(!std::constructible_from<SQLHENV, Poco::Data::ODBC::EnvironmentHandle&>);
+static_assert(!std::constructible_from<SQLHENV, const Poco::Data::ODBC::EnvironmentHandle&>);
+static_assert(!std::constructible_from<SQLHSTMT, Poco::Data::ODBC::StatementHandle&>);
+static_assert(!std::constructible_from<SQLHSTMT, const Poco::Data::ODBC::StatementHandle&>);
+
+
+} // namespace
 
 
 ODBCTest::Drivers ODBCTest::_drivers;
@@ -97,9 +126,7 @@ ODBCTest::ODBCTest(const std::string& name,
 }
 
 
-ODBCTest::~ODBCTest()
-{
-}
+ODBCTest::~ODBCTest() = default;
 
 
 void ODBCTest::testConnection()
@@ -190,7 +217,7 @@ void ODBCTest::testSQLGetInfo()
 	{
 		// the 3 bytes before the terminator, or a full buffer
 		assertTrue (prefix.size() >= 3 && prefix.size() <= 4);
-		assertTrue (0 == dbms.compare(0, prefix.size(), prefix));
+		assertTrue (dbms.starts_with(prefix));
 	}
 
 	const std::string keywords = info(SQL_KEYWORDS);
@@ -201,7 +228,7 @@ void ODBCTest::testSQLGetInfo()
 	{
 		// the 1023 bytes before the terminator, or a full buffer
 		assertTrue (value.size() >= 1023 && value.size() <= 1024);
-		assertTrue (0 == keywords.compare(0, value.size(), value));
+		assertTrue (keywords.starts_with(value));
 	}
 
 	// a buffer larger than an SQLSMALLINT can describe in UTF-16 bytes
@@ -229,7 +256,7 @@ void ODBCTest::testNonASCIIText()
 		// terminator, and what follows in the buffer, here unpaired surrogates,
 		// is not converted.
 		const SQLWCHAR text[] = {'a', 'b', 'c', 0, 0xD800, 0xD800, 0xD800, 0xD800};
-		Poco::Buffer<SQLWCHAR> wide(text, sizeof(text) / sizeof(text[0]));
+		Poco::Buffer<SQLWCHAR> wide(text, std::size(text));
 		char narrow[16];
 		std::memset(narrow, 'X', sizeof(narrow));
 		Poco::Data::ODBC::makeUTF8(wide, static_cast<SQLINTEGER>(wide.sizeBytes()), narrow, static_cast<SQLINTEGER>(sizeof(narrow)));
@@ -334,7 +361,7 @@ void ODBCTest::testNonASCIIText()
 	// completed connection string comes back in the output buffer
 	{
 		Poco::Data::ODBC::ConnectionHandle connection;
-		const SQLHDBC hdbc = std::as_const(connection).handle();
+		const SQLHDBC hdbc = connection.handle();
 		std::vector<SQLCHAR> connectOut(1024, 0);
 		SQLSMALLINT connectOutLength = 0;
 		const SQLRETURN rc = Poco::Data::ODBC::SQLDriverConnect(hdbc, nullptr,
@@ -355,7 +382,7 @@ void ODBCTest::testNonASCIIText()
 		const std::string dsn("POCO" + euros + "\xE2\x82\xAC\xE2\x82\xAC");
 		const std::string empty;
 		Poco::Data::ODBC::ConnectionHandle connection;
-		const SQLHDBC hdbc = std::as_const(connection).handle();
+		const SQLHDBC hdbc = connection.handle();
 		assertTrue (Utility::isError(Poco::Data::ODBC::SQLConnect(hdbc,
 			reinterpret_cast<SQLCHAR*>(const_cast<char*>(dsn.data())), static_cast<SQLSMALLINT>(dsn.size()),
 			reinterpret_cast<SQLCHAR*>(const_cast<char*>(empty.c_str())), 0,
@@ -385,7 +412,7 @@ void ODBCTest::testNonASCIIText()
 
 void ODBCTest::testZeroRows()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	std::string tableName("Person");
 
@@ -402,7 +429,7 @@ void ODBCTest::testZeroRows()
 
 void ODBCTest::testSimpleAccess()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	std::string tableName("Person");
 
@@ -419,7 +446,7 @@ void ODBCTest::testSimpleAccess()
 
 void ODBCTest::testComplexType()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -434,7 +461,7 @@ void ODBCTest::testComplexType()
 
 void ODBCTest::testComplexTypeTuple()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -449,7 +476,7 @@ void ODBCTest::testComplexTypeTuple()
 
 void ODBCTest::testSimpleAccessVector()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -464,7 +491,7 @@ void ODBCTest::testSimpleAccessVector()
 
 void ODBCTest::testComplexTypeVector()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -479,7 +506,7 @@ void ODBCTest::testComplexTypeVector()
 
 void ODBCTest::testSharedPtrComplexTypeVector()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -494,7 +521,7 @@ void ODBCTest::testSharedPtrComplexTypeVector()
 
 void ODBCTest::testAutoPtrComplexTypeVector()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -509,7 +536,7 @@ void ODBCTest::testAutoPtrComplexTypeVector()
 
 void ODBCTest::testInsertVector()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -524,7 +551,7 @@ void ODBCTest::testInsertVector()
 
 void ODBCTest::testInsertEmptyVector()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -539,7 +566,7 @@ void ODBCTest::testInsertEmptyVector()
 
 void ODBCTest::testSimpleAccessList()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -554,7 +581,7 @@ void ODBCTest::testSimpleAccessList()
 
 void ODBCTest::testComplexTypeList()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -569,7 +596,7 @@ void ODBCTest::testComplexTypeList()
 
 void ODBCTest::testInsertList()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -584,7 +611,7 @@ void ODBCTest::testInsertList()
 
 void ODBCTest::testInsertEmptyList()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -599,7 +626,7 @@ void ODBCTest::testInsertEmptyList()
 
 void ODBCTest::testSimpleAccessDeque()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -614,7 +641,7 @@ void ODBCTest::testSimpleAccessDeque()
 
 void ODBCTest::testComplexTypeDeque()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -629,7 +656,7 @@ void ODBCTest::testComplexTypeDeque()
 
 void ODBCTest::testInsertDeque()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -644,7 +671,7 @@ void ODBCTest::testInsertDeque()
 
 void ODBCTest::testInsertEmptyDeque()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -659,7 +686,7 @@ void ODBCTest::testInsertEmptyDeque()
 
 void ODBCTest::testAffectedRows()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -674,7 +701,7 @@ void ODBCTest::testAffectedRows()
 
 void ODBCTest::testInsertSingleBulk()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -689,7 +716,7 @@ void ODBCTest::testInsertSingleBulk()
 
 void ODBCTest::testInsertSingleBulkVec()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -704,7 +731,7 @@ void ODBCTest::testInsertSingleBulkVec()
 
 void ODBCTest::testLimit()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -719,7 +746,7 @@ void ODBCTest::testLimit()
 
 void ODBCTest::testLimitZero()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -734,7 +761,7 @@ void ODBCTest::testLimitZero()
 
 void ODBCTest::testLimitOnce()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	recreateIntsTable();
 	_pExecutor->limitOnce();
@@ -744,7 +771,7 @@ void ODBCTest::testLimitOnce()
 
 void ODBCTest::testLimitPrepare()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -760,7 +787,7 @@ void ODBCTest::testLimitPrepare()
 
 void ODBCTest::testPrepare()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -775,7 +802,7 @@ void ODBCTest::testPrepare()
 
 void ODBCTest::testNullBulk()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	_pSession->setFeature("autoBind", true);
 	_pSession->setFeature("autoExtract", true);
@@ -787,7 +814,7 @@ void ODBCTest::testNullBulk()
 
 void ODBCTest::testBulk()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	_pSession->setFeature("autoBind", true);
 	_pSession->setFeature("autoExtract", true);
@@ -817,7 +844,7 @@ void ODBCTest::testBulk()
 
 void ODBCTest::testBulkPerformance()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	_pSession->setFeature("autoBind", true);
 	_pSession->setFeature("autoExtract", true);
@@ -829,7 +856,7 @@ void ODBCTest::testBulkPerformance()
 
 void ODBCTest::testSetSimple()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -844,7 +871,7 @@ void ODBCTest::testSetSimple()
 
 void ODBCTest::testSetComplex()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -859,7 +886,7 @@ void ODBCTest::testSetComplex()
 
 void ODBCTest::testSetComplexUnique()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -873,7 +900,7 @@ void ODBCTest::testSetComplexUnique()
 
 void ODBCTest::testMultiSetSimple()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -888,7 +915,7 @@ void ODBCTest::testMultiSetSimple()
 
 void ODBCTest::testMultiSetComplex()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -903,7 +930,7 @@ void ODBCTest::testMultiSetComplex()
 
 void ODBCTest::testMapComplex()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -918,7 +945,7 @@ void ODBCTest::testMapComplex()
 
 void ODBCTest::testMapComplexUnique()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -933,7 +960,7 @@ void ODBCTest::testMapComplexUnique()
 
 void ODBCTest::testMultiMapComplex()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -948,7 +975,7 @@ void ODBCTest::testMultiMapComplex()
 
 void ODBCTest::testSelectIntoSingle()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -963,7 +990,7 @@ void ODBCTest::testSelectIntoSingle()
 
 void ODBCTest::testSelectIntoSingleStep()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -978,7 +1005,7 @@ void ODBCTest::testSelectIntoSingleStep()
 
 void ODBCTest::testSelectIntoSingleFail()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -993,7 +1020,7 @@ void ODBCTest::testSelectIntoSingleFail()
 
 void ODBCTest::testLowerLimitOk()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -1008,7 +1035,7 @@ void ODBCTest::testLowerLimitOk()
 
 void ODBCTest::testSingleSelect()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -1023,7 +1050,7 @@ void ODBCTest::testSingleSelect()
 
 void ODBCTest::testLowerLimitFail()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -1038,7 +1065,7 @@ void ODBCTest::testLowerLimitFail()
 
 void ODBCTest::testCombinedLimits()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -1054,7 +1081,7 @@ void ODBCTest::testCombinedLimits()
 
 void ODBCTest::testRange()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -1069,7 +1096,7 @@ void ODBCTest::testRange()
 
 void ODBCTest::testCombinedIllegalLimits()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -1085,7 +1112,7 @@ void ODBCTest::testCombinedIllegalLimits()
 
 void ODBCTest::testIllegalRange()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -1100,7 +1127,7 @@ void ODBCTest::testIllegalRange()
 
 void ODBCTest::testEmptyDB()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -1115,7 +1142,7 @@ void ODBCTest::testEmptyDB()
 
 void ODBCTest::testBLOB()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -1360,10 +1387,10 @@ void ODBCTest::testParameterArraySize()
 	// for the rows to be copied to.
 	const std::size_t maxSize = std::numeric_limits<std::size_t>::max();
 
-	assertEqual (std::size_t(24), Utility::arraySize(3, 4, 2));
-	assertEqual (std::size_t(0), Utility::arraySize(0, 4, 2));
-	assertEqual (std::size_t(0), Utility::arraySize(3, 0, 2));
-	assertEqual (std::size_t(0), Utility::arraySize(3, 4, 0));
+	assertEqual (static_cast<std::size_t>(24), Utility::arraySize(3, 4, 2));
+	assertEqual (static_cast<std::size_t>(0), Utility::arraySize(0, 4, 2));
+	assertEqual (static_cast<std::size_t>(0), Utility::arraySize(3, 0, 2));
+	assertEqual (static_cast<std::size_t>(0), Utility::arraySize(3, 4, 0));
 	assertEqual (maxSize, Utility::arraySize(maxSize, 1, 1));
 	assertEqual (maxSize - 1, Utility::arraySize(maxSize / 2, 2, 1));
 	assertEqual (maxSize - 1, Utility::arraySize(1, maxSize / 2, 2));
@@ -1399,7 +1426,7 @@ void ODBCTest::testParameterArraySize()
 	// a size that needs more than 32 bits
 	if constexpr (sizeof(std::size_t) > 4)
 	{
-		assertEqual (std::size_t(65536) * 65537, Utility::arraySize(65536, 65537, 1));
+		assertEqual (static_cast<std::size_t>(65536) * 65537, Utility::arraySize(65536, 65537, 1));
 	}
 	else
 	{
@@ -1455,7 +1482,7 @@ void ODBCTest::testBulkFullWidthStrings()
 	// as long as maxFieldSize: the element length, if the driver reports a larger size
 	std::vector<std::string> texts = {"12345678", "abc", "ABCDEFGH"};
 	const Poco::Any maxFieldSize = session().getProperty("maxFieldSize");
-	session().setProperty("maxFieldSize", Poco::Any(std::size_t(8)));
+	session().setProperty("maxFieldSize", Poco::Any(static_cast<std::size_t>(8)));
 	try
 	{
 		session() << "INSERT INTO BulkFullWidthStrings VALUES (?, ?, ?)",
@@ -1480,7 +1507,7 @@ void ODBCTest::testBulkFullWidthStrings()
 
 void ODBCTest::testBLOBStmt()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -1516,7 +1543,7 @@ void ODBCTest::testManualBLOB()
 	const Poco::Any maxFieldSize = session().getProperty("maxFieldSize");
 	try
 	{
-		session().setProperty("maxFieldSize", Poco::Any(std::size_t(1024)));
+		session().setProperty("maxFieldSize", Poco::Any(static_cast<std::size_t>(1024)));
 		Poco::Data::BLOB blob;
 		session() << "SELECT Image FROM Person WHERE LastName = 'a'", into(blob), now;
 		assertTrue (blob == small);
@@ -1545,7 +1572,7 @@ void ODBCTest::testManualBLOB()
 			assertTrue (ex.message().find("exceeds maximum value") != std::string::npos);
 		}
 
-		session().setProperty("maxFieldSize", Poco::Any(std::size_t(4096)));
+		session().setProperty("maxFieldSize", Poco::Any(static_cast<std::size_t>(4096)));
 		session() << "SELECT Image FROM Person WHERE LastName = 'b'", into(blob), now;
 		assertTrue (blob == large);
 
@@ -1621,7 +1648,7 @@ void ODBCTest::testBindingOutlivesStatement()
 		stmt.execute();
 		bindings = stmt.bindings();
 	}
-	assertEqual (std::size_t(1), bindings.size());
+	assertEqual (static_cast<std::size_t>(1), bindings.size());
 	bindings[0]->reset();
 	bindings.clear();
 
@@ -1648,7 +1675,7 @@ void ODBCTest::testBoundLongValue()
 	{
 		_pSession->setFeature("autoBind", true);
 		_pSession->setFeature("autoExtract", true);
-		session().setProperty("maxFieldSize", Poco::Any(std::size_t(1024)));
+		session().setProperty("maxFieldSize", Poco::Any(static_cast<std::size_t>(1024)));
 		const std::string query("SELECT Str FROM BoundLongValue");
 
 		std::string str;
@@ -1676,7 +1703,7 @@ void ODBCTest::testBoundLongValue()
 		catch (Poco::Data::DataException&) { }
 
 		// the value fits again
-		session().setProperty("maxFieldSize", Poco::Any(std::size_t(4096)));
+		session().setProperty("maxFieldSize", Poco::Any(static_cast<std::size_t>(4096)));
 		session() << query, into(str), now;
 		assertEqual (std::string(1500, 'x'), str);
 	}
@@ -1694,6 +1721,60 @@ void ODBCTest::testBoundLongValue()
 }
 
 
+void ODBCTest::testBoundFullColumn()
+{
+	if (_pSession == nullptr) failmsg ("Test not available.");
+
+	// The size of a character column is a number of characters. A value that fills
+	// the column is extracted, also if its characters take several bytes (UTF-8)
+	// or two code units (UTF-16).
+	_pSession->setFeature("autoBind", true);
+	_pSession->setFeature("autoExtract", true);
+	dropObject("TABLE", "BoundFullColumn");
+	session() << "CREATE TABLE BoundFullColumn (Id INTEGER, Str VARCHAR(10))", now;
+
+	// characters of 1, 2, 3 and 4 bytes
+	std::vector<std::string> expected;
+	for (const std::string character: {"a", "\xC3\xA4", "\xE2\x82\xAC", "\xF0\x9F\x98\x80"})
+	{
+		std::string value;
+		for (int i = 0; i < 10; ++i) value.append(character);
+		session() << format("INSERT INTO BoundFullColumn VALUES (%z, '%s')", expected.size(), value), now;
+		expected.push_back(value);
+	}
+
+	for (std::size_t id = 0; id < expected.size(); ++id)
+	{
+		const std::string query = format("SELECT Str FROM BoundFullColumn WHERE Id = %z", id);
+
+		std::string str;
+		session() << query, into(str), now;
+		assertEqual (expected[id], str);
+
+		Poco::UTF16String utf16;
+		session() << query, into(utf16), now;
+		Poco::UnicodeConverter::convert(utf16, str);
+		assertEqual (expected[id], str);
+
+		CLOB clob;
+		session() << query, into(clob), now;
+		assertEqual (expected[id], std::string(clob.begin(), clob.end()));
+	}
+
+	const std::string query("SELECT Str FROM BoundFullColumn ORDER BY Id");
+	std::vector<std::string> strings;
+	session() << query, into(strings, bulk(static_cast<Poco::UInt32>(expected.size()))), now;
+	assertTrue (strings == expected);
+
+	const Poco::Data::RecordSet rs(session(), query);
+	assertEqual (expected.size(), rs.rowCount());
+	for (std::size_t row = 0; row < expected.size(); ++row)
+		assertEqual (expected[row], rs.value(0, row).convert<std::string>());
+
+	dropObject("TABLE", "BoundFullColumn");
+}
+
+
 void ODBCTest::testBulkLongStrings()
 {
 	if (_pSession == nullptr) failmsg ("Test not available.");
@@ -1707,7 +1788,7 @@ void ODBCTest::testBulkLongStrings()
 	const Poco::Any maxFieldSize = session().getProperty("maxFieldSize");
 	try
 	{
-		session().setProperty("maxFieldSize", Poco::Any(std::size_t(4096)));
+		session().setProperty("maxFieldSize", Poco::Any(static_cast<std::size_t>(4096)));
 		std::vector<int> ids = {1, 2, 3};
 		std::vector<std::string> strings = {std::string(3000, 'a'), std::string(10, 'b'), std::string(1500, 'c')};
 		session() << "INSERT INTO BulkLongStrings VALUES (?, ?)", use(ids, bulk), use(strings, bulk), now;
@@ -1843,7 +1924,7 @@ void ODBCTest::testManualStringChunks()
 	const Poco::Any maxFieldSize = session().getProperty("maxFieldSize");
 	try
 	{
-		for (std::size_t fieldSize: {std::size_t(1024), std::size_t(4096)})
+		for (std::size_t fieldSize: {static_cast<std::size_t>(1024), static_cast<std::size_t>(4096)})
 		{
 			session().setProperty("maxFieldSize", Poco::Any(fieldSize));
 			for (std::size_t length: lengths)
@@ -1866,7 +1947,7 @@ void ODBCTest::testManualStringChunks()
 
 void ODBCTest::testRecordSet()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2039,7 +2120,7 @@ void ODBCTest::testExecuteDirectThenExecute()
 			stmt.execute();
 			Poco::Data::RecordSet updated(stmt);
 			assertEqual (0, updated.columnCount());
-			try { (void) updated.columnName(0); fail ("must fail"); }
+			try { static_cast<void>(updated.columnName(0)); fail ("must fail"); }
 			catch (Poco::IllegalStateException&) { }
 		}
 
@@ -2208,7 +2289,7 @@ void ODBCTest::testExecuteDirectRemovedBinding()
 		stmt.executeDirect("DELETE FROM Person WHERE Age = 99");
 		stmt.execute();
 	}
-	assertEqual (std::size_t(1), bindings.size());
+	assertEqual (static_cast<std::size_t>(1), bindings.size());
 	bindings[0]->reset();
 	bindings.clear();
 
@@ -2220,7 +2301,7 @@ void ODBCTest::testExecuteDirectRemovedBinding()
 
 void ODBCTest::testDateTime()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2235,7 +2316,7 @@ void ODBCTest::testDateTime()
 
 void ODBCTest::testDate()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2250,7 +2331,7 @@ void ODBCTest::testDate()
 
 void ODBCTest::testTime()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2265,7 +2346,7 @@ void ODBCTest::testTime()
 
 void ODBCTest::testFloat()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2280,7 +2361,7 @@ void ODBCTest::testFloat()
 
 void ODBCTest::testDouble()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2295,7 +2376,7 @@ void ODBCTest::testDouble()
 
 void ODBCTest::testUUID()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2310,7 +2391,7 @@ void ODBCTest::testUUID()
 
 void ODBCTest::testTuple()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2325,7 +2406,7 @@ void ODBCTest::testTuple()
 
 void ODBCTest::testTupleVector()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2340,7 +2421,7 @@ void ODBCTest::testTupleVector()
 
 void ODBCTest::testInternalExtraction()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2355,7 +2436,7 @@ void ODBCTest::testInternalExtraction()
 
 void ODBCTest::testFilter()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2370,7 +2451,7 @@ void ODBCTest::testFilter()
 
 void ODBCTest::testInternalBulkExtraction()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	recreatePersonTable();
 	_pSession->setFeature("autoBind", true);
@@ -2385,7 +2466,7 @@ void ODBCTest::testInternalBulkExtraction()
 
 void ODBCTest::testInternalStorageType()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2400,7 +2481,7 @@ void ODBCTest::testInternalStorageType()
 
 void ODBCTest::testNull()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	// test for NOT NULL violation exception
 	for (int i = 0; i < 8;)
@@ -2426,7 +2507,7 @@ void ODBCTest::testNull()
 
 void ODBCTest::testRowIterator()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2441,7 +2522,7 @@ void ODBCTest::testRowIterator()
 
 void ODBCTest::testStdVectorBool()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2456,7 +2537,7 @@ void ODBCTest::testStdVectorBool()
 
 void ODBCTest::testAsync()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2471,7 +2552,7 @@ void ODBCTest::testAsync()
 
 void ODBCTest::testAny()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2487,7 +2568,7 @@ void ODBCTest::testAny()
 
 void ODBCTest::testDynamicAny()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2688,10 +2769,10 @@ void ODBCTest::testAnyBoundType()
 		new Poco::Data::ODBC::Preparator(stringStmt, "SELECT EmptyString FROM NullableTest", 1024);
 	assertTrue (1 == pPreparator->columns());
 	pPreparator->prepare(0, Var());
-	assertFalse (Utility::isError(SQLExecute(stringStmt)));
-	assertFalse (Utility::isError(SQLFetch(stringStmt)));
+	assertFalse (Utility::isError(SQLExecute(stringStmt.handle())));
+	assertFalse (Utility::isError(SQLFetch(stringStmt.handle())));
 	// closes the cursor; the fetched value stays in the bound buffer
-	assertFalse (Utility::isError(SQLFreeStmt(stringStmt, SQL_CLOSE)));
+	assertFalse (Utility::isError(SQLFreeStmt(stringStmt.handle(), SQL_CLOSE)));
 
 	Poco::Data::ODBC::Preparator integerPreparator(integerStmt, "SELECT EmptyInteger FROM NullableTest", 1024);
 	Poco::Data::ODBC::Extractor extractor(integerStmt, pPreparator);
@@ -2751,7 +2832,7 @@ void ODBCTest::testAnyBoundType()
 
 void ODBCTest::testMultipleResults()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2767,7 +2848,7 @@ void ODBCTest::testMultipleResults()
 
 void ODBCTest::testSQLChannel()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2783,7 +2864,7 @@ void ODBCTest::testSQLChannel()
 
 void ODBCTest::testSQLLogger()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2799,7 +2880,7 @@ void ODBCTest::testSQLLogger()
 
 void ODBCTest::testAutoCommit()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2814,7 +2895,7 @@ void ODBCTest::testAutoCommit()
 
 void ODBCTest::testTransactionIsolation()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2829,7 +2910,7 @@ void ODBCTest::testTransactionIsolation()
 
 void ODBCTest::testSessionTransaction()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2844,7 +2925,7 @@ void ODBCTest::testSessionTransaction()
 
 void ODBCTest::testSessionTransactionNoAutoCommit()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2859,7 +2940,7 @@ void ODBCTest::testSessionTransactionNoAutoCommit()
 
 void ODBCTest::testTransaction()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2874,7 +2955,7 @@ void ODBCTest::testTransaction()
 
 void ODBCTest::testTransactor()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2889,7 +2970,7 @@ void ODBCTest::testTransactor()
 
 void ODBCTest::testNullable()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2904,7 +2985,7 @@ void ODBCTest::testNullable()
 
 void ODBCTest::testStdOptional()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2919,7 +3000,7 @@ void ODBCTest::testStdOptional()
 
 void ODBCTest::testStdTupleWithOptional()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2935,7 +3016,7 @@ void ODBCTest::testStdTupleWithOptional()
 void ODBCTest::testUnicode()
 {
 #if defined (POCO_ODBC_UNICODE)
-	if (!_pSession) failmsg("Test not available.");
+	if (_pSession == nullptr) failmsg("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2954,7 +3035,7 @@ void ODBCTest::testUnicode()
 void ODBCTest::testEncoding()
 {
 #if defined (POCO_ODBC_UNICODE)
-	if (!_pSession) failmsg("Test not available.");
+	if (_pSession == nullptr) failmsg("Test not available.");
 
 	for (int i = 0; i < 8;)
 	{
@@ -2972,7 +3053,7 @@ void ODBCTest::testEncoding()
 
 void ODBCTest::testReconnect()
 {
-	if (!_pSession) failmsg ("Test not available.");
+	if (_pSession == nullptr) failmsg ("Test not available.");
 
 	std::string tableName("Person");
 
@@ -3018,17 +3099,16 @@ bool ODBCTest::canConnect(const std::string& driver,
 	}
 
 	Utility::DSNMap dataSources;
-	(void) Utility::dataSources(dataSources);
+	static_cast<void>(Utility::dataSources(dataSources));
 	if (dataSources.size() > 0)
 	{
-		Utility::DSNMap::iterator itDSN = dataSources.begin();
 		std::cout << dataSources.size() << " DSNs found, enumerating ..." << std::endl;
-		for (; itDSN != dataSources.end(); ++itDSN)
+		for (const auto& [sourceName, sourceDriver]: dataSources)
 		{
-			if (itDSN->first == dsn && itDSN->second == driver)
+			if (sourceName == dsn && sourceDriver == driver)
 			{
-				std::cout << "DSN found: " << itDSN->first
-					<< " (" << itDSN->second << ')' << std::endl;
+				std::cout << "DSN found: " << sourceName
+					<< " (" << sourceDriver << ')' << std::endl;
 
 				dbConnString = format("DSN=%s;UID=%s;PWD=%s;", dsn, uid, pwd);
 				if (!db.empty())
@@ -3065,7 +3145,7 @@ ODBCTest::SessionPtr ODBCTest::init(const std::string& driver,
 	const std::string& dbEncoding,
 	bool quiet)
 {
-	Utility::drivers(_drivers);
+	static_cast<void>(Utility::drivers(_drivers));
 	if (!canConnect(driver, dsn, uid, pwd, dbConnString, db, quiet)) return nullptr;
 
 	try

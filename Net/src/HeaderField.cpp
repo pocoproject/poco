@@ -469,12 +469,6 @@ void HeaderField::decodeParameter(std::string& value)
 }
 
 
-bool HeaderField::isInvalidValueChar(char c)
-{
-	return c != '\t' && Poco::Ascii::hasProperties(c, Poco::Ascii::ACP_CONTROL);
-}
-
-
 std::string HeaderField::encodeAddressList(std::string_view list)
 {
 	std::string result;

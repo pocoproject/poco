@@ -93,7 +93,7 @@ void HTTPSTestServer::run()
 						n = 0;
 				}
 				std::string response = handleRequest();
-				ss.sendBytes(response.data(), (int) response.size());
+				ss.sendBytes(response.data(), static_cast<int>(response.size()));
 				Poco::Thread::sleep(1000);
 			}
 			catch (Poco::Exception& exc)
@@ -109,7 +109,7 @@ bool HTTPSTestServer::requestComplete() const
 {
 	// The Content-Length request bodies of the tests end with "\r\n0\r\n".
 	const std::string bodyEnd(_lastRequest.find("chunked") != std::string::npos ? "\r\n0\r\n\r\n" : "\r\n0\r\n");
-	return ((_lastRequest.substr(0, 3) == "GET" || _lastRequest.substr(0, 4) == "HEAD") &&
+	return ((_lastRequest.starts_with("GET") || _lastRequest.starts_with("HEAD")) &&
 		   (_lastRequest.find("\r\n\r\n") != std::string::npos)) ||
 		   (_lastRequest.find(bodyEnd) != std::string::npos);
 }
@@ -119,36 +119,36 @@ std::string HTTPSTestServer::handleRequest() const
 {
 	std::string response;
 	response.reserve(16000);
-	if (_lastRequest.substr(0, 10) == "GET /small" ||
-		_lastRequest.substr(0, 11) == "HEAD /small")
+	if (_lastRequest.starts_with("GET /small") ||
+		_lastRequest.starts_with("HEAD /small"))
 	{
 		std::string body(SMALL_BODY);
 		response.append("HTTP/1.0 200 OK\r\n");
 		response.append("Content-Type: text/plain\r\n");
 		response.append("Content-Length: ");
-		response.append(NumberFormatter::format((int) body.size()));
+		response.append(NumberFormatter::format(static_cast<int>(body.size())));
 		response.append("\r\n");
 		response.append("Connection: Close\r\n");
 		response.append("\r\n");
-		if (_lastRequest.substr(0, 3) == "GET")
+		if (_lastRequest.starts_with("GET"))
 			response.append(body);
 	}
-	else if (_lastRequest.substr(0, 10) == "GET /large" ||
-			 _lastRequest.substr(0, 11) == "HEAD /large" ||
-			 _lastRequest.substr(0, 36) == "GET http://www.somehost.com:80/large")
+	else if (_lastRequest.starts_with("GET /large") ||
+			 _lastRequest.starts_with("HEAD /large") ||
+			 _lastRequest.starts_with("GET http://www.somehost.com:80/large"))
 	{
 		std::string body(LARGE_BODY);
 		response.append("HTTP/1.0 200 OK\r\n");
 		response.append("Content-Type: text/plain\r\n");
 		response.append("Content-Length: ");
-		response.append(NumberFormatter::format((int) body.size()));
+		response.append(NumberFormatter::format(static_cast<int>(body.size())));
 		response.append("\r\n");
 		response.append("Connection: Close\r\n");
 		response.append("\r\n");
-		if (_lastRequest.substr(0, 3) == "GET")
+		if (_lastRequest.starts_with("GET"))
 			response.append(body);
 	}
-	else if (_lastRequest.substr(0, 4) == "POST")
+	else if (_lastRequest.starts_with("POST"))
 	{
 		std::string::size_type pos = _lastRequest.find("\r\n\r\n");
 		pos += 4;
@@ -158,28 +158,28 @@ std::string HTTPSTestServer::handleRequest() const
 		if (_lastRequest.find("Content-Length") != std::string::npos)
 		{
 			response.append("Content-Length: ");
-			response.append(NumberFormatter::format((int) body.size()));
+			response.append(NumberFormatter::format(static_cast<int>(body.size())));
 			response.append("\r\n");
 		}
 		else if (_lastRequest.find("chunked") != std::string::npos)
 		{
 			response.append("Transfer-Encoding: chunked\r\n");
 		}
-		if (_lastRequest.substr(0,15) == "POST /keepAlive")
+		if (_lastRequest.starts_with("POST /keepAlive"))
 			response.append("Connection: keep-alive\r\n");
 		else
 			response.append("Connection: Close\r\n");
 		response.append("\r\n");
 		response.append(body);
 	}
-	else if (_lastRequest.substr(0, 13) == "GET /redirect")
+	else if (_lastRequest.starts_with("GET /redirect"))
 	{
 		response.append("HTTP/1.0 302 Found\r\n");
 		response.append("Location: /large\r\n");
 		response.append("\r\n");
 	}
-	else if (_lastRequest.substr(0, 10) == "GET /auth " ||
-			 _lastRequest.substr(0, 21) == "GET /authRedirect?to=")
+	else if (_lastRequest.starts_with("GET /auth ") ||
+			 _lastRequest.starts_with("GET /authRedirect?to="))
 	{
 		// Basic authentication is required; /authRedirect?to=<location>
 		// then redirects to the location given in its query.
@@ -189,7 +189,7 @@ std::string HTTPSTestServer::handleRequest() const
 			response.append("WWW-Authenticate: Basic realm=\"test\"\r\n");
 			response.append("\r\n");
 		}
-		else if (_lastRequest.substr(0, 21) == "GET /authRedirect?to=")
+		else if (_lastRequest.starts_with("GET /authRedirect?to="))
 		{
 			response.append("HTTP/1.0 302 Found\r\n");
 			response.append("Location: ");
@@ -209,7 +209,7 @@ std::string HTTPSTestServer::handleRequest() const
 			response.append(body);
 		}
 	}
-	else if (_lastRequest.substr(0, 14) == "GET /moved?to=")
+	else if (_lastRequest.starts_with("GET /moved?to="))
 	{
 		// Redirects to the location given in the query without authentication.
 		response.append("HTTP/1.0 302 Found\r\n");
@@ -217,23 +217,23 @@ std::string HTTPSTestServer::handleRequest() const
 		response.append(_lastRequest, 14, _lastRequest.find(' ', 14) - 14);
 		response.append("\r\n\r\n");
 	}
-	else if (_lastRequest.substr(0, 13) == "GET /notfound")
+	else if (_lastRequest.starts_with("GET /notfound"))
 	{
 		response.append("HTTP/1.0 404 Not Found\r\n");
 		response.append("\r\n");
 	}
-	else if (_lastRequest.substr(0, 5) == "GET /" ||
-		_lastRequest.substr(0, 6) == "HEAD /")
+	else if (_lastRequest.starts_with("GET /") ||
+		_lastRequest.starts_with("HEAD /"))
 	{
 		std::string body(SMALL_BODY);
 		response.append("HTTP/1.0 200 OK\r\n");
 		response.append("Content-Type: text/plain\r\n");
 		response.append("Content-Length: ");
-		response.append(NumberFormatter::format((int) body.size()));
+		response.append(NumberFormatter::format(static_cast<int>(body.size())));
 		response.append("\r\n");
 		response.append("Connection: Close\r\n");
 		response.append("\r\n");
-		if (_lastRequest.substr(0, 3) == "GET")
+		if (_lastRequest.starts_with("GET"))
 			response.append(body);
 	}
 	return response;

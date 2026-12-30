@@ -13,3 +13,4 @@ target_link_libraries(${SAMPLE} PUBLIC Poco::RemotingNGTCP Poco::Util)
 target_include_directories(${SAMPLE}
 	PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
+poco_sample_files(${SAMPLE} TimeServerUDS.properties)

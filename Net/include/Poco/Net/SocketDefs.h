@@ -279,9 +279,7 @@
 #if defined(POCO_HAVE_SALEN)
 	#define poco_set_sa_len(pSA, len) (pSA)->sa_len = (len)
 	#define poco_set_sin_len(pSA) (pSA)->sin_len = sizeof(struct sockaddr_in)
-	#if defined(POCO_HAVE_IPv6)
-		#define poco_set_sin6_len(pSA) (pSA)->sin6_len = sizeof(struct sockaddr_in6)
-	#endif
+	#define poco_set_sin6_len(pSA) (pSA)->sin6_len = sizeof(struct sockaddr_in6)
 	#if defined(POCO_OS_FAMILY_UNIX)
 		#define poco_set_sun_len(pSA, len) (pSA)->sun_len = (len)
 	#endif
@@ -362,12 +360,12 @@ namespace Poco::Net {
 
 
 #if defined(POCO_OS_FAMILY_WINDOWS)
-	typedef WSABUF SocketBuf;
+	using SocketBuf = WSABUF;
 #elif defined(POCO_OS_FAMILY_UNIX) // TODO: may need more refinement
-	typedef iovec SocketBuf;
+	using SocketBuf = iovec;
 #endif
 
-typedef std::vector<SocketBuf> SocketBufVec;
+using SocketBufVec = std::vector<SocketBuf>;
 
 [[nodiscard]] inline int SocketBufVecSize(const SocketBufVec& sbv)
 	/// Returns total length of all SocketBufs in the vector.
@@ -388,7 +386,7 @@ struct AddressFamily
 	/// AddressFamily::Family replaces the previously used IPAddress::Family
 	/// enumeration and is now used for IPAddress::Family and SocketAddress::Family.
 {
-	enum Family
+	enum class Family
 		/// Possible address families for socket addresses.
 	{
 		UNKNOWN = AF_UNSPEC,
@@ -399,11 +397,11 @@ struct AddressFamily
 	#endif
 		IPv4 = AF_INET,
 			/// IPv4 address family.
-	#if defined(POCO_HAVE_IPv6)
 		IPv6 = AF_INET6
 			/// IPv6 address family.
-	#endif
 	};
+
+	using enum Family;
 };
 
 

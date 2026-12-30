@@ -44,9 +44,7 @@ WinConfigurationTest::WinConfigurationTest(const std::string& name): CppUnit::Te
 }
 
 
-WinConfigurationTest::~WinConfigurationTest()
-{
-}
+WinConfigurationTest::~WinConfigurationTest() = default;
 
 
 void WinConfigurationTest::testConfiguration()

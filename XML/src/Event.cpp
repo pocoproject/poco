@@ -23,12 +23,8 @@ Event::Event(Document* pOwnerDocument, const XMLString& type):
 	_pOwner(pOwnerDocument),
 	_type(type),
 	_pTarget(nullptr),
-	_pCurrentTarget(nullptr),
-	_currentPhase(CAPTURING_PHASE),
 	_bubbles(true),
-	_cancelable(true),
-	_canceled(false),
-	_stopped(false)
+	_cancelable(true)
 {
 }
 
@@ -37,19 +33,13 @@ Event::Event(Document* pOwnerDocument, const XMLString& type, EventTarget* pTarg
 	_pOwner(pOwnerDocument),
 	_type(type),
 	_pTarget(pTarget),
-	_pCurrentTarget(nullptr),
-	_currentPhase(CAPTURING_PHASE),
 	_bubbles(canBubble),
-	_cancelable(isCancelable),
-	_canceled(false),
-	_stopped(false)
+	_cancelable(isCancelable)
 {
 }
 
 
-Event::~Event()
-{
-}
+Event::~Event() = default;
 
 
 void Event::stopPropagation()

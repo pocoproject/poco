@@ -45,6 +45,9 @@ public:
 	HTTPDigestCredentials(const std::string& username, const std::string& password);
 		/// Creates a HTTPDigestCredentials object with the given username and password.
 
+	HTTPDigestCredentials(const HTTPDigestCredentials&) = delete;
+	HTTPDigestCredentials& operator = (const HTTPDigestCredentials&) = delete;
+
 	~HTTPDigestCredentials();
 		/// Destroys the HTTPDigestCredentials.
 
@@ -134,9 +137,6 @@ public:
 	static const std::string SCHEME;
 
 private:
-	HTTPDigestCredentials(const HTTPDigestCredentials&);
-	HTTPDigestCredentials& operator = (const HTTPDigestCredentials&);
-
 	void createAuthParams(const HTTPRequest& request, const HTTPAuthenticationParams& responseAuthParams);
 	void updateAuthParams(const HTTPRequest& request);
 	int updateNonceCounter(const std::string& nonce);
@@ -167,7 +167,7 @@ private:
 	static const std::string CNONCE_PARAM;
 	static const std::string NC_PARAM;
 
-	typedef std::map<std::string, int> NonceCounterMap;
+	using NonceCounterMap = std::map<std::string, int>;
 
 	std::string _username;
 	std::string _password;

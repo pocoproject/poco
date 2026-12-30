@@ -35,7 +35,7 @@ public:
 	HTTPSSessionInstantiator();
 		/// Creates the HTTPSSessionInstantiator.
 
-	HTTPSSessionInstantiator(Context::Ptr pContext);
+	explicit HTTPSSessionInstantiator(Context::Ptr pContext);
 		/// Creates the HTTPSSessionInstantiator using the given SSL context.
 
 	~HTTPSSessionInstantiator() override;

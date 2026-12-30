@@ -21,11 +21,16 @@
 class ActivityTest: public CppUnit::TestCase
 {
 public:
-	ActivityTest(const std::string& name);
+	explicit ActivityTest(const std::string& name);
 	~ActivityTest() override;
 
 	void testActivity();
 	void testActivityFinishes();
+	void testWaitBlocksOnlyDuringRun();
+	void testStartWithoutThread();
+	void testExceptionEndsRun();
+	void testRestartAfterEnd();
+	void testDestroyAfterEnd();
 
 	void setUp() override;
 	void tearDown() override;

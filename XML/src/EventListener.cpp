@@ -18,9 +18,7 @@
 namespace Poco::XML {
 
 
-EventListener::~EventListener()
-{
-}
+EventListener::~EventListener() = default;
 
 
 } // namespace Poco::XML

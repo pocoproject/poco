@@ -133,7 +133,7 @@ Connection::Ptr ConnectionManager::getConnection(const Poco::URI& endpointURI)
 	Poco::URI::decode(endpointURI.getAuthority(), auth);
 	Poco::Net::SocketAddress addr(auth);
 
-	while (_pendingConnections.find(addr) != _pendingConnections.end())
+	while (_pendingConnections.contains(addr))
 	{
 		Poco::ScopedUnlock<Poco::FastMutex> unlock(_mutex);
 		Poco::Thread::sleep(100);
@@ -152,7 +152,7 @@ Connection::Ptr ConnectionManager::getConnection(const Poco::URI& endpointURI)
 			_connections.erase(it);
 		}
 	}
-	if (!pConnection)
+	if (pConnection == nullptr)
 	{
 		_pendingConnections.insert(addr);
 		try
@@ -177,9 +177,9 @@ void ConnectionManager::shutdown()
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	for (ConnectionMap::iterator it = _connections.begin(); it != _connections.end(); ++it)
+	for (auto& connection: _connections)
 	{
-		it->second->close();
+		connection.second->close();
 	}
 
 	_connections.clear();
@@ -206,7 +206,7 @@ Connection::Ptr ConnectionManager::createConnection(const Poco::URI& endpointURI
 	{
 		pConnection->close();
 		const Poco::Exception* pError = pConnection->handshakeError();
-		if (pError && !dynamic_cast<const Poco::TimeoutException*>(pError)) pError->rethrow();
+		if (pError != nullptr && dynamic_cast<const Poco::TimeoutException*>(pError) == nullptr) pError->rethrow();
 		throw Poco::TimeoutException("Timeout while waiting for handshake completion with endpoint", endpointURI.toString());
 	}
 }

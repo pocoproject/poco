@@ -21,7 +21,7 @@
 class PollSetTest: public CppUnit::TestCase
 {
 public:
-	PollSetTest(const std::string& name);
+	explicit PollSetTest(const std::string& name);
 	~PollSetTest() override;
 
 	void testAddUpdate();
@@ -43,7 +43,11 @@ public:
 	void testAddReopenedSocket();
 	void testHas();
 	void testRemoveClosedSocket();
+	void testRemoveSocketWithSharedDescriptor();
+	void testUpdateSocketWithSharedDescriptor();
+	void testUpdateReopenedSocketWithReusedDescriptor();
 	void testUpdateWhilePolling();
+	void testRemoveWhileUpdated();
 	void testUpdateBeforePoll();
 	void testUpdateNotInSet();
 	void testReplacedSocketGetsNoEventOfPredecessor();
@@ -56,6 +60,8 @@ public:
 	void testChangeWhilePollingDoesNotEndPoll();
 	void testWakeUpAfterAddWhilePolling();
 	void testResetIsReportedAsError();
+	void testHalfCloseIsNotReportedAsError();
+	void testShutdownSendIsNotReportedAsError();
 	void testReadableAndWritableIsOneEntry();
 	void testRemoveDeletesBothFilters();
 	void testErrorOnlyThenRead();

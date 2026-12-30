@@ -22,7 +22,7 @@
 class SPSCQueueTest: public CppUnit::TestCase
 {
 public:
-	SPSCQueueTest(const std::string& name);
+	explicit SPSCQueueTest(const std::string& name);
 	~SPSCQueueTest() override;
 
 	void testBasicPushPop();

@@ -28,7 +28,7 @@ class HTTPSClientSession;
 class HTTPSClientSessionTest: public CppUnit::TestCase
 {
 public:
-	HTTPSClientSessionTest(const std::string& name);
+	explicit HTTPSClientSessionTest(const std::string& name);
 	~HTTPSClientSessionTest() override;
 
 	void testFromSocket();
@@ -43,6 +43,7 @@ public:
 	void testPostLargeChunkedKeepAlive();
 	void testKeepAlive();
 	void testInterop();
+	void testAbortDropsRequest();
 	void testMultipleSSLInit();
 	void testProxy();
 	void testCachedSession();
@@ -56,6 +57,7 @@ public:
 	void testProxySetters();
 	void testStalledPeerTimeout();
 	void testHttpsProxyTunnel();
+	void testGlobalHttpsProxyTunnel();
 	void testHttpsProxyTunnelVerifiesTargetName();
 	void testHttpsProxyTunnelClosed();
 	void testHttpsProxyTunnelStalled();

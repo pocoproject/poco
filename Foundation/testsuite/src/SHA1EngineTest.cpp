@@ -28,9 +28,7 @@ SHA1EngineTest::SHA1EngineTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-SHA1EngineTest::~SHA1EngineTest()
-{
-}
+SHA1EngineTest::~SHA1EngineTest() = default;
 
 
 void SHA1EngineTest::testChunkedUpdate()

@@ -31,9 +31,7 @@ URITest::URITest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-URITest::~URITest()
-{
-}
+URITest::~URITest() = default;
 
 
 void URITest::testConstruction()
@@ -945,6 +943,7 @@ void URITest::testControlCharacters()
 		[] { URI uri("http://ev\r\nil/"); },
 		[] { URI uri("http://[::1\n]/"); },
 		[] { URI uri("http://us\r\ner:pw@h/"); },
+		[] { URI uri("http://us%0D%0Aer:pw@h/"); },
 		[] { URI uri("http://h/p?a\tb"); },
 		[] { URI uri(std::string("http://h/p?a\0b", 14)); },
 		[] { URI uri("http://h/p?a\x7f"); },
@@ -990,6 +989,61 @@ void URITest::testControlCharacters()
 
 	uri = "file:///tmp/with space/\xC3\xA4.txt";
 	assertTrue (uri.getPath() == "/tmp/with space/\xC3\xA4.txt");
+}
+
+
+void URITest::testUserInfo()
+{
+	// user name "us:er", password "p@ss/w%rd"
+	const std::string userInfo("us%3Aer:p%40ss%2Fw%25rd");
+	const std::string text("http://" + userInfo + "@h/p");
+	URI uri(text);
+	assertTrue (uri.getHost() == "h");
+	assertTrue (uri.getUserInfo() == userInfo);
+	assertTrue (uri.getAuthority() == userInfo + "@h");
+	assertTrue (uri.toString() == text);
+
+	uri = "http://h/p";
+	uri.setUserInfo(userInfo);
+	assertTrue (uri.getUserInfo() == userInfo);
+	assertTrue (uri.toString() == text);
+	assertTrue (URI(uri.toString()) == uri);
+
+	uri.setUserInfo("user:p@s/s?w#d");
+	assertTrue (uri.getUserInfo() == "user:p%40s%2Fs%3Fw%23d");
+	assertTrue (URI(uri.toString()) == uri);
+
+	// characters that need no encoding, and one that does
+	const URI parsed("http://user:p$a!s;=@h/");
+	assertTrue (parsed.getUserInfo() == "user:p$a!s;=");
+	assertTrue (URI("http://us er@h/").getUserInfo() == "us%20er");
+	URI copy(parsed);
+	copy.setUserInfo(parsed.getUserInfo());
+	assertTrue (copy == parsed);
+
+	const std::string previous = uri.toString();
+	for (const char* malformed: {"user:secret%", "user:secret%4", "user:secret%zz", "user:secret%0A"})
+	{
+		try
+		{
+			uri.setUserInfo(malformed);
+			fail(std::string(malformed) + ": malformed percent-encoding - must throw");
+		}
+		catch (Poco::URISyntaxException& exc)
+		{
+			assertTrue (exc.displayText().find("secret") == std::string::npos);
+		}
+		assertTrue (uri.toString() == previous);
+		try
+		{
+			const URI malformedURI("http://" + std::string(malformed) + "@h/");
+			fail(std::string(malformed) + ": malformed percent-encoding - must throw");
+		}
+		catch (Poco::URISyntaxException& exc)
+		{
+			assertTrue (exc.displayText().find("secret") == std::string::npos);
+		}
+	}
 }
 
 
@@ -1332,6 +1386,7 @@ CppUnit::Test* URITest::suite()
 	CppUnit_addTest(pSuite, URITest, testQueryParameters);
 	CppUnit_addTest(pSuite, URITest, testQueryParametersPlus);
 	CppUnit_addTest(pSuite, URITest, testControlCharacters);
+	CppUnit_addTest(pSuite, URITest, testUserInfo);
 	CppUnit_addTest(pSuite, URITest, testRawPath);
 	CppUnit_addTest(pSuite, URITest, testSetRawPath);
 	CppUnit_addTest(pSuite, URITest, testRawPathCopyMoveSwap);

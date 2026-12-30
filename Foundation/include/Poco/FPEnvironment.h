@@ -49,13 +49,15 @@ class Foundation_API FPEnvironment: private FPEnvironmentImpl
 	/// of a floating-point number.
 {
 public:
-	enum RoundingMode
+	enum class RoundingMode
 	{
 		FP_ROUND_DOWNWARD   = FP_ROUND_DOWNWARD_IMPL,
 		FP_ROUND_UPWARD     = FP_ROUND_UPWARD_IMPL,
 		FP_ROUND_TONEAREST  = FP_ROUND_TONEAREST_IMPL,
 		FP_ROUND_TOWARDZERO = FP_ROUND_TOWARDZERO_IMPL
 	};
+
+	using enum RoundingMode;
 
 	enum Flag
 	{
@@ -70,7 +72,7 @@ public:
 		/// Standard constructor.
 		/// Remembers the current environment.
 
-	FPEnvironment(RoundingMode mode);
+	explicit FPEnvironment(RoundingMode mode);
 		/// Remembers the current environment and
 		/// sets the given rounding mode.
 
@@ -128,19 +130,19 @@ using FPE = FPEnvironment;
 //
 inline bool FPEnvironment::isFlag(Flag flag)
 {
-	return isFlagImpl(FlagImpl(flag));
+	return isFlagImpl(static_cast<FlagImpl>(flag));
 }
 
 
 inline void FPEnvironment::setRoundingMode(RoundingMode mode)
 {
-	setRoundingModeImpl(RoundingModeImpl(mode));
+	setRoundingModeImpl(static_cast<RoundingModeImpl>(mode));
 }
 
 
 inline FPEnvironment::RoundingMode FPEnvironment::getRoundingMode()
 {
-	return RoundingMode(getRoundingModeImpl());
+	return static_cast<RoundingMode>(getRoundingModeImpl());
 }
 
 

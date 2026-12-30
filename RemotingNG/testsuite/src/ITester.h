@@ -73,6 +73,12 @@ public:
 
 	virtual void testEnum23(Struct1::Enum2 e1, Struct1::Enum2& e2) = 0;
 
+	virtual ScopedEnum testEnum31(ScopedEnum e1) = 0;
+
+	virtual void testEnum32(ScopedEnum& e1) = 0;
+
+	virtual void testEnum33(ScopedEnum e1, ScopedEnum& e2) = 0;
+
 	virtual int testInt1(int i) = 0;
 
 	virtual void testInt2(int& i) = 0;

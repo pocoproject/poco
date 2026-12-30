@@ -28,6 +28,7 @@
 #include "Poco/Exception.h"
 #include "Poco/Debugger.h"
 #include "Poco/AutoPtr.h"
+#include "Poco/Types.h"
 #include <ostream>
 #include <limits>
 
@@ -100,10 +101,8 @@ public:
 	template <class RF>
 	RecordSet(Session& rSession, const std::string& query, const RF& rowFormatter):
 		Statement((rSession << query, Keywords::now)),
-		_currentRow(0),
 		_pBegin(new RowIterator(this, 0 == rowsExtracted())),
-		_pEnd(new RowIterator(this, true)),
-		_totalRowCount(UNKNOWN_TOTAL_ROW_COUNT)
+		_pEnd(new RowIterator(this, true))
 		/// Creates the RecordSet.
 	{
 		setRowFormatter(Keywords::format(rowFormatter));
@@ -125,6 +124,7 @@ public:
 
 	void setRowFormatter(RowFormatter::Ptr pRowFormatter);
 		/// Assigns the row formatter to the statement and all recordset rows.
+		/// Copies of the recordset keep theirs.
 
 	RecordSet& operator = (const Statement& stmt);
 		/// Assignment operator.
@@ -138,15 +138,15 @@ public:
 		/// The moved-from recordset has no implementation (see the move constructor).
 
 	void swap(RecordSet& other) noexcept;
-		/// Swaps the RecordSet with another one.
-		/// When neither RecordSet has been moved from, references previously
-		/// returned by const begin() and end() remain valid and associated
-		/// with their respective RecordSet with the swapped positions; when
-		/// swapping with a moved-from RecordSet, its iterators transfer with
-		/// the state. Any RowFilter owned by either RecordSet moves with it.
+		/// Swaps the RecordSet with another one, including the rows, the
+		/// current row and the RowFilter, if any.
+		/// Iterators obtained before the swap stay with the RecordSet object
+		/// they came from; get new ones from begin() and end() afterwards.
 
 	[[nodiscard]] std::size_t rowCount() const;
 		/// Returns the number of rows in the RecordSet.
+		/// Each execution with bulk extraction replaces the rows; subTotalRowCount()
+		/// also counts those of the earlier ones.
 		/// The number of rows reported is dependent on filtering.
 		/// Due to the need for filter conditions checking,
 		/// this function may suffer significant performance penalty
@@ -191,6 +191,9 @@ public:
 	[[nodiscard]] Row& row(std::size_t pos);
 		/// Returns reference to row at position pos.
 		/// Rows are lazy-created and cached.
+		/// As for value(), pos is the position in the unfiltered result.
+		/// Throws RangeException if there is no such row, and
+		/// InvalidAccessException if the filter does not allow it.
 
 	template <class T>
 	[[nodiscard]] const T& value(std::size_t col, std::size_t row, bool useFilter = true) const;
@@ -214,7 +217,7 @@ public:
 		if (isNull(name))
 			return Poco::Dynamic::Var(deflt);
 		else
-			return value(name, _currentRow);
+			return value(name, currentRow());
 	}
 
 	template <typename T>
@@ -222,23 +225,29 @@ public:
 		/// Returns the value in the given column of the current row
 		/// if the value is not NULL, or deflt otherwise.
 	{
-		if (isNull(index, _currentRow))
+		const std::size_t row = currentRow();
+		if (isNull(index, row))
 			return Poco::Dynamic::Var(deflt);
 		else
-			return value(index, _currentRow);
+			return value(index, row);
 	}
 
-	[[nodiscard]] ConstIterator& begin() const;
-		/// Returns the const row iterator.
+	[[nodiscard]] ConstIterator begin() const;
+		/// Returns an iterator to the first row that the filter allows,
+		/// or end() if there is none.
+		/// With a filter, each call checks the rows before that row again.
+		/// It is also end() if the statement had no rows when this
+		/// recordset was created or reset; see reset().
 
-	[[nodiscard]] ConstIterator& end() const;
-		/// Returns the const row iterator.
+	[[nodiscard]] ConstIterator end() const;
+		/// Returns the iterator behind the last row.
 
 	[[nodiscard]] Iterator begin();
-		/// Returns the row iterator.
+		/// Returns an iterator to the first row that the filter allows,
+		/// or end() if there is none.
 
 	[[nodiscard]] Iterator end();
-		/// Returns the row iterator.
+		/// Returns the iterator behind the last row.
 
 	bool moveFirst();
 		/// Moves the row cursor to the first row.
@@ -328,6 +337,7 @@ public:
 		/// The data set to be copied is starting at the specified offset
 		/// from the recordset beginning. The number of rows to be copied
 		/// is specified by length argument.
+		/// Both count only the rows that the filter allows.
 		/// An invalid combination of offset/length arguments shall
 		/// cause RangeException to be thrown.
 		/// Copied string is formatted by the current RowFormatter.
@@ -337,6 +347,7 @@ public:
 		/// The data set to be formatted is starting at the specified offset
 		/// from the recordset beginning. The number of rows to be copied
 		/// is specified by length argument.
+		/// Both count only the rows that the filter allows.
 		/// An invalid combination of offset/length arguments shall
 		/// cause RangeException to be thrown.
 
@@ -345,6 +356,9 @@ public:
 		std::size_t length = RowIterator::POSITION_END) const;
 		/// Copies the column names and values to the target output stream.
 		/// Copied strings are formatted by the current RowFormatter.
+		/// If the result has columns but no rows, or the filter allows none
+		/// of its rows, a table with the column names and without rows is written.
+		/// Throws InvalidAccessException for a statement without a result.
 
 	[[nodiscard]] bool isFiltered() const;
 		/// Returns true if recordset is filtered.
@@ -360,14 +374,11 @@ private:
 		bool typeFound = false;
 
 		const AbstractExtractionVec& rExtractions = extractions();
-		auto it = rExtractions.begin();
-		auto end = rExtractions.end();
-
-		for (; it != end; ++it)
+		for (const auto& pAbstractExtraction: rExtractions)
 		{
-			auto pExtraction = dynamic_cast<ExtractionVecPtr>(it->get());
+			auto pExtraction = dynamic_cast<ExtractionVecPtr>(pAbstractExtraction.get());
 
-			if (pExtraction)
+			if (pExtraction != nullptr)
 			{
 				typeFound = true;
 				const Column<C>& col = pExtraction->column();
@@ -400,7 +411,7 @@ private:
 			throw RangeException(Poco::format("Invalid column index: %z", pos));
 
 		auto pExtraction = rExtractions[pos].cast<E>();
-		if (!pExtraction)
+		if (pExtraction == nullptr)
 		{
 			throw Poco::BadCastException(Poco::format("Type dynamic cast failed!\n"
 				"Column: %z\nConversion:\n[%s]=>[%s]\n@%s",
@@ -415,23 +426,49 @@ private:
 		/// Returns true if the specified row is allowed by the
 		/// currently active filter.
 
+	[[nodiscard]] std::size_t findAllowed(std::size_t row) const;
+		/// Returns the first row allowed by the currently active filter,
+		/// starting with the given one, or RowIterator::POSITION_END
+		/// if there is none.
+
+	[[nodiscard]] Poco::UInt64 filterRevision() const;
+		/// Returns the revision of the filter, or 0 if there is none.
+
+	[[nodiscard]] std::size_t currentRow() const;
+		/// Returns the position of the current row. If the filter, which copies
+		/// of a recordset share, has changed since it was set, that is the first
+		/// row that the filter allows.
+
+	void setCurrentRow(std::size_t row);
+		/// Makes row, which the filter allows as it is, the current row.
+
+	[[nodiscard]] bool hasNoRows() const;
+		/// Returns true if the statement has a result with columns, but it has
+		/// no rows or the currently active filter allows none of them.
+
+	[[nodiscard]] RowFormatter::Ptr formatter() const;
+		/// Returns the row formatter of the statement.
+
+	[[nodiscard]] RowFormatter::NameVecPtr columnNames() const;
+		/// Returns the names of all columns.
+
 	void filter(const Poco::AutoPtr<RowFilter>& pFilter);
 		/// Sets the filter for the RecordSet.
 		/// The filter it replaces is no longer associated with the RecordSet.
-
-	[[nodiscard]] const Poco::AutoPtr<RowFilter>& getFilter() const;
-		/// Returns the filter associated with the RecordSet.
 
 	void assignStatement(const Statement& stmt, bool empty);
 		/// Replaces the statement, rebuilds the iterators and clears the row map; the filter is kept.
 		/// empty tells whether the statement extracted no rows.
 
-	std::size_t  _currentRow;
+	std::size_t  _currentRow = 0;
+	Poco::UInt64 _filterRevision = 0;
+		// That of the filter when _currentRow was set.
 	RowIterator* _pBegin;
 	RowIterator* _pEnd;
-	RowMap       _rowMap;
+	mutable RowMap _rowMap;
+		// A cache, which the iterators of a const recordset fill, too.
 	Poco::AutoPtr<RowFilter> _pFilter;
-	std::size_t  _totalRowCount;
+	std::size_t  _totalRowCount = UNKNOWN_TOTAL_ROW_COUNT;
 
 	friend class RowIterator;
 	friend class RowFilter;
@@ -492,25 +529,25 @@ inline RecordSet& RecordSet::operator = (const RecordSet& other)
 
 inline Poco::Dynamic::Var RecordSet::value(const std::string& name)
 {
-	return value(name, _currentRow);
+	return value(name, currentRow());
 }
 
 
 inline Poco::Dynamic::Var RecordSet::value(std::size_t index)
 {
-	return value(index, _currentRow);
+	return value(index, currentRow());
 }
 
 
 inline Poco::Dynamic::Var RecordSet::operator [] (const std::string& name)
 {
-	return value(name, _currentRow);
+	return value(name, currentRow());
 }
 
 
 inline Poco::Dynamic::Var RecordSet::operator [] (std::size_t index)
 {
-	return value(index, _currentRow);
+	return value(index, currentRow());
 }
 
 
@@ -558,28 +595,14 @@ inline std::size_t RecordSet::columnPrecision(const std::string& name)const
 
 inline bool RecordSet::isNull(const std::string& name) const
 {
-	return isNull(metaColumn(name).position(), _currentRow);
+	return isNull(metaColumn(name).position(), currentRow());
 }
 
 
-inline RecordSet::ConstIterator& RecordSet::begin() const
-{
-	poco_check_ptr (_pBegin);
-	return *_pBegin;
-}
-
-
-inline RecordSet::ConstIterator& RecordSet::end() const
+inline RecordSet::ConstIterator RecordSet::end() const
 {
 	poco_check_ptr (_pEnd);
 	return *_pEnd;
-}
-
-
-inline RecordSet::Iterator RecordSet::begin()
-{
-	poco_check_ptr (_pBegin);
-	return *_pBegin;
 }
 
 
@@ -587,19 +610,6 @@ inline RecordSet::Iterator RecordSet::end()
 {
 	poco_check_ptr (_pEnd);
 	return *_pEnd;
-}
-
-
-inline const Poco::AutoPtr<RowFilter>& RecordSet::getFilter() const
-{
-	return _pFilter;
-}
-
-
-inline void RecordSet::formatNames() const
-{
-	poco_check_ptr (_pBegin);
-	(*_pBegin)->formatNames();
 }
 
 

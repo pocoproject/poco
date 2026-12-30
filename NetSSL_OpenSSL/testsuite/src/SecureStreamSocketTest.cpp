@@ -17,8 +17,11 @@
 #include "Poco/Net/TCPServerConnectionFactory.h"
 #include "Poco/Net/TCPServerParams.h"
 #include "Poco/Net/SecureStreamSocket.h"
+#include "Poco/Net/SecureStreamSocketImpl.h"
 #include "Poco/Net/SecureServerSocket.h"
 #include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/SocketNotification.h"
+#include "Poco/Net/SocketReactor.h"
 #include "Poco/Net/SocketStream.h"
 #include "Poco/Net/StreamSocketImpl.h"
 #include "Poco/Net/Context.h"
@@ -42,6 +45,8 @@
 #include "Poco/File.h"
 #include "Poco/TemporaryFile.h"
 #include "Poco/FileStream.h"
+#include "Poco/AutoPtr.h"
+#include "Poco/NObserver.h"
 #include <openssl/bio.h>
 #include <openssl/err.h>
 #include <openssl/pem.h>
@@ -51,6 +56,7 @@
 #include <iostream>
 #include <type_traits>
 #include <utility>
+#include <vector>
 #if defined(POCO_OS_FAMILY_UNIX)
 #include <csignal>
 #include <pthread.h>
@@ -68,6 +74,8 @@ using Poco::Net::SecureStreamSocket;
 using Poco::Net::ServerSocket;
 using Poco::Net::SecureServerSocket;
 using Poco::Net::SocketAddress;
+using Poco::Net::SocketReactor;
+using Poco::Net::ReadableNotification;
 using Poco::Net::Context;
 using Poco::Net::Session;
 using Poco::Net::SSLManager;
@@ -99,7 +107,7 @@ namespace
 	class EchoConnection: public TCPServerConnection
 	{
 	public:
-		EchoConnection(const StreamSocket& s): TCPServerConnection(s)
+		explicit EchoConnection(const StreamSocket& s): TCPServerConnection(s)
 		{
 		}
 
@@ -126,7 +134,7 @@ namespace
 	class CopyToStringConnection: public TCPServerConnection
 	{
 	public:
-		CopyToStringConnection(const StreamSocket& s): 
+		explicit CopyToStringConnection(const StreamSocket& s):
 			TCPServerConnection(s)
 		{
 		}
@@ -351,7 +359,7 @@ namespace
 		{
 			if (_joined) return;
 			_joined = true;
-			if (_release) _release();
+			if (_release != nullptr) _release();
 			_thread.join();
 		}
 
@@ -361,6 +369,47 @@ namespace
 		bool _joined = false;
 	};
 
+	class StartTLSHandler
+		/// Answers the first data of a plain connection and changes the connection
+		/// to TLS, then echoes what it receives.
+	{
+	public:
+		StartTLSHandler(const StreamSocket& socket, SocketReactor& reactor);
+		StartTLSHandler() = delete;
+
+		void onPlainReadable(const Poco::AutoPtr<ReadableNotification>&);
+		void onSecureReadable(const Poco::AutoPtr<ReadableNotification>&);
+
+	private:
+		StreamSocket _socket;
+		SocketReactor& _reactor;
+	};
+
+	StartTLSHandler::StartTLSHandler(const StreamSocket& socket, SocketReactor& reactor):
+		_socket(socket),
+		_reactor(reactor)
+	{
+		_reactor.addEventHandler(_socket, Poco::NObserver<StartTLSHandler, ReadableNotification>(*this, &StartTLSHandler::onPlainReadable));
+	}
+
+	void StartTLSHandler::onPlainReadable(const Poco::AutoPtr<ReadableNotification>&)
+	{
+		StreamSocket plain = _socket;
+		char buffer[256];
+		plain.receiveBytes(buffer, sizeof(buffer));
+		_socket = SecureStreamSocket::attach(plain, SSLManager::instance().defaultServerContext());
+		_reactor.addEventHandler(_socket, Poco::NObserver<StartTLSHandler, ReadableNotification>(*this, &StartTLSHandler::onSecureReadable));
+		_reactor.removeEventHandler(plain, Poco::NObserver<StartTLSHandler, ReadableNotification>(*this, &StartTLSHandler::onPlainReadable));
+		plain.sendBytes("OK", 2);
+	}
+
+	void StartTLSHandler::onSecureReadable(const Poco::AutoPtr<ReadableNotification>&)
+	{
+		char buffer[256];
+		const int n = _socket.receiveBytes(buffer, sizeof(buffer));
+		if (n > 0) _socket.sendBytes(buffer, n);
+	}
+
 	class DelayedReader: public Poco::Runnable
 		/// Takes one connection and completes the TLS handshake. When told
 		/// to, waits the given delay, then reads until the peer ends the
@@ -369,8 +418,7 @@ namespace
 	public:
 		explicit DelayedReader(const Poco::Timespan& delay):
 			_socket(SocketAddress("127.0.0.1", 0)),
-			_delay(delay),
-			_closedByAlert(false)
+			_delay(delay)
 		{
 			_socket.setReceiveBufferSize(4096);
 		}
@@ -421,7 +469,7 @@ namespace
 		SecureServerSocket _socket;
 		Poco::Timespan _delay;
 		Poco::Event _read;
-		bool _closedByAlert;
+		bool _closedByAlert = false;
 	};
 
 	class GatedSocketImpl: public Poco::Net::StreamSocketImpl
@@ -463,6 +511,37 @@ namespace
 		Poco::Event _proceed;
 	};
 
+	class LateAbortSocketImpl: public Poco::Net::StreamSocketImpl
+		/// A stream socket whose abortConnection() comes late if the call it is
+		/// meant for has ended before: only after the thread of that call has
+		/// connected again.
+	{
+	public:
+		void callEnded();
+		void connectedAgain();
+		void abortConnection() override;
+
+	private:
+		Poco::Event _callEnded{Poco::Event::EVENT_MANUALRESET};
+		Poco::Event _connectedAgain{Poco::Event::EVENT_MANUALRESET};
+	};
+
+	void LateAbortSocketImpl::callEnded()
+	{
+		_callEnded.set();
+	}
+
+	void LateAbortSocketImpl::connectedAgain()
+	{
+		_connectedAgain.set();
+	}
+
+	void LateAbortSocketImpl::abortConnection()
+	{
+		if (_callEnded.tryWait(100)) _connectedAgain.tryWait(10000);
+		StreamSocketImpl::abortConnection();
+	}
+
 	void receiveOnce(SecureStreamSocket& socket)
 		/// The body of a thread that receives on a socket which another
 		/// thread shuts down or closes.
@@ -475,6 +554,31 @@ namespace
 		catch (Poco::Exception&)
 		{
 		}
+	}
+
+	[[nodiscard]] bool endsBlockedReceive(const std::function<void(SecureStreamSocket&)>& action)
+		/// Returns true if the action ends a receive of another thread,
+		/// which waits for a peer that sends nothing and keeps the connection.
+	{
+		ParkedServer server;
+		HelperThread serverThread(server, [&server]() { server.release(); });
+
+		GatedSocketImpl* pImpl = new GatedSocketImpl;
+		StreamSocket socket(pImpl);
+		socket.connect(SocketAddress("127.0.0.1", server.port()), Poco::Timespan(10, 0));
+		socket.setReceiveTimeout(Poco::Timespan(10, 0));
+		SecureStreamSocket ss(SecureStreamSocket::attach(socket, "127.0.0.1"));
+
+		pImpl->arm();
+		Thread receiver;
+		receiver.startFunc([&ss]() { receiveOnce(ss); });
+		const bool entered = pImpl->waitEntered();
+		pImpl->proceed();
+
+		action(ss);
+		const bool receiveEnded = receiver.tryJoin(3000);
+		receiver.join();
+		return entered && receiveEnded;
 	}
 
 	class AbortingServer: public Poco::Runnable
@@ -709,6 +813,54 @@ namespace
 	private:
 		struct sigaction _previous;
 	};
+
+	class BlockedPipeSignal
+		/// Blocks SIGPIPE in the calling thread for the lifetime of the
+		/// object, so that one a write raises stays pending.
+	{
+	public:
+		POCO_NODISCARD_CTOR BlockedPipeSignal();
+		~BlockedPipeSignal();
+
+		BlockedPipeSignal(const BlockedPipeSignal&) = delete;
+		BlockedPipeSignal(BlockedPipeSignal&&) = delete;
+		BlockedPipeSignal& operator = (const BlockedPipeSignal&) = delete;
+		BlockedPipeSignal& operator = (BlockedPipeSignal&&) = delete;
+
+		[[nodiscard]] bool raised();
+			/// Returns true if SIGPIPE is pending, and takes it.
+
+	private:
+		sigset_t _signals{};
+		sigset_t _previous{};
+	};
+
+
+	BlockedPipeSignal::BlockedPipeSignal()
+	{
+		// No :: prefix: macOS defines these functions as macros.
+		sigemptyset(&_signals);
+		sigaddset(&_signals, SIGPIPE);
+		::pthread_sigmask(SIG_BLOCK, &_signals, &_previous);
+	}
+
+
+	BlockedPipeSignal::~BlockedPipeSignal()
+	{
+		static_cast<void>(raised());
+		::pthread_sigmask(SIG_SETMASK, &_previous, nullptr);
+	}
+
+
+	bool BlockedPipeSignal::raised()
+	{
+		sigset_t pending{};
+		::sigpending(&pending);
+		if (sigismember(&pending, SIGPIPE) == 0) return false;
+		int signal = 0;
+		::sigwait(&_signals, &signal);
+		return true;
+	}
 #endif
 
 
@@ -733,9 +885,7 @@ SecureStreamSocketTest::SecureStreamSocketTest(const std::string& name): CppUnit
 }
 
 
-SecureStreamSocketTest::~SecureStreamSocketTest()
-{
-}
+SecureStreamSocketTest::~SecureStreamSocketTest() = default;
 
 
 void SecureStreamSocketTest::testSendReceive()
@@ -924,7 +1074,7 @@ void SecureStreamSocketTest::testMoveConversion()
 	const StreamSocket taken(std::move(stream));
 	try
 	{
-		(void) SecureStreamSocket::attach(stream); // NOLINT(bugprone-use-after-move)
+		static_cast<void>(SecureStreamSocket::attach(stream)); // NOLINT(bugprone-use-after-move)
 		fail("must throw");
 	}
 	catch (Poco::Net::InvalidSocketException&)
@@ -955,6 +1105,54 @@ void SecureStreamSocketTest::testSocketStreamDirectReadsOnly()
 	assertEqual (data, received);
 
 	ss.close();
+}
+
+
+void SecureStreamSocketTest::testReleaseStreamSocketImpl()
+{
+	class TrackedSocketImpl: public Poco::Net::StreamSocketImpl
+	{
+	public:
+		explicit TrackedSocketImpl(bool& destroyed):
+			_destroyed(destroyed)
+		{
+		}
+
+	protected:
+		~TrackedSocketImpl() override
+		{
+			_destroyed = true;
+		}
+
+	private:
+		bool& _destroyed;
+	};
+
+	bool destroyed = false;
+	{
+		const Poco::AutoPtr<TrackedSocketImpl> pImpl(new TrackedSocketImpl(destroyed));
+		const Poco::AutoPtr<Poco::Net::SecureStreamSocketImpl> pSecure(new Poco::Net::SecureStreamSocketImpl(pImpl, SSLManager::instance().defaultClientContext()));
+		assertEqual (2, pImpl->referenceCount());
+	}
+	assertTrue (destroyed);
+}
+
+
+void SecureStreamSocketTest::testAttachWithoutContext()
+{
+	// a failed attach() leaves the socket with its owner
+	const StreamSocket socket(SocketAddress::IPv4);
+	const Poco::AutoPtr<Poco::Net::SocketImpl> pImpl(socket.impl(), true);
+	assertEqual (2, pImpl->referenceCount());
+	try
+	{
+		static_cast<void>(SecureStreamSocket::attach(socket, Poco::Net::Context::Ptr()));
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+	assertEqual (2, pImpl->referenceCount());
 }
 
 
@@ -1142,6 +1340,35 @@ void SecureStreamSocketTest::testLazyHandshake()
 }
 
 
+void SecureStreamSocketTest::testAttachInSocketReactor()
+{
+	const Poco::Timespan RECEIVE_TIMEOUT(10, 0);
+
+	ServerSocket listener(SocketAddress("127.0.0.1", 0));
+	StreamSocket plain(listener.address());
+	plain.setReceiveTimeout(RECEIVE_TIMEOUT);
+	StreamSocket accepted = listener.acceptConnection();
+	accepted.setReceiveTimeout(RECEIVE_TIMEOUT);
+	SocketReactor reactor;
+	StartTLSHandler handler(accepted, reactor);
+	HelperThread thread(reactor, [&reactor]() { reactor.stop(); });
+
+	plain.sendBytes("STARTTLS", 8);
+	char buffer[256];
+	int n = plain.receiveBytes(buffer, sizeof(buffer));
+	assertEqual ("OK", std::string(buffer, n));
+
+	SecureStreamSocket ss = SecureStreamSocket::attach(plain, "127.0.0.1");
+	for (const std::string data: {"hello", "world"})
+	{
+		ss.sendBytes(data.data(), static_cast<int>(data.size()));
+		n = ss.receiveBytes(buffer, sizeof(buffer));
+		assertEqual (data, std::string(buffer, n));
+	}
+	thread.join();
+}
+
+
 void SecureStreamSocketTest::testBindClient()
 {
 	bindAndConnect(SocketAddress("127.0.0.1", 0), false);
@@ -1150,9 +1377,7 @@ void SecureStreamSocketTest::testBindClient()
 
 void SecureStreamSocketTest::testBindClientIPv6()
 {
-#if defined(POCO_HAVE_IPv6)
 	bindAndConnect(SocketAddress("::1", 0), true);
-#endif
 }
 
 
@@ -1301,6 +1526,84 @@ void SecureStreamSocketTest::testSendFileRange()
 	srv.stop();
 
 	assertTrue (CopyToStringConnection::data() == fileData.substr(offset, count));
+}
+
+
+void SecureStreamSocketTest::testSendFileFromStartAfterRead()
+{
+	SecureServerSocket svs(0);
+	TCPServer srv(new TCPServerConnectionFactoryImpl<CopyToStringConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", srv.port()));
+
+	std::string content(30000, '\0');
+	for (std::size_t i = 0; i < content.size(); ++i)
+	{
+		content[i] = static_cast<char>(i % 251);
+	}
+	Poco::TemporaryFile file;
+	Poco::FileOutputStream ostr(file.path());
+	ostr.write(content.data(), static_cast<std::streamsize>(content.size()));
+	ostr.close();
+
+	Poco::FileInputStream istr(file.path());
+	std::string data(content.size() + 1, '\0');
+	istr.read(data.data(), static_cast<std::streamsize>(data.size()));
+	assertTrue (istr.eof());
+
+	// more than two of the blocks in which a file is sent
+	constexpr std::streamsize COUNT = 20000;
+	const std::streamsize sent = ss.sendFile(istr, 0, COUNT);
+	ss.close();
+
+	const std::string expected = content.substr(0, COUNT);
+	const bool received = CppUnit::waitForCondition([&expected] { return CopyToStringConnection::data() == expected; }, 10000);
+	srv.stop();
+
+	assertTrue (sent == COUNT);
+	assertTrue (received);
+}
+
+
+void SecureStreamSocketTest::testSendFileNonBlockingRefused()
+{
+	SecureServerSocket svs(0);
+	TCPServer srv(new TCPServerConnectionFactoryImpl<CopyToStringConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", srv.port()));
+
+	Poco::TemporaryFile file;
+	Poco::FileOutputStream ostr(file.path());
+	ostr << "file";
+	ostr.close();
+
+	Poco::FileInputStream istr(file.path());
+	ss.setBlocking(false);
+	bool refused = false;
+	try
+	{
+		ss.sendFile(istr);
+	}
+	catch (const Poco::Net::NetException&)
+	{
+		refused = true;
+	}
+	ss.setBlocking(true);
+
+	// The peer receives this alone.
+	const std::string data("after");
+	ss.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss.close();
+
+	const bool received = CppUnit::waitForCondition([&data] { return CopyToStringConnection::data() == data; }, 10000);
+	srv.stop();
+
+	assertTrue (refused);
+	assertTrue (received);
 }
 
 
@@ -2118,6 +2421,145 @@ void SecureStreamSocketTest::testCloseEndsBlockedReceive()
 }
 
 
+void SecureStreamSocketTest::testShutdownEndsBlockedReceive()
+{
+	int rc = -1;
+	const bool ended = endsBlockedReceive([&rc](SecureStreamSocket& ss) { rc = ss.shutdown(); });
+
+	assertTrue (ended);
+	assertEqual (0, rc);
+}
+
+
+void SecureStreamSocketTest::testAbortEndsBlockedReceive()
+{
+	assertTrue (endsBlockedReceive([](SecureStreamSocket& ss) { ss.abort(); }));
+}
+
+
+void SecureStreamSocketTest::testAbortEndsConnect()
+{
+	// A listening socket whose backlog is full does not answer a connect.
+	constexpr std::size_t MAX_BACKLOG = 64;
+	ServerSocket listener(SocketAddress("127.0.0.1", 0), 1);
+	std::vector<StreamSocket> backlog;
+	bool full = false;
+	while (!full && backlog.size() < MAX_BACKLOG)
+	{
+		StreamSocket socket;
+		try
+		{
+			socket.connect(listener.address(), Poco::Timespan(0, 200000));
+			backlog.push_back(socket);
+		}
+		catch (Poco::TimeoutException&)
+		{
+			full = true;
+		}
+		catch (Poco::Net::ConnectionResetException&)
+		{
+			// a system may reset those that are too many (seen on macOS 27)
+			break;
+		}
+	}
+	if (!full)
+	{
+		std::cout << "Every connect gets an answer, test skipped." << std::endl;
+		return;
+	}
+
+	SecureStreamSocket ss;
+	std::string outcome("connected");
+	Thread connector;
+	connector.startFunc([&ss, &listener, &outcome]()
+	{
+		try
+		{
+			ss.connect(listener.address(), Poco::Timespan(5, 0));
+		}
+		catch (Poco::TimeoutException&)
+		{
+			outcome = "timeout";
+		}
+		catch (Poco::Net::ConnectionRefusedException&)
+		{
+			// how such a connect ends on Windows after two seconds
+			outcome = "refused";
+		}
+		catch (Poco::Exception&)
+		{
+			outcome = "aborted";
+		}
+	});
+
+	// an abort before the connect has begun ends nothing
+	do
+	{
+		try
+		{
+			ss.abort();
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	}
+	while (!connector.tryJoin(10));
+	assertEqual (std::string("aborted"), outcome);
+}
+
+
+void SecureStreamSocketTest::testConnectDuringAbort()
+{
+	// The call that the abort ends can return before abort() does, and its
+	// thread can connect again: the abort leaves the next connection alone.
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+	const SocketAddress address("127.0.0.1", svs.address().port());
+	const Poco::Timespan timeout(10, 0);
+
+	LateAbortSocketImpl* pImpl = new LateAbortSocketImpl;
+	StreamSocket socket(pImpl);
+	socket.connect(address, timeout);
+	socket.setReceiveTimeout(timeout);
+	SecureStreamSocket ss(SecureStreamSocket::attach(socket, "127.0.0.1"));
+
+	Thread receiver;
+	receiver.startFunc([&ss, &address, &timeout, pImpl]()
+	{
+		receiveOnce(ss);
+		pImpl->callEnded();
+		try
+		{
+			ss.close();
+			ss.connect(address, timeout);
+		}
+		catch (Poco::Exception&)
+		{
+		}
+		pImpl->connectedAgain();
+	});
+	ss.abort();
+	receiver.join();
+
+	std::string received;
+	try
+	{
+		const std::string data("hello");
+		char buffer[256];
+		ss.sendBytes(data.data(), static_cast<int>(data.size()));
+		received.assign(buffer, ss.receiveBytes(buffer, sizeof(buffer)));
+	}
+	catch (Poco::Exception& exc)
+	{
+		received = exc.displayText();
+	}
+	ss.close();
+	srv.stop();
+	assertEqual (std::string("hello"), received);
+}
+
+
 #if !defined(_WIN32)
 // On Windows, closing the descriptor ends the receive, so close() does not wait for it.
 void SecureStreamSocketTest::testCloseWaitsForReceive()
@@ -2423,6 +2865,61 @@ void SecureStreamSocketTest::testShutdownAfterReceiveTimeout()
 }
 
 
+void SecureStreamSocketTest::testReceiveAfterFatalErrorStaleError()
+{
+	ServerSocket listener(SocketAddress("127.0.0.1", 0));
+	Thread server;
+	server.startFunc([&listener]()
+	{
+		try
+		{
+			StreamSocket plain = listener.acceptConnection();
+			SecureStreamSocket secure = SecureStreamSocket::attach(plain, SSLManager::instance().defaultServerContext());
+			secure.completeHandshake();
+			// a TLS record that cannot be decrypted
+			const std::string record = std::string("\x17\x03\x03\x00\x20", 5) + std::string(32, 'x');
+			plain.sendBytes(record.data(), static_cast<int>(record.size()));
+			// wait for the client to close the connection
+			char buffer[256];
+			while (plain.receiveBytes(buffer, sizeof(buffer)) > 0)
+			{
+			}
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	});
+
+	SecureStreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", listener.address().port()), Poco::Timespan(10, 0));
+	ss.setReceiveTimeout(Poco::Timespan(5, 0));
+
+	// A caller that repeats a blocking receive for a negative result, as
+	// WebSocket does, must see the error every time.
+	int failed = 0;
+	for (int i = 0; i < 3; ++i)
+	{
+		setLastSocketError(POCO_EWOULDBLOCK);
+		try
+		{
+			char buffer[256];
+			ss.receiveBytes(buffer, sizeof(buffer));
+		}
+		catch (Poco::Net::SSLException&)
+		{
+			++failed;
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	}
+	ss.close();
+	server.join();
+
+	assertEqual (3, failed);
+}
+
+
 void SecureStreamSocketTest::testReceiveAfterCloseNotifyStaleError()
 {
 	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
@@ -2540,8 +3037,6 @@ void SecureStreamSocketTest::testAbortConnectionIdle()
 }
 
 
-#if !defined(POCO_OS_FAMILY_WINDOWS)
-// On Windows, abortConnection() does not end a receive that waits.
 void SecureStreamSocketTest::testAbortConnectionDuringReceive()
 {
 	StreamingServer server(false);
@@ -2572,10 +3067,77 @@ void SecureStreamSocketTest::testAbortConnectionDuringReceive()
 	assertTrue (receiveEnded);
 	assertFalse (server.closedByAlert());
 }
-#endif
+
+
+void SecureStreamSocketTest::testAbortConnectionDuringSend()
+{
+	ParkedServer server;
+	HelperThread serverThread(server, [&server]() { server.release(); });
+
+	SecureStreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", server.port()), Poco::Timespan(10, 0));
+	ss.setSendTimeout(Poco::Timespan(10, 0));
+
+	std::atomic<int> sent(0);
+	bool timedOut = false;
+	Thread sender;
+	sender.startFunc([&ss, &sent, &timedOut]()
+	{
+		const std::string data(65536, 'x');
+		try
+		{
+			while (ss.sendBytes(data.data(), static_cast<int>(data.size())) > 0) ++sent;
+		}
+		catch (Poco::TimeoutException&)
+		{
+			timedOut = true;
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	});
+	// the server reads nothing: a send waits once the buffers are full, and no more is sent
+	int before = 0;
+	do
+	{
+		before = sent;
+		Thread::sleep(50);
+	}
+	while (before != sent);
+
+	const Poco::Clock start;
+	ss.impl()->abortConnection();
+	const Poco::Timespan elapsed(start.elapsed());
+	const bool sendEnded = sender.tryJoin(1000);
+	sender.join();
+	serverThread.join();
+
+	assertTrue (elapsed < Poco::Timespan(0, 100000));
+	assertTrue (sendEnded);
+	assertFalse (timedOut);
+}
 
 
 #if defined(POCO_OS_FAMILY_UNIX)
+void SecureStreamSocketTest::testCloseAfterAbortConnection()
+{
+	StreamingServer server(false);
+	HelperThread serverThread(server, [&server]() { server.stop(); });
+
+	SecureStreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", server.port()), Poco::Timespan(10, 0));
+	ss.impl()->abortConnection();
+
+	// a write to the connection, which is shut down, would raise the signal
+	BlockedPipeSignal signal;
+	ss.close();
+	const bool raised = signal.raised();
+	serverThread.join();
+
+	assertFalse (raised);
+}
+
+
 void SecureStreamSocketTest::testReceiveInterruptedNoTimeout()
 {
 	InterruptingSignal signal;
@@ -2751,18 +3313,21 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testMove);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testMoveConversion);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSocketStreamDirectReadsOnly);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReleaseStreamSocketImpl);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAttachWithoutContext);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeek);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testBufVecAndBufferOverloadsRefused);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReleaseSocketRefused);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testNB);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testLazyHandshake);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAttachInSocketReactor);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testBindClient);
-#if defined(POCO_HAVE_IPv6)
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testBindClientIPv6);
-#endif
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFile);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileLarge);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileRange);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileFromStartAfterRead);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileNonBlockingRefused);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testShutdownBidirectional);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeerHostNameTooLong);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testStaleErrorQueue);
@@ -2785,6 +3350,10 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testCloseAfterSendAndReceiveTimeout);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testCloseAfterReceiveTimeout);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testCloseEndsBlockedReceive);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testShutdownEndsBlockedReceive);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAbortEndsBlockedReceive);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAbortEndsConnect);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testConnectDuringAbort);
 #if !defined(_WIN32)
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testCloseWaitsForReceive);
 #endif
@@ -2798,13 +3367,14 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testShutdownAfterSendError);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testShutdownOnResetConnection);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testShutdownAfterReceiveTimeout);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReceiveAfterFatalErrorStaleError);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReceiveAfterCloseNotifyStaleError);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendAfterShutdownStaleError);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAbortConnectionIdle);
-#if !defined(POCO_OS_FAMILY_WINDOWS)
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAbortConnectionDuringReceive);
-#endif
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAbortConnectionDuringSend);
 #if defined(POCO_OS_FAMILY_UNIX)
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testCloseAfterAbortConnection);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReceiveInterruptedNoTimeout);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReceiveInterruptedWithTimeout);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendInterruptedNoTimeout);

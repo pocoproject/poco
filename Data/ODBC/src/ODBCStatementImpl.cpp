@@ -41,26 +41,21 @@ const std::string ODBCStatementImpl::INVALID_CURSOR_STATE = "24000";
 
 ODBCStatementImpl::ODBCStatementImpl(SessionImpl& rSession):
 	Poco::Data::StatementImpl(rSession),
-	_rConnection(rSession.dbc()),
-	_stmt(rSession.dbc()),
-	_stepCalled(false),
-	_nextResponse(0),
-	_prepared(false),
-	_affectedRowCount(0),
-	_canCompile(true)
+	_rConnection(rSession.dbc().handle()),
+	_stmt(rSession.dbc())
 {
 	int queryTimeout = rSession.queryTimeout();
 	int rc = 0;
 	if (queryTimeout >= 0)
 	{
 		SQLULEN uqt = static_cast<SQLULEN>(queryTimeout);
-		rc = SQLSetStmtAttr(_stmt,
+		rc = SQLSetStmtAttr(_stmt.handle(),
 			SQL_ATTR_QUERY_TIMEOUT,
-			(SQLPOINTER) uqt,
+			reinterpret_cast<SQLPOINTER>(uqt),
 			0);
 		if (Utility::isError(rc))
 		{
-			throw ODBC::StatementException(_stmt,
+			throw ODBC::StatementException(_stmt.handle(),
 				Poco::format("SQLSetStmtAttr(SQL_ATTR_QUERY_TIMEOUT, %d)", queryTimeout));
 		}
 	}
@@ -91,7 +86,7 @@ void ODBCStatementImpl::compileImpl()
 		// A failed compilation, or executeDirect(), leaves the preparators and
 		// extractors of the earlier preparation. Its columns are bound to the
 		// buffers of those preparators and are unbound before they are freed.
-		checkError(SQLFreeStmt(_stmt, SQL_UNBIND), "SQLFreeStmt(SQL_UNBIND)");
+		checkError(SQLFreeStmt(_stmt.handle(), SQL_UNBIND), "SQLFreeStmt(SQL_UNBIND)");
 		// A binding removed from the statement keeps the Binder of the earlier
 		// compilation, and the destructor detaches only the current one.
 		if (!_pBinder.isNull()) _pBinder->detach();
@@ -150,9 +145,9 @@ void ODBCStatementImpl::resetImpl()
 	// where doBind(), compileImpl() or execDirectImpl() closes it.
 	if (_preparations.size() > 1)
 	{
-		SQLRETURN rc = SQLFreeStmt(_stmt, SQL_CLOSE);
+		SQLRETURN rc = SQLFreeStmt(_stmt.handle(), SQL_CLOSE);
 		checkError(rc, "ODBCStatementImpl::resetImpl():SQLFreeStmt(SQL_CLOSE)");
-		rc = SQLFreeStmt(_stmt, SQL_UNBIND);
+		rc = SQLFreeStmt(_stmt.handle(), SQL_UNBIND);
 		checkError(rc, "ODBCStatementImpl::resetImpl():SQLFreeStmt(SQL_UNBIND)");
 		_preparations.resize(1);
 		_extractors.resize(1);
@@ -221,14 +216,12 @@ void ODBCStatementImpl::doPrepare()
 		poco_check_ptr (_preparations[curDataSet]);
 
 		Extractions& extracts = extractions();
-		Extractions::iterator it    = extracts.begin();
-		Extractions::iterator itEnd = extracts.end();
 
 		// SQLFetch() writes SQL_ATTR_ROW_ARRAY_SIZE rows into every bound column:
 		// a non-bulk extraction is bound to one row, a bulk extraction to
 		// getLimit() rows. The rowset size is set here, so every extraction of
 		// the data set is checked here, whatever order Statement accepted them in.
-		const bool bulk = (it != itEnd) && (*it)->isBulk();
+		const bool bulk = !extracts.empty() && extracts.front()->isBulk();
 		std::size_t rowsetSize = 1;
 		if (bulk)
 		{
@@ -236,11 +229,11 @@ void ODBCStatementImpl::doPrepare()
 			if (rowsetSize == Limit::LIMIT_UNLIMITED)
 				throw InvalidArgumentException("Bulk operation not allowed without limit.");
 		}
-		for (Extractions::iterator itExt = it; itExt != itEnd; ++itExt)
+		for (auto& pExtraction: extracts)
 		{
-			if ((*itExt)->isBulk() != bulk)
+			if (pExtraction->isBulk() != bulk)
 				throw InvalidAccessException("Bulk and non-bulk extraction modes can not be mixed.");
-			if (bulk && (*itExt)->getLimit() != rowsetSize)
+			if (bulk && pExtraction->getLimit() != rowsetSize)
 				throw InvalidArgumentException("Bulk extraction size differs from the statement limit.");
 		}
 		// A later data set must inherit neither the rowset size nor the column
@@ -248,20 +241,21 @@ void ODBCStatementImpl::doPrepare()
 		// column this data set does not bind again would receive rowsetSize rows
 		// into an earlier data set's buffers.
 		if (curDataSet > 0)
-			checkError(SQLFreeStmt(_stmt, SQL_UNBIND), "SQLFreeStmt(SQL_UNBIND)");
+			checkError(SQLFreeStmt(_stmt.handle(), SQL_UNBIND), "SQLFreeStmt(SQL_UNBIND)");
 		if (bulk || curDataSet > 0)
 		{
-			checkError(Poco::Data::ODBC::SQLSetStmtAttr(_stmt, SQL_ATTR_ROW_ARRAY_SIZE, reinterpret_cast<SQLPOINTER>(static_cast<SQLULEN>(rowsetSize)), 0),
+			checkError(Poco::Data::ODBC::SQLSetStmtAttr(_stmt.handle(), SQL_ATTR_ROW_ARRAY_SIZE, reinterpret_cast<SQLPOINTER>(static_cast<SQLULEN>(rowsetSize)), 0),
 					"SQLSetStmtAttr(SQL_ATTR_ROW_ARRAY_SIZE)");
 		}
 
 		AbstractPreparation::Ptr pAP = nullptr;
 		Poco::Data::AbstractPreparator::Ptr pP = _preparations[curDataSet];
-		for (std::size_t pos = 0; it != itEnd; ++it)
+		std::size_t pos = 0;
+		for (auto& pExtraction: extracts)
 		{
-			pAP = (*it)->createPreparation(pP, pos);
+			pAP = pExtraction->createPreparation(pP, pos);
 			pAP->prepare();
-			pos += (*it)->numOfColumnsHandled();
+			pos += pExtraction->numOfColumnsHandled();
 		}
 
 		_prepared = true;
@@ -353,7 +347,7 @@ void ODBCStatementImpl::addErrors()
 	do
 	{
 		_errorInfo.push_back({});
-		ret = SQLGetDiagRec(SQL_HANDLE_STMT, _stmt, ++i,
+		ret = SQLGetDiagRec(SQL_HANDLE_STMT, _stmt.handle(), ++i,
 			_errorInfo.back().state, &_errorInfo.back().native, _errorInfo.back().text,
 			sizeof(_errorInfo.back().text), &len);
 		if (!SQL_SUCCEEDED(ret) && _errorInfo.size())
@@ -382,7 +376,7 @@ void ODBCStatementImpl::bindImpl()
 	checkConnection();
 	doBind();
 
-	SQLRETURN rc = SQLExecute(_stmt);
+	SQLRETURN rc = SQLExecute(_stmt.handle());
 
 	if (SQL_NEED_DATA == rc) putData();
 	else checkError(rc, "ODBCStatementImpl::bindImpl():SQLExecute()");
@@ -401,9 +395,9 @@ void ODBCStatementImpl::execDirectImpl(const std::string& query)
 	if (ST_RESET == getState()) clear();
 	// drop any parameter bindings a previous execution left in the driver
 	if (!_pBinder.isNull()) _pBinder->reset();
-	SQLCHAR * statementText = (SQLCHAR*) query.c_str();
+	SQLCHAR * statementText = const_cast<SQLCHAR*>(reinterpret_cast<const SQLCHAR*>(query.c_str()));
 	SQLINTEGER textLength = static_cast<SQLINTEGER>(query.size());
-	SQLRETURN rc = SQLExecDirect(_stmt,statementText,textLength);
+	SQLRETURN rc = SQLExecDirect(_stmt.handle(),statementText,textLength);
 
 	checkError(rc, "ODBCStatementImpl::execDirectImpl():SQLExecDirect()");
 }
@@ -415,20 +409,20 @@ void ODBCStatementImpl::putData()
 	SQLINTEGER dataSize = 0;
 	SQLRETURN rc;
 
-	while (SQL_NEED_DATA == (rc = SQLParamData(_stmt, &pParam)))
+	while (SQL_NEED_DATA == (rc = SQLParamData(_stmt.handle(), &pParam)))
 	{
-		if (pParam)
+		if (pParam != nullptr)
 		{
-			dataSize = (SQLINTEGER) _pBinder->parameterSize(pParam);
+			dataSize = static_cast<SQLINTEGER>(_pBinder->parameterSize(pParam));
 
-			if (Utility::isError(SQLPutData(_stmt, pParam, dataSize)))
-				throw StatementException(_stmt, "ODBCStatementImpl::putData():SQLPutData()");
+			if (Utility::isError(SQLPutData(_stmt.handle(), pParam, dataSize)))
+				throw StatementException(_stmt.handle(), "ODBCStatementImpl::putData():SQLPutData()");
 		}
 		else // if pParam is null pointer, do a dummy call
 		{
 			char dummy = 0;
-			if (Utility::isError(SQLPutData(_stmt, &dummy, 0)))
-				throw StatementException(_stmt, "ODBCStatementImpl::putData():SQLPutData()");
+			if (Utility::isError(SQLPutData(_stmt.handle(), &dummy, 0)))
+				throw StatementException(_stmt.handle(), "ODBCStatementImpl::putData():SQLPutData()");
 		}
 	}
 
@@ -441,9 +435,9 @@ void ODBCStatementImpl::clear()
 	_stepCalled = false;
 	_affectedRowCount = 0;
 	_errorInfo.clear();
-	SQLRETURN rc = SQLFreeStmt(_stmt, SQL_CLOSE);
+	SQLRETURN rc = SQLFreeStmt(_stmt.handle(), SQL_CLOSE);
 	if (Utility::isError(rc))
-		throw StatementException(_stmt, "ODBCStatementImpl::clear():SQLFreeStmt(SQL_CLOSE)");
+		throw StatementException(_stmt.handle(), "ODBCStatementImpl::clear():SQLFreeStmt(SQL_CLOSE)");
 }
 
 
@@ -469,11 +463,11 @@ bool ODBCStatementImpl::hasNext()
 			_affectedRowCount = 0;
 			if (!hasMoreDataSets()) return false;
 
-			SQLRETURN rc = SQLMoreResults(_stmt);
+			SQLRETURN rc = SQLMoreResults(_stmt.handle());
 			if (SQL_NO_DATA == rc) return false;
 			checkError(rc, "SQLMoreResults()");
 
-			(void)activateNextDataSet();
+			static_cast<void>(activateNextDataSet());
 			addPreparator();
 			doPrepare();
 			fixupExtraction();
@@ -492,7 +486,7 @@ bool ODBCStatementImpl::hasNext()
 void ODBCStatementImpl::makeStep()
 {
 	_extractors[currentDataSet()]->reset();
-	_nextResponse = SQLFetch(_stmt);
+	_nextResponse = SQLFetch(_stmt.handle());
 	// workaround for SQL Server drivers 17, 18, ...
 	// stored procedure calls may produce additional data,
 	// causing SQLFetch error 24000 (invalid cursor state);
@@ -500,14 +494,14 @@ void ODBCStatementImpl::makeStep()
 	// force SQL_NO_DATA response
 	if (Utility::isError(_nextResponse))
 	{
-		StatementError se(_stmt);
+		StatementError se(_stmt.handle());
 		const StatementDiagnostics& sd = se.diagnostics();
 
 		for (int i = 0; i < sd.count(); ++i)
 		{
 			if (sd.sqlState(i) == INVALID_CURSOR_STATE)
 			{
-				_nextResponse = SQLMoreResults(_stmt);
+				_nextResponse = SQLMoreResults(_stmt.handle());
 				break;
 			}
 		}
@@ -526,22 +520,21 @@ std::size_t ODBCStatementImpl::next()
 	{
 		Extractions& extracts = extractions();
 		poco_assert (extracts.size());
-		Extractions::iterator it    = extracts.begin();
-		Extractions::iterator itEnd = extracts.end();
 		std::size_t prevCount = 0;
-		for (std::size_t pos = 0; it != itEnd; ++it)
+		std::size_t pos = 0;
+		for (auto& pExtraction: extracts)
 		{
-			count = (*it)->extract(pos);
+			count = pExtraction->extract(pos);
 			if (prevCount && count != prevCount)
 				throw IllegalStateException("Different extraction counts");
 			prevCount = count;
-			pos += (*it)->numOfColumnsHandled();
+			pos += pExtraction->numOfColumnsHandled();
 		}
 		_stepCalled = false;
 	}
 	else
 	{
-		throw StatementException(_stmt,
+		throw StatementException(_stmt.handle(),
 			"ODBCStatementImpl::next():Next row not available.");
 	}
 
@@ -609,7 +602,7 @@ void ODBCStatementImpl::checkError(SQLRETURN rc, std::string_view msg)
 		os << std::endl;
 		std::string str(msg); str += os.str();
 
-		throw StatementException(_stmt, str);
+		throw StatementException(_stmt.handle(), str);
 	}
 	else if (SQL_SUCCESS_WITH_INFO == rc) addErrors();
 }
@@ -667,7 +660,7 @@ int ODBCStatementImpl::affectedRowCount() const
 	if (0 == _affectedRowCount && _stmt.isValid())
 	{
 		SQLLEN rows = 0;
-		if (!Utility::isError(SQLRowCount(_stmt, &rows)))
+		if (!Utility::isError(SQLRowCount(_stmt.handle(), &rows)))
 			_affectedRowCount = static_cast<std::size_t>(rows);
 	}
 

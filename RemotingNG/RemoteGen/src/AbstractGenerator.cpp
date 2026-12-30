@@ -48,11 +48,11 @@ AbstractGenerator::AbstractGenerator(Poco::CodeGeneration::CppGenerator& cppGen)
 	if (!_cppGen.nameSpace().empty())
 	{
 		pS = Poco::CppParser::NameSpace::root()->lookup(_cppGen.nameSpace());
-		if (!pS)
+		if (pS == nullptr)
 			throw CodeGenerationException("Missing information for namespace " + _cppGen.nameSpace() + ". No class included from that namespace?");
 	}
 	//root namespace must always exist
-	poco_assert (pS);
+	poco_assert (pS != nullptr);
 	poco_assert (pS->kind() == pS->SYM_NAMESPACE);
 	_pNs = static_cast<Poco::CppParser::NameSpace*>(pS);
 	Poco::Util::LayeredConfiguration& cfg = Poco::Util::Application::instance().config();
@@ -99,7 +99,7 @@ void AbstractGenerator::structEnd()
 
 Poco::CppParser::Function* AbstractGenerator::methodClone(const Poco::CppParser::Function* pFuncOld, const CodeGenerator::Properties& /*properties*/)
 {
-	poco_assert_dbg (_pStruct && _pStructIn);
+	poco_assert_dbg (_pStruct != nullptr && _pStructIn != nullptr);
 
 	// simply copy the method signature, just update docu
 	// note that a decl contains only the string up to method, no params!
@@ -137,18 +137,15 @@ Poco::CppParser::Function* AbstractGenerator::methodClone(const Poco::CppParser:
 	if (pFuncOld->isConst())
 		pFunc->makeConst();
 
-	Poco::CppParser::Function::Iterator it = pFuncOld->begin();
-	Poco::CppParser::Function::Iterator itEnd = pFuncOld->end();
-
-	for (; it != itEnd; ++it)
+	for (const auto* pParamOld: *pFuncOld)
 	{
-		std::string decl = Poco::CodeGeneration::Utility::resolveParamDecl(_pStructIn, *it);
-		if ((*it)->hasDefaultValue())
+		std::string decl = Poco::CodeGeneration::Utility::resolveParamDecl(_pStructIn, pParamOld);
+		if (pParamOld->hasDefaultValue())
 		{
 			decl.append(" = ");
-			std::string type = Poco::CodeGeneration::Utility::resolveType(_pStructIn, (*it)->declType());
+			std::string type = Poco::CodeGeneration::Utility::resolveType(_pStructIn, pParamOld->declType());
 			Poco::CppParser::Symbol* pSym = Poco::CppParser::NameSpace::root()->lookup(type);
-			if (pSym && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
+			if (pSym != nullptr && pSym->kind() == Poco::CppParser::Symbol::SYM_ENUM)
 			{
 				Poco::CppParser::Enum* pEnum = static_cast<Poco::CppParser::Enum*>(pSym);
 				if (pEnum->flags() & Poco::CppParser::Enum::ENUM_IS_CLASS)
@@ -156,7 +153,7 @@ Poco::CppParser::Function* AbstractGenerator::methodClone(const Poco::CppParser:
 				else
 					decl.append(pEnum->nameSpace()->fullName());
 				decl.append("::");
-				std::string defaultValue((*it)->defaultValue());
+				std::string defaultValue(pParamOld->defaultValue());
 				std::string::size_type scpos = defaultValue.find_last_of("::");
 				if (scpos != std::string::npos)
 				{
@@ -168,12 +165,12 @@ Poco::CppParser::Function* AbstractGenerator::methodClone(const Poco::CppParser:
 			{
 				decl.append(type);
 				decl.append("(");
-				decl.append((*it)->defaultValue());
+				decl.append(pParamOld->defaultValue());
 				decl.append(")");
 			}
 		}
-		if ((*it)->isPointer())
-			throw Poco::InvalidArgumentException("Pointer parameters are not supported: " + pFuncOld->nameSpace()->fullName() + "::" + pFuncOld->name() + "::" + (*it)->name());
+		if (pParamOld->isPointer())
+			throw Poco::InvalidArgumentException("Pointer parameters are not supported: " + pFuncOld->nameSpace()->fullName() + "::" + pFuncOld->name() + "::" + pParamOld->name());
 
 		Poco::CppParser::Parameter* pParam = new Poco::CppParser::Parameter(decl, pFunc);
 
@@ -202,10 +199,8 @@ Poco::CppParser::Struct* AbstractGenerator::structClone(const Poco::CppParser::S
 	decl.append(newClassName);
 
 	Poco::CppParser::Struct* pStruct = new Poco::CppParser::Struct(decl, true, _pNs);
-	std::vector<std::string>::const_iterator it = baseClasses.begin();
-	std::vector<std::string>::const_iterator itEnd = baseClasses.end();
-	for (; it != itEnd; ++it)
-		pStruct->addBase(*it, Poco::CppParser::Symbol::ACC_PUBLIC, false);
+	for (const auto& baseClass: baseClasses)
+		pStruct->addBase(baseClass, Poco::CppParser::Symbol::ACC_PUBLIC, false);
 
 	pStruct->fixupBases();
 
@@ -243,7 +238,7 @@ void AbstractGenerator::handleParentFunctionsImpl(const Poco::CppParser::Struct*
 	for (; itB != itBEnd; ++itB)
 	{
 		const Poco::CppParser::Struct* pParent = itB->pClass;
-		if (pParent && Utility::hasAnyRemoteProperty(pParent))
+		if (pParent != nullptr && Utility::hasAnyRemoteProperty(pParent))
 		{
 			handleParentFunctionsImpl(pParent, methodSigs, false);
 		}
@@ -257,19 +252,17 @@ void AbstractGenerator::handleParentFunctionsImpl(const Poco::CppParser::Struct*
 		Poco::CppParser::Struct::Functions functions;
 		// we only handle public functions, others cannot be called remote
 		pStruct->methods(Poco::CppParser::Symbol::ACC_PUBLIC, functions);
-		Poco::CppParser::Struct::Functions::const_iterator it = functions.begin();
-		Poco::CppParser::Struct::Functions::const_iterator itEnd = functions.end();
 
-		for (; it != itEnd; ++it)
+		for (const auto* pFunc: functions)
 		{
 			CodeGenerator::Properties methodProperties(classProperties);
-			Poco::CodeGeneration::GeneratorEngine::parseProperties(*it, methodProperties);
-			std::string signature = (*it)->signature();
-			if (methodSigs.find(signature) == methodSigs.end())
+			Poco::CodeGeneration::GeneratorEngine::parseProperties(pFunc, methodProperties);
+			std::string signature = pFunc->signature();
+			if (!methodSigs.contains(signature))
 			{
 				methodSigs.insert(signature);
-				methodStart(*it, methodProperties);
-				methodEnd(*it, methodProperties);
+				methodStart(pFunc, methodProperties);
+				methodEnd(pFunc, methodProperties);
 			}
 		}
 	}
@@ -299,7 +292,7 @@ void AbstractGenerator::addParamDocu(Poco::CppParser::Parameter* pParam, const C
 
 void AbstractGenerator::typeIdCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* addParam)
 {
-	poco_assert (addParam);
+	poco_assert (addParam != nullptr);
 	AbstractGenerator* pGen = reinterpret_cast<AbstractGenerator*>(addParam);
 
 	gen.writeMethodImplementation("return " + InterfaceGenerator::generateClassName(pGen->_pStructIn) + "::remoting__typeId();");
@@ -308,26 +301,24 @@ void AbstractGenerator::typeIdCodeGen(const Poco::CppParser::Function* /*pFunc*/
 
 void AbstractGenerator::includeTypeSerializers(const Poco::CppParser::Function* pFunc, bool toHFile, bool writeDirectly)
 {
-	Poco::CppParser::Function::Iterator it = pFunc->begin();
-	Poco::CppParser::Function::Iterator itEnd = pFunc->end();
-	for (; it != itEnd; ++it)
+	for (const auto* pParam: *pFunc)
 	{
-		std::string resType = Utility::resolveType(pFunc->nameSpace(), (*it)->declType());
+		std::string resType = Utility::resolveType(pFunc->nameSpace(), pParam->declType());
 		Poco::CppParser::Symbol* pS = pFunc->nameSpace()->lookup(resType);
-		if (pS)
+		if (pS != nullptr)
 		{
 			if (pS->kind() != Poco::CppParser::Symbol::SYM_ENUM)
-				handleIncludeTypeSerializers(*it, toHFile, writeDirectly);
+				handleIncludeTypeSerializers(pParam, toHFile, writeDirectly);
 		}
 		else
-			handleIncludeTypeSerializers(*it, toHFile, writeDirectly);
+			handleIncludeTypeSerializers(pParam, toHFile, writeDirectly);
 	}
 	if (!pFunc->getReturnParameter().empty() && pFunc->getReturnParameter() != Poco::CodeGeneration::Utility::TYPE_VOID)
 	{
 		Poco::CppParser::Parameter ret(pFunc->getReturnParameter() + " dummy", nullptr);
 		std::string resType = Utility::resolveType(pFunc->nameSpace(), ret.declType());
 		Poco::CppParser::Symbol* pS = pFunc->nameSpace()->lookup(resType);
-		if (pS)
+		if (pS != nullptr)
 		{
 			if (pS->kind() != Poco::CppParser::Symbol::SYM_ENUM)
 				handleIncludeTypeSerializers(&ret, toHFile, writeDirectly);
@@ -342,11 +333,9 @@ void AbstractGenerator::includeTypes(const Poco::CppParser::Function* pFunc, boo
 {
 	if (pFunc->isConstructor() || pFunc->isDestructor())
 		return;
-	Poco::CppParser::Function::Iterator it = pFunc->begin();
-	Poco::CppParser::Function::Iterator itEnd = pFunc->end();
-	for (; it != itEnd; ++it)
+	for (const auto* pParam: *pFunc)
 	{
-		handleIncludeTypes(*it, toHFile, writeDirectly);
+		handleIncludeTypes(pParam, toHFile, writeDirectly);
 	}
 	if (!pFunc->getReturnParameter().empty() && pFunc->getReturnParameter() != Poco::CodeGeneration::Utility::TYPE_VOID)
 	{
@@ -387,9 +376,9 @@ void AbstractGenerator::handleIncludeTypeSerializersImpl(const std::string& comp
 		if (GenUtility::isTemplateType(aType))
 		{
 			std::vector<std::string> innerTypes = GenUtility::getInnerTemplateTypes(aType);
-			for (std::size_t i = 0; i < innerTypes.size(); ++i)
+			for (const auto& innerType: innerTypes)
 			{
-				notIncludedTypes.push(innerTypes[i]);
+				notIncludedTypes.push(innerType);
 			}
 		}
 		else
@@ -402,17 +391,17 @@ void AbstractGenerator::handleIncludeTypeSerializers(const std::string& simpleTy
 {
 	std::string resType(simpleType);
 	Poco::Util::LayeredConfiguration& cfg = Poco::Util::Application::instance().config();
-	if (resType.find("std::") != 0 &&
-		(BUILTIN_TYPES.find(resType) == BUILTIN_TYPES.end()))
+	if (!resType.starts_with("std::") &&
+		!BUILTIN_TYPES.contains(resType))
 	{
 		resType = resType.substr(0, resType.find("<"));
 		Poco::CppParser::Symbol* pSym = Poco::CppParser::NameSpace::root()->lookup(resType);
-		if (!pSym)
+		if (pSym == nullptr)
 			pSym = _pStructIn->lookup(resType);
 		if (cfg.hasProperty("RemoteGen.output.includeRoot"))
 		{
 			std::string nameSpace;
-			if (pSym) 
+			if (pSym != nullptr)
 			{
 				nameSpace = pSym->nameSpace()->fullName();
 			}
@@ -435,7 +424,7 @@ void AbstractGenerator::handleIncludeTypeSerializers(const std::string& simpleTy
 				rootDir.makeAbsolute();
 				std::string incl = incDir.toString(Poco::Path::PATH_UNIX);
 				std::string root = rootDir.toString(Poco::Path::PATH_UNIX);
-				if (root.size() > incl.size() || root.compare(0, root.size(), incl, 0, root.size()) != 0)
+				if (!incl.starts_with(root))
 					throw Poco::InvalidArgumentException("The path specified in <includeRoot> must be a parent of the one in <include>", root);
 				includeBase = incl.substr(root.size());
 			}
@@ -449,12 +438,12 @@ void AbstractGenerator::handleIncludeTypeSerializers(const std::string& simpleTy
 			std::string serType;
 			std::string deserType;
 			Poco::CppParser::Struct* pStruct = dynamic_cast<Poco::CppParser::Struct*>(pSym);
-			if (pStruct)
+			if (pStruct != nullptr)
 			{
 				serType = SerializerGenerator::generateClassName(pStruct);
 				deserType = DeserializerGenerator::generateClassName(pStruct);
 			}
-			else if (!pSym || pSym->kind() != Poco::CppParser::Symbol::SYM_ENUM)
+			else if (pSym == nullptr || pSym->kind() != Poco::CppParser::Symbol::SYM_ENUM)
 			{
 				Poco::StringTokenizer tok(resType, "::", Poco::StringTokenizer::TOK_IGNORE_EMPTY | Poco::StringTokenizer::TOK_TRIM);
 				if (tok.count() == 1)
@@ -483,7 +472,7 @@ void AbstractGenerator::handleIncludeTypeSerializers(const std::string& simpleTy
 			return;
 		}
 		Poco::CppParser::Struct* pStruct = dynamic_cast<Poco::CppParser::Struct*>(pSym);
-		if (pStruct)
+		if (pStruct != nullptr)
 		{
 			std::string serType = SerializerGenerator::generateClassName(pStruct);
 			std::string deserType = DeserializerGenerator::generateClassName(pStruct);
@@ -564,11 +553,11 @@ void AbstractGenerator::handleIncludeTypes(const Poco::CppParser::Parameter* pPa
 	std::vector<std::string> templType = GenUtility::getResolvedInnerTemplateTypes(_pStructIn, resType);
 	if (!templType.empty())
 	{
-		for (std::size_t i = 0; i < templType.size(); ++i)
+		for (const auto& type: templType)
 		{
-			resType = templType[i];
-			if (resType.find("std::") != 0 &&
-				(BUILTIN_TYPES.find(resType) == BUILTIN_TYPES.end()))
+			resType = type;
+			if (!resType.starts_with("std::") &&
+				!BUILTIN_TYPES.contains(resType))
 			{
 				Poco::StringTokenizer tok(resType, "::");
 				if (tok.count() == 1)
@@ -586,8 +575,8 @@ void AbstractGenerator::handleIncludeTypes(const Poco::CppParser::Parameter* pPa
 	}
 	else
 	{
-		if (resType.find("std::") != 0 &&
-			(BUILTIN_TYPES.find(resType) == BUILTIN_TYPES.end()))
+		if (!resType.starts_with("std::") &&
+			!BUILTIN_TYPES.contains(resType))
 		{
 			Poco::StringTokenizer tok(resType, "::");
 			if (tok.count() == 1)
@@ -638,7 +627,7 @@ std::string AbstractGenerator::resolveType(const std::string& in)
 
 	std::string decl(in);
 	Poco::CppParser::Symbol* pSym = _pStructIn->lookup(in);
-	if (pSym)
+	if (pSym != nullptr)
 	{
 		if (pSym->kind() == Poco::CppParser::Symbol::SYM_TYPEDEF)
 		{
@@ -668,7 +657,7 @@ std::string AbstractGenerator::includePath(const Poco::Util::AbstractConfigurati
 
 std::string AbstractGenerator::includePath(const Poco::Util::AbstractConfiguration& config, const Poco::CppParser::Struct* pStruct)
 {
-	if (pStruct && pStruct->nameSpace())
+	if (pStruct != nullptr && pStruct->nameSpace() != nullptr)
 		return includePath(config, pStruct->nameSpace()->fullName());
 	else
 		return includePath(config, std::string());

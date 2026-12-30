@@ -93,9 +93,7 @@ TaskTest::TaskTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-TaskTest::~TaskTest()
-{
-}
+TaskTest::~TaskTest() = default;
 
 
 void TaskTest::testFinish()

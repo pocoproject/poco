@@ -35,9 +35,7 @@ Domain::Domain(Poco::Int32 networkInterface, const std::string& name, bool isDef
 }
 
 
-Domain::~Domain()
-{
-}
+Domain::~Domain() = default;
 
 
 } // namespace Poco::DNSSD

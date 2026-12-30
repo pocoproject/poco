@@ -42,13 +42,15 @@ class Net_API HTTPCookie
 	/// and Comment attributes of RFC 2109 cookies are ignored.
 {
 public:
-	enum SameSite
+	enum class SameSite
 	{
 		SAME_SITE_NOT_SPECIFIED,
 		SAME_SITE_NONE,
 		SAME_SITE_LAX,
 		SAME_SITE_STRICT
 	};
+
+	using enum SameSite;
 
 	HTTPCookie();
 		/// Creates an empty HTTPCookie.
@@ -206,10 +208,10 @@ private:
 	std::string _domain;
 	std::string _path;
 	std::string _priority;
-	bool        _secure;
-	int         _maxAge;
-	bool        _httpOnly;
-	SameSite    _sameSite;
+	bool        _secure = false;
+	int         _maxAge = -1;
+	bool        _httpOnly = false;
+	SameSite    _sameSite = SAME_SITE_NOT_SPECIFIED;
 };
 
 

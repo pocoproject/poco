@@ -13,6 +13,8 @@
 
 
 #include "Poco/AI/MCP/ToolResult.h"
+#include "Poco/AI/MCP/Message.h"
+#include "JSONCopy.h"
 #include "Poco/Exception.h"
 
 
@@ -21,25 +23,70 @@ namespace Poco::AI::MCP {
 
 namespace
 {
-	bool isBlock(const Poco::JSON::Object::Ptr& pBlock)
+	[[nodiscard]] bool isBlock(const Poco::JSON::Object::Ptr& pBlock)
 	{
 		return pBlock != nullptr && pBlock->get("type").isString();
+	}
+
+
+	[[nodiscard]] Poco::JSON::Array::Ptr copyContent(const Poco::JSON::Array::Ptr& pContent)
+		/// A deep copy of the content blocks; null for a result that was moved
+		/// from.
+	{
+		return pContent != nullptr ? copyArray(*pContent) : Poco::JSON::Array::Ptr();
+	}
+
+
+	[[nodiscard]] Poco::Dynamic::Var nullAsEmpty(const Poco::Dynamic::Var& value)
+		/// Returns the value, or an empty Var for a null pointer to an object or
+		/// an array: both are JSON null, but only an empty Var is seen as such.
+	{
+		const bool isNull =
+			(value.type() == typeid(Poco::JSON::Object::Ptr) && value.extract<Poco::JSON::Object::Ptr>().isNull()) ||
+			(value.type() == typeid(Poco::JSON::Array::Ptr) && value.extract<Poco::JSON::Array::Ptr>().isNull());
+		return isNull ? Poco::Dynamic::Var() : value;
 	}
 }
 
 
 ToolResult::ToolResult():
-	_pContent(new Poco::JSON::Array),
-	_hasStructuredContent(false),
-	_isError(false)
+	_pContent(new Poco::JSON::Array)
 {
 }
+
+
+ToolResult::ToolResult(const ToolResult& other):
+	_pContent(copyContent(other._pContent)),
+	_structuredContent(copyValue(other._structuredContent)),
+	_hasStructuredContent(other._hasStructuredContent),
+	_isError(other._isError)
+{
+}
+
+
+ToolResult::ToolResult(ToolResult&& other) noexcept = default;
+
+
+ToolResult::~ToolResult() = default;
+
+
+ToolResult& ToolResult::operator = (const ToolResult& other)
+{
+	if (&other != this)
+	{
+		*this = ToolResult(other);
+	}
+	return *this;
+}
+
+
+ToolResult& ToolResult::operator = (ToolResult&& other) noexcept = default;
 
 
 ToolResult ToolResult::error(const std::string& text)
 {
 	ToolResult result;
-	result.addText(text).setError();
+	result.addText(Impl::withoutTrace(text)).setError();
 	return result;
 }
 
@@ -118,7 +165,7 @@ ToolResult& ToolResult::setError(bool isError)
 
 ToolResult& ToolResult::setStructuredContent(const Poco::Dynamic::Var& structured)
 {
-	_structuredContent = structured;
+	_structuredContent = nullAsEmpty(structured);
 	_hasStructuredContent = true;
 	return *this;
 }
@@ -134,6 +181,10 @@ ToolResult& ToolResult::removeStructuredContent()
 
 Poco::JSON::Object::Ptr ToolResult::toObject() const
 {
+	if (_pContent == nullptr)
+	{
+		throw Poco::NullPointerException("Tool result that was moved from");
+	}
 	Poco::JSON::Object::Ptr pObject = new Poco::JSON::Object;
 	pObject->set("content", _pContent);
 	if (_hasStructuredContent)
@@ -151,11 +202,11 @@ ToolResult ToolResult::fromObject(const Poco::JSON::Object::Ptr& object)
 	{
 		throw Poco::DataFormatException("Tool result is not an object");
 	}
-	if (!object->isArray("content"))
+	const Poco::JSON::Array::Ptr pContent = Impl::arrayMember(object, "content");
+	if (pContent == nullptr)
 	{
 		throw Poco::DataFormatException("Tool result without a content array");
 	}
-	const Poco::JSON::Array::Ptr pContent = object->getArray("content");
 	for (std::size_t i = 0; i < pContent->size(); ++i)
 	{
 		if (!isBlock(pContent->getObject(static_cast<unsigned>(i))))
@@ -171,7 +222,7 @@ ToolResult ToolResult::fromObject(const Poco::JSON::Object::Ptr& object)
 
 	ToolResult result;
 	result._pContent = pContent;
-	result._structuredContent = object->get("structuredContent");
+	result._structuredContent = nullAsEmpty(object->get("structuredContent"));
 	result._hasStructuredContent = object->has("structuredContent");
 	result._isError = !isError.isEmpty() && isError.extract<bool>();
 	return result;

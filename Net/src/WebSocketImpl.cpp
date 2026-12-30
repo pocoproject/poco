@@ -22,7 +22,7 @@
 #include "Poco/BinaryReader.h"
 #include "Poco/MemoryStream.h"
 #include "Poco/Format.h"
-#include <limits>
+#include "Poco/RandomStream.h"
 #include <cstring>
 
 
@@ -32,12 +32,8 @@ namespace Poco::Net {
 WebSocketImpl::WebSocketImpl(StreamSocketImpl* pStreamSocketImpl, HTTPSession& session, bool mustMaskPayload):
 	StreamSocketImpl(pStreamSocketImpl->sockfd()),
 	_pStreamSocketImpl(pStreamSocketImpl),
-	_maxPayloadSize(std::numeric_limits<int>::max()),
 	_buffer(0),
-	_bufferOffset(0),
-	_mustMaskPayload(mustMaskPayload),
-	_allowedRSV(0),
-	_peerClosed(false)
+	_mustMaskPayload(mustMaskPayload)
 {
 	poco_check_ptr(pStreamSocketImpl);
 	_pStreamSocketImpl->duplicate();
@@ -134,8 +130,11 @@ int WebSocketImpl::sendBytes(const void* buffer, int length, int flags)
 	}
 	if (_mustMaskPayload)
 	{
-		const Poco::UInt32 mask = _rnd.next();
-		const char* m = reinterpret_cast<const char*>(&mask);
+		// RFC 6455, section 5.3: the masking key comes from a strong source of
+		// entropy, and the key of a frame does not let the peer predict the key
+		// of a later one.
+		char m[MASK_LENGTH];
+		Poco::RandomBuf::fillFromSystem(m, sizeof(m));
 		const char* b = reinterpret_cast<const char*>(buffer);
 		writer.writeRaw(m, MASK_LENGTH);
 		char* p = frame.begin() + ostr.charsWritten();
@@ -524,6 +523,13 @@ int WebSocketImpl::receiveBytes(Poco::Buffer<char>& buffer, int, const Poco::Tim
 int WebSocketImpl::sendBytes(const SocketBufVec& buffers, int flags)
 {
 	throw Poco::InvalidAccessException("Cannot sendBytes() a SocketBufVec on a WebSocket");
+}
+
+
+std::streamsize WebSocketImpl::sendFile(Poco::FileInputStream& fileInputStream, std::streamoff offset, std::streamsize count)
+{
+	// The native implementation would write to the socket without frames.
+	return sendFileBlockwise(fileInputStream, offset, count);
 }
 
 

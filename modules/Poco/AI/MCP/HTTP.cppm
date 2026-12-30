@@ -34,9 +34,6 @@ export namespace Poco::AI::MCP::HTTP {
 	using Poco::AI::MCP::HTTP::ServerRequestHandlerFactory;
 	using Poco::AI::MCP::HTTP::ServerTransport;
 
-	using Poco::AI::MCP::HTTP::ReadGuard;
-	using Poco::AI::MCP::HTTP::SessionFactory;
-
 	using Poco::AI::MCP::HTTP::createClientSession;
 	#endif
 }

@@ -19,7 +19,7 @@
 
 namespace Poco {
 
-// NOTE: Must be in sync with DateTimeParser::parseTZD
+// NOTE: Must be in sync with the time zones in DateTimeParser.cpp
 // TODO: Validate timezone strings separately and simplify regex?
 #define TIMEZONES_REGEX_PART \
 	"(UT)|(GMT)|(BST)|(IST)|(WET)|(WEST)|(CET)|(CEST)|(EET)|(EEST)|(EST)|(MSK)|" \
@@ -29,12 +29,12 @@ namespace Poco {
 const std::string DateTimeFormat::ISO8601_FORMAT("%Y-%m-%dT%H:%M:%S%z");
 const std::string DateTimeFormat::ISO8601_FRAC_FORMAT("%Y-%m-%dT%H:%M:%s%z");
 const std::string DateTimeFormat::ISO8601_REGEX("([\\+-]?\\d{4}(?!\\d{2}\\b))"
-	"((-?)"
-	"((0[1-9]|1[0-2])(\\3([12]\\d|0[1-9]|3[01]))?|W([0-4]\\d|5[0-2])(-?[1-7])?|"
+	"((?<d>-?)"
+	"((0[1-9]|1[0-2])(\\k<d>([12]\\d|0[1-9]|3[01]))?|W([0-4]\\d|5[0-2])(-?[1-7])?|"
 	"(00[1-9]|0[1-9]\\d|[12]\\d{2}|3([0-5]\\d|6[1-6])))"
 	"([T\\s]"
-	"((([01]\\d|2[0-3])((:?)[0-5]\\d)?|24\\:?00)([\\.,]\\d+(?!:))?)?"
-	"(\\17[0-5]\\d([\\.,]\\d+)?)?([A-I]|[K-Z]|([\\+-])([01]\\d|2[0-3]):?([0-5]\\d)?)?)?)?");
+	"((([01]\\d|2[0-3])((?<t>:?)[0-5]\\d)?|24\\:?00)([\\.,]\\d+(?!:))?)?"
+	"(\\k<t>[0-5]\\d([\\.,]\\d+)?)?([A-I]|[K-Z]|([\\+-])([01]\\d|2[0-3]):?([0-5]\\d)?)?)?)?");
 
 const std::string DateTimeFormat::RFC822_FORMAT("%w, %e %b %y %H:%M:%S %Z");
 
@@ -131,21 +131,23 @@ const std::string DateTimeFormat::MONTH_NAMES[] =
 
 bool DateTimeFormat::hasFormat(const std::string& fmt)
 {
-	return FORMAT_LIST.find(fmt) != FORMAT_LIST.end();
+	return FORMAT_LIST.contains(fmt);
 }
 
 
 bool DateTimeFormat::isValid(const std::string& dateTime)
 {
+		// A match that does not record the unnamed groups is faster.
+		constexpr int NO_GROUPS = RegularExpression::RE_NO_AUTO_CAPTURE;
+		// RFC1123_REGEX is not listed, because it is the same as RFC822_REGEX.
 		static const RegularExpression regexList[] = {
-				RegularExpression(DateTimeFormat::ISO8601_REGEX),
-				RegularExpression(DateTimeFormat::RFC822_REGEX),
-				RegularExpression(DateTimeFormat::RFC1123_REGEX),
-				RegularExpression(DateTimeFormat::HTTP_REGEX),
-				RegularExpression(DateTimeFormat::RFC850_REGEX),
-				RegularExpression(DateTimeFormat::RFC1036_REGEX),
-				RegularExpression(DateTimeFormat::ASCTIME_REGEX),
-				RegularExpression(DateTimeFormat::SORTABLE_REGEX)
+				RegularExpression(DateTimeFormat::ISO8601_REGEX, NO_GROUPS),
+				RegularExpression(DateTimeFormat::RFC822_REGEX, NO_GROUPS),
+				RegularExpression(DateTimeFormat::HTTP_REGEX, NO_GROUPS),
+				RegularExpression(DateTimeFormat::RFC850_REGEX, NO_GROUPS),
+				RegularExpression(DateTimeFormat::RFC1036_REGEX, NO_GROUPS),
+				RegularExpression(DateTimeFormat::ASCTIME_REGEX, NO_GROUPS),
+				RegularExpression(DateTimeFormat::SORTABLE_REGEX, NO_GROUPS)
 		};
 		
 		for (const auto& f : regexList)

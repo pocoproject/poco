@@ -21,7 +21,7 @@
 class ULIDTest: public CppUnit::TestCase
 {
 public:
-	ULIDTest(const std::string& name);
+	explicit ULIDTest(const std::string& name);
 	~ULIDTest() override;
 
 	void testParse();

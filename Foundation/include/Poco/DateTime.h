@@ -94,10 +94,10 @@ public:
 	DateTime();
 		/// Creates a DateTime for the current date and time.
 
-	DateTime(const tm& tmStruct);
+	explicit DateTime(const tm& tmStruct);
 		/// Creates a DateTime from tm struct.
 
-	DateTime(const Timestamp& timestamp);
+	explicit DateTime(const Timestamp& timestamp);
 		/// Creates a DateTime for the date and time given in
 		/// a Timestamp.
 
@@ -114,7 +114,7 @@ public:
 		///
 		/// Throws an InvalidArgumentException if an argument date is out of range.
 
-	DateTime(double julianDay);
+	explicit DateTime(double julianDay);
 		/// Creates a DateTime for the given Julian day.
 		///
 		/// Throws an InvalidArgumentException if the Julian day is not finite
@@ -317,7 +317,7 @@ private:
 
 inline double DateTime::toJulianDay(Timestamp::UtcTimeVal utcTime)
 {
-	double utcDays = double(utcTime)/864000000000.0;
+	double utcDays = static_cast<double>(utcTime)/864000000000.0;
 	return utcDays + 2299160.5; // first day of Gregorian reform (Oct 15 1582)
 }
 

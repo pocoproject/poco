@@ -64,7 +64,7 @@ public:
 
 protected:
 	const Poco::Token* parseFile(const Poco::Token* pNext);
-	const Poco::Token* parseNameSpace(const Poco::Token* pNext);
+	const Poco::Token* parseNameSpace(const Poco::Token* pNext, bool isInline = false);
 	const Poco::Token* parseClass(const Poco::Token* pNext);
 	const Poco::Token* parseClass(const Poco::Token* pNext, std::string& decl);
 	const Poco::Token* parseTemplate(const Poco::Token* pNext);
@@ -78,7 +78,8 @@ protected:
 	const Poco::Token* parseTypeDef(const Poco::Token* pNext);
 	const Poco::Token* parseUsing(const Poco::Token* pNext);
 	const Poco::Token* parseFunc(const Poco::Token* pNext, const std::string& attrs, std::string& decl);
-	const Poco::Token* parseParameters(const Poco::Token* pNext, Function* pFunc);
+	const Poco::Token* parseParameters(const Poco::Token* pNext, std::vector<std::string>& params);
+		/// Appends the parameter declarations to params, except a lone void.
 	const Poco::Token* parseBlock(const Poco::Token* pNext);
 	const Poco::Token* parseEnum(const Poco::Token* pNext);
 	const Poco::Token* parseEnumValue(const Poco::Token* pNext, Enum* pEnum);
@@ -94,7 +95,7 @@ protected:
 		/// Parses the attribute lists [[...]] at pNext, if any, appends them to attrs,
 		/// separated by a space, and returns the token after the last one.
 	const Poco::Token* parseBalanced(const Poco::Token* pNext, std::string* pDecl);
-		/// Skips the group that begins with the '(' or '{' at pNext, including the closing
+		/// Skips the group that begins with the '(', '{' or '[' at pNext, including the closing
 		/// bracket, and returns the token after it. Appends the tokens to *pDecl if pDecl
 		/// is not null.
 
@@ -137,12 +138,12 @@ private:
 	std::string    _path;
 	std::string    _currentPath;
 	std::string    _markerFile;
-	bool           _inFile;
+	bool           _inFile = false;
 	std::string    _package;
 	std::string    _library;
 	NSStack        _nsStack;
-	Symbol*        _pCurrentSymbol;
-	Symbol::Access _access;
+	Symbol*        _pCurrentSymbol = nullptr;
+	Symbol::Access _access = Symbol::ACC_PUBLIC;
 	std::string    _doc;
 	std::string    _attrs;
 	AccessMap      _memberClassAccess;

@@ -44,6 +44,9 @@ public:
 		/// If no TCPServerParams object is supplied, the TCPServerDispatcher
 		/// creates one.
 
+	TCPServerDispatcher(const TCPServerDispatcher&) = delete;
+	TCPServerDispatcher& operator = (const TCPServerDispatcher&) = delete;
+
 	void duplicate();
 		/// Increments the object's reference count.
 
@@ -96,10 +99,6 @@ protected:
 		/// Updates the performance counters.
 
 private:
-	TCPServerDispatcher();
-	TCPServerDispatcher(const TCPServerDispatcher&);
-	TCPServerDispatcher& operator = (const TCPServerDispatcher&);
-
 	std::atomic<int> _rc;
 	TCPServerParams::Ptr _pParams;
 	std::atomic<int>   _currentThreads;

@@ -24,7 +24,7 @@
 class IniFileConfigurationTest: public AbstractConfigurationTest
 {
 public:
-	IniFileConfigurationTest(const std::string& name);
+	explicit IniFileConfigurationTest(const std::string& name);
 	~IniFileConfigurationTest() override;
 
 	void testLoad();

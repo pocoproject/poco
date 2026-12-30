@@ -130,10 +130,7 @@ public:
 		SYSLOG_LOCAL7   = (23<<3)  /// reserved for local use
 	};
 
-	enum
-	{
-		SYSLOG_PORT = 514
-	};
+	static constexpr int SYSLOG_PORT = 514;
 
 	RemoteSyslogChannel();
 		/// Creates a RemoteSyslogChannel.
@@ -205,7 +202,7 @@ protected:
 	~RemoteSyslogChannel() override;
 	[[nodiscard]] static int getPrio(const Message& msg);
 
-	virtual StreamSocket createSocket(const SocketAddress& address, const std::string& hostName, const Poco::Timespan& timeout);
+	[[nodiscard]] virtual StreamSocket createSocket(const SocketAddress& address, const std::string& hostName, const Poco::Timespan& timeout);
 		/// Creates the socket for the "tcp" transport and connects it to
 		/// the given address within the given time. hostName is the host
 		/// that the "loghost" property names, without a port.
@@ -231,17 +228,21 @@ protected:
 		/// exception or an empty name means that the name cannot be told.
 
 private:
-	enum Transport
+	enum class Transport
 	{
 		TRANSPORT_UDP,
 		TRANSPORT_TCP
 	};
 
-	enum Framing
+	using enum Transport;
+
+	enum class Framing
 	{
 		FRAMING_NEWLINE,
 		FRAMING_OCTET_COUNTING
 	};
+
+	using enum Framing;
 
 	struct HostNameLookup;
 
@@ -280,9 +281,6 @@ private:
 		/// is kept for a report through the ErrorHandler after log() has let
 		/// go of the mutex, if the server was not away before.
 
-	static void report(std::exception_ptr pException);
-		/// Hands the exception to the ErrorHandler.
-
 	void disconnect();
 		/// Closes the connection without waiting for the server.
 
@@ -314,20 +312,20 @@ private:
 	std::string _host;
 	int  _facility;
 	bool _bsdFormat;
-	int _buffer;
-	Transport _transport;
-	Framing _framing;
+	int _buffer = 0;
+	Transport _transport = TRANSPORT_UDP;
+	Framing _framing = FRAMING_NEWLINE;
 	Poco::Timespan _timeout;
 	Poco::Timespan _retryInterval;
 	DatagramSocket _socket;
 	StreamSocket _streamSocket;
 	SocketAddress _socketAddress;
-	bool _open;
-	bool _connected;
+	bool _open = false;
+	bool _connected = false;
 	Poco::Clock _connectedAt;
-	int _closedAtOnce;
+	int _closedAtOnce = 0;
 		/// Connections in a row that the server closed as soon as they were made.
-	bool _failed;
+	bool _failed = false;
 	Poco::Clock _failedAt;
 	std::exception_ptr _pendingReport;
 		/// Why the server is away, until log() has reported it.

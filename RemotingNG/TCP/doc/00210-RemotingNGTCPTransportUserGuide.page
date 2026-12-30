@@ -307,6 +307,9 @@ with that count, raising it for an existing server means that every user has to 
 password; until then, the clients of that server can be given a lower minimum through the
 Poco::RemotingNG::TCP::SCRAMClientAuthenticator constructor.
 
+The client also verifies the server, which has to prove that it knows the stored hash. If it
+does not, the client throws a Poco::RemotingNG::AuthenticationFailedException.
+
 
 !!Event Subscriptions
 

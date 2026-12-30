@@ -21,10 +21,11 @@
 class ClockTest: public CppUnit::TestCase
 {
 public:
-	ClockTest(const std::string& name);
+	explicit ClockTest(const std::string& name);
 	~ClockTest() override;
 
 	void testClock();
+	void testConversionIsExplicit();
 
 	void setUp() override;
 	void tearDown() override;

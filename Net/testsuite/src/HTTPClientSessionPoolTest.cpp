@@ -91,7 +91,7 @@ namespace
 			std::string authInfo;
 			if (request.hasProxyCredentials()) request.getProxyCredentials(scheme, authInfo);
 			// Base64 of the NTLM signature and message type 1.
-			if (authInfo.compare(0, 12, "TlRMTVNTUAAB") == 0)
+			if (authInfo.starts_with("TlRMTVNTUAAB"))
 			{
 				response.setStatusAndReason(HTTPResponse::HTTP_PROXY_AUTHENTICATION_REQUIRED);
 				// A challenge message that requests NTLMv2 and carries no target information.
@@ -164,9 +164,7 @@ HTTPClientSessionPoolTest::HTTPClientSessionPoolTest(const std::string& name): C
 }
 
 
-HTTPClientSessionPoolTest::~HTTPClientSessionPoolTest()
-{
-}
+HTTPClientSessionPoolTest::~HTTPClientSessionPoolTest() = default;
 
 
 std::istream& HTTPClientSessionPoolTest::exchange(HTTPClientSession& session, ServerSocket& server, StreamSocket& peer, const std::string& response)

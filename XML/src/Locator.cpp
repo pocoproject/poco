@@ -18,9 +18,7 @@
 namespace Poco::XML {
 
 
-Locator::~Locator()
-{
-}
+Locator::~Locator() = default;
 
 
 } // namespace Poco::XML

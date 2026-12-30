@@ -36,9 +36,7 @@ Notation::Notation(Document* pOwnerDocument, const Notation& notation):
 }
 
 
-Notation::~Notation()
-{
-}
+Notation::~Notation() = default;
 
 
 const XMLString& Notation::nodeName() const

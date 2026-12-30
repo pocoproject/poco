@@ -33,10 +33,10 @@ GroupRef::~GroupRef() = default;
 
 void GroupRef::fixup()
 {
-	if (!_pGroup)
+	if (_pGroup == nullptr)
 	{
 		_pGroup = TypesManager::instance().getGroup(_ref);
-		if (!_pGroup)
+		if (_pGroup == nullptr)
 			throw InvalidTypeException("GroupRef references invalid attribute group:" + _ref.name());
 	}
 }
@@ -50,14 +50,14 @@ void GroupRef::accept(Visitor& v) const
 
 Order::Ptr GroupRef::getChild() const
 {
-	poco_assert_dbg (_pGroup);
+	poco_assert_dbg (_pGroup != nullptr);
 	return _pGroup->getChild();
 }
 
 
 const std::string& GroupRef::name() const
 {
-	poco_assert_dbg (_pGroup);
+	poco_assert_dbg (_pGroup != nullptr);
 	return _pGroup->name();
 }
 

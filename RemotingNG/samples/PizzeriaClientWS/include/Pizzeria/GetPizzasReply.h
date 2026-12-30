@@ -15,6 +15,7 @@
 #include "Poco/Nullable.h"
 #include "Poco/Optional.h"
 #include "Poco/SharedPtr.h"
+#include <string>
 #include <vector>
 
 
@@ -38,6 +39,8 @@ public:
 	std::vector<Pizza>& getReturn();
 
 	void setReturn(const std::vector<Pizza>& val);
+
+	void setReturn(std::vector<Pizza>&& val);
 
 private:
 	//@ mandatory=false
@@ -63,6 +66,12 @@ inline std::vector<Pizza>& GetPizzasReply::getReturn()
 inline void GetPizzasReply::setReturn(const std::vector<Pizza>& val)
 {
 	_return = val;
+}
+
+
+inline void GetPizzasReply::setReturn(std::vector<Pizza>&& val)
+{
+	_return = std::move(val);
 }
 
 

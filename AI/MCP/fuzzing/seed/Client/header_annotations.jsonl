@@ -1,0 +1,1 @@
+{"name":"query","inputSchema":{"type":"object","properties":{"region":{"type":"string","x-mcp-header":"Region"},"options":{"type":"object","properties":{"limit":{"type":"integer","x-mcp-header":"Limit"}}}}}}

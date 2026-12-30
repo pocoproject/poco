@@ -97,12 +97,12 @@ void SessionImpl::open(const std::string& aConnectionString)
 	const std::unique_ptr<PQconninfoOption, decltype(&PQconninfoFree)> opts(
 		PQconninfoParse(connString.c_str(), &errMsg), &PQconninfoFree);
 	std::string errorMsg;
-	if (errMsg)
+	if (errMsg != nullptr)
 	{
 		errorMsg = errMsg;
 		PQfreemem(errMsg);
 	}
-	if (!opts)
+	if (opts == nullptr)
 	{
 		if (errorMsg.empty())
 		{
@@ -122,8 +122,8 @@ void SessionImpl::open(const std::string& aConnectionString)
 	}
 
 	char delimiter = ' ';
-	const bool isUri = connString.find("postgresql://") == 0
-					|| connString.find("postgres://") == 0;
+	const bool isUri = connString.starts_with("postgresql://")
+					|| connString.starts_with("postgres://");
 	if (isUri)
 	{
 		delimiter = (connString.find('?') == std::string::npos)? '?': '&';

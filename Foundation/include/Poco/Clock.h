@@ -59,7 +59,7 @@ public:
 	Clock();
 		/// Creates a Clock with the current system clock value.
 
-	Clock(ClockVal tv);
+	explicit Clock(ClockVal tv);
 		/// Creates a Clock from the given clock value.
 
 	Clock(const Clock& other);

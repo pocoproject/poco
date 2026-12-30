@@ -18,14 +18,10 @@
 namespace Poco::Net {
 
 
-HTTPRequestHandler::HTTPRequestHandler()
-{
-}
+HTTPRequestHandler::HTTPRequestHandler() = default;
 
 
-HTTPRequestHandler::~HTTPRequestHandler()
-{
-}
+HTTPRequestHandler::~HTTPRequestHandler() = default;
 
 
 } // namespace Poco::Net

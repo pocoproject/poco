@@ -26,12 +26,10 @@
 #include "Poco/Dynamic/Var.h"
 #include "Poco/Dynamic/Struct.h"
 #include "Poco/Nullable.h"
-#include <atomic>
 #include <cstddef>
 #include <iterator>
 #include <map>
 #include <vector>
-#include <deque>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -80,6 +78,8 @@ class JSON_API Object
 	///    Poco::DynamicStruct ds = *object;
 	///    val = ds["test"]["property"]; // val holds "value"
 	///
+	/// The conversion returns a new value, which later changes of the object
+	/// do not affect. Keep the result in a variable when it is used more than once.
 {
 public:
 	using Ptr = SharedPtr<Object>;
@@ -132,11 +132,6 @@ public:
 
 	[[nodiscard]] Iterator begin();
 		/// Returns begin iterator for values.
-		/// A write through the iterator is not seen by an existing cached
-		/// conversion; write with mutableValue() or set() instead.
-		/// Neither is a write through a Dynamic::Var that holds the object
-		/// (v["a"] = 1, iteration), until set() or mutableValue() marks the
-		/// cached conversion as stale.
 
 	[[nodiscard]] ConstIterator begin() const;
 		/// Returns const begin iterator for values.
@@ -159,10 +154,7 @@ public:
 
 	[[nodiscard]] Dynamic::Var& mutableValue(ConstIterator it);
 		/// Returns the value of the property at it, which must not be end(),
-		/// for writing and marks the cached Poco::DynamicStruct and
-		/// Poco::OrderedDynamicStruct conversions as stale, so that the next
-		/// conversion rebuilds them. A write through a reference that is kept
-		/// across a later conversion is not seen by that conversion.
+		/// for writing.
 
 	[[nodiscard]] Dynamic::Var get(const std::string& key) const;
 		/// Retrieves a property. An empty value is
@@ -280,11 +272,16 @@ public:
 	[[nodiscard]] static Poco::OrderedDynamicStruct makeOrderedStruct(const Object::Ptr& obj);
 		/// Utility function for creation of ordered struct.
 
-	[[nodiscard]] operator const Poco::OrderedDynamicStruct& () const;
-		/// Cast operator to Poco::OrderedDynamiStruct.
+	[[nodiscard]] operator Poco::OrderedDynamicStruct () const;
+		/// Cast operator to Poco::OrderedDynamicStruct.
+		/// Nested objects and arrays are converted as well, the objects in an
+		/// array also to an OrderedDynamicStruct; a null Object::Ptr or
+		/// Array::Ptr in the object becomes an empty Var.
 
-	[[nodiscard]] operator const Poco::DynamicStruct& () const;
-		/// Cast operator to Poco::DynamiStruct.
+	[[nodiscard]] operator Poco::DynamicStruct () const;
+		/// Cast operator to Poco::DynamicStruct.
+		/// Nested objects and arrays are converted as well; a null
+		/// Object::Ptr or Array::Ptr in the object becomes an empty Var.
 
 	void clear();
 		/// Clears the contents of the object.
@@ -292,28 +289,13 @@ public:
 		/// Insertion order preservation property is left intact.
 
 private:
-	using KeyList = std::deque<ValueMap::const_iterator>;
-	using StructPtr = Poco::DynamicStruct::Ptr;
-	using OrdStructPtr = Poco::OrderedDynamicStruct::Ptr;
+	using KeyList = std::vector<ValueMap::const_iterator>;
 
 	static constexpr bool NOTHROW_MOVE_CONSTRUCTIBLE = std::is_nothrow_default_constructible_v<ValueMap> &&
-		std::is_nothrow_swappable_v<ValueMap> && std::is_nothrow_move_constructible_v<KeyList> &&
-		std::is_nothrow_move_constructible_v<StructPtr> && std::is_nothrow_move_constructible_v<OrdStructPtr>;
-		/// False with libstdc++, whose std::deque allocates when it is moved.
+		std::is_nothrow_swappable_v<ValueMap> && std::is_nothrow_move_constructible_v<KeyList>;
+		/// False with a standard library whose empty std::map allocates.
 
 	void syncKeys(const KeyList& keys);
-
-	[[nodiscard]] Dynamic::Var& elementAt(ConstIterator it) noexcept;
-		/// Like mutableValue(), but keeps the cached conversions.
-
-	template <typename T>
-	void resetDynStruct(T& pStruct) const
-	{
-		if (!pStruct)
-			pStruct = new typename T::Type;
-		else
-			pStruct->clear();
-	}
 
 	template <typename C>
 	void doStringify(const C& container, std::ostream& out, unsigned int indent, int step, int options) const
@@ -346,54 +328,51 @@ private:
 	}
 
 	template <typename S>
-	[[nodiscard]] static S makeStructImpl(const Object::Ptr& obj)
+	[[nodiscard]] static S makeStructImpl(const Object& obj)
 	{
 		S ds;
+		const auto insert = [&ds](const ConstIterator& it) { ds.insert(it->first, makeVarImpl<S>(it->second)); };
 
-		if (obj->_preserveInsOrder)
+		if (obj._preserveInsOrder)
 		{
-			for (const auto& it: obj->_keys)
-			{
-				if (obj->isObject(it->first))
-				{
-					Object::Ptr pObj = obj->getObject(it->first);
-					S str = makeStructImpl<S>(pObj);
-					ds.insert(it->first, std::move(str));
-				}
-				else if (obj->isArray(it->first))
-				{
-					Array::Ptr pArr = obj->getArray(it->first);
-					std::vector<Poco::Dynamic::Var> v = Poco::JSON::Array::makeArray(pArr);
-					ds.insert(it->first, std::move(v));
-				}
-				else
-					ds.insert(it->first, it->second);
-			}
+			for (const auto& it: obj._keys) insert(it);
 		}
 		else
 		{
-			auto it = obj->begin();
-			const auto end = obj->end();
-			for (; it != end; ++it)
-			{
-				if (obj->isObject(it))
-				{
-					Object::Ptr pObj = obj->getObject(it->first);
-					S str = makeStructImpl<S>(pObj);
-					ds.insert(it->first, std::move(str));
-				}
-				else if (obj->isArray(it))
-				{
-					Array::Ptr pArr = obj->getArray(it->first);
-					std::vector<Poco::Dynamic::Var> v = Poco::JSON::Array::makeArray(pArr);
-					ds.insert(it->first, std::move(v));
-				}
-				else
-					ds.insert(it->first, it->second);
-			}
+			for (auto it = obj.begin(); it != obj.end(); ++it) insert(it);
 		}
-
 		return ds;
+	}
+
+	template <typename S>
+	[[nodiscard]] static Poco::Dynamic::Array makeArrayImpl(const Array& array)
+		/// Returns the array with its elements converted by makeVarImpl().
+	{
+		Poco::Dynamic::Array result;
+		result.reserve(array.size());
+		for (const auto& value: array) result.push_back(makeVarImpl<S>(value));
+		return result;
+	}
+
+	template <typename S>
+	[[nodiscard]] static Dynamic::Var makeVarImpl(const Dynamic::Var& value)
+		/// Returns an object as a struct S, an array as a Dynamic::Array with
+		/// structs S, an empty Var for a null pointer to one of them, and
+		/// another value as it is.
+	{
+		if (value.type() == typeid(Object::Ptr))
+		{
+			const auto& pObject = value.extract<Object::Ptr>();
+			return pObject.isNull() ? Dynamic::Var() : Dynamic::Var(makeStructImpl<S>(*pObject));
+		}
+		if (value.type() == typeid(Object)) return makeStructImpl<S>(value.extract<Object>());
+		if (value.type() == typeid(Array::Ptr))
+		{
+			const auto& pArray = value.extract<Array::Ptr>();
+			return pArray.isNull() ? Dynamic::Var() : Dynamic::Var(makeArrayImpl<S>(*pArray));
+		}
+		if (value.type() == typeid(Array)) return makeArrayImpl<S>(value.extract<Array>());
+		return value;
 	}
 
 	const std::string& getKey(ValueMap::const_iterator& it) const;
@@ -409,13 +388,8 @@ private:
 	//  Dynamic::Var::toString(), which have no options argument.
 	bool              _escapeUnicode;
 	bool              _lowercaseHex;
-	mutable StructPtr    _pStruct;
-	mutable OrdStructPtr _pOrdStruct;
-	mutable std::atomic<bool> _structModified;
-	mutable std::atomic<bool> _ordStructModified;
 
-	friend class Dynamic::VarHolderImpl<Ptr>;
-	friend class Dynamic::VarHolderImpl<Object>;
+	friend class Array;
 };
 
 
@@ -492,14 +466,6 @@ inline bool Object::getPreserveInsertionOrder() const
 
 inline Dynamic::Var& Object::mutableValue(ConstIterator it)
 {
-	_structModified.store(true, std::memory_order_relaxed);
-	_ordStructModified.store(true, std::memory_order_relaxed);
-	return elementAt(it);
-}
-
-
-inline Dynamic::Var& Object::elementAt(ConstIterator it) noexcept
-{
 	// Erasing the empty range at it returns it as an Iterator.
 	return _values.erase(it, it)->second;
 }
@@ -567,8 +533,6 @@ inline void Object::remove(const std::string& key)
 		}
 	}
 	_values.erase(key);
-	_structModified.store(true, std::memory_order_relaxed);
-	_ordStructModified.store(true, std::memory_order_relaxed);
 }
 
 
@@ -622,6 +586,9 @@ public:
 
 	void convert(std::string& s) const override;
 
+	void appendJSON(std::string& json) const override;
+		/// Appends the JSON text of the object, or null for a null pointer.
+
 	void convert(DateTime& val) const override;
 
 	void convert(LocalDateTime& ldt) const override;
@@ -633,7 +600,7 @@ public:
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	const JSON::Object::Ptr& value() const
+	[[nodiscard]] const JSON::Object::Ptr& value() const
 	{
 		return _val;
 	}
@@ -650,7 +617,7 @@ protected:
 	{
 		// Looked up first, so that a null pointer gives NotFoundException like the const overload.
 		const auto it = property(name);
-		return _val->elementAt(it);
+		return _val->mutableValue(it);
 	}
 
 	[[nodiscard]] const Var& at(std::string_view name) const override
@@ -670,12 +637,6 @@ protected:
 	{
 		if (_val.isNull() || position >= _val->size()) return nullptr;
 		return &memberAt(cursor, position)->second;
-	}
-
-	[[nodiscard]] Var* element(const Impl::ElementCursor& cursor, std::size_t position) override
-	{
-		if (_val.isNull() || position >= _val->size()) return nullptr;
-		return &_val->elementAt(memberAt(cursor, position));
 	}
 
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<JSON::Object::Ptr>) override
@@ -752,7 +713,7 @@ protected:
 
 	[[nodiscard]] Var& at(std::string_view name) override
 	{
-		return _val.elementAt(property(name));
+		return _val.mutableValue(property(name));
 	}
 
 	[[nodiscard]] const Var& at(std::string_view name) const override
@@ -771,11 +732,6 @@ protected:
 	[[nodiscard]] const Var* element(const Impl::ElementCursor& cursor, std::size_t position) const override
 	{
 		return (position < _val.size()) ? &memberAt(cursor, position)->second : nullptr;
-	}
-
-	[[nodiscard]] Var* element(const Impl::ElementCursor& cursor, std::size_t position) override
-	{
-		return (position < _val.size()) ? &_val.elementAt(memberAt(cursor, position)) : nullptr;
 	}
 
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<JSON::Object>) override

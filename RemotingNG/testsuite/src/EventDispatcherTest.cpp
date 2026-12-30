@@ -226,7 +226,7 @@ void EventDispatcherTest::testTryUnsubscribe()
 
 	try
 	{
-		(void) pDispatcher->tryUnsubscribe("subscriber1");
+		static_cast<void>(pDispatcher->tryUnsubscribe("subscriber1"));
 		fail("a subscription that does not exist must be reported");
 	}
 	catch (Poco::NotFoundException&)
@@ -241,11 +241,11 @@ void EventDispatcherTest::testSubscriptionKeptFromOtherOwner()
 	Poco::AutoPtr<Dispatcher> pDispatcher = new Dispatcher;
 	Owner::Ptr pOwnerA = new Owner;
 	Owner::Ptr pOwnerB = new Owner;
-	pDispatcher->subscribe("subscriber1", "endpoint1", 0, pOwnerA);
+	pDispatcher->subscribe("subscriber1", "endpoint1", Poco::Clock(0), pOwnerA);
 
-	assert (refused([&]() { pDispatcher->subscribe("subscriber1", "endpoint2", 0, pOwnerB); }));
+	assert (refused([&]() { pDispatcher->subscribe("subscriber1", "endpoint2", Poco::Clock(0), pOwnerB); }));
 	assert (refused([&]() { pDispatcher->unsubscribe("subscriber1", pOwnerB); }));
-	assert (refused([&]() { static_cast<void>(pDispatcher->trySubscribe("subscriber1", "endpoint2", 0, pOwnerB)); }));
+	assert (refused([&]() { static_cast<void>(pDispatcher->trySubscribe("subscriber1", "endpoint2", Poco::Clock(0), pOwnerB)); }));
 	assert (refused([&]() { static_cast<void>(pDispatcher->tryUnsubscribe("subscriber1", pOwnerB)); }));
 
 	assert (pDispatcher->subscribers() == 1);
@@ -257,17 +257,17 @@ void EventDispatcherTest::testOwnerChangesSubscription()
 {
 	Poco::AutoPtr<Dispatcher> pDispatcher = new Dispatcher;
 	Owner::Ptr pOwner = new Owner;
-	pDispatcher->subscribe("subscriber1", "endpoint1", 0, pOwner);
+	pDispatcher->subscribe("subscriber1", "endpoint1", Poco::Clock(0), pOwner);
 
-	pDispatcher->subscribe("subscriber1", "endpoint2", 0, pOwner);
+	pDispatcher->subscribe("subscriber1", "endpoint2", Poco::Clock(0), pOwner);
 	assert (pDispatcher->endpoint("subscriber1") == "endpoint2");
-	assert (pDispatcher->trySubscribe("subscriber1", "endpoint3", 0, pOwner));
+	assert (pDispatcher->trySubscribe("subscriber1", "endpoint3", Poco::Clock(0), pOwner));
 	assert (pDispatcher->endpoint("subscriber1") == "endpoint3");
 
 	pDispatcher->unsubscribe("subscriber1", pOwner);
 	assert (pDispatcher->subscribers() == 0);
 
-	pDispatcher->subscribe("subscriber1", "endpoint1", 0, pOwner);
+	pDispatcher->subscribe("subscriber1", "endpoint1", Poco::Clock(0), pOwner);
 	assert (pDispatcher->tryUnsubscribe("subscriber1", pOwner));
 	assert (pDispatcher->subscribers() == 0);
 }
@@ -278,17 +278,17 @@ void EventDispatcherTest::testSubscriptionTakenWhenOwnerYields()
 	Poco::AutoPtr<Dispatcher> pDispatcher = new Dispatcher;
 	Owner::Ptr pOwnerA = new Owner;
 	Owner::Ptr pOwnerB = new Owner;
-	pDispatcher->subscribe("subscriber1", "endpoint1", 0, pOwnerA);
-	pDispatcher->subscribe("subscriber2", "endpoint1", 0, pOwnerA);
+	pDispatcher->subscribe("subscriber1", "endpoint1", Poco::Clock(0), pOwnerA);
+	pDispatcher->subscribe("subscriber2", "endpoint1", Poco::Clock(0), pOwnerA);
 	pOwnerA->yield();
 
-	pDispatcher->subscribe("subscriber1", "endpoint2", 0, pOwnerB);
+	pDispatcher->subscribe("subscriber1", "endpoint2", Poco::Clock(0), pOwnerB);
 	assert (pDispatcher->endpoint("subscriber1") == "endpoint2");
 	pDispatcher->unsubscribe("subscriber2", pOwnerB);
 	assert (pDispatcher->subscribers() == 1);
 
 	// The subscription belongs to B now, which does not yield.
-	assert (refused([&]() { pDispatcher->subscribe("subscriber1", "endpoint1", 0, pOwnerA); }));
+	assert (refused([&]() { pDispatcher->subscribe("subscriber1", "endpoint1", Poco::Clock(0), pOwnerA); }));
 	assert (pDispatcher->endpoint("subscriber1") == "endpoint2");
 }
 
@@ -301,12 +301,12 @@ void EventDispatcherTest::testExpiredSubscriptionTaken()
 	pDispatcher->subscribe("subscriber1", "endpoint1", expired(), pOwnerA);
 	pDispatcher->subscribe("subscriber2", "endpoint1", expired(), pOwnerA);
 
-	pDispatcher->subscribe("subscriber1", "endpoint2", 0, pOwnerB);
+	pDispatcher->subscribe("subscriber1", "endpoint2", Poco::Clock(0), pOwnerB);
 	assert (pDispatcher->endpoint("subscriber1") == "endpoint2");
 	pDispatcher->unsubscribe("subscriber2", pOwnerB);
 	assert (pDispatcher->subscribers() == 1);
 
-	assert (refused([&]() { pDispatcher->subscribe("subscriber1", "endpoint1", 0, pOwnerA); }));
+	assert (refused([&]() { pDispatcher->subscribe("subscriber1", "endpoint1", Poco::Clock(0), pOwnerA); }));
 }
 
 
@@ -318,12 +318,12 @@ void EventDispatcherTest::testSubscriptionWithoutOwnerTaken()
 	pDispatcher->subscribe("subscriber1", "endpoint1");
 	pDispatcher->subscribe("subscriber2", "endpoint1");
 
-	pDispatcher->subscribe("subscriber1", "endpoint2", 0, pOwnerB);
+	pDispatcher->subscribe("subscriber1", "endpoint2", Poco::Clock(0), pOwnerB);
 	assert (pDispatcher->endpoint("subscriber1") == "endpoint2");
 	pDispatcher->unsubscribe("subscriber2", pOwnerA);
 	assert (pDispatcher->subscribers() == 1);
 
-	assert (refused([&]() { pDispatcher->subscribe("subscriber1", "endpoint1", 0, pOwnerA); }));
+	assert (refused([&]() { pDispatcher->subscribe("subscriber1", "endpoint1", Poco::Clock(0), pOwnerA); }));
 }
 
 
@@ -332,8 +332,8 @@ void EventDispatcherTest::testChangeWithoutOwnerUnchecked()
 	Poco::AutoPtr<Dispatcher> pDispatcher = new Dispatcher;
 	Owner::Ptr pOwnerA = new Owner;
 	Owner::Ptr pOwnerB = new Owner;
-	pDispatcher->subscribe("subscriber1", "endpoint1", 0, pOwnerA);
-	pDispatcher->subscribe("subscriber2", "endpoint1", 0, pOwnerA);
+	pDispatcher->subscribe("subscriber1", "endpoint1", Poco::Clock(0), pOwnerA);
+	pDispatcher->subscribe("subscriber2", "endpoint1", Poco::Clock(0), pOwnerA);
 
 	pDispatcher->subscribe("subscriber1", "endpoint2");
 	assert (pDispatcher->endpoint("subscriber1") == "endpoint2");
@@ -341,7 +341,7 @@ void EventDispatcherTest::testChangeWithoutOwnerUnchecked()
 	assert (pDispatcher->endpoint("subscriber1") == "endpoint3");
 
 	// The subscription keeps its owner.
-	assert (refused([&]() { pDispatcher->subscribe("subscriber1", "endpoint2", 0, pOwnerB); }));
+	assert (refused([&]() { pDispatcher->subscribe("subscriber1", "endpoint2", Poco::Clock(0), pOwnerB); }));
 
 	pDispatcher->unsubscribe("subscriber1");
 	assert (pDispatcher->tryUnsubscribe("subscriber2"));
@@ -354,8 +354,8 @@ void EventDispatcherTest::testSubscriptionOfGoneOwnerGetsNoTransport()
 	Poco::AutoPtr<Dispatcher> pDispatcher = new Dispatcher;
 	Owner::Ptr pGoneOwner = new Owner;
 	Owner::Ptr pOwner = new Owner;
-	pDispatcher->subscribe("subscriber1", "endpoint1", 0, pGoneOwner);
-	pDispatcher->subscribe("subscriber2", "endpoint1", 0, pOwner);
+	pDispatcher->subscribe("subscriber1", "endpoint1", Poco::Clock(0), pGoneOwner);
+	pDispatcher->subscribe("subscriber2", "endpoint1", Poco::Clock(0), pOwner);
 	pDispatcher->subscribe("subscriber3", "endpoint1");
 	pGoneOwner->leave();
 

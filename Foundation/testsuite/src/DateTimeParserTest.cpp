@@ -17,6 +17,8 @@
 #include "Poco/DateTime.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Exception.h"
+#include <string>
+#include <vector>
 
 
 using Poco::DateTime;
@@ -28,14 +30,44 @@ using Poco::SyntaxException;
 
 using namespace std::string_literals;
 
+
+namespace
+{
+	constexpr int UNCHANGED_TZD = 7200;
+
+
+	template <typename Fn>
+	[[nodiscard]] std::string syntaxError(Fn function)
+		/// Returns the text of the SyntaxException that function throws, or an
+		/// empty string. A build with ENABLE_TRACE appends lines to the text.
+	{
+		try
+		{
+			function();
+		}
+		catch (const SyntaxException& exc)
+		{
+			return exc.message().substr(0, exc.message().find('\n'));
+		}
+		return std::string();
+	}
+
+
+	class ProtectedParser: public DateTimeParser
+	{
+	public:
+		using DateTimeParser::parseTZD;
+		using DateTimeParser::parseAMPM;
+	};
+}
+
+
 DateTimeParserTest::DateTimeParserTest(const std::string& name): CppUnit::TestCase(name)
 {
 }
 
 
-DateTimeParserTest::~DateTimeParserTest()
-{
-}
+DateTimeParserTest::~DateTimeParserTest() = default;
 
 
 void DateTimeParserTest::testISO8601()
@@ -595,7 +627,7 @@ void DateTimeParserTest::testCustom()
 
 	try
 	{
-		(void) DateTimeParser::parse("%h:%M %a", "", tzd);
+		static_cast<void>(DateTimeParser::parse("%h:%M %a", "", tzd));
 		fail ("must fail");
 	}
 	catch (SyntaxException&)
@@ -604,7 +636,7 @@ void DateTimeParserTest::testCustom()
 
 	try
 	{
-		(void) DateTimeParser::parse("", "12:30 PM", tzd);
+		static_cast<void>(DateTimeParser::parse("", "12:30 PM", tzd));
 		fail ("must fail");
 	}
 	catch (SyntaxException&)
@@ -613,7 +645,7 @@ void DateTimeParserTest::testCustom()
 
 	try
 	{
-		(void) DateTimeParser::parse("", "", tzd);
+		static_cast<void>(DateTimeParser::parse("", "", tzd));
 		fail ("must fail");
 	}
 	catch (SyntaxException&)
@@ -944,6 +976,139 @@ void DateTimeParserTest::testParseDayOfWeek()
 }
 
 
+void DateTimeParserTest::testFailedParse()
+{
+	struct Failure
+	{
+		std::string format;
+		std::string text;
+		std::string error;
+	};
+
+	const std::vector<Failure> failures =
+	{
+		{"", "12:30", "Invalid DateTimeString: 12:30"},
+		{"%H:%M", "", "Invalid DateTimeString: "},
+		{"%H:%M", "  ", "Invalid DateTimeString:   "},
+		{"%H:%M", " NULL ", "Invalid DateTimeString:  NULL , No number found to parse"},
+		{"%H:%M", "12:30x", "Invalid DateTimeString: 12:30x, unexpected trailing characters"},
+		{"%r", "99999999999", "Invalid DateTimeString: 99999999999, invalid number: 99999999999"},
+		{"%S", "12.x", "Invalid DateTimeString: 12.x, missing fractional digits"},
+		{"%s", "12.x", "Invalid DateTimeString: 12.x, missing millisecond"},
+		{"%F", "340", "Invalid DateTimeString: 340, No number found to parse"},
+		{"%Y-%m-%d", "2005-13-01", "date/time component out of range"},
+		{"%d-%b-%Y", "18-Ja-2005", "Month name must be at least three characters long: Ja"},
+		{"%d-%b-%Y", "18-01-2005", "Month name must be at least three characters long"},
+		{"%d-%b-%Y", "18-foo-2005", "Not a valid month name: Foo"},
+		{"%h:%M %a", "12:30 xm", "Not a valid AM/PM designator: XM"},
+		{"%h:%M %a", "12:30 ?", "Not a valid AM/PM designator"},
+		{"%H:%M %z", "12:30 XYZ", "Unknown timezone designator XYZ"},
+		{"%H:%M %z", "12:30 CET+01:00", "Timezone does not allow difference CET"},
+		{"%H:%M %z", "12:30 +x", "Timezone invalid number: hours"},
+		{"%H:%M %z", "12:30 +24:00", "Timezone difference hours out of range"},
+		{"%H:%M %z", "12:30 +01:x", "Timezone invalid number: minutes"},
+		{"%H:%M %z", "12:30 +01:60", "Timezone difference minutes out of range"},
+		{DateTimeFormat::ISO8601_FORMAT, "NULL", "Invalid DateTimeString: NULL"},
+		{DateTimeFormat::ISO8601_FORMAT, "2005-1-08T12:30:00Z", "Invalid DateTimeString: 2005-1-08T12:30:00Z"},
+		{DateTimeFormat::HTTP_FORMAT, "Sat, 08 Jan 2005 12:30:00 GPX", "Invalid DateTimeString: Sat, 08 Jan 2005 12:30:00 GPX"},
+		{DateTimeFormat::SORTABLE_FORMAT, "2005-02-30 12:30:00", "date/time component out of range"}
+	};
+
+	const DateTime unchanged(1973, 9, 12, 2, 1, 12, 3, 4);
+	for (const auto& [format, text, error]: failures)
+	{
+		DateTime dt(unchanged);
+		int tzd = UNCHANGED_TZD;
+		assertFalse (DateTimeParser::tryParse(format, text, dt, tzd));
+		assertTrue (dt == unchanged);
+		assertEqual (UNCHANGED_TZD, tzd);
+
+		assertEqual (error, syntaxError([&]{ DateTimeParser::parse(format, text, dt, tzd); }));
+		assertTrue (dt == unchanged);
+		assertEqual (UNCHANGED_TZD, tzd);
+
+		assertEqual (error, syntaxError([&]{ static_cast<void>(DateTimeParser::parse(format, text, tzd)); }));
+		assertEqual (UNCHANGED_TZD, tzd);
+	}
+}
+
+
+void DateTimeParserTest::testFailedParseWithoutFormat()
+{
+	const std::vector<std::string> texts =
+	{
+		"",
+		"    ",
+		"200",
+		"NULL",
+		"2005-01-08T12:30:00?",
+		"2005-01-08T12:30:00.123?",
+		"2005-13-08 12:30:00",
+		"08/01/2005",
+		"Sat, 8 Jan 2005 12:30:00 GPX",
+		"Saturday, 8 Foo 2005 12:30:00 GMT",
+		"Sat Jan 8 12:30 2005"
+	};
+
+	const DateTime unchanged(1973, 9, 12, 2, 1, 12, 3, 4);
+	const std::string error("Unsupported or invalid date/time format");
+	for (const auto& text: texts)
+	{
+		DateTime dt(unchanged);
+		int tzd = UNCHANGED_TZD;
+		assertFalse (DateTimeParser::tryParse(text, dt, tzd));
+		assertTrue (dt == unchanged);
+		assertEqual (UNCHANGED_TZD, tzd);
+
+		assertEqual (error, syntaxError([&]{ DateTimeParser::parse(text, dt, tzd); }));
+		assertEqual (error, syntaxError([&]{ static_cast<void>(DateTimeParser::parse(text, tzd)); }));
+	}
+}
+
+
+void DateTimeParserTest::testParseComponents()
+{
+	const std::string zone("+24:00");
+	auto itZone = zone.begin();
+	assertEqual ("Timezone difference hours out of range"s,
+		syntaxError([&]{ ProtectedParser::parseTZD(itZone, zone.end()); }));
+
+	const std::string validZone(" GMT+01:30");
+	auto itValidZone = validZone.begin();
+	assertEqual (5400, ProtectedParser::parseTZD(itValidZone, validZone.end()));
+	assertTrue (itValidZone == validZone.end());
+
+	const std::string designator("xm");
+	auto itDesignator = designator.begin();
+	assertEqual ("Not a valid AM/PM designator: XM"s,
+		syntaxError([&]{ ProtectedParser::parseAMPM(itDesignator, designator.end(), 1); }));
+
+	const std::string validDesignator(" pm");
+	auto itValidDesignator = validDesignator.begin();
+	assertEqual (13, ProtectedParser::parseAMPM(itValidDesignator, validDesignator.end(), 1));
+	assertTrue (itValidDesignator == validDesignator.end());
+
+	const std::string month("foo");
+	auto itMonth = month.begin();
+	assertEqual ("Not a valid month name: Foo"s,
+		syntaxError([&]{ static_cast<void>(DateTimeParser::parseMonth(itMonth, month.end())); }));
+}
+
+
+void DateTimeParserTest::testISO8601Separators()
+{
+	assertTrue (DateTimeFormat::isValid("2005-01-08T12:30:15Z"));
+	assertTrue (DateTimeFormat::isValid("20050108T123015Z"));
+	assertTrue (DateTimeFormat::isValid("2005-W01-6T12:30"));
+	assertTrue (DateTimeFormat::isValid("2005-008"));
+
+	assertFalse (DateTimeFormat::isValid("2005-0108T12:30:15Z"));
+	assertFalse (DateTimeFormat::isValid("200501-08T12:30:15Z"));
+	assertFalse (DateTimeFormat::isValid("2005-01-08T12:3015Z"));
+	assertFalse (DateTimeFormat::isValid("2005-01-08T1230:15Z"));
+}
+
+
 void DateTimeParserTest::testBad(const std::string& fmt, const std::string& dateStr, int tzd)
 {
 	try
@@ -986,6 +1151,10 @@ CppUnit::Test* DateTimeParserTest::suite()
 	CppUnit_addTest(pSuite, DateTimeParserTest, testCleanup);
 	CppUnit_addTest(pSuite, DateTimeParserTest, testParseMonth);
 	CppUnit_addTest(pSuite, DateTimeParserTest, testParseDayOfWeek);
+	CppUnit_addTest(pSuite, DateTimeParserTest, testFailedParse);
+	CppUnit_addTest(pSuite, DateTimeParserTest, testFailedParseWithoutFormat);
+	CppUnit_addTest(pSuite, DateTimeParserTest, testParseComponents);
+	CppUnit_addTest(pSuite, DateTimeParserTest, testISO8601Separators);
 
 	return pSuite;
 }

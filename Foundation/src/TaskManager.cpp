@@ -55,7 +55,7 @@ TaskManager::~TaskManager()
 bool TaskManager::start(Task* pTask)
 {
 	TaskPtr pAutoTask(pTask); // take ownership immediately
-	if (pTask->getOwner())
+	if (pTask->getOwner() != nullptr)
 		throw IllegalStateException("Task already owned by another TaskManager");
 
 	if (pTask->state() == Task::TASK_IDLE)

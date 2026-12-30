@@ -52,12 +52,14 @@ class Net_API SocketImpl: public Poco::RefCountedObject
 	/// You should not create any instances of this class.
 {
 public:
-	enum Type
+	enum class Type
 	{
 		SOCKET_TYPE_STREAM = SOCK_STREAM,
 		SOCKET_TYPE_DATAGRAM = SOCK_DGRAM,
 		SOCKET_TYPE_RAW = SOCK_RAW
 	};
+
+	using enum Type;
 
 	enum SelectMode
 	{
@@ -65,6 +67,9 @@ public:
 		SELECT_WRITE = 2,
 		SELECT_ERROR = 4
 	};
+
+	SocketImpl(const SocketImpl&) = delete;
+	SocketImpl& operator = (const SocketImpl&) = delete;
 
 	[[nodiscard]] virtual SocketImpl* acceptConnection(SocketAddress& clientAddr);
 		/// Get the next completed connection from the
@@ -131,9 +136,6 @@ public:
 		/// The given address must be an IPv6 address. The
 		/// IPPROTO_IPV6/IPV6_V6ONLY option is set on the socket
 		/// according to the ipV6Only parameter.
-		///
-		/// If the library has not been built with IPv6 support,
-		/// a Poco::NotImplementedException will be thrown.
 
 	virtual void bind6(const SocketAddress& address, bool reuseAddress, bool reusePort, bool ipV6Only);
 		/// Bind a local IPv6 address to the socket.
@@ -151,9 +153,6 @@ public:
 		/// The given address must be an IPv6 address. The
 		/// IPPROTO_IPV6/IPV6_V6ONLY option is set on the socket
 		/// according to the ipV6Only parameter.
-		///
-		/// If the library has not been built with IPv6 support,
-		/// a Poco::NotImplementedException will be thrown.
 
 	void useFileDescriptor(poco_socket_t fd);
 		/// Use a external file descriptor for the socket. Required to be careful
@@ -182,7 +181,8 @@ public:
 		/// InvalidSocketException. It never reaches a native socket
 		/// opened later, unless this object reconnected. This does not
 		/// hold for SecureServerSocketImpl, which does not forward the
-		/// shutdown functions.
+		/// shutdown functions. On Windows, a shutdown of the native
+		/// socket ends no call that already waits; abortConnection() does.
 
 	[[nodiscard]] virtual poco_socket_t releaseSocket();
 		/// Returns the native socket and detaches it from this
@@ -233,8 +233,18 @@ public:
 		/// not wait for the peer. A read or write of another thread, in
 		/// progress or started later, returns or throws.
 		///
-		/// Note: on Windows, a receive that already waits ends only when
-		/// the peer sends or closes, or at the receive timeout.
+		/// A connect() of another thread that is in progress throws. One
+		/// without a timeout can do so only when it has connected or
+		/// failed: on some systems, and wherever its system call begins
+		/// after the abort. Until the socket is closed, connect() does not
+		/// succeed; connectNB() does not look at the abort.
+		///
+		/// On Windows, where a shutdown ends no call that already waits,
+		/// the calls that wait on the native socket are cancelled: they
+		/// throw an IOException. Of the calls that begin after the abort,
+		/// a poll() for SELECT_READ waits there until its timeout, and an
+		/// acceptConnection() waits for a client. Socket::select() and
+		/// PollSet do not notice the abort there.
 		///
 		/// May be called from another thread; does not throw.
 
@@ -340,26 +350,32 @@ public:
 
 	virtual std::streamsize sendFile(Poco::FileInputStream& FileInputStream, std::streamoff offset = 0, std::streamsize count = 0);
 		/// Sends the contents of a file over the socket, using operating
-		/// system-specific APIs, if available. The socket must not have
-		/// been set to non-blocking.
+		/// system-specific APIs, if available.
 		///
 		/// If count is != 0, sends the given number of bytes, otherwise
 		/// sends all bytes, starting from the given offset.
 		///
 		/// On Linux, macOS and FreeBSD systems, the implementation
 		/// uses sendfile() or sendfile64().
-		/// On Windows, the implementation uses TransmitFile().
+		/// On Windows, the file is read and sent in blocks.
 		///
-		/// If neither sendfile() nor TransmitFile() is available,
+		/// If sendfile() is not available,
 		/// or the socket is a secure one (secure() returne true),
 		/// falls back to reading the file block by block and calling sendBytes().
 		///
 		/// Returns the number of bytes sent, which is less than count
 		/// if the file ends before count bytes have been sent.
 		///
-		/// Throws NetException (or a subclass) in case of any errors.
-		/// Also throws a NetException if the socket has been set to
-		/// non-blocking.
+		/// On a non-blocking socket, sends what the socket takes without
+		/// waiting and returns the number of bytes sent, -1 if the socket
+		/// took nothing, or 0 if the file ends at offset. A non-blocking
+		/// secure socket throws a NetException.
+		///
+		/// On a blocking socket, throws a TimeoutException if the send timeout ends
+		/// before the socket takes something, on Windows a block of 128 KB.
+		/// Throws NetException (or a subclass) in case of any other errors.
+		///
+		/// The position of the stream is not specified afterwards.
 
 	[[nodiscard]] virtual int available();
 		/// Returns the number of bytes available that can be read
@@ -582,7 +598,7 @@ protected:
 	SocketImpl();
 		/// Creates a SocketImpl.
 
-	SocketImpl(poco_socket_t sockfd);
+	explicit SocketImpl(poco_socket_t sockfd);
 		/// Creates a SocketImpl using the given native socket.
 
 	~SocketImpl() override;
@@ -620,7 +636,8 @@ protected:
 
 	std::streamsize sendFileNative(Poco::FileInputStream& FileInputStream, std::streamoff offset, std::streamsize count);
 		/// Implements sendFile() using an OS-specific API like
-		/// sendfile() or TransmitFile().
+		/// sendfile(), or on Windows by reading blocks from the
+		/// file handle and calling sendBytes() for each block.
 
 	std::streamsize sendFileBlockwise(Poco::FileInputStream& FileInputStream, std::streamoff offset, std::streamsize count);
 		/// Implements sendFile() by reading the file blockwise and
@@ -642,10 +659,17 @@ protected:
 		/// Throws an appropriate exception for the given error code.
 
 private:
-	SocketImpl(const SocketImpl&);
-	SocketImpl& operator = (const SocketImpl&);
-
 	class ShortenedTimeout;
+
+	void throwIfCancelled() const;
+		/// Called when a system call has failed with POCO_EINTR.
+		///
+		/// On Windows, which has no signals, another thread has cancelled
+		/// the call or closed the socket. Throws an InvalidSocketException
+		/// if this object has no native socket, and an IOException otherwise.
+		///
+		/// Elsewhere a signal has interrupted the call, which can be
+		/// repeated: does nothing.
 
 	void waitAfterInterrupt(const Poco::Clock& start, ShortenedTimeout& timeout);
 		/// Called when a signal has interrupted a blocking send,
@@ -657,6 +681,8 @@ private:
 		///
 		/// For accept(), called on Linux only: other systems do not
 		/// apply the receive timeout to accept().
+		///
+		/// Throws what throwIfCancelled() throws.
 		///
 		/// Throws a TimeoutException if the send timeout (SELECT_WRITE)
 		/// or the receive timeout (SELECT_READ) of the socket has passed
@@ -676,19 +702,25 @@ private:
 		/// Leaves this object without a native socket, and returns
 		/// the one it had once no shutdown of another thread uses it.
 
-	void shutdownNative(int how);
+	void shutdownNative(int how, bool cancelWaiting = false);
 		/// Shuts the native socket down, unless close() or
 		/// releaseSocket() has taken it from this object.
+		///
+		/// If cancelWaiting is true, also makes a connect() in progress throw,
+		/// and cancels the calls that wait on the native socket on Windows,
+		/// where a shutdown does not end them.
 		///
 		/// Throws an InvalidSocketException if no native socket is set.
 
 	std::atomic<poco_socket_t>  _sockfd;
 	Poco::Timespan _recvTimeout;
 	Poco::Timespan _sndTimeout;
-	bool           _blocking;
+	std::atomic<bool> _blocking;
 	bool           _isBrokenTimeout;
 	std::atomic<int> _shutdowns{0};
 		/// The number of shutdowns that use the native socket now.
+	std::atomic<bool> _aborted{false};
+		/// abortConnection() was called for the native socket.
 
 	friend class Socket;
 	friend class SecureSocketImpl;
@@ -740,9 +772,5 @@ inline bool SocketImpl::getBlocking() const
 
 } } // namespace Poco::Net
 
-
-#if defined(POCO_OS_FAMILY_WINDOWS)
-	#pragma comment(lib, "mswsock.lib")
-#endif
 
 #endif // Net_SocketImpl_INCLUDED

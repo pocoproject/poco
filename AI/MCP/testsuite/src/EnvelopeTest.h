@@ -1,6 +1,9 @@
 //
 // EnvelopeTest.h
 //
+// Definition of the EnvelopeTest class, the tests of building, reading and
+// writing JSON-RPC messages.
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -13,26 +16,32 @@
 
 
 #include "CppUnit/TestCase.h"
+#include <string>
 
 
 class EnvelopeTest: public CppUnit::TestCase
 {
 public:
-	EnvelopeTest(const std::string& name);
+	EnvelopeTest() = delete;
+	explicit EnvelopeTest(const std::string& name);
 	~EnvelopeTest() override;
 
 	void testRequestBuild();
 	void testNotificationBuild();
 	void testResultRoundTrip();
 	void testErrorRoundTrip();
+	void testErrorWithoutTrace();
 	void testUnknownId();
 	void testIdTypeFidelity();
 	void testSerializeIsSingleLine();
+	void testSerializeWellFormed();
 	void testValidIds();
 	void testIsResponseTo();
 	void testReadMessage();
 	void testReadMessageLimit();
 	void testReadMessageNotAnObject();
+	void testUnreadableMessage();
+	void testValueLimit();
 	void testParseMessage();
 	void testWriteMessageFailure();
 

@@ -15,6 +15,8 @@
 #include "Poco/Nullable.h"
 #include "Poco/Optional.h"
 #include "Poco/SharedPtr.h"
+#include <string>
+#include <vector>
 
 
 namespace Pizzeria {
@@ -36,6 +38,8 @@ public:
 
 	void setReturn(const Pizza& val);
 
+	void setReturn(Pizza&& val);
+
 private:
 	//@ name=return
 	//@ order=0
@@ -53,6 +57,12 @@ inline const Pizza& GetAnyPizzaReply::getReturn() const
 inline void GetAnyPizzaReply::setReturn(const Pizza& val)
 {
 	_return = val;
+}
+
+
+inline void GetAnyPizzaReply::setReturn(Pizza&& val)
+{
+	_return = std::move(val);
 }
 
 

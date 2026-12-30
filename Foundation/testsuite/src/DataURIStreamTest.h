@@ -20,12 +20,13 @@
 class DataURIStreamTest: public CppUnit::TestCase
 {
 public:
-	DataURIStreamTest(const std::string& name);
+	explicit DataURIStreamTest(const std::string& name);
 	~DataURIStreamTest() override;
 
 	void testWithBase64();
 	void testWithoutBase64();
 	void testZeroLengthData();
+	void testInvalidURI();
 
 	void setUp() override;
 	void tearDown() override;

@@ -71,9 +71,7 @@ Service::Service(Poco::Int32 networkInterface, const std::string& name, const st
 }
 
 
-Service::~Service()
-{
-}
+Service::~Service() = default;
 
 
 } // namespace Poco::DNSSD

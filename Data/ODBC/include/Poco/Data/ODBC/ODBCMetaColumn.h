@@ -50,8 +50,6 @@ public:
 		/// Returns true if column is unsigned or a non-numeric data type.
 
 private:
-	ODBCMetaColumn() = delete;
-
 	static constexpr int NAME_BUFFER_LENGTH = 2048;
 
 	struct ColumnDescription

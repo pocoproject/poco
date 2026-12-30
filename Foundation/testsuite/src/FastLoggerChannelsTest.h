@@ -22,7 +22,7 @@
 class FastLoggerChannelsTest: public CppUnit::TestCase
 {
 public:
-	FastLoggerChannelsTest(const std::string& name);
+	explicit FastLoggerChannelsTest(const std::string& name);
 	~FastLoggerChannelsTest() override;
 
 	void testNullChannel();
@@ -55,7 +55,9 @@ public:
 	void testBridgedSourceWithOwnName();
 	void testPatternLiteralBraces();
 	void testSourceNameRootBraces();
-	void testBridgedReservedSource();
+	void testBridgedSourcePercentParen();
+	void testBridgedSourceAfterShutdown();
+	void testBridgedSourceInTwoFastLoggers();
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 	void testSyslogChannel();
 #endif

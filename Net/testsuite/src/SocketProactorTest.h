@@ -26,7 +26,7 @@
 class SocketProactorTest: public CppUnit::TestCase
 {
 public:
-	SocketProactorTest(const std::string& name);
+	explicit SocketProactorTest(const std::string& name);
 	~SocketProactorTest() override;
 
 	void testTCPSocketProactor();
@@ -35,7 +35,21 @@ public:
 
 	void testWork();
 	void testTimedWork();
+	void testReleasesThrowingHandler();
+	void testStopLosesNoCompletion();
+	void testDestructorCallsNoHandler();
+	void testRunsAgainAfterStop();
+	void testStopBeforeRunCallsNoHandler();
+	void testStopWhileStopping();
+	void testNoCompletionWithoutIO();
+	void testIdleAfterCompletion();
+	void testIdleWhileRunning();
+	void testReleasesUnsentDatagram();
+	void testTimeout();
+	void testLowerTimeoutWhileIdle();
 	void testSocketWithoutImpl();
+	void testResetReportsError();
+	void testHandlersAddedWhilePolling();
 
 	void setUp() override;
 	void tearDown() override;

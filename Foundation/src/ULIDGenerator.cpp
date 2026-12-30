@@ -42,14 +42,10 @@ namespace {
 } // namespace
 
 
-ULIDGenerator::ULIDGenerator()
-{
-}
+ULIDGenerator::ULIDGenerator() = default;
 
 
-ULIDGenerator::~ULIDGenerator()
-{
-}
+ULIDGenerator::~ULIDGenerator() = default;
 
 
 ULID ULIDGenerator::create()

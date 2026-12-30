@@ -44,6 +44,17 @@ namespace
 
 		using DNS::aierror;
 	};
+
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	[[nodiscard]] bool winsockInitialized()
+	{
+		char name[256];
+		return ::gethostname(name, sizeof(name)) == 0;
+	}
+
+	// Read while the test program starts, before any use of the Net library.
+	const bool INITIALIZED_AT_START = winsockInitialized();
+#endif
 }
 
 
@@ -52,9 +63,7 @@ DNSTest::DNSTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-DNSTest::~DNSTest()
-{
-}
+DNSTest::~DNSTest() = default;
 
 
 void DNSTest::testHostByName()
@@ -252,7 +261,6 @@ void DNSTest::testHostByNameEmbeddedNul()
 
 void DNSTest::testAIError()
 {
-#if defined(POCO_HAVE_IPv6) || defined(POCO_HAVE_ADDRINFO)
 	const std::string host("host.example");
 	bool thrown = false;
 	try
@@ -273,7 +281,6 @@ void DNSTest::testAIError()
 #endif
 	}
 	assertTrue (thrown);
-#endif
 
 #if POCO_OS == POCO_OS_LINUX
 	constexpr unsigned UNKNOWN_HINT_FLAG = 0x40000000;
@@ -313,6 +320,17 @@ void DNSTest::testHostEntryMoveNoexcept()
 }
 
 
+#if defined(POCO_OS_FAMILY_WINDOWS)
+void DNSTest::testNetworkInitialization()
+{
+	// Loading the library does not initialize Winsock, using it does.
+	assertFalse (INITIALIZED_AT_START);
+	assertFalse (DNS::hostName().empty());
+	assertTrue (winsockInitialized());
+}
+#endif
+
+
 void DNSTest::setUp()
 {
 }
@@ -336,6 +354,9 @@ CppUnit::Test* DNSTest::suite()
 	CppUnit_addTest(pSuite, DNSTest, testHostByNameEmbeddedNul);
 	CppUnit_addTest(pSuite, DNSTest, testAIError);
 	CppUnit_addTest(pSuite, DNSTest, testHostEntryMoveNoexcept);
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	CppUnit_addTest(pSuite, DNSTest, testNetworkInitialization);
+#endif
 
 	return pSuite;
 }

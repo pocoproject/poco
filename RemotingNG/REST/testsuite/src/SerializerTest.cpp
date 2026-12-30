@@ -107,7 +107,7 @@ void SerializerTest::testPostFormMultiPart()
 	assert (uri == "/tester/1234");
 
 	std::string form = stream.str();
-	assert (form.substr(0, 16) == "--MIME_boundary_");
+	assert (form.starts_with("--MIME_boundary_"));
 	assert (form.find("Content-Disposition: form-data; name=\"string\"\r\n\r\n") != std::string::npos);
 	assert (form.find("foo bar\r\n") != std::string::npos);
 }

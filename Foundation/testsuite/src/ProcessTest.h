@@ -21,7 +21,7 @@
 class ProcessTest: public CppUnit::TestCase
 {
 public:
-	ProcessTest(const std::string& name);
+	explicit ProcessTest(const std::string& name);
 	~ProcessTest() override;
 
 	void testEscapeArgs();
@@ -37,6 +37,7 @@ public:
 	void testIsRunning();
 	void testLaunchCloseHandles();
 	void testLaunchClosedHandlesStayTaken();
+	void testLaunchFromThreadSignals();
 	void testIsRunningAllowsForTermination();
 	void testIsRunningByPidAllowsForTermination();
 	void testWaitAfterIsRunning();
@@ -44,13 +45,18 @@ public:
 	void testSignalExitCode();
 	void testIsRunningByPidThenWaitOnHandle();
 	void testIsRunningAfterWait();
+	void testConcurrentWait();
+	void testWaitCollectedElsewhere();
+	void testWaitWithIgnoredChildSignal();
 	void testWaitAfterKill();
 	void testKillAfterExit();
 	void testKillAfterExitWithCodeStillActive();
+	void testIsRunningAfterExitWithCodeStillActive();
 	void testRequestTerminationOfNewGroup();
 	void testRequestTerminationSigintIgnored();
 	void testRequestTerminationWithoutConsole();
 	void testRequestTerminationKeepsStandardHandles();
+	void testLaunchInJob();
 	void testInvalidPid();
 	void testRequestTerminationOfGroupZero();
 

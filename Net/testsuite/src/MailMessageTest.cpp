@@ -95,9 +95,7 @@ MailMessageTest::MailMessageTest(const std::string& name): CppUnit::TestCase(nam
 }
 
 
-MailMessageTest::~MailMessageTest()
-{
-}
+MailMessageTest::~MailMessageTest() = default;
 
 
 void MailMessageTest::testWriteQP()
@@ -299,12 +297,12 @@ void MailMessageTest::testWriteMultiPart()
 	std::string::size_type p2 = s.find('\r', p1);
 	std::string boundary(s, p1, p2 - p1);
 	std::string msg;
-	for (std::string::const_iterator it = rawMsg.begin(); it != rawMsg.end(); ++it)
+	for (char c: rawMsg)
 	{
-		if (*it == '$')
+		if (c == '$')
 			msg += boundary;
 		else
-			msg += *it;
+			msg += c;
 	}
 
 	assertTrue (s == msg);
@@ -1080,12 +1078,10 @@ void MailMessageTest::testReadWriteMultiPartStore()
 
 	message.read(istr);
 
-	MailMessage::PartVec::const_iterator it = message.parts().begin();
-	MailMessage::PartVec::const_iterator end = message.parts().end();
-	for (; it != end; ++it)
+	for (const auto& part: message.parts())
 	{
-		FilePartStore* fps = dynamic_cast<FilePartStore*>(it->pSource);
-		if (fps && fps->filename().size())
+		FilePartStore* fps = dynamic_cast<FilePartStore*>(part.pSource);
+		if (fps != nullptr && fps->filename().size())
 		{
 			std::string filename = fps->filename();
 			assertTrue (filename == "sample.dat");

@@ -39,9 +39,7 @@ DocumentType::DocumentType(Document* pOwner, const DocumentType& doctype):
 }
 
 
-DocumentType::~DocumentType()
-{
-}
+DocumentType::~DocumentType() = default;
 
 
 NamedNodeMap* DocumentType::entities() const

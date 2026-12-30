@@ -34,7 +34,7 @@ class NetSSL_Win_API X509Certificate
 	/// This class represents a X509 Certificate.
 {
 public:
-	enum NID
+	enum class NID
 		/// Name identifier for extracting information from
 		/// a certificate subject's or issuer's distinguished name.
 	{
@@ -45,6 +45,8 @@ public:
 		NID_ORGANIZATION_NAME,
 		NID_ORGANIZATION_UNIT_NAME
 	};
+
+	using enum NID;
 
 	explicit X509Certificate(const std::string& certPath);
 		/// Creates the X509Certificate object by reading
@@ -114,7 +116,8 @@ public:
 
 	void extractNames(std::string& commonName, std::set<std::string>& domainNames) const;
 		/// Extracts the common name and the alias domain names from the
-		/// certificate.
+		/// certificate. An internationalized domain name is returned as
+		/// encoded in the certificate; see DNS::decodeIDN().
 
 	[[nodiscard]] Poco::DateTime validFrom() const;
 		/// Returns the date and time the certificate is valid from.
@@ -144,6 +147,8 @@ public:
 		/// a partial wildcard ("f*.example.com") matches no host name.
 		/// The common name of the subject is not considered.
 		/// A host name that contains a NUL character, a '*' or an empty label never matches.
+		/// An internationalized host name in UTF-8 is encoded with DNS::encodeIDN()
+		/// first; one that cannot be encoded never matches.
 		///
 		/// If hostName is an IP address, it matches only an IP address
 		/// in the subject alternative names.
@@ -161,6 +166,8 @@ public:
 		/// a partial wildcard ("f*.example.com") matches no host name.
 		/// The common name of the subject is not considered.
 		/// A host name that contains a NUL character, a '*' or an empty label never matches.
+		/// An internationalized host name in UTF-8 is encoded with DNS::encodeIDN()
+		/// first; one that cannot be encoded never matches.
 		///
 		/// If hostName is an IP address, it matches only an IP address
 		/// in the subject alternative names.

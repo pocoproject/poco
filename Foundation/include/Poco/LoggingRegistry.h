@@ -84,6 +84,9 @@ public:
 
 	void clear();
 		/// Unregisters all registered channels and formatters.
+		///
+		/// At the end of a program this comes before Logger::shutdown(),
+		/// see there.
 
 	[[nodiscard]] static LoggingRegistry& defaultRegistry();
 		/// Returns a reference to the default

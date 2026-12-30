@@ -55,7 +55,7 @@ void DialogServer::run()
 	{
 		if (_socket.poll(span, Socket::SELECT_READ))
 		{
-			DialogSocket ds = _socket.acceptConnection();
+			DialogSocket ds(_socket.acceptConnection());
 			{
 				FastMutex::ScopedLock lock(_mutex);
 				if (!_nextResponses.empty())

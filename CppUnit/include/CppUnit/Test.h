@@ -27,11 +27,13 @@ class TestResult;
 class CppUnit_API Test
 {
 public:
-	enum Type {
+	enum class Type {
 		Suite, // Only set on CppUnit::TestSuite
 		Normal, // Default TestCase always run
 		Long // Such TestCase will only be run if the `-long` command line argument is set
 	};
+
+	using enum Type;
 
 public:
 	using Callback = std::function<std::string(const std::exception&)>;
@@ -43,7 +45,7 @@ public:
 	[[nodiscard]] virtual Test::Type getType() const = 0;
 
 	void addSetup(const std::vector<std::string>& setup);
-	const std::vector<std::string>& setup() const;
+	[[nodiscard]] const std::vector<std::string>& setup() const;
 
 private:
 	std::vector<std::string> _setup;

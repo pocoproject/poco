@@ -59,13 +59,16 @@ public:
 		GLOB_DIRS_ONLY       = 0x80  /// only glob for directories (for internal use only)
 	};
 
-	Glob(const std::string& pattern, int options = 0);
+	explicit Glob(const std::string& pattern, int options = 0);
 		/// Creates the Glob, using the given pattern. The pattern
 		/// must not be an empty string.
 		///
 		/// If the GLOB_DOT_SPECIAL option is specified, '*' and '?' do
 		/// not match '.' at the beginning of a matched subject. This is useful for
 		/// making dot-files invisible in good old Unix-style.
+
+	Glob(const Glob&) = delete;
+	Glob& operator = (const Glob&) = delete;
 
 	~Glob();
 		/// Destroys the Glob.
@@ -139,10 +142,6 @@ protected:
 private:
 	std::string _pattern;
 	int         _options;
-
-	Glob();
-	Glob(const Glob&);
-	Glob& operator = (const Glob&);
 };
 
 

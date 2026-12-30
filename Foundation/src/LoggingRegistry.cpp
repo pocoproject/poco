@@ -18,14 +18,10 @@
 namespace Poco {
 
 
-LoggingRegistry::LoggingRegistry()
-{
-}
+LoggingRegistry::LoggingRegistry() = default;
 
 
-LoggingRegistry::~LoggingRegistry()
-{
-}
+LoggingRegistry::~LoggingRegistry() = default;
 
 
 Channel::Ptr LoggingRegistry::channelForName(const std::string& name) const
@@ -55,22 +51,25 @@ Formatter::Ptr LoggingRegistry::formatterForName(const std::string& name) const
 bool LoggingRegistry::hasChannel(const std::string& name) const
 {
 	FastMutex::ScopedLock lock(_mutex);
-	return _channelMap.find(name) != _channelMap.end();
+	return _channelMap.contains(name);
 }
 
 
 bool LoggingRegistry::hasFormatter(const std::string& name) const
 {
 	FastMutex::ScopedLock lock(_mutex);
-	return _formatterMap.find(name) != _formatterMap.end();
+	return _formatterMap.contains(name);
 }
 
 
 void LoggingRegistry::registerChannel(const std::string& name, Channel::Ptr pChannel)
 {
+	// The channel that is replaced is let go of when the mutex is free again:
+	// its destructor may wait for a thread that looks up a channel.
+	ChannelPtr pRegistered(pChannel, true);
 	FastMutex::ScopedLock lock(_mutex);
 
-	_channelMap[name] = ChannelPtr(pChannel, true);
+	_channelMap[name].swap(pRegistered);
 }
 
 
@@ -84,11 +83,16 @@ void LoggingRegistry::registerFormatter(const std::string& name, Formatter::Ptr 
 
 void LoggingRegistry::unregisterChannel(const std::string& name)
 {
+	// Let go of when the mutex is free again, as in registerChannel().
+	ChannelPtr pChannel;
 	FastMutex::ScopedLock lock(_mutex);
 
 	ChannelMap::iterator it = _channelMap.find(name);
 	if (it != _channelMap.end())
+	{
+		pChannel.swap(it->second);
 		_channelMap.erase(it);
+	}
 	else
 		throw NotFoundException("logging channel", name);
 }
@@ -108,10 +112,13 @@ void LoggingRegistry::unregisterFormatter(const std::string& name)
 
 void LoggingRegistry::clear()
 {
+	// Let go of when the mutex is free again, as in registerChannel().
+	ChannelMap channels;
+	FormatterMap formatters;
 	FastMutex::ScopedLock lock(_mutex);
 
-	_channelMap.clear();
-	_formatterMap.clear();
+	channels.swap(_channelMap);
+	formatters.swap(_formatterMap);
 }
 
 

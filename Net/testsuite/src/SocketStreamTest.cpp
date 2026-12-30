@@ -83,9 +83,7 @@ SocketStreamTest::SocketStreamTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-SocketStreamTest::~SocketStreamTest()
-{
-}
+SocketStreamTest::~SocketStreamTest() = default;
 
 
 void SocketStreamTest::testStreamEcho()

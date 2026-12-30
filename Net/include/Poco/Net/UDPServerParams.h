@@ -30,7 +30,7 @@ class Net_API UDPServerParams
 	/// A class encapsulating UDP server parameters.
 {
 public:
-	UDPServerParams(const Poco::Net::SocketAddress& sa,
+	explicit UDPServerParams(const Poco::Net::SocketAddress& sa,
 		int nSockets = 10,
 		Poco::Timespan timeout = 250000,
 		std::size_t handlerBufListSize = 1000,
@@ -64,8 +64,6 @@ public:
 		/// if notifySender() is true.
 
 private:
-	UDPServerParams();
-
 	Poco::Net::SocketAddress _sa;
 	int                      _nSockets;
 	Poco::Timespan           _timeout;

@@ -22,36 +22,46 @@ using Poco::Thread;
 class ActivityExample
 {
 public:
-	ActivityExample():
-		_activity(this, &ActivityExample::runActivity)
-	{
-	}
-
-	void start()
-	{
-		_activity.start();
-	}
-
-	void stop()
-	{
-		_activity.stop();
-		_activity.wait();
-	}
+	ActivityExample();
+	void start();
+	void stop();
 
 protected:
-	void runActivity()
-	{
-		while (!_activity.isStopped())
-		{
-			std::cout << "Activity running." << std::endl;
-			Thread::sleep(250);
-		}
-		std::cout << "Activity stopped." << std::endl;
-	}
+	void runActivity();
 
 private:
 	Activity<ActivityExample> _activity;
 };
+
+
+ActivityExample::ActivityExample():
+	_activity(this, &ActivityExample::runActivity)
+{
+}
+
+
+void ActivityExample::start()
+{
+	_activity.start();
+}
+
+
+void ActivityExample::stop()
+{
+	_activity.stop();
+	_activity.wait();
+}
+
+
+void ActivityExample::runActivity()
+{
+	while (!_activity.isStopped())
+	{
+		std::cout << "Activity running." << std::endl;
+		Thread::sleep(250);
+	}
+	std::cout << "Activity stopped." << std::endl;
+}
 
 
 int main(int argc, char** argv)

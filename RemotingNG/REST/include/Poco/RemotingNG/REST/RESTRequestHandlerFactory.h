@@ -33,7 +33,7 @@ class RemotingNGREST_API RESTRequestHandlerFactory: public Poco::Net::HTTPReques
 	/// A factory for RESTRequestHandler objects.
 {
 public:
-	RESTRequestHandlerFactory(Listener& listener);
+	explicit RESTRequestHandlerFactory(Listener& listener);
 		/// Creates the RESTRequestHandlerFactory.
 
 	~RESTRequestHandlerFactory() override;

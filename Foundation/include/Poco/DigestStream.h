@@ -33,7 +33,7 @@ class Foundation_API DigestBuf: public BufferedStreamBuf
 	/// through it.
 {
 public:
-	DigestBuf(DigestEngine& eng);
+	explicit DigestBuf(DigestEngine& eng);
 	DigestBuf(DigestEngine& eng, std::istream& istr);
 	DigestBuf(DigestEngine& eng, std::ostream& ostr);
 	~DigestBuf() override;
@@ -56,7 +56,7 @@ class Foundation_API DigestIOS: public virtual std::ios
 	/// order of the stream buffer and base classes.
 {
 public:
-	DigestIOS(DigestEngine& eng);
+	explicit DigestIOS(DigestEngine& eng);
 	DigestIOS(DigestEngine& eng, std::istream& istr);
 	DigestIOS(DigestEngine& eng, std::ostream& ostr);
 	~DigestIOS() override;
@@ -87,7 +87,7 @@ class Foundation_API DigestOutputStream: public DigestIOS, public std::ostream
 	/// you obtain the digest from the digest engine.
 {
 public:
-	DigestOutputStream(DigestEngine& eng);
+	explicit DigestOutputStream(DigestEngine& eng);
 	DigestOutputStream(DigestEngine& eng, std::ostream& ostr);
 	~DigestOutputStream() override;
 	void close();

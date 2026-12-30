@@ -28,9 +28,7 @@ DigestStreamTest::DigestStreamTest(const std::string& name): CppUnit::TestCase(n
 }
 
 
-DigestStreamTest::~DigestStreamTest()
-{
-}
+DigestStreamTest::~DigestStreamTest() = default;
 
 
 void DigestStreamTest::testInputStream()

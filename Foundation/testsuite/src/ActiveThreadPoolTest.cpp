@@ -61,9 +61,7 @@ ActiveThreadPoolTest::ActiveThreadPoolTest(const std::string& name): CppUnit::Te
 }
 
 
-ActiveThreadPoolTest::~ActiveThreadPoolTest()
-{
-}
+ActiveThreadPoolTest::~ActiveThreadPoolTest() = default;
 
 
 void ActiveThreadPoolTest::testActiveThreadPool1()

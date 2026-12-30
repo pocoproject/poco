@@ -25,19 +25,24 @@ using Poco::Stopwatch;
 class TimerExample
 {
 public:
-	TimerExample()
-	{
-		_sw.start();
-	}
-
-	void onTimer(Timer& timer)
-	{
-		std::cout << "Callback called after " << _sw.elapsed()/1000 << " milliseconds." << std::endl;
-	}
+	TimerExample();
+	void onTimer(Timer& timer);
 
 private:
 	Stopwatch _sw;
 };
+
+
+TimerExample::TimerExample()
+{
+	_sw.start();
+}
+
+
+void TimerExample::onTimer(Timer& timer)
+{
+	std::cout << "Callback called after " << _sw.elapsed()/1000 << " milliseconds." << std::endl;
+}
 
 
 int main(int argc, char** argv)

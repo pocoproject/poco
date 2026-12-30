@@ -21,7 +21,7 @@
 class MutexTest: public CppUnit::TestCase
 {
 public:
-	MutexTest(const std::string& name);
+	explicit MutexTest(const std::string& name);
 	~MutexTest() override;
 
 	void testScopedLockWithUnlockTryLock();

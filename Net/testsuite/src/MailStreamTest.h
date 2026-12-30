@@ -25,7 +25,7 @@
 class MailStreamTest: public CppUnit::TestCase
 {
 public:
-	MailStreamTest(const std::string& name);
+	explicit MailStreamTest(const std::string& name);
 	~MailStreamTest() override;
 
 	void testMailInputStream();

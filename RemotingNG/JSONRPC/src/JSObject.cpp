@@ -54,7 +54,7 @@ JSValue::Ptr& JSObject::operator [] (const std::string& name)
 
 bool JSObject::has(const std::string& name) const
 {
-	return _map.find(name) != _map.end();
+	return _map.contains(name);
 }
 
 

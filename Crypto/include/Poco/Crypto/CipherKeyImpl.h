@@ -26,7 +26,7 @@
 
 
 struct evp_cipher_st;
-typedef struct evp_cipher_st EVP_CIPHER;
+using EVP_CIPHER = struct evp_cipher_st;
 
 
 namespace Poco::Crypto {
@@ -39,7 +39,7 @@ public:
 	using Ptr = Poco::AutoPtr<CipherKeyImpl>;
 	using ByteVec = std::vector<unsigned char>;
 
-	enum Mode
+	enum class Mode
 		/// Cipher mode of operation. This mode determines how multiple blocks
 		/// are connected; this is essential to improve security.
 	{
@@ -52,6 +52,8 @@ public:
 		MODE_GCM,           /// Galois/Counter mode
 		MODE_CCM            /// Counter with CBC-MAC
 	};
+
+	using enum Mode;
 
 	CipherKeyImpl(const std::string& name,
 		const std::string& passphrase,
@@ -68,7 +70,7 @@ public:
 		/// Creates a new CipherKeyImpl object, using the
 		/// given cipher name, key and initialization vector.
 
-	CipherKeyImpl(const std::string& name);
+	explicit CipherKeyImpl(const std::string& name);
 		/// Creates a new CipherKeyImpl object. Autoinitializes key
 		/// and initialization vector.
 		///
@@ -124,8 +126,8 @@ private:
 		/// generate them.
 
 private:
-	const EVP_CIPHER*  _pCipher;
-	const EVP_MD*      _pDigest;
+	const EVP_CIPHER*  _pCipher = nullptr;
+	const EVP_MD*      _pDigest = nullptr;
 	std::string	       _name;
 	ByteVec		       _key;
 	ByteVec		       _iv;

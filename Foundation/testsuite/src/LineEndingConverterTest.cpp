@@ -27,9 +27,7 @@ LineEndingConverterTest::LineEndingConverterTest(const std::string& name): CppUn
 }
 
 
-LineEndingConverterTest::~LineEndingConverterTest()
-{
-}
+LineEndingConverterTest::~LineEndingConverterTest() = default;
 
 
 void LineEndingConverterTest::testInputDosToUnix()

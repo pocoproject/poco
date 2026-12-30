@@ -20,9 +20,7 @@ UUIDTest::UUIDTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-UUIDTest::~UUIDTest()
-{
-}
+UUIDTest::~UUIDTest() = default;
 
 
 void UUIDTest::testParse()
@@ -232,8 +230,7 @@ void UUIDTest::testTryParse()
 void UUIDTest::testV6()
 {
 	Poco::UUID uuid("1EC9414C-232A-6B00-B3C8-9F6BDECED846");
-	int ver = uuid.version();
-	assertTrue (ver == 6);
+	assertTrue (uuid.version() == Poco::UUID::UUID_TIME_BASED_V6);
 	int var = uuid.variant();
 	assertTrue (var == 2);
 }
@@ -242,8 +239,7 @@ void UUIDTest::testV6()
 void UUIDTest::testV7()
 {
 	Poco::UUID uuid("017F22E2-79B0-7CC3-98C4-DC0C0C07398F");
-	int ver = uuid.version();
-	assertTrue (ver == 7);
+	assertTrue (uuid.version() == Poco::UUID::UUID_TIME_BASED_V7);
 	int var = uuid.variant();
 	assertTrue (var == 2);
 }

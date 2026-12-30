@@ -20,6 +20,7 @@
 
 #include "Poco/Foundation.h"
 #include "Poco/Notification.h"
+#include <string>
 
 
 namespace Poco {
@@ -32,11 +33,11 @@ public:
 
 	AbstractObserver();
 	AbstractObserver(const AbstractObserver& observer);
-	AbstractObserver(AbstractObserver&& observer);
+	AbstractObserver(AbstractObserver&& observer) noexcept;
 	virtual ~AbstractObserver();
 
 	AbstractObserver& operator = (const AbstractObserver& observer);
-	AbstractObserver& operator = (AbstractObserver&& observer);
+	AbstractObserver& operator = (AbstractObserver&& observer) noexcept;
 
 	virtual void notify(Notification* pNf) const = 0;
 
@@ -63,6 +64,17 @@ public:
 	[[nodiscard]] virtual int backlog() const;
 		/// Returns number of queued messages that this Observer has.
 		/// For non-active (synchronous) observers, always returns zero.
+
+	void setName(const std::string& name);
+		/// Sets the name of the observer in reports of a notification center.
+		/// An empty name restores the default. Must be called before the observer
+		/// is added, because the center registers a copy.
+
+	[[nodiscard]] std::string getName() const;
+		/// Returns the name, by default the type name of the observer.
+
+private:
+	std::string _name;
 };
 
 //

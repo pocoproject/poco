@@ -25,14 +25,10 @@ namespace Poco::Data::MySQL {
 std::string Connector::KEY("mysql");
 
 
-Connector::Connector()
-{
-}
+Connector::Connector() = default;
 
 
-Connector::~Connector()
-{
-}
+Connector::~Connector() = default;
 
 
 const std::string& Connector::name() const

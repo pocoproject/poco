@@ -27,7 +27,7 @@ public:
 	HTTPTestServer();
 		/// Creates the HTTPTestServer.
 
-	HTTPTestServer(const std::string& addr);
+	explicit HTTPTestServer(const std::string& addr);
 	/// Creates the HTTPTestServer on the specified address.
 
 	~HTTPTestServer() override;

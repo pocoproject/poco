@@ -22,34 +22,6 @@
 namespace Poco::BSON {
 
 
-void ElementView::throwBadCast(const char* description) const
-{
-	throw Poco::BadCastException("BSON element " + std::string(_name) + " of type 0x" +
-		Poco::NumberFormatter::formatHex(static_cast<unsigned>(_type), 2) + " is not " + description);
-}
-
-
-void ElementView::throwOutOfRange(Poco::Int64 value) const
-{
-	throw Poco::RangeException("BSON element " + std::string(_name) + " value " + std::to_string(value) +
-		" is outside the range of the requested type");
-}
-
-
-void ElementView::throwOutOfRange(double value) const
-{
-	throw Poco::RangeException("BSON element " + std::string(_name) + " value " + Poco::NumberFormatter::format(value) +
-		" is outside the range of the requested type");
-}
-
-
-void ElementView::throwPrecisionLost(Poco::Int64 value) const
-{
-	throw Poco::RangeException("BSON element " + std::string(_name) + " value " + std::to_string(value) +
-		" would lose precision in the requested floating-point type");
-}
-
-
 void DocumentView::throwTooShort(std::size_t available)
 {
 	throw Poco::DataFormatException("BSON document needs at least " + std::to_string(MIN_DOCUMENT_SIZE) +
@@ -110,21 +82,49 @@ void DocumentView::throwUnsupportedType(std::string_view name, ElementType type)
 }
 
 
-void DocumentView::throwTooDeep()
+void ArrayView::throwNotFound(std::size_t position)
+{
+	throw Poco::NotFoundException("BSON array has no element at position " + std::to_string(position));
+}
+
+
+void Impl::throwBadCast(const ElementView& element, const char* description)
+{
+	throw Poco::BadCastException("BSON element " + std::string(element.name()) + " of type 0x" +
+		Poco::NumberFormatter::formatHex(static_cast<unsigned>(element.type()), 2) + " is not " + description);
+}
+
+
+void Impl::throwOutOfRange(const ElementView& element, Poco::Int64 value)
+{
+	throw Poco::RangeException("BSON element " + std::string(element.name()) + " value " + std::to_string(value) +
+		" is outside the range of the requested type");
+}
+
+
+void Impl::throwOutOfRange(const ElementView& element, double value)
+{
+	throw Poco::RangeException("BSON element " + std::string(element.name()) + " value " + Poco::NumberFormatter::format(value) +
+		" is outside the range of the requested type");
+}
+
+
+void Impl::throwPrecisionLost(const ElementView& element, Poco::Int64 value)
+{
+	throw Poco::RangeException("BSON element " + std::string(element.name()) + " value " + std::to_string(value) +
+		" would lose precision in the requested floating-point type");
+}
+
+
+void Impl::throwTooDeep()
 {
 	throw Poco::DataFormatException("BSON document nesting exceeds " + std::to_string(MAX_DEPTH) + " levels");
 }
 
 
-void DocumentView::throwNotFound(std::string_view name)
+void Impl::throwNotFound(std::string_view name)
 {
 	throw Poco::NotFoundException("BSON document has no element " + std::string(name));
-}
-
-
-void ArrayView::throwNotFound(std::size_t position)
-{
-	throw Poco::NotFoundException("BSON array has no element at position " + std::to_string(position));
 }
 
 

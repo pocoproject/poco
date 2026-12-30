@@ -157,7 +157,7 @@ public:
 		return N;
 	}
 
-	enum { static_size = N };
+	static constexpr std::size_t static_size = N;
 
 	void swap (Array<T,N>& y) noexcept
 	{

@@ -21,7 +21,7 @@
 class CoreTest: public CppUnit::TestCase
 {
 public:
-	CoreTest(const std::string& name);
+	explicit CoreTest(const std::string& name);
 	~CoreTest() override;
 
 	void testPlatform();
@@ -32,18 +32,22 @@ public:
 	void testEnvironmentMultiThread();
 	void testBuffer();
 	void testBufferEmpty();
+	void testBufferOfStruct();
 	void testFIFOBufferChar();
 	void testFIFOBufferInt();
 	void testFIFOBufferEOFAndError();
 	void testFIFOBufferNextWrite();
 	void testFIFOBufferAdvanceAfterDrain();
 	void testAtomicCounter();
+	void testAtomicFlag();
 	void testNullable();
+	void testNullableConversions();
 	void testAscii();
 	void testSrcLoc();
 	void testDemangle();
 	void testDemangleDot();
 	void testWarnMsg();
+	void testExceptionConversionsAreExplicit();
 
 	void setUp() override;
 	void tearDown() override;

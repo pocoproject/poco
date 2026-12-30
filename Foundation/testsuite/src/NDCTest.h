@@ -21,7 +21,7 @@
 class NDCTest: public CppUnit::TestCase
 {
 public:
-	NDCTest(const std::string& name);
+	explicit NDCTest(const std::string& name);
 	~NDCTest() override;
 
 	void testNDC();

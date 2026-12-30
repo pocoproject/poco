@@ -71,7 +71,7 @@ inline void BindingProperties::set(const std::string& name, const std::string& v
 
 inline bool BindingProperties::has(const std::string& name) const
 {
-	return _map.find(name) != _map.end();
+	return _map.contains(name);
 }
 
 

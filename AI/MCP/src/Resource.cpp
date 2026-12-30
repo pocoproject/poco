@@ -13,6 +13,7 @@
 
 
 #include "Poco/AI/MCP/Resource.h"
+#include "Poco/AI/MCP/Message.h"
 #include "TemplateMatcher.h"
 #include "Poco/Exception.h"
 
@@ -22,14 +23,14 @@ namespace Poco::AI::MCP {
 
 namespace
 {
-	std::string optionalString(const Poco::JSON::Object::Ptr& pObject, const std::string& key)
+	[[nodiscard]] std::string optionalString(const Poco::JSON::Object::Ptr& pObject, const std::string& key)
 	{
 		const Poco::Dynamic::Var value = pObject->get(key);
 		return value.isString() ? value.extract<std::string>() : std::string();
 	}
 
 
-	std::string requiredString(const Poco::JSON::Object::Ptr& pObject, const std::string& key, const std::string& what)
+	[[nodiscard]] std::string requiredString(const Poco::JSON::Object::Ptr& pObject, const std::string& key, const std::string& what)
 	{
 		const Poco::Dynamic::Var value = pObject->get(key);
 		if (!value.isString())
@@ -185,9 +186,9 @@ Prompt Prompt::fromObject(const Poco::JSON::Object::Ptr& object)
 	prompt.name = requiredString(object, "name", "Prompt");
 	prompt.title = optionalString(object, "title");
 	prompt.description = optionalString(object, "description");
-	if (object->isArray("arguments"))
+	const Poco::JSON::Array::Ptr pArguments = Impl::arrayMember(object, "arguments");
+	if (pArguments != nullptr)
 	{
-		const Poco::JSON::Array::Ptr pArguments = object->getArray("arguments");
 		for (std::size_t i = 0; i < pArguments->size(); ++i)
 		{
 			const Poco::JSON::Object::Ptr pArgument = pArguments->getObject(static_cast<unsigned>(i));

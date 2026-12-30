@@ -18,14 +18,10 @@
 namespace Poco::Net {
 
 
-ServerSocketImpl::ServerSocketImpl()
-{
-}
+ServerSocketImpl::ServerSocketImpl() = default;
 
 
-ServerSocketImpl::~ServerSocketImpl()
-{
-}
+ServerSocketImpl::~ServerSocketImpl() = default;
 
 
 } // namespace Poco::Net

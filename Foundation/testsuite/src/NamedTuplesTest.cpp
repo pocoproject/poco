@@ -37,20 +37,18 @@ NamedTuplesTest::NamedTuplesTest(const std::string& name): CppUnit::TestCase(nam
 }
 
 
-NamedTuplesTest::~NamedTuplesTest()
-{
-}
+NamedTuplesTest::~NamedTuplesTest() = default;
 
 
 void NamedTuplesTest::testNamedTuple1()
 {
-	typedef NamedTuple<std::string> TupleType;
+	using TupleType = NamedTuple<std::string>;
 
 	TupleType aTuple;
 
 	assertTrue (aTuple["A"] == "");
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 1);
 
@@ -79,14 +77,14 @@ void NamedTuplesTest::testNamedTuple1()
 
 void NamedTuplesTest::testNamedTuple2()
 {
-	typedef NamedTuple<std::string, int> TupleType;
+	using TupleType = NamedTuple<std::string, int>;
 
 	TupleType aTuple;
 
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 2);
 
@@ -118,9 +116,9 @@ void NamedTuplesTest::testNamedTuple2()
 
 void NamedTuplesTest::testNamedTuple3()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
-		bool> TupleType;
+		bool>;
 
 	TupleType aTuple;
 
@@ -128,7 +126,7 @@ void NamedTuplesTest::testNamedTuple3()
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 3);
 
@@ -163,10 +161,10 @@ void NamedTuplesTest::testNamedTuple3()
 
 void NamedTuplesTest::testNamedTuple4()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
-		float> TupleType;
+		float>;
 
 	TupleType aTuple;
 
@@ -174,7 +172,7 @@ void NamedTuplesTest::testNamedTuple4()
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 4);
 
@@ -211,11 +209,11 @@ void NamedTuplesTest::testNamedTuple4()
 
 void NamedTuplesTest::testNamedTuple5()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
 		float,
-		char> TupleType;
+		char>;
 
 	TupleType aTuple;
 
@@ -224,7 +222,7 @@ void NamedTuplesTest::testNamedTuple5()
 	assertTrue (aTuple["C"] == false);
 	assertTrue (aTuple["E"] == '\0');
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 5);
 
@@ -264,12 +262,12 @@ void NamedTuplesTest::testNamedTuple5()
 
 void NamedTuplesTest::testNamedTuple6()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
 		float,
 		char,
-		long> TupleType;
+		long>;
 
 	TupleType aTuple;
 
@@ -279,7 +277,7 @@ void NamedTuplesTest::testNamedTuple6()
 	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 6);
 
@@ -322,13 +320,13 @@ void NamedTuplesTest::testNamedTuple6()
 
 void NamedTuplesTest::testNamedTuple7()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
 		float,
 		char,
 		long,
-		double> TupleType;
+		double>;
 
 	TupleType aTuple;
 
@@ -338,7 +336,7 @@ void NamedTuplesTest::testNamedTuple7()
 	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 7);
 
@@ -383,14 +381,14 @@ void NamedTuplesTest::testNamedTuple7()
 
 void NamedTuplesTest::testNamedTuple8()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
 		float,
 		char,
 		long,
 		double,
-		short> TupleType;
+		short>;
 
 	TupleType aTuple;
 
@@ -401,7 +399,7 @@ void NamedTuplesTest::testNamedTuple8()
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 8);
 
@@ -450,7 +448,7 @@ void NamedTuplesTest::testNamedTuple8()
 
 void NamedTuplesTest::testNamedTuple9()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
 		float,
@@ -458,7 +456,7 @@ void NamedTuplesTest::testNamedTuple9()
 		long,
 		double,
 		short,
-		std::string> TupleType;
+		std::string>;
 
 	TupleType aTuple;
 
@@ -470,7 +468,7 @@ void NamedTuplesTest::testNamedTuple9()
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 9);
 
@@ -521,7 +519,7 @@ void NamedTuplesTest::testNamedTuple9()
 
 void NamedTuplesTest::testNamedTuple10()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
 		float,
@@ -530,7 +528,7 @@ void NamedTuplesTest::testNamedTuple10()
 		double,
 		short,
 		std::string,
-		int> TupleType;
+		int>;
 
 	TupleType aTuple;
 
@@ -543,7 +541,7 @@ void NamedTuplesTest::testNamedTuple10()
 	assertTrue (aTuple["I"] == "");
 	assertTrue (aTuple["J"] == 0);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 10);
 
@@ -597,7 +595,7 @@ void NamedTuplesTest::testNamedTuple10()
 
 void NamedTuplesTest::testNamedTuple11()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
 		float,
@@ -607,7 +605,7 @@ void NamedTuplesTest::testNamedTuple11()
 		short,
 		std::string,
 		int,
-		std::string> TupleType;
+		std::string>;
 
 	TupleType aTuple;
 
@@ -621,7 +619,7 @@ void NamedTuplesTest::testNamedTuple11()
 	assertTrue (aTuple["J"] == 0);
 	assertTrue (aTuple["K"] == "");
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 11);
 
@@ -678,7 +676,7 @@ void NamedTuplesTest::testNamedTuple11()
 
 void NamedTuplesTest::testNamedTuple12()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
 		float,
@@ -689,7 +687,7 @@ void NamedTuplesTest::testNamedTuple12()
 		std::string,
 		int,
 		std::string,
-		int> TupleType;
+		int>;
 
 	TupleType aTuple;
 
@@ -704,7 +702,7 @@ void NamedTuplesTest::testNamedTuple12()
 	assertTrue (aTuple["K"] == "");
 	assertTrue (aTuple["L"] == 0);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 12);
 
@@ -763,7 +761,7 @@ void NamedTuplesTest::testNamedTuple12()
 
 void NamedTuplesTest::testNamedTuple13()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
 		float,
@@ -775,7 +773,7 @@ void NamedTuplesTest::testNamedTuple13()
 		int,
 		std::string,
 		int,
-		bool> TupleType;
+		bool>;
 
 	TupleType aTuple;
 
@@ -791,7 +789,7 @@ void NamedTuplesTest::testNamedTuple13()
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 13);
 
@@ -852,7 +850,7 @@ void NamedTuplesTest::testNamedTuple13()
 
 void NamedTuplesTest::testNamedTuple14()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
 		float,
@@ -865,7 +863,7 @@ void NamedTuplesTest::testNamedTuple14()
 		std::string,
 		int,
 		bool,
-		float> TupleType;
+		float>;
 
 	TupleType aTuple;
 
@@ -881,7 +879,7 @@ void NamedTuplesTest::testNamedTuple14()
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 14);
 
@@ -945,7 +943,7 @@ void NamedTuplesTest::testNamedTuple14()
 
 void NamedTuplesTest::testNamedTuple15()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
 		float,
@@ -959,7 +957,7 @@ void NamedTuplesTest::testNamedTuple15()
 		int,
 		bool,
 		float,
-		char> TupleType;
+		char>;
 
 	TupleType aTuple;
 
@@ -975,7 +973,7 @@ void NamedTuplesTest::testNamedTuple15()
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 15);
 
@@ -1042,7 +1040,7 @@ void NamedTuplesTest::testNamedTuple15()
 
 void NamedTuplesTest::testNamedTuple16()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
 		float,
@@ -1057,7 +1055,7 @@ void NamedTuplesTest::testNamedTuple16()
 		bool,
 		float,
 		char,
-		long> TupleType;
+		long>;
 
 	TupleType aTuple;
 
@@ -1074,7 +1072,7 @@ void NamedTuplesTest::testNamedTuple16()
 	assertTrue (aTuple["M"] == false);
 	assertTrue (aTuple["O"] == '\0');
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 16);
 
@@ -1145,7 +1143,7 @@ void NamedTuplesTest::testNamedTuple16()
 
 void NamedTuplesTest::testNamedTuple17()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
 		float,
@@ -1161,7 +1159,7 @@ void NamedTuplesTest::testNamedTuple17()
 		float,
 		char,
 		long,
-		double> TupleType;
+		double>;
 
 	TupleType aTuple;
 
@@ -1179,7 +1177,7 @@ void NamedTuplesTest::testNamedTuple17()
 	assertTrue (aTuple["O"] == '\0');
 	assertTrue (aTuple["P"] == 0);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 17);
 
@@ -1253,7 +1251,7 @@ void NamedTuplesTest::testNamedTuple17()
 
 void NamedTuplesTest::testNamedTuple18()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
 		float,
@@ -1270,7 +1268,7 @@ void NamedTuplesTest::testNamedTuple18()
 		char,
 		long,
 		double,
-		short> TupleType;
+		short>;
 
 	TupleType aTuple;
 
@@ -1289,7 +1287,7 @@ void NamedTuplesTest::testNamedTuple18()
 	assertTrue (aTuple["P"] == 0);
 	assertTrue (aTuple["R"] == 0);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 18);
 
@@ -1366,7 +1364,7 @@ void NamedTuplesTest::testNamedTuple18()
 
 void NamedTuplesTest::testNamedTuple19()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
 		float,
@@ -1384,7 +1382,7 @@ void NamedTuplesTest::testNamedTuple19()
 		long,
 		double,
 		short,
-		std::string> TupleType;
+		std::string>;
 
 	TupleType aTuple;
 
@@ -1404,7 +1402,7 @@ void NamedTuplesTest::testNamedTuple19()
 	assertTrue (aTuple["R"] == 0);
 	assertTrue (aTuple["S"] == "");
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 19);
 
@@ -1484,7 +1482,7 @@ void NamedTuplesTest::testNamedTuple19()
 
 void NamedTuplesTest::testNamedTuple20()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
 		float,
@@ -1503,7 +1501,7 @@ void NamedTuplesTest::testNamedTuple20()
 		double,
 		short,
 		std::string,
-		int> TupleType;
+		int>;
 
 	TupleType aTuple;
 
@@ -1523,7 +1521,7 @@ void NamedTuplesTest::testNamedTuple20()
 	assertTrue (aTuple["R"] == 0);
 	assertTrue (aTuple["S"] == "");
 	assertTrue (aTuple["T"] == 0);
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 20);
 
@@ -1606,7 +1604,7 @@ void NamedTuplesTest::testNamedTuple20()
 
 void NamedTuplesTest::testNamedTuple21()
 {
-	typedef NamedTuple<std::string,
+	using TupleType = NamedTuple<std::string,
 		int,
 		bool,
 		float,
@@ -1626,7 +1624,7 @@ void NamedTuplesTest::testNamedTuple21()
 		short,
 		std::string,
 		int,
-		bool> TupleType;
+		bool>;
 
 	TupleType aTuple;
 
@@ -1647,7 +1645,7 @@ void NamedTuplesTest::testNamedTuple21()
 	assertTrue (aTuple["S"] == "");
 	assertTrue (aTuple["T"] == 0);
 	assertTrue (aTuple["U"] == false);
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 21);
 
@@ -1733,7 +1731,7 @@ void NamedTuplesTest::testNamedTuple21()
 
 void NamedTuplesTest::testNamedTuple22()
 {
-	typedef NamedTuple<std::string, // 0,A
+	using TupleType = NamedTuple<std::string, // 0,A
 		int, // 1, B
 		bool, // 2, C
 		float, // 3, D
@@ -1755,7 +1753,7 @@ void NamedTuplesTest::testNamedTuple22()
 		int, // 19, T
 		std::string, //20, U
 		int
-	> TupleType;
+	>;
 
 	TupleType aTuple;
 
@@ -1778,7 +1776,7 @@ void NamedTuplesTest::testNamedTuple22()
 	assertTrue (aTuple["U"] == "");
 	assertTrue (aTuple["V"] == 0);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 22);
 
@@ -1867,7 +1865,7 @@ void NamedTuplesTest::testNamedTuple22()
 
 void NamedTuplesTest::testNamedTuple23()
 {
-	typedef NamedTuple<std::string, // 0,A
+	using TupleType = NamedTuple<std::string, // 0,A
 		int, // 1, B
 		bool, // 2, C
 		float, // 3, D
@@ -1889,7 +1887,7 @@ void NamedTuplesTest::testNamedTuple23()
 		int, // 19, T
 		std::string, //20, U
 		int, // 21, V
-		bool> TupleType;
+		bool>;
 
 	TupleType aTuple;
 
@@ -1913,7 +1911,7 @@ void NamedTuplesTest::testNamedTuple23()
 	assertTrue (aTuple["V"] == 0);
 	assertTrue (aTuple["W"] == false);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 23);
 
@@ -2005,7 +2003,7 @@ void NamedTuplesTest::testNamedTuple23()
 
 void NamedTuplesTest::testNamedTuple24()
 {
-	typedef NamedTuple<std::string, // 0,A
+	using TupleType = NamedTuple<std::string, // 0,A
 		int, // 1, B
 		bool, // 2, C
 		float, // 3, D
@@ -2028,7 +2026,7 @@ void NamedTuplesTest::testNamedTuple24()
 		std::string, //20, U
 		int, // 21, V
 		bool, // 22, W
-		float> TupleType;
+		float>;
 
 	TupleType aTuple;
 
@@ -2053,7 +2051,7 @@ void NamedTuplesTest::testNamedTuple24()
 	assertTrue (aTuple["W"] == false);
 	assertTrue (aTuple["X"] == 0);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 24);
 
@@ -2146,7 +2144,7 @@ void NamedTuplesTest::testNamedTuple24()
 
 void NamedTuplesTest::testNamedTuple25()
 {
-	typedef NamedTuple<std::string, // 0,A
+	using TupleType = NamedTuple<std::string, // 0,A
 		int, // 1, B
 		bool, // 2, C
 		float, // 3, D
@@ -2171,7 +2169,7 @@ void NamedTuplesTest::testNamedTuple25()
 		bool, // 22, W
 		float, //23, X
 		char // 24, Y
-	> TupleType;
+	>;
 
 	TupleType aTuple;
 
@@ -2196,7 +2194,7 @@ void NamedTuplesTest::testNamedTuple25()
 	assertTrue (aTuple["W"] == false);
 	assertTrue (aTuple["Y"] == '\0');
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 25);
 
@@ -2291,7 +2289,7 @@ void NamedTuplesTest::testNamedTuple25()
 
 void NamedTuplesTest::testNamedTuple26()
 {
-	typedef NamedTuple<std::string, // 0,A
+	using TupleType = NamedTuple<std::string, // 0,A
 		int, // 1, B
 		bool, // 2, C
 		float, // 3, D
@@ -2317,7 +2315,7 @@ void NamedTuplesTest::testNamedTuple26()
 		float, //23, X
 		char, // 24, Y
 		long // 25, Z
-	> TupleType;
+	>;
 
 	TupleType aTuple;
 
@@ -2343,7 +2341,7 @@ void NamedTuplesTest::testNamedTuple26()
 	assertTrue (aTuple["Y"] == '\0');
 	assertTrue (aTuple["Z"] == 0);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 26);
 
@@ -2438,7 +2436,7 @@ void NamedTuplesTest::testNamedTuple26()
 
 void NamedTuplesTest::testNamedTuple27()
 {
-	typedef NamedTuple<std::string, // 0,A
+	using TupleType = NamedTuple<std::string, // 0,A
 		int, // 1, B
 		bool, // 2, C
 		float, // 3, D
@@ -2465,7 +2463,7 @@ void NamedTuplesTest::testNamedTuple27()
 		char, // 24, Y
 		long, // 25, Z
 		double // 26, A1
-	> TupleType;
+	>;
 
 	TupleType aTuple;
 
@@ -2492,7 +2490,7 @@ void NamedTuplesTest::testNamedTuple27()
 	assertTrue (aTuple["Y"] == '\0');
 	assertTrue (aTuple["Z"] == 0);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 27);
 
@@ -2591,7 +2589,7 @@ void NamedTuplesTest::testNamedTuple27()
 
 void NamedTuplesTest::testNamedTuple28()
 {
-	typedef NamedTuple<std::string, // 0,A
+	using TupleType = NamedTuple<std::string, // 0,A
 		int, // 1, B
 		bool, // 2, C
 		float, // 3, D
@@ -2619,7 +2617,7 @@ void NamedTuplesTest::testNamedTuple28()
 		long, // 25, Z
 		double, // 26, A1
 		short // 27, B1
-	> TupleType;
+	>;
 
 	TupleType aTuple;
 
@@ -2647,7 +2645,7 @@ void NamedTuplesTest::testNamedTuple28()
 	assertTrue (aTuple["Z"] == 0);
 	assertTrue (aTuple["B1"] == 0);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 28);
 
@@ -2748,7 +2746,7 @@ void NamedTuplesTest::testNamedTuple28()
 
 void NamedTuplesTest::testNamedTuple29()
 {
-	typedef NamedTuple<std::string, // A
+	using TupleType = NamedTuple<std::string, // A
 		int, // B
 		bool, // C
 		float, // D
@@ -2777,7 +2775,7 @@ void NamedTuplesTest::testNamedTuple29()
 		double, // A1
 		short, // B1
 		std::string // C1
-	> TupleType;
+	>;
 
 	TupleType aTuple;
 
@@ -2806,7 +2804,7 @@ void NamedTuplesTest::testNamedTuple29()
 	assertTrue (aTuple["B1"] == 0);
 	assertTrue (aTuple["C1"] == "");
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 29);
 
@@ -2911,7 +2909,7 @@ void NamedTuplesTest::testNamedTuple29()
 
 void NamedTuplesTest::testNamedTuple30()
 {
-	typedef NamedTuple<std::string, // A
+	using TupleType = NamedTuple<std::string, // A
 		int, // B
 		bool, // C
 		float, // D
@@ -2941,7 +2939,7 @@ void NamedTuplesTest::testNamedTuple30()
 		short, // B1
 		std::string, // C1
 		int // D1
-	> TupleType;
+	>;
 
 	TupleType aTuple;
 
@@ -2971,7 +2969,7 @@ void NamedTuplesTest::testNamedTuple30()
 	assertTrue (aTuple["C1"] == "");
 	assertTrue (aTuple["D1"] == 0);
 
-	try { (void) aTuple["XYZ"]; fail ("must fail"); }
+	try { static_cast<void>(aTuple["XYZ"]); fail ("must fail"); }
 	catch (NotFoundException&) { }
 	assertTrue (aTuple.length == 30);
 

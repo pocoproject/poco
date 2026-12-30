@@ -21,7 +21,7 @@
 class MD5EngineTest: public CppUnit::TestCase
 {
 public:
-	MD5EngineTest(const std::string& name);
+	explicit MD5EngineTest(const std::string& name);
 	~MD5EngineTest() override;
 
 	void testEmptyUpdate();

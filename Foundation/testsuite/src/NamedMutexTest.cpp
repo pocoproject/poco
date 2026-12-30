@@ -51,9 +51,7 @@ namespace
 	class TestTryLock: public Runnable
 	{
 	public:
-		TestTryLock(): _locked(false)
-		{
-		}
+		TestTryLock() = default;
 
 		void run() override
 		{
@@ -70,7 +68,7 @@ namespace
 		}
 
 	private:
-		bool _locked;
+		bool _locked = false;
 	};
 }
 
@@ -80,9 +78,7 @@ NamedMutexTest::NamedMutexTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-NamedMutexTest::~NamedMutexTest()
-{
-}
+NamedMutexTest::~NamedMutexTest() = default;
 
 
 void NamedMutexTest::testLock()

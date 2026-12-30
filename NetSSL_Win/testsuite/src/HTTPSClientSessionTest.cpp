@@ -61,9 +61,7 @@ class TestRequestHandler: public HTTPRequestHandler
 	/// Return a HTML document with the current date and time.
 {
 public:
-	TestRequestHandler()
-	{
-	}
+	TestRequestHandler() = default;
 
 	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 	{
@@ -79,9 +77,7 @@ public:
 class TestRequestHandlerFactory: public HTTPRequestHandlerFactory
 {
 public:
-	TestRequestHandlerFactory()
-	{
-	}
+	TestRequestHandlerFactory() = default;
 
 	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 	{
@@ -264,9 +260,7 @@ HTTPSClientSessionTest::HTTPSClientSessionTest(const std::string& name): CppUnit
 }
 
 
-HTTPSClientSessionTest::~HTTPSClientSessionTest()
-{
-}
+HTTPSClientSessionTest::~HTTPSClientSessionTest() = default;
 
 
 void HTTPSClientSessionTest::testGetSmall()
@@ -362,7 +356,7 @@ void HTTPSClientSessionTest::testPostSmallIdentity()
 	HTTPSClientSession s("127.0.0.1", srv.port());
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/echo");
 	std::string body("this is a random request body\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	s.sendRequest(request) << body;
 	HTTPResponse response;
 	std::istream& rs = s.receiveResponse(response);
@@ -380,7 +374,7 @@ void HTTPSClientSessionTest::testPostLargeIdentity()
 	HTTPRequest request(HTTPRequest::HTTP_POST, "/echo");
 	std::string body(8000, 'x');
 	body.append("\r\n0\r\n");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	s.sendRequest(request) << body;
 	HTTPResponse response;
 	std::istream& rs = s.receiveResponse(response);
@@ -520,6 +514,41 @@ void HTTPSClientSessionTest::testKeepAlive()
 }
 
 
+void HTTPSClientSessionTest::testAbortDropsRequest()
+{
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	HTTPServer srv(new KeepAliveRequestHandlerFactory, svs, new HTTPServerParams);
+	srv.start();
+	try
+	{
+		HTTPSClientSession s("127.0.0.1", srv.port());
+		s.setKeepAlive(true);
+		HTTPRequest request(HTTPRequest::HTTP_GET, "/small", HTTPMessage::HTTP_1_1);
+		s.sendRequest(request);
+		s.abort();
+
+		// The second round follows an abort() after an answered request.
+		request.setURI("/large");
+		for (int i = 0; i < 2; ++i)
+		{
+			s.sendRequest(request);
+			HTTPResponse response;
+			std::string body;
+			StreamCopier::copyToString(s.receiveResponse(response), body);
+			assertTrue (body == HTTPSTestServer::LARGE_BODY);
+			s.abort();
+		}
+		assertTrue (srv.totalConnections() == 3);
+		srv.stop();
+	}
+	catch (...)
+	{
+		srv.stop();
+		throw;
+	}
+}
+
+
 void HTTPSClientSessionTest::testInterop()
 {
 	HTTPSClientSession s("secure.appinf.com");
@@ -539,8 +568,8 @@ void HTTPSClientSessionTest::testInterop()
 	cert.extractNames(commonName, domainNames);
 
 	assertTrue (commonName.find(".appinf.com") != std::string::npos);
-	assertTrue (domainNames.find("secure.appinf.com") != domainNames.end() 
-		 || domainNames.find("download.appinf.com") != domainNames.end());
+	assertTrue (domainNames.contains("secure.appinf.com")
+		 || domainNames.contains("download.appinf.com"));
 }
 
 
@@ -705,6 +734,7 @@ CppUnit::Test* HTTPSClientSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testPostLargeChunked);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testPostLargeChunkedKeepAlive);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testKeepAlive);
+	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testAbortDropsRequest);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testInterop);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testProxy);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testServerNameFollowsHost);

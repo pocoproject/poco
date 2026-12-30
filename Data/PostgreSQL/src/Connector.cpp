@@ -23,14 +23,10 @@ namespace Poco::Data::PostgreSQL {
 const std::string Connector::KEY("postgresql");
 
 
-Connector::Connector()
-{
-}
+Connector::Connector() = default;
 
 
-Connector::~Connector()
-{
-}
+Connector::~Connector() = default;
 
 
 const std::string& Connector::name() const

@@ -86,14 +86,7 @@ public:
 		{
 		}
 
-		ConstIterator(const ConstIterator& it):
-			_vecIt(it._vecIt),
-			_endIt(it._endIt),
-			_buckIt(it._buckIt),
-			_initialized(it._initialized)
-
-		{
-		}
+		ConstIterator(const ConstIterator& it) = default;
 
 		ConstIterator& operator = (const ConstIterator& it)
 		{
@@ -182,10 +175,7 @@ public:
 		{
 		}
 
-		Iterator(const Iterator& it):
-			ConstIterator(it)
-		{
-		}
+		Iterator(const Iterator& it) = default;
 
 		Iterator& operator = (const Iterator& it)
 		{
@@ -235,7 +225,7 @@ public:
 		friend class LinearHashTable;
 	};
 
-	LinearHashTable(std::size_t initialReserve = 64)
+	explicit LinearHashTable(std::size_t initialReserve = 64)
 		/// Creates the LinearHashTable, using the given initialReserve.
 	{
 		_buckets.reserve(calcSize(initialReserve));
@@ -447,12 +437,12 @@ protected:
 		_buckets.push_back(tmp);
 		_buckets[_split].swap(tmp);
 		++_split;
-		for (BucketIterator it = tmp.begin(); it != tmp.end(); ++it)
+		for (auto&& value: tmp)
 		{
 			using std::swap;
-			std::size_t addr = bucketAddress(*it);
+			std::size_t addr = bucketAddress(value);
 			_buckets[addr].push_back(Value());
-			swap(*it, _buckets[addr].back());
+			swap(value, _buckets[addr].back());
 		}
 	}
 
@@ -467,12 +457,12 @@ protected:
 		Bucket tmp;
 		tmp.swap(_buckets.back());
 		_buckets.pop_back();
-		for (BucketIterator it = tmp.begin(); it != tmp.end(); ++it)
+		for (auto&& value: tmp)
 		{
 			using std::swap;
-			std::size_t addr = bucketAddress(*it);
+			std::size_t addr = bucketAddress(value);
 			_buckets[addr].push_back(Value());
-			swap(*it, _buckets[addr].back());
+			swap(value, _buckets[addr].back());
 		}
 	}
 

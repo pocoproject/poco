@@ -157,14 +157,9 @@ struct Tuple
 
 	using TupleType = typename Detail::TypeListToTuple<Type>::Type;
 
-	enum TupleLengthType
-	{
-		length = Type::length
-	};
+	static constexpr int length = Type::length;
 
-	Tuple() : _data()
-	{
-	}
+	Tuple() = default;
 
 	Tuple(
 		const T0& t0,
@@ -214,9 +209,7 @@ struct Tuple
 			t30, t31, t32, t33, t34, t35, t36, t37, t38, t39);
 	}
 
-	Tuple(const Tuple& other) : _data(other._data)
-	{
-	}
+	Tuple(const Tuple& other) = default;
 
 	Tuple& operator=(const Tuple& other)
 	{

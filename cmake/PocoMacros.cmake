@@ -342,3 +342,22 @@ macro(POCO_INSTALL_PDB target_name)
 		)
 	endif()
 endmacro()
+
+#  POCO_SAMPLE_FILES - Copy the files that a sample reads next to its program
+#	Usage: POCO_SAMPLE_FILES(target_name file...)
+#	  INPUT:
+#		   target_name			 the name of the target. e.g. HTTPTimeServer
+#		   file...				 the files, relative to the current source directory
+#	Example: POCO_SAMPLE_FILES(HTTPTimeServer HTTPTimeServer.properties)
+#
+#	The programs of all samples are in one directory, so the names of the files must be unique.
+function(POCO_SAMPLE_FILES target_name)
+	list(TRANSFORM ARGN PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/" OUTPUT_VARIABLE files)
+	add_custom_command(TARGET ${target_name} POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different ${files} "$<TARGET_FILE_DIR:${target_name}>"
+		COMMENT "Copying the files of the sample ${target_name}"
+		VERBATIM
+	)
+	# A changed file is copied without a change of the program.
+	set_property(TARGET ${target_name} APPEND PROPERTY LINK_DEPENDS ${files})
+endfunction()

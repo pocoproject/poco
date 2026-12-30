@@ -90,9 +90,7 @@ HTTPStreamFactoryTest::HTTPStreamFactoryTest(const std::string& name): CppUnit::
 }
 
 
-HTTPStreamFactoryTest::~HTTPStreamFactoryTest()
-{
-}
+HTTPStreamFactoryTest::~HTTPStreamFactoryTest() = default;
 
 
 void HTTPStreamFactoryTest::testNoRedirect()
@@ -152,10 +150,17 @@ void HTTPStreamFactoryTest::testRedirectCredentials()
 	assertTrue (ostr.str() == HTTPTestServer::SMALL_BODY);
 	assertTrue (server.lastRequest().find("Authorization: Basic dXNlcjpzZWNyZXQ=") != std::string::npos);
 
+	// percent-encoded, password "p@ss/w%rd"
+	uri = URI("http://user:p%40ss%2Fw%25rd@127.0.0.1/authRedirect?to=/auth");
+	uri.setPort(server.port());
+	pStr.reset(opener.open(uri));
+	assertTrue (server.lastRequest().starts_with("GET /auth "));
+	assertTrue (server.lastRequest().find("Authorization: Basic dXNlcjpwQHNzL3clcmQ=\r\n") != std::string::npos);
+
 	uri = URI("http://user:secret@127.0.0.1/authRedirect?to=http://127.0.0.1:" + std::to_string(otherServer.port()) + "/auth");
 	uri.setPort(server.port());
 	pStr.reset(opener.open(uri));
-	assertTrue (otherServer.lastRequest().substr(0, 9) == "GET /auth");
+	assertTrue (otherServer.lastRequest().starts_with("GET /auth"));
 	assertTrue (otherServer.lastRequest().find("dXNlcjpzZWNyZXQ=") == std::string::npos);
 }
 

@@ -26,7 +26,7 @@ class RWLockRunnable: public Runnable
 {
 public:
 	RWLockRunnable(RWLock& lock, std::atomic<int>& counter):
-		_lock(lock), _counter(counter), _ok(true)
+		_lock(lock), _counter(counter)
 	{
 	}
 
@@ -68,7 +68,7 @@ public:
 private:
 	RWLock& _lock;
 	std::atomic<int>& _counter;
-	bool _ok;
+	bool _ok = true;
 };
 
 
@@ -76,7 +76,7 @@ class RWTryLockRunnable: public Runnable
 {
 public:
 	RWTryLockRunnable(RWLock& lock, std::atomic<int>& counter):
-		_lock(lock), _counter(counter), _ok(true)
+		_lock(lock), _counter(counter)
 	{
 	}
 
@@ -118,7 +118,7 @@ public:
 private:
 	RWLock& _lock;
 	std::atomic<int>& _counter;
-	bool _ok;
+	bool _ok = true;
 };
 
 
@@ -127,9 +127,7 @@ RWLockTest::RWLockTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-RWLockTest::~RWLockTest()
-{
-}
+RWLockTest::~RWLockTest() = default;
 
 
 void RWLockTest::testLock()

@@ -56,15 +56,12 @@ namespace
 
 
 DirectoryWatcherTest::DirectoryWatcherTest(const std::string& name):
-	CppUnit::TestCase(name),
-	_error(false)
+	CppUnit::TestCase(name)
 {
 }
 
 
-DirectoryWatcherTest::~DirectoryWatcherTest()
-{
-}
+DirectoryWatcherTest::~DirectoryWatcherTest() = default;
 
 
 void DirectoryWatcherTest::testAdded()

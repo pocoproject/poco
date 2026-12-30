@@ -31,9 +31,7 @@ FileStreamRWLockImpl::FileStreamRWLockImpl(const FileStream::NativeHandle &fd, P
 }
 
 
-FileStreamRWLockImpl::~FileStreamRWLockImpl()
-{
-}
+FileStreamRWLockImpl::~FileStreamRWLockImpl() = default;
 
 
 } // namespace Poco

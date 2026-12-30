@@ -51,28 +51,28 @@ BinaryWriter::~BinaryWriter() = default;
 
 BinaryWriter& BinaryWriter::operator << (bool value)
 {
-	_ostr.write((const char*) &value, sizeof(value));
+	_ostr.write(reinterpret_cast<const char*>(&value), sizeof(value));
 	return *this;
 }
 
 
 BinaryWriter& BinaryWriter::operator << (char value)
 {
-	_ostr.write((const char*) &value, sizeof(value));
+	_ostr.write(&value, sizeof(value));
 	return *this;
 }
 
 
 BinaryWriter& BinaryWriter::operator << (unsigned char value)
 {
-	_ostr.write((const char*) &value, sizeof(value));
+	_ostr.write(reinterpret_cast<const char*>(&value), sizeof(value));
 	return *this;
 }
 
 
 BinaryWriter& BinaryWriter::operator << (signed char value)
 {
-	_ostr.write((const char*) &value, sizeof(value));
+	_ostr.write(reinterpret_cast<const char*>(&value), sizeof(value));
 	return *this;
 }
 
@@ -82,11 +82,11 @@ BinaryWriter& BinaryWriter::operator << (short value)
 	if (_flipBytes)
 	{
 		short fValue = ByteOrder::flipBytes(value);
-		_ostr.write((const char*) &fValue, sizeof(fValue));
+		_ostr.write(reinterpret_cast<const char*>(&fValue), sizeof(fValue));
 	}
 	else
 	{
-		_ostr.write((const char*) &value, sizeof(value));
+		_ostr.write(reinterpret_cast<const char*>(&value), sizeof(value));
 	}
 	return *this;
 }
@@ -97,11 +97,11 @@ BinaryWriter& BinaryWriter::operator << (unsigned short value)
 	if (_flipBytes)
 	{
 		unsigned short fValue = ByteOrder::flipBytes(value);
-		_ostr.write((const char*) &fValue, sizeof(fValue));
+		_ostr.write(reinterpret_cast<const char*>(&fValue), sizeof(fValue));
 	}
 	else
 	{
-		_ostr.write((const char*) &value, sizeof(value));
+		_ostr.write(reinterpret_cast<const char*>(&value), sizeof(value));
 	}
 	return *this;
 }
@@ -112,11 +112,11 @@ BinaryWriter& BinaryWriter::operator << (int value)
 	if (_flipBytes)
 	{
 		int fValue = ByteOrder::flipBytes(value);
-		_ostr.write((const char*) &fValue, sizeof(fValue));
+		_ostr.write(reinterpret_cast<const char*>(&fValue), sizeof(fValue));
 	}
 	else
 	{
-		_ostr.write((const char*) &value, sizeof(value));
+		_ostr.write(reinterpret_cast<const char*>(&value), sizeof(value));
 	}
 	return *this;
 }
@@ -127,11 +127,11 @@ BinaryWriter& BinaryWriter::operator << (unsigned int value)
 	if (_flipBytes)
 	{
 		unsigned int fValue = ByteOrder::flipBytes(value);
-		_ostr.write((const char*) &fValue, sizeof(fValue));
+		_ostr.write(reinterpret_cast<const char*>(&fValue), sizeof(fValue));
 	}
 	else
 	{
-		_ostr.write((const char*) &value, sizeof(value));
+		_ostr.write(reinterpret_cast<const char*>(&value), sizeof(value));
 	}
 	return *this;
 }
@@ -142,15 +142,15 @@ BinaryWriter& BinaryWriter::operator << (long value)
 	if (_flipBytes)
 	{
 #if defined(POCO_LONG_IS_64_BIT)
-		long fValue = ByteOrder::flipBytes((Int64) value);
+		long fValue = ByteOrder::flipBytes(static_cast<Int64>(value));
 #else
-		long fValue = ByteOrder::flipBytes((Int32) value);
+		long fValue = ByteOrder::flipBytes(static_cast<Int32>(value));
 #endif
-		_ostr.write((const char*) &fValue, sizeof(fValue));
+		_ostr.write(reinterpret_cast<const char*>(&fValue), sizeof(fValue));
 	}
 	else
 	{
-		_ostr.write((const char*) &value, sizeof(value));
+		_ostr.write(reinterpret_cast<const char*>(&value), sizeof(value));
 	}
 	return *this;
 }
@@ -161,15 +161,15 @@ BinaryWriter& BinaryWriter::operator << (unsigned long value)
 	if (_flipBytes)
 	{
 #if defined(POCO_LONG_IS_64_BIT)
-		long fValue = ByteOrder::flipBytes((UInt64) value);
+		long fValue = ByteOrder::flipBytes(static_cast<UInt64>(value));
 #else
-		long fValue = ByteOrder::flipBytes((UInt32) value);
+		long fValue = ByteOrder::flipBytes(static_cast<UInt32>(value));
 #endif
-		_ostr.write((const char*) &fValue, sizeof(fValue));
+		_ostr.write(reinterpret_cast<const char*>(&fValue), sizeof(fValue));
 	}
 	else
 	{
-		_ostr.write((const char*) &value, sizeof(value));
+		_ostr.write(reinterpret_cast<const char*>(&value), sizeof(value));
 	}
 	return *this;
 }
@@ -179,14 +179,14 @@ BinaryWriter& BinaryWriter::operator << (float value)
 {
 	if (_flipBytes)
 	{
-		const char* ptr = (const char*) &value;
+		const char* ptr = reinterpret_cast<const char*>(&value);
 		ptr += sizeof(value);
 		for (unsigned i = 0; i < sizeof(value); ++i)
 			_ostr.write(--ptr, 1);
 	}
 	else
 	{
-		_ostr.write((const char*) &value, sizeof(value));
+		_ostr.write(reinterpret_cast<const char*>(&value), sizeof(value));
 	}
 	return *this;
 }
@@ -196,14 +196,14 @@ BinaryWriter& BinaryWriter::operator << (double value)
 {
 	if (_flipBytes)
 	{
-		const char* ptr = (const char*) &value;
+		const char* ptr = reinterpret_cast<const char*>(&value);
 		ptr += sizeof(value);
 		for (unsigned i = 0; i < sizeof(value); ++i)
 			_ostr.write(--ptr, 1);
 	}
 	else
 	{
-		_ostr.write((const char*) &value, sizeof(value));
+		_ostr.write(reinterpret_cast<const char*>(&value), sizeof(value));
 	}
 	return *this;
 }
@@ -217,11 +217,11 @@ BinaryWriter& BinaryWriter::operator << (long long value)
 	if (_flipBytes)
 	{
 		Int64 fValue = ByteOrder::flipBytes(static_cast<Int64>(value));
-		_ostr.write((const char*) &fValue, sizeof(fValue));
+		_ostr.write(reinterpret_cast<const char*>(&fValue), sizeof(fValue));
 	}
 	else
 	{
-		_ostr.write((const char*) &value, sizeof(value));
+		_ostr.write(reinterpret_cast<const char*>(&value), sizeof(value));
 	}
 	return *this;
 }
@@ -232,11 +232,11 @@ BinaryWriter& BinaryWriter::operator << (unsigned long long value)
 	if (_flipBytes)
 	{
 		UInt64 fValue = ByteOrder::flipBytes(static_cast<UInt64>(value));
-		_ostr.write((const char*) &fValue, sizeof(fValue));
+		_ostr.write(reinterpret_cast<const char*>(&fValue), sizeof(fValue));
 	}
 	else
 	{
-		_ostr.write((const char*) &value, sizeof(value));
+		_ostr.write(reinterpret_cast<const char*>(&value), sizeof(value));
 	}
 	return *this;
 }
@@ -247,17 +247,17 @@ BinaryWriter& BinaryWriter::operator << (unsigned long long value)
 
 BinaryWriter& BinaryWriter::operator << (const std::string& value)
 {
-	if (_pTextConverter)
+	if (_pTextConverter != nullptr)
 	{
 		std::string converted;
 		_pTextConverter->convert(value, converted);
-		UInt32 length = (UInt32) converted.size();
+		UInt32 length = static_cast<UInt32>(converted.size());
 		write7BitEncoded(length);
 		_ostr.write(converted.data(), length);
 	}
 	else
 	{
-		UInt32 length = (UInt32) value.size();
+		UInt32 length = static_cast<UInt32>(value.size());
 		write7BitEncoded(length);
 		_ostr.write(value.data(), length);
 	}
@@ -269,11 +269,11 @@ BinaryWriter& BinaryWriter::operator << (const char* value)
 {
 	poco_check_ptr (value);
 
-	if (_pTextConverter)
+	if (_pTextConverter != nullptr)
 	{
 		std::string converted;
 		_pTextConverter->convert(value, std::strlen(value), converted);
-		UInt32 length = (UInt32) converted.size();
+		UInt32 length = static_cast<UInt32>(converted.size());
 		write7BitEncoded(length);
 		_ostr.write(converted.data(), length);
 	}
@@ -291,10 +291,10 @@ void BinaryWriter::write7BitEncoded(UInt32 value)
 {
 	do
 	{
-		unsigned char c = (unsigned char) (value & 0x7F);
+		unsigned char c = static_cast<unsigned char>(value & 0x7F);
 		value >>= 7;
 		if (value) c |= 0x80;
-		_ostr.write((const char*) &c, 1);
+		_ostr.write(reinterpret_cast<const char*>(&c), 1);
 	}
 	while (value);
 }
@@ -307,10 +307,10 @@ void BinaryWriter::write7BitEncoded(UInt64 value)
 {
 	do
 	{
-		unsigned char c = (unsigned char) (value & 0x7F);
+		unsigned char c = static_cast<unsigned char>(value & 0x7F);
 		value >>= 7;
 		if (value) c |= 0x80;
-		_ostr.write((const char*) &c, 1);
+		_ostr.write(reinterpret_cast<const char*>(&c), 1);
 	}
 	while (value);
 }
@@ -321,7 +321,7 @@ void BinaryWriter::write7BitEncoded(UInt64 value)
 
 void BinaryWriter::writeRaw(const std::string& rawData)
 {
-	_ostr.write(rawData.data(), (std::streamsize) rawData.length());
+	_ostr.write(rawData.data(), static_cast<std::streamsize>(rawData.length()));
 }
 
 
@@ -344,7 +344,7 @@ void BinaryWriter::writeBOM()
 {
 	UInt16 value = 0xFEFF;
 	if (_flipBytes) value = ByteOrder::flipBytes(value);
-	_ostr.write((const char*) &value, sizeof(value));
+	_ostr.write(reinterpret_cast<const char*>(&value), sizeof(value));
 }
 
 

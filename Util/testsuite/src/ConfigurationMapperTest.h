@@ -21,7 +21,7 @@
 class ConfigurationMapperTest: public AbstractConfigurationTest
 {
 public:
-	ConfigurationMapperTest(const std::string& name);
+	explicit ConfigurationMapperTest(const std::string& name);
 	~ConfigurationMapperTest() override;
 
 	void testMapper1();

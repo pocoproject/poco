@@ -20,9 +20,7 @@
 namespace Poco {
 
 
-SplitterChannel::SplitterChannel()
-{
-}
+SplitterChannel::SplitterChannel() = default;
 
 
 SplitterChannel::~SplitterChannel()
@@ -67,12 +65,12 @@ void SplitterChannel::removeChannel(Channel::Ptr pChannel)
 
 void SplitterChannel::setProperty(const std::string& name, const std::string& value)
 {
-	if (name.compare(0, 7, "channel") == 0)
+	if (name.starts_with("channel"))
 	{
 		StringTokenizer tokenizer(value, ",;", StringTokenizer::TOK_IGNORE_EMPTY | StringTokenizer::TOK_TRIM);
-		for (StringTokenizer::Iterator it = tokenizer.begin(); it != tokenizer.end(); ++it)
+		for (const auto& channelName: tokenizer)
 		{
-			addChannel(LoggingRegistry::defaultRegistry().channelForName(*it));
+			addChannel(LoggingRegistry::defaultRegistry().channelForName(channelName));
 		}
 	}
 	else Channel::setProperty(name, value);
@@ -101,7 +99,7 @@ int SplitterChannel::count() const
 {
 	FastMutex::ScopedLock lock(_mutex);
 
-	return (int) _channels.size();
+	return static_cast<int>(_channels.size());
 }
 
 
@@ -109,7 +107,7 @@ Channel::Ptr SplitterChannel::getChannel(int index) const
 {
 	FastMutex::ScopedLock lock(_mutex);
 
-	if (index >= 0 && index < (int) _channels.size())
+	if (index >= 0 && index < static_cast<int>(_channels.size()))
 		return _channels[index];
 	return Channel::Ptr();
 }

@@ -23,7 +23,7 @@
 class WebSocketTest: public CppUnit::TestCase
 {
 public:
-	WebSocketTest(const std::string& name);
+	explicit WebSocketTest(const std::string& name);
 	~WebSocketTest() override;
 
 	void testWebSocket();
@@ -32,6 +32,8 @@ public:
 	void testAbortConnection();
 	void testWebSocketLarge();
 	void testSocketStreamWritesBufferSizedFrames();
+	void testSendFile();
+	void testSendFileNB();
 	void testWebSocketLargeInOneFrame();
 	void testWebSocketNB();
 	void testBlockingThenNonBlockingReceive();
@@ -58,6 +60,7 @@ public:
 	void testMalformedFrameControlPing126Rejected();
 	void testMalformedFrameControlPing127Rejected();
 	void testMalformedFrameClientRejectsMaskedServerFrame();
+	void testMaskingKeyDiffersPerConnection();
 
 	void setUp() override;
 	void tearDown() override;

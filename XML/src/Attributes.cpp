@@ -18,9 +18,7 @@
 namespace Poco::XML {
 
 
-Attributes::~Attributes()
-{
-}
+Attributes::~Attributes() = default;
 
 
 } // namespace Poco::XML

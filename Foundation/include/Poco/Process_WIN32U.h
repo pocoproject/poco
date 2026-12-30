@@ -35,6 +35,8 @@ class Foundation_API ProcessHandleImpl: public RefCountedObject
 {
 public:
 	ProcessHandleImpl(HANDLE _hProcess, UInt32 pid);
+	ProcessHandleImpl(const ProcessHandleImpl&) = delete;
+	ProcessHandleImpl& operator = (const ProcessHandleImpl&) = delete;
 	~ProcessHandleImpl() override;
 
 	[[nodiscard]] UInt32 id() const;
@@ -46,18 +48,15 @@ public:
 private:
 	HANDLE _hProcess;
 	UInt32 _pid;
-
-	ProcessHandleImpl(const ProcessHandleImpl&);
-	ProcessHandleImpl& operator = (const ProcessHandleImpl&);
 };
 
 
 class Foundation_API ProcessImpl
 {
 public:
-	typedef UInt32 PIDImpl;
-	typedef std::vector<std::string> ArgsImpl;
-	typedef std::map<std::string, std::string> EnvImpl;
+	using PIDImpl = UInt32;
+	using ArgsImpl = std::vector<std::string>;
+	using EnvImpl = std::map<std::string, std::string>;
 
 	[[nodiscard]] static PIDImpl idImpl();
 	static void timesImpl(long& userTime, long& kernelTime);
@@ -70,7 +69,8 @@ public:
 		Pipe* outPipe,
 		Pipe* errPipe,
 		const EnvImpl& env,
-		int options = 0);
+		int options = 0,
+		HANDLE job = nullptr);
 	static void killImpl(ProcessHandleImpl& handle);
 	static void killImpl(PIDImpl pid);
 	[[nodiscard]] static bool isRunningImpl(const ProcessHandleImpl& handle);

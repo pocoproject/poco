@@ -72,16 +72,10 @@ HTTPMessage::HTTPMessage(const std::string& version):
 }
 
 
-HTTPMessage::HTTPMessage(const HTTPMessage& other):
-	MessageHeader(other),
-	_version(other._version)
-{
-}
+HTTPMessage::HTTPMessage(const HTTPMessage& other) = default;
 
 
-HTTPMessage::~HTTPMessage()
-{
-}
+HTTPMessage::~HTTPMessage() = default;
 
 
 HTTPMessage& HTTPMessage::operator = (const HTTPMessage& other)
@@ -278,12 +272,6 @@ void HTTPMessage::writeTrailer(const MessageHeader& trailer, std::ostream& ostr)
 {
 	checkFields(trailer, false);
 	writeFields(trailer, ostr);
-}
-
-
-bool HTTPMessage::isSpaceOrControl(char c)
-{
-	return c == ' ' || Poco::Ascii::hasProperties(c, Poco::Ascii::ACP_CONTROL);
 }
 
 

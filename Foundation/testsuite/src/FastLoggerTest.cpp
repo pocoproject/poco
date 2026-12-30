@@ -243,7 +243,7 @@ void removeLogFiles(const std::string& basePath)
 			for (DirectoryIterator it(dir); it != DirectoryIterator(); ++it)
 			{
 				std::string name = it.name();
-				if (name.find(stem) == 0 && name.find(ext) != std::string::npos)
+				if (name.starts_with(stem) && name.find(ext) != std::string::npos)
 				{
 					try { it->remove(); } catch (...) {}
 				}
@@ -313,9 +313,7 @@ FastLoggerTest::FastLoggerTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-FastLoggerTest::~FastLoggerTest()
-{
-}
+FastLoggerTest::~FastLoggerTest() = default;
 
 
 void FastLoggerTest::testLogger()
@@ -866,9 +864,7 @@ FastLoggerTest::FastLoggerTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-FastLoggerTest::~FastLoggerTest()
-{
-}
+FastLoggerTest::~FastLoggerTest() = default;
 
 
 void FastLoggerTest::testLogger()

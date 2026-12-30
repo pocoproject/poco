@@ -107,8 +107,7 @@ Decompress::Decompress(std::istream& in, const Poco::Path& outputDir, bool flatt
 	_outDir(outputDir),
 	_flattenDirs(flattenDirs),
 	_keepIncompleteFiles(keepIncompleteFiles),
-	_mapping(),
-	_symbolicLinkMode(SymbolicLinkMode::AS_FILE)
+	_mapping()
 {
 	_outDir.makeAbsolute();
 	_outDir.makeDirectory();

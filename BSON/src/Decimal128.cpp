@@ -13,10 +13,12 @@
 
 
 #include "Poco/BSON/Decimal128.h"
+#include "Poco/BSON/DecimalParser.h"
+#include "Poco/Bugcheck.h"
 #include "Poco/Exception.h"
+#include "Poco/Format.h"
 #include <algorithm>
-#include <cctype>
-#include <cstring>
+#include <string_view>
 
 
 namespace Poco::BSON {
@@ -24,18 +26,6 @@ namespace Poco::BSON {
 
 namespace
 {
-	constexpr Poco::Int32  DECIMAL128_BIAS                = 6176;
-	constexpr Poco::Int32  DECIMAL128_EXPONENT_MAX        =  6144;
-	constexpr Poco::Int32  DECIMAL128_EXPONENT_MIN        = -6143;
-	constexpr Poco::Int32  DECIMAL128_MAX_DIGITS          = 34;
-
-	constexpr Poco::UInt64 SIGN_MASK                      = 0x8000000000000000ULL;
-	constexpr Poco::UInt64 SPECIAL_MASK                   = 0x7C00000000000000ULL;
-	constexpr Poco::UInt64 INF_VALUE                      = 0x7800000000000000ULL;
-	constexpr Poco::UInt64 NAN_VALUE                      = 0x7C00000000000000ULL;
-	constexpr Poco::UInt64 LARGE_COEFF_MASK               = 0x6000000000000000ULL;
-	constexpr Poco::UInt64 LARGE_COEFF_VALUE              = 0x6000000000000000ULL;
-
 	struct Coefficient
 		/// 113-bit unsigned integer stored as four little-endian UInt32 limbs.
 		/// Used for in-place decimal-by-10 division when stringifying.
@@ -71,30 +61,57 @@ namespace
 			}
 			return static_cast<unsigned>(r);
 		}
-
-		void mul10Add(unsigned digit) noexcept
-		{
-			Poco::UInt64 carry = digit;
-			for (int i = 0; i < 4; ++i)
-			{
-				Poco::UInt64 v = static_cast<Poco::UInt64>(limbs[i]) * 10 + carry;
-				limbs[i] = static_cast<Poco::UInt32>(v);
-				carry = v >> 32;
-			}
-		}
-
-		void packHighLow(Poco::UInt64& coeffHigh, Poco::UInt64& coeffLow) const noexcept
-		{
-			coeffLow  = (static_cast<Poco::UInt64>(limbs[1]) << 32) | limbs[0];
-			coeffHigh = (static_cast<Poco::UInt64>(limbs[3]) << 32) | limbs[2];
-		}
 	};
+
+
+	[[nodiscard]] std::string_view describe(Impl::DecimalParser::Error error)
+		/// Returns what fromString() rejected, as its exception messages state it.
+	{
+		using enum Impl::DecimalParser::Error;
+		switch (error)
+		{
+		case EMPTY:
+			return "empty string";
+		case MISSING_DIGITS:
+			return "missing digits";
+		case JUNK_AFTER_NAN:
+			return "trailing junk after NaN";
+		case JUNK_AFTER_INFINITY:
+			return "trailing junk after Infinity";
+		case MULTIPLE_POINTS:
+			return "multiple decimal points";
+		case INVALID_CHARACTER:
+			return "invalid character";
+		case NO_DIGITS:
+			return "no digits";
+		case MISSING_EXPONENT_DIGITS:
+			return "missing exponent digits";
+		case INVALID_EXPONENT:
+			return "invalid exponent";
+		case TOO_MANY_DIGITS:
+			return "more than 34 significant digits";
+		case EXPONENT_TOO_SMALL:
+		case VALUE_TOO_LARGE:
+			return "exponent out of range";
+		default:
+			poco_bugcheck();
+		}
+	}
+
+
+	[[nodiscard]] std::string errorMessage(Impl::DecimalParser::Error error, const std::string& s)
+		/// Returns the message of the exception that fromString() throws for s.
+	{
+		if (error == Impl::DecimalParser::Error::EMPTY)
+			return Poco::format("Decimal128::fromString: %v", describe(error));
+		return Poco::format("Decimal128::fromString: %v in '%s'", describe(error), s);
+	}
 } // namespace
 
 
 Decimal128::Decimal128():
 	_low(0),
-	_high(0x3040000000000000ULL) // exponent = 0, coefficient = 0
+	_high(ZERO_HIGH)
 {
 }
 
@@ -108,13 +125,13 @@ Decimal128::Decimal128(Poco::UInt64 low, Poco::UInt64 high):
 
 bool Decimal128::isNaN() const noexcept
 {
-	return (_high & SPECIAL_MASK) == NAN_VALUE;
+	return (_high & SPECIAL_MASK) == NAN_HIGH;
 }
 
 
 bool Decimal128::isInfinite() const noexcept
 {
-	return (_high & SPECIAL_MASK) == INF_VALUE;
+	return (_high & SPECIAL_MASK) == INFINITY_HIGH;
 }
 
 
@@ -126,31 +143,31 @@ bool Decimal128::isNegative() const noexcept
 
 Decimal128 Decimal128::positiveZero()
 {
-	return Decimal128(0, 0x3040000000000000ULL);
+	return Decimal128(0, ZERO_HIGH);
 }
 
 
 Decimal128 Decimal128::negativeZero()
 {
-	return Decimal128(0, 0xB040000000000000ULL);
+	return Decimal128(0, ZERO_HIGH | SIGN_MASK);
 }
 
 
 Decimal128 Decimal128::positiveInfinity()
 {
-	return Decimal128(0, 0x7800000000000000ULL);
+	return Decimal128(0, INFINITY_HIGH);
 }
 
 
 Decimal128 Decimal128::negativeInfinity()
 {
-	return Decimal128(0, 0xF800000000000000ULL);
+	return Decimal128(0, INFINITY_HIGH | SIGN_MASK);
 }
 
 
 Decimal128 Decimal128::nan()
 {
-	return Decimal128(0, 0x7C00000000000000ULL);
+	return Decimal128(0, NAN_HIGH);
 }
 
 
@@ -165,27 +182,27 @@ std::string Decimal128::toString() const
 	Coefficient coeff;
 	coeff.clear();
 
-	if ((_high & LARGE_COEFF_MASK) == LARGE_COEFF_VALUE)
+	if ((_high & LARGE_COEFFICIENT_MASK) == LARGE_COEFFICIENT_MASK)
 	{
 		// Large-coefficient encoding: implicit leading "100" makes the
 		// coefficient >= 10^33 and therefore representable, but the
 		// resulting value is non-canonical. Per the BSON spec the value
 		// renders as zero with the encoded exponent.
-		biasedExponent = static_cast<Poco::Int32>((_high >> 47) & 0x3FFF);
+		biasedExponent = static_cast<Poco::Int32>((_high >> LARGE_EXPONENT_SHIFT) & EXPONENT_MASK);
 	}
 	else
 	{
 		// Standard encoding: bits 126..113 = biased exponent, bits 112..0 =
 		// coefficient.
-		biasedExponent = static_cast<Poco::Int32>((_high >> 49) & 0x3FFF);
-		const Poco::UInt64 coeffHigh = _high & 0x0001FFFFFFFFFFFFULL;
+		biasedExponent = static_cast<Poco::Int32>((_high >> EXPONENT_SHIFT) & EXPONENT_MASK);
+		const Poco::UInt64 coeffHigh = _high & COEFFICIENT_HIGH_MASK;
 		coeff.fromHighLow(coeffHigh, _low);
 	}
 
-	const Poco::Int32 exponent = biasedExponent - DECIMAL128_BIAS;
+	const Poco::Int32 exponent = biasedExponent - EXPONENT_BIAS;
 
 	std::string mantissa;
-	mantissa.reserve(DECIMAL128_MAX_DIGITS);
+	mantissa.reserve(static_cast<std::size_t>(MAX_DIGITS));
 	if (coeff.isZero())
 	{
 		mantissa.push_back('0');
@@ -250,149 +267,29 @@ std::string Decimal128::toString() const
 
 Decimal128 Decimal128::fromString(const std::string& s)
 {
-	if (s.empty())
-		throw Poco::SyntaxException("Decimal128::fromString: empty string");
-
-	std::size_t i = 0;
-	bool negative = false;
-	if (s[i] == '+' || s[i] == '-')
+	using enum Impl::DecimalParser::Error;
+	const Impl::DecimalParser::Result result = Impl::DecimalParser::parse(s);
+	switch (result.error)
 	{
-		negative = (s[i] == '-');
-		++i;
+	case NONE:
+		return Decimal128(result.low, result.high);
+	case EMPTY:
+	case MISSING_DIGITS:
+	case JUNK_AFTER_NAN:
+	case JUNK_AFTER_INFINITY:
+	case MULTIPLE_POINTS:
+	case INVALID_CHARACTER:
+	case NO_DIGITS:
+	case MISSING_EXPONENT_DIGITS:
+	case INVALID_EXPONENT:
+		throw Poco::SyntaxException(errorMessage(result.error, s));
+	case TOO_MANY_DIGITS:
+	case EXPONENT_TOO_SMALL:
+	case VALUE_TOO_LARGE:
+		throw Poco::RangeException(errorMessage(result.error, s));
+	default:
+		poco_bugcheck();
 	}
-
-	if (i >= s.size())
-		throw Poco::SyntaxException("Decimal128::fromString: missing digits in '" + s + "'");
-
-	// Match NaN / Infinity (case-insensitive).
-	auto matchKeyword = [&s, &i](const char* kw)
-	{
-		std::size_t k = 0;
-		std::size_t j = i;
-		while (kw[k] != '\0' && j < s.size())
-		{
-			if (std::tolower(static_cast<unsigned char>(s[j])) !=
-			    std::tolower(static_cast<unsigned char>(kw[k])))
-			{
-				return false;
-			}
-			++j;
-			++k;
-		}
-		if (kw[k] != '\0') return false;
-		i = j;
-		return true;
-	};
-
-	if (matchKeyword("nan"))
-	{
-		if (i != s.size())
-			throw Poco::SyntaxException("Decimal128::fromString: trailing junk after NaN in '" + s + "'");
-		Decimal128 v = Decimal128::nan();
-		if (negative) return Decimal128(v.low(), v.high() | SIGN_MASK);
-		return v;
-	}
-	if (matchKeyword("infinity") || matchKeyword("inf"))
-	{
-		if (i != s.size())
-			throw Poco::SyntaxException("Decimal128::fromString: trailing junk after Infinity in '" + s + "'");
-		return negative ? Decimal128::negativeInfinity() : Decimal128::positiveInfinity();
-	}
-
-	// Finite literal: integer-part [ "." fractional-part ] [ ("E"|"e") [+-]? exp-digits ]
-	std::string digits;
-	digits.reserve(DECIMAL128_MAX_DIGITS + 4);
-	Poco::Int32 implicitExponent = 0;
-	bool sawDigit = false;
-	bool sawDecimalPoint = false;
-	bool sawExponent = false;
-
-	for (; i < s.size(); ++i)
-	{
-		char c = s[i];
-		if (c == '.')
-		{
-			if (sawDecimalPoint)
-				throw Poco::SyntaxException("Decimal128::fromString: multiple decimal points in '" + s + "'");
-			sawDecimalPoint = true;
-		}
-		else if (c >= '0' && c <= '9')
-		{
-			sawDigit = true;
-			digits += c;
-			if (sawDecimalPoint) --implicitExponent;
-		}
-		else if (c == 'E' || c == 'e')
-		{
-			sawExponent = true;
-			break;
-		}
-		else
-		{
-			throw Poco::SyntaxException("Decimal128::fromString: invalid character in '" + s + "'");
-		}
-	}
-
-	if (!sawDigit)
-		throw Poco::SyntaxException("Decimal128::fromString: no digits in '" + s + "'");
-
-	Poco::Int32 explicitExponent = 0;
-	if (sawExponent)
-	{
-		std::size_t expStart = i + 1; // skip past 'E' or 'e'
-		bool expNegative = false;
-		if (expStart < s.size() && (s[expStart] == '+' || s[expStart] == '-'))
-		{
-			expNegative = (s[expStart] == '-');
-			++expStart;
-		}
-		if (expStart >= s.size())
-			throw Poco::SyntaxException("Decimal128::fromString: missing exponent digits in '" + s + "'");
-
-		Poco::Int64 acc = 0;
-		for (std::size_t k = expStart; k < s.size(); ++k)
-		{
-			char c = s[k];
-			if (c < '0' || c > '9')
-				throw Poco::SyntaxException("Decimal128::fromString: invalid exponent in '" + s + "'");
-			acc = acc * 10 + (c - '0');
-			if (acc > 1000000000LL)
-				throw Poco::RangeException("Decimal128::fromString: exponent out of range in '" + s + "'");
-		}
-		explicitExponent = static_cast<Poco::Int32>(expNegative ? -acc : acc);
-	}
-
-	Poco::Int32 exponent = implicitExponent + explicitExponent;
-
-	// Strip leading zeros; trailing zeros are part of the canonical
-	// (coefficient, exponent) pair and must be preserved.
-	std::size_t firstNonZero = 0;
-	while (firstNonZero + 1 < digits.size() && digits[firstNonZero] == '0')
-		++firstNonZero;
-	digits.erase(0, firstNonZero);
-
-	if (digits.size() > static_cast<std::size_t>(DECIMAL128_MAX_DIGITS))
-		throw Poco::RangeException("Decimal128::fromString: more than 34 significant digits in '" + s + "'");
-
-	if (exponent > DECIMAL128_EXPONENT_MAX || exponent < DECIMAL128_EXPONENT_MIN)
-		throw Poco::RangeException("Decimal128::fromString: exponent out of range in '" + s + "'");
-
-	Coefficient coeff;
-	coeff.clear();
-	for (char c: digits)
-	{
-		coeff.mul10Add(static_cast<unsigned>(c - '0'));
-	}
-
-	Poco::UInt64 coeffHigh = 0;
-	Poco::UInt64 coeffLow  = 0;
-	coeff.packHighLow(coeffHigh, coeffLow);
-
-	const Poco::UInt64 biasedExponent = static_cast<Poco::UInt64>(exponent + DECIMAL128_BIAS) & 0x3FFFULL;
-	Poco::UInt64 high = (biasedExponent << 49) | (coeffHigh & 0x0001FFFFFFFFFFFFULL);
-	if (negative) high |= SIGN_MASK;
-
-	return Decimal128(coeffLow, high);
 }
 
 

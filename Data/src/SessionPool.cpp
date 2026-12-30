@@ -130,14 +130,14 @@ int SessionPool::capacity() const
 int SessionPool::used() const
 {
 	Poco::Mutex::ScopedLock lock(_mutex);
-	return (int) _activeSessions.size();
+	return static_cast<int>(_activeSessions.size());
 }
 
 
 int SessionPool::idle() const
 {
 	Poco::Mutex::ScopedLock lock(_mutex);
-	return (int) _idleSessions.size();
+	return static_cast<int>(_idleSessions.size());
 }
 
 
@@ -152,11 +152,9 @@ int SessionPool::dead()
 	int count = 0;
 
 	Poco::Mutex::ScopedLock lock(_mutex);
-	SessionList::iterator it = _idleSessions.begin();
-	SessionList::iterator itEnd = _idleSessions.end();
-	for (; it != itEnd; ++it)
+	for (auto& pHolder: _idleSessions)
 	{
-		if (!(*it)->session()->isGood())
+		if (!pHolder->session()->isGood())
 			++count;
 	}
 
@@ -230,13 +228,9 @@ Poco::Any SessionPool::getProperty(const std::string& name) const
 
 void SessionPool::applySettings(SessionImpl* pImpl)
 {
-	FeatureMap::Iterator fmIt = _featureMap.begin();
-	FeatureMap::Iterator fmEnd = _featureMap.end();
-	for (; fmIt != fmEnd; ++fmIt) pImpl->setFeature(fmIt->first, fmIt->second);
+	for (const auto& [featureName, state]: _featureMap) pImpl->setFeature(featureName, state);
 
-	PropertyMap::Iterator pmIt = _propertyMap.begin();
-	PropertyMap::Iterator pmEnd = _propertyMap.end();
-	for (; pmIt != pmEnd; ++pmIt) pImpl->setProperty(pmIt->first, pmIt->second);
+	for (const auto& [propertyName, value]: _propertyMap) pImpl->setProperty(propertyName, value);
 }
 
 

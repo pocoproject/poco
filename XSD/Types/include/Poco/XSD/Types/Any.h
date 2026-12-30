@@ -31,12 +31,14 @@ class XSDTypes_API Any: public OrderContent
 public:
 	using Ptr = AutoPtr<Any>;
 
-	enum ProcessStyle
+	enum class ProcessStyle
 	{
 		PS_LAX = 0,
 		PS_SKIP,
 		PS_STRICT
 	};
+
+	using enum ProcessStyle;
 
 	Any(const std::string& id, Poco::UInt32 minOcc, Poco::UInt32 maxOcc, const std::string& ns="##any", ProcessStyle style = PS_STRICT);
 		/// Creates the Any.

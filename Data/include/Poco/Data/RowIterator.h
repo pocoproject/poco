@@ -24,7 +24,6 @@
 #include <iterator>
 #include <algorithm>
 #include <limits>
-#include <utility>
 
 
 POCO_CHECK_MINMAX_MACROS
@@ -38,6 +37,9 @@ class RecordSet;
 
 class Data_API RowIterator
 	/// RowIterator class.
+	///
+	/// If the RecordSet has a filter, the iterator visits only the
+	/// rows that the filter allows, and offsets count only these rows.
 {
 public:
 	using iterator_category = std::bidirectional_iterator_tag;
@@ -52,7 +54,8 @@ public:
 	RowIterator(RecordSet* pRecordSet, bool positionEnd);
 		/// Creates the RowIterator and positions it at the end of
 		/// the recordset if positionEnd is true. Otherwise, it is
-		/// positioned at the beginning.
+		/// positioned at the first row, even if the filter of the
+		/// recordset does not allow it; RecordSet::begin() skips such rows.
 
 	RowIterator(const RowIterator& other);
 		/// Creates a copy of other RowIterator.
@@ -89,47 +92,41 @@ public:
 		/// previous current position.
 
 	const RowIterator& operator -- () const;
+		/// Goes back by one position and returns current position.
+
+	RowIterator operator -- (int) const;
 		/// Goes back by one position and returns copy of the iterator with
 		/// previous current position.
 
-	RowIterator operator -- (int) const;
-		/// Goes back by one position and returns previous current position.
-
 	RowIterator operator + (std::size_t diff) const;
-		/// Returns a copy the RowIterator advanced by diff positions.
+		/// Returns a copy of the RowIterator advanced by diff positions.
+		/// Throws RangeException if fewer than diff rows are left.
 
 	RowIterator operator - (std::size_t diff) const;
-		/// Returns a copy the RowIterator backed by diff positions.
-		/// Throws RangeException if diff is larger than current position.
+		/// Returns a copy of the RowIterator moved back by diff positions.
+		/// Throws RangeException if fewer than diff rows are before it.
 
 	void swap(RowIterator& other) noexcept;
 		/// Swaps the RowIterator with another one.
 
 private:
-	RowIterator();
-
 	void increment() const;
-		/// Increments the iterator position by one.
-		/// Throws RangeException if position is out of range.
+		/// Moves the iterator to the next row that the filter allows,
+		/// or to the end.
+		/// Throws RangeException if the iterator is at the end.
 
 	void decrement() const;
-		/// Decrements the iterator position by one.
-		/// Throws RangeException if position is out of range.
-
-	void setPosition(std::size_t pos) const;
-		/// Sets the iterator position.
-		/// Throws RangeException if position is out of range.
+		/// Moves the iterator to the previous row that the filter allows.
+		/// Throws RangeException, and does not move the iterator,
+		/// if there is none.
 
 	void setRecordSet(RecordSet* pRecordSet) noexcept;
 		/// Associates this iterator with the given recordset;
-		/// used when swapping with a moved-from RecordSet.
-
-	void swapPosition(RowIterator& other) noexcept;
-		/// Exchanges only the iterator position with other, keeping
-		/// each iterator associated with its own RecordSet.
+		/// used when a RecordSet is swapped.
 
 	RecordSet*          _pRecordSet;
 	mutable std::size_t _position;
+		// The position in the unfiltered result.
 
 	friend class RecordSet;
 };
@@ -155,12 +152,6 @@ inline bool RowIterator::operator != (const RowIterator& other) const
 inline void RowIterator::setRecordSet(RecordSet* pRecordSet) noexcept
 {
 	_pRecordSet = pRecordSet;
-}
-
-
-inline void RowIterator::swapPosition(RowIterator& other) noexcept
-{
-	std::swap(_position, other._position);
 }
 
 

@@ -18,14 +18,10 @@
 namespace Poco::Net {
 
 
-HTTPServerRequest::HTTPServerRequest()
-{
-}
+HTTPServerRequest::HTTPServerRequest() = default;
 
 
-HTTPServerRequest::~HTTPServerRequest()
-{
-}
+HTTPServerRequest::~HTTPServerRequest() = default;
 
 
 } // namespace Poco::Net

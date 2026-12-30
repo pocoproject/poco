@@ -32,7 +32,7 @@ class AbstractPriorityDelegate: public AbstractDelegate<TArgs>
 	/// Extends AbstractDelegate with a priority value.
 {
 public:
-	AbstractPriorityDelegate(int prio):
+	explicit AbstractPriorityDelegate(int prio):
 		_priority(prio)
 	{
 	}

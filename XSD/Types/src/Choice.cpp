@@ -33,7 +33,7 @@ Choice::~Choice() = default;
 
 void Choice::add(OrderContent::Ptr pChild)
 {
-	if (!pChild)
+	if (pChild == nullptr)
 		throw NullTypeException("Cannot add null content to choice");
 	_content.push_back(pChild);
 }

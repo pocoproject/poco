@@ -24,9 +24,7 @@ KeyConsoleHandler::KeyConsoleHandler(bool server):PrivateKeyPassphraseHandler(se
 }
 
 
-KeyConsoleHandler::~KeyConsoleHandler()
-{
-}
+KeyConsoleHandler::~KeyConsoleHandler() = default;
 
 
 void KeyConsoleHandler::onPrivateKeyRequested(const void* pSender, std::string& privateKey)

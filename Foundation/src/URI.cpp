@@ -21,12 +21,14 @@
 #include "Poco/Path.h"
 #include "Poco/Ascii.h"
 #include <charconv>
+#include <string_view>
 #include <system_error>
 
 
 namespace Poco {
 
 
+const std::string URI::RESERVED_USER_INFO   = "@/?#";
 const std::string URI::RESERVED_PATH        = "?#";
 const std::string URI::RESERVED_QUERY       = "?#/:;+@";
 const std::string URI::RESERVED_QUERY_PARAM = "?#/:;+@&=";
@@ -195,17 +197,7 @@ URI::URI(const std::string& scheme, const std::string& authority, const std::str
 }
 
 
-URI::URI(const URI& uri):
-	_scheme(uri._scheme),
-	_userInfo(uri._userInfo),
-	_host(uri._host),
-	_port(uri._port),
-	_path(uri._path),
-	_rawPath(uri._rawPath),
-	_query(uri._query),
-	_fragment(uri._fragment)
-{
-}
+URI::URI(const URI& uri) = default;
 
 
 URI::URI(URI&& uri) noexcept:
@@ -245,9 +237,7 @@ URI::URI(const Path& path):
 }
 
 
-URI::~URI()
-{
-}
+URI::~URI() = default;
 
 
 URI& URI::operator = (const URI& uri)
@@ -374,10 +364,27 @@ void URI::setScheme(const std::string& scheme)
 
 void URI::setUserInfo(const std::string& userInfo)
 {
-	std::string decodedUserInfo;
-	decode(userInfo, decodedUserInfo);
-	checkControlChars(decodedUserInfo);
-	_userInfo = std::move(decodedUserInfo);
+	try
+	{
+		std::string decodedUserInfo;
+		decode(userInfo, decodedUserInfo);
+		checkControlChars(decodedUserInfo);
+	}
+	catch (const URISyntaxException&)
+	{
+		// The message leaves out the user-info, which can contain a password.
+		throw URISyntaxException("malformed percent-encoding or control character in the user-info");
+	}
+
+	// The characters in ILLEGAL that RFC 3986 allows in the user-info, and the '%' of an escape.
+	static constexpr std::string_view KEPT = "!$'()*,%";
+	std::string encodedUserInfo;
+	for (const char c: userInfo)
+	{
+		if (KEPT.find(c) != std::string_view::npos) encodedUserInfo += c;
+		else encodeChar(c, RESERVED_USER_INFO, encodedUserInfo);
+	}
+	_userInfo = std::move(encodedUserInfo);
 }
 
 
@@ -793,12 +800,10 @@ void URI::getPathSegments(std::vector<std::string>& segments) const
 
 void URI::getPathSegments(const std::string& path, std::vector<std::string>& segments)
 {
-	std::string::const_iterator it  = path.begin();
-	std::string::const_iterator end = path.end();
 	std::string seg;
-	while (it != end)
+	for (const char c: path)
 	{
-		if (*it == '/')
+		if (c == '/')
 		{
 			if (!seg.empty())
 			{
@@ -806,8 +811,7 @@ void URI::getPathSegments(const std::string& path, std::vector<std::string>& seg
 				seg.clear();
 			}
 		}
-		else seg += *it;
-		++it;
+		else seg += c;
 	}
 	if (!seg.empty())
 		segments.push_back(seg);
@@ -991,11 +995,10 @@ void URI::parseAuthority(std::string::const_iterator& it, const std::string::con
 		else part += *it;
 		++it;
 	}
-	checkControlChars(userInfo);
+	setUserInfo(userInfo);
 	std::string::const_iterator pbeg = part.begin();
 	std::string::const_iterator pend = part.end();
 	parseHostAndPort(pbeg, pend);
-	_userInfo = userInfo;
 }
 
 
@@ -1027,7 +1030,7 @@ void URI::parseHostAndPort(std::string::const_iterator& it, const std::string::c
 			const char* const portEnd = port.data() + port.size();
 			const auto [pEnd, error] = std::from_chars(port.data(), portEnd, nport);
 			if (error == std::errc() && pEnd == portEnd && nport > 0 && nport < 65536)
-				_port = (unsigned short) nport;
+				_port = static_cast<unsigned short>(nport);
 			else
 				throw URISyntaxException("bad or invalid port number", port);
 		}

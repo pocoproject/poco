@@ -376,9 +376,17 @@ bool isJSONString(const Var& any)
 }
 
 
+std::string toUTF8(char c)
+{
+	const auto code = static_cast<unsigned char>(c);
+	if (code < 0x80) return std::string(1, c);
+	return {static_cast<char>(0xC0 | (code >> 6)), static_cast<char>(0x80 | (code & 0x3F))};
+}
+
+
 void appendJSONString(std::string& val, const Var& any)
 {
-	val.append(toJSON(any.convert<std::string>()));
+	val.append(toJSON(any.type() == typeid(char) ? toUTF8(any.extract<char>()) : any.convert<std::string>()));
 }
 
 
@@ -726,7 +734,7 @@ void VarHolderImpl<char>::convert(std::string& val) const
 
 void VarHolderImpl<char>::appendJSON(std::string& json) const
 {
-	appendStringAsJSON(json);
+	json.append(Poco::toJSON(Impl::toUTF8(_val)));
 }
 
 
@@ -938,21 +946,21 @@ std::string VarHolderImpl<UTF16String>::toStdString() const
 //
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 const std::type_info& Impl::TimeVarHolder<T>::type() const
 {
 	return typeid(T);
 }
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::convert(Int64& val) const
 {
 	val = utcTimestamp().epochMicroseconds();
 }
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::convert(UInt64& val) const
 {
 	val = Impl::convertNumber<UInt64>(utcTimestamp().epochMicroseconds());
@@ -962,14 +970,14 @@ void Impl::TimeVarHolder<T>::convert(UInt64& val) const
 #ifdef POCO_INT64_IS_LONG
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::convert(long long& val) const
 {
 	val = utcTimestamp().epochMicroseconds();
 }
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::convert(unsigned long long& val) const
 {
 	val = Impl::convertNumber<unsigned long long>(utcTimestamp().epochMicroseconds());
@@ -979,7 +987,7 @@ void Impl::TimeVarHolder<T>::convert(unsigned long long& val) const
 #endif
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::convert(std::string& val) const
 {
 	if constexpr (std::is_same_v<T, Timestamp>)
@@ -995,14 +1003,14 @@ void Impl::TimeVarHolder<T>::convert(std::string& val) const
 }
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::appendJSON(std::string& json) const
 {
 	appendStringAsJSON(json);
 }
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::convert(DateTime& val) const
 {
 	// A Timestamp, and the UTC time of a LocalDateTime near the end of the range of DateTime, can be outside it.
@@ -1013,7 +1021,7 @@ void Impl::TimeVarHolder<T>::convert(DateTime& val) const
 }
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::convert(LocalDateTime& ldt) const
 {
 	if constexpr (std::is_same_v<T, LocalDateTime>)
@@ -1023,14 +1031,14 @@ void Impl::TimeVarHolder<T>::convert(LocalDateTime& ldt) const
 }
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 void Impl::TimeVarHolder<T>::convert(Timestamp& ts) const
 {
 	ts = utcTimestamp();
 }
 
 
-template <Impl::TimeValue T>
+template <Impl::IsTimeValue T>
 Timestamp Impl::TimeVarHolder<T>::utcTimestamp() const
 {
 	if constexpr (std::is_same_v<T, Timestamp>)

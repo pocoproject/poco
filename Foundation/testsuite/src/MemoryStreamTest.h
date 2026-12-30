@@ -21,7 +21,7 @@
 class MemoryStreamTest: public CppUnit::TestCase
 {
 public:
-	MemoryStreamTest(const std::string& name);
+	explicit MemoryStreamTest(const std::string& name);
 	~MemoryStreamTest() override;
 
 	void testInput();

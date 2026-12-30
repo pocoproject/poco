@@ -25,9 +25,7 @@ OptionSetTest::OptionSetTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-OptionSetTest::~OptionSetTest()
-{
-}
+OptionSetTest::~OptionSetTest() = default;
 
 
 void OptionSetTest::testOptionSet()
@@ -102,7 +100,7 @@ void OptionSetTest::testOptionSet()
 
 	try
 	{
-		(void) set.getOption("in");
+		static_cast<void>(set.getOption("in"));
 		fail("ambiguous - must throw");
 	}
 	catch (Poco::Util::AmbiguousOptionException&)
@@ -111,7 +109,7 @@ void OptionSetTest::testOptionSet()
 
 	try
 	{
-		(void) set.getOption("he");
+		static_cast<void>(set.getOption("he"));
 		fail("ambiguous - must throw");
 	}
 	catch (Poco::Util::AmbiguousOptionException&)
@@ -120,7 +118,7 @@ void OptionSetTest::testOptionSet()
 
 	try
 	{
-		(void) set.getOption("i");
+		static_cast<void>(set.getOption("i"));
 		fail("ambiguous - must throw");
 	}
 	catch (Poco::Util::AmbiguousOptionException&)

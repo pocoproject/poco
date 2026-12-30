@@ -34,9 +34,7 @@ LocatorImpl::LocatorImpl(const Locator& loc)
 }
 
 
-LocatorImpl::~LocatorImpl()
-{
-}
+LocatorImpl::~LocatorImpl() = default;
 
 
 LocatorImpl& LocatorImpl::operator = (const Locator& loc)

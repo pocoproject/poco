@@ -25,8 +25,7 @@
 #include <functional>
 
 
-namespace Poco {
-namespace SSH {
+namespace Poco::SSH {
 
 
 struct SSH_API SSHServerConfig
@@ -86,7 +85,7 @@ struct SSH_API SSHServerConfig
 };
 
 
-} } // namespace Poco::SSH
+} // namespace Poco::SSH
 
 
 #endif // SSH_SSHServerConfig_INCLUDED

@@ -64,7 +64,9 @@ class Foundation_API Base32EncoderBuf: public UnbufferedStreamBuf
 	/// not updated to match the buffer's state.
 {
 public:
-	Base32EncoderBuf(std::ostream& ostr, int options = BASE32_USE_PADDING);
+	explicit Base32EncoderBuf(std::ostream& ostr, int options = BASE32_USE_PADDING);
+	Base32EncoderBuf(const Base32EncoderBuf&) = delete;
+	Base32EncoderBuf& operator = (const Base32EncoderBuf&) = delete;
 	~Base32EncoderBuf() override;
 
 	int close();
@@ -79,7 +81,7 @@ private:
 	int writeToDevice(char c) override;
 
 	unsigned char   _group[5];
-	int             _groupLength;
+	int             _groupLength = 0;
 	std::streambuf& _buf;
 	bool		_doPadding;
 	const unsigned char* _encoding;
@@ -89,9 +91,6 @@ private:
 	static const unsigned char CROCKFORD_ENCODING[32];
 
 	friend class Base32DecoderBuf;
-
-	Base32EncoderBuf(const Base32EncoderBuf&);
-	Base32EncoderBuf& operator = (const Base32EncoderBuf&);
 };
 
 
@@ -102,17 +101,15 @@ class Foundation_API Base32EncoderIOS: public virtual std::ios
 	/// order of the stream buffer and base classes.
 {
 public:
-	Base32EncoderIOS(std::ostream& ostr, int options = BASE32_USE_PADDING);
+	explicit Base32EncoderIOS(std::ostream& ostr, int options = BASE32_USE_PADDING);
+	Base32EncoderIOS(const Base32EncoderIOS&) = delete;
+	Base32EncoderIOS& operator = (const Base32EncoderIOS&) = delete;
 	~Base32EncoderIOS() override;
 	int close();
 	[[nodiscard]] Base32EncoderBuf* rdbuf();
 
 protected:
 	Base32EncoderBuf _buf;
-
-private:
-	Base32EncoderIOS(const Base32EncoderIOS&);
-	Base32EncoderIOS& operator = (const Base32EncoderIOS&);
 };
 
 
@@ -133,15 +130,14 @@ class Foundation_API Base32Encoder: public Base32EncoderIOS, public std::ostream
 	/// not updated to match the buffer's state.
 {
 public:
-	Base32Encoder(std::ostream& ostr, int options = BASE32_USE_PADDING);
+	explicit Base32Encoder(std::ostream& ostr, int options = BASE32_USE_PADDING);
 		/// Creates the Base32Encoder with the given options.
 		/// See Base32EncodingOptions for supported options.
 
-	~Base32Encoder() override;
+	Base32Encoder(const Base32Encoder&) = delete;
+	Base32Encoder& operator = (const Base32Encoder&) = delete;
 
-private:
-	Base32Encoder(const Base32Encoder&);
-	Base32Encoder& operator = (const Base32Encoder&);
+	~Base32Encoder() override;
 };
 
 

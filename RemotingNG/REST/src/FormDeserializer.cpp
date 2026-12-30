@@ -29,7 +29,7 @@ namespace Poco::RemotingNG::REST {
 class PartHandler: public Poco::Net::PartHandler
 {
 public:
-	PartHandler(FormDeserializer& deserializer):
+	explicit PartHandler(FormDeserializer& deserializer):
 		_deserializer(deserializer)
 	{
 	}

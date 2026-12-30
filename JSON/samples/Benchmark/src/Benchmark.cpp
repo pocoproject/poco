@@ -1,7 +1,9 @@
 //
 // Benchmark.cpp
 //
-// This sample shows a benchmark of the JSON parser.
+// This sample shows a benchmark of the JSON parser. Its optional argument
+// names a JSON file; without it, input.big.json next to the program is used.
+// Only a Release build gives useful results.
 //
 // Copyright (c) 2012, Applied Informatics Software Engineering GmbH.
 // and Contributors.
@@ -12,70 +14,56 @@
 
 #include "Poco/JSON/Parser.h"
 #include "Poco/JSON/Object.h"
-#include "Poco/JSON/JSONException.h"
-#include "Poco/Environment.h"
 #include "Poco/Path.h"
-#include "Poco/File.h"
 #include "Poco/FileStream.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/Stopwatch.h"
+#include "Poco/Exception.h"
 #include <iostream>
 #include <sstream>
 
 
 int main(int argc, char** argv)
 {
-	Poco::Stopwatch sw;
-
-	std::string dir = Poco::Environment::get("POCO_BASE") + "/JSON/samples/Benchmark/";
-	Poco::Path filePath(dir, "input.big.json");
-
-	std::ostringstream ostr;
-
-	if (filePath.isFile())
-	{
-		Poco::File inputFile(filePath);
-		if ( inputFile.exists() )
-		{
-			sw.start();
-			Poco::FileInputStream fis(filePath.toString());
-			Poco::StreamCopier::copyStream(fis, ostr);
-			sw.stop();
-		}
-		else
-		{
-			std::cout << filePath.toString() << " doesn't exist!" << std::endl;
-			return 1;
-		}
-	}
-
-	std::cout << "JSON Benchmark" << std::endl;
-	std::cout << "==============" << std::endl;
-
-	std::string jsonStr = ostr.str();
-	std::cout << "Total of " << jsonStr.size() << " bytes," << std::endl << "loaded in " << sw.elapsed() << " [us]," << std::endl;
-
-	std::cout << std::endl << "POCO JSON barebone parse" << std::endl;
-	Poco::JSON::Parser sparser(0);
-	sw.restart();
-	sparser.parse(jsonStr);
-	sw.stop();
-	std::cout << "---------------------------------" << std::endl;
-	std::cout << "[std::string] parsed in " << sw.elapsed() << " [us]" << std::endl;
-	std::cout << "---------------------------------" << std::endl;
-
-	Poco::JSON::Parser iparser(0);
-	std::istringstream istr(jsonStr);
-	sw.restart();
-	iparser.parse(istr);
-	sw.stop();
-	std::cout << "----------------------------------------" << std::endl;
-	std::cout << "[std::istringstream] parsed in " << sw.elapsed() << " [us]" << std::endl;
-	std::cout << "----------------------------------------" << std::endl;
-
-	std::cout << std::endl << "POCO JSON Handle/Stringify" << std::endl;
 	try
 	{
+		Poco::Path filePath(argc > 1 ? argv[1] : Poco::Path::self());
+		if (argc < 2) filePath.setFileName("input.big.json");
+
+		Poco::Stopwatch sw;
+		std::ostringstream ostr;
+		sw.start();
+		Poco::FileInputStream fis(filePath.toString());
+		Poco::StreamCopier::copyStream(fis, ostr);
+		sw.stop();
+
+		std::cout << "JSON Benchmark" << std::endl;
+		std::cout << "==============" << std::endl;
+
+		std::string jsonStr = ostr.str();
+		std::cout << "Total of " << jsonStr.size() << " bytes," << std::endl
+				  << "loaded in " << sw.elapsed() << " [us]," << std::endl;
+
+		std::cout << std::endl << "POCO JSON barebone parse" << std::endl;
+		Poco::JSON::Parser bareParser(nullptr);
+		sw.restart();
+		bareParser.parse(jsonStr);
+		sw.stop();
+		std::cout << "---------------------------------" << std::endl;
+		std::cout << "[std::string] parsed in " << sw.elapsed() << " [us]" << std::endl;
+		std::cout << "---------------------------------" << std::endl;
+
+		Poco::JSON::Parser bareStreamParser(nullptr);
+		std::istringstream bareStream(jsonStr);
+		sw.restart();
+		bareStreamParser.parse(bareStream);
+		sw.stop();
+		std::cout << "----------------------------------------" << std::endl;
+		std::cout << "[std::istringstream] parsed in " << sw.elapsed() << " [us]" << std::endl;
+		std::cout << "----------------------------------------" << std::endl;
+
+		std::cout << std::endl << "POCO JSON Handle/Stringify" << std::endl;
+
 		Poco::JSON::Parser sparser;
 		sw.restart();
 		sparser.parse(jsonStr);
@@ -96,9 +84,7 @@ int main(int argc, char** argv)
 		std::cout << "------------------------------------------------" << std::endl;
 
 		//Serialize to string
-		Poco::JSON::Object::Ptr obj;
-		if ( result.type() == typeid(Poco::JSON::Object::Ptr) )
-			obj = result.extract<Poco::JSON::Object::Ptr>();
+		Poco::JSON::Object::Ptr obj = result.extract<Poco::JSON::Object::Ptr>();
 
 		std::ostringstream out;
 		sw.restart();
@@ -109,9 +95,10 @@ int main(int argc, char** argv)
 		std::cout << "-----------------------------------" << std::endl;
 		std::cout << std::endl;
 	}
-	catch(Poco::JSON::JSONException& jsone)
+	catch (const Poco::Exception& exc)
 	{
-		std::cout << jsone.message() << std::endl;
+		std::cerr << exc.displayText() << std::endl;
+		return 1;
 	}
 
 	return 0;

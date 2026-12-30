@@ -31,7 +31,7 @@ class RemotingNGHTTP_API HTTPRequestHandler: public Poco::Net::HTTPRequestHandle
 	/// The HTTPRequestHandler implementation for RemotingNG HTTP.
 {
 public:
-	HTTPRequestHandler(Listener& listener);
+	explicit HTTPRequestHandler(Listener& listener);
 		/// Creates a HTTPRequestHandler, using the given Listener.
 
 	~HTTPRequestHandler() override;

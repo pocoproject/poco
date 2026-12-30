@@ -31,7 +31,7 @@ class RemotingNGSOAP_API SOAPRequestHandler: public Poco::Net::HTTPRequestHandle
 	/// The SOAPRequestHandler implementation for RemotingNG SOAP.
 {
 public:
-	SOAPRequestHandler(Listener& listener);
+	explicit SOAPRequestHandler(Listener& listener);
 		/// Creates a SOAPRequestHandler, using the given Listener.
 
 	~SOAPRequestHandler() override;

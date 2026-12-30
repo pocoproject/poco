@@ -60,6 +60,11 @@ public:
 	IOLock() = default;
 		/// Creates the IOLock.
 
+	IOLock(const IOLock&) = delete;
+	IOLock(IOLock&&) = delete;
+	IOLock& operator = (const IOLock&) = delete;
+	IOLock& operator = (IOLock&&) = delete;
+
 	~IOLock() = default;
 		/// Destroys the IOLock.
 
@@ -92,15 +97,10 @@ public:
 		/// up to the specified timeout.
 		/// Returns true if no IO is in progress, false if timed out.
 
-	bool isClosed() const;
+	[[nodiscard]] bool isClosed() const;
 		/// Returns true if close() or markClosed() has been called.
 
 private:
-	IOLock(const IOLock&) = delete;
-	IOLock(IOLock&&) = delete;
-	IOLock& operator=(const IOLock&) = delete;
-	IOLock& operator=(IOLock&&) = delete;
-
 	std::atomic<bool> _closed{false};
 	std::atomic<bool> _inProgress{false};
 };
@@ -144,6 +144,9 @@ public:
 	{
 	}
 
+	ScopedIOLock(const ScopedIOLock&) = delete;
+	ScopedIOLock& operator = (const ScopedIOLock&) = delete;
+
 	~ScopedIOLock()
 		/// Destroys the ScopedIOLock and calls leave() if enter() succeeded.
 	{
@@ -157,13 +160,13 @@ public:
 		return _entered;
 	}
 
-	bool entered() const
+	[[nodiscard]] bool entered() const
 		/// Returns true if enter() succeeded and IO can proceed.
 	{
 		return _entered;
 	}
 
-	bool isClosed() const
+	[[nodiscard]] bool isClosed() const
 		/// Returns true if the underlying IOLock is closed.
 		/// Can be called to check if close was requested during IO.
 	{
@@ -171,9 +174,6 @@ public:
 	}
 
 private:
-	ScopedIOLock(const ScopedIOLock&) = delete;
-	ScopedIOLock& operator=(const ScopedIOLock&) = delete;
-
 	IOLock& _lock;
 	bool _entered;
 };

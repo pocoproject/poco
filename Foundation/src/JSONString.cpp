@@ -22,7 +22,7 @@ namespace {
 template<typename T, typename S>
 struct WriteFunc
 {
-	typedef T& (T::*Type)(const char* s, S n);
+	using Type = T& (T::*)(const char* s, S n);
 };
 
 

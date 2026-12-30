@@ -26,9 +26,7 @@ MD4EngineTest::MD4EngineTest(const std::string& name): CppUnit::TestCase(name)
 }
 
 
-MD4EngineTest::~MD4EngineTest()
-{
-}
+MD4EngineTest::~MD4EngineTest() = default;
 
 
 void MD4EngineTest::testEmptyUpdate()

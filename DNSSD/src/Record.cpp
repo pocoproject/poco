@@ -55,9 +55,7 @@ Record::Record(const std::string& name, Poco::UInt16 type, Poco::UInt16 length, 
 }
 
 
-Record::~Record()
-{
-}
+Record::~Record() = default;
 
 
 } // namespace Poco::DNSSD

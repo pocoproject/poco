@@ -21,7 +21,7 @@
 class ActiveMethodTest: public CppUnit::TestCase
 {
 public:
-	ActiveMethodTest(const std::string& name);
+	explicit ActiveMethodTest(const std::string& name);
 	~ActiveMethodTest() override;
 
 	void testWait();

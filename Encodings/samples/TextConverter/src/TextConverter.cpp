@@ -14,6 +14,7 @@
 #include "Poco/StreamCopier.h"
 #include "Poco/TextEncoding.h"
 #include "Poco/Encodings.h"
+#include "Poco/Exception.h"
 #include <iostream>
 
 
@@ -38,8 +39,13 @@ int main(int argc, char** argv)
 		Poco::TextEncoding& inEncoding = Poco::TextEncoding::byName(inEncodingName);
 		Poco::TextEncoding& outEncoding = Poco::TextEncoding::byName(outEncodingName);
 
-		Poco::OutputStreamConverter conv(std::cout, inEncoding, outEncoding);
-		Poco::StreamCopier::copyStream(std::cin, conv);
+		Poco::InputStreamConverter conv(std::cin, inEncoding, outEncoding);
+		Poco::StreamCopier::copyStream(conv, std::cout);
+		if (conv.errors() > 0)
+		{
+			std::cerr << "invalid sequences in the input, replaced by '?': " << conv.errors() << std::endl;
+			return 3;
+		}
 	}
 	catch (Poco::Exception& exc)
 	{

@@ -23,7 +23,7 @@
 class AbstractConfigurationTest: public CppUnit::TestCase
 {
 public:
-	AbstractConfigurationTest(const std::string& name);
+	explicit AbstractConfigurationTest(const std::string& name);
 	~AbstractConfigurationTest() override;
 
 	void testHasProperty();
@@ -35,6 +35,8 @@ public:
 	void testGetBool();
 	void testExpand();
 	void testExpandReferenceLimit();
+	void testExpandUnresolvedReferenceLimit();
+	void testExpandReferencedTextLimit();
 	void testSetString();
 	void testSetInt();
 	void testSetUInt();
@@ -83,6 +85,8 @@ protected:
 		CppUnit_addTest(suite, cls, testGetBool); \
 		CppUnit_addTest(suite, cls, testExpand); \
 		CppUnit_addTest(suite, cls, testExpandReferenceLimit); \
+		CppUnit_addTest(suite, cls, testExpandUnresolvedReferenceLimit); \
+		CppUnit_addTest(suite, cls, testExpandReferencedTextLimit); \
 		CppUnit_addTest(suite, cls, testSetString); \
 		CppUnit_addTest(suite, cls, testSetInt); \
 		CppUnit_addTest(suite, cls, testSetInt64); \

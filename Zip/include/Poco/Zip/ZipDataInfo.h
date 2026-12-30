@@ -60,19 +60,16 @@ public:
 	[[nodiscard]] const char* getRawHeader() const;
 
 private:
-	enum
-	{
-		HEADER_POS = 0,
-		CRC32_POS  = HEADER_POS + static_cast<int>(ZipCommon::HEADER_SIZE),
-		CRC32_SIZE = 4,
-		COMPRESSED_POS = CRC32_POS + CRC32_SIZE,
-		COMPRESSED_SIZE = 4,
-		UNCOMPRESSED_POS = COMPRESSED_POS + COMPRESSED_SIZE,
-		UNCOMPRESSED_SIZE = 4,
-		FULLHEADER_SIZE = UNCOMPRESSED_POS + UNCOMPRESSED_SIZE
-	};
+	static constexpr int HEADER_POS = 0;
+	static constexpr int CRC32_POS  = HEADER_POS + ZipCommon::HEADER_SIZE;
+	static constexpr int CRC32_SIZE = 4;
+	static constexpr int COMPRESSED_POS = CRC32_POS + CRC32_SIZE;
+	static constexpr int COMPRESSED_SIZE = 4;
+	static constexpr int UNCOMPRESSED_POS = COMPRESSED_POS + COMPRESSED_SIZE;
+	static constexpr int UNCOMPRESSED_SIZE = 4;
+	static constexpr int FULLHEADER_SIZE = UNCOMPRESSED_POS + UNCOMPRESSED_SIZE;
 
-	char _rawInfo[FULLHEADER_SIZE];
+	char _rawInfo[FULLHEADER_SIZE] = {};
 	bool _valid;
 };
 
@@ -102,7 +99,7 @@ public:
 
 	void setCompressedSize(Poco::UInt64 size);
 
-	Poco::UInt64 getUncompressedSize() const;
+	[[nodiscard]] Poco::UInt64 getUncompressedSize() const;
 
 	void setUncompressedSize(Poco::UInt64 size);
 
@@ -111,19 +108,16 @@ public:
 	[[nodiscard]] const char* getRawHeader() const;
 
 private:
-	enum
-	{
-		HEADER_POS = 0,
-		CRC32_POS  = HEADER_POS + static_cast<int>(ZipCommon::HEADER_SIZE),
-		CRC32_SIZE = 4,
-		COMPRESSED_POS = CRC32_POS + CRC32_SIZE,
-		COMPRESSED_SIZE = 8,
-		UNCOMPRESSED_POS = COMPRESSED_POS + COMPRESSED_SIZE,
-		UNCOMPRESSED_SIZE = 8,
-		FULLHEADER_SIZE = UNCOMPRESSED_POS + UNCOMPRESSED_SIZE
-	};
+	static constexpr int HEADER_POS = 0;
+	static constexpr int CRC32_POS  = HEADER_POS + ZipCommon::HEADER_SIZE;
+	static constexpr int CRC32_SIZE = 4;
+	static constexpr int COMPRESSED_POS = CRC32_POS + CRC32_SIZE;
+	static constexpr int COMPRESSED_SIZE = 8;
+	static constexpr int UNCOMPRESSED_POS = COMPRESSED_POS + COMPRESSED_SIZE;
+	static constexpr int UNCOMPRESSED_SIZE = 8;
+	static constexpr int FULLHEADER_SIZE = UNCOMPRESSED_POS + UNCOMPRESSED_SIZE;
 
-	char _rawInfo[FULLHEADER_SIZE];
+	char _rawInfo[FULLHEADER_SIZE] = {};
 	bool _valid;
 };
 

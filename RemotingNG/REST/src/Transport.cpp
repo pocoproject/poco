@@ -145,7 +145,7 @@ void Transport::removeCustomHeader(const std::string& name)
 
 bool Transport::hasCustomHeader(const std::string& name) const
 {
-	return _customHeaders.find(name) != _customHeaders.end();
+	return _customHeaders.contains(name);
 }
 
 
@@ -227,12 +227,12 @@ void Transport::sendMessage(const Poco::RemotingNG::Identifiable::ObjectId& /*oi
 	_pDeflater = nullptr;
 	_pRequest->setContentLength(static_cast<int>(_pStream->tellp()));
 	std::ostream& requestStream = _pSession->sendRequest(*_pRequest);
-	if (_pDeflater) _pDeflater->close();
+	if (_pDeflater != nullptr) _pDeflater->close();
 	Poco::StreamCopier::copyStream(*_pStream, requestStream);
 
 	_pResponse = new Poco::Net::HTTPResponse;
 	std::istream& istr = _pSession->receiveResponse(*_pResponse);
-	if (_pCookieStore)
+	if (_pCookieStore != nullptr)
 	{
 		_pCookieStore->updateCookies(*_pResponse);
 	}
@@ -278,7 +278,7 @@ Poco::RemotingNG::Deserializer& Transport::sendRequest(const Poco::RemotingNG::I
 	_pResponse = new Poco::Net::HTTPResponse;
 	_pRequest->setContentLength(static_cast<int>(_pStream->tellp()));
 	std::ostream& requestStream = _pSession->sendRequest(*_pRequest);
-	if (_pDeflater) _pDeflater->close();
+	if (_pDeflater != nullptr) _pDeflater->close();
 	Poco::StreamCopier::copyStream(*_pStream, requestStream);
 	pResponseStream = &_pSession->receiveResponse(*_pResponse);
 
@@ -294,7 +294,7 @@ Poco::RemotingNG::Deserializer& Transport::sendRequest(const Poco::RemotingNG::I
 		Poco::StreamCopier::copyStream(*_pStream, requestStream);
 		pResponseStream = &_pSession->receiveResponse(*_pResponse);
 	}
-	if (_pCookieStore)
+	if (_pCookieStore != nullptr)
 	{
 		_pCookieStore->updateCookies(*_pResponse);
 	}
@@ -327,7 +327,7 @@ Poco::RemotingNG::Deserializer& Transport::sendRequest(const Poco::RemotingNG::I
 		}
 		try
 		{
-			if (jsonError.empty() || _pResponse->getContentType().compare(0, 16, "application/json"s) != 0)
+			if (jsonError.empty() || !_pResponse->getContentType().starts_with("application/json"))
 			{
 				throw Poco::RemotingNG::TransportException("HTTP Error", _pResponse->getReason(), static_cast<int>(_pResponse->getStatus()));
 			}
@@ -373,7 +373,7 @@ void Transport::endRequest()
 
 const Poco::Net::HTTPClientSession& Transport::requireSession() const
 {
-	if (_pSession)
+	if (_pSession != nullptr)
 		return *_pSession;
 	else
 		throw Poco::IllegalStateException("Transport not connected");
@@ -382,7 +382,7 @@ const Poco::Net::HTTPClientSession& Transport::requireSession() const
 
 Poco::Net::HTTPClientSession& Transport::requireSession()
 {
-	if (_pSession)
+	if (_pSession != nullptr)
 		return *_pSession;
 	else
 		throw Poco::IllegalStateException("Transport not connected");
@@ -438,7 +438,7 @@ void Transport::prepareRequest(const std::string& messageName)
 	{
 		_pRequest->set(p.first, p.second);
 	}
-	if (_pCookieStore)
+	if (_pCookieStore != nullptr)
 	{
 		_pCookieStore->addCookies(*_pRequest);
 	}

@@ -32,7 +32,7 @@ class Net_API EscapeHTMLStreamBuf: public Poco::UnbufferedStreamBuf
 	/// entities &lt; &gt; &quot; &amp;.
 {
 public:
-	EscapeHTMLStreamBuf(std::ostream& ostr);
+	explicit EscapeHTMLStreamBuf(std::ostream& ostr);
 		/// Creates the EscapeHTMLStreamBuf and connects it
 		/// to the given output stream.
 
@@ -53,7 +53,7 @@ class Net_API EscapeHTMLIOS: public virtual std::ios
 	/// The base class for EscapeHTMLOutputStream.
 {
 public:
-	EscapeHTMLIOS(std::ostream& ostr);
+	explicit EscapeHTMLIOS(std::ostream& ostr);
 		/// Creates the MailIOS and connects it
 		/// to the given output stream.
 
@@ -74,7 +74,7 @@ class Net_API EscapeHTMLOutputStream: public EscapeHTMLIOS, public std::ostream
 	/// entities &lt; &gt; &quot; &amp;.
 {
 public:
-	EscapeHTMLOutputStream(std::ostream& ostr);
+	explicit EscapeHTMLOutputStream(std::ostream& ostr);
 		/// Creates the MailOutputStream and connects it
 		/// to the given input stream.
 

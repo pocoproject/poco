@@ -23,7 +23,7 @@
 class BinaryReaderWriterTest: public CppUnit::TestCase
 {
 public:
-	BinaryReaderWriterTest(const std::string& name);
+	explicit BinaryReaderWriterTest(const std::string& name);
 	~BinaryReaderWriterTest() override;
 
 	void testNative();

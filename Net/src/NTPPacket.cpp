@@ -68,14 +68,12 @@ NTPPacket::NTPPacket(Poco::UInt8 *packet)
 }
 
 
-NTPPacket::~NTPPacket()
-{
-}
+NTPPacket::~NTPPacket() = default;
 
 
 void NTPPacket::packet(Poco::UInt8 *packet) const
 {
-	NTPPacketData *p = (NTPPacketData*)packet;
+	NTPPacketData* p = reinterpret_cast<NTPPacketData*>(packet);
 
 	p->li = _leapIndicator;
 	p->vn = _version;
@@ -95,7 +93,7 @@ void NTPPacket::packet(Poco::UInt8 *packet) const
 
 void NTPPacket::setPacket(Poco::UInt8 *packet)
 {
-	NTPPacketData *p = (NTPPacketData*)packet;
+	NTPPacketData* p = reinterpret_cast<NTPPacketData*>(packet);
 
 	_leapIndicator = p->li;
 	_version = p->vn;

@@ -26,7 +26,7 @@
 class VarOperatorTest: public CppUnit::TestCase
 {
 public:
-	VarOperatorTest(const std::string& name);
+	explicit VarOperatorTest(const std::string& name);
 	~VarOperatorTest() override;
 
 	void testComparisonOperators();

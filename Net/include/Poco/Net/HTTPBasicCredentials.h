@@ -53,6 +53,9 @@ public:
 		/// from a HTTPRequest object by calling HTTPRequest::getCredentials().
 		/// The base64 encoding is accepted with or without the trailing '=' padding.
 
+	HTTPBasicCredentials(const HTTPBasicCredentials&) = delete;
+	HTTPBasicCredentials& operator = (const HTTPBasicCredentials&) = delete;
+
 	~HTTPBasicCredentials();
 		/// Destroys the HTTPBasicCredentials.
 
@@ -90,9 +93,6 @@ protected:
 		/// with or without the trailing '=' padding.
 
 private:
-	HTTPBasicCredentials(const HTTPBasicCredentials&);
-	HTTPBasicCredentials& operator = (const HTTPBasicCredentials&);
-
 	std::string _username;
 	std::string _password;
 };

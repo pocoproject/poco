@@ -67,7 +67,7 @@ namespace
 		{
 			std::ostringstream osstr;
 			request.write(osstr);
-			int n = (int) osstr.str().length();
+			int n = static_cast<int>(osstr.str().length());
 			response.setContentLength(n);
 			std::ostream& ostr = response.send();
 			if (request.getMethod() != HTTPRequest::HTTP_HEAD)
@@ -108,7 +108,7 @@ namespace
 			else if (request.getURI() == "/auth")
 				return new AuthRequestHandler();
 			else
-				return 0;
+				return nullptr;
 		}
 	};
 }
@@ -119,9 +119,7 @@ HTTPSServerTest::HTTPSServerTest(const std::string& name): CppUnit::TestCase(nam
 }
 
 
-HTTPSServerTest::~HTTPSServerTest()
-{
-}
+HTTPSServerTest::~HTTPSServerTest() = default;
 
 
 void HTTPSServerTest::testIdentityRequest()
@@ -135,7 +133,7 @@ void HTTPSServerTest::testIdentityRequest()
 	HTTPSClientSession cs("127.0.0.1", svs.address().port());
 	std::string body(5000, 'x');
 	HTTPRequest request("POST", "/echoBody");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	request.setContentType("text/plain");
 	cs.sendRequest(request) << body;
 	HTTPResponse response;
@@ -183,7 +181,7 @@ void HTTPSServerTest::testIdentityRequestKeepAlive()
 	cs.setKeepAlive(true);
 	std::string body(5000, 'x');
 	HTTPRequest request("POST", "/echoBody", HTTPMessage::HTTP_1_1);
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	request.setContentType("text/plain");
 	cs.sendRequest(request) << body;
 	HTTPResponse response;
@@ -195,7 +193,7 @@ void HTTPSServerTest::testIdentityRequestKeepAlive()
 	assertTrue (rbody == body);
 
 	body.assign(1000, 'y');
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	request.setKeepAlive(false);
 	cs.sendRequest(request) << body;
 	cs.receiveResponse(response) >> rbody;
@@ -252,7 +250,7 @@ void HTTPSServerTest::test100Continue()
 	HTTPSClientSession cs("127.0.0.1", svs.address().port());
 	std::string body(5000, 'x');
 	HTTPRequest request("POST", "/echoBody");
-	request.setContentLength((int) body.length());
+	request.setContentLength(static_cast<int>(body.length()));
 	request.setContentType("text/plain");
 	request.set("Expect", "100-Continue");
 	cs.sendRequest(request) << body;

@@ -514,6 +514,14 @@ if(ENABLE_MONGODB)
 	set(ENABLE_BSON ON CACHE BOOL "Enable BSON" FORCE)
 endif()
 
+# MSVC before 19.51 fails on member access to the result of a consteval call,
+# https://developercommunity.visualstudio.com/t/11077170
+if(ENABLE_BSON AND CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 19.51)
+	message(WARNING "Visual C++ ${CMAKE_CXX_COMPILER_VERSION} is older than 19.51 - disabling BSON and MongoDB")
+	set(ENABLE_BSON OFF CACHE BOOL "Enable BSON" FORCE)
+	set(ENABLE_MONGODB OFF CACHE BOOL "Enable MongoDB" FORCE)
+endif()
+
 if(ENABLE_AI)
 	set(ENABLE_AI_MCP_HTTP ON CACHE BOOL "Enable AI MCP HTTP (Streamable HTTP client and server transport)" FORCE)
 endif()

@@ -89,6 +89,12 @@ public:
 	virtual void value(bool b) = 0;
 		/// A boolean value is read.
 
+	void value(const char* value);
+		/// Calls value(const std::string&), or null() for a null pointer.
+		/// The parser does not call this function; without it, a string literal
+		/// would select value(bool). A subclass that overrides value() makes it
+		/// available with a using declaration.
+
 	[[nodiscard]] virtual Poco::Dynamic::Var asVar() const;
 		/// Returns the result of the parser (an object, array or string),
 		/// empty Var if there is no result.

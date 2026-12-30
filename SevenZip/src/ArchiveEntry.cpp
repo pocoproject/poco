@@ -40,20 +40,10 @@ ArchiveEntry::ArchiveEntry(EntryType type, const std::string& path, Poco::UInt64
 }
 
 
-ArchiveEntry::ArchiveEntry(const ArchiveEntry& entry):
-	_type(entry._type),
-	_path(entry._path),
-	_size(entry._size),
-	_lastModified(entry._lastModified),
-	_attributes(entry._attributes),
-	_index(entry._index)
-{
-}
+ArchiveEntry::ArchiveEntry(const ArchiveEntry& entry) = default;
 
 
-ArchiveEntry::~ArchiveEntry()
-{
-}
+ArchiveEntry::~ArchiveEntry() = default;
 
 
 ArchiveEntry& ArchiveEntry::operator = (const ArchiveEntry& entry)

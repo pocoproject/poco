@@ -69,17 +69,14 @@ public:
 		/// Returns file size
 
 protected:
-	enum
-	{
-		BUFFER_SIZE = 4096
-	};
+	static constexpr int BUFFER_SIZE = 4096;
 
 	std::streamsize readFromDevice(char* buffer, std::streamsize length) override;
 	std::streamsize writeToDevice(const char* buffer, std::streamsize length) override;
 
 private:
 	std::string _path;
-	NativeHandle _handle;
+	NativeHandle _handle = INVALID_HANDLE_VALUE;
 	UInt64 _pos {0};
 	DWORD _fileType {FILE_TYPE_UNKNOWN};
 };

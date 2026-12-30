@@ -37,22 +37,27 @@ int main(int argc, char** argv)
 		std::cout << "Toppings: " << std::endl;
 		std::vector<Pizzeria::ExtTopping> toppings;
 		pPizzeria->getToppings(toppings);
-		for (std::vector<Pizzeria::ExtTopping>::const_iterator it = toppings.begin(); it != toppings.end(); ++it)
+		for (const auto& topping: toppings)
 		{
-			std::cout << it->getName() << std::endl;
+			std::cout << topping.getName() << std::endl;
 		}
 
 		std::cout << std::endl;
 		std::cout << "Pizzas: " << std::endl;
 		std::vector<std::string> names;
 		pPizzeria->getPizzaNames(names);
-		for (std::vector<std::string>::const_iterator it = names.begin(); it != names.end(); ++it)
+		for (const auto& name: names)
 		{
-			std::cout << *it << std::endl;
+			std::cout << name << std::endl;
 		}
 
 		std::vector<Pizzeria::Pizza> pizzas;
 		pPizzeria->getPizzas(pizzas);
+		if (pizzas.empty())
+		{
+			std::cerr << "The pizzeria does not offer any pizzas." << std::endl;
+			return 1;
+		}
 
 		Pizzeria::DeliveryAddress addr;
 		addr.setPersonName("Jane Doe");
@@ -64,7 +69,7 @@ int main(int argc, char** argv)
 		addr.setPhoneNo("(939) 123 4567");
 
 		Poco::DateTime deliveryTime;
-		pPizzeria->order(addr, pizzas[2], deliveryTime);
+		pPizzeria->order(addr, pizzas.back(), deliveryTime);
 		std::cout << std::endl << "Delivery Time: " << Poco::DateTimeFormatter::format(deliveryTime, Poco::DateTimeFormat::SORTABLE_FORMAT) << std::endl;
 	}
 	catch (Poco::Exception& exc)

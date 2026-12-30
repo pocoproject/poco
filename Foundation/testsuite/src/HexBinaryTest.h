@@ -21,7 +21,7 @@
 class HexBinaryTest: public CppUnit::TestCase
 {
 public:
-	HexBinaryTest(const std::string& name);
+	explicit HexBinaryTest(const std::string& name);
 	~HexBinaryTest() override;
 
 	void testEncoder();

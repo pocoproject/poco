@@ -1,6 +1,9 @@
 //
 // DiscoverTest.h
 //
+// Definition of the DiscoverTest class, the tests of server/discover and of
+// what a server checks in every request and adds to every result.
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -13,12 +16,14 @@
 
 
 #include "CppUnit/TestCase.h"
+#include <string>
 
 
 class DiscoverTest: public CppUnit::TestCase
 {
 public:
-	DiscoverTest(const std::string& name);
+	DiscoverTest() = delete;
+	explicit DiscoverTest(const std::string& name);
 	~DiscoverTest() override;
 
 	void testDiscover();
@@ -26,6 +31,7 @@ public:
 	void testServerInfoOnEveryResult();
 	void testCacheHints();
 	void testMissingMeta();
+	void testObjectsHeldByValue();
 	void testUnsupportedVersion();
 	void testInitializeRefused();
 	void testInvalidIds();

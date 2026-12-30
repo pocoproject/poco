@@ -15,12 +15,10 @@
 #include "Poco/TextBufferIterator.h"
 #include "Poco/Latin1Encoding.h"
 #include "Poco/UTF8Encoding.h"
-#include "Poco/Exception.h"
 #include "Poco/UTF16Encoding.h"
 #include <type_traits>
 
 
-using Poco::AssertionViolationException;
 using Poco::TextBufferIterator;
 using Poco::Latin1Encoding;
 using Poco::UTF8Encoding;
@@ -44,9 +42,7 @@ TextBufferIteratorTest::TextBufferIteratorTest(const std::string& name): CppUnit
 }
 
 
-TextBufferIteratorTest::~TextBufferIteratorTest()
-{
-}
+TextBufferIteratorTest::~TextBufferIteratorTest() = default;
 
 
 void TextBufferIteratorTest::testEmptyLatin1()
@@ -250,17 +246,14 @@ void TextBufferIteratorTest::testFaultyEncoding1()
 
 void TextBufferIteratorTest::testFaultyEncoding2()
 {
-	FaultyEncoding encoding(-TextEncoding::MAX_SEQUENCE_LENGTH - 1);
-	std::string text(TextEncoding::MAX_SEQUENCE_LENGTH + 1, 'a');
+	// The encoding asks for more bytes than the longest sequence has.
+	const FaultyEncoding encoding(-TextEncoding::MAX_SEQUENCE_LENGTH - 1);
+	const std::string text(TextEncoding::MAX_SEQUENCE_LENGTH + 1, 'a');
 	TextBufferIterator it(text.data(), text.size(), encoding);
-	try
-	{
-		++it;
-		fail ("must fail");
-	}
-	catch (AssertionViolationException&)
-	{
-	}
+	const TextBufferIterator end(text.data() + text.size());
+	assertEqual (TextEncoding::MALFORMED_SEQUENCE, *it);
+	++it;
+	assertTrue (it == end);
 }
 
 
@@ -277,6 +270,51 @@ void TextBufferIteratorTest::testSwap()
 	assertTrue (it1 != it2);
 	it2.swap(end);
 	assertTrue (it1 == it2);
+}
+
+
+void TextBufferIteratorTest::testInvalidSequences()
+{
+	for (const auto& [encoding, text, expected, errors]: invalidTexts())
+	{
+		assertEqual (expected, decodeText(TextBufferIterator(text.data(), text.size(), encoding), TextBufferIterator(text.data() + text.size())));
+	}
+}
+
+
+void TextBufferIteratorTest::testTruncatedSequences()
+{
+	for (const auto& [encoding, text, expected, errors]: truncatedTexts())
+	{
+		assertEqual (expected, decodeText(TextBufferIterator(text.data(), text.size(), encoding), TextBufferIterator(text.data() + text.size())));
+	}
+}
+
+
+void TextBufferIteratorTest::testUserEncodings()
+{
+	for (const auto& [encoding, text, expected, errors]: userEncodingTexts())
+	{
+		assertEqual (expected, decodeText(TextBufferIterator(text.data(), text.size(), encoding), TextBufferIterator(text.data() + text.size())));
+	}
+}
+
+
+void TextBufferIteratorTest::testFaultySequenceLength()
+{
+	// An iterator advances by at least one byte and not past the bytes
+	// that were decoded.
+	const std::string text("ab");
+	const TextBufferIterator end(text.data() + text.size());
+	for (const int length: {0, TextEncoding::MAX_SEQUENCE_LENGTH, -TextEncoding::MAX_SEQUENCE_LENGTH})
+	{
+		const FaultyEncoding encoding(TextEncoding::MALFORMED_SEQUENCE, length);
+		TextBufferIterator it(text.data(), text.size(), encoding);
+		++it;
+		assertTrue (it != end);
+		++it;
+		assertTrue (it == end);
+	}
 }
 
 
@@ -305,6 +343,10 @@ CppUnit::Test* TextBufferIteratorTest::suite()
 	CppUnit_addTest(pSuite, TextBufferIteratorTest, testFaultyEncoding1);
 	CppUnit_addTest(pSuite, TextBufferIteratorTest, testFaultyEncoding2);
 	CppUnit_addTest(pSuite, TextBufferIteratorTest, testSwap);
+	CppUnit_addTest(pSuite, TextBufferIteratorTest, testInvalidSequences);
+	CppUnit_addTest(pSuite, TextBufferIteratorTest, testTruncatedSequences);
+	CppUnit_addTest(pSuite, TextBufferIteratorTest, testUserEncodings);
+	CppUnit_addTest(pSuite, TextBufferIteratorTest, testFaultySequenceLength);
 
 	return pSuite;
 }

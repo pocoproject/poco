@@ -29,7 +29,11 @@ In the GitHub milestone `Release X.Y.Z`:
 
 ## 3. CHANGELOG
 
-Insert the section at the top, after the header line, or complete the `Release X.Y.Z (unreleased)` section that `main`
+On `main`, `CHANGELOG` and `doc/99100-ReleaseNotes.page` start with release 2.0.0; `CHANGELOG-v1` and
+`doc/99110-ReleaseNotes-v1.page` contain the releases before it. The 1.15.x release branches have one `CHANGELOG` and
+one release notes page for all releases.
+
+Insert the section at the top, after the header lines, or complete the `Release X.Y.Z (unreleased)` section that `main`
 carries:
 
 ```text
@@ -163,4 +167,5 @@ Static analysis, early enough to fix what it finds:
 - Conan Center: a recipe update pull request in `conan-io/conan-center-index`; vcpkg: a port update where it is
   maintained.
 - Website and announcement by the maintainers.
-- Forward-port the release-branch fixes to `main` (see [git-and-pull-requests.md](git-and-pull-requests.md)).
+- Forward-port the release-branch fixes to `main` (see [git-and-pull-requests.md](git-and-pull-requests.md)). The
+  `CHANGELOG` and release notes sections of a 1.15.x release go to the `-v1` files.

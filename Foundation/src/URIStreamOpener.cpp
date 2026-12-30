@@ -140,7 +140,7 @@ void URIStreamOpener::registerStreamFactory(const std::string& scheme, URIStream
 	poco_check_ptr (pFactory);
 
 	FastMutex::ScopedLock lock(_mutex);
-	if (_map.find(scheme) == _map.end())
+	if (!_map.contains(scheme))
 	{
 		_map[scheme] = pFactory;
 	}
@@ -166,7 +166,7 @@ void URIStreamOpener::unregisterStreamFactory(const std::string& scheme)
 bool URIStreamOpener::supportsScheme(const std::string& scheme)
 {
 	FastMutex::ScopedLock lock(_mutex);
-	return _map.find(scheme) != _map.end();
+	return _map.contains(scheme);
 }
 
 
