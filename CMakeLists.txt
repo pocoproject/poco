@@ -317,6 +317,9 @@ option(POCO_DATA_ODBC_UNICODE
 option(ENABLE_COMPILER_WARNINGS
 	"Set to OFF|ON (default is OFF) to enable additional compiler warnings. Intended primarily for maintainers." OFF)
 
+option(POCO_HARDENING
+	"Set to OFF|ON (default is ON) to build POCO with the run-time checks of the C++ standard library" ON)
+
 option(ENABLE_SAMPLES
 	"Set to OFF|ON (default is OFF) to control build of POCO samples" OFF)
 
@@ -651,6 +654,7 @@ add_subdirectory(dependencies)
 # Enable detailed compiler warnings for Poco code only (after dependencies to exclude them)
 poco_enable_detailed_compiler_warnings()
 poco_enable_mandatory_compiler_errors()
+poco_enable_hardening()
 
 if(ENABLE_FOUNDATION)
 	add_subdirectory(Foundation)
@@ -1124,6 +1128,7 @@ poco_feature_status_negated("FPEnvironment"              "${POCO_NO_FPENVIRONMEN
 poco_feature_status_negated("SharedMemory"               "${POCO_NO_SHAREDMEMORY}")
 poco_feature_status_negated("Util IniFileConfiguration"  "${POCO_UTIL_NO_INIFILECONFIGURATION}")
 poco_feature_status("compiler warnings"          ${ENABLE_COMPILER_WARNINGS})
+poco_feature_status("hardening"                  ${POCO_HARDENING})
 poco_feature_status("deprecated tests"           ${ENABLE_TEST_DEPRECATED})
 poco_feature_status("CppUnit build"              ${ENABLE_CPPUNIT})
 poco_feature_status("CppUnit install"            ${ENABLE_INSTALL_CPPUNIT})

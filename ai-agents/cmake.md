@@ -57,6 +57,7 @@ cmake --build <build-dir> --parallel --target <Component>-testrunner
 | `POCO_UNBUNDLED` | OFF | Use system libraries instead of the bundled ones (see [dependencies.md](dependencies.md)) |
 | `POCO_SQLITE_UNBUNDLED` | OFF | Use the system SQLite only |
 | `POCO_DATA_ODBC_UNICODE` | OFF | Data/ODBC on the wide-character (UTF-16) API of unixODBC (defines `UNICODE`, `POCO_UNIXODBC` and `SQL_NOUNICODEMAP`); Windows always uses the wide-character API |
+| `POCO_HARDENING` | ON | Run-time checks of the C++ standard library in POCO code only, for example for the index of `std::vector` and `std::string` |
 | `POCO_SANITIZEFLAGS` | empty | Sanitizer flags for compile and link (see [analysis.md](analysis.md)) |
 | `POCO_EMSCRIPTEN_FLAGS` | `-pthread -fexceptions` | Emscripten only: compile and link flags for threads and C++ exceptions; empty for a build without them |
 | `POCO_COMPILER` | empty | Compiler by name or path (`gcc-12`, `clang-18`, `clang-cl`) |
@@ -107,7 +108,8 @@ NOTE: `ENABLE_COMPILER_WARNINGS` does not add `-Werror`. Read the build log for 
 5. **Project-wide options in two places only.** Directory-scope compile and link options that apply to every target
    (sanitizer flags, release stripping, `POCO_DLL`/`POCO_STATIC`) are set in `cmake/DefinePlatformSpecific.cmake`, which
    the root `CMakeLists.txt` includes before `add_subdirectory(dependencies)`, so they apply to bundled code too. The
-   `ENABLE_COMPILER_WARNINGS` flags are added by `poco_enable_detailed_compiler_warnings()`, called after
+   `ENABLE_COMPILER_WARNINGS` flags and the `POCO_HARDENING` definitions are added by
+   `poco_enable_detailed_compiler_warnings()` and `poco_enable_hardening()`, called after
    `add_subdirectory(dependencies)` so that bundled code is not affected. Feature definitions that every target needs
    (`POCO_ENABLE_TRACE`, `POCO_NO_FORK_EXEC`) are set in the root `CMakeLists.txt`. Component files change no global
    state.

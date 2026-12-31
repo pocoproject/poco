@@ -193,6 +193,28 @@ function(poco_enable_mandatory_compiler_errors)
 	endif()
 endfunction(poco_enable_mandatory_compiler_errors)
 
+#################################################################################
+# Run-time checks of the C++ standard library for Poco code only
+#################################################################################
+# The standard library then checks, for example, the index of std::vector and
+# std::string, and stops the program at an access outside of the container. Called
+# from the root CMakeLists.txt after add_subdirectory(dependencies), like
+# poco_enable_detailed_compiler_warnings(), so bundled code is not affected.
+#
+function(poco_enable_hardening)
+	if (NOT POCO_HARDENING)
+		return()
+	endif()
+
+	# The macros of libstdc++, libc++ (18 and later) and the MSVC standard library.
+	# Each library ignores the macros of the others. They do not change the ABI.
+	add_compile_definitions(
+		$<$<COMPILE_LANGUAGE:CXX>:_GLIBCXX_ASSERTIONS>
+		$<$<COMPILE_LANGUAGE:CXX>:_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST>
+		$<$<COMPILE_LANGUAGE:CXX>:_MSVC_STL_HARDENING=1>
+	)
+endfunction(poco_enable_hardening)
+
 # Add a d postfix to the debug libraries
 if(BUILD_SHARED_LIBS)
 	set(CMAKE_DEBUG_POSTFIX "d" CACHE STRING "Set Debug library postfix" FORCE)
