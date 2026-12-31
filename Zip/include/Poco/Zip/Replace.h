@@ -19,12 +19,15 @@
 
 
 #include "Poco/Zip/Zip.h"
-#include "Poco/Zip/Add.h"
-#include "Poco/Zip/Delete.h"
+#include "Poco/Zip/ZipCommon.h"
 #include "Poco/Zip/ZipOperation.h"
+#include <string>
 
 
 namespace Poco::Zip {
+
+
+class ZipLocalFileHeader;
 
 
 class Zip_API Replace: public ZipOperation
@@ -38,8 +41,10 @@ public:
 		/// Performs the replace operation
 
 private:
-	Delete _del;
-	Add _add;
+	const std::string _zipPath;
+	const std::string _localPath;
+	const ZipCommon::CompressionMethod _cm;
+	const ZipCommon::CompressionLevel _cl;
 };
 
 

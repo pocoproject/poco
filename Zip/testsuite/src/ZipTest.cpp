@@ -627,6 +627,44 @@ std::string ZipTest::fileContent(const std::string& path)
 }
 
 
+ZipTest::EntryOrder ZipTest::entryOrder(const std::string& path)
+{
+	Poco::FileInputStream in(path);
+	SkipCallback skip;
+	EntryOrder order;
+	while (in.good() && !in.eof())
+	{
+		char header[ZipCommon::HEADER_SIZE] = {'\x00', '\x00', '\x00', '\x00'};
+		in.read(header, ZipCommon::HEADER_SIZE);
+		if (in.gcount() != ZipCommon::HEADER_SIZE)
+			break;
+		if (std::memcmp(header, ZipLocalFileHeader::HEADER, ZipCommon::HEADER_SIZE) == 0)
+		{
+			const ZipLocalFileHeader entry(in, true, skip);
+			order.local.push_back(entry.getFileName());
+		}
+		else if (std::memcmp(header, ZipFileInfo::HEADER, ZipCommon::HEADER_SIZE) == 0)
+		{
+			const ZipFileInfo info(in, true);
+			order.central.push_back(info.getFileName());
+		}
+		else if (std::memcmp(header, ZipArchiveInfo::HEADER, ZipCommon::HEADER_SIZE) == 0)
+		{
+			[[maybe_unused]] const ZipArchiveInfo info(in, true);
+		}
+		else if (std::memcmp(header, ZipArchiveInfo64::HEADER, ZipCommon::HEADER_SIZE) == 0)
+		{
+			[[maybe_unused]] const ZipArchiveInfo64 info(in, true);
+		}
+		else
+		{
+			throw ZipException("Unexpected header in zip file");
+		}
+	}
+	return order;
+}
+
+
 #if defined(POCO_ZIP_TEST_SYMBOLIC_LINKS)
 std::string ZipTest::linkTarget(const std::string& path)
 {
@@ -1545,6 +1583,255 @@ void ZipTest::testSetZip64DataWithoutRoomLeavesHeaderUnchanged()
 	}
 	assertEqual (rawHeader, header.createHeader());
 	assertEqual (extraField, header.getExtraField());
+}
+
+
+void ZipTest::testKeepEntryKeepsCentralExtraFields()
+{
+	// Info-ZIP extended timestamp (0x5455) has different payloads in local and central headers.
+	const std::string localField = otherExtraField(std::string_view("\x11\x22\x33\x44", 4));
+	const std::string centralField = otherExtraField(std::string_view("\xab\xcd", 2));
+	const std::string truncatedField = otherExtraField(std::string(16, '\0')).substr(0, ZipCommon::EXTRA_FIELD_HEADER_SIZE + 2);
+	const std::string partialHeader("\x66", 1); // fewer bytes than an extra field header
+	struct Case
+	{
+		std::string centralExtraField;       // in the central directory record of the source archive
+		std::string copiedCentralExtraField; // in the central directory record of the copy
+	};
+	// ZIP64 extra fields of the source central directory record are dropped when ZIP64 is not
+	// needed; the other fields and the bytes after the last complete field are kept.
+	const Case cases[] =
+	{
+		{centralField, centralField},
+		{zip64ExtraField({ENTRY_SIZE}) + centralField + zip64ExtraField({}) + truncatedField, centralField + truncatedField},
+		{zip64ExtraField({}) + partialHeader, partialHeader}
+	};
+	for (const Case& c: cases)
+	{
+		Poco::TemporaryFile zipFile;
+		{
+			std::string data = localFile({.extraField = localField});
+			const auto directoryOffset = static_cast<Poco::UInt32>(data.size());
+			const std::string cdEntry = centralDirectoryEntry({.extraField = c.centralExtraField});
+			data += cdEntry;
+			data += endOfCentralDirectory(directoryOffset, {}, ENTRY_COUNT, static_cast<Poco::UInt32>(cdEntry.size()));
+			Poco::FileOutputStream out(zipFile.path());
+			out << data;
+		}
+		{
+			ZipManipulator zm(zipFile.path(), false);
+			zm.commit();
+		}
+		Poco::FileInputStream in(zipFile.path());
+		const ZipArchive archive(in);
+		const auto itHeader = archive.findHeader(std::string(ENTRY_NAME));
+		assertTrue (itHeader != archive.headerEnd());
+		assertEqual (localField, itHeader->second.getExtraField());
+		const auto itInfo = archive.findFileInfo(std::string(ENTRY_NAME));
+		assertTrue (itInfo != archive.fileInfoEnd());
+		assertEqual (c.copiedCentralExtraField, itInfo->second.getExtraField());
+	}
+}
+
+
+void ZipTest::testFileInfoSetZip64DataKeepsOtherExtraFields()
+{
+	constexpr Poco::UInt64 OFFSET_ABOVE_4GIB = static_cast<Poco::UInt64>(1) << 32;
+	const std::string zip64Field = zip64ExtraField({OFFSET_ABOVE_4GIB});
+	const std::string otherField = otherExtraField(std::string_view("\xab\xcd", 2));
+	const std::string truncatedField = otherExtraField(std::string(16, '\0')).substr(0, ZipCommon::EXTRA_FIELD_HEADER_SIZE + 2);
+	const std::string partialHeader("\x66", 1); // fewer bytes than an extra field header
+	const std::string fillingField = otherExtraField(std::string(std::numeric_limits<Poco::UInt16>::max() - zip64Field.size() - ZipCommon::EXTRA_FIELD_HEADER_SIZE, '\0'));
+
+	struct Case
+	{
+		std::string sourceExtraField;
+		std::string expectedExtraField;
+	};
+	const Case cases[] =
+	{
+		{otherField + partialHeader, otherField + zip64Field + partialHeader},
+		{zip64ExtraField({}) + otherField + zip64ExtraField({}) + truncatedField, zip64Field + otherField + truncatedField},
+		{zip64ExtraField({}) + fillingField, zip64Field + fillingField}
+	};
+	for (const Case& c: cases)
+	{
+		std::istringstream istr(centralDirectoryEntry({.extraField = c.sourceExtraField}));
+		ZipFileInfo info(istr, false);
+		info.setOffset(OFFSET_ABOVE_4GIB);
+		info.setZip64Data();
+		assertEqual (c.expectedExtraField, info.getExtraField());
+		assertEqual (centralDirectoryEntry({.versionMadeBy = VERSION_45, .versionNeeded = VERSION_45, .localHeaderOffset = ZipCommon::ZIP64_MAGIC, .extraField = c.expectedExtraField}), info.createHeader());
+	}
+
+	// Without room for the ZIP64 extra field, setZip64Data() throws and leaves the record unchanged.
+	const std::string fullField = otherExtraField(std::string(std::numeric_limits<Poco::UInt16>::max() - ZipCommon::EXTRA_FIELD_HEADER_SIZE, '\0'));
+	std::istringstream istr(centralDirectoryEntry({.extraField = fullField}));
+	ZipFileInfo info(istr, false);
+	info.setOffset(OFFSET_ABOVE_4GIB);
+	const std::string rawHeader = info.createHeader();
+	const std::string extraField = info.getExtraField();
+	try
+	{
+		info.setZip64Data();
+		fail("the ZIP64 extra field must not be added to an extra field of the maximum length");
+	}
+	catch (const ZipException& exc)
+	{
+		assertMessageEqual ("Extra field too long to add the ZIP64 extra field: a.txt", exc.message());
+	}
+	assertEqual (rawHeader, info.createHeader());
+	assertEqual (extraField, info.getExtraField());
+}
+
+
+void ZipTest::testReplaceNestedFileBeforeDirectoryKeepsDirectoryMetadata()
+{
+	// The file precedes its parent directory entries in the archive; replacing it must not
+	// synthesize parent directories ahead of the original ones.
+	const std::string dirLocalExtra = otherExtraField(std::string_view("\x11\x22\x33\x44", 4));
+	const std::string dirCentralExtra = otherExtraField(std::string_view("\xab\xcd", 2));
+	const std::string parentLocalExtra = otherExtraField(std::string_view("\x55\x66\x77\x88", 4));
+	const std::string parentCentralExtra = otherExtraField(std::string_view("\xef\x01", 2));
+	constexpr Poco::UInt32 DIR_ATTRIBUTES = (static_cast<Poco::UInt32>(ZipFileInfo::UNIX_DIRECTORY_TYPE | 0750) << 16) | 0x10u;
+	constexpr Poco::UInt32 PARENT_ATTRIBUTES = (static_cast<Poco::UInt32>(ZipFileInfo::UNIX_DIRECTORY_TYPE | 0755) << 16) | 0x10u;
+
+	const Entry fileEntry{.name = "a/b/m.txt"};
+	const Entry dirLocal{.name = "a/b/", .data = {}, .crc = 0, .compressedSize = 0, .uncompressedSize = 0, .extraField = dirLocalExtra};
+	const Entry parentLocal{.name = "a/", .data = {}, .crc = 0, .compressedSize = 0, .uncompressedSize = 0, .extraField = parentLocalExtra};
+
+	std::string data;
+	const auto fileOffset = static_cast<Poco::UInt32>(data.size());
+	data += localFile(fileEntry);
+	const auto dirOffset = static_cast<Poco::UInt32>(data.size());
+	data += localFile(dirLocal);
+	const auto parentOffset = static_cast<Poco::UInt32>(data.size());
+	data += localFile(parentLocal);
+
+	const auto directoryOffset = static_cast<Poco::UInt32>(data.size());
+	std::string centralDir;
+	centralDir += centralDirectoryEntry({.name = "a/b/m.txt", .localHeaderOffset = fileOffset});
+	centralDir += centralDirectoryEntry({.versionMadeBy = VERSION_20_UNIX, .name = "a/b/", .crc = 0, .compressedSize = 0, .uncompressedSize = 0, .externalAttributes = DIR_ATTRIBUTES, .localHeaderOffset = dirOffset, .extraField = dirCentralExtra});
+	centralDir += centralDirectoryEntry({.versionMadeBy = VERSION_20_UNIX, .name = "a/", .crc = 0, .compressedSize = 0, .uncompressedSize = 0, .externalAttributes = PARENT_ATTRIBUTES, .localHeaderOffset = parentOffset, .extraField = parentCentralExtra});
+	data += centralDir;
+	data += endOfCentralDirectory(directoryOffset, {}, 3, static_cast<Poco::UInt32>(centralDir.size()));
+
+	Poco::TemporaryFile zipFile;
+	Poco::TemporaryFile replacementFile;
+	{
+		Poco::FileOutputStream out(zipFile.path());
+		out << data;
+	}
+	{
+		Poco::FileOutputStream out(replacementFile.path());
+		out << "replaced content";
+	}
+
+	{
+		ZipManipulator zm(zipFile.path(), false);
+		zm.replaceFile("a/b/m.txt", replacementFile.path());
+		zm.commit();
+	}
+
+	const EntryOrder order = entryOrder(zipFile.path());
+	const std::vector<std::string> expectedOrder = {"a/b/m.txt", "a/b/", "a/"};
+	assertTrue (expectedOrder == order.local);
+	assertTrue (expectedOrder == order.central);
+
+	Poco::FileInputStream in(zipFile.path());
+	ZipArchive archive(in);
+	archive.checkConsistency();
+	const auto itFile = archive.findHeader("a/b/m.txt");
+	assertTrue (itFile != archive.headerEnd());
+	in.clear();
+	ZipInputStream zipIn(in, itFile->second);
+	std::string content;
+	Poco::StreamCopier::copyToString(zipIn, content);
+	assertEqual (std::string("replaced content"), content);
+
+	const auto itDirHeader = archive.findHeader("a/b/");
+	assertTrue (itDirHeader != archive.headerEnd());
+	assertEqual (dirLocalExtra, itDirHeader->second.getExtraField());
+	const auto itDirInfo = archive.findFileInfo("a/b/");
+	assertTrue (itDirInfo != archive.fileInfoEnd());
+	assertEqual (dirCentralExtra, itDirInfo->second.getExtraField());
+	assertEqual (static_cast<Poco::UInt16>(ZipFileInfo::UNIX_DIRECTORY_TYPE | 0750), itDirInfo->second.getUnixMode());
+
+	const auto itParentHeader = archive.findHeader("a/");
+	assertTrue (itParentHeader != archive.headerEnd());
+	assertEqual (parentLocalExtra, itParentHeader->second.getExtraField());
+	const auto itParentInfo = archive.findFileInfo("a/");
+	assertTrue (itParentInfo != archive.fileInfoEnd());
+	assertEqual (parentCentralExtra, itParentInfo->second.getExtraField());
+	assertEqual (static_cast<Poco::UInt16>(ZipFileInfo::UNIX_DIRECTORY_TYPE | 0755), itParentInfo->second.getUnixMode());
+}
+
+
+void ZipTest::testManipulatorDifferingLocalAndCentralOrder()
+{
+	// Local headers list z.txt before a.txt, while the central directory lists a.txt before z.txt.
+	// commit() preserves the local-header order and writes the central directory in the same order.
+	const std::string localExtraZ = otherExtraField(std::string_view("\x10\x20", 2));
+	const std::string centralExtraZ = otherExtraField(std::string_view("\x30\x40", 2));
+	const std::string localExtraA = otherExtraField(std::string_view("\x50\x60", 2));
+	const std::string centralExtraA = otherExtraField(std::string_view("\x70\x80", 2));
+	constexpr Poco::UInt32 MODE_Z = static_cast<Poco::UInt32>(ZipFileInfo::UNIX_REGULAR_FILE_TYPE | 0755) << 16;
+	constexpr Poco::UInt32 MODE_A = static_cast<Poco::UInt32>(ZipFileInfo::UNIX_REGULAR_FILE_TYPE | 0640) << 16;
+
+	std::string data;
+	const auto offsetZ = static_cast<Poco::UInt32>(data.size());
+	data += localFile({.name = "z.txt", .extraField = localExtraZ});
+	const auto offsetA = static_cast<Poco::UInt32>(data.size());
+	data += localFile({.name = "a.txt", .extraField = localExtraA});
+
+	const auto directoryOffset = static_cast<Poco::UInt32>(data.size());
+	std::string centralDir;
+	centralDir += centralDirectoryEntry({.versionMadeBy = VERSION_20_UNIX, .name = "a.txt", .externalAttributes = MODE_A, .localHeaderOffset = offsetA, .extraField = centralExtraA});
+	centralDir += centralDirectoryEntry({.versionMadeBy = VERSION_20_UNIX, .name = "z.txt", .externalAttributes = MODE_Z, .localHeaderOffset = offsetZ, .extraField = centralExtraZ});
+	data += centralDir;
+	data += endOfCentralDirectory(directoryOffset, {}, 2, static_cast<Poco::UInt32>(centralDir.size()));
+
+	Poco::TemporaryFile zipFile;
+	{
+		Poco::FileOutputStream out(zipFile.path());
+		out << data;
+	}
+
+	const EntryOrder sourceOrder = entryOrder(zipFile.path());
+	const std::vector<std::string> expectedSourceLocal = {"z.txt", "a.txt"};
+	const std::vector<std::string> expectedSourceCentral = {"a.txt", "z.txt"};
+	assertTrue (expectedSourceLocal == sourceOrder.local);
+	assertTrue (expectedSourceCentral == sourceOrder.central);
+
+	{
+		ZipManipulator zm(zipFile.path(), false);
+		zm.commit();
+	}
+
+	const EntryOrder resultOrder = entryOrder(zipFile.path());
+	const std::vector<std::string> expectedOrder = {"z.txt", "a.txt"};
+	assertTrue (expectedOrder == resultOrder.local);
+	assertTrue (expectedOrder == resultOrder.central);
+
+	Poco::FileInputStream in(zipFile.path());
+	ZipArchive archive(in);
+	archive.checkConsistency();
+
+	const auto itHeaderZ = archive.findHeader("z.txt");
+	assertTrue (itHeaderZ != archive.headerEnd());
+	assertEqual (localExtraZ, itHeaderZ->second.getExtraField());
+	const auto itInfoZ = archive.findFileInfo("z.txt");
+	assertTrue (itInfoZ != archive.fileInfoEnd());
+	assertEqual (centralExtraZ, itInfoZ->second.getExtraField());
+	assertEqual (static_cast<Poco::UInt16>(ZipFileInfo::UNIX_REGULAR_FILE_TYPE | 0755), itInfoZ->second.getUnixMode());
+
+	const auto itHeaderA = archive.findHeader("a.txt");
+	assertTrue (itHeaderA != archive.headerEnd());
+	assertEqual (localExtraA, itHeaderA->second.getExtraField());
+	const auto itInfoA = archive.findFileInfo("a.txt");
+	assertTrue (itInfoA != archive.fileInfoEnd());
+	assertEqual (centralExtraA, itInfoA->second.getExtraField());
+	assertEqual (static_cast<Poco::UInt16>(ZipFileInfo::UNIX_REGULAR_FILE_TYPE | 0640), itInfoA->second.getUnixMode());
 }
 
 
@@ -2748,8 +3035,12 @@ CppUnit::Test* ZipTest::suite()
 	CppUnit_addTest(pSuite, ZipTest, testKeepEntryWithUnreadDataDescriptor);
 	CppUnit_addTest(pSuite, ZipTest, testKeepEntryWithoutRoomForZip64Field);
 	CppUnit_addTest(pSuite, ZipTest, testKeepEntryKeepsOtherExtraFields);
+	CppUnit_addTest(pSuite, ZipTest, testKeepEntryKeepsCentralExtraFields);
 	CppUnit_addTest(pSuite, ZipTest, testSetZip64DataAddsZip64ExtraField);
 	CppUnit_addTest(pSuite, ZipTest, testSetZip64DataWithoutRoomLeavesHeaderUnchanged);
+	CppUnit_addTest(pSuite, ZipTest, testFileInfoSetZip64DataKeepsOtherExtraFields);
+	CppUnit_addTest(pSuite, ZipTest, testReplaceNestedFileBeforeDirectoryKeepsDirectoryMetadata);
+	CppUnit_addTest(pSuite, ZipTest, testManipulatorDifferingLocalAndCentralOrder);
 	CppUnit_addTest(pSuite, ZipTest, testCommitKeepsTemporaryFileItDidNotOpen);
 	CppUnit_addTest(pSuite, ZipTest, testDataDescriptorEntryAbove4GiB);
 	CppUnit_addTest(pSuite, ZipTest, testEmptyFileName);

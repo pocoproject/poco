@@ -34,6 +34,8 @@ public:
 	void testManipulatorCopiesEntriesWithExtraField();
 	void testManipulatorKeepsAttributesOfCopiedEntries();
 	void testManipulatorCopiesEntriesWithZip64DataDescriptor();
+	void testManipulatorPreservesEntryOrder();
+	void testManipulatorCallbackAddsEntries();
 	void testSetZipComment();
 	void testCloseReportsFailedWrite();
 
