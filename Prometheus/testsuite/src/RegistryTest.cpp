@@ -360,6 +360,37 @@ void RegistryTest::testConcurrentExportAndConstruction()
 }
 
 
+void RegistryTest::testExportGroupsSamplesOfSameMetricName()
+{
+	// Two thread pool collectors export metrics with the same names. Each metric
+	// must be exported once, with the samples of both pools in one group.
+	Poco::ThreadPool poolA("a"s, 1, 4);
+	Poco::ThreadPool poolB("b"s, 2, 8);
+	Registry registry;
+	ThreadPoolCollector collectorA("a"s, poolA, &registry);
+	ThreadPoolCollector collectorB("b"s, poolB, &registry);
+
+	std::ostringstream stream;
+	TextExporter exporter(stream);
+	registry.exportTo(exporter);
+
+	assertEqual(
+		"# HELP poco_threadpool_max_threads Maximum number of threads available in the thread pool (capacity)\n"
+		"# TYPE poco_threadpool_max_threads gauge\n"
+		"poco_threadpool_max_threads{name=\"a\"} 4\n"
+		"poco_threadpool_max_threads{name=\"b\"} 8\n"
+		"# HELP poco_threadpool_used_threads Number of currently used threads\n"
+		"# TYPE poco_threadpool_used_threads gauge\n"
+		"poco_threadpool_used_threads{name=\"a\"} 0\n"
+		"poco_threadpool_used_threads{name=\"b\"} 0\n"
+		"# HELP poco_threadpool_allocated_threads Number of currently allocated threads\n"
+		"# TYPE poco_threadpool_allocated_threads gauge\n"
+		"poco_threadpool_allocated_threads{name=\"a\"} 1\n"
+		"poco_threadpool_allocated_threads{name=\"b\"} 2\n",
+		stream.str());
+}
+
+
 void RegistryTest::setUp()
 {
 }
@@ -383,6 +414,7 @@ CppUnit::Test* RegistryTest::suite()
 	CppUnit_addTest(pSuite, RegistryTest, testConcurrentExportAndDestruction);
 	CppUnit_addTest(pSuite, RegistryTest, testConcurrentExportAndDerivedClassDestruction);
 	CppUnit_addTest(pSuite, RegistryTest, testConcurrentExportAndConstruction);
+	CppUnit_addTest(pSuite, RegistryTest, testExportGroupsSamplesOfSameMetricName);
 
 	return pSuite;
 }
