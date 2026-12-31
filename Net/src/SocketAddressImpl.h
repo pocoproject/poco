@@ -23,6 +23,7 @@
 #include "Poco/RefCountedObject.h"
 #include <cstddef>
 #include <string>
+#include <string_view>
 
 
 namespace Poco::Net::Impl {
@@ -37,14 +38,23 @@ public:
 
 #if defined(POCO_HAS_UNIX_SOCKET)
 	LocalSocketAddressImpl(const struct sockaddr* addr, poco_socklen_t length);
-		/// Copies length bytes of addr, at most sizeof(sockaddr_un); the family is AF_UNIX.
+		/// Creates a local socket address from a native address of the given length.
+		/// Pathname addresses are normalized to include a terminator if there is room.
 
 	LocalSocketAddressImpl(const char* path, std::size_t length);
-		/// Creates the address of the socket file path, which has the given length.
+		/// Creates a pathname or Linux abstract socket address of the given path length.
 
 	[[nodiscard]] poco_socklen_t length() const;
+		/// Returns the canonical native address length.
+
 	[[nodiscard]] const struct sockaddr* addr() const;
+		/// Returns the native address.
+
+	[[nodiscard]] std::string_view path() const;
+		/// Returns the pathname without its terminator, or all abstract name bytes.
+
 	[[nodiscard]] std::string toString() const;
+		/// Returns the path up to the first NUL character.
 #endif
 
 protected:
@@ -53,6 +63,7 @@ protected:
 #if defined(POCO_HAS_UNIX_SOCKET)
 private:
 	struct sockaddr_un _addr{};
+	poco_socklen_t _length{};
 #endif
 };
 
@@ -66,7 +77,7 @@ private:
 
 inline poco_socklen_t LocalSocketAddressImpl::length() const
 {
-	return sizeof(struct sockaddr_un);
+	return _length;
 }
 
 

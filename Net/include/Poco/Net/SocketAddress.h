@@ -179,6 +179,8 @@ public:
 
 	[[nodiscard]] poco_socklen_t length() const;
 		/// Returns the length of the internal native socket address.
+		/// For UNIX_LOCAL addresses, this includes the path and, for pathname
+		/// sockets, its terminating NUL if present.
 
 	[[nodiscard]] const struct sockaddr* addr() const;
 		/// Returns a pointer to the internal native socket address, which is valid until
@@ -194,7 +196,12 @@ public:
 		/// Returns the address family of the host's address.
 
 	[[nodiscard]] bool operator < (const SocketAddress& socketAddress) const;
+		/// Orders addresses by family, then by host and port or UNIX_LOCAL path bytes.
+
 	[[nodiscard]] bool operator == (const SocketAddress& socketAddress) const;
+		/// Compares addresses of the same family by host and port or UNIX_LOCAL
+		/// path bytes, including all NUL characters in abstract socket names.
+
 	[[nodiscard]] bool operator != (const SocketAddress& socketAddress) const;
 
 	static constexpr int MAX_ADDRESS_LENGTH =
@@ -248,18 +255,6 @@ inline int SocketAddress::af() const
 inline SocketAddress::Family SocketAddress::family() const
 {
 	return _family;
-}
-
-
-inline 	bool SocketAddress::operator == (const SocketAddress& socketAddress) const
-{
-	if (family() != socketAddress.family()) return false;
-#if defined(POCO_HAS_UNIX_SOCKET)
-	if (family() == UNIX_LOCAL)
-		return toString() == socketAddress.toString();
-	else
-#endif
-		return host() == socketAddress.host() && port() == socketAddress.port();
 }
 
 

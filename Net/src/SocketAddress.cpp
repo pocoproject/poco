@@ -25,6 +25,7 @@
 #include "Poco/Exception.h"
 #include <algorithm>
 #include <charconv>
+#include <cstddef>
 #include <cstring>
 #include <system_error>
 #include <utility>
@@ -140,7 +141,9 @@ SocketAddress::SocketAddress(const struct sockaddr* sockAddr, poco_socklen_t len
 		setIPv6(sa);
 	}
 #if defined(POCO_HAS_UNIX_SOCKET)
-	else if (length > 0 && length <= sizeof(struct sockaddr_un) && sockAddr->sa_family == AF_UNIX)
+	else if (length >= static_cast<poco_socklen_t>(offsetof(struct sockaddr_un, sun_path)) &&
+		static_cast<std::size_t>(length) <= sizeof(struct sockaddr_un) &&
+		sockAddr->sa_family == AF_UNIX)
 		setLocal(Poco::makeAuto<LocalSocketAddressImpl>(sockAddr, length));
 #endif
 	else throw Poco::InvalidArgumentException("Invalid address length or family passed to SocketAddress()");
@@ -150,12 +153,23 @@ SocketAddress::SocketAddress(const struct sockaddr* sockAddr, poco_socklen_t len
 SocketAddress::~SocketAddress() = default;
 
 
+bool SocketAddress::operator == (const SocketAddress& socketAddress) const
+{
+	if (family() != socketAddress.family()) return false;
+#if defined(POCO_HAS_UNIX_SOCKET)
+	if (family() == UNIX_LOCAL)
+		return _pLocal->path() == socketAddress._pLocal->path();
+#endif
+	return host() == socketAddress.host() && port() == socketAddress.port();
+}
+
+
 bool SocketAddress::operator < (const SocketAddress& socketAddress) const
 {
 	if (family() < socketAddress.family()) return true;
 	if (family() > socketAddress.family()) return false;
 #if defined(POCO_HAS_UNIX_SOCKET)
-	if (family() == UNIX_LOCAL) return toString() < socketAddress.toString();
+	if (family() == UNIX_LOCAL) return _pLocal->path() < socketAddress._pLocal->path();
 #endif
 	if (host() < socketAddress.host()) return true;
 	if (host() > socketAddress.host()) return false;

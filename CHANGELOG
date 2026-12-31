@@ -816,6 +816,8 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- GH #5907 Poco::Net::SocketAddress uses the exact UNIX domain socket address length and
+  compares canonical path bytes, preserving distinct Linux abstract socket names.
 - Poco::Crypto::Cipher: encrypt(), encryptString(), decrypt() and decryptString() throw if the
   cipher, the decoding of Base64 or BinHex text, the source or the sink fails. They returned an
   empty or truncated result, for example encryptString() without padding when the size is not a

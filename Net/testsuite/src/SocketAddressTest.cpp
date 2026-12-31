@@ -296,6 +296,20 @@ void SocketAddressTest::testSocketAddressUnixLocal()
 	SocketAddress sa4(name1);
 	assertTrue (sa1 == sa4);
 	assertTrue (sa4.toString() == name1);
+
+	SocketAddress longer(SocketAddress::UNIX_LOCAL, Path::tempHome() + "aa");
+	SocketAddress shorter(SocketAddress::UNIX_LOCAL, Path::tempHome() + "b");
+	assertTrue (longer < shorter);
+	assertTrue (!(shorter < longer));
+
+	try
+	{
+		SocketAddress invalid(SocketAddress::UNIX_LOCAL, Path::tempHome() + std::string("sock\0junk", 9));
+		fail("pathname with embedded NUL - must throw");
+	}
+	catch (const InvalidArgumentException&)
+	{
+	}
 #else
 	std::cout << "[UNIX LOCAL SOCKET DISABLED]" << std::endl;
 #endif
@@ -387,7 +401,7 @@ void SocketAddressTest::testInitChangesFamily()
 	sa.init(SocketAddress::UNIX_LOCAL, name);
 	assertTrue (sa.family() == SocketAddress::UNIX_LOCAL);
 	assertTrue (sa.toString() == name);
-	assertTrue (sa.length() == sizeof(struct sockaddr_un));
+	assertTrue (sa.length() == static_cast<poco_socklen_t>(offsetof(struct sockaddr_un, sun_path) + name.size() + 1));
 #else
 	std::cout << "[UNIX LOCAL SOCKET DISABLED]" << std::endl;
 #endif
@@ -424,8 +438,120 @@ void SocketAddressTest::testUnixLocalFromNative()
 	assertTrue (sa.family() == SocketAddress::UNIX_LOCAL);
 	assertTrue (sa.toString() == name);
 	assertTrue (sa == SocketAddress(SocketAddress::UNIX_LOCAL, name));
+	assertTrue (sa.length() == static_cast<poco_socklen_t>(length));
+
+	constexpr auto FULL_NATIVE_LENGTH = static_cast<poco_socklen_t>(sizeof(native));
+	std::memset(native.sun_path + name.size() + 1, 'X', sizeof(native.sun_path) - name.size() - 1);
+	const SocketAddress padded(reinterpret_cast<const struct sockaddr*>(&native), FULL_NATIVE_LENGTH);
+	assertTrue (padded == sa);
+	assertTrue (padded.length() == sa.length());
+
+	native.sun_path[name.size()] = 'X';
+	const SocketAddress unterminated(reinterpret_cast<const struct sockaddr*>(&native), static_cast<poco_socklen_t>(length - 1));
+	assertTrue (unterminated == sa);
+	assertTrue (unterminated.length() == sa.length());
+
+	std::memset(native.sun_path, 'a', sizeof(native.sun_path));
+	native.sun_path[0] = '/';
+	const SocketAddress full(reinterpret_cast<const struct sockaddr*>(&native), FULL_NATIVE_LENGTH);
+	assertTrue (full.length() == FULL_NATIVE_LENGTH);
+	assertTrue (full.toString().size() == sizeof(native.sun_path));
+	const SocketAddress prefix(SocketAddress::UNIX_LOCAL, std::string(native.sun_path, sizeof(native.sun_path) - 1));
+	assertTrue (full != prefix);
+	assertTrue (prefix < full);
+	assertTrue (!(full < prefix));
+
+	constexpr auto PATH_OFFSET = static_cast<poco_socklen_t>(offsetof(struct sockaddr_un, sun_path));
+	struct sockaddr_un unnamedNative{};
+	unnamedNative.sun_family = AF_UNIX;
+	const auto* pUnnamed = reinterpret_cast<const struct sockaddr*>(&unnamedNative);
+	const SocketAddress unnamed(pUnnamed, PATH_OFFSET);
+	assertTrue (unnamed.length() == PATH_OFFSET);
+	assertTrue (unnamed.toString().empty());
+	assertTrue (unnamed != sa);
+	assertTrue (unnamed < sa);
+#if POCO_OS != POCO_OS_LINUX
+	const SocketAddress paddedUnnamed(pUnnamed, static_cast<poco_socklen_t>(sizeof(unnamedNative)));
+	assertTrue (paddedUnnamed.length() == PATH_OFFSET);
+	assertTrue (paddedUnnamed == unnamed);
+#endif
+
+	for (poco_socklen_t truncatedLength = 0; truncatedLength < PATH_OFFSET; ++truncatedLength)
+	{
+		try
+		{
+			SocketAddress truncated(pUnnamed, truncatedLength);
+			fail("truncated native UNIX socket address - must throw");
+		}
+		catch (const InvalidArgumentException&)
+		{
+		}
+	}
+	if constexpr (std::is_signed_v<poco_socklen_t>)
+	{
+		try
+		{
+			SocketAddress negative(pUnnamed, static_cast<poco_socklen_t>(-1));
+			fail("negative native UNIX socket address length - must throw");
+		}
+		catch (const InvalidArgumentException&)
+		{
+		}
+	}
 #else
 	std::cout << "[UNIX LOCAL SOCKET DISABLED]" << std::endl;
+#endif
+}
+
+
+void SocketAddressTest::testUnixLocalAbstract()
+{
+#if defined(POCO_HAS_UNIX_SOCKET) && POCO_OS == POCO_OS_LINUX
+	const std::string name("\0sock1", 6);
+	const SocketAddress sa1(SocketAddress::UNIX_LOCAL, name);
+	const SocketAddress sa2(SocketAddress::UNIX_LOCAL, std::string("\0sock2", 6));
+	const SocketAddress same(SocketAddress::UNIX_LOCAL, name);
+	assertTrue (sa1.length() == offsetof(struct sockaddr_un, sun_path) + name.size());
+	assertTrue (sa1.length() < sizeof(struct sockaddr_un));
+	assertTrue (sa1 == same);
+	assertTrue (!(sa1 < same));
+	assertTrue (sa1 != sa2);
+	assertTrue (sa1 < sa2);
+	assertTrue (!(sa2 < sa1));
+
+	const SocketAddress shortName(SocketAddress::UNIX_LOCAL, std::string("\0sock", 5));
+	const SocketAddress trailingNul(SocketAddress::UNIX_LOCAL, std::string("\0sock\0", 6));
+	assertTrue (shortName != trailingNul);
+	assertTrue (shortName < trailingNul);
+	assertTrue (!(trailingNul < shortName));
+
+	const SocketAddress embedded1(SocketAddress::UNIX_LOCAL, std::string("\0a\0b", 4));
+	const SocketAddress embedded2(SocketAddress::UNIX_LOCAL, std::string("\0a\0c", 4));
+	assertTrue (embedded1 != embedded2);
+	assertTrue (embedded1 < embedded2);
+	assertTrue (!(embedded2 < embedded1));
+
+	struct sockaddr_un native{};
+	native.sun_family = AF_UNIX;
+	const SocketAddress unnamed(reinterpret_cast<const struct sockaddr*>(&native), offsetof(struct sockaddr_un, sun_path));
+	const SocketAddress emptyAbstract(SocketAddress::UNIX_LOCAL, std::string("\0", 1));
+	assertTrue (unnamed != emptyAbstract);
+	assertTrue (unnamed < emptyAbstract);
+	assertTrue (!(emptyAbstract < unnamed));
+	const SocketAddress pathname(SocketAddress::UNIX_LOCAL, Path::tempHome() + "sock1");
+	assertTrue (sa1 != pathname);
+	assertTrue (sa1 < pathname);
+	assertTrue (!(pathname < sa1));
+
+	const SocketAddress roundTrip(trailingNul.addr(), trailingNul.length());
+	assertTrue (roundTrip == trailingNul);
+	assertTrue (roundTrip.length() == trailingNul.length());
+
+	std::string maxName(sizeof(native.sun_path), 'a');
+	maxName[0] = '\0';
+	const SocketAddress maxAbstract(SocketAddress::UNIX_LOCAL, maxName);
+	assertTrue (maxAbstract.length() == sizeof(native));
+	assertTrue (maxAbstract == SocketAddress(maxAbstract.addr(), maxAbstract.length()));
 #endif
 }
 
@@ -438,6 +564,23 @@ void SocketAddressTest::testAddressLengthField()
 	addresses.emplace_back(IPAddress("192.168.1.100"), 100);
 	addresses.emplace_back("[fe80::e6ce:8fff:fe4a:edd0]:100");
 	addresses.emplace_back(IPAddress("fe80::e6ce:8fff:fe4a:edd0"), 100);
+#if defined(POCO_HAS_UNIX_SOCKET)
+	const std::string name = Path::tempHome() + "sock1";
+	addresses.emplace_back(SocketAddress::UNIX_LOCAL, name);
+	struct sockaddr_un native{};
+	native.sun_family = AF_UNIX;
+	assertTrue (name.size() < sizeof(native.sun_path));
+	std::memcpy(native.sun_path, name.data(), name.size());
+	const auto* pNative = reinterpret_cast<const struct sockaddr*>(&native);
+	const auto length = static_cast<poco_socklen_t>(offsetof(struct sockaddr_un, sun_path) + name.size() + 1);
+	addresses.emplace_back(pNative, length);
+	native.sun_len = static_cast<unsigned char>(sizeof(native));
+	addresses.emplace_back(pNative, static_cast<poco_socklen_t>(sizeof(native)));
+	struct sockaddr_un unnamed{};
+	unnamed.sun_family = AF_UNIX;
+	addresses.emplace_back(reinterpret_cast<const struct sockaddr*>(&unnamed), static_cast<poco_socklen_t>(offsetof(struct sockaddr_un, sun_path)));
+	addresses.emplace_back(reinterpret_cast<const struct sockaddr*>(&unnamed), static_cast<poco_socklen_t>(sizeof(unnamed)));
+#endif
 	for (const auto& sa: addresses)
 	{
 		assertTrue (sa.addr()->sa_len == sa.length());
@@ -472,6 +615,7 @@ CppUnit::Test* SocketAddressTest::suite()
 	CppUnit_addTest(pSuite, SocketAddressTest, testInitChangesFamily);
 	CppUnit_addTest(pSuite, SocketAddressTest, testEqualityAcrossFamilies);
 	CppUnit_addTest(pSuite, SocketAddressTest, testUnixLocalFromNative);
+	CppUnit_addTest(pSuite, SocketAddressTest, testUnixLocalAbstract);
 	CppUnit_addTest(pSuite, SocketAddressTest, testAddressLengthField);
 
 	return pSuite;
