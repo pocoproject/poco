@@ -1308,7 +1308,8 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 
 				address = IPAddress(&reinterpret_cast<const struct sockaddr_in6*>(currIface->ifa_addr)->sin6_addr,
 					sizeof(struct in6_addr), ifIndex);
-				subnetMask = IPAddress(*(currIface->ifa_netmask));
+				if (currIface->ifa_netmask != nullptr)
+					subnetMask = IPAddress(*(currIface->ifa_netmask));
 				broadcastAddress = IPAddress();
 				break;
 			default:
@@ -1501,7 +1502,8 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 					ifIt = result.insert(Map::value_type(ifIndex, intf)).first;
 
 				address = IPAddress(*(iface->ifa_addr));
-				subnetMask = IPAddress(*(iface->ifa_netmask));
+				if (iface->ifa_netmask != nullptr)
+					subnetMask = IPAddress(*(iface->ifa_netmask));
 
 				if (iface->ifa_flags & IFF_BROADCAST && iface->ifa_broadaddr != nullptr)
 					broadcastAddress = IPAddress(*(iface->ifa_broadaddr));
@@ -1521,7 +1523,8 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 					result.insert(Map::value_type(ifIndex, intf));
 
 				address = IPAddress(&reinterpret_cast<const struct sockaddr_in6*>(iface->ifa_addr)->sin6_addr, sizeof(struct in6_addr), ifIndex);
-				subnetMask = IPAddress(*(iface->ifa_netmask));
+				if (iface->ifa_netmask != nullptr)
+					subnetMask = IPAddress(*(iface->ifa_netmask));
 				broadcastAddress = IPAddress();
 
 				break;
