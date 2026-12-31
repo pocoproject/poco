@@ -19,6 +19,7 @@
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/HTTPCredentials.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Exception.h"
 #include "Poco/URI.h"
 #include "Poco/URIStreamOpener.h"
 #include "Poco/UnbufferedStreamBuf.h"
@@ -122,6 +123,12 @@ std::istream* HTTPSStreamFactory::open(const URI& uri)
 			{
 				const URI previousURI(resolvedURI);
 				resolvedURI.resolve(res.get("Location"));
+				// A redirect must stay within the web schemes; anything else is
+				// treated as https below and would be requested against a host
+				// taken from an unrelated scheme.
+				const std::string& redirectedScheme(resolvedURI.getScheme());
+				if (redirectedScheme != "http" && redirectedScheme != "https")
+					throw UnknownURISchemeException(resolvedURI.toString() + "; cross-scheme redirect from " + uri.toString());
 				// The credentials belong to the origin (scheme, host and port)
 				// of the URI; a redirect to another origin does not get them.
 				const bool sameOrigin = HTTPCredentials::isSameOrigin(resolvedURI, previousURI);
