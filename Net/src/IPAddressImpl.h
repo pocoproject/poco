@@ -106,6 +106,10 @@ public:
 	[[nodiscard]] bool operator != (const IPv6AddressImpl& addr) const;
 
 private:
+	[[nodiscard]] IPv4AddressImpl mappedIPv4() const;
+		/// Returns the IPv4 address that this IPv4-mapped address carries.
+		/// Only to be called on an address for which isIPv4Mapped() is true.
+
 	struct in6_addr _addr;
 	unsigned int    _scope;
 };

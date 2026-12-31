@@ -52,6 +52,14 @@ class Net_API IPAddress
 	/// IPv6 addresses are supported only if the target platform
 	/// supports IPv6.
 	///
+	/// An IPv4-mapped IPv6 address, ::FFFF:a.b.c.d, is classified as the
+	/// IPv4 address it carries: isWildcard(), isBroadcast(), isLoopback(),
+	/// isMulticast(), isUnicast(), isLinkLocal(), isSiteLocal() and the
+	/// multicast scope functions answer for a.b.c.d, because that is the
+	/// address a socket sends to. An IPv4-compatible address, ::a.b.c.d,
+	/// is not read this way: it is deprecated (RFC 4291, section 2.5.5.1)
+	/// and no stack translates it.
+	///
 	/// A copy or a move copies the address; a moved-from IPAddress keeps its value.
 {
 public:
@@ -181,12 +189,13 @@ public:
 		/// Only IPv4 addresses can be broadcast addresses. In a broadcast
 		/// address, all bits are one.
 		///
-		/// For an IPv6 address, returns always false.
+		/// For an IPv6 address other than ::FFFF:255.255.255.255, returns
+		/// always false.
 
 	[[nodiscard]] bool isLoopback() const;
 		/// Returns true iff the address is a loopback address.
 		///
-		/// For IPv4, the loopback address is 127.0.0.1.
+		/// For IPv4, the loopback addresses are 127.0.0.0/8.
 		///
 		/// For IPv6, the loopback address is ::1.
 

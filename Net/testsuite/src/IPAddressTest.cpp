@@ -33,6 +33,7 @@ using Poco::Net::InvalidAddressException;
 using Poco::NotImplementedException;
 using Poco::AssertionViolationException;
 using Poco::InvalidArgumentException;
+using namespace std::string_literals;
 
 
 IPAddressTest::IPAddressTest(const std::string& name): CppUnit::TestCase(name)
@@ -775,6 +776,52 @@ void IPAddressTest::testMCClassification6()
 }
 
 
+void IPAddressTest::testIPv4MappedClassification()
+{
+	// An IPv4-mapped address is classified as the IPv4 address it carries,
+	// because that is the address a socket sends to: a check that accepts one
+	// of the two forms must not accept the other. ::ffff:169.254.169.254 and
+	// ::ffff:10.0.0.1 were global unicast addresses to every function but
+	// isLoopback().
+	const auto flags = [](const IPAddress& address)
+	{
+		std::string text;
+		for (bool flag: {address.isWildcard(), address.isBroadcast(), address.isLoopback(),
+			address.isMulticast(), address.isUnicast(), address.isLinkLocal(), address.isSiteLocal(),
+			address.isWellKnownMC(), address.isNodeLocalMC(), address.isLinkLocalMC(),
+			address.isSiteLocalMC(), address.isOrgLocalMC(), address.isGlobalMC()})
+		{
+			text += flag ? '1' : '0';
+		}
+		return text;
+	};
+
+	for (const std::string& ipv4: {"0.0.0.0"s, "8.8.8.8"s, "10.0.0.1"s, "172.16.0.1"s, "172.31.255.255"s,
+		"192.168.1.120"s, "169.254.169.254"s, "127.0.0.1"s, "127.255.255.254"s, "224.0.0.1"s, "224.0.1.1"s,
+		"239.192.0.1"s, "239.255.0.1"s, "255.255.255.255"s})
+	{
+		const IPAddress mapped("::ffff:" + ipv4);
+		assertTrue (mapped.family() == IPAddress::IPv6);
+		assertTrue (mapped.isIPv4Mapped());
+		assertEqual (ipv4 + ": " + flags(IPAddress(ipv4)), ipv4 + ": " + flags(mapped));
+	}
+
+	// The addresses a check of this kind is usually about.
+	assertTrue (IPAddress("::ffff:169.254.169.254").isLinkLocal());
+	assertTrue (IPAddress("::ffff:10.0.0.1").isSiteLocal());
+	assertTrue (!IPAddress("::ffff:0.0.0.0").isUnicast());
+
+	// An IPv4-compatible address, ::a.b.c.d, is not translated by any stack, so
+	// it keeps the classification of the IPv6 address it is, and so do the IPv6
+	// loopback and wildcard, which are IPv4-compatible as well.
+	assertTrue (!IPAddress("::169.254.169.254").isLinkLocal());
+	assertTrue (!IPAddress("::10.0.0.1").isSiteLocal());
+	assertTrue (!IPAddress("::127.0.0.1").isLoopback());
+	assertTrue (IPAddress("::1").isLoopback());
+	assertTrue (IPAddress("::").isWildcard());
+}
+
+
 void IPAddressTest::testRelationals()
 {
 	IPAddress ip1("192.168.1.120");
@@ -1080,6 +1127,7 @@ CppUnit::Test* IPAddressTest::suite()
 	CppUnit_addTest(pSuite, IPAddressTest, testMCClassification);
 	CppUnit_addTest(pSuite, IPAddressTest, testClassification6);
 	CppUnit_addTest(pSuite, IPAddressTest, testMCClassification6);
+	CppUnit_addTest(pSuite, IPAddressTest, testIPv4MappedClassification);
 	CppUnit_addTest(pSuite, IPAddressTest, testRelationals);
 	CppUnit_addTest(pSuite, IPAddressTest, testRelationals6);
 	CppUnit_addTest(pSuite, IPAddressTest, testWildcard);
