@@ -91,7 +91,10 @@ public:
 
 	[[nodiscard]] std::string toString() const;
 		/// Formats the HTTPAuthenticationParams for inclusion in HTTP
-		/// request or response authentication header.
+		/// request or response authentication header. A value that is
+		/// not a token is written as a quoted-string, with a backslash
+		/// before every quote and backslash of the value, so that parsing
+		/// the result gives the parameters back.
 
 	static const std::string REALM;
 	static const std::string NTLM;

@@ -204,6 +204,45 @@ void HTTPCredentialsTest::testDigestCredentials()
 }
 
 
+void HTTPCredentialsTest::testAuthenticationParamsQuoting()
+{
+	// A value is written so that parse() gives it back: in a quoted-string,
+	// with a backslash before every quote and backslash of its own (RFC 9110,
+	// section 5.6.4), and quoted at all when it is not a token.
+	HTTPAuthenticationParams params;
+	params.setRealm("a\"b\\c");
+	params.set("nc", "00000001");
+	params.set("x", "a b");
+	assertEqual ("realm=\"a\\\"b\\\\c\", nc=00000001, x=\"a b\"", params.toString());
+
+	const HTTPAuthenticationParams parsed(params.toString());
+	assertEqual ("a\"b\\c", parsed.getRealm());
+	assertEqual ("00000001", parsed["nc"]);
+	assertEqual ("a b", parsed["x"]);
+}
+
+
+void HTTPCredentialsTest::testDigestCredentialsQuotedChallenge()
+{
+	// The realm, the nonce and the opaque value of the challenge go into the
+	// Authorization header of the client, so a server that puts a quote into
+	// one of them would otherwise end its parameter there and have the
+	// parameters it writes next read in place of those of the client.
+	HTTPDigestCredentials creds("user", "s3cr3t");
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/digest/");
+	HTTPResponse response;
+	response.set("WWW-Authenticate", "Digest realm=\"Test\\\", uri=\\\"/admin\\\", x=\\\"\", nonce=\"n\\\\o\"");
+	creds.authenticate(request, response);
+
+	const HTTPAuthenticationParams params(request);
+	assertEqual ("Test\", uri=\"/admin\", x=\"", params["realm"]);
+	assertEqual ("n\\o", params["nonce"]);
+	assertEqual ("/digest/", params["uri"]);
+	assertEqual ("user", params["username"]);
+	assertTrue (params.size() == 5);
+}
+
+
 void HTTPCredentialsTest::testDigestCredentialsQoP()
 {
 	HTTPDigestCredentials creds("user", "s3cr3t");
@@ -539,6 +578,8 @@ CppUnit::Test* HTTPCredentialsTest::suite()
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testBasicCredentialsNoPadding);
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testAuthenticationParams);
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testAuthenticationParamsMultipleHeaders);
+	CppUnit_addTest(pSuite, HTTPCredentialsTest, testAuthenticationParamsQuoting);
+	CppUnit_addTest(pSuite, HTTPCredentialsTest, testDigestCredentialsQuotedChallenge);
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testDigestCredentials);
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testDigestCredentialsQoP);
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testDigestCredentialsQoPSHA256);
