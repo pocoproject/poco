@@ -33,6 +33,7 @@ public:
 	void testRegisterUnregister();
 	void testRedirectToFileSchemeRejected();
 	void testRedirectToWebSchemeAllowed();
+	void testMessagesWithoutUserInfo();
 
 	void setUp() override;
 	void tearDown() override;

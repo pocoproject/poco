@@ -81,7 +81,7 @@ std::istream* URIStreamOpener::open(const std::string& pathOrURI) const
 				return openFile(path);
 			}
 		}
-		throw UnknownURISchemeException(pathOrURI);
+		throw UnknownURISchemeException(uri.toStringWithoutUserInfo());
 	}
 	catch (URISyntaxException&)
 	{
@@ -119,7 +119,7 @@ std::istream* URIStreamOpener::open(const std::string& basePathOrURI, const std:
 				return openFile(base);
 			}
 		}
-		throw UnknownURISchemeException(basePathOrURI);
+		throw UnknownURISchemeException(uri.toStringWithoutUserInfo());
 	}
 	catch (URISyntaxException&)
 	{
@@ -198,9 +198,9 @@ std::istream* URIStreamOpener::openURI(const std::string& scheme, const URI& uri
 			if (it != _map.end())
 				return it->second->open(actualURI);
 			else if (redirects > 0)
-				throw UnknownURISchemeException(actualURI.toString() + std::string("; redirected from ") + uri.toString());
+				throw UnknownURISchemeException(actualURI.toStringWithoutUserInfo() + std::string("; redirected from ") + uri.toStringWithoutUserInfo());
 			else
-				throw UnknownURISchemeException(actualURI.toString());
+				throw UnknownURISchemeException(actualURI.toStringWithoutUserInfo());
 		}
 		catch (URIRedirection& redir)
 		{
@@ -214,13 +214,13 @@ std::istream* URIStreamOpener::openURI(const std::string& scheme, const URI& uri
 			// catches the latter and retries the input as a filesystem path, which would
 			// turn this rejection into an attacker-influenced local file open.
 			if (!isWebScheme(redirectedScheme))
-				throw UnknownURISchemeException(redirectedURI.toString() + "; cross-scheme redirect from "s + uri.toString());
+				throw UnknownURISchemeException(redirectedURI.toStringWithoutUserInfo() + "; cross-scheme redirect from "s + uri.toStringWithoutUserInfo());
 			actualURI = redirectedURI;
 			actualScheme = redirectedScheme;
 			++redirects;
 		}
 	}
-	throw TooManyURIRedirectsException(uri.toString());
+	throw TooManyURIRedirectsException(uri.toStringWithoutUserInfo());
 }
 
 

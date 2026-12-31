@@ -355,6 +355,14 @@ std::string URI::toString() const
 }
 
 
+std::string URI::toStringWithoutUserInfo() const
+{
+	URI uri(*this);
+	uri._userInfo.clear();
+	return uri.toString();
+}
+
+
 void URI::setScheme(const std::string& scheme)
 {
 	_scheme = scheme;

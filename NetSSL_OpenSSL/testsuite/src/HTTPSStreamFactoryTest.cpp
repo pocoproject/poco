@@ -150,6 +150,36 @@ void HTTPSStreamFactoryTest::testError()
 }
 
 
+void HTTPSStreamFactoryTest::testErrorWithoutUserInfo()
+{
+	HTTPSTestServer server;
+	HTTPSStreamFactory factory;
+	URI uri("https://user:secret@127.0.0.1/notfound?q=1");
+	uri.setPort(server.port());
+	try
+	{
+		std::unique_ptr<std::istream> pStr(factory.open(uri));
+		fail("not found - must throw");
+	}
+	catch (HTTPException& exc)
+	{
+		assertMessageEqual ("Not Found: https://127.0.0.1:" + std::to_string(server.port()) + "/notfound?q=1", exc.message());
+	}
+
+	uri = URI("https://user:secret@127.0.0.1/moved?to=ftp://other:secret@127.0.0.1/r");
+	uri.setPort(server.port());
+	try
+	{
+		std::unique_ptr<std::istream> pStr(factory.open(uri));
+		fail("redirect to ftp - must throw");
+	}
+	catch (Poco::UnknownURISchemeException& exc)
+	{
+		assertTrue (exc.message().starts_with("ftp://127.0.0.1/r; cross-scheme redirect from https://127.0.0.1:"));
+	}
+}
+
+
 void HTTPSStreamFactoryTest::setUp()
 {
 }
@@ -170,6 +200,7 @@ CppUnit::Test* HTTPSStreamFactoryTest::suite()
 	CppUnit_addTest(pSuite, HTTPSStreamFactoryTest, testRedirectCredentials);
 	CppUnit_addTest(pSuite, HTTPSStreamFactoryTest, testProxy);
 	CppUnit_addTest(pSuite, HTTPSStreamFactoryTest, testError);
+	CppUnit_addTest(pSuite, HTTPSStreamFactoryTest, testErrorWithoutUserInfo);
 
 	return pSuite;
 }

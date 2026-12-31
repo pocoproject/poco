@@ -18,6 +18,7 @@
 #include "Poco/Path.h"
 #include "Poco/Exception.h"
 #include <fstream>
+#include <memory>
 #include <sstream>
 
 
@@ -263,6 +264,41 @@ void URIStreamOpenerTest::testRedirectToWebSchemeAllowed()
 }
 
 
+void URIStreamOpenerTest::testMessagesWithoutUserInfo()
+{
+	const std::string unknown("foo://user:secret@localhost/p?q=1");
+	const std::string web("http://user:secret@localhost/p?q=1");
+	const auto message = [](const URIStreamOpener& opener, const auto&... uri)
+	{
+		try
+		{
+			std::unique_ptr<std::istream> pStr(opener.open(uri...));
+		}
+		catch (Poco::Exception& exc)
+		{
+			return exc.message();
+		}
+		return std::string("no exception");
+	};
+
+	URIStreamOpener opener;
+	assertMessageEqual ("foo://localhost/p?q=1", message(opener, URI(unknown)));
+	assertMessageEqual ("foo://localhost/p?q=1", message(opener, unknown));
+	assertMessageEqual ("foo://localhost/p?q=1", message(opener, unknown, std::string("r")));
+
+	opener.registerStreamFactory("http", new RedirectingStreamFactory("ftp://other:secret@localhost/r"));
+	assertMessageEqual ("ftp://localhost/r; cross-scheme redirect from http://localhost/p?q=1", message(opener, URI(web)));
+
+	opener.unregisterStreamFactory("http");
+	opener.registerStreamFactory("http", new RedirectingStreamFactory("https://other:secret@localhost/r"));
+	assertMessageEqual ("https://localhost/r; redirected from http://localhost/p?q=1", message(opener, URI(web)));
+
+	opener.unregisterStreamFactory("http");
+	opener.registerStreamFactory("http", new RedirectingStreamFactory(web));
+	assertMessageEqual ("http://localhost/p?q=1", message(opener, URI(web)));
+}
+
+
 void URIStreamOpenerTest::setUp()
 {
 }
@@ -286,6 +322,7 @@ CppUnit::Test* URIStreamOpenerTest::suite()
 	CppUnit_addTest(pSuite, URIStreamOpenerTest, testRegisterUnregister);
 	CppUnit_addTest(pSuite, URIStreamOpenerTest, testRedirectToFileSchemeRejected);
 	CppUnit_addTest(pSuite, URIStreamOpenerTest, testRedirectToWebSchemeAllowed);
+	CppUnit_addTest(pSuite, URIStreamOpenerTest, testMessagesWithoutUserInfo);
 
 	return pSuite;
 }

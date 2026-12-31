@@ -30,6 +30,7 @@ public:
 	void testRedirectCredentials();
 	void testProxy();
 	void testError();
+	void testErrorWithoutUserInfo();
 
 	void setUp() override;
 	void tearDown() override;
