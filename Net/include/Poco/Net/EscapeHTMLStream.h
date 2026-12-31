@@ -28,8 +28,10 @@ namespace Poco::Net {
 
 class Net_API EscapeHTMLStreamBuf: public Poco::UnbufferedStreamBuf
 	/// This stream buffer replaces all occurrences of special HTML
-	/// characters < > " & with their respective character
-	/// entities &lt; &gt; &quot; &amp;.
+	/// characters < > " ' & with their respective character
+	/// entities &lt; &gt; &quot; &#39; &amp;, so that a value
+	/// is safe in element content and in an attribute value
+	/// enclosed in either kind of quote.
 {
 public:
 	explicit EscapeHTMLStreamBuf(std::ostream& ostr);
@@ -70,8 +72,10 @@ protected:
 
 class Net_API EscapeHTMLOutputStream: public EscapeHTMLIOS, public std::ostream
 	/// This stream replaces all occurrences of special HTML
-	/// characters < > " & with their respective character
-	/// entities &lt; &gt; &quot; &amp;.
+	/// characters < > " ' & with their respective character
+	/// entities &lt; &gt; &quot; &#39; &amp;, so that a value
+	/// is safe in element content and in an attribute value
+	/// enclosed in either kind of quote.
 {
 public:
 	explicit EscapeHTMLOutputStream(std::ostream& ostr);

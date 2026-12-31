@@ -27,6 +27,8 @@ public:
 	~EscapeHTMLStreamTest() override;
 
 	void testWriteSplitAtEveryPosition();
+	void testSingleQuotedAttributeValue();
+	void testHtmlizeEscapesTheSameCharacters();
 
 	void setUp() override;
 	void tearDown() override;

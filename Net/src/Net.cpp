@@ -62,6 +62,7 @@ std::string htmlize(const std::string& str)
 		case '<': html += "&lt;"; break;
 		case '>': html += "&gt;"; break;
 		case '"': html += "&quot;"; break;
+		case '\'': html += "&#39;"; break;
 		case '&': html += "&amp;"; break;
 		default:  html += c; break;
 		}

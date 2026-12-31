@@ -46,6 +46,9 @@ int EscapeHTMLStreamBuf::writeToDevice(char c)
 	case '"':
 		*_pOstr << "&quot;";
 		break;
+	case '\'':
+		*_pOstr << "&#39;";
+		break;
 	case '&':
 		*_pOstr << "&amp;";
 		break;
@@ -64,7 +67,7 @@ std::streamsize EscapeHTMLStreamBuf::xsputn(const char* buffer, std::streamsize 
 	std::streamsize pos = 0;
 	while (pos < length)
 	{
-		const std::streamsize run = findFirstOf<'<', '>', '"', '&'>(buffer + pos, length - pos);
+		const std::streamsize run = findFirstOf<'<', '>', '"', '\'', '&'>(buffer + pos, length - pos);
 		if (run > 0)
 		{
 			_pOstr->write(buffer + pos, run);
