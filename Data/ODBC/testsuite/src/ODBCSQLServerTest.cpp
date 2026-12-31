@@ -445,6 +445,43 @@ void ODBCSQLServerTest::testUUIDsBulk()
 }
 
 
+void ODBCSQLServerTest::testUUIDToBinaryColumn()
+{
+	if (_pSession == nullptr) fail ("Test not available.");
+
+	session().setFeature("autoBind", true);
+	session().setFeature("autoExtract", true);
+	recreatePersonBLOBTable();
+
+	// the server converts the GUID as CAST does
+	const Poco::UUID uuid("00112233-4455-6677-8899-aabbccddeeff");
+	session() << "INSERT INTO Person (Image) VALUES (?)", bind(uuid), now;
+	int count = 0;
+	session() << "SELECT COUNT(*) FROM Person WHERE Image = CAST(CAST('" << uuid.toString()
+		<< "' AS UNIQUEIDENTIFIER) AS VARBINARY(16))", into(count), now;
+	assertEqual (1, count);
+}
+
+
+void ODBCSQLServerTest::testUUIDOutputParameter()
+{
+	if (_pSession == nullptr) fail ("Test not available.");
+
+	session().setFeature("autoBind", true);
+	session().setFeature("autoExtract", true);
+	dropObject("PROCEDURE", "storedProcedure");
+	session() << "CREATE PROCEDURE storedProcedure(@outParam UNIQUEIDENTIFIER OUTPUT) AS "
+		"BEGIN "
+		" SET @outParam = '00112233-4455-6677-8899-aabbccddeeff'; "
+		"END;"
+		, now;
+	Poco::UUID uuid;
+	session() << "{call storedProcedure(?)}", out(uuid), now;
+	dropObject("PROCEDURE", "storedProcedure");
+	assertEqual ("00112233-4455-6677-8899-aabbccddeeff", uuid.toString());
+}
+
+
 void ODBCSQLServerTest::testBulk()
 {
 	if (_pSession == nullptr) fail ("Test not available.");
@@ -1378,6 +1415,7 @@ CppUnit::Test* ODBCSQLServerTest::suite()
 		CppUnit_addTest(pSuite, ODBCSQLServerTest, testBulk);
 		CppUnit_addTest(pSuite, ODBCSQLServerTest, testNullBulk);
 		CppUnit_addTest(pSuite, ODBCSQLServerTest, testUUIDsBulk);
+		CppUnit_addTest(pSuite, ODBCSQLServerTest, testUUIDsBulkToText);
 		CppUnit_addTest(pSuite, ODBCSQLServerTest, testBulkPerformance);
 		CppUnit_addTest(pSuite, ODBCSQLServerTest, testSetSimple);
 		CppUnit_addTest(pSuite, ODBCSQLServerTest, testSetComplex);
@@ -1424,6 +1462,10 @@ CppUnit::Test* ODBCSQLServerTest::suite()
 		CppUnit_addTest(pSuite, ODBCSQLServerTest, testFloat);
 		CppUnit_addTest(pSuite, ODBCSQLServerTest, testDouble);
 		CppUnit_addTest(pSuite, ODBCSQLServerTest, testUUID);
+		CppUnit_addTest(pSuite, ODBCSQLServerTest, testUUIDFromText);
+		CppUnit_addTest(pSuite, ODBCSQLServerTest, testUUIDToText);
+		CppUnit_addTest(pSuite, ODBCSQLServerTest, testUUIDToBinaryColumn);
+		CppUnit_addTest(pSuite, ODBCSQLServerTest, testUUIDOutputParameter);
 		CppUnit_addTest(pSuite, ODBCSQLServerTest, testTuple);
 		CppUnit_addTest(pSuite, ODBCSQLServerTest, testTupleVector);
 		CppUnit_addTest(pSuite, ODBCSQLServerTest, testStoredProcedure);

@@ -32,6 +32,7 @@
 #include <memory>
 #include <algorithm>
 #include <limits>
+#include <utility>
 #ifdef POCO_OS_FAMILY_WINDOWS
 #include "Poco/UnWindows.h"
 #endif
@@ -331,6 +332,10 @@ public:
 
 	void bind(std::size_t pos, const UUID& val, Direction dir) override;
 		/// Binds a UUID.
+		/// If the data source has a GUID type, the UUID is passed as a GUID.
+		/// SQL Server converts it to its own byte order for a binary column,
+		/// which is read back as a different UUID. Bind a BLOB with the bytes
+		/// of UUID::copyTo() there.
 
 	void bind(std::size_t pos, const std::vector<Poco::UUID>& val, Direction dir) override;
 		/// Binds a UUID vector.
@@ -439,6 +444,7 @@ private:
 	using StringMap = std::map<char*, OutString<std::string>>;
 	using UTF16StringMap = std::map<UTF16Char*, OutString<UTF16String>>;
 	using UUIDMap         = std::map<char*, UUID*>;
+	using GUIDList        = std::list<std::pair<SQLGUID, UUID*>>;
 	using DateMap         = std::map<SQL_DATE_STRUCT*, Date*>;
 	using TimeMap         = std::map<SQL_TIME_STRUCT*, Time*>;
 	using TimestampMap    = std::map<SQL_TIMESTAMP_STRUCT*, DateTime*>;
@@ -1031,15 +1037,18 @@ private:
 		if (_charPtrs.size() <= pos)
 			_charPtrs.resize(pos + 1, nullptr);
 
+		const bool isGUID = hasGUIDType();
 		_charPtrs[pos] = static_cast<char*>(Utility::allocArray(val.size(), static_cast<std::size_t>(size), sizeof(char)));
 		std::size_t offset = 0;
 		for (const auto& uuid: val)
 		{
-			std::vector<char> bytes(16);
-			uuid.copyTo(bytes.data()); // Extract 16-byte binary data
-			if (bytes.size() != static_cast<std::size_t>(size))
-				throw LengthExceededException("Invalid UUID size");
-			std::memcpy(_charPtrs[pos] + offset, bytes.data(), size);
+			if (isGUID)
+			{
+				SQLGUID guid;
+				Utility::uuidSync(guid, uuid);
+				std::memcpy(_charPtrs[pos] + offset, &guid, size);
+			}
+			else uuid.copyTo(_charPtrs[pos] + offset);
 			offset += size;
 		}
 
@@ -1050,7 +1059,7 @@ private:
 		if (Utility::isError(SQLBindParameter(_rStmt.handle(),
 			static_cast<SQLUSMALLINT>(pos) + 1,
 			toODBCDirection(dir),
-			SQL_C_BINARY,
+			isGUID ? SQL_C_GUID : SQL_C_BINARY,
 			SQL_GUID,
 			colSize,
 			decDigits,
@@ -1174,6 +1183,10 @@ private:
 		/// However, if the colSize is successfully retrieved and it is greater than
 		/// session-wide maximum allowed field size, LengthExceededException is thrown.
 
+	[[nodiscard]] bool hasGUIDType() const;
+		/// Returns true if the data source has a GUID type. A UUID is then bound
+		/// as SQLGUID, otherwise as 16 bytes in network byte order.
+
 	void setParamSetSize(std::size_t length);
 		/// Sets the parameter set size. Used for column-wise binding.
 
@@ -1236,6 +1249,7 @@ private:
 	StringMap        _strings;
 	UTF16StringMap   _utf16Strings;
 	UUIDMap          _uuids;
+	GUIDList         _guids;
 
 	DateVecVec       _dateVecVec;
 	TimeVecVec       _timeVecVec;

@@ -16,6 +16,7 @@
 #include "Poco/Data/ODBC/Handle.h"
 #include "Poco/Data/ODBC/ConnectionHandle.h"
 #include "Poco/Data/ODBC/ODBCException.h"
+#include "Poco/ByteOrder.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/DateTime.h"
 #include "Poco/Exception.h"
@@ -159,6 +160,28 @@ void Utility::dateTimeSync(SQL_TIMESTAMP_STRUCT& ts, const Poco::DateTime& dt)
 	// Fraction support is limited to milliseconds due to MS SQL Server limitation
 	// see http://support.microsoft.com/kb/263872
 	ts.fraction = (dt.millisecond() * 1000000);
+}
+
+
+static_assert(sizeof(SQLGUID) == 16, "SQLGUID must have the size of a UUID");
+
+
+void Utility::uuidSync(UUID& uuid, const SQLGUID& guid)
+{
+	SQLGUID network = guid;
+	network.Data1 = ByteOrder::toNetwork(static_cast<UInt32>(guid.Data1));
+	network.Data2 = ByteOrder::toNetwork(static_cast<UInt16>(guid.Data2));
+	network.Data3 = ByteOrder::toNetwork(static_cast<UInt16>(guid.Data3));
+	uuid.copyFrom(reinterpret_cast<const char*>(&network));
+}
+
+
+void Utility::uuidSync(SQLGUID& guid, const UUID& uuid)
+{
+	uuid.copyTo(reinterpret_cast<char*>(&guid));
+	guid.Data1 = ByteOrder::fromNetwork(static_cast<UInt32>(guid.Data1));
+	guid.Data2 = ByteOrder::fromNetwork(static_cast<UInt16>(guid.Data2));
+	guid.Data3 = ByteOrder::fromNetwork(static_cast<UInt16>(guid.Data3));
 }
 
 

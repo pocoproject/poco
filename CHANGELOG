@@ -498,6 +498,9 @@ Breaking Changes:
 - GH #5943 Poco::Buffer and Poco::BasicFIFOBuffer accept only trivially copyable element types;
   use std::vector for others. The class given to HMACEngine, PBKDF2Engine and
   ParallelSocketReactor must be complete and derive publicly from the required base class.
+- Data/ODBC: a Poco::UUID has the same value in POCO and in a GUID column of SQL Server or
+  PostgreSQL; its first three groups were in the wrong byte order. Values that POCO 1.x stored in
+  a UNIQUEIDENTIFIER column must be converted, see doc/99100-ReleaseNotes.page.
 
 Security Fixes:
 

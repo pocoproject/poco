@@ -178,6 +178,13 @@ public:
 		for (; it != end; ++it, ++tIt) dateTimeSync(*tIt, *it);
 	}
 
+	static void uuidSync(UUID& uuid, const SQLGUID& guid);
+		/// Transfers data from ODBC SQLGUID, whose first three fields are in
+		/// host byte order, to Poco::UUID.
+
+	static void uuidSync(SQLGUID& guid, const UUID& uuid);
+		/// Transfers data from Poco::UUID to ODBC SQLGUID.
+
 	[[nodiscard]] static std::string sqlGetInfo(const ConnectionHandle& db, SQLUSMALLINT type);
 		/// Returns the requested info about the DBMS or ODBC driver.
 		/// A value that does not fit into a buffer of 1024 bytes is

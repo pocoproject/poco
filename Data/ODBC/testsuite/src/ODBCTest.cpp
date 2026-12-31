@@ -2389,6 +2389,108 @@ void ODBCTest::testUUID()
 }
 
 
+void ODBCTest::testUUIDFromText()
+{
+	if (_pSession == nullptr) failmsg ("Test not available.");
+
+	const std::string text = "00112233-4455-6677-8899-aabbccddeeff";
+	const Poco::UUID expected(text);
+	recreateUUIDsTable();
+	session() << "INSERT INTO Strings VALUES ('" << text << "')", now;
+
+	_pSession->setFeature("autoBind", true);
+	for (bool bound: {false, true})
+	{
+		_pSession->setFeature("autoExtract", bound);
+
+		Poco::UUID uuid;
+		session() << "SELECT str FROM Strings", into(uuid), now;
+		assertEqual (expected.toString(), uuid.toString());
+
+		Poco::Nullable<Poco::UUID> nullable;
+		session() << "SELECT str FROM Strings", into(nullable), now;
+		assertEqual (expected.toString(), nullable.value().toString());
+
+		Any any;
+		session() << "SELECT str FROM Strings", into(any), now;
+		assertEqual (expected.toString(), AnyCast<Poco::UUID>(any).toString());
+	}
+}
+
+
+void ODBCTest::testUUIDToText()
+{
+	if (_pSession == nullptr) failmsg ("Test not available.");
+
+	const Poco::UUID uuid("00112233-4455-6677-8899-aabbccddeeff");
+	recreateUUIDsTable();
+	_pSession->setFeature("autoBind", true);
+	_pSession->setFeature("autoExtract", true);
+
+	session() << "INSERT INTO Strings VALUES (?)", bind(uuid), now;
+	std::string text;
+	session() << "SELECT CAST(str AS VARCHAR(36)) FROM Strings", into(text), now;
+	assertEqual (uuid.toString(), Poco::toLower(text));
+
+	// a bound value finds the row that the server stored from the text
+	recreateUUIDsTable();
+	session() << "INSERT INTO Strings VALUES ('" << uuid.toString() << "')", now;
+	int count = 0;
+	session() << "SELECT COUNT(*) FROM Strings WHERE str = ?", into(count), bind(uuid), now;
+	assertEqual (1, count);
+}
+
+
+void ODBCTest::testUUIDsBulkToText()
+{
+	if (_pSession == nullptr) failmsg ("Test not available.");
+
+	_pSession->setFeature("autoBind", true);
+	_pSession->setFeature("autoExtract", true);
+	recreateUUIDsTable();
+
+	std::vector<Poco::UUID> uuids =
+	{
+		Poco::UUID("00112233-4455-6677-8899-aabbccddeeff"),
+		Poco::UUID("49cf6461-9b62-4163-9659-5472ef73153d")
+	};
+	session() << "INSERT INTO Strings VALUES (?)", use(uuids, bulk), now;
+
+	std::vector<std::string> texts;
+	session() << "SELECT CAST(str AS VARCHAR(36)) AS txt FROM Strings ORDER BY txt", into(texts), now;
+	assertEqual (uuids.size(), texts.size());
+	for (std::size_t i = 0; i < uuids.size(); ++i)
+		assertEqual (uuids[i].toString(), Poco::toLower(texts[i]));
+}
+
+
+void ODBCTest::testUUIDInBinaryColumn()
+{
+	if (_pSession == nullptr) failmsg ("Test not available.");
+
+	// a binary column holds the UUID in network byte order
+	const Poco::UUID uuid("00112233-4455-6677-8899-aabbccddeeff");
+	std::vector<char> expected(16);
+	uuid.copyTo(expected.data());
+
+	recreatePersonBLOBTable();
+	_pSession->setFeature("autoBind", true);
+	session() << "INSERT INTO Person VALUES ('a', 'b', 'c', ?)", bind(uuid), now;
+	for (bool bound: {false, true})
+	{
+		_pSession->setFeature("autoExtract", bound);
+
+		Poco::Data::BLOB blob;
+		session() << "SELECT Image FROM Person", into(blob), now;
+		assertTrue (blob == Poco::Data::BLOB(reinterpret_cast<const unsigned char*>(expected.data()), expected.size()));
+
+		Poco::UUID result;
+		session() << "SELECT Image FROM Person", into(result), now;
+		assertEqual (uuid.toString(), result.toString());
+	}
+}
+
+
 void ODBCTest::testTuple()
 {
 	if (_pSession == nullptr) failmsg ("Test not available.");
@@ -2686,8 +2788,8 @@ void ODBCTest::testAnyUUID()
 {
 	if (_pSession == nullptr) failmsg ("Test not available.");
 
-	// GUID columns are bound as the 16-byte buffer the extraction of
-	// Poco::UUID reads.
+	// GUID columns are bound as the SQLGUID the extraction of Poco::UUID
+	// reads.
 	_pSession->setFeature("autoBind", true);
 	_pSession->setFeature("autoExtract", true);
 	recreateUUIDsTable();
