@@ -639,6 +639,18 @@ void FileTest::testDirectory()
 }
 
 
+void FileTest::testDirectoryLastModified()
+{
+	TemporaryFile d;
+	d.createDirectories();
+	assertTrue (d.isDirectory());
+
+	const Timestamp ts = Timestamp::fromEpochTime(1700000000);
+	d.setLastModified(ts);
+	assertTrue (d.getLastModified() == ts);
+}
+
+
 void FileTest::testCreateDirectoryExisting()
 {
 	File d("testcreatedir");
@@ -1613,6 +1625,7 @@ CppUnit::Test* FileTest::suite()
 	CppUnit_addTest(pSuite, FileTest, testSize);
 	CppUnit_addTest(pSuite, FileTest, testTotalSpace);
 	CppUnit_addTest(pSuite, FileTest, testDirectory);
+	CppUnit_addTest(pSuite, FileTest, testDirectoryLastModified);
 	CppUnit_addTest(pSuite, FileTest, testCreateDirectoryExisting);
 	CppUnit_addTest(pSuite, FileTest, testCreateDirectoryConcurrent);
 	CppUnit_addTest(pSuite, FileTest, testCreateDirectoriesDeep);

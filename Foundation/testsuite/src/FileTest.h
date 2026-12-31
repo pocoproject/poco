@@ -34,6 +34,7 @@ public:
 	void testSize();
 	void testTotalSpace();
 	void testDirectory();
+	void testDirectoryLastModified();
 	void testCreateDirectoryExisting();
 	void testCreateDirectoryConcurrent();
 	void testCreateDirectoriesDeep();
