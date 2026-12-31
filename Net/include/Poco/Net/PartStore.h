@@ -46,7 +46,8 @@ public:
 	FilePartStore(const std::string& content, const std::string& mediaType, const std::string& filename = "");
 		/// Creates the FilePartStore for the given MIME type.
 		/// For security purposes, attachment filename is NOT used to save file to the file system.
-		/// A unique temporary file name is used to persist the file.
+		/// A unique temporary file name is used to persist the file, and only the owner of
+		/// the process can read and write that file.
 		/// The given filename parameter is the message part (attachment) filename (see filename()) only.
 		///
 		/// Throws an exception if the file cannot be opened.

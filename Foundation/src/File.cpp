@@ -416,9 +416,9 @@ void File::remove(bool recursive)
 }
 
 
-bool File::createFile()
+bool File::createFile(bool ownerOnly)
 {
-	return createFileImpl();
+	return createFileImpl(false, ownerOnly);
 }
 
 
