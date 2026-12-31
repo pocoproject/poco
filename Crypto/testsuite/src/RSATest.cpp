@@ -10,6 +10,7 @@
 
 #include "RSATest.h"
 #include "ErrorQueueCleaner.h"
+#include "FilePermissions.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Crypto/RSADigestEngine.h"
@@ -423,6 +424,23 @@ void RSATest::testSaveFlushFailure()
 }
 
 
+void RSATest::testSavePrivateKeyFilePermissions()
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	const UmaskGuard umaskGuard(S_IWGRP | S_IWOTH);
+	RSAKey key(RSAKey::KL_2048, RSAKey::EXP_LARGE);
+
+	Poco::TemporaryFile filePub;
+	Poco::TemporaryFile filePriv;
+	key.save(filePub.path(), filePriv.path(), "testpwd");
+	assertEqual (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH, permissions(filePub.path()));
+	assertEqual (S_IRUSR | S_IWUSR, permissions(filePriv.path()));
+	RSAKey loaded(filePub.path(), filePriv.path(), "testpwd");
+	assertTrue (loaded.modulus() == key.modulus());
+#endif
+}
+
+
 void RSATest::testLoadInvalidKey()
 {
 	ErrorQueueCleaner cleaner;
@@ -541,6 +559,7 @@ CppUnit::Test* RSATest::suite()
 	CppUnit_addTest(pSuite, RSATest, testLoadMissingFile);
 	CppUnit_addTest(pSuite, RSATest, testSaveCannotCreateFile);
 	CppUnit_addTest(pSuite, RSATest, testSaveFlushFailure);
+	CppUnit_addTest(pSuite, RSATest, testSavePrivateKeyFilePermissions);
 	CppUnit_addTest(pSuite, RSATest, testLoadInvalidKey);
 	CppUnit_addTest(pSuite, RSATest, testMoveKeepsKey);
 
