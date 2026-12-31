@@ -684,6 +684,9 @@ Features:
 - GH #5904 Poco::CppParser reads using enum and opaque enumeration declarations, and parentheses
   and braces in the value of an enumerator or in the size of an array. NameSpace::lookup() finds an
   enumerator through the name of its enumeration, and Enum::findValue() by its own name.
+- GH #5065 The CMake option POCO_HARDENING (ON by default) builds POCO with the run-time checks of
+  the C++ standard library (libstdc++, libc++ 18 and later, Visual Studio 2022 17.14 and later).
+  An access outside of a std::vector or std::string then stops the program.
 
 New Components:
 
