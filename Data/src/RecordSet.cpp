@@ -150,6 +150,40 @@ RecordSet& RecordSet::operator = (RecordSet&& other) noexcept
 }
 
 
+void RecordSet::swap(RecordSet& other) noexcept
+{
+	if (this == &other) return;
+
+	using std::swap;
+
+	Statement::swap(other);
+	swap(_currentRow, other._currentRow);
+	swap(_filterRevision, other._filterRevision);
+
+	// the iterators trade places with the state and point back at their new owner
+	swap(_pBegin, other._pBegin);
+	swap(_pEnd, other._pEnd);
+	for (RowIterator* pIterator: {_pBegin, _pEnd})
+	{
+		if (pIterator != nullptr) pIterator->setRecordSet(this);
+	}
+	for (RowIterator* pIterator: {other._pBegin, other._pEnd})
+	{
+		if (pIterator != nullptr) pIterator->setRecordSet(&other);
+	}
+
+	_rowMap.swap(other._rowMap);
+	_pFilter.swap(other._pFilter);
+	RowFilter* pThisFilter = _pFilter.get();
+	RowFilter* pOtherFilter = other._pFilter.get();
+	const bool updateThisFilter = (pThisFilter != nullptr && pThisFilter->_pRecordSet == &other);
+	const bool updateOtherFilter = (pOtherFilter != nullptr && pOtherFilter->_pRecordSet == this);
+	if (updateThisFilter) pThisFilter->setRecordSet(this);
+	if (updateOtherFilter) pOtherFilter->setRecordSet(&other);
+	swap(_totalRowCount, other._totalRowCount);
+}
+
+
 void RecordSet::reset(const Statement& stmt)
 {
 	assignStatement(stmt, 0 == stmt.rowsExtracted());

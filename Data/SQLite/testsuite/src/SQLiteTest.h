@@ -150,6 +150,7 @@ public:
 	void testRecordSetFilterNull();
 	void testRecordSetFilterComparandOfOtherKind();
 	void testRecordSetValueComparisonConverts();
+	void testRecordSetSwap();
 	void testOpenConnected();
 	void testReconnectTimeout();
 	void testStatementAfterReconnect();

@@ -239,13 +239,15 @@ void RowFilter::rewindRecordSet()
 }
 
 
-void RowFilter::setRecordSet(RecordSet* pRecordSet)
+void RowFilter::setRecordSet(RecordSet* pRecordSet) noexcept
 {
 	_pRecordSet = pRecordSet;
 	for (const auto& entry: _filterList)
 	{
 		Ptr pFilter = entry.first;
-		pFilter->setRecordSet(pRecordSet);
+		RowFilter* pChild = pFilter.get();
+		if (pChild != nullptr)
+			pChild->setRecordSet(pRecordSet);
 	}
 }
 

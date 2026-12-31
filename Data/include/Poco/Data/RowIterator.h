@@ -120,6 +120,10 @@ private:
 		/// Throws RangeException, and does not move the iterator,
 		/// if there is none.
 
+	void setRecordSet(RecordSet* pRecordSet) noexcept;
+		/// Associates this iterator with the given recordset;
+		/// used when a RecordSet is swapped.
+
 	RecordSet*          _pRecordSet;
 	mutable std::size_t _position;
 		// The position in the unfiltered result.
@@ -142,6 +146,12 @@ inline bool RowIterator::operator == (const RowIterator& other) const
 inline bool RowIterator::operator != (const RowIterator& other) const
 {
 	return _pRecordSet != other._pRecordSet || _position != other._position;
+}
+
+
+inline void RowIterator::setRecordSet(RecordSet* pRecordSet) noexcept
+{
+	_pRecordSet = pRecordSet;
 }
 
 

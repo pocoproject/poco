@@ -84,6 +84,7 @@ public:
 	void testRecordSetMovedFrom();
 	void testRecordSetCopyMovedFrom();
 	void testRecordSetMoveFilter();
+	void testRecordSetSwap();
 	void testRowFilterLifetime();
 	void testRowFilterParent();
 #if defined(POCO_TEST_DEPRECATED)
