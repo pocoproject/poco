@@ -8,6 +8,8 @@
 
 #ifdef _WIN32
 __declspec(dllexport)
+#elif defined(__GNUC__)
+__attribute__ ((visibility ("default")))
 #endif
 int nonExistentFunction()
 {
