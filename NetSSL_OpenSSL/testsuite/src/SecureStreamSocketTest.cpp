@@ -877,6 +877,23 @@ namespace
 
 		using Poco::Net::SocketStreamBuf::getDirectTransfer;
 	};
+
+	bool haveIPv6Loopback()
+		/// Returns true if a socket can be bound to ::1.
+		/// An IPv6 stack does not guarantee that the loopback interface has that address.
+	{
+		try
+		{
+			StreamSocket sock(SocketAddress::IPv6);
+			sock.bind(SocketAddress("::1", 0));
+			return true;
+		}
+		catch (Poco::Net::NetException&)
+		{
+			std::cout << "IPv6 loopback address ::1 not available, test skipped." << std::endl;
+			return false;
+		}
+	}
 }
 
 
@@ -1377,6 +1394,8 @@ void SecureStreamSocketTest::testBindClient()
 
 void SecureStreamSocketTest::testBindClientIPv6()
 {
+	if (!haveIPv6Loopback()) return;
+
 	bindAndConnect(SocketAddress("::1", 0), true);
 }
 
