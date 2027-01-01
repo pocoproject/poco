@@ -70,7 +70,7 @@ class NetSSL_API SSLManager
 	///            <verificationMode>none|relaxed|strict|once</verificationMode>
 	///            <verificationDepth>1..9</verificationDepth>
 	///            <loadDefaultCAFile>true|false</loadDefaultCAFile>
-	///            <cipherList>ALL:!aNULL:!LOW:!EXP:!MD5:!3DES:!IDEA:@STRENGTH</cipherList>
+	///            <cipherList>ALL:!aNULL:!kRSA:!kDHE:!LOW:!EXP:!MD5:!3DES:!IDEA:@STRENGTH</cipherList>
 	///            <securityLevel>0..5</securityLevel>
 	///            <preferServerCiphers>true|false</preferServerCiphers>
 	///            <privateKeyPassphraseHandler>
@@ -114,7 +114,7 @@ class NetSSL_API SSLManager
 	///      will fail if a certificate chain larger than this is encountered.
 	///    - loadDefaultCAFile (boolean): Specifies whether the builtin CA certificates from OpenSSL are used.
 	///    - cipherList (string): Specifies the supported ciphers in OpenSSL notation
-	///      (e.g. "ALL:!aNULL:!LOW:!EXP:!MD5:!3DES:!IDEA:@STRENGTH").
+	///      (e.g. "ALL:!aNULL:!kRSA:!kDHE:!LOW:!EXP:!MD5:!3DES:!IDEA:@STRENGTH").
 	///    - securityLevel (integer, 0-5): Sets the OpenSSL security level (see Context::SecurityLevel).
 	///      If not specified, the security level of OpenSSL and its configuration applies.
 	///    - preferServerCiphers (bool): When choosing a cipher, use the server's preferences instead of the
@@ -194,7 +194,7 @@ public:
 		/// Valid initialization code would be:
 		///     SharedPtr<PrivateKeyPassphraseHandler> pConsoleHandler = new KeyConsoleHandler;
 		///     SharedPtr<InvalidCertificateHandler> pInvalidCertHandler = new RejectCertificateHandler(true);
-		///     Context::Ptr pContext = new Context(Context::TLS_SERVER_USE, "any.pem", "any.pem", "rootcert.pem", Context::VERIFY_RELAXED, 9, false, "ALL:!aNULL:!LOW:!EXP:!MD5:!3DES:!IDEA:@STRENGTH");
+		///     Context::Ptr pContext = new Context(Context::TLS_SERVER_USE, "any.pem", "any.pem", "rootcert.pem", Context::VERIFY_RELAXED, 9, false, "ALL:!aNULL:!kRSA:!kDHE:!LOW:!EXP:!MD5:!3DES:!IDEA:@STRENGTH");
 		///     SSLManager::instance().initializeServer(pConsoleHandler, pInvalidCertHandler, pContext);
 
 	void initializeClient(PrivateKeyPassphraseHandlerPtr ptrPassphraseHandler, InvalidCertificateHandlerPtr ptrHandler, Context::Ptr ptrContext);
@@ -210,7 +210,7 @@ public:
 		/// Valid initialization code would be:
 		///     SharedPtr<PrivateKeyPassphraseHandler> pConsoleHandler = new KeyConsoleHandler;
 		///     SharedPtr<InvalidCertificateHandler> pInvalidCertHandler = new RejectCertificateHandler(false);
-		///     Context::Ptr pContext = new Context(Context::TLS_CLIENT_USE, "", "", "rootcert.pem", Context::VERIFY_RELAXED, 9, false, "ALL:!aNULL:!LOW:!EXP:!MD5:!3DES:!IDEA:@STRENGTH");
+		///     Context::Ptr pContext = new Context(Context::TLS_CLIENT_USE, "", "", "rootcert.pem", Context::VERIFY_RELAXED, 9, false, "ALL:!aNULL:!kRSA:!kDHE:!LOW:!EXP:!MD5:!3DES:!IDEA:@STRENGTH");
 		///     SSLManager::instance().initializeClient(pConsoleHandler, pInvalidCertHandler, pContext);
 
 	[[nodiscard]] Context::Ptr defaultServerContext();

@@ -185,6 +185,8 @@ void ContextTest::testDefaultCipherListExcludesWeak()
 		{
 			const SSL_CIPHER* pCipher = sk_SSL_CIPHER_value(pCiphers, i);
 			assertTrue (SSL_CIPHER_get_auth_nid(pCipher) != NID_auth_null);
+			assertTrue (SSL_CIPHER_get_kx_nid(pCipher) != NID_kx_rsa);
+			assertTrue (SSL_CIPHER_get_kx_nid(pCipher) != NID_kx_dhe);
 			assertTrue (SSL_CIPHER_get_cipher_nid(pCipher) != NID_des_ede3_cbc);
 			assertTrue (SSL_CIPHER_get_cipher_nid(pCipher) != NID_idea_cbc);
 		}
@@ -509,12 +511,14 @@ std::string ContextTest::negotiatedDHGroup(Context::KeyDHGroup dhGroup)
 	serverParams.securityLevel = Context::SECURITY_LEVEL_NONE;
 	serverParams.privateKeyFile = Application::instance().config().getString("openSSL.server.privateKeyFile");
 	serverParams.verificationMode = Context::VERIFY_NONE;
+	// the default cipher list has no DHE cipher suites
+	serverParams.cipherList = "DHE-RSA-AES256-GCM-SHA384";
 	Context::Ptr pServerContext = new Context(Context::TLS_SERVER_USE, serverParams);
 
 	Context::Params clientParams;
 	clientParams.verificationMode = Context::VERIFY_NONE;
 	clientParams.securityLevel = Context::SECURITY_LEVEL_NONE;
-	clientParams.cipherList = "DHE-RSA-AES256-GCM-SHA384";
+	clientParams.cipherList = serverParams.cipherList;
 	// without ffdhe groups the server has to send its own DH parameters (OpenSSL 4.0 prefers RFC 7919 groups)
 	clientParams.ecdhCurve = "X25519:P-256";
 	Context::Ptr pClientContext = new Context(Context::TLS_CLIENT_USE, clientParams);
