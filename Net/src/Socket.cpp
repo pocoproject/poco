@@ -29,6 +29,8 @@
 	#ifndef _WIN32
 		#include <poll.h>
 	#endif
+#elif !defined(POCO_HAVE_FD_EPOLL)
+	#include "DescriptorSet.h"
 #endif
 
 
@@ -252,7 +254,7 @@ int Socket::select(SocketList& readList, SocketList& writeList, SocketList& exce
 		{
 			if (static_cast<int>(fd) > nfd)
 				nfd = static_cast<int>(fd);
-			FD_SET(fd, &fdRead);
+			addToSet(fd, fdRead);
 		}
 	}
 	FD_ZERO(&fdWrite);
@@ -263,7 +265,7 @@ int Socket::select(SocketList& readList, SocketList& writeList, SocketList& exce
 		{
 			if (static_cast<int>(fd) > nfd)
 				nfd = static_cast<int>(fd);
-			FD_SET(fd, &fdWrite);
+			addToSet(fd, fdWrite);
 		}
 	}
 	FD_ZERO(&fdExcept);
@@ -274,7 +276,7 @@ int Socket::select(SocketList& readList, SocketList& writeList, SocketList& exce
 		{
 			if (static_cast<int>(fd) > nfd)
 				nfd = static_cast<int>(fd);
-			FD_SET(fd, &fdExcept);
+			addToSet(fd, fdExcept);
 		}
 	}
 	if (nfd == 0) return 0;
@@ -307,7 +309,7 @@ int Socket::select(SocketList& readList, SocketList& writeList, SocketList& exce
 		poco_socket_t fd = s.sockfd();
 		if (fd != POCO_INVALID_SOCKET)
 		{
-			if (FD_ISSET(fd, &fdRead))
+			if (isInSet(fd, fdRead))
 				readyReadList.push_back(s);
 		}
 	}
@@ -318,7 +320,7 @@ int Socket::select(SocketList& readList, SocketList& writeList, SocketList& exce
 		poco_socket_t fd = s.sockfd();
 		if (fd != POCO_INVALID_SOCKET)
 		{
-			if (FD_ISSET(fd, &fdWrite))
+			if (isInSet(fd, fdWrite))
 				readyWriteList.push_back(s);
 		}
 	}
@@ -329,7 +331,7 @@ int Socket::select(SocketList& readList, SocketList& writeList, SocketList& exce
 		poco_socket_t fd = s.sockfd();
 		if (fd != POCO_INVALID_SOCKET)
 		{
-			if (FD_ISSET(fd, &fdExcept))
+			if (isInSet(fd, fdExcept))
 				readyExceptList.push_back(s);
 		}
 	}

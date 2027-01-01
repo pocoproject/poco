@@ -28,6 +28,7 @@
 #include <chrono>
 #include <future>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <set>
@@ -38,8 +39,19 @@
 #include <csignal>
 #include <fcntl.h>
 #include <pthread.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#endif
+#if POCO_OS == POCO_OS_LINUX
+#include <cstdint>
+#include <fstream>
+#include <limits>
+#include <string>
+#include <sys/syscall.h>
+#endif
+#if defined(POCO_OS_FAMILY_WINDOWS)
+#include <iphlpapi.h>
 #endif
 
 
@@ -103,6 +115,107 @@ std::set<int> inheritableDescriptors()
 			result.insert(fd);
 	}
 	return result;
+}
+
+
+class DescriptorLimit
+	/// Raises the limit of open descriptors to at least the given number, if
+	/// the hard limit allows it, and restores it when destroyed.
+{
+public:
+	explicit DescriptorLimit(rlim_t count)
+	{
+		if (::getrlimit(RLIMIT_NOFILE, &_previous) != 0) return;
+		rlimit raised = _previous;
+		if (raised.rlim_cur < count) raised.rlim_cur = std::min(count, raised.rlim_max);
+		_sufficient = ::setrlimit(RLIMIT_NOFILE, &raised) == 0 && raised.rlim_cur >= count;
+	}
+
+	~DescriptorLimit()
+	{
+		::setrlimit(RLIMIT_NOFILE, &_previous);
+	}
+
+	DescriptorLimit() = delete;
+	DescriptorLimit(const DescriptorLimit&) = delete;
+	DescriptorLimit(DescriptorLimit&&) = delete;
+	DescriptorLimit& operator = (const DescriptorLimit&) = delete;
+	DescriptorLimit& operator = (DescriptorLimit&&) = delete;
+
+	[[nodiscard]] bool sufficient() const
+	{
+		return _sufficient;
+	}
+
+private:
+	rlimit _previous{};
+	bool   _sufficient = false;
+};
+#endif
+
+
+#if defined(POCO_OS_FAMILY_WINDOWS)
+std::set<Poco::UInt16> loopbackDatagramPorts()
+	/// Returns the UDP ports of the system that are bound to 127.0.0.1.
+{
+	std::vector<char> buffer;
+	DWORD size = 0;
+	DWORD rc = ERROR_INSUFFICIENT_BUFFER;
+	while (rc == ERROR_INSUFFICIENT_BUFFER)
+	{
+		buffer.resize(size);
+		rc = ::GetExtendedUdpTable(buffer.data(), &size, FALSE, AF_INET, UDP_TABLE_OWNER_PID, 0);
+	}
+	std::set<Poco::UInt16> ports;
+	if (rc == NO_ERROR)
+	{
+		const auto* pTable = reinterpret_cast<const MIB_UDPTABLE_OWNER_PID*>(buffer.data());
+		for (DWORD i = 0; i < pTable->dwNumEntries; ++i)
+		{
+			const MIB_UDPROW_OWNER_PID& row = pTable->table[i];
+			if (row.dwLocalAddr == ::htonl(INADDR_LOOPBACK))
+				ports.insert(::ntohs(static_cast<u_short>(row.dwLocalPort)));
+		}
+	}
+	return ports;
+}
+#endif
+
+
+#if POCO_OS == POCO_OS_LINUX
+bool waitUntilBlocked(long threadId)
+	/// Waits until the thread sleeps in a system call.
+	/// Returns false if it does not within 10 seconds.
+{
+	const std::string path = "/proc/self/task/" + std::to_string(threadId) + "/stat";
+	const Poco::Clock start;
+	while (!start.isElapsed(10*Timespan::SECONDS))
+	{
+		std::ifstream istr(path);
+		std::string stat;
+		std::getline(istr, stat);
+		// The state follows the name of the thread, which is in parentheses.
+		const std::size_t pos = stat.rfind(") ");
+		if (pos != std::string::npos && stat.compare(pos + 2, 1, "S") == 0) return true;
+		Thread::sleep(1);
+	}
+	return false;
+}
+
+
+int openEventDescriptor(const std::set<int>& ignored)
+	/// Returns an eventfd of the process that is not in ignored, or -1.
+{
+	static constexpr int MAX_DESCRIPTOR = 1024;
+
+	for (int fd = 0; fd < MAX_DESCRIPTOR; ++fd)
+	{
+		char target[64] = {};
+		const std::string path = "/proc/self/fd/" + std::to_string(fd);
+		if (!ignored.contains(fd) && ::readlink(path.c_str(), target, sizeof(target) - 1) > 0 &&
+			std::string(target) == "anon_inode:[eventfd]") return fd;
+	}
+	return -1;
 }
 #endif
 
@@ -1788,6 +1901,190 @@ void PollSetTest::testDestroyInChildProcess()
 }
 
 
+void PollSetTest::testDestroyWhilePolling()
+{
+#if POCO_OS == POCO_OS_LINUX && defined(POCO_HAVE_FD_EPOLL)
+	const DatagramSocket idle(SocketAddress("127.0.0.1", 0), false);
+	auto pPollSet = std::make_unique<PollSet>();
+	pPollSet->add(idle, PollSet::POLL_READ);
+
+	std::atomic<long> threadId = 0;
+	Thread poller;
+	poller.startFunc([&threadId, pSet = pPollSet.get()]
+		{
+			threadId = ::syscall(SYS_gettid);
+			threadId.notify_one();
+			pSet->poll(Timespan(10, 0));
+		});
+	threadId.wait(0);
+	const bool blocked = waitUntilBlocked(threadId);
+	Stopwatch sw;
+	sw.start();
+	pPollSet.reset();
+	sw.stop();
+	poller.join();
+
+	assertTrue (blocked);
+	assertTrue (sw.elapsedSeconds() < 5);
+#else // TODO: other implementations
+	std::cout << "not implemented";
+#endif
+}
+
+
+void PollSetTest::testDestroyWhileWakingUp()
+{
+#if POCO_OS == POCO_OS_LINUX && defined(POCO_HAVE_FD_EPOLL)
+	std::set<int> ignored;
+	for (int fd = openEventDescriptor(ignored); fd != -1; fd = openEventDescriptor(ignored)) ignored.insert(fd);
+	auto pPollSet = std::make_unique<PollSet>();
+	const int eventDescriptor = openEventDescriptor(ignored);
+	assertTrue (eventDescriptor != -1);
+
+	// Reads the eventfd also if its descriptor is closed.
+	const int reader = ::dup(eventDescriptor);
+	assertTrue (reader != -1);
+
+	// A write to an eventfd with the largest count blocks until the count is read.
+	std::uint64_t count = std::numeric_limits<std::uint64_t>::max() - 1;
+	assertTrue (::write(eventDescriptor, &count, sizeof(count)) == sizeof(count));
+	std::atomic<long> threadId = 0;
+	Thread waker;
+	waker.startFunc([&threadId, pSet = pPollSet.get()]
+		{
+			threadId = ::syscall(SYS_gettid);
+			threadId.notify_one();
+			pSet->wakeUp();
+		});
+	threadId.wait(0);
+	const bool blocked = waitUntilBlocked(threadId);
+
+	Poco::Event destroyed;
+	Thread destroyer;
+	destroyer.startFunc([&pPollSet, &destroyed]
+		{
+			pPollSet.reset();
+			destroyed.set();
+		});
+	const bool destroyedEarly = destroyed.tryWait(200);
+	const bool open = ::fcntl(eventDescriptor, F_GETFD) != -1;
+	// Lets the wake-up return.
+	const bool taken = ::read(reader, &count, sizeof(count)) == sizeof(count);
+	waker.join();
+	destroyer.join();
+	::close(reader);
+
+	assertTrue (blocked);
+	assertTrue (taken);
+	assertTrue (!destroyedEarly);
+	assertTrue (open);
+#else // TODO: other implementations
+	std::cout << "not implemented";
+#endif
+}
+
+
+void PollSetTest::testWakeUpSocketIsNotShared()
+{
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	const std::set<Poco::UInt16> ignored = loopbackDatagramPorts();
+	PollSet ps;
+	std::vector<Poco::UInt16> ports;
+	std::ranges::set_difference(loopbackDatagramPorts(), ignored, std::back_inserter(ports));
+	assertTrue (!ports.empty());
+
+	const DatagramSocket idle(SocketAddress("127.0.0.1", 0), false);
+	ps.add(idle, PollSet::POLL_READ);
+	DatagramSocket other(SocketAddress("127.0.0.1", 0), false);
+	for (const Poco::UInt16 port: ports)
+	{
+		const SocketAddress address("127.0.0.1", port);
+		other.sendTo("x", 1, address);
+		try
+		{
+			const DatagramSocket second(address, true);
+			fail("address of the wake-up socket is shared", __LINE__, __FILE__);
+		}
+		catch (const Poco::Net::NetException&)
+		{
+		}
+		catch (const IOException&)
+		{
+		}
+	}
+	const Poco::Clock start;
+	assertTrue (ps.poll(Timespan(300*Timespan::MILLISECONDS)).empty());
+	assertTrue (start.isElapsed(250*Timespan::MILLISECONDS));
+
+	// The PollSet still takes its own datagrams.
+	ps.wakeUp();
+	Stopwatch sw;
+	sw.start();
+	assertTrue (ps.poll(Timespan(10, 0)).empty());
+	assertTrue (sw.elapsedSeconds() < 5);
+#endif
+}
+
+
+void PollSetTest::testDescriptorNotBelowSetSize()
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	const DescriptorLimit limit(FD_SETSIZE + 16);
+	if (!limit.sufficient())
+	{
+		std::cout << "limit of open descriptors too low";
+		return;
+	}
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket ss(server.address());
+	StreamSocket peer = server.acceptConnection();
+	peer.sendBytes("x", 1);
+	const int fd = ::fcntl(ss.impl()->sockfd(), F_DUPFD, FD_SETSIZE);
+	assertTrue (fd >= FD_SETSIZE);
+	StreamSocket high(new StreamSocketImpl(fd));
+	PollSet ps;
+	Socket::SocketList readList{high};
+	Socket::SocketList writeList;
+	Socket::SocketList exceptList;
+#if defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_KQUEUE) || defined(POCO_HAVE_FD_POLL)
+	ps.add(high, PollSet::POLL_READ);
+	assertEqual (1, ps.poll(Timespan(1, 0)).size());
+#else
+	try
+	{
+		ps.add(high, PollSet::POLL_READ);
+		fail("descriptor not below FD_SETSIZE - must throw", __LINE__, __FILE__);
+	}
+	catch (const InvalidSocketException&)
+	{
+	}
+	assertTrue (ps.empty());
+#endif
+#if defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_POLL)
+	assertEqual (1, Socket::select(readList, writeList, exceptList, Timespan(1, 0)));
+	assertTrue (high.poll(Timespan(1, 0), Socket::SELECT_READ));
+#else
+	try
+	{
+		Socket::select(readList, writeList, exceptList, Timespan(1, 0));
+		fail("descriptor not below FD_SETSIZE - must throw", __LINE__, __FILE__);
+	}
+	catch (const InvalidSocketException&)
+	{
+	}
+	try
+	{
+		static_cast<void>(high.poll(Timespan(1, 0), Socket::SELECT_READ));
+		fail("descriptor not below FD_SETSIZE - must throw", __LINE__, __FILE__);
+	}
+	catch (const InvalidSocketException&)
+	{
+	}
+#endif
+#endif
+}
+
+
 void PollSetTest::setUp()
 {
 }
@@ -1847,6 +2144,10 @@ CppUnit::Test* PollSetTest::suite()
 	CppUnit_addTest(pSuite, PollSetTest, testErrorOnlyThenRead);
 	CppUnit_addTest(pSuite, PollSetTest, testClearWhilePolling);
 	CppUnit_addTest(pSuite, PollSetTest, testDestroyInChildProcess);
+	CppUnit_addTest(pSuite, PollSetTest, testDestroyWhilePolling);
+	CppUnit_addTest(pSuite, PollSetTest, testDestroyWhileWakingUp);
+	CppUnit_addTest(pSuite, PollSetTest, testWakeUpSocketIsNotShared);
+	CppUnit_addTest(pSuite, PollSetTest, testDescriptorNotBelowSetSize);
 
 	return pSuite;
 }

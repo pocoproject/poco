@@ -33,6 +33,11 @@
 #endif
 
 
+#if !defined(POCO_HAVE_FD_EPOLL) && !defined(POCO_HAVE_FD_POLL)
+	#include "DescriptorSet.h"
+#endif
+
+
 #if defined(sun) || defined(__sun) || defined(__sun__)
 #include <unistd.h>
 #include <stropts.h>
@@ -1220,15 +1225,15 @@ bool SocketImpl::poll(const Poco::Timespan& timeout, int mode)
 	FD_ZERO(&fdExcept);
 	if (mode & SELECT_READ)
 	{
-		FD_SET(sockfd, &fdRead);
+		addToSet(sockfd, fdRead);
 	}
 	if (mode & SELECT_WRITE)
 	{
-		FD_SET(sockfd, &fdWrite);
+		addToSet(sockfd, fdWrite);
 	}
 	if (mode & SELECT_ERROR)
 	{
-		FD_SET(sockfd, &fdExcept);
+		addToSet(sockfd, fdExcept);
 	}
 	Poco::Timespan remainingTime(timeout);
 	int errorCode = POCO_ENOERR;

@@ -19,11 +19,13 @@
 #include "Poco/Mutex.h"
 #include "Poco/Clock.h"
 #include <algorithm>
+#include <atomic>
 #include <iterator>
 #include <limits>
 #include <map>
 #include <optional>
 #include <set>
+#include <thread>
 #include <type_traits>
 #include <unordered_map>
 #include <vector>
@@ -51,6 +53,93 @@ int pollMilliseconds(const Poco::Timespan& remainingTime)
 
 
 } // namespace
+
+
+#endif
+
+
+#if defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_KQUEUE) || defined(POCO_HAVE_FD_POLL)
+
+
+class PollSetWakeUps final
+	/// The wake-ups of a PollSet in progress. A wake-up uses the wake-up
+	/// descriptor only within a Scope, and the PollSet closes the descriptor
+	/// only after close(), so that no wake-up writes to a closed descriptor or
+	/// to another one that was given its number. Unlike IOLock, it supports
+	/// wake-ups by several threads at a time.
+{
+public:
+	PollSetWakeUps() = default;
+	~PollSetWakeUps() = default;
+	PollSetWakeUps(const PollSetWakeUps&) = delete;
+	PollSetWakeUps(PollSetWakeUps&&) = delete;
+	PollSetWakeUps& operator = (const PollSetWakeUps&) = delete;
+	PollSetWakeUps& operator = (PollSetWakeUps&&) = delete;
+
+	void close();
+		/// Refuses further wake-ups and waits until those in progress have ended.
+
+	class Scope;
+
+private:
+	std::atomic<bool> _closed{false};
+	std::atomic<int>  _inProgress{0};
+};
+
+
+class PollSetWakeUps::Scope final
+	/// A wake-up in progress, unless the wake-ups are closed.
+{
+public:
+	POCO_NODISCARD_CTOR explicit Scope(PollSetWakeUps& wakeUps);
+		/// Starts a wake-up.
+
+	~Scope();
+		/// Ends the wake-up.
+
+	Scope() = delete;
+	Scope(const Scope&) = delete;
+	Scope(Scope&&) = delete;
+	Scope& operator = (const Scope&) = delete;
+	Scope& operator = (Scope&&) = delete;
+
+	[[nodiscard]] explicit operator bool() const;
+		/// Returns true if the wake-up descriptor can be used.
+
+private:
+	PollSetWakeUps& _wakeUps;
+	bool            _open;
+};
+
+
+void PollSetWakeUps::close()
+{
+	_closed = true;
+	// Not atomic wait(): the last Scope would have to notify after its decrement,
+	// when the PollSet may be destroyed already. A wake-up does not block for long.
+	while (_inProgress != 0) std::this_thread::yield();
+}
+
+
+PollSetWakeUps::Scope::Scope(PollSetWakeUps& wakeUps):
+	_wakeUps(wakeUps)
+{
+	// Counted before _closed is read: either close() sees the count, or this sees _closed.
+	++_wakeUps._inProgress;
+	_open = !_wakeUps._closed;
+}
+
+
+PollSetWakeUps::Scope::~Scope()
+{
+	--_wakeUps._inProgress;
+}
+
+
+PollSetWakeUps::Scope::operator bool() const
+{
+	return _open;
+}
 
 
 #endif

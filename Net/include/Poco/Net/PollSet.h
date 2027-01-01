@@ -63,6 +63,9 @@ public:
 
 	~PollSet();
 		/// Destroys the PollSet.
+		///
+		/// Waits until a wakeUp() and a poll() in progress have returned.
+		/// Ends the wait of the poll(), except where PollSet uses select().
 
 	void add(const Poco::Net::Socket& socket, int mode);
 		/// Adds the given socket to the set, for polling with
@@ -94,7 +97,8 @@ public:
 		/// Where PollSet uses select(), both sockets are reported.
 		///
 		/// Throws an InvalidSocketException if the socket has no
-		/// descriptor, for example because it has been closed.
+		/// descriptor, for example because it has been closed, or if
+		/// PollSet uses select() and the descriptor is not below FD_SETSIZE.
 
 	void remove(const Poco::Net::Socket& socket);
 		/// Removes the given socket from the set.
@@ -128,8 +132,10 @@ public:
 		/// next call of poll().
 		///
 		/// Throws an InvalidSocketException if the socket has no
-		/// descriptor, for example because it has been closed, and
-		/// an IOException if the socket is not in the PollSet.
+		/// descriptor, for example because it has been closed, or if
+		/// PollSet uses select() and the descriptor is not below
+		/// FD_SETSIZE, and an IOException if the socket is not in the
+		/// PollSet.
 
 	[[nodiscard]] bool has(const Socket& socket) const;
 		/// Returns true if socket is registered for polling.

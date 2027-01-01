@@ -69,6 +69,10 @@ public:
 	void testErrorOnlyThenRead();
 	void testClearWhilePolling();
 	void testDestroyInChildProcess();
+	void testDestroyWhilePolling();
+	void testDestroyWhileWakingUp();
+	void testWakeUpSocketIsNotShared();
+	void testDescriptorNotBelowSetSize();
 
 	void setUp() override;
 	void tearDown() override;

@@ -57,6 +57,7 @@ public:
 		// for poll() to exit before freeing memory (since poll()
 		// uses the members until it returns).
 		_pollLock.markClosed();
+		_wakeUps.close();
 		try { _pipe.close(); } catch (...) { }
 		_pollLock.wait();
 	}
@@ -340,9 +341,8 @@ private:
 	void writeWakeUpByte()
 	{
 		static constexpr char c = 1;
-		if (_pollLock.isClosed())
-			return;
-		static_cast<void>(_pipe.writeBytes(&c, 1));
+		const PollSetWakeUps::Scope wakeUp(_wakeUps);
+		if (wakeUp) static_cast<void>(_pipe.writeBytes(&c, 1));
 	}
 
 	mutable Poco::FastMutex         _mutex;
@@ -362,6 +362,7 @@ private:
 	std::atomic<bool>               _wakeUpRequested {false};
 	Poco::Pipe                      _pipe;
 	IOLock                         _pollLock;
+	PollSetWakeUps                 _wakeUps;
 };
 
 
