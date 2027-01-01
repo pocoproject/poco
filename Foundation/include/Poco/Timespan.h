@@ -21,6 +21,7 @@
 #include "Poco/Foundation.h"
 #include "Poco/Timestamp.h"
 #include <chrono>
+#include <compare>
 #include <concepts>
 
 
@@ -311,6 +312,16 @@ inline void swap(Timespan& s1, Timespan& s2) noexcept
 }
 
 inline Timespan::~Timespan() = default;
+
+
+template <std::same_as<Timespan> T, std::same_as<Timespan> U>
+[[nodiscard]] std::strong_ordering operator <=> (const T& a, const U& b)
+	/// Compares two time spans. Operators <, <=, > and >= do not use it. A template for
+	/// exactly this class, so that it takes part in no comparison with another class.
+{
+	return a.totalMicroseconds() <=> b.totalMicroseconds();
+}
+
 
 } // namespace Poco
 

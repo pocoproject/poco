@@ -13,6 +13,7 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/Timespan.h"
 #include <chrono>
+#include <compare>
 #include <concepts>
 
 
@@ -96,6 +97,18 @@ void TimespanTest::testComparisons()
 	assertTrue (ts2 <= ts3);
 	assertTrue (!(ts2 > ts3));
 	assertTrue (!(ts2 < ts3));
+	assertTrue ((ts1 <=> ts2) == std::strong_ordering::less);
+	assertTrue ((ts2 <=> ts1) == std::strong_ordering::greater);
+	assertTrue ((ts2 <=> ts3) == std::strong_ordering::equal);
+
+	// A class with a time member can default its operator <=>.
+	struct Entry
+	{
+		Timespan span;
+		auto operator <=> (const Entry&) const = default;
+	};
+	assertTrue (Entry{ts1} < Entry{ts2});
+	assertTrue (Entry{ts2} == Entry{ts3});
 
 	assertTrue (ts1 == 10000000);
 	assertTrue (ts1 != 20000000);

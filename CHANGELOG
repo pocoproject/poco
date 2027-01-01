@@ -564,6 +564,8 @@ Features:
   enumeration, noexcept clear(), isEmpty() and type(), Struct(Data&&),
   Struct::at(), tryEmplace(), insertOrAssign() and eraseIf(); Poco::JSON::Object::find(). See
   Foundation/doc/00100-DynamicValuesUserGuide.page.
+- GH #5905 Poco::Timestamp, Timespan and Clock have operator <=>, so that a class with such a
+  member can default its own. Their other comparison operators do not change.
 - GH #5516 Poco::Net::RemoteSyslogChannel and RemoteSyslogListener speak syslog over TCP as well
   (RFC 6587, in both framings), and Poco::Net::SecureRemoteSyslogChannel and
   SecureRemoteSyslogListener (NetSSL_OpenSSL and NetSSL_Win) speak it over TLS (RFC 5425). The

@@ -19,6 +19,8 @@
 
 
 #include "Poco/Foundation.h"
+#include <compare>
+#include <concepts>
 #include <ctime>
 #include <limits>
 
@@ -273,6 +275,15 @@ inline void swap(Timestamp& s1, Timestamp& s2) noexcept
 inline Timestamp::TimeVal Timestamp::raw() const
 {
 	return _ts;
+}
+
+
+template <std::same_as<Timestamp> T, std::same_as<Timestamp> U>
+[[nodiscard]] std::strong_ordering operator <=> (const T& a, const U& b)
+	/// Compares two timestamps. Operators <, <=, > and >= do not use it. A template for
+	/// exactly this class, so that it takes part in no comparison with another class.
+{
+	return a.raw() <=> b.raw();
 }
 
 

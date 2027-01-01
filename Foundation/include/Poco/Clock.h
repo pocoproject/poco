@@ -19,6 +19,8 @@
 
 
 #include "Poco/Foundation.h"
+#include <compare>
+#include <concepts>
 #include <limits>
 
 
@@ -233,6 +235,15 @@ inline void swap(Clock& s1, Clock& s2) noexcept
 inline Clock::ClockVal Clock::raw() const
 {
 	return _clock;
+}
+
+
+template <std::same_as<Clock> T, std::same_as<Clock> U>
+[[nodiscard]] std::strong_ordering operator <=> (const T& a, const U& b)
+	/// Compares two clock values. Operators <, <=, > and >= do not use it. A template for
+	/// exactly this class, so that it takes part in no comparison with another class.
+{
+	return a.raw() <=> b.raw();
 }
 
 
