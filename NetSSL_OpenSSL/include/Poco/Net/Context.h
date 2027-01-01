@@ -144,11 +144,15 @@ public:
 
 	using enum SecurityLevel;
 
-	static constexpr const char* DEFAULT_CIPHER_LIST = "ALL:!aNULL:!LOW:!EXP:!MD5:!3DES:!IDEA:@STRENGTH";
+	static constexpr const char* DEFAULT_CIPHER_LIST = "ALL:!aNULL:!kRSA:!kDHE:!LOW:!EXP:!MD5:!3DES:!IDEA:@STRENGTH";
 		/// The default cipher list excludes the cipher suites without
 		/// authentication (anonymous DH and ECDH), which accept a server
-		/// without a certificate, and those using 3DES or IDEA. It applies
-		/// only to TLS 1.2 and earlier.
+		/// without a certificate, those with RSA or DHE key exchange,
+		/// which RFC 10015 forbids, and those using 3DES or IDEA.
+		/// It applies only to TLS 1.2 and earlier.
+		///
+		/// NOTE: DH parameters (dhParamsFile, dhGroup) have an effect
+		/// only with a cipher list that contains DHE cipher suites.
 
 	enum class KeyDHGroup
 	{
