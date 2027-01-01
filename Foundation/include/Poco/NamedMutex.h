@@ -45,7 +45,8 @@ class Foundation_API NamedMutex: private NamedMutexImpl
 	/// a NamedMutex refers to a named operating system resource being the
 	/// unit of synchronization.
 	/// In other words, there can be multiple instances of NamedMutex referring
-	/// to the same actual synchronization object.
+	/// to the same actual synchronization object. On Unix, that object
+	/// is not removed when the last instance is destroyed.
 	///
 	///
 	/// There should not be more than one instance of NamedMutex for

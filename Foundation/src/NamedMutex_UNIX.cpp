@@ -67,13 +67,11 @@ NamedMutexImpl::NamedMutexImpl(const std::string& name):
 		union semun arg;
 		arg.val = 1;
 		semctl(_semid, 0, SETVAL, arg);
-		_owned = true;
 		return;
 	}
 	else if (errno == EEXIST)
 	{
 		_semid = semget(key, 1, 0);
-		_owned = false;
 		if (_semid >= 0) return;
 	}
 
@@ -86,8 +84,6 @@ NamedMutexImpl::~NamedMutexImpl()
 {
 #if defined(sun) || defined(__APPLE__) || defined(__QNX__) || defined(_AIX) || defined(__GNU__)
 	sem_close(_sem);
-#else
-	if (_owned) semctl(_semid, 0, IPC_RMID, 0);
 #endif
 }
 

@@ -26,6 +26,7 @@ public:
 
 	void testLock();
 	void testTryLock();
+	void testNamedMutexLifetime();
 
 	void setUp() override;
 	void tearDown() override;
