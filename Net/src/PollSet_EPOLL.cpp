@@ -25,6 +25,7 @@
 #else
 	#include <sys/epoll.h>
 	#include <sys/eventfd.h>
+	#include <unistd.h>
 #endif
 
 
@@ -74,17 +75,21 @@ public:
 
 	~PollSetImpl()
 	{
-		// Signal shutdown, close fds to wake up epoll_wait(), then wait
-		// for poll() to exit before freeing memory (since epoll_wait()
-		// writes to _events).
+		// Signal shutdown, wake up epoll_wait(), then wait for poll() to
+		// exit before freeing memory (since epoll_wait() writes to _events).
 		_pollLock.markClosed();
+		_wakeUps.close();
 #ifdef WEPOLL_H_
 		if (_epollfd != nullptr) close(_epollfd);
+		_pollLock.wait();
 #else
-		if (_eventfd > 0) close(_eventfd.exchange(0));
+		// Closing the descriptors does not end a wait on Linux. Only a poll() in
+		// progress is signaled: a child of fork() shares the eventfd with its parent.
+		if (!_pollLock.tryWait(0)) signalEvent();
+		_pollLock.wait();
+		if (_eventfd >= 0) close(_eventfd);
 		if (_epollfd >= 0) close(_epollfd);
 #endif
-		_pollLock.wait();
 	}
 
 	void add(const Socket& socket, int mode)
@@ -201,8 +206,7 @@ public:
 				if (_pEventSocket != nullptr)
 				{
 					char val;
-					Poco::Net::SocketAddress sa;
-					_pEventSocket->receiveFrom(&val, sizeof(val), sa);
+					_pEventSocket->receiveBytes(&val, sizeof(val));
 				}
 #else
 				std::uint64_t val;
@@ -216,17 +220,14 @@ public:
 
 	void wakeUp()
 	{
-		if (_pollLock.isClosed())
+		const PollSetWakeUps::Scope wakeUp(_wakeUps);
+		if (!wakeUp)
 			return;
 #ifdef WEPOLL_H_
 		char val = 1;
-		_pEventSocket->sendTo(&val, sizeof(val), _pEventSocket->address());
+		_pEventSocket->sendBytes(&val, sizeof(val));
 #else
-		// This is guaranteed to write into a valid fd,
-		// or 0 (meaning PollSet is being destroyed).
-		// Errors are ignored.
-		std::uint64_t val = 1;
-		[[maybe_unused]] auto n = write(_eventfd, &val, sizeof(val));
+		signalEvent();
 #endif
 	}
 
@@ -280,16 +281,27 @@ private:
 	}
 
 #ifndef WEPOLL_H_
+	void signalEvent()
+		/// Ends a wait of poll(). Errors are ignored.
+	{
+		std::uint64_t val = 1;
+		[[maybe_unused]] auto n = write(_eventfd, &val, sizeof(val));
+	}
+
 	using EPollHandle = std::atomic<int>;
 #else // WEPOLL_H_
 	using EPollHandle = std::atomic<HANDLE>;
 
 	int eventfd(int, int)
 	{
-		static const SocketAddress eventSA("127.0.0.238"s, 0);
+		static const SocketAddress eventSA("127.0.0.1"s, 0);
 		if (_pEventSocket == nullptr)
 		{
-			_pEventSocket = std::make_unique<DatagramSocket>(eventSA, true);
+			// Without address reuse, no other socket can take the address. Connected
+			// to itself, the socket receives no datagrams from other addresses. Wine
+			// changes another loopback address to 127.0.0.1 when the socket connects.
+			_pEventSocket = std::make_unique<DatagramSocket>(eventSA, false);
+			_pEventSocket->connect(_pEventSocket->address());
 			_pEventSocket->setBlocking(false);
 		}
 		return static_cast<int>(_pEventSocket->impl()->sockfd());
@@ -302,9 +314,10 @@ private:
 	Poco::FastMutex  _changeMutex;
 	PollSetSockets   _sockets;
 	std::vector<struct epoll_event> _events;
-	std::atomic<int> _eventfd;
+	const int        _eventfd;
 	EPollHandle      _epollfd;
 	IOLock          _pollLock;
+	PollSetWakeUps  _wakeUps;
 };
 
 

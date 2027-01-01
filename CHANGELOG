@@ -1255,6 +1255,11 @@ Bug Fixes and Improvements:
   outstanding input before they close a connection without TLS. HTTPReactorServer answers a request
   that it cannot read with status 400. See the release notes.
 - GH #5903 Poco::Net::HTTPReactorServer keeps its position in a request between two reads.
+- GH #5903 The destructor of Poco::Net::PollSet closes the wake-up descriptor only after a wakeUp()
+  in progress has returned, and with epoll on Linux ends the wait of a poll() in progress, which
+  lasted until its timeout. On Windows, the wake-up socket is bound without address reuse and
+  receives only the datagrams of its PollSet. Where select() is used, PollSet, Socket::select() and
+  Socket::poll() throw an InvalidSocketException for a descriptor that is not below FD_SETSIZE.
 - GH #5973 Poco::Data::ODBC::SessionImpl::getCursorUse() does not write past its variable on 64-bit
   platforms, and throws a ConnectionException when the cursor use cannot be read.
 - GH #5973 Poco::Data::MySQL: with fail-readonly=true, a session is not good when the server does

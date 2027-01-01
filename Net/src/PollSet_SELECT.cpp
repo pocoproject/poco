@@ -14,6 +14,7 @@
 
 #include "Poco/Net/PollSet.h"
 #include "Poco/Net/SocketImpl.h"
+#include "DescriptorSet.h"
 #include "Poco/Mutex.h"
 #include "Poco/IOLock.h"
 #include "Poco/Clock.h"
@@ -38,6 +39,7 @@ public:
 
 	void add(const Socket& socket, int mode)
 	{
+		checkSetSize(socket.impl()->sockfd());
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		if (_map.insert_or_assign(socket, mode).second) _addedSockets.insert(socket.impl());
 	}
@@ -63,6 +65,7 @@ public:
 
 	void update(const Socket& socket, int mode)
 	{
+		checkSetSize(socket.impl()->sockfd());
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		auto it = _map.find(socket);
 		// As in the epoll implementation, where epoll_ctl() fails with ENOENT.
@@ -109,15 +112,15 @@ public:
 
 					if (mode & PollSet::POLL_READ)
 					{
-						FD_SET(fd, &fdRead);
+						addToSet(fd, fdRead);
 					}
 					if (mode & PollSet::POLL_WRITE)
 					{
-						FD_SET(fd, &fdWrite);
+						addToSet(fd, fdWrite);
 					}
 					if (mode & PollSet::POLL_ERROR)
 					{
-						FD_SET(fd, &fdExcept);
+						addToSet(fd, fdExcept);
 					}
 				}
 			}
@@ -160,15 +163,15 @@ public:
 			// polled socket that was removed or closed: the events are not its own.
 			if (fd != POCO_INVALID_SOCKET && !_addedSockets.contains(socket.impl()))
 			{
-				if (FD_ISSET(fd, &fdRead))
+				if (isInSet(fd, fdRead))
 				{
 					result[socket] |= PollSet::POLL_READ;
 				}
-				if (FD_ISSET(fd, &fdWrite))
+				if (isInSet(fd, fdWrite))
 				{
 					result[socket] |= PollSet::POLL_WRITE;
 				}
-				if (FD_ISSET(fd, &fdExcept))
+				if (isInSet(fd, fdExcept))
 				{
 					result[socket] |= PollSet::POLL_ERROR;
 				}

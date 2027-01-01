@@ -115,6 +115,7 @@ private:
 	const int                  _kqueue;
 	const pid_t                _pid;
 	IOLock                     _pollLock;
+	PollSetWakeUps             _wakeUps;
 };
 
 
@@ -135,6 +136,7 @@ PollSetImpl::~PollSetImpl()
 	_pollLock.markClosed();
 	trigger();
 	_pollLock.wait();
+	_wakeUps.close();
 	::close(_kqueue);
 }
 
@@ -302,9 +304,8 @@ PollSet::SocketModeMap PollSetImpl::poll(const Poco::Timespan& timeout)
 
 void PollSetImpl::wakeUp()
 {
-	if (_pollLock.isClosed())
-		return;
-	trigger();
+	const PollSetWakeUps::Scope wakeUp(_wakeUps);
+	if (wakeUp) trigger();
 }
 
 
