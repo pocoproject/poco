@@ -12,12 +12,14 @@
 
 #ifndef QUILL_MODULE
   #include <cerrno>
-  #include <cstdint>
-  #include <cstdlib>
   #include <cstring>
   #include <ctime>
   #include <string>
   #include <string_view>
+#endif
+
+#if !defined(_WIN32)
+  #include <time.h>
 #endif
 
 QUILL_BEGIN_NAMESPACE
@@ -79,10 +81,16 @@ inline size_t checked_strftime(char* buffer, size_t size, char const* format, tm
   invalid_format = false;
 
 #if defined(_WIN32)
-  // The directives of the Universal C runtime, checked before strftime() is entered: its
-  // invalid parameter handler ends the process by default, and the debug runtime displays an
-  // assertion first. This also covers MinGW, which cannot replace the handler for the call
+  // The directives of the C runtime, checked before strftime() is entered: its invalid parameter
+  // handler ends the process by default, and the debug runtime displays an assertion first. This
+  // also covers MinGW, which cannot replace the handler for the call
+  #if defined(__MINGW32__) && !defined(_UCRT)
+  // msvcrt.dll, the C runtime before the Universal one, has neither the C99 directives nor the E
+  // and O modifiers
+  constexpr char conversions[] = "aAbBcdHIjmMpSUwWxXyYzZ%";
+  #else
   constexpr char conversions[] = "aAbBcCdDeFgGhHIjmMnprRStTuwUWVxXyYzZ%";
+  #endif
   for (char const* spec = std::strchr(format, '%'); spec; spec = std::strchr(spec + 1, '%'))
   {
     ++spec;
@@ -91,10 +99,12 @@ inline size_t checked_strftime(char* buffer, size_t size, char const* format, tm
       ++spec;
     }
 
+  #if !defined(__MINGW32__) || defined(_UCRT)
     if ((*spec == 'E') || (*spec == 'O'))
     {
       ++spec;
     }
+  #endif
 
     if ((*spec == '\0') || !std::strchr(conversions, *spec))
     {
@@ -148,7 +158,7 @@ QUILL_NODISCARD inline std::string format_strftime(std::string_view pattern, tm 
  * @return copy of the buf pointer, or throws on error
  * @throws QuillError on failure
  */
-inline tm* gmtime_rs(time_t const* timer, tm* buf)
+QUILL_MODULE_INLINE tm* gmtime_rs(time_t const* timer, tm* buf)
 {
 #if defined(_WIN32)
   errno_t const res = gmtime_s(buf, timer);
@@ -162,6 +172,7 @@ inline tm* gmtime_rs(time_t const* timer, tm* buf)
   tm* res = gmtime_r(timer, buf);
   if (QUILL_UNLIKELY(!res))
   {
+    // glibc and musl use static messages for these errors.
     QUILL_THROW(QuillError{std::string{"failed to call gmtime_rs, with error message errno: " +
                                        std::to_string(errno) + " error: " + std::strerror(errno)}});
   }
@@ -176,7 +187,7 @@ inline tm* gmtime_rs(time_t const* timer, tm* buf)
  * @return copy of the buf pointer, or throws on error
  * @throws QuillError on failure
  */
-inline tm* localtime_rs(time_t const* timer, tm* buf)
+QUILL_MODULE_INLINE tm* localtime_rs(time_t const* timer, tm* buf)
 {
 #if defined(_WIN32)
   auto const res = localtime_s(buf, timer);
@@ -190,6 +201,7 @@ inline tm* localtime_rs(time_t const* timer, tm* buf)
   tm* res = localtime_r(timer, buf);
   if (QUILL_UNLIKELY(!res))
   {
+    // glibc and musl use static messages for these errors.
     QUILL_THROW(QuillError{std::string{"failed to call localtime_rs, with error message errno: " +
                                        std::to_string(errno) + " error: " + std::strerror(errno)}});
   }
@@ -202,8 +214,9 @@ inline tm* localtime_rs(time_t const* timer, tm* buf)
  * @param tm struct tm to convert
  * @throws on invalid input
  */
-inline time_t timegm(tm* tm)
+QUILL_MODULE_INLINE time_t timegm(tm* tm)
 {
+  // Rotation dates come from uint64_t nanoseconds, within the range of 64-bit timegm.
 #if defined(_WIN32)
   errno = 0;
   time_t const ret_val = ::_mkgmtime(tm);
@@ -232,7 +245,7 @@ inline time_t timegm(tm* tm)
  * @param tm struct tm to convert
  * @throws when the time cannot be represented
  */
-inline time_t mktime(tm* tm)
+QUILL_MODULE_INLINE time_t mktime(tm* tm)
 {
   // -1 is also a valid time. A conversion that succeeds sets the day of the week
   tm->tm_wday = -1;

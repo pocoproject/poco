@@ -17,7 +17,6 @@
   #include <atomic>
   #include <chrono>
   #include <cstdint>
-  #include <cstdio>
   #include <limits>
   #include <utility>
 #endif
@@ -53,22 +52,30 @@ public:
     /***/
     QUILL_NODISCARD double ns_per_tick() const noexcept { return _ns_per_tick; }
 
-  private:
     /**
-     * Constructor
+     * @param interval_ns how long to measure, on the processors that do not tell the rate
+     * @return the nanoseconds of a tick
      */
-    RdtscTicks()
+    QUILL_NODISCARD static double measure(QUILL_MAYBE_UNUSED uint64_t interval_ns)
     {
 #if defined(__aarch64__)
       // On AArch64 the generic timer frequency is exposed directly
       uint64_t freq;
       __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(freq));
       // freq is typically exactly 24000000, 50000000, or 1000000000 depending on the SoC
-      _ns_per_tick = 1e9 / static_cast<double>(freq);
+      return 1e9 / static_cast<double>(freq);
+#elif defined(_MSC_VER) && defined(_M_ARM64)
+      // CNTFRQ_EL0, read through MSVC's intrinsic as rdtsc() reads CNTVCT_EL0
+      uint64_t const freq = static_cast<uint64_t>(_ReadStatusReg(ARM64_SYSREG(3, 3, 14, 0, 0)));
+      return 1e9 / static_cast<double>(freq);
+#elif (defined(__ARM_ARCH) && !defined(_MSC_VER)) || defined(_M_ARM) || defined(_M_ARM64) ||       \
+  defined(__PPC64__) || defined(__PPC__)
+      // rdtsc() reads the steady clock in nanoseconds here, see Rdtsc.h
+      return 1.0;
 #else
-      // Measure the tick rate against the steady clock between two points 10 ms apart. Each point
-      // takes the tightest of several rdtsc/clock/rdtsc reads, so preemption between the points
-      // does not affect the result; RdtscClock refines the rate at each resync.
+      // Measure the tick rate against the steady clock between two points. Each point takes the
+      // tightest of several rdtsc/clock/rdtsc reads, so preemption between the points does not
+      // affect the result; RdtscClock refines the rate at each resync.
       auto const sample = []()
       {
         constexpr uint32_t attempts{8};
@@ -91,24 +98,33 @@ public:
         return best_sample;
       };
 
-      constexpr uint64_t calibration_interval_ns{10'000'000};
-
       auto const begin = sample();
-      detail::sleep_for_ns(calibration_interval_ns);
+
+      if (interval_ns >= 1'000'000)
+      {
+        // A shorter sleep can take over 10 ms on some platforms
+        detail::sleep_for_ns(interval_ns);
+      }
+
       auto end = sample();
 
-      while ((end.first - begin.first) < calibration_interval_ns)
+      while ((end.first - begin.first) < interval_ns)
       {
         // a sleep can wake up early on some platforms
         end = sample();
       }
 
-      _ns_per_tick =
-        static_cast<double>(end.first - begin.first) / static_cast<double>(end.second - begin.second);
+      return static_cast<double>(end.first - begin.first) / static_cast<double>(end.second - begin.second);
 #endif
     }
 
-    double _ns_per_tick{0};
+  private:
+    /**
+     * Constructor
+     */
+    RdtscTicks() : _ns_per_tick(measure(10'000'000)) {}
+
+    double _ns_per_tick;
   };
 
   /***/
@@ -137,16 +153,7 @@ public:
       _resync_interval_ticks = static_cast<int64_t>(calc_value);
     }
 
-    _resync_interval_original = _resync_interval_ticks;
-
-    if (!resync(_ticks_of(resync_lag_ns)))
-    {
-      // try to resync again with higher lag
-      if (!resync(_ticks_of(resync_lag_ns * 2u)))
-      {
-        std::fprintf(stderr, "Failed to sync RdtscClock. Timestamps will be incorrect\n");
-      }
-    }
+    resync(_ticks_of(resync_lag_ns));
   }
 
   /***/
@@ -183,64 +190,83 @@ public:
     do
     {
       version = _version.load(std::memory_order_acquire);
-      auto const index = version & (_base.size() - 1);
-      if (QUILL_UNLIKELY((_base[index].base_tsc.load(std::memory_order_relaxed) == 0) &&
-                         (_base[index].base_time.load(std::memory_order_relaxed) == 0)))
-      {
-        return 0;
-      }
 
-      wall_ts = _convert(_base[index], rdtsc_value);
-
-      // The fence prevents the relaxed data loads above from being reordered after the version
-      // re-check below on weakly-ordered architectures; an acquire load alone does not stop
-      // earlier loads from sinking past it
-      std::atomic_thread_fence(std::memory_order_acquire);
+      // The base is loaded with acquire, so that the second load of the version stays after it
+      wall_ts = _convert(_base[version & (_base.size() - 1)], rdtsc_value, std::memory_order_acquire);
     } while (version != _version.load(std::memory_order_relaxed));
 
     return wall_ts;
   }
 
-  /**
-   * Resyncs from the logging path. On failure the resync interval is doubled so that
-   * time_since_epoch() does not retry on every call.
-   */
-  bool resync(uint32_t lag) const noexcept
+  /** The system time and the counter at the same moment */
+  struct SystemTimeTsc
   {
-    if (try_resync(lag))
-    {
-      _resync_interval_ticks = _resync_interval_original;
-      return true;
-    }
+    int64_t wall_time{0};
+    uint64_t tsc{0};
+  };
 
-    constexpr int64_t max_int64_half = (std::numeric_limits<int64_t>::max)() / 2;
-    if (_resync_interval_ticks <= max_int64_half)
-    {
-      _resync_interval_ticks = _resync_interval_ticks * 2;
-    }
-
-    return false;
+  /** As below, but always reads the system clock. Thread-safe */
+  QUILL_NODISCARD static uint64_t system_time_at(uint64_t rdtsc_value) noexcept
+  {
+    SystemTimeTsc base;
+    return system_time_at(rdtsc_value, base);
   }
 
   /**
-   * Resyncs while the backend is idle. Prefers a tight lag for an accurate base, and falls back to
-   * the logging path's budget so a slow system clock cannot leave the clock unsynchronized. Unlike
-   * resync(), a failure here does not lengthen the logging path's resync interval.
+   * Converts a value for BackendOptions::synchronous: adds the ticks since the last read of the
+   * system clock, or subtracts the ones before it. The rate of the ticks is measured in 100 us and
+   * not in 10 ms, and is only good for as long, so the system clock is read again after 100 us.
+   * @param base the last read of the system clock, updated here
    */
-  bool resync_when_idle() const noexcept
+  QUILL_NODISCARD static uint64_t system_time_at(uint64_t rdtsc_value, SystemTimeTsc& base) noexcept
   {
-    constexpr uint32_t idle_resync_lag_ns{800};
-    return try_resync(_ticks_of(idle_resync_lag_ns)) || try_resync(_ticks_of(resync_lag_ns));
+    constexpr int64_t interval_ns{100'000};
+    static double const ns_per_tick{RdtscTicks::measure(static_cast<uint64_t>(interval_ns))};
+
+    auto const ns_since_base = [rdtsc_value, &base]()
+    {
+      auto const ticks = static_cast<int64_t>(rdtsc_value - base.tsc);
+      return static_cast<int64_t>(static_cast<double>(ticks) * ns_per_tick);
+    };
+
+    int64_t ns = ns_since_base();
+
+    if ((ns > interval_ns) || (ns < -interval_ns))
+    {
+      // A read that an interrupt stretches would set the time of the record back
+      base = _read_system_time(static_cast<uint32_t>(accurate_lag_ns / ns_per_tick));
+      ns = ns_since_base();
+    }
+
+    return static_cast<uint64_t>(base.wall_time + ns);
   }
 
   /**
-   * Publishes a new base if the system clock can be read within `lag` ticks.
-   * @return true on success. Leaves the resync interval unchanged.
+   * Resyncs while the backend is idle, when there is time for a more accurate base than the one
+   * from the logging path.
    */
-  bool try_resync(uint32_t lag) const noexcept
+  void resync_when_idle() const noexcept { resync(_ticks_of(accurate_lag_ns)); }
+
+  /** Publishes a new base. See _read_system_time() for `lag` */
+  void resync(uint32_t lag) const noexcept
   {
-    // Sometimes we might get an interrupt and might never resync, so we will try again up to max_attempts
+    SystemTimeTsc const now = _read_system_time(lag);
+    BaseTimeTsc const& current = _base[_version.load(std::memory_order_relaxed) & (_base.size() - 1)];
+    _publish(now.wall_time, now.tsc, _refined_ns_per_tick(current, now.wall_time, now.tsc));
+  }
+
+protected:
+  /**
+   * Reads the system clock until a read takes at most `lag` ticks, up to 4 times, as an interrupt
+   * can stretch a read. If every read is slow, e.g. on an emulated machine, returns the shortest
+   * one: it is off by a part of the time that it took, while a clock without a resync drifts.
+   */
+  QUILL_NODISCARD static SystemTimeTsc _read_system_time(uint32_t lag) noexcept
+  {
     constexpr uint8_t max_attempts{4};
+
+    SystemTimeTsc shortest_read;
+    uint64_t shortest_ticks{(std::numeric_limits<uint64_t>::max)()};
 
     for (uint8_t attempt = 0; attempt < max_attempts; ++attempt)
     {
@@ -248,23 +274,23 @@ public:
       // we force convert to nanoseconds because the precision of system_clock::time-point is not portable across platforms.
       auto const wall_time = static_cast<int64_t>(detail::get_system_time_ns());
       uint64_t const end = rdtsc();
+      uint64_t const ticks = end - beg;
 
-      if (QUILL_LIKELY(end - beg <= lag))
+      if (ticks < shortest_ticks)
       {
-        uint64_t const tsc = _fast_average(beg, end);
-        BaseTimeTsc const& current = _base[_version.load(std::memory_order_relaxed) & (_base.size() - 1)];
-        _publish(wall_time, tsc, _refined_ns_per_tick(current, wall_time, tsc));
-        return true;
+        shortest_ticks = ticks;
+        shortest_read = {wall_time, _fast_average(beg, end)};
+      }
+
+      if (ticks <= lag)
+      {
+        break;
       }
     }
 
-    return false;
+    return shortest_read;
   }
 
-  /** The tick rate measured at startup, before any refinement */
-  double nanoseconds_per_tick() const noexcept { return _ns_per_tick; }
-
-protected:
   struct BaseTimeTsc
   {
     BaseTimeTsc() = default;
@@ -282,24 +308,22 @@ protected:
     auto const index = (_version.load(std::memory_order_relaxed) + 1) & (_base.size() - 1);
 
     // The slot was the one of the version before the current one, and a reader that loaded that
-    // version can still be reading it. The fence orders the stores below after the increment that
-    // ended that version: a reader that sees one of them then also finds the version changed, and
-    // reads again. Without it only the increment below is ordered, after these stores
-    std::atomic_thread_fence(std::memory_order_release);
-
-    _base[index].base_time.store(base_time, std::memory_order_relaxed);
-    _base[index].base_tsc.store(base_tsc, std::memory_order_relaxed);
-    _base[index].ns_per_tick.store(ns_per_tick, std::memory_order_relaxed);
+    // version can still be reading it. The stores are ordered after the increment that ended that
+    // version: a reader that sees one of them then also finds the version changed, and reads again.
+    // GCC does not support a fence in place of them with -fsanitize=thread
+    _base[index].base_time.store(base_time, std::memory_order_release);
+    _base[index].base_tsc.store(base_tsc, std::memory_order_release);
+    _base[index].ns_per_tick.store(ns_per_tick, std::memory_order_release);
     _version.fetch_add(1, std::memory_order_release);
   }
 
   /** Converts a tick value using a published base; the caller ensures the base is consistent */
-  QUILL_NODISCARD static uint64_t _convert(BaseTimeTsc const& base, uint64_t rdtsc_value) noexcept
+  QUILL_NODISCARD static uint64_t _convert(BaseTimeTsc const& base, uint64_t rdtsc_value,
+                                           std::memory_order order = std::memory_order_relaxed) noexcept
   {
-    auto const diff = static_cast<int64_t>(rdtsc_value - base.base_tsc.load(std::memory_order_relaxed));
-    return static_cast<uint64_t>(
-      base.base_time.load(std::memory_order_relaxed) +
-      static_cast<int64_t>(static_cast<double>(diff) * base.ns_per_tick.load(std::memory_order_relaxed)));
+    auto const diff = static_cast<int64_t>(rdtsc_value - base.base_tsc.load(order));
+    return static_cast<uint64_t>(base.base_time.load(order) +
+                                 static_cast<int64_t>(static_cast<double>(diff) * base.ns_per_tick.load(order)));
   }
 
   /**
@@ -353,10 +377,11 @@ protected:
   }
 
 protected:
-  /** The longest that reading the system clock may take for a resync from the logging path */
+  /** Reads of the system clock that take longer are repeated, for a resync from the logging path */
   static constexpr uint32_t resync_lag_ns{16'000};
-  mutable int64_t _resync_interval_ticks{0};
-  int64_t _resync_interval_original{0}; /**< stores the initial interval value as as if we fail to resync we increase the timer */
+  /** The same, when the time has to be accurate */
+  static constexpr uint32_t accurate_lag_ns{800};
+  int64_t _resync_interval_ticks{0};
   double _ns_per_tick{0};
 
   alignas(QUILL_CACHE_LINE_ALIGNED) mutable std::atomic<uint32_t> _version{0};

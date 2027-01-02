@@ -22,10 +22,11 @@
 #else
   #ifndef QUILL_MODULE
     #include <cerrno>
-    #include <cstring>
+    #include <cstdint>
   #endif
   #include <fcntl.h>
   #include <sys/file.h>
+  #include <sys/stat.h>
   #include <unistd.h>
 #endif
 
@@ -61,9 +62,12 @@ public:
   /***/
   explicit BackendWorkerLock(std::string const& pid)
   {
+    (void)pid; // GCC 8 does not accept QUILL_MAYBE_UNUSED on the parameter of a constructor
+
 #if defined(_WIN32)
     std::string name = "Local\\QuillBackendLock" + pid;
 
+    // The mutex detects a duplicate backend by name. No thread waits to acquire it.
     // Create a named mutex. If it already exists in this process, the flag ERROR_ALREADY_EXISTS is set.
     _handle = CreateMutexA(nullptr, TRUE, name.data());
 
@@ -78,17 +82,12 @@ public:
       CloseHandle(_handle);
       _handle = nullptr;
 
-      QUILL_THROW(QuillError{
-        "Duplicate backend worker thread detected. This indicates that the logging library has "
-        "been compiled into multiple binary modules (for instance, one module using a static build "
-        "and another using a shared build), resulting in separate instances of the backend worker. "
-        "Please build and link the logging library uniformly as a shared library with exported "
-        "symbols to ensure a single backend instance."});
+      QUILL_THROW(QuillError{duplicate_backend_message});
     }
 #elif defined(__ANDROID__)
     // disabled
 #else
-    std::string path = "/tmp/QuillBackendLock" + pid;
+    std::string const path = lock_file_path(pid);
 
     // Open or create the lock file. The file itself is just a vessel for the kernel lock.
     // Retry only on EINTR. The lock is a diagnostic aid: if the file cannot be opened (read-only
@@ -102,7 +101,7 @@ public:
       // unrelated process that recycles the pid. O_NOFOLLOW refuses to open the predictable
       // /tmp path through a symlink planted by another local user; the failure is then treated
       // like any other open failure below and the check is skipped
-      fd = open(path.data(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0644);
+      fd = open(path.data(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
     } while (fd == -1 && errno == EINTR);
 
     if (fd == -1)
@@ -156,14 +155,7 @@ public:
 
       if (flock_err == EWOULDBLOCK)
       {
-        QUILL_THROW(QuillError{
-          "Duplicate backend worker thread detected. This indicates that the logging library has "
-          "been compiled into multiple binary modules (for instance, one module using a static "
-          "build "
-          "and another using a shared build), resulting in separate instances of the backend "
-          "worker. "
-          "Please build and link the logging library uniformly as a shared library with exported "
-          "symbols to ensure a single backend instance."});
+        QUILL_THROW(QuillError{duplicate_backend_message});
       }
 
       // For any other flock() error (e.g. EIO, ENOMEM, ENOLCK) that persists after
@@ -191,7 +183,11 @@ public:
       // Unlink while the lock is still held so the file is removed before anyone else
       // can acquire the same path. On kill -9 the kernel releases the flock but the
       // file remains on disk — harmless, /tmp is cleaned on reboot.
-      unlink(_path.data());
+      // After fork() the child has a copy of this lock, and the file is still the one of the parent
+      if (_pid == getpid())
+      {
+        unlink(_path.data());
+      }
 
       // Closing the fd releases the flock automatically.
       close(_fd);
@@ -204,13 +200,41 @@ public:
   BackendWorkerLock(BackendWorkerLock const&) = delete;
   BackendWorkerLock& operator=(BackendWorkerLock const&) = delete;
 
+#if !defined(_WIN32) && !defined(__ANDROID__)
+  /** @return the path of the lock file of a process, also for the tests */
+  QUILL_NODISCARD static std::string lock_file_path(std::string const& pid)
+  {
+    std::string path = "/tmp/QuillBackendLock" + pid;
+
+  #if defined(__linux__)
+    // Containers that share /tmp can run processes with the same id, e.g. 1: a process id is
+    // unique in its PID namespace only
+    struct stat pid_namespace{};
+    if (stat("/proc/self/ns/pid", &pid_namespace) == 0)
+    {
+      path += "_" + std::to_string(pid_namespace.st_ino);
+    }
+  #endif
+
+    return path;
+  }
+#endif
+
 private:
+  static constexpr char const* duplicate_backend_message{
+    "Duplicate backend worker thread detected. This indicates that the logging library has "
+    "been compiled into multiple binary modules (for instance, one module using a static build "
+    "and another using a shared build), resulting in separate instances of the backend worker. "
+    "Please build and link the logging library uniformly as a shared library with exported "
+    "symbols to ensure a single backend instance."};
+
 #if defined(_WIN32)
   HANDLE _handle{nullptr};
 #elif defined(__ANDROID__)
   // disabled
 #else
   int _fd{-1};
+  pid_t _pid{getpid()}; /**< The process that opened the file */
   std::string _path;
 #endif
 };

@@ -42,6 +42,7 @@
 #if defined(POCO_OS_FAMILY_WINDOWS)
 #include "Poco/EventLogChannel.h"
 #include "Poco/WindowsConsoleChannel.h"
+#include "pocomsg.h"
 #endif
 #include <memory>
 #include <iostream>
@@ -72,6 +73,9 @@
 #include "quill/bundled/fmt/format.h"
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 #include "quill/sinks/SyslogSink.h"
+#endif
+#if defined(POCO_OS_FAMILY_WINDOWS)
+#include "quill/sinks/WindowsEventLogSink.h"
 #endif
 
 #include <algorithm>
@@ -496,10 +500,6 @@ PatternTranslation translatePocoPatternToQuill(const std::string& pocoPattern)
 	if (timestampPattern.empty() && emittedTime)
 	{
 		timestampPattern = "%Y-%m-%d %H:%M:%S.%Qms";
-	}
-	else if (timestampPattern.empty())
-	{
-		timestampPattern = "%H:%M:%S.%Qns";  // Quill default
 	}
 
 	PatternTranslation result;
@@ -1085,13 +1085,27 @@ void collectSinksFromChannel(Channel::Ptr pChannel, SinkInfo& info, std::unorder
 		return;
 	}
 
-	// EventLogChannel - Windows Event Log
-	// Quill doesn't have a native Windows Event Log sink, so we fall back to console
-	// with a warning. Users requiring Event Log output should use the regular Logger.
-	if (dynamic_cast<EventLogChannel*>(pChannel.get()) != nullptr)
+	// EventLogChannel - Quill writes only to the Event Log of this computer, so a
+	// channel with a host falls back to the console below.
+	if (EventLogChannel* pEventLogChannel = dynamic_cast<EventLogChannel*>(pChannel.get());
+		pEventLogChannel != nullptr && pEventLogChannel->getProperty(EventLogChannel::PROP_HOST).empty())
 	{
-		// Fall back to console - Quill doesn't support Windows Event Log
-		info.sinks.push_back(getConsoleSink());
+		// Registers the event source if necessary, as a regular Logger does. Uses a
+		// separate channel, because a regular Logger may be using this one.
+		const std::string name = pEventLogChannel->getProperty(EventLogChannel::PROP_NAME);
+		AutoPtr<EventLogChannel> pSource(new EventLogChannel(name));
+		pSource->setProperty(EventLogChannel::PROP_LOGFILE,
+			pEventLogChannel->getProperty(EventLogChannel::PROP_LOGFILE));
+		pSource->open();
+
+		// An event has its own time and level: without a PatternFormatter it has only
+		// the text of the message.
+		quill::WindowsEventLogSinkConfig cfg;
+		cfg.set_event_id(POCO_MSG_LOG);
+		cfg.set_format_message(!info.formatPattern.empty());
+
+		// Not shared by name, because the configuration depends on the pattern.
+		info.sinks.push_back(std::make_shared<quill::WindowsEventLogSink>(name, cfg));
 		return;
 	}
 #endif

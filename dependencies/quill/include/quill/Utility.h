@@ -15,7 +15,7 @@
 #endif
 
 #include "quill/core/Attributes.h"
-#include "quill/core/QuillError.h"
+#include "quill/core/QuillError.h" // IWYU pragma: export
 
 QUILL_BEGIN_NAMESPACE
 
@@ -185,8 +185,8 @@ QUILL_END_NAMESPACE
       QUILL_BEGIN_NAMESPACE                                                                        \
       namespace detail                                                                             \
       {                                                                                            \
-      std::atomic<uint32_t> g_next_thread_id{0};                                                   \
-      QUILL_THREAD_LOCAL uint32_t g_cached_thread_id{0};                                           \
+      QUILL_VISIBILITY_DEFAULT std::atomic<uint32_t> g_next_thread_id{0};                          \
+      QUILL_VISIBILITY_DEFAULT QUILL_THREAD_LOCAL uint32_t g_cached_thread_id{0};                  \
       }                                                                                            \
       QUILL_END_NAMESPACE
   #else

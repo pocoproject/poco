@@ -6,6 +6,8 @@
 
 #pragma once
 
+// IWYU pragma: always_keep
+
 #include "quill/DeferredFormatCodec.h"
 #include "quill/core/Attributes.h"
 #include "quill/core/Codec.h"
@@ -51,6 +53,7 @@ struct Codec<ChronoType<TimeSpec, DurationType>,
 {
 };
 
+// The codec copies tm_zone as a pointer where present. The referenced string must outlive decoding.
 template <>
 struct Codec<std::tm> : DeferredFormatCodec<std::tm>
 {

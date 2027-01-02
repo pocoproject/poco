@@ -36,6 +36,7 @@ public:
    */
   QUILL_ATTRIBUTE_HOT void lock() noexcept
   {
+    // Used for management and metric lookups, off the frontend logging path.
     constexpr uint32_t max_spins_before_yield{1024};
     uint32_t spins{0};
 

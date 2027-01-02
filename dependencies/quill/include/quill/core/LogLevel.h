@@ -7,7 +7,7 @@
 #pragma once
 
 #include "quill/core/Attributes.h"
-#include "quill/core/QuillError.h"
+#include "quill/core/QuillError.h" // IWYU pragma: export
 
 #ifndef QUILL_MODULE
   #include <cstddef>
@@ -45,6 +45,9 @@ enum class LogLevel : uint8_t
 
 inline constexpr size_t LogLevelCount = static_cast<size_t>(LogLevel::None) + 1u;
 
+/** @private LogLevel::None for the log macros, which also work after X11 headers define a macro None */
+inline constexpr LogLevel LogLevelNone{LogLevel::None};
+
 QUILL_END_EXPORT
 
 namespace detail
@@ -75,9 +78,9 @@ QUILL_BEGIN_EXPORT
 
 /**
  * Converts a string to a LogLevel enum value
- * @param log_level the log level string to convert
- * "tracel3", "tracel2", "tracel1", "debug", "info", "notice", "warning" (or "warn"),
- * "error" (or "err"), "critical", "backtrace", "none"
+ * @param log_level the log level string to convert, in any letter case: "tracel3" (or "trace_l3"
+ * or "trace"), "tracel2" (or "trace_l2"), "tracel1" (or "trace_l1"), "debug", "info", "notice",
+ * "warning" (or "warn"), "error" (or "err"), "critical", "backtrace", "none" (or "off")
  * TraceL3 is the most detailed trace level, while TraceL1 is the least detailed trace level.
  * @return the corresponding LogLevel enum value
  */
@@ -93,7 +96,7 @@ QUILL_NODISCARD inline LogLevel log_level_from_string(std::string log_level)
     }
   }
 
-  if (log_level == "tracel3" || log_level == "trace_l3")
+  if (log_level == "tracel3" || log_level == "trace_l3" || log_level == "trace")
   {
     return LogLevel::TraceL3;
   }
@@ -143,7 +146,7 @@ QUILL_NODISCARD inline LogLevel log_level_from_string(std::string log_level)
     return LogLevel::Backtrace;
   }
 
-  if (log_level == "none")
+  if (log_level == "none" || log_level == "off")
   {
     return LogLevel::None;
   }

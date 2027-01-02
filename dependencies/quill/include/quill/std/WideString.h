@@ -6,9 +6,12 @@
 
 #pragma once
 
+// IWYU pragma: always_keep
+
 #if defined(_WIN32)
   #include "quill/core/Attributes.h"
   #include "quill/core/Codec.h"
+  #include "quill/core/Common.h"
   #include "quill/core/DynamicFormatArgStore.h"
   #include "quill/core/InlinedVector.h"
 
@@ -17,6 +20,7 @@
   #ifndef QUILL_MODULE
     #include <cstddef>
     #include <cstdint>
+    #include <cstring>
     #include <cwchar>
     #include <limits>
     #include <string>
@@ -32,6 +36,9 @@ QUILL_BEGIN_EXPORT
 template <typename T>
 struct Codec<T, std::enable_if_t<detail::is_wide_string_v<T>>>
 {
+  /** Marks the built-in codec, see detail::framed_record_v */
+  using quill_builtin_codec = Codec;
+
   static size_t compute_encoded_size(SizeCacheVector& conditional_arg_size_cache, T const& arg)
   {
     size_t len;
@@ -75,23 +82,27 @@ struct Codec<T, std::enable_if_t<detail::is_wide_string_v<T>>>
     std::memcpy(buffer, &len, sizeof(len));
     buffer += sizeof(len);
 
-    if (len != 0)
+    size_t const size_in_bytes = len * sizeof(wchar_t);
+    wchar_t const* data;
+
+    if constexpr (std::disjunction_v<std::is_same<T, wchar_t*>, std::is_same<T, wchar_t const*>>)
+    {
+      data = arg;
+    }
+    else
+    {
+      data = arg.data();
+    }
+
+    // A null pointer has length 0. Checking the pointer and not the length avoids GCC's -Wnonnull
+    if (data != nullptr)
     {
       // copy the string, no need to zero terminate it as we got the length and e.g a wstring_view
       // might not always be zero terminated
-      size_t const size_in_bytes = len * sizeof(wchar_t);
-
-      if constexpr (std::disjunction_v<std::is_same<T, wchar_t*>, std::is_same<T, wchar_t const*>>)
-      {
-        std::memcpy(buffer, arg, size_in_bytes);
-      }
-      else
-      {
-        std::memcpy(buffer, arg.data(), size_in_bytes);
-      }
-
-      buffer += size_in_bytes;
+      std::memcpy(buffer, data, size_in_bytes);
     }
+
+    buffer += size_in_bytes;
   }
 
   static std::wstring_view decode_arg(std::byte*& buffer)
@@ -99,6 +110,7 @@ struct Codec<T, std::enable_if_t<detail::is_wide_string_v<T>>>
     uint32_t len;
     std::memcpy(&len, buffer, sizeof(len));
     buffer += sizeof(len);
+    // This view may be unaligned. utf8_encode copies the bytes to aligned storage before reading.
     auto arg = std::wstring_view{reinterpret_cast<wchar_t const*>(buffer), len};
     buffer += len * sizeof(wchar_t);
     return arg;
@@ -107,7 +119,11 @@ struct Codec<T, std::enable_if_t<detail::is_wide_string_v<T>>>
   static void decode_and_store_arg(std::byte*& buffer, DynamicFormatArgStore* args_store)
   {
     std::wstring_view const arg = decode_arg(buffer);
-    args_store->push_back(detail::utf8_encode(reinterpret_cast<std::byte const*>(arg.data()), arg.size()));
+
+    if (QUILL_LIKELY(args_store != nullptr))
+    {
+      args_store->push_back(detail::utf8_encode(reinterpret_cast<std::byte const*>(arg.data()), arg.size()));
+    }
   }
 };
 

@@ -8,11 +8,16 @@
 #ifndef FMTQUILL_COMPILE_H_
 #define FMTQUILL_COMPILE_H_
 
+#ifdef QUILL_FMT_EXTERNAL
+#  include "quill/bundled/ExternalFmt.h"  // IWYU pragma: export
+#  include <fmt/compile.h>  // IWYU pragma: export
+#else
+
 #ifndef FMTQUILL_MODULE
 #  include <iterator>  // std::back_inserter
 #endif
 
-#include "format.h"
+#include "format.h"  // IWYU pragma: export
 
 FMTQUILL_BEGIN_NAMESPACE
 FMTQUILL_BEGIN_EXPORT
@@ -599,4 +604,5 @@ template <size_t N> class static_format_result {
 FMTQUILL_END_EXPORT
 FMTQUILL_END_NAMESPACE
 
+#endif  // QUILL_FMT_EXTERNAL
 #endif  // FMTQUILL_COMPILE_H_

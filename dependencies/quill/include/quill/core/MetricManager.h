@@ -13,10 +13,12 @@
 
 #ifndef QUILL_MODULE
   #include <algorithm>
+  #include <cstddef>
   #include <memory>
   #include <string>
   #include <string_view>
   #include <unordered_map>
+  #include <utility>
   #include <vector>
 #endif
 
@@ -150,8 +152,7 @@ private:
     MetricLabel* const labels_begin = labels.data();
     MetricLabel* const labels_end = labels_begin + label_count;
 
-    std::sort(labels_begin, labels_end,
-              [](MetricLabel const& lhs, MetricLabel const& rhs)
+    std::sort(labels_begin, labels_end, [](MetricLabel const& lhs, MetricLabel const& rhs)
               { return lhs.key < rhs.key || (lhs.key == rhs.key && lhs.value < rhs.value); });
 
     // Reuse the lookup buffer; length prefixes keep names/labels unambiguous.
@@ -159,6 +160,7 @@ private:
 
     auto append_key = [this](std::string_view part)
     {
+      // Typical metric label lengths fit in the small-string buffer. This runs on the backend.
       _dynamic_metric_key.append(std::to_string(part.size()));
       _dynamic_metric_key.push_back(':');
       _dynamic_metric_key.append(part);

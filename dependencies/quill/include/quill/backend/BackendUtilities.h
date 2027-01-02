@@ -34,7 +34,7 @@
 
   #include <windows.h>
 
-  #include "quill/backend/ThreadUtilities.h"
+  #include "quill/backend/Utf8Conv.h"
 #elif defined(__APPLE__)
   #include <mach/mach_error.h>
   #include <mach/thread_act.h>
@@ -140,6 +140,7 @@ QUILL_ATTRIBUTE_COLD inline void set_cpu_affinity(QUILL_MAYBE_UNUSED std::vector
   // setting cpu affinity on cygwin is not supported
 #elif defined(_WIN32)
   // core number starts from 0
+  // The mask addresses CPUs within the thread's processor group.
   DWORD_PTR mask = 0;
   constexpr uint32_t max_bits = sizeof(DWORD_PTR) * 8;
 
@@ -156,7 +157,7 @@ QUILL_ATTRIBUTE_COLD inline void set_cpu_affinity(QUILL_MAYBE_UNUSED std::vector
   auto ret = SetThreadAffinityMask(GetCurrentThread(), mask);
   if (ret == 0)
   {
-    auto const last_error = std::error_code(GetLastError(), std::system_category());
+    auto const last_error = std::error_code(static_cast<int>(GetLastError()), std::system_category());
 
     QUILL_THROW(
       QuillError{std::string{"Failed to set cpu affinity - errno: " + std::to_string(last_error.value()) +
@@ -172,7 +173,8 @@ QUILL_ATTRIBUTE_COLD inline void set_cpu_affinity(QUILL_MAYBE_UNUSED std::vector
   // Get the mach thread bound to this thread
   thread_port_t mach_thread = pthread_mach_thread_np(pthread_self());
 
-  auto const err = thread_policy_set(mach_thread, THREAD_AFFINITY_POLICY, (thread_policy_t)&policy, 1);
+  auto const err =
+    thread_policy_set(mach_thread, THREAD_AFFINITY_POLICY, reinterpret_cast<thread_policy_t>(&policy), 1);
   if (QUILL_UNLIKELY(err != KERN_SUCCESS))
   {
     QUILL_THROW(QuillError{std::string{"Failed to set cpu affinity - error: "} +
@@ -214,8 +216,8 @@ QUILL_ATTRIBUTE_COLD inline void set_cpu_affinity(QUILL_MAYBE_UNUSED std::vector
     CPU_SET(cpu_id, &cpuset);
   }
   auto const err = pthread_setaffinity_np(pthread_self(), sizeof(cpuset_t), &cpuset);
-  #elif defined(__OpenBSD__)
-  // OpenBSD doesn't support CPU affinity, so we'll use a placeholder
+  #elif defined(__OpenBSD__) || defined(__EMSCRIPTEN__)
+  // OpenBSD and WebAssembly don't support CPU affinity, so we'll use a placeholder
   auto const err = 0; // Assume success
   #else
   cpu_set_t cpuset;
@@ -242,6 +244,7 @@ QUILL_ATTRIBUTE_COLD inline void set_cpu_affinity(QUILL_MAYBE_UNUSED std::vector
   #else
   if (QUILL_UNLIKELY(err == -1))
   {
+    // glibc and musl use static messages for these errors.
     QUILL_THROW(QuillError{std::string{"Failed to set cpu affinity - errno: " + std::to_string(errno) +
                                        " error: " + std::strerror(errno)}});
   }
@@ -252,16 +255,34 @@ QUILL_ATTRIBUTE_COLD inline void set_cpu_affinity(QUILL_MAYBE_UNUSED std::vector
 /***/
 QUILL_ATTRIBUTE_COLD inline void set_thread_name(char const* name)
 {
-#if defined(__CYGWIN__) || defined(__MINGW32__) || defined(__MINGW64__) || defined(QUILL_NO_THREAD_NAME_SUPPORT)
-  // Disabled on MINGW / Cygwin.
+#if defined(__CYGWIN__) || defined(QUILL_NO_THREAD_NAME_SUPPORT)
+  // Disabled on Cygwin.
   (void)name;
 #elif defined(_WIN32)
-  std::wstring name_ws = s2ws(name);
-  // Set the thread name
-
+  // Windows Server 2016 and Windows 10 1607 have SetThreadDescription only in KernelBase.dll, and
+  // earlier versions do not have it, so the thread keeps no name there
   typedef HRESULT(WINAPI * SetThreadDescriptionSignature)(HANDLE, PCWSTR);
-  HRESULT hr = callRunTimeDynamicLinkedFunction<HRESULT, SetThreadDescriptionSignature>(
-    "KernelBase.dll", "SetThreadDescription", GetCurrentThread(), name_ws.data());
+
+  // KernelBase.dll is always loaded in every Windows process
+  HMODULE const hinstLibrary = ::GetModuleHandleW(L"KernelBase.dll");
+
+  if (!hinstLibrary)
+  {
+    return;
+  }
+
+  FARPROC const proc_address = GetProcAddress(hinstLibrary, "SetThreadDescription");
+
+  if (!proc_address)
+  {
+    return;
+  }
+
+  SetThreadDescriptionSignature callable;
+  std::memcpy(&callable, &proc_address, sizeof(proc_address));
+
+  std::wstring const name_ws = utf8_decode(name);
+  HRESULT const hr = callable(GetCurrentThread(), name_ws.data());
 
   if (FAILED(hr))
   {
@@ -286,7 +307,9 @@ QUILL_ATTRIBUTE_COLD inline void set_thread_name(char const* name)
   std::strncpy(truncated_name, name, 15);
   truncated_name[15] = '\0';
 
-  #if defined(__OpenBSD__) || defined(__FreeBSD__)
+  #if defined(__EMSCRIPTEN__)
+  // WebAssembly threads have no names
+  #elif defined(__OpenBSD__) || defined(__FreeBSD__)
   pthread_set_name_np(pthread_self(), truncated_name);
   #elif defined(__NetBSD__)
   // NetBSD takes a printf format and its argument
@@ -302,6 +325,7 @@ QUILL_ATTRIBUTE_COLD inline void set_thread_name(char const* name)
 
   if (res != 0)
   {
+    // glibc and musl use static messages for these errors.
     QUILL_THROW(QuillError{std::string{"Failed to set thread name - error: " + std::to_string(res) +
                                        " error: " + std::strerror(res)}});
   }

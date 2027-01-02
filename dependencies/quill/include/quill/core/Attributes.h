@@ -10,7 +10,7 @@
  * Library version, e.g. `#if QUILL_VERSION >= 140000`. The inline namespace follows the major
  * version so that different major versions linked into one program do not clash.
  */
-#define QUILL_VERSION_MAJOR 14
+#define QUILL_VERSION_MAJOR 15
 #define QUILL_VERSION_MINOR 0
 #define QUILL_VERSION_PATCH 0
 #define QUILL_VERSION                                                                              \
@@ -142,7 +142,7 @@
 #endif
 
 #ifndef QUILL_LIKELY
-  #if defined(__GNUC__)
+  #if defined(__GNUC__) || defined(__clang__)
     #define QUILL_LIKELY(x) (__builtin_expect((x), 1))
   #else
     #define QUILL_LIKELY(x) (x)
@@ -150,7 +150,7 @@
 #endif
 
 #ifndef QUILL_UNLIKELY
-  #if defined(__GNUC__)
+  #if defined(__GNUC__) || defined(__clang__)
     #define QUILL_UNLIKELY(x) (__builtin_expect((x), 0))
   #else
     #define QUILL_UNLIKELY(x) (x)
@@ -178,18 +178,37 @@
 #endif
 
 /**
- * Module export helpers
+ * Default visibility with GCC and clang, also under -fvisibility=hidden. Unlike QUILL_EXPORT, it is
+ * never dllimport, so it can be put on a definition
+ */
+#ifndef QUILL_VISIBILITY_DEFAULT
+  #if defined(__GNUC__) || defined(__clang__)
+    #define QUILL_VISIBILITY_DEFAULT __attribute__((visibility("default")))
+  #else
+    #define QUILL_VISIBILITY_DEFAULT
+  #endif
+#endif
+
+/**
+ * Module helpers
  */
 #ifndef QUILL_BEGIN_EXPORT
   #if defined(QUILL_MODULE)
-    #define QUILL_BEGIN_EXPORT                                                                     \
-      export                                                                                       \
-      {
+    #define QUILL_BEGIN_EXPORT export {
     #define QUILL_END_EXPORT }
   #else
     #define QUILL_BEGIN_EXPORT
     #define QUILL_END_EXPORT
   #endif
+#endif
+
+// - Header builds     -> inline
+// - GCC/Clang modules -> inline
+// - MSVC modules      -> empty (one definition in the module object)
+#if defined(QUILL_MODULE) && defined(_MSC_VER) && !defined(__clang__)
+  #define QUILL_MODULE_INLINE
+#else
+  #define QUILL_MODULE_INLINE inline
 #endif
 
 /**
@@ -203,6 +222,14 @@
   #else
     #define QUILL_USE_RTTI 0
   #endif
+#endif
+
+/**
+ * Check exceptions are available. The application defines QUILL_NO_EXCEPTIONS itself with MSVC,
+ * which also compiles throw and try without /EHsc
+ */
+#if !defined(QUILL_NO_EXCEPTIONS) && !defined(__cpp_exceptions) && (defined(__GNUC__) || defined(__clang__))
+  #define QUILL_NO_EXCEPTIONS
 #endif
 
 /**

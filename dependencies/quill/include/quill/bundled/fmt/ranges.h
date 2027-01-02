@@ -5,8 +5,19 @@
 //
 // For the license information refer to format.h.
 
+// IWYU pragma: always_keep
 #ifndef FMTQUILL_RANGES_H_
 #define FMTQUILL_RANGES_H_
+
+// A function-like macro named check, e.g. from Unreal Engine or Apple's <AssertMacros.h>, would
+// break the check() members below
+#pragma push_macro("check")
+#undef check
+
+#ifdef QUILL_FMT_EXTERNAL
+#  include "quill/bundled/ExternalFmt.h"  // IWYU pragma: export
+#  include <fmt/ranges.h>  // IWYU pragma: export
+#else
 
 #ifndef FMTQUILL_MODULE
 #  include <initializer_list>
@@ -16,7 +27,7 @@
 #  include <utility>
 #endif
 
-#include "format.h"
+#include "format.h"  // IWYU pragma: export
 
 FMTQUILL_MSC_WARNING(push)
 FMTQUILL_MSC_WARNING(disable : 4127) // conditional expression is constant
@@ -871,5 +882,8 @@ FMTQUILL_END_EXPORT
 FMTQUILL_END_NAMESPACE
 
 FMTQUILL_MSC_WARNING(pop)
+
+#endif  // QUILL_FMT_EXTERNAL
+#pragma pop_macro("check")
 
 #endif  // FMTQUILL_RANGES_H_

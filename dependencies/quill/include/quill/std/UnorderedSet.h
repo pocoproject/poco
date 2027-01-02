@@ -6,6 +6,8 @@
 
 #pragma once
 
+// IWYU pragma: always_keep
+
 #include "quill/core/Attributes.h"
 #include "quill/core/Codec.h"
 #include "quill/core/DynamicFormatArgStore.h"
@@ -17,10 +19,10 @@
 #ifndef QUILL_MODULE
   #include <cstddef>
   #include <cstdint>
+  #include <functional>
   #include <memory>
   #include <type_traits>
   #include <unordered_set>
-  #include <utility>
   #include <vector>
 #endif
 
@@ -31,11 +33,8 @@ QUILL_BEGIN_EXPORT
 /**
  * @note compute_encoded_size() and encode() iterate the container twice in immediate succession
  *       on the frontend hot path, and their traversals must visit the same elements in the same
- *       order. For std::unordered_set / std::unordered_multiset the iteration order is determined
- *       by `Hash(key) % bucket_count`; with the default std::hash this is stable across both
- *       passes because no insert, erase, or rehash happens between them. Non-deterministic custom
- *       hashes (e.g. salted or time-seeded) are not supported — they can change iteration order
- *       between the two passes and silently corrupt the encoded payload.
+ *       order. The iteration order of std::unordered_set / std::unordered_multiset is stable
+ *       across both passes because no insert, erase, or rehash happens between them.
  */
 template <template <typename...> class UnorderedSetType, typename Key, typename Hash, typename KeyEqual, typename Allocator>
 struct Codec<UnorderedSetType<Key, Hash, KeyEqual, Allocator>,
@@ -109,10 +108,12 @@ struct Codec<UnorderedSetType<Key, Hash, KeyEqual, Allocator>,
     {
       using ReturnType = decltype(Codec<Key>::decode_arg(buffer));
       using ReboundHash =
-        typename std::conditional<std::is_same<Hash, std::hash<Key>>::value, std::hash<ReturnType>, Hash>::type;
+        std::conditional_t<std::is_same_v<Hash, std::hash<Key>>, std::hash<ReturnType>, Hash>;
       using ReboundKeyEqual =
-        typename std::conditional<std::is_same<KeyEqual, std::equal_to<Key>>::value, std::equal_to<ReturnType>, KeyEqual>::type;
+        std::conditional_t<std::is_same_v<KeyEqual, std::equal_to<Key>>, std::equal_to<ReturnType>, KeyEqual>;
       using ReboundAllocator = typename std::allocator_traits<Allocator>::template rebind_alloc<ReturnType>;
+      // Rebuild for container formatting with default hash, equality and allocator objects.
+      // The decoded keys must preserve the frontend's key equivalence.
       UnorderedSetType<ReturnType, ReboundHash, ReboundKeyEqual, ReboundAllocator> arg;
 
       // Read the size of the set
@@ -122,14 +123,7 @@ struct Codec<UnorderedSetType<Key, Hash, KeyEqual, Allocator>,
       for (size_t i = 0; i < number_of_elements; ++i)
       {
         auto elem = Codec<Key>::decode_arg(buffer);
-        if constexpr (std::is_move_constructible_v<ReturnType>)
-        {
-          arg.emplace(std::move(elem));
-        }
-        else
-        {
-          arg.emplace(elem);
-        }
+        arg.emplace(detail::move_if_movable(elem));
       }
 
       return arg;

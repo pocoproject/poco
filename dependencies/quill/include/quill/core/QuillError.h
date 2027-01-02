@@ -7,7 +7,6 @@
 #pragma once
 
 #include "quill/core/Attributes.h"
-#include "quill/core/Common.h"
 
 #ifndef QUILL_MODULE
   #include <exception>

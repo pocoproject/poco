@@ -6,11 +6,17 @@
 
 #pragma once
 
-#include "quill/core/Metric.h"
+#include "quill/core/Attributes.h"
+#include "quill/core/Common.h"
+#include "quill/core/Metric.h" // IWYU pragma: export
+#include "quill/core/QuillError.h"
 #include "quill/core/Spinlock.h"
-#include "quill/sinks/Sink.h"
+#include "quill/sinks/LogRecord.h"
+#include "quill/sinks/MetricRecord.h"
+#include "quill/sinks/Sink.h" // IWYU pragma: export
 
 #include <prometheus/check_names.h>
+#include <prometheus/collectable.h>
 #include <prometheus/counter.h>
 #include <prometheus/exposer.h>
 #include <prometheus/family.h>
@@ -25,11 +31,11 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <tuple>
 #include <type_traits>
 #include <unordered_map>
@@ -172,6 +178,7 @@ public:
                           Registry::InsertBehavior insert_behavior = Registry::InsertBehavior::Merge)
     : _registry(insert_behavior), _insert_behavior(insert_behavior)
   {
+    // The exposer owns URI matching. Quill only requires a non-empty route.
     if (exposer_config.uri.empty())
     {
       QUILL_THROW(QuillError{"Prometheus exposer uri must not be empty"});
@@ -243,9 +250,8 @@ public:
   {
     _register_metric<counter_family_t>(
       metric_metadata, prometheus::MetricType::Counter, std::move(help), std::move(constant_labels),
-      [](counter_family_t* family, Labels const& metric_labels, FamilyKey const& family_key) {
-        return RegisteredCounter{family_key, &family->Add(metric_labels)};
-      });
+      [](counter_family_t* family, Labels const& metric_labels, FamilyKey const& family_key)
+      { return RegisteredCounter{family_key, &family->Add(metric_labels)}; });
   }
 
   void register_gauge(MetricMetadata const* metric_metadata, std::string help,
@@ -253,9 +259,8 @@ public:
   {
     _register_metric<gauge_family_t>(
       metric_metadata, prometheus::MetricType::Gauge, std::move(help), std::move(constant_labels),
-      [update_mode](gauge_family_t* family, Labels const& metric_labels, FamilyKey const& family_key) {
-        return RegisteredGauge{family_key, &family->Add(metric_labels), update_mode};
-      });
+      [update_mode](gauge_family_t* family, Labels const& metric_labels, FamilyKey const& family_key)
+      { return RegisteredGauge{family_key, &family->Add(metric_labels), update_mode}; });
   }
 
   void register_histogram(MetricMetadata const* metric_metadata, std::string help,
@@ -268,9 +273,8 @@ public:
     _register_metric<histogram_family_t>(
       metric_metadata, prometheus::MetricType::Histogram, std::move(help), std::move(constant_labels),
       [buckets = std::move(bucket_boundaries)](
-        histogram_family_t* family, Labels const& metric_labels, FamilyKey const& family_key) {
-        return RegisteredHistogram{family_key, &family->Add(metric_labels, buckets)};
-      });
+        histogram_family_t* family, Labels const& metric_labels, FamilyKey const& family_key)
+      { return RegisteredHistogram{family_key, &family->Add(metric_labels, buckets)}; });
   }
 
   void register_summary(MetricMetadata const* metric_metadata, std::string help, SummaryQuantiles quantiles,
@@ -293,39 +297,46 @@ public:
   {
     _register_metric_family<counter_family_t>(
       metric_name, prometheus::MetricType::Counter, std::move(help), std::move(constant_labels),
-      [](counter_family_t* family, Labels const& labels, FamilyKey const& key) {
-        return RegisteredCounter{key, &family->Add(labels)};
-      });
+      [](counter_family_t* family, Labels const& labels, FamilyKey const& key)
+      { return RegisteredCounter{key, &family->Add(labels)}; });
   }
 
-  /** Registers a gauge family, applying update_mode to every runtime label combination. */
+  /**
+   * Registers a gauge family, applying update_mode to the runtime label combinations published
+   * later. Only the first family registration of a name sets it, see register_histogram_family()
+   */
   void register_gauge_family(std::string const& metric_name, std::string help,
                              GaugeUpdateMode update_mode = GaugeUpdateMode::Set, Labels constant_labels = {})
   {
     _register_metric_family<gauge_family_t>(
       metric_name, prometheus::MetricType::Gauge, std::move(help), std::move(constant_labels),
-      [update_mode](gauge_family_t* family, Labels const& labels, FamilyKey const& key) {
-        return RegisteredGauge{key, &family->Add(labels), update_mode};
-      });
+      [update_mode](gauge_family_t* family, Labels const& labels, FamilyKey const& key)
+      { return RegisteredGauge{key, &family->Add(labels), update_mode}; });
   }
 
-  /** Registers a histogram family, reusing the bucket boundaries for every runtime series. */
+  /**
+   * Registers a histogram family, reusing the bucket boundaries for the runtime series published
+   * later. Only the first family registration of a name sets them, also after a metric of that
+   * name was registered by pointer. The series that exist keep their settings
+   */
   void register_histogram_family(std::string const& metric_name, std::string help,
                                  HistogramBuckets bucket_boundaries, Labels constant_labels = {})
   {
-    // Every runtime series is created with these buckets, and a later registration of the family
-    // does not replace them, so reject invalid ones now rather than on each publish
+    // The runtime series of the family can be created with these buckets on any publish, so
+    // reject invalid ones now
     _validate_histogram_buckets(bucket_boundaries);
 
     _register_metric_family<histogram_family_t>(
       metric_name, prometheus::MetricType::Histogram, std::move(help), std::move(constant_labels),
-      [buckets = std::move(bucket_boundaries)](histogram_family_t* family, Labels const& labels,
-                                               FamilyKey const& key) {
-        return RegisteredHistogram{key, &family->Add(labels, buckets)};
-      });
+      [buckets = std::move(bucket_boundaries)](histogram_family_t* family, Labels const& labels, FamilyKey const& key)
+      { return RegisteredHistogram{key, &family->Add(labels, buckets)}; });
   }
 
-  /** Registers a summary family, reusing its quantile and age settings for every runtime series. */
+  /**
+   * Registers a summary family, reusing its quantile and age settings for the runtime series
+   * published later. Only the first family registration of a name sets them, see
+   * register_histogram_family()
+   */
   void register_summary_family(std::string const& metric_name, std::string help, SummaryQuantiles quantiles,
                                std::chrono::milliseconds max_age = std::chrono::seconds{60},
                                int age_buckets = 5, Labels constant_labels = {})
@@ -335,9 +346,8 @@ public:
     _register_metric_family<summary_family_t>(
       metric_name, prometheus::MetricType::Summary, std::move(help), std::move(constant_labels),
       [quantiles = _to_prometheus_quantiles(quantiles), max_age, age_buckets](
-        summary_family_t* family, Labels const& labels, FamilyKey const& key) {
-        return RegisteredSummary{key, &family->Add(labels, quantiles, max_age, age_buckets)};
-      });
+        summary_family_t* family, Labels const& labels, FamilyKey const& key)
+      { return RegisteredSummary{key, &family->Add(labels, quantiles, max_age, age_buckets)}; });
   }
 
   /**
@@ -346,7 +356,8 @@ public:
    * @note With Registry::InsertBehavior::Merge, the default, the family of the series stays in
    * the registry after its last series is removed: the application can hold it. Its name stays
    * reserved with its metric type and constant labels, so registering that name again with another
-   * type or other constant labels throws.
+   * type or other constant labels throws. It also keeps the help text it was first registered
+   * with.
    */
   bool unregister_metric(MetricMetadata const* metric_metadata)
   {
@@ -419,8 +430,7 @@ public:
     }
 
     std::visit([value = record.value](auto& registered_metric)
-               { _apply_sample(registered_metric, value); },
-               **metric_it->second);
+               { _apply_sample(registered_metric, value); }, **metric_it->second);
   }
 
   void flush_sink(SinkFlushReason) noexcept override {}
@@ -578,7 +588,8 @@ private:
   struct FamilyHandle
   {
     std::string help;
-    // Configured once per family; called only for new label combinations.
+    // Set by the first metric or family registration, which the first family registration
+    // replaces; called only for new label combinations, the series that exist keep theirs
     std::function<metric_variant_t(Labels const&)> create_series;
     size_t metric_count{0};
     family_variant_t family;
@@ -608,8 +619,7 @@ private:
     QUILL_ASSERT(family_it != _families.end(), "PrometheusSink family handle is missing");
 
     std::visit([&family_handle = family_it->second](auto const& registered_metric)
-               { _remove_metric_from_family(family_handle, registered_metric); },
-               **series);
+               { _remove_metric_from_family(family_handle, registered_metric); }, **series);
     series->reset();
 
     // Both publishing APIs may have cached pointers to the same Prometheus series.
@@ -686,8 +696,25 @@ private:
 
       FamilyKey const key{metric_type, metric_name, std::move(constant_labels)};
       FamilyHandle& handle = _get_or_create_family<TFamily>(key, std::move(help));
-      _configure_family<TFamily>(handle, key, std::move(adder));
-      handle.keep_empty = true;
+
+      // The first registration of the family sets how its new runtime label combinations are
+      // created, also when a metric registered by pointer created the family before it
+      if (!handle.keep_empty)
+      {
+        _configure_family<TFamily>(handle, key, std::move(adder));
+        handle.keep_empty = true;
+      }
+
+      // The family registers its label combinations again, also those unregister_metric() removed
+      auto series_it = _metric_series.find(metric_name);
+      if (series_it != _metric_series.end())
+      {
+        auto& label_series = series_it->second;
+        for (auto it = label_series.begin(); it != label_series.end();)
+        {
+          it = it->second ? std::next(it) : label_series.erase(it);
+        }
+      }
     }
 #if !defined(QUILL_NO_EXCEPTIONS)
     QUILL_CATCH_ALL()
@@ -699,14 +726,10 @@ private:
 #endif
   }
 
+  /** Sets how the family creates the series of new label combinations */
   template <typename TFamily, typename TAdder>
   void _configure_family(FamilyHandle& handle, FamilyKey const& key, TAdder adder)
   {
-    if (handle.create_series)
-    {
-      return;
-    }
-
     auto* family = std::get<TFamily*>(handle.family);
     handle.create_series = [family, key, adder = std::move(adder)](Labels const& labels)
     {
@@ -756,7 +779,11 @@ private:
 
       auto& series = series_it->second;
 
-      _configure_family<TFamily>(family_handle, family_key, std::move(adder));
+      if (!family_handle.create_series)
+      {
+        _configure_family<TFamily>(family_handle, family_key, std::move(adder));
+      }
+
       _metrics.emplace(metric_metadata, &series);
       _metric_keys.emplace(validated_metric.metric_key(), metric_metadata);
     }
@@ -773,6 +800,7 @@ private:
   /** Throws for bucket boundaries prometheus::Histogram rejects, using its own check */
   static void _validate_histogram_buckets(HistogramBuckets const& bucket_boundaries)
   {
+    // prometheus-cpp checks strict ordering. Callers must keep NaNs out of the boundaries.
     prometheus::Histogram const histogram{bucket_boundaries};
     (void)histogram;
   }
@@ -850,6 +878,7 @@ private:
 
   static prometheus::Summary::Quantiles _to_prometheus_quantiles(SummaryQuantiles const& quantiles)
   {
+    // Quantile targets pass through to prometheus-cpp, including 0 and 1.
     prometheus::Summary::Quantiles prometheus_quantiles;
     prometheus_quantiles.reserve(quantiles.size());
 
@@ -979,6 +1008,7 @@ private:
   mutable detail::Spinlock _spinlock;
   std::map<FamilyKey, FamilyHandle> _families;
   // Keep removed series as empty entries even after their registry family is released.
+  // Registry rejects a second family of the same name with different constant labels or type.
   std::map<std::string, std::map<Labels, metric_series_t>> _metric_series;
   std::unordered_map<MetricMetadata const*, metric_series_t*> _metrics;
   std::unordered_map<std::string, MetricMetadata const*> _metric_keys;

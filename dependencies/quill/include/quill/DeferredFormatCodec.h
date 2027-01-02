@@ -6,15 +6,18 @@
 
 #pragma once
 
+#include "quill/bundled/fmt/base.h"
 #include "quill/core/Attributes.h"
-#include "quill/core/Codec.h"
+#include "quill/core/Codec.h" // IWYU pragma: export
 #include "quill/core/DynamicFormatArgStore.h"
 #include "quill/core/InlinedVector.h"
+#include "quill/core/QuillError.h"
 
 #ifndef QUILL_MODULE
   #include <cstddef>
   #include <cstdint>
   #include <cstring>
+  #include <memory>
   #include <new>
   #include <type_traits>
   #include <utility>
@@ -48,8 +51,12 @@ QUILL_BEGIN_NAMESPACE
  * The backend formats a non-trivially-copyable object that is an argument of the log statement
  * where it is in the queue, and destroys it there once the record is formatted. An object inside
  * another argument, e.g. an element of a std::vector or the value of a std::optional, is moved
- * out of the queue and destroyed while the record is decoded. When the decoder of a later
- * argument then throws, e.g. for lack of memory, the record is decoded again from that object.
+ * out of the queue and destroyed while the record is decoded.
+ *
+ * @warning If a decoder of the record throws, the backend reports the error and skips the record.
+ *          The objects that it did not decode yet are not destroyed and whatever they own leaks.
+ *          This is by design: decoders are not expected to throw, and Quill does not track queued
+ *          objects to release them.
  *
  * Thread-Safety for non trivially copyable types:
  * It is the user's responsibility to ensure that an non trivially copyable type remains
@@ -111,8 +118,8 @@ private:
   // This check takes a `friend struct quill::DeferredFormatCodec<T>` declaration into account,
   // unlike std::is_default_constructible. It supports the documented trivially-copyable recipe
   // whose default constructor is private.
-  template <typename U>
-  static auto is_default_constructible(int) -> decltype(U(), std::true_type{});
+  template <typename Value>
+  static auto is_default_constructible(int) -> decltype(Value(), std::true_type{});
 
   template <typename>
   static auto is_default_constructible(...) -> std::false_type;
@@ -139,7 +146,16 @@ public:
   {
     if constexpr (use_memcpy)
     {
-      std::memcpy(buffer, &arg, sizeof(arg));
+      if constexpr (!std::is_empty_v<T>)
+      {
+        // GCC 8.5 warns that the byte of an empty type may be uninitialized
+        std::memcpy(buffer, std::addressof(arg), sizeof(arg));
+      }
+      else
+      {
+        (void)arg;
+      }
+
       buffer += sizeof(arg);
     }
     else
@@ -164,13 +180,30 @@ public:
   {
     if constexpr (use_memcpy)
     {
-      T arg;
+      if constexpr (std::is_empty_v<T>)
+      {
+        buffer += sizeof(T);
+        return T();
+      }
+      else
+      {
+        T arg;
 
-      // Cast to void* to silence compiler warning about private members
-      std::memcpy(static_cast<void*>(&arg), buffer, sizeof(arg));
+        // Cast to void* to silence compiler warning about private members
+        std::memcpy(static_cast<void*>(std::addressof(arg)), buffer, sizeof(arg));
 
-      buffer += sizeof(arg);
-      return arg;
+        buffer += sizeof(arg);
+
+        // Returning the local directly can select an explicitly deleted move constructor.
+        if constexpr (std::is_move_constructible_v<T>)
+        {
+          return arg;
+        }
+        else
+        {
+          return T(arg);
+        }
+      }
     }
     else
     {
@@ -223,9 +256,7 @@ public:
     else
     {
       // The object is formatted from where it is, in the queue, and is destroyed when the backend
-      // has consumed the record. It is not moved out and destroyed here: the backend decodes a
-      // record again when the decoder of a later argument throws, and must find the object as
-      // it was logged
+      // has consumed the record
       auto* queued_object = std::launder(reinterpret_cast<T*>(align_pointer(buffer, alignof(T))));
       buffer += sizeof(T) + alignof(T) - 1;
 

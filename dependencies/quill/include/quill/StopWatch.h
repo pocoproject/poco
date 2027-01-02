@@ -19,6 +19,7 @@
 #include "quill/core/Codec.h"
 #include "quill/core/Common.h"
 #include "quill/core/DynamicFormatArgStore.h"
+#include "quill/core/InlinedVector.h"
 #include "quill/core/Rdtsc.h"
 
 #include "quill/bundled/fmt/format.h"
@@ -35,7 +36,7 @@ namespace detail
  *
  * Displays elapsed time as seconds (double) or any specified duration type.
  *
- * Can use either TSC-based or system clock-based timing, depending on the
+ * Can use either TSC-based or steady clock-based timing, depending on the
  * template parameter `ClockType`.
  *
  * Example:
@@ -89,6 +90,7 @@ public:
   {
     if constexpr (ClockType == ClockSourceType::Tsc)
     {
+      // TSC elapsed time assumes the counter is monotonic across cores.
       return std::chrono::duration_cast<T>(std::chrono::nanoseconds{
         static_cast<uint64_t>(static_cast<double>(rdtsc() - _start_tp) * _ns_per_tick)});
     }
@@ -128,7 +130,7 @@ private:
 using StopWatchTsc = detail::StopWatch<ClockSourceType::Tsc>;
 
 /**
- * Stopwatch using the system clock for timing based on `std::chrono`.
+ * Stopwatch using the steady clock, `std::chrono::steady_clock`.
  */
 using StopWatchChrono = detail::StopWatch<ClockSourceType::System>;
 

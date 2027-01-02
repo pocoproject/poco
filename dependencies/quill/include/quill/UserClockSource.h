@@ -7,7 +7,7 @@
 #pragma once
 
 #include "quill/core/Attributes.h"
-#include "quill/core/Common.h"
+#include "quill/core/Common.h" // IWYU pragma: export
 #ifndef QUILL_MODULE
   #include <cstdint>
 #endif
@@ -24,9 +24,9 @@ QUILL_BEGIN_NAMESPACE
  * raw TSC ticks, or the time of a clock that follows real time such as a PTP or NIC hardware clock,
  * by reporting the corresponding TimestampType.
  *
- * @note now() runs on logging threads; timestamp_type() runs on the backend and may overlap with
- * now() or application clock updates. Keep the timestamp representation fixed while the logger
- * exists, and synchronize shared mutable clock state as needed.
+ * @note Quill borrows the clock: keep it alive until the last use of its loggers, flush_log() and
+ * Frontend::remove_logger_blocking() included. now() runs on the threads that use them, so
+ * synchronize shared mutable clock state as needed.
  */
 QUILL_BEGIN_EXPORT
 
@@ -55,7 +55,8 @@ public:
   QUILL_NODISCARD QUILL_ATTRIBUTE_HOT virtual uint64_t now() const noexcept = 0;
 
   /**
-   * Reports what now() returns; keep it fixed for the logger and its queued records:
+   * Reports what now() returns. Quill calls it once for each logger, while it creates the logger,
+   * so it must not use Quill itself. It returns one of:
    * - TimestampType::EpochNanoseconds, the default, for simulated or replayed time. The records
    *   keep the clock's own timeline and do not wait for the grace period.
    * - TimestampType::WallClockNanoseconds for real-time clocks, such as PTP and NIC clocks.
@@ -63,8 +64,8 @@ public:
    *   Keep the clock aligned with system time. If it runs ahead and grace is enabled,
    *   each new queue head can wait a full grace period from its first observation.
    *   If the clock uses TAI, subtract the difference between TAI and UTC in now().
-   * - TimestampType::TscTicks for raw TSC ticks. The backend converts them and orders the records
-   *   like those of ClockSource::tsc().
+   * - TimestampType::TscTicks for the raw TSC ticks of quill::rdtsc(). The backend converts them
+   *   and orders the records like those of ClockSource::tsc().
    */
   QUILL_NODISCARD virtual TimestampType timestamp_type() const noexcept
   {

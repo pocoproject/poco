@@ -7,10 +7,11 @@
 #pragma once
 
 #include "quill/core/Attributes.h"
-#include "quill/core/ClockSource.h"
-#include "quill/core/Common.h"
+#include "quill/core/ClockSource.h" // IWYU pragma: export
+#include "quill/core/Common.h"      // IWYU pragma: export
 
 #ifndef QUILL_MODULE
+  #include <cstddef>
   #include <cstdint>
 #endif
 
@@ -25,11 +26,10 @@ QUILL_BEGIN_EXPORT
  * New members added to FrontendOptions are then inherited automatically unless the derived type
  * explicitly overrides them.
  *
- * @note FrontendOptions are intended to be an application-wide choice. Mixing different
- *       FrontendImpl<TFrontendOptions> or LoggerImpl<TFrontendOptions> specializations is not a
- *       supported configuration. Use one frontend specialization consistently throughout the
- *       application. Creating a logger whose FrontendOptions values differ from the existing
- *       loggers throws QuillError.
+ * @note Several FrontendOptions specializations can coexist in an application, but each thread
+ *       must use one of them: every logger used on a thread writes to the thread's one queue,
+ *       created with the FrontendOptions of its first use. Using other FrontendOptions values on
+ *       that thread throws QuillError.
  *
  * @code
  * struct CustomFrontendOptions : FrontendOptions
@@ -44,16 +44,24 @@ struct FrontendOptions
   /**
    * Select frontend clock dispatch. ClockSource preserves per-logger runtime clock selection.
    * To call a UserClockSource implementation directly, set clock_type to that class and pass
-   * ClockSource::custom(clock) when creating a logger. The object must outlive its loggers and records.
+   * ClockSource::custom(clock) when creating a logger. The object must outlive the last use of its loggers.
    * The class must not inherit UserClockSource virtually: the first log statement would not compile.
    */
   using clock_type = ClockSource;
 
   /**
-   * Compile in support for Logger::set_immediate_flush(). Disable to remove its hot-path check.
-   * Explicit flush_log() calls and internal control events remain available.
+   * Compile in support for Logger::set_immediate_flush() and BackendOptions::synchronous. false
+   * removes both from the loggers with these options, with the check that they need in each log
+   * call. Explicit flush_log() calls and internal control events remain available.
    */
   static constexpr bool enable_immediate_flush = true;
+
+  /**
+   * Set to false to skip the logger's level check for text macros governed by
+   * QUILL_COMPILE_ACTIVE_LOG_LEVEL and for binary writes. Macro-free functions, dynamic macros
+   * and backtrace macros always check the logger's level.
+   */
+  static constexpr bool check_runtime_log_level = true;
 
   /**
    * Each frontend thread has its own queue, which can be configured with various options:
@@ -79,8 +87,8 @@ struct FrontendOptions
    * Interval for retrying when using BoundedBlocking or UnboundedBlocking.
    * Applicable only when using BoundedBlocking or UnboundedBlocking.
    * On Linux a sleep cannot be shorter than the timer granularity, so any non-zero value waits at
-   * least about 50 us. On Windows an interval below 1 ms yields until it has passed, as Sleep() cannot
-   * wait less than the system timer tick. 0 retries without sleeping.
+   * least about 50 us. On Windows an interval below 1 ms yields until it has passed, as Sleep()
+   * cannot wait less than the system timer tick. 0 retries without sleeping.
    */
   static constexpr uint32_t blocking_queue_retry_interval_ns = 800;
 

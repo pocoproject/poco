@@ -31,15 +31,26 @@ namespace detail
 class NamedArgsTemplateCache
 {
 public:
+  NamedArgsTemplateCache() { _entries.max_load_factor(0.5f); }
+
   /**
    * @return the template of `format`
    * @param format the nul-terminated format string of a log statement, which stays at its address
    */
   QUILL_NODISCARD NamedArgsTemplate const& get(char const* format)
   {
-    Entry& entry = _entries[format];
+    auto const iter = _entries.find(format);
+    if (QUILL_UNLIKELY(iter == _entries.end()))
+    {
+      Entry fresh;
+      fresh.text = format;
+      // Parse on a cache miss. Later calls reuse the prepared template while the text is unchanged.
+      fresh.named_args_template.prepare(format);
+      return _entries.emplace(format, std::move(fresh)).first->second.named_args_template;
+    }
+    Entry& entry = iter->second;
 
-    if (QUILL_UNLIKELY(std::strcmp(entry.text.c_str(), format) != 0) || QUILL_UNLIKELY(!entry.is_prepared))
+    if (QUILL_UNLIKELY(std::strcmp(entry.text.c_str(), format) != 0))
     {
       // A new format string, or its address now holds a different one. Rewrite it first, so an
       // exception leaves the entry as it was
@@ -47,7 +58,6 @@ public:
       named_args_template.prepare(format);
       entry.text = format;
       entry.named_args_template = std::move(named_args_template);
-      entry.is_prepared = true;
     }
 
     return entry.named_args_template;
@@ -61,7 +71,12 @@ public:
   {
     _entries.clear();
 
-    QUILL_TRY { decltype(_entries){}.swap(_entries); }
+    QUILL_TRY
+    {
+      decltype(_entries) empty;
+      empty.max_load_factor(_entries.max_load_factor());
+      empty.swap(_entries);
+    }
 #if !defined(QUILL_NO_EXCEPTIONS)
     QUILL_CATCH_ALL() {}
 #endif
@@ -72,7 +87,6 @@ private:
   {
     std::string text; /**< The format string, to check that the address still holds it */
     NamedArgsTemplate named_args_template;
-    bool is_prepared{false};
   };
 
   std::unordered_map<char const*, Entry> _entries;

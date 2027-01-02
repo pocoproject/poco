@@ -99,9 +99,10 @@ enum class Timezone : uint8_t
  */
 enum class SinkFlushReason : uint8_t
 {
-  Periodic, /**< Backend idle/maintenance flush. */
-  Explicit, /**< Explicit flush requested through logger->flush_log(). */
-  Final     /**< Final flush requested during backend shutdown. */
+  Periodic,   /**< Backend idle/maintenance flush. */
+  Explicit,   /**< Explicit flush requested through logger->flush_log(). */
+  Final,      /**< Final flush requested during backend shutdown. */
+  AfterRecord /**< Flush after a record: BackendOptions::synchronous, Sink::set_flush_level(). */
 };
 
 /** Runtime clock selection for a logger. */

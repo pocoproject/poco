@@ -7,10 +7,9 @@
 #pragma once
 
 #include "quill/core/Attributes.h"
-#include "quill/core/Common.h"
-#include "quill/core/LogLevel.h"
+#include "quill/core/LogLevel.h" // IWYU pragma: export
 #include "quill/core/MacroMetadata.h"
-#include "quill/core/SourceLocation.h"
+#include "quill/core/SourceLocation.h" // IWYU pragma: export
 
 #ifndef QUILL_MODULE
   #include <cstdint>
@@ -68,8 +67,10 @@ struct FormatString
    * const char array, e.g. a local one, does not compile: pass a pointer to it, e.g. +fmt, to copy it
    */
   consteval FormatString(char const volatile* fmt, SourceLocation location = SourceLocation::current()) noexcept
-    : metadata{const_cast<char const*>(fmt), location.file_name(), location.function_name(), 0},
-      line{static_cast<uint32_t>(location.line())}
+    : metadata{const_cast<char const*>(fmt),
+               location.file_name(),
+               location.function_name(),
+               {0u, static_cast<uint32_t>(location.line())}}
   {
     // A longer one is copied, also so that the scan does not exceed the constexpr limits of the compiler
     auto const text = detail::c_string_view(metadata.fmt);
@@ -87,9 +88,9 @@ struct FormatString
       // full_path() ends at a ':' in the file name, then the call copies its source location
       if (location.file_name()[file_path.size()] == '\0')
       {
-        metadata.packed =
-          StaticRuntimeMetadata::pack(line, facts.message_format_size(), file_path.size(),
-                                      file_path.size() - facts.file_name().size(), facts.format_flags());
+        metadata.fields = StaticRuntimeMetadata::pack(
+          static_cast<uint32_t>(location.line()), facts.message_format_size(), file_path.size(),
+          file_path.size() - facts.file_name().size(), facts.format_flags());
       }
     }
   }
@@ -98,8 +99,10 @@ struct FormatString
 
   /** Any format string, copied by each call */
   FormatString(char const* fmt, SourceLocation location = SourceLocation::current()) noexcept
-    : metadata{fmt, location.file_name(), location.function_name(), 0},
-      line{static_cast<uint32_t>(location.line())}
+    : metadata{fmt,
+               location.file_name(),
+               location.function_name(),
+               {0u, static_cast<uint32_t>(location.line())}}
   {
   }
 #endif
@@ -112,43 +115,48 @@ struct FormatString
    * The C++20 constraint excludes a const char array of known size; an extern array of unknown size
    * has no sizeof and is copied, as it cannot be read at compile time. That check uses no concept,
    * type trait or std::addressof, which compilers instantiate once per array size, and no
-   * operator&, which a format wrapper may overload. is_convertible_v is only checked when the
-   * first part holds
+   * operator&, which a format wrapper may overload. It casts references rather than addresses:
+   * __builtin_addressof there crashes nvcc. is_convertible_v is only checked when the first part
+   * holds
    */
 #if defined(__cpp_consteval) && (__cpp_consteval >= 201811L)
   template <typename T>
     requires((!requires(T& value) {
                sizeof(value);
-               static_cast<char const(*)[]>(__builtin_addressof(value));
-             }) || requires(T& value) { static_cast<char(*)[]>(__builtin_addressof(value)); }) &&
-              std::is_convertible_v<T, char const*>
+               static_cast<char const(&)[]>(value);
+             }) || requires(T& value) { static_cast<char (&)[]>(value); }) &&
+    std::is_convertible_v<T, char const*>
 #else
   template <typename T, typename = decltype(std::declval<char const*&>() = std::declval<T>())>
 #endif
   FormatString(T&& fmt, SourceLocation location = SourceLocation::current())
-    : metadata{static_cast<T&&>(fmt), location.file_name(), location.function_name(), 0},
-      line{static_cast<uint32_t>(location.line())}
+    : metadata{static_cast<T&&>(fmt),
+               location.file_name(),
+               location.function_name(),
+               {0u, static_cast<uint32_t>(location.line())}}
   {
   }
 
-  /** packed is 0 when the call copies its format string */
+  /**
+   * Keep this the only member, with the line in its fields: a call site writes the FormatString
+   * that it passes, one store per word
+   */
   StaticRuntimeMetadata metadata;
-  uint32_t line;
 };
 }
 
 template <typename TLogger, typename... Args>
-QUILL_ATTRIBUTE_HOT void log(TLogger* logger, LogLevel log_level, FormatString const& fmt,
+QUILL_ATTRIBUTE_HOT void log(TLogger* logger_arg, LogLevel log_level, FormatString const& fmt,
                              char const* tags, Args&&... args)
 {
-  if (QUILL_UNLIKELY(!logger))
+  if (QUILL_UNLIKELY(!logger_arg))
   {
     return;
   }
 
-  if (logger->should_log_statement(log_level))
+  if (logger_arg->should_log_statement(log_level))
   {
-    logger->log_statement_macro_free(log_level, fmt, tags, std::forward<Args>(args)...);
+    logger_arg->log_statement_macro_free(log_level, fmt, tags, std::forward<Args>(args)...);
   }
 }
 } // namespace detail
@@ -212,22 +220,22 @@ private:
 template <typename TLogger, typename... Args>
 struct tracel3
 {
-  tracel3(TLogger* logger, detail::FormatString const& fmt, Args&&... args)
+  tracel3(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args)
   {
-    detail::log(logger, LogLevel::TraceL3, fmt, nullptr, std::forward<Args>(args)...);
+    detail::log(logger_arg, LogLevel::TraceL3, fmt, nullptr, std::forward<Args>(args)...);
   }
 
   /** Logs with `location`. A literal format string is then copied */
-  tracel3(TLogger* logger, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
+  tracel3(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
   {
-    detail::log(logger, LogLevel::TraceL3, detail::FormatString{fmt.metadata.fmt, location},
+    detail::log(logger_arg, LogLevel::TraceL3, detail::FormatString{fmt.metadata.fmt, location},
                 nullptr, std::forward<Args>(args)...);
   }
 
-  tracel3(TLogger* logger, Tags const& tags, char const* fmt, Args&&... args,
+  tracel3(TLogger* logger_arg, Tags const& tags, char const* fmt, Args&&... args,
           SourceLocation location = SourceLocation::current())
   {
-    detail::log(logger, LogLevel::TraceL3, detail::FormatString{fmt, location}, tags.value(),
+    detail::log(logger_arg, LogLevel::TraceL3, detail::FormatString{fmt, location}, tags.value(),
                 std::forward<Args>(args)...);
   }
 };
@@ -241,22 +249,22 @@ tracel3(TLogger*, Tags const& tags, char const*, Args&&...) -> tracel3<TLogger, 
 template <typename TLogger, typename... Args>
 struct tracel2
 {
-  tracel2(TLogger* logger, detail::FormatString const& fmt, Args&&... args)
+  tracel2(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args)
   {
-    detail::log(logger, LogLevel::TraceL2, fmt, nullptr, std::forward<Args>(args)...);
+    detail::log(logger_arg, LogLevel::TraceL2, fmt, nullptr, std::forward<Args>(args)...);
   }
 
   /** Logs with `location`. A literal format string is then copied */
-  tracel2(TLogger* logger, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
+  tracel2(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
   {
-    detail::log(logger, LogLevel::TraceL2, detail::FormatString{fmt.metadata.fmt, location},
+    detail::log(logger_arg, LogLevel::TraceL2, detail::FormatString{fmt.metadata.fmt, location},
                 nullptr, std::forward<Args>(args)...);
   }
 
-  tracel2(TLogger* logger, Tags const& tags, char const* fmt, Args&&... args,
+  tracel2(TLogger* logger_arg, Tags const& tags, char const* fmt, Args&&... args,
           SourceLocation location = SourceLocation::current())
   {
-    detail::log(logger, LogLevel::TraceL2, detail::FormatString{fmt, location}, tags.value(),
+    detail::log(logger_arg, LogLevel::TraceL2, detail::FormatString{fmt, location}, tags.value(),
                 std::forward<Args>(args)...);
   }
 };
@@ -270,22 +278,22 @@ tracel2(TLogger*, Tags const& tags, char const*, Args&&...) -> tracel2<TLogger, 
 template <typename TLogger, typename... Args>
 struct tracel1
 {
-  tracel1(TLogger* logger, detail::FormatString const& fmt, Args&&... args)
+  tracel1(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args)
   {
-    detail::log(logger, LogLevel::TraceL1, fmt, nullptr, std::forward<Args>(args)...);
+    detail::log(logger_arg, LogLevel::TraceL1, fmt, nullptr, std::forward<Args>(args)...);
   }
 
   /** Logs with `location`. A literal format string is then copied */
-  tracel1(TLogger* logger, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
+  tracel1(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
   {
-    detail::log(logger, LogLevel::TraceL1, detail::FormatString{fmt.metadata.fmt, location},
+    detail::log(logger_arg, LogLevel::TraceL1, detail::FormatString{fmt.metadata.fmt, location},
                 nullptr, std::forward<Args>(args)...);
   }
 
-  tracel1(TLogger* logger, Tags const& tags, char const* fmt, Args&&... args,
+  tracel1(TLogger* logger_arg, Tags const& tags, char const* fmt, Args&&... args,
           SourceLocation location = SourceLocation::current())
   {
-    detail::log(logger, LogLevel::TraceL1, detail::FormatString{fmt, location}, tags.value(),
+    detail::log(logger_arg, LogLevel::TraceL1, detail::FormatString{fmt, location}, tags.value(),
                 std::forward<Args>(args)...);
   }
 };
@@ -299,22 +307,22 @@ tracel1(TLogger*, Tags const& tags, char const*, Args&&...) -> tracel1<TLogger, 
 template <typename TLogger, typename... Args>
 struct debug
 {
-  debug(TLogger* logger, detail::FormatString const& fmt, Args&&... args)
+  debug(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args)
   {
-    detail::log(logger, LogLevel::Debug, fmt, nullptr, std::forward<Args>(args)...);
+    detail::log(logger_arg, LogLevel::Debug, fmt, nullptr, std::forward<Args>(args)...);
   }
 
   /** Logs with `location`. A literal format string is then copied */
-  debug(TLogger* logger, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
+  debug(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
   {
-    detail::log(logger, LogLevel::Debug, detail::FormatString{fmt.metadata.fmt, location}, nullptr,
-                std::forward<Args>(args)...);
+    detail::log(logger_arg, LogLevel::Debug, detail::FormatString{fmt.metadata.fmt, location},
+                nullptr, std::forward<Args>(args)...);
   }
 
-  debug(TLogger* logger, Tags const& tags, char const* fmt, Args&&... args,
+  debug(TLogger* logger_arg, Tags const& tags, char const* fmt, Args&&... args,
         SourceLocation location = SourceLocation::current())
   {
-    detail::log(logger, LogLevel::Debug, detail::FormatString{fmt, location}, tags.value(),
+    detail::log(logger_arg, LogLevel::Debug, detail::FormatString{fmt, location}, tags.value(),
                 std::forward<Args>(args)...);
   }
 };
@@ -328,22 +336,22 @@ debug(TLogger*, Tags const& tags, char const*, Args&&...) -> debug<TLogger, Args
 template <typename TLogger, typename... Args>
 struct info
 {
-  info(TLogger* logger, detail::FormatString const& fmt, Args&&... args)
+  info(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args)
   {
-    detail::log(logger, LogLevel::Info, fmt, nullptr, std::forward<Args>(args)...);
+    detail::log(logger_arg, LogLevel::Info, fmt, nullptr, std::forward<Args>(args)...);
   }
 
   /** Logs with `location`. A literal format string is then copied */
-  info(TLogger* logger, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
+  info(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
   {
-    detail::log(logger, LogLevel::Info, detail::FormatString{fmt.metadata.fmt, location}, nullptr,
-                std::forward<Args>(args)...);
+    detail::log(logger_arg, LogLevel::Info, detail::FormatString{fmt.metadata.fmt, location},
+                nullptr, std::forward<Args>(args)...);
   }
 
-  info(TLogger* logger, Tags const& tags, char const* fmt, Args&&... args,
+  info(TLogger* logger_arg, Tags const& tags, char const* fmt, Args&&... args,
        SourceLocation location = SourceLocation::current())
   {
-    detail::log(logger, LogLevel::Info, detail::FormatString{fmt, location}, tags.value(),
+    detail::log(logger_arg, LogLevel::Info, detail::FormatString{fmt, location}, tags.value(),
                 std::forward<Args>(args)...);
   }
 };
@@ -357,22 +365,22 @@ info(TLogger*, Tags const& tags, char const*, Args&&...) -> info<TLogger, Args..
 template <typename TLogger, typename... Args>
 struct notice
 {
-  notice(TLogger* logger, detail::FormatString const& fmt, Args&&... args)
+  notice(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args)
   {
-    detail::log(logger, LogLevel::Notice, fmt, nullptr, std::forward<Args>(args)...);
+    detail::log(logger_arg, LogLevel::Notice, fmt, nullptr, std::forward<Args>(args)...);
   }
 
   /** Logs with `location`. A literal format string is then copied */
-  notice(TLogger* logger, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
+  notice(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
   {
-    detail::log(logger, LogLevel::Notice, detail::FormatString{fmt.metadata.fmt, location}, nullptr,
-                std::forward<Args>(args)...);
+    detail::log(logger_arg, LogLevel::Notice, detail::FormatString{fmt.metadata.fmt, location},
+                nullptr, std::forward<Args>(args)...);
   }
 
-  notice(TLogger* logger, Tags const& tags, char const* fmt, Args&&... args,
+  notice(TLogger* logger_arg, Tags const& tags, char const* fmt, Args&&... args,
          SourceLocation location = SourceLocation::current())
   {
-    detail::log(logger, LogLevel::Notice, detail::FormatString{fmt, location}, tags.value(),
+    detail::log(logger_arg, LogLevel::Notice, detail::FormatString{fmt, location}, tags.value(),
                 std::forward<Args>(args)...);
   }
 };
@@ -386,22 +394,22 @@ notice(TLogger*, Tags const& tags, char const*, Args&&...) -> notice<TLogger, Ar
 template <typename TLogger, typename... Args>
 struct warning
 {
-  warning(TLogger* logger, detail::FormatString const& fmt, Args&&... args)
+  warning(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args)
   {
-    detail::log(logger, LogLevel::Warning, fmt, nullptr, std::forward<Args>(args)...);
+    detail::log(logger_arg, LogLevel::Warning, fmt, nullptr, std::forward<Args>(args)...);
   }
 
   /** Logs with `location`. A literal format string is then copied */
-  warning(TLogger* logger, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
+  warning(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
   {
-    detail::log(logger, LogLevel::Warning, detail::FormatString{fmt.metadata.fmt, location},
+    detail::log(logger_arg, LogLevel::Warning, detail::FormatString{fmt.metadata.fmt, location},
                 nullptr, std::forward<Args>(args)...);
   }
 
-  warning(TLogger* logger, Tags const& tags, char const* fmt, Args&&... args,
+  warning(TLogger* logger_arg, Tags const& tags, char const* fmt, Args&&... args,
           SourceLocation location = SourceLocation::current())
   {
-    detail::log(logger, LogLevel::Warning, detail::FormatString{fmt, location}, tags.value(),
+    detail::log(logger_arg, LogLevel::Warning, detail::FormatString{fmt, location}, tags.value(),
                 std::forward<Args>(args)...);
   }
 };
@@ -415,22 +423,22 @@ warning(TLogger*, Tags const& tags, char const*, Args&&...) -> warning<TLogger, 
 template <typename TLogger, typename... Args>
 struct error
 {
-  error(TLogger* logger, detail::FormatString const& fmt, Args&&... args)
+  error(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args)
   {
-    detail::log(logger, LogLevel::Error, fmt, nullptr, std::forward<Args>(args)...);
+    detail::log(logger_arg, LogLevel::Error, fmt, nullptr, std::forward<Args>(args)...);
   }
 
   /** Logs with `location`. A literal format string is then copied */
-  error(TLogger* logger, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
+  error(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
   {
-    detail::log(logger, LogLevel::Error, detail::FormatString{fmt.metadata.fmt, location}, nullptr,
-                std::forward<Args>(args)...);
+    detail::log(logger_arg, LogLevel::Error, detail::FormatString{fmt.metadata.fmt, location},
+                nullptr, std::forward<Args>(args)...);
   }
 
-  error(TLogger* logger, Tags const& tags, char const* fmt, Args&&... args,
+  error(TLogger* logger_arg, Tags const& tags, char const* fmt, Args&&... args,
         SourceLocation location = SourceLocation::current())
   {
-    detail::log(logger, LogLevel::Error, detail::FormatString{fmt, location}, tags.value(),
+    detail::log(logger_arg, LogLevel::Error, detail::FormatString{fmt, location}, tags.value(),
                 std::forward<Args>(args)...);
   }
 };
@@ -444,22 +452,22 @@ error(TLogger*, Tags const& tags, char const*, Args&&...) -> error<TLogger, Args
 template <typename TLogger, typename... Args>
 struct critical
 {
-  critical(TLogger* logger, detail::FormatString const& fmt, Args&&... args)
+  critical(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args)
   {
-    detail::log(logger, LogLevel::Critical, fmt, nullptr, std::forward<Args>(args)...);
+    detail::log(logger_arg, LogLevel::Critical, fmt, nullptr, std::forward<Args>(args)...);
   }
 
   /** Logs with `location`. A literal format string is then copied */
-  critical(TLogger* logger, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
+  critical(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
   {
-    detail::log(logger, LogLevel::Critical, detail::FormatString{fmt.metadata.fmt, location},
+    detail::log(logger_arg, LogLevel::Critical, detail::FormatString{fmt.metadata.fmt, location},
                 nullptr, std::forward<Args>(args)...);
   }
 
-  critical(TLogger* logger, Tags const& tags, char const* fmt, Args&&... args,
+  critical(TLogger* logger_arg, Tags const& tags, char const* fmt, Args&&... args,
            SourceLocation location = SourceLocation::current())
   {
-    detail::log(logger, LogLevel::Critical, detail::FormatString{fmt, location}, tags.value(),
+    detail::log(logger_arg, LogLevel::Critical, detail::FormatString{fmt, location}, tags.value(),
                 std::forward<Args>(args)...);
   }
 };
@@ -473,22 +481,22 @@ critical(TLogger*, Tags const& tags, char const*, Args&&...) -> critical<TLogger
 template <typename TLogger, typename... Args>
 struct backtrace
 {
-  backtrace(TLogger* logger, detail::FormatString const& fmt, Args&&... args)
+  backtrace(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args)
   {
-    detail::log(logger, LogLevel::Backtrace, fmt, nullptr, std::forward<Args>(args)...);
+    detail::log(logger_arg, LogLevel::Backtrace, fmt, nullptr, std::forward<Args>(args)...);
   }
 
   /** Logs with `location`. A literal format string is then copied */
-  backtrace(TLogger* logger, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
+  backtrace(TLogger* logger_arg, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
   {
-    detail::log(logger, LogLevel::Backtrace, detail::FormatString{fmt.metadata.fmt, location},
+    detail::log(logger_arg, LogLevel::Backtrace, detail::FormatString{fmt.metadata.fmt, location},
                 nullptr, std::forward<Args>(args)...);
   }
 
-  backtrace(TLogger* logger, Tags const& tags, char const* fmt, Args&&... args,
+  backtrace(TLogger* logger_arg, Tags const& tags, char const* fmt, Args&&... args,
             SourceLocation location = SourceLocation::current())
   {
-    detail::log(logger, LogLevel::Backtrace, detail::FormatString{fmt, location}, tags.value(),
+    detail::log(logger_arg, LogLevel::Backtrace, detail::FormatString{fmt, location}, tags.value(),
                 std::forward<Args>(args)...);
   }
 };
@@ -502,22 +510,22 @@ backtrace(TLogger*, Tags const& tags, char const*, Args&&...) -> backtrace<TLogg
 template <typename TLogger, typename... Args>
 struct log
 {
-  log(TLogger* logger, LogLevel log_level, detail::FormatString const& fmt, Args&&... args)
+  log(TLogger* logger_arg, LogLevel log_level, detail::FormatString const& fmt, Args&&... args)
   {
-    detail::log(logger, log_level, fmt, nullptr, std::forward<Args>(args)...);
+    detail::log(logger_arg, log_level, fmt, nullptr, std::forward<Args>(args)...);
   }
 
   /** Logs with `location`. A literal format string is then copied */
-  log(TLogger* logger, LogLevel log_level, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
+  log(TLogger* logger_arg, LogLevel log_level, detail::FormatString const& fmt, Args&&... args, SourceLocation location)
   {
-    detail::log(logger, log_level, detail::FormatString{fmt.metadata.fmt, location}, nullptr,
+    detail::log(logger_arg, log_level, detail::FormatString{fmt.metadata.fmt, location}, nullptr,
                 std::forward<Args>(args)...);
   }
 
-  log(TLogger* logger, LogLevel log_level, Tags const& tags, char const* fmt, Args&&... args,
+  log(TLogger* logger_arg, LogLevel log_level, Tags const& tags, char const* fmt, Args&&... args,
       SourceLocation location = SourceLocation::current())
   {
-    detail::log(logger, log_level, detail::FormatString{fmt, location}, tags.value(),
+    detail::log(logger_arg, log_level, detail::FormatString{fmt, location}, tags.value(),
                 std::forward<Args>(args)...);
   }
 };

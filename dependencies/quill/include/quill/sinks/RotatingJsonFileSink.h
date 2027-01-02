@@ -6,8 +6,9 @@
 
 #pragma once
 
-#include "quill/sinks/JsonSink.h"
-#include "quill/sinks/RotatingSink.h"
+#include "quill/core/Attributes.h"
+#include "quill/sinks/JsonSink.h"     // IWYU pragma: export
+#include "quill/sinks/RotatingSink.h" // IWYU pragma: export
 
 QUILL_BEGIN_NAMESPACE
 

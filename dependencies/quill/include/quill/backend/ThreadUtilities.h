@@ -7,11 +7,11 @@
 #pragma once
 
 #include "quill/core/Attributes.h"
-#include "quill/core/QuillError.h"
+#include "quill/core/ThreadContextManager.h"
 
 // Defines the other frontend functions that quill/core leaves to the backend. A program that logs
 // links get_thread_name() from a file with this header, so it finds them there too
-#include "quill/backend/FrontendDefinitions.h"
+#include "quill/backend/FrontendDefinitions.h" // IWYU pragma: keep
 
 #ifndef QUILL_MODULE
   #include <atomic>
@@ -56,6 +56,18 @@
   #include <pthread.h>
   #include <pthread_np.h>
   #include <unistd.h>
+#elif defined(__CYGWIN__)
+  #if !defined(WIN32_LEAN_AND_MEAN)
+    #define WIN32_LEAN_AND_MEAN
+  #endif
+
+  #if !defined(NOMINMAX)
+    #define NOMINMAX
+  #endif
+
+  #include <pthread.h>
+  #include <unistd.h>
+  #include <windows.h>
 #else
   // linux
   #include <pthread.h>
@@ -70,31 +82,6 @@ namespace detail
 #if defined(_WIN32)
 
 /**
- * Convert a string to wstring
- * @param str input string
- * @return the value of input string as wide string
- */
-QUILL_NODISCARD inline std::wstring s2ws(std::string const& str)
-{
-  if (str.empty())
-  {
-    return std::wstring{};
-  }
-
-  int const size_needed =
-    ::MultiByteToWideChar(CP_UTF8, 0, str.data(), static_cast<int>(str.size()), nullptr, 0);
-
-  if (size_needed == 0)
-  {
-    return std::wstring{};
-  }
-
-  std::wstring ret_val(static_cast<size_t>(size_needed), 0);
-  ::MultiByteToWideChar(CP_UTF8, 0, str.data(), static_cast<int>(str.size()), &ret_val[0], size_needed);
-  return ret_val;
-}
-
-/**
  * wstring to string
  * @param wstr input wide string
  * @return the value of input wide string as string
@@ -106,6 +93,7 @@ QUILL_NODISCARD inline std::string ws2s(std::wstring_view wstr)
     return std::string{};
   }
 
+  // Thread descriptions fit in the int length used by the Windows conversion.
   int const size_needed = ::WideCharToMultiByte(
     CP_UTF8, 0, wstr.data(), static_cast<int>(wstr.size()), nullptr, 0, nullptr, nullptr);
 
@@ -119,37 +107,6 @@ QUILL_NODISCARD inline std::string ws2s(std::wstring_view wstr)
                         size_needed, nullptr, nullptr);
   return ret_val;
 }
-
-/***/
-template <typename ReturnT, typename Signature, typename... Args>
-ReturnT callRunTimeDynamicLinkedFunction(std::string const& dll_name,
-                                         std::string const& function_name, Args... args)
-{
-  // https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreaddescription
-  // Windows Server 2016, Windows 10 LTSB 2016 and Windows 10 version 1607:
-  // GetThreadDescription is only available by Run Time Dynamic Linking in KernelBase.dll.
-  // Use GetModuleHandleA since the target DLLs (e.g. KernelBase.dll) are always loaded.
-  HMODULE const hinstLibrary = ::GetModuleHandleA(dll_name.c_str());
-
-  if (QUILL_UNLIKELY(hinstLibrary == nullptr))
-  {
-    QUILL_THROW(QuillError{std::string{"Failed to get module handle for " + dll_name}});
-  }
-
-  // Using a C-style cast or memcpy to avoid Clang's strict function pointer casting rules
-  FARPROC proc_address = GetProcAddress(hinstLibrary, function_name.c_str());
-
-  if (QUILL_UNLIKELY(proc_address == nullptr))
-  {
-    QUILL_THROW(QuillError{std::string{"Failed to call " + function_name + " " + dll_name}});
-  }
-
-  // Use memcpy to avoid the strict cast warning in Clang
-  Signature callable;
-  std::memcpy(&callable, &proc_address, sizeof(proc_address));
-
-  return callable(static_cast<Args&&>(args)...);
-}
 #endif
 
 /**
@@ -160,9 +117,8 @@ ReturnT callRunTimeDynamicLinkedFunction(std::string const& dll_name,
  */
 QUILL_NODISCARD QUILL_EXPORT QUILL_ATTRIBUTE_USED inline std::string get_thread_name()
 {
-#if defined(__CYGWIN__) || defined(__MINGW32__) || defined(__MINGW64__) || defined(__ANDROID__) || \
-  defined(QUILL_NO_THREAD_NAME_SUPPORT)
-  // Disabled on MINGW / Cygwin.
+#if defined(__CYGWIN__) || defined(__ANDROID__) || defined(QUILL_NO_THREAD_NAME_SUPPORT)
+  // Disabled on Cygwin and Android.
   return std::string{"ThreadNameDisabled"};
 #elif defined(_WIN32)
   PWSTR data = nullptr;
@@ -200,7 +156,9 @@ QUILL_NODISCARD QUILL_EXPORT QUILL_ATTRIBUTE_USED inline std::string get_thread_
   // Linux limits thread names to 15 characters, but macOS keeps up to 63 bytes, so size the
   // buffer for the longest name instead of truncating it
   char thread_name[64] = {'\0'};
-  #if defined(__OpenBSD__) || defined(__FreeBSD__)
+  #if defined(__EMSCRIPTEN__)
+  // WebAssembly threads have no names
+  #elif defined(__OpenBSD__) || defined(__FreeBSD__)
   pthread_get_name_np(pthread_self(), &thread_name[0], sizeof(thread_name));
   #else
   auto res = pthread_getname_np(pthread_self(), &thread_name[0], sizeof(thread_name));
@@ -212,13 +170,14 @@ QUILL_NODISCARD QUILL_EXPORT QUILL_ATTRIBUTE_USED inline std::string get_thread_
     return std::string{"ThreadNameDisabled"};
   }
   #endif
-  return std::string{&thread_name[0], strlen(&thread_name[0])};
+  return std::string{thread_name};
 #endif
 }
 
 #if defined(QUILL_USE_SEQUENTIAL_THREAD_ID) && !defined(QUILL_MODULE)
-extern std::atomic<uint32_t> g_next_thread_id;
-extern QUILL_THREAD_LOCAL uint32_t g_cached_thread_id;
+// Defined by QUILL_DEFINE_SEQUENTIAL_THREAD_ID, e.g. in an executable whose shared libraries use them
+extern QUILL_VISIBILITY_DEFAULT std::atomic<uint32_t> g_next_thread_id;
+extern QUILL_VISIBILITY_DEFAULT QUILL_THREAD_LOCAL uint32_t g_cached_thread_id;
 #endif
 
 /**
@@ -241,21 +200,20 @@ QUILL_NODISCARD QUILL_EXPORT QUILL_ATTRIBUTE_USED inline uint32_t get_thread_id(
 
   g_cached_thread_id = g_next_thread_id.fetch_add(1u, std::memory_order_relaxed) + 1u;
   return g_cached_thread_id;
-#elif defined(__CYGWIN__)
-  // get thread id on cygwin not supported
-  return 0;
-#elif defined(_WIN32)
+#elif defined(_WIN32) || defined(__CYGWIN__)
   return static_cast<uint32_t>(GetCurrentThreadId());
 #elif defined(__linux__)
   return static_cast<uint32_t>(::syscall(SYS_gettid));
 #elif defined(__APPLE__)
   uint64_t tid64;
+  // A null thread argument queries the current thread, which is always valid.
   pthread_threadid_np(nullptr, &tid64);
   return static_cast<uint32_t>(tid64);
 #elif defined(__NetBSD__)
   return static_cast<uint32_t>(_lwp_self());
 #elif defined(__FreeBSD__)
   long lwpid;
+  // thr_self queries the caller and writes to a valid local address.
   thr_self(&lwpid);
   return static_cast<uint32_t>(lwpid);
 #elif defined(__DragonFly__)

@@ -143,6 +143,7 @@ public:
    */
   void append_bytes(void const* bytes, size_t bytes_size)
   {
+    // The codec's cache_string caller supplies a length bounded by uint32_t.
     size_t const count = (bytes_size + sizeof(value_type) - 1u) / sizeof(value_type);
 
     if (count == 0)

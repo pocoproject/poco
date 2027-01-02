@@ -10,19 +10,24 @@
 #include "quill/Frontend.h"
 #include "quill/core/Attributes.h"
 #include "quill/core/ChronoTimeUtils.h"
+#include "quill/core/ClockSource.h" // IWYU pragma: export
 #include "quill/core/Filesystem.h"
-#include "quill/core/FrontendOptions.h"
+#include "quill/core/FrontendOptions.h" // IWYU pragma: export
 #include "quill/core/QuillError.h"
 #include "quill/sinks/FileSink.h"
 #include "quill/sinks/RotatingFileSink.h"
+#include "quill/sinks/RotatingSink.h" // IWYU pragma: export
 #include "quill/sinks/Sink.h"
+#include "quill/sinks/StreamSink.h"
 
 #ifndef QUILL_MODULE
   #include <cstddef>
   #include <cstdint>
   #include <cstdio>
   #include <cstring>
+  #include <filesystem>
   #include <fstream>
+  #include <ios>
   #include <memory>
   #include <string>
   #include <string_view>
@@ -125,19 +130,20 @@ QUILL_BEGIN_EXPORT
  * so that the rest of a packet that a failed write cuts short is written before the next one.
  *
  * Call close() before Backend::stop() when deterministic logger removal and file closure
- * are required. The destructor performs best-effort asynchronous cleanup and does not block.
+ * are required. The destructor only requests the cleanup and does not wait for it, but with
+ * BackendOptions::synchronous it can run the sinks on this thread.
  * A file whose sink is shared, e.g. by writers that are given the same file name, is closed when
  * the last owner of the sink releases it.
  *
- * @tparam TFrontendOptions Custom frontend options if they are used application-wide.
- * quill::PcapWriter is the writer for quill::FrontendOptions.
+ * @tparam TFrontendOptions The FrontendOptions of the threads that use the writer. If no custom
+ * frontend options are used, then use quill::FrontendOptions.
  */
 template <typename TFrontendOptions>
-class PcapWriterImpl
+class PcapWriter
 {
 public:
   using frontend_t = FrontendImpl<TFrontendOptions>;
-  using clock_source_t = typename BinaryWriterImpl<TFrontendOptions>::clock_source_t;
+  using clock_source_t = typename BinaryWriter<TFrontendOptions>::clock_source_t;
 
   /** The link type of Ethernet frames. See https://www.tcpdump.org/linktypes.html for the others */
   static constexpr uint32_t link_type_ethernet{1};
@@ -148,10 +154,10 @@ public:
   /** The latest timestamp of a packet: a pcap file has its seconds since epoch in 32 bits */
   static constexpr uint64_t max_timestamp_ns{(uint64_t{UINT32_MAX} * 1'000'000'000u) + 999'999'999u};
 
-  PcapWriterImpl(PcapWriterImpl const&) = delete;
-  PcapWriterImpl& operator=(PcapWriterImpl const&) = delete;
-  PcapWriterImpl(PcapWriterImpl&&) = delete;
-  PcapWriterImpl& operator=(PcapWriterImpl&&) = delete;
+  PcapWriter(PcapWriter const&) = delete;
+  PcapWriter& operator=(PcapWriter const&) = delete;
+  PcapWriter(PcapWriter&&) = delete;
+  PcapWriter& operator=(PcapWriter&&) = delete;
 
   /**
    * Constructs a writer to a pcap file.
@@ -163,19 +169,20 @@ public:
    * @param link_type The link type of the packets, i.e. the protocol of their first header.
    * @param snapshot_length The most bytes that are written of a packet. A longer one is cut.
    * @param clock The clock that orders the packets among the events of the backend, see
-   * BinaryWriterImpl. The timestamps in the file are the ones passed to write_packet().
+   * BinaryWriter. The timestamps in the file are the ones passed to write_packet().
    *
    * @throws QuillError if the snapshot length is 0, if the sink would append to a file that is
    * not a capture with the same byte order, timestamp precision, snapshot length and link type,
    * or if the file already has a sink that does not write the pcap file header of this writer or
    * that has a binary record framing.
    * The sink checks every file that it opens later in the same way, e.g. after the file was
-   * removed, and stays closed for a file that fails the check. Writers that are given the same
-   * file name share its sink, as the other writers do.
+   * removed, and stays closed for a file that fails the check. In `QUILL_NO_EXCEPTIONS` builds a
+   * file that fails the check, also when the sink opens it later, invokes Quill's fatal error path
+   * instead. Writers that are given the same file name share its sink, as the other writers do.
    */
-  explicit PcapWriterImpl(std::string const& filename, FileSinkConfig const& sink_config = FileSinkConfig{},
-                          uint32_t link_type = link_type_ethernet, uint32_t snapshot_length = default_snapshot_length,
-                          clock_source_t clock = ClockSource::tsc())
+  explicit PcapWriter(std::string const& filename, FileSinkConfig const& sink_config = FileSinkConfig{},
+                      uint32_t link_type = link_type_ethernet, uint32_t snapshot_length = default_snapshot_length,
+                      clock_source_t clock = ClockSource::tsc())
     : _writer(filename, _create_sink<FileSink>(filename, sink_config, link_type, snapshot_length), clock),
       _snapshot_length(snapshot_length)
   {
@@ -193,9 +200,9 @@ public:
    *
    * @throws QuillError for the reasons of the constructor above
    */
-  PcapWriterImpl(std::string const& filename, RotatingFileSinkConfig const& sink_config,
-                 uint32_t link_type = link_type_ethernet, uint32_t snapshot_length = default_snapshot_length,
-                 clock_source_t clock = ClockSource::tsc())
+  PcapWriter(std::string const& filename, RotatingFileSinkConfig const& sink_config,
+             uint32_t link_type = link_type_ethernet, uint32_t snapshot_length = default_snapshot_length,
+             clock_source_t clock = ClockSource::tsc())
     : _writer(filename, _create_sink<RotatingFileSink>(filename, sink_config, link_type, snapshot_length), clock),
       _snapshot_length(snapshot_length)
   {
@@ -207,9 +214,9 @@ public:
    * page, while a path built from a wide string keeps every character.
    */
   template <typename TPath, std::enable_if_t<std::is_same_v<TPath, fs::path>, int> = 0>
-  explicit PcapWriterImpl(TPath const& filename, FileSinkConfig const& sink_config = FileSinkConfig{},
-                          uint32_t link_type = link_type_ethernet, uint32_t snapshot_length = default_snapshot_length,
-                          clock_source_t clock = ClockSource::tsc())
+  explicit PcapWriter(TPath const& filename, FileSinkConfig const& sink_config = FileSinkConfig{},
+                      uint32_t link_type = link_type_ethernet, uint32_t snapshot_length = default_snapshot_length,
+                      clock_source_t clock = ClockSource::tsc())
     : _writer(detail::file_sink_name_string(filename),
               _create_sink<FileSink>(filename, sink_config, link_type, snapshot_length), clock),
       _snapshot_length(snapshot_length)
@@ -218,9 +225,9 @@ public:
 
   /***/
   template <typename TPath, std::enable_if_t<std::is_same_v<TPath, fs::path>, int> = 0>
-  PcapWriterImpl(TPath const& filename, RotatingFileSinkConfig const& sink_config,
-                 uint32_t link_type = link_type_ethernet, uint32_t snapshot_length = default_snapshot_length,
-                 clock_source_t clock = ClockSource::tsc())
+  PcapWriter(TPath const& filename, RotatingFileSinkConfig const& sink_config,
+             uint32_t link_type = link_type_ethernet, uint32_t snapshot_length = default_snapshot_length,
+             clock_source_t clock = ClockSource::tsc())
     : _writer(detail::file_sink_name_string(filename),
               _create_sink<RotatingFileSink>(filename, sink_config, link_type, snapshot_length), clock),
       _snapshot_length(snapshot_length)
@@ -238,7 +245,7 @@ public:
    * hardware timestamp of the network card. At most max_timestamp_ns
    *
    * @throws QuillError if the size or the timestamp cannot be written to a pcap file
-   * @return true if the packet is written to the queue, false if it is dropped
+   * @return true if the packet is written to the queue, false if the logger is muted or the packet is dropped
    */
   QUILL_ATTRIBUTE_HOT bool write_packet(void const* packet, size_t size, uint64_t timestamp_ns)
   {
@@ -257,7 +264,7 @@ public:
    * max_timestamp_ns
    *
    * @throws QuillError if the sizes or the timestamp cannot be written to a pcap file
-   * @return true if the packet is written to the queue, false if it is dropped
+   * @return true if the packet is written to the queue, false if the logger is muted or the packet is dropped
    */
   QUILL_ATTRIBUTE_HOT bool write_packet(void const* packet, size_t captured_size,
                                         size_t original_size, uint64_t timestamp_ns)
@@ -282,12 +289,20 @@ public:
    * Writes a packet of which every byte was captured, with the time of the system clock as its
    * timestamp.
    *
-   * @return true if the packet is written to the queue, false if it is dropped
+   * @return true if the packet is written to the queue, false if the logger is muted or the packet is dropped
    */
   QUILL_ATTRIBUTE_HOT bool write_packet(void const* packet, size_t size)
   {
     return write_packet(packet, size, size, detail::get_system_time_ns());
   }
+
+  /**
+   * Sets this writer's logger level to None, so that write_packet() returns false. Thread-safe
+   * with concurrent write_packet() calls. Packets that already passed the level check may finish.
+   * Queued packets are still delivered.
+   * @throws QuillError if the writer is closed or FrontendOptions::check_runtime_log_level is false.
+   */
+  void disable() { _writer.disable(); }
 
   /**
    * @brief Removes the logger of this writer synchronously. The file is closed before this
@@ -384,11 +399,9 @@ private:
                            " were captured at " + std::to_string(timestamp_ns) + " ns since epoch"});
   }
 
-  BinaryWriterImpl<TFrontendOptions> _writer;
+  BinaryWriter<TFrontendOptions> _writer;
   uint32_t _snapshot_length;
 };
-
-using PcapWriter = PcapWriterImpl<FrontendOptions>;
 
 QUILL_END_EXPORT
 

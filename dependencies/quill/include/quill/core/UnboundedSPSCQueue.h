@@ -15,7 +15,6 @@
 #ifndef QUILL_MODULE
   #include <atomic>
   #include <cstddef>
-  #include <cstdint>
   #include <new>
   #include <string>
 #endif
@@ -74,12 +73,7 @@ private:
   };
 
 public:
-  struct WriteReservation
-  {
-    std::byte* write_buffer{nullptr};
-    size_t writer_pos{0};
-    BoundedSPSCQueue* bounded_queue{nullptr};
-  };
+  using WriteReservation = BoundedSPSCQueue::WriteReservation;
 
   struct ReadResult
   {
@@ -96,10 +90,11 @@ public:
    */
   UnboundedSPSCQueue(size_t initial_bounded_queue_capacity, size_t max_capacity,
                      HugePagesPolicy huge_pages_policy = quill::HugePagesPolicy::Never)
-    : _max_capacity(next_power_of_two(max_capacity)),
-      _producer(new Node(initial_bounded_queue_capacity, huge_pages_policy)),
+    : _producer(new Node(initial_bounded_queue_capacity, huge_pages_policy)),
+      _max_capacity(next_power_of_two(max_capacity)),
       _consumer(_producer)
   {
+    _use_producer_node();
   }
 
   /**
@@ -133,7 +128,7 @@ public:
   QUILL_NODISCARD QUILL_ATTRIBUTE_HOT std::byte* prepare_write(size_t nbytes)
   {
     // Try to reserve the bounded queue
-    std::byte* write_pos = _producer->bounded_queue.prepare_write(nbytes);
+    std::byte* write_pos = _writer.prepare_write(_producer->bounded_queue, _storage, _mask, nbytes);
 
     if (QUILL_LIKELY(write_pos != nullptr))
     {
@@ -145,37 +140,34 @@ public:
 
   QUILL_NODISCARD QUILL_ATTRIBUTE_HOT WriteReservation prepare_write_reserve_cached(size_t nbytes) noexcept
   {
-    BoundedSPSCQueue* const bounded_queue = &_producer->bounded_queue;
-    auto const reservation = bounded_queue->prepare_write_reserve_cached(nbytes);
-    return WriteReservation{reservation.write_buffer, reservation.writer_pos, bounded_queue};
+    return _writer.prepare_write_reserve_cached(_storage, _mask, nbytes);
   }
 
   /**
    * Complement to reserve producer space that makes nbytes starting
    * from the return of reserve producer space visible to the consumer.
    */
-  QUILL_ATTRIBUTE_HOT void finish_write(size_t nbytes) noexcept
-  {
-    _producer->bounded_queue.finish_write(nbytes);
-  }
+  QUILL_ATTRIBUTE_HOT void finish_write(size_t nbytes) noexcept { _writer.finish_write(nbytes); }
 
   /**
    * Commit write to notify the consumer bytes are ready to read
    */
-  QUILL_ATTRIBUTE_HOT void commit_write() noexcept { _producer->bounded_queue.commit_write(); }
+  QUILL_ATTRIBUTE_HOT void commit_write() noexcept
+  {
+    _writer.commit_write(_producer->bounded_queue);
+  }
 
   /**
    * Finish and commit write as a single function
    */
   QUILL_ATTRIBUTE_HOT void finish_and_commit_write(size_t nbytes) noexcept
   {
-    finish_write(nbytes);
-    commit_write();
+    _writer.finish_and_commit_write(_producer->bounded_queue, nbytes);
   }
 
   QUILL_ATTRIBUTE_HOT void finish_and_commit_write_reservation(size_t new_writer_pos) noexcept
   {
-    _producer->bounded_queue.finish_and_commit_write_reservation(new_writer_pos);
+    _writer.finish_and_commit_write_reservation(_producer->bounded_queue, new_writer_pos);
   }
 
   /**
@@ -189,18 +181,19 @@ public:
   }
 
   /**
-   * Shrinks the queue if capacity is a valid smaller power of 2.
+   * Shrinks the queue if the rounded capacity is smaller than the current capacity.
    * @param capacity New target capacity.
    * @note: producer (frontend) is safe to call this - Do not call on the consumer (the backend worker)
    */
   void shrink(size_t capacity)
   {
-    if (capacity > (_producer->bounded_queue.capacity() >> 1))
+    capacity = next_power_of_two(capacity);
+    if (capacity >= _producer->bounded_queue.capacity())
     {
-      // We should only shrink if the new capacity is less or at least equal to the previous_power_of_2
       return;
     }
 
+    // Frontend writes use finish_and_commit_write*, so the old queue is already published.
     // We want to shrink the queue, we will create a new queue with a smaller size
     // the consumer will switch to the newer queue after emptying and deallocating the older queue
     auto const next_node = new Node{capacity, _producer->bounded_queue.huge_pages_policy()};
@@ -210,6 +203,7 @@ public:
 
     // producer is now using the next node
     _producer = next_node;
+    _use_producer_node();
   }
 
   /**
@@ -219,11 +213,13 @@ public:
    */
   QUILL_NODISCARD QUILL_ATTRIBUTE_HOT ReadResult prepare_read()
   {
-    ReadResult read_result{_consumer->bounded_queue.prepare_read()};
+    // Each return creates the result in place. A local that only some of them return is copied
+    // by MSVC, and the copy stalls on store forwarding
+    std::byte* const read_pos = _consumer->bounded_queue.prepare_read();
 
-    if (read_result.read_pos != nullptr)
+    if (read_pos != nullptr)
     {
-      return read_result;
+      return ReadResult{read_pos};
     }
 
     // the buffer is empty check if another buffer exists
@@ -235,7 +231,7 @@ public:
     }
 
     // Queue is empty and no new queue exists
-    return read_result;
+    return ReadResult{nullptr};
   }
 
   /**
@@ -251,6 +247,12 @@ public:
    * Commit the read to indicate that the bytes are read and are now free to be reused
    */
   QUILL_ATTRIBUTE_HOT void commit_read() noexcept { _consumer->bounded_queue.commit_read(); }
+
+  /**
+   * See BoundedSPSCQueueImpl::evict_read_lines()
+   * @note: consumer only
+   */
+  void evict_read_lines() noexcept { _consumer->bounded_queue.evict_read_lines(); }
 
   /**
    * Return the current buffer's capacity
@@ -274,14 +276,20 @@ public:
    */
   QUILL_NODISCARD size_t bytes_written() const noexcept
   {
-    size_t bytes{_bytes_read_from_previous_nodes};
-
-    for (Node const* node = _consumer; node != nullptr; node = node->next.load(std::memory_order_acquire))
+    // Once the producer publishes a successor, the old node's byte count is final.
+    // Keep the total up to the last node seen so repeated calls do not walk the whole queue.
+    for (;;)
     {
-      bytes += node->bounded_queue.bytes_written();
-    }
+      Node const* const next = _counted_node->next.load(std::memory_order_acquire);
+      size_t const bytes = _bytes_before_counted_node + _counted_node->bounded_queue.bytes_written();
+      if (!next)
+      {
+        return bytes;
+      }
 
-    return bytes;
+      _bytes_before_counted_node = bytes;
+      _counted_node = next;
+    }
   }
 
   /**
@@ -298,46 +306,42 @@ private:
   /***/
   QUILL_NODISCARD std::byte* _handle_full_queue(size_t nbytes)
   {
-    // Then it means the queue doesn't have enough size
-    size_t capacity = _producer->bounded_queue.capacity();
+    // No node can hold a larger record. Rejected first, so that a new node always fits nbytes and
+    // doubling the capacity up to nbytes below cannot overflow
+    if (QUILL_UNLIKELY(nbytes > _max_capacity))
+    {
+      QUILL_THROW(
+        QuillError{"Logging single messages larger than the configured maximum queue capacity "
+                   "is not possible.\n"
+                   "To log single messages exceeding this limit, consider increasing "
+                   "FrontendOptions::unbounded_queue_max_capacity.\n"
+                   "Message size: " +
+                   std::to_string(nbytes) +
+                   " bytes\n"
+                   "Required queue capacity: " +
+                   std::to_string(next_power_of_two(nbytes)) +
+                   " bytes\n"
+                   "Configured maximum queue capacity: " +
+                   std::to_string(_max_capacity) + " bytes"});
+    }
 
-    capacity = (capacity > ((SIZE_MAX / 2ull))) ? _max_capacity : capacity * 2ull;
+    // Then it means the queue doesn't have enough size. BoundedSPSCQueue keeps a capacity below
+    // SIZE_MAX / 2, so doubling it cannot overflow
+    size_t capacity = _producer->bounded_queue.capacity() * 2ull;
 
     while (capacity < nbytes)
     {
-      if (QUILL_UNLIKELY(capacity > ((SIZE_MAX / 2ull))))
-      {
-        capacity = _max_capacity;
-        break;
-      }
-
       capacity *= 2ull;
     }
 
     if (QUILL_UNLIKELY(capacity > _max_capacity))
     {
-      if (nbytes > _max_capacity)
-      {
-        QUILL_THROW(
-          QuillError{"Logging single messages larger than the configured maximum queue capacity "
-                     "is not possible.\n"
-                     "To log single messages exceeding this limit, consider increasing "
-                     "FrontendOptions::unbounded_queue_max_capacity.\n"
-                     "Message size: " +
-                     std::to_string(nbytes) +
-                     " bytes\n"
-                     "Required queue capacity: " +
-                     std::to_string(capacity) +
-                     " bytes\n"
-                     "Configured maximum queue capacity: " +
-                     std::to_string(_max_capacity) + " bytes"});
-      }
-
       // we reached the unbounded_queue_max_capacity we won't be allocating more
       // instead return nullptr to block or drop
       return nullptr;
     }
 
+    // BoundedSPSCQueue rejects unsupported capacities before allocating the backing storage.
     // We failed to reserve because the queue was full, create a new node with a new queue.
     // Growing must not throw from the log call: on failure (out of memory, huge pages
     // unavailable) keep using the current node and block or drop as at the maximum capacity.
@@ -352,22 +356,29 @@ private:
     }
 
     // commit previous write to the old queue before switching
-    _producer->bounded_queue.commit_write();
+    commit_write();
 
     // store the new node pointer as next in the current node
     _producer->next.store(next_node, std::memory_order_release);
 
     // producer is now using the next node
     _producer = next_node;
+    _use_producer_node();
 
-    // reserve again, this time we know we will always succeed
-    std::byte* const write_pos = _producer->bounded_queue.prepare_write(nbytes);
+    // the new node is empty and its capacity is at least nbytes
+    QUILL_ASSERT(nbytes <= _writer.reader_pos_cache_plus_capacity,
+                 "the new node is smaller than nbytes in UnboundedSPSCQueue::prepare_write()");
 
-    QUILL_ASSERT(
-      write_pos,
-      "write_pos is nullptr after allocating new node in UnboundedSPSCQueue::prepare_write()");
+    return _storage;
+  }
 
-    return write_pos;
+  /** Makes the producer write to the node of _producer, see _writer */
+  void _use_producer_node() noexcept
+  {
+    BoundedSPSCQueue const& bounded_queue = _producer->bounded_queue;
+    _storage = bounded_queue.storage();
+    _mask = bounded_queue.mask();
+    _writer = bounded_queue.writer();
   }
 
   /***/
@@ -390,6 +401,14 @@ private:
     // switch to the new buffer, existing one is deleted
     auto const previous_capacity = _consumer->bounded_queue.capacity();
     _bytes_read_from_previous_nodes += _consumer->bounded_queue.bytes_read();
+
+    // The reader can pass the last node seen by bytes_written() between calls.
+    if (_counted_node == _consumer)
+    {
+      _counted_node = next_node;
+      _bytes_before_counted_node = _bytes_read_from_previous_nodes;
+    }
+
     delete _consumer;
 
     _consumer = next_node;
@@ -404,12 +423,27 @@ private:
   }
 
 private:
-  size_t _max_capacity;
+  // The producer fields fit on either of the two cache lines before _consumer.
+  // Using the second line reduced cache misses on Linux, but increased burst latency on Windows.
+#if !defined(_WIN32)
+  std::byte _producer_padding[QUILL_CACHE_LINE_SIZE];
+  static_assert(sizeof(_producer_padding) + QUILL_CACHE_LINE_SIZE <= QUILL_CACHE_LINE_ALIGNED,
+                "Leave a full cache line for the producer before the consumer");
+#endif
 
-  /** Modified by either the producer or consumer but never both */
-  alignas(QUILL_CACHE_LINE_ALIGNED) Node* _producer{nullptr};
+  // Keep the cached storage, mask and writer together so a reservation does not have to
+  // follow _producer to the current node. All four fields still have short offsets on x86.
+  // Keep _mask away from the write position: with -O2, GCC 14 reads two adjacent operands of an
+  // operation as one vector, and waits for the previous call's store to the write position.
+  Node* _producer{nullptr};
+  size_t _mask{0};
+  std::byte* _storage{nullptr};
+  BoundedSPSCQueue::Writer _writer;
+  size_t _max_capacity; /**< producer only, to grow */
   alignas(QUILL_CACHE_LINE_ALIGNED) Node* _consumer{nullptr};
-  size_t _bytes_read_from_previous_nodes{0}; /**< consumer only */
+  size_t _bytes_read_from_previous_nodes{0};    /**< consumer only */
+  mutable Node const* _counted_node{_consumer}; /**< consumer only, see bytes_written() */
+  mutable size_t _bytes_before_counted_node{0};
 };
 
 #if defined(_WIN32) && defined(_MSC_VER) && !defined(__GNUC__)

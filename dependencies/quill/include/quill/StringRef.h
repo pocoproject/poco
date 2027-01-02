@@ -8,6 +8,7 @@
 
 #ifndef QUILL_MODULE
   #include <cstddef>
+  #include <cstdint>
   #include <cstring>
   #include <string>
   #include <string_view>
@@ -15,7 +16,9 @@
 
 #include "quill/core/Attributes.h"
 #include "quill/core/Codec.h"
+#include "quill/core/Common.h"
 #include "quill/core/DynamicFormatArgStore.h"
+#include "quill/core/InlinedVector.h"
 
 QUILL_BEGIN_NAMESPACE
 
@@ -37,6 +40,10 @@ class StringRef
 {
 public:
   explicit StringRef(std::string const& str) : _str_view(str) {}
+
+  /** A temporary std::string is destroyed before the backend reads it */
+  StringRef(std::string const&&) = delete;
+
   explicit StringRef(std::string_view str) : _str_view(str) {}
   explicit StringRef(char const* str) : _str_view(str ? str : "", detail::safe_strnlen(str)) {}
   StringRef(char const* str, size_t size) : _str_view(str ? str : "", str ? size : 0)
@@ -55,6 +62,9 @@ private:
 template <>
 struct Codec<utility::StringRef>
 {
+  /** Marks the built-in codec, see detail::framed_record_v */
+  using quill_builtin_codec = Codec;
+
   static size_t compute_encoded_size(SizeCacheVector&, utility::StringRef const&) noexcept
   {
     return sizeof(size_t) + sizeof(uintptr_t);
@@ -86,7 +96,12 @@ struct Codec<utility::StringRef>
 
   static void decode_and_store_arg(std::byte*& buffer, DynamicFormatArgStore* args_store)
   {
-    args_store->push_back(decode_arg(buffer));
+    std::string_view const arg = decode_arg(buffer);
+
+    if (QUILL_LIKELY(args_store != nullptr))
+    {
+      args_store->push_back(arg);
+    }
   }
 };
 

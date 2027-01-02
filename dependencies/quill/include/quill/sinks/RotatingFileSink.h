@@ -6,7 +6,9 @@
 
 #pragma once
 
-#include "quill/sinks/RotatingSink.h"
+#include "quill/core/Attributes.h"
+#include "quill/sinks/FileSink.h"
+#include "quill/sinks/RotatingSink.h" // IWYU pragma: export
 
 QUILL_BEGIN_NAMESPACE
 

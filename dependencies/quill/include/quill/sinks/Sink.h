@@ -7,24 +7,22 @@
 #pragma once
 
 #include "quill/core/Attributes.h"
-#include "quill/core/Common.h"
-#include "quill/core/LogLevel.h"
-#include "quill/core/PatternFormatterOptions.h"
-#include "quill/core/QuillError.h"
+#include "quill/core/Common.h"                  // IWYU pragma: export
+#include "quill/core/LogLevel.h"                // IWYU pragma: export
+#include "quill/core/PatternFormatterOptions.h" // IWYU pragma: export
+#include "quill/core/QuillError.h"              // IWYU pragma: export
 #include "quill/core/Spinlock.h"
-#include "quill/filters/Filter.h"
-#include "quill/sinks/BinaryRecord.h"
-#include "quill/sinks/LogRecord.h"
-#include "quill/sinks/MetricRecord.h"
+#include "quill/filters/Filter.h"     // IWYU pragma: export
+#include "quill/sinks/BinaryRecord.h" // IWYU pragma: export
+#include "quill/sinks/LogRecord.h"    // IWYU pragma: export
+#include "quill/sinks/MetricRecord.h" // IWYU pragma: export
 
 #ifndef QUILL_MODULE
   #include <algorithm>
   #include <atomic>
-  #include <cstdint>
   #include <memory>
   #include <optional>
   #include <string>
-  #include <string_view>
   #include <utility>
   #include <vector>
 #endif
@@ -33,8 +31,9 @@ QUILL_BEGIN_NAMESPACE
 
 namespace detail
 {
+class ArgsEncoder;
 class BackendWorker;
-}
+} // namespace detail
 
 /** Forward Declarations **/
 QUILL_BEGIN_EXPORT
@@ -54,7 +53,8 @@ public:
    * Constructor
    * Uses the default pattern formatter
    */
-  explicit Sink(std::optional<PatternFormatterOptions> override_pattern_formatter_options = std::nullopt)
+  // {} rather than std::nullopt, on which nvcc 12.0 crashes in C++20
+  explicit Sink(std::optional<PatternFormatterOptions> override_pattern_formatter_options = {})
     : _override_pattern_formatter_options(std::move(override_pattern_formatter_options))
   {
   }
@@ -85,6 +85,17 @@ public:
   QUILL_NODISCARD LogLevel get_log_level_filter() const noexcept
   {
     return _log_level.load(std::memory_order_relaxed);
+  }
+
+  /**
+   * @brief Flushes the sink right after each record at or above this level, e.g. LogLevel::Error so
+   * that an error does not wait in the buffer of a file. LogLevel::None, the default, turns it off.
+   * @note Thread safe. The backend flushes: the thread that logs does not wait.
+   * @param log_level The lowest log level that flushes the sink.
+   */
+  void set_flush_level(LogLevel log_level)
+  {
+    _flush_level.store(log_level, std::memory_order_relaxed);
   }
 
   /**
@@ -179,8 +190,24 @@ public:
    */
   QUILL_ATTRIBUTE_HOT virtual void run_periodic_tasks() {}
 
+protected:
+  /**
+   * For the constructor of a sink that writes LogRecord::encoded_args. The backend then builds the
+   * message of a record only for the filters of the sink and for the other sinks of the logger
+   */
+  void _set_args_encoder(detail::ArgsEncoder* args_encoder) noexcept
+  {
+    _args_encoder = args_encoder;
+  }
+
 private:
   friend class detail::BackendWorker;
+
+  /** @return true if the sink has filters, which read the message of a record */
+  QUILL_NODISCARD bool _has_user_filters() const noexcept
+  {
+    return !_local_filters.empty() || _new_filter.load(std::memory_order_relaxed);
+  }
 
   /** Applies user-defined filters after the sink log-level check has passed. */
   QUILL_NODISCARD bool _apply_all_user_filters(LogRecord const& record)
@@ -230,6 +257,8 @@ private:
   std::optional<PatternFormatterOptions> _override_pattern_formatter_options; /* Set by the frontend and accessed by the backend to initialise PatternFormatter */
   std::shared_ptr<PatternFormatter> _override_pattern_formatter; /* The backend thread will set this once */
 
+  detail::ArgsEncoder* _args_encoder{nullptr}; /** Owned by the derived sink, see _set_args_encoder() */
+
   /** Local Filters for this sink **/
   std::vector<Filter*> _local_filters;
 
@@ -241,6 +270,7 @@ private:
   std::atomic<bool> _new_filter{false};
 
   std::atomic<LogLevel> _log_level{LogLevel::TraceL3};
+  std::atomic<LogLevel> _flush_level{LogLevel::None};
 };
 
 QUILL_END_EXPORT

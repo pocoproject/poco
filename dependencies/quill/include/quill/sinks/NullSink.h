@@ -7,7 +7,9 @@
 #pragma once
 
 #include "quill/core/Attributes.h"
-#include "quill/sinks/Sink.h"
+#include "quill/core/Common.h"
+#include "quill/sinks/LogRecord.h"
+#include "quill/sinks/Sink.h" // IWYU pragma: export
 
 QUILL_BEGIN_NAMESPACE
 
