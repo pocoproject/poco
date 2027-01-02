@@ -8,7 +8,10 @@
 
 #include "quill/core/Attributes.h"
 #include "quill/core/LogLevel.h"
-#include "quill/sinks/StreamSink.h"
+#include "quill/core/PatternFormatterOptions.h"
+#include "quill/sinks/BinaryRecord.h"
+#include "quill/sinks/LogRecord.h"
+#include "quill/sinks/StreamSink.h" // IWYU pragma: export
 
 #ifndef QUILL_MODULE
   #include <array>
@@ -16,10 +19,12 @@
   #include <cstdio>
   #include <cstdlib>
   #include <cstring>
+  #include <filesystem>
+  #include <functional>
+  #include <optional>
   #include <string>
   #include <string_view>
   #include <utility>
-  #include <vector>
 #endif
 
 #if defined(_WIN32)
@@ -35,6 +40,7 @@
   #include <io.h>
   #include <windows.h>
 #else
+  #include <stdio.h>
   #include <unistd.h>
 #endif
 
@@ -172,6 +178,23 @@ public:
   QUILL_ATTRIBUTE_COLD void set_colour_mode(ColourMode colour_mode) { _colour_mode = colour_mode; }
 
   /**
+   * @brief Colours only the log level instead of the whole statement.
+   *
+   * The sink colours the first place in the statement that has the name of the log level, and
+   * skips the name of the logger, so put %(log_level) before %(message) in the pattern. A statement
+   * that does not have it, e.g. as its pattern has %(log_level_short_code) instead of %(log_level),
+   * is coloured as a whole.
+   *
+   * The default value is false.
+   *
+   * @param colour_log_level_only Whether to colour only the log level.
+   */
+  QUILL_ATTRIBUTE_COLD void set_colour_log_level_only(bool colour_log_level_only)
+  {
+    _colour_log_level_only = colour_log_level_only;
+  }
+
+  /**
    * @brief Sets the output stream for console logging.
    *
    * This function allows selecting the output stream where log messages should be printed.
@@ -202,6 +225,7 @@ public:
   /** Getters **/
   QUILL_NODISCARD Colours const& colours() const noexcept { return _colours; }
   QUILL_NODISCARD ColourMode colour_mode() const noexcept { return _colour_mode; }
+  QUILL_NODISCARD bool colour_log_level_only() const noexcept { return _colour_log_level_only; }
   QUILL_NODISCARD std::string const& stream() const noexcept { return _stream; }
   QUILL_NODISCARD std::optional<PatternFormatterOptions> const& override_pattern_formatter_options() const noexcept
   {
@@ -213,6 +237,7 @@ private:
   std::string _stream = "stdout";
   Colours _colours;
   ColourMode _colour_mode{ColourMode::Automatic};
+  bool _colour_log_level_only{false};
 };
 
 /***/
@@ -225,7 +250,7 @@ public:
    */
   QUILL_ATTRIBUTE_COLD explicit ConsoleSink(ConsoleSinkConfig const& config = ConsoleSinkConfig{},
                                             FileEventNotifier file_event_notifier = FileEventNotifier{})
-    : StreamSink{_validated_stream(config.stream()), nullptr,
+    : StreamSink{detail::validated_console_stream(config.stream()), nullptr,
                  config.override_pattern_formatter_options(), std::move(file_event_notifier)},
       _config(config)
   {
@@ -270,12 +295,16 @@ public:
 
       // Build the coloured record and write it with one call: on unbuffered streams each write
       // is a syscall, and separate writes let other output land between colour and reset.
-      std::string_view const colour_code = _config.colours().log_level_colour(record.log_level);
       _coloured_statement.clear();
-      _coloured_statement.append(colour_code.data(), colour_code.size());
-      _coloured_statement.append(statement.data(), statement.size());
-      _coloured_statement.append(ConsoleSinkConfig::Colours::reset.data(),
-                                 ConsoleSinkConfig::Colours::reset.size());
+
+      if (_config.colour_log_level_only())
+      {
+        _append_with_coloured_log_level(statement, record);
+      }
+      else
+      {
+        _append_coloured(statement, record.log_level);
+      }
 
       if (has_trailing_newline)
       {
@@ -304,19 +333,55 @@ protected:
   ConsoleSinkConfig _config;
 
 private:
-  /**
-   * Checked before the StreamSink is constructed, which takes any other name for the path of a
-   * file and creates its directories
-   */
-  QUILL_NODISCARD static std::string const& _validated_stream(std::string const& stream)
+  /***/
+  void _append_coloured(std::string_view text, LogLevel log_level)
   {
-    if (QUILL_UNLIKELY(stream != "stdout" && stream != "stderr"))
+    std::string_view const colour_code = _config.colours().log_level_colour(log_level);
+    _coloured_statement.append(colour_code.data(), colour_code.size());
+    _coloured_statement.append(text.data(), text.size());
+    _coloured_statement.append(ConsoleSinkConfig::Colours::reset.data(),
+                               ConsoleSinkConfig::Colours::reset.size());
+  }
+
+  /** See ConsoleSinkConfig::set_colour_log_level_only() */
+  void _append_with_coloured_log_level(std::string_view statement, LogRecord const& record)
+  {
+    std::string_view const log_level = record.log_level_description;
+    size_t log_level_pos = statement.find(log_level);
+
+    // The logger can come before the level and have the level in its name, e.g. "error_log"
+    size_t const logger_name_pos = statement.find(record.logger_name);
+    size_t const logger_name_end = logger_name_pos + record.logger_name.size();
+
+    if ((logger_name_pos <= log_level_pos) && (log_level_pos < logger_name_end))
     {
-      QUILL_THROW(
-        QuillError{"Invalid stream name in ConsoleSink constructor, must be 'stdout' or 'stderr'"});
+      log_level_pos = statement.find(log_level, logger_name_end);
     }
 
-    return stream;
+    if (log_level_pos == std::string_view::npos)
+    {
+      _append_coloured(statement, record.log_level);
+      return;
+    }
+
+    // Each line of a message can start with the metadata, which is the same text up to the level
+    std::string_view const line_start = statement.substr(0, log_level_pos + log_level.size());
+    size_t appended_size{0};
+    size_t line_pos{0};
+
+    do
+    {
+      if (statement.compare(line_pos, line_start.size(), line_start) == 0)
+      {
+        _coloured_statement.append(statement.data() + appended_size, line_pos + log_level_pos - appended_size);
+        _append_coloured(log_level, record.log_level);
+        appended_size = line_pos + line_start.size();
+      }
+
+      line_pos = statement.find('\n', line_pos) + 1;
+    } while (line_pos != 0);
+
+    _coloured_statement.append(statement.data() + appended_size, statement.size() - appended_size);
   }
 
   /** Whether to write colour codes to the stream for the configured colour mode */
@@ -330,6 +395,7 @@ private:
 #ifdef _WIN32
     // Enable ANSI colour support on Windows. With ColourMode::Always colours are written even if
     // the console cannot interpret them
+    // Console mode is independent of the later NO_COLOR check, which controls emitted escapes.
     bool const ansi_enabled = _activate_ansi_support(file);
     if (colour_mode == ConsoleSinkConfig::ColourMode::Always)
     {
@@ -372,7 +438,7 @@ private:
     // Get term from env
     auto* env_p = std::getenv("TERM");
 
-    if (env_p == nullptr)
+    if ((env_p == nullptr) || (std::strcmp(env_p, "dumb") == 0))
     {
       return false;
     }
@@ -394,8 +460,8 @@ private:
       }
     }
 
-    // none of the terms are found
-    return false;
+    // Set by terminals that are not in the list, such as foot
+    return std::getenv("COLORTERM") != nullptr;
 #endif
   }
 

@@ -1,6 +1,12 @@
 @PACKAGE_INIT@
 
+# The exported Quill target requires CMake's Threads::Threads on all supported platforms.
 find_package(Threads REQUIRED)
+
+if (NOT "@QUILL_FMT_TARGET@" STREQUAL "" AND NOT TARGET "@QUILL_FMT_TARGET@")
+    include(CMakeFindDependencyMacro)
+    find_dependency(fmt 12 CONFIG)
+endif ()
 
 include(${CMAKE_CURRENT_LIST_DIR}/@targets_export_name@.cmake)
 check_required_components(quill)

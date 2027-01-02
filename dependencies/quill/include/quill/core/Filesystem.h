@@ -10,6 +10,7 @@
 #include "quill/core/QuillError.h"
 
 #ifndef QUILL_MODULE
+  #include <cstddef>
   #include <filesystem>
   #include <string>
   #include <system_error>
@@ -43,6 +44,7 @@ QUILL_NODISCARD inline fs::path to_extended_windows_path(fs::path const& path)
 QUILL_NODISCARD inline fs::path to_ordinary_windows_path(fs::path const& path)
 {
   std::wstring const& native = path.native();
+  // GetFinalPathNameByHandleW and to_extended_windows_path both spell the prefix in uppercase.
   if (native.compare(0, 8, L"\\\\?\\UNC\\") == 0)
   {
     return fs::path{L"\\\\" + native.substr(8)};
@@ -99,6 +101,71 @@ QUILL_NODISCARD inline std::string const& file_sink_name_string(std::string cons
 QUILL_NODISCARD inline std::string file_sink_name_string(fs::path const& filename)
 {
   return file_sink_path_string(filename);
+}
+
+/**
+ * Resolves a file sink's configured path, including directory and leaf symlinks. When the file
+ * is missing, follow dangling links to the path that opening it would create. Return an empty
+ * path if a directory or link on the way cannot be resolved. An optional `resolved` receives
+ * the result of the same existence lookup used to obtain the target.
+ */
+QUILL_NODISCARD QUILL_ATTRIBUTE_COLD inline fs::path file_sink_target(fs::path const& filename,
+                                                                      bool* resolved = nullptr)
+{
+  std::error_code ec;
+  fs::path target = fs::canonical(filename, ec);
+  if (resolved)
+  {
+    *resolved = !ec;
+  }
+
+  if (ec)
+  {
+    target = filename;
+    // Linux follows at most 40 links in a path. Normalize the last target's parent as well.
+    for (int link_count = 0;; ++link_count)
+    {
+      fs::path const parent =
+        target.has_parent_path() ? fs::canonical(target.parent_path(), ec) : fs::current_path(ec);
+      if (ec || !fs::is_directory(parent, ec))
+      {
+        // A missing directory, even before "..", prevents opening the file through this path.
+        return {};
+      }
+
+      target = parent / target.filename();
+      fs::file_status const status = fs::symlink_status(target, ec);
+      if (status.type() == fs::file_type::not_found)
+      {
+        break;
+      }
+      if (ec)
+      {
+        return {};
+      }
+      if (!fs::is_symlink(status))
+      {
+        break;
+      }
+      if (link_count == 40)
+      {
+        return {};
+      }
+      fs::path const link = fs::read_symlink(target, ec);
+      if (ec)
+      {
+        return {};
+      }
+      target = link.is_absolute() ? link : target.parent_path() / link;
+    }
+  }
+#if defined(_WIN32)
+  if (is_extended_windows_path(filename) && !is_extended_windows_path(target))
+  {
+    return to_extended_windows_path(target);
+  }
+#endif
+  return target;
 }
 
 /**

@@ -6,6 +6,8 @@
 
 #pragma once
 
+// IWYU pragma: always_keep
+
 #include "quill/core/Attributes.h"
 #include "quill/core/Codec.h"
 #include "quill/core/DynamicFormatArgStore.h"
@@ -21,7 +23,6 @@
   #include <memory>
   #include <set>
   #include <type_traits>
-  #include <utility>
   #include <vector>
 #endif
 
@@ -103,6 +104,8 @@ struct Codec<SetType<Key, Compare, Allocator>,
         std::conditional_t<std::is_same_v<Compare, std::less<Key>>, std::less<ReturnType>,
                            std::conditional_t<std::is_same_v<Compare, std::greater<Key>>, std::greater<ReturnType>, Compare>>;
 
+      // Rebuild for container formatting with a default comparator and allocator.
+      // The decoded keys must preserve the frontend's ordering and equivalence.
       SetType<ReturnType, ReboundCompare, ReboundAllocator> arg;
 
       size_t const number_of_elements = Codec<size_t>::decode_arg(buffer);
@@ -110,14 +113,7 @@ struct Codec<SetType<Key, Compare, Allocator>,
       for (size_t i = 0; i < number_of_elements; ++i)
       {
         auto elem = Codec<Key>::decode_arg(buffer);
-        if constexpr (std::is_move_constructible_v<ReturnType>)
-        {
-          arg.emplace(std::move(elem));
-        }
-        else
-        {
-          arg.emplace(elem);
-        }
+        arg.emplace(detail::move_if_movable(elem));
       }
 
       return arg;

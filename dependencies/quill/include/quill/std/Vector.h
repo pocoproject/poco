@@ -6,6 +6,8 @@
 
 #pragma once
 
+// IWYU pragma: always_keep
+
 #include "quill/core/Attributes.h"
 #include "quill/core/Codec.h"
 #include "quill/core/DynamicFormatArgStore.h"
@@ -17,6 +19,7 @@
 #ifndef QUILL_MODULE
   #include <cstddef>
   #include <cstdint>
+  #include <cstring>
   #include <memory>
   #include <type_traits>
   #include <utility>
@@ -31,7 +34,17 @@ template <typename T, typename Allocator>
 struct Codec<std::vector<T, Allocator>>
 {
 private:
+  // Arithmetic elements are copied as raw bytes. A custom decoder must consume sizeof(T).
   static constexpr bool use_memcpy_fast_path = std::is_arithmetic_v<T> && !std::is_same_v<T, bool>;
+
+  // Named rather than auto, so that clang constructs the returned vector in place. Templates, so
+  // that Codec<T> is looked up only when _decode_arg is used, after the application declared its codecs
+  template <typename U>
+  using DecodedElement = decltype(detail::decode_element<U>(std::declval<std::byte*&>()));
+
+  template <typename U>
+  using DecodedVector =
+    std::vector<DecodedElement<U>, typename std::allocator_traits<Allocator>::template rebind_alloc<DecodedElement<U>>>;
 
 public:
   static size_t compute_encoded_size(SizeCacheVector& conditional_arg_size_cache,
@@ -99,31 +112,32 @@ public:
     }
   }
 
-  static auto decode_arg(std::byte*& buffer)
+  static auto decode_arg(std::byte*& buffer) { return _decode_arg<T>(buffer); }
+
+  static void decode_and_store_arg(std::byte*& buffer, DynamicFormatArgStore* args_store)
   {
-    using ReturnType = decltype(detail::decode_element<T>(buffer));
-    using ReboundAllocator = typename std::allocator_traits<Allocator>::template rebind_alloc<ReturnType>;
-    std::vector<ReturnType, ReboundAllocator> arg;
+    args_store->push_back(decode_arg(buffer));
+  }
+
+private:
+  template <typename U>
+  static DecodedVector<U> _decode_arg(std::byte*& buffer)
+  {
+    DecodedVector<U> arg;
 
     // Read the size of the vector
     size_t const number_of_elements = Codec<size_t>::decode_arg(buffer);
 
-    if constexpr (use_memcpy_fast_path && std::is_arithmetic_v<ReturnType>)
+    if constexpr (use_memcpy_fast_path && detail::builtin_codec_v<T>)
     {
-      // Sized once and decoded in place: the loop has no capacity check, so the compiler can copy
-      // the elements of the built-in codec as a block. Each one is still decoded by Codec<T>,
-      // which an application can specialize
+      // The built-in codec copies the elements as a block; an application codec decodes each one
       arg.resize(number_of_elements);
 
-      // Local copy improves generated code (avoids aliasing penalties)
-      std::byte* read_pos = buffer;
-
-      for (size_t i = 0; i < number_of_elements; ++i)
+      if (number_of_elements != 0)
       {
-        arg[i] = detail::decode_element<T>(read_pos);
+        std::memcpy(arg.data(), buffer, sizeof(T) * number_of_elements);
       }
-
-      buffer = read_pos;
+      buffer += sizeof(T) * number_of_elements;
     }
     else
     {
@@ -132,23 +146,11 @@ public:
       for (size_t i = 0; i < number_of_elements; ++i)
       {
         auto elem = detail::decode_element<T>(buffer);
-        if constexpr (std::is_move_constructible_v<ReturnType>)
-        {
-          arg.emplace_back(std::move(elem));
-        }
-        else
-        {
-          arg.emplace_back(elem);
-        }
+        arg.emplace_back(detail::move_if_movable(elem));
       }
     }
 
     return arg;
-  }
-
-  static void decode_and_store_arg(std::byte*& buffer, DynamicFormatArgStore* args_store)
-  {
-    args_store->push_back(decode_arg(buffer));
   }
 };
 

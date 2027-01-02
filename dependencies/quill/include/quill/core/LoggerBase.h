@@ -12,9 +12,11 @@
 #include "quill/core/PatternFormatterOptions.h"
 #include "quill/core/QuillError.h"
 #include "quill/core/ThreadContextManager.h"
+#include "quill/core/ThreadPrimitives.h"
 
 #ifndef QUILL_MODULE
   #include <atomic>
+  #include <cstdint>
   #include <memory>
   #include <string>
   #include <vector>
@@ -44,10 +46,11 @@ public:
   /***/
   LoggerBase(std::string logger_name, std::vector<std::shared_ptr<Sink>> sinks,
              PatternFormatterOptions pattern_formatter_options, ClockSourceType clock_source,
-             UserClockSource* clock)
+             UserClockSource* clock, TimestampType timestamp_type)
     : _logger_name(static_cast<std::string&&>(logger_name)),
       _user_clock(clock),
       _clock_source(clock_source),
+      _timestamp_type(timestamp_type),
       _pattern_formatter_options(static_cast<PatternFormatterOptions&&>(pattern_formatter_options))
   {
     for (auto const& sink : sinks)
@@ -81,8 +84,8 @@ public:
   QUILL_NODISCARD UserClockSource* get_user_clock_source() const noexcept { return _user_clock; }
 
   /**
-   * Returns the configured clock source. Supplied clock objects report User; their
-   * timestamp_type() reports the timestamp representation to the backend.
+   * Returns the configured clock source. Supplied clock objects report User, whatever their
+   * timestamp_type() is.
    */
   QUILL_NODISCARD ClockSourceType get_clock_source_type() const noexcept { return _clock_source; }
 
@@ -131,7 +134,8 @@ public:
   }
 
   /**
-   * Set the log level of the logger
+   * Set the log level of the logger. With FrontendOptions::check_runtime_log_level enabled, None
+   * mutes both text and binary writes. get_log_level() reports the configured level in either mode.
    * @param new_log_level The new log level
    */
   void set_log_level(LogLevel new_log_level)
@@ -157,32 +161,48 @@ public:
    *
    * @warning Enabling immediate flush can significantly impact application performance
    * and should only be used during debugging. It is disabled by default.
+   * @note With BackendOptions::synchronous every message is flushed, whatever this interval is.
+   * @note This function and BackendOptions::synchronous have no effect on a logger whose
+   *       FrontendOptions set enable_immediate_flush to false.
    *
    * @param flush_every_n_messages number of messages before auto-flush (0 to disable)
    */
   void set_immediate_flush(uint32_t flush_every_n_messages = 1)
   {
-    _message_flush_threshold.store(flush_every_n_messages, std::memory_order_relaxed);
+    uint64_t policy = _flush_policy.load(std::memory_order_relaxed);
+    while (!_flush_policy.compare_exchange_weak(policy, (policy & synchronous_flush) | flush_every_n_messages,
+                                                std::memory_order_relaxed, std::memory_order_relaxed))
+    {
+    }
   }
 
   /**
    * Checks if the given log_statement_level can be logged by this logger
-   * @return bool if a statement can be logged based on the current log level
+   * @return bool if a statement can be logged based on the current log level. Never for
+   * LogLevel::None
    */
   template <LogLevel log_statement_level>
   QUILL_NODISCARD QUILL_ATTRIBUTE_HOT bool should_log_statement() const noexcept
   {
-    return log_statement_level >= get_log_level();
+    if constexpr (log_statement_level >= LogLevel::None)
+    {
+      return false;
+    }
+    else
+    {
+      return log_statement_level >= get_log_level();
+    }
   }
 
   /**
    * Checks if the given log_statement_level can be logged by this logger
    * @param log_statement_level The log level of the log statement to be logged
-   * @return bool if a statement can be logged based on the current log level
+   * @return bool if a statement can be logged based on the current log level. Never for
+   * LogLevel::None
    */
   QUILL_NODISCARD QUILL_ATTRIBUTE_HOT bool should_log_statement(LogLevel log_statement_level) const noexcept
   {
-    return log_statement_level >= get_log_level();
+    return (log_statement_level < LogLevel::None) && (log_statement_level >= get_log_level());
   }
 
   /***/
@@ -200,9 +220,67 @@ public:
     return _backend_running_flag().load(std::memory_order_acquire);
   }
 
+  /**
+   * With BackendOptions::synchronous, writes the queued records of every thread and flushes the
+   * sinks on the calling thread. Does nothing in a sink or a formatter, which already run there.
+   * @param is_retry true for a call that still waits for space in its queue: only writes the
+   * records of this thread. A sink that logs about each flush, or about each record of a busy
+   * thread, would fill the queue again each time
+   * @return false when the backend has a thread, or does not run
+   */
+  static bool run_synchronous_backend(bool is_retry = false)
+  {
+    auto* const run_backend = synchronous_backend().load(std::memory_order_acquire);
+
+    if (run_backend)
+    {
+      run_backend(is_retry);
+    }
+
+    return run_backend != nullptr;
+  }
+
+  /** For a loop that waits for the backend: waits for its thread or does its work */
+  static void wait_for_backend(uint32_t& attempt, uint64_t sleep_duration_ns)
+  {
+    if (!run_synchronous_backend())
+    {
+      backoff_wait(attempt, sleep_duration_ns);
+    }
+  }
+
+  /** As wait_for_backend(), for a loop that waits until a request fits in a full dropping queue */
+  static void wait_for_queue_space(uint32_t& attempt, uint64_t sleep_duration_ns)
+  {
+    if (run_synchronous_backend(attempt != 0))
+    {
+      ++attempt;
+    }
+    else
+    {
+      backoff_wait(attempt, sleep_duration_ns);
+    }
+  }
+
 protected:
   friend class BackendWorker;
   friend class LoggerManager;
+
+  /** The bit of _flush_policy that is set with BackendOptions::synchronous */
+  static constexpr uint64_t synchronous_flush{uint64_t{1} << 32u};
+
+  /** Called by LoggerManager when BackendOptions::synchronous starts or ends */
+  void set_synchronous(bool value) noexcept
+  {
+    if (value)
+    {
+      _flush_policy.fetch_or(synchronous_flush, std::memory_order_relaxed);
+    }
+    else
+    {
+      _flush_policy.fetch_and(~synchronous_flush, std::memory_order_relaxed);
+    }
+  }
 
   /** Marks the logger as removed. Called by LoggerManager when the logger is removed */
   void mark_invalid() noexcept { _valid.store(false, std::memory_order_release); }
@@ -225,20 +303,27 @@ protected:
   /***/
   static std::atomic<bool>& _backend_running_flag() noexcept { return backend_running_flag(); }
 
-  static inline QUILL_THREAD_LOCAL ThreadContext* _thread_context = nullptr; /* Set and accessed by the frontend */
-
   // -- frontend access BEGIN --
   std::string _logger_name; /* Set by the frontend once, accessed by the frontend AND backend */
-  UserClockSource* _user_clock{nullptr}; /* Non-owned; read by both frontend and backend. */
-  std::atomic<uint32_t> _message_flush_threshold{0};   /* used by frontend only */
+  UserClockSource* _user_clock{nullptr}; /* Non-owned; used by the frontend, the backend only compares the pointer */
+  std::atomic<uint64_t> _flush_policy{0}; /* The messages of set_immediate_flush() and synchronous_flush */
   std::atomic<uint32_t> _messages_since_last_flush{0}; /* used by frontend only */
   ClockSourceType const _clock_source; /* Built-in clock selection or User for a supplied clock object. */
   std::atomic<LogLevel> _log_level{LogLevel::Info}; /* used by frontend only */
-  std::atomic<LogLevel> _backtrace_flush_level{LogLevel::None}; /** Updated by the frontend at any time, accessed by the backend */
   std::atomic<bool> _valid{true}; /* Updated by the frontend at any time, accessed by the backend */
   // -- frontend access END --
 
-  // -- backend access BEGIN (immutable after construction, no false sharing concern) --
+  // -- backend access BEGIN --
+  LogLevel _backtrace_flush_level{LogLevel::None}; /** Applied with the queued capacity */
+
+  enum class EncodedArgs : uint8_t
+  {
+    Unknown,
+    Unused,
+    Used
+  };
+  EncodedArgs _encoded_args{EncodedArgs::Unknown}; /* Whether a sink writes LogRecord::encoded_args. The backend thread sets this once */
+  TimestampType const _timestamp_type; /* What the timestamps of the records are */
   PatternFormatterOptions _pattern_formatter_options; /* Set by the frontend once and accessed by the backend to initialise PatternFormatter */
   std::vector<std::shared_ptr<Sink>> _sinks; /* Set by the frontend once and accessed by the backend */
   std::shared_ptr<PatternFormatter> _pattern_formatter; /* The backend thread will set this once, we never access it on the frontend */

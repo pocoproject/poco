@@ -7,7 +7,7 @@
 #pragma once
 
 #include "quill/core/Attributes.h"
-#include "quill/sinks/LogRecord.h"
+#include "quill/sinks/LogRecord.h" // IWYU pragma: export
 
 #ifndef QUILL_MODULE
   #include <string>
@@ -38,10 +38,14 @@ public:
 
   /**
    * @brief Filters a log record before a sink writes it. Called on the backend thread.
+   *
+   * An exception it throws is reported through BackendOptions::error_notifier, and the sink skips
+   * the record.
+   *
    * @param record the record, with log_statement formatted with the sink's pattern
    * @return true if the record should be written, false otherwise
    */
-  QUILL_NODISCARD virtual bool filter(LogRecord const& record) noexcept = 0;
+  QUILL_NODISCARD virtual bool filter(LogRecord const& record) = 0;
 
   /**
    * Gets the name of the filter. Only useful if an existing filter is needed to be looked up

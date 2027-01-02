@@ -547,15 +547,20 @@ Bundled Third-Party Library Upgrades:
 - libpng 1.6.58 -> 1.6.59 (CVE-2026-46675; see Security Fixes)
 - 7-Zip (LZMA SDK) 26.02 -> 26.06 (upstream lists bug and vulnerability fixes without
   CVE numbers)
-- quill 11.1.0 -> 14.0.0. The FastLogger API does not change. FastLogger::setChannel() and
+- quill 11.1.0 -> 15.0.0. The FastLogger API does not change. UTF-8 text is written unchanged
+  instead of as \xNN, and the default pattern has the date. A rotation by time that was due while
+  the application was not running is done before the first message. FastLogger::setChannel() and
   FastLogger::create() throw InvalidArgumentException when a channel opens with rotation a file
   that a FastLogger channel already writes without rotation, also an earlier channel of the same
-  FastLogger; quill 11.1 ignored the rotation. Backend options that quill rejects
-  (setBackendOption()) make the call that starts the backend throw RuntimeException; quill 11.1
-  terminated the process for some of them. Patterns with literal braces are written correctly.
-  Log files are created with mode 0666 minus the umask, as with FileChannel (quill 11.1 used 0644
-  minus the umask). On POSIX systems other than Android, the backend holds the lock file
-  /tmp/QuillBackendLock<pid> instead of a named semaphore.
+  FastLogger (quill 11.1 ignored the rotation), or a symbolic link. Backend options that quill
+  rejects (setBackendOption()) make the call that starts the backend throw RuntimeException;
+  quill 11.1 terminated the process for some of them. transitEventsHardLimit is 16384 by default,
+  not 65536, and bounds the two other transit event options. Patterns with literal braces are
+  written correctly. Log files are created with mode 0666 minus the umask, as with FileChannel
+  (quill 11.1 used 0644 minus the umask). fork() and Process::launch() wait up to 5 seconds for
+  the backend to write the messages logged so far, so that a child process without exec() does
+  not hang. On POSIX systems other than Android, the backend holds the lock file
+  /tmp/QuillBackendLock<pid> (with a suffix on Linux) instead of a named semaphore.
 
 Features:
 

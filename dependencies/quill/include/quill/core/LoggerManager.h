@@ -58,12 +58,16 @@ public:
   QUILL_NODISCARD LoggerBase* get_logger(std::string const& logger_name) const
   {
     LockGuard const lock{_spinlock};
-    LoggerBase* logger = _find_logger(logger_name);
-    return logger && logger->is_valid_logger() ? logger : nullptr;
+    LoggerBase* logger_base = _find_logger(logger_name);
+    return logger_base && logger_base->is_valid_logger() ? logger_base : nullptr;
   }
 
-  /***/
-  QUILL_NODISCARD std::vector<LoggerBase*> get_all_loggers() const
+  /**
+   * @return the valid loggers that `accept` returns true for. `accept` runs under the lock, while
+   * the backend cannot destroy the logger
+   */
+  template <typename TAccept>
+  QUILL_NODISCARD std::vector<LoggerBase*> get_all_loggers_if(TAccept accept) const
   {
     QUILL_TRY
     {
@@ -74,7 +78,7 @@ public:
       for (auto const& elem : _loggers)
       {
         // we can not add invalidated loggers as they can be removed at any time
-        if (elem->is_valid_logger())
+        if (elem->is_valid_logger() && accept(elem.get()))
         {
           loggers.push_back(elem.get());
         }
@@ -92,54 +96,85 @@ public:
   }
 
   /***/
-  QUILL_NODISCARD LoggerBase* get_valid_logger(std::string_view exclude_logger_substr = {}) const
+  QUILL_NODISCARD std::vector<LoggerBase*> get_all_loggers() const
   {
-    // Retrieves any valid logger without the need for constructing a vector
+    return get_all_loggers_if([](LoggerBase const*) { return true; });
+  }
+
+  /**
+   * @return the first valid logger that takes log statements and that `accept` returns true for,
+   * never the logger of a writer, see _is_writer_logger(). nullptr if there is none
+   */
+  template <typename TAccept>
+  QUILL_NODISCARD LoggerBase* get_valid_logger_if(TAccept accept) const
+  {
     LockGuard const lock{_spinlock};
 
     for (auto const& elem : _loggers)
     {
-      // we can not add invalidated loggers as they can be removed at any time
-      if (elem->is_valid_logger())
+      if (elem->is_valid_logger() && !_is_writer_logger(*elem) && accept(elem.get()))
       {
-        // Return the logger only if it does not match the exclude_logger_substr
-        if (exclude_logger_substr.empty() ||
-            elem->get_logger_name().find(exclude_logger_substr) == std::string::npos)
-        {
-          // Return this logger if it's valid and not excluded
-          return elem.get();
-        }
+        return elem.get();
       }
     }
 
     return nullptr;
   }
 
-  /***/
+  /** @return get_valid_logger_if() for a logger whose name does not contain `exclude_logger_substr` */
+  QUILL_NODISCARD LoggerBase* get_valid_logger(std::string_view exclude_logger_substr = {}) const
+  {
+    return get_valid_logger_if(
+      [exclude_logger_substr](LoggerBase const* logger_base)
+      {
+        return exclude_logger_substr.empty() ||
+          (logger_base->get_logger_name().find(exclude_logger_substr) == std::string::npos);
+      });
+  }
+
+  /** @return get_valid_logger_if() for a logger whose name contains none of `exclude_logger_substrs` */
   QUILL_NODISCARD LoggerBase* get_valid_logger(std::vector<std::string> const& exclude_logger_substrs) const
   {
-    LockGuard const lock{_spinlock};
-    for (auto const& elem : _loggers)
-    {
-      if (elem->is_valid_logger())
+    return get_valid_logger_if(
+      [&exclude_logger_substrs](LoggerBase const* logger_base)
       {
-        bool excluded = false;
         for (auto const& exclude_substr : exclude_logger_substrs)
         {
-          if (!exclude_substr.empty() && elem->get_logger_name().find(exclude_substr) != std::string::npos)
+          if (!exclude_substr.empty() &&
+              (logger_base->get_logger_name().find(exclude_substr) != std::string::npos))
           {
-            excluded = true;
-            break;
+            return false;
           }
         }
 
-        if (!excluded)
-        {
-          return elem.get();
-        }
+        return true;
+      });
+  }
+
+  /** Sets the level of every logger that takes log statements, and of those created later */
+  QUILL_ATTRIBUTE_COLD void set_log_level(LogLevel log_level)
+  {
+    if (log_level == LogLevel::Backtrace)
+    {
+      // Before the lock is taken: if nobody catches this error, the crash handler needs the lock
+      QUILL_THROW(QuillError{"LogLevel::Backtrace is only used internally. Please don't use it."});
+    }
+
+    LockGuard const lock{_spinlock};
+
+    for (auto const& elem : _loggers)
+    {
+      if (!_is_writer_logger(*elem))
+      {
+        elem->set_log_level(log_level);
       }
     }
-    return nullptr;
+
+    // In place of the levels of QUILL_LOG_LEVEL
+    _env_log_level = log_level;
+    _has_env_log_level = true;
+    _env_logger_levels.clear();
+    _env_log_level_parsed = true;
   }
 
   /***/
@@ -149,9 +184,7 @@ public:
     return _loggers.size();
   }
 
-  /**
-   * For backend use only
-   */
+  /** For the backend only. Calls cb for every logger, invalidated ones included */
   template <typename TCallback>
   void for_each_logger(TCallback cb) const
   {
@@ -159,13 +192,23 @@ public:
 
     for (auto const& elem : _loggers)
     {
-      // Here we do not check for valid_logger() like in get_all_loggers() because this
-      // function is only called by the backend
       if (cb(elem.get()))
       {
         // When the callback returns true stop the loop early
         break;
       }
+    }
+  }
+
+  /** Sets BackendOptions::synchronous on every logger, also on the ones that are created later */
+  void set_synchronous(bool value) noexcept
+  {
+    LockGuard const lock{_spinlock};
+    _synchronous = value;
+
+    for (auto const& elem : _loggers)
+    {
+      elem->set_synchronous(value);
     }
   }
 
@@ -186,9 +229,9 @@ public:
       LockGuard const lock{_spinlock};
       _ensure_env_log_level_parsed();
 
-      LoggerBase* logger_ptr = _find_logger(logger_name);
+      LoggerBase* existing_logger = _find_logger(logger_name);
 
-      if (logger_ptr && !logger_ptr->is_valid_logger())
+      if (existing_logger && !existing_logger->is_valid_logger())
       {
         QUILL_THROW(QuillError{"Logger with name \"" + logger_name +
                                "\" is pending removal and cannot be recreated until the backend "
@@ -197,7 +240,7 @@ public:
                                "synchronously."});
       }
 
-      if (logger_ptr)
+      if (existing_logger)
       {
         QUILL_THROW(
           QuillError{"Logger with name \"" + logger_name +
@@ -236,9 +279,9 @@ public:
       LockGuard const lock{_spinlock};
       _ensure_env_log_level_parsed();
 
-      LoggerBase* logger_ptr = _find_logger(logger_name);
+      LoggerBase* existing_logger = _find_logger(logger_name);
 
-      if (logger_ptr && !logger_ptr->is_valid_logger())
+      if (existing_logger && !existing_logger->is_valid_logger())
       {
         QUILL_THROW(QuillError{"Logger with name \"" + logger_name +
                                "\" is pending removal and cannot be recreated until the backend "
@@ -247,11 +290,9 @@ public:
                                "synchronously."});
       }
 
-      if (logger_ptr)
+      if (existing_logger)
       {
-        // The existing logger is returned as TLogger, so it must use the same FrontendOptions
-        _check_frontend_options(FrontendOptionsValues::of<typename TLogger::frontend_options_t>(), logger_name);
-        return logger_ptr;
+        return existing_logger;
       }
 
       return _insert_new_logger<TLogger>(logger_name, static_cast<std::vector<std::shared_ptr<Sink>>&&>(sinks),
@@ -272,15 +313,7 @@ public:
   {
     if (!source_logger)
     {
-      LoggerBase* logger_ptr = get_logger(logger_name);
-
-      if (logger_ptr)
-      {
-        // The existing logger is returned as TLogger, so it must use the same FrontendOptions
-        _check_frontend_options(FrontendOptionsValues::of<typename TLogger::frontend_options_t>(), logger_name);
-      }
-
-      return logger_ptr;
+      return get_logger(logger_name);
     }
 
     // Frontend validates that the source logger uses the same frontend specialization.
@@ -290,10 +323,13 @@ public:
   }
 
   /***/
-  void remove_logger(LoggerBase* logger)
+  void remove_logger(LoggerBase* logger_base)
   {
-    logger->mark_invalid();
-    _has_invalidated_loggers.store(true, std::memory_order_release);
+    logger_base->mark_invalid();
+
+    // Every write of true is an exchange. After a store, the backend would synchronize only with
+    // that write, and could miss a logger that another thread removed just before it
+    _has_invalidated_loggers.exchange(true, std::memory_order_release);
     _loggers_generation.fetch_add(1, std::memory_order_release);
   }
 
@@ -314,18 +350,18 @@ public:
 
         // In two stages. The names of the loggers that can be removed are copied first, which
         // can fail to allocate: no logger has left the manager by then
-        for (auto const& logger : _loggers)
+        for (auto const& candidate_logger : _loggers)
         {
-          if (!logger->is_valid_logger())
+          if (!candidate_logger->is_valid_logger())
           {
-            if (can_remove_logger(logger.get()))
+            if (can_remove_logger(candidate_logger.get()))
             {
-              removed_loggers.push_back(logger->get_logger_name());
+              removed_loggers.push_back(candidate_logger->get_logger_name());
             }
             else
             {
               // a record that refers to the logger is still pending, it is removed by a later call
-              _has_invalidated_loggers.store(true, std::memory_order_release);
+              _has_invalidated_loggers.exchange(true, std::memory_order_release);
             }
           }
         }
@@ -359,7 +395,7 @@ public:
       {
         // An allocation failed before a logger was removed. A later call removes them
         removed_loggers.resize(removed_loggers_before);
-        _has_invalidated_loggers.store(true, std::memory_order_release);
+        _has_invalidated_loggers.exchange(true, std::memory_order_release);
         throw;
       }
 #endif
@@ -394,16 +430,18 @@ public:
     return _next_unique_logger_id.fetch_add(1, std::memory_order_relaxed);
   }
 
+  // Public for tests. The library calls it with _spinlock held.
   QUILL_ATTRIBUTE_COLD void parse_log_level_from_env()
   {
     constexpr char const* field = "QUILL_LOG_LEVEL";
 
-    std::string log_level;
+    std::string value;
     std::optional<LogLevel> env_log_level;
+    std::vector<EnvLoggerLevel> env_logger_levels;
 
 #if defined(_MSC_VER)
     size_t len = 0;
-    char buf[128]{};
+    char buf[1024]{};
     errno_t const result = ::getenv_s(&len, buf, sizeof(buf), field);
 
     if (result == ERANGE)
@@ -414,52 +452,69 @@ public:
 
     if (result == 0 && len > 0)
     {
-      log_level = buf;
+      value = buf;
     }
 #else // revert to getenv
     char* buf = ::getenv(field);
     if (buf)
     {
-      log_level = buf;
+      value = buf;
     }
 #endif
 
-    if (!log_level.empty())
+    QUILL_TRY
     {
-      QUILL_TRY
+      while (!value.empty())
       {
-        LogLevel const parsed_log_level = log_level_from_string(log_level);
+        // Cuts the next entry off the value, without the space that can follow a comma
+        std::string entry = value.substr(0, value.find(','));
+        value.erase(0, entry.size() + 1);
+        entry.erase(0, entry.find_first_not_of(' '));
 
-        if (parsed_log_level == LogLevel::Backtrace)
+        // "info" is for all loggers, "net=debug" for the logger "net"
+        size_t const equals = entry.rfind('=');
+        bool const has_logger_name = (equals != std::string::npos);
+        LogLevel const log_level = log_level_from_string(has_logger_name ? entry.substr(equals + 1) : entry);
+
+        if (log_level == LogLevel::Backtrace)
         {
-          // set_log_level() rejects Backtrace, but by the time it runs the logger is already
-          // registered, leaving a half-configured logger behind. Fail here instead so the
-          // error is attributed to the environment variable
+          // set_log_level() rejects it too, but without the name of the environment variable
           QUILL_THROW(QuillError{"LogLevel::Backtrace is only used internally"});
         }
 
-        env_log_level = parsed_log_level;
+        if (has_logger_name)
+        {
+          env_logger_levels.push_back({entry.substr(0, equals), log_level});
+        }
+        else
+        {
+          env_log_level = log_level;
+        }
       }
-#if !defined(QUILL_NO_EXCEPTIONS)
-      QUILL_CATCH(QuillError const& e)
-      {
-        // Add the environment variable name to the error, otherwise the failure surfaces from
-        // the first logger creation with no hint about where the invalid value came from
-        QUILL_THROW(QuillError{
-          std::string{"invalid \"QUILL_LOG_LEVEL\" environment variable value - "} + e.what()});
-      }
-#endif
     }
+#if !defined(QUILL_NO_EXCEPTIONS)
+    QUILL_CATCH(QuillError const& e)
+    {
+      // Add the environment variable name to the error, otherwise the failure surfaces from
+      // the first logger creation with no hint about where the invalid value came from
+      QUILL_THROW(
+        QuillError{std::string{"invalid \"QUILL_LOG_LEVEL\" environment variable value - "} + e.what()});
+    }
+#endif
 
     // Commit only after parsing and validation succeed. If parsing throws, first logger creation
     // can be retried after the environment is corrected without retaining partial state.
     _has_env_log_level = env_log_level.has_value();
     _env_log_level = env_log_level.value_or(LogLevel::None);
+    _env_logger_levels.swap(env_logger_levels);
     _env_log_level_parsed = true;
   }
 
 private:
-  LoggerManager() = default;
+  friend class BackendWorker;
+
+  // Constructed first and so destroyed last: a static object can log in its destructor
+  LoggerManager() { (void)ThreadContextManager::instance(); }
 
   ~LoggerManager() = default;
 
@@ -472,10 +527,7 @@ private:
     }
   }
 
-  /**
-   * Constructs and registers a logger. Called with _spinlock held.
-   * @throws QuillError if TLogger uses different FrontendOptions values than earlier loggers.
-   */
+  /** Constructs and registers a logger. Called with _spinlock held */
   template <typename TLogger>
   QUILL_NODISCARD LoggerBase* _insert_new_logger(std::string const& logger_name,
                                                  std::vector<std::shared_ptr<Sink>> sinks,
@@ -484,10 +536,6 @@ private:
                                                  typename TLogger::clock_object_t* clock,
                                                  std::optional<LogLevel> initial_log_level = std::nullopt)
   {
-    constexpr FrontendOptionsValues frontend_options =
-      FrontendOptionsValues::of<typename TLogger::frontend_options_t>();
-    _check_frontend_options(frontend_options, logger_name);
-
     std::unique_ptr<LoggerBase> new_logger{
       new TLogger{logger_name, static_cast<std::vector<std::shared_ptr<Sink>>&&>(sinks),
                   pattern_formatter_options, clock_source, clock}};
@@ -496,41 +544,48 @@ private:
     {
       new_logger->set_log_level(*initial_log_level);
     }
-    else if (_has_env_log_level)
+    else
     {
-      new_logger->set_log_level(_env_log_level);
+      if (_has_env_log_level)
+      {
+        new_logger->set_log_level(_env_log_level);
+      }
+
+      for (EnvLoggerLevel const& env_logger_level : _env_logger_levels)
+      {
+        if (env_logger_level.logger_name == logger_name)
+        {
+          new_logger->set_log_level(env_logger_level.log_level);
+        }
+      }
     }
 
-    LoggerBase* const logger_ptr = new_logger.get();
+    LoggerBase* const inserted_logger = new_logger.get();
     _insert_logger(static_cast<std::unique_ptr<LoggerBase>&&>(new_logger));
 
-    return logger_ptr;
+    return inserted_logger;
   }
 
   /**
-   * FrontendOptions are application-wide. A logger with a different queue_type would reinterpret
-   * a thread's queue as another type, and other differences would be ignored by threads whose
-   * queue was already created.
-   * @throws QuillError if `frontend_options` differ from the ones already in use
+   * @return true for the logger that a CsvWriter or a BinaryWriter created for its records. The
+   * writers start the names of their loggers with these prefixes
    */
-  static void _check_frontend_options(FrontendOptionsValues const& frontend_options, std::string const& user)
+  QUILL_NODISCARD static bool _is_writer_logger(LoggerBase const& logger_base) noexcept
   {
-    if (QUILL_UNLIKELY(!ThreadContextManager::instance().claim_frontend_options(frontend_options)))
-    {
-      QUILL_THROW(QuillError{"\"" + user +
-                             "\" uses different FrontendOptions than the rest of the application. "
-                             "Use one FrontendOptions specialization throughout the application."});
-    }
+    std::string const& logger_name = logger_base.get_logger_name();
+    return (logger_name.rfind("__csv__", 0) == 0) || (logger_name.rfind("__binary__", 0) == 0);
   }
 
   /***/
-  void _insert_logger(std::unique_ptr<LoggerBase> logger)
+  void _insert_logger(std::unique_ptr<LoggerBase> new_logger)
   {
-    auto search_it = std::lower_bound(_loggers.begin(), _loggers.end(), logger->get_logger_name(),
+    new_logger->set_synchronous(_synchronous);
+
+    auto search_it = std::lower_bound(_loggers.begin(), _loggers.end(), new_logger->get_logger_name(),
                                       [](std::unique_ptr<LoggerBase> const& a, std::string const& b)
                                       { return a->get_logger_name() < b; });
 
-    _loggers.insert(search_it, static_cast<std::unique_ptr<LoggerBase>&&>(logger));
+    _loggers.insert(search_it, static_cast<std::unique_ptr<LoggerBase>&&>(new_logger));
     _loggers_generation.fetch_add(1, std::memory_order_release);
   }
 
@@ -541,23 +596,33 @@ private:
                                       [](std::unique_ptr<LoggerBase> const& a, std::string const& b)
                                       { return a->get_logger_name() < b; });
 
-    return (search_it != std::end(_loggers) && search_it->get()->get_logger_name() == target)
+    return (search_it != _loggers.end() && search_it->get()->get_logger_name() == target)
       ? search_it->get()
       : nullptr;
   }
 
 private:
+  /** The level of one logger in QUILL_LOG_LEVEL */
+  struct EnvLoggerLevel
+  {
+    std::string logger_name;
+    LogLevel log_level;
+  };
+
   std::vector<std::unique_ptr<LoggerBase>> _loggers;
   std::atomic<uint64_t> _next_unique_logger_id{0};
   std::atomic<uint64_t> _loggers_generation{1}; /**< Changes with each logger that is added to _loggers, invalidated or erased */
   mutable Spinlock _spinlock;
   std::atomic<bool> _has_invalidated_loggers{false};
 
+  std::vector<EnvLoggerLevel> _env_logger_levels;
+
   // Not a std::optional: MSVC 19.44 crashes (C1001) emitting the function-local singleton of a
   // class with a std::optional member in a Release build of the named module.
   LogLevel _env_log_level{LogLevel::None};
   bool _has_env_log_level{false};
   bool _env_log_level_parsed{false};
+  bool _synchronous{false};
 };
 } // namespace detail
 

@@ -8,13 +8,18 @@
 #ifndef FMTQUILL_ARGS_H_
 #define FMTQUILL_ARGS_H_
 
+#ifdef QUILL_FMT_EXTERNAL
+#  include "quill/bundled/ExternalFmt.h"  // IWYU pragma: export
+#  include <fmt/args.h>  // IWYU pragma: export
+#else
+
 #ifndef FMTQUILL_MODULE
 #  include <functional>  // std::reference_wrapper
 #  include <memory>      // std::unique_ptr
 #  include <vector>
 #endif
 
-#include "format.h"  // std_string_view
+#include "format.h"  // IWYU pragma: export (std_string_view)
 
 FMTQUILL_BEGIN_NAMESPACE
 namespace detail {
@@ -215,4 +220,5 @@ FMTQUILL_EXPORT template <typename Context> class dynamic_format_arg_store {
 
 FMTQUILL_END_NAMESPACE
 
+#endif  // QUILL_FMT_EXTERNAL
 #endif  // FMTQUILL_ARGS_H_

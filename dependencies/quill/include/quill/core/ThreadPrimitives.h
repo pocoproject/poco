@@ -19,6 +19,11 @@
  */
 
 #if defined(_WIN32)
+  #if defined(__MINGW32__)
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Wredundant-decls"
+  #endif
+
 // Avoid <windows.h>. Forward-declare the two Win32 functions we need.
 // MSVC STL itself avoids <windows.h> here (it routes through UCRT _Thrd_*
 // shims); we go directly to Win32 so we don't depend on UCRT internals,
@@ -29,6 +34,10 @@ extern "C"
   __declspec(dllimport) void __stdcall Sleep(unsigned long dwMilliseconds);
   __declspec(dllimport) int __stdcall SwitchToThread(void);
 }
+
+  #if defined(__MINGW32__)
+    #pragma GCC diagnostic pop
+  #endif
 #else
   #include <errno.h>
   #include <sched.h>
@@ -44,6 +53,7 @@ namespace detail
 QUILL_NODISCARD constexpr unsigned long sleep_timeout_ms(uint64_t ns) noexcept
 {
   uint64_t const milliseconds = (ns / 1'000'000ull) + static_cast<uint64_t>((ns % 1'000'000ull) != 0);
+  // Sleep interprets this limit as INFINITE, reached only for waits of about 49.7 days or more.
   return static_cast<unsigned long>((milliseconds > 0xFFFFFFFFull) ? 0xFFFFFFFFull : milliseconds);
 }
 #endif

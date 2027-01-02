@@ -41,6 +41,8 @@
 #include "Poco/DateTime.h"
 #include "Poco/LocalDateTime.h"
 #include "Poco/DateTimeFormatter.h"
+#include "Poco/Timespan.h"
+#include "Poco/Timestamp.h"
 #include "Poco/Timezone.h"
 #include "Poco/NumberParser.h"
 #include "Poco/RegularExpression.h"
@@ -826,8 +828,8 @@ void FastLoggerChannelsTest::testSourceNameAfterSetChannel()
 
 void FastLoggerChannelsTest::testSourceNameDefaultPattern()
 {
-	// Without a PatternFormatter, Quill's default pattern pads the logger name to
-	// 12 characters; it shows the FastLogger name.
+	// Without a PatternFormatter, Quill's default pattern starts with the date and
+	// the time and pads the logger name to 12 characters; it shows the FastLogger name.
 	const std::string tempFile = TemporaryFile::tempName() + "_defpattern.log";
 	AutoPtr<FileChannel> pFile(new FileChannel(tempFile));
 
@@ -838,6 +840,9 @@ void FastLoggerChannelsTest::testSourceNameDefaultPattern()
 
 	const std::string content = fileContent(tempFile);
 	assertTrue(content.find("TLshort" + std::string(5, ' ') + " default pattern\n") != std::string::npos);
+	const Poco::RegularExpression expected(
+		"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{9} .*\n");
+	assertTrue(expected.match(content));
 
 	try { File(tempFile).remove(); } catch (...) {}
 }
@@ -1062,6 +1067,83 @@ void FastLoggerChannelsTest::testBridgedSourceInTwoFastLoggers()
 }
 
 
+void FastLoggerChannelsTest::testUTF8Text()
+{
+	// UTF-8 text is written unchanged, as Logger writes it.
+	const std::string tempFile = TemporaryFile::tempName() + "_utf8.log";
+	AutoPtr<PatternFormatter> pFmt(new PatternFormatter("%t"));
+	AutoPtr<FileChannel> pFile(new FileChannel(tempFile));
+	AutoPtr<FormattingChannel> pFc(new FormattingChannel(pFmt, pFile));
+
+	const std::string text("gr\xC3\xBC\xC3\x9F \xE4\xB8\x96\xE7\x95\x8C");
+	FastLogger& logger = FastLogger::get("TestAdapters.UTF8Text");
+	logger.setChannel(pFc);
+	logger.information(text);
+	logger.flush();
+
+	assertEqual(text + "\n", fileContent(tempFile));
+
+	try { File(tempFile).remove(); } catch (...) {}
+}
+
+
+void FastLoggerChannelsTest::testFileRotationMissed()
+{
+	// A daily rotation that was due while the application was not running is done
+	// before the first message.
+	const std::string tempName = TemporaryFile::tempName();
+	const std::string logFile = tempName + ".log";
+	const std::string archive = tempName + ".1.log";
+	{
+		Poco::FileOutputStream fos(logFile);
+		fos << "old\n";
+	}
+	File(logFile).setLastModified(Poco::Timestamp() - 2*Poco::Timespan::DAYS);
+
+	AutoPtr<PatternFormatter> pFmt(new PatternFormatter("%t"));
+	AutoPtr<FileChannel> pFile(new FileChannel(logFile));
+	pFile->setProperty(FileChannel::PROP_ROTATION, "daily");
+	AutoPtr<FormattingChannel> pFc(new FormattingChannel(pFmt, pFile));
+
+	FastLogger& logger = FastLogger::get("TestAdapters.RotationMissed");
+	logger.setChannel(pFc);
+	logger.information("first");
+	logger.flush();
+
+	assertEqual("first\n", fileContent(logFile));
+	assertEqual("old\n", fileContent(archive));
+
+	try { File(logFile).remove(); } catch (...) {}
+	try { File(archive).remove(); } catch (...) {}
+}
+
+
+#if defined(POCO_OS_FAMILY_UNIX)
+void FastLoggerChannelsTest::testFileRotationLinkThrows()
+{
+	// A rotation would rename the symbolic link instead of the file. Quill rejects
+	// the sink; setChannel() must report it as a POCO exception.
+	const std::string target = TemporaryFile::tempName() + "_target.log";
+	const std::string link = TemporaryFile::tempName() + "_link.log";
+	assertTrue(File(target).createFile());
+	File(target).linkTo(link);
+
+	AutoPtr<FileChannel> pRotating(new FileChannel(link));
+	pRotating->setProperty(FileChannel::PROP_ROTATION, "10 K");
+	FastLogger& logger = FastLogger::get("TestAdapters.RotationLink");
+	try
+	{
+		logger.setChannel(pRotating);
+		failmsg("setChannel must throw InvalidArgumentException");
+	}
+	catch (const Poco::InvalidArgumentException&) { }
+
+	try { File(link).remove(); } catch (...) {}
+	try { File(target).remove(); } catch (...) {}
+}
+#endif
+
+
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 void FastLoggerChannelsTest::testSyslogChannel()
 {
@@ -1135,6 +1217,11 @@ CppUnit::Test* FastLoggerChannelsTest::suite()
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testBridgedSourcePercentParen);
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testBridgedSourceAfterShutdown);
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testBridgedSourceInTwoFastLoggers);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testUTF8Text);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testFileRotationMissed);
+#if defined(POCO_OS_FAMILY_UNIX)
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testFileRotationLinkThrows);
+#endif
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testSyslogChannel);
 #endif
@@ -1355,6 +1442,26 @@ void FastLoggerChannelsTest::testBridgedSourceInTwoFastLoggers()
 {
 	// FastLogger not enabled
 }
+
+
+void FastLoggerChannelsTest::testUTF8Text()
+{
+	// FastLogger not enabled
+}
+
+
+void FastLoggerChannelsTest::testFileRotationMissed()
+{
+	// FastLogger not enabled
+}
+
+
+#if defined(POCO_OS_FAMILY_UNIX)
+void FastLoggerChannelsTest::testFileRotationLinkThrows()
+{
+	// FastLogger not enabled
+}
+#endif
 
 
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)

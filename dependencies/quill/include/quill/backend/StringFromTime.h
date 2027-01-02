@@ -9,7 +9,6 @@
 #include "quill/bundled/fmt/format.h"
 #include "quill/core/Attributes.h"
 #include "quill/core/Common.h"
-#include "quill/core/QuillError.h"
 #include "quill/core/TimeUtilities.h"
 
 #ifndef QUILL_MODULE
@@ -18,9 +17,9 @@
   #include <cstdlib>
   #include <ctime>
   #include <limits>
-  #include <map>
   #include <string>
   #include <string_view>
+  #include <type_traits>
   #include <utility>
   #include <vector>
 #endif
@@ -47,7 +46,8 @@ namespace detail
  * in seconds between the current and the cache timestamp.
  * Then we add this value to the cached seconds and then convert the seconds
  * to hh::mm::ss and replace in our pre-formatted string using the stored indexes.
- * 6) We re-calculate the pre-formatted string every midnight and noon.
+ * 6) We re-calculate the pre-formatted string every midnight and noon in GMT, and every 15 minutes
+ * in local time.
  */
 class StringFromTime
 {
@@ -58,22 +58,21 @@ public:
    */
   QUILL_ATTRIBUTE_COLD std::string init(std::string timestamp_format, Timezone timezone)
   {
-    _timestamp_format = std::move(timestamp_format);
     _time_zone = timezone;
 
 #if defined(__MINGW32__) && !defined(_UCRT)
     // msvcrt.dll, the C runtime before the Universal one, has no %r
-    _replace_unescaped_modifier(_timestamp_format, "%r", "%I:%M:%S %p");
+    _replace_unescaped_modifier(timestamp_format, "%r", "%I:%M:%S %p");
 #endif
 
-    std::string uncached_specifier = _find_uncached_time_of_day_specifier(_timestamp_format);
+    std::string uncached_specifier = _find_uncached_time_of_day_specifier(timestamp_format);
 
     // We first look for some special format modifiers and replace them
-    _replace_unescaped_modifier(_timestamp_format, "%R", "%H:%M");
-    _replace_unescaped_modifier(_timestamp_format, "%T", "%H:%M:%S");
+    _replace_unescaped_modifier(timestamp_format, "%R", "%H:%M");
+    _replace_unescaped_modifier(timestamp_format, "%T", "%H:%M:%S");
 
     // Populate the initial parts that we will use to generate a pre-formatted string
-    _populate_initial_parts(_timestamp_format);
+    _populate_initial_parts(std::move(timestamp_format));
 
     if (!uncached_specifier.empty())
     {
@@ -87,6 +86,16 @@ public:
 
   /***/
   QUILL_NODISCARD QUILL_ATTRIBUTE_HOT std::string const& format_timestamp(time_t timestamp)
+  {
+    if (timestamp == _cached_timestamp && timestamp < _next_recalculation_timestamp)
+    {
+      return _pre_formatted_ts;
+    }
+    return _update_timestamp(timestamp);
+  }
+
+private:
+  QUILL_NOINLINE std::string const& _update_timestamp(time_t timestamp)
   {
     // First we check for the edge case where the given timestamp is back in time. This is when
     // the timestamp provided is less than our cached_timestamp. We only expect to format timestamps
@@ -131,7 +140,7 @@ public:
         // minutes ensures coverage for all possible timezones without additional computations.
         _next_recalculation_timestamp = _next_quarter_hour_timestamp(timestamp);
       }
-      else if (_time_zone == Timezone::GmtTime)
+      else
       {
         // otherwise we will only recalculate every noon and midnight. the reason for this is in
         // case user is using PM, AM format etc
@@ -203,50 +212,51 @@ public:
     _prev_minutes = minutes;
     _prev_seconds = seconds;
 
+    // %I and %l
+    uint32_t const hours_12 = (hours == 0) ? 12 : ((hours > 12) ? (hours - 12) : hours);
+
     for (auto const& index : _cached_indexes)
     {
       // for each cached index we have, replace it when the new value
       switch (index.second)
       {
-      case format_type::H:
+      case format_type::hours:
         if (hours_changed)
         {
           fmtquill::format_to(&_pre_formatted_ts[index.first], "{:02}", hours);
         }
         break;
-      case format_type::M:
+      case format_type::minutes:
         if (minutes_changed)
         {
           fmtquill::format_to(&_pre_formatted_ts[index.first], "{:02}", minutes);
         }
         break;
-      case format_type::S:
+      case format_type::seconds:
         if (seconds_changed)
         {
           fmtquill::format_to(&_pre_formatted_ts[index.first], "{:02}", seconds);
         }
         break;
-      case format_type::I:
+      case format_type::hours_12:
         if (hours_changed)
         {
-          fmtquill::format_to(&_pre_formatted_ts[index.first], "{:02}",
-                              (hours == 0 ? 12 : (hours > 12 ? hours - 12 : hours)));
+          fmtquill::format_to(&_pre_formatted_ts[index.first], "{:02}", hours_12);
         }
         break;
-      case format_type::l:
+      case format_type::padded_hours_12:
         if (hours_changed)
         {
-          fmtquill::format_to(&_pre_formatted_ts[index.first], "{:2}",
-                              (hours == 0 ? 12 : (hours > 12 ? hours - 12 : hours)));
+          fmtquill::format_to(&_pre_formatted_ts[index.first], "{:2}", hours_12);
         }
         break;
-      case format_type::k:
+      case format_type::padded_hours:
         if (hours_changed)
         {
           fmtquill::format_to(&_pre_formatted_ts[index.first], "{:2}", hours);
         }
         break;
-      case format_type::s:
+      case format_type::epoch_seconds:
         fmtquill::format_to(&_pre_formatted_ts[index.first], "{}", _cached_timestamp);
         break;
       default:
@@ -257,6 +267,7 @@ public:
     return _pre_formatted_ts;
   }
 
+public:
   /**
    * Only the exact %H, %M, %S, %I, %k, %l and %s specifiers are refreshed from the cached time.
    * Composite specifiers that embed the time of day (%X, %c, BSD %+), and time-of-day specifiers
@@ -356,15 +367,16 @@ public:
   }
 
 protected:
+  // Not named after the modifiers of strftime: <complex.h> defines a macro I
   enum class format_type : uint8_t
   {
-    H,
-    M,
-    S,
-    I,
-    k,
-    l,
-    s
+    hours,           /**< %H */
+    minutes,         /**< %M */
+    seconds,         /**< %S */
+    hours_12,        /**< %I */
+    padded_hours,    /**< %k */
+    padded_hours_12, /**< %l */
+    epoch_seconds    /**< %s */
   };
 
   /***/
@@ -409,11 +421,11 @@ protected:
 
     if (_time_zone == Timezone::LocalTime)
     {
-      localtime_rs(reinterpret_cast<time_t const*>(std::addressof(_cached_timestamp)), std::addressof(time_info));
+      localtime_rs(&_cached_timestamp, &time_info);
     }
     else if (_time_zone == Timezone::GmtTime)
     {
-      gmtime_rs(reinterpret_cast<time_t const*>(std::addressof(_cached_timestamp)), std::addressof(time_info));
+      gmtime_rs(&_cached_timestamp, &time_info);
     }
 
     // also cache the seconds
@@ -438,7 +450,7 @@ protected:
         // so we format the raw timestamp directly
         std::string const formatted_epoch = std::to_string(_cached_timestamp);
         _pre_formatted_ts.append(formatted_epoch);
-        _cached_indexes.emplace_back(_pre_formatted_ts.size() - formatted_epoch.size(), format_type::s);
+        _cached_indexes.emplace_back(_pre_formatted_ts.size() - formatted_epoch.size(), format_type::epoch_seconds);
         _cached_epoch_seconds_width = formatted_epoch.size();
         continue;
       }
@@ -450,27 +462,27 @@ protected:
       // current index in the string
       if (format_part == "%H")
       {
-        _cached_indexes.emplace_back(_pre_formatted_ts.size() - 2, format_type::H);
+        _cached_indexes.emplace_back(_pre_formatted_ts.size() - 2, format_type::hours);
       }
       else if (format_part == "%M")
       {
-        _cached_indexes.emplace_back(_pre_formatted_ts.size() - 2, format_type::M);
+        _cached_indexes.emplace_back(_pre_formatted_ts.size() - 2, format_type::minutes);
       }
       else if (format_part == "%S")
       {
-        _cached_indexes.emplace_back(_pre_formatted_ts.size() - 2, format_type::S);
+        _cached_indexes.emplace_back(_pre_formatted_ts.size() - 2, format_type::seconds);
       }
       else if (format_part == "%I")
       {
-        _cached_indexes.emplace_back(_pre_formatted_ts.size() - 2, format_type::I);
+        _cached_indexes.emplace_back(_pre_formatted_ts.size() - 2, format_type::hours_12);
       }
       else if (format_part == "%k")
       {
-        _cached_indexes.emplace_back(_pre_formatted_ts.size() - 2, format_type::k);
+        _cached_indexes.emplace_back(_pre_formatted_ts.size() - 2, format_type::padded_hours);
       }
       else if (format_part == "%l")
       {
-        _cached_indexes.emplace_back(_pre_formatted_ts.size() - 2, format_type::l);
+        _cached_indexes.emplace_back(_pre_formatted_ts.size() - 2, format_type::padded_hours_12);
       }
     }
   }
@@ -481,45 +493,34 @@ protected:
     // don't make this static as it breaks on windows with atexit when backend worker stops
     std::array<std::string, 7> const modifiers{"%H", "%M", "%S", "%I", "%k", "%l", "%s"};
 
-    // if we find any modifier in the timestamp format we store the index where we
-    // found it.
-    // We use a map to find the first modifier (with the lowest index) in the given string
-    // Maps found_index -> modifier value
-    std::map<size_t, std::string> found_format_modifiers;
+    // The format is split on its first modifier
+    size_t first_modifier_pos{std::string::npos};
 
     for (auto const& modifier : modifiers)
     {
-      if (auto const search = _find_unescaped_modifier(timestamp_format, modifier); search != std::string::npos)
+      size_t const search = _find_unescaped_modifier(timestamp_format, modifier);
+      if (search < first_modifier_pos)
       {
-        // Add the index and the modifier string to our map
-        found_format_modifiers.emplace(search, modifier);
+        first_modifier_pos = search;
       }
     }
 
-    if (found_format_modifiers.empty())
+    if (first_modifier_pos == std::string::npos)
     {
       // We didn't find any modifiers in the given string, therefore we return
       // both parts as empty
       return std::make_pair(std::string{}, std::string{});
     }
 
-    // we will split the formatted timestamp on the first modifier we found
-
-    // Part 1 is the part before the modifier
-    // Here we check that there is actually a part of before and the format doesn't start with the
-    // modifier, otherwise we use an empty string
-    std::string const part_1 = found_format_modifiers.begin()->first > 0
-      ? std::string{timestamp_format.data(), found_format_modifiers.begin()->first}
-      : "";
-
-    // The actual value of the modifier string
-    std::string const part_2 = found_format_modifiers.begin()->second;
+    // Part 1 is the part before the modifier, part 2 the modifier
+    std::string part_1 = timestamp_format.substr(0, first_modifier_pos);
+    std::string part_2 = timestamp_format.substr(first_modifier_pos, 2);
 
     // We modify the given timestamp string to exclude part_1 and part_2.
     // part_2 length as the modifier value will always be 2
-    timestamp_format = std::string{timestamp_format.data() + found_format_modifiers.begin()->first + 2};
+    timestamp_format.erase(0, first_modifier_pos + 2);
 
-    return std::make_pair(part_1, part_2);
+    return std::make_pair(std::move(part_1), std::move(part_2));
   }
 
   /***/
@@ -534,11 +535,11 @@ protected:
     tm time_info;
     if (timezone == Timezone::LocalTime)
     {
-      localtime_rs(reinterpret_cast<time_t const*>(std::addressof(timestamp)), std::addressof(time_info));
+      localtime_rs(&timestamp, &time_info);
     }
     else if (timezone == Timezone::GmtTime)
     {
-      gmtime_rs(reinterpret_cast<time_t const*>(std::addressof(timestamp)), std::addressof(time_info));
+      gmtime_rs(&timestamp, &time_info);
     }
 
     return format_strftime(format_string, time_info, timezone);
@@ -571,6 +572,7 @@ protected:
   /***/
   QUILL_NODISCARD static time_t _next_quarter_hour_timestamp(time_t timestamp) noexcept
   {
+    // Log timestamps come from uint64_t nanoseconds, well below the end of 64-bit time_t.
     time_t const next_quarter_hour_ts = _nearest_quarter_hour_timestamp(timestamp) + 900;
     return next_quarter_hour_ts;
   }
@@ -628,9 +630,6 @@ private:
 
   /** Contains stored indexes of the _pre_formatted_ts for each format time modifier*/
   std::vector<std::pair<size_t, format_type>> _cached_indexes;
-
-  /** The format request format of the timestamp. This can be slightly modified in constructor so we store it. */
-  std::string _timestamp_format;
 
   /** The pre-formatted timestamp string */
   std::string _pre_formatted_ts;

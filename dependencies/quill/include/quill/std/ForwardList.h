@@ -6,6 +6,8 @@
 
 #pragma once
 
+// IWYU pragma: always_keep
+
 #include "quill/core/Attributes.h"
 #include "quill/core/Codec.h"
 #include "quill/core/DynamicFormatArgStore.h"
@@ -94,14 +96,7 @@ struct Codec<std::forward_list<T, Allocator>>
     {
       // Insert after the last inserted element and update the iterator
       auto elem = detail::decode_element<T>(buffer);
-      if constexpr (std::is_move_constructible_v<ReturnType>)
-      {
-        last_inserted = arg.emplace_after(last_inserted, std::move(elem));
-      }
-      else
-      {
-        last_inserted = arg.emplace_after(last_inserted, elem);
-      }
+      last_inserted = arg.emplace_after(last_inserted, detail::move_if_movable(elem));
     }
 
     return arg;

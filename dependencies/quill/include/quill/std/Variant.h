@@ -6,9 +6,12 @@
 
 #pragma once
 
+// IWYU pragma: always_keep
+
 #include "quill/DeferredFormatCodec.h"
 #include "quill/core/Attributes.h"
 #include "quill/core/Codec.h"
+#include "quill/core/Common.h"
 #include "quill/core/DynamicFormatArgStore.h"
 #include "quill/core/InlinedVector.h"
 #include "quill/core/QuillError.h"
@@ -21,6 +24,7 @@
   #include <cstddef>
   #include <cstdint>
   #include <cstdlib>
+  #include <functional>
   #include <optional>
   #include <type_traits>
   #include <utility>
@@ -56,36 +60,62 @@ struct DecodedVariant
 {
   using variant_type = std::variant<Types...>;
 
-  /** Single rvalue conversion so `member = decoded` is unambiguous, e.g. in decode_members(). */
+  /** Single rvalue conversion so `element = decoded` is unambiguous, e.g. in the std::array codec. */
   operator variant_type() &&
   {
     if (QUILL_UNLIKELY(!value.has_value()))
     {
-      QUILL_THROW(QuillError{"Decoded std::variant is valueless_by_exception"});
+      // A valueless variant that cannot be copied is decoded without a value. When possible,
+      // use its default state so decoding the rest of the record can continue.
+      if constexpr (std::is_default_constructible_v<variant_type>)
+      {
+        return variant_type{};
+      }
+      else
+      {
+        QUILL_THROW(QuillError{"Decoded std::variant is valueless_by_exception"});
+      }
     }
 
     return std::move(*value);
   }
 
+  /**
+   * Used by decode_members(). A variant decoded without a value leaves the member with the value
+   * it was initialized with, which does not need a default constructible variant
+   */
+  void assign_to_member(variant_type& member) &&
+  {
+    if (QUILL_LIKELY(value.has_value()))
+    {
+      member = std::move(*value);
+    }
+  }
+
+  /**
+   * A decoded variant can be the key of a decoded map or set. It is ordered, compared and hashed
+   * as a std::variant, where a variant without a value comes first
+   */
+  friend bool operator<(DecodedVariant const& lhs, DecodedVariant const& rhs)
+  {
+    return lhs.value < rhs.value;
+  }
+
+  friend bool operator>(DecodedVariant const& lhs, DecodedVariant const& rhs)
+  {
+    return lhs.value > rhs.value;
+  }
+
+  friend bool operator==(DecodedVariant const& lhs, DecodedVariant const& rhs)
+  {
+    return lhs.value == rhs.value;
+  }
+
   std::optional<variant_type> value;
 };
 
-template <size_t Index, typename DecodedVariantType, typename DecodedType>
-QUILL_NODISCARD inline DecodedVariantType make_decoded_variant(DecodedType&& decoded_type)
-{
-  using StoredType = std::remove_reference_t<DecodedType>;
-  using VariantType = typename DecodedVariantType::variant_type;
-
-  if constexpr (std::is_move_constructible_v<StoredType>)
-  {
-    return DecodedVariantType{std::optional<VariantType>{std::in_place, std::in_place_index<Index>,
-                                                         std::forward<DecodedType>(decoded_type)}};
-  }
-  else
-  {
-    return DecodedVariantType{std::optional<VariantType>{std::in_place, std::in_place_index<Index>, decoded_type}};
-  }
-}
+template <typename... Types>
+inline constexpr bool assigns_decoded_member_v<DecodedVariant<Types...>, std::variant<Types...>>{true};
 
 } // namespace detail
 
@@ -128,25 +158,34 @@ struct Codec<std::variant<Types...>>
 {
 private:
   using VariantType = std::variant<Types...>;
-  using DecodedVariantValueType = std::variant<detail::decoded_variant_alternative_t<Types>...>;
-  using DecodedVariantType = detail::DecodedVariant<detail::decoded_variant_alternative_t<Types>...>;
+
+  // Templates, and deduced return types below, so that the codecs of the alternatives are looked
+  // up only when a function uses them, after the application declared its codecs
+  template <typename... Us>
+  using DecodedVariantValueType = std::variant<detail::decoded_variant_alternative_t<Us>...>;
+
+  template <typename... Us>
+  using DecodedVariantType = detail::DecodedVariant<detail::decoded_variant_alternative_t<Us>...>;
+
   // The valueless state is kept by a copy of the variant
+  template <typename... Us>
   static constexpr bool can_preserve_valueless_state =
-    std::is_same_v<DecodedVariantValueType, VariantType> && std::is_copy_constructible_v<VariantType>;
+    std::is_same_v<DecodedVariantValueType<Us...>, std::variant<Us...>> &&
+    std::is_copy_constructible_v<std::variant<Us...>>;
 
   template <size_t Index>
-  static DecodedVariantType decode_alternative(std::byte*& buffer)
+  static auto decode_alternative(std::byte*& buffer)
   {
     using OriginalType = detail::remove_cvref_t<std::variant_alternative_t<Index, VariantType>>;
     auto decoded_value = detail::decode_element<OriginalType>(buffer);
-    return detail::make_decoded_variant<Index, DecodedVariantType>(std::move(decoded_value));
+    return DecodedVariantType<Types...>{std::optional<DecodedVariantValueType<Types...>>{
+      std::in_place, std::in_place_index<Index>, detail::move_if_movable(decoded_value)}};
   }
 
   template <size_t... Indices>
-  static DecodedVariantType decode_by_index(std::byte*& buffer, size_t active_index,
-                                            std::index_sequence<Indices...>)
+  static auto decode_by_index(std::byte*& buffer, size_t active_index, std::index_sequence<Indices...>)
   {
-    using DecodeFn = DecodedVariantType (*)(std::byte*&);
+    using DecodeFn = DecodedVariantType<Types...> (*)(std::byte*&);
     static constexpr std::array<DecodeFn, sizeof...(Types)> decode_fns{{&decode_alternative<Indices>...}};
     return decode_fns[active_index](buffer);
   }
@@ -158,7 +197,7 @@ public:
 
     if (arg.valueless_by_exception())
     {
-      if constexpr (can_preserve_valueless_state)
+      if constexpr (can_preserve_valueless_state<Types...>)
       {
         total_size += DeferredFormatCodec<VariantType>::compute_encoded_size(conditional_arg_size_cache, arg);
       }
@@ -185,7 +224,7 @@ public:
     {
       Codec<size_t>::encode(buffer, conditional_arg_size_cache, conditional_arg_size_cache_index, std::variant_npos);
 
-      if constexpr (can_preserve_valueless_state)
+      if constexpr (can_preserve_valueless_state<Types...>)
       {
         DeferredFormatCodec<VariantType>::encode(
           buffer, conditional_arg_size_cache, conditional_arg_size_cache_index, std::forward<Arg>(arg));
@@ -225,20 +264,20 @@ public:
 #endif
   }
 
-  static DecodedVariantType decode_arg(std::byte*& buffer)
+  static auto decode_arg(std::byte*& buffer)
   {
     size_t const active_index = Codec<size_t>::decode_arg(buffer);
 
     if (active_index == std::variant_npos)
     {
-      if constexpr (can_preserve_valueless_state)
+      if constexpr (can_preserve_valueless_state<Types...>)
       {
-        return DecodedVariantType{
-          std::optional<DecodedVariantValueType>{DeferredFormatCodec<VariantType>::decode_arg(buffer)}};
+        return DecodedVariantType<Types...>{std::optional<DecodedVariantValueType<Types...>>{
+          DeferredFormatCodec<VariantType>::decode_arg(buffer)}};
       }
       else
       {
-        return DecodedVariantType{};
+        return DecodedVariantType<Types...>{};
       }
     }
 
@@ -258,7 +297,7 @@ public:
     // codec, e.g. for a member of a type with a formatter of its own, does not require a
     // formatter for every alternative.
     static_assert(
-      fmtquill::detail::is_variant_formattable<DecodedVariantValueType, char>::value,
+      fmtquill::detail::is_variant_formattable<DecodedVariantValueType<Types...>, char>::value,
       "Codec<std::variant<Types...>> requires the decoded variant type to be formattable "
       "by bundled fmt.");
 
@@ -276,7 +315,7 @@ private:
   fmtquill::formatter<std::variant<Types...>, Char> _underlying;
 
 public:
-  FMTQUILL_CONSTEXPR auto parse(fmtquill::parse_context<Char>& ctx) -> Char const*
+  constexpr auto parse(fmtquill::parse_context<Char>& ctx) -> Char const*
   {
     return _underlying.parse(ctx);
   }
@@ -291,6 +330,16 @@ public:
     }
 
     return _underlying.format(*decoded_variant.value, ctx);
+  }
+};
+
+/** Hashes a decoded variant, the key of a decoded unordered map or set, as a std::variant */
+template <typename... Types>
+struct std::hash<quill::detail::DecodedVariant<Types...>>
+{
+  size_t operator()(quill::detail::DecodedVariant<Types...> const& decoded_variant) const
+  {
+    return std::hash<std::optional<std::variant<Types...>>>{}(decoded_variant.value);
   }
 };
 

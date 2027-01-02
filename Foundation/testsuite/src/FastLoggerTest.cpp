@@ -558,6 +558,23 @@ void FastLoggerTest::testIdleBackendCPUUsage()
 }
 
 
+void FastLoggerTest::testTransitEventsHardLimit()
+{
+	// The backend does not start with a soft limit above the hard limit, which is
+	// 16384 unless it is set.
+	FastLogger::setBackendOption("transitEventsSoftLimit", "32768");
+	try
+	{
+		FastLogger::startBackend();
+		failmsg("startBackend must throw RuntimeException");
+	}
+	catch (const Poco::RuntimeException&) { }
+
+	FastLogger::setBackendOption("transitEventsHardLimit", "32768");
+	FastLogger::startBackend();
+}
+
+
 void FastLoggerTest::testRotateBySize()
 {
 	std::string logFile = getTempFilename();
@@ -840,6 +857,7 @@ CppUnit::Test* FastLoggerTest::suite()
 	CppUnit_addTest(pSuite, FastLoggerTest, testFormatAny);
 	CppUnit_addTest(pSuite, FastLoggerTest, testDump);
 	CppUnit_addTest(pSuite, FastLoggerTest, testIdleBackendCPUUsage);
+	CppUnit_addTest(pSuite, FastLoggerTest, testTransitEventsHardLimit);
 	CppUnit_addTest(pSuite, FastLoggerTest, testRotateBySize);
 	CppUnit_addTest(pSuite, FastLoggerTest, testRotateDaily);
 	CppUnit_addTest(pSuite, FastLoggerTest, testRotateLargeFile);
@@ -892,6 +910,12 @@ void FastLoggerTest::testDump()
 
 
 void FastLoggerTest::testIdleBackendCPUUsage()
+{
+	// FastLogger not enabled
+}
+
+
+void FastLoggerTest::testTransitEventsHardLimit()
 {
 	// FastLogger not enabled
 }

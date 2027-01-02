@@ -15,6 +15,7 @@
 #ifndef QUILL_MODULE
   #include <algorithm>
   #include <cstdint>
+  #include <filesystem>
   #include <memory>
   #include <string>
   #include <type_traits>
@@ -38,8 +39,11 @@ namespace detail
 class SinkManager
 {
 private:
-  // Returns the id of the file of a normalized path, and whether the path led to an existing file
-  using FileSinkIdFunction = std::string (*)(fs::path const&, bool&);
+  friend class BackendWorker;
+
+  // Returns the id of the file of a normalized path, and whether the path led to an existing file.
+  // With an error string, a failure sets it and returns an empty id instead of throwing
+  using FileSinkIdFunction = std::string (*)(fs::path const&, bool&, std::string*);
 
   // Windows file keys are UTF-8. Opaque sink names may use any encoding.
   struct SinkId
@@ -261,30 +265,41 @@ private:
     std::string error;
     fs::path const path = detail::try_normalize_file_sink_path(requested_path, false, error);
 
-    // A path that cannot be normalized, e.g. its directory was renamed, is looked up as spelled
+    // A path that cannot be normalized, e.g. its directory was renamed, or whose file id cannot be
+    // queried, is looked up as spelled
     bool resolved{false};
     SinkId id{detail::file_sink_path_string(requested_path), _use_separate_file_ids()};
+    bool has_file_id{false};
 
     if (error.empty() && !path.empty())
     {
-      id.value = file_sink_id(path, resolved);
+      std::string file_id = file_sink_id(path, resolved, &error);
+      has_file_id = error.empty();
+
+      if (has_file_id)
+      {
+        id.value = static_cast<std::string&&>(file_id);
+      }
     }
 
     LockGuard const lock{_spinlock};
 
-    if constexpr (std::is_same_v<TName, fs::path>)
+    // A path that leads to an existing file only finds its sink. A Windows file and an opaque
+    // sink with the same name use separate ids.
+    std::shared_ptr<Sink> sink = _find_sink_by_id(id, true);
+    bool const id_only = std::is_same_v<TName, fs::path> ? resolved : id.is_windows_file;
+    if (sink || (has_file_id && id_only))
     {
-      // A path names a file, and a sink of another kind can have that path as its name. A path
-      // that leads to a file only finds the sink of that file. A file sink whose path leads to
-      // none any more, e.g. a symlink whose target was removed, is still found by its name
-      std::shared_ptr<Sink> sink = _find_sink_by_id(id, true);
+      return sink;
+    }
 
-      return (sink || resolved) ? sink : _find_sink_by_name(id.value, id.is_windows_file, true);
-    }
-    else
+    // A dangling link can now point to a different missing target. Fall back to the normalized
+    // path the sink was created with even though the target supplied its lookup id.
+    if (has_file_id && !resolved)
     {
-      return id.is_windows_file ? _find_sink_by_id(id) : _find_sink(id, id.value);
+      id.value = detail::file_sink_path_string(path);
     }
+    return _find_sink_by_name(id.value, id.is_windows_file, true);
   }
 
   static constexpr bool _use_separate_file_ids() noexcept
@@ -298,8 +313,7 @@ private:
 
   /** FileSink and the sinks derived from it are registered by their file */
   template <typename TSink>
-  static constexpr bool _is_file_sink{
-    std::disjunction_v<std::is_same<FileSink, TSink>, std::is_base_of<FileSink, TSink>>};
+  static constexpr bool _is_file_sink{std::is_base_of_v<FileSink, TSink>};
 
   template <typename TSink>
   static SinkId _make_sink_id(std::string id)
@@ -324,7 +338,7 @@ private:
     }
   }
 
-  static std::string _canonical_file_sink_id(fs::path const& path, bool& resolved)
+  static std::string _canonical_file_sink_id(fs::path const& path, bool& resolved, std::string* /* error */)
   {
     // Resolve existing file aliases for lookup without changing the configured I/O path.
     resolved = false;
@@ -334,11 +348,8 @@ private:
       return path.string();
     }
 
-    std::error_code ec;
-    fs::path const canonical_path = fs::canonical(path, ec);
-    resolved = !ec;
-
-    return resolved ? canonical_path.string() : path.string();
+    fs::path const target = detail::file_sink_target(path, &resolved);
+    return (target.empty() ? path : target).string();
   }
 
   /**
@@ -353,7 +364,7 @@ private:
     resolved = false;
     auto const file_sink_id = _file_sink_id_function<TSink>();
 
-    return file_sink_id ? file_sink_id(path, resolved) : normalized_name;
+    return file_sink_id ? file_sink_id(path, resolved, nullptr) : normalized_name;
   }
 
   template <typename TSink>
@@ -418,14 +429,15 @@ private:
   }
 
   /**
-   * A file sink id depends on whether its file exists: a symlink resolves to its target only once
-   * the target is created. Reserve both the id and the configured name, so the same path cannot
-   * get a second sink while the first is constructed, and publish under the id recomputed after
-   * the file is opened.
+   * A file sink id depends on whether its file exists: a missing file is keyed by its normalized
+   * path, or by the one its dangling symlink leads to. Reserve both the id and the configured name,
+   * so the same path cannot get a second sink while the first is constructed, and publish under the
+   * id recomputed after the file is opened.
    */
   QUILL_NODISCARD QUILL_ATTRIBUTE_COLD QUILL_NOINLINE std::shared_ptr<Sink> _reserve_sink_id_for_creation(
     std::string const& sink_name, SinkId const& sink_id, SinkId const& name_id, bool id_only, bool return_existing)
   {
+    uint32_t attempt{0};
     while (true)
     {
       QUILL_TRY
@@ -466,7 +478,8 @@ private:
       }
 #endif
 
-      detail::sleep_for_ns(100);
+      // Another thread constructs the sink, which can take long, e.g. to open a file on a share
+      detail::backoff_wait(attempt, 100);
     }
   }
 
@@ -605,23 +618,29 @@ private:
     _erase_pending_sink(name_id);
   }
 
-  /***/
+  /**
+   * Sinks that opened the same file, e.g. a second one through a date suffix, are kept in creation
+   * order under one id, so that lookups find the first one that is still alive.
+   */
   void _insert_sink(SinkId const& sink_id, std::string const& sink_name,
                     std::shared_ptr<Sink> const& sink, FileSinkIdFunction file_sink_id)
   {
-    auto search_it =
+    auto const first =
       std::lower_bound(_sinks.begin(), _sinks.end(), sink_id,
                        [](SinkInfo const& elem, SinkId const& b) { return elem.sink_id < b; });
 
-    if (search_it != _sinks.end() && search_it->sink_id == sink_id && search_it->sink_ptr.expired())
+    auto last = first;
+    while (last != _sinks.end() && last->sink_id == sink_id)
     {
-      search_it->sink_ptr = sink;
-      search_it->sink_name = sink_name;
-      search_it->file_sink_id = file_sink_id;
-      return;
+      ++last;
     }
 
-    _sinks.insert(search_it, SinkInfo{sink_id, sink_name, sink, file_sink_id});
+    // Drop the expired entries of the id, so that recreating a sink keeps one entry
+    auto const expired_begin =
+      std::remove_if(first, last, [](SinkInfo const& elem) { return elem.sink_ptr.expired(); });
+    auto const insert_it = _sinks.erase(expired_begin, last);
+
+    _sinks.insert(insert_it, SinkInfo{sink_id, sink_name, sink, file_sink_id});
   }
 
   QUILL_NODISCARD bool _is_sink_pending(SinkId const& key) const noexcept
@@ -673,14 +692,21 @@ private:
   QUILL_NODISCARD std::shared_ptr<Sink> _find_sink_by_id(SinkId const& sink_id,
                                                          bool file_sinks_only = false) const noexcept
   {
-    auto search_it =
-      std::lower_bound(_sinks.begin(), _sinks.end(), sink_id,
-                       [](SinkInfo const& elem, SinkId const& b) { return elem.sink_id < b; });
-
-    if (search_it != std::end(_sinks) && search_it->sink_id == sink_id &&
-        (!file_sinks_only || search_it->file_sink_id))
+    for (auto search_it =
+           std::lower_bound(_sinks.begin(), _sinks.end(), sink_id,
+                            [](SinkInfo const& elem, SinkId const& b) { return elem.sink_id < b; });
+         (search_it != _sinks.end()) && (search_it->sink_id == sink_id); ++search_it)
     {
-      return search_it->sink_ptr.lock();
+      if (file_sinks_only && !search_it->file_sink_id)
+      {
+        continue;
+      }
+
+      std::shared_ptr<Sink> sink = search_it->sink_ptr.lock();
+      if (sink)
+      {
+        return sink;
+      }
     }
 
     return nullptr;

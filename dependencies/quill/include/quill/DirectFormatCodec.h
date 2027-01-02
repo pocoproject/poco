@@ -8,13 +8,14 @@
 
 #include "quill/bundled/fmt/format.h"
 #include "quill/core/Attributes.h"
-#include "quill/core/Codec.h"
+#include "quill/core/Codec.h" // IWYU pragma: export
 #include "quill/core/DynamicFormatArgStore.h"
 #include "quill/core/InlinedVector.h"
 
 #ifndef QUILL_MODULE
   #include <cstddef>
   #include <cstdint>
+  #include <string>
   #include <string_view>
   #include <type_traits>
 #endif
@@ -25,9 +26,10 @@ QUILL_BEGIN_NAMESPACE
  * @brief Provides codec functionality for serializing complex user-defined types into strings.
  *
  * This codec is particularly useful for logging user-defined types, it converts an object into a
- * string representation using the `fmt::formatter`on the hot path.
+ * string representation using the `fmtquill::formatter` on the hot path.
  *
- * When using this codec, a `fmt::formatter` specialization must exist for the user-defined type.
+ * When using this codec, a `fmtquill::formatter` specialization must exist for the user-defined
+ * type.
  *
  * It eliminates the need to explicitly write more verbose code, such as:
  *
@@ -110,7 +112,7 @@ struct DirectFormatCodec
       // DirectFormatCodec usable for cheap fmt views such as fmtquill::join_view.
       fmtquill::format_to(fmtquill::appender{formatted}, "{}", T{arg});
     }
-    else
+    else if constexpr (detail::assert_formattable<T const>())
     {
       fmtquill::format_to(fmtquill::appender{formatted}, "{}", arg);
     }

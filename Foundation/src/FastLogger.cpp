@@ -497,10 +497,6 @@ PatternTranslation translatePocoPatternToQuill(const std::string& pocoPattern)
 	{
 		timestampPattern = "%Y-%m-%d %H:%M:%S.%Qms";
 	}
-	else if (timestampPattern.empty())
-	{
-		timestampPattern = "%H:%M:%S.%Qns";  // Quill default
-	}
 
 	PatternTranslation result;
 	result.formatPattern = quillPattern;
@@ -1086,11 +1082,10 @@ void collectSinksFromChannel(Channel::Ptr pChannel, SinkInfo& info, std::unorder
 	}
 
 	// EventLogChannel - Windows Event Log
-	// Quill doesn't have a native Windows Event Log sink, so we fall back to console
-	// with a warning. Users requiring Event Log output should use the regular Logger.
+	// Falls back to console: FastLogger does not use Quill's WindowsEventLogSink.
+	// Users requiring Event Log output should use the regular Logger.
 	if (dynamic_cast<EventLogChannel*>(pChannel.get()) != nullptr)
 	{
-		// Fall back to console - Quill doesn't support Windows Event Log
 		info.sinks.push_back(getConsoleSink());
 		return;
 	}

@@ -8,6 +8,11 @@
 #ifndef FMTQUILL_OSTREAM_H_
 #define FMTQUILL_OSTREAM_H_
 
+#ifdef QUILL_FMT_EXTERNAL
+#  include "quill/bundled/ExternalFmt.h"  // IWYU pragma: export
+#  include <fmt/ostream.h>  // IWYU pragma: export
+#else
+
 #ifndef FMTQUILL_MODULE
 #  include <fstream>  // std::filebuf
 #endif
@@ -20,7 +25,7 @@
 #  include <io.h>
 #endif
 
-#include "chrono.h"  // formatbuf
+#include "chrono.h"  // IWYU pragma: export (formatbuf)
 
 #ifdef _MSVC_STL_UPDATE
 #  define FMTQUILL_MSVC_STL_UPDATE _MSVC_STL_UPDATE
@@ -164,4 +169,5 @@ void println(std::ostream& os, format_string<T...> fmt, T&&... args) {
 
 FMTQUILL_END_NAMESPACE
 
+#endif  // QUILL_FMT_EXTERNAL
 #endif  // FMTQUILL_OSTREAM_H_

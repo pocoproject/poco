@@ -7,16 +7,18 @@
 #pragma once
 
 #include "quill/core/Attributes.h"
+#include "quill/core/Common.h"
 #include "quill/core/LogLevel.h"
-#include "quill/sinks/Sink.h"
+#include "quill/sinks/LogRecord.h"
+#include "quill/sinks/Sink.h" // IWYU pragma: export
 
 #include <array>
-#include <cstdint>
+#include <cstddef>
 #include <limits>
 #include <string>
 #include <string_view>
 #include <syslog.h>
-#include <vector>
+#include <utility>
 
 QUILL_BEGIN_NAMESPACE
 
@@ -35,7 +37,7 @@ QUILL_BEGIN_EXPORT
  *    syslog.h is only included in that specific translation unit, avoiding collisions in other
  *    files where you want to use the unprefixed Quill LOG_ macros.
  *
- * 2. **Define the preprocessor flag `QUILL_DISABLE_NON_PREFIXED_MACROS`:**
+ * 2. **Define a preprocessor flag:** `QUILL_DISABLE_NON_PREFIXED_MACROS`.
  *    When this flag is defined, Quill will disable its unprefixed LOG_ macros. Instead, you must
  *    use the longer QUILL_LOG_ macros. This approach allows Quill and syslog.h to coexist in the
  *    same translation unit.
@@ -155,10 +157,11 @@ public:
   }
 
   /***/
+  // closelog releases the identifier passed to openlog before the config is destroyed.
   ~SyslogSink() override { ::closelog(); }
 
   /**
-   * @brief Writes a formatted log message to the stream
+   * @brief Sends a log message to syslog
    */
   void write_log(LogRecord const& record) override
   {
@@ -172,6 +175,7 @@ public:
       message_length = static_cast<size_t>((std::numeric_limits<int>::max)());
     }
 
+    // The platform formatter handles an empty view with zero string precision.
     ::syslog(_config.get_syslog_level(record.log_level), "%.*s", static_cast<int>(message_length),
              message.data());
   }

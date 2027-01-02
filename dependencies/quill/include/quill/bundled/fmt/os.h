@@ -8,7 +8,12 @@
 #ifndef FMTQUILL_OS_H_
 #define FMTQUILL_OS_H_
 
-#include "format.h"
+#ifdef QUILL_FMT_EXTERNAL
+#  include "quill/bundled/ExternalFmt.h"  // IWYU pragma: export
+#  include <fmt/os.h>  // IWYU pragma: export
+#else
+
+#include "format.h"  // IWYU pragma: export
 
 #ifndef FMTQUILL_MODULE
 #  include <cerrno>
@@ -416,4 +421,5 @@ inline auto output_file(cstring_view path, T... params) -> ostream {
 FMTQUILL_END_EXPORT
 FMTQUILL_END_NAMESPACE
 
+#endif  // QUILL_FMT_EXTERNAL
 #endif  // FMTQUILL_OS_H_

@@ -7,19 +7,30 @@
 #pragma once
 
 #include "quill/backend/BackendManager.h"
-#include "quill/backend/BackendOptions.h"
-#include "quill/backend/SignalHandler.h"
+#include "quill/backend/BackendOptions.h" // IWYU pragma: export
+#include "quill/backend/BackendWorker.h"
+#include "quill/backend/ManualBackendWorker.h" // IWYU pragma: export
+#include "quill/backend/SignalHandler.h"       // IWYU pragma: export
+#include "quill/backend/SignalHandlerFlush.h"
+#include "quill/backend/ThreadUtilities.h"
 #include "quill/core/Attributes.h"
+#include "quill/core/LoggerBase.h"
 #include "quill/core/MetricManager.h"
-#include "quill/core/QuillError.h"
-#include "quill/core/ThreadContextManager.h"
+#include "quill/core/QuillError.h" // IWYU pragma: export
 
 #ifndef QUILL_MODULE
+  #include <algorithm>
   #include <atomic>
   #include <csignal>
   #include <cstdint>
   #include <cstdlib>
   #include <mutex>
+  #include <string>
+  #include <vector>
+#endif
+
+#if !defined(_WIN32)
+  #include <pthread.h>
 #endif
 
 QUILL_BEGIN_NAMESPACE
@@ -36,8 +47,17 @@ class Backend
 {
 public:
   /**
-   * Starts the backend thread.
+   * Starts the backend thread. With BackendOptions::synchronous there is no thread, and the log
+   * calls write their records themselves.
    * @param options Backend options to configure the backend behavior.
+   * @note On POSIX the backend thread blocks BackendOptions::blocked_signals, by default every
+   * signal except those that it causes itself, e.g. SIGSEGV or SIGPIPE, and SIGPROF. A signal sent
+   * to the process, e.g. SIGTERM, then runs its handler on another thread, which can wait for the
+   * backend thread, see flush_from_signal_handler().
+   * @note A child process of fork() has the loggers and sinks of its parent but no backend thread,
+   * and calls start() itself to log. While the backend runs, fork() waits until the records logged
+   * so far are written, for 5 seconds at most, so that the child does not write them again.
+   * A pthread_atfork() handler that logs must be registered after the first start().
    * @note Concurrent calls to start() and stop() from different threads are not supported.
    */
   QUILL_ATTRIBUTE_COLD static void start(BackendOptions const& options = BackendOptions{})
@@ -53,24 +73,21 @@ public:
         // destroyed first and the backend could dereference freed state while draining
         // queues.
         //
-        // BackendManager construction already pins ThreadContextManager,
-        // SinkManager, and LoggerManager because BackendWorker stores references to
-        // them as members. SignalHandlerContext and MetricManager are not pinned that
-        // way, so construct them explicitly before atexit registration.
+        // BackendManager construction already pins ThreadContextManager, SinkManager,
+        // LoggerManager and SignalHandlerFlushContext because BackendWorker stores references to
+        // them as members. SignalHandlerContext and MetricManager are not pinned that way, so
+        // construct them explicitly before atexit registration.
         (void)detail::SignalHandlerContext::instance();
         (void)detail::MetricManager::instance();
 
         // Run the backend worker thread, we wait here until the thread enters the main loop
         detail::BackendManager::instance().start_backend_thread(options);
 
-        // Set up an exit handler to call stop when the main application exits.
-        // always call stop on destruction to log everything. std::atexit seems to be
-        // working better with dll on windows compared to using ~LogManagerSingleton().
-        if (!detail::BackendManager::instance().is_atexit_registered())
-        {
-          detail::BackendManager::instance().set_atexit_registered();
-          std::atexit([]() { Backend::stop(); });
-        }
+        // The handlers of init_signal_handler() on Windows also flush through this thread
+        detail::SignalHandlerContext::instance().backend_thread_id.store(
+          detail::BackendManager::instance().get_backend_thread_id());
+
+        _register_process_handlers();
       });
   }
 
@@ -80,77 +97,56 @@ public:
    * @param backend_options Backend options to configure the backend behavior.
    * @param signal_handler_options SignalHandler options to configure the signal handler behavior.
    *
-   * @throws QuillError if TFrontendOptions differ from the FrontendOptions the application's
-   *         loggers use. The signal handler logs with TFrontendOptions.
-   *
-   * @note Enabling the built-in signal handler overrides the listed process signal handlers.
+   * @note On POSIX, the built-in handler replaces the process handlers for the listed signals. On a
+   *       crash, e.g. SIGSEGV or SIGABRT, it runs the one it replaced after the flush. The backend
+   *       thread blocks signals as with start(BackendOptions).
    * @note Concurrent calls to start() and stop() from different threads are not supported.
    *
-   * @note When using the SignalHandler on Linux/MacOS, ensure that each spawned thread in your
-   * application has performed one of the following actions:
-   * i) Logged at least once.
-   * or ii) Called Frontend::preallocate().
-   * or iii) Blocked signals on that thread to prevent the signal handler from running on it.
-   * This requirement is because the built-in signal handler utilizes the frontend queue state to
-   * issue log statements and wait for flushing. The queue is constructed on its first use with
-   * `new()`. Failing to meet any of the above criteria means the queue may be first-constructed
-   * inside the signal handler, which is not signal-safe. Preallocating or logging once on those
-   * threads avoids that first-use allocation, but the built-in handler should still be treated as a
-   * best-effort crash-preservation facility rather than a general async-signal-safe logging API.
+   * @note The signal handler does not log on the thread that receives the signal. It asks the
+   * backend thread to write the queued records, then the messages of the handler, and to flush the
+   * sinks, and waits until it has. With BackendOptions::synchronous the handler does this itself.
+   * A thread needs no preparation for it, such as logging once or calling Frontend::preallocate().
+   * The built-in handler should still be treated as a best-effort crash-preservation facility
+   * rather than a general async-signal-safe logging API.
    *
-   * @note On Windows, Backend::start() installs structured exception and console control handlers.
-   *       CRT signal handlers are thread-specific and must be installed explicitly with
-   *       init_signal_handler<TFrontendOptions>() on each frontend/user thread that needs them,
-   *       not on the backend worker thread.
+   * @note On Windows, Backend::start() installs structured exception and console control handlers
+   *       and, of catchable_signals, only the handler of SIGABRT, which abort() raises, e.g. when
+   *       an exception leaves a thread. Install other CRT handlers separately with
+   *       init_signal_handler() on the application threads that need them. Keep them off the
+   *       backend worker thread.
    */
-  template <typename TFrontendOptions>
   QUILL_ATTRIBUTE_COLD static void start(BackendOptions const& backend_options,
                                          SignalHandlerOptions const& signal_handler_options)
   {
     detail::BackendWorker::validate_options(backend_options);
 
-    // The signal handler logs through LoggerImpl<TFrontendOptions>, which must be the type of the
-    // application's loggers
-    detail::check_frontend_options(detail::FrontendOptionsValues::of<TFrontendOptions>());
-
     detail::BackendManager::instance().start_once(
       [backend_options, signal_handler_options]()
       {
-        // These flags are only read in the catch block; unused in no-exception builds.
-        QUILL_MAYBE_UNUSED bool signal_handler_initialized{false};
-#if defined(_WIN32)
-        QUILL_MAYBE_UNUSED bool exception_handler_initialized{false};
-#else
-        sigset_t set, oldset;
-        QUILL_MAYBE_UNUSED bool signal_mask_modified{false};
-#endif
         QUILL_TRY
         {
           // See Backend::start(BackendOptions) for the shutdown-order rationale.
-          // BackendManager construction already pins ThreadContextManager,
-          // SinkManager, and LoggerManager through BackendWorker member references.
+          // BackendManager construction already pins ThreadContextManager, SinkManager,
+          // LoggerManager and SignalHandlerFlushContext through BackendWorker member references.
           (void)detail::MetricManager::instance();
 
           // Set before installing the handlers, which read the timeout
           auto& signal_handler_context = detail::SignalHandlerContext::instance();
-          signal_handler_context.logger_name = signal_handler_options.logger_name;
-          signal_handler_context.excluded_logger_substrings = signal_handler_options.excluded_logger_substrings;
           signal_handler_context.signal_handler_timeout_seconds.store(signal_handler_options.timeout_seconds);
 
 #if defined(_WIN32)
-          detail::init_exception_handler<TFrontendOptions>();
-          exception_handler_initialized = true;
-#else
-          // We do not want the signal handler to run in the backend worker thread.
-          // Block signals in the caller thread so the backend worker inherits that mask.
-          sigfillset(&set);
-          if (sigprocmask(SIG_SETMASK, &set, &oldset) != 0)
+          detail::SignalHandlerFlushContext::instance().timeout_seconds.store(signal_handler_options.timeout_seconds);
+          detail::init_exception_handler();
+
+          // abort() raises a signal and no exception, so the exception filter does not see it
+          std::vector<int> const& catchable_signals = signal_handler_options.catchable_signals;
+          if (std::find(catchable_signals.begin(), catchable_signals.end(), SIGABRT) !=
+              catchable_signals.end())
           {
-            QUILL_THROW(QuillError{"Failed to block signals before starting the backend thread"});
+            init_signal_handler({SIGABRT});
           }
-          signal_mask_modified = true;
-          detail::init_signal_handler<TFrontendOptions>(signal_handler_options.catchable_signals);
-          signal_handler_initialized = true;
+#else
+          detail::init_signal_handler(signal_handler_options.catchable_signals);
 #endif
 
           // Run the backend worker thread, we wait here until the thread enters the main loop
@@ -160,45 +156,15 @@ public:
           signal_handler_context.backend_thread_id.store(
             detail::BackendManager::instance().get_backend_thread_id());
 
-#if defined(_WIN32)
-        // nothing to do
-#else
-          // Unblock signals in the caller thread so subsequent threads do not inherit the blocked mask
-          if (sigprocmask(SIG_SETMASK, &oldset, nullptr) != 0)
-          {
-            QUILL_THROW(
-              QuillError{"Failed to restore the caller signal mask after backend startup"});
-          }
-          signal_mask_modified = false;
-#endif
-
-          // Set up an exit handler to call stop when the main application exits.
-          // always call stop on destruction to log everything. std::atexit seems to be
-          // working better with dll on windows compared to using ~LogManagerSingleton().
-          if (!detail::BackendManager::instance().is_atexit_registered())
-          {
-            detail::BackendManager::instance().set_atexit_registered();
-            std::atexit([]() { Backend::stop(); });
-          }
+          _register_process_handlers();
         }
 #if !defined(QUILL_NO_EXCEPTIONS)
         QUILL_CATCH(...)
         {
-          if (signal_handler_initialized)
-          {
-            detail::restore_signal_handlers();
-          }
   #if defined(_WIN32)
-          if (exception_handler_initialized)
-          {
-            detail::deinit_exception_handler<TFrontendOptions>();
-          }
-  #else
-          if (signal_mask_modified)
-          {
-            sigprocmask(SIG_SETMASK, &oldset, nullptr);
-          }
+          detail::deinit_exception_handler();
   #endif
+          detail::restore_signal_handlers();
           throw;
         }
 #endif
@@ -214,14 +180,24 @@ public:
    * installed its own. This restores those saved handlers on the calling thread only.
    * @note Concurrent calls to start() and stop() from different threads are not supported.
    * @note This function must not be called from backend-thread callbacks because it joins the
-   *       backend worker thread.
-   * @note thread-safe
+   *       backend worker thread. With BackendOptions::synchronous it does nothing in a sink or in a
+   *       signal handler that interrupts the thread that writes.
    */
   QUILL_ATTRIBUTE_COLD static void stop()
   {
     detail::BackendManager& backend_manager = detail::BackendManager::instance();
-    uint32_t const backend_thread_id = backend_manager.get_backend_thread_id();
-    if (QUILL_UNLIKELY((backend_thread_id != 0) && (backend_thread_id == detail::get_thread_id())))
+    backend_manager.finish_pending_fork();
+
+    if (backend_manager._backend_worker.is_writing_on_calling_thread())
+    {
+      // E.g. a signal handler calls exit() during a log call, which then never goes on
+      return;
+    }
+
+    // The id also covers the thread-local destructors that run when the backend thread finishes
+    uint32_t const backend_thread_id = get_thread_id();
+    if (QUILL_UNLIKELY(detail::LoggerBase::is_current_thread_backend_thread() ||
+                       ((backend_thread_id != 0) && (backend_thread_id == detail::get_thread_id()))))
     {
       QUILL_THROW(QuillError{"Backend::stop() cannot be called from the backend worker thread"});
     }
@@ -238,6 +214,91 @@ public:
 #endif
     detail::restore_signal_handlers();
   }
+
+  /**
+   * Asks the backend thread to write the records queued before this call and flush the sinks.
+   * An application's own signal handler can use this to request the same flush as the built-in
+   * handler, with or without its crash message.
+   *
+   * The caller waits without using its queue, even if the signal interrupted a log statement.
+   * This is best effort and has no timeout, except on Windows with SignalHandlerOptions, where it
+   * returns false after SignalHandlerOptions::timeout_seconds. The call can wait indefinitely if
+   * the interrupted thread holds a lock that the backend needs, e.g. the lock of a stream that a
+   * sink writes to. With BackendOptions::synchronous the sinks run in this call: if the program
+   * goes on after the handler, they must not log in it.
+   *
+   * @param signal_number the signal that the handler received, to also write the crash message of
+   * the built-in handler after the queued records: "Received signal: SIGSEGV (signum: 11)" and,
+   * except for SIGINT and SIGTERM, "Program terminated unexpectedly due to signal: SIGSEGV
+   * (signum: 11)", to the logger of BackendOptions::signal_handler_logger_name. 0, the default,
+   * writes no message.
+   * @return true when the backend has served the request. Returns false if the backend stops
+   * before it serves the request, without a running backend, on the backend thread, with a
+   * migratable ManualBackendWorker or, with BackendOptions::synchronous, on a thread that the
+   * signal interrupted while it was writing a record.
+   * @note An idle backend thread reads the request when its BackendOptions::sleep_duration ends.
+   *       With a ManualBackendWorker the call waits for the next poll.
+   * @note thread-safe
+   */
+  static bool flush_from_signal_handler(int32_t signal_number = 0) noexcept
+  {
+    uint32_t const thread_id = detail::get_thread_id();
+    if (!_can_wait_for_backend_thread(thread_id))
+    {
+      return false;
+    }
+
+    if (signal_number == 0)
+    {
+      return detail::flush_through_backend();
+    }
+
+    return detail::flush_with_signal_message(signal_number, thread_id, true);
+  }
+
+#if defined(_WIN32)
+  /**
+   * Asks the backend thread to write the records queued before this call, then the messages of the
+   * built-in exception filter, and to flush the sinks, and waits until it has. An application's own
+   * unhandled exception filter can use this to do what the built-in one does, see
+   * flush_from_signal_handler().
+   * @param exception_code the code of the exception, `ExceptionRecord->ExceptionCode`, e.g.
+   * EXCEPTION_ACCESS_VIOLATION, for the messages "Received exception: EXCEPTION_ACCESS_VIOLATION
+   * (Code: 3221225477)" and "Program terminated unexpectedly due to exception:
+   * EXCEPTION_ACCESS_VIOLATION (Code: 3221225477)"
+   * @return see flush_from_signal_handler()
+   * @note thread-safe
+   */
+  static bool flush_from_exception_filter(uint32_t exception_code) noexcept
+  {
+    uint32_t const thread_id = detail::get_thread_id();
+    if (!_can_wait_for_backend_thread(thread_id))
+    {
+      return false;
+    }
+
+    return detail::flush_with_exception_message(exception_code, thread_id);
+  }
+
+  /**
+   * Asks the backend thread to write the records queued before this call, then the message of the
+   * built-in console control handler, "Program interrupted by Ctrl+C or Ctrl+Break signal", and to
+   * flush the sinks, and waits until it has. An application's own console control handler can use
+   * this to do what the built-in one does, see flush_from_signal_handler().
+   * @return see flush_from_signal_handler()
+   * @note thread-safe
+   */
+  static bool flush_from_console_handler() noexcept
+  {
+    uint32_t const thread_id = detail::get_thread_id();
+    if (!_can_wait_for_backend_thread(thread_id))
+    {
+      return false;
+    }
+
+    return detail::flush_with_console_message(thread_id);
+  }
+#endif
 
   /**
    * Notifies the backend thread to wake up.
@@ -261,13 +322,14 @@ public:
 
   /**
    * Retrieves the ID of the backend thread.
-   * @note Returns zero when a `ManualBackendWorker` is initialized with thread migration enabled,
-   * because there is no persistent backend thread in that mode.
+   * @note Returns zero with BackendOptions::synchronous, and when a `ManualBackendWorker` is
+   * initialized with thread migration enabled, because there is no persistent backend thread.
    * @return The ID of the backend thread.
    */
   QUILL_NODISCARD static uint32_t get_thread_id() noexcept
   {
-    return detail::BackendManager::instance().get_backend_thread_id();
+    uint32_t const backend_thread_id = detail::BackendManager::instance().get_backend_thread_id();
+    return (backend_thread_id == detail::synchronous_backend_thread_id) ? 0 : backend_thread_id;
   }
 
   /**
@@ -278,7 +340,8 @@ public:
    *
    * Alternatively, use BackendTscClock from quill/BackendTscClock.h.
    * @param rdtsc_value The RDTSC value to convert.
-   * @return The epoch time corresponding to the RDTSC value.
+   * @return The epoch time corresponding to the RDTSC value. Zero after the backend has stopped and,
+   * without BackendOptions::synchronous, before it has processed a record with ClockSource::tsc().
    * @throws QuillError if the backend TSC configuration is invalid.
    */
   QUILL_NODISCARD static uint64_t convert_rdtsc_to_epoch_time(uint64_t rdtsc_value)
@@ -311,12 +374,13 @@ public:
    *     pending messages first unless `BackendOptions::wait_for_queues_to_empty_before_exit` is
    *     false. Do not rely on the `ManualBackendWorker` destructor for shutdown ordering.
    *   - The built-in signal handler is not set up with `ManualBackendWorker`. If signal handling is
-   *     required, you must manually set up the signal handler and block signals from reaching the `ManualBackendWorker` thread.
-   *     See the `start<FrontendOptions>(BackendOptions, SignalHandlerOptions)` implementation for guidance on how to do this.
-   *     Signal-handler logging and flushing are not supported when thread migration is enabled.
-   *   - `cpu_affinity` and `thread_name` are ignored, and `init()` forces `sleep_duration = 0`,
-   *     `enable_yield_when_idle = false` and `spin_wait_duration = 0`, so polling never sleeps,
-   *     yields or waits on the calling thread.
+   *     required, set up your own handler, which can call `flush_from_signal_handler()`, and block
+   *     the signals sent to the process on the `ManualBackendWorker` thread, as the thread of
+   *     `start()` does. Signal-handler logging and flushing are not supported when thread
+   *     migration is enabled.
+   *   - `cpu_affinity`, `thread_name` and `blocked_signals` are ignored, and `init()` forces
+   *     `sleep_duration = 0`, `enable_yield_when_idle = false` and `spin_wait_duration = 0`, so
+   *     polling never sleeps, yields or waits on the calling thread.
    *   - Avoid performing very heavy tasks in your custom thread. Significant delays in calling `poll()`
    *     can lead to the SPSC queues of the frontend threads becoming full. When this happens, the
    *     frontend threads may need to allocate additional memory on the hot path.
@@ -350,7 +414,8 @@ public:
 
     detail::BackendManager::instance().start_once(
       [&manual_backend_worker]() mutable
-      { manual_backend_worker = detail::BackendManager::instance().get_manual_backend_worker(); });
+      { manual_backend_worker = detail::BackendManager::instance().get_manual_backend_worker(); },
+      detail::BackendManager::Mode::Manual);
 
     if (!manual_backend_worker)
     {
@@ -361,6 +426,43 @@ public:
     }
 
     return manual_backend_worker;
+  }
+
+private:
+  /** Registers the handlers for the exit of the process and for fork(), at the first start */
+  QUILL_ATTRIBUTE_COLD static void _register_process_handlers()
+  {
+    if (detail::BackendManager::instance().is_atexit_registered())
+    {
+      return;
+    }
+
+    detail::BackendManager::instance().set_atexit_registered();
+
+    // Set up an exit handler to call stop when the main application exits.
+    // always call stop on destruction to log everything. std::atexit seems to be
+    // working better with dll on windows compared to using ~LogManagerSingleton().
+    std::atexit([]() { Backend::stop(); });
+
+#if !defined(_WIN32)
+    pthread_atfork([]() { detail::BackendManager::instance().prepare_fork(); },
+                   []() { detail::BackendManager::instance().finish_fork(false); },
+                   []()
+                   {
+                     // A thread that was in the signal handler, or that has to raise a signal
+                     // again, is not in the child process
+                     detail::SignalHandlerContext::instance().lock.store(0);
+                     detail::SignalHandlerFlushContext::instance().deferred_signal.store(0);
+                     detail::BackendManager::instance().finish_fork(true);
+                   });
+#endif
+  }
+
+  /** @return true if the thread `thread_id` can wait for a running backend thread to flush */
+  QUILL_NODISCARD static bool _can_wait_for_backend_thread(uint32_t thread_id) noexcept
+  {
+    return detail::LoggerBase::is_backend_running() &&
+      detail::can_wait_for_backend_thread(thread_id, detail::BackendManager::instance().get_backend_thread_id());
   }
 };
 

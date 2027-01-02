@@ -9,8 +9,8 @@
 #include "quill/core/Attributes.h"
 #include "quill/core/Common.h"
 
-#include "quill/bundled/fmt/base.h"
-#include "quill/bundled/fmt/format.h" // for assert_fail
+// format.h rather than base.h: it also defines fmtquill::assert_fail(), which buffer<char> calls
+#include "quill/bundled/fmt/format.h"
 
 #ifndef QUILL_MODULE
   #include <cstddef>
@@ -141,17 +141,7 @@ public:
 
       if (QUILL_UNLIKELY(block.capacity > _block_capacity))
       {
-        // The block was allocated for a message longer than a block. Reused, it would keep that
-        // memory for as long as the arena lives, e.g. a megabyte per message that a backtrace
-        // stored once, so it is freed and allocated with the size of a block when written again.
-        block.data.reset();
-        block.capacity = 0;
-
-        if (_front == _back)
-        {
-          // The buffer pointed into the freed memory
-          _set_message(nullptr, 0);
-        }
+        _free_oversized_block(block);
       }
 
       if (_front != _back)
@@ -195,6 +185,24 @@ private:
     size_t size{0};          /**< bytes of committed messages, from the start of the block */
     size_t message_count{0}; /**< committed messages of the block that have not been released */
   };
+
+  /**
+   * Frees a block that was allocated for a message longer than a block. Reused, it would keep that
+   * memory for as long as the arena lives, e.g. a megabyte per message that a backtrace stored
+   * once, so it is allocated with the size of a block when written again. Out of line, so that
+   * pop_front() stays small enough to be inlined
+   */
+  QUILL_NOINLINE void _free_oversized_block(Block& block) noexcept
+  {
+    block.data.reset();
+    block.capacity = 0;
+
+    if (_front == _back)
+    {
+      // The buffer pointed into the freed memory
+      _set_message(nullptr, 0);
+    }
+  }
 
   QUILL_NODISCARD size_t _next_index(size_t index) const noexcept
   {

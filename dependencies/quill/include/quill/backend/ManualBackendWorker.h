@@ -6,11 +6,14 @@
 
 #pragma once
 
-#include "quill/backend/BackendOptions.h"
+#include "quill/backend/BackendOptions.h" // IWYU pragma: export
 #include "quill/backend/BackendWorker.h"
+#include "quill/backend/ThreadUtilities.h"
+#include "quill/core/Attributes.h"
+#include "quill/core/Common.h"
 #ifndef QUILL_MODULE
+  #include <atomic>
   #include <chrono>
-  #include <limits>
 #endif
 
 QUILL_BEGIN_NAMESPACE
@@ -30,6 +33,8 @@ QUILL_BEGIN_EXPORT
  *   thread.
  * - In the default mode, the thread that calls `init()` must also call `shutdown()` explicitly
  *   before it exits. Do not rely on the destructor to perform shutdown for you.
+ * - Call `fork()` before `Backend::acquire_manual_backend_worker()`. A later child process cannot
+ *   log: `Backend::start()` does nothing there and `logger->flush_log()` never returns.
  *
  * `init(options, true)` enables thread migration for externally managed executors and task pools.
  * In that mode, successive worker operations may run on different threads, but the caller must
@@ -73,6 +78,7 @@ public:
    * and error notifiers, must not call `flush_log()`, `Frontend::remove_logger_blocking()`, or
    * otherwise block waiting for the backend. Quill's signal handler cannot log or flush in
    * thread-migration mode.
+   * @throws QuillError if an option is invalid, and then keeps none of them
    */
   void init(BackendOptions options, bool allow_thread_migration = false)
   {
@@ -81,17 +87,10 @@ public:
     options.sleep_duration = std::chrono::nanoseconds{0};
     options.enable_yield_when_idle = false;
     options.spin_wait_duration = std::chrono::nanoseconds{0};
-    _backend_worker->_init(options);
+    options.synchronous = false;
+    detail::BackendWorker::validate_options(options);
+    _backend_worker->_init(options, allow_thread_migration);
     _allow_thread_migration = allow_thread_migration;
-
-    if (_allow_thread_migration)
-    {
-      // Migratable mode has no persistent backend-thread identity. This also ensures that the
-      // thread that called init() is treated as an ordinary producer after init() returns.
-      _backend_worker->_clear_backend_thread_flag();
-      _backend_worker->_worker_thread_id.store(0);
-    }
-
     _started = true;
   }
 
@@ -126,8 +125,8 @@ public:
   }
 
   /**
-   * Polls all thread-local SPSC queues and caches the log statements, processing and
-   * writing the log statement with the minimum timestamp to the corresponding output sinks.
+   * Runs one backend poll, scanning all thread-local queues for the earliest eligible event.
+   * A poll can write a batch or leave all records pending for a later poll.
    *
    * This function should be called periodically by the thread to process and dispatch log entries.
    * It assumes that the `init()` function has been called first to properly configure the backend worker.
@@ -150,14 +149,7 @@ public:
       "ManualBackendWorker::poll_one() must be called from the thread that called init() unless "
       "thread migration is enabled");
 
-    QUILL_TRY { _backend_worker->_poll(); }
-#if !defined(QUILL_NO_EXCEPTIONS)
-    QUILL_CATCH(std::exception const& e) { _backend_worker->_notify_error(e.what()); }
-    QUILL_CATCH_ALL()
-    {
-      _backend_worker->_notify_error(std::string{"Caught unhandled exception."});
-    }
-#endif
+    _backend_worker->_run_guarded([this]() { _backend_worker->_poll(); });
   }
 
   /**
@@ -177,8 +169,8 @@ public:
   }
 
   /**
-   * This function behaves like `poll()` but will stop polling if the specified timeout duration is reached before
-   * all queues are emptied. This can be useful when you want to limit the time spent processing log statements.
+   * Like `poll()`, but checks the timeout after each `poll_one()` call. A poll already in
+   * progress can run past the timeout. The next call resumes any unfinished work.
    */
   void poll(std::chrono::microseconds timeout)
   {
@@ -187,9 +179,12 @@ public:
     {
       poll_one();
 
-      auto const now = std::chrono::steady_clock::now();
+      // Compared in whole microseconds first, as a timeout such as microseconds::max() overflows
+      // the nanoseconds of the steady clock
+      auto const elapsed = std::chrono::steady_clock::now() - start;
+      auto const elapsed_us = std::chrono::duration_cast<std::chrono::microseconds>(elapsed);
 
-      if ((now - start) > timeout)
+      if ((elapsed_us > timeout) || ((elapsed_us == timeout) && (elapsed > elapsed_us)))
       {
         // Out of budget with records still pending, the next call resumes the drain
         return;
@@ -206,23 +201,16 @@ private:
    */
   QUILL_NODISCARD bool _queues_and_cached_events_empty()
   {
-    QUILL_TRY { return _backend_worker->_check_frontend_queues_and_cached_transit_events_empty(); }
-#if !defined(QUILL_NO_EXCEPTIONS)
-    QUILL_CATCH(std::exception const& e) { _backend_worker->_notify_error(e.what()); }
-    QUILL_CATCH_ALL()
-    {
-      _backend_worker->_notify_error(std::string{"Caught unhandled exception."});
-    }
-#endif
-
-    return true;
+    bool empty{true};
+    _backend_worker->_run_guarded(
+      [this, &empty]()
+      { empty = _backend_worker->_check_frontend_queues_and_cached_transit_events_empty(); });
+    return empty;
   }
 
   /**
-   * The backend only runs its idle work on a poll that finds no cached transit events: flushing
-   * the sinks and running their periodic tasks, reporting dropped messages, resyncing the rdtsc
-   * clock, and reclaiming removed loggers and retired thread contexts. Returning as soon as the
-   * queues drain never reaches that path, so poll once more with everything already drained.
+   * Polls once more after the queues drain, for the idle work of a poll that writes nothing,
+   * e.g. flushing the sinks and running their periodic tasks.
    */
   void _poll_idle()
   {

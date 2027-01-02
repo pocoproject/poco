@@ -6,6 +6,8 @@
 
 #pragma once
 
+// IWYU pragma: always_keep
+
 #include "quill/core/Attributes.h"
 #include "quill/core/Codec.h"
 #include "quill/core/DynamicFormatArgStore.h"
@@ -35,6 +37,12 @@ struct Codec<MapType<Key, T, Compare, Allocator>,
              std::enable_if_t<std::disjunction_v<std::is_same<MapType<Key, T, Compare, Allocator>, std::map<Key, T, Compare, Allocator>>,
                                                  std::is_same<MapType<Key, T, Compare, Allocator>, std::multimap<Key, T, Compare, Allocator>>>>>
 {
+  // A const key or mapped type, e.g. std::string const, is encoded by the codec of its type, unless
+  // the application specialized Codec for the const type. A template, so that Codec<T> is looked
+  // up only when a function uses it, after the application has declared its codecs
+  template <typename U>
+  using ElementType = std::conditional_t<detail::builtin_codec_v<U>, std::remove_const_t<U>, U>;
+
   static size_t compute_encoded_size(SizeCacheVector& conditional_arg_size_cache,
                                      MapType<Key, T, Compare, Allocator> const& arg)
   {
@@ -56,8 +64,8 @@ struct Codec<MapType<Key, T, Compare, Allocator>,
       // by iterating the map in this same key order.
       for (auto const& elem : arg)
       {
-        total_size += Codec<Key>::compute_encoded_size(conditional_arg_size_cache, elem.first);
-        total_size += Codec<T>::compute_encoded_size(conditional_arg_size_cache, elem.second);
+        total_size += Codec<ElementType<Key>>::compute_encoded_size(conditional_arg_size_cache, elem.first);
+        total_size += Codec<ElementType<T>>::compute_encoded_size(conditional_arg_size_cache, elem.second);
       }
     }
 
@@ -78,31 +86,32 @@ struct Codec<MapType<Key, T, Compare, Allocator>,
       for (auto&& elem : arg)
       {
         // Key is const in map, so we copy it; value can be moved
-        Codec<Key>::encode(buffer, conditional_arg_size_cache, conditional_arg_size_cache_index,
-                           elem.first);
-        Codec<T>::encode(buffer, conditional_arg_size_cache, conditional_arg_size_cache_index,
-                         std::move(elem.second));
+        Codec<ElementType<Key>>::encode(buffer, conditional_arg_size_cache,
+                                        conditional_arg_size_cache_index, elem.first);
+        Codec<ElementType<T>>::encode(buffer, conditional_arg_size_cache,
+                                      conditional_arg_size_cache_index, std::move(elem.second));
       }
     }
     else
     {
       for (auto const& elem : arg)
       {
-        Codec<Key>::encode(buffer, conditional_arg_size_cache, conditional_arg_size_cache_index,
-                           elem.first);
-        Codec<T>::encode(buffer, conditional_arg_size_cache, conditional_arg_size_cache_index, elem.second);
+        Codec<ElementType<Key>>::encode(buffer, conditional_arg_size_cache,
+                                        conditional_arg_size_cache_index, elem.first);
+        Codec<ElementType<T>>::encode(buffer, conditional_arg_size_cache,
+                                      conditional_arg_size_cache_index, elem.second);
       }
     }
   }
 
   static auto decode_arg(std::byte*& buffer)
   {
-    if constexpr (detail::is_wide_string_v<Key> || detail::is_wide_string_v<T>)
+    if constexpr (detail::is_wide_string_v<ElementType<Key>> || detail::is_wide_string_v<ElementType<T>>)
     {
       // Wide strings decode to UTF-8 std::string. Collect the entries in a vector to keep the
       // frontend iteration order, which a container keyed by the converted strings could change.
-      using DecodedEntry =
-        std::pair<decltype(detail::decode_element<Key>(buffer)), decltype(detail::decode_element<T>(buffer))>;
+      using DecodedEntry = std::pair<decltype(detail::decode_element<ElementType<Key>>(buffer)),
+                                     decltype(detail::decode_element<ElementType<T>>(buffer))>;
 
       size_t const number_of_elements = Codec<size_t>::decode_arg(buffer);
       std::vector<DecodedEntry> decoded;
@@ -111,15 +120,16 @@ struct Codec<MapType<Key, T, Compare, Allocator>,
       for (size_t i = 0; i < number_of_elements; ++i)
       {
         // Brace initialization preserves left-to-right evaluation of the decode calls.
-        decoded.push_back(DecodedEntry{detail::decode_element<Key>(buffer), detail::decode_element<T>(buffer)});
+        decoded.push_back(DecodedEntry{detail::decode_element<ElementType<Key>>(buffer),
+                                       detail::decode_element<ElementType<T>>(buffer)});
       }
 
       return decoded;
     }
     else
     {
-      using ReturnKeyType = decltype(Codec<Key>::decode_arg(buffer));
-      using ReturnValueType = decltype(Codec<T>::decode_arg(buffer));
+      using ReturnKeyType = decltype(Codec<ElementType<Key>>::decode_arg(buffer));
+      using ReturnValueType = decltype(Codec<ElementType<T>>::decode_arg(buffer));
 
       // The keys can be decoded as another type, e.g. std::string_view for std::string, which
       // the two standard comparators of the key type follow. Any other comparator is kept
@@ -129,31 +139,18 @@ struct Codec<MapType<Key, T, Compare, Allocator>,
 
       using ReboundAllocator =
         typename std::allocator_traits<Allocator>::template rebind_alloc<std::pair<ReturnKeyType const, ReturnValueType>>;
+      // Rebuild for container formatting with a default comparator and allocator.
+      // The decoded keys must preserve the frontend's ordering and equivalence.
       MapType<ReturnKeyType, ReturnValueType, ReboundCompare, ReboundAllocator> arg;
 
       size_t const number_of_elements = Codec<size_t>::decode_arg(buffer);
 
       for (size_t i = 0; i < number_of_elements; ++i)
       {
-        auto key = Codec<Key>::decode_arg(buffer);
-        auto value = Codec<T>::decode_arg(buffer);
+        auto key = Codec<ElementType<Key>>::decode_arg(buffer);
+        auto value = Codec<ElementType<T>>::decode_arg(buffer);
 
-        if constexpr (std::is_move_constructible_v<ReturnKeyType> && std::is_move_constructible_v<ReturnValueType>)
-        {
-          arg.insert({std::move(key), std::move(value)});
-        }
-        else if constexpr (std::is_move_constructible_v<ReturnKeyType>)
-        {
-          arg.insert({std::move(key), value});
-        }
-        else if constexpr (std::is_move_constructible_v<ReturnValueType>)
-        {
-          arg.insert({key, std::move(value)});
-        }
-        else
-        {
-          arg.insert({key, value});
-        }
+        arg.emplace(detail::move_if_movable(key), detail::move_if_movable(value));
       }
 
       return arg;

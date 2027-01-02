@@ -29,6 +29,7 @@ public:
 	void testFormatAny();
 	void testDump();
 	void testIdleBackendCPUUsage();
+	void testTransitEventsHardLimit();
 	void testRotateBySize();
 	void testRotateDaily();
 	void testRotateLargeFile();

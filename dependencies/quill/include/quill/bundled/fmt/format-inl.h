@@ -8,6 +8,11 @@
 #ifndef FMTQUILL_FORMAT_INL_H_
 #define FMTQUILL_FORMAT_INL_H_
 
+#ifdef QUILL_FMT_EXTERNAL
+#  include "quill/bundled/ExternalFmt.h"  // IWYU pragma: export
+#  include <fmt/format-inl.h>  // IWYU pragma: export
+#else
+
 #ifdef __SANITIZE_THREAD__
 extern "C" void __tsan_acquire(void*);
 extern "C" void __tsan_release(void*);
@@ -1970,4 +1975,5 @@ FMTQUILL_FUNC auto is_printable(uint32_t cp) -> bool {
 
 FMTQUILL_END_NAMESPACE
 
+#endif  // QUILL_FMT_EXTERNAL
 #endif  // FMTQUILL_FORMAT_INL_H_

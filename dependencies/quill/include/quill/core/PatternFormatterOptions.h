@@ -7,10 +7,11 @@
 #pragma once
 
 #include "quill/core/Attributes.h"
-#include "quill/core/Common.h"
+#include "quill/core/Common.h" // IWYU pragma: export
 
 #ifndef QUILL_MODULE
   #include <string>
+  #include <string_view>
 #endif
 
 QUILL_BEGIN_NAMESPACE
@@ -20,30 +21,13 @@ QUILL_BEGIN_EXPORT
 /**
  * @brief Configuration options for the PatternFormatter.
  *
- * This class encapsulates the configuration options used to customize
- * the formatting of log messages.
+ * An aggregate: the first members can be given in order, e.g.
+ * `PatternFormatterOptions{"%(time) %(message)"}`, and in C++20 any of them by name, e.g.
+ * `PatternFormatterOptions{.format_pattern = "%(message)",
+ * .source_location_path_strip_prefix = "/src/"}`.
  */
-class PatternFormatterOptions
+struct PatternFormatterOptions
 {
-private:
-  static constexpr char const* default_format_pattern{
-    "%(time) [%(thread_id)] %(short_source_location:<28) LOG_%(log_level:<9) %(logger:<12) "
-    "%(message)%(mdc)"};
-
-public:
-  /***/
-  explicit PatternFormatterOptions(std::string format = default_format_pattern,
-                                   std::string timestamp_format = "%H:%M:%S.%Qns",
-                                   Timezone timestamp_tz = Timezone::LocalTime,
-                                   bool metadata_on_multi_line_logs = true, char suffix = '\n')
-    : format_pattern(static_cast<std::string&&>(format)),
-      timestamp_pattern(static_cast<std::string&&>(timestamp_format)),
-      timestamp_timezone(timestamp_tz),
-      add_metadata_to_multi_line_logs(metadata_on_multi_line_logs),
-      pattern_suffix(suffix)
-  {
-  }
-
   /**
    * @brief The format pattern for log messages.
    *
@@ -61,7 +45,7 @@ public:
    * %(logger)                  - Name of the logger used to log the call.
    * %(message)                 - The logged message itself.
    * %(thread_id)               - ID of the thread in which the logging call was made.
-   * %(thread_name)             - Name of the thread. Must be set before the first log statement on that thread.
+   * %(thread_name)             - OS thread name when Quill first creates the thread's queue.
    * %(process_id)              - ID of the process in which the logging call was made.
    * %(source_location)         - Full source file path and line number as a single string.
    * %(short_source_location)   - Shortened source file name and line number as a single string.
@@ -69,11 +53,14 @@ public:
    * %(mdc)                     - The backend-formatted MDC block for the calling thread. Empty when no MDC is set.
    * %(named_args)              - Key-value pairs appended to the message. Only applicable when the message has named args; remains empty otherwise.
    *
+   * @hideinitializer
    * @warning The same attribute cannot be used twice in the same format pattern.
    * @note Literal braces can be written directly. The traditional doubled forms `{{` and `}}`
    *       are also accepted and produce one literal brace.
    */
-  std::string format_pattern{default_format_pattern};
+  std::string format_pattern{
+    "%(time) [%(thread_id)] %(short_source_location:<28) LOG_%(log_level:<9) %(logger:<12) "
+    "%(message)%(mdc)"};
 
   /**
    * @brief The format pattern for timestamps.
@@ -86,7 +73,43 @@ public:
    *
    * A pattern can have one of these specifiers, once.
    */
-  std::string timestamp_pattern{"%H:%M:%S.%Qns"};
+  std::string timestamp_pattern{"%Y-%m-%d %H:%M:%S.%Qns"};
+
+  /**
+   * @brief The timezone to use for timestamps.
+   *
+   * Determines whether timestamps are formatted in local time or GMT.
+   */
+  Timezone timestamp_timezone{Timezone::LocalTime};
+
+  /**
+   * @brief Whether to add metadata to each line of multi-line log messages.
+   *
+   * If true, ensures that metadata (e.g., timestamp, log level) is added
+   * to every line of multi-line log entries, maintaining consistency
+   * across all log outputs. The pattern is applied only once to a record with named arguments
+   * when it has %(named_args), so that they are printed once.
+   */
+  bool add_metadata_to_multi_line_logs{true};
+
+  /**
+   * @brief Character to append at the end of each formatted log pattern.
+   *
+   * This character is appended to the formatted log message pattern.
+   * - If set to a character (e.g., '\n'), that character will be appended
+   * - If set to NO_SUFFIX, no character will be appended
+   */
+  char pattern_suffix{'\n'};
+
+  /**
+   * @brief Whether to remove relative path components from source location paths.
+   *
+   * If true, relative path components like "../" will be processed and removed
+   * from source location paths, simplifying the displayed path.
+   *
+   * This affects only the %(source_location) attribute.
+   */
+  bool source_location_remove_relative_paths{false};
 
   /**
    * @brief Sets a path prefix to be stripped from source location paths.
@@ -114,7 +137,8 @@ public:
    * The function takes one parameter:
    * - The raw function signature string from the compiler (e.g., from __PRETTY_FUNCTION__)
    *
-   * It should return a string_view representing the processed function name.
+   * It should return a string_view representing the processed function name, e.g. a part of the
+   * raw string. The text must stay valid after the function returns.
    *
    * If set to nullptr (default), the logger will use the unprocessed function name
    * as provided by the compiler.
@@ -131,41 +155,6 @@ public:
    * If set to nullptr (default), tags are displayed without additional processing.
    */
   std::string (*process_tags)(char const*){nullptr};
-
-  /**
-   * @brief The timezone to use for timestamps.
-   *
-   * Determines whether timestamps are formatted in local time or GMT.
-   */
-  Timezone timestamp_timezone{Timezone::LocalTime};
-
-  /**
-   * @brief Whether to add metadata to each line of multi-line log messages.
-   *
-   * If true, ensures that metadata (e.g., timestamp, log level) is added
-   * to every line of multi-line log entries, maintaining consistency
-   * across all log outputs.
-   */
-  bool add_metadata_to_multi_line_logs{true};
-
-  /**
-   * @brief Whether to remove relative path components from source location paths.
-   *
-   * If true, relative path components like "../" will be processed and removed
-   * from source location paths, simplifying the displayed path.
-   *
-   * This affects only the %(source_location) attribute.
-   */
-  bool source_location_remove_relative_paths{false};
-
-  /**
-   * @brief Character to append at the end of each formatted log pattern.
-   *
-   * This character is appended to the formatted log message pattern.
-   * - If set to a character (e.g., '\n'), that character will be appended
-   * - If set to NO_SUFFIX, no character will be appended
-   */
-  char pattern_suffix{'\n'};
 
   /**
    * @brief Special value to indicate no pattern suffix should be appended

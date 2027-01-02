@@ -94,6 +94,22 @@ QUILL_NODISCARD QUILL_EXPORT QUILL_ATTRIBUTE_USED inline std::string utf8_encode
 {
   return utf8_encode(reinterpret_cast<std::byte const*>(str.data()), str.size());
 }
+
+/**
+ * @brief Convert a UTF-8 encoded string to a wide Unicode string.
+ *
+ * @param str The UTF-8 encoded string.
+ * @return The wide string, empty if the input is empty or the conversion fails.
+ */
+QUILL_NODISCARD inline std::wstring utf8_decode(std::string_view str)
+{
+  // There are never more UTF-16 units than bytes. Thread names and log messages fit in an int
+  int const max_size = static_cast<int>(str.size());
+  std::wstring ret_val(str.size(), 0);
+  ret_val.resize(
+    static_cast<size_t>(::MultiByteToWideChar(CP_UTF8, 0, str.data(), max_size, &ret_val[0], max_size)));
+  return ret_val;
+}
 } // namespace detail
 
 QUILL_END_NAMESPACE

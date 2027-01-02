@@ -6,6 +6,8 @@
 
 #pragma once
 
+// IWYU pragma: always_keep
+
 #include "quill/core/Attributes.h"
 #include "quill/core/Codec.h"
 #include "quill/core/DynamicFormatArgStore.h"
@@ -73,15 +75,7 @@ public:
     if (has_value)
     {
       auto elem = detail::decode_element<UT>(buffer);
-
-      if constexpr (std::is_move_constructible_v<ReturnType>)
-      {
-        return std::optional<ReturnType>{std::move(elem)};
-      }
-      else
-      {
-        return std::optional<ReturnType>{elem};
-      }
+      return std::optional<ReturnType>{detail::move_if_movable(elem)};
     }
 
     return std::optional<ReturnType>{std::nullopt};

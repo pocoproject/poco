@@ -9,127 +9,106 @@
 #ifndef QUILL_MODULE
   #include <cstddef>
   #include <map>
+  #include <memory>
   #include <string>
   #include <string_view>
+  #include <utility>
+  #include <vector>
 #endif
 
+#include "quill/backend/BackendOptions.h"
 #include "quill/core/Attributes.h"
-#include "quill/core/QuillError.h"
 
 QUILL_BEGIN_NAMESPACE
 
 namespace detail
 {
+/** Records and backtraces retain the fields in effect when the backend read them. */
+struct MdcSnapshot
+{
+  std::string formatted;
+  std::vector<std::pair<std::string, std::string>> fields;
+};
+
 class BackendMdcState
 {
 public:
-  explicit BackendMdcState(std::string const& pattern) : _format_parts(pattern) {}
-
-  void set_format_pattern(std::string const& pattern)
-  {
-    _format_parts = FormatParts{pattern};
-    rebuild_formatted_mdc();
-  }
-
   void set(std::string_view key, std::string_view value)
   {
     _fields[std::string{key}] = std::string{value};
   }
 
+  // C++17 std::map::erase requires an owning key here.
   void erase(std::string_view key) { _fields.erase(std::string{key}); }
 
-  QUILL_NODISCARD std::string_view formatted_mdc() const noexcept { return _formatted_mdc; }
+  void push() { _scopes.push_back(_fields); }
+
+  void pop()
+  {
+    _fields.swap(_scopes.back());
+    _scopes.pop_back();
+    _snapshot.reset(); // A failed rebuild must not leak fields from the scope that just ended.
+  }
+
+  void clear() { _fields.clear(); }
+
+  QUILL_NODISCARD bool scoped() const noexcept { return !_scopes.empty(); }
+
+  QUILL_NODISCARD std::shared_ptr<MdcSnapshot const> const& snapshot() const noexcept
+  {
+    return _snapshot;
+  }
 
   QUILL_NODISCARD bool empty() const noexcept { return _fields.empty(); }
 
-  void rebuild_formatted_mdc()
+  void rebuild_formatted_mdc(MdcFormat const& format)
   {
     if (_fields.empty())
     {
-      _formatted_mdc.clear();
+      _snapshot.reset();
       return;
     }
 
-    // Publish only a complete rendering if an append needs to allocate.
-    _format_buffer.clear();
-    _format_buffer.append(_format_parts.prefix);
+    // Publish both representations together, once per update.
+    auto next = std::make_shared<MdcSnapshot>();
+    next->fields.reserve(_fields.size());
+    next->formatted.append(format.prefix);
 
-    size_t i = 0;
     for (auto const& [key, value] : _fields)
     {
-      _format_buffer.append(key);
-      _format_buffer.append(_format_parts.kv_sep);
-      _format_buffer.append(value);
-
-      if (++i != _fields.size())
+      if (!next->fields.empty())
       {
-        _format_buffer.append(_format_parts.field_sep);
+        next->formatted.append(format.field_separator);
       }
+      next->fields.emplace_back(key, value);
+      next->formatted.append(key);
+      next->formatted.append(format.key_value_separator);
+      _append_value(next->formatted, value);
     }
 
-    _format_buffer.append(_format_parts.suffix);
-    _formatted_mdc.swap(_format_buffer);
+    next->formatted.append(format.suffix);
+    _snapshot = std::move(next);
   }
 
 private:
-  struct FormatParts
+  /** Writes line breaks as \n and \r: what follows one could pass for a record of its own */
+  static void _append_value(std::string& out, std::string_view value)
   {
-    std::string prefix;
-    std::string kv_sep;
-    std::string field_sep;
-    std::string suffix;
-
-    explicit FormatParts(std::string const& pattern)
+    for (size_t pos = value.find_first_of("\r\n"); pos != std::string_view::npos;
+         pos = value.find_first_of("\r\n"))
     {
-      if (!_set_from_pattern(pattern))
-      {
-        QUILL_THROW(QuillError{
-          "Invalid BackendOptions::mdc_format_pattern. Expected exactly two \"{}\" placeholders "
-          "and at least one trailing character after the second placeholder."});
-      }
+      out.append(value.substr(0, pos));
+      out.append(value[pos] == '\n' ? "\\n" : "\\r");
+      value.remove_prefix(pos + 1);
     }
 
-  private:
-    bool _set_from_pattern(std::string_view pattern)
-    {
-      static constexpr std::string_view placeholder{"{}"};
+    out.append(value);
+  }
 
-      size_t const first = pattern.find(placeholder);
-      if (first == std::string_view::npos)
-      {
-        return false;
-      }
-
-      size_t const second = pattern.find(placeholder, first + placeholder.size());
-      if (second == std::string_view::npos)
-      {
-        return false;
-      }
-
-      size_t const third = pattern.find(placeholder, second + placeholder.size());
-      if (third != std::string_view::npos)
-      {
-        return false;
-      }
-
-      size_t const after_second = second + placeholder.size();
-      if (after_second >= pattern.size())
-      {
-        return false;
-      }
-
-      prefix.assign(pattern.data(), first);
-      kv_sep.assign(pattern.data() + first + placeholder.size(), second - first - placeholder.size());
-      field_sep.assign(pattern.data() + after_second, pattern.size() - after_second - 1u);
-      suffix.assign(pattern.data() + pattern.size() - 1u, 1u);
-      return true;
-    }
-  };
-
-  FormatParts _format_parts;
+private:
   std::map<std::string, std::string> _fields;
-  std::string _formatted_mdc;
-  std::string _format_buffer;
+  std::vector<decltype(_fields)> _scopes;
+  std::shared_ptr<MdcSnapshot const> _snapshot;
 };
 } // namespace detail
 

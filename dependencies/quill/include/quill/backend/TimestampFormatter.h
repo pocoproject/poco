@@ -59,65 +59,31 @@ public:
       _timestamp_timezone == Timezone::LocalTime || _timestamp_timezone == Timezone::GmtTime,
       "Invalid timezone type in TimestampFormatter constructor, must be LocalTime or GmtTime");
 
-    // store the beginning of the found specifier
     size_t specifier_begin{std::string::npos};
-
-    // look for all three special specifiers
-
-    if (size_t const search_qms = StringFromTime::_find_unescaped_modifier(
-          _time_format, specifier_name[AdditionalSpecifier::Qms]);
-        search_qms != std::string::npos)
+    for (size_t i = 1; i < specifier_name.size(); ++i)
     {
-      _additional_format_specifier = AdditionalSpecifier::Qms;
-      specifier_begin = search_qms;
-    }
+      size_t const pos = StringFromTime::_find_unescaped_modifier(_time_format, specifier_name[i]);
+      if (pos == std::string::npos)
+      {
+        continue;
+      }
 
-    if (size_t const search_qus = StringFromTime::_find_unescaped_modifier(
-          _time_format, specifier_name[AdditionalSpecifier::Qus]);
-        search_qus != std::string::npos)
-    {
       if (specifier_begin != std::string::npos)
       {
         QUILL_THROW(QuillError{"format specifiers %Qms, %Qus and %Qns are mutually exclusive"});
       }
 
-      _additional_format_specifier = AdditionalSpecifier::Qus;
-      specifier_begin = search_qus;
+      _additional_format_specifier = static_cast<AdditionalSpecifier>(i);
+      specifier_begin = pos;
     }
 
-    if (size_t const search_qns = StringFromTime::_find_unescaped_modifier(
-          _time_format, specifier_name[AdditionalSpecifier::Qns]);
-        search_qns != std::string::npos)
+    // With no fractional field the first part is the whole pattern.
+    std::string uncached_specifier =
+      _strftime_part_1.init(_time_format.substr(0, specifier_begin), _timestamp_timezone);
+
+    if (specifier_begin != std::string::npos)
     {
-      if (specifier_begin != std::string::npos)
-      {
-        QUILL_THROW(QuillError{"format specifiers %Qms, %Qus and %Qns are mutually exclusive"});
-      }
-
-      _additional_format_specifier = AdditionalSpecifier::Qns;
-      specifier_begin = search_qns;
-    }
-
-    std::string uncached_specifier;
-
-    if (specifier_begin == std::string::npos)
-    {
-      // If no additional specifier was found then we can simply store the whole format string
-      QUILL_ASSERT(_additional_format_specifier == AdditionalSpecifier::None,
-                   "Unexpected specifier state in TimestampFormatter constructor, should be None "
-                   "when no specifier found");
-      uncached_specifier = _strftime_part_1.init(_time_format, _timestamp_timezone);
-    }
-    else
-    {
-      // We now the index where the specifier begins so copy everything until there from beginning
-      std::string const format_part_1 = _time_format.substr(0, specifier_begin);
-      uncached_specifier = _strftime_part_1.init(format_part_1, _timestamp_timezone);
-
-      // Now copy the remaining format string, ignoring the specifier
-      size_t const specifier_end = specifier_begin + specifier_length;
-      std::string const format_part_2 =
-        _time_format.substr(specifier_end, _time_format.length() - specifier_end);
+      std::string const format_part_2 = _time_format.substr(specifier_begin + specifier_length);
 
       // Another one of the three is rejected above. The same one again would reach strftime(),
       // which does not know it
@@ -151,41 +117,70 @@ public:
   /***/
   QUILL_NODISCARD QUILL_ATTRIBUTE_HOT std::string_view format_timestamp(std::chrono::nanoseconds time_since_epoch)
   {
+    size_t const size = prepare_timestamp(time_since_epoch);
+    _formatted_date.try_resize(size);
+    (void)write_timestamp(_formatted_date.data());
+    return std::string_view{_formatted_date.data(), size};
+  }
+
+  /**
+   * Formats a timestamp in two steps, for a caller that writes it into its own buffer: this one,
+   * and then write_timestamp()
+   * @return the size of the formatted timestamp
+   */
+  QUILL_NODISCARD QUILL_ATTRIBUTE_HOT size_t prepare_timestamp(std::chrono::nanoseconds time_since_epoch)
+  {
     int64_t const timestamp_ns = time_since_epoch.count();
 
     // convert timestamp to seconds
     int64_t const timestamp_secs = timestamp_ns / 1'000'000'000;
 
-    // First always clear our cached string
-    _formatted_date.clear();
-
-    // 1. we always format part 1
-    append_to_buffer(_formatted_date, _strftime_part_1.format_timestamp(timestamp_secs));
-
-    // 2. We add any special ms/us/ns specifier if any
     // Note: assumes timestamp_ns >= 0 (post-epoch). Pre-epoch timestamps are not supported.
-    auto const extracted_ns = static_cast<uint32_t>(timestamp_ns - (timestamp_secs * 1'000'000'000));
+    _fractional_seconds = static_cast<uint32_t>(timestamp_ns - (timestamp_secs * 1'000'000'000));
+
+    // The strftime parts are cached strings, which stay valid until the next call
+    _part_1 = &_strftime_part_1.format_timestamp(timestamp_secs);
+    _prepared_size = _part_1->size() + fractional_digits[_additional_format_specifier];
+
+    if (_has_format_part_2)
+    {
+      _part_2 = &_strftime_part_2.format_timestamp(timestamp_secs);
+      _prepared_size += _part_2->size();
+    }
+
+    return _prepared_size;
+  }
+
+  /** @return the size of the timestamp of the last prepare_timestamp() */
+  QUILL_NODISCARD size_t prepared_size() const noexcept { return _prepared_size; }
+
+  /**
+   * Writes the timestamp of the last prepare_timestamp() to `dest`, which has room for it
+   * @return the end of the timestamp in `dest`
+   */
+  QUILL_ATTRIBUTE_HOT char* write_timestamp(char* dest) const noexcept
+  {
+    dest = copy_bytes(dest, _part_1->data(), _part_1->size());
 
     if (_additional_format_specifier == AdditionalSpecifier::Qms)
     {
-      _append_fractional_seconds(extracted_ns / 1'000'000, 3);
+      dest = _write_fractional_seconds(dest, _fractional_seconds / 1'000'000, 3);
     }
     else if (_additional_format_specifier == AdditionalSpecifier::Qus)
     {
-      _append_fractional_seconds(extracted_ns / 1'000, 6);
+      dest = _write_fractional_seconds(dest, _fractional_seconds / 1'000, 6);
     }
     else if (_additional_format_specifier == AdditionalSpecifier::Qns)
     {
-      _append_fractional_seconds(extracted_ns, 9);
+      dest = _write_fractional_seconds(dest, _fractional_seconds, 9);
     }
 
-    // 3. format part 2 after fractional seconds - if any
     if (_has_format_part_2)
     {
-      append_to_buffer(_formatted_date, _strftime_part_2.format_timestamp(timestamp_secs));
+      dest = copy_bytes(dest, _part_2->data(), _part_2->size());
     }
 
-    return std::string_view{_formatted_date.data(), _formatted_date.size()};
+    return dest;
   }
 
   /***/
@@ -200,28 +195,33 @@ public:
   QUILL_NODISCARD std::string const& warning() const noexcept { return _warning; }
 
 private:
-  /**
-   * Appends the `digits` lowest decimal digits of `fractional_seconds`, zero padded. Writing two
-   * digits per division halves the chain of dependent divisions compared to one digit at a time.
-   */
-  void _append_fractional_seconds(uint32_t fractional_seconds, uint32_t digits)
+  // Independent groups of three digits for the three supported precisions.
+  static char* _write_fractional_seconds(char* dest, uint32_t value, uint32_t digits) noexcept
   {
-    size_t const begin = _formatted_date.size();
-    _formatted_date.try_resize(begin + digits);
-    char* write_pos = _formatted_date.data() + begin + digits;
-
-    while (digits >= 2)
+    static constexpr auto triples = []() constexpr
     {
-      write_pos -= 2;
-      std::memcpy(write_pos, fmtquill::detail::digits2(fractional_seconds % 100), 2);
-      fractional_seconds /= 100;
-      digits -= 2;
-    }
+      std::array<char, 3000> table{};
+      for (size_t i = 0; i < 1000; ++i)
+      {
+        table[3 * i] = static_cast<char>('0' + i / 100);
+        table[3 * i + 1] = static_cast<char>('0' + i / 10 % 10);
+        table[3 * i + 2] = static_cast<char>('0' + i % 10);
+      }
+      return table;
+    }();
 
-    if (digits != 0)
+    if (digits == 9)
     {
-      *--write_pos = static_cast<char>('0' + (fractional_seconds % 10));
+      std::memcpy(dest, triples.data() + (value / 1000000 % 1000) * 3, 3);
+      dest += 3;
     }
+    if (digits >= 6)
+    {
+      std::memcpy(dest, triples.data() + (value / 1000 % 1000) * 3, 3);
+      dest += 3;
+    }
+    std::memcpy(dest, triples.data() + (value % 1000) * 3, 3);
+    return dest + 3;
   }
 
 private:
@@ -230,6 +230,9 @@ private:
 
   /** All special specifiers have same length at the moment **/
   static constexpr size_t specifier_length = 4u;
+
+  /** The fractional digits of each specifier, at the same index as the enum **/
+  static constexpr std::array<size_t, 4> fractional_digits{0, 3, 6, 9};
 
   std::string _time_format;
   std::string _warning;
@@ -241,6 +244,12 @@ private:
 
   /** Timezone, Local time by default **/
   Timezone _timestamp_timezone;
+
+  /** The timestamp of the last prepare_timestamp() */
+  std::string const* _part_1{nullptr};
+  std::string const* _part_2{nullptr};
+  size_t _prepared_size{0};
+  uint32_t _fractional_seconds{0};
 
   /** fractional seconds */
   AdditionalSpecifier _additional_format_specifier{AdditionalSpecifier::None};

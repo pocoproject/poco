@@ -8,10 +8,16 @@
 
 #include "quill/Backend.h"
 #include "quill/Frontend.h"
-#include "quill/Logger.h"
-#include "quill/backend/BackendOptions.h"
+#include "quill/Logger.h"                 // IWYU pragma: export
+#include "quill/backend/BackendOptions.h" // IWYU pragma: export
+#include "quill/backend/SignalHandler.h"  // IWYU pragma: export
+#include "quill/core/Attributes.h"
+#include "quill/core/FrontendOptions.h"
+#include "quill/core/LoggerBase.h"
+#include "quill/core/PatternFormatterOptions.h"
 #include "quill/sinks/ConsoleSink.h"
 #include "quill/sinks/FileSink.h"
+#include "quill/sinks/Sink.h"
 
 #ifndef QUILL_MODULE
   #include <memory>
@@ -27,9 +33,9 @@ namespace detail
 {
 inline Logger* simple_logger_impl(std::string const& output)
 {
-  Logger* logger = Frontend::get_logger(output);
+  Logger* output_logger = Frontend::get_logger(output);
 
-  if (!logger)
+  if (!output_logger)
   {
     std::shared_ptr<Sink> sink;
 
@@ -44,13 +50,22 @@ inline Logger* simple_logger_impl(std::string const& output)
       sink = Frontend::create_or_get_sink<FileSink>(output);
     }
 
-    logger = Frontend::create_or_get_logger(
+    output_logger = Frontend::create_or_get_logger(
       output, std::move(sink),
-      PatternFormatterOptions{
-        "%(time) [%(thread_id)] %(short_source_location:<28) LOG_%(log_level:<9) %(message)"});
+      PatternFormatterOptions{"%(time) [%(thread_id)] %(short_source_location:<28) "
+                              "LOG_%(log_level:<9) %(message)%(mdc)"});
   }
 
-  return logger;
+  return output_logger;
+}
+
+/**
+ * The backend worker calls error_notifier while Backend::start() waits for it to start, so a
+ * notifier that calls simple_logger() must not start the backend again from the backend thread.
+ */
+QUILL_NODISCARD inline bool should_start_backend() noexcept
+{
+  return !Backend::is_running() && !LoggerBase::is_current_thread_backend_thread();
 }
 } // namespace detail
 
@@ -73,21 +88,30 @@ inline Logger* simple_logger_impl(std::string const& output)
  * }
  * @endcode
  *
+ * To log without a backend thread, pass the options to the first call:
+ * @code
+ *   quill::BackendOptions backend_options;
+ *   backend_options.synchronous = true;
+ *   auto* logger = quill::simple_logger("stdout", backend_options);
+ * @endcode
+ *
  * @param output The output destination. Use "stdout" (default) or "stderr" for console output,
  *               or provide a filename for file output. The output name is also used as the logger name.
+ * @param backend_options Used when this call starts the backend, and ignored when it already runs.
  *
  * @return A pointer to the created or retrieved logger instance.
  */
-inline Logger* simple_logger(std::string const& output = "stdout")
+inline Logger* simple_logger(std::string const& output = "stdout",
+                             BackendOptions const& backend_options = BackendOptions{})
 {
-  Logger* logger = detail::simple_logger_impl(output);
+  Logger* output_logger = detail::simple_logger_impl(output);
 
-  if (!Backend::is_running())
+  if (detail::should_start_backend())
   {
-    Backend::start(BackendOptions{});
+    Backend::start(backend_options);
   }
 
-  return logger;
+  return output_logger;
 }
 
 /**
@@ -100,20 +124,22 @@ inline Logger* simple_logger(std::string const& output = "stdout")
  * @param output The output destination. Use "stdout" (default) or "stderr" for console output,
  *               or provide a filename for file output. The output name is also used as the logger name.
  * @param signal_handler_options Signal handler configuration used when the backend is started.
+ * @param backend_options Used when this call starts the backend, and ignored when it already runs.
  *
  * @return A pointer to the created or retrieved logger instance.
  */
 inline Logger* simple_logger_with_signal_handler(std::string const& output = "stdout",
-                                                 SignalHandlerOptions const& signal_handler_options = SignalHandlerOptions{})
+                                                 SignalHandlerOptions const& signal_handler_options = SignalHandlerOptions{},
+                                                 BackendOptions const& backend_options = BackendOptions{})
 {
-  Logger* logger = detail::simple_logger_impl(output);
+  Logger* output_logger = detail::simple_logger_impl(output);
 
-  if (!Backend::is_running())
+  if (detail::should_start_backend())
   {
-    Backend::start<FrontendOptions>(BackendOptions{}, signal_handler_options);
+    Backend::start(backend_options, signal_handler_options);
   }
 
-  return logger;
+  return output_logger;
 }
 
 QUILL_END_EXPORT

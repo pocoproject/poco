@@ -33,12 +33,17 @@
 #ifndef FMTQUILL_FORMAT_H_
 #define FMTQUILL_FORMAT_H_
 
+#ifdef QUILL_FMT_EXTERNAL
+#  include "quill/bundled/ExternalFmt.h"  // IWYU pragma: export
+#  include <fmt/format.h>  // IWYU pragma: export
+#else
+
 #ifndef _LIBCPP_REMOVE_TRANSITIVE_INCLUDES
 #  define _LIBCPP_REMOVE_TRANSITIVE_INCLUDES
 #  define FMTQUILL_REMOVE_TRANSITIVE_INCLUDES
 #endif
 
-#include "base.h"
+#include "base.h"  // IWYU pragma: export
 
 FMTQUILL_MSC_WARNING(push)
 FMTQUILL_MSC_WARNING(disable : 4127) // conditional expression is constant
@@ -48,6 +53,11 @@ FMTQUILL_MSC_WARNING(disable : 4702) // unreachable code
   #pragma GCC diagnostic push
   #pragma GCC diagnostic ignored "-Wfloat-equal"
   #pragma GCC diagnostic ignored "-Wsign-conversion"
+#endif
+
+#if defined(__NVCC__) && __CUDACC_VER_MAJOR__ >= 12
+  #pragma nv_diagnostic push
+  #pragma nv_diag_suppress 2417 // constexpr constructor calls non-constexpr function
 #endif
 
 // libc++ supports string_view in pre-c++17.
@@ -89,6 +99,10 @@ FMTQUILL_MSC_WARNING(disable : 4702) // unreachable code
 #if defined(FMTQUILL_USE_NONTYPE_TEMPLATE_ARGS)
 // Use the provided definition.
 #elif defined(__NVCOMPILER)
+#  define FMTQUILL_USE_NONTYPE_TEMPLATE_ARGS 0
+#elif defined(__CUDACC_VER_MAJOR__) && \
+    __CUDACC_VER_MAJOR__ * 100 + __CUDACC_VER_MINOR__ < 1202
+// nvcc before CUDA 12.2 rejects a class type as a literal operator template parameter.
 #  define FMTQUILL_USE_NONTYPE_TEMPLATE_ARGS 0
 #elif FMTQUILL_GCC_VERSION >= 903 && FMTQUILL_CPLUSPLUS >= 201709L
 #  define FMTQUILL_USE_NONTYPE_TEMPLATE_ARGS 1
@@ -4435,10 +4449,15 @@ FMTQUILL_END_NAMESPACE
 #  undef _LIBCPP_REMOVE_TRANSITIVE_INCLUDES
 #endif
 
+#if defined(__NVCC__) && __CUDACC_VER_MAJOR__ >= 12
+  #pragma nv_diagnostic pop
+#endif
+
 #if defined(__GNUC__) || defined(__clang__) || defined(__MINGW32__)
   #pragma GCC diagnostic pop
 #endif
 
 FMTQUILL_MSC_WARNING(pop)
 
+#endif  // QUILL_FMT_EXTERNAL
 #endif  // FMTQUILL_FORMAT_H_

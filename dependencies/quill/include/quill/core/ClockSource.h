@@ -7,7 +7,7 @@
 #pragma once
 
 #include "quill/core/Attributes.h"
-#include "quill/core/Common.h"
+#include "quill/core/Common.h" // IWYU pragma: export
 
 #ifndef QUILL_MODULE
   #include <memory>
@@ -64,13 +64,14 @@ public:
     return ClockSource{ClockSourceType::System};
   }
 
-  /** Refer to an application-owned clock; it must outlive its loggers and queued records. */
+  /** Refer to an application-owned clock; it must outlive the last use of its loggers. */
   template <typename TClock>
   QUILL_NODISCARD static constexpr UserClockRef<TClock> custom(TClock& clock) noexcept
   {
     static_assert(std::is_base_of_v<UserClockSource, TClock>,
                   "ClockSource::custom() requires a UserClockSource object");
 
+    // The eventual conversion to UserClockSource* requires a mutable, accessible base.
     return UserClockRef<TClock>{clock};
   }
 

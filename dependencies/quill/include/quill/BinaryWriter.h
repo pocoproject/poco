@@ -7,19 +7,25 @@
 #pragma once
 
 #include "quill/Frontend.h"
+#include "quill/Logger.h"
 #include "quill/core/Attributes.h"
+#include "quill/core/ClockSource.h" // IWYU pragma: export
 #include "quill/core/Filesystem.h"
-#include "quill/core/FrontendOptions.h"
+#include "quill/core/FrontendOptions.h" // IWYU pragma: export
 #include "quill/core/LogLevel.h"
+#include "quill/core/LoggerManager.h"
 #include "quill/core/MacroMetadata.h"
+#include "quill/core/PatternFormatterOptions.h"
 #include "quill/core/QuillError.h"
 #include "quill/sinks/FileSink.h"
 #include "quill/sinks/RotatingFileSink.h"
+#include "quill/sinks/RotatingSink.h" // IWYU pragma: export
 #include "quill/sinks/Sink.h"
 
 #ifndef QUILL_MODULE
   #include <cstddef>
   #include <cstdint>
+  #include <filesystem>
   #include <memory>
   #include <string>
   #include <type_traits>
@@ -36,7 +42,7 @@ QUILL_BEGIN_EXPORT
  *
  * The bytes of a record are copied to the queue of the calling thread, and the backend worker
  * thread writes them to the file as they are, see LOG_BINARY. The writer creates the file sink
- * and a logger of its own for it, so the file has the records and nothing else.
+ * and a logger of its own for it. Reserve this logger for binary records.
  *
  * The sink configuration has the options of the file: FileSinkConfig::set_file_header() sets
  * bytes that start every file, e.g. a magic number, and
@@ -44,24 +50,26 @@ QUILL_BEGIN_EXPORT
  * its timestamp and size, before its bytes, for records of different sizes.
  *
  * Call close() before Backend::stop() when deterministic logger removal and file closure
- * are required. The destructor performs best-effort asynchronous cleanup and does not block.
+ * are required. The destructor only requests the cleanup and does not wait for it, but with
+ * BackendOptions::synchronous it can run the sinks on this thread.
+ * Finish concurrent writes and disable() calls before closing or destroying the writer.
  * A file whose sink is shared, e.g. by writers that are given the same file name, is closed when
  * the last owner of the sink releases it.
  *
- * @tparam TFrontendOptions Custom frontend options if they are used application-wide.
- * quill::BinaryWriter is the writer for quill::FrontendOptions.
+ * @tparam TFrontendOptions The FrontendOptions of the threads that use the writer. If no custom
+ * frontend options are used, then use quill::FrontendOptions.
  */
 template <typename TFrontendOptions>
-class BinaryWriterImpl
+class BinaryWriter
 {
 public:
   using frontend_t = FrontendImpl<TFrontendOptions>;
   using clock_source_t = typename LoggerImpl<TFrontendOptions>::clock_source_t;
 
-  BinaryWriterImpl(BinaryWriterImpl const&) = delete;
-  BinaryWriterImpl& operator=(BinaryWriterImpl const&) = delete;
-  BinaryWriterImpl(BinaryWriterImpl&&) = delete;
-  BinaryWriterImpl& operator=(BinaryWriterImpl&&) = delete;
+  BinaryWriter(BinaryWriter const&) = delete;
+  BinaryWriter& operator=(BinaryWriter const&) = delete;
+  BinaryWriter(BinaryWriter&&) = delete;
+  BinaryWriter& operator=(BinaryWriter&&) = delete;
 
   /**
    * Constructs a writer to a file.
@@ -72,8 +80,8 @@ public:
    * timestamps of the records. A non-default frontend clock_type requires a matching user-clock
    * reference.
    */
-  explicit BinaryWriterImpl(std::string const& filename, FileSinkConfig const& sink_config = FileSinkConfig{},
-                            clock_source_t clock = ClockSource::tsc())
+  explicit BinaryWriter(std::string const& filename, FileSinkConfig const& sink_config = FileSinkConfig{},
+                        clock_source_t clock = ClockSource::tsc())
   {
     _create_logger(filename, _create_file_sink<FileSink>(filename, sink_config), clock);
   }
@@ -85,8 +93,8 @@ public:
    * @param sink_config Configuration settings for the rotating file sink.
    * @param clock The clock of the timestamps of the records, see the constructor above.
    */
-  BinaryWriterImpl(std::string const& filename, RotatingFileSinkConfig const& sink_config,
-                   clock_source_t clock = ClockSource::tsc())
+  BinaryWriter(std::string const& filename, RotatingFileSinkConfig const& sink_config,
+               clock_source_t clock = ClockSource::tsc())
   {
     _create_logger(filename, _create_file_sink<RotatingFileSink>(filename, sink_config), clock);
   }
@@ -97,8 +105,8 @@ public:
    * page, while a path built from a wide string keeps every character.
    */
   template <typename TPath, std::enable_if_t<std::is_same_v<TPath, fs::path>, int> = 0>
-  explicit BinaryWriterImpl(TPath const& filename, FileSinkConfig const& sink_config = FileSinkConfig{},
-                            clock_source_t clock = ClockSource::tsc())
+  explicit BinaryWriter(TPath const& filename, FileSinkConfig const& sink_config = FileSinkConfig{},
+                        clock_source_t clock = ClockSource::tsc())
   {
     _create_logger(detail::file_sink_name_string(filename),
                    _create_file_sink<FileSink>(filename, sink_config), clock);
@@ -106,8 +114,8 @@ public:
 
   /***/
   template <typename TPath, std::enable_if_t<std::is_same_v<TPath, fs::path>, int> = 0>
-  BinaryWriterImpl(TPath const& filename, RotatingFileSinkConfig const& sink_config,
-                   clock_source_t clock = ClockSource::tsc())
+  BinaryWriter(TPath const& filename, RotatingFileSinkConfig const& sink_config,
+               clock_source_t clock = ClockSource::tsc())
   {
     _create_logger(detail::file_sink_name_string(filename),
                    _create_file_sink<RotatingFileSink>(filename, sink_config), clock);
@@ -121,8 +129,8 @@ public:
    * Sink::write_binary().
    * @param clock The clock of the timestamps of the records, see the constructor above.
    */
-  BinaryWriterImpl(std::string const& unique_name, std::shared_ptr<Sink> sink,
-                   clock_source_t clock = ClockSource::tsc())
+  BinaryWriter(std::string const& unique_name, std::shared_ptr<Sink> sink,
+               clock_source_t clock = ClockSource::tsc())
   {
     _create_logger(unique_name, std::move(sink), clock);
   }
@@ -135,8 +143,8 @@ public:
    * Sink::write_binary().
    * @param clock The clock of the timestamps of the records, see the constructor above.
    */
-  BinaryWriterImpl(std::string const& unique_name, std::vector<std::shared_ptr<Sink>> sinks,
-                   clock_source_t clock = ClockSource::tsc())
+  BinaryWriter(std::string const& unique_name, std::vector<std::shared_ptr<Sink>> sinks,
+               clock_source_t clock = ClockSource::tsc())
   {
     _create_logger(unique_name, std::move(sinks), clock);
   }
@@ -145,7 +153,7 @@ public:
    * The destructor performs best-effort asynchronous cleanup. Call close() before
    * Backend::stop() when deterministic logger removal and file closure are required.
    */
-  ~BinaryWriterImpl() { frontend_t::remove_logger(_logger); }
+  ~BinaryWriter() { frontend_t::remove_logger(_logger); }
 
   /**
    * Writes a record. This function is thread safe.
@@ -155,7 +163,7 @@ public:
    * @param data the bytes of the record
    * @param size the number of bytes
    *
-   * @return true if the record is written to the queue, false if it is dropped
+   * @return true if the record is written to the queue, false if it is disabled or dropped
    */
   QUILL_ATTRIBUTE_HOT bool write(void const* data, size_t size)
   {
@@ -174,12 +182,31 @@ public:
    * @param data the bytes that follow the header
    * @param size the number of bytes of the data
    *
-   * @return true if the record is written to the queue, false if it is dropped
+   * @return true if the record is written to the queue, false if it is disabled or dropped
    */
   QUILL_ATTRIBUTE_HOT bool write(void const* header, size_t header_size, void const* data, size_t size)
   {
     _throw_if_closed("write()");
     return _logger->log_binary(&_record_metadata, header, header_size, data, size);
+  }
+
+  /**
+   * Sets this writer's logger level to None. Thread-safe with concurrent write() calls.
+   * Writes that already passed the level check may finish. Queued records are still delivered.
+   * @throws QuillError if the writer is closed or FrontendOptions::check_runtime_log_level is false.
+   */
+  void disable()
+  {
+    _throw_if_closed("disable()");
+    if constexpr (!TFrontendOptions::check_runtime_log_level)
+    {
+      QUILL_THROW(QuillError{
+        "BinaryWriter::disable() requires FrontendOptions::check_runtime_log_level = true"});
+    }
+    else
+    {
+      _logger->set_log_level(LogLevel::None);
+    }
   }
 
   /**
@@ -242,13 +269,14 @@ private:
 
   void _create_logger(std::string const& base_name, std::vector<std::shared_ptr<Sink>> sinks, clock_source_t clock)
   {
-    // Each writer owns its logger. Disable text logging before other threads can look it up.
+    // Each writer starts enabled, independently of the application's QUILL_LOG_LEVEL. By the
+    // prefix of its name the logger is never the one that get_valid_logger() returns.
     auto& logger_manager = detail::LoggerManager::instance();
     uint64_t const logger_id = logger_manager.next_unique_logger_id();
     _logger =
       static_cast<typename frontend_t::logger_t*>(logger_manager.create_logger<typename frontend_t::logger_t>(
         "__binary__" + base_name + "_" + std::to_string(logger_id), std::move(sinks),
-        PatternFormatterOptions{}, clock.source_type(), clock.get(), LogLevel::None));
+        PatternFormatterOptions{}, clock.source_type(), clock.get(), LogLevel::Info));
   }
 
   void _throw_if_closed(char const* api_name) const
@@ -264,8 +292,6 @@ private:
 
   LoggerImpl<TFrontendOptions>* _logger{nullptr};
 };
-
-using BinaryWriter = BinaryWriterImpl<FrontendOptions>;
 
 QUILL_END_EXPORT
 

@@ -6,6 +6,8 @@
 
 #pragma once
 
+// IWYU pragma: always_keep
+
 #include "quill/core/Attributes.h"
 #include "quill/core/Codec.h"
 #include "quill/core/DynamicFormatArgStore.h"
@@ -30,15 +32,20 @@ template <typename... Types>
 struct Codec<std::tuple<Types...>>
 {
 private:
+  // Templates, so that the codecs of the elements are looked up only when a function uses them,
+  // after the application declared its codecs
+
   // decode_arg() keeps the element types as encoded, e.g. std::wstring_view, so that
   // decode_members() can assign the decoded tuple back to a std::tuple member
+  template <typename... Us>
   using DecodedTuple =
-    std::tuple<decltype(Codec<detail::remove_cvref_t<Types>>::decode_arg(std::declval<std::byte*&>()))...>;
+    std::tuple<decltype(Codec<detail::remove_cvref_t<Us>>::decode_arg(std::declval<std::byte*&>()))...>;
 
   // decode_and_store_arg() passes the tuple to the narrow tuple formatter, so its elements are
   // decoded with decode_element(), which converts wide strings to UTF-8 on Windows
+  template <typename... Us>
   using FormattedTuple =
-    std::tuple<decltype(detail::decode_element<detail::remove_cvref_t<Types>>(std::declval<std::byte*&>()))...>;
+    std::tuple<decltype(detail::decode_element<detail::remove_cvref_t<Us>>(std::declval<std::byte*&>()))...>;
 
   template <size_t... Indices>
   static auto decode_arg_impl(std::byte*& buffer, std::index_sequence<Indices...>)
@@ -47,14 +54,15 @@ private:
     // decode through the underlying element codecs, matching compute_encoded_size()/encode()
     // which also preserve array extents
     // Brace initialization preserves left-to-right evaluation of the decode calls.
-    return DecodedTuple{((void)Indices, Codec<detail::remove_cvref_t<Types>>::decode_arg(buffer))...};
+    return DecodedTuple<Types...>{((void)Indices, Codec<detail::remove_cvref_t<Types>>::decode_arg(buffer))...};
   }
 
   template <size_t... Indices>
   static auto decode_formatted_tuple(std::byte*& buffer, std::index_sequence<Indices...>)
   {
     // Brace initialization preserves left-to-right evaluation of the decode calls.
-    return FormattedTuple{((void)Indices, detail::decode_element<detail::remove_cvref_t<Types>>(buffer))...};
+    return FormattedTuple<Types...>{
+      ((void)Indices, detail::decode_element<detail::remove_cvref_t<Types>>(buffer))...};
   }
 
 public:
@@ -109,14 +117,6 @@ public:
 
   static void decode_and_store_arg(std::byte*& buffer, DynamicFormatArgStore* args_store)
   {
-    // Validate the object actually passed to fmt. Checking each element separately is too strict:
-    // a user-provided formatter for the complete tuple can intentionally support elements that
-    // have no standalone formatter. The check lives here rather than at class scope so that
-    // decode-only nested use of this codec does not require a formatter for the tuple itself.
-    static_assert(fmtquill::is_formattable<FormattedTuple, char>::value,
-                  "Codec<std::tuple<Types...>> requires the decoded tuple type to be formattable "
-                  "by bundled fmt");
-
     if constexpr (std::conjunction_v<std::is_move_constructible<decltype(detail::decode_element<detail::remove_cvref_t<Types>>(buffer))>...>)
     {
       auto arg = decode_formatted_tuple(buffer, std::index_sequence_for<Types...>{});

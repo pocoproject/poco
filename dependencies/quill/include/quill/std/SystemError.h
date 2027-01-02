@@ -6,17 +6,22 @@
 
 #pragma once
 
+// IWYU pragma: always_keep
+
 #include "quill/core/Attributes.h"
 #include "quill/core/Codec.h"
 #include "quill/core/DynamicFormatArgStore.h"
 #include "quill/core/InlinedVector.h"
 
 #include "quill/bundled/fmt/format.h"
+
+// Formats std::error_code members in user formatters
 #include "quill/bundled/fmt/std.h"
 
 #ifndef QUILL_MODULE
   #include <cstddef>
   #include <cstdint>
+  #include <functional>
   #include <iterator>
   #include <string>
   #include <string_view>
@@ -65,6 +70,12 @@ inline bool operator<(DecodedErrorCode const& lhs, DecodedErrorCode const& rhs) 
   }
 
   return lhs.message() < rhs.message();
+}
+
+/** Orders a decoded set or map of error codes whose comparator is std::greater */
+inline bool operator>(DecodedErrorCode const& lhs, DecodedErrorCode const& rhs) noexcept
+{
+  return rhs < lhs;
 }
 } // namespace detail
 
@@ -126,9 +137,9 @@ private:
   bool _debug{false};
 
 public:
-  FMTQUILL_CONSTEXPR void set_debug_format(bool set = true) { _debug = set; }
+  constexpr void set_debug_format(bool set = true) { _debug = set; }
 
-  FMTQUILL_CONSTEXPR auto parse(fmtquill::parse_context<>& ctx) -> char const*
+  constexpr auto parse(fmtquill::parse_context<>& ctx) -> char const*
   {
     auto it = ctx.begin();
     auto const end = ctx.end();
@@ -165,7 +176,7 @@ public:
   }
 
   template <typename FormatContext>
-  FMTQUILL_CONSTEXPR20 auto format(quill::detail::DecodedErrorCode const& error_code, FormatContext& ctx) const
+  auto format(quill::detail::DecodedErrorCode const& error_code, FormatContext& ctx) const
     -> decltype(ctx.out())
   {
     auto specs = _specs;

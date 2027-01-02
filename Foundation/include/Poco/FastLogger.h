@@ -89,10 +89,14 @@ public:
 		/// over a FileChannel. FormattingChannel, AsyncChannel and SplitterChannel
 		/// are followed to the channels they lead to, which become Quill sinks; the
 		/// pattern of the first PatternFormatter found becomes the output pattern.
-		/// An EventChannel is skipped; any other channel without a Quill
-		/// equivalent, such as an application-defined Channel or the Windows
+		/// An EventChannel is skipped; any other channel that is not mapped to a
+		/// Quill sink, such as an application-defined Channel or the Windows
 		/// EventLogChannel, writes to the console. If no sink remains, the output
 		/// is discarded. A null pointer is ignored.
+		///
+		/// The rotation weekly, monthly or day,hh:mm of a FileChannel rotates the
+		/// file every day. A rotation by time that was due while the application was
+		/// not running is done before the first message.
 		///
 		/// Throws an InvalidArgumentException if the pattern uses a field twice
 		/// (for example %t twice, %q together with %l, or two of %i, %c and %F),
@@ -100,8 +104,8 @@ public:
 		/// text, %L and %E may stand between them), if it contains a literal %
 		/// followed by (, which Quill reads as a field, if the logger name and
 		/// the text around %s or %v form a % followed by (, or if the channel
-		/// opens with rotation a file that a FastLogger channel already writes
-		/// without rotation.
+		/// opens with rotation a symbolic link or a file that a FastLogger
+		/// channel already writes without rotation.
 
 	[[nodiscard]] Channel::Ptr getChannel() const;
 		/// Returns the Channel. For FastLogger this returns a null pointer
@@ -333,8 +337,7 @@ public:
 		/// Note: When Foundation is a shared library on Windows, call
 		/// shutdown() before the process exits. Windows terminates the
 		/// backend thread before the static destructors of the library run,
-		/// so pending messages are lost, and with MinGW the process hangs
-		/// at exit.
+		/// so messages can be lost and the process can hang at exit.
 
 	static void names(std::vector<std::string>& names);
 		/// Fills the vector with names of all defined loggers.
@@ -412,7 +415,8 @@ public:
 		///   - cpuAffinity: Pin backend thread to specific CPU core (default: last core if enableCpuAffinity=true)
 		///   - transitEventBufferInitialCapacity: Initial transit buffer size (default: 256)
 		///   - transitEventsSoftLimit: Soft limit for transit events (default: 8192)
-		///   - transitEventsHardLimit: Hard limit for transit events (default: 65536)
+		///   - transitEventsHardLimit: Hard limit for transit events, a power of two; the initial
+		///     buffer size and the soft limit must not exceed it (default: 16384)
 		///   - logTimestampOrderingGracePeriod: Grace period in microseconds (default: 0, no ordering delay)
 		///   - sinkMinFlushInterval: Min flush interval in milliseconds (default: 0, flush after every batch)
 		///   - waitForQueuesToEmptyBeforeExit: Wait on exit (default: true)

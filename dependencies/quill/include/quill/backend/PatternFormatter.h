@@ -7,15 +7,15 @@
 #pragma once
 
 #include "quill/backend/TimestampFormatter.h"
-#include "quill/bundled/fmt/base.h"
 #include "quill/bundled/fmt/format.h"
 #include "quill/core/Attributes.h"
 #include "quill/core/BufferUtilities.h"
+#include "quill/core/ByteScan.h"
 #include "quill/core/Common.h"
-#include "quill/core/MacroMetadata.h"
-#include "quill/core/PatternFormatterOptions.h"
-#include "quill/core/QuillError.h"
-#include "quill/sinks/LogRecord.h"
+#include "quill/core/MacroMetadata.h"           // IWYU pragma: export
+#include "quill/core/PatternFormatterOptions.h" // IWYU pragma: export
+#include "quill/core/QuillError.h"              // IWYU pragma: export
+#include "quill/sinks/LogRecord.h"              // IWYU pragma: export
 
 #ifndef QUILL_MODULE
   #include <array>
@@ -24,6 +24,7 @@
   #include <cstddef>
   #include <cstdint>
   #include <cstring>
+  #include <limits>
   #include <string>
   #include <string_view>
   #include <utility>
@@ -75,6 +76,7 @@ public:
       _timestamp_formatter(_options.timestamp_pattern, _options.timestamp_timezone)
   {
     _set_pattern();
+    _message_with_newline = (_options.format_pattern == "%(message)") && (_options.pattern_suffix == '\n');
   }
 
   /***/
@@ -90,6 +92,9 @@ public:
 
   /**
    * Formats a log record with this pattern. The record's log_statement is not used.
+   * A pattern with an attribute of the log statement, i.e. %(file_name), %(caller_function),
+   * %(line_number), %(full_path), %(source_location), %(short_source_location) or %(tags), needs
+   * the record's log_metadata.
    * @return the formatted statement, valid until the next call
    */
   QUILL_NODISCARD QUILL_ATTRIBUTE_HOT std::string_view format(LogRecord const& record)
@@ -105,64 +110,45 @@ public:
     // clear out the existing buffer
     _formatted_log_message_buffer.clear();
 
-    std::string_view const log_msg = record.log_message;
-
-    if (QUILL_UNLIKELY(log_msg.empty()))
+    std::string_view log_msg = record.log_message;
+    // A pattern of %(message) alone, e.g. of CsvWriter, is the message and a new line
+    if (_message_with_newline)
     {
-      // Process an empty message
-      return _format(record, log_msg);
+      return _format_message_with_newline(log_msg);
     }
 
-    std::string_view formatted_log_msg;
-
-    // Check if we need to handle multi-line formatting
-    if (_options.add_metadata_to_multi_line_logs && (!record.named_args || record.named_args->empty()))
+    // Repeat the metadata on every line unless that would also repeat the named arguments.
+    if (_options.add_metadata_to_multi_line_logs &&
+        (!record.named_args || record.named_args->empty() || !_is_set_in_pattern[Attribute::NamedArgs]))
     {
-      // multi line metadata only supported when named_args are not used
-      size_t start = 0;
-
-      while (start < log_msg.size())
+      for (size_t end = log_msg.find('\n'); end != std::string_view::npos; end = log_msg.find('\n'))
       {
-        size_t const end = log_msg.find_first_of('\n', start);
-
-        if (end == std::string_view::npos)
+        auto const formatted = _format_line(record, log_msg.substr(0, end + 1));
+        log_msg.remove_prefix(end + 1);
+        if (log_msg.empty())
         {
-          // Handle the last line or a single line without a newline
-          formatted_log_msg =
-            _format(record, std::string_view(log_msg.data() + start, log_msg.size() - start));
-          break;
+          return formatted;
         }
-
-        // Write the current line
-        size_t line_length = end - start;
-        if (_options.pattern_suffix != '\n')
-        {
-          // When suffix is not '\n', include the newline character in the message
-          line_length++;
-        }
-
-        formatted_log_msg = _format(record, std::string_view(log_msg.data() + start, line_length));
-        start = end + 1;
       }
     }
-    else
+    else if (!log_msg.empty() && log_msg.back() == '\n')
     {
-      // Use the regular format method for single-line messages
-      QUILL_ASSERT(
-        !log_msg.empty(),
-        "log_msg should not be empty, already checked earlier in PatternFormatter::format()");
-      size_t log_message_size = log_msg.size();
-
-      if (_options.pattern_suffix == '\n' && log_msg[log_msg.size() - 1] == '\n')
-      {
-        // if the log_message ends with \n we exclude it (only when using newline suffix)
-        log_message_size = log_msg.size() - 1;
-      }
-
-      formatted_log_msg = _format(record, std::string_view{log_msg.data(), log_message_size});
+      return _format_line(record, log_msg);
     }
 
-    return formatted_log_msg;
+    // A single message (even an empty one), or the last line without a newline.
+    return _format(record, log_msg);
+  }
+
+  /** Out of line, so that format() stays small enough to inline into its caller */
+  QUILL_NOINLINE std::string_view _format_message_with_newline(std::string_view log_msg)
+  {
+    detail::append_to_buffer(_formatted_log_message_buffer, log_msg);
+    if (log_msg.empty() || log_msg.back() != '\n')
+    {
+      _formatted_log_message_buffer.push_back('\n');
+    }
+    return {_formatted_log_message_buffer.data(), _formatted_log_message_buffer.size()};
   }
 
   /**
@@ -171,7 +157,7 @@ public:
    */
   QUILL_NODISCARD std::string_view format(uint64_t timestamp, std::string_view thread_id,
                                           std::string_view thread_name, std::string_view process_id,
-                                          std::string_view logger, std::string_view log_level_description,
+                                          std::string_view logger_name, std::string_view log_level_description,
                                           std::string_view log_level_short_code,
                                           MacroMetadata const& log_statement_metadata,
                                           std::vector<std::pair<std::string, std::string>> const* named_args,
@@ -183,7 +169,7 @@ public:
     record.thread_id = thread_id;
     record.thread_name = thread_name;
     record.process_id = process_id;
-    record.logger_name = logger;
+    record.logger_name = logger_name;
     record.log_level = log_statement_metadata.log_level();
     record.log_level_description = log_level_description;
     record.log_level_short_code = log_level_short_code;
@@ -264,6 +250,30 @@ protected:
 
 private:
   /**
+   * Keep CRLF together after any trailing metadata. The line includes the LF.
+   * Keep this out of line so the common single-line path in format() stays small.
+   */
+  QUILL_NOINLINE std::string_view _format_line(LogRecord const& record, std::string_view line)
+  {
+    if (_options.pattern_suffix != '\n')
+    {
+      return _format(record, line);
+    }
+
+    line.remove_suffix(1);
+    if (line.empty() || line.back() != '\r')
+    {
+      return _format(record, line);
+    }
+
+    line.remove_suffix(1);
+    (void)_format(record, line);
+    _formatted_log_message_buffer[_formatted_log_message_buffer.size() - 1] = '\r';
+    _formatted_log_message_buffer.push_back('\n');
+    return {_formatted_log_message_buffer.data(), _formatted_log_message_buffer.size()};
+  }
+
+  /**
    * @return the position of the last occurrence of `token` in `text`, or npos. Like rfind(), but
    * the forward search skips to each occurrence of the first character of `token`, while rfind()
    * compares the whole token at every position of a source path
@@ -280,6 +290,16 @@ private:
     return last_pos;
   }
 
+  /** How _format() writes the value of a part */
+  enum class PartKind : uint8_t
+  {
+    Value,          /**< Copied */
+    Timestamp,      /**< Written by TimestampFormatter::write_timestamp() */
+    PaddedValue,    /**< The specs only pad it to a width, which _format() does for ASCII values */
+    TruncatedValue, /**< The specs only truncate it to a precision and pad it, done as above */
+    FormattedValue, /**< Written by fmt with its specs */
+  };
+
   /** A pre-parsed attribute and the literal text immediately preceding it. */
   struct FormatPart
   {
@@ -287,11 +307,14 @@ private:
     size_t literal_size{0};
     Attribute attribute{Attribute::ATTR_NR_ITEMS};
     fmtquill::format_specs specs;
-    bool has_format_specs{false};
-
-    /** The specs only pad the value to a width, which _format() does itself for ASCII values */
-    bool is_padding_only{false};
+    PartKind kind{PartKind::Value};
   };
+
+  /** _write_padded() fills a field up to this width with stores of a fixed size */
+  static constexpr size_t fixed_fill_size{32};
+
+  /** _write_literal() copies a literal up to this size with a copy of this fixed size */
+  static constexpr size_t literal_copy_size{16};
 
   /** Attribute names, at the same index as the Attribute enum **/
   static constexpr std::array<std::string_view, Attribute::ATTR_NR_ITEMS> _attribute_names{
@@ -324,6 +347,7 @@ private:
 
     if (_options.pattern_suffix != PatternFormatterOptions::NO_SUFFIX)
     {
+      // Use a literal line terminator here, such as '\n'.
       pattern += _options.pattern_suffix;
     }
 
@@ -354,7 +378,7 @@ private:
 
       if (closed_paren_pos == std::string::npos)
       {
-        QUILL_THROW(QuillError{"Invalid format pattern"});
+        QUILL_THROW(QuillError{"Invalid format pattern, a ')' is missing in \"" + _options.format_pattern + "\""});
       }
 
       std::string_view const attr{pattern.data() + pos + 2u, closed_paren_pos - (pos + 2u)};
@@ -382,13 +406,22 @@ private:
       _is_set_in_pattern.set(attr_index);
 
       FormatPart part{
-        literal_begin, _literal_buffer.size() - literal_begin, static_cast<Attribute>(attr_index), {}, false};
+        literal_begin, _literal_buffer.size() - literal_begin, static_cast<Attribute>(attr_index), {}, PartKind::Value};
 
       if (colon_pos != std::string_view::npos)
       {
         part.specs = _parse_format_specs(attr.substr(colon_pos + 1u));
-        part.has_format_specs = true;
-        part.is_padding_only = _is_padding_only(part.specs);
+        part.kind = !_is_padding_only(part.specs) ? PartKind::FormattedValue
+          : (part.specs.precision >= 0)           ? PartKind::TruncatedValue
+                                                  : PartKind::PaddedValue;
+        _fixed_room += _padding_room(part);
+        _has_values_not_copied = _has_values_not_copied || (part.kind != PartKind::PaddedValue);
+      }
+      else if (part.attribute == Attribute::Time)
+      {
+        // Written straight into the statement, see _format()
+        part.kind = PartKind::Timestamp;
+        _is_timestamp_written_in_place = true;
       }
 
       _format_parts.push_back(part);
@@ -396,7 +429,58 @@ private:
       pos = closed_paren_pos + 1u;
     }
 
+    // The fields in the default pattern are prepared in _format(). Check once if
+    // this pattern needs any of the others too.
+    auto other_attributes = _is_set_in_pattern;
+    other_attributes.reset(Time).reset(LogLevel).reset(Logger).reset(ThreadId);
+    other_attributes.reset(ShortSourceLocation).reset(Mdc).reset(Message);
+    _has_other_attributes = other_attributes.any();
+
+    _take_out_leading_and_trailing_parts();
+
     _trailing_literal_pos = literal_begin;
+    _trailing_literal_size = _literal_buffer.size() - literal_begin;
+
+    // The room that a statement takes beyond its values, see _format()
+    _fixed_room += _literal_buffer.size() + literal_copy_size;
+
+    // A copy of literal_copy_size from the start of any literal stays in the string
+    _literal_buffer.append(literal_copy_size, '\0');
+  }
+
+  /**
+   * A pattern usually starts with %(time) and often ends with %(message). Without format specs,
+   * and with no literal before the timestamp, they are written before and after the parts, which
+   * then leave fewer parts to go through for each statement
+   */
+  QUILL_ATTRIBUTE_COLD void _take_out_leading_and_trailing_parts()
+  {
+    if (!_format_parts.empty() && _format_parts.front().kind == PartKind::Timestamp &&
+        _format_parts.front().literal_size == 0)
+    {
+      _starts_with_timestamp = true;
+      _format_parts.erase(_format_parts.begin());
+    }
+
+    // The default pattern ends with %(message)%(mdc), and the MDC is usually empty
+    size_t const parts_count = _format_parts.size();
+    if ((parts_count >= 2) && (_format_parts.back().attribute == Attribute::Mdc) &&
+        (_format_parts.back().kind == PartKind::Value) && (_format_parts.back().literal_size == 0) &&
+        (_format_parts[parts_count - 2].attribute == Attribute::Message) &&
+        (_format_parts[parts_count - 2].kind == PartKind::Value))
+    {
+      _ends_with_mdc = true;
+      _format_parts.pop_back();
+    }
+
+    if (!_format_parts.empty() && _format_parts.back().attribute == Attribute::Message &&
+        _format_parts.back().kind == PartKind::Value)
+    {
+      // Its literal is right before the trailing literal in _literal_buffer
+      _message_literal_size = _format_parts.back().literal_size;
+      _ends_with_message = true;
+      _format_parts.pop_back();
+    }
   }
 
   /***/
@@ -439,40 +523,19 @@ private:
   }
 
   /**
-   * @return true if `specs` only set a width, with an optional single-byte fill and an alignment.
-   * fmt pads a string by its display width, which it measures by decoding every code point. The
-   * display width of ASCII text is its length, so _format() pads ASCII values itself.
+   * @return true if `specs` only set a width and an optional precision, with an optional
+   * single-byte fill and an alignment. fmt truncates and pads a string by its display width, which
+   * it measures by decoding every code point. The display width of ASCII text is its length, so
+   * _format() truncates and pads ASCII values itself.
    */
   QUILL_NODISCARD static bool _is_padding_only(fmtquill::format_specs const& specs) noexcept
   {
-    return (specs.width > 0) && (specs.precision < 0) &&
-      (specs.dynamic_width() == fmtquill::arg_id_kind::none) &&
+    return (specs.width > 0) && (specs.dynamic_width() == fmtquill::arg_id_kind::none) &&
       (specs.dynamic_precision() == fmtquill::arg_id_kind::none) &&
       ((specs.type() == fmtquill::presentation_type::none) ||
        (specs.type() == fmtquill::presentation_type::string)) &&
       (specs.sign() == fmtquill::sign::none) && !specs.alt() && !specs.localized() &&
       (specs.fill_size() == 1) && (specs.align() != fmtquill::align::numeric);
-  }
-
-  /** @return true if every byte of `text` is ASCII */
-  QUILL_NODISCARD static bool _is_ascii(std::string_view text) noexcept
-  {
-    uint64_t bits{0};
-    size_t pos{0};
-
-    for (; (pos + sizeof(uint64_t)) <= text.size(); pos += sizeof(uint64_t))
-    {
-      uint64_t block;
-      std::memcpy(&block, text.data() + pos, sizeof(block));
-      bits |= block;
-    }
-
-    for (; pos < text.size(); ++pos)
-    {
-      bits |= static_cast<unsigned char>(text[pos]);
-    }
-
-    return (bits & 0x8080808080808080ull) == 0;
   }
 
   /**
@@ -486,9 +549,9 @@ private:
   {
     if ((specs.precision >= 0) && (specs.type() != fmtquill::presentation_type::debug))
     {
-      std::string_view const truncated_value = value.substr(0, static_cast<size_t>(specs.precision));
+      std::string_view const truncated_value = _truncated(value, specs);
 
-      if (_is_ascii(truncated_value))
+      if (detail::is_ascii(truncated_value))
       {
         (void)fmtquill::detail::write_bytes<char>(
           out, fmtquill::string_view{truncated_value.data(), truncated_value.size()}, specs);
@@ -499,46 +562,169 @@ private:
     (void)fmtquill::detail::write<char>(out, fmtquill::string_view{value.data(), value.size()}, specs);
   }
 
-  /** Appends an ASCII `value` padded as fmt pads a string: aligned left unless specified */
-  void _append_padded(std::string_view value, fmtquill::format_specs const& specs)
+  /** @return `value` truncated to the precision that `specs` set, its display width when it is ASCII */
+  QUILL_NODISCARD static std::string_view _truncated(std::string_view value,
+                                                     fmtquill::format_specs const& specs) noexcept
+  {
+    return value.substr(0, static_cast<size_t>(specs.precision));
+  }
+
+  /**
+   * Writes an ASCII `value` padded as fmt pads a string: aligned left unless specified. `dest` has
+   * room for the value and _padding_room() bytes more
+   * @return the end of the field
+   */
+  static char* _write_padded(char* dest, std::string_view value, fmtquill::format_specs const& specs) noexcept
   {
     auto const width = static_cast<size_t>(specs.width);
-    size_t const padding = (width > value.size()) ? (width - value.size()) : 0;
+
+    if (width <= value.size())
+    {
+      return detail::copy_bytes(dest, value.data(), value.size());
+    }
+
+    size_t const padding = width - value.size();
     size_t const left_padding = (specs.align() == fmtquill::align::right) ? padding
       : (specs.align() == fmtquill::align::center)                        ? padding / 2
                                                                           : 0;
 
-    size_t const offset = _formatted_log_message_buffer.size();
-    _formatted_log_message_buffer.try_resize(offset + value.size() + padding);
-
-    char* const dest = _formatted_log_message_buffer.data() + offset;
-    size_t const right_padding = padding - left_padding;
-
-    if ((left_padding != 0) && (right_padding != 0))
+    // The whole field is filled and the value is copied over it. A fill of a fixed size, which
+    // can write past the field, is a few stores instead of a call to memset
+    if (width <= fixed_fill_size)
     {
-      // Centred: one fill across the field costs less than two, and the copy overwrites the middle
-      std::memset(dest, specs.fill_unit<char>(), value.size() + padding);
+      std::memset(dest, specs.fill_unit<char>(), fixed_fill_size);
     }
-    else if (left_padding != 0)
+    else
     {
-      std::memset(dest, specs.fill_unit<char>(), left_padding);
-    }
-    else if (right_padding != 0)
-    {
-      std::memset(dest + value.size(), specs.fill_unit<char>(), right_padding);
+      std::memset(dest, specs.fill_unit<char>(), width);
     }
 
-    if (!value.empty())
-    {
-      std::memcpy(dest + left_padding, value.data(), value.size());
-    }
+    (void)detail::copy_bytes(dest + left_padding, value.data(), value.size());
+    return dest + width;
   }
 
-  /***/
-  template <size_t I, typename T>
-  void _set_arg_val(T const& arg)
+  /**
+   * Writes an ASCII `value` truncated to the precision and padded. Out of line, so that _format()
+   * does not hold a second copy of _write_padded()
+   * @return the end of the field
+   */
+  QUILL_NOINLINE static char* _write_truncated(char* dest, std::string_view value,
+                                               fmtquill::format_specs const& specs) noexcept
   {
-    _attribute_values[I] = arg;
+    return _write_padded(dest, _truncated(value, specs), specs);
+  }
+
+  /** @return the most bytes that _write_padded() writes in addition to the value of `part` */
+  QUILL_NODISCARD static size_t _padding_room(FormatPart const& part) noexcept
+  {
+    if ((part.kind != PartKind::PaddedValue) && (part.kind != PartKind::TruncatedValue))
+    {
+      return 0;
+    }
+
+    auto const width = static_cast<size_t>(part.specs.width);
+    return (width > fixed_fill_size) ? width : fixed_fill_size;
+  }
+
+  /**
+   * Makes room for `size` bytes after the formatted statement. The size is 64-bit, as the room of
+   * the widest fields does not fit a 32-bit size_t
+   * @return the end of the formatted statement, where its next piece is written
+   */
+  char* _reserve_formatted_log_message(uint64_t size)
+  {
+    size_t const used = _formatted_log_message_buffer.size();
+
+    if (QUILL_UNLIKELY(static_cast<uint64_t>(_formatted_log_message_buffer.capacity() - used) < size))
+    {
+      if (size > static_cast<uint64_t>((std::numeric_limits<size_t>::max)() - used))
+      {
+        QUILL_THROW(QuillError{"The formatted log statement is larger than the address space"});
+      }
+
+      _formatted_log_message_buffer.try_reserve(used + static_cast<size_t>(size));
+    }
+
+    return _formatted_log_message_buffer.data() + used;
+  }
+
+  /** @return the sum of the sizes of the values that fmt writes and of the bytes a precision cuts off */
+  QUILL_NODISCARD uint64_t _size_of_values_not_copied() const noexcept
+  {
+    uint64_t size{0};
+
+    for (FormatPart const& part : _format_parts)
+    {
+      std::string_view const value = _attribute_values[part.attribute];
+
+      if (part.kind == PartKind::FormattedValue)
+      {
+        size += value.size();
+      }
+      else if (part.kind == PartKind::TruncatedValue)
+      {
+        size += value.size() - _truncated(value, part.specs).size();
+      }
+    }
+
+    return size;
+  }
+
+  /**
+   * @return the room that the parts from `part` on and the trailing literal take, see _format()
+   */
+  QUILL_NODISCARD uint64_t _room_from(FormatPart const* part) const noexcept
+  {
+    uint64_t room{_trailing_literal_size + literal_copy_size};
+
+    for (FormatPart const* const end = _format_parts.data() + _format_parts.size(); part != end; ++part)
+    {
+      room += part->literal_size + _padding_room(*part);
+
+      if (part->kind == PartKind::Timestamp)
+      {
+        room += _timestamp_formatter.prepared_size();
+      }
+      else if (part->kind == PartKind::TruncatedValue)
+      {
+        room += _truncated(_attribute_values[part->attribute], part->specs).size();
+      }
+      else if (part->kind != PartKind::FormattedValue)
+      {
+        room += _attribute_values[part->attribute].size();
+      }
+    }
+
+    return room;
+  }
+
+  /**
+   * @return the size of the value, which is added to the room the statement takes
+   */
+  template <size_t Index, typename T>
+  size_t _set_arg_val(T const& arg)
+  {
+    _attribute_values[Index] = arg;
+    return _attribute_values[Index].size();
+  }
+
+  /**
+   * Copies a literal of the pattern. A short literal is copied with one move of a fixed size, which
+   * reads into the padding at the end of _literal_buffer and writes into the room of the statement
+   * @return the end of the literal in `dest`
+   */
+  static char* _write_literal(char* dest, char const* literal, size_t literal_size) noexcept
+  {
+    if (literal_size <= literal_copy_size)
+    {
+      std::memcpy(dest, literal, literal_copy_size);
+    }
+    else
+    {
+      std::memcpy(dest, literal, literal_size);
+    }
+
+    return dest + literal_size;
   }
 
   /**
@@ -568,141 +754,233 @@ private:
   }
 
   /***/
-  QUILL_ATTRIBUTE_HOT std::string_view _format(LogRecord const& record, std::string_view log_msg)
+  QUILL_NOINLINE uint64_t _prepare_other_attributes(LogRecord const& record)
   {
-    MacroMetadata const& log_statement_metadata = *record.log_metadata;
-    std::vector<std::pair<std::string, std::string>> const* named_args = record.named_args;
-
-    if (_is_set_in_pattern[Attribute::Time])
-    {
-      _set_arg_val<Attribute::Time>(
-        _timestamp_formatter.format_timestamp(std::chrono::nanoseconds{record.log_timestamp}));
-    }
+    MacroMetadata const* const log_statement_metadata = record.log_metadata;
+    uint64_t values_size{0};
 
     if (_is_set_in_pattern[Attribute::FileName])
     {
-      _set_arg_val<Attribute::FileName>(log_statement_metadata.file_name());
+      values_size += _set_arg_val<Attribute::FileName>(log_statement_metadata->file_name());
     }
 
     if (_is_set_in_pattern[Attribute::CallerFunction])
     {
       std::string_view const function_name = _options.process_function_name
-        ? _options.process_function_name(log_statement_metadata.caller_function())
-        : std::string_view{log_statement_metadata.caller_function()};
+        ? _options.process_function_name(log_statement_metadata->caller_function())
+        : std::string_view{log_statement_metadata->caller_function()};
 
-      _set_arg_val<Attribute::CallerFunction>(function_name);
-    }
-
-    if (_is_set_in_pattern[Attribute::LogLevel])
-    {
-      _set_arg_val<Attribute::LogLevel>(record.log_level_description);
+      values_size += _set_arg_val<Attribute::CallerFunction>(function_name);
     }
 
     if (_is_set_in_pattern[Attribute::LogLevelShortCode])
     {
-      _set_arg_val<Attribute::LogLevelShortCode>(record.log_level_short_code);
+      values_size += _set_arg_val<Attribute::LogLevelShortCode>(record.log_level_short_code);
     }
 
     if (_is_set_in_pattern[Attribute::LineNumber])
     {
-      _set_arg_val<Attribute::LineNumber>(log_statement_metadata.line());
-    }
-
-    if (_is_set_in_pattern[Attribute::Logger])
-    {
-      _set_arg_val<Attribute::Logger>(record.logger_name);
+      values_size += _set_arg_val<Attribute::LineNumber>(log_statement_metadata->line());
     }
 
     if (_is_set_in_pattern[Attribute::FullPath])
     {
-      _set_arg_val<Attribute::FullPath>(log_statement_metadata.full_path());
-    }
-
-    if (_is_set_in_pattern[Attribute::ThreadId])
-    {
-      _set_arg_val<Attribute::ThreadId>(record.thread_id);
+      values_size += _set_arg_val<Attribute::FullPath>(log_statement_metadata->full_path());
     }
 
     if (_is_set_in_pattern[Attribute::ThreadName])
     {
-      _set_arg_val<Attribute::ThreadName>(record.thread_name);
+      values_size += _set_arg_val<Attribute::ThreadName>(record.thread_name);
     }
 
     if (_is_set_in_pattern[Attribute::ProcessId])
     {
-      _set_arg_val<Attribute::ProcessId>(record.process_id);
+      values_size += _set_arg_val<Attribute::ProcessId>(record.process_id);
     }
 
     if (_is_set_in_pattern[Attribute::SourceLocation])
     {
-      _set_arg_val<Attribute::SourceLocation>(_process_source_location_path(
-        log_statement_metadata.source_location(), _options.source_location_path_strip_prefix,
+      values_size += _set_arg_val<Attribute::SourceLocation>(_process_source_location_path(
+        log_statement_metadata->source_location(), _options.source_location_path_strip_prefix,
         _options.source_location_remove_relative_paths));
-    }
-
-    if (_is_set_in_pattern[Attribute::ShortSourceLocation])
-    {
-      _set_arg_val<Attribute::ShortSourceLocation>(log_statement_metadata.short_source_location());
     }
 
     if (_is_set_in_pattern[Attribute::NamedArgs])
     {
-      _set_arg_val<Attribute::NamedArgs>(_format_named_args(named_args));
-    }
-
-    if (_is_set_in_pattern[Attribute::Mdc])
-    {
-      _set_arg_val<Attribute::Mdc>(record.mdc);
+      values_size += _set_arg_val<Attribute::NamedArgs>(_format_named_args(record.named_args));
     }
 
     if (_is_set_in_pattern[Attribute::Tags])
     {
-      if (log_statement_metadata.tags())
+      std::string_view tags{};
+
+      if (log_statement_metadata->tags())
       {
         if (_options.process_tags)
         {
-          _processed_tags = _options.process_tags(log_statement_metadata.tags());
-          _set_arg_val<Attribute::Tags>(_processed_tags);
+          _processed_tags = _options.process_tags(log_statement_metadata->tags());
+          tags = _processed_tags;
         }
         else
         {
-          _set_arg_val<Attribute::Tags>(std::string_view{log_statement_metadata.tags()});
+          tags = log_statement_metadata->tags();
         }
       }
-      else
-      {
-        _set_arg_val<Attribute::Tags>(std::string_view{});
-      }
+
+      values_size += _set_arg_val<Attribute::Tags>(tags);
     }
 
-    _set_arg_val<Attribute::Message>(log_msg);
+    return values_size;
+  }
 
-    fmtquill::appender out{_formatted_log_message_buffer};
+  QUILL_ATTRIBUTE_HOT std::string_view _format(LogRecord const& record, std::string_view log_msg)
+  {
+    // Only the attributes of the log statement read it, so a record built outside the backend
+    // without metadata can be formatted with a pattern that does not use them
+    MacroMetadata const* const log_statement_metadata = record.log_metadata;
+
+    // The sum of the sizes of the values, for the room that the statement takes
+    uint64_t values_size{0};
+
+    if (_is_set_in_pattern[Attribute::Time])
+    {
+      // A timestamp without format specs is written straight into the statement, while it is
+      // formatted on its own for the specs
+      std::chrono::nanoseconds const timestamp{record.log_timestamp};
+      values_size += _is_timestamp_written_in_place
+        ? _timestamp_formatter.prepare_timestamp(timestamp)
+        : _set_arg_val<Attribute::Time>(_timestamp_formatter.format_timestamp(timestamp));
+    }
+
+    if (_is_set_in_pattern[Attribute::LogLevel])
+    {
+      values_size += _set_arg_val<Attribute::LogLevel>(record.log_level_description);
+    }
+
+    if (_is_set_in_pattern[Attribute::Logger])
+    {
+      values_size += _set_arg_val<Attribute::Logger>(record.logger_name);
+    }
+
+    if (_is_set_in_pattern[Attribute::ThreadId])
+    {
+      values_size += _set_arg_val<Attribute::ThreadId>(record.thread_id);
+    }
+
+    if (_is_set_in_pattern[Attribute::ShortSourceLocation])
+    {
+      values_size +=
+        _set_arg_val<Attribute::ShortSourceLocation>(log_statement_metadata->short_source_location());
+    }
+
+    if (_is_set_in_pattern[Attribute::Mdc])
+    {
+      values_size += _set_arg_val<Attribute::Mdc>(record.mdc);
+    }
+
+    if (_has_other_attributes)
+    {
+      values_size += _prepare_other_attributes(record);
+    }
+
+    if (_ends_with_message)
+    {
+      values_size += log_msg.size();
+    }
+    else if (_is_set_in_pattern[Attribute::Message])
+    {
+      values_size += _set_arg_val<Attribute::Message>(log_msg);
+    }
+
+    // A value that fmt writes because of its format specs takes no room here, and a value truncated
+    // to a precision only the room of what is left of it
+    if (QUILL_UNLIKELY(_has_values_not_copied))
+    {
+      values_size -= _size_of_values_not_copied();
+    }
+
+    // The room for the whole statement is reserved once, and the pieces are written at a local
+    // position. Appending each piece to the buffer checks the capacity, stores the size and loads
+    // it back for the next one, as a write through a char* can change the buffer's fields
+    char* out = _reserve_formatted_log_message(values_size + _fixed_room);
+
+    if (_starts_with_timestamp)
+    {
+      out = _timestamp_formatter.write_timestamp(out);
+    }
 
     for (FormatPart const& part : _format_parts)
     {
-      detail::append_to_buffer(_formatted_log_message_buffer,
-                               std::string_view{_literal_buffer.data() + part.literal_pos, part.literal_size});
-
+      out = _write_literal(out, _literal_buffer.data() + part.literal_pos, part.literal_size);
       std::string_view const value = _attribute_values[part.attribute];
-      if (!part.has_format_specs)
+
+      if (part.kind == PartKind::Value)
       {
         // All pattern attributes are string views, so the common case needs no fmt dispatch.
-        detail::append_to_buffer(_formatted_log_message_buffer, value);
+        out = detail::copy_bytes(out, value.data(), value.size());
       }
-      else if (part.is_padding_only && _is_ascii(value))
+      else if (part.kind == PartKind::Timestamp)
       {
-        _append_padded(value, part.specs);
+        out = _timestamp_formatter.write_timestamp(out);
+      }
+      else if ((part.kind == PartKind::PaddedValue) && detail::is_ascii(value))
+      {
+        out = _write_padded(out, value, part.specs);
+      }
+      else if ((part.kind == PartKind::TruncatedValue) && detail::is_ascii(_truncated(value, part.specs)))
+      {
+        // Written in place like a padded value, as fmt would decode every code point to measure it
+        out = _write_truncated(out, value, part.specs);
       }
       else
       {
-        _write_formatted(out, value, part.specs);
+        // fmt writes to the buffer itself, and can grow it. The parts after it get their room again
+        _formatted_log_message_buffer.try_resize(
+          static_cast<size_t>(out - _formatted_log_message_buffer.data()));
+        _write_formatted(fmtquill::appender{_formatted_log_message_buffer}, value, part.specs);
+
+        if (&part == &_format_parts.back() && !_ends_with_message)
+        {
+          // Only the trailing literal is left. It is appended without the room of a copy of a
+          // fixed size, so that a statement that fmt wrote up to the capacity does not grow the
+          // buffer again
+          detail::append_to_buffer(
+            _formatted_log_message_buffer,
+            std::string_view{_literal_buffer.data() + _trailing_literal_pos, _trailing_literal_size});
+          return std::string_view{_formatted_log_message_buffer.data(),
+                                  _formatted_log_message_buffer.size()};
+        }
+
+        uint64_t room = _room_from(&part + 1);
+        if (_ends_with_message)
+        {
+          room += _message_literal_size;
+          room += log_msg.size();
+          room += _ends_with_mdc ? record.mdc.size() : 0;
+        }
+        out = _reserve_formatted_log_message(room);
       }
     }
 
-    detail::append_to_buffer(_formatted_log_message_buffer,
-                             std::string_view{_literal_buffer.data() + _trailing_literal_pos,
-                                              _literal_buffer.size() - _trailing_literal_pos});
+    if (_ends_with_message)
+    {
+      out = _write_literal(out, _literal_buffer.data() + (_trailing_literal_pos - _message_literal_size),
+                           _message_literal_size);
+      if (!log_msg.empty())
+      {
+        std::memcpy(out, log_msg.data(), log_msg.size());
+        out += log_msg.size();
+      }
+
+      if (_ends_with_mdc && !record.mdc.empty())
+      {
+        std::memcpy(out, record.mdc.data(), record.mdc.size());
+        out += record.mdc.size();
+      }
+    }
+
+    out = _write_literal(out, _literal_buffer.data() + _trailing_literal_pos, _trailing_literal_size);
+    _formatted_log_message_buffer.try_resize(static_cast<size_t>(out - _formatted_log_message_buffer.data()));
 
     return std::string_view{_formatted_log_message_buffer.data(), _formatted_log_message_buffer.size()};
   }
@@ -712,9 +990,19 @@ private:
   std::string _literal_buffer;
   std::vector<FormatPart> _format_parts;
   size_t _trailing_literal_pos{0};
+  size_t _trailing_literal_size{0};
+  size_t _message_literal_size{0}; /** The literal before a trailing %(message), see _set_pattern() */
+  uint64_t _fixed_room{0}; /** The room a statement takes beyond its values, see _set_pattern() */
 
   std::array<std::string_view, Attribute::ATTR_NR_ITEMS> _attribute_values{};
   std::bitset<Attribute::ATTR_NR_ITEMS> _is_set_in_pattern;
+  bool _has_other_attributes{false};
+  bool _has_values_not_copied{false}; /** A part is written by fmt or truncated, see _format() */
+  bool _is_timestamp_written_in_place{false}; /** %(time) without format specs, see _format() */
+  bool _starts_with_timestamp{false}; /** %(time) is written before the parts, see _set_pattern() */
+  bool _message_with_newline{false}; /** The pattern is only %(message) with a new line, see format() */
+  bool _ends_with_message{false}; /** %(message) is written after the parts, see _set_pattern() */
+  bool _ends_with_mdc{false};     /** %(mdc) follows the trailing %(message), see _set_pattern() */
 
   /** class responsible for formatting the timestamp */
   detail::TimestampFormatter _timestamp_formatter;

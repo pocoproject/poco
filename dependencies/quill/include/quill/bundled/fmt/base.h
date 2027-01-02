@@ -8,6 +8,11 @@
 #ifndef FMTQUILL_BASE_H_
 #define FMTQUILL_BASE_H_
 
+#ifdef QUILL_FMT_EXTERNAL
+#  include "quill/bundled/ExternalFmt.h"  // IWYU pragma: export
+#  include <fmt/base.h>  // IWYU pragma: export
+#else
+
 #if !defined(FMTQUILL_HEADER_ONLY)
  #define FMTQUILL_HEADER_ONLY
 #endif
@@ -240,6 +245,7 @@
 // Enable minimal optimizations for more compact code in debug mode.
 FMTQUILL_MSC_WARNING(push)
 FMTQUILL_MSC_WARNING(disable : 4127) // conditional expression is constant
+FMTQUILL_MSC_WARNING(disable : 4459) // declaration hides a global one, VS 2019 in C++20
 FMTQUILL_MSC_WARNING(disable : 4702) // unreachable code
 FMTQUILL_PRAGMA_GCC(push_options)
 #if FMTQUILL_USE_OPTIMIZE_PRAGMA && !defined(__OPTIMIZE__) && \
@@ -464,6 +470,10 @@ constexpr FMTQUILL_ALWAYS_INLINE auto narrow(const char* s) -> const char* {
   return s;
 }
 
+#if defined(__NVCC__) && __CUDACC_VER_MAJOR__ >= 12
+  #pragma nv_diagnostic push
+  #pragma nv_diag_suppress 128 // loop is not reachable
+#endif
 template <typename Char>
 FMTQUILL_CONSTEXPR auto compare(const Char* s1, const Char* s2, size_t n) -> int {
   if (!is_constant_evaluated() && sizeof(Char) == 1) return memcmp(s1, s2, n);
@@ -473,6 +483,9 @@ FMTQUILL_CONSTEXPR auto compare(const Char* s1, const Char* s2, size_t n) -> int
   }
   return 0;
 }
+#if defined(__NVCC__) && __CUDACC_VER_MAJOR__ >= 12
+  #pragma nv_diagnostic pop
+#endif
 
 namespace adl {
 using namespace std;
@@ -493,10 +506,10 @@ struct is_back_insert_iterator<
 
 // Extracts a reference to the container from *insert_iterator.
 template <typename OutputIt>
-inline FMTQUILL_CONSTEXPR auto get_container(OutputIt it) ->
+inline FMTQUILL_CONSTEXPR20 auto get_container(OutputIt it) ->
     typename OutputIt::container_type& {
   struct accessor : OutputIt {
-    constexpr accessor(OutputIt base) : OutputIt(base) {}
+    FMTQUILL_CONSTEXPR20 accessor(OutputIt base) : OutputIt(base) {}
     using OutputIt::container;
   };
   return *accessor(it).container;
@@ -2964,4 +2977,5 @@ FMTQUILL_MSC_WARNING(pop)
 FMTQUILL_END_EXPORT
 FMTQUILL_END_NAMESPACE
 
+#endif  // QUILL_FMT_EXTERNAL
 #endif // FMTQUILL_BASE_H_

@@ -9,12 +9,16 @@
 #include "quill/core/Attributes.h"
 #include "quill/core/Common.h"
 #include "quill/core/Filesystem.h"
+#include "quill/core/PatternFormatterOptions.h"
 #include "quill/core/QuillError.h"
 #include "quill/core/ThreadPrimitives.h"
 #include "quill/core/TimeUtilities.h"
-#include "quill/sinks/StreamSink.h"
+#include "quill/sinks/BinaryRecord.h"
+#include "quill/sinks/LogRecord.h"
+#include "quill/sinks/StreamSink.h" // IWYU pragma: export
 
 #ifndef QUILL_MODULE
+  #include <algorithm>
   #include <cerrno>
   #include <chrono>
   #include <cstddef>
@@ -22,9 +26,13 @@
   #include <cstdio>
   #include <cstring>
   #include <ctime>
+  #include <filesystem>
+  #include <functional>
   #include <memory>
+  #include <optional>
   #include <string>
   #include <string_view>
+  #include <system_error>
   #include <utility>
 #endif
 
@@ -38,11 +46,10 @@
     #define NOMINMAX
   #endif
 
-  #include <io.h>
-  #include <share.h>
   #include <windows.h>
 #else
   #include <fcntl.h>
+  #include <stdio.h>
   #include <sys/stat.h>
   #include <unistd.h>
 #endif
@@ -53,11 +60,6 @@ namespace detail
 {
 class SinkManager;
 }
-
-#if defined(_WIN32) && defined(_MSC_VER) && !defined(__GNUC__)
-  #pragma warning(push)
-  #pragma warning(disable : 4996)
-#endif
 
 QUILL_BEGIN_EXPORT
 
@@ -147,7 +149,8 @@ public:
    *
    * @param value The append type to set. Valid options are None, StartDate, StartDateTime, and StartCustomTimestampFormat.
    * @param append_filename_format_pattern Specifies a custom `strftime` format pattern to use for the filename. This parameter is
-   *                                       only applicable when `FilenameAppendOption::StartCustomTimestampFormat` is selected
+   *                                       only applicable when `FilenameAppendOption::StartCustomTimestampFormat` is selected.
+   *                                       On Windows, a pattern that gives a ':', e.g. `_%H:%M`, throws when the sink is created
    */
   QUILL_ATTRIBUTE_COLD void set_filename_append_option(
     FilenameAppendOption value, std::string_view append_filename_format_pattern = std::string_view{})
@@ -202,7 +205,7 @@ public:
   QUILL_ATTRIBUTE_COLD void set_fsync_enabled(bool value) { _fsync_enabled = value; }
 
   /**
-   * @brief Sets the open mode for the file: 'a' appends to an existing file, 'w' truncates it.
+   * @brief Sets the open mode for the file: 'a', the default, appends to an existing file, 'w' truncates it.
    * @param open_mode 'a' or 'w'
    * @throws QuillError for any other mode
    */
@@ -212,7 +215,7 @@ public:
   }
 
   /**
-   * @brief Sets the open mode for the file: "a" appends to an existing file, "w" truncates it.
+   * @brief Sets the open mode for the file: "a", the default, appends to an existing file, "w" truncates it.
    * "ab" and "wb" are accepted as aliases, since the file is always written as binary.
    * @param open_mode "a", "w", "ab" or "wb"
    * @throws QuillError for any other mode
@@ -248,7 +251,7 @@ public:
    * fails, the rest of the record is kept for the next flush if the `FILE*` is unbuffered; a
    * buffered one can discard what it holds.
    *
-   * @note By default, a buffer of 64 KiB is used, or of 256 KiB on Windows.
+   * @note By default, a buffer of 256 KiB is used.
    * @param value Size of the buffer in bytes, 4096 at least, or 0 to disable the buffer.
    */
   QUILL_ATTRIBUTE_COLD void set_write_buffer_size(size_t value)
@@ -262,8 +265,8 @@ public:
    * at that interval.
    *
    * An `fsync` skipped because of the interval is performed by a later flush once the interval
-   * has elapsed, even if no further messages are written, and by the final flush when the
-   * backend stops.
+   * has elapsed, even if no further messages are written. The sink also syncs before closing a
+   * renamed file during rotation and on the final flush when the backend stops.
    *
    * This feature is intended to mitigate concerns about frequent `fsync` calls potentially causing
    * disk wear.
@@ -365,14 +368,10 @@ public:
 
 public:
   /**
-   * The write buffer size that is used by default. A write to a file takes a few microseconds on
-   * Windows whatever its size, so the buffer is larger there to make fewer of them.
+   * The write buffer size that is used by default. Each write to the file has a fixed cost on top
+   * of copying the data, a few microseconds on Windows, so a larger buffer pays it less often.
    */
-#if defined(_WIN32)
   static constexpr size_t default_write_buffer_size{256 * 1024};
-#else
-  static constexpr size_t default_write_buffer_size{64 * 1024};
-#endif
 
 private:
   std::string _open_mode{'a'};
@@ -440,9 +439,21 @@ QUILL_NODISCARD inline fs::path append_datetime_to_filename(fs::path const& file
   uint64_t const timestamp_ns = static_cast<uint64_t>(
     std::chrono::duration_cast<std::chrono::nanoseconds>(timestamp.time_since_epoch()).count());
 
+  std::string const datetime = format_datetime_string(timestamp_ns, time_zone, append_filename_format_pattern);
+
+#if defined(_WIN32)
+  if (datetime.find(':') != std::string::npos)
+  {
+    // Windows would write the records to a hidden stream of a file that looks empty
+    QUILL_THROW(
+      QuillError{"A Windows file name cannot contain ':', change the format pattern that gives \"" +
+                 datetime + "\""});
+  }
+#endif
+
   // Compose as paths rather than strings so non-ASCII names round-trip on every platform
   fs::path result = filename.parent_path() / filename.stem();
-  result += format_datetime_string(timestamp_ns, time_zone, append_filename_format_pattern);
+  result += datetime;
   result += filename.extension();
   return result;
 }
@@ -483,6 +494,75 @@ struct OpenedHandleGuard
   HANDLE handle{INVALID_HANDLE_VALUE};
 };
 
+  #if defined(NTDDI_WIN8) && defined(_WIN32_WINNT) && (_WIN32_WINNT >= 0x0602)
+/**
+ * Gets the 128-bit identifier of an open file.
+ * @return false if the filesystem has no such identifiers. It can report that as an error or as zero
+ */
+QUILL_NODISCARD inline bool windows_file_id(HANDLE handle, FILE_ID_INFO& file_id) noexcept
+{
+  constexpr FILE_ID_128 no_identifier{};
+
+  return ::GetFileInformationByHandleEx(handle, FileIdInfo, &file_id, sizeof(file_id)) &&
+    (std::memcmp(&file_id.FileId, &no_identifier, sizeof(no_identifier)) != 0);
+}
+
+/** The layout of FILE_STAT_BASIC_INFORMATION, which older SDKs do not have */
+struct WindowsFileStatBasicInfo
+{
+  LARGE_INTEGER unused_times_and_sizes[7];
+  ULONG unused_attributes[6];
+  ULONGLONG volume_serial_number;
+  FILE_ID_128 file_id;
+};
+
+static_assert(sizeof(WindowsFileStatBasicInfo) == 104, "Windows writes 104 bytes");
+
+/**
+ * Gets the identifier of the file at a path without opening it, which takes much less time. Only
+ * Windows 11 24H2, Windows Server 2025 and later can do this. A symbolic link gives its own
+ * identifier and not the one of its target.
+ * @return false if there is no file at the path, or if Windows cannot tell its identifier
+ */
+QUILL_NODISCARD inline bool windows_file_id_at_path(fs::path const& path, FILE_ID_INFO& file_id) noexcept
+{
+  using GetFileInformationByNameSignature = BOOL(WINAPI*)(PCWSTR, int, PVOID, ULONG);
+
+  static GetFileInformationByNameSignature const get_file_information_by_name = []() noexcept
+  {
+    GetFileInformationByNameSignature function{nullptr};
+    HMODULE const kernel_base = ::GetModuleHandleW(L"KernelBase.dll");
+
+    if (kernel_base)
+    {
+      FARPROC const address = ::GetProcAddress(kernel_base, "GetFileInformationByName");
+      std::memcpy(&function, &address, sizeof(address));
+    }
+
+    return function;
+  }();
+
+  constexpr int file_stat_basic_by_name_info{3};
+  WindowsFileStatBasicInfo info{};
+
+  if (!get_file_information_by_name ||
+      !get_file_information_by_name(path.c_str(), file_stat_basic_by_name_info, &info, sizeof(info)))
+  {
+    return false;
+  }
+
+  file_id.VolumeSerialNumber = info.volume_serial_number;
+  file_id.FileId = info.file_id;
+  return true;
+}
+
+QUILL_NODISCARD inline bool is_same_windows_file(FILE_ID_INFO const& lhs, FILE_ID_INFO const& rhs) noexcept
+{
+  return (lhs.VolumeSerialNumber == rhs.VolumeSerialNumber) &&
+    (std::memcmp(lhs.FileId.Identifier, rhs.FileId.Identifier, sizeof(lhs.FileId.Identifier)) == 0);
+}
+  #endif
+
 /**
  * The path of an open file or directory in extended-length form, spelled as the filesystem stores
  * it, e.g. with the stored case of each name. Empty if the filesystem cannot report it.
@@ -509,6 +589,74 @@ QUILL_NODISCARD inline fs::path get_final_path(HANDLE handle)
 
   final_path.resize(length);
   return fs::path{final_path};
+}
+
+/** A missing leaf can be created. An existing plain file can be reopened for writing. */
+QUILL_NODISCARD inline bool windows_plain_file_or_missing(fs::path const& path)
+{
+  DWORD const attributes = ::GetFileAttributesW(path.c_str());
+  if (attributes == INVALID_FILE_ATTRIBUTES)
+  {
+    return ::GetLastError() == ERROR_FILE_NOT_FOUND;
+  }
+  return (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE)) == 0;
+}
+
+/** Some Windows filesystems cannot report canonical paths. Use the spelling only when the
+ * native attributes show that each directory exists and no component redirects the open. */
+QUILL_NODISCARD QUILL_ATTRIBUTE_COLD inline fs::path plain_windows_file_sink_target(fs::path const& filename)
+{
+  bool const extended = is_extended_windows_path(filename);
+  fs::path path = to_ordinary_windows_path(filename);
+  for (fs::path const& component : path)
+  {
+    if ((component == L".") || (component == L".."))
+    {
+      return {};
+    }
+  }
+  if (!path.is_absolute())
+  {
+    std::error_code ec;
+    path = fs::absolute(path, ec);
+    if (ec || !path.is_absolute())
+    {
+      return {};
+    }
+  }
+
+  // Extended drive and UNC paths use ordinary components for traversal and retain their
+  // extended spelling for every native query, including literal trailing dots and spaces.
+  if (is_extended_windows_path(path) || path.native().compare(0, 4, L"\\\\.\\") == 0 ||
+      path.filename().empty())
+  {
+    return {};
+  }
+  auto const native_path = [extended](fs::path const& component)
+  { return extended ? to_extended_windows_path(component) : component; };
+
+  fs::path const root = path.root_path();
+  for (fs::path parent = path.parent_path(); !parent.empty(); parent = parent.parent_path())
+  {
+    // A UNC server name alone does not name a directory. Its share was checked above it.
+    if ((parent == root) && (path.root_name().native().compare(0, 2, L"\\\\") == 0))
+    {
+      break;
+    }
+    DWORD const attributes = ::GetFileAttributesW(native_path(parent).c_str());
+    if ((attributes == INVALID_FILE_ATTRIBUTES) ||
+        ((attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != FILE_ATTRIBUTE_DIRECTORY))
+    {
+      return {};
+    }
+    if (parent == root)
+    {
+      break;
+    }
+  }
+
+  fs::path native = native_path(path);
+  return windows_plain_file_or_missing(native) ? native : fs::path{};
 }
 #endif
 
@@ -556,6 +704,12 @@ struct DiscardedErrorsScope
  * buffer is written to the file descriptor with write(). The stream of the file is kept for the
  * FileEventNotifier callbacks, and for the records when the write buffer is disabled.
  *
+ * On a flush following a write, the sink checks that its file is still at its path. When the file
+ * was removed, or renamed and another regular file was created at its path, e.g. by logrotate
+ * without copytruncate, the sink closes it and reopens the path with the configured open mode and
+ * callbacks. Retargeting a symbolic link keeps the sink attached to its original file. When it is
+ * flushed after each record, see SinkFlushReason::AfterRecord, it checks this every 200 ms at most.
+ *
  * The two platforms differ in the functions of the last section of the class only. They share
  * this class and not a base class: a previous attempt to share a base class across all platforms
  * introduced a measurable Linux throughput regression in BENCHMARK_quill_backend_throughput
@@ -579,6 +733,10 @@ public:
       QUILL_THROW(
         QuillError{"Cannot set a non-zero minimum fsync interval when fsync is disabled."});
     }
+
+    // StreamSink gives the names stdout and stderr the stream of the process, which the destructor
+    // would close if a derived sink fails to open its file. It holds no stream until it opens one
+    _file = nullptr;
 
     if (do_fopen && _opens_file())
     {
@@ -617,7 +775,7 @@ public:
     _flush_failed = false;
     _sync_failed = false;
 
-    if (_write_occurred && !is_open())
+    if (_recovering_replacement && !is_open())
     {
       _reopen_file();
     }
@@ -661,13 +819,20 @@ public:
       return;
     }
 
-    if (_config.fsync_enabled() && !fsync_file(force_fsync))
+    bool const reopen_file = _is_file_removed_at_flush(flush_reason);
+    if (_config.fsync_enabled())
     {
-      _flush_failed = true;
-      return;
+      // A renamed file can only be synced until its handle is closed. A failed sync leaves the
+      // handle open so that the next flush can retry before reopening the configured path.
+      bool const sync_now = force_fsync || (reopen_file && !_is_open_file_unlinked());
+      if (!fsync_file(sync_now))
+      {
+        _flush_failed = true;
+        return;
+      }
     }
 
-    if (_is_file_removed())
+    if (reopen_file)
     {
       _replace_removed_file();
     }
@@ -675,7 +840,7 @@ public:
 
   QUILL_ATTRIBUTE_HOT void write_log(LogRecord const& record) override
   {
-    if (QUILL_UNLIKELY(!is_open()))
+    if (QUILL_UNLIKELY(!is_open()) && !_try_reopen_before_write())
     {
       return;
     }
@@ -701,7 +866,7 @@ public:
    */
   QUILL_ATTRIBUTE_HOT void write_binary(BinaryRecord const& record) override
   {
-    if (QUILL_UNLIKELY(!is_open()))
+    if (QUILL_UNLIKELY(!is_open()) && !_try_reopen_before_write())
     {
       return;
     }
@@ -778,8 +943,37 @@ protected:
     _write_to_file(first, first_size, second, second_size);
   }
 
-  /** Appends to the native write buffer, which is written to the file when it is full */
-  QUILL_ATTRIBUTE_HOT void _write_buffered(char const* data, size_t size)
+  /**
+   * @return where to write a record of up to `size` bytes in the native write buffer, before
+   * _commit_buffered() keeps it, or nullptr if the buffer has no room for it
+   */
+  QUILL_NODISCARD QUILL_ATTRIBUTE_HOT char* _reserve_buffered(size_t size) const noexcept
+  {
+    return QUILL_LIKELY(size <= _native_write_buffer_cap - _native_write_pos)
+      ? _native_write_buffer.get() + _native_write_pos
+      : nullptr;
+  }
+
+  /** Keeps the first `size` bytes written where _reserve_buffered() returned */
+  QUILL_ATTRIBUTE_HOT void _commit_buffered(size_t size) noexcept
+  {
+    _file_size += size;
+    _native_write_pos += size;
+    _write_occurred = true;
+  }
+
+  /** Drops the records in the native write buffer */
+  void _drop_buffered() noexcept
+  {
+    _native_write_pos = 0;
+    ++_file_state;
+  }
+
+  /**
+   * Appends to the native write buffer, which is written to the file when it is full
+   * @return false if the bytes are lost, which is only returned without exceptions
+   */
+  QUILL_ATTRIBUTE_HOT bool _write_buffered(char const* data, size_t size)
   {
     // Counted also when the flush below fails: a record that the file cannot take brings a sink
     // that rotates by size closer to its rotation, which makes room when it removes a backup
@@ -788,7 +982,7 @@ protected:
 
     if (QUILL_UNLIKELY(size == 0))
     {
-      return;
+      return true;
     }
 
     if (_native_write_pos + size > _native_write_buffer_cap)
@@ -796,7 +990,7 @@ protected:
       if (QUILL_UNLIKELY(!_flush_native_write_buffer()))
       {
         // Without exceptions a flush that fails returns, and the buffer has no room for the record
-        return;
+        return false;
       }
     }
 
@@ -809,6 +1003,8 @@ protected:
     {
       _write_to_file(data, size, nullptr, 0);
     }
+
+    return true;
   }
 
   /**
@@ -817,7 +1013,9 @@ protected:
    */
   void _replace_file_removed_before_failed_flush()
   {
-    if (_is_file_removed())
+    // A renamed file still has its contents, including a partial write. Retry the rest even if
+    // the rotation tool has not created the replacement at the configured path yet.
+    if (_is_open_file_unlinked())
     {
       _native_write_pos = 0;
       _replace_removed_file();
@@ -828,38 +1026,149 @@ protected:
   void _replace_removed_file()
   {
     // Keep recovery pending even when a close callback throws after closing the handle.
-    _write_occurred = true;
+    _recovering_replacement = true;
+    bool const unlinked = _is_open_file_unlinked();
     close_file();
     _reopen_file();
+
+    // The sink stays closed until its path leads to its file again, e.g. after a symbolic link was
+    // retargeted. An open of the file that failed has reported its own error
+    if (unlinked && !is_open() && !_can_reopen_replacement())
+    {
+      char const* const reason = _file_target(_filename).empty()
+        ? "Cannot resolve file sink path for reopening: "
+        : "File sink path no longer leads to its file: ";
+      QUILL_THROW_OR_RETURN(QuillError{reason + detail::file_sink_path_string(_filename)});
+    }
   }
+
+  /** Only reopen the file at its original target, including while that file is missing. */
+  QUILL_NODISCARD bool _can_reopen_replacement() const
+  {
+    if (_opened_target.empty() || !_is_opened_target(_file_target(_filename)))
+    {
+      return false;
+    }
+
+    // Keep writing to the original handle if the replacement is a directory or a special file.
+    // Opening a FIFO for writing can block the backend until a reader opens the other end.
+#if defined(_WIN32)
+    return detail::windows_plain_file_or_missing(_opened_target);
+#else
+    std::error_code ec;
+    fs::file_status const status = fs::status(_opened_target, ec);
+    return fs::is_regular_file(status) || (status.type() == fs::file_type::not_found);
+#endif
+  }
+
+  /** @return true if the file was removed or renamed and opening it again at its path failed */
+  QUILL_NODISCARD bool _has_pending_replacement() const noexcept { return _recovering_replacement; }
 
   void _reopen_file()
   {
-    if (!open_file(_filename, _config.open_mode()))
+    if (!_open_file(_filename, _config.open_mode(), &_opened_target))
     {
-      // Without exceptions an open that fails returns. The next flush tries again
+      // The replacement stays pending: the next flush or _try_reopen_before_write() retries it
       return;
     }
 
-    std::error_code ec;
-    uint64_t const reopened_file_size = fs::file_size(_filename, ec);
-    _file_size = ec ? 0 : reopened_file_size;
+    _file_size = _opened_file_size(_opened_file());
     _write_occurred = false;
   }
 
   /** @return false if the file was not opened, which is only returned without exceptions */
   bool open_file(fs::path const& filename, std::string const& mode)
   {
+    return _open_file(filename, mode, nullptr);
+  }
+
+  /**
+   * Opens the file of a pending replacement again, at most once every replacement_retry_interval,
+   * so that a write to a closed file does not wait for the backend to become idle
+   * @return true if the file is open
+   */
+  QUILL_ATTRIBUTE_COLD QUILL_NOINLINE bool _try_reopen_before_write()
+  {
+    if (!_recovering_replacement)
+    {
+      return false;
+    }
+
+    if (std::chrono::steady_clock::now() >= _next_replacement_attempt)
+    {
+      // Start the interval when the attempt ends, so that an open slower than the interval, such
+      // as on a stalled network filesystem, is not attempted again for every record
+      QUILL_TRY { _reopen_file(); }
+#if !defined(QUILL_NO_EXCEPTIONS)
+      QUILL_CATCH_ALL()
+      {
+        _next_replacement_attempt = std::chrono::steady_clock::now() + replacement_retry_interval;
+        throw;
+      }
+#endif
+      _next_replacement_attempt = std::chrono::steady_clock::now() + replacement_retry_interval;
+    }
+    return is_open();
+  }
+
+private:
+  QUILL_NODISCARD static fs::path _file_target(fs::path const& filename)
+  {
+#if defined(_WIN32)
+    fs::path target = detail::file_sink_target(filename);
+    if (target.empty())
+    {
+      return detail::plain_windows_file_sink_target(filename);
+    }
+    return target;
+#else
+    return detail::file_sink_target(filename);
+#endif
+  }
+
+  /** @return true if `target` names the file that was opened, see _file_target() */
+  QUILL_NODISCARD bool _is_opened_target(fs::path const& target) const
+  {
+#if defined(_WIN32)
+    // Windows looks names up without case. The opened target has the stored case of a file that
+    // existed when it was opened, and the target of a missing file has the configured case
+    return ::CompareStringOrdinal(target.c_str(), -1, _opened_target.c_str(), -1, TRUE) == CSTR_EQUAL;
+#else
+    return target == _opened_target;
+#endif
+  }
+
+  /** Preserve the configured filename in callbacks and diagnostics. Automatic recovery opens its
+   * original target, after checking the path again if a callback could have redirected it. */
+  bool _open_file(fs::path const& filename, std::string const& mode, fs::path const* pinned_target)
+  {
+    if (pinned_target && !_can_reopen_replacement())
+    {
+      return false;
+    }
+
     if (_file_event_notifier.before_open)
     {
       _file_event_notifier.before_open(filename);
+
+      if (pinned_target && !_can_reopen_replacement())
+      {
+        return false;
+      }
     }
 
     OpenedFileGuard opened_file_guard;
-
-    if (!_open_native_file(opened_file_guard, filename, mode))
+    fs::path const& io_path = pinned_target ? *pinned_target : filename;
+    if (!_open_native_file_at(opened_file_guard, filename, mode, io_path))
     {
       return false;
+    }
+
+    fs::path opened_target;
+    if (!pinned_target)
+    {
+      // Capture the attachment before after_open can redirect the configured path.
+      opened_target = _file_target(filename);
     }
 
     // A size of 0 disables the buffer: every record is then written to the file as it arrives
@@ -896,11 +1205,19 @@ protected:
       _filename = detail::normalize_file_sink_path(filename, false);
     }
 
+    if (!pinned_target)
+    {
+      _opened_target = std::move(opened_target);
+    }
     _opened_file() = opened_file_guard.release();
+    ++_file_state;
+    _recovering_replacement = false;
+    _next_replacement_attempt = {};
     _set_initial_file_size(initial_file_size);
     return true;
   }
 
+protected:
   /**
    * Writes buffered records and syncs the open file, for a sink destroyed without a final flush,
    * e.g. when its last logger is removed. Only the existing handle is used: unlike flush_sink(),
@@ -967,7 +1284,29 @@ protected:
     // Before the first fsync there is no interval to wait for. Measuring from the clock's epoch
     // would defer the first fsync whenever the system has been up for less than the interval
     bool const fsynced_before = (_last_fsync_timestamp != std::chrono::steady_clock::time_point{});
-    return fsynced_before && ((now - _last_fsync_timestamp) < _config.minimum_fsync_interval());
+    return fsynced_before &&
+      (std::chrono::duration_cast<std::chrono::milliseconds>(now - _last_fsync_timestamp) <
+       _config.minimum_fsync_interval());
+  }
+
+  /**
+   * @return true if the file is no longer at its path. This check takes longer than writing a
+   * record, so with a flush after each record it is only made once in a while
+   */
+  QUILL_NODISCARD bool _is_file_removed_at_flush(SinkFlushReason flush_reason)
+  {
+    if (flush_reason == SinkFlushReason::AfterRecord)
+    {
+      auto const now = std::chrono::steady_clock::now();
+      if ((now - _last_removal_check) < removal_check_interval)
+      {
+        return false;
+      }
+
+      _last_removal_check = now;
+    }
+
+    return _is_file_removed();
   }
 
   /** @return the number of bytes that write_binary() writes for the record, with its frame */
@@ -1127,34 +1466,35 @@ protected:
 private:
   friend class detail::SinkManager;
 
-  static std::string _file_sink_id(fs::path const& normalized_path, bool& resolved)
+  /**
+   * @param error nullptr to throw when the id cannot be made. Otherwise it is set to the reason and
+   * an empty id is returned, so that a lookup can look for the sink by its name instead
+   */
+  static std::string _file_sink_id(fs::path const& normalized_path, bool& resolved, std::string* error)
   {
     // The id does not depend on whether the file exists
     resolved = false;
 
     fs::path path{normalized_path};
-    if (path.is_absolute() || detail::is_extended_windows_path(path))
+
+    if (_is_in_directory(path))
     {
       detail::OpenedHandleGuard const directory{::CreateFileW(
         path.parent_path().c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
         nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr)};
       if (directory.handle == INVALID_HANDLE_VALUE)
       {
-        QUILL_THROW(QuillError{"Cannot inspect file sink directory. GetLastError: " +
-                               std::to_string(::GetLastError())});
+        return _file_sink_id_error(
+          "Cannot inspect file sink directory. GetLastError: " + std::to_string(::GetLastError()), error);
       }
 
       // FileCaseSensitiveInfo (23) has a single ULONG flag; older SDKs omit the declarations.
+      // Where the query fails, e.g. on some file systems and under Wine, names ignore the case.
       DWORD flags{0};
       bool const queried =
         ::GetFileInformationByHandleEx(directory.handle, static_cast<FILE_INFO_BY_HANDLE_CLASS>(23),
                                        &flags, sizeof(flags)) != 0;
-      DWORD const error = queried ? ERROR_SUCCESS : ::GetLastError();
-      if (!queried && error != ERROR_INVALID_PARAMETER && error != ERROR_NOT_SUPPORTED && error != ERROR_INVALID_FUNCTION)
-      {
-        QUILL_THROW(QuillError{"Cannot query file sink directory case sensitivity. GetLastError: " +
-                               std::to_string(error)});
-      }
+      bool const is_case_sensitive = queried && ((flags & 1u) != 0);
 
       // Spell the directory as the filesystem stores it, so that its case aliases share the key:
       // MinGW's fs::canonical() keeps the requested case in the normalized path. A filesystem
@@ -1165,15 +1505,16 @@ private:
         path = stored_directory / path.filename();
       }
 
-      if ((flags & 1u) == 0)
+      if (!is_case_sensitive)
       {
         std::wstring const name = path.filename().native();
+        // An empty filename is rejected here on a case-insensitive path, before the file is opened.
         int const count = ::LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_UPPERCASE, name.c_str(),
                                           static_cast<int>(name.size()), nullptr, 0, nullptr, nullptr, 0);
         if (count == 0)
         {
-          QUILL_THROW(QuillError{"Cannot normalize file sink name. GetLastError: " +
-                                 std::to_string(::GetLastError())});
+          return _file_sink_id_error(
+            "Cannot normalize file sink name. GetLastError: " + std::to_string(::GetLastError()), error);
         }
 
         std::wstring folded(static_cast<size_t>(count), L'\0');
@@ -1182,8 +1523,8 @@ private:
                           static_cast<int>(name.size()), folded.data(), count, nullptr, nullptr, 0);
         if (mapped_count == 0)
         {
-          QUILL_THROW(QuillError{"Cannot normalize file sink name. GetLastError: " +
-                                 std::to_string(::GetLastError())});
+          return _file_sink_id_error(
+            "Cannot normalize file sink name. GetLastError: " + std::to_string(::GetLastError()), error);
         }
 
         path = path.parent_path() / folded;
@@ -1199,6 +1540,26 @@ private:
     }
 
     return detail::file_sink_path_string(path);
+  }
+
+  /** @return true for an absolute path, whose directory _file_sink_id() inspects. A device of the
+   * Win32 device namespace, e.g. \\.\NUL, is in no directory */
+  QUILL_NODISCARD static bool _is_in_directory(fs::path const& path)
+  {
+    bool const is_device = (path.root_name() == L"\\\\.") && (path.parent_path() == path.root_path());
+    return !is_device && (path.is_absolute() || detail::is_extended_windows_path(path));
+  }
+
+  /** Throws `message`, or sets `error` to it when not nullptr, see _file_sink_id() */
+  static std::string _file_sink_id_error(std::string message, std::string* error)
+  {
+    if (!error)
+    {
+      QUILL_THROW(QuillError{message});
+    }
+
+    *error = std::move(message);
+    return std::string{};
   }
 
 protected:
@@ -1231,8 +1592,8 @@ protected:
   QUILL_NODISCARD HANDLE& _opened_file() noexcept { return _native_file_handle; }
 
   /** @return false if the file was not opened, which is only returned without exceptions */
-  QUILL_NODISCARD bool _open_native_file(OpenedFileGuard& opened_file_guard,
-                                         fs::path const& filename, std::string const& mode)
+  QUILL_NODISCARD bool _open_native_file_at(OpenedFileGuard& opened_file_guard, fs::path const& filename,
+                                            std::string const& mode, fs::path const& io_path)
   {
     // Retry only while another process holds the file, e.g. an antivirus scan. Other errors such
     // as a missing directory are not transient and must not stall the backend thread.
@@ -1243,7 +1604,7 @@ protected:
     for (int attempt{1};; ++attempt)
     {
       opened_file_guard.handle = ::CreateFileW(
-        filename.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        io_path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
         nullptr, creation_disposition, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
 
       if (opened_file_guard.handle != INVALID_HANDLE_VALUE)
@@ -1270,6 +1631,19 @@ protected:
     // of its end: a pipe or a device needs offsets of zero
     _append_mode = !mode.empty() && (mode[0] == 'a') &&
       (::GetFileType(opened_file_guard.handle) == FILE_TYPE_DISK);
+
+    // The callbacks of the FileEventNotifier write through the handle, at its file pointer
+    if (_append_mode)
+    {
+      LARGE_INTEGER offset{};
+      if (!::SetFilePointerEx(opened_file_guard.handle, offset, nullptr, FILE_END))
+      {
+        DWORD const seek_error = ::GetLastError();
+        QUILL_THROW_OR_RETURN_VALUE(
+          QuillError{"SetFilePointerEx failed. GetLastError: " + std::to_string(seek_error)}, false);
+      }
+    }
+
     return true;
   }
 
@@ -1280,17 +1654,6 @@ protected:
    */
   QUILL_NODISCARD bool _notify_after_open(HANDLE file_handle, fs::path const& filename)
   {
-    if (_append_mode)
-    {
-      LARGE_INTEGER offset{};
-      if (!::SetFilePointerEx(file_handle, offset, nullptr, FILE_END))
-      {
-        DWORD const seek_error = ::GetLastError();
-        QUILL_THROW_OR_RETURN_VALUE(
-          QuillError{"SetFilePointerEx failed. GetLastError: " + std::to_string(seek_error)}, false);
-      }
-    }
-
     _file_event_notifier.after_open(filename, file_handle);
     return true;
   }
@@ -1320,8 +1683,6 @@ protected:
       QUILL_CATCH_ALL()
       {
         HANDLE native_file_handle = _native_file_handle;
-        QUILL_TRY { (void)_flush_native_write_buffer(); }
-        QUILL_CATCH_ALL() {}
         _native_file_handle = INVALID_HANDLE_VALUE;
         _append_mode = false;
         _native_write_pos = 0;
@@ -1406,22 +1767,70 @@ protected:
     return ::GetFileSizeEx(file_handle, &size) ? static_cast<uint64_t>(size.QuadPart) : 0;
   }
 
-  /** @return true if the open file is no longer at its path */
+  /**
+   * @return true if the configured path should be reopened after removal or external rotation
+   */
   QUILL_NODISCARD bool _is_file_removed() const
   {
-    std::error_code ec;
-    bool const file_exists = fs::exists(_filename, ec);
-
-    if (ec)
+    // A pipe or a device is not removed or rotated, and opening a pipe by its name connects to it
+    if (::GetFileType(_native_file_handle) != FILE_TYPE_DISK)
     {
-      // libc++ can report access denied for a file pending deletion. Query the open
-      // handle so an unrelated status error does not cause a valid file to be reopened.
-      FILE_STANDARD_INFO file_info{};
-      return ::GetFileInformationByHandleEx(_native_file_handle, FileStandardInfo, &file_info, sizeof(file_info)) &&
-        file_info.DeletePending;
+      return false;
     }
 
-    return !file_exists;
+  #if defined(NTDDI_WIN8) && defined(_WIN32_WINNT) && (_WIN32_WINNT >= 0x0602)
+    // ReFS uses 128-bit file identifiers, available from Windows 8.
+    FILE_ID_INFO path_id{};
+    FILE_ID_INFO open_id{};
+    bool const has_open_id = detail::windows_file_id(_native_file_handle, open_id);
+
+    if (has_open_id && detail::windows_file_id_at_path(_filename, path_id) &&
+        detail::is_same_windows_file(path_id, open_id))
+    {
+      return false;
+    }
+  #endif
+
+    detail::OpenedHandleGuard const path_file{::CreateFileW(
+      _filename.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+      nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr)};
+
+    if (path_file.handle == INVALID_HANDLE_VALUE)
+    {
+      DWORD const error = ::GetLastError();
+      if ((error == ERROR_FILE_NOT_FOUND) || (error == ERROR_PATH_NOT_FOUND))
+      {
+        return _is_open_file_unlinked() || _can_reopen_replacement();
+      }
+
+      // A pending deletion prevents opening the file by name.
+      return _is_open_file_unlinked();
+    }
+
+  #if defined(NTDDI_WIN8) && defined(_WIN32_WINNT) && (_WIN32_WINNT >= 0x0602)
+    if (has_open_id && detail::windows_file_id(path_file.handle, path_id))
+    {
+      return !detail::is_same_windows_file(path_id, open_id) &&
+        (_is_open_file_unlinked() || _can_reopen_replacement());
+    }
+  #endif
+
+    // A filesystem or Windows version without FileIdInfo can still return the 64-bit index.
+    BY_HANDLE_FILE_INFORMATION path_info{};
+    BY_HANDLE_FILE_INFORMATION file_info{};
+    return ::GetFileInformationByHandle(path_file.handle, &path_info) &&
+      ::GetFileInformationByHandle(_native_file_handle, &file_info) &&
+      ((path_info.dwVolumeSerialNumber != file_info.dwVolumeSerialNumber) ||
+       (path_info.nFileIndexHigh != file_info.nFileIndexHigh) ||
+       (path_info.nFileIndexLow != file_info.nFileIndexLow)) &&
+      (_is_open_file_unlinked() || _can_reopen_replacement());
+  }
+
+  QUILL_NODISCARD bool _is_open_file_unlinked() const noexcept
+  {
+    FILE_STANDARD_INFO info{};
+    return ::GetFileInformationByHandleEx(_native_file_handle, FileStandardInfo, &info, sizeof(info)) &&
+      (info.DeletePending || (info.NumberOfLinks == 0));
   }
 
   /**
@@ -1539,8 +1948,8 @@ protected:
   QUILL_NODISCARD FILE*& _opened_file() noexcept { return _file; }
 
   /** @return false if the file was not opened, which is only returned without exceptions */
-  QUILL_NODISCARD bool _open_native_file(OpenedFileGuard& opened_file_guard,
-                                         fs::path const& filename, std::string const& mode)
+  QUILL_NODISCARD bool _open_native_file_at(OpenedFileGuard& opened_file_guard, fs::path const& filename,
+                                            std::string const& mode, fs::path const& io_path)
   {
     int flags = O_CREAT | O_WRONLY | O_CLOEXEC;
     flags |= (!mode.empty() && mode[0] == 'w') ? O_TRUNC : O_APPEND;
@@ -1551,7 +1960,7 @@ protected:
     do
     {
       // Let the process umask decide the permissions, as fopen() does.
-      fd = ::open(filename.string().data(), flags, 0666);
+      fd = ::open(io_path.c_str(), flags, 0666);
     } while (fd == -1 && errno == EINTR);
 
     if (fd != -1)
@@ -1685,6 +2094,7 @@ protected:
   /** @return false if the file was not emptied, with the reason in errno */
   QUILL_NODISCARD static bool _truncate_native_file(FILE* file) noexcept
   {
+    // Truncation is for regular log files, where a local filesystem does not need an EINTR retry.
     return ::ftruncate(fileno(file), 0) == 0;
   }
 
@@ -1697,18 +2107,14 @@ protected:
   /** @return true if nothing was written to the open file yet. A pipe or a device has no size */
   QUILL_NODISCARD static bool _is_empty_file(FILE* file) noexcept
   {
-    struct stat file_stat
-    {
-    };
+    struct stat file_stat{};
     return (::fstat(fileno(file), &file_stat) == 0) && (file_stat.st_size == 0);
   }
 
   /** @return the size of the open file, without what is in its write buffer */
   QUILL_NODISCARD static uint64_t _opened_file_size(FILE* file) noexcept
   {
-    struct stat file_stat
-    {
-    };
+    struct stat file_stat{};
     return (::fstat(fileno(file), &file_stat) == 0) ? static_cast<uint64_t>(file_stat.st_size) : 0;
   }
 
@@ -1732,12 +2138,50 @@ protected:
     return true;
   }
 
-  /** @return true if the open file is no longer at its path */
+  /**
+   * @return true if the configured path should be reopened after removal or external rotation
+   */
   QUILL_NODISCARD bool _is_file_removed() const
   {
-    std::error_code ec;
-    bool const file_exists = fs::exists(_filename, ec);
-    return !ec && !file_exists;
+    struct stat path_status{};
+    if (::stat(_filename.c_str(), &path_status) != 0)
+    {
+      // Another error, e.g. a directory that cannot be searched, does not cause a reopen
+      return ((errno == ENOENT) || (errno == ENOTDIR)) &&
+        (_is_open_file_unlinked() || _can_reopen_replacement());
+    }
+
+    struct stat file_status{};
+    return (::fstat(fileno(_file), &file_status) == 0) &&
+      ((file_status.st_dev != path_status.st_dev) || (file_status.st_ino != path_status.st_ino)) &&
+      ((file_status.st_nlink == 0) || _can_reopen_replacement());
+  }
+
+  QUILL_NODISCARD bool _is_open_file_unlinked() const noexcept
+  {
+    struct stat file_status{};
+    return (::fstat(fileno(_file), &file_status) == 0) && (file_status.st_nlink == 0);
+  }
+
+  /**
+   * @return false, with the reason in errno, if the program could not open the file again after it
+   * closed it: it gave up its root rights, called chroot() or has no free file descriptor, e.g. in
+   * a flood of connections
+   */
+  QUILL_NODISCARD bool _can_open_again() const
+  {
+    // Not access(), which does not know of the capabilities of the program. O_NONBLOCK because
+    // the open waits for a reader otherwise, when a pipe has taken the place of the file
+    int const fd = ::open(_filename.c_str(), O_WRONLY | O_APPEND | O_CLOEXEC | O_NONBLOCK);
+
+    if (fd != -1)
+    {
+      ::close(fd);
+      return true;
+    }
+
+    return (errno != EMFILE) && (errno != ENFILE) &&
+      (::access(_filename.parent_path().c_str(), W_OK | X_OK) == 0);
   }
 
   /**
@@ -1848,9 +2292,19 @@ protected:
   }
 #endif
 
+private:
+  static constexpr std::chrono::seconds replacement_retry_interval{1};
+  static constexpr std::chrono::milliseconds removal_check_interval{200};
+
+  fs::path _opened_target;
+  std::chrono::steady_clock::time_point _next_replacement_attempt{};
+  std::chrono::steady_clock::time_point _last_removal_check{};
+  bool _recovering_replacement{false};
+
 protected:
   FileSinkConfig _config;
   std::chrono::steady_clock::time_point _last_fsync_timestamp{};
+  uint64_t _file_state{0}; /**< Changes when a file is opened and when records are dropped from the write buffer, for a sink whose records need the ones before them */
   uint64_t _initial_file_size{0}; /**< Size of the open file when open_file() had created it, 0 if it had content */
   bool _fsync_pending{false}; /**< An fsync was skipped because of minimum_fsync_interval, or a header is not synced */
   bool _flush_failed{false}; /**< The last flush_sink() returned without the records written and synced, which it only does without exceptions */
@@ -1867,9 +2321,5 @@ protected:
 };
 
 QUILL_END_EXPORT
-
-#if defined(_WIN32) && defined(_MSC_VER) && !defined(__GNUC__)
-  #pragma warning(pop)
-#endif
 
 QUILL_END_NAMESPACE
