@@ -66,6 +66,9 @@ public:
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 	void testSyslogChannel();
 #endif
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	void testEventLogChannel();
+#endif
 
 	void setUp() override;
 	void tearDown() override;

@@ -51,6 +51,14 @@
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 #include "Poco/SyslogChannel.h"
 #endif
+#if defined(POCO_OS_FAMILY_WINDOWS)
+#include "Poco/EventLogChannel.h"
+#include "Poco/NumberFormatter.h"
+#include "Poco/String.h"
+#include "Poco/Thread.h"
+#include "Poco/UnicodeConverter.h"
+#include <vector>
+#endif
 
 
 using Poco::FastLogger;
@@ -96,6 +104,49 @@ namespace
 		fis.close();
 		return content;
 	}
+
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	struct LogEvent
+	{
+		WORD type;
+		DWORD id;
+		std::string text;
+	};
+
+	// Returns the events of a source among the last events of the Application log,
+	// the newest first.
+	std::vector<LogEvent> readEventLog(const std::string& source)
+	{
+		std::vector<LogEvent> events;
+		HANDLE hLog = OpenEventLogW(nullptr, L"Application");
+		if (hLog == nullptr) return events;
+
+		std::vector<DWORD> buffer(100000);
+		DWORD bytesRead = 0;
+		DWORD bytesNeeded = 0;
+		if (ReadEventLogW(hLog, EVENTLOG_SEQUENTIAL_READ | EVENTLOG_BACKWARDS_READ, 0, buffer.data(),
+			static_cast<DWORD>(buffer.size()*sizeof(DWORD)), &bytesRead, &bytesNeeded))
+		{
+			const char* pData = reinterpret_cast<const char*>(buffer.data());
+			const char* pEnd = pData + bytesRead;
+			while (pData < pEnd)
+			{
+				const EVENTLOGRECORD* pRecord = reinterpret_cast<const EVENTLOGRECORD*>(pData);
+				std::string name;
+				Poco::UnicodeConverter::toUTF8(reinterpret_cast<const wchar_t*>(pRecord + 1), name);
+				if (name == source)
+				{
+					std::string text;
+					Poco::UnicodeConverter::toUTF8(reinterpret_cast<const wchar_t*>(pData + pRecord->StringOffset), text);
+					events.push_back({pRecord->EventType, pRecord->EventID, text});
+				}
+				pData += pRecord->Length;
+			}
+		}
+		CloseEventLog(hLog);
+		return events;
+	}
+#endif
 }
 
 
@@ -1166,6 +1217,48 @@ void FastLoggerChannelsTest::testSyslogChannel()
 #endif
 
 
+#if defined(POCO_OS_FAMILY_WINDOWS)
+void FastLoggerChannelsTest::testEventLogChannel()
+{
+	// The name is unique because the log keeps the events of earlier runs.
+	const std::string source = "FastLoggerTest" + Poco::NumberFormatter::format(Poco::Timestamp().epochMicroseconds());
+	AutoPtr<Poco::EventLogChannel> pEventLog(new Poco::EventLogChannel(source));
+
+	FastLogger& logger = FastLogger::get("TestAdapters.EventLogChannel");
+	logger.setChannel(pEventLog);
+	logger.warning("caf\xC3\xA9");
+
+	AutoPtr<PatternFormatter> pFmt(new PatternFormatter("%p: %t"));
+	AutoPtr<FormattingChannel> pFc(new FormattingChannel(pFmt, pEventLog));
+	logger.setChannel(pFc);
+	logger.notice("text");
+	logger.error("text");
+	logger.flush();
+
+	std::vector<LogEvent> events;
+	for (int i = 0; i < 100 && events.size() < 3; ++i)
+	{
+		Poco::Thread::sleep(50);
+		events = readEventLog(source);
+	}
+
+	// As an administrator, the test registers the source.
+	std::wstring key;
+	Poco::UnicodeConverter::toUTF16("SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\" + source, key);
+	RegDeleteKeyW(HKEY_LOCAL_MACHINE, key.c_str());
+
+	assertEqual(3, static_cast<int>(events.size()));
+	assertTrue(events[0].type == EVENTLOG_ERROR_TYPE);
+	assertEqual("ERROR: text", Poco::trim(events[0].text));
+	assertTrue(events[1].type == EVENTLOG_INFORMATION_TYPE);
+	assertEqual("NOTICE: text", Poco::trim(events[1].text));
+	assertTrue(events[2].type == EVENTLOG_WARNING_TYPE);
+	assertEqual("caf\xC3\xA9", events[2].text);
+	assertTrue(events[2].id == 0x1000); // POCO_MSG_LOG
+}
+#endif
+
+
 void FastLoggerChannelsTest::setUp()
 {
 	// Ensure FastLogger backend is running
@@ -1224,6 +1317,9 @@ CppUnit::Test* FastLoggerChannelsTest::suite()
 #endif
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testSyslogChannel);
+#endif
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testEventLogChannel);
 #endif
 
 	return pSuite;
@@ -1466,6 +1562,14 @@ void FastLoggerChannelsTest::testFileRotationLinkThrows()
 
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 void FastLoggerChannelsTest::testSyslogChannel()
+{
+	// FastLogger not enabled
+}
+#endif
+
+
+#if defined(POCO_OS_FAMILY_WINDOWS)
+void FastLoggerChannelsTest::testEventLogChannel()
 {
 	// FastLogger not enabled
 }

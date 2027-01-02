@@ -689,6 +689,8 @@ Features:
 - GH #5904 Poco::CppParser reads using enum and opaque enumeration declarations, and parentheses
   and braces in the value of an enumerator or in the size of an array. NameSpace::lookup() finds an
   enumerator through the name of its enumeration, and Enum::findValue() by its own name.
+- Poco::FastLogger writes to the Windows Event Log for an EventLogChannel without a host; it wrote
+  to the console.
 
 New Components:
 

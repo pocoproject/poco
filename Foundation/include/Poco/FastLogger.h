@@ -90,9 +90,12 @@ public:
 		/// are followed to the channels they lead to, which become Quill sinks; the
 		/// pattern of the first PatternFormatter found becomes the output pattern.
 		/// An EventChannel is skipped; any other channel that is not mapped to a
-		/// Quill sink, such as an application-defined Channel or the Windows
-		/// EventLogChannel, writes to the console. If no sink remains, the output
-		/// is discarded. A null pointer is ignored.
+		/// Quill sink, such as an application-defined Channel, writes to the
+		/// console. If no sink remains, the output is discarded. A null pointer is
+		/// ignored.
+		///
+		/// The events of an EventLogChannel have no category, and a notice is an
+		/// information event. An EventLogChannel with a host writes to the console.
 		///
 		/// The rotation weekly, monthly or day,hh:mm of a FileChannel rotates the
 		/// file every day. A rotation by time that was due while the application was
